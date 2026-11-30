@@ -84,6 +84,12 @@ type Service struct {
 	ctrl, secret string
 	traffic      trafficState
 
+	// spCache holds the last OS proxy reading; reading it runs
+	// networksetup on macOS, too slow for once-a-second polling.
+	spMu    sync.Mutex
+	spAt    time.Time
+	spCache *sysproxy.Status
+
 	mu       sync.Mutex
 	prof     *profile.Profile
 	rev      string
@@ -302,9 +308,7 @@ func (s *Service) Status() api.Status {
 	if r, err := s.prof.Resolve(s.subNodes); err == nil {
 		st.Nodes = len(r.Nodes)
 	}
-	if sp, err := s.sys.Get(); err == nil {
-		st.SystemProxy = &sp
-	}
+	st.SystemProxy = s.systemProxyStatus()
 	st.Groups, _ = s.groupsLocked()
 	return st
 }
@@ -349,6 +353,7 @@ func (s *Service) Stop() (api.Change, error) {
 	defer s.mu.Unlock()
 	ch := api.Change{Applied: true, Revision: s.rev, Summary: "core stopped"}
 	if s.st.SystemProxy {
+		s.forgetSystemProxy()
 		if err := s.sys.Disable(); err != nil {
 			ch.Warnings = append(ch.Warnings, "system proxy: "+err.Error())
 		} else {
@@ -406,7 +411,31 @@ func (s *Service) listenHostPort() (string, int, error) {
 	return host, port, nil
 }
 
+func (s *Service) systemProxyStatus() *sysproxy.Status {
+	s.spMu.Lock()
+	defer s.spMu.Unlock()
+	if s.spCache != nil && time.Since(s.spAt) < 5*time.Second {
+		c := *s.spCache
+		return &c
+	}
+	sp, err := s.sys.Get()
+	if err != nil {
+		return nil
+	}
+	s.spCache, s.spAt = &sp, time.Now()
+	c := sp
+	return &c
+}
+
+// forgetSystemProxy drops the cached OS proxy reading after a change.
+func (s *Service) forgetSystemProxy() {
+	s.spMu.Lock()
+	s.spCache = nil
+	s.spMu.Unlock()
+}
+
 func (s *Service) enableSystemProxy() error {
+	defer s.forgetSystemProxy()
 	host, port, err := s.listenHostPort()
 	if err != nil {
 		return err
@@ -443,6 +472,7 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 		if req.DryRun {
 			return ch, nil
 		}
+		s.forgetSystemProxy()
 		if err := s.sys.Disable(); err != nil {
 			return ch, sysErr(err)
 		}

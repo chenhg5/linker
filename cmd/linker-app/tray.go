@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -21,6 +22,20 @@ type tray struct {
 	modes   map[string]*application.MenuItem
 	route   *application.MenuItem
 	icon    *application.SystemTray
+	label   string
+}
+
+// compact formats bytes/s for the menu bar: 0, 980, 12K, 1.2M.
+func compact(bps int64) string {
+	switch {
+	case bps >= 10<<20:
+		return fmt.Sprintf("%dM", bps>>20)
+	case bps >= 1<<20:
+		return fmt.Sprintf("%.1fM", float64(bps)/(1<<20))
+	case bps >= 1<<10:
+		return fmt.Sprintf("%dK", bps>>10)
+	}
+	return fmt.Sprintf("%d", bps)
 }
 
 func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
@@ -55,7 +70,7 @@ func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
 	t.icon.SetMenu(t.menu)
 	t.refresh()
 	go func() {
-		for range time.Tick(2 * time.Second) {
+		for range time.Tick(time.Second) {
 			t.refresh()
 		}
 	}()
@@ -84,7 +99,16 @@ func (t *tray) do(fn func() error) {
 
 func (t *tray) refresh() {
 	st := t.svc.Status()
+	label := ""
+	if st.Running {
+		tr := t.svc.Traffic()
+		label = "↓" + compact(tr.DownBPS) + " ↑" + compact(tr.UpBPS)
+	}
 	application.InvokeAsync(func() {
+		if label != t.label {
+			t.icon.SetLabel(label)
+			t.label = label
+		}
 		if st.Running {
 			t.status.SetLabel("Linker is on · " + st.Listen)
 			t.toggle.SetLabel("Turn Off")

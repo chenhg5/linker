@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type Delay, type Status, type Traffic } from "./api";
 import { usePoll } from "./components/ui";
 
@@ -38,6 +38,19 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       });
     }
   }, []);
+
+  // Test every node once when Linker turns on (or is already on at launch),
+  // so latency badges are filled without the user asking.
+  const wasRunning = useRef(false);
+  useEffect(() => {
+    const running = !!status?.running;
+    if (running && !wasRunning.current) {
+      const names = new Set<string>();
+      for (const g of status?.groups ?? []) for (const m of g.members) if (m !== "DIRECT" && m !== "REJECT") names.add(m);
+      if (names.size) runTest([...names]).catch(() => {});
+    }
+    wasRunning.current = running;
+  }, [status?.running, status?.groups, runTest]);
 
   return (
     <Ctx.Provider value={{ status, traffic, offline: !!error && !status, refresh: reload, delays, testing, runTest }}>{children}</Ctx.Provider>

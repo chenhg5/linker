@@ -69,6 +69,8 @@ const en = {
   "pol.builtin": "built-in",
   "pol.group": "group",
   "pol.needStart": "Turn Linker on to test latency",
+  "pol.search": "Search nodes",
+  "pol.sort": "Fastest first",
   "group.select": "manual",
   "group.url-test": "auto",
 
@@ -208,6 +210,8 @@ const zh: Record<Key, string> = {
   "pol.builtin": "内置",
   "pol.group": "策略组",
   "pol.needStart": "打开 Linker 后才能测速",
+  "pol.search": "搜索节点",
+  "pol.sort": "按延迟排序",
   "group.select": "手动",
   "group.url-test": "自动",
 

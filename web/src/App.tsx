@@ -35,8 +35,21 @@ export default function App() {
   useEffect(() => {
     history.replaceState(null, "", `#${page}`);
     const go = (e: Event) => setPage((e as CustomEvent<PageId>).detail);
+    // ⌘1…⌘7 (Ctrl on Windows) switch pages.
+    const key = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      const i = Number(e.key) - 1;
+      if (i >= 0 && i < pages.length) {
+        e.preventDefault();
+        setPage(pages[i].id);
+      }
+    };
     window.addEventListener("linker-go", go);
-    return () => window.removeEventListener("linker-go", go);
+    window.addEventListener("keydown", key);
+    return () => {
+      window.removeEventListener("linker-go", go);
+      window.removeEventListener("keydown", key);
+    };
   }, [page]);
   const Page = pages.find((p) => p.id === page)!.el;
   const running = status?.running;
@@ -55,12 +68,13 @@ export default function App() {
           </div>
         </div>
         <nav className="no-drag flex flex-col gap-0.5">
-          {pages.map((p) => {
+          {pages.map((p, i) => {
             const Icon = p.icon;
             const active = p.id === page;
             return (
               <button
                 key={p.id}
+                title={`${t(p.label)}  ${/Mac/.test(navigator.platform) ? "⌘" : "Ctrl+"}${i + 1}`}
                 onClick={() => setPage(p.id)}
                 className={`flex h-8 items-center gap-2.5 rounded-md px-2 text-[13px] transition-colors ${
                   active ? "bg-accent/15 font-medium text-accent" : "text-fg/80 hover:bg-fg/5"

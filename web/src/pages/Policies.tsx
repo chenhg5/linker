@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, Layers, Loader2, Plus, Trash2, Zap } from "lucide-react";
+import { ArrowDownUp, Check, Layers, Loader2, Plus, Search, Trash2, Zap } from "lucide-react";
 import { api, type GroupState } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
@@ -12,6 +12,21 @@ export default function Policies() {
   const { t } = useT();
   const { data: nodes, reload } = usePoll(api.nodes, 10000);
   const [importing, setImporting] = useState(false);
+  const [q, setQ] = useState("");
+  const [byLatency, setByLatency] = useState(false);
+  const needle = q.trim().toLowerCase();
+  const members = (g: GroupState) => {
+    let ms = needle ? g.members.filter((m) => m.toLowerCase().includes(needle)) : [...g.members];
+    if (byLatency) {
+      const rank = (m: string) => {
+        const d = delays[m];
+        if (!d) return 1e9;
+        return d.error ? 1e10 : (d.ms ?? 1e9);
+      };
+      ms = ms.sort((a, b) => rank(a) - rank(b));
+    }
+    return ms;
+  };
   const groups = status?.groups ?? [];
   const nodeByName = new Map((nodes?.nodes ?? []).map((n) => [n.name, n]));
 
@@ -32,6 +47,18 @@ export default function Policies() {
   return (
     <>
       <PageHeader title={t("pol.title")} subtitle={t("pol.subtitle")}>
+        <div className="relative">
+          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+          <input className="field w-44 pl-7" placeholder={t("pol.search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("pol.search")} />
+        </div>
+        <button
+          className={`btn-ghost ${byLatency ? "border-accent text-accent" : ""}`}
+          onClick={() => setByLatency((v) => !v)}
+          aria-pressed={byLatency}
+          title={t("pol.sort")}
+        >
+          <ArrowDownUp size={13} /> {t("pol.sort")}
+        </button>
         <button className="btn-ghost" onClick={() => setImporting(true)}>
           <Plus size={14} /> {t("pol.import")}
         </button>
@@ -42,7 +69,7 @@ export default function Policies() {
             {t("pol.emptyBody")}
           </Empty>
         )}
-        {groups.map((g) => (
+        {groups.filter((g) => !needle || members(g).length > 0 || g.name.toLowerCase().includes(needle)).map((g) => (
           <section key={g.name} className="card p-4">
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -55,7 +82,7 @@ export default function Policies() {
               </button>
             </div>
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {g.members.map((m) => {
+              {members(g).map((m) => {
                 const n = nodeByName.get(m);
                 const active = g.selected === m;
                 const d = delays[m];
