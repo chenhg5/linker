@@ -121,6 +121,10 @@ func TestParseProbeIPInfo(t *testing.T) {
 	if r.Country != "US" || r.City != "Los Angeles" || r.Area != "California" || r.Org != "AS906 DMIT" || r.IP != "203.0.113.7" {
 		t.Fatalf("got %+v", r)
 	}
+	sb := parseProbe([]byte(`{"organization":"Chunghwa Telecom","city":"Taipei","region":"Taipei City","ip":"36.227.200.107","country":"Taiwan","country_code":"TW"}`))
+	if sb.Country != "TW" || sb.City != "Taipei" || sb.Org != "Chunghwa Telecom" {
+		t.Fatalf("ip.sb: %+v", sb)
+	}
 	if r := parseProbe([]byte("ip=1.2.3.4\nloc=TW\n")); r.Country != "TW" || r.City != "" {
 		t.Fatalf("trace: %+v", r)
 	}

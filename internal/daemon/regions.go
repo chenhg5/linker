@@ -19,9 +19,12 @@ import (
 // server address often says nothing about it. ipinfo gives the city too;
 // Cloudflare's trace (country only) is the fallback.
 const (
-	DefaultTraceURL  = "https://ipinfo.io/json"
-	FallbackTraceURL = "https://www.cloudflare.com/cdn-cgi/trace"
+	DefaultTraceURL = "https://ipinfo.io/json"
 )
+
+// FallbackTraceURLs are tried in order when the default fails: some exits
+// (e.g. a Taiwan HiNet node) cannot reach ipinfo but reach ip.sb.
+var FallbackTraceURLs = []string{"https://api.ip.sb/geoip", "https://www.cloudflare.com/cdn-cgi/trace"}
 
 // regionTTL is how long a measured region is trusted.
 const regionTTL = 24 * time.Hour
@@ -73,11 +76,26 @@ func (c *regionCache) put(name string, r api.Region) {
 func parseProbe(body []byte) api.Region {
 	var r api.Region
 	if b := strings.TrimSpace(string(body)); strings.HasPrefix(b, "{") {
+		// ipinfo: country, region, org; ip.sb: country_code, region, organization.
 		var j struct {
-			IP, City, Region, Country, Org string
+			IP           string `json:"ip"`
+			City         string `json:"city"`
+			Region       string `json:"region"`
+			Country      string `json:"country"`
+			CountryCode  string `json:"country_code"`
+			Org          string `json:"org"`
+			Organization string `json:"organization"`
 		}
 		if json.Unmarshal(body, &j) == nil {
-			r.IP, r.City, r.Area, r.Country, r.Org = j.IP, j.City, j.Region, strings.ToUpper(j.Country), j.Org
+			r.IP, r.City, r.Area = j.IP, j.City, j.Region
+			r.Country = strings.ToUpper(j.CountryCode)
+			if len(j.Country) == 2 {
+				r.Country = strings.ToUpper(j.Country)
+			}
+			r.Org = j.Org
+			if r.Org == "" {
+				r.Org = j.Organization
+			}
 		}
 		return r
 	}
@@ -145,7 +163,7 @@ func (s *Service) LocateNodes(ctx context.Context, names []string, force bool) (
 			defer cancel()
 			var r api.Region
 			var err error
-			for _, u := range []string{s.traceURL.Load().(string), FallbackTraceURL} {
+			for _, u := range append([]string{s.traceURL.Load().(string)}, FallbackTraceURLs...) {
 				var body []byte
 				if body, err = f.Fetch(pctx, name, u); err == nil {
 					if r = parseProbe(body); r.Country != "" {
