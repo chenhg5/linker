@@ -35,6 +35,10 @@ type Options struct {
 	CacheFile string
 	// LogLevel is trace, debug, info, warn or error (default warn).
 	LogLevel string
+	// Controller, if set, enables the core's stats API on this loopback
+	// address with Secret, for traffic and connection views.
+	Controller string
+	Secret     string
 }
 
 // Result is the compiled config plus notes about approximations.
@@ -115,8 +119,17 @@ func (c *compiler) run() (*Result, error) {
 		"outbounds": outbounds,
 		"route":     route,
 	}
+	exp := obj{}
 	if c.opt.CacheFile != "" {
-		cfg["experimental"] = obj{"cache_file": obj{"enabled": true, "path": c.opt.CacheFile}}
+		exp["cache_file"] = obj{"enabled": true, "path": c.opt.CacheFile}
+	}
+	if c.opt.Controller != "" {
+		exp["clash_api"] = obj{"external_controller": c.opt.Controller, "secret": c.opt.Secret}
+		// Connection views show which app made each request.
+		route["find_process"] = true
+	}
+	if len(exp) > 0 {
+		cfg["experimental"] = exp
 	}
 	c.res.Config = cfg
 	return c.res, nil

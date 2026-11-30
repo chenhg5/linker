@@ -1,0 +1,230 @@
+// Package mcp serves Linker to MCP clients (Claude Code, Codex, ...) over
+// stdio: newline-delimited JSON-RPC 2.0. Each tool is one daemon API call.
+//
+//	claude mcp add linker -- linker mcp
+package mcp
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"sync"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/version"
+)
+
+// ProtocolVersion is the MCP revision this server speaks.
+const ProtocolVersion = "2025-06-18"
+
+// Caller performs one daemon API call (client.Client.Do).
+type Caller func(ctx context.Context, method, path string, in, out any) error
+
+type tool struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+	Annotations map[string]any `json:"annotations,omitempty"`
+	call        func(ctx context.Context, c Caller, args map[string]any) (any, error)
+}
+
+func schema(props map[string]any, required ...string) map[string]any {
+	s := map[string]any{"type": "object", "properties": props}
+	if len(required) > 0 {
+		s["required"] = required
+	}
+	return s
+}
+
+func str(desc string) map[string]any { return map[string]any{"type": "string", "description": desc} }
+func boolean(desc string) map[string]any {
+	return map[string]any{"type": "boolean", "description": desc}
+}
+func strs(desc string) map[string]any {
+	return map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": desc}
+}
+
+var readOnly = map[string]any{"readOnlyHint": true}
+var changes = map[string]any{"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true}
+var destructive = map[string]any{"readOnlyHint": false, "destructiveHint": true}
+
+func get(path string) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, _ map[string]any) (any, error) {
+		var out json.RawMessage
+		err := c(ctx, http.MethodGet, path, nil, &out)
+		return out, err
+	}
+}
+
+// post sends the tool arguments (renamed via keys) as the request body.
+func post(path string) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		var out json.RawMessage
+		err := c(ctx, http.MethodPost, path, args, &out)
+		return out, err
+	}
+}
+
+var tools = []tool{
+	{Name: "status", Description: "Linker status: running or not, mode, local proxy address, system proxy, policy groups and what each currently uses.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/status")},
+	{Name: "traffic", Description: "Current upload/download speed (bytes/s), totals and number of open connections.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/traffic")},
+	{Name: "list_connections", Description: "Open connections with host, app (process path), matched rule and route chain (group → node), newest first.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/connections")},
+	{Name: "list_groups", Description: "Policy groups with members and the selected member.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/groups")},
+	{Name: "list_nodes", Description: "All nodes (proxy servers) with type, server and source; secrets are masked.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/nodes")},
+	{Name: "list_rules", Description: "Routing rules in match order (first match wins).",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/rules")},
+	{Name: "explain_route", Description: "Which rule, group chain and node a request to host (optionally from an app) would use, and why. Does not send traffic.",
+		InputSchema: schema(map[string]any{
+			"host": str("domain or IP"), "process": str("app name or path, e.g. Cursor"), "port": map[string]any{"type": "integer"},
+			"resolve": boolean("resolve the host for IP rules"),
+		}, "host"), Annotations: readOnly, call: post("/v1/route/explain")},
+	{Name: "test_latency", Description: "Measure latency through nodes or groups (fastest first). Needs Linker running.",
+		InputSchema: schema(map[string]any{"names": strs("node or group names; empty = every node"), "group": str("test every member of this group")}),
+		Annotations: readOnly, call: post("/v1/test")},
+	{Name: "select_node", Description: "Make a select group use a member (node, group or DIRECT). Takes effect immediately and is remembered.",
+		InputSchema: schema(map[string]any{"group": str("group name"), "member": str("member name")}, "group", "member"),
+		Annotations: changes, call: post("/v1/groups/select")},
+	{Name: "set_mode", Description: "Switch outbound mode: rule (follow rules), global (everything via proxy) or direct (no proxy).",
+		InputSchema: schema(map[string]any{"mode": map[string]any{"type": "string", "enum": []string{"rule", "global", "direct"}}, "dry_run": boolean("validate only")}, "mode"),
+		Annotations: changes, call: post("/v1/mode")},
+	{Name: "add_rule", Description: "Insert a rule TYPE,VALUE,POLICY (e.g. DOMAIN-SUFFIX,openai.com,Proxy or PROCESS-NAME,Cursor,US). Position 0 = top (wins first).",
+		InputSchema: schema(map[string]any{"rule": str("TYPE,VALUE,POLICY"), "position": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}, "rule"),
+		Annotations: changes, call: post("/v1/rules/add")},
+	{Name: "remove_rule", Description: "Remove a rule by exact text or index.",
+		InputSchema: schema(map[string]any{"rule": str("exact rule text"), "index": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}),
+		Annotations: destructive, call: post("/v1/rules/remove")},
+	{Name: "import_nodes", Description: "Add nodes from share links (vless/vmess/ss/trojan/hy2/tuic), a base64 list or Clash YAML. New nodes join the first select group.",
+		InputSchema: schema(map[string]any{"text": str("links or YAML"), "dry_run": boolean("preview only")}, "text"),
+		Annotations: changes, call: post("/v1/nodes/import")},
+	{Name: "start", Description: "Turn Linker on (start the proxy core), optionally setting the OS system proxy.",
+		InputSchema: schema(map[string]any{"system_proxy": boolean("also point the OS proxy at Linker")}),
+		Annotations: changes, call: post("/v1/core/start")},
+	{Name: "stop", Description: "Turn Linker off and restore the OS proxy if Linker set it. Interrupts the user's traffic through Linker.",
+		InputSchema: schema(map[string]any{}), Annotations: destructive, call: post("/v1/core/stop")},
+	{Name: "close_connections", Description: "Close one open connection (id) or all of them (all=true).",
+		InputSchema: schema(map[string]any{"id": str("connection id"), "all": boolean("close every connection")}),
+		Annotations: destructive, call: post("/v1/connections/close")},
+}
+
+type request struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id,omitempty"`
+	Method  string          `json:"method"`
+	Params  json.RawMessage `json:"params,omitempty"`
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
+}
+
+type response struct {
+	JSONRPC string          `json:"jsonrpc"`
+	ID      json.RawMessage `json:"id"`
+	Result  any             `json:"result,omitempty"`
+	Error   *rpcError       `json:"error,omitempty"`
+}
+
+// Serve answers MCP requests from r on w until r ends or ctx is done.
+func Serve(ctx context.Context, r io.Reader, w io.Writer, call Caller) error {
+	in := bufio.NewScanner(r)
+	in.Buffer(make([]byte, 1<<20), 32<<20)
+	var mu sync.Mutex
+	enc := json.NewEncoder(w)
+	send := func(resp response) {
+		mu.Lock()
+		defer mu.Unlock()
+		_ = enc.Encode(resp)
+	}
+	for in.Scan() {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		line := in.Bytes()
+		if len(line) == 0 {
+			continue
+		}
+		var req request
+		if err := json.Unmarshal(line, &req); err != nil {
+			send(response{JSONRPC: "2.0", ID: json.RawMessage("null"), Error: &rpcError{Code: -32700, Message: "parse error"}})
+			continue
+		}
+		if len(req.ID) == 0 {
+			continue // notification (e.g. notifications/initialized)
+		}
+		result, rerr := handle(ctx, req, call)
+		resp := response{JSONRPC: "2.0", ID: req.ID, Result: result, Error: rerr}
+		send(resp)
+	}
+	return in.Err()
+}
+
+func handle(ctx context.Context, req request, call Caller) (any, *rpcError) {
+	switch req.Method {
+	case "initialize":
+		return map[string]any{
+			"protocolVersion": ProtocolVersion,
+			"capabilities":    map[string]any{"tools": map[string]any{}},
+			"serverInfo":      map[string]any{"name": "linker", "version": version.Version},
+			"instructions": "Linker is the user's proxy client. Read status first. Prefer explain_route before changing rules. " +
+				"Use dry_run to preview changes. Do not stop Linker or close connections unless the user asked.",
+		}, nil
+	case "ping":
+		return map[string]any{}, nil
+	case "tools/list":
+		return map[string]any{"tools": tools}, nil
+	case "tools/call":
+		var p struct {
+			Name      string         `json:"name"`
+			Arguments map[string]any `json:"arguments"`
+		}
+		if err := json.Unmarshal(req.Params, &p); err != nil {
+			return nil, &rpcError{Code: -32602, Message: "invalid params"}
+		}
+		for _, t := range tools {
+			if t.Name != p.Name {
+				continue
+			}
+			if p.Arguments == nil {
+				p.Arguments = map[string]any{}
+			}
+			out, err := t.call(ctx, call, p.Arguments)
+			if err != nil {
+				return toolError(err), nil
+			}
+			text, _ := json.Marshal(out)
+			return map[string]any{"content": []map[string]any{{"type": "text", "text": string(text)}}, "isError": false}, nil
+		}
+		return nil, &rpcError{Code: -32602, Message: fmt.Sprintf("unknown tool %q", p.Name)}
+	}
+	return nil, &rpcError{Code: -32601, Message: "method not found: " + req.Method}
+}
+
+// toolError reports API errors as tool results so the model can act on the suggestion.
+func toolError(err error) map[string]any {
+	body := map[string]any{"error": "internal", "message": err.Error()}
+	var ae *api.Error
+	if errors.As(err, &ae) {
+		body = map[string]any{"error": ae.Code, "message": ae.Message, "suggestion": ae.Suggestion, "retryable": ae.Retryable}
+	}
+	text, _ := json.Marshal(body)
+	return map[string]any{"content": []map[string]any{{"type": "text", "text": string(text)}}, "isError": true}
+}
+
+// ToolNames lists the tools, for docs and tests.
+func ToolNames() []string {
+	out := make([]string, len(tools))
+	for i, t := range tools {
+		out[i] = t.Name
+	}
+	return out
+}

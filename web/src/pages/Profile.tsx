@@ -2,11 +2,13 @@ import { useEffect, useState } from "react";
 import { Check, RotateCcw, Save } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
+import { useT } from "../i18n";
 import { PageHeader, useToast } from "../components/ui";
 
 export default function Profile() {
   const { refresh } = useApp();
   const toast = useToast();
+  const { t } = useT();
   const [yaml, setYAML] = useState("");
   const [orig, setOrig] = useState("");
   const [rev, setRev] = useState("");
@@ -28,7 +30,7 @@ export default function Profile() {
   const save = async (dry: boolean) => {
     try {
       const ch = await api.putProfile(yaml, rev, dry);
-      toast.ok(dry ? "Profile is valid" : ch.summary + (ch.reloaded ? " · core reloaded" : ""));
+      toast.ok(dry ? t("prof.valid") : ch.summary + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
       ch.warnings?.forEach((w) => toast.fail(w));
       if (!dry) {
         await load();
@@ -40,15 +42,15 @@ export default function Profile() {
   };
   return (
     <>
-      <PageHeader title="Profile" subtitle={`profile.yaml · revision ${rev}`}>
+      <PageHeader title={t("prof.title")} subtitle={`profile.yaml · revision ${rev}`}>
         <button className="btn-ghost" disabled={!dirty} onClick={() => setYAML(orig)}>
-          <RotateCcw size={13} /> Revert
+          <RotateCcw size={13} /> {t("prof.revert")}
         </button>
         <button className="btn-ghost" onClick={() => save(true)}>
-          <Check size={13} /> Check
+          <Check size={13} /> {t("prof.check")}
         </button>
         <button className="btn-primary" disabled={!dirty} onClick={() => save(false)}>
-          <Save size={13} /> Save
+          <Save size={13} /> {t("prof.save")}
         </button>
       </PageHeader>
       <div className="flex flex-1 flex-col px-6 pb-6">

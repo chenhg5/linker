@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
+import { useT } from "../i18n";
 import { PageHeader, usePoll, useToast } from "../components/ui";
 
 const types = ["DOMAIN-SUFFIX", "DOMAIN", "DOMAIN-KEYWORD", "PROCESS-NAME", "IP-CIDR", "GEOSITE", "GEOIP", "DST-PORT", "IN-USER"];
@@ -19,6 +20,7 @@ const tone: Record<string, string> = {
 export default function Rules() {
   const { status, refresh } = useApp();
   const toast = useToast();
+  const { t } = useT();
   const { data, reload } = usePoll(api.rules, 10000);
   const [type, setType] = useState(types[0]);
   const [value, setValue] = useState("");
@@ -40,7 +42,7 @@ export default function Rules() {
 
   return (
     <>
-      <PageHeader title="Rules" subtitle="Checked top to bottom; the first match wins" />
+      <PageHeader title={t("rules.title")} subtitle={t("rules.subtitle")} />
       <div className="flex-1 overflow-y-auto px-6 pb-6">
         <form
           className="card mb-4 flex flex-wrap items-center gap-2 p-3"
@@ -67,7 +69,7 @@ export default function Rules() {
             ))}
           </select>
           <button className="btn-primary" type="submit">
-            <Plus size={14} /> Add to top
+            <Plus size={14} /> {t("rules.add")}
           </button>
         </form>
 
@@ -76,9 +78,9 @@ export default function Rules() {
             <thead>
               <tr className="border-b border-line text-left">
                 <th className="label w-12 px-4 py-2">#</th>
-                <th className="label px-2 py-2">Type</th>
-                <th className="label px-2 py-2">Value</th>
-                <th className="label px-2 py-2">Policy</th>
+                <th className="label px-2 py-2">{t("rules.type")}</th>
+                <th className="label px-2 py-2">{t("rules.value")}</th>
+                <th className="label px-2 py-2">{t("rules.policy")}</th>
                 <th className="w-10" />
               </tr>
             </thead>
@@ -98,7 +100,7 @@ export default function Rules() {
                     {r.type !== "MATCH" && (
                       <button
                         className="btn-icon opacity-0 group-hover:opacity-100"
-                        aria-label={`Remove rule ${r.line}`}
+                        aria-label={`${t("rules.remove")} ${r.line}`}
                         onClick={async () => {
                           try {
                             toast.ok((await api.removeRule(i)).summary);

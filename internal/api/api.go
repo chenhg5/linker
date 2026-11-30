@@ -207,3 +207,31 @@ type ClashImportResult struct {
 	Rules   int                     `json:"rules"`
 	Dropped []profile.ImportWarning `json:"dropped,omitempty"`
 }
+
+// Traffic is GET /v1/traffic.
+type Traffic struct {
+	Running     bool           `json:"running"`
+	UpBPS       int64          `json:"up_bps"`
+	DownBPS     int64          `json:"down_bps"`
+	UpTotal     int64          `json:"up_total"`
+	DownTotal   int64          `json:"down_total"`
+	Connections int            `json:"connections"`
+	History     []TrafficPoint `json:"history"` // one point a second, oldest first
+}
+
+// TrafficPoint is one second of traffic.
+type TrafficPoint struct {
+	Up   int64 `json:"up"`
+	Down int64 `json:"down"`
+}
+
+// ConnectionList is GET /v1/connections.
+type ConnectionList struct {
+	Connections []core.Connection `json:"connections"`
+}
+
+// CloseRequest is POST /v1/connections/close.
+type CloseRequest struct {
+	ID  string `json:"id,omitempty"`
+	All bool   `json:"all,omitempty"`
+}

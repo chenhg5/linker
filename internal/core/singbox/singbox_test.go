@@ -100,7 +100,7 @@ rules:
   - GEOIP,private,DIRECT
   - MATCH,Proxy
 `
-	b := compileProfile(t, rich, compile.Options{Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db")})
+	b := compileProfile(t, rich, compile.Options{Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s"})
 	if err := c.Check(b); err != nil {
 		t.Fatalf("rich profile: %v\n%s", err, b)
 	}

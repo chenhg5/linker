@@ -1,23 +1,27 @@
 import { useEffect, useState } from "react";
-import { Activity, FileCode2, Layers, ListOrdered, Rss, Bot } from "lucide-react";
+import { Activity, Bot, FileCode2, Languages, Layers, ListOrdered, Radio, Rss } from "lucide-react";
 import { useApp } from "./state";
+import { useT } from "./i18n";
+import { speed } from "./format";
 import Overview from "./pages/Overview";
 import Policies from "./pages/Policies";
+import Requests from "./pages/Requests";
 import Rules from "./pages/Rules";
 import Subscriptions from "./pages/Subscriptions";
 import Agents from "./pages/Agents";
 import Profile from "./pages/Profile";
 
 const pages = [
-  { id: "overview", label: "Overview", icon: Activity, el: Overview },
-  { id: "policies", label: "Policies", icon: Layers, el: Policies },
-  { id: "rules", label: "Rules", icon: ListOrdered, el: Rules },
-  { id: "subscriptions", label: "Subscriptions", icon: Rss, el: Subscriptions },
-  { id: "agents", label: "Agents", icon: Bot, el: Agents },
-  { id: "profile", label: "Profile", icon: FileCode2, el: Profile },
+  { id: "overview", label: "nav.overview", icon: Activity, el: Overview },
+  { id: "policies", label: "nav.policies", icon: Layers, el: Policies },
+  { id: "requests", label: "nav.requests", icon: Radio, el: Requests },
+  { id: "rules", label: "nav.rules", icon: ListOrdered, el: Rules },
+  { id: "subscriptions", label: "nav.subscriptions", icon: Rss, el: Subscriptions },
+  { id: "agents", label: "nav.agents", icon: Bot, el: Agents },
+  { id: "profile", label: "nav.profile", icon: FileCode2, el: Profile },
 ] as const;
 
-type PageId = (typeof pages)[number]["id"];
+export type PageId = (typeof pages)[number]["id"];
 
 function initialPage(): PageId {
   const h = location.hash.slice(1) as PageId;
@@ -26,9 +30,13 @@ function initialPage(): PageId {
 
 export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
-  const { status, offline } = useApp();
+  const { status, offline, traffic } = useApp();
+  const { t, toggle } = useT();
   useEffect(() => {
     history.replaceState(null, "", `#${page}`);
+    const go = (e: Event) => setPage((e as CustomEvent<PageId>).detail);
+    window.addEventListener("linker-go", go);
+    return () => window.removeEventListener("linker-go", go);
   }, [page]);
   const Page = pages.find((p) => p.id === page)!.el;
   const running = status?.running;
@@ -42,7 +50,7 @@ export default function App() {
             <div className="text-[14px] font-semibold leading-tight">Linker</div>
             <div className="flex items-center gap-1.5 text-[11px] text-muted">
               <span className={`h-1.5 w-1.5 rounded-full ${offline ? "bg-bad" : running ? "bg-good" : "bg-muted/50"}`} />
-              {offline ? "Daemon offline" : running ? "Running" : "Stopped"}
+              {offline ? t("state.offline") : running ? t("state.running") : t("state.stopped")}
             </div>
           </div>
         </div>
@@ -59,25 +67,35 @@ export default function App() {
                 }`}
               >
                 <Icon size={15} strokeWidth={active ? 2.2 : 1.8} />
-                {p.label}
+                <span className="flex-1 text-left">{t(p.label)}</span>
+                {p.id === "requests" && running && traffic && traffic.connections > 0 && (
+                  <span className="rounded-full bg-fg/[0.07] px-1.5 text-[10px] tabular-nums text-muted">{traffic.connections}</span>
+                )}
               </button>
             );
           })}
         </nav>
-        <div className="mt-auto px-2 text-[11px] text-muted">
-          {status ? (
-            <>
+        <div className="no-drag mt-auto space-y-2 px-2 text-[11px] text-muted">
+          {running && traffic && (
+            <div className="space-y-0.5 font-mono tabular-nums">
+              <div>↑ {speed(traffic.up_bps)}</div>
+              <div>↓ {speed(traffic.down_bps)}</div>
+            </div>
+          )}
+          {status && (
+            <div>
               <div>{status.listen}</div>
               <div className="opacity-70">
                 {status.core} {status.core_version}
               </div>
-            </>
-          ) : null}
+            </div>
+          )}
+          <button onClick={toggle} className="flex items-center gap-1 rounded px-1 py-0.5 -ml-1 hover:bg-fg/5 hover:text-fg" aria-label="Language">
+            <Languages size={12} /> {t("lang")}
+          </button>
         </div>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col">
-        {offline ? <Offline /> : <Page />}
-      </main>
+      <main className="flex min-w-0 flex-1 flex-col">{offline ? <Offline /> : <Page />}</main>
     </div>
   );
 }
@@ -99,12 +117,16 @@ function Logo() {
 }
 
 function Offline() {
+  const { t } = useT();
+  const [before, after] = t("offline.body").split("{cmd}");
   return (
     <div className="flex flex-1 items-center justify-center p-8">
       <div className="card max-w-sm p-6 text-center">
-        <div className="text-[15px] font-semibold">Can't reach the Linker daemon</div>
+        <div className="text-[15px] font-semibold">{t("offline.title")}</div>
         <p className="mt-2 text-muted">
-          Start it with <code className="selectable rounded bg-fg/5 px-1 font-mono">linker daemon run</code>. This page reconnects by itself.
+          {before}
+          <code className="selectable rounded bg-fg/5 px-1 font-mono">linker daemon run</code>
+          {after}
         </p>
       </div>
     </div>

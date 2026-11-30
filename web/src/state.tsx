@@ -1,10 +1,11 @@
 import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
-import { api, type Delay, type Status } from "./api";
+import { api, type Delay, type Status, type Traffic } from "./api";
 import { usePoll } from "./components/ui";
 
-// App-wide state: daemon status (polled) and the latest latency results.
+// App-wide state: daemon status and traffic (polled) and the latest latency results.
 interface AppState {
   status?: Status;
+  traffic?: Traffic;
   offline: boolean;
   refresh: () => void;
   delays: Record<string, Delay>;
@@ -16,6 +17,7 @@ const Ctx = createContext<AppState | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const { data: status, error, reload } = usePoll(api.status, 2000);
+  const { data: traffic } = usePoll(api.traffic, 1000);
   const [delays, setDelays] = useState<Record<string, Delay>>({});
   const [testing, setTesting] = useState<Set<string>>(new Set());
 
@@ -38,7 +40,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ status, offline: !!error && !status, refresh: reload, delays, testing, runTest }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ status, traffic, offline: !!error && !status, refresh: reload, delays, testing, runTest }}>{children}</Ctx.Provider>
   );
 }
 
@@ -46,4 +48,8 @@ export function useApp() {
   const v = useContext(Ctx);
   if (!v) throw new Error("useApp outside provider");
   return v;
+}
+
+export function goTo(page: string) {
+  window.dispatchEvent(new CustomEvent("linker-go", { detail: page }));
 }

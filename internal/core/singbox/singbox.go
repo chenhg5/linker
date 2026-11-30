@@ -28,6 +28,7 @@ type Core struct {
 	mu     sync.Mutex
 	box    *box.Box
 	cancel context.CancelFunc
+	ctrl   *controller
 }
 
 var _ core.Core = (*Core)(nil)
@@ -87,7 +88,7 @@ func (c *Core) Start(config []byte) error {
 		cancel()
 		return fmt.Errorf("sing-box start: %w", err)
 	}
-	c.box, c.cancel = b, cancel
+	c.box, c.cancel, c.ctrl = b, cancel, controllerFrom(opts)
 	return nil
 }
 
@@ -104,7 +105,7 @@ func (c *Core) stopLocked() error {
 	}
 	err := c.box.Close()
 	c.cancel()
-	c.box, c.cancel = nil, nil
+	c.box, c.cancel, c.ctrl = nil, nil, nil
 	return err
 }
 

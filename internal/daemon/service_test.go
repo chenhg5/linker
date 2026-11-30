@@ -1,9 +1,11 @@
 package daemon
 
 import (
+	"context"
 	"net"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/sysproxy"
@@ -33,5 +35,44 @@ func TestDefaultProfileAvoidsBusyPort(t *testing.T) {
 	}
 	if s.prof.Listen == "127.0.0.1:7890" || !strings.HasPrefix(s.prof.Listen, "127.0.0.1:789") {
 		t.Fatalf("listen = %s, want a free port in 7891-7899", s.prof.Listen)
+	}
+}
+
+func TestTrafficSamplingAndReset(t *testing.T) {
+	var tr trafficState
+	start := time.Now()
+	tr.add(start, 0, 0)
+	tr.add(start.Add(time.Second), 100, 1000)
+	if tr.upBPS != 100 || tr.downBPS != 1000 || len(tr.history) != 2 {
+		t.Fatalf("rates = %d/%d history %d", tr.upBPS, tr.downBPS, len(tr.history))
+	}
+	// Counters going backwards (core restarted) must not give negative rates.
+	tr.add(start.Add(2*time.Second), 10, 10)
+	if tr.upBPS != 0 || tr.downBPS != 0 {
+		t.Fatalf("after restart: %d/%d", tr.upBPS, tr.downBPS)
+	}
+	for i := 0; i < 2*historyLen; i++ {
+		tr.add(start.Add(time.Duration(3+i)*time.Second), 10, 10)
+	}
+	if len(tr.history) != historyLen {
+		t.Fatalf("history = %d", len(tr.history))
+	}
+	tr.reset() // used to crash: the reset replaced the held mutex
+	tr.reset()
+	if tr.upTotal != 0 || tr.history != nil {
+		t.Fatal("reset did not clear")
+	}
+}
+
+func TestSamplerWithStoppedCore(t *testing.T) {
+	s, err := New(Config{Home: t.TempDir(), Core: nopCore{}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2500*time.Millisecond)
+	defer cancel()
+	s.SampleTraffic(ctx) // must survive several ticks with the core stopped
+	if tr := s.Traffic(); tr.Running {
+		t.Fatalf("traffic = %+v", tr)
 	}
 }

@@ -129,6 +129,15 @@ func routes(s *Service) http.Handler {
 		}
 		return s.RemoveNodes(req)
 	})
+	h("GET /v1/traffic", func(r *http.Request) (any, error) { return s.Traffic(), nil })
+	h("GET /v1/connections", func(r *http.Request) (any, error) { return s.Connections() })
+	h("POST /v1/connections/close", func(r *http.Request) (any, error) {
+		var req api.CloseRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.CloseConnections(req)
+	})
 	h("GET /v1/groups", func(r *http.Request) (any, error) { return s.Groups() })
 	h("POST /v1/groups/select", func(r *http.Request) (any, error) {
 		var req api.SelectRequest
@@ -288,6 +297,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 		log.Printf("linkerd: resume core: %v", err)
 	}
 	srv := &http.Server{Handler: Handler(s, ep.Token), ReadHeaderTimeout: 10 * time.Second}
+	go s.SampleTraffic(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()

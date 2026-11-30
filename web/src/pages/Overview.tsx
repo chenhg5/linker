@@ -1,21 +1,22 @@
 import { useState } from "react";
-import { ArrowRight, Globe2, Loader2, Power, Search, Zap } from "lucide-react";
-import { api, type Explanation } from "../api";
-import { useApp } from "../state";
+import { ArrowDown, ArrowRight, ArrowUp, ClipboardPaste, Globe2, Loader2, Power, Rss, Search, Zap } from "lucide-react";
+import { api, type Explanation, type Traffic } from "../api";
+import { goTo, useApp } from "../state";
+import { useT } from "../i18n";
+import { speed, bytes } from "../format";
 import { Latency, PageHeader, Segmented, Switch, useToast } from "../components/ui";
-
-const modes = [
-  { value: "rule", label: "Rule" },
-  { value: "global", label: "Global" },
-  { value: "direct", label: "Direct" },
-] as const;
+import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
 export default function Overview() {
-  const { status, refresh, delays, runTest, testing } = useApp();
+  const { status, refresh, delays, runTest, testing, traffic } = useApp();
   const toast = useToast();
+  const { t } = useT();
   const [busy, setBusy] = useState(false);
+  const [dialog, setDialog] = useState<"import" | "sub">();
   if (!status) return null;
   const sp = status.system_proxy;
+  const groups = status.groups ?? [];
+  const noNodes = status.nodes === 0;
 
   const act = async (fn: () => Promise<{ summary: string; warnings?: string[] }>) => {
     setBusy(true);
@@ -30,26 +31,27 @@ export default function Overview() {
       refresh();
     }
   };
+  const modes = (["rule", "global", "direct"] as const).map((m) => ({ value: m, label: t(`ov.mode.${m}`) }));
 
-  const groups = status.groups ?? [];
   return (
     <>
-      <PageHeader title="Overview" subtitle={status.running ? `Proxy listening on ${status.listen}` : "The proxy core is stopped"} />
+      <PageHeader title={t("ov.title")} subtitle={status.running ? t("ov.listening", { addr: status.listen }) : t("ov.stopped")} />
       <div className="flex-1 overflow-y-auto px-6 pb-6">
         <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
-          {/* Power */}
+          {/* Power, mode, speed */}
           <section className="card relative overflow-hidden p-5">
             <div
-              className={`pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full blur-3xl transition-colors ${
+              className={`pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full blur-3xl transition-colors duration-700 ${
                 status.running ? "bg-good/20" : "bg-fg/5"
               }`}
             />
             <div className="relative flex items-center gap-5">
               <button
-                aria-label={status.running ? "Stop" : "Start"}
+                aria-label={status.running ? t("ov.stop") : t("ov.start")}
+                title={status.running ? t("ov.stop") : t("ov.start")}
                 disabled={busy}
                 onClick={() => act(() => (status.running ? api.stop() : api.start(true)))}
-                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full transition-all ${
+                className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full transition-all duration-300 active:scale-95 ${
                   status.running
                     ? "bg-good text-white shadow-[0_8px_24px_-6px_rgb(var(--good)/0.6)]"
                     : "bg-fg/[0.07] text-muted hover:bg-fg/10 hover:text-fg"
@@ -57,22 +59,24 @@ export default function Overview() {
               >
                 {busy ? <Loader2 className="animate-spin" size={26} /> : <Power size={26} strokeWidth={2.4} />}
               </button>
-              <div className="min-w-0">
-                <div className="text-[20px] font-semibold tracking-tight">{status.running ? "Linker is on" : "Linker is off"}</div>
+              <div className="min-w-0 flex-1">
+                <div className="text-[20px] font-semibold tracking-tight">{status.running ? t("ov.on") : t("ov.off")}</div>
                 <div className="mt-0.5 text-muted">
-                  {status.running ? `${status.nodes} nodes · ${groups.length} policy groups` : "Start to route traffic through your rules"}
+                  {status.running ? t("ov.summary", { nodes: status.nodes, groups: groups.length }) : t("ov.startHint")}
                 </div>
                 {status.last_error && <div className="mt-1 text-[12px] text-bad">{status.last_error}</div>}
               </div>
             </div>
+            {status.running && traffic && <Speed traffic={traffic} />}
             <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <div className="flex items-center gap-3">
-                <span className="label">Mode</span>
-                <Segmented value={status.mode} options={[...modes]} onChange={(m) => act(() => api.setMode(m))} />
+                <span className="label">{t("ov.mode")}</span>
+                <Segmented value={status.mode} options={modes} onChange={(m) => act(() => api.setMode(m))} />
+                <span className="hidden text-[12px] text-muted xl:inline">{t(`ov.mode.${status.mode}.hint`)}</span>
               </div>
-              <label className="flex items-center gap-2.5">
-                <span className="text-[13px]">System proxy</span>
-                <Switch label="System proxy" on={!!sp?.enabled} onChange={(v) => act(() => api.systemProxy(v))} />
+              <label className="flex items-center gap-2.5" title={t("ov.sysproxy.hint")}>
+                <span className="text-[13px]">{t("ov.sysproxy")}</span>
+                <Switch label={t("ov.sysproxy")} on={!!sp?.enabled && status.running} onChange={(v) => act(() => api.systemProxy(v))} />
               </label>
             </div>
           </section>
@@ -80,45 +84,129 @@ export default function Overview() {
           <RouteTester />
         </div>
 
-        {/* Groups */}
-        <div className="mb-2 mt-6 flex items-center justify-between">
-          <h2 className="label">Policy groups</h2>
-          {status.running && groups.length > 0 && (
-            <button className="btn-ghost" onClick={() => runTest(groups.map((g) => g.name)).catch(toast.fail)}>
-              <Zap size={13} /> Test all
-            </button>
-          )}
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {groups.map((g) => {
-            const d = delays[g.name];
-            return (
-              <div key={g.name} className="card flex items-center gap-3 p-3.5">
-                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
-                  <Globe2 size={17} />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2">
-                    <span className="truncate font-medium">{g.name}</span>
-                    <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] uppercase tracking-wide text-muted">{g.type}</span>
-                  </div>
-                  <div className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-muted">
-                    <ArrowRight size={11} />
-                    <span className="truncate">{g.now && g.now !== g.selected ? `${g.selected} → ${g.now}` : g.selected}</span>
-                  </div>
-                </div>
-                {testing.has(g.name) ? <Loader2 size={13} className="animate-spin text-muted" /> : <Latency ms={d?.ms} error={d?.error} />}
-              </div>
-            );
-          })}
+        {noNodes ? (
+          <GetStarted onImport={() => setDialog("import")} onSub={() => setDialog("sub")} />
+        ) : (
+          <>
+            <div className="mb-2 mt-6 flex items-center justify-between">
+              <h2 className="label">{t("ov.groups")}</h2>
+              {status.running && groups.length > 0 && (
+                <button className="btn-ghost" onClick={() => runTest(groups.map((g) => g.name)).catch(toast.fail)}>
+                  <Zap size={13} /> {t("ov.testAll")}
+                </button>
+              )}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              {groups.map((g) => {
+                const d = delays[g.name];
+                return (
+                  <button
+                    key={g.name}
+                    onClick={() => goTo("policies")}
+                    className="card flex items-center gap-3 p-3.5 text-left transition-shadow hover:shadow-[0_0_0_1px_rgb(var(--accent)/0.5)]"
+                  >
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+                      <Globe2 size={17} />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-2">
+                        <span className="truncate font-medium">{g.name}</span>
+                        <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">{t(g.type === "url-test" ? "group.url-test" : "group.select")}</span>
+                      </div>
+                      <div className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-muted">
+                        <ArrowRight size={11} className="shrink-0" />
+                        <span className="truncate">{g.now && g.now !== g.selected ? `${g.selected} → ${g.now}` : g.selected}</span>
+                      </div>
+                    </div>
+                    {testing.has(g.name) ? <Loader2 size={13} className="animate-spin text-muted" /> : <Latency ms={d?.ms} error={d?.error} />}
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </div>
+      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} />}
+      {dialog === "sub" && <AddSubscriptionDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} />}
+    </>
+  );
+}
+
+function Speed({ traffic }: { traffic: Traffic }) {
+  const { t } = useT();
+  return (
+    <div className="relative mt-5 grid grid-cols-[auto_auto_1fr] items-end gap-6">
+      <Stat icon={<ArrowUp size={13} />} tone="text-accent" label={t("ov.upload")} value={speed(traffic.up_bps)} sub={bytes(traffic.up_total)} />
+      <Stat icon={<ArrowDown size={13} />} tone="text-good" label={t("ov.download")} value={speed(traffic.down_bps)} sub={bytes(traffic.down_total)} />
+      <div className="min-w-0">
+        <Spark history={traffic.history} />
+        <div className="mt-1 text-right text-[11px] text-muted">
+          {traffic.connections} {t("ov.connections")}
         </div>
       </div>
-    </>
+    </div>
+  );
+}
+
+function Stat({ icon, tone, label, value, sub }: { icon: React.ReactNode; tone: string; label: string; value: string; sub: string }) {
+  return (
+    <div>
+      <div className={`flex items-center gap-1 text-[11px] font-medium ${tone}`}>
+        {icon}
+        {label}
+      </div>
+      <div className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums tracking-tight">{value}</div>
+      <div className="font-mono text-[11px] tabular-nums text-muted">{sub}</div>
+    </div>
+  );
+}
+
+// Spark draws the last 60 seconds: download filled, upload as a line.
+function Spark({ history }: { history: { up: number; down: number }[] }) {
+  const W = 240;
+  const H = 44;
+  const pts = Array.from({ length: 60 }, (_, i) => history[history.length - 60 + i] ?? { up: 0, down: 0 });
+  const max = Math.max(1024, ...pts.map((p) => Math.max(p.up, p.down)));
+  const xy = (v: number, i: number) => `${((i / 59) * W).toFixed(1)},${(H - (v / max) * (H - 2) - 1).toFixed(1)}`;
+  const down = pts.map((p, i) => xy(p.down, i)).join(" ");
+  const up = pts.map((p, i) => xy(p.up, i)).join(" ");
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-11 w-full" aria-hidden>
+      <polygon points={`0,${H} ${down} ${W},${H}`} fill="rgb(var(--good) / 0.15)" />
+      <polyline points={down} fill="none" stroke="rgb(var(--good))" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <polyline points={up} fill="none" stroke="rgb(var(--accent))" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+    </svg>
+  );
+}
+
+function GetStarted({ onImport, onSub }: { onImport: () => void; onSub: () => void }) {
+  const { t } = useT();
+  const steps = [
+    { n: 1, title: t("start.step1"), body: t("start.step1.body"), action: <button className="btn-primary" onClick={onImport}><ClipboardPaste size={13} /> {t("start.paste")}</button> },
+    { n: 2, title: t("start.step2"), body: t("start.step2.body"), action: <button className="btn-ghost" onClick={onSub}><Rss size={13} /> {t("start.sub")}</button> },
+    { n: 3, title: t("start.step3"), body: t("start.step3.body") },
+  ];
+  return (
+    <section className="card mt-6 p-5">
+      <h2 className="text-[15px] font-semibold">{t("start.title")}</h2>
+      <p className="mt-1 text-muted">{t("start.body")}</p>
+      <ol className="mt-4 grid gap-3 md:grid-cols-3">
+        {steps.map((s) => (
+          <li key={s.n} className="flex flex-col rounded-lg border border-line p-4">
+            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-accent/10 text-[12px] font-semibold text-accent">{s.n}</div>
+            <div className="mt-2 font-medium">{s.title}</div>
+            <div className="mt-1 flex-1 text-[12px] text-muted">{s.body}</div>
+            {s.action && <div className="mt-3">{s.action}</div>}
+          </li>
+        ))}
+      </ol>
+    </section>
   );
 }
 
 function RouteTester() {
   const toast = useToast();
+  const { t } = useT();
   const [host, setHost] = useState("");
   const [proc, setProc] = useState("");
   const [ex, setEx] = useState<Explanation>();
@@ -130,13 +218,18 @@ function RouteTester() {
       toast.fail(e);
     }
   };
+  const [before, after] = t("ov.whereHint").split("{cmd}");
   return (
     <section className="card flex flex-col p-5">
       <div className="flex items-center gap-2">
         <Search size={15} className="text-muted" />
-        <h2 className="text-[14px] font-semibold">Where does it go?</h2>
+        <h2 className="text-[14px] font-semibold">{t("ov.where")}</h2>
       </div>
-      <p className="mt-1 text-[12px] text-muted">Check which rule and node a site or app would use. Agents ask the same with <code className="font-mono">linker route explain</code>.</p>
+      <p className="mt-1 text-[12px] text-muted">
+        {before}
+        <code className="font-mono">linker route explain</code>
+        {after}
+      </p>
       <form
         className="mt-3 flex gap-2"
         onSubmit={(e) => {
@@ -144,10 +237,10 @@ function RouteTester() {
           run();
         }}
       >
-        <input className="field min-w-0 flex-1" placeholder="api.openai.com" value={host} onChange={(e) => setHost(e.target.value)} />
-        <input className="field w-28" placeholder="App (optional)" value={proc} onChange={(e) => setProc(e.target.value)} />
+        <input className="field min-w-0 flex-1" placeholder="api.openai.com" value={host} onChange={(e) => setHost(e.target.value)} aria-label="Host" />
+        <input className="field w-28" placeholder={t("ov.app")} value={proc} onChange={(e) => setProc(e.target.value)} aria-label={t("ov.app")} />
         <button className="btn-primary" type="submit">
-          Check
+          {t("ov.check")}
         </button>
       </form>
       {ex && (
@@ -160,12 +253,8 @@ function RouteTester() {
               </span>
             ))}
           </div>
-          <div className="mt-2 font-mono text-[11px] text-muted">{ex.rule ? `matched ${ex.rule}` : `${ex.mode} mode`}</div>
-          {ex.uncertain && ex.uncertain.length > 0 && (
-            <div className="mt-1 text-[11px] text-warn">
-              {ex.uncertain.length} earlier rule{ex.uncertain.length > 1 ? "s" : ""} (GEOIP/GEOSITE/RULE-SET) can only be checked live
-            </div>
-          )}
+          <div className="mt-2 font-mono text-[11px] text-muted">{ex.rule ? t("ov.matched", { rule: ex.rule }) : t("ov.modeOnly", { mode: ex.mode })}</div>
+          {ex.uncertain && ex.uncertain.length > 0 && <div className="mt-1 text-[11px] text-warn">{t("ov.uncertain", { n: ex.uncertain.length })}</div>}
         </div>
       )}
     </section>

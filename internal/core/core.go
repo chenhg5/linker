@@ -50,3 +50,29 @@ type Delay struct {
 	MS    int    `json:"ms,omitempty"`
 	Error string `json:"error,omitempty"`
 }
+
+// Stats is implemented by cores that can report traffic and connections.
+type Stats interface {
+	// Totals returns bytes sent and received since the core started.
+	Totals() (up, down int64, err error)
+	// Connections lists open connections.
+	Connections() ([]Connection, error)
+	// CloseConnection closes one connection, or all when id is empty.
+	CloseConnection(id string) error
+}
+
+// Connection is one open connection.
+type Connection struct {
+	ID       string    `json:"id"`
+	Network  string    `json:"network"`
+	Host     string    `json:"host"`
+	DestIP   string    `json:"dest_ip,omitempty"`
+	DestPort string    `json:"dest_port,omitempty"`
+	Process  string    `json:"process,omitempty"` // full path when known
+	Inbound  string    `json:"inbound,omitempty"`
+	Rule     string    `json:"rule"`
+	Chain    []string  `json:"chain"` // outermost first: group -> ... -> node
+	Upload   int64     `json:"upload"`
+	Download int64     `json:"download"`
+	Start    time.Time `json:"start"`
+}

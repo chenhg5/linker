@@ -1,0 +1,75 @@
+package mcp
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/chenhg5/linker/internal/api"
+)
+
+func run(t *testing.T, call Caller, lines ...string) []map[string]any {
+	t.Helper()
+	var out bytes.Buffer
+	if err := Serve(context.Background(), strings.NewReader(strings.Join(lines, "\n")+"\n"), &out, call); err != nil {
+		t.Fatal(err)
+	}
+	var res []map[string]any
+	for _, l := range strings.Split(strings.TrimSpace(out.String()), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(l), &m); err != nil {
+			t.Fatalf("bad line %q: %v", l, err)
+		}
+		res = append(res, m)
+	}
+	return res
+}
+
+func TestHandshakeAndTools(t *testing.T) {
+	var got []string
+	call := func(ctx context.Context, method, path string, in, out any) error {
+		got = append(got, method+" "+path)
+		if path == "/v1/groups/select" {
+			return &api.Error{Code: api.CodeNotFound, Message: "no member", Suggestion: "members: A, B"}
+		}
+		b, _ := json.Marshal(map[string]any{"ok": true, "in": in})
+		*(out.(*json.RawMessage)) = b
+		return nil
+	}
+	res := run(t, call,
+		`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`,
+		`{"jsonrpc":"2.0","method":"notifications/initialized"}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/list"}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"explain_route","arguments":{"host":"api.openai.com"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"select_node","arguments":{"group":"G","member":"X"}}}`,
+		`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"nope"}}`,
+		`{"jsonrpc":"2.0","id":6,"method":"bogus"}`,
+	)
+	if len(res) != 6 { // the notification gets no reply
+		t.Fatalf("got %d replies: %v", len(res), res)
+	}
+	if res[0]["result"].(map[string]any)["protocolVersion"] != ProtocolVersion {
+		t.Fatalf("initialize: %v", res[0])
+	}
+	if n := len(res[1]["result"].(map[string]any)["tools"].([]any)); n != len(tools) || n < 15 {
+		t.Fatalf("tools/list: %d tools", n)
+	}
+	r3 := res[2]["result"].(map[string]any)
+	if r3["isError"] != false || !strings.Contains(r3["content"].([]any)[0].(map[string]any)["text"].(string), "api.openai.com") {
+		t.Fatalf("explain_route: %v", r3)
+	}
+	r4 := res[3]["result"].(map[string]any)
+	if r4["isError"] != true || !strings.Contains(r4["content"].([]any)[0].(map[string]any)["text"].(string), "members: A, B") {
+		t.Fatalf("select error should carry the suggestion: %v", r4)
+	}
+	if res[4]["error"] == nil || res[5]["error"].(map[string]any)["code"].(float64) != -32601 {
+		t.Fatalf("errors: %v %v", res[4], res[5])
+	}
+	want := []string{http.MethodPost + " /v1/route/explain", http.MethodPost + " /v1/groups/select"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Fatalf("calls = %v", got)
+	}
+}

@@ -11,8 +11,10 @@ import (
 	"strings"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/mcp"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
 	"github.com/chenhg5/linker/internal/version"
@@ -107,6 +109,21 @@ func init() {
 			},
 		},
 		{
+			Noun: "mcp", Local: true,
+			Summary: "serve Linker to MCP clients over stdio (claude mcp add linker -- linker mcp)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				// The daemon may start after the client: connect per call.
+				call := func(ctx context.Context, method, path string, in, out any) error {
+					c, err := client.New(e.Home)
+					if err != nil {
+						return err
+					}
+					return c.Do(ctx, method, path, in, out)
+				}
+				return nil, mcp.Serve(ctx, e.Stdin, e.Stdout, call)
+			},
+		},
+		{
 			Noun: "status", Summary: "daemon, core, mode, system proxy and groups at a glance",
 			Run: get[api.Status]("/v1/status"), Human: humanStatus,
 		},
@@ -197,6 +214,41 @@ func init() {
 				return do[api.TestResult](ctx, e, http.MethodPost, "/v1/test", req)
 			},
 			Human: humanTest,
+		},
+		{
+			Noun: "traffic", Verb: "show", Summary: "current upload/download speed, totals and open connections",
+			Run: get[api.Traffic]("/v1/traffic"),
+			Human: func(w io.Writer, v any) {
+				t := v.(api.Traffic)
+				fmt.Fprintf(w, "↑ %s/s  ↓ %s/s  · total ↑ %s ↓ %s · %d connections\n",
+					bytes(t.UpBPS), bytes(t.DownBPS), bytes(t.UpTotal), bytes(t.DownTotal), t.Connections)
+			},
+		},
+		{
+			Noun: "conn", Verb: "list", Summary: "open connections: host, app, rule and route, newest first",
+			Aliases: []string{"connection list"},
+			Run:     get[api.ConnectionList]("/v1/connections"),
+			Human: func(w io.Writer, v any) {
+				for _, c := range v.(api.ConnectionList).Connections {
+					app := c.Process
+					if i := strings.LastIndexAny(app, "/\\"); i >= 0 {
+						app = app[i+1:]
+					}
+					fmt.Fprintf(w, "%-32s %-14s %-28s ↑%-8s ↓%s\n", c.Host, app, strings.Join(c.Chain, " → "), bytes(c.Upload), bytes(c.Download))
+				}
+			},
+		},
+		{
+			Noun: "conn", Verb: "close", Summary: "close one connection (--id) or all (--all)",
+			Aliases: []string{"connection close"},
+			Flags: []FlagSpec{
+				{Name: "id", Kind: KindString, Usage: "connection id from `linker conn list`"},
+				{Name: "all", Kind: KindBool, Usage: "close every connection"},
+			},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/connections/close", api.CloseRequest{ID: e.Str("id"), All: e.Bool("all")})
+			},
+			Human: humanChange,
 		},
 		{
 			Noun: "group", Verb: "list", Summary: "list policy groups with their members and current choice",
@@ -402,6 +454,18 @@ func init() {
 			},
 		},
 	}
+}
+
+func bytes(n int64) string {
+	switch {
+	case n >= 1<<30:
+		return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	}
+	return fmt.Sprintf("%d B", n)
 }
 
 func humanStatus(w io.Writer, v any) {

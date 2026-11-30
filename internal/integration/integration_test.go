@@ -201,6 +201,19 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	if body, err := fetchVia(h.mixed, backend.URL); err != nil || !strings.HasPrefix(body, "ok:") {
 		t.Fatalf("via SS: %q %v", body, err)
 	}
+	// Traffic counters and the connection list come from the live core.
+	var traffic api.Traffic
+	h.ok(&traffic, "traffic", "show")
+	if !traffic.Running || traffic.UpTotal == 0 || traffic.DownTotal == 0 {
+		t.Fatalf("traffic = %+v", traffic)
+	}
+	var conns api.ConnectionList
+	h.ok(&conns, "conn", "list")
+	if code, _, _ := h.run("conn", "close"); code != cli.ExitUsage {
+		t.Fatalf("conn close without id: exit %d", code)
+	}
+	h.ok(nil, "conn", "close", "--all")
+
 	var tr api.TestResult
 	h.ok(&tr, "node", "test", "--group", "Proxy", "--url", backend.URL+"/204")
 	if len(tr.Results) != 2 || tr.Results[0].Error != "" {
@@ -227,6 +240,14 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	h.ok(&ex, "route", "explain", "--host", "www.example.com")
 	if ex["node"] != "DIRECT" {
 		t.Fatalf("explain after rule add = %v", ex)
+	}
+
+	// The MCP server drives the same daemon.
+	code, out, errs = h.runIn(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}
+{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"explain_route","arguments":{"host":"example.com"}}}
+`, "mcp")
+	if code != 0 || !strings.Contains(out, `DOMAIN-SUFFIX,example.com,DIRECT`) || !strings.Contains(out, `"isError":false`) || strings.Count(out, "\n") != 2 {
+		t.Fatalf("mcp: exit %d\n%s\n%s", code, out, errs)
 	}
 
 	// Errors: structured JSON on stderr and distinct exit codes.

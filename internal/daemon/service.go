@@ -80,6 +80,10 @@ type Service struct {
 	sys  SystemProxy
 	http *http.Client
 
+	// ctrl and secret address the core's private stats API.
+	ctrl, secret string
+	traffic      trafficState
+
 	mu       sync.Mutex
 	prof     *profile.Profile
 	rev      string
@@ -87,6 +91,16 @@ type Service struct {
 	subs     map[string]*subCache
 	lastErr  string
 	warnings []string
+}
+
+// privateAddr returns a free loopback address for the core's stats API.
+func privateAddr() string {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "127.0.0.1:19090"
+	}
+	defer l.Close()
+	return l.Addr().String()
 }
 
 // freeListen returns 127.0.0.1:<first free port in [from, to]>, or from.
@@ -134,6 +148,7 @@ func New(cfg Config) (*Service, error) {
 		return nil, errors.New("daemon: no core")
 	}
 	s := &Service{home: cfg.Home, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+	s.ctrl, s.secret = privateAddr(), NewToken()
 	if s.sys == nil {
 		s.sys = osProxy{}
 	}
@@ -215,7 +230,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
 	}
-	res, err := compile.SingBox(r, compile.Options{Selected: s.st.Selected, CacheFile: s.cachePath()})
+	res, err := compile.SingBox(r, compile.Options{Selected: s.st.Selected, CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}

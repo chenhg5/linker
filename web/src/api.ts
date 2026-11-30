@@ -101,6 +101,31 @@ export interface ImportResult extends Change {
   skipped?: { item: string; reason: string }[];
 }
 
+export interface Traffic {
+  running: boolean;
+  up_bps: number;
+  down_bps: number;
+  up_total: number;
+  down_total: number;
+  connections: number;
+  history: { up: number; down: number }[];
+}
+
+export interface Connection {
+  id: string;
+  network: string;
+  host: string;
+  dest_ip?: string;
+  dest_port?: string;
+  process?: string;
+  inbound?: string;
+  rule: string;
+  chain: string[];
+  upload: number;
+  download: number;
+  start: string;
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -123,6 +148,9 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 
 export const api = {
   status: () => call<Status>("GET", "/v1/status"),
+  traffic: () => call<Traffic>("GET", "/v1/traffic"),
+  connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
+  closeConnection: (id?: string) => call<Change>("POST", "/v1/connections/close", id ? { id } : { all: true }),
   start: (systemProxy: boolean) => call<Change>("POST", "/v1/core/start", { system_proxy: systemProxy }),
   stop: () => call<Change>("POST", "/v1/core/stop"),
   setMode: (mode: string) => call<Change>("POST", "/v1/mode", { mode }),
