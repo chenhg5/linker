@@ -20,8 +20,10 @@
   color-scheme: light;
 }
 
+/* Dark: when the system is dark (unless the user picked light), or when
+   the user picked dark. Settings → Appearance sets data-theme on <html>. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: 14 31 37;
     --panel: 20 41 48;
     --sidebar: 17 36 42;
@@ -35,7 +37,25 @@
     --warn: 217 160 122;
     --bad: 214 128 112;
     color-scheme: dark;
+  
   }
+}
+
+:root[data-theme="dark"] {
+    --bg: 14 31 37;
+    --panel: 20 41 48;
+    --sidebar: 17 36 42;
+    --line: 36 60 67;
+    --fg: 235 233 222;
+    --muted: 143 166 168;
+    --accent: 159 189 187;
+    --accent2: 116 160 170;
+    --soft: 74 126 140;
+    --good: 141 179 154;
+    --warn: 217 160 122;
+    --bad: 214 128 112;
+    color-scheme: dark;
+  
 }
 
 html,

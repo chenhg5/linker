@@ -3,7 +3,8 @@ import { Loader2, Save } from "lucide-react";
 import { api, type Settings as S } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
-import { PageHeader, Switch, useToast } from "../components/ui";
+import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
+import { getTheme, setTheme, type Theme } from "../theme";
 
 function Row({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
@@ -24,6 +25,7 @@ export default function Settings() {
   const [orig, setOrig] = useState<S>();
   const [s, setS] = useState<S>();
   const [busy, setBusy] = useState(false);
+  const [theme, setThemeState] = useState<Theme>(getTheme);
   const load = () =>
     api.settings().then((x) => {
       setOrig(x);
@@ -65,6 +67,20 @@ export default function Settings() {
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.general")}</div>
+          <Row title={t("set.theme")} hint={t("set.theme.hint")}>
+            <Segmented
+              value={theme}
+              options={[
+                { value: "system", label: t("set.theme.system") },
+                { value: "light", label: t("set.theme.light") },
+                { value: "dark", label: t("set.theme.dark") },
+              ]}
+              onChange={(v) => {
+                setTheme(v);
+                setThemeState(v);
+              }}
+            />
+          </Row>
           <Row title={t("set.login")} hint={s.launch_at_login_supported ? t("set.login.hint") : t("set.login.na")}>
             <Switch
               label={t("set.login")}
