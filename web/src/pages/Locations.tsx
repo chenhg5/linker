@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, ClipboardPaste, Loader2, RefreshCw, Rss, Search, Sparkles } from "lucide-react";
+import { Check, ClipboardPaste, Loader2, Pencil, RefreshCw, Rss, Search, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
@@ -32,9 +32,23 @@ export default function Locations() {
   const auto = autoMember(status);
   const members = useMemo(() => (group?.members ?? []).filter((m) => m !== auto && m !== "DIRECT" && m !== "REJECT"), [group, auto]);
 
+  const nicks = status?.nicknames ?? {};
+  const [editing, setEditing] = useState<string>();
+  const [draft, setDraft] = useState("");
   const rows = members
-    .map((m) => ({ name: m, ...placeOf(m, zh, regions[m]?.country, regions[m]?.city) }))
-    .filter((r) => !q.trim() || `${r.place} ${r.label}`.toLowerCase().includes(q.trim().toLowerCase()));
+    .map((m) => ({ name: m, nick: nicks[m], ...placeOf(m, zh, regions[m]?.country, regions[m]?.city) }))
+    .filter((r) => !q.trim() || `${r.place} ${r.label} ${r.nick ?? ""} ${regions[r.name]?.ip ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
+
+  const saveNick = async (name: string) => {
+    setEditing(undefined);
+    if (draft.trim() === (nicks[name] ?? "")) return;
+    try {
+      await api.setNickname(name, draft.trim());
+      refresh();
+    } catch (e) {
+      toast.fail(e);
+    }
+  };
   // Group by place, places in the order they first appear.
   const places = [...new Set(rows.map((r) => r.place))];
 
@@ -49,26 +63,70 @@ export default function Locations() {
     }
   };
 
-  const Row = ({ name, code, place, label, measured }: { name: string; code: string; place: string; label: string; measured: boolean }) => {
+  // A plain function, not a component: an inner component would remount on
+  // every render and the nickname field would lose focus while typing.
+  const row = ({ name, nick, code, place, label, measured }: { name: string; nick?: string; code: string; place: string; label: string; measured: boolean }) => {
     const d = delays[name];
     const qu = qualityOf(d?.ms, d?.error);
     const active = group?.selected === name;
+    const ip = measured ? regions[name]?.ip : undefined;
     return (
-      <button
-        onClick={() => choose(name)}
-        className={`flex w-full items-center gap-4 px-5 py-3.5 text-left transition-colors ${active ? "bg-soft/20" : "hover:bg-fg/[0.03]"}`}
+      <div
+        key={name}
+        role="button"
+        tabIndex={0}
+        onClick={() => editing !== name && choose(name)}
+        onKeyDown={(e) => e.key === "Enter" && editing !== name && choose(name)}
+        className={`group flex w-full cursor-pointer items-center gap-4 px-5 py-3.5 text-left transition-colors ${active ? "bg-soft/20" : "hover:bg-fg/[0.03]"}`}
       >
         <Flag code={code} size={26} />
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[14px] font-medium">{label}</div>
-          <div className="truncate text-[12px] text-muted" title={measured ? regions[name]?.ip : undefined}>
-            {place} · {measured ? t("loc.measured") : t("loc.guessed")}
+          {editing === name ? (
+            <input
+              autoFocus
+              className="field h-7 w-full max-w-sm px-2 text-[14px]"
+              value={draft}
+              maxLength={40}
+              placeholder={label}
+              aria-label={t("loc.nickname")}
+              onClick={(e) => e.stopPropagation()}
+              onChange={(e) => setDraft(e.target.value)}
+              onBlur={() => saveNick(name)}
+              onKeyDown={(e) => {
+                e.stopPropagation();
+                if (e.key === "Enter") saveNick(name);
+                if (e.key === "Escape") setEditing(undefined);
+              }}
+            />
+          ) : (
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-[14px] font-medium" title={nick ? label : undefined}>
+                {nick || label}
+              </span>
+              <button
+                className="shrink-0 rounded p-0.5 text-muted opacity-0 transition-opacity hover:text-fg focus:opacity-100 group-hover:opacity-100"
+                aria-label={t("loc.nickname")}
+                title={t("loc.nickname")}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setDraft(nick ?? "");
+                  setEditing(name);
+                }}
+              >
+                <Pencil size={12} />
+              </button>
+            </div>
+          )}
+          <div className="truncate text-[12px] text-muted">
+            {place}
+            {ip && <span className="font-mono"> · {ip}</span>} · {measured ? t("loc.measured") : t("loc.guessed")}
+            {nick && <span> · {label}</span>}
           </div>
         </div>
         {testing.has(name) ? <Loader2 size={14} className="animate-spin text-muted" /> : <Bars q={qu} />}
         <span className="w-14 text-right text-[12px] tabular-nums text-muted">{d?.error ? t("q.down") : d?.ms ? `${d.ms} ms` : ""}</span>
         <span className={`flex h-5 w-5 items-center justify-center rounded-full ${active ? "bg-accent text-bg" : ""}`}>{active && <Check size={12} strokeWidth={3} />}</span>
-      </button>
+      </div>
     );
   };
 
@@ -110,9 +168,7 @@ export default function Locations() {
           <section key={p}>
             <h2 className="mb-2 text-[13px] font-medium text-muted">{p}</h2>
             <div className="card divide-y divide-line/70 overflow-hidden">
-              {rows.filter((r) => r.place === p).map((r) => (
-                <Row key={r.name} {...r} />
-              ))}
+              {rows.filter((r) => r.place === p).map((r) => row(r))}
             </div>
           </section>
         ))}

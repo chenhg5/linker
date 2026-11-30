@@ -64,6 +64,9 @@ type Profile struct {
 	BrowserListen string `yaml:"browser_listen,omitempty" json:"browser_listen,omitempty"`
 	// Rules are Surge/Clash-style lines: TYPE,VALUE,POLICY[,OPTION].
 	Rules []string `yaml:"rules" json:"rules"`
+	// Nicknames are display names for nodes, by node name. They change
+	// only what people see; rules and groups keep using node names.
+	Nicknames map[string]string `yaml:"nicknames,omitempty" json:"nicknames,omitempty"`
 }
 
 // DNS settings.

@@ -147,6 +147,20 @@ func displayName(path string) string {
 	return strings.TrimSuffix(filepath.Base(path), ".exe")
 }
 
+// isBackground tells programs people do not open as apps: on macOS
+// anything outside an .app bundle (python, curl, daemons), on Windows
+// programs under the Windows directory.
+func isBackground(path string) bool {
+	if strings.Contains(path, ".app/") {
+		return false
+	}
+	if strings.Contains(path, `\`) || (len(path) > 1 && path[1] == ':') {
+		p := strings.ToLower(path)
+		return strings.Contains(p, `\windows\`)
+	}
+	return true
+}
+
 // mainExe reports whether a is a better path to show for an app than b:
 // an app bundle beats a bare tool (it has an icon), and within a bundle the
 // main executable (shortest path) beats its helpers.
@@ -239,8 +253,16 @@ func (s *Service) Apps() api.AppList {
 			}
 		}
 		out[i].Route = routeOf(s.prof, out[i].Rule)
+		out[i].Background = isBackground(out[i].Path)
 	}
 	s.mu.Unlock()
-	sort.Slice(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })
+	// A fixed order (by name), so rows do not jump while people adjust them.
+	sort.Slice(out, func(i, j int) bool {
+		a, b := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name)
+		if a != b {
+			return a < b
+		}
+		return out[i].Path < out[j].Path
+	})
 	return api.AppList{Apps: out}
 }

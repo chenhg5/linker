@@ -32,6 +32,7 @@ linker node locate [--name N] [--force]   # real exit country/city per node, mea
 linker group select --group Proxy --member "Tokyo 02"           # switch node (live)
 linker rule add --rule "DOMAIN-SUFFIX,openai.com,AI"            # site + subdomains → policy (added at top)
 linker rule add --rule "PROCESS-NAME,Cursor,AI"                 # one app → policy
+linker node nickname --name "<node>" --nickname "Home TW"   # display name only; rules keep the node name
 linker app route --name ChatGPT --via US     # one app, all its processes: follow | auto | proxy | direct | country code
 linker rule move --from 5 --to 0                                # reorder
 linker rule remove --rule "DOMAIN-SUFFIX,openai.com,AI"

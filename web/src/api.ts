@@ -41,6 +41,7 @@ export interface Status {
   groups?: GroupState[];
   last_error?: string;
   warnings?: string[];
+  nicknames?: Record<string, string>;
 }
 
 export interface Change {
@@ -154,6 +155,7 @@ export interface AppInfo {
   match: string;
   matches?: string[];
   route?: string; // follow, auto, proxy, direct, a country code, or custom
+  background?: boolean; // a command-line tool or system service, not an app people open
   last_seen: string;
   last_host?: string;
   via?: string;
@@ -195,6 +197,7 @@ export const api = {
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
   checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),
   apps: () => call<{ apps: AppInfo[] }>("GET", "/v1/apps"),
+  setNickname: (name: string, nickname: string) => call<Change>("POST", "/v1/nodes/nickname", { name, nickname }),
   routeApp: (name: string, via: string) => call<Change>("POST", "/v1/apps/route", { name, via }),
   regions: () => call<Record<string, Region>>("GET", "/v1/regions"),
   locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),

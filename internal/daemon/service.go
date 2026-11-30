@@ -337,6 +337,7 @@ func (s *Service) Status() api.Status {
 	}
 	st.SystemProxy = s.systemProxyStatus()
 	st.Groups, _ = s.groupsLocked()
+	st.Nicknames = s.prof.Nicknames
 	return st
 }
 

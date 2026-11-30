@@ -109,7 +109,10 @@ export default function Apps() {
   const zh = lang === "zh";
   const group = mainGroup(status);
   const { data, reload } = usePoll(api.apps, 4000);
-  const apps = data?.apps ?? [];
+  const all = data?.apps ?? [];
+  const [showBackground, setShowBackground] = useState(false);
+  const hidden = all.filter((a) => a.background).length;
+  const apps = showBackground ? all : all.filter((a) => !a.background);
 
   // Countries with at least one node, measured from the real exit IP.
   const countries = useMemo(() => {
@@ -139,11 +142,11 @@ export default function Apps() {
     <>
       <PageHeader title={t("apps.title")} subtitle={t("apps.subtitle")} />
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
-        {apps.length === 0 ? (
+        {apps.length === 0 && hidden === 0 ? (
           <Empty icon={<AppWindow size={28} />} title={t("apps.empty")}>
             {status?.running ? t("apps.emptyOn") : t("apps.emptyOff")}
           </Empty>
-        ) : (
+        ) : apps.length > 0 ? (
           <div className="card divide-y divide-line/70">
             {apps.map((a) => {
               const p = a.via && a.via !== "DIRECT" ? placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city) : undefined;
@@ -165,6 +168,11 @@ export default function Apps() {
               );
             })}
           </div>
+        ) : null}
+        {hidden > 0 && (
+          <button className="px-1 text-[13px] text-accent2 hover:underline" onClick={() => setShowBackground((v) => !v)}>
+            {showBackground ? t("apps.hideBackground") : t("apps.showBackground", { n: hidden })}
+          </button>
         )}
         <p className="px-1 text-[12px] leading-relaxed text-muted">{t("apps.note")}</p>
       </div>

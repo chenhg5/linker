@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"net"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -326,3 +327,75 @@ func TestRouteApp(t *testing.T) {
 		t.Fatal("bad route accepted")
 	}
 }
+
+func TestBackgroundAndOrder(t *testing.T) {
+	for path, want := range map[string]bool{
+		"/Applications/Slack.app/Contents/MacOS/Slack":          false,
+		"/opt/homebrew/bin/python3.12":                          true,
+		"/usr/libexec/syspolicyd":                               true,
+		`C:\Program Files\Google\Chrome\Application\chrome.exe`: false,
+		`C:\Windows\System32\svchost.exe`:                       true,
+	} {
+		if got := isBackground(path); got != want {
+			t.Errorf("isBackground(%q) = %v", path, got)
+		}
+	}
+	s, err := New(Config{Home: t.TempDir(), Core: nopCore{}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	s.apps.observe([]core.Connection{{Process: "/Applications/Zoom.app/Contents/MacOS/zoom"}}, now)
+	s.apps.observe([]core.Connection{{Process: "/Applications/arc.app/Contents/MacOS/Arc"}}, now.Add(-time.Minute))
+	s.apps.observe([]core.Connection{{Process: "/Applications/Dia.app/Contents/MacOS/Dia"}}, now.Add(time.Minute))
+	var names []string
+	for _, a := range s.Apps().Apps {
+		names = append(names, a.Name)
+	}
+	if strings.Join(names, ",") != "arc,Dia,Zoom" {
+		t.Fatalf("order %v, want by name regardless of last use", names)
+	}
+}
+
+func TestNickname(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(home+"/profile.yaml", []byte("mode: rule\nlisten: 127.0.0.1:27999\nproxies:\n  - {name: tw-hinet-01, type: socks, server: 10.0.0.1, port: 1080}\ngroups:\n  - {name: Proxy, type: select, proxies: [tw-hinet-01]}\nrules:\n  - MATCH,Proxy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	starts := 0
+	var on bool
+	s, err := New(Config{Home: home, Core: countingCore{fakeCore{on: &on}, &starts}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Start(api.StartRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	before := starts
+	if _, err := s.SetNickname(api.Nickname{Name: "tw-hinet-01", Nickname: "  家里  台湾 "}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Status().Nicknames["tw-hinet-01"]; got != "家里 台湾" {
+		t.Fatalf("nickname %q", got)
+	}
+	if starts != before {
+		t.Fatal("a nickname reloaded the core")
+	}
+	again, _ := New(Config{Home: home, Core: nopCore{}, SystemProxy: nopProxy{}})
+	if again.Status().Nicknames["tw-hinet-01"] != "家里 台湾" {
+		t.Fatal("nickname not saved")
+	}
+	if _, err := s.SetNickname(api.Nickname{Name: "tw-hinet-01"}); err != nil || len(s.Status().Nicknames) != 0 {
+		t.Fatalf("remove: %v %v", err, s.Status().Nicknames)
+	}
+	if _, err := s.SetNickname(api.Nickname{Name: "nope", Nickname: "x"}); err == nil {
+		t.Fatal("nickname for an unknown node")
+	}
+}
+
+type countingCore struct {
+	fakeCore
+	n *int
+}
+
+func (c countingCore) Start(b []byte) error { *c.n++; return c.fakeCore.Start(b) }

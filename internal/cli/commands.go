@@ -313,6 +313,19 @@ func init() {
 			},
 		},
 		{
+			Noun: "node", Verb: "nickname", DryRun: true,
+			Summary: "give a node a display name (empty --nickname removes it); rules keep using the node name",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "node name"},
+				{Name: "nickname", Kind: KindString, Usage: "name to show, at most 40 characters"},
+			},
+			Example: "linker node nickname --name \"台湾HiNet[M][Trojan]\" --nickname 台湾家宽",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/nodes/nickname", api.Nickname{Name: e.Str("name"), Nickname: e.Str("nickname"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "node", Verb: "locate", Summary: "measure where each node's traffic exits (country and city of its real exit IP), through the node; cached 24 h",
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindStrings, Usage: "node name (default: every node)"},

@@ -93,3 +93,12 @@ rules:
   - PROCESS-NAME,ChatGPT,Auto US
   - PROCESS-NAME,ChatGPT Helper,Auto US
 ```
+
+## Nicknames
+
+`nicknames` maps node names to the names people see in the app. Rules and groups keep using node names, so renaming never changes routing. Set them on the Locations page or with `linker node nickname --name <node> --nickname <text>`.
+
+```yaml
+nicknames:
+  "台湾HiNet[M][Trojan][测试][倍率:0.5]": 台湾家宽
+```

@@ -124,7 +124,7 @@ export default function Home() {
               <div className="text-[12px] text-muted">{t("home.location")}</div>
               <div className="truncate text-[16px] font-semibold">{isAuto ? t("home.auto") : place?.place ?? "—"}</div>
               <div className="truncate text-[12px] text-muted">
-                {place?.label}
+                {(node && status.nicknames?.[node]) || place?.label}
                 {place && !isAuto ? ` · ${place.measured ? t("loc.measured") : t("loc.guessed")}` : ""}
               </div>
             </div>

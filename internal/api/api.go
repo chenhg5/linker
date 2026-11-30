@@ -49,8 +49,10 @@ type Status struct {
 	Revision    string            `json:"revision"`
 	Nodes       int               `json:"nodes"`
 	Groups      []core.GroupState `json:"groups,omitempty"`
-	LastError   string            `json:"last_error,omitempty"`
-	Warnings    []string          `json:"warnings,omitempty"`
+	// Nicknames are display names for nodes, by node name.
+	Nicknames map[string]string `json:"nicknames,omitempty"`
+	LastError string            `json:"last_error,omitempty"`
+	Warnings  []string          `json:"warnings,omitempty"`
 }
 
 // Change is the result of a state-changing request.
@@ -304,6 +306,9 @@ type AppInfo struct {
 	// Route is the app's choice in AppRoute terms: "follow", "auto",
 	// "direct", "proxy", a country code, or "custom" for another policy.
 	Route string `json:"route"`
+	// Background marks programs that are not apps people open (command-line
+	// tools, system services); the app hides them unless asked.
+	Background bool `json:"background,omitempty"`
 }
 
 // AppList is GET /v1/apps.
@@ -320,6 +325,13 @@ type Region struct {
 	IP        string    `json:"ip,omitempty"`
 	CheckedAt time.Time `json:"checked_at"`
 	Error     string    `json:"error,omitempty"`
+}
+
+// Nickname is POST /v1/nodes/nickname. An empty Nickname removes it.
+type Nickname struct {
+	Name     string `json:"name"`
+	Nickname string `json:"nickname"`
+	DryRun   bool   `json:"dry_run,omitempty"`
 }
 
 // AppRoute is POST /v1/apps/route: how one app's traffic goes.
