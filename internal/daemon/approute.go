@@ -36,7 +36,21 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 	defer s.mu.Unlock()
 	p := s.prof.Clone()
 	var policy, added string
+	// A specific node: "node:<name>", or a node's exact name.
+	if n, ok := strings.CutPrefix(via, "node:"); ok || s.isNode(via) {
+		if !ok {
+			n = via
+		}
+		if !s.isNode(n) {
+			return api.Change{}, errorf(api.CodeNotFound, "node names: linker node list", "no node %q", n)
+		}
+		if strings.Contains(n, ",") {
+			return api.Change{}, errorf(api.CodeInvalid, "rename the node, or choose its country", "node %q has a comma in its name, which a rule cannot name", n)
+		}
+		policy, via = n, "node"
+	}
 	switch strings.ToLower(via) {
+	case "node":
 	case "follow", "":
 	case "direct":
 		policy = profile.PolicyDirect
@@ -114,10 +128,26 @@ func ensureAutoGroup(p *profile.Profile, country string) (name, added string) {
 	return name, name
 }
 
+// isNode reports whether name is a node (not a group). Callers hold s.mu.
+func (s *Service) isNode(name string) bool {
+	if name == "" {
+		return false
+	}
+	r, err := s.resolve(s.prof)
+	if err != nil {
+		return false
+	}
+	_, ok := r.Node(name)
+	return ok
+}
+
 // routeOf names an app's current choice (see api.AppInfo.Route).
-func routeOf(p *profile.Profile, policy string) string {
+func routeOf(p *profile.Profile, policy string, isNode func(string) bool) string {
 	if policy == "" {
 		return "follow"
+	}
+	if isNode(policy) {
+		return "node:" + policy
 	}
 	if policy == profile.PolicyDirect {
 		return "direct"

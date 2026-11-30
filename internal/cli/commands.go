@@ -341,10 +341,10 @@ func init() {
 		},
 		{
 			Noun: "app", Verb: "route", DryRun: true,
-			Summary: "choose how one app's traffic goes: follow (home page and rules), auto (fastest node), a country code (fastest node exiting there), proxy or direct",
+			Summary: "choose how one app's traffic goes: follow (home page and rules), auto (fastest node), a country code (fastest node exiting there), node:<name> (that node), proxy or direct",
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindString, Required: true, Usage: "app name as `linker app list` shows it"},
-				{Name: "via", Kind: KindString, Required: true, Usage: "follow, auto, proxy, direct or a country code such as US"},
+				{Name: "via", Kind: KindString, Required: true, Usage: "follow, auto, proxy, direct, a country code such as US, or one node: node:<name>"},
 			},
 			Example: "linker app route --name ChatGPT --via US",
 			Run: func(ctx context.Context, e *Env) (any, error) {

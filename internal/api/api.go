@@ -304,7 +304,8 @@ type AppInfo struct {
 	Via      string    `json:"via,omitempty"`  // node or DIRECT it last used
 	Rule     string    `json:"rule,omitempty"` // policy of its PROCESS-NAME rule, if any
 	// Route is the app's choice in AppRoute terms: "follow", "auto",
-	// "direct", "proxy", a country code, or "custom" for another policy.
+	// "direct", "proxy", a country code, "node:<name>", or "custom" for
+	// another policy.
 	Route string `json:"route"`
 	// Background marks programs that are not apps people open (command-line
 	// tools, system services); the app hides them unless asked.
@@ -338,8 +339,8 @@ type Nickname struct {
 //
 // Via is "follow" (no per-app rule: the mode and rules decide), "auto"
 // (fastest of all nodes), "direct", "proxy" (the main group, i.e. the
-// location picked on the home page) or a country code such as "US"
-// (fastest node that exits there).
+// location picked on the home page), a country code such as "US"
+// (fastest node that exits there) or one node: "node:<name>" or its name.
 type AppRoute struct {
 	// Name is the app as GET /v1/apps names it, e.g. "ChatGPT".
 	Name string `json:"name"`

@@ -326,6 +326,9 @@ func TestRouteApp(t *testing.T) {
 	if _, err := s.RouteApp(api.AppRoute{Name: "ChatGPT", Via: "moon"}); err == nil {
 		t.Fatal("bad route accepted")
 	}
+	if _, err := s.RouteApp(api.AppRoute{Name: "ChatGPT", Via: "node:nope"}); err == nil {
+		t.Fatal("unknown node accepted")
+	}
 }
 
 func TestBackgroundAndOrder(t *testing.T) {
@@ -399,3 +402,24 @@ type countingCore struct {
 }
 
 func (c countingCore) Start(b []byte) error { *c.n++; return c.fakeCore.Start(b) }
+
+func TestRouteAppToNode(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(home+"/profile.yaml", []byte("mode: rule\nlisten: 127.0.0.1:27998\nproxies:\n  - {name: la-dmit, type: socks, server: 10.0.0.1, port: 1080}\ngroups:\n  - {name: Proxy, type: select, proxies: [la-dmit]}\nrules:\n  - MATCH,Proxy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var on bool
+	s, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.apps.observe([]core.Connection{{Process: "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"}}, time.Now())
+	for _, via := range []string{"node:la-dmit", "la-dmit"} {
+		if _, err := s.RouteApp(api.AppRoute{Name: "ChatGPT", Via: via}); err != nil {
+			t.Fatalf("%s: %v", via, err)
+		}
+		if a := s.Apps().Apps[0]; a.Route != "node:la-dmit" || a.Rule != "la-dmit" {
+			t.Fatalf("%s: route %q rule %q", via, a.Route, a.Rule)
+		}
+	}
+}

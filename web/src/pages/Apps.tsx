@@ -44,8 +44,15 @@ interface Country {
   nodes: number;
 }
 
+interface Line {
+  name: string;
+  label: string; // nickname or name
+  code: string;
+  ms?: number;
+}
+
 // RouteControl: follow the home page / fastest / one country / direct.
-function RouteControl({ route, countries, onChange }: { route: string; countries: Country[]; onChange: (via: string) => void }) {
+function RouteControl({ route, countries, lines, onChange }: { route: string; countries: Country[]; lines: Line[]; onChange: (via: string) => void }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -62,6 +69,7 @@ function RouteControl({ route, countries, onChange }: { route: string; countries
   }, [open]);
   const isCountry = /^[A-Z]{2}$/.test(route);
   const picked = countries.find((c) => c.code === route);
+  const line = route.startsWith("node:") ? lines.find((l) => `node:${l.name}` === route) : undefined;
   const seg = (active: boolean) =>
     `flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-all ${active ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`;
   return (
@@ -72,16 +80,17 @@ function RouteControl({ route, countries, onChange }: { route: string; countries
       <button className={seg(route === "auto")} onClick={() => onChange("auto")} disabled={countries.length === 0}>
         {t("apps.fastest")}
       </button>
-      <button className={seg(isCountry)} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} disabled={countries.length === 0}>
+      <button className={seg(isCountry || !!line)} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} disabled={lines.length === 0}>
         {isCountry && <Flag code={route} size={14} />}
-        {isCountry ? picked?.place ?? route : t("apps.country")}
+        {line && <Flag code={line.code} size={14} />}
+        <span className="max-w-[9rem] truncate">{line ? line.label : isCountry ? picked?.place ?? route : t("apps.country")}</span>
         <ChevronDown size={12} />
       </button>
       <button className={seg(route === "direct")} onClick={() => onChange("direct")}>
         {t("apps.direct")}
       </button>
       {open && (
-        <div role="menu" className="card absolute right-0 top-full z-20 mt-1.5 max-h-72 w-56 overflow-y-auto p-1 text-left">
+        <div role="menu" className="card absolute right-0 top-full z-20 mt-1.5 max-h-96 w-72 overflow-y-auto p-1 text-left">
           <div className="px-3 pb-1 pt-2 text-[12px] text-muted">{t("apps.pickCountry")}</div>
           {countries.map((c) => (
             <button
@@ -96,6 +105,21 @@ function RouteControl({ route, countries, onChange }: { route: string; countries
               {route === c.code && <Check size={13} className="text-accent" />}
             </button>
           ))}
+          <div className="mt-1 border-t border-line/70 px-3 pb-1 pt-2.5 text-[12px] text-muted">{t("apps.pickLine")}</div>
+          {lines.map((l) => (
+            <button
+              key={l.name}
+              role="menuitem"
+              onClick={() => (setOpen(false), onChange(`node:${l.name}`))}
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] hover:bg-fg/[0.05]"
+              title={l.name}
+            >
+              <Flag code={l.code} size={16} />
+              <span className="flex-1 truncate">{l.label}</span>
+              {l.ms ? <span className="text-[12px] tabular-nums text-muted">{l.ms} ms</span> : null}
+              {route === `node:${l.name}` && <Check size={13} className="text-accent" />}
+            </button>
+          ))}
         </div>
       )}
     </div>
@@ -103,7 +127,7 @@ function RouteControl({ route, countries, onChange }: { route: string; countries
 }
 
 export default function Apps() {
-  const { status, regions } = useApp();
+  const { status, regions, delays } = useApp();
   const { t, lang } = useT();
   const toast = useToast();
   const zh = lang === "zh";
@@ -126,12 +150,31 @@ export default function Apps() {
       .sort((a, b) => b.nodes - a.nodes);
   }, [group, regions, zh]);
 
+  // Every node, for "always this one line".
+  const lines = useMemo(
+    () =>
+      (group?.members ?? [])
+        .filter((m) => m !== "DIRECT" && m !== "REJECT" && !status?.groups?.some((g) => g.name === m))
+        .map((m) => {
+          const p = placeOf(m, zh, regions[m]?.country, regions[m]?.city);
+          return { name: m, label: status?.nicknames?.[m] || p.label, code: p.code, ms: delays[m]?.ms };
+        }),
+    [group, status, regions, delays, zh],
+  );
+
   const set = async (a: AppInfo, via: string) => {
     if (via === a.route) return;
     try {
       await api.routeApp(a.name, via);
       const c = countries.find((x) => x.code === via);
-      toast.ok(c ? t("apps.set.country", { app: a.name, place: c.place }) : t(`apps.set.${via as "follow" | "auto" | "direct"}`, { app: a.name }));
+      const l = lines.find((x) => `node:${x.name}` === via);
+      toast.ok(
+        l
+          ? t("apps.set.country", { app: a.name, place: l.label })
+          : c
+            ? t("apps.set.country", { app: a.name, place: c.place })
+            : t(`apps.set.${via as "follow" | "auto" | "direct"}`, { app: a.name }),
+      );
       reload();
     } catch (e) {
       toast.fail(e);
@@ -163,7 +206,7 @@ export default function Apps() {
                       {a.last_host && ` · ${a.last_host}`}
                     </div>
                   </div>
-                  <RouteControl route={a.route ?? "follow"} countries={countries} onChange={(v) => set(a, v)} />
+                  <RouteControl route={a.route ?? "follow"} countries={countries} lines={lines} onChange={(v) => set(a, v)} />
                 </div>
               );
             })}
