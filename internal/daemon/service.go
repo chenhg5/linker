@@ -319,6 +319,9 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 			return ch, errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err)
 		}
 		ch.Reloaded = true
+		// New nodes (an import, a subscription update) get located too;
+		// nodes with a recent result are skipped.
+		s.locateInBackground()
 	}
 	return ch, nil
 }
