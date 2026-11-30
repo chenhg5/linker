@@ -15,8 +15,8 @@
   --good: 92 150 112;
   --warn: 190 146 80;
   --bad: 192 98 88;
-  --accent: 118 148 126; /* sage (default): low saturation */
-  --accent2: 88 118 98;
+  --accent: 116 140 164; /* mist blue (default): low saturation */
+  --accent2: 86 108 132;
   color-scheme: light;
 }
 
@@ -34,8 +34,8 @@
     --good: 132 186 150;
     --warn: 218 182 118;
     --bad: 222 136 124;
-    --accent: 150 182 158;
-    --accent2: 176 204 182;
+    --accent: 152 174 198;
+    --accent2: 178 196 216;
     color-scheme: dark;
   }
 }
@@ -51,23 +51,23 @@
   --good: 132 186 150;
   --warn: 218 182 118;
   --bad: 222 136 124;
-  --accent: 150 182 158;
-  --accent2: 176 204 182;
+  --accent: 152 174 198;
+  --accent2: 178 196 216;
   color-scheme: dark;
 }
 
 /* Accent colours: low saturation, light and fresh. Light mode uses a
    mid tone (white text reads on it), dark mode a lighter one. */
-:root[data-accent="mist"] { --accent: 116 140 164; --accent2: 86 108 132; }
+:root[data-accent="sage"] { --accent: 118 148 126; --accent2: 88 118 98; }
 :root[data-accent="mint"] { --accent: 104 148 144; --accent2: 76 118 114; }
 :root[data-accent="clay"] { --accent: 182 138 116; --accent2: 150 106 86; }
 :root[data-accent="mono"] { --accent: var(--fg); --accent2: var(--fg); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"])[data-accent="mist"] { --accent: 152 174 198; --accent2: 178 196 216; }
+  :root:not([data-theme="light"])[data-accent="sage"] { --accent: 150 182 158; --accent2: 176 204 182; }
   :root:not([data-theme="light"])[data-accent="mint"] { --accent: 142 186 180; --accent2: 170 206 200; }
   :root:not([data-theme="light"])[data-accent="clay"] { --accent: 212 170 148; --accent2: 226 192 174; }
 }
-:root[data-theme="dark"][data-accent="mist"] { --accent: 152 174 198; --accent2: 178 196 216; }
+:root[data-theme="dark"][data-accent="sage"] { --accent: 150 182 158; --accent2: 176 204 182; }
 :root[data-theme="dark"][data-accent="mint"] { --accent: 142 186 180; --accent2: 170 206 200; }
 :root[data-theme="dark"][data-accent="clay"] { --accent: 212 170 148; --accent2: 226 192 174; }
 
@@ -123,4 +123,18 @@ select,
   .label {
     @apply text-[11px] font-semibold uppercase tracking-wide text-muted;
   }
+}
+
+/* Flags keep their shapes but not their loud colours, so they sit quietly
+   in the grey interface. */
+.flag {
+  filter: saturate(0.42) contrast(0.92) brightness(1.04);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .flag {
+    filter: saturate(0.42) contrast(0.88) brightness(0.92);
+  }
+}
+:root[data-theme="dark"] .flag {
+  filter: saturate(0.42) contrast(0.88) brightness(0.92);
 }

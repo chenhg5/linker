@@ -23,7 +23,7 @@ export function Flag({ code, size = 18, className = "" }: { code?: string; size?
   const url = urls[c];
   if (!url)
     return (
-      <span className={`shrink-0 leading-none ${className}`} style={{ fontSize: size }} aria-hidden>
+      <span className={`flag shrink-0 leading-none ${className}`} style={{ fontSize: size }} aria-hidden>
         {emoji(c)}
       </span>
     );
@@ -32,7 +32,7 @@ export function Flag({ code, size = 18, className = "" }: { code?: string; size?
       src={url}
       alt=""
       draggable={false}
-      className={`inline-block shrink-0 rounded-[3px] object-cover shadow-[0_0_0_0.5px_rgb(0_0_0/0.15)] ${className}`}
+      className={`flag inline-block shrink-0 rounded-[3px] object-cover shadow-[0_0_0_0.5px_rgb(0_0_0/0.15)] ${className}`}
       style={{ height: size * 0.75, width: size }}
     />
   );

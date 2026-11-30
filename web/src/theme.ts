@@ -28,10 +28,10 @@ export function setTheme(t: Theme) {
 }
 
 // Accent colour on top of the black, white and grey base.
-export type Accent = "sage" | "mist" | "mint" | "clay" | "mono";
+export type Accent = "mist" | "sage" | "mint" | "clay" | "mono";
 export const accents: { id: Accent; rgb: string }[] = [
-  { id: "sage", rgb: "118 148 126" },
   { id: "mist", rgb: "116 140 164" },
+  { id: "sage", rgb: "118 148 126" },
   { id: "mint", rgb: "104 148 144" },
   { id: "clay", rgb: "182 138 116" },
   { id: "mono", rgb: "var(--fg)" },
@@ -44,12 +44,12 @@ export function getAccent(): Accent {
   } catch {
     // storage unavailable
   }
-  return "sage";
+  return "mist";
 }
 
 export function applyAccent(a: Accent) {
   const root = document.documentElement;
-  if (a === "sage") root.removeAttribute("data-accent");
+  if (a === "mist") root.removeAttribute("data-accent");
   else root.setAttribute("data-accent", a);
 }
 
