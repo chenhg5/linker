@@ -58,7 +58,7 @@ export default function Rules() {
   return (
     <>
       <PageHeader title={t("rules.title")} subtitle={t("rules.subtitle")} />
-      <div className="flex-1 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 overflow-y-auto px-10 pb-10">
         <form
           className="card mb-4 flex flex-wrap items-center gap-2 p-3"
           onSubmit={(e) => {

@@ -1,0 +1,87 @@
+import { AppWindow } from "lucide-react";
+import { api, type AppInfo } from "../api";
+import { useApp } from "../state";
+import { useT } from "../i18n";
+import { placeOf } from "../region";
+import { mainGroup } from "../simple";
+import { Empty, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+
+type Choice = "auto" | "proxy" | "direct";
+
+function hue(s: string) {
+  let h = 0;
+  for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+}
+
+export default function Apps() {
+  const { status } = useApp();
+  const { t, lang } = useT();
+  const toast = useToast();
+  const zh = lang === "zh";
+  const group = mainGroup(status);
+  const { data, reload } = usePoll(api.apps, 4000);
+  const apps = data?.apps ?? [];
+
+  const choiceOf = (a: AppInfo): Choice => (!a.rule ? "auto" : a.rule === "DIRECT" ? "direct" : "proxy");
+  const set = async (a: AppInfo, c: Choice) => {
+    if (c === choiceOf(a)) return;
+    try {
+      if (c === "auto") {
+        const rules = (await api.rules()).rules;
+        const i = rules.findIndex((r) => r.type === "PROCESS-NAME" && r.value?.toLowerCase() === a.match.toLowerCase());
+        if (i >= 0) await api.removeRule(i);
+      } else {
+        await api.addRule(`PROCESS-NAME,${a.match},${c === "direct" ? "DIRECT" : group?.name ?? "Proxy"}`, 0);
+      }
+      toast.ok(t(`apps.set.${c}`, { app: a.name }));
+      reload();
+    } catch (e) {
+      toast.fail(e);
+    }
+  };
+
+  const options = [
+    { value: "auto" as Choice, label: t("apps.auto") },
+    { value: "proxy" as Choice, label: t("apps.proxy") },
+    { value: "direct" as Choice, label: t("apps.direct") },
+  ];
+
+  return (
+    <>
+      <PageHeader title={t("apps.title")} subtitle={t("apps.subtitle")} />
+      <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
+        {apps.length === 0 ? (
+          <Empty icon={<AppWindow size={28} />} title={t("apps.empty")}>
+            {status?.running ? t("apps.emptyOn") : t("apps.emptyOff")}
+          </Empty>
+        ) : (
+          <div className="card divide-y divide-line/70 overflow-hidden">
+            {apps.map((a) => {
+              const via = a.via ? (a.via === "DIRECT" ? t("apps.viaDirect") : `${placeOf(a.via, zh).flag} ${placeOf(a.via, zh).place}`) : "";
+              return (
+                <div key={a.path} className="flex items-center gap-4 px-5 py-3.5">
+                  <span
+                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[14px] font-semibold text-bg"
+                    style={{ background: `hsl(${hue(a.name)} 24% 42%)` }}
+                  >
+                    {a.name[0]?.toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate text-[14px] font-medium">{a.name}</div>
+                    <div className="truncate text-[12px] text-muted">
+                      {via && `${t("apps.now")} ${via}`}
+                      {a.last_host && ` · ${a.last_host}`}
+                    </div>
+                  </div>
+                  <Segmented value={choiceOf(a)} options={options} onChange={(c) => set(a, c)} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+        <p className="px-1 text-[12px] leading-relaxed text-muted">{t("apps.note")}</p>
+      </div>
+    </>
+  );
+}

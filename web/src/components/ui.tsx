@@ -10,7 +10,7 @@ export function Switch({ on, onChange, disabled, label }: { on: boolean; onChang
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!on)}
-      className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-accent" : "bg-fg/15"}`}
+      className={`relative h-[22px] w-[38px] shrink-0 rounded-full transition-colors disabled:opacity-50 ${on ? "bg-accent2" : "bg-fg/15"}`}
     >
       <span className={`absolute top-[2px] h-[18px] w-[18px] rounded-full bg-white shadow transition-all ${on ? "left-[18px]" : "left-[2px]"}`} />
     </button>
@@ -51,10 +51,10 @@ export function Latency({ ms, error }: { ms?: number; error?: string }) {
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <div className="drag flex h-14 shrink-0 items-center justify-between gap-4 px-6">
+    <div className="drag flex shrink-0 items-end justify-between gap-4 px-10 pb-6 pt-10">
       <div className="min-w-0">
-        <h1 className="truncate text-[17px] font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="truncate text-[12px] text-muted">{subtitle}</p>}
+        <h1 className="truncate text-[24px] font-semibold tracking-tight">{title}</h1>
+        {subtitle && <p className="mt-1 truncate text-[13px] text-muted">{subtitle}</p>}
       </div>
       <div className="no-drag flex items-center gap-2">{children}</div>
     </div>

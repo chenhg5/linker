@@ -48,7 +48,7 @@ export default function Requests() {
           {t("req.closeAll")}
         </button>
       </PageHeader>
-      <div className="flex-1 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 overflow-y-auto px-10 pb-10">
         {rows.length === 0 ? (
           <Empty icon={<Radio size={28} />} title={t("req.empty")}>
             {running ? t("req.emptyOn") : t("req.emptyOff")}

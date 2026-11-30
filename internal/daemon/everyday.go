@@ -1,0 +1,191 @@
+package daemon
+
+import (
+	"context"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+// DefaultSites are what an everyday user wants to know they can open.
+var DefaultSites = []api.Site{
+	{ID: "google", Name: "Google", URL: "https://www.google.com/generate_204"},
+	{ID: "youtube", Name: "YouTube", URL: "https://www.youtube.com/"},
+	{ID: "chatgpt", Name: "ChatGPT", URL: "https://chatgpt.com/"},
+	{ID: "github", Name: "GitHub", URL: "https://github.com/"},
+	{ID: "netflix", Name: "Netflix", URL: "https://www.netflix.com/"},
+	{ID: "baidu", Name: "百度", URL: "https://www.baidu.com/"},
+}
+
+// CheckSites opens each site through Linker's local proxy and reports
+// whether it answered and how long the first response took.
+func (s *Service) CheckSites(ctx context.Context, sites []api.Site) ([]api.SiteResult, error) {
+	if !s.core.Running() {
+		return nil, errorf(api.CodeUnavailable, "turn Linker on first", "Linker is off")
+	}
+	if len(sites) == 0 {
+		sites = DefaultSites
+	}
+	s.mu.Lock()
+	host, port, err := s.listenHostPort()
+	s.mu.Unlock()
+	if err != nil {
+		return nil, errorf(api.CodeInvalid, "", "%v", err)
+	}
+	proxy := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
+	client := &http.Client{
+		Timeout:   8 * time.Second,
+		Transport: &http.Transport{Proxy: http.ProxyURL(proxy), DisableKeepAlives: true},
+		// A redirect is an answer: do not follow it.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	out := make([]api.SiteResult, len(sites))
+	var wg sync.WaitGroup
+	for i, site := range sites {
+		wg.Add(1)
+		go func(i int, site api.Site) {
+			defer wg.Done()
+			res := api.SiteResult{Site: site}
+			start := time.Now()
+			req, err := http.NewRequestWithContext(ctx, http.MethodGet, site.URL, nil)
+			if err == nil {
+				req.Header.Set("User-Agent", "Mozilla/5.0 Linker-check")
+				var resp *http.Response
+				if resp, err = client.Do(req); err == nil {
+					_, _ = io.CopyN(io.Discard, resp.Body, 4096)
+					resp.Body.Close()
+					res.OK = resp.StatusCode < 500
+					res.Status = resp.StatusCode
+					res.MS = int(time.Since(start).Milliseconds())
+				}
+			}
+			if err != nil {
+				res.Error = shortError(err)
+			}
+			if ex, err := s.Explain(ctx, api.ExplainRequest{}.WithHost(hostOf(site.URL))); err == nil {
+				res.Via = ex.Node
+			}
+			out[i] = res
+		}(i, site)
+	}
+	wg.Wait()
+	return out, nil
+}
+
+func hostOf(u string) string {
+	if p, err := url.Parse(u); err == nil {
+		return p.Hostname()
+	}
+	return u
+}
+
+func shortError(err error) string {
+	msg := err.Error()
+	switch {
+	case strings.Contains(msg, "Client.Timeout"), strings.Contains(msg, "deadline exceeded"):
+		return "timeout"
+	case strings.Contains(msg, "connection refused"):
+		return "refused"
+	case strings.Contains(msg, "no such host"):
+		return "dns"
+	}
+	if i := strings.LastIndex(msg, ": "); i >= 0 {
+		return msg[i+2:]
+	}
+	return msg
+}
+
+// appTracker remembers which apps used the network recently.
+type appTracker struct {
+	mu   sync.Mutex
+	apps map[string]*api.AppInfo // by process path
+}
+
+func (a *appTracker) observe(conns []core.Connection, now time.Time) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.apps == nil {
+		a.apps = map[string]*api.AppInfo{}
+	}
+	for _, c := range conns {
+		if c.Process == "" {
+			continue
+		}
+		info, ok := a.apps[c.Process]
+		if !ok {
+			info = &api.AppInfo{Path: c.Process, Name: displayName(c.Process), Match: filepath.Base(c.Process)}
+			a.apps[c.Process] = info
+		}
+		info.LastSeen = now
+		if len(c.Chain) > 0 {
+			info.Via = c.Chain[len(c.Chain)-1]
+		}
+		if c.Host != "" {
+			info.LastHost = c.Host
+		}
+	}
+}
+
+// displayName turns /Applications/Foo Bar.app/Contents/MacOS/foo into "Foo Bar".
+func displayName(path string) string {
+	if i := strings.Index(path, ".app/"); i >= 0 {
+		return filepath.Base(path[:i])
+	}
+	return strings.TrimSuffix(filepath.Base(path), ".exe")
+}
+
+// TrackApps samples connections every few seconds until ctx ends.
+func (s *Service) TrackApps(ctx context.Context) {
+	tick := time.NewTicker(3 * time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case now := <-tick.C:
+			if st, ok := s.core.(core.Stats); ok && s.core.Running() {
+				if conns, err := st.Connections(); err == nil {
+					s.apps.observe(conns, now)
+				}
+			}
+		}
+	}
+}
+
+// Apps lists apps seen recently, newest first, with any per-app rule.
+func (s *Service) Apps() api.AppList {
+	if st, ok := s.core.(core.Stats); ok && s.core.Running() {
+		if conns, err := st.Connections(); err == nil {
+			s.apps.observe(conns, time.Now())
+		}
+	}
+	s.apps.mu.Lock()
+	out := make([]api.AppInfo, 0, len(s.apps.apps))
+	for _, a := range s.apps.apps {
+		out = append(out, *a)
+	}
+	s.apps.mu.Unlock()
+	s.mu.Lock()
+	for i := range out {
+		for _, line := range s.prof.Rules {
+			if r, err := profile.ParseRule(line); err == nil && r.Type == profile.RuleProcessName && strings.EqualFold(r.Value, out[i].Match) {
+				out[i].Rule = r.Policy
+				break
+			}
+		}
+	}
+	s.mu.Unlock()
+	sort.Slice(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })
+	return api.AppList{Apps: out}
+}

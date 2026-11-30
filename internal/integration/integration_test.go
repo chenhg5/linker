@@ -4,6 +4,7 @@ package integration
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -240,6 +241,15 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	h.ok(&ex, "route", "explain", "--host", "www.example.com")
 	if ex["node"] != "DIRECT" {
 		t.Fatalf("explain after rule add = %v", ex)
+	}
+
+	// Everyday views: apps seen and the site check (sites are unreachable
+	// offline, so only the shape is checked; a local target must pass).
+	var apps api.AppList
+	h.ok(&apps, "app", "list")
+	sites, err := h.svc.CheckSites(context.Background(), []api.Site{{ID: "local", Name: "Local", URL: backend.URL}})
+	if err != nil || len(sites) != 1 || !sites[0].OK || sites[0].Via == "" {
+		t.Fatalf("check = %+v, %v", sites, err)
 	}
 
 	// The MCP server drives the same daemon.

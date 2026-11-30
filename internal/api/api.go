@@ -5,6 +5,8 @@
 package api
 
 import (
+	"time"
+
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
@@ -257,4 +259,48 @@ type RuleMove struct {
 	From   int  `json:"from"`
 	To     int  `json:"to"`
 	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// WithHost returns a copy of the request for host.
+func (r ExplainRequest) WithHost(host string) ExplainRequest {
+	r.Host = host
+	return r
+}
+
+// Site is a website the everyday check opens.
+type Site struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+// SiteResult is POST /v1/check: whether a site opens through Linker.
+type SiteResult struct {
+	Site
+	OK     bool   `json:"ok"`
+	MS     int    `json:"ms,omitempty"`
+	Status int    `json:"status,omitempty"`
+	Error  string `json:"error,omitempty"`
+	Via    string `json:"via,omitempty"` // node (or DIRECT) the rules send it to
+}
+
+// CheckRequest is POST /v1/check. Empty Sites checks the default list.
+type CheckRequest struct {
+	Sites []Site `json:"sites,omitempty"`
+}
+
+// AppInfo is one app that used the network recently.
+type AppInfo struct {
+	Name     string    `json:"name"`  // display name, e.g. "Google Chrome"
+	Path     string    `json:"path"`  // executable path
+	Match    string    `json:"match"` // value for a PROCESS-NAME rule
+	LastSeen time.Time `json:"last_seen"`
+	LastHost string    `json:"last_host,omitempty"`
+	Via      string    `json:"via,omitempty"`  // node or DIRECT it last used
+	Rule     string    `json:"rule,omitempty"` // policy of its PROCESS-NAME rule, if any
+}
+
+// AppList is GET /v1/apps.
+type AppList struct {
+	Apps []AppInfo `json:"apps"`
 }

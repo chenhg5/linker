@@ -129,6 +129,14 @@ func routes(s *Service) http.Handler {
 		}
 		return s.RemoveNodes(req)
 	})
+	h("POST /v1/check", func(r *http.Request) (any, error) {
+		var req api.CheckRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.CheckSites(r.Context(), req.Sites)
+	})
+	h("GET /v1/apps", func(r *http.Request) (any, error) { return s.Apps(), nil })
 	h("GET /v1/settings", func(r *http.Request) (any, error) { return s.Settings(), nil })
 	h("PUT /v1/settings", func(r *http.Request) (any, error) {
 		var req api.Settings
@@ -313,6 +321,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	}
 	srv := &http.Server{Handler: Handler(s, ep.Token), ReadHeaderTimeout: 10 * time.Second}
 	go s.SampleTraffic(ctx)
+	go s.TrackApps(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()

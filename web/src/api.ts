@@ -137,6 +137,27 @@ export interface Settings {
   launch_at_login_supported: boolean;
 }
 
+export interface SiteResult {
+  id: string;
+  name: string;
+  url: string;
+  ok: boolean;
+  ms?: number;
+  status?: number;
+  error?: string;
+  via?: string;
+}
+
+export interface AppInfo {
+  name: string;
+  path: string;
+  match: string;
+  last_seen: string;
+  last_host?: string;
+  via?: string;
+  rule?: string;
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -160,6 +181,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   status: () => call<Status>("GET", "/v1/status"),
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
+  checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),
+  apps: () => call<{ apps: AppInfo[] }>("GET", "/v1/apps"),
   settings: () => call<Settings>("GET", "/v1/settings"),
   putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),

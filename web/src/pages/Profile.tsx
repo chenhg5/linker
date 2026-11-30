@@ -53,7 +53,7 @@ export default function Profile() {
           <Save size={13} /> {t("prof.save")}
         </button>
       </PageHeader>
-      <div className="flex flex-1 flex-col px-6 pb-6">
+      <div className="flex flex-1 flex-col px-10 pb-10">
         <textarea
           spellCheck={false}
           aria-label="Profile YAML"

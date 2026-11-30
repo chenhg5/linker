@@ -13,6 +13,7 @@ export default {
         muted: v("muted"),
         accent: v("accent"),
         accent2: v("accent2"),
+        soft: v("soft"),
         good: v("good"),
         warn: v("warn"),
         bad: v("bad"),
@@ -22,7 +23,7 @@ export default {
         mono: ["\"SF Mono\"", "ui-monospace", "Menlo", "Consolas", "monospace"],
       },
       boxShadow: {
-        card: "0 1px 2px rgb(0 0 0 / 0.04), 0 0 0 1px rgb(var(--line) / 1)",
+        card: "0 1px 2px rgb(24 62 75 / 0.04), 0 0 0 1px rgb(var(--line) / 1)",
       },
     },
   },

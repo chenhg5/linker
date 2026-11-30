@@ -62,7 +62,7 @@ export default function Settings() {
           {busy ? <Loader2 size={13} className="animate-spin" /> : <Save size={13} />} {t("prof.save")}
         </button>
       </PageHeader>
-      <div className="flex-1 space-y-4 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.general")}</div>
           <Row title={t("set.login")} hint={s.launch_at_login_supported ? t("set.login.hint") : t("set.login.na")}>
@@ -92,7 +92,7 @@ export default function Settings() {
         </section>
 
         <section className="card overflow-hidden">
-          <div className="label border-b border-line px-5 py-2.5">DNS</div>
+          <div className="label border-b border-line px-5 py-2.5">{t("set.dnsSection")}</div>
           <Row title={t("set.dnsRemote")} hint={t("set.dnsRemote.hint")}>
             <input className="field w-72 font-mono text-[12px]" defaultValue={list(s.dns_remote)} onBlur={(e) => setS({ ...s, dns_remote: parse(e.target.value) })} aria-label={t("set.dnsRemote")} />
           </Row>

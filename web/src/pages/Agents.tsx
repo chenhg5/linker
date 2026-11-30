@@ -93,7 +93,7 @@ export default function Agents() {
   return (
     <>
       <PageHeader title={t("ag.title")} subtitle={t("ag.subtitle")} />
-      <div className="flex-1 space-y-4 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         <ConnectCard />
         <section className="card p-5">
           <div className="flex items-center gap-2">

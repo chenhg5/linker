@@ -87,6 +87,7 @@ type Service struct {
 	// ctrl and secret address the core's private stats API.
 	ctrl, secret string
 	traffic      trafficState
+	apps         appTracker
 
 	// spCache holds the last OS proxy reading; reading it runs
 	// networksetup on macOS, too slow for once-a-second polling.

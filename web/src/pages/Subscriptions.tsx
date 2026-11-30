@@ -58,7 +58,7 @@ export default function Subscriptions() {
           <Plus size={14} /> {t("sub.add")}
         </button>
       </PageHeader>
-      <div className="flex-1 space-y-3 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 space-y-3 overflow-y-auto px-10 pb-10">
         {data?.length === 0 && (
           <Empty icon={<Rss size={28} />} title={t("sub.empty")}>
             {t("sub.emptyBody")}

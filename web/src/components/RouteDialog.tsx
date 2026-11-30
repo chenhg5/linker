@@ -96,7 +96,7 @@ export function RouteDialog({ conn, onClose, onDone }: { conn: Connection; onClo
                 key={p}
                 onClick={() => setPolicy(p)}
                 className={`rounded-md border px-2.5 py-1 text-[12px] transition-colors ${
-                  policy === p ? "border-accent bg-accent text-white" : "border-line hover:border-fg/20"
+                  policy === p ? "border-accent bg-accent text-bg" : "border-line hover:border-fg/20"
                 }`}
               >
                 {p}
@@ -109,7 +109,7 @@ export function RouteDialog({ conn, onClose, onDone }: { conn: Connection; onClo
             <span className="text-muted">{t("route.now")}</span>
             <span className="rounded bg-fg/[0.07] px-1.5 py-px">{before?.chain?.join(" → ") ?? conn.chain.join(" → ")}</span>
             <ArrowRight size={12} className="text-muted" />
-            <span className="rounded bg-accent px-1.5 py-px font-medium text-white">{policy}</span>
+            <span className="rounded bg-accent px-1.5 py-px font-medium text-bg">{policy}</span>
           </div>
           <div className="mt-2 font-mono text-[11px] text-muted">{rule}</div>
           {scope === "app" && <div className="mt-1 text-[11px] text-muted">{t("route.appHint")}</div>}

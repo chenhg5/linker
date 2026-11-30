@@ -63,7 +63,7 @@ export default function Policies() {
           <Plus size={14} /> {t("pol.import")}
         </button>
       </PageHeader>
-      <div className="flex-1 space-y-4 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         {groups.length === 0 && (
           <Empty icon={<Layers size={28} />} title={t("pol.empty")}>
             {t("pol.emptyBody")}

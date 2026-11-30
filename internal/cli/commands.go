@@ -298,6 +298,25 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "site", Verb: "check", Summary: "can Google, YouTube, ChatGPT, GitHub, Netflix, Baidu be opened through Linker right now",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[[]api.SiteResult](ctx, e, http.MethodPost, "/v1/check", api.CheckRequest{})
+			},
+			Human: func(w io.Writer, v any) {
+				for _, r := range v.([]api.SiteResult) {
+					if r.OK {
+						fmt.Fprintf(w, "✓ %-10s %5d ms  via %s\n", r.Name, r.MS, r.Via)
+					} else {
+						fmt.Fprintf(w, "✗ %-10s %s\n", r.Name, r.Error)
+					}
+				}
+			},
+		},
+		{
+			Noun: "app", Verb: "list", Summary: "apps that used the network recently, the route they took, and any per-app rule",
+			Run: get[api.AppList]("/v1/apps"),
+		},
+		{
 			Noun: "traffic", Verb: "show", Summary: "current upload/download speed, totals and open connections",
 			Run: get[api.Traffic]("/v1/traffic"),
 			Human: func(w io.Writer, v any) {

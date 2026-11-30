@@ -36,7 +36,7 @@ export default function Overview() {
   return (
     <>
       <PageHeader title={t("ov.title")} subtitle={status.running ? t("ov.listening", { addr: status.listen }) : t("ov.stopped")} />
-      <div className="flex-1 overflow-y-auto px-6 pb-6">
+      <div className="flex-1 overflow-y-auto px-10 pb-10">
         <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
           {/* Power, mode, speed */}
           <section className="card relative overflow-hidden p-5">
@@ -65,7 +65,7 @@ export default function Overview() {
                 }
                 className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full transition-all duration-300 active:scale-95 ${
                   status.running
-                    ? "bg-gradient-to-br from-accent to-accent2 text-white shadow-[0_10px_28px_-8px_rgb(var(--accent)/0.65)]"
+                    ? "bg-gradient-to-br from-accent2 to-accent text-bg shadow-[0_10px_28px_-8px_rgb(var(--accent)/0.65)]"
                     : "bg-fg/[0.07] text-muted hover:bg-fg/10 hover:text-fg"
                 }`}
               >
@@ -267,7 +267,7 @@ function RouteTester() {
             {(ex.chain ?? [ex.policy]).map((c, i) => (
               <span key={i} className="flex items-center gap-1.5">
                 {i > 0 && <ArrowRight size={12} className="text-muted" />}
-                <span className={`rounded-md px-2 py-0.5 font-medium ${i === (ex.chain?.length ?? 1) - 1 ? "bg-accent text-white" : "bg-fg/[0.06]"}`}>{c}</span>
+                <span className={`rounded-md px-2 py-0.5 font-medium ${i === (ex.chain?.length ?? 1) - 1 ? "bg-accent text-bg" : "bg-fg/[0.06]"}`}>{c}</span>
               </span>
             ))}
           </div>
