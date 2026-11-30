@@ -1,0 +1,209 @@
+// Package api is the JSON contract between linkerd (the daemon) and its
+// clients: the CLI, the desktop app and agents. All endpoints live under
+// /v1 on the daemon's loopback address and need the bearer token stored in
+// the daemon file.
+package api
+
+import (
+	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/node"
+	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/route"
+	"github.com/chenhg5/linker/internal/sysproxy"
+)
+
+// Error codes. Each maps to a CLI exit code.
+const (
+	CodeBadRequest   = "bad_request"  // exit 2
+	CodeNotFound     = "not_found"    // exit 3
+	CodeUnauthorized = "unauthorized" // exit 4
+	CodeInvalid      = "invalid"      // exit 5: config invalid or state conflict
+	CodeConflict     = "conflict"     // exit 5: profile changed since revision
+	CodeUnavailable  = "unavailable"  // exit 6: daemon or core not reachable
+	CodeUnsupported  = "unsupported"  // exit 7
+	CodeInternal     = "internal"     // exit 1
+)
+
+// Error is the body of every non-2xx response.
+type Error struct {
+	Code       string `json:"error"`
+	Message    string `json:"message"`
+	Suggestion string `json:"suggestion,omitempty"`
+	Retryable  bool   `json:"retryable"`
+}
+
+func (e *Error) Error() string { return e.Message }
+
+// Status is GET /v1/status.
+type Status struct {
+	Version     string            `json:"version"`
+	Core        string            `json:"core"`
+	CoreVersion string            `json:"core_version"`
+	Running     bool              `json:"running"`
+	Mode        string            `json:"mode"`
+	Listen      string            `json:"listen"`
+	SystemProxy *sysproxy.Status  `json:"system_proxy,omitempty"`
+	Home        string            `json:"home"`
+	Revision    string            `json:"revision"`
+	Nodes       int               `json:"nodes"`
+	Groups      []core.GroupState `json:"groups,omitempty"`
+	LastError   string            `json:"last_error,omitempty"`
+	Warnings    []string          `json:"warnings,omitempty"`
+}
+
+// Change is the result of a state-changing request.
+type Change struct {
+	DryRun   bool     `json:"dry_run"`
+	Applied  bool     `json:"applied"`
+	Revision string   `json:"revision"`
+	Reloaded bool     `json:"reloaded"`
+	Summary  string   `json:"summary"`
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// StartRequest is POST /v1/core/start.
+type StartRequest struct {
+	SystemProxy bool `json:"system_proxy,omitempty"`
+}
+
+// Profile is GET /v1/profile and the body of PUT /v1/profile.
+type Profile struct {
+	YAML     string `json:"yaml"`
+	Revision string `json:"revision"`
+	DryRun   bool   `json:"dry_run,omitempty"`
+}
+
+// ModeRequest is POST /v1/mode.
+type ModeRequest struct {
+	Mode   string `json:"mode"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// NodeList is GET /v1/nodes.
+type NodeList struct {
+	Nodes []NodeInfo `json:"nodes"`
+}
+
+// NodeInfo is a node plus where it came from.
+type NodeInfo struct {
+	node.Node
+	Source string `json:"source"` // "profile" or "subscription:<name>"
+}
+
+// ImportRequest is POST /v1/nodes/import: share links, base64 or Clash YAML.
+type ImportRequest struct {
+	Text   string `json:"text"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// ImportResult reports an import.
+type ImportResult struct {
+	Change
+	Format   string             `json:"format"`
+	Imported []string           `json:"imported"`
+	Skipped  []node.SkippedItem `json:"skipped,omitempty"`
+}
+
+// NamesRequest names nodes, rules or subscriptions.
+type NamesRequest struct {
+	Names  []string `json:"names"`
+	DryRun bool     `json:"dry_run,omitempty"`
+}
+
+// SelectRequest is POST /v1/groups/select.
+type SelectRequest struct {
+	Group  string `json:"group"`
+	Member string `json:"member"`
+}
+
+// TestRequest is POST /v1/test. Empty Names tests every node.
+type TestRequest struct {
+	Names     []string `json:"names,omitempty"`
+	Group     string   `json:"group,omitempty"`
+	URL       string   `json:"url,omitempty"`
+	TimeoutMS int      `json:"timeout_ms,omitempty"`
+}
+
+// TestResult is the answer to POST /v1/test, fastest first.
+type TestResult struct {
+	URL     string       `json:"url"`
+	Results []core.Delay `json:"results"`
+}
+
+// SubscriptionAdd is POST /v1/subscriptions/add.
+type SubscriptionAdd struct {
+	profile.Subscription
+	// Group, if set, adds the subscription's nodes to this group (created as
+	// a select group when missing).
+	Group string `json:"group,omitempty"`
+	// Update fetches the subscription right away.
+	Update bool `json:"update,omitempty"`
+	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// SubscriptionInfo is one entry of GET /v1/subscriptions.
+type SubscriptionInfo struct {
+	profile.Subscription
+	Nodes     int    `json:"nodes"`
+	UpdatedAt string `json:"updated_at,omitempty"`
+	LastError string `json:"last_error,omitempty"`
+}
+
+// SubscriptionUpdateResult is POST /v1/subscriptions/update.
+type SubscriptionUpdateResult struct {
+	Name    string             `json:"name"`
+	Format  string             `json:"format,omitempty"`
+	Nodes   int                `json:"nodes"`
+	Skipped []node.SkippedItem `json:"skipped,omitempty"`
+	Error   string             `json:"error,omitempty"`
+}
+
+// RuleList is GET /v1/rules.
+type RuleList struct {
+	Rules []profile.Rule `json:"rules"`
+}
+
+// RuleAdd is POST /v1/rules/add. Position 0 inserts at the top; -1 (or a
+// position past the end) inserts just before the final MATCH rule.
+type RuleAdd struct {
+	Rule     string `json:"rule"`
+	Position int    `json:"position"`
+	DryRun   bool   `json:"dry_run,omitempty"`
+}
+
+// RuleRemove is POST /v1/rules/remove: by exact line or by index.
+type RuleRemove struct {
+	Rule   string `json:"rule,omitempty"`
+	Index  *int   `json:"index,omitempty"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// ExplainRequest is POST /v1/route/explain.
+type ExplainRequest struct {
+	route.Request
+	// Resolve looks the host up with the system resolver for IP rules.
+	Resolve bool `json:"resolve,omitempty"`
+	Verbose bool `json:"verbose,omitempty"`
+}
+
+// SystemProxyRequest is POST /v1/system-proxy.
+type SystemProxyRequest struct {
+	Enabled bool `json:"enabled"`
+	DryRun  bool `json:"dry_run,omitempty"`
+}
+
+// ClashImport is POST /v1/profile/import-clash: replace the profile with a
+// converted Clash config.
+type ClashImport struct {
+	YAML   string `json:"yaml"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// ClashImportResult reports a Clash conversion.
+type ClashImportResult struct {
+	Change
+	Proxies int                     `json:"proxies"`
+	Groups  int                     `json:"groups"`
+	Rules   int                     `json:"rules"`
+	Dropped []profile.ImportWarning `json:"dropped,omitempty"`
+}

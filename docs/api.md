@@ -1,0 +1,69 @@
+# Daemon API
+
+`linker daemon run` serves a JSON API on loopback (default `127.0.0.1:9097`). On start it writes `<home>/daemon.json` (mode 0600):
+
+```json
+{"addr": "127.0.0.1:9097", "token": "…", "pid": 1234}
+```
+
+Every request needs `Authorization: Bearer <token>`. The CLI reads this file for you; other clients (the app, agents' own tools) should do the same. The file is removed when the daemon exits.
+
+## Errors
+
+Non-2xx responses carry:
+
+```json
+{"error": "not_found", "message": "group \"X\" has no member \"Y\"", "suggestion": "members: A, B", "retryable": false}
+```
+
+| `error` | HTTP | CLI exit |
+|---|---|---|
+| `bad_request` | 400 | 2 |
+| `not_found` | 404 | 3 |
+| `unauthorized` | 401 | 4 |
+| `invalid` (bad profile or state) | 422 | 5 |
+| `conflict` (stale revision) | 409 | 5 |
+| `unavailable` (daemon or core down) | 503 | 6 |
+| `unsupported` (platform) | 501 | 7 |
+| `internal` | 500 | 1 |
+
+## Changes
+
+State-changing endpoints accept `"dry_run": true` (validate, compile and check with the core, change nothing) and return:
+
+```json
+{"dry_run": false, "applied": true, "revision": "d932e2d9eec2", "reloaded": true, "summary": "rule … added at 0", "warnings": []}
+```
+
+`reloaded` is true when the running core picked the change up. Select-group choices are kept across reloads.
+
+## Endpoints
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, last error |
+| `POST /v1/core/start` | `{"system_proxy": bool}` | Change |
+| `POST /v1/core/stop` | | Change (also restores the OS proxy if Linker set it) |
+| `GET /v1/profile` | | `{"yaml", "revision"}` |
+| `PUT /v1/profile` | `{"yaml", "revision"?, "dry_run"?}` | Change; `conflict` if `revision` is stale |
+| `POST /v1/profile/check` | `{"yaml"?}` | Change (dry run) |
+| `GET /v1/profile/compiled` | | sing-box config JSON (contains secrets) |
+| `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts and `dropped` items |
+| `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
+| `GET /v1/nodes[?secrets=true]` | | nodes with `source` (`profile` or `subscription:<name>`) |
+| `POST /v1/nodes/import` | `{"text", "dry_run"?}` share links, base64 or Clash YAML | `imported`, `skipped` |
+| `POST /v1/nodes/remove` | `{"names": [], "dry_run"?}` | Change |
+| `GET /v1/groups` | | `[{"name", "type", "members", "selected", "now"}]` |
+| `POST /v1/groups/select` | `{"group", "member"}` | Change |
+| `POST /v1/test` | `{"names"?, "group"?, "url"?, "timeout_ms"?}` | delays, fastest first, failures last |
+| `GET /v1/rules` | | parsed rules |
+| `POST /v1/rules/add` | `{"rule", "position", "dry_run"?}` position 0 = top, -1 = before MATCH | Change |
+| `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
+| `POST /v1/route/explain` | `{"host", "port"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule, policy chain, final node, rules that could not be evaluated offline |
+| `GET /v1/subscriptions` | | subscriptions with node counts and last update |
+| `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "interval"?, "group"?, "update"?, "dry_run"?}` | Change |
+| `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |
+| `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change |
+| `POST /v1/system-proxy` | `{"enabled", "dry_run"?}` | Change |
+
+Subscriptions are fetched with a User-Agent containing `clash.meta`, so providers return Clash YAML when they can. If a direct fetch fails while the core is running, Linker retries through its own proxy.

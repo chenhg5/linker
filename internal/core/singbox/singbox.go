@@ -1,0 +1,210 @@
+// Package singbox embeds sing-box as Linker's proxy core.
+//
+// Protocol support depends on build tags (see Makefile TAGS): QUIC-based
+// protocols (Hysteria2, TUIC) need with_quic, uTLS and REALITY need
+// with_utls, the TUN stack needs with_gvisor.
+package singbox
+
+import (
+	"context"
+	"fmt"
+	"sync"
+	"time"
+
+	box "github.com/sagernet/sing-box"
+	"github.com/sagernet/sing-box/adapter"
+	"github.com/sagernet/sing-box/common/urltest"
+	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/include"
+	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-box/protocol/group"
+	"github.com/sagernet/sing/common/json"
+
+	"github.com/chenhg5/linker/internal/core"
+)
+
+// Core runs sing-box in-process.
+type Core struct {
+	mu     sync.Mutex
+	box    *box.Box
+	cancel context.CancelFunc
+}
+
+var _ core.Core = (*Core)(nil)
+
+// New returns a stopped core.
+func New() *Core { return &Core{} }
+
+// Name implements core.Core.
+func (c *Core) Name() string { return "sing-box" }
+
+// Version implements core.Core.
+func (c *Core) Version() string { return C.Version }
+
+func parse(ctx context.Context, config []byte) (option.Options, error) {
+	opts, err := json.UnmarshalExtendedContext[option.Options](ctx, config)
+	if err != nil {
+		return option.Options{}, fmt.Errorf("sing-box config: %w", err)
+	}
+	return opts, nil
+}
+
+// Check implements core.Core: it parses the config and builds (but does
+// not start) a box, which catches unknown fields and bad references.
+func (c *Core) Check(config []byte) error {
+	ctx, cancel := context.WithCancel(include.Context(context.Background()))
+	defer cancel()
+	opts, err := parse(ctx, config)
+	if err != nil {
+		return err
+	}
+	b, err := box.New(box.Options{Options: opts, Context: ctx})
+	if err != nil {
+		return fmt.Errorf("sing-box: %w", err)
+	}
+	return b.Close()
+}
+
+// Start implements core.Core.
+func (c *Core) Start(config []byte) error {
+	ctx, cancel := context.WithCancel(include.Context(context.Background()))
+	opts, err := parse(ctx, config)
+	if err != nil {
+		cancel()
+		return err
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	// Listeners must be released before the new box binds the same ports.
+	c.stopLocked()
+	b, err := box.New(box.Options{Options: opts, Context: ctx})
+	if err != nil {
+		cancel()
+		return fmt.Errorf("sing-box: %w", err)
+	}
+	if err := b.Start(); err != nil {
+		_ = b.Close()
+		cancel()
+		return fmt.Errorf("sing-box start: %w", err)
+	}
+	c.box, c.cancel = b, cancel
+	return nil
+}
+
+// Stop implements core.Core.
+func (c *Core) Stop() error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.stopLocked()
+}
+
+func (c *Core) stopLocked() error {
+	if c.box == nil {
+		return nil
+	}
+	err := c.box.Close()
+	c.cancel()
+	c.box, c.cancel = nil, nil
+	return err
+}
+
+// Running implements core.Core.
+func (c *Core) Running() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.box != nil
+}
+
+func (c *Core) running() (*box.Box, error) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.box == nil {
+		return nil, core.ErrNotRunning
+	}
+	return c.box, nil
+}
+
+// Groups implements core.Core.
+func (c *Core) Groups() ([]core.GroupState, error) {
+	b, err := c.running()
+	if err != nil {
+		return nil, err
+	}
+	var out []core.GroupState
+	for _, ob := range b.Outbound().Outbounds() {
+		g, ok := ob.(adapter.OutboundGroup)
+		if !ok {
+			continue
+		}
+		st := core.GroupState{Name: ob.Tag(), Members: g.All()}
+		switch ob.Type() {
+		case C.TypeSelector:
+			st.Type = "select"
+		case C.TypeURLTest:
+			st.Type = "url-test"
+		default:
+			st.Type = ob.Type()
+		}
+		if sel := g.Selected(""); sel != nil {
+			st.Selected = sel.Tag()
+			st.Now = group.RealTag(ob, "")
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+// Select implements core.Core.
+func (c *Core) Select(groupName, member string) error {
+	b, err := c.running()
+	if err != nil {
+		return err
+	}
+	ob, ok := b.Outbound().Outbound(groupName)
+	if !ok {
+		return fmt.Errorf("group %q not found", groupName)
+	}
+	sel, ok := ob.(*group.Selector)
+	if !ok {
+		return fmt.Errorf("group %q is %s, only select groups can be switched", groupName, ob.Type())
+	}
+	if !sel.SelectOutbound(member) {
+		return fmt.Errorf("group %q has no member %q", groupName, member)
+	}
+	return nil
+}
+
+// Test implements core.Core. Names are tested concurrently.
+func (c *Core) Test(ctx context.Context, names []string, url string, timeout time.Duration) ([]core.Delay, error) {
+	b, err := c.running()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]core.Delay, len(names))
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 16)
+	for i, name := range names {
+		out[i].Name = name
+		ob, ok := b.Outbound().Outbound(name)
+		if !ok {
+			out[i].Error = "not found"
+			continue
+		}
+		wg.Add(1)
+		go func(i int, ob adapter.Outbound) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			tctx, cancel := context.WithTimeout(ctx, timeout)
+			defer cancel()
+			ms, err := urltest.URLTest(tctx, url, ob)
+			if err != nil {
+				out[i].Error = err.Error()
+				return
+			}
+			out[i].MS = int(ms)
+		}(i, ob)
+	}
+	wg.Wait()
+	return out, nil
+}

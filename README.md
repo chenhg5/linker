@@ -1,0 +1,44 @@
+# Linker
+
+An agent-friendly proxy client for macOS and Windows, in the spirit of Surge, built on the [sing-box](https://sing-box.sagernet.org/) core.
+
+> 一个对 agent 友好的代理客户端（类 Surge），基于 sing-box 内核，支持 macOS 与 Windows。CLI 与本地 API 让 Claude Code、Codex 等 agent 可以直接查看、测速、切换线路和修改规则。
+
+**Status: M0 (engine + CLI).** The desktop app (Wails v3) comes in M1. See [docs/research-architecture.md](docs/research-architecture.md) for the plan.
+
+## What works today
+
+- **Protocols:** VLESS (incl. REALITY / Vision), VMess, Shadowsocks (incl. 2022, obfs/v2ray-plugin), Trojan, Hysteria2, TUIC, SOCKS5, HTTP(S); WebSocket, gRPC, HTTP/2 and HTTPUpgrade transports; uTLS fingerprints.
+- **Import:** share links, base64 subscription lists, Clash/mihomo YAML subscriptions, and whole Clash configs (proxies, groups and rules converted, with a report of anything dropped).
+- **Profile:** one readable YAML file with Surge/Clash-style rules: `DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `DOMAIN-REGEX`, `IP-CIDR`, `SRC-IP-CIDR`, `GEOIP`, `GEOSITE`, `PROCESS-NAME`, `PROCESS-PATH`, `DST-PORT`, `NETWORK`, `RULE-SET`, `IN-USER` (per-browser routing), `MATCH`. See [docs/profile.md](docs/profile.md).
+- **Policy groups:** `select` (switch live, remembered across restarts), `url-test` (automatic fastest), `fallback` (approximated by url-test for now).
+- **Modes:** rule, global, direct.
+- **System proxy** on macOS (`networksetup`) and Windows (WinINet registry), restored when the core stops.
+- **Agent interface:** `linker` CLI with JSON output, structured errors, distinct exit codes, `--dry-run`, optimistic locking on profile edits, and `linker route explain` to answer "which rule and node will this request use?". The same operations are on a local HTTP API ([docs/api.md](docs/api.md)).
+
+## Quick start
+
+```bash
+make build                       # bin/linker (Go 1.26+)
+bin/linker daemon run &          # linkerd: profile, core, API
+bin/linker node import --text "vless://...#US"
+bin/linker sub add --name airport --url "https://..." --group Proxy
+bin/linker core start --system-proxy
+bin/linker node test --group Proxy
+bin/linker group select --group Proxy --member "US"
+bin/linker rule add --rule "PROCESS-NAME,Cursor,Proxy"
+bin/linker route explain --host api.openai.com --process Cursor
+```
+
+Data lives in `~/Library/Application Support/linker` (macOS), `%AppData%\linker` (Windows) or `~/.config/linker`; set `LINKER_HOME` or `--home` to override.
+
+## For agents
+
+- Run `linker schema` to get every command, flag and exit code as JSON.
+- Output is JSON whenever stdout is not a terminal; errors go to stderr as `{"error", "message", "suggestion", "retryable"}`.
+- Exit codes: 0 ok, 1 internal, 2 usage, 3 not found, 4 auth, 5 invalid/conflict, 6 daemon or core unavailable, 7 unsupported, 10 dry-run ok.
+- Change safely: every state-changing command takes `--dry-run`; `linker profile set --revision <rev>` fails if someone else edited the profile first.
+
+## License
+
+GPL-3.0-or-later. Linker embeds sing-box (GPL-3.0-or-later). Linker is an independent project and is not affiliated with or endorsed by sing-box.

@@ -1,0 +1,52 @@
+# AGENTS.md
+
+Guidance for coding agents working in this repository.
+
+## What this is
+
+Linker is an agent-friendly proxy client (Surge-like) for macOS and Windows. One Go module ships one binary, `linker`, which is both the CLI and the daemon (`linker daemon run`, called linkerd in docs). The daemon embeds sing-box as its proxy core. The desktop app (Wails v3, React) arrives in M1. Design and roadmap: [docs/research-architecture.md](docs/research-architecture.md).
+
+## Layout
+
+```
+cmd/linker              entry point; wires the sing-box core into the CLI
+internal/node           protocol-neutral Node model; share-link, base64 and Clash proxy codecs
+internal/profile        user profile (YAML): proxies, subscriptions, groups, rules; Clash config import
+internal/compile        profile -> sing-box JSON (pure, no core dependency)
+internal/core           Core interface; core/singbox embeds sing-box
+internal/route          offline "which rule / node would this request use" explainer
+internal/sysproxy       OS proxy settings (_darwin.go, _windows.go, _other.go)
+internal/daemon         Service (all operations) and the HTTP API server
+internal/api            JSON contract shared by daemon and clients
+internal/client         Go client for the daemon API
+internal/cli            command table, output, exit codes
+internal/integration    daemon + HTTP + client + CLI + real core in one process
+```
+
+Dependencies point inward: `node` and `profile` know nothing about sing-box; only `core/singbox` and `cmd/linker` import it.
+
+## Commands
+
+```bash
+make build    # bin/linker
+make vet      # gofmt check + go vet
+make test     # go test -race with sing-box build tags
+make check    # vet + test (what CI runs on Linux, macOS and Windows)
+make cross    # release binaries for darwin/windows/linux
+```
+
+Always build and test through `make` (or pass `-tags "$(TAGS)"`): without the tags, QUIC, uTLS/REALITY and TUN support are compiled out and configs using them fail.
+
+Before you finish a change, run `make vet` and `make test`.
+
+## Rules
+
+- **Format.** `gofmt` all Go files; CI fails otherwise.
+- **Platforms.** CI runs on Linux, macOS and Windows. Keep OS-specific code in `_darwin.go`, `_windows.go`, `_other.go` files.
+- **CLI design.** Commands are `noun verb` with long flags; JSON when stdout is not a terminal; structured errors with code, suggestion and retryable; distinct exit codes; `--dry-run` on state-changing commands. Commands are declared once in `internal/cli/commands.go`, which drives parsing, help and `linker schema`; keep it accurate.
+- **API changes.** Update `internal/api`, `docs/api.md` and the CLI together. Keep old clients working.
+- **sing-box upgrades.** Only `internal/compile` and `internal/core/singbox` should need changes. `TestCheckDefaultAndRichProfiles` runs every construct the compiler emits through the embedded sing-box; extend it when the compiler learns something new.
+- **Tests.** Prefer unit tests next to the code; use `internal/integration` for flows across daemon, API and CLI. Tests must not depend on `LINKER_HOME` or the user's real config (pass `--home` / temp dirs) and must not need internet access.
+- **Secrets.** Node passwords and UUIDs are secrets. Never log them; the API masks them unless asked (`?secrets=true`). Profile and cache files are written with mode 0600.
+- **License.** GPL-3.0-or-later. Do not use the sing-box name for the product or imply endorsement (sing-box license, additional terms).
+- **Docs.** User-facing behaviour changes go into `README.md` or `docs/`. Write docs, comments and commit messages in English.

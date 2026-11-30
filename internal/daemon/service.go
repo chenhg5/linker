@@ -1,0 +1,1063 @@
+// Package daemon is linkerd: it owns the profile, drives the proxy core,
+// manages subscriptions and the system proxy, and serves the local API.
+package daemon
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/node"
+	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/route"
+	"github.com/chenhg5/linker/internal/sysproxy"
+	"github.com/chenhg5/linker/internal/version"
+	"gopkg.in/yaml.v3"
+)
+
+// SystemProxy abstracts the OS proxy settings (swapped out in tests).
+type SystemProxy interface {
+	Enable(host string, port int) error
+	Disable() error
+	Get() (sysproxy.Status, error)
+}
+
+type osProxy struct{}
+
+func (osProxy) Enable(h string, p int) error  { return sysproxy.Enable(h, p) }
+func (osProxy) Disable() error                { return sysproxy.Disable() }
+func (osProxy) Get() (sysproxy.Status, error) { return sysproxy.Get() }
+
+// Config configures a Service.
+type Config struct {
+	Home        string
+	Core        core.Core
+	SystemProxy SystemProxy // nil: the real OS settings
+	HTTPClient  *http.Client
+}
+
+// state is persisted runtime state that is not part of the profile.
+type state struct {
+	Selected map[string]string `json:"selected,omitempty"`
+	// SystemProxy records that Linker turned the OS proxy on, so it is
+	// turned off again on stop even after a crash.
+	SystemProxy bool `json:"system_proxy,omitempty"`
+	// Running asks the daemon to start the core when it starts.
+	Running bool `json:"running,omitempty"`
+}
+
+// subCache is the cached content of one subscription.
+type subCache struct {
+	Nodes     []node.Node        `yaml:"nodes"`
+	Format    string             `yaml:"format,omitempty"`
+	UpdatedAt time.Time          `yaml:"updated_at,omitempty"`
+	LastError string             `yaml:"last_error,omitempty"`
+	Skipped   []node.SkippedItem `yaml:"skipped,omitempty"`
+}
+
+// Service implements the daemon's operations. It is safe for concurrent use.
+type Service struct {
+	home string
+	core core.Core
+	sys  SystemProxy
+	http *http.Client
+
+	mu       sync.Mutex
+	prof     *profile.Profile
+	rev      string
+	st       state
+	subs     map[string]*subCache
+	lastErr  string
+	warnings []string
+}
+
+// Paths inside the home directory.
+func (s *Service) profilePath() string { return filepath.Join(s.home, "profile.yaml") }
+func (s *Service) statePath() string   { return filepath.Join(s.home, "state.json") }
+func (s *Service) cachePath() string   { return filepath.Join(s.home, "cache.db") }
+func (s *Service) subPath(name string) string {
+	return filepath.Join(s.home, "subscriptions", safeName(name)+".yaml")
+}
+
+var unsafeChars = regexp.MustCompile(`[^A-Za-z0-9._-]+`)
+
+func safeName(name string) string {
+	h := sha256.Sum256([]byte(name))
+	return unsafeChars.ReplaceAllString(name, "_") + "-" + hex.EncodeToString(h[:4])
+}
+
+// DefaultHome is the per-user data directory (LINKER_HOME overrides it).
+func DefaultHome() (string, error) {
+	if h := os.Getenv("LINKER_HOME"); h != "" {
+		return h, nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "linker"), nil
+}
+
+// New loads (or creates) the profile and state under cfg.Home.
+func New(cfg Config) (*Service, error) {
+	if cfg.Core == nil {
+		return nil, errors.New("daemon: no core")
+	}
+	s := &Service{home: cfg.Home, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+	if s.sys == nil {
+		s.sys = osProxy{}
+	}
+	if s.http == nil {
+		s.http = &http.Client{Timeout: 30 * time.Second}
+	}
+	if err := os.MkdirAll(s.home, 0o700); err != nil {
+		return nil, err
+	}
+	p, err := profile.Load(s.profilePath())
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		p = profile.Default()
+		if err := p.Save(s.profilePath()); err != nil {
+			return nil, err
+		}
+	case err != nil:
+		return nil, err
+	}
+	s.prof = p
+	s.rev = revision(p)
+	if b, err := os.ReadFile(s.statePath()); err == nil {
+		_ = json.Unmarshal(b, &s.st)
+	}
+	for _, sub := range p.Subscriptions {
+		s.loadSub(sub.Name)
+	}
+	return s, nil
+}
+
+func revision(p *profile.Profile) string {
+	b, _ := p.Marshal()
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:6])
+}
+
+func (s *Service) saveState() {
+	b, _ := json.MarshalIndent(s.st, "", "  ")
+	_ = os.WriteFile(s.statePath(), b, 0o600)
+}
+
+func (s *Service) loadSub(name string) *subCache {
+	if c, ok := s.subs[name]; ok {
+		return c
+	}
+	c := &subCache{}
+	if b, err := os.ReadFile(s.subPath(name)); err == nil {
+		_ = yaml.Unmarshal(b, c)
+	}
+	s.subs[name] = c
+	return c
+}
+
+func (s *Service) saveSub(name string, c *subCache) error {
+	s.subs[name] = c
+	b, err := yaml.Marshal(c)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(s.subPath(name)), 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(s.subPath(name), b, 0o600)
+}
+
+func (s *Service) subNodes(name string) []node.Node { return s.loadSub(name).Nodes }
+
+// errorf builds an API error.
+func errorf(code, suggestion, format string, a ...any) *api.Error {
+	return &api.Error{Code: code, Message: fmt.Sprintf(format, a...), Suggestion: suggestion,
+		Retryable: code == api.CodeUnavailable || code == api.CodeConflict}
+}
+
+// build resolves, compiles and checks p.
+func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result, []byte, error) {
+	r, err := p.Resolve(s.subNodes)
+	if err != nil {
+		return nil, nil, nil, errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
+	}
+	res, err := compile.SingBox(r, compile.Options{Selected: s.st.Selected, CacheFile: s.cachePath()})
+	if err != nil {
+		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
+	}
+	cfg := res.JSON()
+	if err := s.core.Check(cfg); err != nil {
+		return nil, nil, nil, errorf(api.CodeInvalid, "this build may lack a protocol (see build tags) or the config uses an unsupported option", "%v", err)
+	}
+	return r, res, cfg, nil
+}
+
+// captureSelection stores the core's live select-group choices in state.
+func (s *Service) captureSelection() {
+	groups, err := s.core.Groups()
+	if err != nil {
+		return
+	}
+	if s.st.Selected == nil {
+		s.st.Selected = map[string]string{}
+	}
+	for _, g := range groups {
+		if g.Type == "select" && g.Selected != "" {
+			s.st.Selected[g.Name] = g.Selected
+		}
+	}
+	s.saveState()
+}
+
+// apply validates p and, unless dry, saves it and reloads a running core.
+func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Change, error) {
+	_, res, cfg, err := s.build(p)
+	if err != nil {
+		return api.Change{}, err
+	}
+	ch := api.Change{DryRun: dry, Revision: revision(p), Summary: summary, Warnings: res.Warnings}
+	if dry {
+		ch.Revision = s.rev
+		return ch, nil
+	}
+	if err := p.Save(s.profilePath()); err != nil {
+		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
+	}
+	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
+	ch.Applied = true
+	if s.core.Running() {
+		s.captureSelection()
+		// Selections captured just now go into the reloaded config.
+		_, _, cfg, err = s.build(p)
+		if err != nil {
+			return ch, err
+		}
+		if err := s.core.Start(cfg); err != nil {
+			s.lastErr = err.Error()
+			return ch, errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err)
+		}
+		ch.Reloaded = true
+	}
+	return ch, nil
+}
+
+// Status reports daemon and core state.
+func (s *Service) Status() api.Status {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	st := api.Status{
+		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
+		Running: s.core.Running(), Mode: s.prof.Mode, Listen: s.prof.Listen, Home: s.home,
+		Revision: s.rev, LastError: s.lastErr, Warnings: s.warnings,
+	}
+	if r, err := s.prof.Resolve(s.subNodes); err == nil {
+		st.Nodes = len(r.Nodes)
+	}
+	if sp, err := s.sys.Get(); err == nil {
+		st.SystemProxy = &sp
+	}
+	st.Groups, _ = s.groupsLocked()
+	return st
+}
+
+// Start starts (or restarts) the core, optionally turning the system proxy on.
+func (s *Service) Start(req api.StartRequest) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.core.Running() {
+		s.captureSelection()
+	}
+	_, res, cfg, err := s.build(s.prof)
+	if err != nil {
+		return api.Change{}, err
+	}
+	if err := s.core.Start(cfg); err != nil {
+		s.lastErr = err.Error()
+		return api.Change{}, errorf(api.CodeUnavailable, "check that the listen port is free and remote rule sets can be downloaded", "%v", err)
+	}
+	s.lastErr = ""
+	s.warnings = res.Warnings
+	s.st.Running = true
+	ch := api.Change{Applied: true, Revision: s.rev, Summary: "core started on " + s.prof.Listen, Warnings: res.Warnings}
+	if req.SystemProxy {
+		if err := s.enableSystemProxy(); err != nil {
+			ch.Warnings = append(ch.Warnings, "system proxy: "+err.Error())
+		} else {
+			ch.Summary += "; system proxy on"
+		}
+	}
+	s.saveState()
+	return ch, nil
+}
+
+// Stop stops the core and restores the system proxy if Linker set it.
+func (s *Service) Stop() (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ch := api.Change{Applied: true, Revision: s.rev, Summary: "core stopped"}
+	if s.st.SystemProxy {
+		if err := s.sys.Disable(); err != nil {
+			ch.Warnings = append(ch.Warnings, "system proxy: "+err.Error())
+		} else {
+			s.st.SystemProxy = false
+			ch.Summary += "; system proxy off"
+		}
+	}
+	if s.core.Running() {
+		s.captureSelection()
+	}
+	if err := s.core.Stop(); err != nil {
+		return ch, errorf(api.CodeInternal, "", "stop: %v", err)
+	}
+	s.st.Running = false
+	s.saveState()
+	return ch, nil
+}
+
+// Shutdown is Stop without forgetting that the core should run next time.
+func (s *Service) Shutdown() {
+	s.mu.Lock()
+	running := s.st.Running
+	s.mu.Unlock()
+	_, _ = s.Stop()
+	s.mu.Lock()
+	s.st.Running = running
+	s.saveState()
+	s.mu.Unlock()
+}
+
+// Resume starts the core if it was running when the daemon last stopped.
+func (s *Service) Resume() error {
+	s.mu.Lock()
+	want := s.st.Running
+	s.mu.Unlock()
+	if !want {
+		return nil
+	}
+	_, err := s.Start(api.StartRequest{})
+	return err
+}
+
+func (s *Service) listenHostPort() (string, int, error) {
+	host, portStr, err := net.SplitHostPort(s.prof.Listen)
+	if err != nil {
+		return "", 0, err
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		return "", 0, err
+	}
+	if host == "" || host == "0.0.0.0" || host == "::" {
+		host = "127.0.0.1"
+	}
+	return host, port, nil
+}
+
+func (s *Service) enableSystemProxy() error {
+	host, port, err := s.listenHostPort()
+	if err != nil {
+		return err
+	}
+	if err := s.sys.Enable(host, port); err != nil {
+		return err
+	}
+	s.st.SystemProxy = true
+	return nil
+}
+
+// SetSystemProxy turns the OS proxy on or off.
+func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ch := api.Change{DryRun: req.DryRun, Revision: s.rev}
+	if req.Enabled {
+		host, port, err := s.listenHostPort()
+		if err != nil {
+			return ch, errorf(api.CodeInvalid, "", "listen address: %v", err)
+		}
+		ch.Summary = fmt.Sprintf("system proxy -> %s:%d", host, port)
+		if !s.core.Running() {
+			ch.Warnings = append(ch.Warnings, "the core is not running; traffic will fail until `linker core start`")
+		}
+		if req.DryRun {
+			return ch, nil
+		}
+		if err := s.enableSystemProxy(); err != nil {
+			return ch, sysErr(err)
+		}
+	} else {
+		ch.Summary = "system proxy off"
+		if req.DryRun {
+			return ch, nil
+		}
+		if err := s.sys.Disable(); err != nil {
+			return ch, sysErr(err)
+		}
+		s.st.SystemProxy = false
+	}
+	ch.Applied = true
+	s.saveState()
+	return ch, nil
+}
+
+func sysErr(err error) error {
+	if errors.Is(err, sysproxy.ErrUnsupported) {
+		return errorf(api.CodeUnsupported, "set your apps or browser to use the local proxy address manually", "%v", err)
+	}
+	return errorf(api.CodeInternal, "", "system proxy: %v", err)
+}
+
+// GetProfile returns the profile YAML and its revision.
+func (s *Service) GetProfile() api.Profile {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	b, _ := s.prof.Marshal()
+	return api.Profile{YAML: string(b), Revision: s.rev}
+}
+
+// PutProfile replaces the profile. A non-empty revision must match the
+// current one (optimistic locking).
+func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if req.Revision != "" && req.Revision != s.rev {
+		return api.Change{}, errorf(api.CodeConflict, "fetch the profile again and reapply your edit", "profile changed: revision is %s, you sent %s", s.rev, req.Revision)
+	}
+	p, err := profile.Parse([]byte(req.YAML))
+	if err != nil {
+		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
+	}
+	return s.apply(p, req.DryRun, "profile replaced")
+}
+
+// CheckProfile validates the current profile (or the given YAML).
+func (s *Service) CheckProfile(yamlText string) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof
+	if yamlText != "" {
+		var err error
+		if p, err = profile.Parse([]byte(yamlText)); err != nil {
+			return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
+		}
+	}
+	_, res, _, err := s.build(p)
+	if err != nil {
+		return api.Change{}, err
+	}
+	return api.Change{DryRun: true, Revision: revision(p), Summary: "profile is valid", Warnings: res.Warnings}, nil
+}
+
+// Compiled returns the core config the current profile compiles to.
+func (s *Service) Compiled() (json.RawMessage, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, _, cfg, err := s.build(s.prof)
+	return cfg, err
+}
+
+// ImportClash replaces the profile with a converted Clash config, keeping
+// the current listen address, DNS and subscriptions.
+func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, warns, err := profile.FromClash([]byte(req.YAML))
+	if err != nil {
+		return api.ClashImportResult{}, errorf(api.CodeInvalid, "pass a Clash or mihomo config with proxies and proxy-groups", "%v", err)
+	}
+	p.Listen, p.AllowLAN, p.DNS, p.Subscriptions = s.prof.Listen, s.prof.AllowLAN, s.prof.DNS, s.prof.Subscriptions
+	ch, err := s.apply(p, req.DryRun, "profile replaced from Clash config")
+	if err != nil {
+		return api.ClashImportResult{}, err
+	}
+	return api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns}, nil
+}
+
+// SetMode switches rule / global / direct.
+func (s *Service) SetMode(req api.ModeRequest) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	p.Mode = req.Mode
+	return s.apply(p, req.DryRun, "mode -> "+req.Mode)
+}
+
+// Nodes lists every node with secrets masked unless secrets is true.
+func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, err := s.prof.Resolve(s.subNodes)
+	if err != nil {
+		return api.NodeList{}, errorf(api.CodeInvalid, "", "%v", err)
+	}
+	inProfile := map[string]bool{}
+	for _, e := range s.prof.Proxies {
+		if n, err := e.Resolve(); err == nil {
+			inProfile[n.Name] = true
+		}
+	}
+	out := api.NodeList{Nodes: []api.NodeInfo{}}
+	for _, n := range r.Nodes {
+		src := "profile"
+		if !inProfile[n.Name] {
+			src = "subscription"
+			for _, sub := range s.prof.Subscriptions {
+				for _, sn := range s.subNodes(sub.Name) {
+					if sn.Name == n.Name || sub.Name+"/"+sn.Name == n.Name {
+						src = "subscription:" + sub.Name
+					}
+				}
+			}
+		}
+		if !secrets {
+			n = n.Redacted()
+		}
+		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src})
+	}
+	return out, nil
+}
+
+// ImportNodes adds nodes from share links, base64 or Clash YAML to the
+// profile and to the first select group.
+func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	parsed, err := node.ParseSubscription([]byte(req.Text))
+	if err != nil {
+		return api.ImportResult{}, errorf(api.CodeBadRequest, "pass share links (vless://, vmess://, ss://, trojan://, hy2://, tuic://), base64 of them, or Clash YAML", "%v", err)
+	}
+	p := s.prof.Clone()
+	taken := map[string]bool{profile.PolicyDirect: true, profile.PolicyReject: true}
+	if r, err := p.Resolve(s.subNodes); err == nil {
+		for _, n := range r.Nodes {
+			taken[n.Name] = true
+		}
+	}
+	for _, g := range p.Groups {
+		taken[g.Name] = true
+	}
+	nodes := node.Dedupe(parsed.Nodes, taken)
+	res := api.ImportResult{Format: parsed.Format, Skipped: parsed.Skipped, Imported: []string{}}
+	for _, n := range nodes {
+		p.Proxies = append(p.Proxies, profile.ProxyEntry{Node: n})
+		res.Imported = append(res.Imported, n.Name)
+	}
+	if len(nodes) == 0 {
+		return res, errorf(api.CodeBadRequest, "", "nothing to import (%d skipped)", len(parsed.Skipped))
+	}
+	// Make the new nodes selectable right away.
+	for i := range p.Groups {
+		if p.Groups[i].Type == profile.GroupSelect {
+			p.Groups[i].Proxies = append(p.Groups[i].Proxies, res.Imported...)
+			break
+		}
+	}
+	ch, err := s.apply(p, req.DryRun, fmt.Sprintf("imported %d node(s)", len(nodes)))
+	res.Change = ch
+	return res, err
+}
+
+// RemoveNodes deletes profile nodes and their group memberships.
+func (s *Service) RemoveNodes(req api.NamesRequest) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	drop := map[string]bool{}
+	for _, n := range req.Names {
+		drop[n] = true
+	}
+	kept := p.Proxies[:0]
+	removed := 0
+	for _, e := range p.Proxies {
+		n, err := e.Resolve()
+		if err == nil && drop[n.Name] {
+			removed++
+			continue
+		}
+		kept = append(kept, e)
+	}
+	if removed == 0 {
+		return api.Change{}, errorf(api.CodeNotFound, "`linker node list` shows names; subscription nodes are removed with their subscription", "no profile node named %s", strings.Join(req.Names, ", "))
+	}
+	p.Proxies = kept
+	for i := range p.Groups {
+		var ms []string
+		for _, m := range p.Groups[i].Proxies {
+			if !drop[m] {
+				ms = append(ms, m)
+			}
+		}
+		p.Groups[i].Proxies = ms
+	}
+	var rules []string
+	for _, line := range p.Rules {
+		if r, err := profile.ParseRule(line); err == nil && drop[r.Policy] {
+			continue
+		}
+		rules = append(rules, line)
+	}
+	p.Rules = rules
+	return s.apply(p, req.DryRun, fmt.Sprintf("removed %d node(s)", removed))
+}
+
+func (s *Service) groupsLocked() ([]core.GroupState, error) {
+	if s.core.Running() {
+		return s.core.Groups()
+	}
+	r, err := s.prof.Resolve(s.subNodes)
+	if err != nil {
+		return nil, err
+	}
+	var out []core.GroupState
+	for _, g := range r.Groups {
+		gs := core.GroupState{Name: g.Name, Type: g.Type, Members: g.Members}
+		if g.Type == profile.GroupFallback {
+			gs.Type = profile.GroupURLTest
+		}
+		gs.Selected = s.st.Selected[g.Name]
+		if gs.Selected == "" || !contains(g.Members, gs.Selected) {
+			gs.Selected = g.Members[0]
+		}
+		out = append(out, gs)
+	}
+	return out, nil
+}
+
+func contains(list []string, v string) bool {
+	for _, x := range list {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
+// Groups lists policy groups (live when the core runs).
+func (s *Service) Groups() ([]core.GroupState, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	g, err := s.groupsLocked()
+	if err != nil {
+		return nil, errorf(api.CodeInvalid, "", "%v", err)
+	}
+	if g == nil {
+		g = []core.GroupState{}
+	}
+	return g, nil
+}
+
+// Select switches a select group, live and persistently.
+func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, err := s.prof.Resolve(s.subNodes)
+	if err != nil {
+		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
+	}
+	g, ok := r.Group(req.Group)
+	if !ok {
+		return api.Change{}, errorf(api.CodeNotFound, "`linker group list` shows groups", "no group %q", req.Group)
+	}
+	if g.Type != profile.GroupSelect {
+		return api.Change{}, errorf(api.CodeInvalid, "url-test groups pick automatically", "group %q is %s", req.Group, g.Type)
+	}
+	if !contains(g.Members, req.Member) {
+		return api.Change{}, errorf(api.CodeNotFound, "members: "+strings.Join(g.Members, ", "), "group %q has no member %q", req.Group, req.Member)
+	}
+	if s.core.Running() {
+		if err := s.core.Select(req.Group, req.Member); err != nil {
+			return api.Change{}, errorf(api.CodeInternal, "", "%v", err)
+		}
+	}
+	if s.st.Selected == nil {
+		s.st.Selected = map[string]string{}
+	}
+	s.st.Selected[req.Group] = req.Member
+	s.saveState()
+	return api.Change{Applied: true, Revision: s.rev, Summary: fmt.Sprintf("%s -> %s", req.Group, req.Member)}, nil
+}
+
+// Test measures latency through nodes or groups; fastest first, failures last.
+func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult, error) {
+	s.mu.Lock()
+	r, err := s.prof.Resolve(s.subNodes)
+	testURL := s.prof.TestURL
+	s.mu.Unlock()
+	if err != nil {
+		return api.TestResult{}, errorf(api.CodeInvalid, "", "%v", err)
+	}
+	if !s.core.Running() {
+		return api.TestResult{}, errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running")
+	}
+	names := req.Names
+	if req.Group != "" {
+		g, ok := r.Group(req.Group)
+		if !ok {
+			return api.TestResult{}, errorf(api.CodeNotFound, "", "no group %q", req.Group)
+		}
+		names = append(names, g.Members...)
+	}
+	if len(names) == 0 {
+		for _, n := range r.Nodes {
+			names = append(names, n.Name)
+		}
+	}
+	if req.URL != "" {
+		testURL = req.URL
+	}
+	timeout := 5 * time.Second
+	if req.TimeoutMS > 0 {
+		timeout = time.Duration(req.TimeoutMS) * time.Millisecond
+	}
+	delays, err := s.core.Test(ctx, names, testURL, timeout)
+	if err != nil {
+		return api.TestResult{}, errorf(api.CodeUnavailable, "", "%v", err)
+	}
+	sort.SliceStable(delays, func(i, j int) bool {
+		a, b := delays[i], delays[j]
+		if (a.Error == "") != (b.Error == "") {
+			return a.Error == ""
+		}
+		return a.MS < b.MS
+	})
+	return api.TestResult{URL: testURL, Results: delays}, nil
+}
+
+// Rules lists parsed rules.
+func (s *Service) Rules() api.RuleList {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := api.RuleList{Rules: []profile.Rule{}}
+	for _, line := range s.prof.Rules {
+		r, err := profile.ParseRule(line)
+		if err != nil {
+			r = profile.Rule{Line: line}
+		}
+		out.Rules = append(out.Rules, r)
+	}
+	return out
+}
+
+// AddRule inserts a rule.
+func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	rule, err := profile.ParseRule(req.Rule)
+	if err != nil {
+		return api.Change{}, errorf(api.CodeBadRequest, "format: TYPE,VALUE,POLICY e.g. DOMAIN-SUFFIX,openai.com,Proxy", "%v", err)
+	}
+	if rule.Type == profile.RuleMatch {
+		return api.Change{}, errorf(api.CodeBadRequest, "edit the profile to change the final rule", "MATCH cannot be added; the profile already ends with one")
+	}
+	p := s.prof.Clone()
+	end := len(p.Rules)
+	if end > 0 {
+		if last, err := profile.ParseRule(p.Rules[end-1]); err == nil && last.Type == profile.RuleMatch {
+			end--
+		}
+	}
+	pos := req.Position
+	if pos < 0 || pos > end {
+		pos = end
+	}
+	p.Rules = append(p.Rules[:pos], append([]string{rule.Line}, p.Rules[pos:]...)...)
+	return s.apply(p, req.DryRun, fmt.Sprintf("rule %q added at %d", rule.Line, pos))
+}
+
+// RemoveRule deletes a rule by line or index.
+func (s *Service) RemoveRule(req api.RuleRemove) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	idx := -1
+	if req.Index != nil {
+		idx = *req.Index
+	} else {
+		for i, l := range p.Rules {
+			if strings.EqualFold(strings.ReplaceAll(l, " ", ""), strings.ReplaceAll(req.Rule, " ", "")) {
+				idx = i
+				break
+			}
+		}
+	}
+	if idx < 0 || idx >= len(p.Rules) {
+		return api.Change{}, errorf(api.CodeNotFound, "`linker rule list` shows rules and indexes", "rule not found")
+	}
+	line := p.Rules[idx]
+	p.Rules = append(p.Rules[:idx], p.Rules[idx+1:]...)
+	return s.apply(p, req.DryRun, fmt.Sprintf("rule %q removed", line))
+}
+
+// Explain reports which rule and node a request would use.
+func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.Explanation, error) {
+	if req.Resolve && len(req.IPs) == 0 {
+		if net.ParseIP(req.Host) == nil {
+			rctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+			addrs, err := net.DefaultResolver.LookupHost(rctx, req.Host)
+			cancel()
+			if err == nil {
+				req.IPs = addrs
+			}
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r, err := s.prof.Resolve(s.subNodes)
+	if err != nil {
+		return nil, errorf(api.CodeInvalid, "", "%v", err)
+	}
+	groups, _ := s.groupsLocked()
+	sel := func(g string) string {
+		for _, gs := range groups {
+			if gs.Name == g {
+				return gs.Selected
+			}
+		}
+		return ""
+	}
+	ex, err := route.Explain(r, req.Request, sel, req.Verbose)
+	if err != nil {
+		return nil, errorf(api.CodeBadRequest, "", "%v", err)
+	}
+	return ex, nil
+}
+
+// Subscriptions lists subscriptions with cache info.
+func (s *Service) Subscriptions() []api.SubscriptionInfo {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := []api.SubscriptionInfo{}
+	for _, sub := range s.prof.Subscriptions {
+		c := s.loadSub(sub.Name)
+		info := api.SubscriptionInfo{Subscription: sub, Nodes: len(c.Nodes), LastError: c.LastError}
+		if !c.UpdatedAt.IsZero() {
+			info.UpdatedAt = c.UpdatedAt.Format(time.RFC3339)
+		}
+		out = append(out, info)
+	}
+	return out
+}
+
+// AddSubscription adds a subscription, optionally fetching it right away.
+func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) (api.Change, error) {
+	if req.Name == "" || req.URL == "" {
+		return api.Change{}, errorf(api.CodeBadRequest, "", "name and url are required")
+	}
+	if u, err := url.Parse(req.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+		return api.Change{}, errorf(api.CodeBadRequest, "", "url must be http or https")
+	}
+	if req.Interval != "" {
+		if _, err := time.ParseDuration(req.Interval); err != nil {
+			return api.Change{}, errorf(api.CodeBadRequest, "e.g. 12h", "interval: %v", err)
+		}
+	}
+	s.mu.Lock()
+	for _, sub := range s.prof.Subscriptions {
+		if sub.Name == req.Name {
+			s.mu.Unlock()
+			return api.Change{}, errorf(api.CodeInvalid, "remove it first or pick another name", "subscription %q exists", req.Name)
+		}
+	}
+	s.mu.Unlock()
+	var fetched *subCache
+	if req.Update && !req.DryRun {
+		c, err := s.fetch(ctx, req.Subscription)
+		if err != nil {
+			return api.Change{}, errorf(api.CodeUnavailable, "check the URL; the subscription was not added", "fetch: %v", err)
+		}
+		fetched = c
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if fetched != nil {
+		if err := s.saveSub(req.Name, fetched); err != nil {
+			return api.Change{}, errorf(api.CodeInternal, "", "%v", err)
+		}
+	}
+	p := s.prof.Clone()
+	p.Subscriptions = append(p.Subscriptions, req.Subscription)
+	if req.Group != "" {
+		found := false
+		for i := range p.Groups {
+			if p.Groups[i].Name == req.Group {
+				p.Groups[i].Use = append(p.Groups[i].Use, req.Name)
+				found = true
+			}
+		}
+		if !found {
+			p.Groups = append(p.Groups, profile.Group{Name: req.Group, Type: profile.GroupSelect, Use: []string{req.Name}})
+		}
+	}
+	summary := "subscription " + req.Name + " added"
+	if fetched != nil {
+		summary += fmt.Sprintf(" with %d node(s)", len(fetched.Nodes))
+	}
+	return s.apply(p, req.DryRun, summary)
+}
+
+// RemoveSubscription deletes subscriptions and their group references.
+func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	drop := map[string]bool{}
+	for _, n := range req.Names {
+		drop[n] = true
+	}
+	p := s.prof.Clone()
+	var kept []profile.Subscription
+	for _, sub := range p.Subscriptions {
+		if !drop[sub.Name] {
+			kept = append(kept, sub)
+		}
+	}
+	if len(kept) == len(p.Subscriptions) {
+		return api.Change{}, errorf(api.CodeNotFound, "", "no subscription named %s", strings.Join(req.Names, ", "))
+	}
+	p.Subscriptions = kept
+	for i := range p.Groups {
+		var use []string
+		for _, u := range p.Groups[i].Use {
+			if !drop[u] {
+				use = append(use, u)
+			}
+		}
+		p.Groups[i].Use = use
+	}
+	ch, err := s.apply(p, req.DryRun, "removed subscription(s) "+strings.Join(req.Names, ", "))
+	if err == nil && !req.DryRun {
+		for n := range drop {
+			_ = os.Remove(s.subPath(n))
+			delete(s.subs, n)
+		}
+	}
+	return ch, err
+}
+
+// subscriptionUA asks providers for Clash YAML, which carries the most detail.
+var subscriptionUA = "Linker/" + version.Version + " clash.meta"
+
+func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCache, error) {
+	body, err := s.download(ctx, sub.URL, s.http)
+	if err != nil && s.core.Running() {
+		// Retry through Linker's own proxy, for providers blocked locally.
+		if host, port, perr := s.listenHostPort(); perr == nil {
+			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
+			via := &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
+			body, err = s.download(ctx, sub.URL, via)
+		}
+	}
+	if err != nil {
+		return nil, err
+	}
+	parsed, err := node.ParseSubscription(body)
+	if err != nil {
+		return nil, err
+	}
+	return &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: time.Now().UTC(), Skipped: parsed.Skipped}, nil
+}
+
+func (s *Service) download(ctx context.Context, u string, client *http.Client) ([]byte, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", subscriptionUA)
+	resp, err := client.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("HTTP %s", resp.Status)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+}
+
+// UpdateSubscriptions fetches the named subscriptions (all when empty) and
+// reloads the core if anything changed.
+func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]api.SubscriptionUpdateResult, error) {
+	s.mu.Lock()
+	var todo []profile.Subscription
+	for _, sub := range s.prof.Subscriptions {
+		if len(names) == 0 || contains(names, sub.Name) {
+			todo = append(todo, sub)
+		}
+	}
+	s.mu.Unlock()
+	if len(todo) == 0 {
+		return nil, errorf(api.CodeNotFound, "`linker sub list` shows subscriptions", "no matching subscription")
+	}
+	results := make([]api.SubscriptionUpdateResult, 0, len(todo))
+	fetched := map[string]*subCache{}
+	for _, sub := range todo {
+		c, err := s.fetch(ctx, sub)
+		res := api.SubscriptionUpdateResult{Name: sub.Name}
+		if err != nil {
+			res.Error = err.Error()
+		} else {
+			res.Format, res.Nodes, res.Skipped = c.Format, len(c.Nodes), c.Skipped
+			fetched[sub.Name] = c
+		}
+		results = append(results, res)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, res := range results {
+		if c, ok := fetched[res.Name]; ok {
+			if err := s.saveSub(res.Name, c); err != nil {
+				return results, errorf(api.CodeInternal, "", "%v", err)
+			}
+		} else {
+			old := s.loadSub(res.Name)
+			old.LastError = res.Error
+			_ = s.saveSub(res.Name, old)
+		}
+	}
+	if len(fetched) > 0 {
+		if _, err := s.apply(s.prof, false, "subscriptions updated"); err != nil {
+			return results, err
+		}
+	}
+	return results, nil
+}
+
+// AutoUpdate refreshes subscriptions whose interval has elapsed. Call it
+// periodically.
+func (s *Service) AutoUpdate(ctx context.Context) {
+	s.mu.Lock()
+	var due []string
+	now := time.Now()
+	for _, sub := range s.prof.Subscriptions {
+		iv, err := time.ParseDuration(sub.Interval)
+		if err != nil || iv <= 0 {
+			continue
+		}
+		if now.Sub(s.loadSub(sub.Name).UpdatedAt) >= iv {
+			due = append(due, sub.Name)
+		}
+	}
+	s.mu.Unlock()
+	if len(due) > 0 {
+		_, _ = s.UpdateSubscriptions(ctx, due)
+	}
+}

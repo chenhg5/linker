@@ -1,0 +1,477 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"log"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/route"
+	"github.com/chenhg5/linker/internal/version"
+)
+
+// NewCore creates the proxy core for `linker daemon run`. main sets it so
+// this package does not depend on a specific core.
+var NewCore func() core.Core
+
+func call(ctx context.Context, e *Env, method, path string, in, out any) error {
+	c, err := e.Client()
+	if err != nil {
+		return err
+	}
+	return c.Do(ctx, method, path, in, out)
+}
+
+// do sends a request and returns the decoded response.
+func do[T any](ctx context.Context, e *Env, method, path string, in any) (any, error) {
+	var out T
+	err := call(ctx, e, method, path, in, &out)
+	return out, err
+}
+
+// get returns a runFunc for a simple GET.
+func get[T any](path string) runFunc {
+	return func(ctx context.Context, e *Env) (any, error) {
+		return do[T](ctx, e, http.MethodGet, path, nil)
+	}
+}
+
+// readInput reads --file (or "-" for stdin) or falls back to --text.
+func readInput(e *Env, fileFlag, textFlag string) (string, error) {
+	if textFlag != "" {
+		if t := e.Str(textFlag); t != "" {
+			return t, nil
+		}
+	}
+	f := e.Str(fileFlag)
+	switch f {
+	case "":
+		return "", &api.Error{Code: api.CodeBadRequest, Message: "no input", Suggestion: "pass --" + fileFlag + " (use - for stdin)"}
+	case "-":
+		b, err := io.ReadAll(e.Stdin)
+		return string(b), err
+	}
+	b, err := os.ReadFile(f)
+	if err != nil {
+		return "", &api.Error{Code: api.CodeNotFound, Message: err.Error()}
+	}
+	return string(b), nil
+}
+
+var dry = func(e *Env) bool { return e.Bool("dry-run") }
+
+func humanChange(w io.Writer, v any) {
+	var ch api.Change
+	b, _ := json.Marshal(v)
+	_ = json.Unmarshal(b, &ch)
+	prefix := ""
+	if ch.DryRun {
+		prefix = "[dry-run] "
+	}
+	fmt.Fprintf(w, "%s%s", prefix, ch.Summary)
+	if ch.Reloaded {
+		fmt.Fprint(w, " (core reloaded)")
+	}
+	fmt.Fprintln(w)
+	for _, wn := range ch.Warnings {
+		fmt.Fprintln(w, "warning:", wn)
+	}
+}
+
+var commands []*Command
+
+func init() {
+	commands = []*Command{
+		{
+			Noun: "daemon", Verb: "run", Local: true,
+			Summary: "run linkerd in the foreground: owns the profile, drives the core, serves the local API",
+			Flags:   []FlagSpec{{Name: "addr", Kind: KindString, Default: "127.0.0.1:9097", Usage: "API listen address (loopback)"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				if NewCore == nil {
+					return nil, &api.Error{Code: api.CodeUnsupported, Message: "this build has no proxy core"}
+				}
+				s, err := daemon.New(daemon.Config{Home: e.Home, Core: NewCore()})
+				if err != nil {
+					return nil, err
+				}
+				log.SetOutput(os.Stderr)
+				return nil, daemon.Run(ctx, s, daemon.RunOptions{Addr: e.Str("addr")})
+			},
+		},
+		{
+			Noun: "status", Summary: "daemon, core, mode, system proxy and groups at a glance",
+			Run: get[api.Status]("/v1/status"), Human: humanStatus,
+		},
+		{
+			Noun: "version", Summary: "print the Linker version", Local: true,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return map[string]string{"version": version.Version}, nil
+			},
+		},
+		{
+			Noun: "core", Verb: "start", Summary: "start (or restart) the proxy core",
+			Flags: []FlagSpec{{Name: "system-proxy", Kind: KindBool, Usage: "also point the OS proxy at Linker"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/core/start", api.StartRequest{SystemProxy: e.Bool("system-proxy")})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "core", Verb: "stop", Summary: "stop the proxy core and restore the OS proxy if Linker set it",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/core/stop", nil)
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "mode", Verb: "set", Summary: "switch outbound mode", DryRun: true,
+			Flags:   []FlagSpec{{Name: "mode", Kind: KindString, Required: true, Usage: "rule, global or direct"}},
+			Example: "linker mode set --mode global",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/mode", api.ModeRequest{Mode: e.Str("mode"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "node", Verb: "list", Summary: "list nodes (secrets masked unless --secrets)",
+			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "include passwords and UUIDs"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				path := "/v1/nodes"
+				if e.Bool("secrets") {
+					path += "?secrets=true"
+				}
+				return do[api.NodeList](ctx, e, http.MethodGet, path, nil)
+			},
+			Human: humanNodes,
+		},
+		{
+			Noun: "node", Verb: "import", DryRun: true,
+			Summary: "add nodes from share links (vless/vmess/ss/trojan/hy2/tuic), base64 lists or Clash YAML",
+			Flags: []FlagSpec{
+				{Name: "text", Kind: KindString, Usage: "links or YAML inline"},
+				{Name: "file", Kind: KindString, Usage: "file to read, - for stdin"},
+			},
+			Example: `linker node import --text "vless://...#US"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				text, err := readInput(e, "file", "text")
+				if err != nil {
+					return nil, err
+				}
+				return do[api.ImportResult](ctx, e, http.MethodPost, "/v1/nodes/import", api.ImportRequest{Text: text, DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.ImportResult)
+				humanChange(w, r.Change)
+				for _, s := range r.Skipped {
+					fmt.Fprintf(w, "skipped %s: %s\n", s.Item, s.Reason)
+				}
+			},
+		},
+		{
+			Noun: "node", Verb: "remove", Summary: "remove profile nodes (and their group and rule references)", DryRun: true,
+			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Required: true, Usage: "node name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/nodes/remove", api.NamesRequest{Names: e.Strs("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "node", Verb: "test", Summary: "measure latency through nodes or groups, fastest first",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindStrings, Usage: "node or group (default: every node)"},
+				{Name: "group", Kind: KindString, Usage: "test every member of this group"},
+				{Name: "url", Kind: KindString, Usage: "test URL (default: profile test_url)"},
+				{Name: "timeout-ms", Kind: KindInt, Default: "5000", Usage: "per-node timeout"},
+			},
+			Example: "linker node test --group Proxy",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.TestRequest{Names: e.Strs("name"), Group: e.Str("group"), URL: e.Str("url"), TimeoutMS: e.Int("timeout-ms")}
+				return do[api.TestResult](ctx, e, http.MethodPost, "/v1/test", req)
+			},
+			Human: humanTest,
+		},
+		{
+			Noun: "group", Verb: "list", Summary: "list policy groups with their members and current choice",
+			Run: get[[]core.GroupState]("/v1/groups"), Human: humanGroups,
+		},
+		{
+			Noun: "group", Verb: "select", Summary: "pick the member a select group uses (live, persisted)",
+			Flags: []FlagSpec{
+				{Name: "group", Kind: KindString, Required: true, Usage: "group name"},
+				{Name: "member", Kind: KindString, Required: true, Usage: "node, group or DIRECT"},
+			},
+			Example: `linker group select --group Proxy --member "HK 01"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/select", api.SelectRequest{Group: e.Str("group"), Member: e.Str("member")})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "sub", Verb: "list", Summary: "list subscriptions", Aliases: []string{"subscription list"},
+			Run: get[[]api.SubscriptionInfo]("/v1/subscriptions"),
+		},
+		{
+			Noun: "sub", Verb: "add", Summary: "add a subscription (fetched right away unless --no-update)", DryRun: true,
+			Aliases: []string{"subscription add"},
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "subscription name"},
+				{Name: "url", Kind: KindString, Required: true, Usage: "subscription URL (base64 links or Clash YAML)"},
+				{Name: "filter", Kind: KindString, Usage: "keep nodes whose name matches this regex"},
+				{Name: "interval", Kind: KindString, Default: "12h", Usage: "auto-update interval, empty for manual"},
+				{Name: "group", Kind: KindString, Usage: "add its nodes to this group (created as select)"},
+				{Name: "no-update", Kind: KindBool, Usage: "do not fetch now"},
+			},
+			Example: `linker sub add --name airport --url "https://..." --group Proxy`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.SubscriptionAdd{
+					Subscription: profile.Subscription{Name: e.Str("name"), URL: e.Str("url"), Filter: e.Str("filter"), Interval: e.Str("interval")},
+					Group:        e.Str("group"), Update: !e.Bool("no-update"), DryRun: dry(e),
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/subscriptions/add", req)
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "sub", Verb: "update", Summary: "fetch subscriptions now (all when no --name)", Aliases: []string{"subscription update"},
+			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "subscription name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[[]api.SubscriptionUpdateResult](ctx, e, http.MethodPost, "/v1/subscriptions/update", api.NamesRequest{Names: e.Strs("name")})
+			},
+		},
+		{
+			Noun: "sub", Verb: "remove", Summary: "remove subscriptions", DryRun: true, Aliases: []string{"subscription remove"},
+			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Required: true, Usage: "subscription name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/subscriptions/remove", api.NamesRequest{Names: e.Strs("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "rule", Verb: "list", Summary: "list rules in match order", Run: get[api.RuleList]("/v1/rules"), Human: humanRules,
+		},
+		{
+			Noun: "rule", Verb: "add", Summary: "insert a rule (default: top, so it wins)", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "rule", Kind: KindString, Required: true, Usage: "TYPE,VALUE,POLICY e.g. PROCESS-NAME,Cursor,US"},
+				{Name: "position", Kind: KindInt, Default: "0", Usage: "index to insert at; -1 = just before MATCH"},
+			},
+			Example: `linker rule add --rule "DOMAIN-SUFFIX,anthropic.com,US"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/rules/add", api.RuleAdd{Rule: e.Str("rule"), Position: e.Int("position"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "rule", Verb: "remove", Summary: "remove a rule by its text or index", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "rule", Kind: KindString, Usage: "exact rule text"},
+				{Name: "index", Kind: KindInt, Default: "-1", Usage: "rule index from `linker rule list`"},
+			},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.RuleRemove{Rule: e.Str("rule"), DryRun: dry(e)}
+				if i := e.Int("index"); i >= 0 {
+					req.Index = &i
+				} else if req.Rule == "" {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "pass --rule or --index"}
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/rules/remove", req)
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "route", Verb: "explain", Summary: "show which rule, group and node a request would use, and why",
+			Flags: []FlagSpec{
+				{Name: "host", Kind: KindString, Required: true, Usage: "domain or IP"},
+				{Name: "port", Kind: KindInt, Usage: "destination port"},
+				{Name: "network", Kind: KindString, Usage: "tcp or udp"},
+				{Name: "process", Kind: KindString, Usage: "process name or path"},
+				{Name: "user", Kind: KindString, Usage: "browser-profile proxy username"},
+				{Name: "ip", Kind: KindStrings, Usage: "resolved IP of host (instead of --resolve)"},
+				{Name: "resolve", Kind: KindBool, Usage: "resolve host with the system resolver for IP rules"},
+				{Name: "verbose", Kind: KindBool, Usage: "show every rule checked"},
+			},
+			Example: "linker route explain --host api.openai.com --process Cursor",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.ExplainRequest{
+					Request: route.Request{Host: e.Str("host"), Port: e.Int("port"), Network: e.Str("network"),
+						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip")},
+					Resolve: e.Bool("resolve"), Verbose: e.Bool("verbose"),
+				}
+				return do[route.Explanation](ctx, e, http.MethodPost, "/v1/route/explain", req)
+			},
+			Human: humanExplain,
+		},
+		{
+			Noun: "profile", Verb: "get", Summary: "print the profile YAML and its revision",
+			Run: get[api.Profile]("/v1/profile"),
+			Human: func(w io.Writer, v any) {
+				p := v.(api.Profile)
+				fmt.Fprintf(w, "# revision %s\n%s", p.Revision, p.YAML)
+			},
+		},
+		{
+			Noun: "profile", Verb: "set", Summary: "replace the profile from a YAML file", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "file", Kind: KindString, Required: true, Usage: "profile YAML, - for stdin"},
+				{Name: "revision", Kind: KindString, Usage: "fail unless the current revision matches (from `profile get`)"},
+			},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				text, err := readInput(e, "file", "")
+				if err != nil {
+					return nil, err
+				}
+				return do[api.Change](ctx, e, http.MethodPut, "/v1/profile", api.Profile{YAML: text, Revision: e.Str("revision"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "profile", Verb: "check", Summary: "validate the current profile, or a YAML file",
+			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "profile YAML to check instead, - for stdin"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				text := ""
+				if e.Str("file") != "" {
+					var err error
+					if text, err = readInput(e, "file", ""); err != nil {
+						return nil, err
+					}
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/profile/check", api.Profile{YAML: text})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "profile", Verb: "compile", Summary: "print the sing-box config the profile compiles to (contains secrets)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[json.RawMessage](ctx, e, http.MethodGet, "/v1/profile/compiled", nil)
+			},
+		},
+		{
+			Noun: "profile", Verb: "import-clash", DryRun: true,
+			Summary: "replace proxies, groups and rules with a converted Clash/mihomo config",
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				text, err := readInput(e, "file", "")
+				if err != nil {
+					return nil, err
+				}
+				return do[api.ClashImportResult](ctx, e, http.MethodPost, "/v1/profile/import-clash", api.ClashImport{YAML: text, DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.ClashImportResult)
+				humanChange(w, r.Change)
+				fmt.Fprintf(w, "%d proxies, %d groups, %d rules\n", r.Proxies, r.Groups, r.Rules)
+				for _, d := range r.Dropped {
+					fmt.Fprintf(w, "dropped %s: %s\n", d.Item, d.Reason)
+				}
+			},
+		},
+		{
+			Noun: "sysproxy", Verb: "enable", Summary: "point the OS HTTP/HTTPS/SOCKS proxy at Linker (macOS, Windows)", DryRun: true,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/system-proxy", api.SystemProxyRequest{Enabled: true, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "sysproxy", Verb: "disable", Summary: "turn the OS proxy off", DryRun: true,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/system-proxy", api.SystemProxyRequest{Enabled: false, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "schema", Summary: "describe every command, flag and exit code as JSON", Local: true,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return map[string]any{
+					"commands": commands,
+					"exit_codes": map[string]int{
+						"ok": ExitOK, "internal": ExitInternal, "usage": ExitUsage, "not_found": ExitNotFound,
+						"auth": ExitAuth, "invalid_or_conflict": ExitInvalid, "unavailable": ExitUnavailable,
+						"unsupported": ExitUnsupported, "dry_run_ok": ExitDryRun,
+					},
+					"rule_types": profile.RuleTypes,
+				}, nil
+			},
+		},
+	}
+}
+
+func humanStatus(w io.Writer, v any) {
+	s := v.(api.Status)
+	state := "stopped"
+	if s.Running {
+		state = "running"
+	}
+	fmt.Fprintf(w, "linker %s · %s %s · core %s\n", s.Version, s.Core, s.CoreVersion, state)
+	fmt.Fprintf(w, "mode %s · proxy %s · %d nodes · revision %s\n", s.Mode, s.Listen, s.Nodes, s.Revision)
+	if s.SystemProxy != nil {
+		sp := "off"
+		if s.SystemProxy.Enabled {
+			sp = "on → " + s.SystemProxy.Server
+		}
+		fmt.Fprintf(w, "system proxy %s\n", sp)
+	}
+	for _, g := range s.Groups {
+		now := g.Selected
+		if g.Now != "" && g.Now != g.Selected {
+			now += " → " + g.Now
+		}
+		fmt.Fprintf(w, "  %-16s %-9s %s\n", g.Name, g.Type, now)
+	}
+	if s.LastError != "" {
+		fmt.Fprintln(w, "last error:", s.LastError)
+	}
+}
+
+func humanNodes(w io.Writer, v any) {
+	for _, n := range v.(api.NodeList).Nodes {
+		fmt.Fprintf(w, "%-28s %-12s %s:%d  %s\n", n.Name, n.Type, n.Server, n.Port, n.Source)
+	}
+}
+
+func humanGroups(w io.Writer, v any) {
+	for _, g := range v.([]core.GroupState) {
+		fmt.Fprintf(w, "%s (%s) → %s\n    %s\n", g.Name, g.Type, g.Selected, strings.Join(g.Members, " · "))
+	}
+}
+
+func humanTest(w io.Writer, v any) {
+	r := v.(api.TestResult)
+	for _, d := range r.Results {
+		if d.Error != "" {
+			fmt.Fprintf(w, "%-28s  ✗ %s\n", d.Name, d.Error)
+		} else {
+			fmt.Fprintf(w, "%-28s %5d ms\n", d.Name, d.MS)
+		}
+	}
+}
+
+func humanRules(w io.Writer, v any) {
+	for i, r := range v.(api.RuleList).Rules {
+		fmt.Fprintf(w, "%3d  %s\n", i, r.Line)
+	}
+}
+
+func humanExplain(w io.Writer, v any) {
+	ex := v.(route.Explanation)
+	if ex.Rule != "" {
+		fmt.Fprintf(w, "rule   %s\n", ex.Rule)
+	} else {
+		fmt.Fprintf(w, "mode   %s\n", ex.Mode)
+	}
+	fmt.Fprintf(w, "route  %s\n", strings.Join(ex.Chain, " → "))
+	for _, u := range ex.Uncertain {
+		fmt.Fprintf(w, "note   rule %d %q not evaluated: %s\n", u.Index, u.Rule, u.Note)
+	}
+	for _, s := range ex.Steps {
+		fmt.Fprintf(w, "  %3d %-9s %s\n", s.Index, s.Result, s.Rule)
+	}
+}

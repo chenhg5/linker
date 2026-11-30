@@ -1,0 +1,455 @@
+// Package profile is Linker's user-facing configuration: proxies,
+// subscriptions, policy groups and rules, in a readable YAML file. It is
+// independent of any proxy core; the compile package turns it into core
+// configuration.
+package profile
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/chenhg5/linker/internal/node"
+	"gopkg.in/yaml.v3"
+)
+
+// Outbound modes.
+const (
+	ModeRule   = "rule"
+	ModeGlobal = "global"
+	ModeDirect = "direct"
+)
+
+// Built-in policies.
+const (
+	PolicyDirect = "DIRECT"
+	PolicyReject = "REJECT"
+)
+
+// Group types.
+const (
+	GroupSelect   = "select"
+	GroupURLTest  = "url-test"
+	GroupFallback = "fallback"
+)
+
+// DefaultTestURL is used for latency tests when a group sets none.
+const DefaultTestURL = "https://www.gstatic.com/generate_204"
+
+// Profile is the whole user configuration.
+type Profile struct {
+	// Mode is rule, global or direct.
+	Mode string `yaml:"mode" json:"mode"`
+	// Global is the policy used in global mode (default: first group, else first proxy).
+	Global string `yaml:"global,omitempty" json:"global,omitempty"`
+	// Listen is the local HTTP+SOCKS5 (mixed) proxy address.
+	Listen string `yaml:"listen" json:"listen"`
+	// AllowLAN lets other devices use the local proxy.
+	AllowLAN bool `yaml:"allow_lan,omitempty" json:"allow_lan,omitempty"`
+	// TestURL is the default latency test URL.
+	TestURL string `yaml:"test_url,omitempty" json:"test_url,omitempty"`
+
+	DNS           DNS            `yaml:"dns" json:"dns"`
+	Proxies       []ProxyEntry   `yaml:"proxies" json:"proxies"`
+	Subscriptions []Subscription `yaml:"subscriptions,omitempty" json:"subscriptions,omitempty"`
+	Groups        []Group        `yaml:"groups" json:"groups"`
+	// RuleSets are named remote rule lists referenced by RULE-SET rules.
+	RuleSets []RuleSet `yaml:"rule_sets,omitempty" json:"rule_sets,omitempty"`
+	// BrowserListen is the authenticated local proxy that browser profiles
+	// use; IN-USER rules route by its username. Default 127.0.0.1:7891.
+	BrowserListen string `yaml:"browser_listen,omitempty" json:"browser_listen,omitempty"`
+	// Rules are Surge/Clash-style lines: TYPE,VALUE,POLICY[,OPTION].
+	Rules []string `yaml:"rules" json:"rules"`
+}
+
+// DNS settings.
+type DNS struct {
+	// Remote resolvers used for proxied traffic, e.g. https://1.1.1.1/dns-query, tls://8.8.8.8.
+	Remote []string `yaml:"remote,omitempty" json:"remote,omitempty"`
+	// Direct resolvers used for direct traffic and resolving proxy servers.
+	// "system" means the operating system resolver.
+	Direct []string `yaml:"direct,omitempty" json:"direct,omitempty"`
+}
+
+// ProxyEntry is either a share link (uri) or explicit node fields.
+type ProxyEntry struct {
+	URI       string `yaml:"uri,omitempty" json:"uri,omitempty"`
+	node.Node `yaml:",inline"`
+}
+
+// Resolve returns the node the entry describes.
+func (e ProxyEntry) Resolve() (node.Node, error) {
+	if e.URI == "" {
+		return e.Node, e.Node.Validate()
+	}
+	n, err := node.ParseURI(e.URI)
+	if err != nil {
+		return node.Node{}, err
+	}
+	if e.Name != "" {
+		n.Name = e.Name
+	}
+	return *n, nil
+}
+
+// Subscription is a remote list of nodes.
+type Subscription struct {
+	Name string `yaml:"name" json:"name"`
+	URL  string `yaml:"url" json:"url"`
+	// Interval between automatic updates, e.g. 12h. Empty means manual.
+	Interval string `yaml:"interval,omitempty" json:"interval,omitempty"`
+	// Filter keeps only nodes whose name matches this regular expression.
+	Filter string `yaml:"filter,omitempty" json:"filter,omitempty"`
+}
+
+// RuleSet is a remote rule list in sing-box format.
+type RuleSet struct {
+	Name string `yaml:"name" json:"name"`
+	URL  string `yaml:"url" json:"url"`
+	// Format is binary (.srs, default) or source (.json).
+	Format string `yaml:"format,omitempty" json:"format,omitempty"`
+}
+
+// Group is a policy group.
+type Group struct {
+	Name string `yaml:"name" json:"name"`
+	Type string `yaml:"type" json:"type"`
+	// Proxies lists member nodes, groups, DIRECT or REJECT by name.
+	Proxies []string `yaml:"proxies,omitempty" json:"proxies,omitempty"`
+	// Use adds every node of these subscriptions.
+	Use []string `yaml:"use,omitempty" json:"use,omitempty"`
+	// Filter keeps only nodes from Use whose name matches this regular expression.
+	Filter string `yaml:"filter,omitempty" json:"filter,omitempty"`
+	// URL, Interval and Tolerance (ms) tune url-test and fallback groups.
+	URL       string `yaml:"url,omitempty" json:"url,omitempty"`
+	Interval  string `yaml:"interval,omitempty" json:"interval,omitempty"`
+	Tolerance int    `yaml:"tolerance,omitempty" json:"tolerance,omitempty"`
+}
+
+// Default returns a minimal working profile with no proxies.
+func Default() *Profile {
+	return &Profile{
+		Mode:    ModeRule,
+		Listen:  "127.0.0.1:7890",
+		TestURL: DefaultTestURL,
+		DNS: DNS{
+			Remote: []string{"https://1.1.1.1/dns-query"},
+			Direct: []string{"system"},
+		},
+		Groups: []Group{{Name: "Proxy", Type: GroupSelect, Proxies: []string{PolicyDirect}}},
+		Rules: []string{
+			"IP-CIDR,192.168.0.0/16,DIRECT",
+			"IP-CIDR,10.0.0.0/8,DIRECT",
+			"IP-CIDR,172.16.0.0/12,DIRECT",
+			"IP-CIDR,127.0.0.0/8,DIRECT",
+			"GEOSITE,cn,DIRECT",
+			"GEOIP,cn,DIRECT",
+			"MATCH,Proxy",
+		},
+	}
+}
+
+// Load reads a profile from path.
+func Load(path string) (*Profile, error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, err
+	}
+	return Parse(b)
+}
+
+// Parse decodes and normalizes a profile.
+func Parse(b []byte) (*Profile, error) {
+	p := &Profile{}
+	if err := yaml.Unmarshal(b, p); err != nil {
+		return nil, fmt.Errorf("profile yaml: %w", err)
+	}
+	p.applyDefaults()
+	return p, nil
+}
+
+func (p *Profile) applyDefaults() {
+	if p.Mode == "" {
+		p.Mode = ModeRule
+	}
+	if p.Listen == "" {
+		p.Listen = "127.0.0.1:7890"
+	}
+	if p.TestURL == "" {
+		p.TestURL = DefaultTestURL
+	}
+	if p.BrowserListen == "" {
+		p.BrowserListen = "127.0.0.1:7891"
+	}
+	if len(p.DNS.Direct) == 0 {
+		p.DNS.Direct = []string{"system"}
+	}
+}
+
+// Marshal encodes the profile as YAML.
+func (p *Profile) Marshal() ([]byte, error) {
+	return yaml.Marshal(p)
+}
+
+// Save writes the profile atomically with mode 0600 (it holds credentials).
+func (p *Profile) Save(path string) error {
+	b, err := p.Marshal()
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
+}
+
+// Clone returns a deep copy via YAML round trip.
+func (p *Profile) Clone() *Profile {
+	b, _ := p.Marshal()
+	c, _ := Parse(b)
+	return c
+}
+
+// Resolved is a profile with every node materialized: inline proxies plus
+// subscription nodes, and groups expanded to concrete member lists.
+type Resolved struct {
+	*Profile
+	Nodes  []node.Node
+	Groups []ResolvedGroup
+	Rules  []Rule
+}
+
+// ResolvedGroup is a group whose members are concrete names.
+type ResolvedGroup struct {
+	Group
+	Members []string
+}
+
+// SubscriptionNodes supplies the cached nodes of each subscription.
+type SubscriptionNodes func(name string) []node.Node
+
+// Resolve validates the profile and expands proxies, subscriptions and groups.
+func (p *Profile) Resolve(subs SubscriptionNodes) (*Resolved, error) {
+	var errs []error
+	switch p.Mode {
+	case ModeRule, ModeGlobal, ModeDirect:
+	default:
+		errs = append(errs, fmt.Errorf("mode %q: want rule, global or direct", p.Mode))
+	}
+	r := &Resolved{Profile: p}
+	names := map[string]string{PolicyDirect: "built-in", PolicyReject: "built-in"}
+	claim := func(name, what string) {
+		if prev, ok := names[name]; ok {
+			errs = append(errs, fmt.Errorf("%s %q: name already used by %s", what, name, prev))
+			return
+		}
+		names[name] = what
+	}
+	for i, e := range p.Proxies {
+		n, err := e.Resolve()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("proxies[%d]: %w", i, err))
+			continue
+		}
+		claim(n.Name, "proxy")
+		r.Nodes = append(r.Nodes, n)
+	}
+	subNodes := map[string][]string{}
+	subNames := map[string]bool{}
+	for _, s := range p.Subscriptions {
+		if s.Name == "" || s.URL == "" {
+			errs = append(errs, fmt.Errorf("subscription needs name and url"))
+			continue
+		}
+		subNames[s.Name] = true
+		var re *regexp.Regexp
+		if s.Filter != "" {
+			var err error
+			if re, err = regexp.Compile(s.Filter); err != nil {
+				errs = append(errs, fmt.Errorf("subscription %q filter: %w", s.Name, err))
+				continue
+			}
+		}
+		if subs == nil {
+			continue
+		}
+		for _, n := range subs(s.Name) {
+			if re != nil && !re.MatchString(n.Name) {
+				continue
+			}
+			// Subscription nodes are namespaced only when they collide.
+			if _, taken := names[n.Name]; taken {
+				n.Name = s.Name + "/" + n.Name
+			}
+			if _, taken := names[n.Name]; taken {
+				continue
+			}
+			claim(n.Name, "subscription "+s.Name)
+			r.Nodes = append(r.Nodes, n)
+			subNodes[s.Name] = append(subNodes[s.Name], n.Name)
+		}
+	}
+	for _, g := range p.Groups {
+		if g.Name == "" {
+			errs = append(errs, errors.New("group without a name"))
+			continue
+		}
+		switch g.Type {
+		case GroupSelect, GroupURLTest, GroupFallback:
+		default:
+			errs = append(errs, fmt.Errorf("group %q: type %q, want select, url-test or fallback", g.Name, g.Type))
+		}
+		claim(g.Name, "group")
+	}
+	for _, g := range p.Groups {
+		rg := ResolvedGroup{Group: g}
+		rg.Members = append(rg.Members, g.Proxies...)
+		var re *regexp.Regexp
+		if g.Filter != "" {
+			var err error
+			if re, err = regexp.Compile(g.Filter); err != nil {
+				errs = append(errs, fmt.Errorf("group %q filter: %w", g.Name, err))
+			}
+		}
+		for _, u := range g.Use {
+			if !subNames[u] {
+				errs = append(errs, fmt.Errorf("group %q uses unknown subscription %q", g.Name, u))
+				continue
+			}
+			for _, n := range subNodes[u] {
+				if re == nil || re.MatchString(n) {
+					rg.Members = append(rg.Members, n)
+				}
+			}
+		}
+		for _, m := range rg.Members {
+			if _, ok := names[m]; !ok {
+				errs = append(errs, fmt.Errorf("group %q: unknown member %q", g.Name, m))
+			}
+			if m == g.Name {
+				errs = append(errs, fmt.Errorf("group %q contains itself", g.Name))
+			}
+		}
+		if len(rg.Members) == 0 {
+			// An empty group still has to work; fall back to DIRECT.
+			rg.Members = []string{PolicyDirect}
+		}
+		r.Groups = append(r.Groups, rg)
+	}
+	if err := checkGroupCycles(r.Groups); err != nil {
+		errs = append(errs, err)
+	}
+	if p.Global != "" {
+		if _, ok := names[p.Global]; !ok {
+			errs = append(errs, fmt.Errorf("global policy %q is not a proxy or group", p.Global))
+		}
+	}
+	ruleSets := map[string]bool{}
+	for _, rs := range p.RuleSets {
+		if rs.Name == "" || rs.URL == "" {
+			errs = append(errs, errors.New("rule set needs name and url"))
+		}
+		if rs.Format != "" && rs.Format != "binary" && rs.Format != "source" {
+			errs = append(errs, fmt.Errorf("rule set %q: format %q, want binary or source", rs.Name, rs.Format))
+		}
+		ruleSets[rs.Name] = true
+	}
+	for i, line := range p.Rules {
+		rule, err := ParseRule(line)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("rules[%d] %q: %w", i, line, err))
+			continue
+		}
+		if rule.Type == RuleRuleSet && !ruleSets[rule.Value] {
+			errs = append(errs, fmt.Errorf("rules[%d] %q: unknown rule set %q", i, line, rule.Value))
+			continue
+		}
+		if rule.Type == RuleMatch && i != len(p.Rules)-1 {
+			errs = append(errs, fmt.Errorf("rules[%d] %q: MATCH must be the last rule", i, line))
+			continue
+		}
+		if _, ok := names[rule.Policy]; !ok {
+			errs = append(errs, fmt.Errorf("rules[%d] %q: unknown policy %q", i, line, rule.Policy))
+			continue
+		}
+		r.Rules = append(r.Rules, rule)
+	}
+	if len(errs) > 0 {
+		return nil, errors.Join(errs...)
+	}
+	return r, nil
+}
+
+func checkGroupCycles(groups []ResolvedGroup) error {
+	byName := map[string]ResolvedGroup{}
+	for _, g := range groups {
+		byName[g.Name] = g
+	}
+	state := map[string]int{} // 0 new, 1 visiting, 2 done
+	var visit func(string, []string) error
+	visit = func(name string, path []string) error {
+		switch state[name] {
+		case 1:
+			return fmt.Errorf("group cycle: %s", strings.Join(append(path, name), " -> "))
+		case 2:
+			return nil
+		}
+		state[name] = 1
+		for _, m := range byName[name].Members {
+			if _, ok := byName[m]; ok {
+				if err := visit(m, append(path, name)); err != nil {
+					return err
+				}
+			}
+		}
+		state[name] = 2
+		return nil
+	}
+	for _, g := range groups {
+		if err := visit(g.Name, nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// GlobalPolicy is the policy that global mode sends everything to.
+func (r *Resolved) GlobalPolicy() string {
+	if r.Global != "" {
+		return r.Global
+	}
+	if len(r.Groups) > 0 {
+		return r.Groups[0].Name
+	}
+	if len(r.Nodes) > 0 {
+		return r.Nodes[0].Name
+	}
+	return PolicyDirect
+}
+
+// Node returns the resolved node with the given name.
+func (r *Resolved) Node(name string) (node.Node, bool) {
+	for _, n := range r.Nodes {
+		if n.Name == name {
+			return n, true
+		}
+	}
+	return node.Node{}, false
+}
+
+// Group returns the resolved group with the given name.
+func (r *Resolved) Group(name string) (ResolvedGroup, bool) {
+	for _, g := range r.Groups {
+		if g.Name == name {
+			return g, true
+		}
+	}
+	return ResolvedGroup{}, false
+}

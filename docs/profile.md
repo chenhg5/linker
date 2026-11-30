@@ -1,0 +1,84 @@
+# Profile reference
+
+The profile is one YAML file (`profile.yaml` in the Linker home). Agents edit it with `linker profile get` / `linker profile set --revision <rev>`, or with the narrower commands (`node import`, `rule add`, `group select`, `sub add`, ...).
+
+```yaml
+mode: rule                 # rule | global | direct
+global: Proxy              # policy for global mode (default: first group)
+listen: 127.0.0.1:7890     # local HTTP + SOCKS5 proxy
+allow_lan: false
+browser_listen: 127.0.0.1:7891   # authenticated proxy for IN-USER rules
+test_url: https://www.gstatic.com/generate_204
+
+dns:
+  remote: [https://1.1.1.1/dns-query]   # used for proxied traffic, via the final policy
+  direct: [system]                      # system | udp/tcp/tls/https/quic/h3 addresses
+
+proxies:
+  - uri: "vless://uuid@host:443?security=reality&pbk=...&sid=...&sni=www.apple.com#US"
+  - name: HK
+    type: shadowsocks      # shadowsocks vmess vless trojan hysteria2 tuic socks http
+    server: hk.example.com
+    port: 8388
+    method: 2022-blake3-aes-128-gcm
+    password: "..."
+
+subscriptions:
+  - name: airport
+    url: https://example.com/sub
+    interval: 12h          # empty = update manually
+    filter: "HK|JP|US"     # keep matching node names
+
+rule_sets:
+  - name: ads
+    url: https://example.com/ads.srs
+    format: binary         # binary (.srs) | source (.json)
+
+groups:
+  - {name: Proxy, type: select, proxies: [Auto, US, HK, DIRECT]}
+  - {name: Auto, type: url-test, use: [airport], interval: 5m, tolerance: 50}
+  - {name: US only, type: select, use: [airport], filter: "US"}
+
+rules:
+  - DOMAIN-SUFFIX,openai.com,US only
+  - PROCESS-NAME,Telegram,Proxy
+  - IN-USER,work,US only
+  - RULE-SET,ads,REJECT
+  - GEOSITE,cn,DIRECT
+  - GEOIP,cn,DIRECT
+  - MATCH,Proxy
+```
+
+## Rules
+
+Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLICY[,no-resolve]`. The last rule must be `MATCH,POLICY` (alias `FINAL`).
+
+| Type | Value | Notes |
+|---|---|---|
+| `DOMAIN` | exact host | |
+| `DOMAIN-SUFFIX` | `example.com` | matches the domain and its subdomains |
+| `DOMAIN-KEYWORD` | substring | |
+| `DOMAIN-REGEX` | Go regular expression | |
+| `IP-CIDR` (`IP-CIDR6`) | prefix | resolves domains first unless `no-resolve` |
+| `SRC-IP-CIDR` | prefix | client address (LAN devices) |
+| `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets |
+| `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets |
+| `PROCESS-NAME` (`PROCESS`) | executable name, e.g. `Telegram`, `chrome.exe` | needs TUN (M1) to see every app; with the system proxy only apps that use it are seen |
+| `PROCESS-PATH` | full path | |
+| `DST-PORT` | `443` or `8000-9000` | |
+| `NETWORK` | `tcp` or `udp` | |
+| `RULE-SET` | a `rule_sets` name | |
+| `IN-USER` | username on `browser_listen` | per-browser / per-profile routing: point a browser profile at `browser_listen` with that username and password |
+| `MATCH` | — | final rule |
+
+Policies are a group name, a node name, `DIRECT` or `REJECT`.
+
+Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Clash-only rule types such as `IP-ASN` or `SCRIPT` are reported and dropped.
+
+## Groups
+
+- `select`: you or an agent pick the member (`linker group select`); the choice survives reloads and restarts.
+- `url-test`: picks the fastest member automatically (`interval`, `tolerance` in ms, `url`).
+- `fallback`: currently compiled as `url-test` (a warning says so); Linker's own selector replaces it in M2.
+
+`use` pulls in every node of the listed subscriptions; `filter` keeps only names matching a regular expression. A subscription node whose name collides with another node is renamed `<subscription>/<name>`.

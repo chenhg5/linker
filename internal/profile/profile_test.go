@@ -1,0 +1,187 @@
+package profile
+
+import (
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/chenhg5/linker/internal/node"
+)
+
+const sample = `
+mode: rule
+listen: 127.0.0.1:7890
+proxies:
+  - uri: "trojan://pw@hk.example.com:443#HK"
+  - {name: JP, type: shadowsocks, server: jp.example.com, port: 8388, method: aes-128-gcm, password: pw}
+subscriptions:
+  - {name: air, url: "https://sub.example.com/x", filter: "US|SG"}
+groups:
+  - {name: Proxy, type: select, proxies: [Auto, HK, JP, DIRECT]}
+  - {name: Auto, type: url-test, proxies: [HK, JP], use: [air]}
+  - {name: US, type: select, use: [air], filter: "US"}
+rules:
+  - DOMAIN-SUFFIX,openai.com,US
+  - PROCESS-NAME,Telegram,Proxy
+  - IP-CIDR6,2001:db8::/32,REJECT
+  - GEOIP,CN,DIRECT,no-resolve
+  - FINAL,Proxy
+`
+
+func subNodes(name string) []node.Node {
+	if name != "air" {
+		return nil
+	}
+	return []node.Node{
+		{Name: "US 1", Type: node.TypeTrojan, Server: "us1.example.com", Port: 443, Password: "x"},
+		{Name: "SG 1", Type: node.TypeTrojan, Server: "sg1.example.com", Port: 443, Password: "x"},
+		{Name: "DE 1", Type: node.TypeTrojan, Server: "de1.example.com", Port: 443, Password: "x"},
+		{Name: "HK", Type: node.TypeTrojan, Server: "hk2.example.com", Port: 443, Password: "x"},
+	}
+}
+
+func TestResolve(t *testing.T) {
+	p, err := Parse([]byte(sample))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Resolve(subNodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// DE filtered out by subscription filter; HK passes? no: filter is US|SG.
+	if got := len(r.Nodes); got != 4 {
+		t.Fatalf("nodes = %d, want 4 (HK, JP, US 1, SG 1)", got)
+	}
+	auto, _ := r.Group("Auto")
+	if strings.Join(auto.Members, "|") != "HK|JP|US 1|SG 1" {
+		t.Fatalf("Auto members = %v", auto.Members)
+	}
+	us, _ := r.Group("US")
+	if strings.Join(us.Members, "|") != "US 1" {
+		t.Fatalf("US members = %v", us.Members)
+	}
+	if r.Rules[2].Type != RuleIPCIDR || r.Rules[3].Value != "cn" || !r.Rules[3].NoResolve || r.Rules[4].Type != RuleMatch {
+		t.Fatalf("rules = %+v", r.Rules)
+	}
+	if r.GlobalPolicy() != "Proxy" {
+		t.Fatalf("global = %s", r.GlobalPolicy())
+	}
+}
+
+func TestResolveSubscriptionNameCollision(t *testing.T) {
+	p, _ := Parse([]byte(sample))
+	p.Subscriptions[0].Filter = ""
+	r, err := p.Resolve(subNodes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Node("air/HK"); !ok {
+		t.Fatalf("colliding subscription node should be namespaced: %+v", r.Nodes)
+	}
+}
+
+func TestResolveErrors(t *testing.T) {
+	cases := map[string]string{
+		"unknown policy": "proxies: []\ngroups: []\nrules: [\"DOMAIN,a.com,Nope\"]",
+		"bad type":       "groups: [{name: G, type: round-robin, proxies: [DIRECT]}]",
+		"cycle":          "groups: [{name: A, type: select, proxies: [B]}, {name: B, type: select, proxies: [A]}]",
+		"dup name":       "proxies: [{uri: \"trojan://p@a.example.com:443#X\"}]\ngroups: [{name: X, type: select, proxies: [DIRECT]}]",
+		"bad rule":       "rules: [\"IP-ASN,123,DIRECT\"]",
+		"bad mode":       "mode: tunnel",
+		"unknown member": "groups: [{name: G, type: select, proxies: [Ghost]}]",
+	}
+	for name, y := range cases {
+		t.Run(name, func(t *testing.T) {
+			p, err := Parse([]byte(y))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.Resolve(nil); err == nil {
+				t.Fatal("expected error")
+			}
+		})
+	}
+}
+
+func TestDefaultResolves(t *testing.T) {
+	if _, err := Default().Resolve(nil); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestSaveLoadRoundTrip(t *testing.T) {
+	p, _ := Parse([]byte(sample))
+	path := filepath.Join(t.TempDir(), "sub", "profile.yaml")
+	if err := p.Save(path); err != nil {
+		t.Fatal(err)
+	}
+	q, err := Load(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if q.Proxies[0].URI == "" || q.Proxies[1].Method != "aes-128-gcm" || len(q.Rules) != 5 {
+		t.Fatalf("round trip lost data: %+v", q)
+	}
+}
+
+func TestParseRule(t *testing.T) {
+	good := []string{
+		"DOMAIN,a.com,DIRECT", "DOMAIN-KEYWORD,goog,Proxy", "DOMAIN-REGEX,^a\\.,Proxy",
+		"SRC-IP-CIDR,192.168.1.0/24,DIRECT", "DST-PORT,8000-9000,REJECT", "NETWORK,UDP,DIRECT",
+		"GEOSITE,Google,Proxy", "RULE-SET,ads,REJECT", "IN-USER,work,Proxy", "PROCESS-PATH,/usr/bin/curl,Proxy",
+	}
+	for _, l := range good {
+		if _, err := ParseRule(l); err != nil {
+			t.Errorf("%s: %v", l, err)
+		}
+	}
+	bad := []string{"DOMAIN,a.com", "MATCH", "IP-CIDR,300.0.0.0/8,DIRECT", "DST-PORT,9-1,DIRECT", "NETWORK,icmp,DIRECT", "DOMAIN,a.com,DIRECT,foo"}
+	for _, l := range bad {
+		if _, err := ParseRule(l); err == nil {
+			t.Errorf("%s: expected error", l)
+		}
+	}
+	r, _ := ParseRule("DOMAIN,a.com,reject-tinygif")
+	if r.Policy != PolicyReject {
+		t.Fatalf("policy = %s", r.Policy)
+	}
+}
+
+const clashConfig = `
+mode: Rule
+proxies:
+  - {name: A, type: ss, server: a.example.com, port: 1, cipher: aes-128-gcm, password: p}
+  - {name: B, type: trojan, server: b.example.com, port: 443, password: p}
+  - {name: C, type: snell, server: c.example.com, port: 1, psk: x}
+proxy-groups:
+  - {name: Proxy, type: select, proxies: [Auto, A, B, C, DIRECT]}
+  - {name: Auto, type: url-test, proxies: [A, B], url: "http://cp.cloudflare.com", interval: 300, tolerance: 50}
+  - {name: LB, type: load-balance, proxies: [A, B]}
+rules:
+  - DOMAIN-SUFFIX,google.com,Proxy
+  - IP-ASN,13335,DIRECT
+  - DOMAIN,x.com,Gone
+  - GEOIP,CN,DIRECT
+  - MATCH,Proxy
+`
+
+func TestFromClash(t *testing.T) {
+	p, warns, err := FromClash([]byte(clashConfig))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.Proxies) != 2 || len(p.Groups) != 3 || len(p.Rules) != 3 {
+		t.Fatalf("got %d proxies %d groups %d rules", len(p.Proxies), len(p.Groups), len(p.Rules))
+	}
+	// C proxy, C member, LB type, IP-ASN rule, Gone policy.
+	if len(warns) != 5 {
+		t.Fatalf("warnings = %+v", warns)
+	}
+	if p.Groups[1].Interval != "300s" || p.Groups[1].Tolerance != 50 {
+		t.Fatalf("auto group = %+v", p.Groups[1])
+	}
+	if _, err := p.Resolve(nil); err != nil {
+		t.Fatalf("imported profile does not resolve: %v", err)
+	}
+}

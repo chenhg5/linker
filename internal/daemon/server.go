@@ -1,0 +1,293 @@
+package daemon
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/chenhg5/linker/internal/api"
+)
+
+// Endpoint is how clients find and authenticate to a running daemon. It is
+// written to <home>/daemon.json with mode 0600.
+type Endpoint struct {
+	Addr  string `json:"addr"`
+	Token string `json:"token"`
+	PID   int    `json:"pid"`
+}
+
+// EndpointPath is the daemon file under home.
+func EndpointPath(home string) string { return filepath.Join(home, "daemon.json") }
+
+// ReadEndpoint loads the daemon file.
+func ReadEndpoint(home string) (Endpoint, error) {
+	var e Endpoint
+	b, err := os.ReadFile(EndpointPath(home))
+	if err != nil {
+		return e, err
+	}
+	err = json.Unmarshal(b, &e)
+	return e, err
+}
+
+// Handler returns the HTTP API for s, protected by token.
+func Handler(s *Service, token string) http.Handler {
+	mux := http.NewServeMux()
+	h := func(pattern string, fn func(r *http.Request) (any, error)) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			v, err := fn(r)
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			writeJSON(w, http.StatusOK, v)
+		})
+	}
+	h("GET /v1/status", func(r *http.Request) (any, error) { return s.Status(), nil })
+	h("POST /v1/core/start", func(r *http.Request) (any, error) {
+		var req api.StartRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.Start(req)
+	})
+	h("POST /v1/core/stop", func(r *http.Request) (any, error) { return s.Stop() })
+	h("GET /v1/profile", func(r *http.Request) (any, error) { return s.GetProfile(), nil })
+	h("PUT /v1/profile", func(r *http.Request) (any, error) {
+		var req api.Profile
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.PutProfile(req)
+	})
+	h("POST /v1/profile/check", func(r *http.Request) (any, error) {
+		var req api.Profile
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.CheckProfile(req.YAML)
+	})
+	h("GET /v1/profile/compiled", func(r *http.Request) (any, error) { return s.Compiled() })
+	h("POST /v1/profile/import-clash", func(r *http.Request) (any, error) {
+		var req api.ClashImport
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ImportClash(req)
+	})
+	h("POST /v1/mode", func(r *http.Request) (any, error) {
+		var req api.ModeRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetMode(req)
+	})
+	h("GET /v1/nodes", func(r *http.Request) (any, error) {
+		return s.Nodes(r.URL.Query().Get("secrets") == "true")
+	})
+	h("POST /v1/nodes/import", func(r *http.Request) (any, error) {
+		var req api.ImportRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ImportNodes(req)
+	})
+	h("POST /v1/nodes/remove", func(r *http.Request) (any, error) {
+		var req api.NamesRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveNodes(req)
+	})
+	h("GET /v1/groups", func(r *http.Request) (any, error) { return s.Groups() })
+	h("POST /v1/groups/select", func(r *http.Request) (any, error) {
+		var req api.SelectRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.Select(req)
+	})
+	h("POST /v1/test", func(r *http.Request) (any, error) {
+		var req api.TestRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.Test(r.Context(), req)
+	})
+	h("GET /v1/rules", func(r *http.Request) (any, error) { return s.Rules(), nil })
+	h("POST /v1/rules/add", func(r *http.Request) (any, error) {
+		var req api.RuleAdd
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.AddRule(req)
+	})
+	h("POST /v1/rules/remove", func(r *http.Request) (any, error) {
+		var req api.RuleRemove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveRule(req)
+	})
+	h("POST /v1/route/explain", func(r *http.Request) (any, error) {
+		var req api.ExplainRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.Explain(r.Context(), req)
+	})
+	h("GET /v1/subscriptions", func(r *http.Request) (any, error) { return s.Subscriptions(), nil })
+	h("POST /v1/subscriptions/add", func(r *http.Request) (any, error) {
+		var req api.SubscriptionAdd
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.AddSubscription(r.Context(), req)
+	})
+	h("POST /v1/subscriptions/update", func(r *http.Request) (any, error) {
+		var req api.NamesRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.UpdateSubscriptions(r.Context(), req.Names)
+	})
+	h("POST /v1/subscriptions/remove", func(r *http.Request) (any, error) {
+		var req api.NamesRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveSubscription(req)
+	})
+	h("POST /v1/system-proxy", func(r *http.Request) (any, error) {
+		var req api.SystemProxyRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetSystemProxy(req)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		writeError(w, errorf(api.CodeNotFound, "see docs/api.md", "no endpoint %s %s", r.Method, r.URL.Path))
+	})
+	want := []byte("Bearer " + token)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
+			writeError(w, errorf(api.CodeUnauthorized, "read the token from the daemon file (linker does this for you)", "missing or wrong token"))
+			return
+		}
+		mux.ServeHTTP(w, r)
+	})
+}
+
+func decode(r *http.Request, v any) error {
+	b, err := io.ReadAll(io.LimitReader(r.Body, 32<<20))
+	if err != nil {
+		return errorf(api.CodeBadRequest, "", "read body: %v", err)
+	}
+	if len(b) == 0 {
+		return nil
+	}
+	if err := json.Unmarshal(b, v); err != nil {
+		return errorf(api.CodeBadRequest, "", "bad JSON: %v", err)
+	}
+	return nil
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+var statusForCode = map[string]int{
+	api.CodeBadRequest:   http.StatusBadRequest,
+	api.CodeNotFound:     http.StatusNotFound,
+	api.CodeUnauthorized: http.StatusUnauthorized,
+	api.CodeInvalid:      http.StatusUnprocessableEntity,
+	api.CodeConflict:     http.StatusConflict,
+	api.CodeUnavailable:  http.StatusServiceUnavailable,
+	api.CodeUnsupported:  http.StatusNotImplemented,
+	api.CodeInternal:     http.StatusInternalServerError,
+}
+
+func writeError(w http.ResponseWriter, err error) {
+	var ae *api.Error
+	if !errors.As(err, &ae) {
+		ae = &api.Error{Code: api.CodeInternal, Message: err.Error()}
+	}
+	code, ok := statusForCode[ae.Code]
+	if !ok {
+		code = http.StatusInternalServerError
+	}
+	writeJSON(w, code, ae)
+}
+
+// RunOptions configure Run.
+type RunOptions struct {
+	Addr string // default 127.0.0.1:9097
+}
+
+// Run serves the API until ctx is done, then stops the core and restores
+// the system proxy.
+func Run(ctx context.Context, s *Service, opt RunOptions) error {
+	addr := opt.Addr
+	if addr == "" {
+		addr = "127.0.0.1:9097"
+	}
+	ln, err := net.Listen("tcp", addr)
+	if err != nil {
+		return fmt.Errorf("listen %s: %w (is another linker daemon running?)", addr, err)
+	}
+	tok := make([]byte, 24)
+	if _, err := rand.Read(tok); err != nil {
+		return err
+	}
+	ep := Endpoint{Addr: ln.Addr().String(), Token: hex.EncodeToString(tok), PID: os.Getpid()}
+	b, _ := json.MarshalIndent(ep, "", "  ")
+	if err := os.WriteFile(EndpointPath(s.home), b, 0o600); err != nil {
+		ln.Close()
+		return err
+	}
+	defer os.Remove(EndpointPath(s.home))
+
+	if err := s.Resume(); err != nil {
+		log.Printf("linkerd: resume core: %v", err)
+	}
+	srv := &http.Server{Handler: Handler(s, ep.Token), ReadHeaderTimeout: 10 * time.Second}
+	go func() {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				s.AutoUpdate(ctx)
+			}
+		}
+	}()
+	errc := make(chan error, 1)
+	go func() { errc <- srv.Serve(ln) }()
+	log.Printf("linkerd: API on http://%s (token in %s)", ep.Addr, EndpointPath(s.home))
+	select {
+	case <-ctx.Done():
+	case err := <-errc:
+		s.Shutdown()
+		return err
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = srv.Shutdown(sctx)
+	s.Shutdown()
+	return nil
+}

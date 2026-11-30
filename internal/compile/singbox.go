@@ -1,0 +1,607 @@
+// Package compile turns a resolved Linker profile into proxy-core
+// configuration. Only sing-box is implemented; the output is plain JSON so
+// it can be inspected (`linker profile compile`) and tested without a core.
+package compile
+
+import (
+	"encoding/json"
+	"fmt"
+	"net"
+	"net/netip"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/chenhg5/linker/internal/node"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+// Tags of built-in sing-box objects.
+const (
+	TagMixedIn    = "mixed-in"
+	TagBrowserIn  = "browser-in"
+	TagDNSRemote  = "dns-remote"
+	TagDNSDirect  = "dns-direct"
+	geoIPURL      = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-%s.srs"
+	geoSiteURL    = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-%s.srs"
+	ruleSetUpdate = "72h"
+)
+
+// Options tune compilation with runtime state the profile does not hold.
+type Options struct {
+	// Selected maps select-group name to the member the user picked.
+	Selected map[string]string
+	// CacheFile is where sing-box keeps rule sets and its own cache. Empty disables it.
+	CacheFile string
+	// LogLevel is trace, debug, info, warn or error (default warn).
+	LogLevel string
+}
+
+// Result is the compiled config plus notes about approximations.
+type Result struct {
+	Config   map[string]any `json:"config"`
+	Warnings []string       `json:"warnings,omitempty"`
+}
+
+// JSON returns the config as indented JSON.
+func (r *Result) JSON() []byte {
+	b, _ := json.MarshalIndent(r.Config, "", "  ")
+	return b
+}
+
+type obj = map[string]any
+
+// SingBox compiles r for sing-box 1.14.
+func SingBox(r *profile.Resolved, opt Options) (*Result, error) {
+	res := &Result{}
+	c := &compiler{r: r, opt: opt, res: res}
+	return c.run()
+}
+
+type compiler struct {
+	r   *profile.Resolved
+	opt Options
+	res *Result
+}
+
+func (c *compiler) warn(format string, a ...any) {
+	c.res.Warnings = append(c.res.Warnings, fmt.Sprintf(format, a...))
+}
+
+func (c *compiler) run() (*Result, error) {
+	r := c.r
+	var outbounds []any
+	for _, n := range r.Nodes {
+		ob, err := Outbound(n)
+		if err != nil {
+			return nil, err
+		}
+		outbounds = append(outbounds, ob)
+	}
+	usesReject := false
+	for _, g := range r.Groups {
+		for _, m := range g.Members {
+			if m == profile.PolicyReject {
+				usesReject = true
+			}
+		}
+		outbounds = append(outbounds, c.group(g))
+	}
+	outbounds = append(outbounds, obj{"type": "direct", "tag": profile.PolicyDirect})
+	if usesReject {
+		outbounds = append(outbounds, obj{"type": "block", "tag": profile.PolicyReject})
+	}
+
+	inbounds, err := c.inbounds()
+	if err != nil {
+		return nil, err
+	}
+	route, err := c.route()
+	if err != nil {
+		return nil, err
+	}
+	dns, err := c.dns()
+	if err != nil {
+		return nil, err
+	}
+	level := c.opt.LogLevel
+	if level == "" {
+		level = "warn"
+	}
+	cfg := obj{
+		"log":       obj{"level": level, "timestamp": true},
+		"dns":       dns,
+		"inbounds":  inbounds,
+		"outbounds": outbounds,
+		"route":     route,
+	}
+	if c.opt.CacheFile != "" {
+		cfg["experimental"] = obj{"cache_file": obj{"enabled": true, "path": c.opt.CacheFile}}
+	}
+	c.res.Config = cfg
+	return c.res, nil
+}
+
+func splitListen(addr string) (string, int, error) {
+	host, portStr, err := net.SplitHostPort(addr)
+	if err != nil {
+		return "", 0, fmt.Errorf("listen address %q: %w", addr, err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil || port <= 0 || port > 65535 {
+		return "", 0, fmt.Errorf("listen address %q: bad port", addr)
+	}
+	return host, port, nil
+}
+
+func (c *compiler) inbounds() ([]any, error) {
+	host, port, err := splitListen(c.r.Listen)
+	if err != nil {
+		return nil, err
+	}
+	if c.r.AllowLAN {
+		host = "::"
+	}
+	ins := []any{obj{"type": "mixed", "tag": TagMixedIn, "listen": host, "listen_port": port}}
+	var users []any
+	seen := map[string]bool{}
+	for _, rule := range c.r.Rules {
+		if rule.Type == profile.RuleInboundUser && !seen[rule.Value] {
+			seen[rule.Value] = true
+			// Local-only inbound: the username is the routing key, not a secret.
+			users = append(users, obj{"username": rule.Value, "password": rule.Value})
+		}
+	}
+	if len(users) > 0 {
+		bh, bp, err := splitListen(c.r.BrowserListen)
+		if err != nil {
+			return nil, err
+		}
+		if bp == port && bh == host {
+			return nil, fmt.Errorf("browser_listen %s collides with listen", c.r.BrowserListen)
+		}
+		ins = append(ins, obj{"type": "mixed", "tag": TagBrowserIn, "listen": bh, "listen_port": bp, "users": users})
+	}
+	return ins, nil
+}
+
+func (c *compiler) group(g profile.ResolvedGroup) obj {
+	switch g.Type {
+	case profile.GroupSelect:
+		o := obj{"type": "selector", "tag": g.Name, "outbounds": g.Members, "interrupt_exist_connections": true}
+		if sel := c.opt.Selected[g.Name]; sel != "" && contains(g.Members, sel) {
+			o["default"] = sel
+		}
+		return o
+	default: // url-test, fallback
+		if g.Type == profile.GroupFallback {
+			c.warn("group %q: fallback is approximated by url-test until Linker's own selector lands", g.Name)
+		}
+		u := g.URL
+		if u == "" {
+			u = c.r.TestURL
+		}
+		o := obj{"type": "urltest", "tag": g.Name, "outbounds": g.Members, "url": u, "interrupt_exist_connections": true}
+		if g.Interval != "" {
+			o["interval"] = g.Interval
+		}
+		if g.Tolerance > 0 {
+			o["tolerance"] = g.Tolerance
+		}
+		return o
+	}
+}
+
+func contains(list []string, s string) bool {
+	for _, v := range list {
+		if v == s {
+			return true
+		}
+	}
+	return false
+}
+
+// policyAction maps a policy to route rule action fields.
+func policyAction(policy string) obj {
+	if policy == profile.PolicyReject {
+		return obj{"action": "reject"}
+	}
+	return obj{"action": "route", "outbound": policy}
+}
+
+func (c *compiler) route() (obj, error) {
+	r := c.r
+	rules := []any{
+		obj{"action": "sniff"},
+		obj{"protocol": "dns", "action": "hijack-dns"},
+	}
+	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
+	switch r.Mode {
+	case profile.ModeDirect:
+		route["final"] = profile.PolicyDirect
+		route["rules"] = rules
+		return route, nil
+	case profile.ModeGlobal:
+		rules = append(rules, obj{"ip_is_private": true, "action": "route", "outbound": profile.PolicyDirect})
+		route["final"] = r.GlobalPolicy()
+		route["rules"] = rules
+		return route, nil
+	}
+	var ruleSets []any
+	haveSet := map[string]bool{}
+	addSet := func(tag, u, format string) {
+		if haveSet[tag] {
+			return
+		}
+		haveSet[tag] = true
+		if format == "" {
+			format = "binary"
+		}
+		ruleSets = append(ruleSets, obj{
+			"type": "remote", "tag": tag, "format": format, "url": u,
+			"download_detour": profile.PolicyDirect, "update_interval": ruleSetUpdate,
+		})
+	}
+	resolved := false
+	findProcess := false
+	final := profile.PolicyDirect
+	for _, rule := range r.Rules {
+		m := obj{}
+		switch rule.Type {
+		case profile.RuleMatch:
+			final = rule.Policy
+			continue
+		case profile.RuleDomain:
+			m["domain"] = rule.Value
+		case profile.RuleDomainSuffix:
+			m["domain_suffix"] = rule.Value
+		case profile.RuleDomainKeyword:
+			m["domain_keyword"] = rule.Value
+		case profile.RuleDomainRegex:
+			m["domain_regex"] = rule.Value
+		case profile.RuleIPCIDR:
+			m["ip_cidr"] = rule.Value
+		case profile.RuleSrcIPCIDR:
+			m["source_ip_cidr"] = rule.Value
+		case profile.RuleGeoIP:
+			if rule.Value == "private" || rule.Value == "lan" {
+				m["ip_is_private"] = true
+			} else {
+				tag := "geoip-" + rule.Value
+				addSet(tag, fmt.Sprintf(geoIPURL, rule.Value), "")
+				m["rule_set"] = tag
+			}
+		case profile.RuleGeoSite:
+			tag := "geosite-" + rule.Value
+			addSet(tag, fmt.Sprintf(geoSiteURL, rule.Value), "")
+			m["rule_set"] = tag
+		case profile.RuleRuleSet:
+			for _, rs := range r.RuleSets {
+				if rs.Name == rule.Value {
+					addSet("set-"+rs.Name, rs.URL, rs.Format)
+				}
+			}
+			m["rule_set"] = "set-" + rule.Value
+		case profile.RuleProcessName:
+			m["process_name"] = rule.Value
+			findProcess = true
+		case profile.RuleProcessPath:
+			m["process_path"] = rule.Value
+			findProcess = true
+		case profile.RuleDstPort:
+			lo, hi, _ := profile.PortRange(rule.Value)
+			if lo == hi {
+				m["port"] = lo
+			} else {
+				m["port_range"] = fmt.Sprintf("%d:%d", lo, hi)
+			}
+		case profile.RuleNetwork:
+			m["network"] = rule.Value
+		case profile.RuleInboundUser:
+			m["auth_user"] = rule.Value
+		default:
+			return nil, fmt.Errorf("rule %q: no sing-box mapping", rule.Line)
+		}
+		// Surge semantics: an IP rule resolves domains first unless no-resolve.
+		if isIPRule(rule) && !rule.NoResolve && !resolved {
+			rules = append(rules, obj{"action": "resolve"})
+			resolved = true
+		}
+		for k, v := range policyAction(rule.Policy) {
+			m[k] = v
+		}
+		rules = append(rules, m)
+	}
+	if final == profile.PolicyReject {
+		rules = append(rules, obj{"action": "reject"})
+		final = profile.PolicyDirect
+	}
+	route["rules"] = rules
+	route["final"] = final
+	if len(ruleSets) > 0 {
+		route["rule_set"] = ruleSets
+	}
+	if findProcess {
+		route["find_process"] = true
+	}
+	return route, nil
+}
+
+func isIPRule(rule profile.Rule) bool {
+	return rule.Type == profile.RuleIPCIDR || rule.Type == profile.RuleGeoIP
+}
+
+// dnsServer converts "https://1.1.1.1/dns-query", "tls://8.8.8.8",
+// "quic://dns.adguard.com", "h3://...", "udp://1.1.1.1", "1.1.1.1" or
+// "system" into a sing-box DNS server.
+func dnsServer(tag, addr string) (obj, error) {
+	if addr == "system" || addr == "local" {
+		return obj{"type": "local", "tag": tag}, nil
+	}
+	if !strings.Contains(addr, "://") {
+		addr = "udp://" + addr
+	}
+	u, err := url.Parse(addr)
+	if err != nil {
+		return nil, fmt.Errorf("dns server %q: %w", addr, err)
+	}
+	typ := u.Scheme
+	switch typ {
+	case "udp", "tcp", "tls", "https", "quic", "h3":
+	default:
+		return nil, fmt.Errorf("dns server %q: scheme %q, want udp, tcp, tls, https, quic or h3", addr, typ)
+	}
+	s := obj{"type": typ, "tag": tag, "server": u.Hostname()}
+	if p := u.Port(); p != "" {
+		port, _ := strconv.Atoi(p)
+		s["server_port"] = port
+	}
+	if (typ == "https" || typ == "h3") && u.Path != "" && u.Path != "/dns-query" {
+		s["path"] = u.Path
+	}
+	if _, err := netip.ParseAddr(u.Hostname()); err != nil {
+		s["domain_resolver"] = TagDNSDirect
+	}
+	return s, nil
+}
+
+func (c *compiler) dns() (obj, error) {
+	r := c.r
+	direct := "system"
+	if len(r.DNS.Direct) > 0 {
+		direct = r.DNS.Direct[0]
+	}
+	if len(r.DNS.Direct) > 1 {
+		c.warn("dns.direct: only the first server is used for now")
+	}
+	ds, err := dnsServer(TagDNSDirect, direct)
+	if err != nil {
+		return nil, err
+	}
+	delete(ds, "domain_resolver") // the direct resolver cannot resolve itself
+	servers := []any{ds}
+	final := TagDNSDirect
+	if len(r.DNS.Remote) > 0 && r.Mode != profile.ModeDirect {
+		if len(r.DNS.Remote) > 1 {
+			c.warn("dns.remote: only the first server is used for now")
+		}
+		rs, err := dnsServer(TagDNSRemote, r.DNS.Remote[0])
+		if err != nil {
+			return nil, err
+		}
+		if rs["type"] != "local" {
+			// Remote DNS goes through the same policy as unmatched traffic.
+			detour := r.GlobalPolicy()
+			if r.Mode == profile.ModeRule {
+				detour = c.finalPolicy()
+			}
+			if detour != profile.PolicyDirect && detour != profile.PolicyReject {
+				rs["detour"] = detour
+			}
+		}
+		servers = append(servers, rs)
+		final = TagDNSRemote
+	}
+	dns := obj{"servers": servers, "final": final, "strategy": "prefer_ipv4"}
+	// Domains that rules send direct are resolved by the direct resolver.
+	if final == TagDNSRemote && r.Mode == profile.ModeRule {
+		var dnsRules []any
+		for _, rule := range r.Rules {
+			if rule.Policy != profile.PolicyDirect {
+				continue
+			}
+			switch rule.Type {
+			case profile.RuleDomain:
+				dnsRules = append(dnsRules, obj{"domain": rule.Value, "server": TagDNSDirect})
+			case profile.RuleDomainSuffix:
+				dnsRules = append(dnsRules, obj{"domain_suffix": rule.Value, "server": TagDNSDirect})
+			case profile.RuleGeoSite:
+				dnsRules = append(dnsRules, obj{"rule_set": "geosite-" + rule.Value, "server": TagDNSDirect})
+			}
+		}
+		if len(dnsRules) > 0 {
+			dns["rules"] = dnsRules
+		}
+	}
+	return dns, nil
+}
+
+func (c *compiler) finalPolicy() string {
+	for _, rule := range c.r.Rules {
+		if rule.Type == profile.RuleMatch {
+			return rule.Policy
+		}
+	}
+	return profile.PolicyDirect
+}
+
+// Outbound converts one node into a sing-box outbound.
+func Outbound(n node.Node) (obj, error) {
+	o := obj{"tag": n.Name, "server": n.Server, "server_port": n.Port}
+	switch n.Type {
+	case node.TypeShadowsocks:
+		o["type"] = "shadowsocks"
+		o["method"] = n.Method
+		o["password"] = n.Password
+		if n.Plugin != "" {
+			o["plugin"] = n.Plugin
+			o["plugin_opts"] = n.PluginOp
+		}
+		if n.UDPOverTCP {
+			o["udp_over_tcp"] = true
+		}
+	case node.TypeVMess:
+		o["type"] = "vmess"
+		o["uuid"] = n.UUID
+		o["security"] = firstNonEmpty(n.Security, "auto")
+		if n.AlterID > 0 {
+			o["alter_id"] = n.AlterID
+		}
+		o["packet_encoding"] = "xudp"
+	case node.TypeVLESS:
+		o["type"] = "vless"
+		o["uuid"] = n.UUID
+		if n.Flow != "" {
+			o["flow"] = n.Flow
+		}
+		o["packet_encoding"] = "xudp"
+	case node.TypeTrojan:
+		o["type"] = "trojan"
+		o["password"] = n.Password
+	case node.TypeHysteria2:
+		o["type"] = "hysteria2"
+		o["password"] = n.Password
+		if n.UpMbps > 0 {
+			o["up_mbps"] = n.UpMbps
+		}
+		if n.DownMbps > 0 {
+			o["down_mbps"] = n.DownMbps
+		}
+		if n.Obfs != "" {
+			o["obfs"] = obj{"type": n.Obfs, "password": n.ObfsPassword}
+		}
+	case node.TypeTUIC:
+		o["type"] = "tuic"
+		o["uuid"] = n.UUID
+		o["password"] = n.Password
+		if n.Congestion != "" {
+			o["congestion_control"] = n.Congestion
+		}
+		if n.UDPRelayMode != "" {
+			o["udp_relay_mode"] = n.UDPRelayMode
+		}
+	case node.TypeSOCKS:
+		o["type"] = "socks"
+		o["version"] = "5"
+		if n.Username != "" {
+			o["username"], o["password"] = n.Username, n.Password
+		}
+	case node.TypeHTTP:
+		o["type"] = "http"
+		if n.Username != "" {
+			o["username"], o["password"] = n.Username, n.Password
+		}
+	default:
+		return nil, fmt.Errorf("node %q: unsupported type %q", n.Name, n.Type)
+	}
+	if n.TLS != nil && n.TLS.Enabled {
+		o["tls"] = tlsOptions(n)
+	}
+	if n.Transport != nil {
+		t, err := transportOptions(n)
+		if err != nil {
+			return nil, err
+		}
+		o["transport"] = t
+	}
+	return o, nil
+}
+
+func tlsOptions(n node.Node) obj {
+	t := obj{"enabled": true}
+	sni := n.TLS.SNI
+	if sni == "" {
+		if _, err := netip.ParseAddr(n.Server); err != nil {
+			sni = n.Server
+		}
+	}
+	if sni != "" {
+		t["server_name"] = sni
+	}
+	if n.TLS.Insecure {
+		t["insecure"] = true
+	}
+	if len(n.TLS.ALPN) > 0 {
+		t["alpn"] = n.TLS.ALPN
+	}
+	if n.TLS.Fingerprint != "" {
+		t["utls"] = obj{"enabled": true, "fingerprint": n.TLS.Fingerprint}
+	}
+	if n.TLS.Reality != nil {
+		t["reality"] = obj{"enabled": true, "public_key": n.TLS.Reality.PublicKey, "short_id": n.TLS.Reality.ShortID}
+	}
+	return t
+}
+
+func transportOptions(n node.Node) (obj, error) {
+	tr := n.Transport
+	switch tr.Type {
+	case "ws":
+		t := obj{"type": "ws"}
+		path := tr.Path
+		// Xray-style early data: /path?ed=2048
+		if p, q, ok := strings.Cut(path, "?"); ok {
+			if v, err := url.ParseQuery(q); err == nil && v.Get("ed") != "" {
+				if ed, err := strconv.Atoi(v.Get("ed")); err == nil {
+					t["max_early_data"] = ed
+					t["early_data_header_name"] = "Sec-WebSocket-Protocol"
+					path = p
+				}
+			}
+		}
+		if path != "" {
+			t["path"] = path
+		}
+		headers := obj{}
+		for k, v := range tr.Headers {
+			headers[k] = v
+		}
+		if tr.Host != "" {
+			headers["Host"] = tr.Host
+		}
+		if len(headers) > 0 {
+			t["headers"] = headers
+		}
+		return t, nil
+	case "grpc":
+		return obj{"type": "grpc", "service_name": tr.ServiceName}, nil
+	case "http":
+		t := obj{"type": "http"}
+		if tr.Host != "" {
+			t["host"] = []string{tr.Host}
+		}
+		if tr.Path != "" {
+			t["path"] = tr.Path
+		}
+		return t, nil
+	case "httpupgrade":
+		t := obj{"type": "httpupgrade"}
+		if tr.Host != "" {
+			t["host"] = tr.Host
+		}
+		if tr.Path != "" {
+			t["path"] = tr.Path
+		}
+		return t, nil
+	}
+	return nil, fmt.Errorf("node %q: unsupported transport %q", n.Name, tr.Type)
+}
+
+func firstNonEmpty(s ...string) string {
+	for _, v := range s {
+		if v != "" {
+			return v
+		}
+	}
+	return ""
+}

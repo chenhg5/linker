@@ -1,0 +1,232 @@
+package singbox
+
+import (
+	"context"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+func freePort(t *testing.T) int {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	return l.Addr().(*net.TCPAddr).Port
+}
+
+func compileProfile(t *testing.T, y string, opt compile.Options) []byte {
+	t.Helper()
+	p, err := profile.Parse([]byte(y))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := compile.SingBox(r, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res.JSON()
+}
+
+// TestCheckDefaultAndRichProfiles makes sure every construct the compiler
+// emits is accepted by the embedded sing-box version.
+func TestCheckDefaultAndRichProfiles(t *testing.T) {
+	c := New()
+	def, err := profile.Default().Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := compile.SingBox(def, compile.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Check(res.JSON()); err != nil {
+		t.Fatalf("default profile: %v\n%s", err, res.JSON())
+	}
+
+	rich := `
+mode: rule
+listen: 127.0.0.1:17890
+browser_listen: 127.0.0.1:17891
+dns: {remote: ["https://dns.google/dns-query"], direct: ["223.5.5.5"]}
+proxies:
+  - uri: "ss://` + "YWVzLTEyOC1nY206cHc" + `@1.2.3.4:8388#SS"
+  - uri: "vless://b831381d-6324-4d53-ad4f-8cda48b30811@us.example.com:443?flow=xtls-rprx-vision&security=reality&sni=www.apple.com&fp=chrome&pbk=0WOx43KCPMbdN4RKzO7dRrfqT0Q3ZCnZ3vOv3fGyO0A&sid=6ba85179&type=tcp#VLESS"
+  - uri: "vless://b831381d-6324-4d53-ad4f-8cda48b30811@g.example.com:443?security=tls&type=grpc&serviceName=gun#GRPC"
+  - uri: "trojan://pw@t.example.com:443?type=ws&path=%2Fws%3Fed%3D2048&host=t.example.com#TROJAN"
+  - uri: "hy2://pw@h.example.com:443?obfs=salamander&obfs-password=x&sni=h.example.com#HY2"
+  - uri: "tuic://b831381d-6324-4d53-ad4f-8cda48b30811:pw@tu.example.com:443?congestion_control=bbr&alpn=h3#TUIC"
+  - {name: VMESS, type: vmess, server: v.example.com, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, security: auto, transport: {type: httpupgrade, path: /up, host: v.example.com}, tls: {enabled: true}}
+  - {name: SOCKS, type: socks, server: 10.0.0.1, port: 1080}
+  - {name: HTTP, type: http, server: 10.0.0.2, port: 8080, username: u, password: p, tls: {enabled: true, sni: proxy.example.com}}
+rule_sets:
+  - {name: ads, url: "https://example.com/ads.srs"}
+groups:
+  - {name: Proxy, type: select, proxies: [Auto, SS, VLESS, DIRECT, REJECT]}
+  - {name: Auto, type: url-test, proxies: [SS, VLESS, GRPC, TROJAN, HY2, TUIC, VMESS], interval: 10m, tolerance: 80}
+  - {name: Backup, type: fallback, proxies: [SOCKS, HTTP]}
+rules:
+  - DOMAIN,example.org,DIRECT
+  - DOMAIN-SUFFIX,openai.com,Auto
+  - DOMAIN-KEYWORD,google,Proxy
+  - DOMAIN-REGEX,^ads\.,REJECT
+  - PROCESS-NAME,Telegram,Proxy
+  - PROCESS-PATH,/usr/bin/curl,Backup
+  - IN-USER,work,Auto
+  - DST-PORT,6881-6889,DIRECT
+  - NETWORK,udp,Proxy
+  - SRC-IP-CIDR,192.168.1.0/24,DIRECT
+  - RULE-SET,ads,REJECT
+  - GEOSITE,cn,DIRECT
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - GEOIP,cn,DIRECT
+  - GEOIP,private,DIRECT
+  - MATCH,Proxy
+`
+	b := compileProfile(t, rich, compile.Options{Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db")})
+	if err := c.Check(b); err != nil {
+		t.Fatalf("rich profile: %v\n%s", err, b)
+	}
+	for _, mode := range []string{"global", "direct"} {
+		y := strings.Replace(rich, "mode: rule", "mode: "+mode, 1)
+		if err := c.Check(compileProfile(t, y, compile.Options{})); err != nil {
+			t.Fatalf("%s mode: %v", mode, err)
+		}
+	}
+}
+
+// startServer runs a separate sing-box with a Shadowsocks inbound.
+func startServer(t *testing.T, port int, password string) *Core {
+	t.Helper()
+	cfg := fmt.Sprintf(`{
+  "log": {"level": "error"},
+  "inbounds": [{"type": "shadowsocks", "listen": "127.0.0.1", "listen_port": %d, "method": "aes-128-gcm", "password": %q}],
+  "outbounds": [{"type": "direct"}]
+}`, port, password)
+	s := New()
+	if err := s.Start([]byte(cfg)); err != nil {
+		t.Fatalf("server: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Stop() })
+	return s
+}
+
+func get(t *testing.T, proxyPort int, target string) (string, error) {
+	t.Helper()
+	pu, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", proxyPort))
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(pu)}, Timeout: 5 * time.Second}
+	resp, err := client.Get(target)
+	if err != nil {
+		return "", err
+	}
+	defer resp.Body.Close()
+	b, err := io.ReadAll(resp.Body)
+	if err == nil && resp.StatusCode != http.StatusOK {
+		err = fmt.Errorf("status %s", resp.Status)
+	}
+	return string(b), err
+}
+
+func TestEndToEndShadowsocks(t *testing.T) {
+	if os.Getenv("LINKER_SKIP_E2E") != "" {
+		t.Skip("LINKER_SKIP_E2E set")
+	}
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/generate_204" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		_, _ = io.WriteString(w, "hello from backend")
+	}))
+	defer backend.Close()
+
+	ssPort := freePort(t)
+	startServer(t, ssPort, "e2e-secret")
+	mixed := freePort(t)
+	y := fmt.Sprintf(`
+mode: rule
+listen: 127.0.0.1:%d
+dns: {remote: [], direct: [system]}
+proxies:
+  - {name: Local SS, type: shadowsocks, server: 127.0.0.1, port: %d, method: aes-128-gcm, password: e2e-secret}
+  - {name: Broken SS, type: shadowsocks, server: 127.0.0.1, port: %d, method: aes-128-gcm, password: wrong}
+groups:
+  - {name: Proxy, type: select, proxies: [Local SS, Broken SS, DIRECT]}
+rules:
+  - DOMAIN,blocked.test,REJECT
+  - MATCH,Proxy
+`, mixed, ssPort, ssPort)
+	c := New()
+	cfg := compileProfile(t, y, compile.Options{})
+	if err := c.Start(cfg); err != nil {
+		t.Fatalf("start: %v\n%s", err, cfg)
+	}
+	defer c.Stop()
+
+	body, err := get(t, mixed, backend.URL)
+	if err != nil || body != "hello from backend" {
+		t.Fatalf("through Local SS: %q, %v", body, err)
+	}
+
+	groups, err := c.Groups()
+	if err != nil || len(groups) != 1 || groups[0].Selected != "Local SS" || groups[0].Type != "select" {
+		t.Fatalf("groups = %+v, %v", groups, err)
+	}
+
+	delays, err := c.Test(context.Background(), []string{"Local SS", "Broken SS", "Ghost"}, backend.URL+"/generate_204", 3*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if delays[0].Error != "" || delays[1].Error == "" || delays[2].Error != "not found" {
+		t.Fatalf("delays = %+v", delays)
+	}
+
+	// Switching to the broken node must break traffic; switching back must fix it.
+	if err := c.Select("Proxy", "Broken SS"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := get(t, mixed, backend.URL); err == nil {
+		t.Fatal("expected failure through Broken SS")
+	}
+	if err := c.Select("Proxy", "Nope"); err == nil {
+		t.Fatal("expected error selecting unknown member")
+	}
+	if err := c.Select("Proxy", "Local SS"); err != nil {
+		t.Fatal(err)
+	}
+	if body, err := get(t, mixed, backend.URL); err != nil || body != "hello from backend" {
+		t.Fatalf("after switch back: %q, %v", body, err)
+	}
+
+	// Restart with a new config on the same port (reload path).
+	cfg2 := compileProfile(t, strings.Replace(y, "mode: rule", "mode: direct", 1), compile.Options{})
+	if err := c.Start(cfg2); err != nil {
+		t.Fatalf("reload: %v", err)
+	}
+	if body, err := get(t, mixed, backend.URL); err != nil || body != "hello from backend" {
+		t.Fatalf("direct mode: %q, %v", body, err)
+	}
+	if err := c.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Groups(); err == nil {
+		t.Fatal("expected ErrNotRunning")
+	}
+}
