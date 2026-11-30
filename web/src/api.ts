@@ -160,6 +160,9 @@ export interface AppInfo {
 
 export interface Region {
   country?: string;
+  city?: string;
+  area?: string;
+  org?: string;
   ip?: string;
   checked_at: string;
   error?: string;

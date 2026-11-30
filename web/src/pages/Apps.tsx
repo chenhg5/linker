@@ -58,7 +58,7 @@ export default function Apps() {
         ) : (
           <div className="card divide-y divide-line/70 overflow-hidden">
             {apps.map((a) => {
-              const via = a.via ? (a.via === "DIRECT" ? t("apps.viaDirect") : `${placeOf(a.via, zh, regions[a.via]?.country).flag} ${placeOf(a.via, zh, regions[a.via]?.country).place}`) : "";
+              const via = a.via ? (a.via === "DIRECT" ? t("apps.viaDirect") : `${placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city).flag} ${placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city).place}`) : "";
               return (
                 <div key={a.path} className="flex items-center gap-4 px-5 py-3.5">
                   <span

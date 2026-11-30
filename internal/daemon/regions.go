@@ -3,6 +3,7 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,10 +14,14 @@ import (
 	"github.com/chenhg5/linker/internal/core"
 )
 
-// DefaultTraceURL answers with the caller's IP and country ("ip=…\nloc=US").
-// Fetched through a node, it tells where that node's traffic exits: the
-// node's name or server address often says nothing about it.
-const DefaultTraceURL = "https://www.cloudflare.com/cdn-cgi/trace"
+// Probe URLs answer with the caller's IP and location. Fetched through a
+// node they tell where that node's traffic exits: the node's name or its
+// server address often says nothing about it. ipinfo gives the city too;
+// Cloudflare's trace (country only) is the fallback.
+const (
+	DefaultTraceURL  = "https://ipinfo.io/json"
+	FallbackTraceURL = "https://www.cloudflare.com/cdn-cgi/trace"
+)
 
 // regionTTL is how long a measured region is trusted.
 const regionTTL = 24 * time.Hour
@@ -62,6 +67,22 @@ func (c *regionCache) put(name string, r api.Region) {
 	b, _ := json.MarshalIndent(c.m, "", "  ")
 	_ = os.MkdirAll(filepath.Dir(c.path), 0o700)
 	_ = os.WriteFile(c.path, b, 0o600)
+}
+
+// parseProbe reads either ipinfo JSON or Cloudflare trace lines.
+func parseProbe(body []byte) api.Region {
+	var r api.Region
+	if b := strings.TrimSpace(string(body)); strings.HasPrefix(b, "{") {
+		var j struct {
+			IP, City, Region, Country, Org string
+		}
+		if json.Unmarshal(body, &j) == nil {
+			r.IP, r.City, r.Area, r.Country, r.Org = j.IP, j.City, j.Region, strings.ToUpper(j.Country), j.Org
+		}
+		return r
+	}
+	r.Country, r.IP = parseTrace(body)
+	return r
 }
 
 // parseTrace reads "key=value" lines from the trace endpoint.
@@ -122,8 +143,18 @@ func (s *Service) LocateNodes(ctx context.Context, names []string, force bool) (
 			defer func() { <-sem }()
 			pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 			defer cancel()
-			body, err := f.Fetch(pctx, name, s.traceURL.Load().(string))
-			r := api.Region{CheckedAt: time.Now().UTC()}
+			var r api.Region
+			var err error
+			for _, u := range []string{s.traceURL.Load().(string), FallbackTraceURL} {
+				var body []byte
+				if body, err = f.Fetch(pctx, name, u); err == nil {
+					if r = parseProbe(body); r.Country != "" {
+						break
+					}
+					err = errors.New("no location in answer")
+				}
+			}
+			r.CheckedAt = time.Now().UTC()
 			if err != nil {
 				r.Error = shortError(err)
 				// Keep a previous good answer rather than forgetting it.
@@ -131,8 +162,6 @@ func (s *Service) LocateNodes(ctx context.Context, names []string, force bool) (
 					old.Error = r.Error
 					r = old
 				}
-			} else {
-				r.Country, r.IP = parseTrace(body)
 			}
 			s.regions.put(name, r)
 		}(name)

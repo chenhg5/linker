@@ -21,7 +21,7 @@ export default function Home() {
   const node = currentNode(status);
   const group = mainGroup(status);
   const isAuto = group && autoMember(status) === group.selected;
-  const place = node ? placeOf(node, zh, regions[node]?.country) : undefined;
+  const place = node ? placeOf(node, zh, regions[node]?.country, regions[node]?.city) : undefined;
   const d = node ? delays[node] : undefined;
   const q = qualityOf(d?.ms, d?.error);
 

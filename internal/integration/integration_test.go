@@ -137,7 +137,7 @@ func TestCLIAgainstDaemon(t *testing.T) {
 			return
 		}
 		if r.URL.Path == "/trace" {
-			io.WriteString(w, "fl=1\nip=198.51.100.9\nloc=JP\n")
+			io.WriteString(w, `{"ip":"198.51.100.9","city":"Tokyo","region":"Tokyo","country":"JP","org":"AS2516 KDDI"}`)
 			return
 		}
 		io.WriteString(w, "ok:"+r.Host)
@@ -251,7 +251,7 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	h.svc.SetTraceURL(backend.URL + "/trace")
 	var regions map[string]api.Region
 	h.ok(&regions, "node", "locate", "--force")
-	if regions["Local SS"].Country != "JP" || regions["Local SS"].IP != "198.51.100.9" {
+	if r := regions["Local SS"]; r.Country != "JP" || r.City != "Tokyo" || r.IP != "198.51.100.9" {
 		t.Fatalf("regions = %+v", regions)
 	}
 

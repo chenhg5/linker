@@ -308,6 +308,9 @@ type AppList struct {
 // Region is where a node's traffic exits, measured through the node.
 type Region struct {
 	Country   string    `json:"country,omitempty"` // ISO 3166 code, e.g. "US"
+	City      string    `json:"city,omitempty"`    // e.g. "Los Angeles" (when the probe knows it)
+	Area      string    `json:"area,omitempty"`    // state or province, e.g. "California"
+	Org       string    `json:"org,omitempty"`     // network operator, e.g. "AS906 DMIT"
 	IP        string    `json:"ip,omitempty"`
 	CheckedAt time.Time `json:"checked_at"`
 	Error     string    `json:"error,omitempty"`

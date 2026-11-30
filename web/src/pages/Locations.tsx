@@ -32,7 +32,7 @@ export default function Locations() {
   const members = useMemo(() => (group?.members ?? []).filter((m) => m !== auto && m !== "DIRECT" && m !== "REJECT"), [group, auto]);
 
   const rows = members
-    .map((m) => ({ name: m, ...placeOf(m, zh, regions[m]?.country) }))
+    .map((m) => ({ name: m, ...placeOf(m, zh, regions[m]?.country, regions[m]?.city) }))
     .filter((r) => !q.trim() || `${r.place} ${r.label}`.toLowerCase().includes(q.trim().toLowerCase()));
   // Group by place, places in the order they first appear.
   const places = [...new Set(rows.map((r) => r.place))];
@@ -42,7 +42,7 @@ export default function Locations() {
     try {
       await api.select(group.name, m);
       refresh();
-      toast.ok(t("loc.switched", { place: m === auto ? t("home.auto") : placeOf(m, zh, regions[m]?.country).place }));
+      toast.ok(t("loc.switched", { place: m === auto ? t("home.auto") : placeOf(m, zh, regions[m]?.country, regions[m]?.city).place }));
     } catch (e) {
       toast.fail(e);
     }

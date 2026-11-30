@@ -115,3 +115,13 @@ func TestParseTraceAndRegionCache(t *testing.T) {
 		t.Fatal("cache not persisted")
 	}
 }
+
+func TestParseProbeIPInfo(t *testing.T) {
+	r := parseProbe([]byte(`{"ip":"203.0.113.7","city":"Los Angeles","region":"California","country":"US","org":"AS906 DMIT"}`))
+	if r.Country != "US" || r.City != "Los Angeles" || r.Area != "California" || r.Org != "AS906 DMIT" || r.IP != "203.0.113.7" {
+		t.Fatalf("got %+v", r)
+	}
+	if r := parseProbe([]byte("ip=1.2.3.4\nloc=TW\n")); r.Country != "TW" || r.City != "" {
+		t.Fatalf("trace: %+v", r)
+	}
+}

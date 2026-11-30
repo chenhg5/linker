@@ -50,12 +50,23 @@ function countryName(code: string, zh: boolean) {
   }
 }
 
-// placeOf prefers the country measured through the node (country, from
-// Linker's exit check) and falls back to guessing from the node's name.
-export function placeOf(name: string, zh: boolean, country?: string): Place {
+const cityZh: Record<string, string> = {
+  "Los Angeles": "洛杉矶", "San Jose": "圣何塞", "Fremont": "弗里蒙特", "Santa Clara": "圣克拉拉", "Seattle": "西雅图",
+  "San Francisco": "旧金山", "Dallas": "达拉斯", "Chicago": "芝加哥", "New York City": "纽约", "New York": "纽约",
+  "Ashburn": "阿什本", "Miami": "迈阿密", "Phoenix": "凤凰城", "Tokyo": "东京", "Osaka": "大阪", "Singapore": "新加坡",
+  "Hong Kong": "香港", "Taipei": "台北", "Taichung": "台中", "Seoul": "首尔", "Frankfurt am Main": "法兰克福",
+  "Frankfurt": "法兰克福", "London": "伦敦", "Amsterdam": "阿姆斯特丹", "Paris": "巴黎", "Sydney": "悉尼",
+  "Toronto": "多伦多", "Vancouver": "温哥华", "Mumbai": "孟买", "Istanbul": "伊斯坦布尔", "Moscow": "莫斯科",
+};
+
+// placeOf prefers the country (and city) measured through the node, from
+// Linker's exit check, and falls back to guessing from the node's name.
+export function placeOf(name: string, zh: boolean, country?: string, city?: string): Place {
   const label = name.replace(flagEmoji, "").replace(/\s+/g, " ").trim() || name;
   if (country && /^[A-Za-z]{2}$/.test(country)) {
-    return { flag: flagOf(country), place: countryName(country, zh), label };
+    const c = countryName(country, zh);
+    const town = city ? (zh ? cityZh[city] ?? city : city) : "";
+    return { flag: flagOf(country), place: town && town !== c ? `${c} · ${town}` : c, label };
   }
   const r = regions.find((x) => x.keys.test(name.replace(/[-_|·]/g, " ")));
   if (!r) return { flag: "🌐", place: zh ? "其他地区" : "Elsewhere", label };
