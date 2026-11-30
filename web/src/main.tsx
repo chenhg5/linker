@@ -5,9 +5,10 @@ import { AppStateProvider } from "./state";
 import { ToastProvider } from "./components/ui";
 import { I18nProvider } from "./i18n";
 import "./index.css";
-import { applyTheme, getTheme } from "./theme";
+import { applyAccent, applyTheme, getAccent, getTheme } from "./theme";
 
 applyTheme(getTheme());
+applyAccent(getAccent());
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

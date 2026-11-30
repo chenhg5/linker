@@ -3,20 +3,20 @@
 @tailwind utilities;
 
 :root {
-  /* "海岸线的留白" (coast) from the team's palette app, with terracotta
-     and sage borrowed from "林间" (forest) for warm accents and "good". */
-  --bg: 245 243 233;      /* 贝白 shell white */
-  --panel: 252 251 247;
-  --sidebar: 236 234 222;
-  --line: 222 219 204;    /* 沙洲 sand, a touch darker */
-  --fg: 24 62 75;         /* 深海 deep sea */
-  --muted: 104 128 134;
-  --accent: 24 62 75;     /* 深海 */
-  --accent2: 74 126 140;  /* 潮汐 tide */
-  --soft: 159 189 187;    /* 海盐 sea salt */
-  --good: 94 140 110;     /* sage */
-  --warn: 201 144 104;    /* 陶土 terracotta */
-  --bad: 178 92 76;
+  /* Black, white and grey, with one accent colour (Settings → Appearance,
+     data-accent on <html>). Greys are neutral: no warm or blue tint. */
+  --bg: 246 246 247;
+  --panel: 255 255 255;
+  --sidebar: 239 239 241;
+  --line: 226 226 230;
+  --fg: 18 18 20;
+  --muted: 113 113 122;
+  --soft: 161 161 170;   /* neutral highlight; used at low opacity */
+  --good: 34 154 96;
+  --warn: 214 138 32;
+  --bad: 220 64 52;
+  --accent: 255 92 41;   /* orange (default) */
+  --accent2: 236 80 30;
   color-scheme: light;
 }
 
@@ -24,39 +24,52 @@
    the user picked dark. Settings → Appearance sets data-theme on <html>. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: 14 31 37;
-    --panel: 20 41 48;
-    --sidebar: 17 36 42;
-    --line: 36 60 67;
-    --fg: 235 233 222;
-    --muted: 143 166 168;
-    --accent: 159 189 187;
-    --accent2: 116 160 170;
-    --soft: 74 126 140;
-    --good: 141 179 154;
-    --warn: 217 160 122;
-    --bad: 214 128 112;
+    --bg: 10 10 11;
+    --panel: 22 22 24;
+    --sidebar: 15 15 17;
+    --line: 40 40 44;
+    --fg: 236 236 238;
+    --muted: 142 142 150;
+    --soft: 90 90 98;
+    --good: 74 196 132;
+    --warn: 236 170 72;
+    --bad: 240 98 86;
+    --accent: 255 106 56;
+    --accent2: 255 128 84;
     color-scheme: dark;
-  
   }
 }
 
 :root[data-theme="dark"] {
-    --bg: 14 31 37;
-    --panel: 20 41 48;
-    --sidebar: 17 36 42;
-    --line: 36 60 67;
-    --fg: 235 233 222;
-    --muted: 143 166 168;
-    --accent: 159 189 187;
-    --accent2: 116 160 170;
-    --soft: 74 126 140;
-    --good: 141 179 154;
-    --warn: 217 160 122;
-    --bad: 214 128 112;
-    color-scheme: dark;
-  
+  --bg: 10 10 11;
+  --panel: 22 22 24;
+  --sidebar: 15 15 17;
+  --line: 40 40 44;
+  --fg: 236 236 238;
+  --muted: 142 142 150;
+  --soft: 90 90 98;
+  --good: 74 196 132;
+  --warn: 236 170 72;
+  --bad: 240 98 86;
+  --accent: 255 106 56;
+  --accent2: 255 128 84;
+  color-scheme: dark;
 }
+
+/* Accent colours. Each is dark enough for white text in light mode and
+   bright enough on near-black in dark mode. */
+:root[data-accent="cyan"] { --accent: 8 145 178; --accent2: 14 116 144; }
+:root[data-accent="lime"] { --accent: 77 124 15; --accent2: 63 98 18; }
+:root[data-accent="red"] { --accent: 220 38 38; --accent2: 185 28 28; }
+:root[data-accent="mono"] { --accent: var(--fg); --accent2: var(--fg); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"])[data-accent="cyan"] { --accent: 34 211 238; --accent2: 103 232 249; }
+  :root:not([data-theme="light"])[data-accent="lime"] { --accent: 163 230 53; --accent2: 190 242 100; }
+  :root:not([data-theme="light"])[data-accent="red"] { --accent: 248 85 85; --accent2: 252 129 129; }
+}
+:root[data-theme="dark"][data-accent="cyan"] { --accent: 34 211 238; --accent2: 103 232 249; }
+:root[data-theme="dark"][data-accent="lime"] { --accent: 163 230 53; --accent2: 190 242 100; }
+:root[data-theme="dark"][data-accent="red"] { --accent: 248 85 85; --accent2: 252 129 129; }
 
 html,
 body,

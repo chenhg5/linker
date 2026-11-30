@@ -4,7 +4,7 @@ import { api, type Settings as S } from "../api";
 import { useApp } from "../state";
 import { useT, type LangPref } from "../i18n";
 import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
-import { getTheme, setTheme, type Theme } from "../theme";
+import { accents, getAccent, getTheme, setAccent, setTheme, type Accent, type Theme } from "../theme";
 
 function Row({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
   return (
@@ -26,6 +26,7 @@ export default function Settings() {
   const [s, setS] = useState<S>();
   const [busy, setBusy] = useState(false);
   const [theme, setThemeState] = useState<Theme>(getTheme);
+  const [accent, setAccentState] = useState<Accent>(getAccent);
   const load = () =>
     api.settings().then((x) => {
       setOrig(x);
@@ -91,6 +92,25 @@ export default function Settings() {
                 setThemeState(v);
               }}
             />
+          </Row>
+          <Row title={t("set.accent")} hint={t("set.accent.hint")}>
+            <div className="flex items-center gap-2" role="radiogroup" aria-label={t("set.accent")}>
+              {accents.map((a) => (
+                <button
+                  key={a.id}
+                  role="radio"
+                  aria-checked={accent === a.id}
+                  aria-label={t(`set.accent.${a.id}`)}
+                  title={t(`set.accent.${a.id}`)}
+                  onClick={() => {
+                    setAccent(a.id);
+                    setAccentState(a.id);
+                  }}
+                  className={`h-6 w-6 rounded-full transition-shadow ${accent === a.id ? "shadow-[0_0_0_2px_rgb(var(--panel)),0_0_0_4px_rgb(var(--fg))]" : "hover:shadow-[0_0_0_2px_rgb(var(--panel)),0_0_0_4px_rgb(var(--line))]"}`}
+                  style={{ background: `rgb(${a.rgb})` }}
+                />
+              ))}
+            </div>
           </Row>
           <Row title={t("set.login")} hint={s.launch_at_login_supported ? t("set.login.hint") : t("set.login.na")}>
             <Switch
