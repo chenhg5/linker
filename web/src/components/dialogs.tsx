@@ -73,7 +73,8 @@ export function AddSubscriptionDialog({ onClose, onDone }: { onClose: () => void
   const { status } = useApp();
   const [name, setName] = useState("");
   const [url, setURL] = useState("");
-  const [group, setGroup] = useState(status?.groups?.[0]?.name ?? "Proxy");
+  // New nodes join the group a beginner's location choice controls.
+  const group = status?.groups?.find((g) => g.type === "select")?.name ?? "Proxy";
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true);
@@ -99,15 +100,11 @@ export function AddSubscriptionDialog({ onClose, onDone }: { onClose: () => void
       <div className="space-y-3">
         <label className="block">
           <span className="label">{t("sub.name")}</span>
-          <input autoFocus className="field mt-1 w-full" placeholder="My airport" value={name} onChange={(e) => setName(e.target.value)} />
+          <input autoFocus className="field mt-1 w-full" placeholder={t("sub.namePlaceholder")} value={name} onChange={(e) => setName(e.target.value)} />
         </label>
         <label className="block">
           <span className="label">{t("sub.url")}</span>
           <input className="field mt-1 w-full font-mono text-[12px]" placeholder="https://…" value={url} onChange={(e) => setURL(e.target.value)} />
-        </label>
-        <label className="block">
-          <span className="label">{t("sub.group")}</span>
-          <input className="field mt-1 w-full" value={group} onChange={(e) => setGroup(e.target.value)} />
         </label>
       </div>
     </Modal>
