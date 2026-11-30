@@ -86,6 +86,8 @@ var tools = []tool{
 	{Name: "set_nickname", Description: "Give a node a display name shown in the app (empty nickname removes it). Rules and groups keep using the node name.",
 		InputSchema: schema(map[string]any{"name": str("node name"), "nickname": str("display name, at most 40 characters"), "dry_run": boolean("validate only")}, "name"),
 		Annotations: changes, call: post("/v1/nodes/nickname")},
+	{Name: "check_network", Description: "When things feel slow: measures this computer's own network (Wi-Fi/mobile, direct) and the node in use, and says which is unstable. verdict: ok, local (fix the Wi-Fi, not the node), line (switch node), offline, off.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: post("/v1/diagnose")},
 	{Name: "route_app", Description: "Choose how one app's traffic goes. via: follow (home page choice and rules), auto (fastest node), a country code like US (fastest node exiting there), node:<name> (exactly that node), proxy (home page location) or direct. Covers all of the app's processes (e.g. ChatGPT Helper).",
 		InputSchema: schema(map[string]any{"name": str("app name from list_apps"), "via": str("follow, auto, proxy, direct, a country code, or node:<name>"), "dry_run": boolean("validate only")}, "name", "via"),
 		Annotations: changes, call: post("/v1/apps/route")},

@@ -298,6 +298,28 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "net", Verb: "check",
+			Summary: "is it this computer's network (Wi-Fi, mobile data) or the node? measures both and says which is unstable",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Diagnosis](ctx, e, http.MethodPost, "/v1/diagnose", struct{}{})
+			},
+			Human: func(w io.Writer, v any) {
+				d := v.(api.Diagnosis)
+				verdict := map[string]string{
+					"ok":      "all good: the network and the node are steady",
+					"local":   "this computer's network is unstable; switching nodes will not help, try another Wi-Fi",
+					"line":    "the network is fine, the node is unstable; try another node",
+					"offline": "no internet: this computer cannot reach anything",
+					"off":     "the network is fine (Linker is off, so no node was checked)",
+				}[d.Verdict]
+				fmt.Fprintln(w, verdict)
+				fmt.Fprintf(w, "  network: %d ms, jitter %d ms, lost %d/%d\n", d.Local.AvgMS, d.Local.JitterMS, d.Local.Lost, d.Local.Samples)
+				if d.Line != nil {
+					fmt.Fprintf(w, "  node %s: %d ms, jitter %d ms, lost %d/%d\n", d.Node, d.Line.AvgMS, d.Line.JitterMS, d.Line.Lost, d.Line.Samples)
+				}
+			},
+		},
+		{
 			Noun: "site", Verb: "check", Summary: "can Google, YouTube, ChatGPT, GitHub, Netflix, Baidu be opened through Linker right now",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[[]api.SiteResult](ctx, e, http.MethodPost, "/v1/check", api.CheckRequest{})

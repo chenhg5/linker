@@ -149,6 +149,23 @@ export interface SiteResult {
   via?: string;
 }
 
+export interface Probe {
+  target?: string;
+  samples: number;
+  lost: number;
+  avg_ms?: number;
+  jitter_ms?: number;
+  bad: boolean;
+}
+
+export interface Diagnosis {
+  verdict: "ok" | "local" | "line" | "offline" | "off";
+  local: Probe;
+  line?: Probe;
+  node?: string;
+  checked_at: string;
+}
+
 export interface AppInfo {
   name: string;
   path: string;
@@ -197,6 +214,7 @@ export const api = {
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
   checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),
   apps: () => call<{ apps: AppInfo[] }>("GET", "/v1/apps"),
+  diagnose: () => call<Diagnosis>("POST", "/v1/diagnose", {}),
   setNickname: (name: string, nickname: string) => call<Change>("POST", "/v1/nodes/nickname", { name, nickname }),
   routeApp: (name: string, via: string) => call<Change>("POST", "/v1/apps/route", { name, via }),
   regions: () => call<Record<string, Region>>("GET", "/v1/regions"),

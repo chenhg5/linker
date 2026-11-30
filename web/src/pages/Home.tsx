@@ -1,12 +1,13 @@
-import { useState } from "react";
-import { ArrowDown, ArrowUp, Check, ChevronRight, ClipboardPaste, Loader2, Power, RefreshCw, Rss, X } from "lucide-react";
-import { api, type SiteResult } from "../api";
+import { useCallback, useEffect, useState } from "react";
+import { ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, Loader2, Power, RefreshCw, Rss, Stethoscope } from "lucide-react";
+import { api, type Diagnosis, type Probe } from "../api";
 import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
 import { bytes, speed } from "../format";
 import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
-import { useToast } from "../components/ui";
+import { Segmented, usePoll, useToast } from "../components/ui";
+import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
@@ -81,43 +82,71 @@ export default function Home() {
   const qualityText = { great: t("q.great"), ok: t("q.ok"), slow: t("q.slow"), down: t("q.down"), unknown: t("q.unknown") }[q];
   const qualityTone = { great: "text-good", ok: "text-warn", slow: "text-bad", down: "text-bad", unknown: "text-muted" }[q];
   const modes = [
-    { id: "rule", title: t("home.mode.smart"), body: t("home.mode.smartBody") },
-    { id: "global", title: t("home.mode.all"), body: t("home.mode.allBody") },
-    { id: "direct", title: t("home.mode.pause"), body: t("home.mode.pauseBody") },
+    { value: "rule", label: t("home.mode.smart"), body: t("home.mode.smartBody") },
+    { value: "global", label: t("home.mode.all"), body: t("home.mode.allBody") },
+    { value: "direct", label: t("home.mode.pause"), body: t("home.mode.pauseBody") },
   ];
+  const mode = modes.find((m) => m.value === status.mode) ?? modes[0];
 
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="drag h-10" />
-      <div className="mx-auto w-full max-w-[880px] px-10 pb-12">
-        {/* Connect */}
-        <section className="flex flex-col items-center pt-6 text-center">
-          <button
-            onClick={toggle}
-            disabled={busy}
-            aria-label={on ? t("home.disconnect") : t("home.connect")}
-            className={`group relative flex h-36 w-36 items-center justify-center rounded-full transition-all duration-500 active:scale-[0.97] ${
-              on ? "bg-accent text-bg shadow-[0_24px_60px_-20px_rgb(var(--accent)/0.55)]" : "bg-panel text-accent shadow-card hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.6)]"
-            }`}
-          >
-            {on && <span className="absolute inset-[-10px] rounded-full border border-accent/15" />}
-            {on && <span className="absolute inset-[-22px] rounded-full border border-accent/[0.07]" />}
-            {busy ? <Loader2 size={44} className="animate-spin" /> : <Power size={46} strokeWidth={2} />}
-          </button>
-          <h1 className="mt-7 text-[28px] font-semibold tracking-tight">{on ? t("home.connected") : t("home.notConnected")}</h1>
-          <p className="mt-1.5 flex items-center justify-center gap-1.5 text-[14px] text-muted">
-            {on && place && <Flag code={place.code} size={16} />}
-            {on
-              ? place
-                ? t("home.using", { place: isAuto ? t("home.autoPlace", { place: place.place }) : place.place })
-                : t("home.usingUnknown")
-              : t("home.tapToConnect")}
-          </p>
-          {on && <p className={`mt-1 text-[13px] font-medium ${qualityTone}`}>{qualityText}{d?.ms ? ` · ${d.ms} ms` : ""}</p>}
+      <div className="mx-auto w-full max-w-[920px] space-y-4 px-10 pb-12">
+        {/* Connection and live traffic */}
+        <section className="card p-6">
+          <div className="flex items-center gap-6">
+            <button
+              onClick={toggle}
+              disabled={busy}
+              aria-label={on ? t("home.disconnect") : t("home.connect")}
+              className={`relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full transition-all duration-500 active:scale-[0.97] ${
+                on ? "bg-accent text-bg shadow-[0_18px_44px_-16px_rgb(var(--accent)/0.6)]" : "bg-fg/[0.05] text-accent hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.6)]"
+              }`}
+            >
+              {on && <span className="absolute inset-[-8px] rounded-full border border-accent/15" />}
+              {busy ? <Loader2 size={34} className="animate-spin" /> : <Power size={36} strokeWidth={2} />}
+            </button>
+            <div className="min-w-0 flex-1">
+              <h1 className="text-[26px] font-semibold tracking-tight">{on ? t("home.connected") : t("home.notConnected")}</h1>
+              <p className="mt-1 flex items-center gap-1.5 text-[14px] text-muted">
+                {on && place && <Flag code={place.code} size={16} />}
+                <span className="truncate">
+                  {on
+                    ? place
+                      ? t("home.using", { place: isAuto ? t("home.autoPlace", { place: place.place }) : place.place })
+                      : t("home.usingUnknown")
+                    : t("home.tapToConnect")}
+                </span>
+              </p>
+              {on && <p className={`mt-0.5 text-[13px] font-medium ${qualityTone}`}>{qualityText}{d?.ms ? ` · ${d.ms} ms` : ""}</p>}
+            </div>
+          </div>
+          <div className="mt-6 grid grid-cols-[auto_auto_1fr] items-end gap-x-8 border-t border-line/70 pt-5">
+            <div>
+              <div className="flex items-center gap-1 text-[12px] text-muted">
+                <ArrowUp size={12} /> {t("ov.upload")}
+              </div>
+              <div className="mt-0.5 font-mono text-[22px] font-semibold tabular-nums">{on && traffic ? speed(traffic.up_bps) : "—"}</div>
+              <div className="font-mono text-[11px] tabular-nums text-muted">{traffic ? bytes(traffic.up_total) : ""}</div>
+            </div>
+            <div>
+              <div className="flex items-center gap-1 text-[12px] text-muted">
+                <ArrowDown size={12} /> {t("ov.download")}
+              </div>
+              <div className="mt-0.5 font-mono text-[22px] font-semibold tabular-nums">{on && traffic ? speed(traffic.down_bps) : "—"}</div>
+              <div className="font-mono text-[11px] tabular-nums text-muted">{traffic ? bytes(traffic.down_total) : ""}</div>
+            </div>
+            <div className="min-w-0">
+              <Spark history={on ? traffic?.history ?? [] : []} height={72} id="home-spark" />
+              <div className="mt-1 text-right text-[11px] text-muted">{on && traffic ? t("home.conns", { n: traffic.connections }) : ""}</div>
+            </div>
+          </div>
         </section>
 
-        {/* Location + usage */}
-        <div className="mt-10 grid gap-4 md:grid-cols-2">
+        <NetCheck on={on} />
+
+        {/* Location and mode */}
+        <div className="grid gap-4 md:grid-cols-2">
           <button onClick={() => goTo("locations")} className="card flex items-center gap-4 p-5 text-left transition-shadow hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.5)]">
             <Flag code={place?.code} size={36} />
             <div className="min-w-0 flex-1">
@@ -132,106 +161,136 @@ export default function Home() {
               {t("home.change")} <ChevronRight size={15} />
             </span>
           </button>
-          <div className="card flex items-center gap-6 p-5">
-            <div>
-              <div className="flex items-center gap-1 text-[12px] text-muted">
-                <ArrowDown size={12} /> {t("ov.download")}
-              </div>
-              <div className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums">{on && traffic ? speed(traffic.down_bps) : "—"}</div>
+          <div className="card p-5">
+            <div className="text-[12px] text-muted">{t("home.how")}</div>
+            <div className="mt-2">
+              <Segmented value={mode.value} options={modes} onChange={setMode} />
             </div>
-            <div>
-              <div className="flex items-center gap-1 text-[12px] text-muted">
-                <ArrowUp size={12} /> {t("ov.upload")}
-              </div>
-              <div className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums">{on && traffic ? speed(traffic.up_bps) : "—"}</div>
-            </div>
-            <div className="ml-auto text-right">
-              <div className="text-[12px] text-muted">{t("home.used")}</div>
-              <div className="mt-0.5 font-mono text-[18px] font-semibold tabular-nums">{traffic ? bytes(traffic.down_total + traffic.up_total) : "—"}</div>
-            </div>
+            <p className="mt-2.5 text-[12px] leading-relaxed text-muted">{mode.body}</p>
           </div>
         </div>
 
-        {/* Mode in plain words */}
-        <section className="mt-8">
-          <h2 className="mb-3 text-[13px] font-medium text-muted">{t("home.how")}</h2>
-          <div className="grid gap-3 md:grid-cols-3">
-            {modes.map((m) => {
-              const active = status.mode === m.id;
-              return (
-                <button
-                  key={m.id}
-                  onClick={() => setMode(m.id)}
-                  className={`card p-4 text-left transition-all ${active ? "shadow-[0_0_0_1.5px_rgb(var(--accent))]" : "hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.4)]"}`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[14px] font-semibold">{m.title}</span>
-                    {active && (
-                      <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-bg">
-                        <Check size={12} strokeWidth={3} />
-                      </span>
-                    )}
-                  </div>
-                  <p className="mt-1.5 text-[12px] leading-relaxed text-muted">{m.body}</p>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-
-        <SiteCheck on={on} />
+        <Stats />
       </div>
     </div>
   );
 }
 
-function SiteCheck({ on }: { on: boolean }) {
+// Stats: subscriptions, nodes, countries and apps at a glance.
+function Stats() {
+  const { status, regions } = useApp();
+  const { t, lang } = useT();
+  const zh = lang === "zh";
+  const subs = usePoll(api.subscriptions, 30000).data;
+  const apps = usePoll(api.apps, 10000).data?.apps.filter((a) => !a.background);
+  const group = mainGroup(status);
+  const nodes = (group?.members ?? []).filter((m) => m !== "DIRECT" && m !== "REJECT" && !status?.groups?.some((g) => g.name === m));
+  const counts = new Map<string, number>();
+  let unknown = 0;
+  for (const n of nodes) {
+    const c = regions[n]?.country?.toUpperCase();
+    if (c) counts.set(c, (counts.get(c) ?? 0) + 1);
+    else unknown++;
+  }
+  const countries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  const tiles = [
+    { label: t("home.stat.subs"), value: subs?.length ?? "—", page: "subscriptions" },
+    { label: t("home.stat.nodes"), value: status?.nodes ?? nodes.length, page: "locations" },
+    { label: t("home.stat.countries"), value: countries.length, page: "locations" },
+    { label: t("home.stat.apps"), value: apps?.length ?? "—", page: "apps" },
+  ];
+  return (
+    <section className="card p-5">
+      <h2 className="text-[13px] font-medium text-muted">{t("home.stats")}</h2>
+      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+        {tiles.map((x) => (
+          <button key={x.label} onClick={() => goTo(x.page)} className="rounded-lg bg-fg/[0.035] px-4 py-3 text-left transition-colors hover:bg-fg/[0.06]">
+            <div className="font-mono text-[24px] font-semibold tabular-nums">{x.value}</div>
+            <div className="text-[12px] text-muted">{x.label}</div>
+          </button>
+        ))}
+      </div>
+      {countries.length > 0 && (
+        <div className="mt-4 flex flex-wrap gap-2">
+          {countries.map(([code, n]) => (
+            <button
+              key={code}
+              onClick={() => goTo("locations")}
+              className="flex items-center gap-1.5 rounded-full bg-fg/[0.04] py-1 pl-2 pr-3 text-[12px] transition-colors hover:bg-fg/[0.07]"
+            >
+              <Flag code={code} size={15} />
+              <span>{placeOf(code, zh, code).place}</span>
+              <span className="tabular-nums text-muted">{n}</span>
+            </button>
+          ))}
+          {unknown > 0 && <span className="flex items-center rounded-full px-3 py-1 text-[12px] text-muted">{t("home.stat.unknown", { n: unknown })}</span>}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// The last check survives leaving the page.
+let lastCheck: Diagnosis | undefined;
+
+// NetCheck tells whether slowness comes from this computer's own network
+// (Wi-Fi, mobile data) or from the node, so people know what to change.
+function NetCheck({ on }: { on: boolean }) {
   const { t } = useT();
-  const toast = useToast();
+  const [d, setD] = useState<Diagnosis | undefined>(lastCheck);
   const [busy, setBusy] = useState(false);
-  const [res, setRes] = useState<SiteResult[]>();
-  const names = ["Google", "YouTube", "ChatGPT", "GitHub", "Netflix", "百度"];
-  const run = async () => {
+  const run = useCallback(async () => {
     setBusy(true);
     try {
-      setRes(await api.checkSites());
-    } catch (e) {
-      toast.fail(e);
+      lastCheck = await api.diagnose();
+      setD(lastCheck);
+    } catch {
+      /* the next run will try again */
     } finally {
       setBusy(false);
     }
-  };
+  }, []);
+  useEffect(() => {
+    if (!on) return;
+    const stale = !lastCheck || Date.now() - Date.parse(lastCheck.checked_at) > 60_000;
+    if (stale) run();
+    const id = setInterval(run, 90_000);
+    return () => clearInterval(id);
+  }, [on, run]);
+
+  const tone = !d ? "text-muted" : d.verdict === "ok" || d.verdict === "off" ? "text-good" : d.verdict === "line" ? "text-warn" : "text-bad";
+  const dot = !d ? "bg-fg/20" : d.verdict === "ok" || d.verdict === "off" ? "bg-good" : d.verdict === "line" ? "bg-warn" : "bg-bad";
+  const stat = (label: string, p?: Probe) =>
+    p && (
+      <div className="min-w-0">
+        <div className="text-[12px] text-muted">{label}</div>
+        <div className={`font-mono text-[13px] tabular-nums ${p.bad ? "text-bad" : ""}`}>
+          {p.avg_ms !== undefined ? `${p.avg_ms} ms` : "—"}
+          <span className="text-muted"> · {t("net.jitter", { ms: p.jitter_ms ?? 0 })} · {t("net.lost", { n: p.lost, of: p.samples })}</span>
+        </div>
+      </div>
+    );
   return (
-    <section className="mt-8">
-      <div className="mb-3 flex items-center justify-between">
-        <h2 className="text-[13px] font-medium text-muted">{t("home.sites")}</h2>
-        <button className="btn-ghost" disabled={!on || busy} onClick={run}>
-          <RefreshCw size={13} className={busy ? "animate-spin" : ""} /> {t("home.checkNow")}
-        </button>
-      </div>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3">
-        {(res ?? names.map((n) => ({ name: n }) as Partial<SiteResult>)).map((r) => (
-          <div key={r.name} className="card flex items-center gap-3 px-4 py-3">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-soft/25 text-[13px] font-semibold text-accent">{r.name?.[0]}</span>
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[14px] font-medium">{r.name}</div>
-              <div className="truncate text-[12px] text-muted">
-                {r.ok === undefined ? (on ? t("home.notChecked") : t("home.turnOnFirst")) : r.ok ? t("home.opens", { ms: r.ms ?? 0 }) : t("home.cannotOpen")}
-              </div>
-            </div>
-            {r.ok !== undefined &&
-              (r.ok ? (
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-good/15 text-good">
-                  <Check size={14} strokeWidth={3} />
-                </span>
-              ) : (
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-bad/15 text-bad">
-                  <X size={14} strokeWidth={3} />
-                </span>
-              ))}
+    <section className="card flex items-start gap-3 px-5 py-4">
+        <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-soft/30 text-accent">
+          <Stethoscope size={16} />
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 text-[14px] font-semibold">
+            <span className={`h-2 w-2 rounded-full ${dot}`} />
+            <span className={tone}>{d ? t(`net.v.${d.verdict}`) : busy ? t("net.checking") : t("net.title")}</span>
+            <button className="ml-1 flex items-center gap-1 whitespace-nowrap text-[12px] font-normal text-accent2 hover:underline disabled:opacity-50" onClick={run} disabled={busy}>
+              <RefreshCw size={11} className={busy ? "animate-spin" : ""} /> {t("net.again")}
+            </button>
           </div>
-        ))}
-      </div>
+          <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{d ? t(`net.vb.${d.verdict}`) : t("net.body")}</p>
+          {d && (
+            <div className="mt-3 flex flex-wrap gap-x-10 gap-y-2">
+              {stat(t("net.local"), d.local)}
+              {stat(t("net.line"), d.line)}
+            </div>
+          )}
+        </div>
     </section>
   );
 }

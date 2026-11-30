@@ -423,3 +423,74 @@ func TestRouteAppToNode(t *testing.T) {
 		}
 	}
 }
+
+// lineCore answers latency tests with a fixed series.
+type lineCore struct {
+	fakeCore
+	ms []int // 0 means a failed sample
+	i  *int
+}
+
+func (c lineCore) Groups() ([]core.GroupState, error) {
+	return []core.GroupState{{Name: "Proxy", Type: "select", Members: []string{"tw"}, Selected: "tw", Now: "tw"}}, nil
+}
+
+func (c lineCore) Test(_ context.Context, names []string, _ string, _ time.Duration) ([]core.Delay, error) {
+	v := c.ms[*c.i%len(c.ms)]
+	*c.i++
+	if v == 0 {
+		return []core.Delay{{Name: names[0], Error: "timeout"}}, nil
+	}
+	return []core.Delay{{Name: names[0], MS: v}}, nil
+}
+
+func TestDiagnose(t *testing.T) {
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			c.Close()
+		}
+	}()
+	old := LocalTargets
+	defer func() { LocalTargets = old }()
+
+	run := func(targets []string, on bool, ms ...int) api.Diagnosis {
+		t.Helper()
+		LocalTargets = targets
+		i := 0
+		s, err := New(Config{Home: t.TempDir(), Core: lineCore{fakeCore: fakeCore{on: &on}, ms: ms, i: &i}, SystemProxy: nopProxy{}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		d, err := s.Diagnose(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	good := []string{l.Addr().String()}
+	if d := run(good, true, 120, 130, 125, 118, 122, 127); d.Verdict != "ok" || d.Node != "tw" || d.Line.AvgMS < 100 {
+		t.Fatalf("steady line: %+v %+v", d, d.Line)
+	}
+	if d := run(good, true, 120, 0, 900, 0, 150, 0); d.Verdict != "line" || !d.Line.Bad {
+		t.Fatalf("flaky line: %+v %+v", d, d.Line)
+	}
+	if d := run(good, false); d.Verdict != "off" || d.Line != nil {
+		t.Fatalf("Linker off: %+v", d)
+	}
+	// A port nothing listens on: the local network looks down.
+	l2, _ := net.Listen("tcp", "127.0.0.1:0")
+	dead := l2.Addr().String()
+	l2.Close()
+	if d := run([]string{dead}, true, 120); d.Verdict != "offline" {
+		t.Fatalf("no network: %+v", d)
+	}
+}

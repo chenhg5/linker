@@ -5,7 +5,7 @@ import { useApp } from "../state";
 import { useT } from "../i18n";
 import { placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, mainGroup } from "../simple";
-import { PageHeader, useToast } from "../components/ui";
+import { PageHeader, Segmented, usePoll, useToast } from "../components/ui";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
@@ -49,8 +49,30 @@ export default function Locations() {
       toast.fail(e);
     }
   };
-  // Group by place, places in the order they first appear.
-  const places = [...new Set(rows.map((r) => r.place))];
+  // Group by place (in the order they first appear) or by subscription.
+  const [by, setBy] = useState<"place" | "sub">(() => {
+    try {
+      return localStorage.getItem("linker.loc.by") === "sub" ? "sub" : "place";
+    } catch {
+      return "place";
+    }
+  });
+  const pickBy = (v: "place" | "sub") => {
+    setBy(v);
+    try {
+      localStorage.setItem("linker.loc.by", v);
+    } catch {
+      /* fine without it */
+    }
+  };
+  const sources = usePoll(api.nodes, 30000).data?.nodes;
+  const sourceOf = (name: string) => {
+    const src = sources?.find((n) => n.name === name)?.source ?? "profile";
+    return src.startsWith("subscription:") ? src.slice("subscription:".length) : t("loc.manual");
+  };
+  const keyOf = (r: { name: string; place: string }) => (by === "sub" ? sourceOf(r.name) : r.place);
+  const places = [...new Set(rows.map(keyOf))];
+  if (by === "sub") places.sort((a, b) => (a === t("loc.manual") ? 1 : b === t("loc.manual") ? -1 : a.localeCompare(b)));
 
   const choose = async (m: string) => {
     if (!group || group.selected === m) return;
@@ -160,15 +182,28 @@ export default function Locations() {
             )}
           </button>
         )}
-        <div className="relative">
+        <div className="flex items-center gap-3">
+        <div className="relative flex-1">
           <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
           <input className="field h-10 w-full pl-9" placeholder={t("loc.search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("loc.search")} />
         </div>
+          <Segmented
+            value={by}
+            options={[
+              { value: "place" as const, label: t("loc.byPlace") },
+              { value: "sub" as const, label: t("loc.bySub") },
+            ]}
+            onChange={pickBy}
+          />
+        </div>
         {places.map((p) => (
           <section key={p}>
-            <h2 className="mb-2 text-[13px] font-medium text-muted">{p}</h2>
+            <h2 className="mb-2 flex items-baseline gap-2 text-[13px] font-medium text-muted">
+              {p}
+              <span className="text-[12px] font-normal tabular-nums">{rows.filter((r) => keyOf(r) === p).length}</span>
+            </h2>
             <div className="card divide-y divide-line/70 overflow-hidden">
-              {rows.filter((r) => r.place === p).map((r) => row(r))}
+              {rows.filter((r) => keyOf(r) === p).map((r) => row(r))}
             </div>
           </section>
         ))}

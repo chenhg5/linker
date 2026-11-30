@@ -328,6 +328,31 @@ type Region struct {
 	Error     string    `json:"error,omitempty"`
 }
 
+// Probe is a run of latency samples to one target.
+type Probe struct {
+	Target   string `json:"target,omitempty"`
+	Samples  int    `json:"samples"`
+	Lost     int    `json:"lost"`                // samples that failed or timed out
+	AvgMS    int    `json:"avg_ms,omitempty"`    // mean of the successful samples
+	JitterMS int    `json:"jitter_ms,omitempty"` // mean change between consecutive samples
+	Bad      bool   `json:"bad"`                 // unstable by Linker's thresholds
+}
+
+// Diagnosis is POST /v1/diagnose: is the slowness the local network
+// (Wi-Fi, mobile data) or the node?
+//
+// Verdict is "ok", "local" (this computer's own network is unstable:
+// switching nodes will not help), "line" (the local network is fine, the
+// node is not), "offline" (no internet at all) or "off" (Linker is off;
+// only the local network was checked).
+type Diagnosis struct {
+	Verdict   string    `json:"verdict"`
+	Local     Probe     `json:"local"`
+	Line      *Probe    `json:"line,omitempty"`
+	Node      string    `json:"node,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
+}
+
 // Nickname is POST /v1/nodes/nickname. An empty Nickname removes it.
 type Nickname struct {
 	Name     string `json:"name"`

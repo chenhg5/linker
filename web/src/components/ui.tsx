@@ -25,7 +25,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
         <button
           key={o.value}
           onClick={() => onChange(o.value)}
-          className={`h-7 rounded-md px-3.5 text-[13px] font-medium transition-all ${
+          className={`h-7 whitespace-nowrap rounded-md px-3.5 text-[13px] font-medium transition-all ${
             value === o.value ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"
           }`}
         >
