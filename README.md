@@ -4,7 +4,18 @@ An agent-friendly proxy client for macOS and Windows, in the spirit of Surge, bu
 
 > 一个对 agent 友好的代理客户端（类 Surge），基于 sing-box 内核，支持 macOS 与 Windows。CLI 与本地 API 让 Claude Code、Codex 等 agent 可以直接查看、测速、切换线路和修改规则。
 
-**Status: M0 (engine + CLI).** The desktop app (Wails v3) comes in M1. See [docs/research-architecture.md](docs/research-architecture.md) for the plan.
+**Status: M1 (engine, CLI, macOS app).** See [docs/research-architecture.md](docs/research-architecture.md) for the plan.
+
+## Desktop app (macOS)
+
+```bash
+make app                          # bin/Linker.app (needs macOS + Xcode command line tools)
+ditto bin/Linker.app /Applications/Linker.app
+```
+
+The app *is* the daemon: it runs linkerd in-process, shows the UI (Overview, Policies, Rules, Subscriptions, Agents, Profile), puts an icon in the menu bar (on/off, system proxy, mode) and links the bundled `linker` CLI into `~/.local/bin`, so agents drive the same instance. Closing the window keeps it running; quit from the menu bar. Builds are signed ad hoc; set `LINKER_SIGN_IDENTITY` to a Developer ID to sign for distribution. CI builds the app on every push to `main` (artifact `Linker-macos-arm64`).
+
+UI development: `cd web && npm install`, run `linker daemon run`, then `LINKER_TOKEN=<token from daemon.json> npm run dev`; `make web` rebuilds the embedded UI.
 
 ## What works today
 
