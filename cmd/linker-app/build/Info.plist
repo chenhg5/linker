@@ -3,11 +3,11 @@
 <plist version="1.0">
 <dict>
 	<key>CFBundleName</key>
-	<string>Linker</string>
+	<string>@NAME@</string>
 	<key>CFBundleDisplayName</key>
-	<string>Linker</string>
+	<string>@NAME@</string>
 	<key>CFBundleIdentifier</key>
-	<string>dev.linker.app</string>
+	<string>@ID@</string>
 	<key>CFBundleExecutable</key>
 	<string>linker-app</string>
 	<key>CFBundleIconFile</key>

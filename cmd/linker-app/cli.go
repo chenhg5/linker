@@ -28,7 +28,7 @@ func installCLI() {
 		return
 	}
 	dir := filepath.Join(home, ".local", "bin")
-	dst := filepath.Join(dir, "linker")
+	dst := filepath.Join(dir, cliLinkName())
 	if cur, err := os.Readlink(dst); err == nil {
 		if cur == src {
 			return

@@ -14,7 +14,7 @@ func enabled() (bool, error) {
 		return false, err
 	}
 	defer k.Close()
-	_, _, err = k.GetStringValue("Linker")
+	_, _, err = k.GetStringValue(Label)
 	if errors.Is(err, registry.ErrNotExist) {
 		return false, nil
 	}
@@ -28,10 +28,10 @@ func set(on bool, exe string) error {
 	}
 	defer k.Close()
 	if !on {
-		if err := k.DeleteValue("Linker"); err != nil && !errors.Is(err, registry.ErrNotExist) {
+		if err := k.DeleteValue(Label); err != nil && !errors.Is(err, registry.ErrNotExist) {
 			return err
 		}
 		return nil
 	}
-	return k.SetStringValue("Linker", `"`+exe+`"`)
+	return k.SetStringValue(Label, `"`+exe+`"`)
 }

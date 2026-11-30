@@ -37,7 +37,7 @@ func main() {
 }
 
 func run() error {
-	home, err := daemon.DefaultHome()
+	home, err := appHome()
 	if err != nil {
 		return err
 	}
@@ -92,7 +92,7 @@ func run() error {
 	})
 
 	app := application.New(application.Options{
-		Name:        "Linker",
+		Name:        appName(),
 		Description: "Agent-friendly proxy client",
 		Icon:        appIcon,
 		Assets:      application.AssetOptions{Handler: assets},
@@ -112,7 +112,7 @@ func run() error {
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
-		Title:            "Linker",
+		Title:            appName(),
 		Width:            1120,
 		Height:           740,
 		MinWidth:         860,
@@ -138,12 +138,4 @@ func run() error {
 
 	newTray(app, svc, show)
 	return app.Run()
-}
-
-// apiAddr is the loopback address for the CLI and agents.
-func apiAddr() string {
-	if a := os.Getenv("LINKER_API_ADDR"); a != "" {
-		return a
-	}
-	return "127.0.0.1:9097"
 }

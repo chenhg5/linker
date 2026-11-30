@@ -9,7 +9,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app
+.PHONY: build vet test check cross clean web app preview-app
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -38,16 +38,22 @@ web:
 
 # macOS only: bin/Linker.app (Wails v3, cgo + WebKit) with the CLI inside.
 # Signs with LINKER_SIGN_IDENTITY (Developer ID) when set, otherwise ad hoc.
-APP := bin/Linker.app
+# `make preview-app` builds "Linker Preview": its own name, bundle id, data,
+# port (9098), CLI link (linker-preview) and login item, for testing beside
+# the official app without touching it.
+APP_NAME ?= Linker
+APP_ID ?= dev.linker.app
+FLAVOR ?=
+APP = "bin/$(APP_NAME).app"
 app:
 	@test "$$(uname)" = Darwin || { echo "make app needs macOS"; exit 1; }
 	CGO_ENABLED=1 CGO_CFLAGS=-mmacosx-version-min=12.0 CGO_LDFLAGS=-mmacosx-version-min=12.0 \
-		go build -tags "production,$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker-app ./cmd/linker-app
+		go build -tags "production,$(TAGS)" -trimpath -ldflags "$(LDFLAGS) -X main.flavor=$(FLAVOR)" -o bin/linker-app ./cmd/linker-app
 	rm -rf $(APP) bin/Linker.iconset
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources bin/Linker.iconset
 	cp bin/linker-app $(APP)/Contents/MacOS/linker-app
 	CGO_ENABLED=0 go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o $(APP)/Contents/Resources/linker ./cmd/linker
-	sed 's/@VERSION@/0.1.0/g' cmd/linker-app/build/Info.plist > $(APP)/Contents/Info.plist
+	sed -e 's/@VERSION@/0.1.0/g' -e 's/@NAME@/$(APP_NAME)/g' -e 's/@ID@/$(APP_ID)/g' cmd/linker-app/build/Info.plist > $(APP)/Contents/Info.plist
 	for s in 16 32 128 256 512; do \
 		sips -z $$s $$s cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}.png >/dev/null; \
 		d=$$((s*2)); sips -z $$d $$d cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \
@@ -62,6 +68,9 @@ app:
 		codesign --force --sign - $(APP); \
 	fi
 	codesign --verify --strict $(APP) && echo "built $(APP)"
+
+preview-app:
+	$(MAKE) app APP_NAME="Linker Preview" APP_ID=dev.linker.app.preview FLAVOR=preview
 
 clean:
 	rm -rf bin

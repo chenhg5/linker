@@ -7,8 +7,8 @@ import "errors"
 // ErrUnsupported is returned where launch at login is not implemented.
 var ErrUnsupported = errors.New("launch at login is not supported on this platform")
 
-// Label identifies Linker's login item.
-const Label = "dev.linker.app"
+// Label identifies Linker's login item (the preview app sets its own).
+var Label = "dev.linker.app"
 
 // Enabled reports whether Linker opens at login.
 func Enabled() (bool, error) { return enabled() }

@@ -39,6 +39,8 @@ Always build and test through `make` (or pass `-tags "$(TAGS)"`): without the ta
 
 Before you finish a change, run `make vet` and `make test`.
 
+Test desktop-app changes on a Mac with `make preview-app` ("Linker Preview": separate data, port 9098, CLI `linker-preview`), not by replacing or quitting the user's official Linker.app. Never touch the user's real profile (`~/Library/Application Support/linker`) in tests; use `LINKER_HOME` and test ports.
+
 ## Rules
 
 - **Format.** `gofmt` all Go files; CI fails otherwise.

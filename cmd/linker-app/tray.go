@@ -40,8 +40,8 @@ func compact(bps int64) string {
 }
 
 func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
-	t := &tray{app: app, svc: svc, menu: app.NewMenu(), modes: map[string]*application.MenuItem{}, txt: trayStrings(prefersChinese())}
-	t.status = t.menu.Add("Linker").SetEnabled(false)
+	t := &tray{app: app, svc: svc, menu: app.NewMenu(), modes: map[string]*application.MenuItem{}, txt: trayStrings(prefersChinese(), appName())}
+	t.status = t.menu.Add(appName()).SetEnabled(false)
 	t.route = t.menu.Add("").SetEnabled(false).SetHidden(true)
 	t.menu.AddSeparator()
 	t.toggle = t.menu.Add(t.txt.turnOn).OnClick(func(*application.Context) { go t.flip() })
@@ -92,7 +92,7 @@ func (t *tray) flip() {
 func (t *tray) do(fn func() error) {
 	if err := fn(); err != nil {
 		application.InvokeAsync(func() {
-			t.app.Dialog.Error().SetTitle("Linker").SetMessage(err.Error()).Show()
+			t.app.Dialog.Error().SetTitle(appName()).SetMessage(err.Error()).Show()
 		})
 	}
 	t.refresh()

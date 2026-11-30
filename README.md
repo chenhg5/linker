@@ -13,6 +13,8 @@ make app                          # bin/Linker.app (needs macOS + Xcode command 
 ditto bin/Linker.app /Applications/Linker.app
 ```
 
+`make preview-app` builds **Linker Preview** for testing: its own name, bundle id, data directory (`linker-preview`), API port 9098, CLI link `linker-preview` and login item, so it runs beside the official app without touching it.
+
 The app *is* the daemon: it runs linkerd in-process, shows the UI (Overview, Policies, Rules, Subscriptions, Agents, Profile), puts an icon in the menu bar (on/off, system proxy, mode) and links the bundled `linker` CLI into `~/.local/bin`, so agents drive the same instance. Closing the window keeps it running; quit from the menu bar. Builds are signed ad hoc; set `LINKER_SIGN_IDENTITY` to a Developer ID to sign for distribution. CI builds the app on every push to `main` (artifact `Linker-macos-arm64`).
 
 UI development: `cd web && npm install`, run `linker daemon run`, then `LINKER_TOKEN=<token from daemon.json> npm run dev`; `make web` rebuilds the embedded UI.
