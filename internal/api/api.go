@@ -291,9 +291,12 @@ type CheckRequest struct {
 
 // AppInfo is one app that used the network recently.
 type AppInfo struct {
-	Name     string    `json:"name"`  // display name, e.g. "Google Chrome"
-	Path     string    `json:"path"`  // executable path
-	Match    string    `json:"match"` // value for a PROCESS-NAME rule
+	Name  string `json:"name"`  // display name, e.g. "Google Chrome"
+	Path  string `json:"path"`  // executable path
+	Match string `json:"match"` // value for a PROCESS-NAME rule
+	// Matches are all its process names (helpers, a CLI of the same
+	// name): a per-app choice needs a PROCESS-NAME rule for each.
+	Matches  []string  `json:"matches,omitempty"`
 	LastSeen time.Time `json:"last_seen"`
 	LastHost string    `json:"last_host,omitempty"`
 	Via      string    `json:"via,omitempty"`  // node or DIRECT it last used

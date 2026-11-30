@@ -190,18 +190,21 @@ func TestAppsMergeHelpersAndIconGuard(t *testing.T) {
 	helper := "/Applications/ChatGPT.app/Contents/Frameworks/Helper.app/Contents/MacOS/ChatGPT Helper"
 	s.apps.observe([]core.Connection{{Process: helper, Host: "chatgpt.com", Chain: []string{"Proxy", "TW"}}}, now.Add(time.Second))
 	s.apps.observe([]core.Connection{{Process: main, Host: "chat.openai.com", Chain: []string{"Proxy", "US"}}}, now)
-	s.apps.observe([]core.Connection{{Process: "/usr/local/bin/myco"}, {Process: "/Users/me/.local/bin/myco"}}, now.Add(-time.Second))
+	s.apps.observe([]core.Connection{{Process: "/Users/me/.local/bin/myco"}, {Process: "/Applications/myco.app/Contents/MacOS/myco-app"}}, now.Add(-time.Second))
+	s.prof.Rules = append([]string{"PROCESS-NAME,ChatGPT Helper,DIRECT"}, s.prof.Rules...)
 	got := s.Apps().Apps
-	if len(got) != 2 || got[1].Name != "myco" {
-		t.Fatalf("got %+v, want ChatGPT and one myco", got)
+	if len(got) != 2 {
+		t.Fatalf("got %d rows, want ChatGPT and one myco: %+v", len(got), got)
 	}
-	got = got[:1]
-	if len(got) != 1 {
-		t.Fatalf("got %d rows, want 1: %+v", len(got), got)
-	}
-	a := got[0]
+	a, m := got[0], got[1]
 	if a.Name != "ChatGPT" || a.Path != main || a.Match != "ChatGPT" || a.LastHost != "chatgpt.com" || a.Via != "TW" {
 		t.Fatalf("merged row = %+v", a)
+	}
+	if strings.Join(a.Matches, ",") != "ChatGPT,ChatGPT Helper" || a.Rule != "DIRECT" {
+		t.Fatalf("matches %v rule %q: a helper's rule is the app's rule", a.Matches, a.Rule)
+	}
+	if m.Name != "myco" || !strings.Contains(m.Path, "myco.app/") || strings.Join(m.Matches, ",") != "myco,myco-app" {
+		t.Fatalf("myco row = %+v (want the .app path, for its icon)", m)
 	}
 	if _, err := s.AppIcon("/etc/passwd"); err == nil {
 		t.Fatal("icon for a path that is not a recent app")

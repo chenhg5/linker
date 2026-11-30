@@ -56,6 +56,8 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/groups` | | `[{"name", "type", "members", "selected", "now"}]` |
 | `POST /v1/groups/select` | `{"group", "member"}` | Change |
 | `POST /v1/test` | `{"names"?, "group"?, "url"?, "timeout_ms"?}` | delays, fastest first, failures last |
+| `GET /v1/apps` | | apps that used the network recently, one row per app: `name`, `path`, `match` and `matches` (every process name it runs as, e.g. `ChatGPT` and `ChatGPT Helper`; a per-app choice needs a `PROCESS-NAME` rule for each), `last_host`, `via`, `rule` |
+| `POST /v1/check` | `{"sites"?}` | whether common sites open through Linker right now |
 | `GET /v1/apps/icon?path=<exe>` | | PNG icon of a recently seen app (from its .app bundle or .exe); `not_found` for programs without one |
 | `GET /v1/regions` | | measured exit regions by node name (see below) |
 | `POST /v1/regions/locate` | `{"names"?, "force"?}` empty names = every node; `force` re-checks results younger than 24 h | regions by node name; needs Linker on |

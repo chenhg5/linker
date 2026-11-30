@@ -152,6 +152,7 @@ export interface AppInfo {
   name: string;
   path: string;
   match: string;
+  matches?: string[];
   last_seen: string;
   last_host?: string;
   via?: string;

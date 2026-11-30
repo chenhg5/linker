@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/url"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -146,14 +147,15 @@ func displayName(path string) string {
 	return strings.TrimSuffix(filepath.Base(path), ".exe")
 }
 
-// appKey is the app bundle an executable belongs to, or else its name:
-// two copies of one command-line tool are one app, and a PROCESS-NAME
-// rule could not tell them apart anyway.
-func appKey(path string) string {
-	if i := strings.Index(path, ".app/"); i >= 0 {
-		return path[:i+len(".app")]
+// mainExe reports whether a is a better path to show for an app than b:
+// an app bundle beats a bare tool (it has an icon), and within a bundle the
+// main executable (shortest path) beats its helpers.
+func mainExe(a, b string) bool {
+	ab, bb := strings.Contains(a, ".app/"), strings.Contains(b, ".app/")
+	if ab != bb {
+		return ab
 	}
-	return strings.ToLower(filepath.Base(path))
+	return len(a) < len(b)
 }
 
 // AppIcon returns the PNG icon of an app seen recently (only those, so the
@@ -198,18 +200,22 @@ func (s *Service) Apps() api.AppList {
 		}
 	}
 	s.apps.mu.Lock()
-	// One row per app: a browser's or ChatGPT's helper processes live in
-	// the same .app bundle as the app itself.
+	// One row per app: helpers inside a .app (ChatGPT, browsers) and a
+	// command-line tool of the same name (myco.app and myco) are one app.
 	byApp := map[string]*api.AppInfo{}
 	for _, a := range s.apps.apps {
-		key := appKey(a.Path)
+		key := strings.ToLower(a.Name)
 		cur, ok := byApp[key]
 		if !ok {
 			c := *a
+			c.Matches = []string{a.Match}
 			byApp[key] = &c
 			continue
 		}
-		if len(a.Path) < len(cur.Path) { // the main executable has the shortest path
+		if !slices.Contains(cur.Matches, a.Match) {
+			cur.Matches = append(cur.Matches, a.Match)
+		}
+		if mainExe(a.Path, cur.Path) {
 			cur.Path, cur.Match = a.Path, a.Match
 		}
 		if a.LastSeen.After(cur.LastSeen) {
@@ -217,6 +223,9 @@ func (s *Service) Apps() api.AppList {
 		}
 	}
 	s.apps.mu.Unlock()
+	for _, a := range byApp {
+		sort.Strings(a.Matches)
+	}
 	out := make([]api.AppInfo, 0, len(byApp))
 	for _, a := range byApp {
 		out = append(out, *a)
@@ -224,7 +233,7 @@ func (s *Service) Apps() api.AppList {
 	s.mu.Lock()
 	for i := range out {
 		for _, line := range s.prof.Rules {
-			if r, err := profile.ParseRule(line); err == nil && r.Type == profile.RuleProcessName && strings.EqualFold(r.Value, out[i].Match) {
+			if r, err := profile.ParseRule(line); err == nil && r.Type == profile.RuleProcessName && slices.ContainsFunc(out[i].Matches, func(m string) bool { return strings.EqualFold(r.Value, m) }) {
 				out[i].Rule = r.Policy
 				break
 			}

@@ -53,12 +53,16 @@ export default function Apps() {
   const set = async (a: AppInfo, c: Choice) => {
     if (c === choiceOf(a)) return;
     try {
-      if (c === "auto") {
-        const rules = (await api.rules()).rules;
-        const i = rules.findIndex((r) => r.type === "PROCESS-NAME" && r.value?.toLowerCase() === a.match.toLowerCase());
-        if (i >= 0) await api.removeRule(i);
-      } else {
-        await api.addRule(`PROCESS-NAME,${a.match},${c === "direct" ? "DIRECT" : group?.name ?? "Proxy"}`, 0);
+      // An app can run as several processes (ChatGPT and "ChatGPT Helper"):
+      // its choice is one PROCESS-NAME rule per process name.
+      const names = (a.matches?.length ? a.matches : [a.match]).map((m) => m.toLowerCase());
+      const rules = (await api.rules()).rules;
+      for (let i = rules.length - 1; i >= 0; i--) {
+        if (rules[i].type === "PROCESS-NAME" && names.includes(rules[i].value?.toLowerCase() ?? "")) await api.removeRule(i);
+      }
+      if (c !== "auto") {
+        const policy = c === "direct" ? "DIRECT" : group?.name ?? "Proxy";
+        for (const m of a.matches?.length ? a.matches : [a.match]) await api.addRule(`PROCESS-NAME,${m},${policy}`, 0);
       }
       toast.ok(t(`apps.set.${c}`, { app: a.name }));
       reload();
