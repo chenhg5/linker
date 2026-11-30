@@ -110,6 +110,7 @@ func shortError(err error) string {
 type appTracker struct {
 	mu   sync.Mutex
 	apps map[string]*api.AppInfo // by process path
+	self string                  // Linker's own executable: its checks are not "apps"
 }
 
 func (a *appTracker) observe(conns []core.Connection, now time.Time) {
@@ -119,7 +120,7 @@ func (a *appTracker) observe(conns []core.Connection, now time.Time) {
 		a.apps = map[string]*api.AppInfo{}
 	}
 	for _, c := range conns {
-		if c.Process == "" {
+		if c.Process == "" || (a.self != "" && c.Process == a.self) {
 			continue
 		}
 		info, ok := a.apps[c.Process]

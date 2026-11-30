@@ -160,6 +160,12 @@ func New(cfg Config) (*Service, error) {
 	}
 	s := &Service{home: cfg.Home, appExe: cfg.AppExe, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
 	s.ctrl, s.secret = privateAddr(), NewToken()
+	if exe, err := os.Executable(); err == nil {
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = real
+		}
+		s.apps.self = exe
+	}
 	if s.sys == nil {
 		s.sys = osProxy{}
 	}

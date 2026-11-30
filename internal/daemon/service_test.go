@@ -76,3 +76,20 @@ func TestSamplerWithStoppedCore(t *testing.T) {
 		t.Fatalf("traffic = %+v", tr)
 	}
 }
+
+func TestAppTrackerSkipsLinkerItself(t *testing.T) {
+	a := appTracker{self: "/Applications/Linker.app/Contents/MacOS/linker-app"}
+	a.observe([]core.Connection{
+		{Process: "/Applications/Linker.app/Contents/MacOS/linker-app", Host: "google.com"},
+		{Process: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", Host: "youtube.com", Chain: []string{"Proxy", "Tokyo"}},
+		{Host: "no-process.test"},
+	}, time.Now())
+	if len(a.apps) != 1 {
+		t.Fatalf("apps = %+v", a.apps)
+	}
+	for _, info := range a.apps {
+		if info.Name != "Google Chrome" || info.Via != "Tokyo" || info.Match != "Google Chrome" {
+			t.Fatalf("app = %+v", info)
+		}
+	}
+}
