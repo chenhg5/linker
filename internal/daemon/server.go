@@ -43,6 +43,25 @@ func ReadEndpoint(home string) (Endpoint, error) {
 
 // Handler returns the HTTP API for s, protected by token.
 func Handler(s *Service, token string) http.Handler {
+	return authorize(token, routes(s))
+}
+
+// InProcessHandler serves the API without a token, for a caller in the
+// same process (the desktop app's webview, which has no network origin).
+func InProcessHandler(s *Service) http.Handler { return routes(s) }
+
+func authorize(token string, next http.Handler) http.Handler {
+	want := []byte("Bearer " + token)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
+			writeError(w, errorf(api.CodeUnauthorized, "read the token from the daemon file (linker does this for you)", "missing or wrong token"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func routes(s *Service) http.Handler {
 	mux := http.NewServeMux()
 	h := func(pattern string, fn func(r *http.Request) (any, error)) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
@@ -179,14 +198,7 @@ func Handler(s *Service, token string) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errorf(api.CodeNotFound, "see docs/api.md", "no endpoint %s %s", r.Method, r.URL.Path))
 	})
-	want := []byte("Bearer " + token)
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
-			writeError(w, errorf(api.CodeUnauthorized, "read the token from the daemon file (linker does this for you)", "missing or wrong token"))
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
+	return mux
 }
 
 func decode(r *http.Request, v any) error {
@@ -235,6 +247,18 @@ func writeError(w http.ResponseWriter, err error) {
 // RunOptions configure Run.
 type RunOptions struct {
 	Addr string // default 127.0.0.1:9097
+	// Token, if set, is used instead of a random one (the desktop app
+	// shares it with its in-process handler).
+	Token string
+	// Ready, if set, is closed once the API is listening.
+	Ready chan<- struct{}
+}
+
+// NewToken returns a random API token.
+func NewToken() string {
+	tok := make([]byte, 24)
+	_, _ = rand.Read(tok)
+	return hex.EncodeToString(tok)
 }
 
 // Run serves the API until ctx is done, then stops the core and restores
@@ -248,11 +272,11 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	if err != nil {
 		return fmt.Errorf("listen %s: %w (is another linker daemon running?)", addr, err)
 	}
-	tok := make([]byte, 24)
-	if _, err := rand.Read(tok); err != nil {
-		return err
+	token := opt.Token
+	if token == "" {
+		token = NewToken()
 	}
-	ep := Endpoint{Addr: ln.Addr().String(), Token: hex.EncodeToString(tok), PID: os.Getpid()}
+	ep := Endpoint{Addr: ln.Addr().String(), Token: token, PID: os.Getpid()}
 	b, _ := json.MarshalIndent(ep, "", "  ")
 	if err := os.WriteFile(EndpointPath(s.home), b, 0o600); err != nil {
 		ln.Close()
@@ -279,6 +303,9 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	log.Printf("linkerd: API on http://%s (token in %s)", ep.Addr, EndpointPath(s.home))
+	if opt.Ready != nil {
+		close(opt.Ready)
+	}
 	select {
 	case <-ctx.Done():
 	case err := <-errc:

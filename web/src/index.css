@@ -1,0 +1,87 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg: 246 246 248;
+  --panel: 255 255 255;
+  --sidebar: 236 236 240;
+  --line: 226 226 232;
+  --fg: 28 28 32;
+  --muted: 112 112 124;
+  --accent: 0 122 255;
+  --good: 40 180 99;
+  --warn: 230 160 20;
+  --bad: 230 72 72;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: 24 24 27;
+    --panel: 34 34 38;
+    --sidebar: 30 30 33;
+    --line: 52 52 58;
+    --fg: 236 236 240;
+    --muted: 150 150 160;
+    --accent: 10 132 255;
+    --good: 48 209 88;
+    --warn: 255 179 64;
+    --bad: 255 99 92;
+    color-scheme: dark;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  @apply bg-bg text-fg font-sans antialiased;
+  font-size: 13px;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+
+input,
+textarea,
+select,
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* The top strip of the window is the drag area (hidden title bar on macOS). */
+.drag {
+  --wails-draggable: drag;
+}
+.no-drag {
+  --wails-draggable: no-drag;
+}
+
+@layer components {
+  .card {
+    @apply bg-panel rounded-xl shadow-card;
+  }
+  .btn {
+    @apply inline-flex items-center gap-1.5 rounded-md px-3 h-7 text-[13px] font-medium transition-colors disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-accent text-white hover:bg-accent/90;
+  }
+  .btn-ghost {
+    @apply btn text-fg hover:bg-fg/5 border border-line bg-panel;
+  }
+  .btn-icon {
+    @apply inline-flex items-center justify-center rounded-md w-7 h-7 text-muted hover:text-fg hover:bg-fg/5;
+  }
+  .field {
+    @apply h-7 rounded-md border border-line bg-panel px-2.5 text-[13px] outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 placeholder:text-muted/70;
+  }
+  .label {
+    @apply text-[11px] font-semibold uppercase tracking-wide text-muted;
+  }
+}

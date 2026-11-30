@@ -6,18 +6,21 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS := -s -w \
 	-X github.com/chenhg5/linker/internal/version.Version=$(VERSION) \
 	-X github.com/sagernet/sing-box/constant.Version=$(SINGBOX_VERSION)
+# Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
+PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean
+.PHONY: build vet test check cross clean web app
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
 
 vet:
 	@test -z "$$(gofmt -l cmd internal)" || (echo "gofmt needed:"; gofmt -l cmd internal; exit 1)
-	go vet -tags "$(TAGS)" ./...
+	go vet -tags "$(TAGS)" $(PKGS)
+	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go vet -tags "purego,$(TAGS)" ./cmd/linker-app
 
 test:
-	go test -race -tags "$(TAGS)" ./...
+	go test -race -tags "$(TAGS)" $(PKGS)
 
 check: vet test
 
@@ -28,6 +31,37 @@ cross:
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" \
 			-o bin/linker-$$os-$$arch$$ext ./cmd/linker || exit 1; \
 	done
+
+# Rebuild the React UI into internal/webui/dist (Node 18+). Commit the result.
+web:
+	cd web && npm ci --no-audit --no-fund && npm run build
+
+# macOS only: bin/Linker.app (Wails v3, cgo + WebKit) with the CLI inside.
+# Signs with LINKER_SIGN_IDENTITY (Developer ID) when set, otherwise ad hoc.
+APP := bin/Linker.app
+app:
+	@test "$$(uname)" = Darwin || { echo "make app needs macOS"; exit 1; }
+	CGO_ENABLED=1 CGO_CFLAGS=-mmacosx-version-min=12.0 CGO_LDFLAGS=-mmacosx-version-min=12.0 \
+		go build -tags "production,$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker-app ./cmd/linker-app
+	rm -rf $(APP) bin/Linker.iconset
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources bin/Linker.iconset
+	cp bin/linker-app $(APP)/Contents/MacOS/linker-app
+	CGO_ENABLED=0 go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o $(APP)/Contents/Resources/linker ./cmd/linker
+	sed 's/@VERSION@/0.1.0/g' cmd/linker-app/build/Info.plist > $(APP)/Contents/Info.plist
+	for s in 16 32 128 256 512; do \
+		sips -z $$s $$s cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}.png >/dev/null; \
+		d=$$((s*2)); sips -z $$d $$d cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \
+	done
+	iconutil -c icns bin/Linker.iconset -o $(APP)/Contents/Resources/Linker.icns
+	rm -rf bin/Linker.iconset
+	if [ -n "$$LINKER_SIGN_IDENTITY" ]; then \
+		codesign --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP)/Contents/Resources/linker && \
+		codesign --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP); \
+	else \
+		codesign --force --sign - $(APP)/Contents/Resources/linker && \
+		codesign --force --sign - $(APP); \
+	fi
+	codesign --verify --strict $(APP) && echo "built $(APP)"
 
 clean:
 	rm -rf bin

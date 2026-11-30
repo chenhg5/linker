@@ -1,0 +1,1 @@
+{"root":["./src/App.tsx","./src/api.ts","./src/main.tsx","./src/state.tsx","./src/components/ui.tsx","./src/pages/Agents.tsx","./src/pages/Overview.tsx","./src/pages/Policies.tsx","./src/pages/Profile.tsx","./src/pages/Rules.tsx","./src/pages/Subscriptions.tsx"],"version":"5.7.2"}

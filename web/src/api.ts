@@ -1,0 +1,151 @@
+// Client for the linkerd API (docs/api.md). Same-origin /v1 paths: in the
+// app they are served in-process; in development Vite proxies them.
+
+export interface ApiError {
+  error: string;
+  message: string;
+  suggestion?: string;
+  retryable: boolean;
+}
+
+export class LinkerError extends Error {
+  constructor(public body: ApiError) {
+    super(body.message);
+  }
+}
+
+export interface GroupState {
+  name: string;
+  type: "select" | "url-test" | string;
+  members: string[];
+  selected: string;
+  now?: string;
+}
+
+export interface SystemProxy {
+  enabled: boolean;
+  server?: string;
+}
+
+export interface Status {
+  version: string;
+  core: string;
+  core_version: string;
+  running: boolean;
+  mode: "rule" | "global" | "direct";
+  listen: string;
+  system_proxy?: SystemProxy;
+  home: string;
+  revision: string;
+  nodes: number;
+  groups?: GroupState[];
+  last_error?: string;
+  warnings?: string[];
+}
+
+export interface Change {
+  dry_run: boolean;
+  applied: boolean;
+  revision: string;
+  reloaded: boolean;
+  summary: string;
+  warnings?: string[];
+}
+
+export interface NodeInfo {
+  name: string;
+  type: string;
+  server: string;
+  port: number;
+  source: string;
+  tls?: { enabled: boolean; sni?: string; reality?: unknown };
+  transport?: { type: string };
+}
+
+export interface Delay {
+  name: string;
+  ms?: number;
+  error?: string;
+}
+
+export interface Rule {
+  type: string;
+  value?: string;
+  policy: string;
+  no_resolve?: boolean;
+  line: string;
+}
+
+export interface Subscription {
+  name: string;
+  url: string;
+  interval?: string;
+  filter?: string;
+  nodes: number;
+  updated_at?: string;
+  last_error?: string;
+}
+
+export interface Explanation {
+  mode: string;
+  rule?: string;
+  policy: string;
+  chain?: string[];
+  node?: string;
+  uncertain?: { index: number; rule: string; note?: string }[];
+}
+
+export interface ImportResult extends Change {
+  format: string;
+  imported: string[];
+  skipped?: { item: string; reason: string }[];
+}
+
+async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await fetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  let data: unknown = undefined;
+  try {
+    data = text ? JSON.parse(text) : undefined;
+  } catch {
+    // fall through
+  }
+  if (!res.ok) {
+    const e = data as ApiError | undefined;
+    throw new LinkerError(e?.error ? e : { error: "internal", message: `HTTP ${res.status}`, retryable: res.status >= 500 });
+  }
+  return data as T;
+}
+
+export const api = {
+  status: () => call<Status>("GET", "/v1/status"),
+  start: (systemProxy: boolean) => call<Change>("POST", "/v1/core/start", { system_proxy: systemProxy }),
+  stop: () => call<Change>("POST", "/v1/core/stop"),
+  setMode: (mode: string) => call<Change>("POST", "/v1/mode", { mode }),
+  systemProxy: (enabled: boolean) => call<Change>("POST", "/v1/system-proxy", { enabled }),
+  groups: () => call<GroupState[]>("GET", "/v1/groups"),
+  select: (group: string, member: string) => call<Change>("POST", "/v1/groups/select", { group, member }),
+  test: (req: { names?: string[]; group?: string; timeout_ms?: number }) =>
+    call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),
+  nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),
+  importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
+  removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
+  rules: () => call<{ rules: Rule[] }>("GET", "/v1/rules"),
+  addRule: (rule: string, position = 0) => call<Change>("POST", "/v1/rules/add", { rule, position }),
+  removeRule: (index: number) => call<Change>("POST", "/v1/rules/remove", { index }),
+  explain: (host: string, process?: string) =>
+    call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined }),
+  subscriptions: () => call<Subscription[]>("GET", "/v1/subscriptions"),
+  addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string }) =>
+    call<Change>("POST", "/v1/subscriptions/add", { ...s, update: true }),
+  updateSubscriptions: (names?: string[]) =>
+    call<{ name: string; nodes: number; error?: string }[]>("POST", "/v1/subscriptions/update", { names }),
+  removeSubscription: (name: string) => call<Change>("POST", "/v1/subscriptions/remove", { names: [name] }),
+  profile: () => call<{ yaml: string; revision: string }>("GET", "/v1/profile"),
+  putProfile: (yaml: string, revision: string, dryRun = false) =>
+    call<Change>("PUT", "/v1/profile", { yaml, revision, dry_run: dryRun }),
+};
