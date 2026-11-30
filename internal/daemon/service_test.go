@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/sysproxy"
 )
@@ -91,5 +92,26 @@ func TestAppTrackerSkipsLinkerItself(t *testing.T) {
 		if info.Name != "Google Chrome" || info.Via != "Tokyo" || info.Match != "Google Chrome" {
 			t.Fatalf("app = %+v", info)
 		}
+	}
+}
+
+func TestParseTraceAndRegionCache(t *testing.T) {
+	c, ip := parseTrace([]byte("fl=123\nh=www.cloudflare.com\nip=203.0.113.7\nts=1\nloc=us\nwarp=off\n"))
+	if c != "US" || ip != "203.0.113.7" {
+		t.Fatalf("got %q %q", c, ip)
+	}
+	var rc regionCache
+	path := t.TempDir() + "/regions.json"
+	rc.load(path)
+	now := time.Now()
+	rc.put("A", api.Region{Country: "JP", CheckedAt: now})
+	rc.put("B", api.Region{Error: "timeout", CheckedAt: now})
+	if !rc.fresh("A", now) || rc.fresh("B", now) || rc.fresh("A", now.Add(25*time.Hour)) {
+		t.Fatal("freshness wrong")
+	}
+	var again regionCache
+	again.load(path)
+	if again.get()["A"].Country != "JP" {
+		t.Fatal("cache not persisted")
 	}
 }

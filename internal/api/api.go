@@ -304,3 +304,17 @@ type AppInfo struct {
 type AppList struct {
 	Apps []AppInfo `json:"apps"`
 }
+
+// Region is where a node's traffic exits, measured through the node.
+type Region struct {
+	Country   string    `json:"country,omitempty"` // ISO 3166 code, e.g. "US"
+	IP        string    `json:"ip,omitempty"`
+	CheckedAt time.Time `json:"checked_at"`
+	Error     string    `json:"error,omitempty"`
+}
+
+// LocateRequest is POST /v1/regions/locate. Empty Names measures every node.
+type LocateRequest struct {
+	Names []string `json:"names,omitempty"`
+	Force bool     `json:"force,omitempty"`
+}

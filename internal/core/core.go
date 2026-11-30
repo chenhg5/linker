@@ -76,3 +76,9 @@ type Connection struct {
 	Download int64     `json:"download"`
 	Start    time.Time `json:"start"`
 }
+
+// Fetcher is implemented by cores that can make an HTTP request through a
+// named outbound (node or group), e.g. to learn where its traffic exits.
+type Fetcher interface {
+	Fetch(ctx context.Context, outbound, url string) ([]byte, error)
+}

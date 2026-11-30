@@ -158,6 +158,13 @@ export interface AppInfo {
   rule?: string;
 }
 
+export interface Region {
+  country?: string;
+  ip?: string;
+  checked_at: string;
+  error?: string;
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -183,6 +190,8 @@ export const api = {
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
   checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),
   apps: () => call<{ apps: AppInfo[] }>("GET", "/v1/apps"),
+  regions: () => call<Record<string, Region>>("GET", "/v1/regions"),
+  locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),
   settings: () => call<Settings>("GET", "/v1/settings"),
   putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),

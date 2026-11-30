@@ -313,6 +313,16 @@ func init() {
 			},
 		},
 		{
+			Noun: "node", Verb: "locate", Summary: "measure where each node's traffic exits (country), through the node; cached 24 h",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindStrings, Usage: "node name (default: every node)"},
+				{Name: "force", Kind: KindBool, Usage: "measure again even if a recent result exists"},
+			},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[map[string]api.Region](ctx, e, http.MethodPost, "/v1/regions/locate", api.LocateRequest{Names: e.Strs("name"), Force: e.Bool("force")})
+			},
+		},
+		{
 			Noun: "app", Verb: "list", Summary: "apps that used the network recently, the route they took, and any per-app rule",
 			Run: get[api.AppList]("/v1/apps"),
 		},

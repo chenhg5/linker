@@ -136,6 +136,10 @@ func TestCLIAgainstDaemon(t *testing.T) {
 			w.WriteHeader(204)
 			return
 		}
+		if r.URL.Path == "/trace" {
+			io.WriteString(w, "fl=1\nip=198.51.100.9\nloc=JP\n")
+			return
+		}
 		io.WriteString(w, "ok:"+r.Host)
 	}))
 	defer backend.Close()
@@ -241,6 +245,14 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	h.ok(&ex, "route", "explain", "--host", "www.example.com")
 	if ex["node"] != "DIRECT" {
 		t.Fatalf("explain after rule add = %v", ex)
+	}
+
+	// Exit regions are measured through each node.
+	h.svc.SetTraceURL(backend.URL + "/trace")
+	var regions map[string]api.Region
+	h.ok(&regions, "node", "locate", "--force")
+	if regions["Local SS"].Country != "JP" || regions["Local SS"].IP != "198.51.100.9" {
+		t.Fatalf("regions = %+v", regions)
 	}
 
 	// Everyday views: apps seen and the site check (sites are unreachable

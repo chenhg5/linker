@@ -1,0 +1,151 @@
+package daemon
+
+import (
+	"context"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/core"
+)
+
+// DefaultTraceURL answers with the caller's IP and country ("ip=…\nloc=US").
+// Fetched through a node, it tells where that node's traffic exits: the
+// node's name or server address often says nothing about it.
+const DefaultTraceURL = "https://www.cloudflare.com/cdn-cgi/trace"
+
+// regionTTL is how long a measured region is trusted.
+const regionTTL = 24 * time.Hour
+
+type regionCache struct {
+	mu   sync.Mutex
+	path string
+	m    map[string]api.Region // by node name
+}
+
+func (c *regionCache) load(path string) {
+	c.path = path
+	c.m = map[string]api.Region{}
+	if b, err := os.ReadFile(path); err == nil {
+		_ = json.Unmarshal(b, &c.m)
+	}
+}
+
+func (c *regionCache) get() map[string]api.Region {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := make(map[string]api.Region, len(c.m))
+	for k, v := range c.m {
+		out[k] = v
+	}
+	return out
+}
+
+func (c *regionCache) fresh(name string, now time.Time) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	r, ok := c.m[name]
+	return ok && r.Country != "" && now.Sub(r.CheckedAt) < regionTTL
+}
+
+func (c *regionCache) put(name string, r api.Region) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.m[name] = r
+	if c.path == "" {
+		return
+	}
+	b, _ := json.MarshalIndent(c.m, "", "  ")
+	_ = os.MkdirAll(filepath.Dir(c.path), 0o700)
+	_ = os.WriteFile(c.path, b, 0o600)
+}
+
+// parseTrace reads "key=value" lines from the trace endpoint.
+func parseTrace(body []byte) (country, ip string) {
+	for _, line := range strings.Split(string(body), "\n") {
+		k, v, ok := strings.Cut(strings.TrimSpace(line), "=")
+		if !ok {
+			continue
+		}
+		switch k {
+		case "loc":
+			country = strings.ToUpper(v)
+		case "ip":
+			ip = v
+		}
+	}
+	return country, ip
+}
+
+// SetTraceURL points region probes at another endpoint (tests).
+func (s *Service) SetTraceURL(u string) { s.traceURL.Store(u) }
+
+// Regions returns measured exit regions by node name.
+func (s *Service) Regions() map[string]api.Region { return s.regions.get() }
+
+// LocateNodes measures where each named node's traffic exits (every node
+// when names is empty), skipping recent results unless force.
+func (s *Service) LocateNodes(ctx context.Context, names []string, force bool) (map[string]api.Region, error) {
+	f, ok := s.core.(core.Fetcher)
+	if !ok {
+		return nil, errorf(api.CodeUnsupported, "", "this core cannot fetch through a node")
+	}
+	if !s.core.Running() {
+		return nil, errorf(api.CodeUnavailable, "turn Linker on first", "Linker is off")
+	}
+	if len(names) == 0 {
+		s.mu.Lock()
+		r, err := s.prof.Resolve(s.subNodes)
+		s.mu.Unlock()
+		if err != nil {
+			return nil, errorf(api.CodeInvalid, "", "%v", err)
+		}
+		for _, n := range r.Nodes {
+			names = append(names, n.Name)
+		}
+	}
+	now := time.Now()
+	sem := make(chan struct{}, 6)
+	var wg sync.WaitGroup
+	for _, name := range names {
+		if !force && s.regions.fresh(name, now) {
+			continue
+		}
+		wg.Add(1)
+		go func(name string) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			pctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+			defer cancel()
+			body, err := f.Fetch(pctx, name, s.traceURL.Load().(string))
+			r := api.Region{CheckedAt: time.Now().UTC()}
+			if err != nil {
+				r.Error = shortError(err)
+				// Keep a previous good answer rather than forgetting it.
+				if old, ok := s.regions.get()[name]; ok && old.Country != "" {
+					old.Error = r.Error
+					r = old
+				}
+			} else {
+				r.Country, r.IP = parseTrace(body)
+			}
+			s.regions.put(name, r)
+		}(name)
+	}
+	wg.Wait()
+	return s.regions.get(), nil
+}
+
+// locateInBackground runs after the core starts, so locations fill in by themselves.
+func (s *Service) locateInBackground() {
+	go func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		_, _ = s.LocateNodes(ctx, nil, false)
+	}()
+}

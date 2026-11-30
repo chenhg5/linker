@@ -1,11 +1,12 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { api, type Delay, type Status, type Traffic } from "./api";
+import { api, type Delay, type Region, type Status, type Traffic } from "./api";
 import { usePoll } from "./components/ui";
 
 // App-wide state: daemon status and traffic (polled) and the latest latency results.
 interface AppState {
   status?: Status;
   traffic?: Traffic;
+  regions: Record<string, Region>;
   offline: boolean;
   refresh: () => void;
   delays: Record<string, Delay>;
@@ -18,6 +19,8 @@ const Ctx = createContext<AppState | null>(null);
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const { data: status, error, reload } = usePoll(api.status, 2000);
   const { data: traffic } = usePoll(api.traffic, 1000);
+  // Measured exit countries fill in after Linker turns on; poll gently.
+  const { data: regions } = usePoll(api.regions, 10000);
   const [delays, setDelays] = useState<Record<string, Delay>>({});
   const [testing, setTesting] = useState<Set<string>>(new Set());
 
@@ -53,7 +56,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [status?.running, status?.groups, runTest]);
 
   return (
-    <Ctx.Provider value={{ status, traffic, offline: !!error && !status, refresh: reload, delays, testing, runTest }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ status, traffic, regions: regions ?? {}, offline: !!error && !status, refresh: reload, delays, testing, runTest }}>{children}</Ctx.Provider>
   );
 }
 

@@ -20,6 +20,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -55,6 +56,8 @@ type Config struct {
 	// AppExe is the desktop app's executable; set by the app to enable
 	// launch at login.
 	AppExe string
+	// TraceURL overrides DefaultTraceURL (tests).
+	TraceURL string
 }
 
 // state is persisted runtime state that is not part of the profile.
@@ -88,6 +91,8 @@ type Service struct {
 	ctrl, secret string
 	traffic      trafficState
 	apps         appTracker
+	regions      regionCache
+	traceURL     atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
 	// networksetup on macOS, too slow for once-a-second polling.
@@ -160,6 +165,11 @@ func New(cfg Config) (*Service, error) {
 	}
 	s := &Service{home: cfg.Home, appExe: cfg.AppExe, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
 	s.ctrl, s.secret = privateAddr(), NewToken()
+	s.traceURL.Store(DefaultTraceURL)
+	if cfg.TraceURL != "" {
+		s.traceURL.Store(cfg.TraceURL)
+	}
+	s.regions.load(filepath.Join(cfg.Home, "regions.json"))
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -346,6 +356,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	s.lastErr = ""
 	s.warnings = res.Warnings
 	s.st.Running = true
+	s.locateInBackground()
 	ch := api.Change{Applied: true, Revision: s.rev, Summary: "core started on " + s.prof.Listen, Warnings: res.Warnings}
 	if req.SystemProxy {
 		if err := s.enableSystemProxy(); err != nil {

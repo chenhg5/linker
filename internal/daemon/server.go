@@ -136,6 +136,14 @@ func routes(s *Service) http.Handler {
 		}
 		return s.CheckSites(r.Context(), req.Sites)
 	})
+	h("GET /v1/regions", func(r *http.Request) (any, error) { return s.Regions(), nil })
+	h("POST /v1/regions/locate", func(r *http.Request) (any, error) {
+		var req api.LocateRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.LocateNodes(r.Context(), req.Names, req.Force)
+	})
 	h("GET /v1/apps", func(r *http.Request) (any, error) { return s.Apps(), nil })
 	h("GET /v1/settings", func(r *http.Request) (any, error) { return s.Settings(), nil })
 	h("PUT /v1/settings", func(r *http.Request) (any, error) {
