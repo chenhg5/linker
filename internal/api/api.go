@@ -235,3 +235,18 @@ type CloseRequest struct {
 	ID  string `json:"id,omitempty"`
 	All bool   `json:"all,omitempty"`
 }
+
+// Settings is GET/PUT /v1/settings: the everyday options, so a person
+// never has to edit the profile YAML for them.
+type Settings struct {
+	Listen        string   `json:"listen"`
+	AllowLAN      bool     `json:"allow_lan"`
+	BrowserListen string   `json:"browser_listen"`
+	TestURL       string   `json:"test_url"`
+	DNSRemote     []string `json:"dns_remote"`
+	DNSDirect     []string `json:"dns_direct"`
+	// LaunchAtLogin is nil when unchanged (PUT) or unsupported (GET outside the app).
+	LaunchAtLogin          *bool `json:"launch_at_login,omitempty"`
+	LaunchAtLoginSupported bool  `json:"launch_at_login_supported"`
+	DryRun                 bool  `json:"dry_run,omitempty"`
+}

@@ -269,6 +269,28 @@ func TestCLIAgainstDaemon(t *testing.T) {
 		t.Fatalf("unknown command exit %d", code)
 	}
 
+	// Settings: a bad port is refused; a new port takes effect live.
+	if code, _, _ := h.run("settings", "set", "--listen", "127.0.0.1:99999"); code != cli.ExitUsage {
+		t.Fatalf("bad listen exit %d", code)
+	}
+	if code, _, _ := h.run("settings", "set", "--launch-at-login", "true"); code != cli.ExitUnsupported {
+		t.Fatalf("launch at login outside the app: exit %d", code)
+	}
+	newPort := freePort(t)
+	h.ok(&ch, "settings", "set", "--listen", fmt.Sprintf("127.0.0.1:%d", newPort))
+	if !ch.Reloaded || h.sys.st.Server != fmt.Sprintf("127.0.0.1:%d", newPort) {
+		t.Fatalf("settings set = %+v, system proxy %+v", ch, h.sys.st)
+	}
+	if body, err := fetchVia(newPort, backend.URL); err != nil || !strings.HasPrefix(body, "ok:") {
+		t.Fatalf("via new port: %q %v", body, err)
+	}
+	h.mixed = newPort
+	var set api.Settings
+	h.ok(&set, "settings", "show")
+	if set.Listen != fmt.Sprintf("127.0.0.1:%d", newPort) || set.LaunchAtLoginSupported {
+		t.Fatalf("settings = %+v", set)
+	}
+
 	// Mode switch reloads live.
 	h.ok(&ch, "mode", "set", "--mode", "global")
 	h.ok(&st, "status")

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Activity, Bot, FileCode2, Languages, Layers, ListOrdered, Radio, Rss } from "lucide-react";
+import { Activity, Bot, FileCode2, Languages, Layers, ListOrdered, Radio, Rss, Settings as Gear } from "lucide-react";
 import { useApp } from "./state";
 import { useT } from "./i18n";
 import { speed } from "./format";
@@ -10,6 +10,7 @@ import Rules from "./pages/Rules";
 import Subscriptions from "./pages/Subscriptions";
 import Agents from "./pages/Agents";
 import Profile from "./pages/Profile";
+import Settings from "./pages/Settings";
 
 const pages = [
   { id: "overview", label: "nav.overview", icon: Activity, el: Overview },
@@ -19,6 +20,7 @@ const pages = [
   { id: "subscriptions", label: "nav.subscriptions", icon: Rss, el: Subscriptions },
   { id: "agents", label: "nav.agents", icon: Bot, el: Agents },
   { id: "profile", label: "nav.profile", icon: FileCode2, el: Profile },
+  { id: "settings", label: "nav.settings", icon: Gear, el: Settings },
 ] as const;
 
 export type PageId = (typeof pages)[number]["id"];
@@ -35,7 +37,7 @@ export default function App() {
   useEffect(() => {
     history.replaceState(null, "", `#${page}`);
     const go = (e: Event) => setPage((e as CustomEvent<PageId>).detail);
-    // ⌘1…⌘7 (Ctrl on Windows) switch pages.
+    // ⌘1…⌘8 (Ctrl on Windows) switch pages.
     const key = (e: KeyboardEvent) => {
       if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       const i = Number(e.key) - 1;

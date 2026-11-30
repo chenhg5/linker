@@ -216,6 +216,63 @@ func init() {
 			Human: humanTest,
 		},
 		{
+			Noun: "settings", Verb: "show", Summary: "everyday settings: local proxy port, LAN access, test URL, DNS, launch at login",
+			Run: get[api.Settings]("/v1/settings"),
+		},
+		{
+			Noun: "settings", Verb: "set", Summary: "change everyday settings (unset flags keep their value)", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "listen", Kind: KindString, Usage: "local HTTP+SOCKS proxy, e.g. 127.0.0.1:7890"},
+				{Name: "allow-lan", Kind: KindString, Usage: "true or false: let other devices use the proxy"},
+				{Name: "test-url", Kind: KindString, Usage: "latency test URL"},
+				{Name: "dns-remote", Kind: KindStrings, Usage: "resolver for proxied traffic (repeatable)"},
+				{Name: "dns-direct", Kind: KindStrings, Usage: "resolver for direct traffic (repeatable; system = OS resolver)"},
+				{Name: "launch-at-login", Kind: KindString, Usage: "true or false (only when the Linker app runs)"},
+			},
+			Example: "linker settings set --listen 127.0.0.1:7899",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var cur api.Settings
+				if err := call(ctx, e, http.MethodGet, "/v1/settings", nil, &cur); err != nil {
+					return nil, err
+				}
+				req := cur
+				req.LaunchAtLogin = nil
+				req.DryRun = dry(e)
+				if v := e.Str("listen"); v != "" {
+					req.Listen = v
+				}
+				if v := e.Str("test-url"); v != "" {
+					req.TestURL = v
+				}
+				if v := e.Strs("dns-remote"); len(v) > 0 {
+					req.DNSRemote = v
+				}
+				if v := e.Strs("dns-direct"); len(v) > 0 {
+					req.DNSDirect = v
+				}
+				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin} {
+					if v := e.Str(flag); v != "" {
+						b := v == "true"
+						if !b && v != "false" {
+							return nil, &api.Error{Code: api.CodeBadRequest, Message: "--" + flag + " must be true or false"}
+						}
+						*dst = &b
+					}
+				}
+				switch e.Str("allow-lan") {
+				case "true":
+					req.AllowLAN = true
+				case "false":
+					req.AllowLAN = false
+				case "":
+				default:
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "--allow-lan must be true or false"}
+				}
+				return do[api.Change](ctx, e, http.MethodPut, "/v1/settings", req)
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "traffic", Verb: "show", Summary: "current upload/download speed, totals and open connections",
 			Run: get[api.Traffic]("/v1/traffic"),
 			Human: func(w io.Writer, v any) {

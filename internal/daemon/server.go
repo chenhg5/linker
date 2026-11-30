@@ -129,6 +129,14 @@ func routes(s *Service) http.Handler {
 		}
 		return s.RemoveNodes(req)
 	})
+	h("GET /v1/settings", func(r *http.Request) (any, error) { return s.Settings(), nil })
+	h("PUT /v1/settings", func(r *http.Request) (any, error) {
+		var req api.Settings
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetSettings(req)
+	})
 	h("GET /v1/traffic", func(r *http.Request) (any, error) { return s.Traffic(), nil })
 	h("GET /v1/connections", func(r *http.Request) (any, error) { return s.Connections() })
 	h("POST /v1/connections/close", func(r *http.Request) (any, error) {

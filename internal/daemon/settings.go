@@ -1,0 +1,132 @@
+package daemon
+
+import (
+	"fmt"
+	"net"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/autostart"
+)
+
+// Settings returns the everyday options.
+func (s *Service) Settings() api.Settings {
+	s.mu.Lock()
+	p := s.prof
+	out := api.Settings{
+		Listen: p.Listen, AllowLAN: p.AllowLAN, BrowserListen: p.BrowserListen, TestURL: p.TestURL,
+		DNSRemote: append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
+	}
+	s.mu.Unlock()
+	if s.appExe != "" {
+		if on, err := autostart.Enabled(); err == nil {
+			out.LaunchAtLogin = &on
+			out.LaunchAtLoginSupported = true
+		}
+	}
+	return out
+}
+
+func checkListen(field, addr string) error {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return fmt.Errorf("%s %q: want host:port, e.g. 127.0.0.1:7890", field, addr)
+	}
+	if n, err := strconv.Atoi(port); err != nil || n < 1 || n > 65535 {
+		return fmt.Errorf("%s %q: port must be 1-65535", field, addr)
+	}
+	if host != "" && net.ParseIP(host) == nil && host != "localhost" {
+		return fmt.Errorf("%s %q: host must be an IP address", field, addr)
+	}
+	return nil
+}
+
+// SetSettings applies settings: profile fields are validated, saved and
+// reloaded like any profile change; launch at login is set directly.
+func (s *Service) SetSettings(req api.Settings) (api.Change, error) {
+	for field, v := range map[string]string{"listen": req.Listen, "browser_listen": req.BrowserListen} {
+		if v == "" {
+			continue
+		}
+		if err := checkListen(field, v); err != nil {
+			return api.Change{}, errorf(api.CodeBadRequest, "", "%v", err)
+		}
+	}
+	if req.TestURL != "" {
+		if u, err := url.Parse(req.TestURL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
+			return api.Change{}, errorf(api.CodeBadRequest, "", "test_url must be an http(s) URL")
+		}
+	}
+	if req.LaunchAtLogin != nil && s.appExe == "" {
+		return api.Change{}, errorf(api.CodeUnsupported, "launch at login is set from the Linker app", "not running inside the Linker app")
+	}
+	s.mu.Lock()
+	p := s.prof.Clone()
+	if req.Listen != "" {
+		p.Listen = req.Listen
+	}
+	if req.BrowserListen != "" {
+		p.BrowserListen = req.BrowserListen
+	}
+	if req.TestURL != "" {
+		p.TestURL = req.TestURL
+	}
+	p.AllowLAN = req.AllowLAN
+	if req.DNSRemote != nil {
+		p.DNS.Remote = clean(req.DNSRemote)
+	}
+	if req.DNSDirect != nil {
+		p.DNS.Direct = clean(req.DNSDirect)
+		if len(p.DNS.Direct) == 0 {
+			p.DNS.Direct = []string{"system"}
+		}
+	}
+	var (
+		ch  api.Change
+		err error
+	)
+	if p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
+		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
+		strings.Join(p.DNS.Direct, ",") == strings.Join(s.prof.DNS.Direct, ",") {
+		ch = api.Change{DryRun: req.DryRun, Revision: s.rev, Summary: "settings unchanged"}
+	} else {
+		ch, err = s.apply(p, req.DryRun, "settings saved")
+	}
+	listenChanged := err == nil && !req.DryRun && s.st.SystemProxy && p.Listen != ""
+	s.mu.Unlock()
+	if err != nil {
+		return ch, err
+	}
+	if listenChanged {
+		// Keep the OS proxy pointing at the (maybe new) port.
+		s.mu.Lock()
+		if e := s.enableSystemProxy(); e != nil {
+			ch.Warnings = append(ch.Warnings, "system proxy: "+e.Error())
+		}
+		s.mu.Unlock()
+	}
+	if req.LaunchAtLogin != nil && !req.DryRun {
+		if err := autostart.Set(*req.LaunchAtLogin, s.appExe); err != nil {
+			return ch, errorf(api.CodeInternal, "", "launch at login: %v", err)
+		}
+		ch.Applied = true
+		if *req.LaunchAtLogin {
+			ch.Summary += "; opens at login"
+		} else {
+			ch.Summary += "; does not open at login"
+		}
+	}
+	return ch, nil
+}
+
+func clean(xs []string) []string {
+	out := []string{}
+	for _, x := range xs {
+		if x = strings.TrimSpace(x); x != "" {
+			out = append(out, x)
+		}
+	}
+	return out
+}

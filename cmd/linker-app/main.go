@@ -61,7 +61,8 @@ func run() error {
 		}
 	}
 
-	svc, err := daemon.New(daemon.Config{Home: home, Core: singbox.New()})
+	exe, _ := os.Executable()
+	svc, err := daemon.New(daemon.Config{Home: home, Core: singbox.New(), AppExe: exe})
 	if err != nil {
 		return err
 	}

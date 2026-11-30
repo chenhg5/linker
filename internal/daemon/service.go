@@ -52,6 +52,9 @@ type Config struct {
 	Core        core.Core
 	SystemProxy SystemProxy // nil: the real OS settings
 	HTTPClient  *http.Client
+	// AppExe is the desktop app's executable; set by the app to enable
+	// launch at login.
+	AppExe string
 }
 
 // state is persisted runtime state that is not part of the profile.
@@ -75,10 +78,11 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
-	home string
-	core core.Core
-	sys  SystemProxy
-	http *http.Client
+	home   string
+	appExe string
+	core   core.Core
+	sys    SystemProxy
+	http   *http.Client
 
 	// ctrl and secret address the core's private stats API.
 	ctrl, secret string
@@ -153,7 +157,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Core == nil {
 		return nil, errors.New("daemon: no core")
 	}
-	s := &Service{home: cfg.Home, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+	s := &Service{home: cfg.Home, appExe: cfg.AppExe, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
 	s.ctrl, s.secret = privateAddr(), NewToken()
 	if s.sys == nil {
 		s.sys = osProxy{}

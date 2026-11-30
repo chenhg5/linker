@@ -126,6 +126,17 @@ export interface Connection {
   start: string;
 }
 
+export interface Settings {
+  listen: string;
+  allow_lan: boolean;
+  browser_listen: string;
+  test_url: string;
+  dns_remote: string[];
+  dns_direct: string[];
+  launch_at_login?: boolean;
+  launch_at_login_supported: boolean;
+}
+
 async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
   const res = await fetch(path, {
     method,
@@ -149,6 +160,8 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
 export const api = {
   status: () => call<Status>("GET", "/v1/status"),
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
+  settings: () => call<Settings>("GET", "/v1/settings"),
+  putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
   closeConnection: (id?: string) => call<Change>("POST", "/v1/connections/close", id ? { id } : { all: true }),
   start: (systemProxy: boolean) => call<Change>("POST", "/v1/core/start", { system_proxy: systemProxy }),

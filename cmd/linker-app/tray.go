@@ -23,6 +23,7 @@ type tray struct {
 	route   *application.MenuItem
 	icon    *application.SystemTray
 	label   string
+	txt     trayText
 }
 
 // compact formats bytes/s for the menu bar: 0, 980, 12K, 1.2M.
@@ -39,12 +40,12 @@ func compact(bps int64) string {
 }
 
 func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
-	t := &tray{app: app, svc: svc, menu: app.NewMenu(), modes: map[string]*application.MenuItem{}}
+	t := &tray{app: app, svc: svc, menu: app.NewMenu(), modes: map[string]*application.MenuItem{}, txt: trayStrings(prefersChinese())}
 	t.status = t.menu.Add("Linker").SetEnabled(false)
 	t.route = t.menu.Add("").SetEnabled(false).SetHidden(true)
 	t.menu.AddSeparator()
-	t.toggle = t.menu.Add("Turn On").OnClick(func(*application.Context) { go t.flip() })
-	t.sysprox = t.menu.AddCheckbox("Set as System Proxy", false).OnClick(func(c *application.Context) {
+	t.toggle = t.menu.Add(t.txt.turnOn).OnClick(func(*application.Context) { go t.flip() })
+	t.sysprox = t.menu.AddCheckbox(t.txt.sysProxy, false).OnClick(func(c *application.Context) {
 		on := c.ClickedMenuItem().Checked()
 		go t.do(func() error {
 			_, err := svc.SetSystemProxy(api.SystemProxyRequest{Enabled: on})
@@ -52,7 +53,7 @@ func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
 		})
 	})
 	t.menu.AddSeparator()
-	for _, m := range []struct{ id, label string }{{"rule", "Rule Mode"}, {"global", "Global Mode"}, {"direct", "Direct Mode"}} {
+	for _, m := range []struct{ id, label string }{{"rule", t.txt.rule}, {"global", t.txt.global}, {"direct", t.txt.direct}} {
 		mode := m.id
 		t.modes[mode] = t.menu.AddRadio(m.label, false).OnClick(func(*application.Context) {
 			go t.do(func() error {
@@ -62,8 +63,8 @@ func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
 		})
 	}
 	t.menu.AddSeparator()
-	t.menu.Add("Open Linker").OnClick(func(*application.Context) { show() })
-	t.menu.Add("Quit Linker").OnClick(func(*application.Context) { app.Quit() })
+	t.menu.Add(t.txt.open).OnClick(func(*application.Context) { show() })
+	t.menu.Add(t.txt.quit).OnClick(func(*application.Context) { app.Quit() })
 
 	t.icon = app.SystemTray.New()
 	t.icon.SetTemplateIcon(trayIcon)
@@ -110,11 +111,11 @@ func (t *tray) refresh() {
 			t.label = label
 		}
 		if st.Running {
-			t.status.SetLabel("Linker is on · " + st.Listen)
-			t.toggle.SetLabel("Turn Off")
+			t.status.SetLabel(t.txt.on + st.Listen)
+			t.toggle.SetLabel(t.txt.turnOff)
 		} else {
-			t.status.SetLabel("Linker is off")
-			t.toggle.SetLabel("Turn On")
+			t.status.SetLabel(t.txt.off)
+			t.toggle.SetLabel(t.txt.turnOn)
 		}
 		t.sysprox.SetChecked(st.SystemProxy != nil && st.SystemProxy.Enabled)
 		for id, item := range t.modes {

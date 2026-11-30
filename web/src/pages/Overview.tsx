@@ -50,7 +50,19 @@ export default function Overview() {
                 aria-label={status.running ? t("ov.stop") : t("ov.start")}
                 title={status.running ? t("ov.stop") : t("ov.start")}
                 disabled={busy}
-                onClick={() => act(() => (status.running ? api.stop() : api.start(true)))}
+                onClick={() =>
+                  act(async () => {
+                    if (status.running) {
+                      const ch = await api.stop();
+                      return { ...ch, summary: t("ov.stopped.toast") };
+                    }
+                    const ch = await api.start(true);
+                    const proxied = !ch.warnings?.some((w) => w.startsWith("system proxy"));
+                    // The message already explains a missing system proxy.
+                    const warnings = ch.warnings?.filter((w) => !w.startsWith("system proxy"));
+                    return { ...ch, warnings, summary: proxied ? t("ov.started") : t("ov.startedNoProxy", { addr: status.listen }) };
+                  })
+                }
                 className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full transition-all duration-300 active:scale-95 ${
                   status.running
                     ? "bg-good text-white shadow-[0_8px_24px_-6px_rgb(var(--good)/0.6)]"
