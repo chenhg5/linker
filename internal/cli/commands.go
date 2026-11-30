@@ -379,6 +379,18 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "rule", Verb: "move", Summary: "reorder rules: earlier rules win", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "from", Kind: KindInt, Default: "-1", Usage: "current index (from `linker rule list`)"},
+				{Name: "to", Kind: KindInt, Default: "-1", Usage: "new index"},
+			},
+			Example: "linker rule move --from 5 --to 0",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/rules/move", api.RuleMove{From: e.Int("from"), To: e.Int("to"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "rule", Verb: "remove", Summary: "remove a rule by its text or index", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "rule", Kind: KindString, Usage: "exact rule text"},

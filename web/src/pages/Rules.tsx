@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ChevronUp, GripVertical, Plus, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
@@ -26,6 +26,19 @@ export default function Rules() {
   const [value, setValue] = useState("");
   const policies = ["DIRECT", "REJECT", ...(status?.groups ?? []).map((g) => g.name)];
   const [policy, setPolicy] = useState("");
+  const [drag, setDrag] = useState<number>();
+  const [over, setOver] = useState<number>();
+  const movable = (data?.rules ?? []).filter((r) => r.type !== "MATCH").length;
+  const move = async (from: number, to: number) => {
+    if (from === to || to < 0 || to >= movable) return;
+    try {
+      await api.moveRule(from, to);
+      toast.ok(t("rules.moved", { n: to }));
+      reload();
+    } catch (e) {
+      toast.fail(e);
+    }
+  };
   const pol = policy || policies[2] || "DIRECT";
 
   const add = async () => {
@@ -81,13 +94,40 @@ export default function Rules() {
                 <th className="label px-2 py-2">{t("rules.type")}</th>
                 <th className="label px-2 py-2">{t("rules.value")}</th>
                 <th className="label px-2 py-2">{t("rules.policy")}</th>
-                <th className="w-10" />
+                <th className="w-24" />
               </tr>
             </thead>
             <tbody>
               {data?.rules.map((r, i) => (
-                <tr key={`${i}-${r.line}`} className="group border-b border-line/60 last:border-0 hover:bg-fg/[0.02]">
-                  <td className="px-4 py-1.5 font-mono text-[11px] text-muted">{i}</td>
+                <tr
+                  key={`${i}-${r.line}`}
+                  draggable={r.type !== "MATCH"}
+                  onDragStart={(e) => {
+                    setDrag(i);
+                    e.dataTransfer.effectAllowed = "move";
+                  }}
+                  onDragOver={(e) => {
+                    if (drag === undefined || r.type === "MATCH") return;
+                    e.preventDefault();
+                    setOver(i);
+                  }}
+                  onDragEnd={() => (setDrag(undefined), setOver(undefined))}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    if (drag !== undefined) move(drag, i);
+                    setDrag(undefined);
+                    setOver(undefined);
+                  }}
+                  className={`group border-b border-line/60 last:border-0 hover:bg-fg/[0.02] ${drag === i ? "opacity-40" : ""} ${
+                    over === i && drag !== i ? (drag !== undefined && drag > i ? "shadow-[inset_0_2px_0_rgb(var(--accent))]" : "shadow-[inset_0_-2px_0_rgb(var(--accent))]") : ""
+                  }`}
+                >
+                  <td className="px-4 py-1.5 font-mono text-[11px] text-muted">
+                    <span className="flex items-center gap-1">
+                      {r.type !== "MATCH" ? <GripVertical size={12} className="cursor-grab text-muted/40 group-hover:text-muted" aria-hidden /> : <span className="w-3" />}
+                      {i}
+                    </span>
+                  </td>
                   <td className="px-2 py-1.5">
                     <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${tone[r.type] ?? "bg-accent/10 text-accent"}`}>{r.type}</span>
                   </td>
@@ -96,7 +136,17 @@ export default function Rules() {
                     {r.no_resolve && <span className="ml-1.5 text-[10px] text-muted">no-resolve</span>}
                   </td>
                   <td className="px-2 py-1.5 font-medium">{r.policy}</td>
-                  <td className="px-2 py-1.5 text-right">
+                  <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                    {r.type !== "MATCH" && (
+                      <>
+                        <button className="btn-icon opacity-0 group-hover:opacity-100 disabled:invisible" disabled={i === 0} aria-label={t("rules.up")} title={t("rules.up")} onClick={() => move(i, i - 1)}>
+                          <ChevronUp size={13} />
+                        </button>
+                        <button className="btn-icon opacity-0 group-hover:opacity-100 disabled:invisible" disabled={i >= movable - 1} aria-label={t("rules.down")} title={t("rules.down")} onClick={() => move(i, i + 1)}>
+                          <ChevronDown size={13} />
+                        </button>
+                      </>
+                    )}
                     {r.type !== "MATCH" && (
                       <button
                         className="btn-icon opacity-0 group-hover:opacity-100"

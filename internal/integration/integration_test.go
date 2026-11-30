@@ -250,6 +250,39 @@ func TestCLIAgainstDaemon(t *testing.T) {
 		t.Fatalf("mcp: exit %d\n%s\n%s", code, out, errs)
 	}
 
+	// Adding a rule for the same target replaces the old one.
+	h.ok(&ch, "rule", "add", "--rule", "DOMAIN-SUFFIX,dup.test,DIRECT")
+	h.ok(&ch, "rule", "add", "--rule", "DOMAIN-SUFFIX,dup.test,Proxy")
+	if !strings.Contains(ch.Summary, "replacing DOMAIN-SUFFIX,dup.test,DIRECT") {
+		t.Fatalf("replace summary: %s", ch.Summary)
+	}
+	var dups api.RuleList
+	h.ok(&dups, "rule", "list")
+	n := 0
+	for _, r := range dups.Rules {
+		if r.Value == "dup.test" {
+			n++
+		}
+	}
+	if n != 1 || dups.Rules[0].Line != "DOMAIN-SUFFIX,dup.test,Proxy" {
+		t.Fatalf("rules after replace: %+v", dups.Rules)
+	}
+	h.ok(&ch, "rule", "remove", "--index", "0")
+
+	// Moving rules: the explain result follows the new order.
+	var rl api.RuleList
+	h.ok(&rl, "rule", "list")
+	last := len(rl.Rules) - 1
+	if code, _, _ := h.run("rule", "move", "--from", "0", "--to", fmt.Sprint(last)); code != cli.ExitUsage {
+		t.Fatalf("moving below MATCH: exit %d", code)
+	}
+	h.ok(&ch, "rule", "move", "--from", "0", "--to", "1")
+	h.ok(&rl, "rule", "list")
+	if rl.Rules[1].Line != "DOMAIN-SUFFIX,example.com,DIRECT" {
+		t.Fatalf("after move: %+v", rl.Rules)
+	}
+	h.ok(&ch, "rule", "move", "--from", "1", "--to", "0")
+
 	// Errors: structured JSON on stderr and distinct exit codes.
 	code, _, errs = h.run("group", "select", "--group", "Nope", "--member", "x")
 	var ae api.Error

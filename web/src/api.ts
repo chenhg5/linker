@@ -177,6 +177,7 @@ export const api = {
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
   rules: () => call<{ rules: Rule[] }>("GET", "/v1/rules"),
   addRule: (rule: string, position = 0) => call<Change>("POST", "/v1/rules/add", { rule, position }),
+  moveRule: (from: number, to: number) => call<Change>("POST", "/v1/rules/move", { from, to }),
   removeRule: (index: number) => call<Change>("POST", "/v1/rules/remove", { index }),
   explain: (host: string, process?: string) =>
     call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined }),

@@ -837,6 +837,19 @@ func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 		return api.Change{}, errorf(api.CodeBadRequest, "edit the profile to change the final rule", "MATCH cannot be added; the profile already ends with one")
 	}
 	p := s.prof.Clone()
+	// A rule for the same target replaces the old one instead of stacking
+	// a second, dead rule (rules match top-down, so only one would ever win).
+	var replaced []string
+	kept := p.Rules[:0]
+	for _, line := range p.Rules {
+		if old, err := profile.ParseRule(line); err == nil && old.Type == rule.Type &&
+			strings.EqualFold(old.Value, rule.Value) && old.Type != profile.RuleMatch {
+			replaced = append(replaced, line)
+			continue
+		}
+		kept = append(kept, line)
+	}
+	p.Rules = kept
 	end := len(p.Rules)
 	if end > 0 {
 		if last, err := profile.ParseRule(p.Rules[end-1]); err == nil && last.Type == profile.RuleMatch {
@@ -848,7 +861,32 @@ func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 		pos = end
 	}
 	p.Rules = append(p.Rules[:pos], append([]string{rule.Line}, p.Rules[pos:]...)...)
-	return s.apply(p, req.DryRun, fmt.Sprintf("rule %q added at %d", rule.Line, pos))
+	summary := fmt.Sprintf("rule %q added at %d", rule.Line, pos)
+	if len(replaced) > 0 {
+		summary = fmt.Sprintf("rule %q added at %d, replacing %s", rule.Line, pos, strings.Join(replaced, "; "))
+	}
+	return s.apply(p, req.DryRun, summary)
+}
+
+// MoveRule reorders rules; order decides which rule wins.
+func (s *Service) MoveRule(req api.RuleMove) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	n := len(p.Rules)
+	last := n // first index that may not move or be crossed
+	if n > 0 {
+		if r, err := profile.ParseRule(p.Rules[n-1]); err == nil && r.Type == profile.RuleMatch {
+			last = n - 1
+		}
+	}
+	if req.From < 0 || req.From >= last || req.To < 0 || req.To >= last {
+		return api.Change{}, errorf(api.CodeBadRequest, fmt.Sprintf("indexes run 0-%d; the final MATCH rule stays last", last-1), "cannot move rule %d to %d", req.From, req.To)
+	}
+	line := p.Rules[req.From]
+	rest := append(append([]string{}, p.Rules[:req.From]...), p.Rules[req.From+1:]...)
+	p.Rules = append(append(append([]string{}, rest[:req.To]...), line), rest[req.To:]...)
+	return s.apply(p, req.DryRun, fmt.Sprintf("rule %q moved to %d", line, req.To))
 }
 
 // RemoveRule deletes a rule by line or index.

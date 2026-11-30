@@ -250,3 +250,11 @@ type Settings struct {
 	LaunchAtLoginSupported bool  `json:"launch_at_login_supported"`
 	DryRun                 bool  `json:"dry_run,omitempty"`
 }
+
+// RuleMove is POST /v1/rules/move: move the rule at From to index To.
+// The final MATCH rule cannot move, and nothing can move below it.
+type RuleMove struct {
+	From   int  `json:"from"`
+	To     int  `json:"to"`
+	DryRun bool `json:"dry_run,omitempty"`
+}

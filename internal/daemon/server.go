@@ -169,6 +169,13 @@ func routes(s *Service) http.Handler {
 		}
 		return s.AddRule(req)
 	})
+	h("POST /v1/rules/move", func(r *http.Request) (any, error) {
+		var req api.RuleMove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.MoveRule(req)
+	})
 	h("POST /v1/rules/remove", func(r *http.Request) (any, error) {
 		var req api.RuleRemove
 		if err := decode(r, &req); err != nil {
