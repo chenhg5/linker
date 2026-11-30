@@ -1,10 +1,11 @@
 import { useMemo, useState } from "react";
-import { ArrowRight, Radio, X } from "lucide-react";
-import { api } from "../api";
+import { ArrowRight, Radio, Split, X } from "lucide-react";
+import { api, type Connection } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { age, appName, bytes } from "../format";
 import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
+import { RouteDialog } from "../components/RouteDialog";
 
 // A stable pastel per app name, so the same app is easy to spot in the list.
 function hue(s: string) {
@@ -20,6 +21,7 @@ export default function Requests() {
   const running = !!status?.running;
   const { data, reload } = usePoll(() => (running ? api.connections() : Promise.resolve({ connections: [] })), 1000);
   const [q, setQ] = useState("");
+  const [routing, setRouting] = useState<Connection>();
   const rows = useMemo(() => {
     const all = data?.connections ?? [];
     const needle = q.trim().toLowerCase();
@@ -58,10 +60,10 @@ export default function Requests() {
                 <tr className="border-b border-line text-left">
                   <th className="label w-[34%] px-4 py-2">{t("req.host")}</th>
                   <th className="label w-[16%] px-2 py-2">{t("req.app")}</th>
-                  <th className="label w-[26%] px-2 py-2">{t("req.route")}</th>
+                  <th className="label w-[23%] px-2 py-2">{t("req.route")}</th>
                   <th className="label w-[14%] px-2 py-2 text-right">{t("req.traffic")}</th>
                   <th className="label w-[6%] px-2 py-2 text-right">{t("req.age")}</th>
-                  <th className="w-[4%]" />
+                  <th className="w-[7%]" />
                 </tr>
               </thead>
               <tbody>
@@ -92,12 +94,12 @@ export default function Requests() {
                         )}
                       </td>
                       <td className="px-2 py-1.5">
-                        <div className="flex min-w-0 items-center gap-1 truncate">
-                          {c.chain.map((n, i) => (
+                        <div className="flex min-w-0 items-center gap-1 truncate" title={c.chain.join(" → ")}>
+                          {(c.chain.length > 2 ? [c.chain[0], "…", last] : c.chain).map((n, i) => (
                             <span key={i} className="flex min-w-0 items-center gap-1">
                               {i > 0 && <ArrowRight size={10} className="shrink-0 text-muted" />}
                               <span
-                                className={`truncate rounded px-1.5 py-px text-[12px] ${
+                                className={`rounded px-1.5 py-px text-[12px] ${n === last ? "truncate" : "shrink-0"} ${
                                   n === last ? (n === "DIRECT" ? "bg-fg/[0.07]" : "bg-accent/15 font-medium text-accent") : "text-muted"
                                 }`}
                               >
@@ -112,7 +114,10 @@ export default function Requests() {
                         <div>↓ {bytes(c.download)}</div>
                       </td>
                       <td className="px-2 py-1.5 text-right font-mono text-[11px] tabular-nums text-muted">{age(c.start)}</td>
-                      <td className="px-2 py-1.5 text-right">
+                      <td className="whitespace-nowrap px-2 py-1.5 text-right">
+                        <button className="btn-icon opacity-0 group-hover:opacity-100" aria-label={t("route.title")} title={t("route.title")} onClick={() => setRouting(c)}>
+                          <Split size={13} />
+                        </button>
                         <button className="btn-icon opacity-0 group-hover:opacity-100" aria-label={t("req.close")} title={t("req.close")} onClick={() => close(c.id)}>
                           <X size={13} />
                         </button>
@@ -125,6 +130,7 @@ export default function Requests() {
           </div>
         )}
       </div>
+      {routing && <RouteDialog conn={routing} onClose={() => setRouting(undefined)} onDone={() => (setRouting(undefined), reload())} />}
     </>
   );
 }
