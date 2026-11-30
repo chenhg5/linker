@@ -238,6 +238,7 @@ func (s *Service) Apps() api.AppList {
 				break
 			}
 		}
+		out[i].Route = routeOf(s.prof, out[i].Rule)
 	}
 	s.mu.Unlock()
 	sort.Slice(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })

@@ -301,6 +301,9 @@ type AppInfo struct {
 	LastHost string    `json:"last_host,omitempty"`
 	Via      string    `json:"via,omitempty"`  // node or DIRECT it last used
 	Rule     string    `json:"rule,omitempty"` // policy of its PROCESS-NAME rule, if any
+	// Route is the app's choice in AppRoute terms: "follow", "auto",
+	// "direct", "proxy", a country code, or "custom" for another policy.
+	Route string `json:"route"`
 }
 
 // AppList is GET /v1/apps.
@@ -317,6 +320,22 @@ type Region struct {
 	IP        string    `json:"ip,omitempty"`
 	CheckedAt time.Time `json:"checked_at"`
 	Error     string    `json:"error,omitempty"`
+}
+
+// AppRoute is POST /v1/apps/route: how one app's traffic goes.
+//
+// Via is "follow" (no per-app rule: the mode and rules decide), "auto"
+// (fastest of all nodes), "direct", "proxy" (the main group, i.e. the
+// location picked on the home page) or a country code such as "US"
+// (fastest node that exits there).
+type AppRoute struct {
+	// Name is the app as GET /v1/apps names it, e.g. "ChatGPT".
+	Name string `json:"name"`
+	// Matches overrides the process names to route; by default every
+	// process name Linker has seen for the app (or Name itself).
+	Matches []string `json:"matches,omitempty"`
+	Via     string   `json:"via"`
+	DryRun  bool     `json:"dry_run,omitempty"`
 }
 
 // LocateRequest is POST /v1/regions/locate. Empty Names measures every node.

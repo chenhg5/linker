@@ -82,7 +82,11 @@ groups:
   - {name: Proxy, type: select, proxies: [Auto, SS, VLESS, DIRECT, REJECT]}
   - {name: Auto, type: url-test, proxies: [SS, VLESS, GRPC, TROJAN, HY2, TUIC, VMESS], interval: 10m, tolerance: 80}
   - {name: Backup, type: fallback, proxies: [SOCKS, HTTP]}
+  - {name: Everything, type: url-test, include_all: true}
+  - {name: Auto US, type: url-test, country: US}
 rules:
+  - PROCESS-NAME,ChatGPT,Auto US
+  - PROCESS-NAME,ChatGPT Helper,Everything
   - DOMAIN,example.org,DIRECT
   - DOMAIN-SUFFIX,openai.com,Auto
   - DOMAIN-KEYWORD,google,Proxy

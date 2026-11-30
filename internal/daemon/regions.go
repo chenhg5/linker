@@ -6,12 +6,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/profile"
 )
 
 // Probe URLs answer with the caller's IP and location. Fetched through a
@@ -138,7 +140,7 @@ func (s *Service) LocateNodes(ctx context.Context, names []string, force bool) (
 	}
 	if len(names) == 0 {
 		s.mu.Lock()
-		r, err := s.prof.Resolve(s.subNodes)
+		r, err := s.resolve(s.prof)
 		s.mu.Unlock()
 		if err != nil {
 			return nil, errorf(api.CodeInvalid, "", "%v", err)
@@ -147,6 +149,7 @@ func (s *Service) LocateNodes(ctx context.Context, names []string, force bool) (
 			names = append(names, n.Name)
 		}
 	}
+	before := s.regions.get()
 	now := time.Now()
 	sem := make(chan struct{}, 6)
 	var wg sync.WaitGroup
@@ -188,7 +191,32 @@ func (s *Service) LocateNodes(ctx context.Context, names []string, force bool) (
 		}(name)
 	}
 	wg.Wait()
-	return s.regions.get(), nil
+	after := s.regions.get()
+	s.reloadIfCountriesMoved(before, after)
+	return after, nil
+}
+
+// reloadIfCountriesMoved reloads a running core when a node's exit country
+// changed and the profile has country groups, whose members depend on it.
+func (s *Service) reloadIfCountriesMoved(before, after map[string]api.Region) {
+	moved := false
+	for n, r := range after {
+		if r.Country != "" && r.Country != before[n].Country {
+			moved = true
+			break
+		}
+	}
+	if !moved {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.core.Running() || !slices.ContainsFunc(s.prof.Groups, func(g profile.Group) bool { return g.Country != "" }) {
+		return
+	}
+	if _, err := s.apply(s.prof, false, "node locations changed"); err != nil {
+		s.lastErr = err.Error()
+	}
 }
 
 // locateInBackground runs after the core starts, so locations fill in by themselves.
@@ -198,4 +226,10 @@ func (s *Service) locateInBackground() {
 		defer cancel()
 		_, _ = s.LocateNodes(ctx, nil, false)
 	}()
+}
+
+// resolve expands p with the measured exit countries, for country groups.
+func (s *Service) resolve(p *profile.Profile) (*profile.Resolved, error) {
+	regions := s.regions.get()
+	return p.ResolveWith(s.subNodes, func(n string) string { return regions[n].Country })
 }

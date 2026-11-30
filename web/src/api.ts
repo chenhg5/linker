@@ -153,6 +153,7 @@ export interface AppInfo {
   path: string;
   match: string;
   matches?: string[];
+  route?: string; // follow, auto, proxy, direct, a country code, or custom
   last_seen: string;
   last_host?: string;
   via?: string;
@@ -194,6 +195,7 @@ export const api = {
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
   checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),
   apps: () => call<{ apps: AppInfo[] }>("GET", "/v1/apps"),
+  routeApp: (name: string, via: string) => call<Change>("POST", "/v1/apps/route", { name, via }),
   regions: () => call<Record<string, Region>>("GET", "/v1/regions"),
   locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),
   settings: () => call<Settings>("GET", "/v1/settings"),

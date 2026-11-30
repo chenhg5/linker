@@ -82,3 +82,14 @@ Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become 
 - `fallback`: currently compiled as `url-test` (a warning says so); Linker's own selector replaces it in M2.
 
 `use` pulls in every node of the listed subscriptions; `filter` keeps only names matching a regular expression. A subscription node whose name collides with another node is renamed `<subscription>/<name>`.
+
+`include_all: true` adds every node, from the profile and all subscriptions, so the group keeps up with subscription updates. `country: US` adds every node whose traffic exits in that country, as Linker measures it through the node (`linker node locate`), whatever the node is called; with no such node the group rejects traffic rather than sending it out directly. The Apps page and `linker app route` create these groups for you:
+
+```yaml
+groups:
+  - {name: Auto, type: url-test, include_all: true}     # fastest of everything
+  - {name: Auto US, type: url-test, country: US}        # fastest node that exits in the US
+rules:
+  - PROCESS-NAME,ChatGPT,Auto US
+  - PROCESS-NAME,ChatGPT Helper,Auto US
+```

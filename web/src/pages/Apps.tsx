@@ -1,14 +1,12 @@
-import { AppWindow } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AppWindow, Check, ChevronDown } from "lucide-react";
 import { api, type AppInfo } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { placeOf } from "../region";
 import { mainGroup } from "../simple";
-import { useState } from "react";
-import { Empty, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
 import { Flag } from "../components/Flag";
-
-type Choice = "auto" | "proxy" | "direct";
 
 function hue(s: string) {
   let h = 0;
@@ -40,6 +38,70 @@ function AppIcon({ app }: { app: AppInfo }) {
   );
 }
 
+interface Country {
+  code: string;
+  place: string;
+  nodes: number;
+}
+
+// RouteControl: follow the home page / fastest / one country / direct.
+function RouteControl({ route, countries, onChange }: { route: string; countries: Country[]; onChange: (via: string) => void }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", esc);
+    return () => {
+      document.removeEventListener("mousedown", close);
+      document.removeEventListener("keydown", esc);
+    };
+  }, [open]);
+  const isCountry = /^[A-Z]{2}$/.test(route);
+  const picked = countries.find((c) => c.code === route);
+  const seg = (active: boolean) =>
+    `flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-all ${active ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`;
+  return (
+    <div ref={box} className="relative inline-flex shrink-0 rounded-lg bg-fg/[0.06] p-0.5">
+      <button className={seg(route === "follow" || route === "proxy")} onClick={() => onChange("follow")}>
+        {t("apps.follow")}
+      </button>
+      <button className={seg(route === "auto")} onClick={() => onChange("auto")} disabled={countries.length === 0}>
+        {t("apps.fastest")}
+      </button>
+      <button className={seg(isCountry)} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} disabled={countries.length === 0}>
+        {isCountry && <Flag code={route} size={14} />}
+        {isCountry ? picked?.place ?? route : t("apps.country")}
+        <ChevronDown size={12} />
+      </button>
+      <button className={seg(route === "direct")} onClick={() => onChange("direct")}>
+        {t("apps.direct")}
+      </button>
+      {open && (
+        <div role="menu" className="card absolute right-0 top-full z-20 mt-1.5 max-h-72 w-56 overflow-y-auto p-1 text-left">
+          <div className="px-3 pb-1 pt-2 text-[12px] text-muted">{t("apps.pickCountry")}</div>
+          {countries.map((c) => (
+            <button
+              key={c.code}
+              role="menuitem"
+              onClick={() => (setOpen(false), onChange(c.code))}
+              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] hover:bg-fg/[0.05]"
+            >
+              <Flag code={c.code} size={16} />
+              <span className="flex-1 truncate">{c.place}</span>
+              <span className="text-[12px] text-muted">{t("apps.nodes", { n: c.nodes })}</span>
+              {route === c.code && <Check size={13} className="text-accent" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Apps() {
   const { status, regions } = useApp();
   const { t, lang } = useT();
@@ -49,33 +111,29 @@ export default function Apps() {
   const { data, reload } = usePoll(api.apps, 4000);
   const apps = data?.apps ?? [];
 
-  const choiceOf = (a: AppInfo): Choice => (!a.rule ? "auto" : a.rule === "DIRECT" ? "direct" : "proxy");
-  const set = async (a: AppInfo, c: Choice) => {
-    if (c === choiceOf(a)) return;
+  // Countries with at least one node, measured from the real exit IP.
+  const countries = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const m of group?.members ?? []) {
+      const c = regions[m]?.country?.toUpperCase();
+      if (c) n.set(c, (n.get(c) ?? 0) + 1);
+    }
+    return [...n.entries()]
+      .map(([code, nodes]) => ({ code, nodes, place: placeOf(code, zh, code).place }))
+      .sort((a, b) => b.nodes - a.nodes);
+  }, [group, regions, zh]);
+
+  const set = async (a: AppInfo, via: string) => {
+    if (via === a.route) return;
     try {
-      // An app can run as several processes (ChatGPT and "ChatGPT Helper"):
-      // its choice is one PROCESS-NAME rule per process name.
-      const names = (a.matches?.length ? a.matches : [a.match]).map((m) => m.toLowerCase());
-      const rules = (await api.rules()).rules;
-      for (let i = rules.length - 1; i >= 0; i--) {
-        if (rules[i].type === "PROCESS-NAME" && names.includes(rules[i].value?.toLowerCase() ?? "")) await api.removeRule(i);
-      }
-      if (c !== "auto") {
-        const policy = c === "direct" ? "DIRECT" : group?.name ?? "Proxy";
-        for (const m of a.matches?.length ? a.matches : [a.match]) await api.addRule(`PROCESS-NAME,${m},${policy}`, 0);
-      }
-      toast.ok(t(`apps.set.${c}`, { app: a.name }));
+      await api.routeApp(a.name, via);
+      const c = countries.find((x) => x.code === via);
+      toast.ok(c ? t("apps.set.country", { app: a.name, place: c.place }) : t(`apps.set.${via as "follow" | "auto" | "direct"}`, { app: a.name }));
       reload();
     } catch (e) {
       toast.fail(e);
     }
   };
-
-  const options = [
-    { value: "auto" as Choice, label: t("apps.auto") },
-    { value: "proxy" as Choice, label: t("apps.proxy") },
-    { value: "direct" as Choice, label: t("apps.direct") },
-  ];
 
   return (
     <>
@@ -86,7 +144,7 @@ export default function Apps() {
             {status?.running ? t("apps.emptyOn") : t("apps.emptyOff")}
           </Empty>
         ) : (
-          <div className="card divide-y divide-line/70 overflow-hidden">
+          <div className="card divide-y divide-line/70">
             {apps.map((a) => {
               const p = a.via && a.via !== "DIRECT" ? placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city) : undefined;
               const via = a.via ? (p ? p.place : t("apps.viaDirect")) : "";
@@ -102,7 +160,7 @@ export default function Apps() {
                       {a.last_host && ` · ${a.last_host}`}
                     </div>
                   </div>
-                  <Segmented value={choiceOf(a)} options={options} onChange={(c) => set(a, c)} />
+                  <RouteControl route={a.route ?? "follow"} countries={countries} onChange={(v) => set(a, v)} />
                 </div>
               );
             })}

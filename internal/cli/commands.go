@@ -327,6 +327,19 @@ func init() {
 			Run: get[api.AppList]("/v1/apps"),
 		},
 		{
+			Noun: "app", Verb: "route", DryRun: true,
+			Summary: "choose how one app's traffic goes: follow (home page and rules), auto (fastest node), a country code (fastest node exiting there), proxy or direct",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "app name as `linker app list` shows it"},
+				{Name: "via", Kind: KindString, Required: true, Usage: "follow, auto, proxy, direct or a country code such as US"},
+			},
+			Example: "linker app route --name ChatGPT --via US",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/apps/route", api.AppRoute{Name: e.Str("name"), Via: e.Str("via"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "traffic", Verb: "show", Summary: "current upload/download speed, totals and open connections",
 			Run: get[api.Traffic]("/v1/traffic"),
 			Human: func(w io.Writer, v any) {

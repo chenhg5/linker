@@ -259,7 +259,7 @@ func errorf(code, suggestion, format string, a ...any) *api.Error {
 
 // build resolves, compiles and checks p.
 func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result, []byte, error) {
-	r, err := p.Resolve(s.subNodes)
+	r, err := s.resolve(p)
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
 	}
@@ -332,7 +332,7 @@ func (s *Service) Status() api.Status {
 		Running: s.core.Running(), Mode: s.prof.Mode, Listen: s.prof.Listen, Home: s.home,
 		Revision: s.rev, LastError: s.lastErr, Warnings: s.warnings,
 	}
-	if r, err := s.prof.Resolve(s.subNodes); err == nil {
+	if r, err := s.resolve(s.prof); err == nil {
 		st.Nodes = len(r.Nodes)
 	}
 	st.SystemProxy = s.systemProxyStatus()
@@ -599,7 +599,7 @@ func (s *Service) SetMode(req api.ModeRequest) (api.Change, error) {
 func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, err := s.prof.Resolve(s.subNodes)
+	r, err := s.resolve(s.prof)
 	if err != nil {
 		return api.NodeList{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
@@ -641,7 +641,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 	}
 	p := s.prof.Clone()
 	taken := map[string]bool{profile.PolicyDirect: true, profile.PolicyReject: true}
-	if r, err := p.Resolve(s.subNodes); err == nil {
+	if r, err := s.resolve(p); err == nil {
 		for _, n := range r.Nodes {
 			taken[n.Name] = true
 		}
@@ -717,7 +717,7 @@ func (s *Service) groupsLocked() ([]core.GroupState, error) {
 	if s.core.Running() {
 		return s.core.Groups()
 	}
-	r, err := s.prof.Resolve(s.subNodes)
+	r, err := s.resolve(s.prof)
 	if err != nil {
 		return nil, err
 	}
@@ -763,7 +763,7 @@ func (s *Service) Groups() ([]core.GroupState, error) {
 func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, err := s.prof.Resolve(s.subNodes)
+	r, err := s.resolve(s.prof)
 	if err != nil {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
@@ -793,7 +793,7 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 // Test measures latency through nodes or groups; fastest first, failures last.
 func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult, error) {
 	s.mu.Lock()
-	r, err := s.prof.Resolve(s.subNodes)
+	r, err := s.resolve(s.prof)
 	testURL := s.prof.TestURL
 	s.mu.Unlock()
 	if err != nil {
@@ -953,7 +953,7 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, err := s.prof.Resolve(s.subNodes)
+	r, err := s.resolve(s.prof)
 	if err != nil {
 		return nil, errorf(api.CodeInvalid, "", "%v", err)
 	}

@@ -185,3 +185,36 @@ func TestFromClash(t *testing.T) {
 		t.Fatalf("imported profile does not resolve: %v", err)
 	}
 }
+
+func TestCountryAndIncludeAllGroups(t *testing.T) {
+	p, err := Parse([]byte(`
+proxies:
+  - name: la-1
+    uri: "ss://YWVzLTI1Ni1nY206cHc@1.2.3.4:8388"
+  - name: tw-1
+    uri: "ss://YWVzLTI1Ni1nY206cHc@1.2.3.5:8388"
+groups:
+  - {name: Auto, type: url-test, include_all: true}
+  - {name: Auto US, type: url-test, country: US}
+  - {name: Auto JP, type: url-test, country: JP}
+rules:
+  - MATCH,Auto
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	where := map[string]string{"la-1": "US", "tw-1": "TW"}
+	r, err := p.ResolveWith(nil, func(n string) string { return where[n] })
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]string{"Auto": "la-1,tw-1", "Auto US": "la-1", "Auto JP": "REJECT"} {
+		g, _ := r.Group(name)
+		if got := strings.Join(g.Members, ","); got != want {
+			t.Errorf("%s = %s, want %s", name, got, want)
+		}
+	}
+	if g, _ := r.Group("Auto JP"); g.Type != GroupSelect {
+		t.Errorf("empty country group type %s", g.Type)
+	}
+}

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/chenhg5/linker/internal/node"
@@ -123,6 +124,13 @@ type Group struct {
 	Use []string `yaml:"use,omitempty" json:"use,omitempty"`
 	// Filter keeps only nodes from Use whose name matches this regular expression.
 	Filter string `yaml:"filter,omitempty" json:"filter,omitempty"`
+	// IncludeAll adds every node (profile and subscriptions), so the group
+	// follows subscription updates.
+	IncludeAll bool `yaml:"include_all,omitempty" json:"include_all,omitempty"`
+	// Country adds every node whose traffic exits in this country (ISO code,
+	// as measured by Linker), e.g. "US". A country with no nodes rejects
+	// traffic rather than sending it out directly.
+	Country string `yaml:"country,omitempty" json:"country,omitempty"`
 	// URL, Interval and Tolerance (ms) tune url-test and fallback groups.
 	URL       string `yaml:"url,omitempty" json:"url,omitempty"`
 	Interval  string `yaml:"interval,omitempty" json:"interval,omitempty"`
@@ -235,8 +243,16 @@ type ResolvedGroup struct {
 // SubscriptionNodes supplies the cached nodes of each subscription.
 type SubscriptionNodes func(name string) []node.Node
 
+// CountryOf tells where a node's traffic exits (ISO code, "" if unknown).
+type CountryOf func(node string) string
+
 // Resolve validates the profile and expands proxies, subscriptions and groups.
 func (p *Profile) Resolve(subs SubscriptionNodes) (*Resolved, error) {
+	return p.ResolveWith(subs, nil)
+}
+
+// ResolveWith is Resolve with node locations, for groups with a Country.
+func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Resolved, error) {
 	var errs []error
 	switch p.Mode {
 	case ModeRule, ModeGlobal, ModeDirect:
@@ -327,6 +343,19 @@ func (p *Profile) Resolve(subs SubscriptionNodes) (*Resolved, error) {
 				if re == nil || re.MatchString(n) {
 					rg.Members = append(rg.Members, n)
 				}
+			}
+		}
+		if g.IncludeAll || g.Country != "" {
+			for _, n := range r.Nodes {
+				if g.Country == "" || (countryOf != nil && strings.EqualFold(countryOf(n.Name), g.Country)) {
+					if !slices.Contains(rg.Members, n.Name) {
+						rg.Members = append(rg.Members, n.Name)
+					}
+				}
+			}
+			if g.Country != "" && len(rg.Members) == 0 {
+				rg.Members = []string{PolicyReject}
+				rg.Type = GroupSelect // nothing to test
 			}
 		}
 		for _, m := range rg.Members {

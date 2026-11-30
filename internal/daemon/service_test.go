@@ -272,3 +272,57 @@ func TestQuitAndRelaunchKeepsSystemProxy(t *testing.T) {
 		t.Fatalf("after relaunch core=%v proxy=%v, want core only", coreOn, proxyOn)
 	}
 }
+
+func TestRouteApp(t *testing.T) {
+	var on bool
+	s, err := New(Config{Home: t.TempDir(), Core: fakeCore{on: &on}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.apps.observe([]core.Connection{
+		{Process: "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"},
+		{Process: "/Applications/ChatGPT.app/Contents/Frameworks/H.app/Contents/MacOS/ChatGPT Helper"},
+	}, time.Now())
+	route := func(via string) api.AppInfo {
+		t.Helper()
+		if _, err := s.RouteApp(api.AppRoute{Name: "ChatGPT", Via: via}); err != nil {
+			t.Fatalf("via %s: %v", via, err)
+		}
+		return s.Apps().Apps[0]
+	}
+	countRules := func() (n int) {
+		for _, l := range s.prof.Rules {
+			if strings.HasPrefix(l, "PROCESS-NAME,ChatGPT") {
+				n++
+			}
+		}
+		return n
+	}
+	if a := route("us"); a.Route != "US" || a.Rule != "Auto US" || countRules() != 2 {
+		t.Fatalf("US: route %q rule %q, %d rules", a.Route, a.Rule, countRules())
+	}
+	if a := route("auto"); a.Route != "auto" || countRules() != 2 {
+		t.Fatalf("auto: route %q, %d rules", a.Route, countRules())
+	}
+	if a := route("US"); a.Rule != "Auto US" {
+		t.Fatalf("second US choice made another group: %q", a.Rule)
+	}
+	if a := route("direct"); a.Route != "direct" {
+		t.Fatalf("direct: %q", a.Route)
+	}
+	if a := route("follow"); a.Route != "follow" || countRules() != 0 {
+		t.Fatalf("follow: route %q, %d rules", a.Route, countRules())
+	}
+	groups := 0
+	for _, g := range s.prof.Groups {
+		if strings.HasPrefix(g.Name, "Auto") {
+			groups++
+		}
+	}
+	if groups != 2 {
+		t.Fatalf("%d Auto groups, want 2 (all nodes, US)", groups)
+	}
+	if _, err := s.RouteApp(api.AppRoute{Name: "ChatGPT", Via: "moon"}); err == nil {
+		t.Fatal("bad route accepted")
+	}
+}

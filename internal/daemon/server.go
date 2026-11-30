@@ -145,6 +145,13 @@ func routes(s *Service) http.Handler {
 		return s.LocateNodes(r.Context(), req.Names, req.Force)
 	})
 	h("GET /v1/apps", func(r *http.Request) (any, error) { return s.Apps(), nil })
+	h("POST /v1/apps/route", func(r *http.Request) (any, error) {
+		var req api.AppRoute
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RouteApp(req)
+	})
 	mux.HandleFunc("GET /v1/apps/icon", func(w http.ResponseWriter, r *http.Request) {
 		b, err := s.AppIcon(r.URL.Query().Get("path"))
 		if err != nil {
