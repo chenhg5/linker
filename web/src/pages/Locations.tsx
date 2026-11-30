@@ -6,6 +6,7 @@ import { useT } from "../i18n";
 import { placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, mainGroup } from "../simple";
 import { PageHeader, useToast } from "../components/ui";
+import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
 function Bars({ q }: { q: Quality }) {
@@ -48,7 +49,7 @@ export default function Locations() {
     }
   };
 
-  const Row = ({ name, flag, place, label, measured }: { name: string; flag: string; place: string; label: string; measured: boolean }) => {
+  const Row = ({ name, code, place, label, measured }: { name: string; code: string; place: string; label: string; measured: boolean }) => {
     const d = delays[name];
     const qu = qualityOf(d?.ms, d?.error);
     const active = group?.selected === name;
@@ -57,7 +58,7 @@ export default function Locations() {
         onClick={() => choose(name)}
         className={`flex w-full items-center gap-4 px-5 py-3.5 text-left transition-colors ${active ? "bg-soft/20" : "hover:bg-fg/[0.03]"}`}
       >
-        <span className="text-[24px] leading-none">{flag}</span>
+        <Flag code={code} size={26} />
         <div className="min-w-0 flex-1">
           <div className="truncate text-[14px] font-medium">{label}</div>
           <div className="truncate text-[12px] text-muted" title={measured ? regions[name]?.ip : undefined}>

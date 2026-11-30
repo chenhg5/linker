@@ -29,7 +29,8 @@ const regions: Region[] = [
 ];
 
 export interface Place {
-  flag: string;
+  code: string; // ISO country code, "" when unknown; draw it with <Flag>
+  flag: string; // emoji, for plain text only
   place: string; // "日本" / "Japan"
   label: string; // the node name without flag emoji
   measured: boolean; // from the node's real exit IP, not guessed from its name
@@ -67,12 +68,12 @@ export function placeOf(name: string, zh: boolean, country?: string, city?: stri
   if (country && /^[A-Za-z]{2}$/.test(country)) {
     const c = countryName(country, zh);
     const town = city ? (zh ? cityZh[city] ?? city : city) : "";
-    return { flag: flagOf(country), place: town && town !== c ? `${c} · ${town}` : c, label, measured: true };
+    return { code: country.toUpperCase(), flag: flagOf(country), place: town && town !== c ? `${c} · ${town}` : c, label, measured: true };
   }
   const r = regions.find((x) => x.keys.test(name.replace(/[-_|·]/g, " ")));
   // A name never gives a city: only the measured exit does.
-  if (!r) return { flag: "🌐", place: zh ? "其他地区" : "Elsewhere", label, measured: false };
-  return { flag: r.flag, place: zh ? r.zh : r.en, label, measured: false };
+  if (!r) return { code: "", flag: "🌐", place: zh ? "其他地区" : "Elsewhere", label, measured: false };
+  return { code: r.code, flag: r.flag, place: zh ? r.zh : r.en, label, measured: false };
 }
 
 export type Quality = "great" | "ok" | "slow" | "down" | "unknown";

@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/appicon"
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/node"
@@ -92,6 +93,7 @@ type Service struct {
 	traffic      trafficState
 	apps         appTracker
 	regions      regionCache
+	icons        *appicon.Cache
 	traceURL     atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
@@ -170,6 +172,7 @@ func New(cfg Config) (*Service, error) {
 		s.traceURL.Store(cfg.TraceURL)
 	}
 	s.regions.load(filepath.Join(cfg.Home, "regions.json"))
+	s.icons = appicon.NewCache(filepath.Join(cfg.Home, "icons"))
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real

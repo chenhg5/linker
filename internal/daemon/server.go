@@ -145,6 +145,16 @@ func routes(s *Service) http.Handler {
 		return s.LocateNodes(r.Context(), req.Names, req.Force)
 	})
 	h("GET /v1/apps", func(r *http.Request) (any, error) { return s.Apps(), nil })
+	mux.HandleFunc("GET /v1/apps/icon", func(w http.ResponseWriter, r *http.Request) {
+		b, err := s.AppIcon(r.URL.Query().Get("path"))
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "image/png")
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		_, _ = w.Write(b)
+	})
 	h("GET /v1/settings", func(r *http.Request) (any, error) { return s.Settings(), nil })
 	h("PUT /v1/settings", func(r *http.Request) (any, error) {
 		var req api.Settings

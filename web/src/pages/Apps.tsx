@@ -4,7 +4,9 @@ import { useApp } from "../state";
 import { useT } from "../i18n";
 import { placeOf } from "../region";
 import { mainGroup } from "../simple";
+import { useState } from "react";
 import { Empty, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { Flag } from "../components/Flag";
 
 type Choice = "auto" | "proxy" | "direct";
 
@@ -12,6 +14,30 @@ function hue(s: string) {
   let h = 0;
   for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360;
   return h;
+}
+
+// AppIcon shows the app's own icon (read by Linker from the app bundle or
+// .exe), or a letter tile for programs without one.
+function AppIcon({ app }: { app: AppInfo }) {
+  const [failed, setFailed] = useState(false);
+  if (!failed)
+    return (
+      <img
+        src={`/v1/apps/icon?path=${encodeURIComponent(app.path)}`}
+        alt=""
+        draggable={false}
+        onError={() => setFailed(true)}
+        className="h-9 w-9 shrink-0 object-contain"
+      />
+    );
+  return (
+    <span
+      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[14px] font-semibold text-bg"
+      style={{ background: `hsl(${hue(app.name)} 24% 42%)` }}
+    >
+      {app.name[0]?.toUpperCase()}
+    </span>
+  );
 }
 
 export default function Apps() {
@@ -58,19 +84,17 @@ export default function Apps() {
         ) : (
           <div className="card divide-y divide-line/70 overflow-hidden">
             {apps.map((a) => {
-              const via = a.via ? (a.via === "DIRECT" ? t("apps.viaDirect") : `${placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city).flag} ${placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city).place}`) : "";
+              const p = a.via && a.via !== "DIRECT" ? placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city) : undefined;
+              const via = a.via ? (p ? p.place : t("apps.viaDirect")) : "";
               return (
                 <div key={a.path} className="flex items-center gap-4 px-5 py-3.5">
-                  <span
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[14px] font-semibold text-bg"
-                    style={{ background: `hsl(${hue(a.name)} 24% 42%)` }}
-                  >
-                    {a.name[0]?.toUpperCase()}
-                  </span>
+                  <AppIcon key={a.path} app={a} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[14px] font-medium">{a.name}</div>
-                    <div className="truncate text-[12px] text-muted">
-                      {via && `${t("apps.now")} ${via}`}
+                    <div className="flex items-center gap-1 truncate text-[12px] text-muted">
+                      {via && t("apps.now")}
+                      {p && <Flag code={p.code} size={13} />}
+                      {via && ` ${via}`}
                       {a.last_host && ` · ${a.last_host}`}
                     </div>
                   </div>

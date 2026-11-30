@@ -179,3 +179,26 @@ func TestLocateNodesNeverInventsCity(t *testing.T) {
 		})
 	}
 }
+
+func TestAppsMergeHelpersAndIconGuard(t *testing.T) {
+	s, err := New(Config{Home: t.TempDir(), Core: nopCore{}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	main := "/Applications/ChatGPT.app/Contents/MacOS/ChatGPT"
+	helper := "/Applications/ChatGPT.app/Contents/Frameworks/Helper.app/Contents/MacOS/ChatGPT Helper"
+	s.apps.observe([]core.Connection{{Process: helper, Host: "chatgpt.com", Chain: []string{"Proxy", "TW"}}}, now.Add(time.Second))
+	s.apps.observe([]core.Connection{{Process: main, Host: "chat.openai.com", Chain: []string{"Proxy", "US"}}}, now)
+	got := s.Apps().Apps
+	if len(got) != 1 {
+		t.Fatalf("got %d rows, want 1: %+v", len(got), got)
+	}
+	a := got[0]
+	if a.Name != "ChatGPT" || a.Path != main || a.Match != "ChatGPT" || a.LastHost != "chatgpt.com" || a.Via != "TW" {
+		t.Fatalf("merged row = %+v", a)
+	}
+	if _, err := s.AppIcon("/etc/passwd"); err == nil {
+		t.Fatal("icon for a path that is not a recent app")
+	}
+}

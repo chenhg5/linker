@@ -7,6 +7,7 @@ import { bytes, speed } from "../format";
 import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
 import { useToast } from "../components/ui";
+import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
 export default function Home() {
@@ -104,10 +105,11 @@ export default function Home() {
             {busy ? <Loader2 size={44} className="animate-spin" /> : <Power size={46} strokeWidth={2} />}
           </button>
           <h1 className="mt-7 text-[28px] font-semibold tracking-tight">{on ? t("home.connected") : t("home.notConnected")}</h1>
-          <p className="mt-1.5 text-[14px] text-muted">
+          <p className="mt-1.5 flex items-center justify-center gap-1.5 text-[14px] text-muted">
+            {on && place && <Flag code={place.code} size={16} />}
             {on
               ? place
-                ? t("home.using", { flag: place.flag, place: isAuto ? t("home.autoPlace", { place: place.place }) : place.place })
+                ? t("home.using", { place: isAuto ? t("home.autoPlace", { place: place.place }) : place.place })
                 : t("home.usingUnknown")
               : t("home.tapToConnect")}
           </p>
@@ -117,7 +119,7 @@ export default function Home() {
         {/* Location + usage */}
         <div className="mt-10 grid gap-4 md:grid-cols-2">
           <button onClick={() => goTo("locations")} className="card flex items-center gap-4 p-5 text-left transition-shadow hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.5)]">
-            <span className="text-[34px] leading-none">{place?.flag ?? "🌐"}</span>
+            <Flag code={place?.code} size={36} />
             <div className="min-w-0 flex-1">
               <div className="text-[12px] text-muted">{t("home.location")}</div>
               <div className="truncate text-[16px] font-semibold">{isAuto ? t("home.auto") : place?.place ?? "—"}</div>

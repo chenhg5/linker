@@ -146,6 +146,30 @@ func displayName(path string) string {
 	return strings.TrimSuffix(filepath.Base(path), ".exe")
 }
 
+// appKey is the app bundle an executable belongs to, or the executable.
+func appKey(path string) string {
+	if i := strings.Index(path, ".app/"); i >= 0 {
+		return path[:i+len(".app")]
+	}
+	return path
+}
+
+// AppIcon returns the PNG icon of an app seen recently (only those, so the
+// API cannot be used to probe arbitrary files).
+func (s *Service) AppIcon(path string) ([]byte, error) {
+	s.apps.mu.Lock()
+	_, ok := s.apps.apps[path]
+	s.apps.mu.Unlock()
+	if !ok {
+		return nil, errorf(api.CodeNotFound, "list apps first: linker app list", "no recent app at %q", path)
+	}
+	b, err := s.icons.Get(path)
+	if err != nil {
+		return nil, errorf(api.CodeNotFound, "", "this app has no icon")
+	}
+	return b, nil
+}
+
 // TrackApps samples connections every few seconds until ctx ends.
 func (s *Service) TrackApps(ctx context.Context) {
 	tick := time.NewTicker(3 * time.Second)
@@ -172,11 +196,29 @@ func (s *Service) Apps() api.AppList {
 		}
 	}
 	s.apps.mu.Lock()
-	out := make([]api.AppInfo, 0, len(s.apps.apps))
+	// One row per app: a browser's or ChatGPT's helper processes live in
+	// the same .app bundle as the app itself.
+	byApp := map[string]*api.AppInfo{}
 	for _, a := range s.apps.apps {
-		out = append(out, *a)
+		key := appKey(a.Path)
+		cur, ok := byApp[key]
+		if !ok {
+			c := *a
+			byApp[key] = &c
+			continue
+		}
+		if len(a.Path) < len(cur.Path) { // the main executable has the shortest path
+			cur.Path, cur.Match = a.Path, a.Match
+		}
+		if a.LastSeen.After(cur.LastSeen) {
+			cur.LastSeen, cur.LastHost, cur.Via = a.LastSeen, a.LastHost, a.Via
+		}
 	}
 	s.apps.mu.Unlock()
+	out := make([]api.AppInfo, 0, len(byApp))
+	for _, a := range byApp {
+		out = append(out, *a)
+	}
 	s.mu.Lock()
 	for i := range out {
 		for _, line := range s.prof.Rules {
