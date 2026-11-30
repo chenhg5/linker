@@ -146,12 +146,14 @@ func displayName(path string) string {
 	return strings.TrimSuffix(filepath.Base(path), ".exe")
 }
 
-// appKey is the app bundle an executable belongs to, or the executable.
+// appKey is the app bundle an executable belongs to, or else its name:
+// two copies of one command-line tool are one app, and a PROCESS-NAME
+// rule could not tell them apart anyway.
 func appKey(path string) string {
 	if i := strings.Index(path, ".app/"); i >= 0 {
 		return path[:i+len(".app")]
 	}
-	return path
+	return strings.ToLower(filepath.Base(path))
 }
 
 // AppIcon returns the PNG icon of an app seen recently (only those, so the

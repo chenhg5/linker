@@ -69,6 +69,9 @@ type state struct {
 	SystemProxy bool `json:"system_proxy,omitempty"`
 	// Running asks the daemon to start the core when it starts.
 	Running bool `json:"running,omitempty"`
+	// ResumeSystemProxy asks it to turn the OS proxy back on too: the app
+	// was quit while Linker was the system proxy.
+	ResumeSystemProxy bool `json:"resume_system_proxy,omitempty"`
 }
 
 // subCache is the cached content of one subscription.
@@ -400,11 +403,12 @@ func (s *Service) Stop() (api.Change, error) {
 // Shutdown is Stop without forgetting that the core should run next time.
 func (s *Service) Shutdown() {
 	s.mu.Lock()
-	running := s.st.Running
+	running, proxy := s.st.Running, s.st.SystemProxy
 	s.mu.Unlock()
 	_, _ = s.Stop()
 	s.mu.Lock()
 	s.st.Running = running
+	s.st.ResumeSystemProxy = running && proxy
 	s.saveState()
 	s.mu.Unlock()
 }
@@ -412,12 +416,13 @@ func (s *Service) Shutdown() {
 // Resume starts the core if it was running when the daemon last stopped.
 func (s *Service) Resume() error {
 	s.mu.Lock()
-	want := s.st.Running
+	want, proxy := s.st.Running, s.st.ResumeSystemProxy
+	s.st.ResumeSystemProxy = false
 	s.mu.Unlock()
 	if !want {
 		return nil
 	}
-	_, err := s.Start(api.StartRequest{})
+	_, err := s.Start(api.StartRequest{SystemProxy: proxy})
 	return err
 }
 

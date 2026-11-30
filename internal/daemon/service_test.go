@@ -190,7 +190,12 @@ func TestAppsMergeHelpersAndIconGuard(t *testing.T) {
 	helper := "/Applications/ChatGPT.app/Contents/Frameworks/Helper.app/Contents/MacOS/ChatGPT Helper"
 	s.apps.observe([]core.Connection{{Process: helper, Host: "chatgpt.com", Chain: []string{"Proxy", "TW"}}}, now.Add(time.Second))
 	s.apps.observe([]core.Connection{{Process: main, Host: "chat.openai.com", Chain: []string{"Proxy", "US"}}}, now)
+	s.apps.observe([]core.Connection{{Process: "/usr/local/bin/myco"}, {Process: "/Users/me/.local/bin/myco"}}, now.Add(-time.Second))
 	got := s.Apps().Apps
+	if len(got) != 2 || got[1].Name != "myco" {
+		t.Fatalf("got %+v, want ChatGPT and one myco", got)
+	}
+	got = got[:1]
 	if len(got) != 1 {
 		t.Fatalf("got %d rows, want 1: %+v", len(got), got)
 	}
@@ -200,5 +205,67 @@ func TestAppsMergeHelpersAndIconGuard(t *testing.T) {
 	}
 	if _, err := s.AppIcon("/etc/passwd"); err == nil {
 		t.Fatal("icon for a path that is not a recent app")
+	}
+}
+
+// fakeCore starts and stops without running anything.
+type fakeCore struct {
+	nopCore
+	on *bool
+}
+
+func (c fakeCore) Check([]byte) error               { return nil }
+func (c fakeCore) Start([]byte) error               { *c.on = true; return nil }
+func (c fakeCore) Stop() error                      { *c.on = false; return nil }
+func (c fakeCore) Running() bool                    { return *c.on }
+func (fakeCore) Groups() ([]core.GroupState, error) { return nil, nil }
+
+type countProxy struct {
+	nopProxy
+	on *bool
+}
+
+func (p countProxy) Enable(string, int) error { *p.on = true; return nil }
+func (p countProxy) Disable() error           { *p.on = false; return nil }
+
+func TestQuitAndRelaunchKeepsSystemProxy(t *testing.T) {
+	home := t.TempDir()
+	var coreOn, proxyOn bool
+	open := func() *Service {
+		s, err := New(Config{Home: home, Core: fakeCore{on: &coreOn}, SystemProxy: countProxy{on: &proxyOn}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	s := open()
+	if _, err := s.Start(api.StartRequest{SystemProxy: true}); err != nil {
+		t.Fatal(err)
+	}
+	s.Shutdown() // quitting the app
+	if coreOn || proxyOn {
+		t.Fatal("quit should stop the core and restore the OS proxy")
+	}
+	if err := open().Resume(); err != nil { // launching it again
+		t.Fatal(err)
+	}
+	if !coreOn || !proxyOn {
+		t.Fatalf("after relaunch core=%v proxy=%v, want both on", coreOn, proxyOn)
+	}
+
+	// Without the system proxy, relaunch must not turn it on.
+	s = open()
+	if _, err := s.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Start(api.StartRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	s.Shutdown()
+	if err := open().Resume(); err != nil {
+		t.Fatal(err)
+	}
+	if !coreOn || proxyOn {
+		t.Fatalf("after relaunch core=%v proxy=%v, want core only", coreOn, proxyOn)
 	}
 }
