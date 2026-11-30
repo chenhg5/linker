@@ -89,6 +89,18 @@ type Service struct {
 	warnings []string
 }
 
+// freeListen returns 127.0.0.1:<first free port in [from, to]>, or from.
+func freeListen(from, to int) string {
+	for p := from; p <= to; p++ {
+		addr := net.JoinHostPort("127.0.0.1", strconv.Itoa(p))
+		if l, err := net.Listen("tcp", addr); err == nil {
+			l.Close()
+			return addr
+		}
+	}
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(from))
+}
+
 // Paths inside the home directory.
 func (s *Service) profilePath() string { return filepath.Join(s.home, "profile.yaml") }
 func (s *Service) statePath() string   { return filepath.Join(s.home, "state.json") }
@@ -135,6 +147,8 @@ func New(cfg Config) (*Service, error) {
 	switch {
 	case errors.Is(err, os.ErrNotExist):
 		p = profile.Default()
+		// 7890 is popular (Clash, SSH tunnels): take the first free port.
+		p.Listen, p.BrowserListen = freeListen(7890, 7899), freeListen(7900, 7909)
 		if err := p.Save(s.profilePath()); err != nil {
 			return nil, err
 		}
@@ -293,7 +307,11 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	}
 	if err := s.core.Start(cfg); err != nil {
 		s.lastErr = err.Error()
-		return api.Change{}, errorf(api.CodeUnavailable, "check that the listen port is free and remote rule sets can be downloaded", "%v", err)
+		hint := "check that remote rule sets can be downloaded"
+		if strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), "Only one usage of each socket address") {
+			hint = "another program uses " + s.prof.Listen + "; change listen (linker profile get/set, or the Profile page) to a free port"
+		}
+		return api.Change{}, errorf(api.CodeUnavailable, hint, "%v", err)
 	}
 	s.lastErr = ""
 	s.warnings = res.Warnings
