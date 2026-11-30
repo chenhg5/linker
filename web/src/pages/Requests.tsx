@@ -83,7 +83,7 @@ export default function Requests() {
                           <span className="flex min-w-0 items-center gap-1.5" title={c.process}>
                             <span
                               className="flex h-5 w-5 shrink-0 items-center justify-center rounded text-[10px] font-bold text-white"
-                              style={{ background: `hsl(${hue(app)} 55% 55%)` }}
+                              style={{ background: `hsl(${hue(app)} 22% 46%)` }}
                             >
                               {app[0].toUpperCase()}
                             </span>

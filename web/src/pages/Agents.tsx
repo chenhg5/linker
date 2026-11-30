@@ -1,4 +1,5 @@
-import { Bot, Plug, Terminal } from "lucide-react";
+import { useState } from "react";
+import { Bot, Check, Copy, Plug, Sparkles, Terminal } from "lucide-react";
 import { useT } from "../i18n";
 import { PageHeader } from "../components/ui";
 
@@ -11,6 +12,7 @@ const examples: [string, string, string][] = [
   ["See live connections", "查看实时连接", "linker conn list"],
   ["Preview any change", "先预演再执行", "linker mode set --mode global --dry-run"],
   ["Everything, as JSON", "所有命令的说明（JSON）", "linker schema"],
+  ["Install the skill for Claude Code / Codex", "为 Claude Code / Codex 安装 skill", "linker skill install"],
 ];
 
 const features: [string, string][] = [
@@ -22,6 +24,69 @@ const features: [string, string][] = [
   ['route explain answers "why does this go there?"', "route explain 回答“为什么走这条线”"],
 ];
 
+const setupURL = "https://raw.githubusercontent.com/chenhg5/linker/main/docs/agent-setup.md";
+
+function promptText(zh: boolean) {
+  return zh
+    ? `请阅读 ${setupURL} ，按里面的步骤接入 Linker（找到或安装 linker 命令行、安装 Linker skill）。完成后运行 linker status，告诉我结果和你现在能帮我做什么。`
+    : `Read ${setupURL} and follow it to connect to Linker (find or install the linker CLI, install the Linker skill). When done, run linker status and tell me the result and what you can do for me now.`;
+}
+
+async function copy(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    // WebViews without clipboard permission: fall back to a selection copy.
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand("copy");
+    ta.remove();
+    return ok;
+  }
+}
+
+function ConnectCard() {
+  const { t, lang } = useT();
+  const [copied, setCopied] = useState(false);
+  const text = promptText(lang === "zh");
+  return (
+    <section className="card relative overflow-hidden p-5">
+      <div className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-accent/10 blur-3xl" />
+      <div className="relative flex items-center gap-2">
+        <Sparkles size={16} className="text-accent" />
+        <h2 className="text-[15px] font-semibold">{t("ag.connect")}</h2>
+      </div>
+      <p className="relative mt-1 text-[12px] text-muted">{t("ag.connectBody")}</p>
+      <div className="relative mt-3 rounded-lg border border-line bg-bg/60 p-3">
+        <p className="selectable text-[13px] leading-relaxed">{text}</p>
+        <div className="mt-3 flex justify-end">
+          <button
+            className="btn-primary"
+            onClick={async () => {
+              if (await copy(text)) {
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1800);
+              }
+            }}
+          >
+            {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? t("ag.copied") : t("ag.copy")}
+          </button>
+        </div>
+      </div>
+      <ol className="relative mt-3 grid gap-2 text-[12px] text-muted sm:grid-cols-3">
+        <li>1. {t("ag.step1")}</li>
+        <li>2. {t("ag.step2")}</li>
+        <li>3. {t("ag.step3")}</li>
+      </ol>
+    </section>
+  );
+}
+
 export default function Agents() {
   const { t, lang } = useT();
   const zh = lang === "zh";
@@ -29,6 +94,7 @@ export default function Agents() {
     <>
       <PageHeader title={t("ag.title")} subtitle={t("ag.subtitle")} />
       <div className="flex-1 space-y-4 overflow-y-auto px-6 pb-6">
+        <ConnectCard />
         <section className="card p-5">
           <div className="flex items-center gap-2">
             <Plug size={16} className="text-accent" />

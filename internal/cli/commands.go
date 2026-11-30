@@ -17,6 +17,7 @@ import (
 	"github.com/chenhg5/linker/internal/mcp"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
+	"github.com/chenhg5/linker/internal/skill"
 	"github.com/chenhg5/linker/internal/version"
 )
 
@@ -106,6 +107,30 @@ func init() {
 				}
 				log.SetOutput(os.Stderr)
 				return nil, daemon.Run(ctx, s, daemon.RunOptions{Addr: e.Str("addr")})
+			},
+		},
+		{
+			Noun: "skill", Verb: "install", Local: true, DryRun: true,
+			Summary: "install the Linker skill for Claude Code and Codex (~/.claude/skills, ~/.codex/skills)",
+			Flags:   []FlagSpec{{Name: "agent", Kind: KindStrings, Usage: "claude, codex or all (default: all agents found on this computer)"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				home, err := os.UserHomeDir()
+				if err != nil {
+					return nil, err
+				}
+				got, err := skill.Install(home, e.Strs("agent"), dry(e))
+				if err != nil {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: err.Error()}
+				}
+				return map[string]any{"dry_run": dry(e), "skills": got,
+					"next": "start a new agent session so it loads the skill; check with `linker status`"}, nil
+			},
+		},
+		{
+			Noun: "skill", Verb: "show", Local: true, Summary: "print the Linker skill (SKILL.md)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				_, err := e.Stdout.Write(skill.Content)
+				return nil, err
 			},
 		},
 		{

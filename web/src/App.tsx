@@ -121,8 +121,8 @@ function Logo() {
     <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden>
       <defs>
         <linearGradient id="lg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#3B82F6" />
-          <stop offset="1" stopColor="#8B5CF6" />
+          <stop offset="0" stopColor="#5B5BD6" />
+          <stop offset="1" stopColor="#8E4EC6" />
         </linearGradient>
       </defs>
       <rect width="28" height="28" rx="7" fill="url(#lg)" />

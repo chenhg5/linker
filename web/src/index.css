@@ -3,31 +3,34 @@
 @tailwind utilities;
 
 :root {
-  --bg: 246 246 248;
+  /* Warm neutrals with one deep indigo accent; status colours muted. */
+  --bg: 249 249 248;
   --panel: 255 255 255;
-  --sidebar: 236 236 240;
-  --line: 226 226 232;
-  --fg: 28 28 32;
-  --muted: 112 112 124;
-  --accent: 0 122 255;
-  --good: 40 180 99;
-  --warn: 230 160 20;
-  --bad: 230 72 72;
+  --sidebar: 243 243 241;
+  --line: 230 229 226;
+  --fg: 32 31 29;
+  --muted: 117 114 108;
+  --accent: 91 91 214;
+  --accent2: 142 78 198;
+  --good: 47 150 116;
+  --warn: 190 135 32;
+  --bad: 205 66 72;
   color-scheme: light;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: 24 24 27;
-    --panel: 34 34 38;
-    --sidebar: 30 30 33;
-    --line: 52 52 58;
-    --fg: 236 236 240;
-    --muted: 150 150 160;
-    --accent: 10 132 255;
-    --good: 48 209 88;
-    --warn: 255 179 64;
-    --bad: 255 99 92;
+    --bg: 18 18 20;
+    --panel: 26 26 29;
+    --sidebar: 22 22 25;
+    --line: 44 44 49;
+    --fg: 236 236 238;
+    --muted: 142 142 150;
+    --accent: 124 120 240;
+    --accent2: 171 124 230;
+    --good: 72 180 142;
+    --warn: 222 172 72;
+    --bad: 232 98 100;
     color-scheme: dark;
   }
 }

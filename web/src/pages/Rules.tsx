@@ -7,14 +7,16 @@ import { PageHeader, usePoll, useToast } from "../components/ui";
 
 const types = ["DOMAIN-SUFFIX", "DOMAIN", "DOMAIN-KEYWORD", "PROCESS-NAME", "IP-CIDR", "GEOSITE", "GEOIP", "DST-PORT", "IN-USER"];
 
-const tone: Record<string, string> = {
-  MATCH: "bg-fg/10 text-fg",
-  "PROCESS-NAME": "bg-purple-500/15 text-purple-600 dark:text-purple-300",
-  "PROCESS-PATH": "bg-purple-500/15 text-purple-600 dark:text-purple-300",
-  "IN-USER": "bg-pink-500/15 text-pink-600 dark:text-pink-300",
-  GEOIP: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
-  GEOSITE: "bg-teal-500/15 text-teal-700 dark:text-teal-300",
-  "IP-CIDR": "bg-orange-500/15 text-orange-700 dark:text-orange-300",
+// Rule types read as quiet pills; a small dot tells the families apart.
+const dot: Record<string, string> = {
+  MATCH: "bg-fg/40",
+  "PROCESS-NAME": "bg-accent2",
+  "PROCESS-PATH": "bg-accent2",
+  "IN-USER": "bg-accent2",
+  GEOIP: "bg-good",
+  GEOSITE: "bg-good",
+  "IP-CIDR": "bg-warn",
+  "SRC-IP-CIDR": "bg-warn",
 };
 
 export default function Rules() {
@@ -129,7 +131,10 @@ export default function Rules() {
                     </span>
                   </td>
                   <td className="px-2 py-1.5">
-                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-semibold tracking-wide ${tone[r.type] ?? "bg-accent/10 text-accent"}`}>{r.type}</span>
+                    <span className="inline-flex items-center gap-1.5 rounded-md bg-fg/[0.05] px-1.5 py-0.5 font-mono text-[10.5px] font-medium tracking-tight text-fg/75">
+                      <span className={`h-1.5 w-1.5 rounded-full ${dot[r.type] ?? "bg-accent"}`} />
+                      {r.type}
+                    </span>
                   </td>
                   <td className="selectable px-2 py-1.5 font-mono text-[12px]">
                     {r.value ?? ""}

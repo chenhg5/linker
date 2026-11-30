@@ -42,7 +42,7 @@ export default function Overview() {
           <section className="card relative overflow-hidden p-5">
             <div
               className={`pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full blur-3xl transition-colors duration-700 ${
-                status.running ? "bg-good/20" : "bg-fg/5"
+                status.running ? "bg-accent/15" : "bg-fg/5"
               }`}
             />
             <div className="relative flex items-center gap-5">
@@ -65,7 +65,7 @@ export default function Overview() {
                 }
                 className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full transition-all duration-300 active:scale-95 ${
                   status.running
-                    ? "bg-good text-white shadow-[0_8px_24px_-6px_rgb(var(--good)/0.6)]"
+                    ? "bg-gradient-to-br from-accent to-accent2 text-white shadow-[0_10px_28px_-8px_rgb(var(--accent)/0.65)]"
                     : "bg-fg/[0.07] text-muted hover:bg-fg/10 hover:text-fg"
                 }`}
               >
@@ -148,8 +148,8 @@ function Speed({ traffic }: { traffic: Traffic }) {
   const { t } = useT();
   return (
     <div className="relative mt-5 grid grid-cols-[auto_auto_1fr] items-end gap-6">
-      <Stat icon={<ArrowUp size={13} />} tone="text-accent" label={t("ov.upload")} value={speed(traffic.up_bps)} sub={bytes(traffic.up_total)} />
-      <Stat icon={<ArrowDown size={13} />} tone="text-good" label={t("ov.download")} value={speed(traffic.down_bps)} sub={bytes(traffic.down_total)} />
+      <Stat icon={<ArrowUp size={13} />} tone="text-accent2" label={t("ov.upload")} value={speed(traffic.up_bps)} sub={bytes(traffic.up_total)} />
+      <Stat icon={<ArrowDown size={13} />} tone="text-accent" label={t("ov.download")} value={speed(traffic.down_bps)} sub={bytes(traffic.down_total)} />
       <div className="min-w-0">
         <Spark history={traffic.history} />
         <div className="mt-1 text-right text-[11px] text-muted">
@@ -184,9 +184,15 @@ function Spark({ history }: { history: { up: number; down: number }[] }) {
   const up = pts.map((p, i) => xy(p.up, i)).join(" ");
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-11 w-full" aria-hidden>
-      <polygon points={`0,${H} ${down} ${W},${H}`} fill="rgb(var(--good) / 0.15)" />
-      <polyline points={down} fill="none" stroke="rgb(var(--good))" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
-      <polyline points={up} fill="none" stroke="rgb(var(--accent))" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <defs>
+        <linearGradient id="spark" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="rgb(var(--accent))" stopOpacity="0.28" />
+          <stop offset="1" stopColor="rgb(var(--accent))" stopOpacity="0" />
+        </linearGradient>
+      </defs>
+      <polygon points={`0,${H} ${down} ${W},${H}`} fill="url(#spark)" />
+      <polyline points={down} fill="none" stroke="rgb(var(--accent))" strokeWidth="1.5" vectorEffect="non-scaling-stroke" />
+      <polyline points={up} fill="none" stroke="rgb(var(--accent2))" strokeWidth="1.2" strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
     </svg>
   );
 }

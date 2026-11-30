@@ -12,6 +12,7 @@ export default {
         fg: v("fg"),
         muted: v("muted"),
         accent: v("accent"),
+        accent2: v("accent2"),
         good: v("good"),
         warn: v("warn"),
         bad: v("bad"),
