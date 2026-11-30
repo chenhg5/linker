@@ -1,18 +1,19 @@
 # Linker 调研与架构方案 v0.1
 
 > 目标：做一个对标 Surge 的代理/VPN 客户端：好看、轻、跨平台，并且对 agent 友好（CLI + API + MCP）。
-> 日期：2026-11-30
+> 日期：2026-11-30（v0.2：已定 GPL 开源、macOS + Windows 同时做、兼容 Clash 订阅、UI 改用 Wails v3）
 
 ## 0. 一页结论
 
 | 决策 | 选择 | 理由 |
 |---|---|---|
 | 代理内核 | **sing-box**（默认），通过 Core Adapter 可换 mihomo / Xray | 协议最全（VLESS-Reality / VMess / SS / Trojan / Hy2 / TUIC / AnyTLS / WireGuard / Naive / SSH / Tor），TUN、按进程规则、URLTest/Selector、Clash API 都有 |
-| 授权 | sing-box 以**独立未修改的二进制**运行，与 Linker 进程分开 | sing-box 是 GPL-3.0+，另有“不得用其名称或暗示关联”条款；独立进程 + 配置文件通信可让 Linker 自身代码保持自有授权（需律师确认）。或者整个项目直接开源 GPL |
+| 授权 | **整个项目 GPL-3.0 开源**；sing-box 作为 Go 库直接嵌入 linkerd | 与 sing-box / mihomo 的授权一致，不必再靠进程隔离。需遵守 sing-box 的附加条款：产品名和宣传中不能用 sing-box 的名称，也不能暗示与它有官方关联 |
 | 守护进程 | **linkerd**（Go），常驻、提权 | 把用户友好的 Linker 配置编译成 sing-box JSON；订阅、智能选路、统计、规则解释、对外 API/MCP |
-| UI | **Tauri 2 + React + TypeScript + Tailwind** | 系统 WebView，安装包约 10 MB 级、空闲内存约 30–50 MB；托盘、自动更新、签名都成熟；能做到 Surge 级视觉。备选 Wails v3（全 Go，但 v3 仍是 alpha） |
+| UI | **Wails v3 + React + TypeScript + Tailwind** | Wails v3.1.0 已于 2026-11-01 发布正式版；全栈只用 Go 一种语言，前端与 linkerd 共享类型；myco 也在用 Wails v3，团队熟悉它在 macOS 和 Windows 上的坑。同样用系统 WebView，包体和内存与 Tauri 同一量级。详见 §6.1 |
 | Agent 接入 | `linker` CLI（JSON 输出）+ 本地 HTTP API + MCP（stdio / Streamable HTTP） | Surge 已经提供带 MCP 的 HTTP API，我们要做得更好：工具分级、dry-run、临时规则带 TTL、“为什么走这条线”解释 |
 | 按 App 分流 | TUN 模式 + `process_name` / `process_path` / `package_name` 规则 | sing-box 原生支持 |
+| 订阅 | 兼容 Clash YAML（以及 base64 链接列表、sing-box JSON） | 国内机场普遍提供 Clash 订阅；解析器把 proxies / proxy-groups / rules 转成 Linker 模型 |
 | 浏览器分流 | Linker 浏览器扩展 + 本地 mixed 入站，用代理用户名（`auth_user`）区分 → 选出口 | 支持“这个浏览器 / 这个 Profile / Firefox 容器走某节点” |
 | 自动最快 | 第一版用 URLTest；第二版自研 **Smart 组**（按真实连接延迟 + 丢包 + 每站记忆） | 对标 Surge Smart Group |
 
@@ -90,7 +91,7 @@ Linker 不实现协议，只负责：
 
 ```
 ┌──────────────────────────────┐    ┌───────────────────────────┐
-│  Linker App (Tauri 2)        │    │ Agents                    │
+│  Linker App (Wails v3)       │    │ Agents                    │
 │  React UI · 托盘 · 更新      │    │ Claude Code / Codex / ... │
 └──────────┬───────────────────┘    └──────┬─────────┬──────────┘
            │ 本地 HTTP + WS (token)         │ MCP     │ CLI `linker`
@@ -101,9 +102,9 @@ Linker 不实现协议，只负责：
 │  Smart Selector(测速/打分/切换)  统计(SQLite)  事件总线         │
 │  API: REST + WebSocket 事件 + MCP + 审计日志                    │
 └──────────┬─────────────────────────────────────────────────────┘
-           │ 生成 config.json + Clash API 控制
+           │ 进程内调用 (box.New / Close / 规则热更新)
 ┌──────────▼────────────┐       ┌────────────────────┐
-│ sing-box (未修改二进制)│◀──────│ 浏览器扩展          │
+│ sing-box (Go 库，嵌入) │◀──────│ 浏览器扩展          │
 │ TUN / mixed 入站 / 出站│ proxy │ (auth_user 标记)    │
 └───────────────────────┘       └────────────────────┘
 ```
@@ -119,7 +120,7 @@ Linker 不实现协议，只负责：
 
 **提权**：macOS 用 SMAppService 注册 LaunchDaemon（第二阶段可走 Network Extension 上架）；Windows 用服务 + wintun；Linux 用 systemd + `CAP_NET_ADMIN`。
 
-**移动端（后续）**：iOS 用 Network Extension + libbox，Android 用 VpnService + libbox，UI 可复用 Tauri 2 mobile 或原生实现。
+**移动端（后续）**：iOS 用 Network Extension + libbox，Android 用 VpnService + libbox，UI 用原生实现（SwiftUI / Compose），通过同一套 linkerd API 访问。
 
 ## 5. Agent 友好设计（核心卖点）
 
@@ -136,26 +137,42 @@ Linker 不实现协议，只负责：
 
 ## 6. UI 方向
 
-- 技术：Tauri 2 + React + Tailwind + Radix/shadcn，图表用 uPlot（实时流量曲线，低开销）。
+- 技术：Wails v3 + React + Tailwind + Radix/shadcn，图表用 uPlot（实时流量曲线，低开销）。
 - 风格：macOS 原生感（侧边栏 + 毛玻璃 vibrancy、SF 字体、系统强调色）；Windows 用 Mica；支持亮色和暗色。
 - 关键页面：概览（实时速率、模式切换、当前线路）、策略（节点卡片 + 延迟色块）、App（进程列表，下拉选线路）、请求（实时流，右键加规则）、规则（拖拽排序）、订阅、Agent（已授权 agent、调用日志）、设置。
 - 菜单栏或托盘的小面板要能完成 80% 的日常操作。
+
+### 6.1 为什么改用 Wails v3（而不是 Tauri 2）
+
+上一版推荐 Tauri 2，依据是“Wails v3 仍在 alpha”，这已经过时：v3.1.0 已于 2026-11-01 发布正式版。重新比较：
+
+| | Wails v3 | Tauri 2 |
+|---|---|---|
+| 语言 | 全 Go（UI 外壳、linkerd、sing-box 都是 Go） | Rust 外壳 + Go 守护进程，两种语言、两套工具链 |
+| 与内核的关系 | 可直接 import linkerd 的类型和客户端，自动生成 TS 绑定 | 需另外维护一份 Rust/TS 类型 |
+| 成熟度 | v3.1.0 刚 GA，插件生态小一些；托盘、多窗口、单实例都内置 | 2024 年 GA，插件生态更大（updater、autostart、deep-link 等） |
+| 团队经验 | myco 在用，macOS 签名公证、Windows WebView2 的坑已踩过 | 需要从头熟悉 |
+| 移动端 | 不支持 | 支持（但我们移动端本来就打算原生） |
+| 体积 / 内存 | 系统 WebView，同一量级 | 系统 WebView，同一量级 |
+
+关键在于：UI 只是一个薄外壳，真正的逻辑在 linkerd（Go），并且要提权、与 UI 分进程。外壳用 Go，整个项目就只有一种语言，构建、CI、贡献门槛都更低。Tauri 唯一明显的优势是自动更新等插件更成熟，这部分可以参考 myco 的做法自己实现，或者用 Sparkle（macOS）和 WinSparkle（Windows）。
 
 ## 7. 路线图
 
 | 阶段 | 内容 |
 |---|---|
-| M0（1–2 周） | 仓库骨架；linkerd 起停 sing-box；导入 vless / vmess / ss / trojan / hy2 链接和订阅；规则模式；系统代理；CLI 基础命令 |
-| M1（3–4 周） | TUN 增强模式 + 按 App 分流；URLTest 自动最快；Tauri UI（概览 / 策略 / 请求 / App）；MCP server |
+| M0（1–2 周） | 仓库骨架（GPL-3.0、macOS + Windows CI）；linkerd 起停 sing-box；导入 vless / vmess / ss / trojan / hy2 链接和订阅；规则模式；系统代理；CLI 基础命令 |
+| M1（3–4 周） | TUN 增强模式 + 按 App 分流；URLTest 自动最快；Wails UI（概览 / 策略 / 请求 / App）；MCP server |
 | M2 | Smart 组；浏览器扩展；流量统计；临时规则 TTL；Windows 打磨 |
 | M3 | 签名、公证、自动更新；Linux；移动端评估 |
 
 ## 8. 待决定
 
-1. **授权路线**：闭源商业（sing-box 独立进程隔离，需律师确认）还是整体开源 GPL？
-2. **首发平台**：macOS 优先还是 macOS + Windows 同时？
-3. **UI 技术**：Tauri 2（推荐）还是与 myco 一致的 Wails v3？
-4. **mihomo 兼容**：是否需要兼容 Clash 订阅格式（国内机场大多提供）？订阅解析器可以支持，与是否用 mihomo 内核无关。
+已定（2026-11-30）：GPL-3.0 开源；macOS + Windows 同时做；兼容 Clash 订阅；UI 用 Wails v3。
+
+仍待定：
+1. **项目名与 sing-box 条款**：确认 “Linker” 名称和宣传不涉及 sing-box 名称。
+2. **最低系统版本**：建议 macOS 13+、Windows 10 1809+（WebView2）。
 
 ## 来源
 - sing-box 配置文档：https://sing-box.sagernet.org/configuration/
@@ -166,4 +183,5 @@ Linker 不实现协议，只负责：
 - Surge Smart 组：https://manual.nssurge.com/policy-groups/smart.html
 - Surge Mac 6 发布说明：https://kb.nssurge.com/surge-knowledge-base/release-notes/surge-mac-6-release-note
 - 内核对比（社区）：https://www.chonglangbiji.com/protocols/sing-box-vs-mihomo-2026/ ，https://www.v2ex.com/t/1149486
+- Wails v3.1.0 发布：https://proxy.golang.org/github.com/wailsapp/wails/v3/@latest
 - 桌面框架对比（社区，数字差异大，需自测）：https://www.youngju.dev/blog/culture/2026-05-16-cross-platform-desktop-apps-2026-tauri-2-electron-wails-neutralinojs-flutter-desktop-sciter-deep-dive.en
