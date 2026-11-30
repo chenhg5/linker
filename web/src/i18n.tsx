@@ -171,6 +171,9 @@ const en = {
   "set.dnsDirect": "Direct DNS",
   "set.dnsDirect.hint": "For direct sites; system = your network's DNS",
   "set.saved": "Settings saved",
+  "set.lang": "Language",
+  "set.lang.hint": "Follow your computer, or pick one",
+  "set.lang.system": "System",
   "set.theme": "Appearance",
   "set.theme.hint": "Light, dark, or follow your computer",
   "set.theme.system": "System",
@@ -430,6 +433,9 @@ const zh: Record<Key, string> = {
   "set.dnsDirect": "直连 DNS",
   "set.dnsDirect.hint": "直连的网站用它解析；system = 当前网络的 DNS",
   "set.saved": "设置已保存",
+  "set.lang": "语言",
+  "set.lang.hint": "跟随电脑系统，或指定一种",
+  "set.lang.system": "跟随系统",
   "set.theme": "外观",
   "set.theme.hint": "浅色、深色，或跟随电脑系统",
   "set.theme.system": "跟随系统",
@@ -519,24 +525,37 @@ const zh: Record<Key, string> = {
 };
 
 type Lang = "en" | "zh";
+export type LangPref = "system" | Lang;
 const dicts: Record<Lang, Record<Key, string>> = { en, zh };
 
-function detect(): Lang {
+function savedPref(): LangPref {
   try {
     const saved = localStorage.getItem("linker.lang");
     if (saved === "en" || saved === "zh") return saved;
   } catch {
     // storage unavailable
   }
+  return "system";
+}
+
+function resolve(p: LangPref): Lang {
+  if (p !== "system") return p;
   return navigator.language.toLowerCase().startsWith("zh") ? "zh" : "en";
 }
 
 export type T = (key: Key, vars?: Record<string, string | number>) => string;
 
-const Ctx = createContext<{ lang: Lang; t: T; toggle: () => void }>({ lang: "en", t: (k) => k, toggle: () => {} });
+const Ctx = createContext<{ lang: Lang; t: T; pref: LangPref; setPref: (p: LangPref) => void }>({
+  lang: "en",
+  t: (k) => k,
+  pref: "system",
+  setPref: () => {},
+});
 
+// Language follows the system unless chosen in Settings (remembered on this device).
 export function I18nProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState<Lang>(detect);
+  const [pref, setPrefState] = useState<LangPref>(savedPref);
+  const lang = resolve(pref);
   const t = useCallback<T>(
     (key, vars) => {
       let s = dicts[lang][key] ?? en[key] ?? key;
@@ -545,18 +564,16 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     },
     [lang],
   );
-  const toggle = useCallback(() => {
-    setLang((l) => {
-      const next = l === "zh" ? "en" : "zh";
-      try {
-        localStorage.setItem("linker.lang", next);
-      } catch {
-        // storage unavailable
-      }
-      return next;
-    });
+  const setPref = useCallback((p: LangPref) => {
+    try {
+      if (p === "system") localStorage.removeItem("linker.lang");
+      else localStorage.setItem("linker.lang", p);
+    } catch {
+      // storage unavailable
+    }
+    setPrefState(p);
   }, []);
-  return <Ctx.Provider value={{ lang, t, toggle }}>{children}</Ctx.Provider>;
+  return <Ctx.Provider value={{ lang, t, pref, setPref }}>{children}</Ctx.Provider>;
 }
 
 export const useT = () => useContext(Ctx);

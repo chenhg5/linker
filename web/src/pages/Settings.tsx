@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Loader2, Save } from "lucide-react";
 import { api, type Settings as S } from "../api";
 import { useApp } from "../state";
-import { useT } from "../i18n";
+import { useT, type LangPref } from "../i18n";
 import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
 import { getTheme, setTheme, type Theme } from "../theme";
 
@@ -20,7 +20,7 @@ function Row({ title, hint, children }: { title: string; hint: string; children:
 
 export default function Settings() {
   const { refresh } = useApp();
-  const { t } = useT();
+  const { t, pref, setPref } = useT();
   const toast = useToast();
   const [orig, setOrig] = useState<S>();
   const [s, setS] = useState<S>();
@@ -67,6 +67,17 @@ export default function Settings() {
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.general")}</div>
+          <Row title={t("set.lang")} hint={t("set.lang.hint")}>
+            <Segmented<LangPref>
+              value={pref}
+              options={[
+                { value: "system", label: t("set.lang.system") },
+                { value: "zh", label: "中文" },
+                { value: "en", label: "English" },
+              ]}
+              onChange={setPref}
+            />
+          </Row>
           <Row title={t("set.theme")} hint={t("set.theme.hint")}>
             <Segmented
               value={theme}

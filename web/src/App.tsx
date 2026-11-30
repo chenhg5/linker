@@ -7,7 +7,6 @@ import {
   FileCode2,
   Globe2,
   House,
-  Languages,
   Layers,
   ListOrdered,
   Radio,
@@ -67,7 +66,7 @@ export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
   const [showAdvanced, setShowAdvanced] = useState(() => stored("linker.advanced", false) || advanced.some((p) => p.id === initialPage()));
   const { status, offline, traffic } = useApp();
-  const { t, toggle } = useT();
+  const { t } = useT();
   useEffect(() => {
     history.replaceState(null, "", `#${page}`);
     const go = (e: Event) => {
@@ -152,9 +151,6 @@ export default function App() {
               ↓ {speed(traffic.down_bps)} · ↑ {speed(traffic.up_bps)}
             </div>
           )}
-          <button onClick={toggle} className="-ml-1 flex items-center gap-1 rounded px-1 py-0.5 hover:bg-fg/5 hover:text-fg" aria-label="Language">
-            <Languages size={12} /> {t("lang")}
-          </button>
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col bg-bg">
