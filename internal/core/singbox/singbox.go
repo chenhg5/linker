@@ -202,7 +202,9 @@ func (c *Core) Test(ctx context.Context, names []string, url string, timeout tim
 				out[i].Error = err.Error()
 				return
 			}
-			out[i].MS = int(ms)
+			// A success reports at least 1 ms: 0 would read as "no result"
+			// (and is dropped from JSON by omitempty).
+			out[i].MS = max(int(ms), 1)
 		}(i, ob)
 	}
 	wg.Wait()

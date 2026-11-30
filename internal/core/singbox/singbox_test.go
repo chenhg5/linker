@@ -194,7 +194,7 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	if delays[0].Error != "" || delays[1].Error == "" || delays[2].Error != "not found" {
+	if delays[0].Error != "" || delays[0].MS < 1 || delays[1].Error == "" || delays[2].Error != "not found" {
 		t.Fatalf("delays = %+v", delays)
 	}
 
