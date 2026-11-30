@@ -172,14 +172,17 @@ func (s *Service) LocateNodes(ctx context.Context, names []string, force bool) (
 					err = errors.New("no location in answer")
 				}
 			}
-			r.CheckedAt = time.Now().UTC()
 			if err != nil {
-				r.Error = shortError(err)
+				// No country measured: drop anything a probe half-answered
+				// (a city without a country is not a measurement).
+				r = api.Region{Error: shortError(err), CheckedAt: time.Now().UTC()}
 				// Keep a previous good answer rather than forgetting it.
 				if old, ok := s.regions.get()[name]; ok && old.Country != "" {
 					old.Error = r.Error
 					r = old
 				}
+			} else {
+				r.CheckedAt = time.Now().UTC()
 			}
 			s.regions.put(name, r)
 		}(name)

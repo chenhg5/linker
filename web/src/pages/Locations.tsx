@@ -48,7 +48,7 @@ export default function Locations() {
     }
   };
 
-  const Row = ({ name, flag, place, label }: { name: string; flag: string; place: string; label: string }) => {
+  const Row = ({ name, flag, place, label, measured }: { name: string; flag: string; place: string; label: string; measured: boolean }) => {
     const d = delays[name];
     const qu = qualityOf(d?.ms, d?.error);
     const active = group?.selected === name;
@@ -60,7 +60,9 @@ export default function Locations() {
         <span className="text-[24px] leading-none">{flag}</span>
         <div className="min-w-0 flex-1">
           <div className="truncate text-[14px] font-medium">{label}</div>
-          <div className="truncate text-[12px] text-muted">{place}</div>
+          <div className="truncate text-[12px] text-muted" title={measured ? regions[name]?.ip : undefined}>
+            {place} · {measured ? t("loc.measured") : t("loc.guessed")}
+          </div>
         </div>
         {testing.has(name) ? <Loader2 size={14} className="animate-spin text-muted" /> : <Bars q={qu} />}
         <span className="w-14 text-right text-[12px] tabular-nums text-muted">{d?.error ? t("q.down") : d?.ms ? `${d.ms} ms` : ""}</span>

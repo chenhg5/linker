@@ -47,7 +47,8 @@ Data lives in `~/Library/Application Support/linker` (macOS), `%AppData%\linker`
 
 ## For agents
 
-- **MCP:** `claude mcp add linker -- linker mcp` gives Claude Code (or any MCP client) 16 tools: status, traffic, connections, groups, nodes, rules, explain_route, test_latency, select_node, set_mode, add/remove_rule, import_nodes, start/stop, close_connections. Tools are annotated read-only or destructive, and errors carry a suggestion.
+- **MCP:** `claude mcp add linker -- linker mcp` gives Claude Code (or any MCP client) tools for status, traffic, connections, site checks, apps, groups, nodes, rules, explain_route, test_latency, locate_nodes, select_node, set_mode, add/remove_rule, import_nodes, start/stop, close_connections. Tools are annotated read-only or destructive, and errors carry a suggestion.
+- **Where nodes really exit:** `linker node locate` (MCP `locate_nodes`, `GET /v1/regions`) checks each node's exit IP and reports country and city, so a node named "LA-03" that exits in Taiwan shows as Taiwan.
 - **Live data:** `linker traffic show` (speed, totals) and `linker conn list` (host, app, rule, route per connection).
 
 - Run `linker schema` to get every command, flag and exit code as JSON.

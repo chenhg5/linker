@@ -78,7 +78,7 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/connections")},
 	{Name: "check_sites", Description: "Whether Google, YouTube, ChatGPT, GitHub, Netflix and Baidu open through Linker right now, with time and the node used.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: post("/v1/check")},
-	{Name: "locate_nodes", Description: "Measure which country each node's traffic exits from (through the node, cached 24 h). Use when names do not say where a node is.",
+	{Name: "locate_nodes", Description: "Measure the country and city of each node's real exit IP (through the node, cached 24 h; no country means the check failed). Use when names do not say where a node is.",
 		InputSchema: schema(map[string]any{"names": strs("node names; empty = every node"), "force": boolean("measure again")}),
 		Annotations: readOnly, call: post("/v1/regions/locate")},
 	{Name: "list_apps", Description: "Apps that used the network recently, the node they went through, and any per-app rule.",

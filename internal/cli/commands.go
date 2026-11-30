@@ -313,7 +313,7 @@ func init() {
 			},
 		},
 		{
-			Noun: "node", Verb: "locate", Summary: "measure where each node's traffic exits (country), through the node; cached 24 h",
+			Noun: "node", Verb: "locate", Summary: "measure where each node's traffic exits (country and city of its real exit IP), through the node; cached 24 h",
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindStrings, Usage: "node name (default: every node)"},
 				{Name: "force", Kind: KindBool, Usage: "measure again even if a recent result exists"},

@@ -129,3 +129,53 @@ func TestParseProbeIPInfo(t *testing.T) {
 		t.Fatalf("trace: %+v", r)
 	}
 }
+
+// probeCore answers region probes from a table keyed by URL.
+type probeCore struct {
+	nopCore
+	answers map[string]string // url -> body; missing means the fetch fails
+}
+
+func (probeCore) Running() bool { return true }
+func (c probeCore) Fetch(_ context.Context, _, url string) ([]byte, error) {
+	if b, ok := c.answers[url]; ok {
+		return []byte(b), nil
+	}
+	return nil, context.DeadlineExceeded
+}
+
+func TestLocateNodesNeverInventsCity(t *testing.T) {
+	cases := []struct {
+		name    string
+		answers map[string]string
+		want    api.Region
+	}{
+		{"ipinfo", map[string]string{DefaultTraceURL: `{"ip":"203.0.113.7","city":"Los Angeles","country":"US"}`},
+			api.Region{Country: "US", City: "Los Angeles", IP: "203.0.113.7"}},
+		{"ip.sb after ipinfo fails", map[string]string{FallbackTraceURLs[0]: `{"city":"Taipei","country_code":"TW"}`},
+			api.Region{Country: "TW", City: "Taipei"}},
+		{"country only", map[string]string{DefaultTraceURL: `{"city":"Somewhere"}`, FallbackTraceURLs[1]: "loc=JP\nip=1.2.3.4\n"},
+			api.Region{Country: "JP", IP: "1.2.3.4"}},
+		{"city but no country anywhere", map[string]string{DefaultTraceURL: `{"city":"Somewhere"}`},
+			api.Region{}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := New(Config{Home: t.TempDir(), Core: probeCore{answers: tc.answers}, SystemProxy: nopProxy{}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := s.LocateNodes(context.Background(), []string{"n"}, true)
+			if err != nil {
+				t.Fatal(err)
+			}
+			r := got["n"]
+			if r.Country != tc.want.Country || r.City != tc.want.City || r.IP != tc.want.IP {
+				t.Fatalf("got %+v, want %+v", r, tc.want)
+			}
+			if (tc.want.Country == "") != (r.Error != "") {
+				t.Fatalf("error = %q", r.Error)
+			}
+		})
+	}
+}

@@ -56,6 +56,8 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/groups` | | `[{"name", "type", "members", "selected", "now"}]` |
 | `POST /v1/groups/select` | `{"group", "member"}` | Change |
 | `POST /v1/test` | `{"names"?, "group"?, "url"?, "timeout_ms"?}` | delays, fastest first, failures last |
+| `GET /v1/regions` | | measured exit regions by node name (see below) |
+| `POST /v1/regions/locate` | `{"names"?, "force"?}` empty names = every node; `force` re-checks results younger than 24 h | regions by node name; needs Linker on |
 | `GET /v1/rules` | | parsed rules |
 | `POST /v1/rules/add` | `{"rule", "position", "dry_run"?}` position 0 = top, -1 = before MATCH | Change |
 | `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
@@ -65,5 +67,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |
 | `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change |
 | `POST /v1/system-proxy` | `{"enabled", "dry_run"?}` | Change |
+
+Exit regions are measured, not guessed: Linker fetches `https://ipinfo.io/json` through the node, then `https://api.ip.sb/geoip`, then Cloudflare's trace (country only), and records what the first one with a country says about the node's real exit IP: `{"country": "TW", "city": "Taipei", "area": "Taipei City", "org", "ip", "checked_at", "error"?}`. A result without `country` was not measured: probes failed (see `error`), and it never carries a city. A failed re-check keeps the last good answer and sets `error`. Results are cached for 24 hours in `regions.json`, and every node is checked in the background when the core starts. The app guesses a country from the node's name only when there is no measurement, and says so; a name never gives a city.
 
 Subscriptions are fetched with a User-Agent containing `clash.meta`, so providers return Clash YAML when they can. If a direct fetch fails while the core is running, Linker retries through its own proxy.

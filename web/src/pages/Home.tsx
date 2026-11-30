@@ -121,7 +121,10 @@ export default function Home() {
             <div className="min-w-0 flex-1">
               <div className="text-[12px] text-muted">{t("home.location")}</div>
               <div className="truncate text-[16px] font-semibold">{isAuto ? t("home.auto") : place?.place ?? "—"}</div>
-              <div className="truncate text-[12px] text-muted">{place?.label}</div>
+              <div className="truncate text-[12px] text-muted">
+                {place?.label}
+                {place && !isAuto ? ` · ${place.measured ? t("loc.measured") : t("loc.guessed")}` : ""}
+              </div>
             </div>
             <span className="flex items-center gap-0.5 text-[13px] text-accent2">
               {t("home.change")} <ChevronRight size={15} />
