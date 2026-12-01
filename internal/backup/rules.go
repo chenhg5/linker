@@ -93,3 +93,18 @@ func lcsRow(a, b []string, reverse bool) []int {
 	}
 	return row
 }
+
+// BulkRuleEdit counts logical edits, not the positions shifted by an insert.
+// One replacement or one move is a single edit (one delete and one insert).
+// Explicit batch operations should still request their own recovery point.
+func BulkRuleEdit(before, after []string) bool {
+	added, removed := 0, 0
+	for _, change := range ruleDiff(before, after) {
+		if change.Kind == "added" {
+			added++
+		} else {
+			removed++
+		}
+	}
+	return max(added, removed) >= 2
+}
