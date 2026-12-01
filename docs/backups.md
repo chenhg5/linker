@@ -122,7 +122,8 @@ on the same computer fills them in again, elsewhere the module is restored
 without its address (warning code `module_no_address`) and is no longer
 updated. A file without `modules` (made before modules were kept) leaves the
 current modules as they are. The restore preview lists modules added,
-removed, changed and reordered (section `modules`). It has no filesystem paths or
+removed, changed and reordered (section `modules`). Backups made by v0.3.7 or later include
+modules, and Linker versions before v0.3.7 cannot read them. It has no filesystem paths or
 runtime-state import fields. Unknown envelope fields/versions and files over
 8 MiB are rejected. This is a configuration backup, not a filesystem archive.
 
