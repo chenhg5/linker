@@ -2,29 +2,29 @@ package main
 
 import (
 	"os"
-	"os/exec"
-	"runtime"
 	"strings"
+
+	"github.com/chenhg5/linker/internal/i18n"
 )
 
-// prefersChinese reports whether the user's first preferred language is
-// Chinese (macOS AppleLanguages, else LANG / LC_ALL).
-func prefersChinese() bool {
-	if runtime.GOOS == "darwin" {
-		if out, err := exec.Command("/usr/bin/defaults", "read", "-g", "AppleLanguages").Output(); err == nil {
-			// ( "zh-Hans-CN", "en-US" )
-			for _, line := range strings.Split(string(out), "\n") {
-				l := strings.Trim(strings.TrimSpace(line), `",()`)
-				if l != "" {
-					return strings.HasPrefix(strings.ToLower(l), "zh")
-				}
-			}
-		}
+// systemLang is the language of the tray menu, notifications and prompts:
+// the system's preferred languages (systemLangs, per platform) decide, by
+// the same rule as the app's pages.
+func systemLang() i18n.Lang {
+	return i18n.Detect(systemLangs())
+}
+
+// envLangs reads the POSIX locale variables, most specific first. LANGUAGE
+// is a list (zh_TW:zh_CN:en).
+func envLangs() []string {
+	var tags []string
+	if v := os.Getenv("LANGUAGE"); v != "" {
+		tags = append(tags, strings.Split(v, ":")...)
 	}
-	for _, k := range []string{"LC_ALL", "LANG"} {
+	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
 		if v := os.Getenv(k); v != "" {
-			return strings.HasPrefix(strings.ToLower(v), "zh")
+			tags = append(tags, v)
 		}
 	}
-	return false
+	return tags
 }

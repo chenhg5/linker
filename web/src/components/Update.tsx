@@ -48,13 +48,21 @@ function ErrorLine({ error }: { error: unknown }) {
   );
 }
 
-// releaseNotes keeps the reader's language (notes hold English, then
-// Chinese after a **中文** line) and drops the file list and markdown.
+// releaseNotes keeps the reader's language and drops the file list and
+// markdown. Notes hold English, then Chinese after a **中文** line, and
+// may add Traditional Chinese after a **繁體中文** line; without one,
+// Traditional readers get the Chinese part.
 function releaseNotes(notes: string | undefined, lang: string): string[] {
-  const parts = (notes ?? "").split(/\n?\*\*中文\*\*\n?/);
-  return (lang === "zh" && parts[1] ? parts[1] : parts[0])
+  const parts: Record<string, string> = {};
+  let key = "en";
+  for (const chunk of (notes ?? "").split(/\n?\*\*(中文|繁體中文)\*\*\n?/)) {
+    if (chunk === "中文" || chunk === "繁體中文") key = chunk;
+    else parts[key] = (parts[key] ?? "") + chunk;
+  }
+  const text = (lang === "zh-TW" && (parts["繁體中文"] || parts["中文"])) || (lang === "zh" && parts["中文"]) || parts.en || "";
+  return text
     .split(/\n\s*\n/)
-    .filter((p) => !/^\*\*(Downloads|下载)/.test(p.trim()))
+    .filter((p) => !/^\*\*(Downloads|下载|下載)/.test(p.trim()))
     .join("\n")
     .split("\n")
     .map((l) => l.replace(/\*\*|`/g, "").replace(/^\s*[-*]\s+/, "").trim())

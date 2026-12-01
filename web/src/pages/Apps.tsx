@@ -190,7 +190,6 @@ export function RouteControl({
 export function useRouteChoices() {
   const { status, regions, delays } = useApp();
   const { lang } = useT();
-  const zh = lang === "zh";
   const group = mainGroup(status);
   const countries = useMemo(() => {
     const n = new Map<string, number>();
@@ -199,18 +198,18 @@ export function useRouteChoices() {
       if (c) n.set(c, (n.get(c) ?? 0) + 1);
     }
     return [...n.entries()]
-      .map(([code, nodes]) => ({ code, nodes, place: placeOf(code, zh, code).place }))
+      .map(([code, nodes]) => ({ code, nodes, place: placeOf(code, lang, code).place }))
       .sort((a, b) => b.nodes - a.nodes);
-  }, [group, regions, zh]);
+  }, [group, regions, lang]);
   const lines = useMemo(
     () =>
       (group?.members ?? [])
         .filter((m) => m !== "DIRECT" && m !== "REJECT" && !status?.groups?.some((g) => g.name === m))
         .map((m) => {
-          const p = placeOf(m, zh, regions[m]?.country, regions[m]?.city);
+          const p = placeOf(m, lang, regions[m]?.country, regions[m]?.city);
           return { name: m, label: status?.nicknames?.[m] || p.label, code: p.code, ms: delays[m]?.ms };
         }),
-    [group, status, regions, delays, zh],
+    [group, status, regions, delays, lang],
   );
   return { countries, lines };
 }
@@ -221,7 +220,6 @@ export default function Apps() {
   const setAside = !!status?.running && status.mode !== "rule";
   const { t, lang } = useT();
   const toast = useToast();
-  const zh = lang === "zh";
   const { data, error, reload } = usePoll(api.apps, 4000);
   const all = data?.apps ?? [];
   const [showBackground, setShowBackground] = useState(false);
@@ -289,7 +287,7 @@ export default function Apps() {
         ) : apps.length > 0 ? (
           <div className={`card divide-y divide-line/70 transition-opacity ${setAside ? "opacity-55" : ""}`}>
             {apps.map((a) => {
-              const p = a.via && a.via !== "DIRECT" ? placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city) : undefined;
+              const p = a.via && a.via !== "DIRECT" ? placeOf(a.via, lang, regions[a.via]?.country, regions[a.via]?.city) : undefined;
               const via = a.via ? (p ? p.place : t("apps.viaDirect")) : "";
               return (
                 <div key={a.path} className="flex items-center gap-4 px-5 py-3.5">
@@ -303,7 +301,7 @@ export default function Apps() {
                       <div className="flex items-center gap-1.5 truncate text-[12px] text-muted">
                         {t("apps.now")}
                         {a.routes.map((r, i) => {
-                          const rp = r.via !== "DIRECT" ? placeOf(r.via, zh, regions[r.via]?.country, regions[r.via]?.city) : undefined;
+                          const rp = r.via !== "DIRECT" ? placeOf(r.via, lang, regions[r.via]?.country, regions[r.via]?.city) : undefined;
                           return (
                             <span key={r.via} className="flex shrink-0 items-center gap-1" title={r.hosts.join(", ")}>
                               {i > 0 && <span className="text-fg/25">·</span>}

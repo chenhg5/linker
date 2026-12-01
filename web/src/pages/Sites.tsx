@@ -21,7 +21,7 @@ import {
 import { api, type Change, type SiteRoute } from "../api";
 import { changeText } from "../errors";
 import { useApp } from "../state";
-import { useT } from "../i18n";
+import { useT, type Lang } from "../i18n";
 import { PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { RouteControl, useRouteChoices, type RouteSeg } from "./Apps";
 
@@ -55,14 +55,13 @@ function Section({ title, hint, children }: { title: string; hint?: string; chil
   );
 }
 
-function ago(iso: string | undefined, zh: boolean) {
+function ago(iso: string | undefined, lang: Lang) {
   if (!iso) return "";
   const m = Math.max(0, Math.round((Date.now() - new Date(iso).getTime()) / 60000));
-  if (m < 1) return zh ? "刚刚" : "just now";
-  if (m < 60) return zh ? `${m} 分钟前` : `${m} min ago`;
   const h = Math.round(m / 60);
-  if (h < 48) return zh ? `${h} 小时前` : `${h} h ago`;
-  return zh ? `${Math.round(h / 24)} 天前` : `${Math.round(h / 24)} days ago`;
+  if (lang === "zh") return m < 1 ? "刚刚" : m < 60 ? `${m} 分钟前` : h < 48 ? `${h} 小时前` : `${Math.round(h / 24)} 天前`;
+  if (lang === "zh-TW") return m < 1 ? "剛剛" : m < 60 ? `${m} 分鐘前` : h < 48 ? `${h} 小時前` : `${Math.round(h / 24)} 天前`;
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
 }
 
 // CHANGE as run's ok message: show the change's own summary.
@@ -71,7 +70,6 @@ const CHANGE = "\u0000change";
 export default function Sites() {
   const { status, refresh } = useApp();
   const { t, lang } = useT();
-  const zh = lang === "zh";
   const toast = useToast();
   const { data, error, reload } = usePoll(api.sites, 8000);
   const { countries, lines } = useRouteChoices();
@@ -372,7 +370,7 @@ export default function Sites() {
                         : l.updated_at
                           ? t("sites.listInfo", {
                               n: l.rules && l.rules > 0 ? l.rules : "—",
-                              when: ago(l.updated_at, zh),
+                              when: ago(l.updated_at, lang),
                             })
                           : t("sites.listPending")}
                     </div>

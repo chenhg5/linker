@@ -14,6 +14,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/i18n"
 )
 
 // Kinds of menu items.
@@ -101,7 +102,7 @@ type Input struct {
 	Delays    map[string]api.NodeDelay
 	ShowSpeed bool   // speed next to the menu-bar icon
 	GOOS      string // runtime.GOOS
-	Zh        bool
+	Lang      i18n.Lang
 	Name      string // the app's name (Linker, Linker Preview)
 }
 
@@ -113,7 +114,7 @@ const (
 
 // Build makes the menu for in.
 func Build(in Input) Model {
-	t := texts(in.Zh, in.Name)
+	t := texts(in.Lang, in.Name)
 	st := in.Status
 	var m Model
 	add := func(it ...Item) { m.Items = append(m.Items, it...) }
@@ -311,8 +312,17 @@ type text struct {
 	copyProxy, open, quit                                                           string
 }
 
-func texts(zh bool, name string) text {
-	if zh {
+func texts(lang i18n.Lang, name string) text {
+	if lang == i18n.ZhTW {
+		return text{
+			on: name + " 已連線 · ", off: name + " 已關閉", turnOn: "開啟 " + name, turnOff: "完全關閉 " + name + "（使用它連接埠的程式會斷網）",
+			sysProxy: "設為系統代理", tun: "增強模式", tunUnavailable: "（這台電腦不支援）", tunInstall: "（第一次開啟需要輸入管理員密碼）", tunUpgrade: "（開啟時會先更新 Linker Helper）",
+			rule: "規則", global: "全域", direct: "直連", byPolicy: "（網路策略「%s」）",
+			moreGroups: "更多策略群組（%d 個）…", allMembers: "全部 %d 個…", test: "測速", timeout: "逾時",
+			copyProxy: "複製終端機代理指令", open: "開啟 " + name, quit: "結束 " + name,
+		}
+	}
+	if lang == i18n.Zh {
 		return text{
 			on: name + " 已连接 · ", off: name + " 已关闭", turnOn: "开启 " + name, turnOff: "彻底关闭 " + name + "（用它端口的程序会断网）",
 			sysProxy: "设为系统代理", tun: "增强模式", tunUnavailable: "（这台电脑不支持）", tunInstall: "（首次开启需要输入管理员密码）", tunUpgrade: "（开启时会先升级 Linker Helper）",

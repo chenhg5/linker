@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Loader2, RefreshCw } from "lucide-react";
 import { api, type MigrationCandidate, type ProfileMigrationResult } from "../api";
-import { type Key, useT } from "../i18n";
+import { dateLocale, type Key, useT } from "../i18n";
 import { Modal, useToast } from "./ui";
 import { ProfileImportPreview } from "./ProfileImportPreview";
 
@@ -64,7 +64,7 @@ export function MigrationDialog({ onClose, onDone }: { onClose: () => void; onDo
             <input type="radio" name="migration-source" className="mt-1" checked={selected === profile.id} disabled={!profile.available || busy} onChange={() => { setSelected(profile.id); setPreview(undefined); }} />
             <span className="min-w-0 flex-1 text-[12px]">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium"><span className="break-all">{profile.name}</span>{profile.current && <span className="rounded bg-accent/10 px-1.5 text-[10px] text-accent2">{t("migration.current")}</span>}</span>
-              <span className="mt-0.5 block text-[11px] text-muted">{profile.software}{new Date(profile.modified_at).getFullYear() > 1 && ` · ${new Date(profile.modified_at).toLocaleString(lang === "zh" ? "zh-CN" : "en-US")}`}</span>
+              <span className="mt-0.5 block text-[11px] text-muted">{profile.software}{new Date(profile.modified_at).getFullYear() > 1 && ` · ${new Date(profile.modified_at).toLocaleString(dateLocale(lang))}`}</span>
               <span className={`mt-1 block ${profile.available ? "text-muted" : "text-bad"}`}>{profile.available ? t("migration.counts", { nodes: profile.proxies, groups: profile.groups }) : t(reasonKeys[profile.reason_code ?? ""] ?? "migration.reason.unreadable")}</span>
             </span>
           </label>)}

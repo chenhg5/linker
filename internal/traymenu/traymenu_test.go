@@ -7,6 +7,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/i18n"
 	"github.com/chenhg5/linker/internal/sysproxy"
 )
 
@@ -197,9 +198,27 @@ func TestProxyCommand(t *testing.T) {
 	}
 }
 
+func TestTraditionalChinese(t *testing.T) {
+	i := in(status())
+	i.Lang = i18n.ZhTW
+	m := Build(i)
+	for _, want := range []string{"Linker 已連線 · 127.0.0.1:7890", "規則", "全域", "設為系統代理", "複製終端機代理指令", "結束 Linker"} {
+		if _, ok := find(m.Items, want); !ok {
+			t.Errorf("no %q", want)
+		}
+	}
+	if bad := i18n.SimplifiedIn(Dump(m)); bad != "" {
+		t.Errorf("Simplified %q in the Traditional menu", bad)
+	}
+	// Every text, including the ones this status does not show.
+	if bad := i18n.SimplifiedIn(fmt.Sprintf("%+v", texts(i18n.ZhTW, "Linker"))); bad != "" {
+		t.Errorf("Simplified %q in the Traditional texts", bad)
+	}
+}
+
 func TestChinese(t *testing.T) {
 	i := in(status())
-	i.Zh = true
+	i.Lang = i18n.Zh
 	m := Build(i)
 	for _, want := range []string{"Linker 已连接 · 127.0.0.1:7890", "规则", "设为系统代理", "复制终端代理命令", "退出 Linker"} {
 		if _, ok := find(m.Items, want); !ok {

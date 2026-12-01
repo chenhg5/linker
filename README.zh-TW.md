@@ -22,7 +22,7 @@
 
 Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以查看流量去向，為應用程式和網站選擇線路，透過可讀的 YAML 設定、JSON 命令列或本機 API 檢查結果。專案以 [sing-box](https://sing-box.sagernet.org/) 為核心，設計參考 Surge。
 
-**桌面 App：** macOS、Windows。**命令列：** macOS、Windows、Linux。下文介紹 `main` 分支的功能，各版本實際包含的內容請查看[更新紀錄](CHANGELOG.md)。
+**桌面 App：** macOS、Windows，介面有繁體中文、简体中文和 English（跟隨系統，或在設定裡選擇）。**命令列：** macOS、Windows、Linux。下文介紹 `main` 分支的功能，各版本實際包含的內容請查看[更新紀錄](CHANGELOG.md)。
 
 ## Linker 能做什麼
 
@@ -142,7 +142,8 @@ stdout 不是終端機時，CLI 輸出 JSON；錯誤包含代碼、說明、建�
 | [模組](docs/modules.md) | 整體開關的規則集，支援 Surge `.sgmodule`。 |
 | [HTTP API](docs/api.md) | 本機自動化介面約定。 |
 | [增強模式](docs/enhanced-mode.md) | TUN、特權 helper 及其邊界。 |
-| [隧道與路由體檢（macOS）](docs/network-audit.md) | 唯讀路由與 DNS 檢查、變更記錄及復原邊界。 |
+| [隧道與路由健檢（macOS）](docs/network-audit.md) | 唯讀路由與 DNS 檢查、變更記錄及復原邊界。 |
+| [術語對照](docs/terminology.md) | 介面用詞的繁體、簡體與英文對照。 |
 | [瀏覽器擴充功能](browser-extension/README.md) | 安裝、設定與驗證啟動器。 |
 | [架構設計](docs/research-architecture.md) | 設計與工程背景。 |
 | [更新紀錄](CHANGELOG.md) | 發布內容與相容性說明。 |

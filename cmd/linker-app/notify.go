@@ -10,6 +10,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/i18n"
 	"github.com/chenhg5/linker/internal/notify"
 )
 
@@ -24,7 +25,7 @@ type notifier struct {
 	svc    *daemon.Service
 	ns     *notifications.NotificationService
 	window *application.WebviewWindow
-	zh     bool
+	lang   i18n.Lang
 
 	mu    sync.Mutex
 	since int64
@@ -35,7 +36,7 @@ type notifier struct {
 var appNotifier *notifier
 
 func newNotifier(ns *notifications.NotificationService, svc *daemon.Service, window *application.WebviewWindow, show func(page string)) *notifier {
-	n := &notifier{svc: svc, ns: ns, window: window, zh: prefersChinese()}
+	n := &notifier{svc: svc, ns: ns, window: window, lang: systemLang()}
 	// Only what happens from now on.
 	for _, x := range svc.Notifications(0).Recent {
 		n.since = x.ID
@@ -78,7 +79,7 @@ func (n *notifier) send(x api.Notification) {
 	if !n.permitted(false) {
 		return
 	}
-	title, body := notify.Text(x, n.zh)
+	title, body := notify.Text(x, n.lang)
 	_ = n.ns.SendNotification(notifications.NotificationOptions{
 		ID:       fmt.Sprintf("linker-%d", x.ID),
 		Title:    title,

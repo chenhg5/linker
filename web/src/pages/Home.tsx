@@ -22,7 +22,6 @@ export default function Home() {
   const { status, refresh, traffic, delays, regions } = useApp();
   const { t, lang } = useT();
   const toast = useToast();
-  const zh = lang === "zh";
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"import" | "sub" | "migration">();
   const [subURL, setSubURL] = useState("");
@@ -55,7 +54,7 @@ export default function Home() {
   const isAuto = group && autoMember(status) === group.selected;
   // DIRECT is no line at all: say so instead of naming a place.
   const direct = node === "DIRECT";
-  const place = node && !direct ? placeOf(node, zh, regions[node]?.country, regions[node]?.city) : undefined;
+  const place = node && !direct ? placeOf(node, lang, regions[node]?.country, regions[node]?.city) : undefined;
   // A busy port with a free one next to it: one click moves Linker there.
   const issue = status.start_issue;
   const freeListen = !status.running && issue?.reason === "port_in_use" && issue.setting === "listen" ? issue.free_listen : undefined;
@@ -319,7 +318,6 @@ function useFit(rowHeight: number) {
 function Fastest() {
   const { status, delays, regions } = useApp();
   const { t, lang } = useT();
-  const zh = lang === "zh";
   const [ref, fit] = useFit(42);
   const group = mainGroup(status);
   const lines = (group?.members ?? [])
@@ -337,7 +335,7 @@ function Fastest() {
       <div ref={ref} className="mt-2 min-h-0 flex-1 overflow-hidden">
         {lines.length === 0 && <p className="pt-2 text-[12px] text-muted">{t("home.fastestEmpty")}</p>}
         {lines.map((m) => {
-          const p = placeOf(m, zh, regions[m]?.country, regions[m]?.city);
+          const p = placeOf(m, lang, regions[m]?.country, regions[m]?.city);
           const active = group?.selected === m;
           return (
             <div key={m} className={`flex h-[42px] w-full items-center gap-3 rounded-lg px-2 ${active ? "bg-soft/20" : ""}`}>
@@ -357,7 +355,6 @@ function Fastest() {
 function OnlineApps() {
   const { regions } = useApp();
   const { t, lang } = useT();
-  const zh = lang === "zh";
   const [ref, fit] = useFit(42);
   const apps = (usePoll(api.apps, 5000).data?.apps ?? [])
     .filter((a) => !a.background)
@@ -374,7 +371,7 @@ function OnlineApps() {
       <div ref={ref} className="mt-2 min-h-0 flex-1 overflow-hidden">
         {apps.length === 0 && <p className="pt-2 text-[12px] text-muted">{t("apps.emptyOn")}</p>}
         {apps.map((a) => {
-          const p = a.via && a.via !== "DIRECT" ? placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city) : undefined;
+          const p = a.via && a.via !== "DIRECT" ? placeOf(a.via, lang, regions[a.via]?.country, regions[a.via]?.city) : undefined;
           return (
             <div key={a.path} className="flex h-[42px] items-center gap-3 px-2">
               <AppIcon app={a} size={24} />
@@ -395,7 +392,6 @@ function OnlineApps() {
 function Stats() {
   const { status, regions } = useApp();
   const { t, lang } = useT();
-  const zh = lang === "zh";
   const subs = usePoll(api.subscriptions, 30000).data;
   const plan = urgent(subs);
   const apps = usePoll(api.apps, 10000).data?.apps.filter((a) => !a.background);
@@ -443,7 +439,7 @@ function Stats() {
               className="flex items-center gap-1.5 rounded-full bg-fg/[0.04] py-1 pl-2 pr-2.5 text-[12px] transition-colors hover:bg-fg/[0.07]"
             >
               <Flag code={code} size={14} />
-              <span>{placeOf(code, zh, code).place}</span>
+              <span>{placeOf(code, lang, code).place}</span>
               <span className="tabular-nums text-muted">{n}</span>
             </button>
           ))}

@@ -527,6 +527,16 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Settings: 繁體中文 switches the pages, font and <html lang>, and back", async () => {
+      await go("settings");
+      await page.locator("main button", { hasText: /^繁體中文$/ }).click();
+      await until(async () => (await page.locator("main h1").innerText()) === "設定", "Traditional title");
+      const state = await page.evaluate(() => ({ lang: document.documentElement.lang, saved: localStorage.getItem("linker.lang"), font: getComputedStyle(document.body).fontFamily }));
+      if (state.lang !== "zh-TW" || state.saved !== "zh-TW" || !state.font.includes("PingFang TC")) throw new Error(JSON.stringify(state));
+      await page.locator("main button", { hasText: /^English$/ }).click();
+      await until(async () => (await page.locator("main h1").innerText()) === "Settings", "back to English");
+    });
+
     await step(page, problems, shots, "Settings: notification switches show the defaults and save", async () => {
       await go("settings");
       const sw = (name) => page.locator(`section[aria-label="Notifications"] [role=switch][aria-label="${name}"]`);
@@ -816,8 +826,18 @@ rules:
 // English no Chinese (names, addresses and code excepted); dialogs take focus,
 // keep Tab inside, close on Esc and give focus back, and Enter in a field
 // presses the dialog's main button.
+// SIMPLIFIED: characters only Simplified Chinese writes; Traditional pages
+// must not show them (the same list the Go tests use).
+const SIMPLIFIED = fs
+  .readFileSync(path.join(__dirname, "..", "..", "internal", "i18n", "simplified.txt"), "utf8")
+  .split("\n")
+  .filter((l) => !l.startsWith("#"))
+  .join("");
+// The language picker names each language in its own words.
+const LANG_NAMES = ["English", "中文", "简体中文", "繁體中文"];
+
 async function languageAndKeys(browser, base, api, shots) {
-  for (const lang of ["zh", "en"]) {
+  for (const lang of ["zh", "zh-TW", "en"]) {
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
     await ctx.addInitScript(([l]) => {
       localStorage.setItem("linker.lang", l);
@@ -831,7 +851,7 @@ async function languageAndKeys(browser, base, api, shots) {
       await page.reload();
       await page.waitForSelector("main h1", { timeout: 8000 }).catch(() => {});
       await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
-      const hits = await page.evaluate((lang) => {
+      const hits = await page.evaluate(([lang, simplified, langNames]) => {
         const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
         const texts = [];
         const w = document.createTreeWalker(document.querySelector("main") || document.body, NodeFilter.SHOW_TEXT);
@@ -845,13 +865,19 @@ async function languageAndKeys(browser, base, api, shots) {
         }
         for (const el of document.querySelectorAll("main [aria-label], main [placeholder]")) if (vis(el)) for (const a of ["aria-label", "placeholder"]) { const v = el.getAttribute(a); if (v) texts.push(v); }
         const clean = (t) => t.replace(/https?:\/\/\S+|\S+\.\S+|\b[\w-]+:\/\/\S*/g, "");
-        return lang === "zh"
-          ? texts.filter((t) => t !== "English" && /\b[A-Za-z]{3,}[ ,']+[a-z]{2,}[ ,']+[a-z]{2,}\b/.test(clean(t)))
-          : texts.filter((t) => t !== "中文" && /[\u4e00-\u9fff]/.test(t));
-      }, lang);
+        const own = texts.filter((t) => !langNames.includes(t));
+        const english = (t) => /\b[A-Za-z]{3,}[ ,']+[a-z]{2,}[ ,']+[a-z]{2,}\b/.test(clean(t));
+        if (lang === "en") return own.filter((t) => /[\u4e00-\u9fff]/.test(t));
+        if (lang === "zh") return own.filter(english);
+        // Traditional: no English sentences and no Simplified-only characters.
+        return own.filter((t) => english(t) || [...t].some((c) => simplified.includes(c)));
+      }, [lang, SIMPLIFIED, LANG_NAMES]);
       for (const h of hits) found.push(`${id}: ${h.slice(0, 80)}`);
     }
-    const name = `${lang === "zh" ? "Chinese" : "English"} pages show no text in the other language`;
+    const name =
+      lang === "zh-TW"
+        ? "Traditional Chinese pages show no English sentences or Simplified characters"
+        : `${lang === "zh" ? "Chinese" : "English"} pages show no text in the other language`;
     if (found.length) bad(name, [...new Set(found)].slice(0, 12).join("; "));
     else ok(name);
     await ctx.close();
