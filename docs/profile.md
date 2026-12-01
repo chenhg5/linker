@@ -326,7 +326,7 @@ Each app with its own route gets a select group `App: <name>`; its member is the
 
 ## Nicknames
 
-`nicknames` maps node names to the names people see in the app. Rules and groups keep using node names, so renaming never changes routing. Set them on the Locations page or with `linker node nickname --name <node> --nickname <text>`.
+`nicknames` maps node names to the names people see in the app. Rules and groups keep using node names, so renaming never changes routing. Set them on the Lines page or with `linker node nickname --name <node> --nickname <text>`.
 
 ```yaml
 nicknames:

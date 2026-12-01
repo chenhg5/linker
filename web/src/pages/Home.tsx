@@ -274,7 +274,7 @@ export default function Home() {
                 <div className="min-w-0">
                   <div className="text-[12.5px] font-medium">{t("tun.title")}</div>
                   {needsManualHelper(status) ? (
-                    <button className="block max-w-full truncate text-left text-[11px] text-accent2 hover:underline" onClick={() => goTo("settings")}>
+                    <button className="block max-w-full text-left text-[11px] leading-snug text-accent2 hover:underline" onClick={() => goTo("settings")}>
                       {t("tun.manualShort")}
                     </button>
                   ) : (

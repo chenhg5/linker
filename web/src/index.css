@@ -118,6 +118,18 @@ select,
   }
 }
 
+/* One visible focus ring for keyboard users in every webview (WebKit and
+   WebView2 draw different defaults, and some draw none on buttons). */
+:focus-visible {
+  outline: 2px solid rgb(var(--accent) / 0.7);
+  outline-offset: 2px;
+}
+/* Fields that draw their own focus ring do not need a second one. */
+.field:focus-visible,
+[class*="focus:ring"]:focus-visible {
+  outline: none;
+}
+
 @layer components {
   .card {
     @apply bg-panel rounded-2xl shadow-card;

@@ -20,7 +20,7 @@ import {
 import { api, type SiteRoute } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
-import { PageHeader, usePoll, useToast } from "../components/ui";
+import { PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { RouteControl, useRouteChoices, type RouteSeg } from "./Apps";
 
 const icons: Record<string, ReactNode> = {
@@ -68,7 +68,7 @@ export default function Sites() {
   const { t, lang } = useT();
   const zh = lang === "zh";
   const toast = useToast();
-  const { data, reload } = usePoll(api.sites, 8000);
+  const { data, error, reload } = usePoll(api.sites, 8000);
   const { countries, lines } = useRouteChoices();
   const [domain, setDomain] = useState("");
   const [listURL, setListURL] = useState("");
@@ -168,13 +168,15 @@ export default function Sites() {
             </button>
           </div>
         )}
-        <div className={`space-y-7 transition-opacity ${setAside ? "opacity-55" : ""}`}>
+        {!data && <PageLoad error={error} onRetry={reload} />}
+        <div className={`space-y-7 transition-opacity ${setAside ? "opacity-55" : ""} ${data ? "" : "hidden"}`}>
           <Section title={t("sites.categories")} hint={t("sites.categoriesHint")}>
             <div className="card divide-y divide-line/70">
               {cats.map((c) => (
-                <div key={c.id} className="flex items-center gap-4 px-5 py-3">
+                <div key={c.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                   <Tile>{icons[c.id] ?? <Globe2 size={17} />}</Tile>
-                  <div className="min-w-0 flex-1">
+                  {/* At least ~10rem for the name: in a narrow window the choices wrap below it. */}
+                  <div className="min-w-[10rem] flex-1">
                     <div className="flex min-w-0 items-center text-[14px] font-medium">
                       <span className="truncate">{t(`sites.cat.${c.id}` as "sites.cat.ai")}</span>
                     </div>
@@ -199,11 +201,11 @@ export default function Sites() {
                 </div>
               ))}
               {data && (
-                <div className="flex items-center gap-4 px-5 py-3">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                   <Tile>
                     <Globe2 size={17} />
                   </Tile>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[10rem] flex-1">
                     <div className="flex min-w-0 items-center text-[14px] font-medium">
                       <span className="truncate">{t("sites.final")}</span>
                     </div>
@@ -251,11 +253,11 @@ export default function Sites() {
                 </button>
               </form>
               {(data?.sites ?? []).map((s, i) => (
-                <div key={`${s.domain}:${i}`} className="flex items-center gap-4 px-5 py-3">
+                <div key={`${s.domain}:${i}`} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                   <Tile>
                     <span className="text-[14px] font-semibold">{s.domain[0]?.toUpperCase()}</span>
                   </Tile>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[10rem] flex-1">
                     <div className="flex min-w-0 items-center text-[14px] font-medium">
                       <span className="truncate">{s.domain}</span>
                     </div>
@@ -322,17 +324,17 @@ export default function Sites() {
                   placeholder={t("sites.listPlaceholder")}
                   spellCheck={false}
                 />
-                <button className="btn-primary flex items-center gap-1.5" disabled={!listURL.trim() || busy === "list"}>
+                <button className="btn-ghost flex items-center gap-1.5" disabled={!listURL.trim() || busy === "list"}>
                   {busy === "list" ? <Loader2 size={14} className="animate-spin" /> : <ListPlus size={14} />}
                   {t("sites.addList")}
                 </button>
               </form>
               {(data?.lists ?? []).map((l) => (
-                <div key={l.name} className="flex items-center gap-4 px-5 py-3">
+                <div key={l.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3">
                   <Tile>
                     <ListPlus size={17} />
                   </Tile>
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-[10rem] flex-1">
                     <div className="flex min-w-0 items-center text-[14px] font-medium" title={l.url}>
                       <span className="truncate">{l.name}</span>
                     </div>

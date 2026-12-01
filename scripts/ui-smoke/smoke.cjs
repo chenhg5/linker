@@ -37,7 +37,7 @@ const OUT = process.env.UI_SMOKE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "l
 const ALL_SHOTS = process.env.UI_SMOKE_SHOTS === "all";
 
 // Pages in sidebar order (web/src/App.tsx).
-const PAGES = ["home", "locations", "apps", "devices", "sites", "agents", "settings", "policies", "requests", "stats", "rules", "subscriptions", "overview", "profile", "audit"];
+const PAGES = ["home", "locations", "apps", "devices", "sites", "agents", "settings", "policies", "requests", "stats", "rules", "subscriptions", "overview", "backups", "profile", "audit"];
 const WIDTHS = [1100, 860];
 const THEMES = ["light", "dark"];
 
@@ -191,6 +191,7 @@ rules:
   try {
     for (const theme of THEMES) for (const width of WIDTHS) await sweep(browser, base, theme, width, shots);
     await interactions(browser, base, api, shots);
+    await languageAndKeys(browser, base, api, shots);
     if (fs.readFileSync(sourceFile, "utf8") !== sourceBody || fs.statSync(sourceFile).mtimeMs !== sourceMTime) bad("migration source stays read-only", "source bytes or modification time changed");
     else ok("migration source stays read-only");
     if (ALL_SHOTS) await sidebarShots(browser, base, shots);
@@ -351,7 +352,7 @@ async function sweep(browser, base, theme, width, shots) {
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
       if (await apply.isEnabled()) throw new Error("configuration import enabled before preview");
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-      await dialog.getByText("1 nodes · 1 groups · 2 rules", { exact: true }).waitFor();
+      await dialog.getByText("1 lines · 1 groups · 2 rules", { exact: true }).waitFor();
       if (!(await apply.isEnabled())) throw new Error("configuration import disabled after preview");
       await dialog.getByText(/tfo is not imported/).waitFor();
       await dialog.getByText(/test-url is not imported/).waitFor();
@@ -383,7 +384,7 @@ async function sweep(browser, base, theme, width, shots) {
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
       if (await apply.isEnabled()) throw new Error("migration enabled without preview");
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-      await dialog.getByText("1 nodes · 1 groups · 1 rules", { exact: true }).waitFor();
+      await dialog.getByText("1 lines · 1 groups · 1 rules", { exact: true }).waitFor();
       if (!(await apply.isEnabled())) throw new Error("migration preview cannot be applied");
       if ((await page.content()).includes("migration-secret")) throw new Error("source credentials reached the UI");
       const sideways = await overflow(page);
@@ -660,7 +661,7 @@ rules:
       const dialog = page.getByRole("dialog");
       await dialog.getByText("Migration fixture", { exact: true }).waitFor();
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-      await dialog.getByText("1 nodes · 1 groups · 1 rules", { exact: true }).waitFor();
+      await dialog.getByText("1 lines · 1 groups · 1 rules", { exact: true }).waitFor();
       await dialog.getByRole("button", { name: "Import", exact: true }).click();
       await dialog.waitFor({ state: "detached" });
       if ((await api("GET", "/v1/status")).nodes !== 1) throw new Error("migration did not import the detected node");
@@ -669,6 +670,99 @@ rules:
       await page.locator('li[aria-current="step"]', { hasText: "Pick a line" }).waitFor();
       await page.getByRole("button", { name: "Skip", exact: true }).click();
       await page.getByRole("heading", { name: "Get started in three steps" }).waitFor({ state: "detached" });
+    });
+  } finally {
+    await ctx.close();
+  }
+}
+
+// languageAndKeys: every page in Chinese shows no English sentences and in
+// English no Chinese (names, addresses and code excepted); dialogs take focus,
+// keep Tab inside, close on Esc and give focus back, and Enter in a field
+// presses the dialog's main button.
+async function languageAndKeys(browser, base, api, shots) {
+  for (const lang of ["zh", "en"]) {
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+    await ctx.addInitScript(([l]) => {
+      localStorage.setItem("linker.lang", l);
+      localStorage.setItem("linker.advanced", "1");
+      localStorage.setItem("linker.onboarding", "done");
+    }, [lang]);
+    const page = await ctx.newPage();
+    const found = [];
+    for (const id of PAGES) {
+      await page.goto(`${base}/#${id}`);
+      await page.reload();
+      await page.waitForSelector("main h1", { timeout: 8000 }).catch(() => {});
+      await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
+      const hits = await page.evaluate((lang) => {
+        const vis = (el) => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== "hidden"; };
+        const texts = [];
+        const w = document.createTreeWalker(document.querySelector("main") || document.body, NodeFilter.SHOW_TEXT);
+        let n;
+        while ((n = w.nextNode())) {
+          const el = n.parentElement;
+          const t = n.textContent.trim();
+          // Code, names and addresses are the same in every language.
+          if (!t || !el || !vis(el) || el.closest("textarea, code, pre, .font-mono, input, [translate=no]")) continue;
+          texts.push(t);
+        }
+        for (const el of document.querySelectorAll("main [aria-label], main [placeholder]")) if (vis(el)) for (const a of ["aria-label", "placeholder"]) { const v = el.getAttribute(a); if (v) texts.push(v); }
+        const clean = (t) => t.replace(/https?:\/\/\S+|\S+\.\S+|\b[\w-]+:\/\/\S*/g, "");
+        return lang === "zh"
+          ? texts.filter((t) => t !== "English" && /\b[A-Za-z]{3,}[ ,']+[a-z]{2,}[ ,']+[a-z]{2,}\b/.test(clean(t)))
+          : texts.filter((t) => t !== "中文" && /[\u4e00-\u9fff]/.test(t));
+      }, lang);
+      for (const h of hits) found.push(`${id}: ${h.slice(0, 80)}`);
+    }
+    const name = `${lang === "zh" ? "Chinese" : "English"} pages show no text in the other language`;
+    if (found.length) bad(name, [...new Set(found)].slice(0, 12).join("; "));
+    else ok(name);
+    await ctx.close();
+  }
+
+  const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "keyboard");
+  try {
+    await step(page, problems, shots, "dialogs: focus moves in, Tab stays inside, Esc closes and gives focus back", async () => {
+      await page.goto(`${base}/#locations`);
+      await page.reload();
+      const add = page.locator("main button", { hasText: "Add" }).first();
+      await add.focus();
+      await page.keyboard.press("Enter");
+      const dlg = page.getByRole("dialog");
+      await dlg.waitFor();
+      if (!(await dlg.evaluate((d) => d.contains(document.activeElement)))) throw new Error("focus did not move into the dialog");
+      for (let i = 0; i < 12; i++) {
+        await page.keyboard.press("Tab");
+        if (!(await dlg.evaluate((d) => d.contains(document.activeElement)))) throw new Error(`Tab ${i + 1} left the dialog`);
+      }
+      await page.keyboard.press("Shift+Tab");
+      if (!(await dlg.evaluate((d) => d.contains(document.activeElement)))) throw new Error("Shift+Tab left the dialog");
+      await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached" });
+      if (!(await add.evaluate((b) => b === document.activeElement))) throw new Error("focus did not return to the button that opened the dialog");
+    });
+    await step(page, problems, shots, "dialogs: Enter in a field presses the main button", async () => {
+      await page.goto(`${base}/#subscriptions`);
+      await page.reload();
+      await page.locator("main button", { hasText: "Add" }).first().click();
+      const dlg = page.getByRole("dialog");
+      await dlg.waitFor();
+      await dlg.locator("input").first().fill("http://127.0.0.1:9/ui-smoke-enter");
+      await dlg.locator("input").nth(1).fill("Smoke Enter");
+      const sent = page.waitForRequest((r) => r.url().includes("/v1/subscriptions/add") && r.method() === "POST", { timeout: 5000 });
+      await page.keyboard.press("Enter");
+      await sent;
+      // The address is dead, so the first update fails and the dialog stays.
+      await page.waitForTimeout(1500);
+      if (await dlg.count()) await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached" });
+      const subs = await api("GET", "/v1/subscriptions");
+      if (subs.some((x) => x.name === "Smoke Enter")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Enter"] });
+      // The dead address's failed refresh is expected.
+      const rest = problems.filter((p) => !/ui-smoke-enter|status of 5\d\d|\/v1\/subscriptions\/add/.test(p));
+      problems.length = 0;
+      problems.push(...rest);
     });
   } finally {
     await ctx.close();

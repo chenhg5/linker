@@ -3,7 +3,7 @@ import { BarChart3 } from "lucide-react";
 import { api, type UsageDay, type UsageItem } from "../api";
 import { useT } from "../i18n";
 import { bytes } from "../format";
-import { Empty, PageHeader, Segmented, usePoll } from "../components/ui";
+import { Empty, PageHeader, PageLoad, Segmented, usePoll } from "../components/ui";
 
 type Range = "1" | "7" | "30" | "90";
 
@@ -37,7 +37,7 @@ function lastDays(n: number): string[] {
 export default function Stats() {
   const { t } = useT();
   const [range, setRange] = useState<Range>("30");
-  const { data } = usePoll(() => api.stats(Number(range)), 30000);
+  const { data, error, reload } = usePoll(() => api.stats(Number(range)), 30000);
   const days = data?.days ?? [];
   const apps = useMemo(() => sum(days, "apps"), [days]);
   const vias = useMemo(() => sum(days, "vias"), [days]);
@@ -60,7 +60,9 @@ export default function Stats() {
         />
       </PageHeader>
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
-        {data && data.months.length === 0 ? (
+        {!data ? (
+          <PageLoad error={error} onRetry={reload} />
+        ) : data.months.length === 0 ? (
           <Empty icon={<BarChart3 size={28} />} title={t("stats.empty")}>
             {t("stats.emptyHint")}
           </Empty>

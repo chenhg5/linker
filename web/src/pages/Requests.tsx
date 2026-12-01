@@ -5,7 +5,7 @@ import { api, type Request } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { age, bytes, siteOf } from "../format";
-import { Empty, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { Empty, PageHeader, PageLoad, Segmented, usePoll, useToast } from "../components/ui";
 import { RouteDialog } from "../components/RouteDialog";
 import { RouteControl, useRouteChoices, type RouteSeg } from "./Apps";
 
@@ -52,7 +52,7 @@ export default function Requests() {
   const toast = useToast();
   const running = !!status?.running;
   // The history outlives the core, so it is shown even when Linker is off.
-  const { data, reload } = usePoll(() => api.requests({ limit: 1000 }), 1500);
+  const { data, error, reload } = usePoll(() => api.requests({ limit: 1000 }), 1500);
   const [q, setQ] = useState("");
   const [state, setState] = useState<State>("all");
   const [via, setVia] = useState<Via>("all");
@@ -132,7 +132,9 @@ export default function Requests() {
       </div>
       <div className="relative flex min-h-0 flex-1 gap-4 px-10 pb-10">
         <div className="min-w-0 flex-1 overflow-y-auto">
-          {rows.length === 0 ? (
+          {!data ? (
+            <PageLoad error={error} onRetry={reload} />
+          ) : rows.length === 0 ? (
             <Empty icon={<Radio size={28} />} title={all.length ? t("req.noMatch") : t("req.empty")}>
               {all.length ? t("req.noMatchHint") : running ? t("req.emptyOn") : t("req.emptyOff")}
             </Empty>

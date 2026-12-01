@@ -5,7 +5,7 @@ import { useApp } from "../state";
 import { useT } from "../i18n";
 import { placeOf } from "../region";
 import { mainGroup } from "../simple";
-import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
+import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { Flag } from "../components/Flag";
 
 function hue(s: string) {
@@ -87,10 +87,14 @@ export function RouteControl({
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
+    // Keyboard: focus goes to the first item; Esc returns it to the button.
+    menu.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && (setOpen(false), trigger.current?.focus());
     document.addEventListener("mousedown", close);
     document.addEventListener("keydown", esc);
     return () => {
@@ -120,6 +124,7 @@ export function RouteControl({
       {head.map(button)}
       {!hideMenu && (
         <button
+          ref={trigger}
           className={seg(isCountry || !!line || !!extra)}
           onClick={() => setOpen((o) => !o)}
           aria-haspopup="menu"
@@ -134,7 +139,18 @@ export function RouteControl({
       )}
       {tail.map(button)}
       {open && (
-        <div role="menu" className="card absolute right-0 top-full z-20 mt-1.5 max-h-96 w-72 overflow-y-auto p-1 text-left">
+        <div
+          ref={menu}
+          role="menu"
+          className="card absolute right-0 top-full z-20 mt-1.5 max-h-96 w-72 overflow-y-auto p-1 text-left"
+          onKeyDown={(e) => {
+            if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+            e.preventDefault();
+            const items = [...(menu.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
+            const i = items.indexOf(document.activeElement as HTMLElement);
+            items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+          }}
+        >
           {extras.map((x) => (
             <button key={x.value} role="menuitem" onClick={() => (setOpen(false), onChange(x.value))} className={item}>
               <span className="flex-1 truncate">{x.label}</span>
@@ -204,7 +220,7 @@ export default function Apps() {
   const { t, lang } = useT();
   const toast = useToast();
   const zh = lang === "zh";
-  const { data, reload } = usePoll(api.apps, 4000);
+  const { data, error, reload } = usePoll(api.apps, 4000);
   const all = data?.apps ?? [];
   const [showBackground, setShowBackground] = useState(false);
   const hidden = all.filter((a) => a.background).length;
@@ -252,7 +268,9 @@ export default function Apps() {
             </button>
           </div>
         )}
-        {apps.length === 0 && hidden === 0 ? (
+        {!data ? (
+          <PageLoad error={error} onRetry={reload} />
+        ) : apps.length === 0 && hidden === 0 ? (
           <Empty icon={<AppWindow size={28} />} title={t("apps.empty")}>
             {status?.running ? t("apps.emptyOn") : t("apps.emptyOff")}
           </Empty>

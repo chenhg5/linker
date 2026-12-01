@@ -4,7 +4,7 @@ import { api, type Settings as S } from "../api";
 import { goTo, useApp } from "../state";
 import { setGuideState } from "../onboarding";
 import { useT, type LangPref } from "../i18n";
-import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
+import { PageHeader, PageLoad, Segmented, Switch, useToast } from "../components/ui";
 import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
 import { UpdateRow } from "../components/Update";
 import { DnsHosts, DnsLookup, DnsPolicyList } from "../components/DnsSettings";
@@ -55,15 +55,27 @@ export default function Settings() {
   const { t, pref, setPref } = useT();
   const toast = useToast();
   const [s, setS] = useState<S>();
+  const [loadError, setLoadError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const [accent, setAccentState] = useState<Accent>(getAccent);
   const load = () =>
-    api.settings().then(setS, toast.fail);
+    api.settings().then(
+      (v) => (setS(v), setLoadError(undefined)),
+      setLoadError,
+    );
   useEffect(() => {
     load();
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!s) return null;
+  if (!s)
+    return (
+      <>
+        <PageHeader title={t("set.title")} subtitle={t("set.subtitle")} />
+        <div className="flex-1 px-10 pb-10">
+          <PageLoad error={loadError} onRetry={load} />
+        </div>
+      </>
+    );
 
   // Every change applies at once; there is no Save button.
   const save = async (patch: Partial<S>): Promise<boolean> => {
