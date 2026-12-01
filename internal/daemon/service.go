@@ -97,6 +97,7 @@ type Service struct {
 	apps         appTracker
 	regions      regionCache
 	icons        *appicon.Cache
+	speed        speedState
 	traceURL     atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
@@ -202,6 +203,12 @@ func New(cfg Config) (*Service, error) {
 		}
 	case err != nil:
 		return nil, err
+	}
+	if migrateAutoGroups(p) {
+		// Linker's own automatic groups now pick by measured speed.
+		if err := p.Save(s.profilePath()); err != nil {
+			return nil, err
+		}
 	}
 	s.prof = p
 	s.rev = revision(p)
@@ -319,6 +326,7 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 			return ch, errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err)
 		}
 		ch.Reloaded = true
+		s.speed.markDirty()
 		// New nodes (an import, a subscription update) get located too;
 		// nodes with a recent result are skipped.
 		s.locateInBackground()
@@ -366,6 +374,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	s.lastErr = ""
 	s.warnings = res.Warnings
 	s.st.Running = true
+	s.speed.markDirty()
 	s.locateInBackground()
 	ch := api.Change{Applied: true, Revision: s.rev, Summary: "core started on " + s.prof.Listen, Warnings: res.Warnings}
 	if req.SystemProxy {

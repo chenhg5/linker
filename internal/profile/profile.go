@@ -32,8 +32,10 @@ const (
 
 // Group types.
 const (
-	GroupSelect   = "select"
-	GroupURLTest  = "url-test"
+	GroupSelect  = "select"
+	GroupURLTest = "url-test"
+	// PickSpeed is Group.Pick for "keep the fastest download".
+	PickSpeed     = "speed"
 	GroupFallback = "fallback"
 )
 
@@ -134,6 +136,11 @@ type Group struct {
 	// as measured by Linker), e.g. "US". A country with no nodes rejects
 	// traffic rather than sending it out directly.
 	Country string `yaml:"country,omitempty" json:"country,omitempty"`
+	// Pick "speed" has Linker keep the group on the member with the best
+	// measured download speed (among the quickest to answer); the core
+	// sees it as a select group. Empty: the type decides (url-test picks
+	// by latency alone).
+	Pick string `yaml:"pick,omitempty" json:"pick,omitempty"`
 	// URL, Interval and Tolerance (ms) tune url-test and fallback groups.
 	URL       string `yaml:"url,omitempty" json:"url,omitempty"`
 	Interval  string `yaml:"interval,omitempty" json:"interval,omitempty"`
@@ -325,6 +332,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		default:
 			errs = append(errs, fmt.Errorf("group %q: type %q, want select, url-test or fallback", g.Name, g.Type))
 		}
+		if g.Pick != "" && g.Pick != PickSpeed {
+			errs = append(errs, fmt.Errorf("group %q: pick %q, want speed or nothing", g.Name, g.Pick))
+		}
 		claim(g.Name, "group")
 	}
 	for _, g := range p.Groups {
@@ -360,6 +370,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				rg.Members = []string{PolicyReject}
 				rg.Type = GroupSelect // nothing to test
 			}
+		}
+		if g.Pick == PickSpeed {
+			rg.Type = GroupSelect // Linker selects; the core just follows
 		}
 		for _, m := range rg.Members {
 			if _, ok := names[m]; !ok {

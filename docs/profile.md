@@ -85,10 +85,12 @@ Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become 
 
 `include_all: true` adds every node, from the profile and all subscriptions, so the group keeps up with subscription updates. `country: US` adds every node whose traffic exits in that country, as Linker measures it through the node (`linker node locate`), whatever the node is called; with no such node the group rejects traffic rather than sending it out directly. The Apps page and `linker app route` create these groups for you:
 
+`pick: speed` has Linker keep the group on the member that downloads fastest: it tests latency of every member, downloads about 1 MB through the quickest few, and selects the winner, after the core starts or reloads and then hourly (`linker node speed` runs it now). Lowest latency alone often picks a line that answers quickly but loads pages slowly. The groups Linker makes for apps are speed-picked; older latency-only ones are converted when Linker starts.
+
 ```yaml
 groups:
-  - {name: Auto, type: url-test, include_all: true}     # fastest of everything
-  - {name: Auto US, type: url-test, country: US}        # fastest node that exits in the US
+  - {name: Auto, type: select, include_all: true, pick: speed}     # fastest of everything
+  - {name: Auto US, type: select, country: US, pick: speed}        # fastest node that exits in the US
 rules:
   - PROCESS-NAME,ChatGPT,Auto US
   - PROCESS-NAME,ChatGPT Helper,Auto US

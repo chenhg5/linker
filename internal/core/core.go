@@ -82,3 +82,10 @@ type Connection struct {
 type Fetcher interface {
 	Fetch(ctx context.Context, outbound, url string) ([]byte, error)
 }
+
+// Downloader is implemented by cores that can measure download speed
+// through one outbound: it reads up to max bytes of url and reports how
+// many arrived and how long the body took.
+type Downloader interface {
+	Download(ctx context.Context, outbound, url string, max int64) (n int64, took time.Duration, err error)
+}

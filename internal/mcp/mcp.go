@@ -88,6 +88,8 @@ var tools = []tool{
 		Annotations: changes, call: post("/v1/nodes/nickname")},
 	{Name: "check_network", Description: "When things feel slow: measures this computer's own network (Wi-Fi/mobile, direct) and the node in use, and says which is unstable. verdict: ok, local (fix the Wi-Fi, not the node), line (switch node), offline, off.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: post("/v1/diagnose")},
+	{Name: "pick_fastest", Description: "Measure real download speed (about 1 MB each) through the quickest nodes and move the automatic groups (Auto, Auto <country>) to the fastest. Lowest latency is often not the fastest line.",
+		InputSchema: schema(map[string]any{}), Annotations: changes, call: post("/v1/speed")},
 	{Name: "route_app", Description: "Choose how one app's traffic goes. via: follow (home page choice and rules), auto (fastest node), a country code like US (fastest node exiting there), node:<name> (exactly that node), proxy (home page location) or direct. Covers all of the app's processes (e.g. ChatGPT Helper).",
 		InputSchema: schema(map[string]any{"name": str("app name from list_apps"), "via": str("follow, auto, proxy, direct, a country code, or node:<name>"), "dry_run": boolean("validate only")}, "name", "via"),
 		Annotations: changes, call: post("/v1/apps/route")},

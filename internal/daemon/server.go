@@ -145,6 +145,8 @@ func routes(s *Service) http.Handler {
 		return s.LocateNodes(r.Context(), req.Names, req.Force)
 	})
 	h("GET /v1/apps", func(r *http.Request) (any, error) { return s.Apps(), nil })
+	h("GET /v1/speed", func(r *http.Request) (any, error) { return s.Speeds(), nil })
+	h("POST /v1/speed", func(r *http.Request) (any, error) { return s.PickBySpeed(r.Context()) })
 	h("POST /v1/diagnose", func(r *http.Request) (any, error) { return s.Diagnose(r.Context()) })
 	h("POST /v1/nodes/nickname", func(r *http.Request) (any, error) {
 		var req api.Nickname
@@ -355,6 +357,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	srv := &http.Server{Handler: Handler(s, ep.Token), ReadHeaderTimeout: 10 * time.Second}
 	go s.SampleTraffic(ctx)
 	go s.TrackApps(ctx)
+	go s.PickBySpeedLoop(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()

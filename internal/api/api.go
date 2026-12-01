@@ -353,6 +353,21 @@ type Diagnosis struct {
 	CheckedAt time.Time `json:"checked_at"`
 }
 
+// Speed is one node's measured download speed.
+type Speed struct {
+	BPS       int64     `json:"bps,omitempty"` // bytes per second
+	MS        int       `json:"ms,omitempty"`  // latency when it was picked as a candidate
+	CheckedAt time.Time `json:"checked_at"`
+	Error     string    `json:"error,omitempty"`
+}
+
+// SpeedPick is POST /v1/speed (measure now) and GET /v1/speed (last
+// results): which node each speed-picked group uses, and the speeds.
+type SpeedPick struct {
+	Groups map[string]string `json:"groups"`
+	Speeds map[string]Speed  `json:"speeds"`
+}
+
 // Nickname is POST /v1/nodes/nickname. An empty Nickname removes it.
 type Nickname struct {
 	Name     string `json:"name"`

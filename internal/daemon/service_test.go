@@ -494,3 +494,78 @@ func TestDiagnose(t *testing.T) {
 		t.Fatalf("no network: %+v", d)
 	}
 }
+
+// speedCore: latency and download speed per node; records selections.
+type speedCore struct {
+	fakeCore
+	ms       map[string]int
+	bps      map[string]int64
+	selected map[string]string
+}
+
+func (c speedCore) Test(_ context.Context, names []string, _ string, _ time.Duration) ([]core.Delay, error) {
+	var out []core.Delay
+	for _, n := range names {
+		if ms, ok := c.ms[n]; ok {
+			out = append(out, core.Delay{Name: n, MS: ms})
+		} else {
+			out = append(out, core.Delay{Name: n, Error: "timeout"})
+		}
+	}
+	return out, nil
+}
+
+func (c speedCore) Download(_ context.Context, node, _ string, max int64) (int64, time.Duration, error) {
+	return max, time.Duration(float64(max) / float64(c.bps[node]) * float64(time.Second)), nil
+}
+
+func (c speedCore) Select(group, member string) error { c.selected[group] = member; return nil }
+
+func TestPickBySpeedPrefersBandwidthOverLatency(t *testing.T) {
+	home := t.TempDir()
+	// An old latency-only Auto group, as earlier versions made it.
+	if err := os.WriteFile(home+"/profile.yaml", []byte(`mode: rule
+listen: 127.0.0.1:27997
+proxies:
+  - {name: tw-test, type: socks, server: 10.0.0.1, port: 1080}
+  - {name: la-fast, type: socks, server: 10.0.0.2, port: 1080}
+  - {name: jp, type: socks, server: 10.0.0.3, port: 1080}
+  - {name: dead, type: socks, server: 10.0.0.4, port: 1080}
+groups:
+  - {name: Proxy, type: select, proxies: [tw-test, la-fast, jp, dead]}
+  - {name: Auto, type: url-test, include_all: true}
+rules:
+  - MATCH,Proxy
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	c := speedCore{
+		fakeCore: fakeCore{on: &on},
+		ms:       map[string]int{"tw-test": 60, "la-fast": 180, "jp": 120},                  // dead never answers
+		bps:      map[string]int64{"tw-test": 200 << 10, "la-fast": 8 << 20, "jp": 2 << 20}, // bytes/s
+		selected: map[string]string{},
+	}
+	s, err := New(Config{Home: home, Core: c, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range s.prof.Groups {
+		if g.Name == "Auto" && (g.Type != "select" || g.Pick != "speed") {
+			t.Fatalf("old Auto group not migrated: %+v", g)
+		}
+	}
+	res, err := s.PickBySpeed(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.Groups["Auto"] != "la-fast" || c.selected["Auto"] != "la-fast" {
+		t.Fatalf("picked %q (selected %q), want la-fast: fastest download, not lowest latency", res.Groups["Auto"], c.selected["Auto"])
+	}
+	if _, ok := res.Speeds["dead"]; ok {
+		t.Fatal("a node that does not answer was downloaded from")
+	}
+	if sp := res.Speeds["la-fast"]; sp.BPS < 7<<20 || sp.MS != 180 {
+		t.Fatalf("la-fast speed %+v", sp)
+	}
+}

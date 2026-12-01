@@ -348,6 +348,17 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "node", Verb: "speed",
+			Summary: "measure download speed through the quickest nodes and move speed-picked groups (Auto, Auto <CC>) to the fastest; about 1 MB per node",
+			Flags:   []FlagSpec{{Name: "last", Kind: KindBool, Usage: "show the last results without measuring"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				if e.Bool("last") {
+					return get[api.SpeedPick]("/v1/speed")(ctx, e)
+				}
+				return do[api.SpeedPick](ctx, e, http.MethodPost, "/v1/speed", struct{}{})
+			},
+		},
+		{
 			Noun: "node", Verb: "locate", Summary: "measure where each node's traffic exits (country and city of its real exit IP), through the node; cached 24 h",
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindStrings, Usage: "node name (default: every node)"},

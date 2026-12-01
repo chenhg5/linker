@@ -225,11 +225,11 @@ function useFit(rowHeight: number) {
   return [ref, n] as const;
 }
 
-// Fastest: the quickest lines right now; click one to use it.
+// Fastest: the quickest lines right now. Display only: switching lives on
+// the Locations page, so a stray click here cannot change the line.
 function Fastest() {
-  const { status, delays, regions, refresh } = useApp();
+  const { status, delays, regions } = useApp();
   const { t, lang } = useT();
-  const toast = useToast();
   const zh = lang === "zh";
   const [ref, fit] = useFit(42);
   const group = mainGroup(status);
@@ -237,16 +237,6 @@ function Fastest() {
     .filter((m) => delays[m]?.ms && !delays[m]?.error)
     .sort((a, b) => (delays[a]?.ms ?? 0) - (delays[b]?.ms ?? 0))
     .slice(0, fit);
-  const pick = async (m: string) => {
-    if (!group || group.selected === m) return;
-    try {
-      await api.select(group.name, m);
-      refresh();
-      toast.ok(t("loc.switched", { place: placeOf(m, zh, regions[m]?.country, regions[m]?.city).place }));
-    } catch (e) {
-      toast.fail(e);
-    }
-  };
   return (
     <section className="card flex min-h-0 flex-col p-4">
       <div className="flex items-center justify-between text-[12px] text-muted">
@@ -261,16 +251,12 @@ function Fastest() {
           const p = placeOf(m, zh, regions[m]?.country, regions[m]?.city);
           const active = group?.selected === m;
           return (
-            <button
-              key={m}
-              onClick={() => pick(m)}
-              className={`flex h-[42px] w-full items-center gap-3 rounded-lg px-2 text-left transition-colors ${active ? "bg-soft/20" : "hover:bg-fg/[0.04]"}`}
-            >
+            <div key={m} className={`flex h-[42px] w-full items-center gap-3 rounded-lg px-2 ${active ? "bg-soft/20" : ""}`}>
               <Flag code={p.code} size={18} />
               <span className="min-w-0 flex-1 truncate text-[13px]">{status?.nicknames?.[m] || p.label}</span>
               <span className="shrink-0 text-[11.5px] text-muted">{p.place}</span>
               <span className="w-14 shrink-0 text-right font-mono text-[12px] tabular-nums">{delays[m]?.ms} ms</span>
-            </button>
+            </div>
           );
         })}
       </div>

@@ -108,7 +108,7 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 // name and, when it created one, that name again.
 func ensureAutoGroup(p *profile.Profile, country string) (name, added string) {
 	for _, g := range p.Groups {
-		if g.Type == profile.GroupURLTest && strings.EqualFold(g.Country, country) && (country != "" || g.IncludeAll) {
+		if isAutoGroup(g) && strings.EqualFold(g.Country, country) && (country != "" || g.IncludeAll) {
 			return g.Name, ""
 		}
 	}
@@ -124,8 +124,28 @@ func ensureAutoGroup(p *profile.Profile, country string) (name, added string) {
 		name = fmt.Sprintf("Auto %s %d", country, i)
 		name = strings.Join(strings.Fields(name), " ")
 	}
-	p.Groups = append(p.Groups, profile.Group{Name: name, Type: profile.GroupURLTest, IncludeAll: country == "", Country: country})
+	p.Groups = append(p.Groups, profile.Group{Name: name, Type: profile.GroupSelect, Pick: profile.PickSpeed, IncludeAll: country == "", Country: country})
 	return name, name
+}
+
+// isAutoGroup: a group that picks its member by itself, over every node
+// or one country's nodes (what ensureAutoGroup makes).
+func isAutoGroup(g profile.Group) bool {
+	return (g.Type == profile.GroupURLTest || g.Pick == profile.PickSpeed) && (g.IncludeAll || g.Country != "")
+}
+
+// migrateAutoGroups turns the latency-only automatic groups Linker made
+// earlier into speed-picked ones: the lowest latency is often not the
+// line that loads pages fastest. It reports whether p changed.
+func migrateAutoGroups(p *profile.Profile) bool {
+	changed := false
+	for i, g := range p.Groups {
+		if g.Type == profile.GroupURLTest && g.Pick == "" && (g.IncludeAll || g.Country != "") {
+			p.Groups[i].Type, p.Groups[i].Pick = profile.GroupSelect, profile.PickSpeed
+			changed = true
+		}
+	}
+	return changed
 }
 
 // isNode reports whether name is a node (not a group). Callers hold s.mu.
@@ -157,9 +177,9 @@ func routeOf(p *profile.Profile, policy string, isNode func(string) bool) string
 			continue
 		}
 		switch {
-		case g.Type == profile.GroupURLTest && g.Country != "":
+		case isAutoGroup(g) && g.Country != "":
 			return strings.ToUpper(g.Country)
-		case g.Type == profile.GroupURLTest && g.IncludeAll:
+		case isAutoGroup(g):
 			return "auto"
 		case g.Type == profile.GroupSelect:
 			for _, first := range p.Groups {
