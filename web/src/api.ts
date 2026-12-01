@@ -80,14 +80,58 @@ export interface Rule {
   line: string;
 }
 
+export interface RenameRule {
+  pattern: string;
+  replace: string;
+}
+
+// SubscriptionUsage: the plan as the provider reports it.
+export interface SubscriptionUsage {
+  upload: number;
+  download: number;
+  used: number;
+  total: number; // 0: no limit given
+  remaining: number;
+  expire?: string;
+  days_left?: number;
+  alert?: "expired" | "exhausted" | "expiring" | "low";
+}
+
 export interface Subscription {
   name: string;
-  url: string;
+  url: string; // masked: scheme://host/…
+  interval?: string; // empty: update by hand
+  filter?: string;
+  exclude?: string;
+  rename?: RenameRule[];
+  flag?: boolean;
+  nodes: number;
+  updated_at?: string; // last successful update
+  last_attempt?: string;
+  last_error?: string;
+  failures?: number; // failed updates in a row
+  usage?: SubscriptionUsage;
+  suggested_interval?: string;
+}
+
+// SubscriptionSet edits a subscription; omitted fields stay.
+export interface SubscriptionSet {
+  name: string;
   interval?: string;
   filter?: string;
-  nodes: number;
-  updated_at?: string;
-  last_error?: string;
+  exclude?: string;
+  rename?: RenameRule[];
+  flag?: boolean;
+  dry_run?: boolean;
+}
+
+export interface SubscriptionPreview {
+  nodes: { original: string; name: string; kept: boolean }[];
+  total: number;
+  kept: number;
+  renamed: number;
+  follow?: { name: string; new_name?: string; where: string[] }[];
+  lost?: { name: string; where: string[] }[];
 }
 
 export interface Explanation {
@@ -416,6 +460,8 @@ export const api = {
   network: () => call<NetworkInfo>("GET", "/v1/network"),
   setNetworkPolicy: (policy: NetworkPolicy, here = false) => call<Change>("POST", "/v1/network/policies", { policy, here }),
   removeNetworkPolicy: (name: string) => call<Change>("POST", "/v1/network/policies", { remove: name }),
+  setSubscription: (req: SubscriptionSet) => call<Change>("POST", "/v1/subscriptions/set", req),
+  previewSubscription: (req: SubscriptionSet) => call<SubscriptionPreview>("POST", "/v1/subscriptions/preview", req),
   stats: (days = 30) => call<Usage>("GET", `/v1/stats?days=${days}`),
   requests: (q: RequestQuery = {}) => {
     const p = new URLSearchParams();

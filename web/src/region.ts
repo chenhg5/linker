@@ -17,7 +17,7 @@ const regions: Region[] = [
   { code: "SG", flag: "🇸🇬", zh: "新加坡", en: "Singapore", keys: /🇸🇬|\bsg\b|singapore|新加坡|狮城/i },
   { code: "KR", flag: "🇰🇷", zh: "韩国", en: "Korea", keys: /🇰🇷|\bkr\b|korea|seoul|韩国|首尔/i },
   { code: "US", flag: "🇺🇸", zh: "美国", en: "United States", keys: /🇺🇸|\bus\b|\busa\b|united states|america|los angeles|\bla\b|\blax\b|\bsjc\b|\bsea\b|\bnyc\b|san jose|seattle|new york|dallas|chicago|美国|洛杉矶|硅谷|西雅图|圣何塞/i },
-  { code: "GB", flag: "🇬🇧", zh: "英国", en: "United Kingdom", keys: /🇬🇧|\buk\b|\bgb\b|united kingdom|britain|london|英国|伦敦/i },
+  { code: "GB", flag: "🇬🇧", zh: "英国", en: "United Kingdom", keys: /🇬🇧|\buk\b|united kingdom|britain|london|英国|伦敦/i },
   { code: "DE", flag: "🇩🇪", zh: "德国", en: "Germany", keys: /🇩🇪|\bde\b|germany|frankfurt|berlin|德国|法兰克福/i },
   { code: "FR", flag: "🇫🇷", zh: "法国", en: "France", keys: /🇫🇷|\bfr\b|france|paris|法国|巴黎/i },
   { code: "NL", flag: "🇳🇱", zh: "荷兰", en: "Netherlands", keys: /🇳🇱|\bnl\b|netherlands|amsterdam|荷兰/i },

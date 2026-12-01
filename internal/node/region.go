@@ -28,7 +28,7 @@ var nameRegions = []struct {
 	{"SG", regexp.MustCompile(`(?i)🇸🇬|\bsg\b|singapore|新加坡|狮城`)},
 	{"KR", regexp.MustCompile(`(?i)🇰🇷|\bkr\b|korea|seoul|韩国|首尔`)},
 	{"US", regexp.MustCompile(`(?i)🇺🇸|\bus\b|\busa\b|united states|america|los angeles|\bla\b|\blax\b|\bsjc\b|\bsea\b|\bnyc\b|san jose|seattle|new york|dallas|chicago|美国|洛杉矶|硅谷|西雅图|圣何塞`)},
-	{"GB", regexp.MustCompile(`(?i)🇬🇧|\buk\b|\bgb\b|united kingdom|britain|london|英国|伦敦`)},
+	{"GB", regexp.MustCompile(`(?i)🇬🇧|\buk\b|united kingdom|britain|london|英国|伦敦`)},
 	{"DE", regexp.MustCompile(`(?i)🇩🇪|\bde\b|germany|frankfurt|berlin|德国|法兰克福`)},
 	{"FR", regexp.MustCompile(`(?i)🇫🇷|\bfr\b|france|paris|法国|巴黎`)},
 	{"NL", regexp.MustCompile(`(?i)🇳🇱|\bnl\b|netherlands|amsterdam|荷兰`)},
