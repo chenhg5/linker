@@ -153,3 +153,29 @@ func TestProfileBackupTools(t *testing.T) {
 		}
 	}
 }
+
+// Secrets reach the API only as ?secrets=true and only when asked for.
+func TestShareAndExportNodeTools(t *testing.T) {
+	var got []string
+	call := func(ctx context.Context, method, path string, in, out any) error {
+		b, _ := json.Marshal(in)
+		got = append(got, method+" "+path+" "+string(b))
+		*(out.(*json.RawMessage)) = json.RawMessage(`{"ok":true}`)
+		return nil
+	}
+	run(t, call,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"share_node","arguments":{"name":"HK 01"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"share_node","arguments":{"name":"HK 01","secrets":true}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"export_nodes","arguments":{"format":"clash"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"export_nodes","arguments":{"format":"links","names":["A"],"secrets":true}}}`,
+	)
+	want := []string{
+		`GET /v1/nodes/share?name=HK+01 null`,
+		`GET /v1/nodes/share?name=HK+01&secrets=true null`,
+		`POST /v1/nodes/export {"format":"clash","names":null}`,
+		`POST /v1/nodes/export?secrets=true {"format":"links","names":["A"]}`,
+	}
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("calls:\n%s", strings.Join(got, "\n"))
+	}
+}

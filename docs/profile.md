@@ -133,6 +133,14 @@ proxies:
         - {public_key: "...", reserved: [1, 2, 3]}
 ```
 
+## Sharing and exporting nodes
+
+A node's share link (`linker node share --name <node>`, the share button on the Policies page, MCP `share_node`) is written the way the importer reads it, so importing the link gives the same node. Whole exports (`linker node export`, the Export button, MCP `export_nodes`) come as Clash YAML, sing-box outbounds (plus `endpoints` for WireGuard) or a base64 list of share links.
+
+- **Secrets** (passwords, UUIDs, private and pre-shared keys) are placeholders such as `YOUR_PASSWORD` unless asked for (`--secrets`; in the app, "Include secrets" and a second confirmation). The result keeps its shape and still imports, ready to fill in. Files written with secrets get mode 0600. QR codes appear only with secrets, since a link with placeholders cannot be used.
+- **Subscription nodes** are marked (a comment in Clash, a note in the app and the CLI): better to give the other person the subscription itself. Subscription URLs are never exported.
+- **What a format cannot hold** is reported: Snell has no share-link format (export it as Clash); Clash has no Trojan without TLS; a WireGuard link holds one peer; custom WebSocket headers, early data, VMess padding options, TUIC heartbeat and AnyTLS idle settings have no link form and are left out with a note.
+
 ## DNS
 
 `dns.remote` resolves names that go through a line (its queries travel through the final policy); `dns.direct` resolves names that go direct and the proxy servers themselves. Only the first server of each is used for now.

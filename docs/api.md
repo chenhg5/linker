@@ -58,6 +58,8 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/nodes[?secrets=true]` | | nodes with `source` (`profile` or `subscription:<name>`) and `via` when the node is chained |
 | `POST /v1/nodes/import` | `{"text", "dry_run"?}` share links, base64 or Clash YAML | `imported`, `skipped` |
 | `POST /v1/nodes/remove` | `{"names": [], "dry_run"?}` | Change |
+| `GET /v1/nodes/share?name=<node>[&secrets=true]` | | `{name, uri, secrets, source, warnings}`: the node's share link. Without `secrets=true` passwords, UUIDs and keys are placeholders (`YOUR_PASSWORD`, `YOUR_UUID`, ...). `warnings` lists settings a link cannot carry and notes nodes from a subscription. Snell has no share link: `unsupported` |
+| `POST /v1/nodes/export[?secrets=true]` | `{"format": "clash"\|"singbox"\|"links", "names"?}` (default: every node) | `{format, filename, content, secrets, nodes, skipped: [{name, reason, code}], from_subscription: [{name, subscription}], warnings}`. `clash`: a `proxies:` list (subscription nodes carry a comment); `singbox`: `{"outbounds", "endpoints"}`; `links`: base64 of one share link per line. Secrets follow the same `?secrets=true` rule; subscription URLs are never exported. `code` is `no-link`, `no-clash` or `unsupported` |
 | `GET /v1/groups` | | `[{"name", "type", "strategy"?, "members", "selected", "now"}]`; `type` is `select`, `url-test`, `fallback` or `load-balance` (with `strategy` `round-robin` or `consistent-hashing`; `selected` is the member the latest connection went to) |
 | `POST /v1/groups/select` | `{"group", "member"}` | Change |
 | `POST /v1/test` | `{"names"?, "group"?, "url"?, "timeout_ms"?}` | delays, fastest first, failures last |

@@ -350,6 +350,31 @@ async function interactions(browser, base, api, shots) {
       await row.waitFor({ state: "detached" });
     });
 
+    await step(page, problems, shots, "share a node and export nodes on the Policies page", async () => {
+      await go("policies");
+      const row = page.locator("tbody tr").filter({ has: page.locator("td:first-child", { hasText: /^Tokyo 01$/ }) });
+      await row.hover();
+      await row.locator("button[aria-label='Share Tokyo 01']").click();
+      const dlg = page.locator("[role=dialog]");
+      const link = dlg.locator("textarea");
+      await until(async () => (await link.inputValue()).startsWith("ss://"), "placeholder share link");
+      const placeholder = await link.inputValue();
+      const qr = dlg.locator("svg:has(title)");
+      if (await qr.count()) throw new Error("QR code shown without secrets");
+      await dlg.locator("[role=switch]").click();
+      if (await qr.count()) throw new Error("QR code shown before confirming");
+      await dlg.locator("button", { hasText: "Show it anyway" }).click();
+      await until(async () => (await link.inputValue()) !== placeholder && (await qr.count()) === 1, "share link with secrets and QR code");
+      await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached" });
+      await page.click("main button:has-text('Export')");
+      await until(async () => (await dlg.locator("textarea").inputValue()).startsWith("# Secrets are placeholders"), "Clash export");
+      await dlg.locator("button", { hasText: "sing-box" }).click();
+      await until(async () => (await dlg.locator("textarea").inputValue()).includes('"outbounds"'), "sing-box export");
+      await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached" });
+    });
+
     await step(page, problems, shots, "route a site on the Sites page, then remove it", async () => {
       await go("sites");
       const before = (await api("GET", "/v1/sites")).sites.length;

@@ -146,39 +146,7 @@ func TestBase64SubscriptionWithNewTypes(t *testing.T) {
 }
 
 func TestClashProxiesForEveryProtocol(t *testing.T) {
-	yaml := fmt.Sprintf(`
-proxies:
-  - {name: SS2022, type: ss, server: s.example.com, port: 8388, cipher: 2022-blake3-aes-128-gcm, password: "%[1]s"}
-  - {name: SS-STLS, type: ss, server: s.example.com, port: 443, cipher: 2022-blake3-aes-128-gcm, password: "%[1]s", client-fingerprint: chrome, plugin: shadow-tls, plugin-opts: {host: www.apple.com, password: st-pw, version: 3}}
-  - {name: VLESS-R, type: vless, server: v.example.com, port: 443, uuid: %[2]s, flow: xtls-rprx-vision, tls: true, servername: www.apple.com, client-fingerprint: safari, reality-opts: {public-key: PUBKEY, short-id: 6ba8}}
-  - {name: VLESS-WS, type: vless, server: v.example.com, port: 443, uuid: %[2]s, tls: true, network: ws, ws-opts: {path: /ws, headers: {Host: cdn.example.com, User-Agent: test}, max-early-data: 2048, early-data-header-name: Sec-WebSocket-Protocol}, ech-opts: {enable: true, config: "%[3]s"}}
-  - {name: VMESS-H2, type: vmess, server: v.example.com, port: 443, uuid: %[2]s, alterId: 0, cipher: auto, tls: true, network: h2, h2-opts: {host: [v.example.com], path: /h2}, global-padding: true, authenticated-length: true}
-  - {name: VMESS-GRPC, type: vmess, server: v.example.com, port: 443, uuid: %[2]s, alterId: 64, cipher: auto, tls: true, network: grpc, grpc-opts: {grpc-service-name: gun}}
-  - {name: TROJAN-WS, type: trojan, server: t.example.com, port: 443, password: pw, sni: t.example.com, network: ws, ws-opts: {path: /tw}}
-  - {name: TROJAN-GRPC, type: trojan, server: t.example.com, port: 443, password: pw, network: grpc, grpc-opts: {grpc-service-name: gun}}
-  - {name: HY2, type: hysteria2, server: h.example.com, port: 443, password: pw, ports: "20000-30000,40000", hop-interval: 30, obfs: salamander, obfs-password: ob, up: "30 Mbps", down: 1 Gbps, sni: h.example.com}
-  - {name: HY1, type: hysteria, server: h1.example.com, port: 443, auth-str: a, obfs: x, protocol: udp, up: "20 Mbps", down: "100 Mbps", ports: "40000-41000", skip-cert-verify: true}
-  - {name: TUIC5, type: tuic, server: tu.example.com, port: 443, uuid: %[2]s, password: pw, congestion-controller: bbr, udp-relay-mode: native, reduce-rtt: true, heartbeat-interval: 10000, alpn: [h3]}
-  - {name: ANYTLS, type: anytls, server: a.example.com, port: 443, password: pw, client-fingerprint: chrome, sni: a.example.com, idle-session-check-interval: 30, idle-session-timeout: 30, min-idle-session: 2}
-  - {name: WG, type: wireguard, server: 162.159.192.1, port: 2408, ip: 172.16.0.2, ipv6: "2606:4700::2", private-key: "%[4]s", public-key: "%[5]s", reserved: [1, 2, 3], mtu: 1280}
-  - name: WG-MULTI
-    type: wireguard
-    ip: 10.0.0.2/32
-    private-key: "%[4]s"
-    peers:
-      - {server: wg1.example.com, port: 51820, public-key: "%[5]s", pre-shared-key: "%[1]s", allowed-ips: [10.0.0.0/24], reserved: "AQID"}
-      - {server: wg2.example.com, port: 51820, public-key: "%[5]s", allowed-ips: [0.0.0.0/0]}
-  - {name: SSH, type: ssh, server: ssh.example.com, port: 22, username: root, password: pw, host-key: ["ssh-ed25519 AAAA"], host-key-algorithms: [ssh-ed25519]}
-  - {name: SNELL4, type: snell, server: sn.example.com, port: 443, psk: psk, version: 4, obfs-opts: {mode: tls, host: www.bing.com}}
-  - {name: SNELL6, type: snell, server: sn.example.com, port: 443, psk: psk, version: 6}
-  - {name: SNELL3, type: snell, server: sn.example.com, port: 443, psk: psk, version: 3}
-  - {name: SNELL-OLD, type: snell, server: sn.example.com, port: 443, psk: psk}
-  - {name: TUIC4, type: tuic, server: tu.example.com, port: 443, token: tok}
-  - {name: HY1-TCP, type: hysteria, server: h.example.com, port: 443, auth-str: a, protocol: faketcp, up: 10, down: 10}
-  - {name: NAIVE, type: naive, server: n.example.com, port: 443, username: u, password: p}
-  - {name: XHTTP, type: vless, server: v.example.com, port: 443, uuid: %[2]s, network: xhttp}
-  - {name: AWG, type: wireguard, server: 1.2.3.4, port: 51820, ip: 10.0.0.2, private-key: "%[4]s", public-key: "%[5]s", amnezia-wg-option: {jc: 4}}
-`, tKey1, tUUID, tECH, tWGKey, tWGPub)
+	yaml := clashFixture()
 	res, err := ParseSubscription([]byte(yaml))
 	if err != nil {
 		t.Fatal(err)
@@ -254,4 +222,42 @@ func TestRedactedMasksEverySecret(t *testing.T) {
 	if n.WireGuard.PrivateKey != "wg-priv" || n.WireGuard.Peers[0].PreSharedKey != "psk" || n.ShadowTLS.Password != "st" {
 		t.Fatalf("Redacted changed the original: %+v", n)
 	}
+}
+
+// clashFixture is a Clash config with every proxy type and option, and
+// the unsupported cases; all made up.
+func clashFixture() string {
+	return fmt.Sprintf(`
+proxies:
+  - {name: SS2022, type: ss, server: s.example.com, port: 8388, cipher: 2022-blake3-aes-128-gcm, password: "%[1]s"}
+  - {name: SS-STLS, type: ss, server: s.example.com, port: 443, cipher: 2022-blake3-aes-128-gcm, password: "%[1]s", client-fingerprint: chrome, plugin: shadow-tls, plugin-opts: {host: www.apple.com, password: st-pw, version: 3}}
+  - {name: VLESS-R, type: vless, server: v.example.com, port: 443, uuid: %[2]s, flow: xtls-rprx-vision, tls: true, servername: www.apple.com, client-fingerprint: safari, reality-opts: {public-key: PUBKEY, short-id: 6ba8}}
+  - {name: VLESS-WS, type: vless, server: v.example.com, port: 443, uuid: %[2]s, tls: true, network: ws, ws-opts: {path: /ws, headers: {Host: cdn.example.com, User-Agent: test}, max-early-data: 2048, early-data-header-name: Sec-WebSocket-Protocol}, ech-opts: {enable: true, config: "%[3]s"}}
+  - {name: VMESS-H2, type: vmess, server: v.example.com, port: 443, uuid: %[2]s, alterId: 0, cipher: auto, tls: true, network: h2, h2-opts: {host: [v.example.com], path: /h2}, global-padding: true, authenticated-length: true}
+  - {name: VMESS-GRPC, type: vmess, server: v.example.com, port: 443, uuid: %[2]s, alterId: 64, cipher: auto, tls: true, network: grpc, grpc-opts: {grpc-service-name: gun}}
+  - {name: TROJAN-WS, type: trojan, server: t.example.com, port: 443, password: pw, sni: t.example.com, network: ws, ws-opts: {path: /tw}}
+  - {name: TROJAN-GRPC, type: trojan, server: t.example.com, port: 443, password: pw, network: grpc, grpc-opts: {grpc-service-name: gun}}
+  - {name: HY2, type: hysteria2, server: h.example.com, port: 443, password: pw, ports: "20000-30000,40000", hop-interval: 30, obfs: salamander, obfs-password: ob, up: "30 Mbps", down: 1 Gbps, sni: h.example.com}
+  - {name: HY1, type: hysteria, server: h1.example.com, port: 443, auth-str: a, obfs: x, protocol: udp, up: "20 Mbps", down: "100 Mbps", ports: "40000-41000", skip-cert-verify: true}
+  - {name: TUIC5, type: tuic, server: tu.example.com, port: 443, uuid: %[2]s, password: pw, congestion-controller: bbr, udp-relay-mode: native, reduce-rtt: true, heartbeat-interval: 10000, alpn: [h3]}
+  - {name: ANYTLS, type: anytls, server: a.example.com, port: 443, password: pw, client-fingerprint: chrome, sni: a.example.com, idle-session-check-interval: 30, idle-session-timeout: 30, min-idle-session: 2}
+  - {name: WG, type: wireguard, server: 162.159.192.1, port: 2408, ip: 172.16.0.2, ipv6: "2606:4700::2", private-key: "%[4]s", public-key: "%[5]s", reserved: [1, 2, 3], mtu: 1280}
+  - name: WG-MULTI
+    type: wireguard
+    ip: 10.0.0.2/32
+    private-key: "%[4]s"
+    peers:
+      - {server: wg1.example.com, port: 51820, public-key: "%[5]s", pre-shared-key: "%[1]s", allowed-ips: [10.0.0.0/24], reserved: "AQID"}
+      - {server: wg2.example.com, port: 51820, public-key: "%[5]s", allowed-ips: [0.0.0.0/0]}
+  - {name: SSH, type: ssh, server: ssh.example.com, port: 22, username: root, password: pw, host-key: ["ssh-ed25519 AAAA"], host-key-algorithms: [ssh-ed25519]}
+  - {name: SNELL4, type: snell, server: sn.example.com, port: 443, psk: psk, version: 4, obfs-opts: {mode: tls, host: www.bing.com}}
+  - {name: SNELL6, type: snell, server: sn.example.com, port: 443, psk: psk, version: 6}
+  - {name: SNELL3, type: snell, server: sn.example.com, port: 443, psk: psk, version: 3}
+  - {name: SNELL-OLD, type: snell, server: sn.example.com, port: 443, psk: psk}
+  - {name: TUIC4, type: tuic, server: tu.example.com, port: 443, token: tok}
+  - {name: HY1-TCP, type: hysteria, server: h.example.com, port: 443, auth-str: a, protocol: faketcp, up: 10, down: 10}
+  - {name: NAIVE, type: naive, server: n.example.com, port: 443, username: u, password: p}
+  - {name: XHTTP, type: vless, server: v.example.com, port: 443, uuid: %[2]s, network: xhttp}
+  - {name: AWG, type: wireguard, server: 1.2.3.4, port: 51820, ip: 10.0.0.2, private-key: "%[4]s", public-key: "%[5]s", amnezia-wg-option: {jc: 4}}
+`, tKey1, tUUID, tECH, tWGKey, tWGPub)
 }

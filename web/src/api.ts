@@ -323,6 +323,25 @@ export interface Settings {
   menu_bar_speed?: boolean; // only in the app: speed next to the menu-bar icon
 }
 
+export interface NodeShare {
+  name: string;
+  uri: string;
+  secrets: boolean;
+  source: string;
+  warnings?: string[];
+}
+
+export interface NodeExport {
+  format: string;
+  filename: string;
+  content: string;
+  secrets: boolean;
+  nodes: string[];
+  skipped?: { name: string; reason: string; code: string }[];
+  from_subscription?: { name: string; subscription: string }[];
+  warnings?: string[];
+}
+
 export interface DNSPolicy {
   match: string;
   server: string;
@@ -555,6 +574,10 @@ export const api = {
   nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),
   importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
+  nodeShare: (name: string, secrets = false) =>
+    call<NodeShare>("GET", `/v1/nodes/share?name=${encodeURIComponent(name)}${secrets ? "&secrets=true" : ""}`),
+  exportNodes: (format: string, secrets = false, names?: string[]) =>
+    call<NodeExport>("POST", `/v1/nodes/export${secrets ? "?secrets=true" : ""}`, { format, names }),
   rules: () => call<{ rules: Rule[] }>("GET", "/v1/rules"),
   addRule: (rule: string, position = 0) => call<Change>("POST", "/v1/rules/add", { rule, position }),
   ruleTypes: () => call<RuleTypes>("GET", "/v1/rules/types"),

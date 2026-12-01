@@ -23,6 +23,7 @@ import (
 	"github.com/chenhg5/linker/internal/core/dual"
 	"github.com/chenhg5/linker/internal/core/remote"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/export"
 	"github.com/chenhg5/linker/internal/helper"
 	"github.com/chenhg5/linker/internal/mcp"
 	"github.com/chenhg5/linker/internal/netinfo"
@@ -317,6 +318,92 @@ func init() {
 				return do[api.NodeList](ctx, e, http.MethodGet, path, nil)
 			},
 			Human: humanNodes,
+		},
+		{
+			Noun: "node", Verb: "share", Summary: "print a node's share link (secrets are placeholders unless --secrets)",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "node name"},
+				{Name: "secrets", Kind: KindBool, Usage: "include the password, UUID or key: anyone with the link can use the node"},
+			},
+			Example: "linker node share --name \"HK 01\"",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := url.Values{"name": {e.Str("name")}}
+				if e.Bool("secrets") {
+					q.Set("secrets", "true")
+				}
+				return do[api.NodeShare](ctx, e, http.MethodGet, "/v1/nodes/share?"+q.Encode(), nil)
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.NodeShare)
+				fmt.Fprintln(w, r.URI)
+				if !r.Secrets {
+					fmt.Fprintln(w, "note: secrets are placeholders; add --secrets for a link others can import")
+				}
+				for _, x := range r.Warnings {
+					fmt.Fprintln(w, "note: "+x)
+				}
+			},
+		},
+		{
+			Noun: "node", Verb: "export", Summary: "export nodes as Clash YAML, sing-box outbounds or a base64 link list (secrets are placeholders unless --secrets)",
+			Flags: []FlagSpec{
+				{Name: "format", Kind: KindString, Required: true, Usage: "clash, singbox or links"},
+				{Name: "name", Kind: KindStrings, Usage: "node to export (repeatable; default: every node)"},
+				{Name: "secrets", Kind: KindBool, Usage: "include passwords, UUIDs and keys"},
+				{Name: "output", Kind: KindString, Usage: "write the export to this file (mode 0600 with --secrets) instead of printing it"},
+			},
+			Example: "linker node export --format clash --output nodes.yaml",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				path := "/v1/nodes/export"
+				if e.Bool("secrets") {
+					path += "?secrets=true"
+				}
+				var res export.Result
+				if err := call(ctx, e, http.MethodPost, path, api.NodesExport{Format: e.Str("format"), Names: e.Strs("name")}, &res); err != nil {
+					return nil, err
+				}
+				if out := e.Str("output"); out != "" {
+					mode := os.FileMode(0o644)
+					if res.Secrets {
+						mode = 0o600
+					}
+					if err := writeFileMode(out, []byte(res.Content), mode); err != nil {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: err.Error()}
+					}
+					return exportWritten{Result: res, Output: out}, nil
+				}
+				return res, nil
+			},
+			Human: func(w io.Writer, v any) {
+				var r export.Result
+				out := ""
+				switch x := v.(type) {
+				case exportWritten:
+					r, out = x.Result, x.Output
+				case export.Result:
+					r = x
+				}
+				if out == "" {
+					fmt.Fprint(w, r.Content)
+					if !strings.HasSuffix(r.Content, "\n") {
+						fmt.Fprintln(w)
+					}
+				} else {
+					fmt.Fprintf(w, "wrote %d nodes to %s\n", len(r.Nodes), out)
+				}
+				if !r.Secrets {
+					fmt.Fprintln(w, "note: secrets are placeholders (YOUR_PASSWORD, ...); add --secrets to include them")
+				}
+				for _, sk := range r.Skipped {
+					fmt.Fprintf(w, "skipped %s: %s\n", sk.Name, sk.Reason)
+				}
+				for _, fs := range r.FromSubscription {
+					fmt.Fprintf(w, "note: %s is %s\n", fs.Name, export.SubscriptionNote(fs.Subscription))
+				}
+				for _, x := range r.Warnings {
+					fmt.Fprintln(w, "note: "+x)
+				}
+			},
 		},
 		{
 			Noun: "node", Verb: "import", DryRun: true,
@@ -1468,6 +1555,26 @@ func humanRuleTypes(w io.Writer, v any) {
 	if len(rt.RuleSets) > 0 {
 		fmt.Fprintf(w, "rule sets: %s\n", strings.Join(rt.RuleSets, ", "))
 	}
+}
+
+// exportWritten is `node export --output`: the result (content included)
+// and where it went.
+type exportWritten struct {
+	export.Result
+	Output string `json:"output"`
+}
+
+// writeFileMode writes data atomically with mode (0600 for exports with
+// secrets).
+func writeFileMode(path string, data []byte, mode os.FileMode) error {
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, mode); err != nil {
+		return err
+	}
+	if err := os.Chmod(tmp, mode); err != nil {
+		return err
+	}
+	return os.Rename(tmp, path)
 }
 
 // dnsView is `dns show`.

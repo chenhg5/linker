@@ -113,6 +113,7 @@ Other MCP clients can run `linker mcp` as a stdio server. The [agent setup guide
 | --- | --- |
 | **Discover commands** | `linker schema` lists commands, flags and exit codes as JSON. |
 | **Explain routing** | `linker route explain --host example.com` shows the matching rule and route. |
+| **Share nodes** | `linker node share --name "HK 01"` prints a share link; `linker node export --format clash\|singbox\|links` exports nodes. Secrets are placeholders unless `--secrets`. |
 | **Explain DNS** | `linker dns query --name example.com` shows which DNS server answers, what it answers and whether it is a fake IP. |
 | **Edit rules** | `linker rule check --rule ...` validates a rule without saving it; `linker rule set --index N --rule ...` edits one in place; `linker rule types` lists types and policies. |
 | **Inspect traffic** | `linker traffic show`, `linker conn list`, `linker request list` (history of recent connections), `linker stats show` (data used per day and month, by app and line), `linker network show` (the network you are on and its policy) and `linker event list`. |
