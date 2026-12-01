@@ -77,7 +77,7 @@ jobs:
         env:
           UI_SMOKE_DIR: ${{ runner.temp }}/ui-smoke
       - uses: actions/upload-artifact@v4
-        if: failure()
+        if: always()
         with:
           name: ui-smoke
           path: |
