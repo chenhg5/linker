@@ -8,6 +8,7 @@ import { bytes, speed } from "../format";
 import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
 import { Segmented, usePoll, useToast } from "../components/ui";
+import { humanize } from "../errors";
 import { EnhancedSwitch } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
@@ -21,6 +22,7 @@ export default function Home() {
   const zh = lang === "zh";
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"import" | "sub">();
+  const [subURL, setSubURL] = useState("");
   // The mode to return to after a pause (smart or everything).
   const [lastMode, setLastMode] = useState(() => {
     try {
@@ -47,7 +49,10 @@ export default function Home() {
   const node = currentNode(status);
   const group = mainGroup(status);
   const isAuto = group && autoMember(status) === group.selected;
-  const place = node ? placeOf(node, zh, regions[node]?.country, regions[node]?.city) : undefined;
+  // DIRECT is no line at all: say so instead of naming a place.
+  const direct = node === "DIRECT";
+  const place = node && !direct ? placeOf(node, zh, regions[node]?.country, regions[node]?.city) : undefined;
+  const startError = !status.running && status.last_error ? humanize(status.last_error, t) ?? { text: status.last_error, raw: status.last_error, hint: undefined } : undefined;
   const d = node ? delays[node] : undefined;
   const q = qualityOf(d?.ms, d?.error);
 
@@ -104,8 +109,8 @@ export default function Home() {
           </button>
         </div>
         <p className="mt-6 text-[12px] text-muted">{t("home.welcomeHint")}</p>
-        {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} />}
-        {dialog === "sub" && <AddSubscriptionDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} />}
+        {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} />}
+        {dialog === "sub" && <AddSubscriptionDialog initialURL={subURL} onClose={() => (setDialog(undefined), setSubURL(""))} onDone={() => (setDialog(undefined), setSubURL(""), refresh())} />}
       </div>
     );
   }
@@ -145,12 +150,27 @@ export default function Home() {
                   {paused
                     ? t("home.pausedBodyMode")
                     : on
-                    ? place
+                    ? direct
+                      ? t("home.usingDirect")
+                      : place
                       ? t("home.using", { place: isAuto ? t("home.autoPlace", { place: place.place }) : place.place })
                       : t("home.usingUnknown")
+                    : startError
+                    ? ""
                     : t("home.tapToConnect")}
                 </span>
-                {active && <span className={`shrink-0 font-medium ${qualityTone}`}>· {qualityText}{d?.ms ? ` ${d.ms} ms` : ""}</span>}
+                {active && !direct && <span className={`shrink-0 font-medium ${qualityTone}`}>· {qualityText}{d?.ms ? ` ${d.ms} ms` : ""}</span>}
+                {active && (direct || q === "down") && (
+                  <button className="shrink-0 font-medium text-accent2 hover:underline" onClick={() => goTo("locations")}>
+                    · {t(direct ? "home.pickLine" : "home.switchLine")}
+                  </button>
+                )}
+                {!on && startError && (
+                  <span className="min-w-0 text-bad" title={startError.raw}>
+                    {startError.text}
+                    {startError.hint && <span className="ml-1 text-muted">{startError.hint}</span>}
+                  </span>
+                )}
               </p>
             </div>
             <div className="flex shrink-0 gap-6">
@@ -191,15 +211,15 @@ export default function Home() {
             <div className="mt-2.5 flex items-center gap-3">
               <Flag code={place?.code} size={30} />
               <div className="min-w-0">
-                <div className="truncate text-[15px] font-semibold">{isAuto ? t("home.auto") : place?.place ?? "—"}</div>
-                <div className="truncate text-[11.5px] text-muted">{(node && status.nicknames?.[node]) || place?.label}</div>
+                <div className="truncate text-[15px] font-semibold">{direct ? t("home.noLine") : isAuto ? t("home.auto") : place?.place ?? "—"}</div>
+                <div className="truncate text-[11.5px] text-muted">{direct ? t("home.noLineHint") : (node && status.nicknames?.[node]) || place?.label}</div>
               </div>
             </div>
           </button>
           <div className="card p-4">
             <div className="text-[12px] text-muted">{t("home.how")}</div>
             <div className="mt-2.5 max-w-full overflow-hidden">
-              <Segmented value={mode.value} options={modes} onChange={setMode} />
+              <Segmented compact value={mode.value} options={modes} onChange={setMode} />
             </div>
             <p className="mt-2 text-[11.5px] leading-snug text-muted">{mode.body}</p>
             {status.network_policy && (
