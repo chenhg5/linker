@@ -317,6 +317,7 @@ export interface Settings {
   dns_policy?: DNSPolicy[];
   launch_at_login?: boolean;
   launch_at_login_supported: boolean;
+  menu_bar_speed?: boolean; // only in the app: speed next to the menu-bar icon
 }
 
 export interface DNSPolicy {

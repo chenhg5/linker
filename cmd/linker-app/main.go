@@ -144,11 +144,16 @@ func run() error {
 		window.Hide()
 		e.Cancel()
 	})
-	show := func() {
+	// show brings the window up, on page (a page id such as "policies")
+	// when given; the UI switches pages on a "linker-go" event.
+	show := func(page string) {
 		window.Show()
 		window.Focus()
+		if page != "" {
+			window.ExecJS(fmt.Sprintf(`window.dispatchEvent(new CustomEvent("linker-go", {detail: %q}))`, page))
+		}
 	}
-	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show() })
+	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show("") })
 
 	newTray(app, svc, show)
 	return app.Run()

@@ -86,7 +86,7 @@ linker group select --group Proxy --member "YOUR_NODE_NAME"
 | Windows | `%AppData%\linker` |
 | Linux | `~/.config/linker` |
 
-使用 `LINKER_HOME` 或 `--home` 可以指定其他目錄。桌面 App 在處理程序內執行 daemon；關閉視窗後仍會繼續執行，需要停止時請從選單列或系統匣結束程式。
+使用 `LINKER_HOME` 或 `--home` 可以指定其他目錄。桌面 App 在處理程序內執行 daemon；關閉視窗後仍會繼續執行，需要停止時請從選單列或系統匣結束程式。選單列（系統匣）選單還能切換模式、系統代理、增強模式和主要策略群組的線路（含延遲），顯示網速，並複製終端機代理指令。
 
 系統代理涵蓋遵循該設定的應用程式。[main 分支的 macOS 增強模式](docs/enhanced-mode.md)透過虛擬網路介面（TUN）處理不遵循系統代理的應用程式流量，需安裝特權 helper 並取得管理員授權。它與瀏覽器擴充功能的 Profile 分流是不同的功能。
 

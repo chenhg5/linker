@@ -305,6 +305,7 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Select(req)
 	})
+	h("GET /v1/delays", func(r *http.Request) (any, error) { return s.Delays(), nil })
 	h("POST /v1/test", func(r *http.Request) (any, error) {
 		var req api.TestRequest
 		if err := decode(r, &req); err != nil {

@@ -1,72 +1,42 @@
 package main
 
 import (
-	"fmt"
+	"context"
 	"runtime"
+	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/traymenu"
 )
 
-// tray is the menu-bar icon: on/off, system proxy, mode and the selected
-// node of the first group, refreshed every two seconds.
+// tray is the menu-bar (tray) icon and its menu. What the menu shows is
+// decided by internal/traymenu from the daemon's state; this only draws it
+// and sends clicks to the Service, the same calls the window makes. It
+// looks again every second, so changes made in the window, the CLI or by
+// an agent show up within a second; the menu is rebuilt only when its
+// content changed (traymenu.Model.Key), and otherwise just the speed line
+// and the title are updated.
 type tray struct {
-	app     *application.App
-	svc     *daemon.Service
-	menu    *application.Menu
-	status  *application.MenuItem
-	toggle  *application.MenuItem
-	sysprox *application.MenuItem
-	modes   map[string]*application.MenuItem
-	route   *application.MenuItem
-	icon    *application.SystemTray
-	label   string
-	txt     trayText
+	app  *application.App
+	svc  *daemon.Service
+	menu *application.Menu
+	icon *application.SystemTray
+	show func(page string)
+	zh   bool
+
+	mu    sync.Mutex // guards the fields below (refresh runs on a ticker and after clicks)
+	key   string
+	title string
+	tip   string
+	speed *application.MenuItem
 }
 
-// compact formats bytes/s for the menu bar: 0, 980, 12K, 1.2M.
-func compact(bps int64) string {
-	switch {
-	case bps >= 10<<20:
-		return fmt.Sprintf("%dM", bps>>20)
-	case bps >= 1<<20:
-		return fmt.Sprintf("%.1fM", float64(bps)/(1<<20))
-	case bps >= 1<<10:
-		return fmt.Sprintf("%dK", bps>>10)
-	}
-	return fmt.Sprintf("%d", bps)
-}
-
-func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
-	t := &tray{app: app, svc: svc, menu: app.NewMenu(), modes: map[string]*application.MenuItem{}, txt: trayStrings(prefersChinese(), appName())}
-	t.status = t.menu.Add(appName()).SetEnabled(false)
-	t.route = t.menu.Add("").SetEnabled(false).SetHidden(true)
-	t.menu.AddSeparator()
-	t.toggle = t.menu.Add(t.txt.turnOn).OnClick(func(*application.Context) { go t.flip() })
-	t.sysprox = t.menu.AddCheckbox(t.txt.sysProxy, false).OnClick(func(c *application.Context) {
-		on := c.ClickedMenuItem().Checked()
-		go t.do(func() error {
-			_, err := svc.SetSystemProxy(api.SystemProxyRequest{Enabled: on})
-			return err
-		})
-	})
-	t.menu.AddSeparator()
-	for _, m := range []struct{ id, label string }{{"rule", t.txt.rule}, {"global", t.txt.global}, {"direct", t.txt.direct}} {
-		mode := m.id
-		t.modes[mode] = t.menu.AddRadio(m.label, false).OnClick(func(*application.Context) {
-			go t.do(func() error {
-				_, err := svc.SetMode(api.ModeRequest{Mode: mode})
-				return err
-			})
-		})
-	}
-	t.menu.AddSeparator()
-	t.menu.Add(t.txt.open).OnClick(func(*application.Context) { show() })
-	t.menu.Add(t.txt.quit).OnClick(func(*application.Context) { app.Quit() })
-
+func newTray(app *application.App, svc *daemon.Service, show func(page string)) *tray {
+	t := &tray{app: app, svc: svc, menu: app.NewMenu(), show: show, zh: prefersChinese()}
 	t.icon = app.SystemTray.New()
 	if runtime.GOOS == "darwin" {
 		t.icon.SetTemplateIcon(trayIcon) // a menu bar glyph that follows light and dark
@@ -74,7 +44,7 @@ func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
 		// Windows and Linux have no template icons: show the app's own icon,
 		// and open the window on a left click (the menu is on the right).
 		t.icon.SetIcon(appIcon)
-		t.icon.OnClick(show)
+		t.icon.OnClick(func() { show("") })
 	}
 	t.icon.SetMenu(t.menu)
 	t.refresh()
@@ -86,59 +56,106 @@ func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
 	return t
 }
 
-func (t *tray) flip() {
-	t.do(func() error {
-		if t.svc.Status().Running {
-			_, err := t.svc.Stop()
-			return err
+// model reads the daemon's state into a menu model.
+func (t *tray) model() traymenu.Model {
+	st := t.svc.Status()
+	in := traymenu.Input{Status: st, Delays: t.svc.Delays().Delays, ShowSpeed: t.svc.MenuBarSpeed(),
+		GOOS: runtime.GOOS, Zh: t.zh, Name: appName()}
+	if st.Running {
+		in.Traffic = t.svc.Traffic()
+	}
+	return traymenu.Build(in)
+}
+
+func (t *tray) refresh() {
+	m := t.model()
+	application.InvokeAsync(func() {
+		t.mu.Lock()
+		defer t.mu.Unlock()
+		if k := m.Key(); k != t.key {
+			t.key = k
+			t.menu.Clear()
+			t.speed = nil
+			t.add(t.menu, m.Items)
+		} else if it, ok := m.Find(traymenu.SpeedID); ok && t.speed != nil {
+			t.speed.SetLabel(it.Label)
 		}
-		_, err := t.svc.Start(api.StartRequest{SystemProxy: true})
-		return err
+		if m.Title != t.title {
+			t.icon.SetLabel(m.Title)
+			t.title = m.Title
+		}
+		if m.Tooltip != t.tip {
+			t.icon.SetTooltip(m.Tooltip)
+			t.tip = m.Tooltip
+		}
+		t.menu.Update()
 	})
 }
 
-func (t *tray) do(fn func() error) {
-	if err := fn(); err != nil {
+// add draws items into menu.
+func (t *tray) add(menu *application.Menu, items []traymenu.Item) {
+	for _, it := range items {
+		var mi *application.MenuItem
+		switch it.Kind {
+		case traymenu.Separator:
+			menu.AddSeparator()
+			continue
+		case traymenu.Submenu:
+			t.add(menu.AddSubmenu(it.Label), it.Items)
+			continue
+		case traymenu.Check:
+			mi = menu.AddCheckbox(it.Label, it.Checked)
+		case traymenu.Radio:
+			mi = menu.AddRadio(it.Label, it.Checked)
+		default:
+			mi = menu.Add(it.Label)
+		}
+		mi.SetEnabled(!it.Disabled && it.Kind != traymenu.Label)
+		if it.ID == traymenu.SpeedID {
+			t.speed = mi
+		}
+		if it.Action.Kind != "" {
+			act := it.Action
+			mi.OnClick(func(*application.Context) { go t.run(act) })
+		}
+	}
+}
+
+// run carries out a menu action through the Service, then shows the new
+// state at once.
+func (t *tray) run(a traymenu.Action) {
+	var err error
+	switch a.Kind {
+	case traymenu.ActToggleCore:
+		if a.On {
+			_, err = t.svc.Start(api.StartRequest{SystemProxy: true})
+		} else {
+			_, err = t.svc.Stop()
+		}
+	case traymenu.ActSystemProxy:
+		_, err = t.svc.SetSystemProxy(api.SystemProxyRequest{Enabled: a.On})
+	case traymenu.ActTUN:
+		_, err = t.svc.SetTUN(api.TUNRequest{Enabled: a.On})
+	case traymenu.ActMode:
+		_, err = t.svc.SetMode(api.ModeRequest{Mode: a.Mode})
+	case traymenu.ActSelect:
+		_, err = t.svc.Select(api.SelectRequest{Group: a.Group, Member: a.Member})
+	case traymenu.ActTest:
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		_, err = t.svc.Test(ctx, api.TestRequest{Group: a.Group})
+		cancel()
+	case traymenu.ActCopy:
+		application.InvokeAsync(func() { t.app.Clipboard.SetText(a.Text) })
+	case traymenu.ActOpen:
+		application.InvokeAsync(func() { t.show(a.Page) })
+	case traymenu.ActQuit:
+		application.InvokeAsync(func() { t.app.Quit() })
+		return
+	}
+	if err != nil {
 		application.InvokeAsync(func() {
 			t.app.Dialog.Error().SetTitle(appName()).SetMessage(err.Error()).Show()
 		})
 	}
 	t.refresh()
-}
-
-func (t *tray) refresh() {
-	st := t.svc.Status()
-	label := ""
-	if st.Running {
-		tr := t.svc.Traffic()
-		label = "↓" + compact(tr.DownBPS) + " ↑" + compact(tr.UpBPS)
-	}
-	application.InvokeAsync(func() {
-		if label != t.label {
-			t.icon.SetLabel(label)
-			t.label = label
-		}
-		if st.Running {
-			t.status.SetLabel(t.txt.on + st.Listen)
-			t.toggle.SetLabel(t.txt.turnOff)
-		} else {
-			t.status.SetLabel(t.txt.off)
-			t.toggle.SetLabel(t.txt.turnOn)
-		}
-		t.sysprox.SetChecked(st.SystemProxy != nil && st.SystemProxy.Enabled)
-		for id, item := range t.modes {
-			item.SetChecked(id == st.Mode)
-		}
-		if len(st.Groups) > 0 && st.Running {
-			g := st.Groups[0]
-			now := g.Selected
-			if g.Now != "" && g.Now != g.Selected {
-				now += " → " + g.Now
-			}
-			t.route.SetLabel(g.Name + ": " + now).SetHidden(false)
-		} else {
-			t.route.SetHidden(true)
-		}
-		t.menu.Update()
-	})
 }

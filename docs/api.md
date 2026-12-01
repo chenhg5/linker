@@ -61,6 +61,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/groups` | | `[{"name", "type", "strategy"?, "members", "selected", "now"}]`; `type` is `select`, `url-test`, `fallback` or `load-balance` (with `strategy` `round-robin` or `consistent-hashing`; `selected` is the member the latest connection went to) |
 | `POST /v1/groups/select` | `{"group", "member"}` | Change |
 | `POST /v1/test` | `{"names"?, "group"?, "url"?, "timeout_ms"?}` | delays, fastest first, failures last |
+| `GET /v1/delays` | | `{"delays": {name: {"ms"?, "error"?, "at"}}}`: the last latency test (`POST /v1/test`) of each node or group in the last ten minutes, kept in memory only (a restart forgets them) |
 | `GET /v1/apps` | | apps that used the network recently, one row per app: `name`, `path`, `match` and `matches` (every process name it runs as, e.g. `ChatGPT` and `ChatGPT Helper`; a per-app choice needs a `PROCESS-NAME` rule for each), `last_host`, `via`, `rule`, `route`, `routes` (open connections by where they go: `via`, `count`, a few `hosts`), and `background` for command-line tools and system services (the app hides those by default). Sorted by name, so the order stays put |
 | `POST /v1/check` | `{"sites"?}` | whether common sites open through Linker right now |
 | `GET /v1/events?limit=N` | | recent routing decisions with reasons, oldest first: `kind` (start, stop, reload, select, route, speed) and `text`, e.g. "Auto → la (fastest download, 866 KB/s); moved 3 open connections". Kept in memory (last 300) |
@@ -127,6 +128,8 @@ MCP: `audit_network {targets?, redact?}`.
 GET/PUT `/v1/settings` also carries `dns_hosts` (name → list of IP addresses or one domain, the profile's `dns.hosts`) and `dns_policy` (`[{"match", "server"}]`, `dns.policy`). Leaving either out of a PUT keeps it; an empty map or list clears it. CLI: `linker dns show`, `dns host-set`, `dns host-remove`, `dns policy-add`, `dns policy-remove` (all with `--dry-run`) and `linker dns query --name <domain> [--type AAAA]`; MCP: `dns_query {name, type?}`.
 
 GET/PUT `/v1/settings` additionally supports optional `tun_preserve_tailscale`.
+
+In the desktop app, GET/PUT `/v1/settings` also carries `menu_bar_speed`: whether the menu-bar icon shows the download and upload speed (macOS; on Windows the tray tooltip shows it either way). It is an app preference kept in `state.json`, not in the profile; outside the app GET leaves it out and a PUT with it is refused (`unsupported`).
 Absent on PUT preserves the setting. It is off by default and, only in enhanced
 mode, bypasses tailnet ranges and known Tailscale process names before ordinary
 proxy rules, including Global mode. CLI: `linker settings set --tailscale-bypass

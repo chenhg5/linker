@@ -95,6 +95,9 @@ type state struct {
 	// an update: the next daemon takes it over instead of starting its
 	// own, so the proxy keeps working while Linker is replaced.
 	HelperCore bool `json:"helper_core,omitempty"`
+	// HideMenuBarSpeed: the app's menu-bar icon shows no speed (an app
+	// preference, so not in the profile).
+	HideMenuBarSpeed bool `json:"hide_menu_bar_speed,omitempty"`
 }
 
 // subCache is the cached content of one subscription.
@@ -144,6 +147,7 @@ type Service struct {
 	traffic trafficState
 	apps    appTracker
 	reqs    requestLog
+	delays  delayCache
 	usage   usageLog
 	// The network the computer is on (guarded by netMu alone) and what its
 	// policy overlays (netOv, guarded by mu). See network.go.
@@ -1209,6 +1213,7 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 		}
 		return a.MS < b.MS
 	})
+	s.delays.record(delays, time.Now())
 	return api.TestResult{URL: testURL, Results: delays}, nil
 }
 

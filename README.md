@@ -86,7 +86,7 @@ Keep subscription URLs, node credentials and API tokens private.
 | Windows | `%AppData%\linker` |
 | Linux | `~/.config/linker` |
 
-Set `LINKER_HOME` or pass `--home` to use a different directory. The desktop app runs the daemon in-process; closing its window leaves it running. Quit from the menu bar or tray when you intend to stop it.
+Set `LINKER_HOME` or pass `--home` to use a different directory. The desktop app runs the daemon in-process; closing its window leaves it running. Quit from the menu bar or tray when you intend to stop it. The menu-bar (tray) menu also switches the mode, the system proxy, enhanced mode and the main groups' lines (with their latency), shows the speed, and copies a terminal proxy command.
 
 The system proxy covers apps that honor it. The [macOS enhanced mode on main](docs/enhanced-mode.md) uses a virtual network interface (TUN) to route traffic from apps that ignore the system proxy; it installs a privileged helper and requires administrator approval. This is separate from the browser extension's profile routing.
 
