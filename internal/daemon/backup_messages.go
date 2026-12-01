@@ -18,13 +18,14 @@ func backupMessages(messages []string) []api.BackupMessage {
 		"Subscription cache could not be saved; refresh subscriptions before restarting.":            "cache_failed",
 		"The enabled system proxy could not be updated to the restored listener.":                    "proxy_failed",
 		"Configuration was saved, but the core could not reload. The recovery point is available.":   "reload_failed",
+		"Module files could not be saved; check the data folder's permissions.":                      "module_files_failed",
 	}
 	for _, message := range messages {
 		code, ok := fixed[message]
 		m := api.BackupMessage{Code: code}
 		if !ok {
 			m.Code = "validation"
-			for _, pair := range [][2]string{{"node: ", "node"}, {"subscription: ", "subscription"}, {"rule set: ", "rule_set"}, {"setting: ", "setting"}, {"subscription unavailable: ", "subscription_unavailable"}, {"subscription has no usable nodes: ", "subscription_empty"}} {
+			for _, pair := range [][2]string{{"node: ", "node"}, {"subscription: ", "subscription"}, {"rule set: ", "rule_set"}, {"setting: ", "setting"}, {"subscription unavailable: ", "subscription_unavailable"}, {"subscription has no usable nodes: ", "subscription_empty"}, {moduleNoAddress, "module_no_address"}} {
 				if name, found := strings.CutPrefix(message, pair[0]); found {
 					m.Code = pair[1]
 					m.Params = map[string]string{"name": name}
@@ -36,3 +37,8 @@ func backupMessages(messages []string) []api.BackupMessage {
 	}
 	return out
 }
+
+// moduleNoAddress starts the warning that a remote module's address is not
+// in the backup (exported without secrets) and not known here: it is
+// restored without one, so it is no longer updated.
+const moduleNoAddress = "module restored without its address: "

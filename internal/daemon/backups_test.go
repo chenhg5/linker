@@ -279,7 +279,7 @@ func TestRestoreValidatesSubscriptionsWithoutBackingUpCaches(t *testing.T) {
 	p.Subscriptions = []profile.Subscription{{Name: "Fixture", URL: server.URL}}
 	p.Groups = []profile.Group{{Name: "Proxy", Type: "select", Use: []string{"Fixture"}}}
 	p.Rules = []string{"MATCH,Proxy"}
-	doc, _ := backup.Export(p, map[string]string{"Proxy": "sub-node"}, true)
+	doc, _ := backup.Export(p, map[string]string{"Proxy": "sub-node"}, nil, true)
 	b, _ := backup.Encode(doc)
 	v := restorePreviewOf(t, s, string(b))
 	if !v.CanApply || requests.Load() != 1 {

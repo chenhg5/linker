@@ -58,7 +58,7 @@ linker module update --name "Block Ads"                # read it now, show what 
 linker module apply --preview u-0a1b2c3d4e5f           # use the newer version
 ```
 
-The address may carry a token: like subscription addresses it is masked in the app, the API (unless `?secrets=true`), logs and errors. Modules are kept in Linker's data folder (`state.json` and `modules/`), not in the profile, so profile exports and backups do not include them.
+The address may carry a token: like subscription addresses it is masked in the app, the API (unless `?secrets=true`), logs and errors. Modules are kept in Linker's data folder (`state.json` and `modules/`), not in the profile. Backups include them (name, switch, order, content, via); a module's address only when you export with credentials. Restoring previews which modules come and go.
 
 ## Where it shows
 

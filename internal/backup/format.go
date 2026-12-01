@@ -37,6 +37,9 @@ type Document struct {
 	Profile         *profile.Profile  `json:"profile"`
 	Selected        map[string]string `json:"selected"`
 	Omitted         []Omission        `json:"omitted,omitempty"`
+	// Modules are the modules in list order. Absent (a backup made before
+	// modules were kept): a restore leaves the current modules alone.
+	Modules []Module `json:"modules,omitempty"`
 }
 type Omission struct {
 	Kind     string   `json:"kind"`
@@ -164,15 +167,18 @@ func urlFields(p *profile.Profile) map[string]*string {
 }
 func isURL(v string) bool { u, err := url.Parse(v); return err == nil && u.Scheme != "" }
 
-func Export(p *profile.Profile, selected map[string]string, secrets bool) (*Document, error) {
+// Export makes a document of p, the group choices and the modules (nil:
+// none kept, as in a backup from before modules were).
+func Export(p *profile.Profile, selected map[string]string, mods []Module, secrets bool) (*Document, error) {
 	cp, err := normalize(p)
 	if err != nil {
 		return nil, err
 	}
-	d := &Document{Format: Format, Version: Version, CreatedAt: time.Now().UTC(), IncludesSecrets: secrets, Salt: ID(), Profile: cp, Selected: maps.Clone(selected)}
+	d := &Document{Format: Format, Version: Version, CreatedAt: time.Now().UTC(), IncludesSecrets: secrets, Salt: ID(), Profile: cp, Selected: maps.Clone(selected), Modules: cloneModules(mods)}
 	if secrets {
 		return d, nil
 	}
+	redactModules(d)
 	for i := range cp.Proxies {
 		n := cp.Proxies[i].Node
 		d.Omitted = append(d.Omitted, Omission{Kind: "node", Name: n.Name, Identity: digest(d.Salt, publicNode(n)), Required: required(n)})
@@ -199,6 +205,18 @@ func Export(p *profile.Profile, selected map[string]string, secrets bool) (*Docu
 	}
 	return d, nil
 }
+
+// cloneModules deep-copies mods, keeping nil apart from empty.
+func cloneModules(mods []Module) []Module {
+	if mods == nil {
+		return nil
+	}
+	b, _ := json.Marshal(mods)
+	out := []Module{}
+	json.Unmarshal(b, &out)
+	return out
+}
+
 func Encode(d *Document) ([]byte, error) { return json.MarshalIndent(d, "", "  ") }
 func Decode(b []byte) (*Document, error) {
 	if len(b) > MaxSize {
@@ -222,9 +240,36 @@ func Decode(b []byte) (*Document, error) {
 	return &d, nil
 }
 
+// Prepared is a document ready to restore: the profile with credentials
+// filled in, the modules (nil: leave the current ones), the credentials
+// that could not be (Issues: they block a restore) and the modules whose
+// address could not be (restored without one).
+type Prepared struct {
+	Profile       *profile.Profile
+	Modules       []Module
+	Issues        []string
+	ModulesNoAddr []string
+}
+
 // Prepare fills only omitted credentials from identical current identities.
 // A public file cannot smuggle supplied credentials past its omission manifest.
-func Prepare(d *Document, current *profile.Profile) (*profile.Profile, []string, error) {
+func Prepare(d *Document, current *profile.Profile, currentMods []Module) (*Prepared, error) {
+	p, issues, err := prepareProfile(d, current)
+	if err != nil {
+		return nil, err
+	}
+	omissions := map[string]Omission{}
+	for _, o := range d.Omitted {
+		omissions[o.Kind+":"+o.Name] = o
+	}
+	mods, lost, err := prepareModules(d, currentMods, omissions)
+	if err != nil {
+		return nil, err
+	}
+	return &Prepared{Profile: p, Modules: mods, Issues: issues, ModulesNoAddr: lost}, nil
+}
+
+func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []string, error) {
 	// Clone without applying profile defaults to intentionally blank URLs.
 	b, _ := json.Marshal(d.Profile)
 	var p profile.Profile
@@ -356,8 +401,8 @@ func text(v any) string {
 	return string(b)
 }
 func Diff(before, after *profile.Profile, oldSelected, newSelected map[string]string) []Difference {
-	a, _ := Export(before, oldSelected, false)
-	b, _ := Export(after, newSelected, false)
+	a, _ := Export(before, oldSelected, nil, false)
+	b, _ := Export(after, newSelected, nil, false)
 	// Export cannot fail for validated profiles. Invalid imports are reported
 	// separately and must never be copied into a diagnostic response.
 	if a == nil || b == nil {

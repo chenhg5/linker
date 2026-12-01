@@ -30,7 +30,7 @@ func testProfile() *profile.Profile {
 func TestPublicExportDoesNotMutateOrLeak(t *testing.T) {
 	p := testProfile()
 	before, _ := json.Marshal(p)
-	d, err := Export(p, map[string]string{"Proxy": "test-node"}, false)
+	d, err := Export(p, map[string]string{"Proxy": "test-node"}, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestPublicExportDoesNotMutateOrLeak(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	restored, issues, err := Prepare(decoded, p)
+	restored, issues, err := prepareT(decoded, p)
 	if err != nil || len(issues) > 0 {
 		t.Fatalf("public restore rejected matching identity: %v %v", err, issues)
 	}
@@ -63,7 +63,7 @@ func TestFullRoundTripAndShareURI(t *testing.T) {
 	p := testProfile()
 	uri := "ss://" + base64.RawURLEncoding.EncodeToString([]byte("aes-128-gcm:fixture-share-password")) + "@127.0.0.1:23456#shared-node"
 	p.Proxies = append(p.Proxies, profile.ProxyEntry{URI: uri})
-	pub, err := Export(p, nil, false)
+	pub, err := Export(p, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestFullRoundTripAndShareURI(t *testing.T) {
 	if bytes.Contains(b, []byte(uri)) || bytes.Contains(b, []byte("fixture-share-password")) {
 		t.Fatal("share URI leaked")
 	}
-	full, err := Export(p, map[string]string{"Proxy": "test-node"}, true)
+	full, err := Export(p, map[string]string{"Proxy": "test-node"}, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestFullRoundTripAndShareURI(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	restored, issues, err := Prepare(decoded, profile.Default())
+	restored, issues, err := prepareT(decoded, profile.Default())
 	if err != nil || len(issues) > 0 {
 		t.Fatal("full restore should not require current secrets")
 	}
@@ -93,13 +93,13 @@ func TestFullRoundTripAndShareURI(t *testing.T) {
 }
 func TestPublicRestorePreservesNewSecretsAndBlocksMissing(t *testing.T) {
 	p := testProfile()
-	d, _ := Export(p, nil, false)
+	d, _ := Export(p, nil, nil, false)
 	p.Proxies[0].Password = "new-fixture-password"
-	got, issues, err := Prepare(d, p)
+	got, issues, err := prepareT(d, p)
 	if err != nil || len(issues) > 0 || got.Proxies[0].Password != "new-fixture-password" {
 		t.Fatal("existing secrets were overwritten")
 	}
-	_, issues, err = Prepare(d, profile.Default())
+	_, issues, err = prepareT(d, profile.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,22 +107,22 @@ func TestPublicRestorePreservesNewSecretsAndBlocksMissing(t *testing.T) {
 		t.Fatal("missing identities were not listed")
 	}
 	p.Proxies[0].Server = "192.0.2.2"
-	_, issues, err = Prepare(d, p)
+	_, issues, err = prepareT(d, p)
 	if err != nil || !slices.Contains(issues, "node: test-node") {
 		t.Fatal("credentials were copied to a changed server identity")
 	}
 	p = testProfile()
 	p.Proxies[0].Password = ""
-	_, issues, err = Prepare(d, p)
+	_, issues, err = prepareT(d, p)
 	if err != nil || !slices.Contains(issues, "node: test-node") {
 		t.Fatal("missing credential field accepted")
 	}
 }
 func TestBackupValidationAndRedactedDiff(t *testing.T) {
 	p := testProfile()
-	d, _ := Export(p, nil, false)
+	d, _ := Export(p, nil, nil, false)
 	d.Profile.Proxies[0].Password = "smuggled-fixture"
-	if _, _, err := Prepare(d, p); err == nil {
+	if _, _, err := prepareT(d, p); err == nil {
 		t.Fatal("public payload accepted credentials")
 	}
 	for _, b := range [][]byte{[]byte(`{`), []byte(`{"format":"other","version":1}`), []byte(strings.Repeat("x", MaxSize+1))} {
@@ -144,7 +144,7 @@ func TestBackupValidationAndRedactedDiff(t *testing.T) {
 	}) || !slices.ContainsFunc(changes, func(d Difference) bool { return d.Section == "rules" && d.Kind == "removed" }) {
 		t.Fatal("sensitive or ordering change was missed")
 	}
-	full, _ := Export(old, nil, true)
+	full, _ := Export(old, nil, nil, true)
 	b, _ = Encode(full)
 	b = bytes.Replace(b, []byte(`"version": 1`), []byte(`"version": 99`), 1)
 	if _, err := Decode(b); err == nil {
@@ -155,18 +155,18 @@ func TestBackupValidationAndRedactedDiff(t *testing.T) {
 func TestDNSPolicyRedactionAndRuleLCS(t *testing.T) {
 	p := testProfile()
 	p.DNS.Policy = []profile.DNSPolicy{{Match: "example.com", Server: "https://dns.example/fixture-private"}}
-	d, _ := Export(p, nil, false)
+	d, _ := Export(p, nil, nil, false)
 	encoded, _ := Encode(d)
 	if bytes.Contains(encoded, []byte("fixture-private")) {
 		t.Fatal("policy address leaked")
 	}
-	got, issues, err := Prepare(d, p)
+	got, issues, err := prepareT(d, p)
 	if err != nil || len(issues) > 0 || got.DNS.Policy[0].Server != p.DNS.Policy[0].Server {
 		t.Fatal("policy restore failed")
 	}
 	current := p.Clone()
 	current.DNS.Policy[0].Server = "https://other.example/private"
-	_, issues, err = Prepare(d, current)
+	_, issues, err = prepareT(d, current)
 	if err != nil || !slices.Contains(issues, "setting: dns.policy.0") {
 		t.Fatal("missing policy URL was not blocked")
 	}
@@ -257,4 +257,13 @@ func TestRuleLCSRepeatedLines(t *testing.T) {
 			}
 		}
 	}
+}
+
+// prepareT is Prepare as the profile tests use it.
+func prepareT(d *Document, current *profile.Profile) (*profile.Profile, []string, error) {
+	got, err := Prepare(d, current, nil)
+	if err != nil {
+		return nil, nil, err
+	}
+	return got.Profile, got.Issues, nil
 }

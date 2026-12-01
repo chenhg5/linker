@@ -14,7 +14,7 @@ func TestStoreRotationIsolationAndPermissions(t *testing.T) {
 	other := Store{Dir: filepath.Join(root, "other", "backups")}
 	var newest Info
 	for i := range 12 {
-		d, _ := Export(testProfile(), nil, true)
+		d, _ := Export(testProfile(), nil, nil, true)
 		d.CreatedAt = time.Now().Add(time.Duration(i) * time.Second)
 		var err error
 		newest, err = s.Save(d, "before test change")
@@ -69,7 +69,7 @@ func TestStoreRefusesSymlinksAndExportOverwrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := Store{Dir: linked}
-	d, _ := Export(testProfile(), nil, true)
+	d, _ := Export(testProfile(), nil, nil, true)
 	if _, err := s.Save(d, "test"); err == nil {
 		t.Fatal("symlink directory accepted")
 	}
@@ -84,13 +84,13 @@ func TestStoreRefusesSymlinksAndExportOverwrite(t *testing.T) {
 func TestNewestWrittenRecoveryPointSurvivesClockAdjustment(t *testing.T) {
 	s := Store{Dir: filepath.Join(t.TempDir(), "backups")}
 	for i := range Keep {
-		d, _ := Export(testProfile(), nil, true)
+		d, _ := Export(testProfile(), nil, nil, true)
 		d.CreatedAt = time.Now().Add(time.Duration(i+1) * time.Hour)
 		if _, err := s.Save(d, "future fixture"); err != nil {
 			t.Fatal(err)
 		}
 	}
-	d, _ := Export(testProfile(), nil, true)
+	d, _ := Export(testProfile(), nil, nil, true)
 	info, err := s.Save(d, "current fixture")
 	if err != nil {
 		t.Fatal(err)

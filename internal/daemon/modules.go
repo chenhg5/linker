@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/backup"
 	"github.com/chenhg5/linker/internal/profile"
 )
 
@@ -952,4 +953,79 @@ func (s *Service) ModuleLoop(ctx context.Context) {
 		case <-t.C:
 		}
 	}
+}
+
+// backupModulesLocked are the modules as a backup keeps them, in list
+// order (never nil). Callers hold s.mu.
+func (s *Service) backupModulesLocked() []backup.Module {
+	out := []backup.Module{}
+	for _, m := range s.st.Modules {
+		mod := s.module(m.Name)
+		if mod == nil {
+			continue
+		}
+		out = append(out, backup.Module{Name: m.Name, URL: m.URL, Interval: m.Interval, Enabled: m.Enabled, Via: m.Via,
+			Content: *mod, Skipped: slices.Clone(m.Skipped)})
+	}
+	return out
+}
+
+// restoredModules turns a backup's modules into the module list and
+// contents, keeping what the current ones know (when added, checked) where
+// a module is unchanged. Callers hold s.mu.
+func (s *Service) restoredModules(mods []backup.Module) ([]moduleMeta, map[string]*profile.Module) {
+	now := s.now()
+	metas := []moduleMeta{}
+	contents := map[string]*profile.Module{}
+	for _, b := range mods {
+		content := b.Content
+		m := moduleMeta{Name: b.Name, Description: content.Description, URL: b.URL, Interval: b.Interval, Enabled: b.Enabled, Via: b.Via,
+			Skipped: slices.Clone(b.Skipped), Added: now, Updated: now}
+		if m.URL == "" {
+			m.Interval = ""
+		} else if m.Interval == "" {
+			m.Interval = moduleDefaultInterval.String()
+		}
+		if i := slices.IndexFunc(s.st.Modules, func(x moduleMeta) bool { return x.Name == b.Name }); i >= 0 {
+			cur := s.st.Modules[i]
+			m.Added = cur.Added
+			if old := s.module(b.Name); old != nil && moduleHash(old) == moduleHash(&content) {
+				m.Updated = cur.Updated
+			}
+			if cur.URL == m.URL {
+				m.Checked, m.LastError = cur.Checked, cur.LastError
+			}
+		}
+		metas = append(metas, m)
+		contents[b.Name] = &content
+	}
+	return metas, contents
+}
+
+// swapModules puts in another module list and its contents, returning
+// what was there. Callers hold s.mu.
+func (s *Service) swapModules(metas []moduleMeta, contents map[string]*profile.Module) ([]moduleMeta, map[string]*profile.Module) {
+	prevMetas, prevMods := s.st.Modules, s.mods
+	s.st.Modules, s.mods = metas, contents
+	return prevMetas, prevMods
+}
+
+// saveRestoredModules writes the restored modules' files and removes the
+// files of modules that are gone and of waiting updates. Callers hold s.mu.
+func (s *Service) saveRestoredModules(old []moduleMeta) error {
+	keep := map[string]bool{}
+	for _, m := range s.st.Modules {
+		keep[m.Name] = true
+		if err := writeModuleFile(s.modulePath(m.Name), moduleFile{Module: *s.mods[m.Name], Skipped: m.Skipped}); err != nil {
+			return err
+		}
+		_ = os.Remove(s.moduleNextPath(m.Name))
+	}
+	for _, m := range old {
+		if !keep[m.Name] {
+			_ = os.Remove(s.modulePath(m.Name))
+			_ = os.Remove(s.moduleNextPath(m.Name))
+		}
+	}
+	return nil
 }

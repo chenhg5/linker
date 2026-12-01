@@ -95,6 +95,10 @@ export default function Backups() {
         return t("backup.msg.cache_failed", { name });
       case "proxy_failed":
         return t("backup.msg.proxy_failed", { name });
+      case "module_no_address":
+        return t("backup.msg.module_no_address", { name });
+      case "module_files_failed":
+        return t("backup.msg.module_files_failed", { name });
       // The page already explains these conditions beside the controls.
       case "preserve":
       case "missing_hint":
@@ -198,6 +202,7 @@ export default function Backups() {
     rule_sets: t("backup.s.lists"),
     groups: t("backup.s.groups"),
     network_policies: t("backup.s.network"),
+    modules: t("backup.s.modules"),
     selected: t("backup.s.selected"),
     rules: t("backup.s.rules"),
     settings: t("backup.s.settings"),

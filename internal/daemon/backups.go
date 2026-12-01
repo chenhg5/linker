@@ -19,7 +19,9 @@ import (
 )
 
 type restorePreview struct {
-	Profile  *profile.Profile
+	Profile *profile.Profile
+	// Modules: the backup's modules; nil leaves the current ones.
+	Modules  []backup.Module
 	Selected map[string]string
 	Base     string
 	Until    time.Time
@@ -53,12 +55,13 @@ func (s *Service) backupBaseLocked() string {
 	b, _ := json.Marshal(struct {
 		Revision string
 		Selected map[string]string
-	}{s.rev, s.personalSelectionsLocked()})
+		Modules  []backup.Module
+	}{s.rev, s.personalSelectionsLocked(), s.backupModulesLocked()})
 	h := sha256.Sum256(b)
 	return hex.EncodeToString(h[:])
 }
 func (s *Service) saveBackupLocked(reason string) (backup.Info, error) {
-	d, err := backup.Export(s.prof, s.personalSelectionsLocked(), true)
+	d, err := backup.Export(s.prof, s.personalSelectionsLocked(), s.backupModulesLocked(), true)
 	if err != nil {
 		return backup.Info{}, errorf(api.CodeInvalid, "check the current profile", "cannot snapshot current configuration")
 	}
@@ -103,15 +106,15 @@ func bulkRulesChanged(before, after []string) bool {
 func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p, selected := s.prof, s.personalSelectionsLocked()
+	p, selected, mods := s.prof, s.personalSelectionsLocked(), s.backupModulesLocked()
 	if req.BackupID != "" {
 		d, err := s.backupStore().Read(req.BackupID)
 		if err != nil {
 			return api.BackupExport{}, errorf(api.CodeNotFound, "choose an ID from profile list-backups", "cannot read recovery point")
 		}
-		p, selected = d.Profile, d.Selected
+		p, selected, mods = d.Profile, d.Selected, d.Modules
 	}
-	d, err := backup.Export(p, selected, req.IncludeSecrets)
+	d, err := backup.Export(p, selected, mods, req.IncludeSecrets)
 	if err != nil {
 		return api.BackupExport{}, errorf(api.CodeInvalid, "check the profile", "cannot export configuration")
 	}
@@ -132,9 +135,13 @@ func (s *Service) ListBackups() (api.BackupList, error) {
 }
 
 // checkRestoreLocked validates against current resources without changing
-// selections, network overlays, or the core's desired selections.
-func (s *Service) checkRestoreLocked(p *profile.Profile, selected map[string]string) error {
+// selections, network overlays, modules, or the core's desired selections.
+func (s *Service) checkRestoreLocked(p *profile.Profile, selected map[string]string, mods []backup.Module) error {
 	prevSel, prevOv, prevWant, prevFiles := s.st.Selected, s.netOv, s.wantSel, s.compiledFiles
+	if mods != nil {
+		prevMetas, prevMods := s.swapModules(s.restoredModules(mods))
+		defer func() { s.swapModules(prevMetas, prevMods); s.layerFixup() }()
+	}
 	defer func() { s.st.Selected = prevSel; s.netOv = prevOv; s.wantSel = prevWant; s.compiledFiles = prevFiles }()
 	s.st.Selected = maps.Clone(selected)
 	n, known := s.Network()
@@ -180,10 +187,11 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	if err != nil {
 		return api.RestorePreview{}, errorf(api.CodeBadRequest, "use a supported Linker backup file or a listed recovery point", "invalid or unavailable backup")
 	}
-	p, issues, err := backup.Prepare(d, s.prof)
+	prep, err := backup.Prepare(d, s.prof, s.backupModulesLocked())
 	if err != nil {
 		return api.RestorePreview{}, errorf(api.CodeInvalid, "re-export using Include credentials, or choose another recovery point", "backup contains inconsistent or invalid omission metadata")
 	}
+	p, issues := prep.Profile, prep.Issues
 	if issues == nil {
 		issues = []string{}
 	}
@@ -194,7 +202,10 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 		out.Warnings = append(out.Warnings, "The backup's enhanced-mode switch is not restored.")
 	}
 	p.TUN = s.prof.TUN
-	out.Changes = backup.Diff(s.prof, p, s.personalSelectionsLocked(), d.Selected)
+	out.Changes = append(backup.Diff(s.prof, p, s.personalSelectionsLocked(), d.Selected), backup.ModuleDiff(s.backupModulesLocked(), prep.Modules)...)
+	for _, name := range prep.ModulesNoAddr {
+		out.Warnings = append(out.Warnings, moduleNoAddress+name)
+	}
 	if len(issues) > 0 {
 		out.Warnings = append(out.Warnings, "Missing credentials or URLs: re-export the source with Include credentials enabled.")
 		return out, nil
@@ -213,7 +224,7 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	for name, c := range fetched {
 		s.subs[name] = c
 	}
-	err = s.checkRestoreLocked(p, d.Selected)
+	err = s.checkRestoreLocked(p, d.Selected, prep.Modules)
 	s.subs = oldSubs
 	if len(fetched) > 0 {
 		out.Warnings = append(out.Warnings, "Required subscriptions were read for validation; no cache files are saved until you apply.")
@@ -236,7 +247,7 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 		return api.RestorePreview{}, errorf(api.CodeConflict, "wait for an earlier preview to expire", "too many pending previews")
 	}
 	id := backup.ID()
-	s.restorePreviews[id] = restorePreview{Profile: p, Selected: maps.Clone(d.Selected), Base: out.BaseRevision, Until: out.ExpiresAt, Source: source, Fetched: fetched}
+	s.restorePreviews[id] = restorePreview{Profile: p, Modules: prep.Modules, Selected: maps.Clone(d.Selected), Base: out.BaseRevision, Until: out.ExpiresAt, Source: source, Fetched: fetched}
 	out.PreviewID = id
 	out.CanApply = true
 	return out, nil
@@ -284,13 +295,13 @@ func (s *Service) RestoreBackup(req api.RestoreRequest) (result api.RestoreResul
 			s.subs = originalSubs
 		}
 	}()
-	if err := s.checkRestoreLocked(v.Profile, v.Selected); err != nil {
+	if err := s.checkRestoreLocked(v.Profile, v.Selected, v.Modules); err != nil {
 		return api.RestoreResult{}, err
 	}
 	if req.DryRun {
 		return api.RestoreResult{Change: sum(api.SumRestoreValid, "restore preview is valid").change(api.Change{DryRun: true, Revision: s.rev})}, nil
 	}
-	if len(backup.Diff(s.prof, v.Profile, s.personalSelectionsLocked(), v.Selected)) == 0 {
+	if len(backup.Diff(s.prof, v.Profile, s.personalSelectionsLocked(), v.Selected))+len(backup.ModuleDiff(s.backupModulesLocked(), v.Modules)) == 0 {
 		delete(s.restorePreviews, req.PreviewID)
 		return api.RestoreResult{Change: sum(api.SumRestoreUnchanged, "configuration unchanged").change(api.Change{Revision: s.rev})}, nil
 	}
@@ -308,9 +319,24 @@ func (s *Service) RestoreBackup(req api.RestoreRequest) (result api.RestoreResul
 		s.st.Selected = oldSelected
 		return api.RestoreResult{}, errorf(api.CodeInternal, "check state file permissions; recovery point was retained", "could not save restored group choices")
 	}
+	var oldMetas []moduleMeta
+	var oldMods map[string]*profile.Module
+	if v.Modules != nil {
+		oldMetas, oldMods = s.swapModules(s.restoredModules(v.Modules))
+	}
 	s.restoring = true
 	ch, applyErr := s.apply(v.Profile, false, sum(api.SumRestored, "configuration restored"))
 	s.restoring = false
+	if !ch.Applied && v.Modules != nil {
+		s.swapModules(oldMetas, oldMods)
+		s.layerFixup()
+	}
+	if ch.Applied && v.Modules != nil {
+		if err := s.saveRestoredModules(oldMetas); err != nil {
+			result.Warnings = append(result.Warnings, "Module files could not be saved; check the data folder's permissions.")
+		}
+		_ = s.writeStateLocked()
+	}
 	if !ch.Applied {
 		s.st.Selected = oldSelected
 		if err = s.writeStateLocked(); err != nil {

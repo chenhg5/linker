@@ -9,10 +9,10 @@ logs, traffic, tokens, Helper recovery journals, or the update handoff state.
 
 ## Export
 
-**Include node credentials and subscription addresses** is off by default.
+**Include node credentials, subscription and module addresses** is off by default.
 A public export normalizes share links to structured nodes and omits their
 credentials, transport authentication parameters, REALITY key/ID fields,
-subscription/rule-set URLs, DNS policy server addresses and other configured URLs. URLs can contain access
+subscription/rule-set URLs, module addresses, DNS policy server addresses and other configured URLs. URLs can contain access
 credentials in paths as well as queries. The file still contains configuration
 names, server addresses, rules and network-policy matches.
 
@@ -115,7 +115,14 @@ The callback must not call another Service method or acquire its lock.
 
 The version-1 JSON envelope has `format: "linker-backup"`, `version`, creation
 time, `includes_secrets`, a random omission salt, the typed `profile`, personal
-`selected` choices, and an omission manifest. It has no filesystem paths or
+`selected` choices, `modules` (each module's name, switch, address, interval,
+via, content and skipped parts, in list order) and an omission manifest. A
+public export leaves module addresses out (omission kind `module`); a restore
+on the same computer fills them in again, elsewhere the module is restored
+without its address (warning code `module_no_address`) and is no longer
+updated. A file without `modules` (made before modules were kept) leaves the
+current modules as they are. The restore preview lists modules added,
+removed, changed and reordered (section `modules`). It has no filesystem paths or
 runtime-state import fields. Unknown envelope fields/versions and files over
 8 MiB are rejected. This is a configuration backup, not a filesystem archive.
 
