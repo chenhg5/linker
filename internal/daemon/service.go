@@ -406,7 +406,9 @@ func (s *Service) helperState() string {
 		return "missing"
 	}
 	if v, ok := s.core.(interface{ HelperVersion() string }); ok {
-		if hv := v.HelperVersion(); hv != "" && hv != version.Version {
+		// A helper from before versions were reported says nothing: it is
+		// older than this Linker too.
+		if v.HelperVersion() != version.Version {
 			return "outdated"
 		}
 	}
