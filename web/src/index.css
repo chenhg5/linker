@@ -75,6 +75,13 @@ html,
 body,
 #root {
   height: 100%;
+  /* Only the sidebar list and the page content scroll; the window never does. */
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+.sidebar-scroll {
+  scrollbar-width: thin;
 }
 
 body {
