@@ -89,11 +89,16 @@ function CurrentNetwork({ info }: { info: NetworkInfo }) {
   const { t } = useT();
   const n = info.network;
   const kind = n.type === "wifi" ? (n.ssid ? t("np.wifiNamed", { ssid: n.ssid }) : "Wi-Fi") : n.type === "ethernet" ? t("np.ethernet") : t("np.other");
-  const router = n.router_mac ? t("np.router", { mac: n.router_mac }) : n.gateway ? t("np.gateway", { ip: n.gateway }) : "";
+  // Interface, gateway and router: what a policy can match on.
+  const details = [
+    n.interface ? t("np.iface", { name: n.interface }) : "",
+    n.gateway ? t("np.gateway", { ip: n.gateway }) : "",
+    n.router_mac ? t("np.router", { mac: n.router_mac }) : "",
+  ].filter(Boolean);
   return (
     <span>
       {t("np.now", { kind })}
-      {router && <span className="ml-2 font-mono text-[12px] font-normal text-muted">{router}</span>}
+      {details.length > 0 && <span className="ml-2 font-mono text-[12px] font-normal text-muted">{details.join(" · ")}</span>}
     </span>
   );
 }
