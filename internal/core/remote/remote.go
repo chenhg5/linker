@@ -199,7 +199,7 @@ func Handler(c core.Core) http.Handler {
 	return mux
 }
 
-// Client drives a core served by Handler on a Unix socket.
+// Client drives a core served by Handler on a local socket or named pipe.
 type Client struct {
 	socket string
 	hc     *http.Client
@@ -209,8 +209,7 @@ type Client struct {
 func Dial(socket string) *Client {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "unix", socket)
+			return dialEndpoint(ctx, socket)
 		},
 		MaxIdleConns: 4,
 	}
