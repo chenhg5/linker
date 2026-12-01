@@ -14,6 +14,12 @@
 
 ---
 
+<p align="center">
+  <img src="docs/assets/linker-home.png" width="1000" alt="Linker 桌面首页：实时流量、当前线路、网络体检和应用连接。" />
+  <br />
+  <sub>Linker macOS 版 · 简体中文界面</sub>
+</p>
+
 Linker 让桌面操作和 Agent 自动化共用同一个代理引擎。你可以查看流量走向，为应用和网站选择线路，通过可读的 YAML 配置、JSON 命令行或本地 API 检查结果。项目基于 [sing-box](https://sing-box.sagernet.org/) 内核，设计参考 Surge。
 
 **桌面 App：** macOS、Windows。**命令行：** macOS、Windows、Linux。下文介绍 `main` 分支的能力，各版本实际包含的功能请查看[更新记录](CHANGELOG.md)。
