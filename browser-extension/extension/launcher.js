@@ -126,6 +126,13 @@ function renderGuard() {
   if(g.incident) $('guardIncident').textContent=`${g.incident.names.join('、')}：${g.incident.reason}。已关闭 ${g.incident.closed}/${g.incident.requested} 个标签页${g.incident.blocked ? '' : '（阻断规则未能安装，已直接请求关页）'}`;
 }
 
+function renderAgent() {
+  const agent=state.agent || {};
+  $('agentEnabled').checked=Boolean(agent.enabled);
+  $('agentStatus').textContent=agent.status==='connected' ? '已连接 · 本机 Agent 可操作当前 Profile' : agent.status==='connecting' ? '正在连接本机 Agent 组件…' : agent.enabled ? agent.error || 'Agent 组件未连接，请检查本机组件安装' : '接口已关闭';
+  $('agentProfile').textContent=agent.id ? `当前 Profile ID：${agent.id}` : '';
+}
+
 function render() {
   const cfg=state.config;
   $('profileTitle').textContent=cfg.label || '当前 Profile';
@@ -136,7 +143,7 @@ function render() {
   $('status').className=active ? 'connection-status on' : 'connection-status';
   nodeOptions($('routeNode'),cfg.node);
   for(const key of ['samples','timeout','maxMs','maxJitter']) $(key).value=cfg.policy[key];
-  renderGuard();renderSites();showView(view);
+  renderGuard();renderAgent();renderSites();showView(view);
   if(state.error) notice(state.error,true);
 }
 
@@ -163,6 +170,7 @@ $('routeForm').addEventListener('submit',event=>{
   event.preventDefault();if(!$('routeNode').value){notice('请先选择一条具体线路',true);$('routeNodeButton').focus();return;}perform(async()=>{const result=await request('activate',{node:$('routeNode').value,label:$('profileLabel').value});notice(result.message);showView('sites');});
 });
 $('deactivate').addEventListener('click',()=>perform(async()=>{notice((await request('deactivate')).message);}));
+$('agentEnabled').addEventListener('change',()=>perform(async()=>{notice((await request('setAgentAccess',{enabled:$('agentEnabled').checked})).message);}));
 $('guardEnabled').addEventListener('change',()=>perform(async()=>{notice((await request('setGuard',{enabled:$('guardEnabled').checked})).message);}));
 $('addSite').addEventListener('click',()=>siteDialog());
 $('cancelSite').addEventListener('click',()=>$('siteDialog').close());
@@ -182,4 +190,4 @@ document.addEventListener('keydown',event=>{
   if(event.key==='/' && view==='sites' && !event.ctrlKey && !event.metaKey && !event.altKey && !['INPUT','TEXTAREA','SELECT'].includes(event.target.tagName) && !document.querySelector('dialog[open]')){event.preventDefault();$('siteSearch').focus();}
 });
 refresh().catch(error=>notice(error.message,true));
-setInterval(async()=>{if(working || document.hidden || !state)return;try{const latest=await request('state');state.guard=latest.guard;renderGuard();}catch{}},5000);
+setInterval(async()=>{if(working || document.hidden || !state)return;try{const latest=await request('state');state.guard=latest.guard;state.agent=latest.agent;renderGuard();renderAgent();}catch{}},5000);

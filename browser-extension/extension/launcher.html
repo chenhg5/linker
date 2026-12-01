@@ -34,7 +34,7 @@
     </nav>
     <div class="sidebar-bottom">
       <button id="openProfile" class="profile-summary" title="设置当前 Profile 线路"><span class="profile-avatar"><svg class="icon"><use href="#i-person"/></svg></span><span class="profile-copy"><strong id="profileTitle">当前 Profile</strong><span id="profileRoute">尚未选择线路</span></span><svg class="icon small"><use href="#i-chevron"/></svg></button>
-      <button id="openHelp" class="help-button"><svg class="icon"><use href="#i-help"/></svg>守护范围<span>0.4.0</span></button>
+      <button id="openHelp" class="help-button"><svg class="icon"><use href="#i-help"/></svg>守护范围<span>0.5.0</span></button>
     </div>
   </aside>
 
@@ -55,6 +55,10 @@
             <label class="settings-row"><span><strong>名称</strong><small>用于区分不同的浏览环境</small></span><input id="profileLabel" maxlength="40" placeholder="例如：美国工作"></label>
             <label class="settings-row"><span><strong>固定线路</strong><small>选择 Linker 中的一条具体线路</small></span><span class="route-picker-field"><input id="routeNode" type="hidden"><button id="routeNodeButton" class="node-trigger" type="button" aria-haspopup="dialog" aria-controls="nodeDialog" aria-label="选择 Profile 固定线路"><span>选择线路…</span><svg class="icon small"><use href="#i-chevron"/></svg></button></span></label>
           </div><div class="settings-actions"><p>应用或切换线路会先关闭正在守护的页面。</p><div><button id="deactivate" class="secondary" type="button">恢复原代理</button><button id="activate" class="primary" type="submit">应用线路</button></div></div></form>
+        </section>
+        <section class="settings-section"><h2>Agent 接口</h2><p class="section-description">让这台电脑上的 Agent 读取状态、管理网站和设置线路。</p>
+          <div class="settings-group"><label class="settings-row"><span><strong>允许本机 Agent 操作</strong><small>仅同一系统账号可访问，可随时关闭</small></span><input id="agentEnabled" class="switch" type="checkbox" role="switch" aria-label="启用本机 Agent 接口"></label>
+          <div class="agent-details"><p id="agentStatus" role="status">接口已关闭</p><p>先让 Agent 运行 <code>linker-launcher guide</code>，再运行 <code>linker-launcher profiles</code> 找到当前 Profile。</p><p>修改默认先预览，加 <code>--apply</code> 才执行。切换线路或修改守护标准可能关闭受保护页面。</p><p id="agentProfile"></p></div></div>
         </section>
         <section class="settings-section"><h2>连接检查</h2><p class="section-description">启动前连续检测连接，检查通过后才打开网站。</p>
           <form id="policyForm"><div class="settings-group">

@@ -31,6 +31,21 @@ Version 0.4 replaces node dropdowns in Settings and the website editor with a sh
 
 See the [ZeroOmega comparison and capability recommendations](docs/zeroomega-comparison.md) for the differences between ordinary rule switching and protected launching.
 
+## Agent API
+
+Version 0.5 adds an opt-in local Agent interface. The installer registers a separate native messaging host and installs `~/.local/bin/linker-launcher`. In the intended browser profile, enable **Settings → Agent interface → Allow local Agent access**. It is off by default. No new browser permission or HTTP listener is added.
+
+```sh
+linker-launcher guide
+linker-launcher schema
+linker-launcher profiles
+linker-launcher status --profile p_EXACT_PUBLIC_ID
+```
+
+Agents can read safe profile state, nodes and saved websites, then plan/apply website, route, policy and guard settings through the extension's existing handlers. Mutations default to dry-run plans; `--apply` executes them and `--if-generation` rejects stale plans. Calls require an exact public profile ID. Website launch uses the same preflight and guardian as the UI. Disabling Agent access disconnects the interface; it does not change the current route. The launcher tab need not stay open while access is enabled, but the browser must be running.
+
+See the complete [Agent instructions and API contract](docs/AGENT.md), also installed at `~/Library/Application Support/Linker Launcher/AGENT.md`. The native connection uses a per-OS-user private Unix socket, with 0700 directory/0600 endpoints. This trusts programs running as the same local OS account, not websites or remote machines. It exposes no arbitrary shell, JavaScript evaluation, daemon token, proxy authentication identity or private browser-tab enumeration. An interrupted/timed-out write may have an unknown outcome; inspect state before retrying.
+
 ## What the gate checks
 
 - The configured profile node equals the website's bound node. It never silently changes routes.

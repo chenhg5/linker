@@ -1,7 +1,10 @@
 import {HOST, TRACE_URL, DEFAULT_POLICY, makeSite, parseTrace, assertBinding, assertProxy, assertExit, assertFresh} from './core.js';
 import {TabGuard} from './guard.js';
+import {AgentControl} from './agent-control.js';
+import {createAgentAPI} from './agent-api.js';
 
 let busy = false;
+let agentControl;
 let initial;
 let startupRestore = Promise.resolve();
 async function config() {
@@ -45,6 +48,7 @@ function native(request, timeoutMs = 90000) {
 async function save(cfg) {
   cfg.generation = (cfg.generation || 0) + 1;
   await chrome.storage.local.set({config: cfg});
+  agentControl?.updateLabel(cfg.label);
 }
 
 async function clearOwnedSettings() {
@@ -83,6 +87,8 @@ chrome.runtime.onStartup.addListener(restoreAtBrowserStartup);
 chrome.runtime.onInstalled.addListener(restoreAtBrowserStartup);
 
 async function activate(message) {
+  const ownership=await chrome.proxy.settings.get({incognito:false});
+  if(!['controllable_by_this_extension','controlled_by_this_extension'].includes(ownership.levelOfControl))throw new Error('其他扩展或浏览器策略正在控制代理，请先解除冲突');
   await guard.closeAll('正在重新设置 Profile 线路，旧页面需要重新检查');
   if (guard.tabs.size) throw new Error('受保护页面未能关闭，已停止切换线路');
   const cfg = await config();
@@ -165,11 +171,15 @@ async function handle(message) {
         if (snapshot.mode !== 'rule') throw new Error('Linker 当前不是规则模式，启动检查未就绪');
       } catch (e) {error = e.message;}
     }
-    return {config: cfg, snapshot, error, guard: await guard.state()};
+    const proxyControl=(await chrome.proxy.settings.get({incognito:false})).levelOfControl;
+    return {config: cfg, snapshot, error, guard: await guard.state(),proxyControl,agent:await agentControl.state()};
   }
-  if (busy) throw new Error('正在检查或切换线路，请稍候');
+  if (busy) {const error=new Error('正在检查或切换线路，请稍候');error.code='BUSY';throw error;}
   busy = true;
   try {
+    if(message.expectedGeneration!=null && ((await config()).generation || 0)!==message.expectedGeneration){const error=new Error('Profile settings changed; read state and create a new plan');error.code='STALE_PLAN';throw error;}
+    if(typeof message.isAgentAuthorized==='function' && !message.isAgentAuthorized()){const error=new Error('Agent access was disabled before execution');error.code='ACCESS_DISABLED';throw error;}
+    if(message.op==='setAgentAccess')return {agent:await agentControl.setEnabled(message.enabled),message:message.enabled ? '本机 Agent 接口已开启；运行 linker-launcher guide 查看用法' : '本机 Agent 接口已关闭'};
     if (message.op === 'activate') return await activate(message);
     if (message.op === 'launch') return await launch(message.id);
     const cfg = await config();
@@ -209,6 +219,9 @@ async function handle(message) {
     throw new Error('不支持的操作');
   } finally {busy = false;}
 }
+
+const agentAPI=createAgentAPI({state:()=>handle({op:'state'}),dispatch:handle,profile:async()=>(await agentControl.state()).id});
+agentControl=new AgentControl(chrome,{config,dispatch:agentAPI});
 
 const authAttempts = new Map();
 chrome.webRequest.onCompleted.addListener(d => authAttempts.delete(d.requestId), {urls: ['<all_urls>']});

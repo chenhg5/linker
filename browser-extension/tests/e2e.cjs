@@ -7,11 +7,13 @@ const https=require('node:https');
 const net=require('node:net');
 const crypto=require('node:crypto');
 const assert=require('node:assert/strict');
-const {execFileSync}=require('node:child_process');
+const {execFileSync,execFile}=require('node:child_process');
+const {promisify}=require('node:util');
 const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
 
 (async()=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'linker-launcher-e2e-'));
+  const agentRun=fs.mkdtempSync(path.join('/tmp','ll-e2e-agent-'));
   const extension=path.resolve(__dirname,'../extension');
   const manifest=JSON.parse(fs.readFileSync(path.join(extension,'manifest.json')));
   const id=[...crypto.createHash('sha256').update(Buffer.from(manifest.key,'base64')).digest('hex').slice(0,32)].map(c=>String.fromCharCode(97+parseInt(c,16))).join('');
@@ -92,14 +94,21 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
   await new Promise(r=>proxy.listen(0,'127.0.0.1',r));fixture.port=proxy.address().port;fs.writeFileSync(fixturePath,JSON.stringify(fixture));
   const python=execFileSync('python3',['-c','import sys;print(sys.executable)']).toString().trim();
   const nativeDir=path.join(root,'native');fs.mkdirSync(nativeDir);
-  fs.copyFileSync(path.join(__dirname,'../native/host.py'),path.join(nativeDir,'host.py'));
+  for(const file of ['host.py','agent_host.py','agent_common.py','agent_cli.py','agent-schema.json'])fs.copyFileSync(path.join(__dirname,'../native',file),path.join(nativeDir,file));
+  fs.copyFileSync(path.join(__dirname,'../docs/AGENT.md'),path.join(nativeDir,'AGENT.md'));
   const cli=path.join(root,'fixture-cli');fs.writeFileSync(cli,`#!${python}\n`+fs.readFileSync(path.join(__dirname,'fixture_cli.py'),'utf8').split('\n').slice(1).join('\n'));fs.chmodSync(cli,0o700);
-  fs.writeFileSync(path.join(nativeDir,'config.json'),JSON.stringify({origin,linker:cli}));
+  fs.writeFileSync(path.join(nativeDir,'config.json'),JSON.stringify({origin,linker:cli,agent_run_dir:agentRun}));
   const wrapper=path.join(nativeDir,'host');fs.writeFileSync(wrapper,`#!${python}\nimport runpy\nrunpy.run_path(${JSON.stringify(path.join(nativeDir,'host.py'))},run_name='__main__')\n`);fs.chmodSync(wrapper,0o700);
+  const agentWrapper=path.join(nativeDir,'agent-host');fs.writeFileSync(agentWrapper,`#!${python}\nimport runpy,sys\nsys.path.insert(0,${JSON.stringify(nativeDir)})\nrunpy.run_path(${JSON.stringify(path.join(nativeDir,'agent_host.py'))},run_name='__main__')\n`);fs.chmodSync(agentWrapper,0o700);
+  async function agentCLI(args){
+    let result;try{result=await promisify(execFile)(python,[path.join(nativeDir,'agent_cli.py'),...args],{timeout:130000});}catch(error){result=error;}
+    assert.ok(result.stdout,'Agent CLI produced no JSON: '+result.stderr);return JSON.parse(result.stdout);
+  }
   const contexts=[];const checks=[];
   async function launchBrowser(name){
     const dir=path.join(root,name);fs.mkdirSync(path.join(dir,'NativeMessagingHosts'),{recursive:true});
     fs.writeFileSync(path.join(dir,'NativeMessagingHosts/dev.linker.launcher.json'),JSON.stringify({name:'dev.linker.launcher',description:'Test fixture',path:wrapper,type:'stdio',allowed_origins:[origin]}));
+    fs.writeFileSync(path.join(dir,'NativeMessagingHosts/dev.linker.launcher.agent.json'),JSON.stringify({name:'dev.linker.launcher.agent',description:'Agent test fixture',path:agentWrapper,type:'stdio',allowed_origins:[origin]}));
     const context=await chromium.launchPersistentContext(dir,{executablePath:process.env.CHROMIUM_EXECUTABLE,headless:true,viewport:{width:1360,height:1060},ignoreHTTPSErrors:true,
       env:{...process.env,LINKER_FIXTURE_STATE:fixturePath,CURL_CA_BUNDLE:path.join(root,'cert.pem')},
       args:[`--disable-extensions-except=${extension}`,`--load-extension=${extension}`,'--ignore-certificate-errors','--disable-background-networking']});
@@ -113,6 +122,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
   async function chooseNode(page,id,name){
     await page.locator('#'+id+'Button').click();await page.locator('#nodeDialog').waitFor({state:'visible'});
     await page.locator('#nodeSearch').fill(name);await page.locator(`.node-choice[data-node="${name}"]`).click();await page.locator('#nodeDialog').waitFor({state:'hidden'});
+  }
+  async function enableAgent(p){
+    await p.page.locator('#navSettings').click();await p.page.locator('#agentEnabled').check();
+    await p.page.waitForFunction(()=>document.querySelector('#agentStatus').textContent.startsWith('已连接'));
+    const id=(await p.send('state')).data.agent.id;await p.page.locator('#navSites').click();return id;
   }
   async function profile(name,node){
     const {context,page,send}=await launchBrowser(name);
@@ -224,8 +238,16 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
       const report={passed:uiChecks.length,failed:0,checks:uiChecks,fixture:'isolated Chromium profile and synthetic nodes; no real user data'};
       fs.writeFileSync(path.join(artifacts,'ui-results.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));return;
     }
+    const usAgent=await enableAgent(us);
+    const publicState=await agentCLI(['status','--profile',usAgent]);assert.equal(publicState.ok,true);assert.equal(publicState.data.profile.node,'US');assert.ok(!JSON.stringify(publicState).includes(us.cfg.identity));
+    const routePlan=await agentCLI(['call','profile.activate','--profile',usAgent,'--params',JSON.stringify({node:'TW'})]);assert.equal(routePlan.data.applied,false);assert.equal((await us.send('state')).data.config.node,'US');
+    checks.push({name:'opt-in Agent CLI reads safe state and defaults route changes to a no-op preview',status:'passed'});
+    const appliedRoute=await agentCLI(['call','profile.activate','--profile',usAgent,'--params',JSON.stringify({node:'US'}),'--if-generation',String(routePlan.data.plan.generation),'--apply']);assert.equal(appliedRoute.ok,true,JSON.stringify(appliedRoute));
+    assert.equal((await agentCLI(['status','--profile',usAgent])).data.profile.label,'测试 Profile · US');
+    const appliedPolicy=await agentCLI(['call','policy.set','--profile',usAgent,'--params',JSON.stringify({policy:{samples:3,timeout:6,maxMs:2500,maxJitter:1000}}),'--if-generation',String(appliedRoute.data.generation),'--apply']);assert.equal(appliedPolicy.ok,true,JSON.stringify(appliedPolicy));
+    checks.push({name:'Agent applies profile route and detection policy through the existing validated settings handlers',status:'passed'});
     const usNewPage=us.context.waitForEvent('page');
-    const good=await us.send('launch',{id:us.site.id});assert.equal(good.ok,true,JSON.stringify(good));
+    const good=await agentCLI(['call','site.launch','--profile',usAgent,'--params',JSON.stringify({id:us.site.id}),'--apply']);assert.equal(good.ok,true,JSON.stringify(good));assert.equal(good.data.applied,true);
     const launched=await usNewPage;await launched.waitForURL('http://launch.test/');await launched.waitForLoadState();
     const routes=await launched.evaluate(()=>Promise.race([window.routes,new Promise((_,reject)=>setTimeout(()=>reject(new Error('resource probe timeout')),8000))]));assert.deepEqual(routes,['US','US','US','US']);
     checks.push({name:'US profile: page, cross-domain API, iframe, worker, WebSocket',status:'passed'});await launched.close();
@@ -249,6 +271,17 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     await us.send('saveSite',{site:us.site});
     update({mode:'stable'});
     const tw=await profile('测试 Profile · TW','TW');
+    const twAgent=await enableAgent(tw);
+    const connected=await agentCLI(['profiles']);assert.deepEqual(new Set(connected.data.profiles.map(p=>p.id)),new Set([usAgent,twAgent]));
+    const siteParams=JSON.stringify({site:{name:'Agent-only website',url:'http://agent-only.test/',node:'US'}});
+    const sitePlan=await agentCLI(['call','sites.upsert','--profile',usAgent,'--params',siteParams]);assert.equal(sitePlan.data.applied,false);
+    assert.equal((await agentCLI(['sites','--profile',usAgent])).data.sites.length,4);
+    const saved=await agentCLI(['call','sites.upsert','--profile',usAgent,'--params',siteParams,'--if-generation',String(sitePlan.data.plan.generation),'--apply']);assert.equal(saved.ok,true,JSON.stringify(saved));
+    const savedSite=saved.data.sites.find(site=>site.name==='Agent-only website');assert.ok(savedSite);
+    assert.equal((await agentCLI(['sites','--profile',twAgent])).data.sites.length,4);
+    const stale=await agentCLI(['call','sites.remove','--profile',usAgent,'--params',JSON.stringify({id:savedSite.id}),'--if-generation',String(sitePlan.data.plan.generation),'--apply']);assert.equal(stale.error.code,'STALE_PLAN');
+    const removed=await agentCLI(['call','sites.remove','--profile',usAgent,'--params',JSON.stringify({id:savedSite.id}),'--if-generation',String(saved.data.generation),'--apply']);assert.equal(removed.ok,true);
+    checks.push({name:'Agent writes target only the selected browser profile and reject stale plans',status:'passed'});
     const twNewPage=tw.context.waitForEvent('page');
     const goodTW=await tw.send('launch',{id:tw.site.id});assert.equal(goodTW.ok,true,JSON.stringify(goodTW));
     const twPage=await twNewPage;await twPage.waitForURL('http://launch.test/');await twPage.waitForLoadState();assert.deepEqual(await twPage.evaluate(()=>Promise.race([window.routes,new Promise((_,reject)=>setTimeout(()=>reject(new Error('resource probe timeout')),8000))])),['TW','TW','TW','TW']);
@@ -271,6 +304,9 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     update({mode:'stable'});
     await us.context.close();
     const restarted=await launchBrowser('测试 Profile · US');
+    await restarted.page.waitForFunction(()=>document.querySelector('#agentStatus').textContent.startsWith('已连接'));
+    assert.equal((await agentCLI(['status','--profile',usAgent])).data.profile.node,'US');
+    checks.push({name:'browser restart reconnects an opted-in Agent profile with the same public ID',status:'passed'});
     const restored=(await restarted.send('state')).data.config;
     assert.equal(restored.identity,us.cfg.identity);assert.equal(restored.node,'US');assert.equal(restored.enabled,true);
     const restoredPage=restarted.context.waitForEvent('page');
@@ -299,15 +335,19 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     protectedPage=await openManaged({...restarted,site:us.site});
     console.error('CHECK: DNR quarantine order');
     let currentSW=restarted.context.serviceWorkers()[0];
-    await currentSW.evaluate(()=>{globalThis.savedRemove=chrome.tabs.remove;globalThis.closeDelay=false;chrome.tabs.remove=async ids=>{globalThis.closeDelay=true;await new Promise(r=>setTimeout(r,2000));return globalThis.savedRemove(ids);};});
+    async function workerEval(fn){let timer;try{return await Promise.race([currentSW.evaluate(fn),new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error('service-worker evaluation timed out')),10000);})]);}finally{clearTimeout(timer);}}
+    console.error('CHECK: installing delayed-close fixture');
+    await workerEval(()=>{globalThis.savedRemove=chrome.tabs.remove;globalThis.closeDelay=false;chrome.tabs.remove=async ids=>{globalThis.closeDelay=true;await new Promise(r=>setTimeout(r,2000));return globalThis.savedRemove(ids);};});
     const proxyClose=protectedPage.waitForEvent('close',{timeout:10000});proxyClose.catch(()=>{});
     const failureTrigger=protectedPage.evaluate(()=>fetch('https://api.shared.test/network-failure').catch(()=>null));failureTrigger.catch(()=>{});
-    for(let i=0;i<100 && !await currentSW.evaluate(()=>globalThis.closeDelay);i++)await new Promise(r=>setTimeout(r,20));
-    assert.equal(await currentSW.evaluate(()=>globalThis.closeDelay),true);
-    const quarantine=await currentSW.evaluate(async()=>({proxy:await chrome.proxy.settings.get({incognito:false}),rules:await chrome.declarativeNetRequest.getSessionRules()}));
+    for(let i=0;i<100 && !await workerEval(()=>globalThis.closeDelay);i++)await new Promise(r=>setTimeout(r,20));
+    assert.equal(await workerEval(()=>globalThis.closeDelay),true);
+    console.error('CHECK: reading quarantine rules');
+    const quarantine=await workerEval(async()=>({proxy:await chrome.proxy.settings.get({incognito:false}),rules:await chrome.declarativeNetRequest.getSessionRules()}));
     assert.equal(quarantine.proxy.value.mode,'fixed_servers');
     assert.ok(quarantine.rules.some(r=>r.action.type==='block' && r.condition.resourceTypes.includes('main_frame') && r.condition.resourceTypes.includes('websocket')));
-    const blockedRequest=await protectedPage.evaluate(()=>fetch('https://api.shared.test/during-trip').then(()=>false).catch(()=>true));
+    console.error('CHECK: probing quarantined page');
+    const blockedRequest=await protectedPage.evaluate(()=>Promise.race([fetch('https://api.shared.test/during-trip').then(()=>false).catch(()=>true),new Promise((_,reject)=>setTimeout(()=>reject(new Error('quarantine probe timed out')),5000))]));
     assert.equal(blockedRequest,true);assert.equal(resources.some(r=>r.kind==='/during-trip'),false);
     await proxyClose;await failureTrigger.catch(()=>{});
     await currentSW.evaluate(()=>{chrome.tabs.remove=globalThis.savedRemove;});
@@ -347,6 +387,10 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     assert.equal((await restarted.send('state')).data.guard.count,0);
     await restarted.page.screenshot({path:path.join(artifacts,'guard-closed.png'),fullPage:true});
     assert.equal(manual.isClosed(),false);
+    await restarted.page.locator('#navSettings').click();await restarted.page.locator('#agentEnabled').uncheck();
+    await restarted.page.waitForFunction(()=>document.querySelector('#agentStatus').textContent==='接口已关闭');
+    const disconnected=await agentCLI(['status','--profile',usAgent]);assert.equal(disconnected.ok,false);assert.equal((await restarted.send('state')).data.config.node,'US');assert.equal(manual.isClosed(),false);
+    checks.push({name:'turning Agent access off disconnects the interface without changing the active route or manual tabs',status:'passed'});
     checks.push({name:'guard incident is persisted and displayed after reopening launcher',status:'passed'});
 
     protectedPage=await openManaged({...restarted,site:us.site});
@@ -369,5 +413,6 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     proxy.closeAllConnections();tls.closeAllConnections();
     await new Promise(r=>proxy.close(r));await new Promise(r=>tls.close(r));
     fs.rmSync(root,{recursive:true,force:true});
+    fs.rmSync(agentRun,{recursive:true,force:true});
   }
 })().catch(error=>{console.error(error);process.exitCode=1});
