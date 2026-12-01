@@ -272,6 +272,32 @@ type RequestList struct {
 	Total    int       `json:"total"`
 }
 
+// Usage is GET /v1/stats?days=N: bytes counted by the daemon per day
+// (local time, the last N days, default 30) and per month (every month
+// kept; days are kept for 90), oldest first.
+type Usage struct {
+	Days   []UsageDay `json:"days"`
+	Months []UsageDay `json:"months"`
+}
+
+// UsageDay is one day (2006-01-02) or month (2006-01): totals, and the
+// same bytes by app and by line (a node name, DIRECT or REJECT), largest
+// first. Connections without a known program count under app "Other".
+type UsageDay struct {
+	Date string      `json:"date"`
+	Up   int64       `json:"up"`
+	Down int64       `json:"down"`
+	Apps []UsageItem `json:"apps"`
+	Vias []UsageItem `json:"vias"`
+}
+
+// UsageItem is the bytes one app or line moved.
+type UsageItem struct {
+	Name string `json:"name"`
+	Up   int64  `json:"up"`
+	Down int64  `json:"down"`
+}
+
 // CloseRequest is POST /v1/connections/close.
 type CloseRequest struct {
 	ID  string `json:"id,omitempty"`

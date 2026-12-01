@@ -29,8 +29,9 @@ type requestLog struct {
 }
 
 // add records closed connections, skipping ones already kept (a cursor
-// from another core run returns everything that core remembers).
-func (l *requestLog) add(conns []core.Connection) {
+// from another core run returns everything that core remembers), and
+// returns the ones that were new.
+func (l *requestLog) add(conns []core.Connection) (added []core.Connection) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	if l.seen == nil {
@@ -42,6 +43,7 @@ func (l *requestLog) add(conns []core.Connection) {
 		}
 		l.seen[c.ID] = true
 		l.items = append(l.items, c)
+		added = append(added, c)
 	}
 	if n := len(l.items) - requestLimit; n > 0 {
 		for _, c := range l.items[:n] {
@@ -49,6 +51,7 @@ func (l *requestLog) add(conns []core.Connection) {
 		}
 		l.items = append([]core.Connection(nil), l.items[n:]...)
 	}
+	return added
 }
 
 func (l *requestLog) closed() []core.Connection {
@@ -57,7 +60,8 @@ func (l *requestLog) closed() []core.Connection {
 	return slices.Clone(l.items)
 }
 
-// pollClosed fetches connections the core closed since the last call.
+// pollClosed fetches connections the core closed since the last call and
+// returns the ones not seen before.
 func (s *Service) pollClosed() []core.Connection {
 	h, ok := s.core.(core.History)
 	if !ok {
@@ -73,22 +77,27 @@ func (s *Service) pollClosed() []core.Connection {
 	s.reqs.mu.Lock()
 	s.reqs.cursor = next
 	s.reqs.mu.Unlock()
-	s.reqs.add(conns)
-	return conns
+	return s.reqs.add(conns)
 }
 
-// TrackRequests collects closed connections every two seconds until ctx
-// ends. The core remembers its last 1000 closed connections, so a pause
-// (the computer asleep) loses only what overflowed meanwhile.
+// TrackRequests collects closed connections and counts usage every two
+// seconds until ctx ends, saving the usage every minute. The core
+// remembers its last 1000 closed connections, so a pause (the computer
+// asleep) loses only what overflowed meanwhile.
 func (s *Service) TrackRequests(ctx context.Context) {
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
+	save := time.NewTicker(time.Minute)
+	defer save.Stop()
 	for {
 		select {
 		case <-ctx.Done():
+			s.usage.save()
 			return
-		case <-tick.C:
-			s.pollClosed()
+		case now := <-tick.C:
+			s.sampleUsage(now)
+		case <-save.C:
+			s.usage.save()
 		}
 	}
 }
@@ -182,7 +191,7 @@ func (s *Service) Requests(v url.Values) (api.RequestList, error) {
 				all = append(all, toRequest(c, true))
 			}
 		}
-		s.pollClosed() // so a connection that just ended shows at once
+		s.sampleUsage(time.Now()) // so a connection that just ended shows at once
 	}
 	for _, c := range s.reqs.closed() {
 		all = append(all, toRequest(c, false))

@@ -113,7 +113,7 @@ claude mcp add linker -- linker mcp
 | --- | --- |
 | **发现命令** | `linker schema` 以 JSON 列出命令、参数和退出码。 |
 | **解释分流** | `linker route explain --host example.com` 显示匹配的规则和线路。 |
-| **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的请求记录）、`linker event list`。 |
+| **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的请求记录）、`linker stats show`（按天、按月统计流量，可以按 App 或线路看）、`linker event list`。 |
 | **检查实际出口** | `linker node locate` 测量出口国家与城市。 |
 | **预览修改** | 修改类命令支持 `--dry-run`；配置编辑支持版本检查。 |
 | **本地 API** | 详见 [HTTP API 参考](docs/api.md)，凭据应只保留在本机。 |
