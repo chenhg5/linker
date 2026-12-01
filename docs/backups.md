@@ -90,8 +90,10 @@ enter the list; failed writes never cause existing recovery points to be
 removed. A newly saved point is finalized before the oldest are pruned.
 
 Recovery points precede Surge and Clash imports, whole-profile replacement, backup
-imports, rollback itself, and bulk rule edits. Rule mutations affecting at
-least two positions are also detected at the common apply boundary. Invalid
+imports, rollback itself, and bulk rule edits. Rule mutations involving at
+least two logical edits are also detected at the common apply boundary using
+line-based LCS. Single additions, removals, replacements and moves do not
+consume the recovery history merely because later line positions shift. Invalid
 or unchanged configuration and dry runs do not create points. Small routine
 settings changes and transient group/network selections are not a separate
 backup collector.

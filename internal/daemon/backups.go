@@ -82,13 +82,7 @@ func (s *Service) ChangeProfileWithBackup(reason string, dryRun bool, change fun
 	return s.applyConfig(p, dryRun, reason, reason)
 }
 func bulkRulesChanged(before, after []string) bool {
-	changes := 0
-	for i := range max(len(before), len(after)) {
-		if i >= len(before) || i >= len(after) || before[i] != after[i] {
-			changes++
-		}
-	}
-	return changes >= 2
+	return backup.BulkRuleEdit(before, after)
 }
 func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, error) {
 	s.mu.Lock()
