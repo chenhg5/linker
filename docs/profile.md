@@ -28,8 +28,12 @@ proxies:
 subscriptions:
   - name: airport
     url: https://example.com/sub
-    interval: 12h          # empty = update manually
+    interval: 12h          # empty = update manually; new subscriptions default to the provider's suggestion, else 24h
     filter: "HK|JP|US"     # keep matching node names
+    exclude: "剩余|到期"     # drop matching node names (the provider's notices)
+    rename:                # regex replacements, in order ($1 for groups)
+      - {pattern: "^【.*?】", replace: ""}
+    flag: true             # put the country flag before names that have none
 
 rule_sets:
   - name: OpenAI
@@ -100,7 +104,11 @@ Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become 
 - `url-test`: picks the fastest member automatically (`interval`, `tolerance` in ms, `url`).
 - `fallback`: currently compiled as `url-test` (a warning says so); Linker's own selector replaces it in M2.
 
-`use` pulls in every node of the listed subscriptions; `filter` keeps only names matching a regular expression. A subscription node whose name collides with another node is renamed `<subscription>/<name>`.
+`use` pulls in every node of the listed subscriptions; `filter` keeps only names matching a regular expression.
+
+A subscription's `filter` and `exclude` match the provider's names; then `rename` and `flag` give the names Linker uses everywhere (groups, rules, the app). The flag is the country the node was measured to exit in (`linker node locate`), else guessed from its name. `linker sub preview` (or the Subscriptions page) shows the result before you save; `linker sub set` saves it and moves references to renamed nodes (group members, rule policies, nicknames, network policies, the lines you picked) to the new names. An edit that drops a node a rule still names is refused, with the reason.
+
+When the provider sends a `subscription-userinfo` header, Linker shows the plan's data used and left and its expiry, and notes in the event log when it is about to expire, has expired, or has used 90% or all of its data. A failed update keeps the cached nodes; automatic retries back off from 5 minutes, doubling, up to the interval. Subscription URLs carry the provider's token: Linker keeps them out of errors, logs and the app, and the API masks them unless asked (`?secrets=true`). A subscription node whose name collides with another node is renamed `<subscription>/<name>`.
 
 `include_all: true` adds every node, from the profile and all subscriptions, so the group keeps up with subscription updates. `country: US` adds every node whose traffic exits in that country, as Linker measures it through the node (`linker node locate`), whatever the node is called; with no such node the group rejects traffic rather than sending it out directly. The Apps page and `linker app route` create these groups for you:
 

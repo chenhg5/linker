@@ -790,8 +790,82 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "sub", Verb: "list", Summary: "list subscriptions", Aliases: []string{"subscription list"},
+			Noun: "sub", Verb: "list", Summary: "list subscriptions: nodes, data used and left, expiry, last update and errors (URLs masked)", Aliases: []string{"subscription list"},
 			Run: get[[]api.SubscriptionInfo]("/v1/subscriptions"),
+			Human: func(w io.Writer, v any) {
+				for _, s := range v.([]api.SubscriptionInfo) {
+					line := fmt.Sprintf("%-16s %4d nodes", s.Name, s.Nodes)
+					if u := s.Usage; u != nil {
+						if u.Total > 0 {
+							line += fmt.Sprintf(" · %s of %s used", bytes(u.Used), bytes(u.Total))
+						}
+						if u.DaysLeft != nil {
+							line += fmt.Sprintf(" · expires %s (%d days)", u.Expire[:10], *u.DaysLeft)
+						}
+						if u.Alert != "" {
+							line += " · " + strings.ToUpper(u.Alert)
+						}
+					}
+					if s.Interval == "" {
+						line += " · manual"
+					} else {
+						line += " · every " + strings.TrimSuffix(strings.TrimSuffix(s.Interval, "0s"), "0m")
+					}
+					if s.LastError != "" {
+						line += fmt.Sprintf(" · failing (%d in a row): %s", s.Failures, s.LastError)
+					}
+					fmt.Fprintln(w, line)
+				}
+			},
+		},
+		{
+			Noun: "sub", Verb: "set", DryRun: true, Aliases: []string{"subscription set"},
+			Summary: "change a subscription: update interval, filter/exclude regexes, renames and flags; nodes renamed keep their place in groups, rules and selections",
+			Flags:   subEditFlags(),
+			Example: `linker sub set --name airport --exclude "剩余|到期" --rename "^【.*?】=>" --flag`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req, err := subEdit(e)
+				if err != nil {
+					return nil, err
+				}
+				req.DryRun = dry(e)
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/subscriptions/set", req)
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "sub", Verb: "preview", Aliases: []string{"subscription preview"},
+			Summary: "show how a change to filter, exclude, renames or flags would name and filter the cached nodes, without saving",
+			Flags:   subEditFlags(),
+			Example: `linker sub preview --name airport --filter "港|日本"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req, err := subEdit(e)
+				if err != nil {
+					return nil, err
+				}
+				return do[api.SubscriptionPreview](ctx, e, http.MethodPost, "/v1/subscriptions/preview", req)
+			},
+			Human: func(w io.Writer, v any) {
+				p := v.(api.SubscriptionPreview)
+				for _, n := range p.Nodes {
+					mark := "+"
+					if !n.Kept {
+						mark = "-"
+					}
+					if n.Name != n.Original {
+						fmt.Fprintf(w, "%s %s  ←  %s\n", mark, n.Name, n.Original)
+					} else {
+						fmt.Fprintf(w, "%s %s\n", mark, n.Name)
+					}
+				}
+				fmt.Fprintf(w, "%d of %d kept, %d renamed\n", p.Kept, p.Total, p.Renamed)
+				for _, f := range p.Follow {
+					fmt.Fprintf(w, "follows the rename: %s → %s (%s)\n", f.Name, f.NewName, strings.Join(f.Where, "; "))
+				}
+				for _, l := range p.Lost {
+					fmt.Fprintf(w, "dropped but used: %s (%s)\n", l.Name, strings.Join(l.Where, "; "))
+				}
+			},
 		},
 		{
 			Noun: "sub", Verb: "add", Summary: "add a subscription (fetched right away unless --no-update)", DryRun: true,
@@ -800,7 +874,7 @@ func init() {
 				{Name: "name", Kind: KindString, Required: true, Usage: "subscription name"},
 				{Name: "url", Kind: KindString, Required: true, Usage: "subscription URL (base64 links or Clash YAML)"},
 				{Name: "filter", Kind: KindString, Usage: "keep nodes whose name matches this regex"},
-				{Name: "interval", Kind: KindString, Default: "12h", Usage: "auto-update interval, empty for manual"},
+				{Name: "interval", Kind: KindString, Usage: "auto-update interval, e.g. 12h (default: the provider's suggestion, else 24h; 0 for manual)"},
 				{Name: "group", Kind: KindString, Usage: "add its nodes to this group (created as select)"},
 				{Name: "no-update", Kind: KindBool, Usage: "do not fetch now"},
 			},
@@ -1215,4 +1289,56 @@ func orDash(s string) string {
 		return "-"
 	}
 	return s
+}
+
+// subEditFlags are the flags of sub set and sub preview.
+func subEditFlags() []FlagSpec {
+	return []FlagSpec{
+		{Name: "name", Kind: KindString, Required: true, Usage: "subscription name"},
+		{Name: "interval", Kind: KindString, Usage: "auto-update interval, e.g. 12h; 0 for manual"},
+		{Name: "filter", Kind: KindString, Usage: `keep only nodes whose name matches this regex ("" for all)`},
+		{Name: "exclude", Kind: KindString, Usage: `drop nodes whose name matches this regex ("" for none)`},
+		{Name: "rename", Kind: KindStrings, Usage: "rename nodes: PATTERN=>REPLACEMENT (regex; $1 for groups), in order; replaces the current renames"},
+		{Name: "no-rename", Kind: KindBool, Usage: "remove all renames"},
+		{Name: "flag", Kind: KindBool, Usage: "put the country's flag before node names"},
+		{Name: "no-flag", Kind: KindBool, Usage: "stop adding flags"},
+	}
+}
+
+// subEdit builds a SubscriptionSet from the flags given.
+func subEdit(e *Env) (api.SubscriptionSet, error) {
+	req := api.SubscriptionSet{Name: e.Str("name")}
+	for _, k := range []string{"interval", "filter", "exclude"} {
+		if e.Has(k) {
+			v := e.Str(k)
+			switch k {
+			case "interval":
+				req.Interval = &v
+			case "filter":
+				req.Filter = &v
+			case "exclude":
+				req.Exclude = &v
+			}
+		}
+	}
+	if e.Has("rename") || e.Bool("no-rename") {
+		rules := []profile.RenameRule{}
+		for _, r := range e.Strs("rename") {
+			pat, rep, ok := strings.Cut(r, "=>")
+			if !ok || pat == "" {
+				return req, &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf("rename %q: want PATTERN=>REPLACEMENT", r)}
+			}
+			rules = append(rules, profile.RenameRule{Pattern: pat, Replace: rep})
+		}
+		req.Rename = &rules
+	}
+	switch {
+	case e.Bool("flag"):
+		t := true
+		req.Flag = &t
+	case e.Bool("no-flag"):
+		f := false
+		req.Flag = &f
+	}
+	return req, nil
 }

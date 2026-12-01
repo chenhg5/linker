@@ -21,6 +21,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/cli"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/singbox"
 	"github.com/chenhg5/linker/internal/daemon"
 	"github.com/chenhg5/linker/internal/sysproxy"
@@ -499,5 +500,44 @@ func TestSchemaIsLocalAndComplete(t *testing.T) {
 	errb.Reset()
 	if code := cli.Main([]string{"--home", t.TempDir(), "status"}, nil, &out, &errb); code != cli.ExitUnavailable {
 		t.Fatalf("status without daemon: exit %d", code)
+	}
+}
+
+// The subscription experience end to end: the provider's plan, a preview
+// of renames, the edit, and no URL or token anywhere in the output.
+func TestSubscriptionPlanAndRenames(t *testing.T) {
+	h := newHarness(t)
+	const token = "TOKEN9f8e7d6c5b4a"
+	sub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Subscription-Userinfo", fmt.Sprintf("upload=0; download=53687091200; total=107374182400; expire=%d", time.Now().Add(40*24*time.Hour).Unix()))
+		w.Header().Set("Profile-Update-Interval", "6")
+		io.WriteString(w, "proxies:\n  - {name: \"【Air】HK 01\", type: ss, server: hk.example.com, port: 8388, cipher: aes-128-gcm, password: pw}\n  - {name: \"【Air】剩余流量 50G\", type: ss, server: x.example.com, port: 8388, cipher: aes-128-gcm, password: pw}\n")
+	}))
+	defer sub.Close()
+	u := sub.URL + "/api/v1/client/subscribe?token=" + token
+
+	h.ok(nil, "sub", "add", "--name", "air", "--url", u, "--group", "Airport")
+	var subs []api.SubscriptionInfo
+	code, out, _ := h.run("sub", "list")
+	if code != 0 || strings.Contains(out, token) || strings.Contains(out, "subscribe") {
+		t.Fatalf("sub list leaks or fails (%d): %s", code, out)
+	}
+	h.ok(&subs, "sub", "list")
+	if s := subs[0]; s.Interval != "6h0m0s" || s.Usage == nil || s.Usage.Used != 50<<30 || s.Usage.Remaining != 50<<30 || s.Usage.Alert != "" {
+		t.Fatalf("sub = %+v usage %+v", s, s.Usage)
+	}
+
+	var pre api.SubscriptionPreview
+	h.ok(&pre, "sub", "preview", "--name", "air", "--exclude", "剩余", "--rename", "^【.*?】=>", "--flag")
+	if pre.Kept != 1 || pre.Nodes[0].Name != "🇭🇰 HK 01" {
+		t.Fatalf("preview = %+v", pre)
+	}
+	h.ok(nil, "sub", "set", "--name", "air", "--exclude", "剩余", "--rename", "^【.*?】=>", "--flag")
+	var groups []core.GroupState
+	h.ok(&groups, "group", "list")
+	for _, g := range groups {
+		if g.Name == "Airport" && strings.Join(g.Members, ",") != "🇭🇰 HK 01" {
+			t.Fatalf("Airport members = %v", g.Members)
+		}
 	}
 }

@@ -171,6 +171,61 @@ type SubscriptionInfo struct {
 	// up to the interval). The cached nodes stay in use meanwhile.
 	LastAttempt string `json:"last_attempt,omitempty"`
 	Failures    int    `json:"failures,omitempty"`
+	// Usage is the plan as the provider reports it (subscription-userinfo
+	// header), as of the last successful update; nil if it does not.
+	Usage *SubscriptionUsage `json:"usage,omitempty"`
+	// SuggestedInterval is the provider's update interval
+	// (profile-update-interval), e.g. "24h0m0s".
+	SuggestedInterval string `json:"suggested_interval,omitempty"`
+}
+
+// SubscriptionSet is POST /v1/subscriptions/set (and, without saving,
+// /v1/subscriptions/preview): change one subscription; nil fields stay.
+// Interval "0" means update by hand only. Renamed nodes keep their place
+// in groups, rules, nicknames, network policies and selections.
+type SubscriptionSet struct {
+	Name     string                `json:"name"`
+	Interval *string               `json:"interval,omitempty"`
+	Filter   *string               `json:"filter,omitempty"`
+	Exclude  *string               `json:"exclude,omitempty"`
+	Rename   *[]profile.RenameRule `json:"rename,omitempty"`
+	Flag     *bool                 `json:"flag,omitempty"`
+	DryRun   bool                  `json:"dry_run,omitempty"`
+}
+
+// SubscriptionPreview is POST /v1/subscriptions/preview: the cached nodes
+// as the edit would name and filter them, the references that would follow
+// renamed nodes, and the ones that would lose dropped nodes.
+type SubscriptionPreview struct {
+	Nodes   []profile.SubscriptionNode `json:"nodes"`
+	Total   int                        `json:"total"`
+	Kept    int                        `json:"kept"`
+	Renamed int                        `json:"renamed"`
+	Follow  []NodeRefChange            `json:"follow,omitempty"`
+	Lost    []NodeRefChange            `json:"lost,omitempty"`
+}
+
+// NodeRefChange is a node the profile refers to (Where) that an edit
+// renames (NewName) or drops (NewName empty).
+type NodeRefChange struct {
+	Name    string   `json:"name"`
+	NewName string   `json:"new_name,omitempty"`
+	Where   []string `json:"where"`
+}
+
+// SubscriptionUsage is a plan's data and expiry. Total 0 means the
+// provider gave no limit; Expire is empty without an expiry. Alert is
+// expired, exhausted (no data left), expiring (7 days or less), low (90%
+// used) or empty.
+type SubscriptionUsage struct {
+	Upload    int64  `json:"upload"`
+	Download  int64  `json:"download"`
+	Used      int64  `json:"used"`
+	Total     int64  `json:"total"`
+	Remaining int64  `json:"remaining"`
+	Expire    string `json:"expire,omitempty"`
+	DaysLeft  *int   `json:"days_left,omitempty"`
+	Alert     string `json:"alert,omitempty"`
 }
 
 // SubscriptionUpdateResult is POST /v1/subscriptions/update.

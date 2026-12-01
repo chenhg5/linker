@@ -126,6 +126,14 @@ type Subscription struct {
 	Interval string `yaml:"interval,omitempty" json:"interval,omitempty"`
 	// Filter keeps only nodes whose name matches this regular expression.
 	Filter string `yaml:"filter,omitempty" json:"filter,omitempty"`
+	// Exclude drops nodes whose name matches this regular expression.
+	Exclude string `yaml:"exclude,omitempty" json:"exclude,omitempty"`
+	// Rename rewrites node names, in order (see RenameRule). The new names
+	// are the real ones: rules and groups use them.
+	Rename []RenameRule `yaml:"rename,omitempty" json:"rename,omitempty"`
+	// Flag puts the country's flag emoji before names that have none: the
+	// country the node was measured to exit in, else guessed from its name.
+	Flag bool `yaml:"flag,omitempty" json:"flag,omitempty"`
 }
 
 // RuleSet is a remote rule list, referenced by RULE-SET rules.
@@ -326,21 +334,20 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			continue
 		}
 		subNames[s.Name] = true
-		var re *regexp.Regexp
-		if s.Filter != "" {
-			var err error
-			if re, err = regexp.Compile(s.Filter); err != nil {
-				errs = append(errs, fmt.Errorf("subscription %q filter: %w", s.Name, err))
-				continue
-			}
+		view, err := compileView(s)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("subscription %q %w", s.Name, err))
+			continue
 		}
 		if subs == nil {
 			continue
 		}
 		for _, n := range subs(s.Name) {
-			if re != nil && !re.MatchString(n.Name) {
+			v := view.apply(n.Name, countryOf)
+			if !v.Kept {
 				continue
 			}
+			n.Name = v.Name
 			// Subscription nodes are namespaced only when they collide.
 			if _, taken := names[n.Name]; taken {
 				n.Name = s.Name + "/" + n.Name

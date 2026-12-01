@@ -119,6 +119,16 @@ func netPolicy(remove bool) func(context.Context, Caller, map[string]any) (any, 
 	}
 }
 
+func subEditSchema() map[string]any {
+	return schema(map[string]any{
+		"name": str("subscription name"), "interval": str("e.g. 12h; \"0\" for manual"),
+		"filter": str("keep nodes whose name matches this regex"), "exclude": str("drop nodes whose name matches this regex"),
+		"rename": map[string]any{"type": "array", "description": "regex renames in order; replace may use $1",
+			"items": map[string]any{"type": "object", "properties": map[string]any{"pattern": str("regex"), "replace": str("replacement")}, "required": []string{"pattern"}}},
+		"flag": boolean("put the country flag before names"), "dry_run": boolean("validate only (set_subscription)"),
+	}, "name")
+}
+
 // post sends the tool arguments (renamed via keys) as the request body.
 func post(path string) func(context.Context, Caller, map[string]any) (any, error) {
 	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
@@ -161,6 +171,14 @@ var tools = []tool{
 	{Name: "remove_network_policy", Description: "Delete a network policy by name.",
 		InputSchema: schema(map[string]any{"name": str("policy name"), "dry_run": boolean("validate only")}, "name"),
 		Annotations: changes, call: netPolicy(true)},
+	{Name: "list_subscriptions", Description: "Subscriptions: node count, data used and left and expiry as the provider reports them (usage.alert: expired, exhausted, expiring within 7 days, low at 90% used), update interval, last successful update, and the last error with failures in a row (cached nodes stay in use). URLs are masked.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/subscriptions")},
+	{Name: "update_subscriptions", Description: "Fetch subscriptions now (names; empty = all). A failure keeps the cached nodes.",
+		InputSchema: schema(map[string]any{"names": strs("subscription names; empty = all")}), Annotations: changes, call: post("/v1/subscriptions/update")},
+	{Name: "preview_subscription", Description: "Show, without saving, how filter/exclude regexes, renames and flags would name and filter a subscription's cached nodes, which references (groups, rules, nicknames, network policies, selections) would follow renamed nodes, and which would lose dropped ones. Use before set_subscription.",
+		InputSchema: subEditSchema(), Annotations: readOnly, call: post("/v1/subscriptions/preview")},
+	{Name: "set_subscription", Description: "Change a subscription: interval (e.g. 12h; \"0\" for manual), filter (keep matching names; \"\" for all), exclude (drop matching names), rename (ordered regex replacements, e.g. remove a provider prefix), flag (put the country flag before names). Omitted fields stay. Renamed nodes keep their place in groups, rules and selections.",
+		InputSchema: subEditSchema(), Annotations: changes, call: post("/v1/subscriptions/set")},
 	{Name: "check_sites", Description: "Whether Google, YouTube, ChatGPT, GitHub, Netflix and Baidu open through Linker right now, with time and the node used.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: post("/v1/check")},
 	{Name: "locate_nodes", Description: "Measure the country and city of each node's real exit IP (through the node, cached 24 h; no country means the check failed). Use when names do not say where a node is.",

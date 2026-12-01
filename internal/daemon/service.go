@@ -108,6 +108,13 @@ type subCache struct {
 	// failed fetches in a row, for backing off (subRetryAfter).
 	LastAttempt time.Time `yaml:"last_attempt,omitempty"`
 	Failures    int       `yaml:"failures,omitempty"`
+	// Usage is the plan's data and expiry (subscription-userinfo), and
+	// Suggested the provider's update interval (profile-update-interval).
+	Usage     *subUsage `yaml:"usage,omitempty"`
+	Suggested string    `yaml:"suggested_interval,omitempty"`
+	// Alerted is the plan alert last put in the event log, to note each
+	// once.
+	Alerted string `yaml:"alerted,omitempty"`
 }
 
 // Service implements the daemon's operations. It is safe for concurrent use.
@@ -1311,6 +1318,8 @@ func (s *Service) Subscriptions(secrets bool) []api.SubscriptionInfo {
 		if !c.LastAttempt.IsZero() {
 			info.LastAttempt = c.LastAttempt.Format(time.RFC3339)
 		}
+		info.Usage = usageInfo(c.Usage, time.Now())
+		info.SuggestedInterval = c.Suggested
 		out = append(out, info)
 	}
 	return out
@@ -1324,10 +1333,13 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	if u, err := url.Parse(req.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return api.Change{}, errorf(api.CodeBadRequest, "", "url must be http or https")
 	}
-	if req.Interval != "" {
-		if _, err := time.ParseDuration(req.Interval); err != nil {
-			return api.Change{}, errorf(api.CodeBadRequest, "e.g. 12h", "interval: %v", err)
+	explicit := req.Interval != ""
+	if explicit {
+		iv, err := normInterval(req.Interval)
+		if err != nil {
+			return api.Change{}, err
 		}
+		req.Interval = iv
 	}
 	s.mu.Lock()
 	for _, sub := range s.prof.Subscriptions {
@@ -1350,6 +1362,13 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	if fetched != nil {
 		if err := s.saveSub(req.Name, fetched); err != nil {
 			return api.Change{}, errorf(api.CodeInternal, "", "%v", err)
+		}
+	}
+	if !explicit {
+		// Not given: the provider's suggestion, else a day.
+		req.Interval = defaultSubInterval
+		if fetched != nil && fetched.Suggested != "" {
+			req.Interval = fetched.Suggested
 		}
 	}
 	p := s.prof.Clone()
@@ -1415,13 +1434,13 @@ func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
 var subscriptionUA = "Linker/" + version.Version + " clash.meta"
 
 func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCache, error) {
-	body, err := s.download(ctx, sub.URL, s.http)
+	body, hdr, err := s.downloadHeader(ctx, sub.URL, s.http)
 	if err != nil && s.core.Running() {
 		// Retry through Linker's own proxy, for providers blocked locally.
 		if host, port, perr := s.listenHostPort(); perr == nil {
 			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
 			via := &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
-			body, err = s.download(ctx, sub.URL, via)
+			body, hdr, err = s.downloadHeader(ctx, sub.URL, via)
 		}
 	}
 	if err != nil {
@@ -1433,24 +1452,36 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 		return nil, errors.New(subError(err, sub.URL))
 	}
 	now := time.Now().UTC()
-	return &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: now, LastAttempt: now, Skipped: parsed.Skipped}, nil
+	c := &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: now, LastAttempt: now, Skipped: parsed.Skipped,
+		Suggested: parseUpdateInterval(hdr.Get("Profile-Update-Interval"))}
+	if u, ok := parseUserinfo(hdr.Get("Subscription-Userinfo")); ok {
+		c.Usage = &u
+	}
+	return c, nil
 }
 
 func (s *Service) download(ctx context.Context, u string, client *http.Client) ([]byte, error) {
+	b, _, err := s.downloadHeader(ctx, u, client)
+	return b, err
+}
+
+// downloadHeader is download that also returns the response headers.
+func (s *Service) downloadHeader(ctx context.Context, u string, client *http.Client) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("User-Agent", subscriptionUA)
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %s", resp.Status)
+		return nil, nil, fmt.Errorf("HTTP %s", resp.Status)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	return b, resp.Header, err
 }
 
 // UpdateSubscriptions fetches the named subscriptions (all when empty) and
@@ -1484,6 +1515,15 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 	defer s.mu.Unlock()
 	for _, res := range results {
 		if c, ok := fetched[res.Name]; ok {
+			c.Alerted = s.loadSub(res.Name).Alerted
+			if c.Usage != nil {
+				if a := subAlert(*c.Usage, time.Now()); a != c.Alerted {
+					if a != "" {
+						s.event("subscription", "%s: %s", res.Name, alertText(a, *c.Usage))
+					}
+					c.Alerted = a
+				}
+			}
 			if err := s.saveSub(res.Name, c); err != nil {
 				return results, errorf(api.CodeInternal, "", "%v", err)
 			}

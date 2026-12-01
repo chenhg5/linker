@@ -322,6 +322,20 @@ func routes(s *Service) http.Handler {
 		}
 		return s.AddSubscription(r.Context(), req)
 	})
+	h("POST /v1/subscriptions/set", func(r *http.Request) (any, error) {
+		var req api.SubscriptionSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetSubscription(req)
+	})
+	h("POST /v1/subscriptions/preview", func(r *http.Request) (any, error) {
+		var req api.SubscriptionSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.PreviewSubscription(req)
+	})
 	h("POST /v1/subscriptions/update", func(r *http.Request) (any, error) {
 		var req api.NamesRequest
 		if err := decode(r, &req); err != nil {
