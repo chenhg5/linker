@@ -95,6 +95,8 @@ var tools = []tool{
 	{Name: "route_app", Description: "Choose how one app's traffic goes. via: follow (home page choice and rules), auto (fastest node), a country code like US (fastest node exiting there), node:<name> (exactly that node), proxy (home page location) or direct. Covers all of the app's processes (e.g. ChatGPT Helper).",
 		InputSchema: schema(map[string]any{"name": str("app name from list_apps"), "via": str("follow, auto, proxy, direct, a country code, or node:<name>"), "dry_run": boolean("validate only")}, "name", "via"),
 		Annotations: changes, call: post("/v1/apps/route")},
+	{Name: "check_update", Description: "Is a newer Linker released? Returns the latest version, its release notes and whether this app can install it.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/update?force=1")},
 	{Name: "set_enhanced_mode", Description: "Turn enhanced mode (TUN) on or off. On: a virtual network interface takes every app's traffic, including apps that ignore the system proxy (games, command-line tools, Docker), so per-app routing covers them too. It needs the Linker Helper; on macOS the app asks for the administrator password the first time.",
 		InputSchema: schema(map[string]any{"enabled": boolean("on or off"), "dry_run": boolean("validate only")}, "enabled"),
 		Annotations: changes, call: post("/v1/tun")},

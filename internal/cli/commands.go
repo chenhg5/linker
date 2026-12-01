@@ -608,6 +608,38 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "update", Verb: "check",
+			Summary: "is a newer Linker released? (Linker also checks by itself every few hours)",
+			Flags:   []FlagSpec{{Name: "force", Kind: KindBool, Usage: "ask GitHub now instead of using the last answer"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				path := "/v1/update"
+				if e.Bool("force") {
+					path += "?force=1"
+				}
+				return get[api.UpdateInfo](path)(ctx, e)
+			},
+			Human: func(w io.Writer, v any) {
+				u := v.(api.UpdateInfo)
+				switch {
+				case u.Disabled != "":
+					fmt.Fprintf(w, "Linker %s does not update itself: %s\n", u.Current, u.Disabled)
+				case u.Error != "":
+					fmt.Fprintf(w, "could not check: %s\n", u.Error)
+				case u.Newer:
+					fmt.Fprintf(w, "Linker %s is out (this is %s): %s\n", u.Latest, u.Current, u.URL)
+				default:
+					fmt.Fprintf(w, "Linker %s is up to date (latest %s)\n", u.Current, u.Latest)
+				}
+			},
+		},
+		{
+			Noun: "update", Verb: "install",
+			Summary: "download the latest release, verify it, and let the app install it and restart (desktop app only)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.UpdateInfo](ctx, e, http.MethodPost, "/v1/update/install", struct{}{})
+			},
+		},
+		{
 			Noun: "tun", Verb: "on", DryRun: true,
 			Summary: "enhanced mode on: a virtual network interface takes every app's traffic, including apps that ignore the system proxy (installs the Linker Helper first if needed)",
 			Run: func(ctx context.Context, e *Env) (any, error) {

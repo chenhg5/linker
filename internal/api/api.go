@@ -530,3 +530,24 @@ type TUNRequest struct {
 	Enabled bool `json:"enabled"`
 	DryRun  bool `json:"dry_run,omitempty"`
 }
+
+// UpdateInfo is GET /v1/update: is a newer Linker released?
+type UpdateInfo struct {
+	Current string `json:"current"`
+	// Disabled says why this build does not update itself (a preview or
+	// development build); the rest is empty then.
+	Disabled  string    `json:"disabled,omitempty"`
+	Latest    string    `json:"latest,omitempty"`
+	Newer     bool      `json:"newer"`
+	Notes     string    `json:"notes,omitempty"` // the release notes (Markdown)
+	URL       string    `json:"url,omitempty"`   // the release page
+	Published time.Time `json:"published,omitempty"`
+	// Asset is the file this computer would install, if the release has one.
+	Asset     string    `json:"asset,omitempty"`
+	CheckedAt time.Time `json:"checked_at,omitempty"`
+	Error     string    `json:"error,omitempty"`
+	// Downloaded: the asset is downloaded and verified, ready to install.
+	Downloaded bool `json:"downloaded,omitempty"`
+	// CanInstall: this Linker can install it itself (the desktop app).
+	CanInstall bool `json:"can_install,omitempty"`
+}

@@ -150,6 +150,11 @@ func routes(s *Service) http.Handler {
 		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		return s.Events(n), nil
 	})
+	h("GET /v1/update", func(r *http.Request) (any, error) {
+		return s.UpdateInfo(r.Context(), r.URL.Query().Get("force") != ""), nil
+	})
+	h("POST /v1/update/download", func(r *http.Request) (any, error) { return s.DownloadUpdate(r.Context()) })
+	h("POST /v1/update/install", func(r *http.Request) (any, error) { return s.InstallUpdate(r.Context()) })
 	h("POST /v1/tun", func(r *http.Request) (any, error) {
 		var req api.TUNRequest
 		if err := decode(r, &req); err != nil {
@@ -405,6 +410,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	go s.SampleTraffic(ctx)
 	go s.TrackApps(ctx)
 	go s.PickBySpeedLoop(ctx)
+	go s.UpdateLoop(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
