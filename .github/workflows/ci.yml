@@ -164,9 +164,11 @@ jobs:
         run: make linux-app
       - name: Package (.deb, AppImage)
         run: |
-          APPIMAGETOOL=$(sh scripts/fetch-appimagetool.sh "$RUNNER_TEMP") sh scripts/linux-package.sh "$(git describe --tags --always)" ${{ matrix.arch }}
+          tool=$(sh scripts/fetch-appimagetool.sh "$RUNNER_TEMP")
+          APPIMAGETOOL=$tool sh scripts/linux-package.sh "$(git describe --tags --always)" ${{ matrix.arch }}
           dpkg-deb -I dist/*.deb
           ls -l dist
+          test -f dist/*.AppImage
       - name: Install the .deb and start the app
         run: |
           sudo apt-get install -y -q ./dist/*.deb

@@ -33,7 +33,8 @@ for i in $(seq 1 30); do
 done
 if [ -z "$ok" ]; then
 	echo "FAIL the app's daemon did not answer" >&2
-	cat "$T/app.log" "$T/home/app.log" 2> /dev/null | tail -n 30 >&2
+	echo "--- app output" >&2; grep -v -E '^(r[0-9]+|lr|sp|pc|fault) +0x' "$T/app.log" >&2 || true
+	echo "--- app.log" >&2; tail -n 40 "$T/home/app.log" >&2 2> /dev/null || true
 	exit 1
 fi
 echo "PASS linker-app started and its daemon answers"
