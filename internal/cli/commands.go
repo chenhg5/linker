@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"os/user"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -1151,6 +1152,100 @@ func init() {
 			Human: humanExplain,
 		},
 		{
+			Noun: "dns", Verb: "show", Summary: "DNS settings: direct and remote resolvers, hosts, per-domain servers",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var cur api.Settings
+				if err := call(ctx, e, http.MethodGet, "/v1/settings", nil, &cur); err != nil {
+					return nil, err
+				}
+				return dnsView{Direct: cur.DNSDirect, Remote: cur.DNSRemote, Hosts: cur.DNSHosts, Policy: cur.DNSPolicy}, nil
+			},
+			Human: humanDNS,
+		},
+		{
+			Noun: "dns", Verb: "host-set", Summary: "map a name (or *.domain, +.domain) to IP addresses or to another domain", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "router.lan, *.dev.test (subdomains) or +.example.com (domain and subdomains)"},
+				{Name: "value", Kind: KindStrings, Required: true, Usage: "IP address (repeatable) or one domain"},
+			},
+			Example: "linker dns host-set --name router.lan --value 192.168.1.1",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return editDNS(ctx, e, func(s *api.Settings) error {
+					s.DNSHosts[strings.ToLower(e.Str("name"))] = profile.HostValue(e.Strs("value"))
+					return nil
+				})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "dns", Verb: "host-remove", Summary: "remove a hosts mapping", DryRun: true,
+			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "the name as listed by `dns show`"}},
+			Example: "linker dns host-remove --name router.lan",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return editDNS(ctx, e, func(s *api.Settings) error {
+					name := strings.ToLower(e.Str("name"))
+					if _, ok := s.DNSHosts[name]; !ok {
+						return &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no hosts entry %q", name), Suggestion: "run `linker dns show`"}
+					}
+					delete(s.DNSHosts, name)
+					return nil
+				})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "dns", Verb: "policy-add", Summary: "send queries for a domain suffix, RULE-SET:<name> or GEOSITE:<category> to a DNS server", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "match", Kind: KindString, Required: true, Usage: "corp.example.com, RULE-SET:<name> or GEOSITE:<category>"},
+				{Name: "server", Kind: KindString, Required: true, Usage: "10.0.0.53, tls://1.1.1.1, https://.../dns-query, system, direct or remote"},
+			},
+			Example: "linker dns policy-add --match corp.example.com --server 10.0.0.53",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return editDNS(ctx, e, func(s *api.Settings) error {
+					pol := profile.DNSPolicy{Match: profile.NormalizeDNSMatch(e.Str("match")), Server: e.Str("server")}
+					for i, p := range s.DNSPolicy {
+						if p.Match == pol.Match {
+							s.DNSPolicy[i] = pol // replace in place, keeping the order
+							return nil
+						}
+					}
+					s.DNSPolicy = append(s.DNSPolicy, pol)
+					return nil
+				})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "dns", Verb: "policy-remove", Summary: "remove a per-domain DNS server", DryRun: true,
+			Flags:   []FlagSpec{{Name: "match", Kind: KindString, Required: true, Usage: "the match as listed by `dns show`"}},
+			Example: "linker dns policy-remove --match corp.example.com",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return editDNS(ctx, e, func(s *api.Settings) error {
+					m := profile.NormalizeDNSMatch(e.Str("match"))
+					for i, p := range s.DNSPolicy {
+						if p.Match == m {
+							s.DNSPolicy = append(s.DNSPolicy[:i:i], s.DNSPolicy[i+1:]...)
+							return nil
+						}
+					}
+					return &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no dns policy for %q", m), Suggestion: "run `linker dns show`"}
+				})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "dns", Verb: "query", Summary: "show which DNS server answers a name, what it answers and whether it is a fake IP",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "domain to look up"},
+				{Name: "type", Kind: KindString, Default: "A", Usage: "query type: A, AAAA, ..."},
+			},
+			Example: "linker dns query --name router.lan",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.DNSQueryResult](ctx, e, http.MethodPost, "/v1/dns/query", api.DNSQuery{Name: e.Str("name"), Type: e.Str("type")})
+			},
+			Human: humanDNSQuery,
+		},
+		{
 			Noun: "profile", Verb: "get", Summary: "print the profile YAML and its revision",
 			Run: get[api.Profile]("/v1/profile"),
 			Human: func(w io.Writer, v any) {
@@ -1332,6 +1427,93 @@ func humanRuleTypes(w io.Writer, v any) {
 	fmt.Fprintf(w, "\npolicies:  %s\n", strings.Join(rt.Policies, ", "))
 	if len(rt.RuleSets) > 0 {
 		fmt.Fprintf(w, "rule sets: %s\n", strings.Join(rt.RuleSets, ", "))
+	}
+}
+
+// dnsView is `dns show`.
+type dnsView struct {
+	Direct []string                     `json:"direct"`
+	Remote []string                     `json:"remote"`
+	Hosts  map[string]profile.HostValue `json:"hosts"`
+	Policy []profile.DNSPolicy          `json:"policy"`
+}
+
+func humanDNS(w io.Writer, v any) {
+	d := v.(dnsView)
+	fmt.Fprintf(w, "direct  %s\n", strings.Join(d.Direct, " "))
+	fmt.Fprintf(w, "remote  %s\n", strings.Join(d.Remote, " "))
+	names := make([]string, 0, len(d.Hosts))
+	for n := range d.Hosts {
+		names = append(names, n)
+	}
+	sort.Strings(names)
+	for _, n := range names {
+		fmt.Fprintf(w, "host    %s → %s\n", n, strings.Join(d.Hosts[n], " "))
+	}
+	for _, p := range d.Policy {
+		fmt.Fprintf(w, "policy  %s → %s\n", p.Match, p.Server)
+	}
+}
+
+// editDNS changes hosts or DNS policies through the settings API.
+func editDNS(ctx context.Context, e *Env, edit func(*api.Settings) error) (any, error) {
+	var cur api.Settings
+	if err := call(ctx, e, http.MethodGet, "/v1/settings", nil, &cur); err != nil {
+		return nil, err
+	}
+	if cur.DNSHosts == nil {
+		cur.DNSHosts = map[string]profile.HostValue{}
+	}
+	if cur.DNSPolicy == nil {
+		cur.DNSPolicy = []profile.DNSPolicy{}
+	}
+	if err := edit(&cur); err != nil {
+		return nil, err
+	}
+	cur.LaunchAtLogin = nil
+	cur.DryRun = dry(e)
+	return do[api.Change](ctx, e, http.MethodPut, "/v1/settings", cur)
+}
+
+func humanDNSQuery(w io.Writer, v any) {
+	r := v.(api.DNSQueryResult)
+	server := r.Server
+	if r.Address != "" && r.Address != r.Server {
+		server += " (" + r.Address + ")"
+	}
+	if r.Via != "" {
+		server += " via " + r.Via
+	}
+	fmt.Fprintf(w, "query   %s %s\n", r.Name, r.Type)
+	fmt.Fprintf(w, "server  %s\n", server)
+	if r.Match != "" {
+		fmt.Fprintf(w, "match   %s\n", r.Match)
+	}
+	fmt.Fprintf(w, "why     %s\n", r.Reason)
+	switch {
+	case r.Live && len(r.Answers) == 0:
+		fmt.Fprintf(w, "answer  none (%s)\n", r.Rcode)
+	case r.Live:
+		for i, a := range r.Answers {
+			label := "answer "
+			if i > 0 {
+				label = "       "
+			}
+			fmt.Fprintf(w, "%s %s %s ttl %d\n", label, a.Type, a.Data, a.TTL)
+		}
+	case len(r.Hosts) > 0:
+		fmt.Fprintf(w, "answer  %s (dns.hosts)\n", strings.Join(r.Hosts, " "))
+	}
+	if r.FakeIP {
+		fmt.Fprintln(w, "fake ip yes: apps get an address Linker maps back to the name")
+	} else {
+		fmt.Fprintln(w, "fake ip no")
+	}
+	if r.LiveError != "" {
+		fmt.Fprintf(w, "note    %s\n", r.LiveError)
+	}
+	for _, u := range r.Uncertain {
+		fmt.Fprintf(w, "note    not checked offline: %s\n", u)
 	}
 }
 

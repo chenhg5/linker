@@ -15,6 +15,10 @@ test_url: https://www.gstatic.com/generate_204
 dns:
   remote: [https://1.1.1.1/dns-query]   # used for proxied traffic, via the final policy
   direct: [system]                      # system | udp/tcp/tls/https/quic/h3 addresses
+  hosts:                                # fixed answers, see DNS below
+    router.lan: 192.168.1.1
+  policy:                               # per-domain DNS servers, see DNS below
+    - {match: corp.example.com, server: 10.0.0.53}
 
 proxies:
   - uri: "vless://uuid@host:443?security=reality&pbk=...&sid=...&sni=www.apple.com#US"
@@ -58,6 +62,60 @@ rules:
   - GEOIP,cn,DIRECT
   - MATCH,Proxy
 ```
+
+## DNS
+
+`dns.remote` resolves names that go through a line (its queries travel through the final policy); `dns.direct` resolves names that go direct and the proxy servers themselves. Only the first server of each is used for now.
+
+### Hosts
+
+`dns.hosts` gives fixed answers, like Surge's `[Host]` section or a hosts file:
+
+```yaml
+dns:
+  hosts:
+    router.lan: 192.168.1.1               # one address
+    nas.home: [10.0.0.2, "fd00::2"]       # several; A and AAAA queries get their own
+    "*.dev.test": 127.0.0.1               # every subdomain (not dev.test itself)
+    "+.internal.test": 10.0.0.9           # the domain and every subdomain
+    api.staging.example.com: api.example.com   # another domain (an alias)
+```
+
+- A name mapped to addresses answers A and AAAA queries from the list (an empty answer when the list has no address of that family) and any other query type with an empty answer; it never reaches an upstream server. Exact names win over wildcards, and longer wildcards over shorter ones.
+- Connections to the name go to the mapped addresses, including through a line: Linker looks the name up in the hosts list before the rules run. The rules still see the name (`DOMAIN` rules match it) and also the mapped addresses (`IP-CIDR` rules match them).
+- A name mapped to another domain is an alias: connections to it go to that domain, whichever rule sends them; the rules decide by the name the app asked for. How: every routing rule gets a copy, placed just before it, that matches only alias names and sends the connection on to the target; aliases to the same target share one copy. Each distinct alias target therefore adds one copy of every rule (a profile with 300 rules and 3 alias targets compiles to about 1,200), and more than 10 targets gives a warning. Prefer mapping to addresses, or to few targets, when the profile has many rules. A DNS server cannot answer with another name's addresses, so in enhanced mode with Fake IP the alias gets a fake IP; otherwise the alias name must still resolve for apps that look it up themselves (the system proxy path does not need that). An alias to a name with addresses in `dns.hosts` takes those addresses.
+- Names are case-insensitive. Clash `hosts` are imported.
+
+### DNS by domain
+
+`dns.policy` sends some names to their own DNS server, like Clash's `nameserver-policy` and Surge's `server:` option. Entries are checked in order; the first match wins.
+
+```yaml
+dns:
+  policy:
+    - {match: corp.example.com, server: 10.0.0.53}          # the domain and its subdomains
+    - {match: "RULE-SET:corp", server: "tls://10.0.0.53"}   # a rule_sets entry
+    - {match: "GEOSITE:cn", server: "https://223.5.5.5/dns-query"}
+    - {match: home.arpa, server: direct}                    # the dns.direct resolver
+    - {match: example.net, server: remote}                  # the dns.remote resolver
+```
+
+`match` also accepts Clash's spellings (`+.example.com`, `geosite:cn`, `rule-set:corp`); they are stored in the form above. `server` takes the same addresses as `dns.direct`, or `direct` / `remote`. Address servers are asked directly, not through a line; use `remote` for names whose queries should go through one. Clash `dns.nameserver-policy` is imported (the first server of each entry).
+
+### Order, and Fake IP
+
+Linker's DNS checks, in this order:
+
+1. `dns.hosts` (fixed answers);
+2. `dns.policy` (the chosen server's real answer);
+3. in enhanced mode with Fake IP: local names (`.lan`, `.local`, `.localdomain`, `.home.arpa`, `.ts.net`);
+4. names that `DOMAIN`, `DOMAIN-SUFFIX` or `GEOSITE` rules send `DIRECT`: the direct resolver;
+5. with Fake IP and IP rules: the direct resolver, keeping its answer only when an IP rule covers it;
+6. with Fake IP: a fake address; otherwise the remote resolver (or direct, without one).
+
+So hosts and per-domain names always get real answers, never fake ones (an alias gets a fake IP on purpose, see above). `linker dns query --name <domain>` (also in Settings and over MCP) shows which step answers a name, the server, the answer and whether it is a fake IP. `GEOSITE` and `RULE-SET` entries cannot be checked offline; the explanation lists them.
+
+Edit these in the app (Settings → Advanced · DNS) or with `linker dns host-set`, `dns host-remove`, `dns policy-add` and `dns policy-remove`.
 
 ## Rules
 

@@ -95,6 +95,12 @@ type DNS struct {
 	// Direct resolvers used for direct traffic and resolving proxy servers.
 	// "system" means the operating system resolver.
 	Direct []string `yaml:"direct,omitempty" json:"direct,omitempty"`
+	// Hosts maps names to IP addresses or to another domain, like Surge's
+	// [Host] section. A key may be "*.example.com" (subdomains) or
+	// "+.example.com" (the domain and its subdomains).
+	Hosts map[string]HostValue `yaml:"hosts,omitempty" json:"hosts,omitempty"`
+	// Policy sends some names to their own DNS server, in order.
+	Policy []DNSPolicy `yaml:"policy,omitempty" json:"policy,omitempty"`
 }
 
 // ProxyEntry is either a share link (uri) or explicit node fields.
@@ -244,6 +250,7 @@ func (p *Profile) applyDefaults() {
 	if len(p.DNS.Direct) == 0 {
 		p.DNS.Direct = []string{"system"}
 	}
+	p.DNS.Normalize()
 }
 
 // Marshal encodes the profile as YAML.
@@ -281,6 +288,8 @@ type Resolved struct {
 	Nodes  []node.Node
 	Groups []ResolvedGroup
 	Rules  []Rule
+	// Hosts are the dns.hosts entries in precedence order.
+	Hosts []HostEntry
 }
 
 // ResolvedGroup is a group whose members are concrete names.
@@ -455,6 +464,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		ruleSets[rs.Name] = true
 	}
+	hosts, dnsErrs := p.checkDNS(ruleSets)
+	r.Hosts = hosts
+	errs = append(errs, dnsErrs...)
 	for i, line := range p.Rules {
 		rule, err := ParseRule(line)
 		if err != nil {

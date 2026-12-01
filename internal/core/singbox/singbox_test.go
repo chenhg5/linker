@@ -80,7 +80,23 @@ func TestCheckDefaultAndRichProfiles(t *testing.T) {
 mode: rule
 listen: 127.0.0.1:17890
 browser_listen: 127.0.0.1:17891
-dns: {remote: ["https://dns.google/dns-query"], direct: ["223.5.5.5"]}
+dns:
+  remote: ["https://dns.google/dns-query"]
+  direct: ["223.5.5.5"]
+  hosts:
+    router.lan: 192.168.1.1
+    "*.dev.test": [127.0.0.1, "::1"]
+    "+.both.test": 10.0.0.9
+    v6.test: "fd00::6"
+    old.example.com: new.example.com
+    chain.test: router.lan
+  policy:
+    - {match: corp.example.com, server: "10.0.0.53"}
+    - {match: "RULE-SET:openai", server: "tls://1.0.0.1"}
+    - {match: "RULE-SET:later", server: remote}
+    - {match: "GEOSITE:apple", server: "https://dns.alidns.com/dns-query"}
+    - {match: lan.example, server: system}
+    - {match: cn, server: direct}
 proxies:
   - uri: "ss://` + "YWVzLTEyOC1nY206cHc" + `@1.2.3.4:8388#SS"
   - uri: "vless://b831381d-6324-4d53-ad4f-8cda48b30811@us.example.com:443?flow=xtls-rprx-vision&security=reality&sni=www.apple.com&fp=chrome&pbk=0WOx43KCPMbdN4RKzO7dRrfqT0Q3ZCnZ3vOv3fGyO0A&sid=6ba85179&type=tcp#VLESS"

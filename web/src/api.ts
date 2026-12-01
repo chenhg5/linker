@@ -309,8 +309,37 @@ export interface Settings {
   test_url: string;
   dns_remote: string[];
   dns_direct: string[];
+  // dns.hosts and dns.policy; leaving one out of a PUT keeps it.
+  dns_hosts?: Record<string, string[]>;
+  dns_policy?: DNSPolicy[];
   launch_at_login?: boolean;
   launch_at_login_supported: boolean;
+}
+
+export interface DNSPolicy {
+  match: string;
+  server: string;
+}
+
+export interface DNSQueryResult {
+  name: string;
+  type: string;
+  step: string;
+  server: string;
+  address?: string;
+  via?: string;
+  match?: string;
+  reason: string; // English, for agents; the app translates reason_code
+  reason_code: string;
+  reason_args?: Record<string, string>;
+  hosts?: string[];
+  alias?: string;
+  fake_ip: boolean;
+  uncertain?: string[];
+  live: boolean;
+  rcode?: string;
+  answers?: { name: string; type: string; ttl: number; data: string }[];
+  live_error?: string;
 }
 
 export interface SiteResult {
@@ -485,6 +514,7 @@ export const api = {
   locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),
   settings: () => call<Settings>("GET", "/v1/settings"),
   putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
+  dnsQuery: (name: string, type = "A") => call<DNSQueryResult>("POST", "/v1/dns/query", { name, type }),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
   network: () => call<NetworkInfo>("GET", "/v1/network"),
   setNetworkPolicy: (policy: NetworkPolicy, here = false) => call<Change>("POST", "/v1/network/policies", { policy, here }),

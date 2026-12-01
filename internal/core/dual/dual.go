@@ -192,6 +192,14 @@ func (d *Core) Download(ctx context.Context, outbound, url string, max int64) (i
 	return 0, 0, errors.New("this core cannot measure downloads")
 }
 
+// QueryDNS implements core.DNSResolver on the core in use.
+func (d *Core) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSResponse, error) {
+	if r, ok := d.cur().(core.DNSResolver); ok {
+		return r.QueryDNS(ctx, name, qtype)
+	}
+	return nil, errors.New("this core cannot answer DNS queries")
+}
+
 // NetworkState remains readable after stopping enhanced mode.
 func (d *Core) NetworkState() (json.RawMessage, error) {
 	if n, ok := d.Remote.(interface {
