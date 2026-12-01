@@ -119,6 +119,8 @@ type Service struct {
 	ctrlTUN string
 	traffic trafficState
 	apps    appTracker
+	reqs    requestLog
+	usage   usageLog
 	regions regionCache
 	icons   *appicon.Cache
 	speed   speedState
@@ -219,6 +221,7 @@ func New(cfg Config) (*Service, error) {
 	s.regions.load(filepath.Join(cfg.Home, "regions.json"))
 	s.icons = appicon.NewCache(filepath.Join(cfg.Home, "icons"))
 	s.speed.load(filepath.Join(cfg.Home, "speeds.json"))
+	s.usage.load(filepath.Join(cfg.Home, "stats.json"))
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -568,6 +571,8 @@ func (s *Service) Shutdown() {
 	s.mu.Lock()
 	running, proxy := s.st.Running, s.st.SystemProxy
 	s.mu.Unlock()
+	s.sampleUsage(time.Now()) // count the last bytes before the core stops
+	s.usage.save()
 	_, _ = s.Stop()
 	s.mu.Lock()
 	s.st.Running = running

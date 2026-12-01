@@ -205,6 +205,13 @@ func (f *filtered) Connections() ([]core.Connection, error) {
 	return nil, errors.New("core has no stats")
 }
 
+func (f *filtered) ClosedConnections(since uint64) ([]core.Connection, uint64, error) {
+	if h, ok := f.Core.(core.History); ok {
+		return h.ClosedConnections(since)
+	}
+	return nil, since, errors.New("core keeps no connection history")
+}
+
 func (f *filtered) CloseConnection(id string) error {
 	if s, ok := f.Core.(core.Stats); ok {
 		return s.CloseConnection(id)

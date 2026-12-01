@@ -113,7 +113,7 @@ Other MCP clients can run `linker mcp` as a stdio server. The [agent setup guide
 | --- | --- |
 | **Discover commands** | `linker schema` lists commands, flags and exit codes as JSON. |
 | **Explain routing** | `linker route explain --host example.com` shows the matching rule and route. |
-| **Inspect traffic** | `linker traffic show`, `linker conn list` and `linker event list`. |
+| **Inspect traffic** | `linker traffic show`, `linker conn list`, `linker request list` (history of recent connections), `linker stats show` (data used per day and month, by app and line) and `linker event list`. |
 | **Check exits** | `linker node locate` measures exit country and city. |
 | **Preview changes** | State-changing commands support `--dry-run`; profile edits support revision checks. |
 | **Local API** | See the [HTTP API reference](docs/api.md). Keep its credentials local. |

@@ -71,6 +71,7 @@ export function RouteControl({
   after,
   extras = [],
   hideMenu,
+  wrap,
 }: {
   route: string;
   countries: Country[];
@@ -80,6 +81,8 @@ export function RouteControl({
   after?: RouteSeg[];
   extras?: { value: string; label: string }[];
   hideMenu?: boolean;
+  // wrap lets the choices flow onto a second row in a narrow panel.
+  wrap?: boolean;
 }) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
@@ -113,7 +116,7 @@ export function RouteControl({
   );
   const item = "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] hover:bg-fg/[0.05]";
   return (
-    <div ref={box} className="relative inline-flex shrink-0 rounded-lg bg-fg/[0.06] p-0.5">
+    <div ref={box} className={`relative inline-flex rounded-lg bg-fg/[0.06] p-0.5 ${wrap ? "max-w-full flex-wrap" : "shrink-0"}`}>
       {head.map(button)}
       {!hideMenu && (
         <button

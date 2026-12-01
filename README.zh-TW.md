@@ -113,7 +113,7 @@ claude mcp add linker -- linker mcp
 | --- | --- |
 | **探索命令** | `linker schema` 以 JSON 列出命令、參數與結束代碼。 |
 | **解釋分流** | `linker route explain --host example.com` 顯示符合的規則與線路。 |
-| **查看流量** | `linker traffic show`、`linker conn list`、`linker event list`。 |
+| **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的請求記錄）、`linker stats show`（按天、按月統計流量，可按 App 或線路看）、`linker event list`。 |
 | **檢查實際出口** | `linker node locate` 測量出口國家與城市。 |
 | **預覽修改** | 修改類命令支援 `--dry-run`；設定編輯支援版本檢查。 |
 | **本機 API** | 詳見 [HTTP API 參考](docs/api.md)，憑證應僅保留在本機。 |

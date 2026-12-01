@@ -169,7 +169,12 @@ export default function Home() {
           </div>
           <div className="mt-3">
             <Spark history={on ? traffic?.history ?? [] : []} height={56} id="home-spark" />
-            <div className="text-right text-[10.5px] text-muted">{on && traffic ? t("home.conns", { n: traffic.connections }) : ""}</div>
+            <div className="flex items-center justify-end gap-3 text-[10.5px] text-muted">
+              {on && traffic ? <span>{t("home.conns", { n: traffic.connections })}</span> : null}
+              <button className="flex items-center text-accent2 hover:underline" onClick={() => goTo("stats")}>
+                {t("home.usage")} <ChevronRight size={12} />
+              </button>
+            </div>
           </div>
         </section>
 
