@@ -1,0 +1,106 @@
+package daemon
+
+import (
+	"errors"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+// A subscription URL is a credential: it usually carries a token (in the
+// query or the path) that gives anyone who has it the provider's nodes.
+// It must not reach logs, errors, the event log, the API (unless asked for
+// with ?secrets=true) or the UI. Go's HTTP errors quote the whole URL
+// ("Get \"https://…?token=…\": dial tcp …"), so every message about a
+// subscription goes through subError first.
+
+// anyURL matches http(s) URLs in free text, up to a quote or space.
+var anyURL = regexp.MustCompile(`https?://[^\s"'<>]+`)
+
+// MaskURL shows only where a URL points: "https://example.com/…".
+func MaskURL(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "…"
+	}
+	return u.Scheme + "://" + u.Host + "/…"
+}
+
+// scrubURLs masks every URL in s, and the secret parts of known (the
+// subscription's own URL) wherever they appear on their own: the whole
+// URL, its path and query, and each query value or path segment long
+// enough to be a token.
+func scrubURLs(s string, known ...string) string {
+	var parts []string
+	for _, raw := range known {
+		if raw == "" {
+			continue
+		}
+		parts = append(parts, raw)
+		u, err := url.Parse(raw)
+		if err != nil {
+			continue
+		}
+		if u.RawQuery != "" {
+			parts = append(parts, u.RawQuery)
+		}
+		for _, vs := range u.Query() {
+			for _, v := range vs {
+				if len(v) >= 6 {
+					parts = append(parts, v, url.QueryEscape(v))
+				}
+			}
+		}
+		if len(u.Path) > 1 {
+			parts = append(parts, u.Path, u.EscapedPath())
+		}
+		for _, seg := range strings.Split(u.Path, "/") {
+			if len(seg) >= 12 {
+				parts = append(parts, seg)
+			}
+		}
+		if u.User != nil {
+			parts = append(parts, u.User.String())
+		}
+	}
+	// Longest first, so a whole URL goes before its pieces.
+	sort.Slice(parts, func(i, j int) bool { return len(parts[i]) > len(parts[j]) })
+	s = anyURL.ReplaceAllStringFunc(s, MaskURL)
+	for _, p := range parts {
+		s = strings.ReplaceAll(s, p, "…")
+	}
+	return s
+}
+
+// subError is the message to show for a failed subscription fetch: the
+// cause without the URL (url.Error's "Get \"<url>\":" prefix dropped), and
+// anything left that looks like the URL or its token masked.
+func subError(err error, rawURL string) string {
+	if err == nil {
+		return ""
+	}
+	var ue *url.Error
+	if errors.As(err, &ue) && ue.Err != nil {
+		err = ue.Err
+	}
+	return scrubURLs(err.Error(), rawURL)
+}
+
+// Retrying a failing subscription: 5 minutes after the first failure,
+// doubling, but never waiting longer than the subscription's interval.
+const subRetryFirst = 5 * time.Minute
+
+// subRetryAfter is how long to wait after the last attempt, given how many
+// attempts in a row failed and the subscription's update interval.
+func subRetryAfter(failures int, interval time.Duration) time.Duration {
+	if failures <= 0 {
+		return interval
+	}
+	d := subRetryFirst
+	for i := 1; i < failures && d < interval; i++ {
+		d *= 2
+	}
+	return min(d, interval)
+}

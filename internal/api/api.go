@@ -164,11 +164,18 @@ type SubscriptionAdd struct {
 }
 
 // SubscriptionInfo is one entry of GET /v1/subscriptions.
+// Its url is masked (scheme://host/…) unless ?secrets=true: it carries
+// the provider's token.
 type SubscriptionInfo struct {
 	profile.Subscription
 	Nodes     int    `json:"nodes"`
-	UpdatedAt string `json:"updated_at,omitempty"`
-	LastError string `json:"last_error,omitempty"`
+	UpdatedAt string `json:"updated_at,omitempty"` // last successful update
+	LastError string `json:"last_error,omitempty"` // of the last attempt, if it failed
+	// LastAttempt is the last fetch, successful or not; Failures counts
+	// failed fetches in a row (retries back off from 5 minutes, doubling,
+	// up to the interval). The cached nodes stay in use meanwhile.
+	LastAttempt string `json:"last_attempt,omitempty"`
+	Failures    int    `json:"failures,omitempty"`
 }
 
 // SubscriptionUpdateResult is POST /v1/subscriptions/update.
