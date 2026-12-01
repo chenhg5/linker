@@ -99,7 +99,7 @@ Policies are a group name, a node name, `DIRECT` or `REJECT`.
 
 `SUBNET` describes the network this computer is on, using the same physical-interface snapshot as network policies; it does not match the destination or the address of a LAN client. A CIDR matches a local address of the outgoing interface. `ROUTER:` matches its default gateway IP exactly; it is not a router MAC address. `SSID:` is case-sensitive and supports `*` and `?`; macOS may hide it without Location permission, so prefer `ROUTER:` or a CIDR when the name cannot be read. `TYPE:WIRED` matches Ethernet (`TYPE:ETHERNET` is an alias). BSSID and cellular conditions are not supported.
 
-Network changes recompile SUBNET conditions, including conditions nested in logical rules. An unknown network/hidden required field makes compilation fail with an explanation instead of turning NOT into a match. An offline explanation without a snapshot returns `unknown` and says which information is missing.
+Network changes recompile SUBNET conditions, including conditions nested in logical rules. An unknown network or hidden required field produces a warning and temporarily compiles that SUBNET condition as false, allowing the core to start. Logical rules use that false value too (so NOT of an unknown SUBNET is true) until a network change supplies known data. An offline explanation without a snapshot returns `unknown` and says which information is missing.
 
 ```yaml
 rules:

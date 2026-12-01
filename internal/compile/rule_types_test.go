@@ -67,11 +67,45 @@ func TestMissingASNDisablesContainingRule(t *testing.T) {
 	}
 }
 
-func TestSubnetWithoutNetworkIsExplicitError(t *testing.T) {
-	p, _ := profile.Parse([]byte(base + "rules:\n  - NOT,((SUBNET,SSID:Office)),DIRECT\n  - MATCH,Proxy\n"))
-	r, _ := p.Resolve(nil)
-	if _, err := SingBox(r, Options{}); err == nil || !strings.Contains(err.Error(), "current network") {
-		t.Fatalf("%v", err)
+func TestSubnetUnknownNetworkCompilesFalseWithWarning(t *testing.T) {
+	for _, tc := range []struct {
+		name, expression string
+		snapshot         *netinfo.Snapshot
+	}{
+		{name: "no snapshot", expression: "SSID:Office"},
+		{name: "hidden SSID", expression: "SSID:Office", snapshot: &netinfo.Snapshot{Interface: "en0", Type: "wifi", SSIDHidden: true}},
+		{name: "unknown gateway", expression: "ROUTER:192.168.1.1", snapshot: &netinfo.Snapshot{Interface: "en0"}},
+		{name: "missing addresses", expression: "192.168.1.0/24", snapshot: &netinfo.Snapshot{Interface: "en0"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := profile.Parse([]byte(base + "rules:\n  - SUBNET," + tc.expression + ",DIRECT\n  - NOT,((SUBNET," + tc.expression + ")),REJECT\n  - MATCH,Proxy\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			r, err := p.Resolve(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			res, err := SingBox(r, Options{Network: tc.snapshot})
+			if err != nil {
+				t.Fatalf("unknown network prevented compilation: %v", err)
+			}
+			if len(res.Warnings) != 2 {
+				t.Fatalf("warnings: %v", res.Warnings)
+			}
+			for _, warning := range res.Warnings {
+				if !strings.Contains(warning, "SUBNET "+tc.expression) || !strings.Contains(warning, "current network is unknown") || !strings.Contains(warning, "temporarily treated as no-match") {
+					t.Fatalf("warning: %s", warning)
+				}
+			}
+			rs := res.Config["route"].(obj)["rules"].([]any)
+			if rs[2].(obj)["invert"] != true {
+				t.Fatalf("unknown SUBNET must compile false: %v", rs[2])
+			}
+			if rs[3].(obj)["invert"] != false {
+				t.Fatalf("NOT must invert the false condition: %v", rs[3])
+			}
+		})
 	}
 }
 

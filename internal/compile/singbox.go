@@ -384,7 +384,8 @@ func (c *compiler) route() (obj, error) {
 		case profile.RuleSubnet:
 			result, note := profile.EvalSubnet(rule.Value, c.opt.Network)
 			if result == netinfo.Unknown {
-				return nil, fmt.Errorf("SUBNET %s: %s", rule.Value, note)
+				c.warn("SUBNET %s: current network is unknown; temporarily treated as no-match (%s)", rule.Value, note)
+				result = netinfo.NoMatch
 			}
 			// Cover every transport with a nonempty matcher. invert yields
 			// a constant false, and nested NOT can invert it safely again.
