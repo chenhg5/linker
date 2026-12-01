@@ -98,6 +98,18 @@ expiring, low). Update now: `linker sub update` / `update_subscriptions`. Clean 
 `preview_subscription` then `set_subscription` (renamed nodes keep their place in groups and
 rules).
 
+**Add a Surge module (ad blocking, a service's rules).** A module is rules, hosts and
+per-domain DNS servers switched on and off as a whole; its rules go before the user's own.
+1. `linker module add --url https://… ` (or `--file x.sgmodule`) / `preview_module {url}` or
+   `{text}`: shows rules, sites it routes, which of the user's routes it would decide instead
+   (`overrides`) and what was skipped (MITM, scripts, rewrites are never taken). Nothing changes.
+2. Tell the user; once they agree: `linker module apply --preview <id>` / `apply_module {preview_id}`.
+3. `linker module list` / `list_modules`; `module enable|disable --name` / `set_module_enabled`;
+   `module set --name --via US --position 0` / `set_module`; `module remove` / `remove_module`.
+Remote modules are checked daily, but a newer version is never used by itself:
+`linker module update --name X` / `check_module_update` shows the diff, then apply its
+`preview_id`. Policies the module names that Linker lacks (PROXY) go to `via` (default proxy).
+
 **A load-balancing group, or a chain.**
 `linker group set --name Balance --type load-balance --proxies hk-01,jp-01 --strategy consistent-hashing`
 / `set_group {name, type, proxies, strategy}`; send traffic to it with `route_site`, `route_app`
@@ -129,6 +141,7 @@ error's `details` say what.
 | Settings (only the ones given change) | `linker settings set --test-url ...` | `set_settings` |
 | Turn kinds of notifications on or off | `linker notification set --failover true` | `set_notifications` |
 | Route something only for a while (undone by itself) | `linker site route --domain chatgpt.com --via US --for 2h` (also `rule add --ttl`, `app route --for`) | `route_site` / `add_rule` / `route_app` with `for` |
+| Modules: list, add (preview, then apply), check for update, on/off, settings, remove | `linker module list` / `module add --url U` + `module apply --preview ID` / `module update --name N` / `module enable\|disable --name N` / `module set` / `module remove --name N` | `list_modules` / `preview_module` + `apply_module` / `check_module_update` / `set_module_enabled` / `set_module` / `remove_module` |
 | Temporary rules: list, extend, end now | `linker temp list` / `temp extend --id ID --for 1h` / `temp remove --id ID` | `list_temporary_rules` / `extend_temporary_rule` / `remove_temporary_rule` |
 | A hosts entry: a name to fixed IPs or another domain | `linker dns host-set --name router.lan --value 192.168.1.1` / `dns host-remove` | `set_dns_host` / `remove_dns_host` |
 | Start / stop Linker | `linker core start --system-proxy` / `core stop` | `start` / `stop` |

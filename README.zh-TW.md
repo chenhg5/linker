@@ -139,6 +139,7 @@ stdout 不是終端機時，CLI 輸出 JSON；錯誤包含代碼、說明、建�
 | --- | --- |
 | [Agent 連接](docs/agent-setup.md) | 將本機 Agent 連接到 Linker。 |
 | [設定參考](docs/profile.md) | 節點、策略群組、分流規則與匯入。 |
+| [模組](docs/modules.md) | 整體開關的規則集，支援 Surge `.sgmodule`。 |
 | [HTTP API](docs/api.md) | 本機自動化介面約定。 |
 | [增強模式](docs/enhanced-mode.md) | TUN、特權 helper 及其邊界。 |
 | [隧道與路由體檢（macOS）](docs/network-audit.md) | 唯讀路由與 DNS 檢查、變更記錄及復原邊界。 |

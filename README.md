@@ -145,6 +145,7 @@ This is **best-effort session guarding, not a zero-leak firewall**. Manually ope
 | --- | --- |
 | [Agent setup](docs/agent-setup.md) | Connect a local agent to Linker. |
 | [Profile reference](docs/profile.md) | Nodes, groups, routing rules and imports. |
+| [Modules](docs/modules.md) | Rule sets you turn on and off as a whole, including Surge `.sgmodule` files. |
 | [HTTP API](docs/api.md) | Local automation contract. |
 | [Enhanced mode](docs/enhanced-mode.md) | TUN, the privileged helper and its boundaries. |
 | [linker:// links](docs/links.md) | Switch modes, choose lines and open pages from Shortcuts, AppleScript, Raycast, Alfred or a script. |

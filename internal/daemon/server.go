@@ -230,6 +230,57 @@ func routes(s *Service) http.Handler {
 		}
 		return s.RemoveTemp(req)
 	})
+	h("GET /v1/modules", func(r *http.Request) (any, error) {
+		return s.Modules(r.URL.Query().Get("secrets") == "true"), nil
+	})
+	h("POST /v1/modules/preview", func(r *http.Request) (any, error) {
+		var req api.ModuleSource
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.PreviewModule(r.Context(), req)
+	})
+	h("POST /v1/modules/apply", func(r *http.Request) (any, error) {
+		var req api.ModuleApply
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ApplyModule(req)
+	})
+	h("POST /v1/modules/update", func(r *http.Request) (any, error) {
+		var req api.ModuleRef
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.CheckModule(r.Context(), req)
+	})
+	for _, on := range []bool{true, false} {
+		path := "POST /v1/modules/disable"
+		if on {
+			path = "POST /v1/modules/enable"
+		}
+		h(path, func(r *http.Request) (any, error) {
+			var req api.ModuleRef
+			if err := decode(r, &req); err != nil {
+				return nil, err
+			}
+			return s.SetModuleEnabled(req, on)
+		})
+	}
+	h("POST /v1/modules/set", func(r *http.Request) (any, error) {
+		var req api.ModuleSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetModule(req)
+	})
+	h("POST /v1/modules/remove", func(r *http.Request) (any, error) {
+		var req api.ModuleRef
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveModule(req)
+	})
 	h("GET /v1/notifications", func(r *http.Request) (any, error) {
 		since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 		return s.Notifications(since), nil
