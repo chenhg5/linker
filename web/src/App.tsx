@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Activity,
   AppWindow,
@@ -71,6 +71,28 @@ export default function App() {
   const [showAdvanced, setShowAdvanced] = useState(() => stored("linker.advanced", false) || advanced.some((p) => p.id === initialPage()));
   const { status, offline, traffic } = useApp();
   const { t } = useT();
+  const navigation = useRef<HTMLDivElement>(null);
+  const activeItem = useRef<HTMLButtonElement>(null);
+  const [selection, setSelection] = useState<{ top: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const container = navigation.current;
+    if (!container) return;
+    const measure = () => {
+      const button = activeItem.current;
+      if (!button) {
+        setSelection(null);
+        return;
+      }
+      const bounds = button.getBoundingClientRect();
+      const top = bounds.top - container.getBoundingClientRect().top;
+      setSelection((previous) => previous?.top === top && previous.height === bounds.height
+        ? previous : { top, height: bounds.height });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [page, showAdvanced, t]);
   useEffect(() => {
     history.replaceState(null, "", `#${page}`);
     const go = (e: Event) => {
@@ -112,10 +134,12 @@ export default function App() {
     return (
       <button
         key={p.id}
+        ref={active ? activeItem : undefined}
+        aria-current={active ? "page" : undefined}
         onClick={() => setPage(p.id)}
         title={i !== undefined ? `${t(p.label)}  ${mac ? "⌘" : "Ctrl+"}${i + 1}` : t(p.label)}
-        className={`flex h-9 items-center gap-3 rounded-lg px-3 text-[13.5px] transition-colors ${
-          active ? "bg-panel font-medium text-fg shadow-card" : "text-fg/70 hover:bg-fg/[0.04] hover:text-fg"
+        className={`relative z-10 flex h-9 items-center gap-3 rounded-lg px-3 text-[13.5px] transition-colors ${
+          active ? "font-medium text-fg" : "text-fg/70 hover:bg-fg/[0.04] hover:text-fg"
         }`}
       >
         <Icon size={16} strokeWidth={active ? 2.1 : 1.7} className={active ? "text-accent2" : ""} />
@@ -140,16 +164,25 @@ export default function App() {
             </div>
           </div>
         </div>
-        <nav className="no-drag flex flex-col gap-1">{main.map((p, i) => item(p, i))}</nav>
-        <button
-          className="no-drag mt-6 flex items-center gap-1.5 px-3 text-[11.5px] font-medium uppercase tracking-wide text-muted hover:text-fg"
-          onClick={() => setShowAdvanced((v) => !v)}
-          aria-expanded={showAdvanced}
-        >
-          <ChevronRight size={12} className={`transition-transform ${showAdvanced ? "rotate-90" : ""}`} />
-          {t("nav.advanced")}
-        </button>
-        {showAdvanced && <nav className="no-drag mt-1 flex flex-col gap-1">{advanced.map((p) => item(p))}</nav>}
+        <div ref={navigation} className="relative">
+          {selection && (
+            <div
+              aria-hidden="true"
+              className="sidebar-selection pointer-events-none absolute inset-x-0 top-0 rounded-lg bg-panel shadow-card"
+              style={{ height: selection.height, transform: `translate3d(0, ${selection.top}px, 0)` }}
+            />
+          )}
+          <nav className="no-drag relative flex flex-col gap-1">{main.map((p, i) => item(p, i))}</nav>
+          <button
+            className="no-drag relative mt-6 flex items-center gap-1.5 px-3 text-[11.5px] font-medium uppercase tracking-wide text-muted hover:text-fg"
+            onClick={() => setShowAdvanced((v) => !v)}
+            aria-expanded={showAdvanced}
+          >
+            <ChevronRight size={12} className={`transition-transform ${showAdvanced ? "rotate-90" : ""}`} />
+            {t("nav.advanced")}
+          </button>
+          {showAdvanced && <nav className="no-drag relative mt-1 flex flex-col gap-1">{advanced.map((p) => item(p))}</nav>}
+        </div>
         <div className="no-drag mt-auto space-y-2 px-3 text-[11px] text-muted">
           {running && traffic && (
             <div className="font-mono tabular-nums">
