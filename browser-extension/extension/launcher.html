@@ -34,7 +34,7 @@
     </nav>
     <div class="sidebar-bottom">
       <button id="openProfile" class="profile-summary" title="设置当前 Profile 线路"><span class="profile-avatar"><svg class="icon"><use href="#i-person"/></svg></span><span class="profile-copy"><strong id="profileTitle">当前 Profile</strong><span id="profileRoute">尚未选择线路</span></span><svg class="icon small"><use href="#i-chevron"/></svg></button>
-      <button id="openHelp" class="help-button"><svg class="icon"><use href="#i-help"/></svg>守护范围<span>0.3.1</span></button>
+      <button id="openHelp" class="help-button"><svg class="icon"><use href="#i-help"/></svg>守护范围<span>0.4.0</span></button>
     </div>
   </aside>
 
@@ -53,7 +53,7 @@
           <p class="route-scope"><svg class="icon small"><use href="#i-person"/></svg><span>仅影响当前独立 Profile；不会再按普通域名规则自动直连或换线路。其他 Profile 需单独配置。</span></p>
           <form id="routeForm"><div class="settings-group">
             <label class="settings-row"><span><strong>名称</strong><small>用于区分不同的浏览环境</small></span><input id="profileLabel" maxlength="40" placeholder="例如：美国工作"></label>
-            <label class="settings-row"><span><strong>固定线路</strong><small>选择 Linker 中的一条具体线路</small></span><select id="routeNode" required><option value="">正在读取线路…</option></select></label>
+            <label class="settings-row"><span><strong>固定线路</strong><small>选择 Linker 中的一条具体线路</small></span><span class="route-picker-field"><input id="routeNode" type="hidden"><button id="routeNodeButton" class="node-trigger" type="button" aria-haspopup="dialog" aria-controls="nodeDialog" aria-label="选择 Profile 固定线路"><span>选择线路…</span><svg class="icon small"><use href="#i-chevron"/></svg></button></span></label>
           </div><div class="settings-actions"><p>应用或切换线路会先关闭正在守护的页面。</p><div><button id="deactivate" class="secondary" type="button">恢复原代理</button><button id="activate" class="primary" type="submit">应用线路</button></div></div></form>
         </section>
         <section class="settings-section"><h2>连接检查</h2><p class="section-description">启动前连续检测连接，检查通过后才打开网站。</p>
@@ -72,11 +72,19 @@
 
 <dialog id="siteDialog" aria-labelledby="dialogTitle"><form id="siteForm">
   <div class="dialog-heading"><div class="dialog-icon"><svg class="icon"><use href="#i-globe"/></svg></div><h2 id="dialogTitle">添加网站</h2><p>为网站指定线路，检查通过后再打开。</p></div>
-  <input id="siteId" type="hidden"><label>网站名称<input id="siteName" maxlength="60" required placeholder="例如：ChatGPT 工作账号"></label><label>启动网址<input id="siteUrl" type="url" required placeholder="https://chatgpt.com/"></label><label>绑定线路<select id="siteNode" required></select></label><label>要求出口国家 <span class="optional">可选</span><input id="siteCountry" maxlength="2" placeholder="US / TW / JP，留空不限"></label>
+  <input id="siteId" type="hidden"><label>网站名称<input id="siteName" maxlength="60" required placeholder="例如：ChatGPT 工作账号"></label><label>启动网址<input id="siteUrl" type="url" required placeholder="https://chatgpt.com/"></label><label>绑定线路<input id="siteNode" type="hidden"><button id="siteNodeButton" class="node-trigger" type="button" aria-haspopup="dialog" aria-controls="nodeDialog" aria-label="选择网站绑定线路"><span>选择线路…</span><svg class="icon small"><use href="#i-chevron"/></svg></button></label><label>要求出口国家 <span class="optional">可选</span><input id="siteCountry" maxlength="2" placeholder="US / TW / JP，留空不限"></label>
   <details class="advanced"><summary>高级选项</summary><label>同源检查网址<input id="healthUrl" type="url" placeholder="留空使用启动网址"></label><p>只发送连接检查，不执行网页脚本。</p></details>
   <p id="formError" class="form-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancelSite" class="secondary">取消</button><button type="submit" class="primary">保存网站</button></div>
 </form></dialog>
 
 <dialog id="helpDialog" aria-labelledby="helpTitle"><div class="dialog-heading"><div class="dialog-icon"><svg class="icon"><use href="#i-shield"/></svg></div><h2 id="helpTitle">关于持续守护</h2><p>检查线路，保护当前浏览会话。</p></div><div class="help-content"><h3>线路影响哪些页面？</h3><p>启用后，当前独立 Profile 内经浏览器代理的网页流量统一走指定线路，包括手动打开的网站；其他独立 Profile 不受影响。固定身份规则优先于普通域名规则，不自动选择直连或其他线路。</p><h3>保护哪些页面？</h3><p>只管理从启动器打开的页面，以及能识别来源的子标签。其他手动打开的页面不受影响。</p><h3>什么时候会关页？</h3><p>约每 5 秒复核线路、连接质量和出口；代理变更与页面连接错误也会触发检查。检测到异常后，先阻断新请求，再请求关页。未保存的页面内容可能丢失。</p><h3>需要知道的边界</h3><p>检测和关页存在时间窗口，不能保证零泄漏，也不能覆盖所有在途连接和后台流量。完整重启浏览器或重载、更新扩展后，须从启动器重新检查打开。浏览器自动恢复的旧页面不会自动纳入守护。</p></div><div class="dialog-actions"><button id="closeHelp" class="primary">知道了</button></div></dialog>
+<dialog id="nodeDialog" aria-labelledby="nodeDialogTitle">
+  <div class="node-dialog-heading"><div><h2 id="nodeDialogTitle">选择线路</h2><p>搜索昵称、原名、国家、城市或订阅。</p></div><button id="cancelNode" class="icon-button" type="button" aria-label="关闭线路选择"><svg class="icon"><use href="#i-close"/></svg></button></div>
+  <label class="node-search"><svg class="icon"><use href="#i-search"/></svg><input id="nodeSearch" type="search" autocomplete="off" autofocus placeholder="搜索线路，例如：美国、HiNet、LA" aria-label="搜索线路"></label>
+  <div class="node-filterbar"><div class="node-tabs" role="group" aria-label="线路列表范围"><button type="button" data-node-tab="all" class="is-active" aria-pressed="true">全部</button><button type="button" data-node-tab="favorites" aria-pressed="false">收藏</button><button type="button" data-node-tab="recent" aria-pressed="false">最近</button></div><label><span class="sr-only">按出口地区筛选</span><select id="nodeCountry"></select></label><label><span class="sr-only">按订阅来源筛选</span><select id="nodeSource"></select></label></div>
+  <div class="node-results-heading"><span id="nodeResultCount" role="status" aria-live="polite"></span><span>↑↓ 定位 · Enter 选择</span></div>
+  <div id="nodeList" class="node-results" aria-label="可选线路"></div>
+  <p class="node-footnote">地区取自 Linker 上次出口探测，仅供筛选；选择不会立即切换代理，启动时仍会实时检查。</p>
+</dialog>
 <script type="module" src="launcher.js"></script>
 </body></html>

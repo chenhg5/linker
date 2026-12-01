@@ -1,3 +1,4 @@
+import {NodePicker, countryName} from './node-picker.js';
 const $ = id => document.getElementById(id);
 let state;
 let working = false;
@@ -22,13 +23,15 @@ function notice(text, bad = false) {
   $('notice').classList.toggle('failure', bad);
 }
 
-function nodeOptions(select, value = '') {
-  select.replaceChildren(); select.add(new Option('请选择线路', ''));
-  const nodes = [...(state.snapshot?.nodes || [])];
-  if (value && !nodes.some(n => n.name === value)) nodes.unshift({name:value,label:`${value}（不可用）`});
-  for (const node of nodes) select.add(new Option(node.label, node.name));
-  select.value = value;
+const picker=new NodePicker(()=>state?.snapshot?.nodes || []);
+function nodeOptions(input,value='') {
+  input.value=value;
+  const node=state.snapshot?.nodes.find(node=>node.name===value);
+  const button=$(input.id+'Button');const text=button.querySelector('span');
+  text.textContent=value ? node ? node.label : value+'（不可用）' : '选择线路…';
+  text.title=node ? [node.name,countryName(node.country),node.city].filter(Boolean).join(' · ') : text.textContent;
 }
+for(const id of ['routeNode','siteNode']) $(id+'Button').addEventListener('click',()=>picker.open($(id).value,value=>nodeOptions($(id),value)));
 
 function label(node) { return state.snapshot?.nodes.find(n => n.name === node)?.label || node; }
 
@@ -157,7 +160,7 @@ $('dismissNotice').addEventListener('click',()=>{$('notice').hidden=true;});
 for(const id of ['openHelp','scopeHelp']) $(id).addEventListener('click',()=>$('helpDialog').showModal());
 $('closeHelp').addEventListener('click',()=>$('helpDialog').close());
 $('routeForm').addEventListener('submit',event=>{
-  event.preventDefault();perform(async()=>{const result=await request('activate',{node:$('routeNode').value,label:$('profileLabel').value});notice(result.message);showView('sites');});
+  event.preventDefault();if(!$('routeNode').value){notice('请先选择一条具体线路',true);$('routeNodeButton').focus();return;}perform(async()=>{const result=await request('activate',{node:$('routeNode').value,label:$('profileLabel').value});notice(result.message);showView('sites');});
 });
 $('deactivate').addEventListener('click',()=>perform(async()=>{notice((await request('deactivate')).message);}));
 $('guardEnabled').addEventListener('change',()=>perform(async()=>{notice((await request('setGuard',{enabled:$('guardEnabled').checked})).message);}));
@@ -165,6 +168,7 @@ $('addSite').addEventListener('click',()=>siteDialog());
 $('cancelSite').addEventListener('click',()=>$('siteDialog').close());
 $('siteForm').addEventListener('submit',async event=>{
   event.preventDefault();if(working)return;
+  if(!$('siteNode').value){$('formError').textContent='请先选择网站绑定的线路';$('siteNodeButton').focus();return;}
   const site={id:$('siteId').value,name:$('siteName').value,url:$('siteUrl').value,healthUrl:$('healthUrl').value,node:$('siteNode').value,country:$('siteCountry').value};
   try {await request('saveSite',{site});$('siteDialog').close();notice('网站已保存');await refresh();}
   catch(error){$('formError').textContent=error.message;}

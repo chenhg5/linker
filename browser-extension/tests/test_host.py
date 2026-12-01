@@ -1,5 +1,7 @@
 import importlib.util
+import json
 from pathlib import Path
+import tempfile
 import unittest
 
 spec = importlib.util.spec_from_file_location("host", Path(__file__).parents[1] / "native/host.py")
@@ -45,6 +47,47 @@ def request(**overrides):
 
 
 class HostTests(unittest.TestCase):
+    def snapshot_bridge(self, home):
+        bridge = host.Bridge()
+        def cli(*args):
+            if args == ("status",):
+                return {"running": True, "mode": "rule", "home": str(home), "nicknames": {"US": "Friendly"}}
+            if args == ("node", "list"):
+                return {"nodes": [{"name": "US", "type": "trojan", "source": "subscription:Airport A", "password": "never-return-this", "server": "private-endpoint"}]}
+            raise AssertionError(args)
+        bridge.cli = cli
+        return bridge
+
+    def test_snapshot_only_returns_safe_display_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            (home / "regions.json").write_text(json.dumps({"US": {"country": "us", "city": "Los Angeles", "checked_at": "2026-11-30T00:00:00Z", "ip": "203.0.113.1", "org": "private", "error": "private error"}}))
+            node = self.snapshot_bridge(home).snapshot()["nodes"][0]
+            self.assertEqual((node["name"], node["label"], node["country"], node["city"]), ("US", "Friendly", "US", "Los Angeles"))
+            self.assertTrue(node["regionError"])
+            self.assertEqual(node["source"], "subscription:Airport A")
+            for field in ("server", "password", "ip", "org", "error"):
+                self.assertNotIn(field, node)
+
+    def test_snapshot_bad_or_missing_cache_does_not_hide_nodes(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            for content in (None, "broken", "[]", json.dumps({"US": "bad entry"})):
+                if content is not None:
+                    (home / "regions.json").write_text(content)
+                node = self.snapshot_bridge(home).snapshot()["nodes"][0]
+                self.assertEqual(node["name"], "US")
+                self.assertEqual(node["country"], "")
+
+    def test_snapshot_never_shows_city_without_a_valid_country(self):
+        with tempfile.TemporaryDirectory() as directory:
+            home = Path(directory)
+            for region in ({"city": "Unknown"}, {"country": "invalid", "city": "Unknown"}, {"country": None, "city": "Unknown"}):
+                (home / "regions.json").write_text(json.dumps({"US": region}))
+                node = self.snapshot_bridge(home).snapshot()["nodes"][0]
+                self.assertEqual(node["country"], "")
+                self.assertEqual(node["city"], "")
+
     def test_stable_exact_route_passes(self):
         bridge = Fake()
         result = bridge.preflight(request())

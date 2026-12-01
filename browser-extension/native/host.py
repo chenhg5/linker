@@ -50,6 +50,20 @@ def endpoint(value):
         raise GateError("Linker 的浏览器入口必须监听在本机回环地址")
 
 
+def cached_regions(home):
+    """Optional display metadata only; never a substitute for live gate checks."""
+    try:
+        if not isinstance(home, str) or not home:
+            return {}
+        path = Path(home) / "regions.json"
+        if path.stat().st_size > 2 * 1024 * 1024:
+            return {}
+        data = json.loads(path.read_text())
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError, TypeError):
+        return {}
+
+
 class Bridge:
     def __init__(self, linker=None, curl="/usr/bin/curl"):
         self.linker = linker or str(Path.home() / ".local/bin/linker")
@@ -76,9 +90,26 @@ class Bridge:
         status = self.cli("status")
         nodes = self.cli("node", "list").get("nodes", [])
         names = status.get("nicknames", {})
+        regions = cached_regions(status.get("home"))
+        display_nodes = []
+        for node in nodes:
+            region = regions.get(node["name"], {})
+            if not isinstance(region, dict):
+                region = {}
+            country = region.get("country", "")
+            country = country.upper() if isinstance(country, str) else ""
+            country = country if re.fullmatch("[A-Z]{2}", country) else ""
+            city = region.get("city", "") if country else ""
+            checked = region.get("checked_at", "") if country else ""
+            display_nodes.append({"name": node["name"], "label": names.get(node["name"], node["name"]),
+                                  "source": str(node.get("source", "profile"))[:200],
+                                  "type": str(node.get("type", ""))[:32], "country": country,
+                                  "city": city[:128] if isinstance(city, str) else "",
+                                  "regionCheckedAt": checked[:64] if isinstance(checked, str) else "",
+                                  "regionError": bool(region.get("error"))})
         return {"running": status.get("running", False), "mode": status.get("mode"),
                 "version": status.get("version"), "revision": status.get("revision"),
-                "nodes": [{"name": n["name"], "label": names.get(n["name"], n["name"])} for n in nodes]}
+                "nodes": display_nodes}
 
     def configure(self, req):
         identity = self.identity(req.get("identity"))

@@ -9,9 +9,9 @@ p = Path(os.environ["LINKER_FIXTURE_STATE"])
 state = json.loads(p.read_text())
 args = sys.argv[1:]
 if args == ["status"]:
-    result = {"running": state.get("running", True), "mode": state.get("coreMode", "rule"), "revision": str(state["revision"]), "version": "test-fixture"}
+    result = {"running": state.get("running", True), "mode": state.get("coreMode", "rule"), "revision": str(state["revision"]), "version": "test-fixture", "home": str(p.parent), "nicknames": state.get("nicknames", {})}
 elif args == ["node", "list"]:
-    result = {"nodes": [{"name": "US", "type": "http"}, {"name": "TW", "type": "http"}]}
+    result = {"nodes": [{"name": "US", "type": "http", "source": "profile"}, {"name": "TW", "type": "http", "source": "subscription:Airport A"}] + state.get("extraNodes", [])}
 elif args == ["settings", "show"]:
     result = {"browser_listen": f"127.0.0.1:{state['port']}"}
 elif args == ["rule", "list"]:

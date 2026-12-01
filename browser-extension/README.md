@@ -25,6 +25,12 @@ Enabling a fixed route changes the browser proxy for the **current independent p
 
 Version 0.3.1 reuses the main Linker app’s nested-L mark, neutral light/dark surfaces and mist-blue accent from [`web/src/index.css` on Linker main](https://github.com/chenhg5/linker/blob/d75a98a/web/src/index.css). Primary browser text is larger than the compact desktop layout: 15 px base, 14 px controls/body copy and 13 px secondary labels. Routing scope is also explained next to the profile settings.
 
+## Finding a route
+
+Version 0.4 replaces node dropdowns in Settings and the website editor with a shared searchable picker. Search nicknames, original names, country/city or subscription; combine country and source filters; and pin favorites or revisit recent selections. Country information is last-known metadata from Linker’s local exit-region cache, not a name-based inference or a promise of current availability. A missing cache never hides nodes. Choosing a row changes only the form field; applying the profile route is still a separate action.
+
+See the [ZeroOmega comparison and capability recommendations](docs/zeroomega-comparison.md) for the differences between ordinary rule switching and protected launching.
+
 ## What the gate checks
 
 - The configured profile node equals the website's bound node. It never silently changes routes.
