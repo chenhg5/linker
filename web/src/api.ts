@@ -76,6 +76,7 @@ export interface Delay {
   name: string;
   ms?: number;
   error?: string;
+  at?: string; // when it was measured
 }
 
 export interface Rule {
@@ -550,6 +551,9 @@ export const api = {
   systemProxy: (enabled: boolean) => call<Change>("POST", "/v1/system-proxy", { enabled }),
   groups: () => call<GroupState[]>("GET", "/v1/groups"),
   select: (group: string, member: string) => call<Change>("POST", "/v1/groups/select", { group, member }),
+  // The last latency per node or group from the daemon (ten minutes), so
+  // tests made elsewhere (the menu bar, the CLI, an agent) show here too.
+  delays: () => call<{ delays: Record<string, { ms?: number; error?: string; at: string }> }>("GET", "/v1/delays"),
   test: (req: { names?: string[]; group?: string; timeout_ms?: number }) =>
     call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),
   nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),

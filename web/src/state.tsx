@@ -28,9 +28,10 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     setTesting((s) => new Set([...s, ...names]));
     try {
       const res = await api.test({ names, timeout_ms: 5000 });
+      const at = new Date().toISOString();
       setDelays((d) => {
         const next = { ...d };
-        for (const r of res.results) next[r.name] = r;
+        for (const r of res.results) next[r.name] = { ...r, at };
         return next;
       });
     } finally {
@@ -42,18 +43,59 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // Test every node once when Linker turns on (or is already on at launch),
-  // so latency badges are filled without the user asking.
+  // The daemon keeps the last latency per node for ten minutes: tests made
+  // in the menu bar, the CLI or by an agent, and ours before a page switch.
+  // Merge them in, keeping whichever measurement is newer, and drop what is
+  // older than ten minutes.
+  const lastLoad = useRef(0);
+  const loadCached = useCallback(async () => {
+    lastLoad.current = Date.now();
+    const { delays: cached } = await api.delays();
+    setDelays((d) => {
+      const next: Record<string, Delay> = {};
+      const cutoff = Date.now() - 10 * 60 * 1000;
+      for (const [n, v] of Object.entries(d)) if (v.at && Date.parse(v.at) >= cutoff) next[n] = v;
+      for (const [n, v] of Object.entries(cached)) {
+        const mine = next[n];
+        if (!mine?.at || Date.parse(v.at) > Date.parse(mine.at)) next[n] = { name: n, ...v };
+      }
+      return next;
+    });
+    return cached;
+  }, []);
+  useEffect(() => {
+    loadCached().catch(() => {});
+    const tick = setInterval(() => document.visibilityState !== "hidden" && loadCached().catch(() => {}), 30000);
+    // Back in front: read again, at most every five seconds.
+    const onShow = () => document.visibilityState === "visible" && Date.now() - lastLoad.current > 5000 && loadCached().catch(() => {});
+    document.addEventListener("visibilitychange", onShow);
+    window.addEventListener("focus", onShow);
+    return () => {
+      clearInterval(tick);
+      document.removeEventListener("visibilitychange", onShow);
+      window.removeEventListener("focus", onShow);
+    };
+  }, [loadCached]);
+
+  // Test the nodes without a fresh result once when Linker turns on (or is
+  // already on at launch), so latency badges are filled without the user
+  // asking.
   const wasRunning = useRef(false);
   useEffect(() => {
     const running = !!status?.running;
     if (running && !wasRunning.current) {
       const names = new Set<string>();
       for (const g of status?.groups ?? []) for (const m of g.members) if (m !== "DIRECT" && m !== "REJECT") names.add(m);
-      if (names.size) runTest([...names]).catch(() => {});
+      loadCached()
+        .catch(() => ({}) as Record<string, unknown>)
+        .then((cached) => {
+          const todo = [...names].filter((n) => !(n in cached));
+          if (todo.length) return runTest(todo);
+        })
+        .catch(() => {});
     }
     wasRunning.current = running;
-  }, [status?.running, status?.groups, runTest]);
+  }, [status?.running, status?.groups, runTest, loadCached]);
 
   return (
     <Ctx.Provider value={{ status, traffic, regions: regions ?? {}, offline: !!error && !status, refresh: reload, delays, testing, runTest }}>{children}</Ctx.Provider>
