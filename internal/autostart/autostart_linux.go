@@ -61,7 +61,7 @@ func set(on bool, exe string) error {
 		"Type=Application\n" +
 		"Name=Linker\n" +
 		"Exec=" + strings.ReplaceAll(execQuote(exe), "%", "%%") + "\n" +
-		"Icon=linker\n" +
+		"Icon=" + Label + "\n" +
 		"Terminal=false\n" +
 		"X-GNOME-Autostart-enabled=true\n"
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {

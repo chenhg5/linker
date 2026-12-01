@@ -22,7 +22,7 @@
 
 Linker brings desktop controls and agent automation to the same proxy engine. See where traffic goes, choose routes for apps and sites, and inspect the result through a readable YAML profile, a JSON CLI or a local API. It is built on the [sing-box](https://sing-box.sagernet.org/) core, in the spirit of Surge.
 
-**Desktop:** macOS and Windows. **Command line:** macOS, Windows and Linux. The features below describe `main`; check the [release notes](CHANGELOG.md) for what ships in each version.
+**Desktop:** macOS, Windows and Linux. **Command line:** macOS, Windows and Linux. The features below describe `main`; check the [release notes](CHANGELOG.md) for what ships in each version.
 
 ## Why Linker
 
@@ -46,7 +46,11 @@ Get packages and `SHA256SUMS` from **[the latest release](https://github.com/che
 | **macOS · Apple silicon & Intel** | `Linker_<version>_macos.dmg` | Open the disk image and drag Linker to Applications. Universal and per-chip ZIPs are also available. |
 | **Windows · x64** | `Linker_<version>_windows_amd64.exe` | Run the desktop app. It requires Microsoft WebView2. |
 | **Windows · ARM64** | `Linker_<version>_windows_arm64.exe` | Use this build on ARM Windows devices; WebView2 is required. |
+| **Linux · x64 / ARM64 (Debian, Ubuntu)** | `Linker_<version>_linux_<arch>.deb` | `sudo apt install ./Linker_<version>_linux_<arch>.deb`. Includes the `linker` CLI; updates come as new packages. |
+| **Linux · x64 / ARM64 (any distribution)** | `Linker_<version>_linux_<arch>.AppImage` | `chmod +x` it and run it; it updates itself. Use the CLI archive for `linker` on your `PATH`. |
 | **CLI · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` archives | Extract the binary and put it on your `PATH`. |
+
+The Linux app needs GTK 4 and WebKitGTK 6.0: Ubuntu 24.04, Debian 13, Fedora 39 or newer (`apt install libwebkitgtk-6.0-4`, `dnf install webkitgtk6.0`; the .deb pulls them in). On older systems, such as Ubuntu 22.04, use the CLI with `linker daemon run`; enhanced mode works there too. The system proxy is set on GNOME-family desktops and KDE Plasma; the tray icon shows where the desktop supports tray icons (KDE, Xfce, Cinnamon, Ubuntu's GNOME; plain GNOME needs the AppIndicator extension), and without one, closing the window quits Linker.
 
 Some release builds use ad-hoc signing on macOS or are unsigned on Windows. Check the release details, verify the package checksum and review your operating system's security prompts before installing. Linker supplies the client software; you provide your own authorized nodes or subscriptions.
 
@@ -150,7 +154,7 @@ This is **best-effort session guarding, not a zero-leak firewall**. Manually ope
 <details>
 <summary><strong>Build, develop and publish</strong></summary>
 
-Go 1.26+ is required for the CLI. Desktop builds also need the platform's native build tools; on macOS, install Xcode command line tools.
+Go 1.26+ is required for the CLI. Desktop builds also need the platform's native build tools; on macOS, install Xcode command line tools; on Linux, `apt install libgtk-4-dev libwebkitgtk-6.0-dev` (then `make linux-app`, and `make linux-package` for the .deb).
 
 ```bash
 make build        # bin/linker, with the required sing-box feature tags

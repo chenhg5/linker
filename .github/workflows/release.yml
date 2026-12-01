@@ -2,7 +2,7 @@ name: Release
 
 # Pushing a tag such as v0.1.0, or running this workflow by hand with a
 # version, builds and publishes a GitHub release: the linker CLI for macOS,
-# Windows and Linux, the Mac app (universal DMG and per-architecture zips)
+# Windows and Linux, the Linux app (.deb, AppImage), the Mac app (universal DMG and per-architecture zips)
 # and the Windows app (.exe for x64 and ARM). Release notes are
 # that version's section of CHANGELOG.md. A manual run creates the tag on
 # the commit it ran from.
@@ -181,8 +181,41 @@ jobs:
           name: windows-app
           path: dist/*
 
+  # The Linux desktop app: a .deb and an AppImage per architecture, built
+  # natively. They need GTK 4 and WebKitGTK 6.0 on the system (Ubuntu 24.04,
+  # Debian 13, Fedora 39 or newer).
+  linux-app:
+    strategy:
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: GTK 4, WebKitGTK 6.0 and a virtual display
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus
+      - name: Build and package
+        run: |
+          make linux-app VERSION=${{ env.VERSION }}
+          APPIMAGETOOL=$(sh scripts/fetch-appimagetool.sh "$RUNNER_TEMP") sh scripts/linux-package.sh ${{ env.VERSION }} ${{ matrix.arch }}
+          ls -l dist
+          test -f "dist/Linker_${{ env.VERSION }}_linux_${{ matrix.arch }}.deb"
+          test -f "dist/Linker_${{ env.VERSION }}_linux_${{ matrix.arch }}.AppImage"
+      - name: The app runs
+        run: |
+          sudo apt-get install -y -q ./dist/*.deb
+          sh scripts/linux-app-smoke.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-app-${{ matrix.arch }}
+          path: dist/*
+
   publish:
-    needs: [test, cli, mac-app, windows-app]
+    needs: [test, cli, mac-app, windows-app, linux-app]
     runs-on: ubuntu-latest
     permissions:
       contents: write

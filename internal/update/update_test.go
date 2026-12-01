@@ -42,7 +42,12 @@ func TestAssetName(t *testing.T) {
 	if n := AssetName("v0.3.0", "windows", "amd64"); n != "Linker_v0.3.0_windows_amd64.exe" {
 		t.Fatal(n)
 	}
+	t.Setenv("APPIMAGE", "")
 	if n := AssetName("v0.3.0", "linux", "amd64"); n != "" {
+		t.Fatalf(".deb install: %s", n)
+	}
+	t.Setenv("APPIMAGE", "/home/me/Applications/Linker.AppImage")
+	if n := AssetName("v0.3.0", "linux", "arm64"); n != "Linker_v0.3.0_linux_arm64.AppImage" {
 		t.Fatal(n)
 	}
 }
