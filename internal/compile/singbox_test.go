@@ -283,3 +283,40 @@ func TestLogicalRulesCompile(t *testing.T) {
 		}
 	}
 }
+
+// With Fake IP, IP rules decide by the direct resolver's answer in DNS,
+// and the route has no resolve step (it would hand the proxy the local,
+// possibly poisoned, address instead of the name).
+func TestFakeIPWithIPRules(t *testing.T) {
+	y := base + `tun: true
+rules:
+  - DOMAIN-SUFFIX,cn,DIRECT
+  - GEOIP,CN,DIRECT
+  - IP-CIDR,10.0.0.0/8,DIRECT
+  - IP-CIDR,203.0.113.0/24,Proxy,no-resolve
+  - MATCH,Proxy
+`
+	m := build(t, y, Options{})
+	b, _ := json.Marshal(m["dns"])
+	s := string(b)
+	for _, want := range []string{
+		`{"action":"evaluate","query_type":["A","AAAA"],"server":"dns-direct"}`,
+		`{"action":"respond","match_response":true,"rule_set":"geoip-cn"}`,
+		`{"action":"respond","ip_cidr":"10.0.0.0/8","match_response":true}`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("dns lacks %s:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "203.0.113.0/24") {
+		t.Error("a no-resolve IP rule needs no DNS check")
+	}
+	if r, _ := json.Marshal(m["route"]); strings.Contains(string(r), `"action":"resolve"`) {
+		t.Errorf("route resolves domains in Fake IP mode:\n%s", r)
+	}
+	// Without Fake IP the Surge-style resolve step stays.
+	m = build(t, strings.Replace(y, "tun: true", "tun: true\nfake_ip: false", 1), Options{})
+	if r, _ := json.Marshal(m["route"]); !strings.Contains(string(r), `"action":"resolve"`) {
+		t.Errorf("no resolve step without Fake IP:\n%s", r)
+	}
+}

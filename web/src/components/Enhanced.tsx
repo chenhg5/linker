@@ -11,28 +11,29 @@ export function EnhancedSwitch() {
   const { status, refresh } = useApp();
   const { t } = useT();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  // busy is the state being switched to, while the switch waits.
+  const [busy, setBusy] = useState<"on" | "off">();
   const available = !!status?.helper;
   const set = async (on: boolean) => {
-    setBusy(true);
+    setBusy(on ? "on" : "off");
     try {
       await api.setTUN(on);
       toast.ok(t(on ? "tun.on" : "tun.off"));
     } catch (e) {
       toast.fail(e);
     } finally {
-      setBusy(false);
+      setBusy(undefined);
       refresh();
     }
   };
   return (
     <span className="flex shrink-0 items-center gap-2">
       {busy && (
-        <span className="whitespace-nowrap text-[11.5px] text-muted" title={t("tun.installingHint")}>
-          {t("tun.installing")}
+        <span className="whitespace-nowrap text-[11.5px] text-muted" title={busy === "on" ? t("tun.installingHint") : undefined}>
+          {t(busy === "on" ? "tun.installing" : "tun.stopping")}
         </span>
       )}
-      <Switch label={t("tun.title")} on={!!status?.tun} disabled={!available || busy} onChange={set} />
+      <Switch label={t("tun.title")} on={busy ? busy === "on" : !!status?.tun} disabled={!available || !!busy} onChange={set} />
     </span>
   );
 }

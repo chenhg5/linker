@@ -421,7 +421,7 @@ func (c *compiler) route() (obj, error) {
 			return nil, err
 		}
 		// Surge semantics: an IP rule resolves domains first unless no-resolve.
-		if needsResolve(rule) && !resolved {
+		if needsResolve(rule) && !resolved && !r.UsesFakeIP() {
 			rules = append(rules, obj{"action": "resolve"})
 			resolved = true
 		}
@@ -576,10 +576,48 @@ func (c *compiler) dns() (obj, error) {
 		// Local names keep real answers: the LAN, mDNS, Tailscale's
 		// MagicDNS (its own resolver answers it anyway).
 		local := obj{"domain_suffix": []string{"lan", "local", "localdomain", "home.arpa", "ts.net"}, "server": TagDNSDirect}
+		rules = append([]any{local}, rules...)
+		// IP rules (GEOIP,CN, private ranges, ...) decide by the real
+		// address: ask the direct resolver, and keep its answer only when an
+		// address falls under one of them; anything else gets a fake IP, so
+		// proxied names are resolved on the far side. (The route has no
+		// resolve step in this mode: it would send the proxy the local,
+		// possibly poisoned, answer.)
+		if r.Mode == profile.ModeRule {
+			var byIP []any
+			for _, rule := range r.Rules {
+				if m := c.dnsIPMatch(rule); m != nil {
+					m["match_response"], m["action"] = true, "respond"
+					byIP = append(byIP, m)
+				}
+			}
+			if len(byIP) > 0 {
+				evaluate := obj{"query_type": []string{"A", "AAAA"}, "action": "evaluate", "server": TagDNSDirect}
+				rules = append(append(rules, evaluate), byIP...)
+			}
+		}
 		ask := obj{"query_type": []string{"A", "AAAA"}, "server": TagDNSFake, "rewrite_ttl": fakeIPTTL}
-		dns["rules"] = append(append([]any{local}, rules...), ask)
+		dns["rules"] = append(rules, ask)
 	}
 	return dns, nil
+}
+
+// dnsIPMatch is a DNS rule matching the answer's addresses for an IP rule
+// that resolves domains (nil for any other rule).
+func (c *compiler) dnsIPMatch(rule profile.Rule) obj {
+	if rule.NoResolve {
+		return nil
+	}
+	switch rule.Type {
+	case profile.RuleIPCIDR:
+		return obj{"ip_cidr": rule.Value}
+	case profile.RuleGeoIP:
+		if v := strings.ToLower(rule.Value); v == "private" || v == "lan" {
+			return obj{"ip_is_private": true}
+		}
+		return obj{"rule_set": "geoip-" + rule.Value}
+	}
+	return nil
 }
 
 func (c *compiler) finalPolicy() string {
