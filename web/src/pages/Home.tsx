@@ -90,26 +90,26 @@ export default function Home() {
 
   return (
     <div className="flex-1 overflow-y-auto">
-      <div className="drag h-10" />
-      <div className="mx-auto w-full max-w-[920px] space-y-4 px-10 pb-12">
+      <div className="drag h-8" />
+      <div className="mx-auto w-full max-w-[960px] space-y-3.5 px-8 pb-6">
         {/* Connection and live traffic */}
-        <section className="card p-6">
-          <div className="flex items-center gap-6">
+        <section className="card px-5 pb-3 pt-5">
+          <div className="flex items-center gap-5">
             <button
               onClick={toggle}
               disabled={busy}
               aria-label={on ? t("home.disconnect") : t("home.connect")}
-              className={`relative flex h-24 w-24 shrink-0 items-center justify-center rounded-full transition-all duration-500 active:scale-[0.97] ${
-                on ? "bg-accent text-bg shadow-[0_18px_44px_-16px_rgb(var(--accent)/0.6)]" : "bg-fg/[0.05] text-accent hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.6)]"
+              className={`relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full transition-all duration-500 active:scale-[0.97] ${
+                on ? "bg-accent text-bg shadow-[0_14px_36px_-14px_rgb(var(--accent)/0.7)]" : "bg-fg/[0.05] text-accent hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.6)]"
               }`}
             >
-              {on && <span className="absolute inset-[-8px] rounded-full border border-accent/15" />}
-              {busy ? <Loader2 size={34} className="animate-spin" /> : <Power size={36} strokeWidth={2} />}
+              {on && <span className="absolute inset-[-6px] rounded-full border border-accent/20" />}
+              {busy ? <Loader2 size={28} className="animate-spin" /> : <Power size={30} strokeWidth={2} />}
             </button>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[26px] font-semibold tracking-tight">{on ? t("home.connected") : t("home.notConnected")}</h1>
-              <p className="mt-1 flex items-center gap-1.5 text-[14px] text-muted">
-                {on && place && <Flag code={place.code} size={16} />}
+              <h1 className="text-[22px] font-semibold tracking-tight">{on ? t("home.connected") : t("home.notConnected")}</h1>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
+                {on && place && <Flag code={place.code} size={15} />}
                 <span className="truncate">
                   {on
                     ? place
@@ -117,57 +117,55 @@ export default function Home() {
                       : t("home.usingUnknown")
                     : t("home.tapToConnect")}
                 </span>
+                {on && <span className={`shrink-0 font-medium ${qualityTone}`}>· {qualityText}{d?.ms ? ` ${d.ms} ms` : ""}</span>}
               </p>
-              {on && <p className={`mt-0.5 text-[13px] font-medium ${qualityTone}`}>{qualityText}{d?.ms ? ` · ${d.ms} ms` : ""}</p>}
+            </div>
+            <div className="flex shrink-0 gap-6">
+              {[
+                { icon: <ArrowUp size={12} />, label: t("ov.upload"), v: traffic?.up_bps, total: traffic?.up_total },
+                { icon: <ArrowDown size={12} />, label: t("ov.download"), v: traffic?.down_bps, total: traffic?.down_total },
+              ].map((x) => (
+                <div key={x.label} className="text-right">
+                  <div className="flex items-center justify-end gap-1 text-[11px] text-muted">
+                    {x.icon} {x.label}
+                  </div>
+                  <div className="font-mono text-[18px] font-semibold tabular-nums">{on && traffic ? speed(x.v ?? 0) : "—"}</div>
+                  <div className="font-mono text-[10.5px] tabular-nums text-muted">{traffic ? bytes(x.total ?? 0) : ""}</div>
+                </div>
+              ))}
             </div>
           </div>
-          <div className="mt-6 grid grid-cols-[auto_auto_1fr] items-end gap-x-8 border-t border-line/70 pt-5">
-            <div>
-              <div className="flex items-center gap-1 text-[12px] text-muted">
-                <ArrowUp size={12} /> {t("ov.upload")}
-              </div>
-              <div className="mt-0.5 font-mono text-[22px] font-semibold tabular-nums">{on && traffic ? speed(traffic.up_bps) : "—"}</div>
-              <div className="font-mono text-[11px] tabular-nums text-muted">{traffic ? bytes(traffic.up_total) : ""}</div>
-            </div>
-            <div>
-              <div className="flex items-center gap-1 text-[12px] text-muted">
-                <ArrowDown size={12} /> {t("ov.download")}
-              </div>
-              <div className="mt-0.5 font-mono text-[22px] font-semibold tabular-nums">{on && traffic ? speed(traffic.down_bps) : "—"}</div>
-              <div className="font-mono text-[11px] tabular-nums text-muted">{traffic ? bytes(traffic.down_total) : ""}</div>
-            </div>
-            <div className="min-w-0">
-              <Spark history={on ? traffic?.history ?? [] : []} height={72} id="home-spark" />
-              <div className="mt-1 text-right text-[11px] text-muted">{on && traffic ? t("home.conns", { n: traffic.connections }) : ""}</div>
-            </div>
+          <div className="mt-3">
+            <Spark history={on ? traffic?.history ?? [] : []} height={56} id="home-spark" />
+            <div className="text-right text-[10.5px] text-muted">{on && traffic ? t("home.conns", { n: traffic.connections }) : ""}</div>
           </div>
         </section>
 
-        <NetCheck on={on} />
-
-        {/* Location and mode */}
-        <div className="grid gap-4 md:grid-cols-2">
-          <button onClick={() => goTo("locations")} className="card flex items-center gap-4 p-5 text-left transition-shadow hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.5)]">
-            <Flag code={place?.code} size={36} />
-            <div className="min-w-0 flex-1">
-              <div className="text-[12px] text-muted">{t("home.location")}</div>
-              <div className="truncate text-[16px] font-semibold">{isAuto ? t("home.auto") : place?.place ?? "—"}</div>
-              <div className="truncate text-[12px] text-muted">
-                {(node && status.nicknames?.[node]) || place?.label}
-                {place && !isAuto ? ` · ${place.measured ? t("loc.measured") : t("loc.guessed")}` : ""}
+        {/* Location, mode, network check */}
+        <div className="grid grid-cols-3 gap-3.5">
+          <button onClick={() => goTo("locations")} className="card flex flex-col p-4 text-left transition-shadow hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.5)]">
+            <div className="flex items-center justify-between text-[12px] text-muted">
+              {t("home.location")}
+              <span className="flex items-center text-accent2">
+                {t("home.change")} <ChevronRight size={14} />
+              </span>
+            </div>
+            <div className="mt-2.5 flex items-center gap-3">
+              <Flag code={place?.code} size={30} />
+              <div className="min-w-0">
+                <div className="truncate text-[15px] font-semibold">{isAuto ? t("home.auto") : place?.place ?? "—"}</div>
+                <div className="truncate text-[11.5px] text-muted">{(node && status.nicknames?.[node]) || place?.label}</div>
               </div>
             </div>
-            <span className="flex items-center gap-0.5 text-[13px] text-accent2">
-              {t("home.change")} <ChevronRight size={15} />
-            </span>
           </button>
-          <div className="card p-5">
+          <div className="card p-4">
             <div className="text-[12px] text-muted">{t("home.how")}</div>
-            <div className="mt-2">
+            <div className="mt-2.5">
               <Segmented value={mode.value} options={modes} onChange={setMode} />
             </div>
-            <p className="mt-2.5 text-[12px] leading-relaxed text-muted">{mode.body}</p>
+            <p className="mt-2 text-[11.5px] leading-snug text-muted">{mode.body}</p>
           </div>
+          <NetCheck on={on} />
         </div>
 
         <Stats />
@@ -199,31 +197,32 @@ function Stats() {
     { label: t("home.stat.countries"), value: countries.length, page: "locations" },
     { label: t("home.stat.apps"), value: apps?.length ?? "—", page: "apps" },
   ];
+  const shown = countries.slice(0, 8);
   return (
-    <section className="card p-5">
-      <h2 className="text-[13px] font-medium text-muted">{t("home.stats")}</h2>
-      <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
+    <section className="card p-4">
+      <div className="grid grid-cols-4 gap-3">
         {tiles.map((x) => (
-          <button key={x.label} onClick={() => goTo(x.page)} className="rounded-lg bg-fg/[0.035] px-4 py-3 text-left transition-colors hover:bg-fg/[0.06]">
-            <div className="font-mono text-[24px] font-semibold tabular-nums">{x.value}</div>
-            <div className="text-[12px] text-muted">{x.label}</div>
+          <button key={x.label} onClick={() => goTo(x.page)} className="flex items-baseline gap-2 rounded-lg bg-fg/[0.035] px-3.5 py-2.5 text-left transition-colors hover:bg-fg/[0.06]">
+            <span className="font-mono text-[20px] font-semibold tabular-nums">{x.value}</span>
+            <span className="truncate text-[12px] text-muted">{x.label}</span>
           </button>
         ))}
       </div>
       {countries.length > 0 && (
-        <div className="mt-4 flex flex-wrap gap-2">
-          {countries.map(([code, n]) => (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 overflow-hidden" style={{ maxHeight: 30 }}>
+          {shown.map(([code, n]) => (
             <button
               key={code}
               onClick={() => goTo("locations")}
-              className="flex items-center gap-1.5 rounded-full bg-fg/[0.04] py-1 pl-2 pr-3 text-[12px] transition-colors hover:bg-fg/[0.07]"
+              className="flex items-center gap-1.5 rounded-full bg-fg/[0.04] py-1 pl-2 pr-2.5 text-[12px] transition-colors hover:bg-fg/[0.07]"
             >
-              <Flag code={code} size={15} />
+              <Flag code={code} size={14} />
               <span>{placeOf(code, zh, code).place}</span>
               <span className="tabular-nums text-muted">{n}</span>
             </button>
           ))}
-          {unknown > 0 && <span className="flex items-center rounded-full px-3 py-1 text-[12px] text-muted">{t("home.stat.unknown", { n: unknown })}</span>}
+          {countries.length > shown.length && <span className="px-1 text-[12px] text-muted">+{countries.length - shown.length}</span>}
+          {unknown > 0 && <span className="px-1 text-[12px] text-muted">{t("home.stat.unknown", { n: unknown })}</span>}
         </div>
       )}
     </section>
@@ -262,35 +261,36 @@ function NetCheck({ on }: { on: boolean }) {
   const dot = !d ? "bg-fg/20" : d.verdict === "ok" || d.verdict === "off" ? "bg-good" : d.verdict === "line" ? "bg-warn" : "bg-bad";
   const stat = (label: string, p?: Probe) =>
     p && (
-      <div className="min-w-0">
-        <div className="text-[12px] text-muted">{label}</div>
-        <div className={`font-mono text-[13px] tabular-nums ${p.bad ? "text-bad" : ""}`}>
-          {p.avg_ms !== undefined ? `${p.avg_ms} ms` : "—"}
-          <span className="text-muted"> · {t("net.jitter", { ms: p.jitter_ms ?? 0 })} · {t("net.lost", { n: p.lost, of: p.samples })}</span>
-        </div>
+      <div className="flex gap-1.5 truncate" title={t(`net.vb.${d?.verdict ?? "ok"}`)}>
+        <span className="w-16 shrink-0">{label}</span>
+        <span className={`font-mono tabular-nums ${p.bad ? "text-bad" : "text-fg"}`}>{p.avg_ms !== undefined ? `${p.avg_ms}ms` : "—"}</span>
+        <span className="truncate font-mono tabular-nums">
+          ±{p.jitter_ms ?? 0} · {p.lost}/{p.samples}
+        </span>
       </div>
     );
   return (
-    <section className="card flex items-start gap-3 px-5 py-4">
-        <span className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-soft/30 text-accent">
-          <Stethoscope size={16} />
+    <section className="card flex flex-col p-4">
+      <div className="flex items-center justify-between text-[12px] text-muted">
+        <span className="flex items-center gap-1.5">
+          <Stethoscope size={13} /> {t("net.title")}
         </span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 text-[14px] font-semibold">
-            <span className={`h-2 w-2 rounded-full ${dot}`} />
-            <span className={tone}>{d ? t(`net.v.${d.verdict}`) : busy ? t("net.checking") : t("net.title")}</span>
-            <button className="ml-1 flex items-center gap-1 whitespace-nowrap text-[12px] font-normal text-accent2 hover:underline disabled:opacity-50" onClick={run} disabled={busy}>
-              <RefreshCw size={11} className={busy ? "animate-spin" : ""} /> {t("net.again")}
-            </button>
-          </div>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{d ? t(`net.vb.${d.verdict}`) : t("net.body")}</p>
-          {d && (
-            <div className="mt-3 flex flex-wrap gap-x-10 gap-y-2">
-              {stat(t("net.local"), d.local)}
-              {stat(t("net.line"), d.line)}
-            </div>
-          )}
+        <button className="flex items-center gap-1 text-accent2 hover:underline disabled:opacity-50" onClick={run} disabled={busy}>
+          <RefreshCw size={11} className={busy ? "animate-spin" : ""} /> {t("net.again")}
+        </button>
+      </div>
+      <div className="mt-2.5 flex items-center gap-2 text-[14px] font-semibold">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
+        <span className={`truncate ${tone}`}>{d ? t(`net.v.${d.verdict}`) : busy ? t("net.checking") : t("net.short")}</span>
+      </div>
+      {d ? (
+        <div className="mt-1.5 space-y-0.5 text-[11.5px] text-muted">
+          {stat(t("net.localShort"), d.local)}
+          {stat(t("net.line"), d.line)}
         </div>
+      ) : (
+        <p className="mt-1.5 text-[11.5px] leading-snug text-muted">{t("net.body")}</p>
+      )}
     </section>
   );
 }

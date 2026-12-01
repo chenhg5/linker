@@ -49,30 +49,42 @@ export default function Locations() {
       toast.fail(e);
     }
   };
-  // Group by place (in the order they first appear) or by subscription.
-  const [by, setBy] = useState<"place" | "sub">(() => {
+  // Group by place, by subscription or not at all; sort as listed or by
+  // speed. Both are remembered on this device.
+  const stored = (key: string, allowed: string[], fallback: string) => {
     try {
-      return localStorage.getItem("linker.loc.by") === "sub" ? "sub" : "place";
+      const v = localStorage.getItem(key);
+      return v && allowed.includes(v) ? v : fallback;
     } catch {
-      return "place";
+      return fallback;
     }
-  });
-  const pickBy = (v: "place" | "sub") => {
-    setBy(v);
+  };
+  const remember = (key: string, v: string) => {
     try {
-      localStorage.setItem("linker.loc.by", v);
+      localStorage.setItem(key, v);
     } catch {
       /* fine without it */
     }
   };
+  const [by, setBy] = useState(() => stored("linker.loc.by", ["place", "sub", "none"], "place") as "place" | "sub" | "none");
+  const [sort, setSort] = useState(() => stored("linker.loc.sort", ["default", "speed"], "default") as "default" | "speed");
+  const [searching, setSearching] = useState(false);
+  const pickBy = (v: "place" | "sub" | "none") => (setBy(v), remember("linker.loc.by", v));
+  const pickSort = (v: "default" | "speed") => (setSort(v), remember("linker.loc.sort", v));
+  // Speed order: fastest first, then untested, then unreachable.
+  const speedOf = (name: string) => {
+    const d = delays[name];
+    return d?.error ? 1e9 : d?.ms ?? 1e8;
+  };
+  if (sort === "speed") rows.sort((a, b) => speedOf(a.name) - speedOf(b.name));
   const sources = usePoll(api.nodes, 30000).data?.nodes;
   const sourceOf = (name: string) => {
     const src = sources?.find((n) => n.name === name)?.source ?? "profile";
     return src.startsWith("subscription:") ? src.slice("subscription:".length) : t("loc.manual");
   };
-  const keyOf = (r: { name: string; place: string }) => (by === "sub" ? sourceOf(r.name) : r.place);
+  const keyOf = (r: { name: string; place: string }) => (by === "sub" ? sourceOf(r.name) : by === "place" ? r.place : "");
   const places = [...new Set(rows.map(keyOf))];
-  if (by === "sub") places.sort((a, b) => (a === t("loc.manual") ? 1 : b === t("loc.manual") ? -1 : a.localeCompare(b)));
+  if (by === "sub" && sort === "default") places.sort((a, b) => (a === t("loc.manual") ? 1 : b === t("loc.manual") ? -1 : a.localeCompare(b)));
 
   const choose = async (m: string) => {
     if (!group || group.selected === m) return;
@@ -182,26 +194,60 @@ export default function Locations() {
             )}
           </button>
         )}
-        <div className="flex items-center gap-3">
-        <div className="relative flex-1">
-          <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-          <input className="field h-10 w-full pl-9" placeholder={t("loc.search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("loc.search")} />
-        </div>
-          <Segmented
-            value={by}
-            options={[
-              { value: "place" as const, label: t("loc.byPlace") },
-              { value: "sub" as const, label: t("loc.bySub") },
-            ]}
-            onChange={pickBy}
-          />
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+          <div className="flex items-center gap-2">
+            <span className="text-[12px] text-muted">{t("loc.group")}</span>
+            <Segmented
+              value={by}
+              options={[
+                { value: "place" as const, label: t("loc.byPlace") },
+                { value: "sub" as const, label: t("loc.bySub") },
+                { value: "none" as const, label: t("loc.noGroup") },
+              ]}
+              onChange={pickBy}
+            />
+          </div>
+          <div className="flex items-center gap-2">
+            <span className="text-[12px] text-muted">{t("loc.sort")}</span>
+            <Segmented
+              value={sort}
+              options={[
+                { value: "default" as const, label: t("loc.sortDefault") },
+                { value: "speed" as const, label: t("loc.sortSpeed") },
+              ]}
+              onChange={pickSort}
+            />
+          </div>
+          <div className="ml-auto flex items-center">
+            {searching || q ? (
+              <div className="relative">
+                <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
+                <input
+                  autoFocus
+                  className="field h-8 w-48 pl-8 text-[13px]"
+                  placeholder={t("loc.search")}
+                  value={q}
+                  onChange={(e) => setQ(e.target.value)}
+                  onBlur={() => !q && setSearching(false)}
+                  onKeyDown={(e) => e.key === "Escape" && (setQ(""), setSearching(false))}
+                  aria-label={t("loc.search")}
+                />
+              </div>
+            ) : (
+              <button className="btn-ghost h-8 px-2.5" onClick={() => setSearching(true)} aria-label={t("loc.search")} title={t("loc.search")}>
+                <Search size={14} />
+              </button>
+            )}
+          </div>
         </div>
         {places.map((p) => (
-          <section key={p}>
-            <h2 className="mb-2 flex items-baseline gap-2 text-[13px] font-medium text-muted">
-              {p}
-              <span className="text-[12px] font-normal tabular-nums">{rows.filter((r) => keyOf(r) === p).length}</span>
-            </h2>
+          <section key={p || "all"}>
+            {p && (
+              <h2 className="mb-2 flex items-baseline gap-2 text-[13px] font-medium text-muted">
+                {p}
+                <span className="text-[12px] font-normal tabular-nums">{rows.filter((r) => keyOf(r) === p).length}</span>
+              </h2>
+            )}
             <div className="card divide-y divide-line/70 overflow-hidden">
               {rows.filter((r) => keyOf(r) === p).map((r) => row(r))}
             </div>
