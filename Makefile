@@ -73,6 +73,8 @@ web:
 # the official app without touching it.
 APP_NAME ?= Linker
 APP_ID ?= dev.linker.app
+# The URL scheme the app opens (linker://…); the preview app has its own.
+APP_SCHEME ?= linker
 FLAVOR ?=
 # Run the resource tool on the build host, even for a cross-compiled app.
 # Pin it independently of the runtime module's dependencies.
@@ -86,7 +88,7 @@ app:
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources bin/Linker.iconset
 	cp bin/linker-app $(APP)/Contents/MacOS/linker-app
 	CGO_ENABLED=0 go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o $(APP)/Contents/Resources/linker ./cmd/linker
-	sed -e 's/@VERSION@/$(APP_VERSION)/g' -e 's/@NAME@/$(APP_NAME)/g' -e 's/@ID@/$(APP_ID)/g' cmd/linker-app/build/Info.plist > $(APP)/Contents/Info.plist
+	sed -e 's/@VERSION@/$(APP_VERSION)/g' -e 's/@NAME@/$(APP_NAME)/g' -e 's/@ID@/$(APP_ID)/g' -e 's/@SCHEME@/$(APP_SCHEME)/g' cmd/linker-app/build/Info.plist > $(APP)/Contents/Info.plist
 	for s in 16 32 128 256 512; do \
 		sips -z $$s $$s cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}.png >/dev/null; \
 		d=$$((s*2)); sips -z $$d $$d cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \
@@ -138,7 +140,7 @@ windows-resource-check:
 		python3 scripts/check-windows-resources.py "$(EXE)" "$$tmp/winres.json" "$(VERSION)" "$(KIND)" "$${GOARCH:-amd64}"
 
 preview-app:
-	$(MAKE) app APP_NAME="Linker Preview" APP_ID=dev.linker.app.preview FLAVOR=preview
+	$(MAKE) app APP_NAME="Linker Preview" APP_ID=dev.linker.app.preview APP_SCHEME=linker-preview FLAVOR=preview
 
 clean:
 	rm -rf bin

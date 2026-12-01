@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/autostart"
 	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/quickaction"
 	"gopkg.in/yaml.v3"
 )
 
@@ -27,9 +29,11 @@ func (s *Service) Settings() api.Settings {
 		out.DNSHosts[k] = append(profile.HostValue{}, v...)
 	}
 	speed := !s.st.HideMenuBarSpeed
+	trusted := append([]string{}, s.st.QuickLinksTrusted...)
 	s.mu.Unlock()
 	if s.appExe != "" {
 		out.MenuBarSpeed = &speed
+		out.QuickLinksTrusted = &trusted
 		if on, err := autostart.Enabled(); err == nil {
 			out.LaunchAtLogin = &on
 			out.LaunchAtLoginSupported = true
@@ -68,7 +72,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	req := s.Settings()
-	req.LaunchAtLogin, req.MenuBarSpeed, req.DNSHosts, req.DNSPolicy = p.LaunchAtLogin, p.MenuBarSpeed, nil, nil
+	req.LaunchAtLogin, req.MenuBarSpeed, req.QuickLinksTrusted, req.DNSHosts, req.DNSPolicy = p.LaunchAtLogin, p.MenuBarSpeed, p.QuickLinksTrusted, nil, nil
 	req.DryRun = p.DryRun
 	if p.TUNPreserveTailscale != nil {
 		req.TUNPreserveTailscale = p.TUNPreserveTailscale
@@ -125,6 +129,22 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	}
 	if req.MenuBarSpeed != nil && s.appExe == "" {
 		return api.Change{}, errorf(api.CodeUnsupported, "the menu bar is the Linker app's", "not running inside the Linker app")
+	}
+	if req.QuickLinksTrusted != nil {
+		if s.appExe == "" {
+			return api.Change{}, errorf(api.CodeUnsupported, "linker:// links are handled by the Linker app", "not running inside the Linker app")
+		}
+		for _, k := range *req.QuickLinksTrusted {
+			if !slices.Contains(quickaction.TrustableKinds, k) {
+				return api.Change{}, errorf(api.CodeBadRequest, "quick_links_trusted takes "+strings.Join(quickaction.TrustableKinds, ", "), "unknown kind of link %q", k)
+			}
+		}
+		if !req.DryRun {
+			s.mu.Lock()
+			s.st.QuickLinksTrusted = slices.Compact(slices.Sorted(slices.Values(*req.QuickLinksTrusted)))
+			s.saveState()
+			s.mu.Unlock()
+		}
 	}
 	if req.MenuBarSpeed != nil && !req.DryRun {
 		s.mu.Lock()
@@ -263,4 +283,25 @@ func (s *Service) RemoveDNSHost(req api.DNSHostRemove) (api.Change, error) {
 	delete(cur.DNSHosts, name)
 	return s.setSettings(api.Settings{TUNPreserveTailscale: cur.TUNPreserveTailscale, Listen: cur.Listen, AllowLAN: cur.AllowLAN,
 		BrowserListen: cur.BrowserListen, TestURL: cur.TestURL, DNSRemote: cur.DNSRemote, DNSDirect: cur.DNSDirect, DNSHosts: cur.DNSHosts, DryRun: req.DryRun})
+}
+
+// QuickLinkTrusted reports whether linker:// actions of kind run without
+// asking (the person chose so in the confirmation).
+func (s *Service) QuickLinkTrusted(kind string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return slices.Contains(s.st.QuickLinksTrusted, kind)
+}
+
+// TrustQuickLink stops asking about linker:// actions of kind.
+func (s *Service) TrustQuickLink(kind string) {
+	if !slices.Contains(quickaction.TrustableKinds, kind) {
+		return
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !slices.Contains(s.st.QuickLinksTrusted, kind) {
+		s.st.QuickLinksTrusted = slices.Sorted(slices.Values(append(s.st.QuickLinksTrusted, kind)))
+		s.saveState()
+	}
 }

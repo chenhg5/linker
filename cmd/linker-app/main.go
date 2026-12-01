@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -60,6 +61,56 @@ func run() error {
 	if err := waitForPrevious(home); err != nil {
 		return err
 	}
+	webkitSandbox()
+
+	// The app comes first: a second launch (Windows and Linux open
+	// linker:// links that way) hands its arguments to the running app and
+	// exits inside application.New, before anything below reads the daemon
+	// file, binds a port or touches the system proxy. Requests wait for
+	// the daemon's handler, set once it runs.
+	links := &linkHandler{scheme: linkScheme()}
+	var handler atomic.Pointer[http.Handler]
+	assets := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if h := handler.Load(); h != nil {
+			(*h).ServeHTTP(w, r)
+			return
+		}
+		http.Error(w, "Linker is starting", http.StatusServiceUnavailable)
+	})
+	stop := func() {}
+	daemonDone := make(chan error, 1)
+	ns := notifications.New()
+	app := application.New(application.Options{
+		Name:           appName(),
+		Services:       []application.Service{application.NewService(ns)},
+		Description:    "Agent-friendly proxy client",
+		Icon:           appIcon,
+		Assets:         application.AssetOptions{Handler: assets},
+		SingleInstance: singleInstance(home, links),
+		// The GTK and Wayland app id: matches dev.linker.app.desktop, so
+		// docks show Linker's name and icon for the window.
+		Linux: application.LinuxOptions{ApplicationID: autostart.Label},
+		Mac: application.MacOptions{
+			ActivationPolicy: application.ActivationPolicyRegular,
+			ApplicationShouldTerminateAfterLastWindowClosed: false,
+		},
+		OnShutdown: func() {
+			// Stops the core and restores the system proxy.
+			stop()
+			select {
+			case <-daemonDone:
+			case <-time.After(8 * time.Second):
+			}
+		},
+	})
+	// macOS delivers opened links as an event (also at launch); Windows
+	// and Linux pass them as an argument, which Wails reports the same way.
+	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
+		if u := e.Context().URL(); links.isLink(u) {
+			links.handle(u)
+		}
+	})
+
 	// One daemon per home: if the CLI's daemon (or another app) is running,
 	// say so instead of fighting over the profile.
 	if c, err := client.New(home); err == nil {
@@ -72,7 +123,6 @@ func run() error {
 		}
 	}
 
-	webkitSandbox()
 	exe, _ := os.Executable()
 	noUpdates := ""
 	if isPreview() {
@@ -85,8 +135,8 @@ func run() error {
 	}
 
 	ctx, cancel := context.WithCancel(context.Background())
+	stop = cancel
 	ready := make(chan struct{})
-	daemonDone := make(chan error, 1)
 	go func() {
 		daemonDone <- daemon.Run(ctx, svc, daemon.RunOptions{Addr: apiAddr(), Ready: ready})
 	}()
@@ -97,41 +147,19 @@ func run() error {
 		return fmt.Errorf("daemon: %w", err)
 	}
 	installCLI()
+	registerLinkScheme()
 
 	api := daemon.InProcessHandler(svc)
 	ui := webui.Handler()
-	assets := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	var withApp http.Handler = appRoutes(svc, links, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			api.ServeHTTP(w, r)
 			return
 		}
 		ui.ServeHTTP(w, r)
-	})
-	assetsWithApp := appRoutes(svc, assets)
+	}))
+	handler.Store(&withApp)
 
-	ns := notifications.New()
-	app := application.New(application.Options{
-		Name:        appName(),
-		Services:    []application.Service{application.NewService(ns)},
-		Description: "Agent-friendly proxy client",
-		Icon:        appIcon,
-		Assets:      application.AssetOptions{Handler: assetsWithApp},
-		// The GTK and Wayland app id: matches dev.linker.app.desktop, so
-		// docks show Linker's name and icon for the window.
-		Linux: application.LinuxOptions{ApplicationID: autostart.Label},
-		Mac: application.MacOptions{
-			ActivationPolicy: application.ActivationPolicyRegular,
-			ApplicationShouldTerminateAfterLastWindowClosed: false,
-		},
-		OnShutdown: func() {
-			// Stops the core and restores the system proxy.
-			cancel()
-			select {
-			case <-daemonDone:
-			case <-time.After(8 * time.Second):
-			}
-		},
-	})
 	quitForUpdate = func() {
 		time.Sleep(300 * time.Millisecond) // let the API answer first
 		app.Quit()
@@ -173,6 +201,7 @@ func run() error {
 	}
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show("") })
 
+	links.ready(svc, show)
 	newTray(app, svc, show)
 	appNotifier = newNotifier(ns, svc, window, show)
 	return app.Run()

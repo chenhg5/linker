@@ -22,6 +22,17 @@
 	<string>12.0</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>@ID@.link</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>@SCHEME@</string>
+			</array>
+		</dict>
+	</array>
 	<key>NSHumanReadableCopyright</key>
 	<string>GPL-3.0-or-later</string>
 </dict>

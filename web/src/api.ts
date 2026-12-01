@@ -361,6 +361,7 @@ export interface Settings {
   launch_at_login?: boolean;
   launch_at_login_supported: boolean;
   menu_bar_speed?: boolean; // only in the app: speed next to the menu-bar icon
+  quick_links_trusted?: string[]; // only in the app: linker:// kinds that run without asking
 }
 
 export interface NodeShare {
@@ -589,6 +590,10 @@ export const api = {
   // In the app only: ask the system for permission to notify (macOS asks once).
   authorizeNotifications: () => call<{ authorized: boolean }>("POST", "/v1/app/notifications/authorize").catch(() => null),
   restartApp: () => call<{ restarting: boolean }>("POST", "/v1/app/restart", {}, 10000),
+  // A linker:// link waiting to be allowed (app only; undefined when none).
+  pendingLink: () => call<PendingLink | undefined>("GET", "/v1/app/action", undefined, 3000),
+  answerLink: (id: string, allow: boolean, remember: boolean) =>
+    call<{ done: boolean; change?: Change }>("POST", `/v1/app/action/${encodeURIComponent(id)}`, { allow, remember }),
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
   checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),
   apps: () => call<{ apps: AppInfo[] }>("GET", "/v1/apps"),
@@ -717,6 +722,13 @@ export interface ImportSetting {
   current: string;
   imported: string;
   overridden: boolean;
+}
+
+// PendingLink is a linker:// action another program or web page asked for.
+export interface PendingLink {
+  id: string;
+  expires: string;
+  action: { kind: "mode" | "select" | "route"; mode?: string; group?: string; member?: string; site?: string; via?: string };
 }
 
 export interface MigrationCandidate {

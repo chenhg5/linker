@@ -1,0 +1,316 @@
+// Package quickaction turns linker:// links into a short list of allowed
+// actions. Other programs and web pages can open such links, so parsing is
+// strict: an unknown action, a missing, extra or repeated parameter, or a
+// value out of range is an error, and the app then only opens its window.
+// Actions that change something wait for the person to confirm them
+// (Broker) unless they trusted that kind of action before.
+package quickaction
+
+import (
+	"crypto/rand"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+	"unicode"
+
+	"github.com/chenhg5/linker/internal/api"
+)
+
+// Kinds of action. Trust is remembered per kind: trusting "select" trusts
+// choosing any line, not one group and member.
+const (
+	KindMode   = "mode"   // linker://mode/rule|global|direct
+	KindSelect = "select" // linker://select?group=…&member=…
+	KindOpen   = "open"   // linker://open?page=…  (changes nothing)
+	KindRoute  = "route"  // linker://route?site=…&via=…&for=1h (not yet)
+)
+
+// TrustableKinds are the kinds a person can choose to stop being asked
+// about. Open never asks; route is not available yet.
+var TrustableKinds = []string{KindMode, KindSelect}
+
+// Pages are the app pages linker://open may show.
+var Pages = []string{"home", "locations", "apps", "devices", "sites", "agents", "settings", "policies", "requests", "stats", "rules", "subscriptions", "overview", "backups", "profile", "audit"}
+
+// MaxLen bounds a whole link; MaxValue one parameter.
+const (
+	MaxLen   = 2048
+	MaxValue = 200
+)
+
+// ErrUnavailable is a well-formed action this Linker cannot do yet.
+var ErrUnavailable = errors.New("this action is not available yet")
+
+// Action is one parsed link.
+type Action struct {
+	Kind   string        `json:"kind"`
+	Mode   string        `json:"mode,omitempty"`
+	Group  string        `json:"group,omitempty"`
+	Member string        `json:"member,omitempty"`
+	Page   string        `json:"page,omitempty"`
+	Site   string        `json:"site,omitempty"`
+	Via    string        `json:"via,omitempty"`
+	For    time.Duration `json:"for,omitempty"`
+}
+
+// NeedsConfirm says whether the action changes something.
+func (a Action) NeedsConfirm() bool { return a.Kind != KindOpen }
+
+var siteRe = regexp.MustCompile(`^(?i)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
+
+// Parse reads a link for scheme ("linker", or "linker-preview" for the
+// preview app). It accepts only the actions above, with exactly their
+// parameters.
+func Parse(raw, scheme string) (Action, error) {
+	if len(raw) > MaxLen {
+		return Action{}, fmt.Errorf("link longer than %d characters", MaxLen)
+	}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return Action{}, errors.New("not a link")
+	}
+	if !strings.EqualFold(u.Scheme, scheme) {
+		return Action{}, fmt.Errorf("not a %s:// link", scheme)
+	}
+	if u.Opaque != "" || u.User != nil || u.Fragment != "" || u.Port() != "" {
+		return Action{}, errors.New("unexpected parts in the link")
+	}
+	q, err := url.ParseQuery(u.RawQuery)
+	if err != nil {
+		return Action{}, errors.New("malformed parameters")
+	}
+	path := strings.Trim(u.Path, "/")
+	switch kind := strings.ToLower(u.Host); kind {
+	case KindMode:
+		if len(q) != 0 {
+			return Action{}, errors.New("mode takes no parameters")
+		}
+		if !slices.Contains([]string{"rule", "global", "direct"}, path) {
+			return Action{}, errors.New("mode must be rule, global or direct")
+		}
+		return Action{Kind: KindMode, Mode: path}, nil
+	case KindSelect:
+		if path != "" {
+			return Action{}, errors.New("select takes no path")
+		}
+		v, err := values(q, []string{"group", "member"}, nil)
+		if err != nil {
+			return Action{}, err
+		}
+		return Action{Kind: KindSelect, Group: v["group"], Member: v["member"]}, nil
+	case KindOpen:
+		if path != "" {
+			return Action{}, errors.New("open takes no path")
+		}
+		v, err := values(q, nil, []string{"page"})
+		if err != nil {
+			return Action{}, err
+		}
+		page := v["page"]
+		if page == "" {
+			page = "home"
+		}
+		if !slices.Contains(Pages, page) {
+			return Action{}, errors.New("unknown page")
+		}
+		return Action{Kind: KindOpen, Page: page}, nil
+	case KindRoute:
+		if path != "" {
+			return Action{}, errors.New("route takes no path")
+		}
+		v, err := values(q, []string{"site", "via"}, []string{"for"})
+		if err != nil {
+			return Action{}, err
+		}
+		site := strings.ToLower(v["site"])
+		if len(site) > 253 || !siteRe.MatchString(site) {
+			return Action{}, errors.New("site must be a domain such as example.com")
+		}
+		a := Action{Kind: KindRoute, Site: site, Via: v["via"]}
+		if f := v["for"]; f != "" {
+			d, err := time.ParseDuration(f)
+			if err != nil || d < time.Minute || d > 24*time.Hour {
+				return Action{}, errors.New("for must be between 1m and 24h")
+			}
+			a.For = d
+		}
+		// Temporary routes arrive with LNK-49; until then the link only
+		// opens the window.
+		return a, ErrUnavailable
+	default:
+		return Action{}, errors.New("unknown action")
+	}
+}
+
+// values checks that q has every required key and no others besides the
+// optional ones, each once, and returns them.
+func values(q url.Values, required, optional []string) (map[string]string, error) {
+	out := map[string]string{}
+	for k, vs := range q {
+		if !slices.Contains(required, k) && !slices.Contains(optional, k) {
+			return nil, fmt.Errorf("unknown parameter %q", k)
+		}
+		if len(vs) != 1 {
+			return nil, fmt.Errorf("parameter %q given more than once", k)
+		}
+		v := vs[0]
+		if len(v) > MaxValue {
+			return nil, fmt.Errorf("parameter %q is too long", k)
+		}
+		if strings.IndexFunc(v, unicode.IsControl) >= 0 {
+			return nil, fmt.Errorf("parameter %q has control characters", k)
+		}
+		out[k] = v
+	}
+	for _, k := range required {
+		if strings.TrimSpace(out[k]) == "" {
+			return nil, fmt.Errorf("parameter %q is required", k)
+		}
+	}
+	return out, nil
+}
+
+// Runner is what actions call: the daemon's Service.
+type Runner interface {
+	SetMode(api.ModeRequest) (api.Change, error)
+	Select(api.SelectRequest) (api.Change, error)
+}
+
+// Run carries out a confirmed action. Open is the caller's (it shows a
+// page); route is not available yet.
+func Run(r Runner, a Action) (api.Change, error) {
+	switch a.Kind {
+	case KindMode:
+		return r.SetMode(api.ModeRequest{Mode: a.Mode})
+	case KindSelect:
+		return r.Select(api.SelectRequest{Group: a.Group, Member: a.Member})
+	case KindRoute:
+		return api.Change{}, ErrUnavailable
+	}
+	return api.Change{}, fmt.Errorf("nothing to run for %q", a.Kind)
+}
+
+// Outcome is what the app does with a link.
+type Outcome int
+
+const (
+	// ShowWindow: the link did not parse (or is not available yet); the
+	// app only brings its window up.
+	ShowWindow Outcome = iota
+	// ShowPage: open the window on Action.Page.
+	ShowPage
+	// RunNow: a kind of action the person trusts; run it without asking.
+	RunNow
+	// AskFirst: show the window and wait for the person to allow it.
+	AskFirst
+)
+
+// Decide parses raw and says what to do with it. trusted reports whether
+// the person chose not to be asked about a kind of action.
+func Decide(raw, scheme string, trusted func(kind string) bool) (Action, Outcome, error) {
+	a, err := Parse(raw, scheme)
+	switch {
+	case err != nil:
+		return a, ShowWindow, err
+	case !a.NeedsConfirm():
+		return a, ShowPage, nil
+	case trusted != nil && slices.Contains(TrustableKinds, a.Kind) && trusted(a.Kind):
+		return a, RunNow, nil
+	default:
+		return a, AskFirst, nil
+	}
+}
+
+// ErrNotPending: the action expired, was replaced by a newer link, or was
+// already answered.
+var ErrNotPending = errors.New("this link expired or was already answered")
+
+// Answer settles the pending action id: cancelled ones are dropped;
+// allowed ones run, and with remember their kind is trusted from now on
+// (trust is per kind: every line choice, not one group and member).
+func Answer(b *Broker, id string, allow, remember bool, r Runner, trust func(kind string)) (api.Change, bool, error) {
+	a, ok := b.Take(id)
+	if !ok {
+		return api.Change{}, false, ErrNotPending
+	}
+	if !allow {
+		return api.Change{}, false, nil
+	}
+	if remember && trust != nil && slices.Contains(TrustableKinds, a.Kind) {
+		trust(a.Kind)
+	}
+	ch, err := Run(r, a)
+	return ch, err == nil, err
+}
+
+// Pending is an action waiting for the person to allow or cancel it.
+type Pending struct {
+	ID      string    `json:"id"`
+	Action  Action    `json:"action"`
+	Expires time.Time `json:"expires"`
+}
+
+// Broker holds at most one pending action: a newer link replaces it, and
+// it expires after TTL so an old link never runs later by surprise.
+type Broker struct {
+	TTL time.Duration
+	Now func() time.Time
+
+	mu      sync.Mutex
+	pending *Pending
+}
+
+func (b *Broker) now() time.Time {
+	if b.Now != nil {
+		return b.Now()
+	}
+	return time.Now()
+}
+
+func (b *Broker) ttl() time.Duration {
+	if b.TTL > 0 {
+		return b.TTL
+	}
+	return 2 * time.Minute
+}
+
+// Offer makes a the pending action.
+func (b *Broker) Offer(a Action) Pending {
+	var id [8]byte
+	_, _ = rand.Read(id[:])
+	p := Pending{ID: hex.EncodeToString(id[:]), Action: a, Expires: b.now().Add(b.ttl())}
+	b.mu.Lock()
+	b.pending = &p
+	b.mu.Unlock()
+	return p
+}
+
+// Current is the pending action, if one has not expired.
+func (b *Broker) Current() (Pending, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.pending == nil || b.now().After(b.pending.Expires) {
+		b.pending = nil
+		return Pending{}, false
+	}
+	return *b.pending, true
+}
+
+// Take removes the pending action with id and returns it, if it is still
+// pending: each one is answered once.
+func (b *Broker) Take(id string) (Action, bool) {
+	p, ok := b.Current()
+	if !ok || p.ID != id {
+		return Action{}, false
+	}
+	b.mu.Lock()
+	b.pending = nil
+	b.mu.Unlock()
+	return p.Action, true
+}

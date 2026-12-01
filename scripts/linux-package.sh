@@ -38,13 +38,14 @@ Type=Application
 Name=Linker
 GenericName=Proxy client
 Comment=Agent-friendly proxy client
-Exec=$1
+Exec=$1 %u
 Icon=$ID
 Terminal=false
 Categories=Network;
 Keywords=proxy;vpn;network;
 StartupWMClass=$ID
 StartupNotify=true
+MimeType=x-scheme-handler/linker;
 EOF
 }
 
@@ -80,6 +81,10 @@ if [ "\$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ]; then
 	if command -v apparmor_parser > /dev/null && [ -d /sys/kernel/security/apparmor ]; then
 		apparmor_parser -r -T -W /etc/apparmor.d/$ID || true
 	fi
+fi
+# linker:// links (the .desktop file's MimeType) open Linker.
+if [ "\$1" = configure ] && command -v update-desktop-database > /dev/null; then
+	update-desktop-database -q /usr/share/applications || true
 fi
 SCRIPT
 cat > "$d/DEBIAN/postrm" <<SCRIPT

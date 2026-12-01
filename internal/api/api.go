@@ -654,7 +654,11 @@ type Settings struct {
 	// Windows it is in the tray icon's tooltip either way). Like
 	// LaunchAtLogin: nil when unchanged (PUT) or outside the app (GET).
 	MenuBarSpeed *bool `json:"menu_bar_speed,omitempty"`
-	DryRun       bool  `json:"dry_run,omitempty"`
+	// QuickLinksTrusted are the kinds of linker:// link (mode, select) that
+	// run without asking. App only, like MenuBarSpeed: nil when unchanged
+	// (PUT) or outside the app (GET).
+	QuickLinksTrusted *[]string `json:"quick_links_trusted,omitempty"`
+	DryRun            bool      `json:"dry_run,omitempty"`
 }
 
 // SettingsPatch is PATCH /v1/settings: only the fields given change, so
@@ -673,6 +677,7 @@ type SettingsPatch struct {
 	DNSPolicy            *[]profile.DNSPolicy          `json:"dns_policy,omitempty"`
 	LaunchAtLogin        *bool                         `json:"launch_at_login,omitempty"`
 	MenuBarSpeed         *bool                         `json:"menu_bar_speed,omitempty"`
+	QuickLinksTrusted    *[]string                     `json:"quick_links_trusted,omitempty"`
 	DryRun               bool                          `json:"dry_run,omitempty"`
 }
 

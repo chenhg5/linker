@@ -67,7 +67,8 @@ function NotificationSettings() {
     setBusy(true);
     try {
       setOn((await api.setNotifications({ [kind]: v })).settings);
-      if (v) {
+      // Only the app shows system notifications and can ask for permission.
+      if (v && (await api.appInfo())?.app) {
         const a = await api.authorizeNotifications();
         if (a && !a.authorized) toast.fail(t("set.note.denied"));
       }
@@ -126,6 +127,7 @@ export default function Settings() {
       const body: S = { ...s, ...patch };
       if (!("launch_at_login" in patch)) delete body.launch_at_login;
       if (!("menu_bar_speed" in patch)) delete body.menu_bar_speed;
+      if (!("quick_links_trusted" in patch)) delete body.quick_links_trusted;
       setS({ ...s, ...patch });
       const ch = await api.putSettings(body);
       if (ch.summary_code !== "settings.unchanged" && ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
@@ -223,6 +225,28 @@ export default function Settings() {
           {s.menu_bar_speed !== undefined && (
             <Row title={t("set.menuSpeed")} hint={t("set.menuSpeed.hint")}>
               <Switch label={t("set.menuSpeed")} on={s.menu_bar_speed} disabled={busy} onChange={(v) => save({ menu_bar_speed: v })} />
+            </Row>
+          )}
+          {s.quick_links_trusted !== undefined && (
+            <Row title={t("link.settings")} hint={t("link.settingsHint")}>
+              {s.quick_links_trusted.length === 0 ? (
+                <span className="text-[12.5px] text-muted">{t("link.none")}</span>
+              ) : (
+                <div className="flex flex-col items-end gap-1.5">
+                  {s.quick_links_trusted.map((k) => (
+                    <div key={k} className="flex items-center gap-2 text-[12.5px]">
+                      <span>{t(`link.kind.${k}` as "link.kind.mode")}</span>
+                      <button
+                        className="btn-ghost h-7 px-2.5 text-[12px]"
+                        disabled={busy}
+                        onClick={() => save({ quick_links_trusted: s.quick_links_trusted!.filter((x) => x !== k) })}
+                      >
+                        {t("link.revoke")}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </Row>
           )}
           <Row
