@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.3.6
+
+**Downloads.** `Linker_v0.3.6_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.6_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. New: `Linker_v0.3.6_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer: it needs GTK 4 and WebKitGTK 6.0). The `linker_v0.3.6_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Linux app:** the desktop app with the tray, the system proxy on GNOME and KDE, launch at login, and enhanced mode with the Linker Helper as a systemd service (the system's password prompt installs it). The AppImage updates itself; the .deb tells you when a new version is out.
+- **Temporary rules:** send a site, an app or a rule somewhere for an hour, four hours or until tonight; it ends by itself and never changes your profile. The Rules page lists them with the time left. `--ttl` / `--for` on the command line, and in the agent tools.
+- **Quick links:** `linker://` links switch the mode, choose a line, route a site for a while or open a page, from Shortcuts, AppleScript, Raycast, Alfred or a terminal. Anything that changes something asks you first.
+- **Notifications:** a subscription about to expire or run out, enhanced mode failing or the Helper stopping, and a new version; route switches and network policies can be turned on in Settings.
+- **Fallback groups** now use the first working member in order and switch back when it recovers (they were approximated by url-test before).
+- **First run:** a three-step guide (import, choose a line, turn on), suggesting configurations found from other proxy apps.
+- **Safer:** the Profile page hides node passwords, UUIDs, keys and subscription addresses until you confirm; importing a whole Clash or Surge file keeps this computer's settings (mode, DNS, test URL...) unless you choose to replace them.
+- **Clearer:** results and errors are shown in your language; failed latency tests say why (timed out, refused, DNS, TLS); when Linker's background process stops answering, the window says it is reconnecting and offers a restart; Tunnel audit only shows where it works (macOS); consistent wording and many layout fixes across all pages.
+
+**中文**
+
+**下载。** `Linker_v0.3.6_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.6_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。新增：`Linker_v0.3.6_linux_amd64.deb` / `_arm64.deb` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本，需要 GTK 4 和 WebKitGTK 6.0）。`linker_v0.3.6_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **Linux 桌面版：** 带托盘的桌面 App，GNOME 和 KDE 下的系统代理，开机启动，增强模式（Linker Helper 作为 systemd 服务，用系统自己的密码框安装）。AppImage 能自动更新，deb 版会提示有新版本。
+- **临时规则：** 让某个网站、App 或某条规则在 1 小时、4 小时或今晚结束前走指定线路，到时间自动结束，不改你的配置。规则页列出每条还剩多久。命令行用 `--ttl` / `--for`，agent 工具也能用。
+- **快捷链接：** `linker://` 链接可以切模式、选线路、临时给网站换线路、打开某个页面，能从快捷指令、AppleScript、Raycast、Alfred 或终端调用。会改设置的操作都会先问你。
+- **系统通知：** 订阅快到期或流量快用完、增强模式出错或 Helper 停止、有新版本时提醒你；线路自动切换和网络策略生效的提醒可以在设置里打开。
+- **备用（fallback）策略组：** 现在按顺序用第一个能用的成员，恢复后自动切回（以前是用自动测速近似）。
+- **新手引导：** 三步引导（导入、选线路、开启），会推荐从本机其他代理软件迁移配置。
+- **更安全：** 配置文件页默认遮住节点密码、UUID、密钥和订阅地址，确认后才显示；整份导入 Clash 或 Surge 配置时，保留这台电脑的设置（模式、DNS、测速地址等），除非你选择覆盖。
+- **更清楚：** 操作结果和报错按你的语言显示；测速失败会说明原因（超时、拒绝连接、DNS、TLS）；Linker 后台没响应时，窗口会提示正在重连，并提供重启按钮；隧道体检只在支持的系统（macOS）上显示；所有页面的用词统一，并修了许多排版问题。
+
 ## v0.3.5
 
 **Downloads.** `Linker_v0.3.5_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.5_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.5_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
