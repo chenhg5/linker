@@ -474,6 +474,25 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Profile page hides node secrets until confirmed", async () => {
+      await go("profile");
+      const area = page.locator("main textarea");
+      await until(async () => (await area.inputValue()).includes("Tokyo 01"), "profile YAML");
+      const hidden = await area.inputValue();
+      // The fixture's node password is "ui-smoke".
+      if (hidden.includes("password: ui-smoke") || !hidden.includes("***")) throw new Error("profile shows the node password by default");
+      await page.click("main button:has-text('Show secrets')");
+      const warn = page.locator("[role=alertdialog]");
+      await warn.waitFor();
+      if ((await area.inputValue()).includes("password: ui-smoke")) throw new Error("secrets shown before confirming");
+      await warn.locator("button", { hasText: "Show it anyway" }).click();
+      await until(async () => (await area.inputValue()).includes("password: ui-smoke"), "secrets after confirming");
+      // Leaving the page hides them again.
+      await go("profile");
+      await until(async () => (await area.inputValue()).includes("Tokyo 01"), "profile YAML again");
+      if ((await area.inputValue()).includes("password: ui-smoke")) throw new Error("secrets still shown after leaving the page");
+    });
+
     await step(page, problems, shots, "add and remove a rule on the Rules page", async () => {
       await go("rules");
       await page.click("main button:has-text('New rule')");

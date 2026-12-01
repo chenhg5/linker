@@ -1,6 +1,6 @@
 import { changeText } from "../errors";
 import { useEffect, useState } from "react";
-import { Check, RotateCcw, Save } from "lucide-react";
+import { AlertTriangle, Check, Eye, EyeOff, RotateCcw, Save } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
@@ -14,12 +14,17 @@ export default function Profile() {
   const [orig, setOrig] = useState("");
   const [rev, setRev] = useState("");
   const [loadError, setLoadError] = useState<unknown>();
-  const load = async () => {
+  // Secrets are shown only after a confirmation, and only while this page
+  // is open: leaving or reloading hides them again.
+  const [secrets, setSecrets] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const load = async (withSecrets = secrets) => {
     try {
-      const p = await api.profile();
+      const p = await api.profile(withSecrets);
       setYAML(p.yaml);
       setOrig(p.yaml);
       setRev(p.revision);
+      setSecrets(withSecrets);
       setLoadError(undefined);
     } catch (e) {
       setLoadError(e);
@@ -55,6 +60,15 @@ export default function Profile() {
       >
         <button
           className="btn-ghost"
+          disabled={!rev || dirty}
+          title={dirty ? t("prof.secretsDirty") : undefined}
+          aria-pressed={secrets}
+          onClick={() => (secrets ? load(false) : setAsking(true))}
+        >
+          {secrets ? <EyeOff size={13} /> : <Eye size={13} />} {secrets ? t("prof.hideSecrets") : t("prof.showSecrets")}
+        </button>
+        <button
+          className="btn-ghost"
           disabled={!dirty}
           onClick={() => setYAML(orig)}
         >
@@ -75,9 +89,32 @@ export default function Profile() {
           <Save size={13} /> {t("prof.save")}
         </button>
       </PageHeader>
-      <div className="flex flex-1 flex-col px-10 pb-10">
+      <div className="flex flex-1 flex-col gap-3 px-10 pb-10">
+        {asking && !secrets && (
+          <div role="alertdialog" aria-label={t("prof.showSecrets")} className="rounded-lg border border-warn/40 bg-warn/10 p-3 text-[12px]">
+            <div className="flex gap-2">
+              <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warn" />
+              <p>{t("prof.secretsWarn")}</p>
+            </div>
+            <div className="mt-2.5 flex justify-end gap-2">
+              <button className="btn-ghost h-7 px-3 text-[12px]" onClick={() => setAsking(false)}>
+                {t("share.cancel")}
+              </button>
+              <button
+                className="btn-primary h-7 px-3 text-[12px]"
+                onClick={() => {
+                  setAsking(false);
+                  load(true);
+                }}
+              >
+                {t("share.confirm")}
+              </button>
+            </div>
+          </div>
+        )}
+        {rev && !secrets && <p className="text-[12px] text-muted">{t("prof.secretsHidden")}</p>}
         {!rev ? (
-          <PageLoad error={loadError} onRetry={load} />
+          <PageLoad error={loadError} onRetry={() => load()} />
         ) : (
           <textarea
             spellCheck={false}

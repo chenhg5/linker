@@ -939,11 +939,17 @@ func sysErr(err error) error {
 }
 
 // GetProfile returns the profile YAML and its revision.
-func (s *Service) GetProfile() api.Profile {
+// Unless secrets, node secrets and subscription URLs are placeholders
+// (maskedProfile); the revision is the saved profile's either way.
+func (s *Service) GetProfile(secrets bool) api.Profile {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	b, _ := s.prof.Marshal()
-	return api.Profile{YAML: string(b), Revision: s.rev}
+	p := s.prof
+	if !secrets {
+		p = maskedProfile(p)
+	}
+	b, _ := p.Marshal()
+	return api.Profile{YAML: string(b), Revision: s.rev, SecretsHidden: !secrets}
 }
 
 // PutProfile replaces the profile. A non-empty revision must match the
@@ -958,6 +964,9 @@ func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
+	if err := mergeSecrets(p, s.prof); err != nil {
+		return api.Change{}, err
+	}
 	return s.applyConfig(p, req.DryRun, sum(api.SumProfileReplaced, "profile replaced"), "before profile replacement")
 }
 
@@ -970,6 +979,9 @@ func (s *Service) CheckProfile(yamlText string) (api.Change, error) {
 		var err error
 		if p, err = profile.Parse([]byte(yamlText)); err != nil {
 			return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
+		}
+		if err := mergeSecrets(p, s.prof); err != nil {
+			return api.Change{}, err
 		}
 	}
 	_, res, _, err := s.build(p)
@@ -1319,6 +1331,11 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 	delays, err := s.core.Test(ctx, names, testURL, timeout)
 	if err != nil {
 		return api.TestResult{}, errorf(api.CodeUnavailable, "", "%v", err)
+	}
+	for i := range delays {
+		if delays[i].Error != "" {
+			delays[i].ErrorCode = delayReason(delays[i].Error)
+		}
 	}
 	sort.SliceStable(delays, func(i, j int) bool {
 		a, b := delays[i], delays[j]

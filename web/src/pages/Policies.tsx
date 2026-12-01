@@ -155,7 +155,7 @@ export default function Policies() {
                       <Loader2 size={12} className="animate-spin text-muted" />
                     ) : (
                       <span className="text-right">
-                        <Latency ms={d?.ms} error={d?.error} />
+                        <Latency ms={d?.ms} error={d?.error} code={d?.error_code} detail />
                         {(d?.ms || d?.error) && <DelayAge at={d.at} />}
                       </span>
                     )}

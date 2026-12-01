@@ -1424,11 +1424,22 @@ func init() {
 			Run:   restoreProfileBackup, Human: humanRestoreBackup,
 		},
 		{
-			Noun: "profile", Verb: "get", Summary: "print the profile YAML and its revision",
-			Run: get[api.Profile]("/v1/profile"),
+			Noun: "profile", Verb: "get", Summary: "print the profile YAML and its revision (secrets hidden unless --secrets)",
+			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "include node passwords, UUIDs, keys and subscription URLs"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				path := "/v1/profile"
+				if e.Bool("secrets") {
+					path += "?secrets=true"
+				}
+				return do[api.Profile](ctx, e, http.MethodGet, path, nil)
+			},
 			Human: func(w io.Writer, v any) {
 				p := v.(api.Profile)
-				fmt.Fprintf(w, "# revision %s\n%s", p.Revision, p.YAML)
+				fmt.Fprintf(w, "# revision %s\n", p.Revision)
+				if p.SecretsHidden {
+					fmt.Fprintln(w, "# secrets are hidden (***); profile put keeps the saved ones. --secrets shows them")
+				}
+				fmt.Fprint(w, p.YAML)
 			},
 		},
 		{

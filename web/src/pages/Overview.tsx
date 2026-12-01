@@ -137,7 +137,7 @@ export default function Overview() {
                         <span className="truncate">{g.now && g.now !== g.selected ? `${g.selected} → ${g.now}` : g.selected}</span>
                       </div>
                     </div>
-                    {testing.has(g.name) ? <Loader2 size={13} className="animate-spin text-muted" /> : <Latency ms={d?.ms} error={d?.error} />}
+                    {testing.has(g.name) ? <Loader2 size={13} className="animate-spin text-muted" /> : <Latency ms={d?.ms} error={d?.error} code={d?.error_code} />}
                   </button>
                 );
               })}
