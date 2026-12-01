@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useApp } from "./state";
 import { useT } from "./i18n";
+import { LogoMark } from "./components/LogoMark";
 import { speed } from "./format";
 import Home from "./pages/Home";
 import Locations from "./pages/Locations";
@@ -162,11 +163,9 @@ export default function App() {
 
 function Logo() {
   return (
-    <svg width="30" height="30" viewBox="0 0 28 28" aria-hidden>
-      <rect width="28" height="28" rx="8" fill="rgb(var(--accent))" />
-      <path d="M9 8v12h10" stroke="rgb(var(--bg))" strokeWidth="2.6" fill="none" strokeLinecap="round" strokeLinejoin="round" />
-      <circle cx="19" cy="9" r="2.2" fill="rgb(var(--warn))" />
-    </svg>
+    <span className="flex h-[30px] w-[30px] shrink-0 items-center justify-center rounded-[8px] bg-fg text-bg">
+      <LogoMark size={15} />
+    </span>
   );
 }
 
