@@ -1,0 +1,261 @@
+package daemon
+
+import (
+	"fmt"
+	"net"
+	"net/netip"
+	"slices"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+// localAddresses includes tunnel addresses too: this computer is not a LAN client.
+func localAddresses() map[netip.Addr]bool {
+	out := map[netip.Addr]bool{}
+	addrs, _ := net.InterfaceAddrs()
+	for _, addr := range addrs {
+		if p, err := netip.ParsePrefix(addr.String()); err == nil {
+			out[p.Addr().Unmap()] = true
+		}
+	}
+	return out
+}
+
+func clientIP(raw string) (netip.Addr, bool) {
+	ip, err := netip.ParseAddr(raw)
+	ip = ip.Unmap()
+	return ip, err == nil && ip.IsGlobalUnicast() && !ip.IsLoopback() && ip.Zone() == ""
+}
+
+// Only proxy inbounds count as shared devices in phase one. Local TUN
+// traffic must not appear as a device, even when its source is not loopback.
+func sourceDeviceIP(c core.Connection, locals map[netip.Addr]bool) string {
+	kind, _, _ := strings.Cut(strings.ToLower(c.Inbound), "/")
+	if kind != "mixed" && kind != "http" && kind != "socks" {
+		return ""
+	}
+	ip, ok := clientIP(c.SourceIP)
+	if !ok || locals[ip] {
+		return ""
+	}
+	return ip.String()
+}
+
+// LAN only enumerates local interfaces. It does not probe other devices,
+// alter DNS/routes, or expose the controller/browser proxy to the LAN.
+func (s *Service) LAN() (api.LAN, error) {
+	s.mu.Lock()
+	out := api.LAN{AllowLAN: s.prof.AllowLAN, Listen: s.prof.Listen, Running: s.core.Running(), Addresses: []api.LANAddress{}}
+	s.mu.Unlock()
+	_, port, _ := net.SplitHostPort(out.Listen)
+	out.Port, _ = strconv.Atoi(port)
+	if out.AllowLAN {
+		out.Listen = net.JoinHostPort("::", port)
+	}
+	interfaces, err := net.Interfaces()
+	if err != nil {
+		return out, errorf(api.CodeUnavailable, "try again", "cannot enumerate network interfaces")
+	}
+	for _, iface := range interfaces {
+		if iface.Flags&net.FlagUp == 0 || iface.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 {
+			continue
+		}
+		virtual := false
+		for _, prefix := range []string{"utun", "tun", "tap", "awdl", "llw", "tailscale", "docker", "veth", "virbr"} {
+			if strings.HasPrefix(strings.ToLower(iface.Name), prefix) {
+				virtual = true
+				break
+			}
+		}
+		if virtual {
+			continue
+		}
+		addrs, err := iface.Addrs()
+		if err != nil {
+			continue
+		}
+		for _, addr := range addrs {
+			p, err := netip.ParsePrefix(addr.String())
+			if err != nil {
+				continue
+			}
+			ip, ok := clientIP(p.Addr().String())
+			if !ok {
+				continue
+			}
+			out.Addresses = append(out.Addresses, api.LANAddress{IP: ip.String(), Interface: iface.Name})
+		}
+	}
+	sort.Slice(out.Addresses, func(i, j int) bool {
+		a, b := netip.MustParseAddr(out.Addresses[i].IP), netip.MustParseAddr(out.Addresses[j].IP)
+		if a.Is4() != b.Is4() {
+			return a.Is4()
+		}
+		return a.Less(b)
+	})
+	return out, nil
+}
+
+// Devices uses the existing request ring for recent activity and stats.json
+// for retained traffic. It has no separate collector, cache or stats file.
+func (s *Service) Devices() (api.DeviceList, error) {
+	now := time.Now()
+	s.sampleUsage(now)
+	locals := localAddresses()
+	byIP := map[string]*api.Device{}
+	ensure := func(ip string) *api.Device {
+		if byIP[ip] == nil {
+			byIP[ip] = &api.Device{IP: ip, Route: "follow", Recent: []api.Request{}}
+		}
+		return byIP[ip]
+	}
+	cutoff := now.AddDate(0, 0, -usageDays+1).Format(time.DateOnly)
+	s.usage.mu.Lock()
+	for date, day := range s.usage.days {
+		if date < cutoff {
+			continue
+		}
+		for raw, n := range day.Devices {
+			ip, ok := clientIP(raw)
+			if !ok || locals[ip] {
+				continue
+			}
+			d := ensure(ip.String())
+			d.Up += n[0]
+			d.Down += n[1]
+		}
+	}
+	s.usage.mu.Unlock()
+	// Merge open and closed snapshots by ID, preferring the final close record.
+	requests := map[string]api.Request{}
+	if s.core.Running() {
+		if st, ok := s.core.(core.Stats); ok {
+			cs, err := st.Connections()
+			if err != nil {
+				return api.DeviceList{}, errorf(api.CodeUnavailable, "try again", "cannot read device connections")
+			}
+			for _, c := range cs {
+				requests[c.ID] = toRequest(c, true)
+			}
+		}
+	}
+	for _, c := range s.reqs.closed() {
+		requests[c.ID] = toRequest(c, false)
+	}
+	for _, r := range requests {
+		ip := sourceDeviceIP(r.Connection, locals)
+		if ip == "" {
+			continue
+		}
+		d := ensure(ip)
+		seen := r.End
+		if r.Active {
+			d.Active++
+			seen = now
+		}
+		if seen.IsZero() {
+			seen = r.Start
+		}
+		if seen.After(d.LastSeen) {
+			d.LastSeen = seen
+			if r.SourceName != "" {
+				d.Name = r.SourceName
+			}
+		}
+		d.Recent = append(d.Recent, r)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	// Configured device rules remain editable when the client is idle.
+	for _, line := range s.prof.Rules {
+		r, err := profile.ParseRule(line)
+		if err != nil || r.Type != profile.RuleSrcIPCIDR {
+			continue
+		}
+		if p, err := netip.ParsePrefix(r.Value); err == nil && p.Bits() == p.Addr().BitLen() {
+			ip, ok := clientIP(p.Addr().String())
+			if ok && !locals[ip] {
+				ensure(ip.String())
+			}
+		}
+	}
+	out := api.DeviceList{Devices: []api.Device{}, Days: usageDays}
+	for _, d := range byIP {
+		for _, line := range s.prof.Rules {
+			r, err := profile.ParseRule(line)
+			if err == nil && exactSourceRule(r, d.IP) {
+				d.Policy = r.Policy
+				d.Route = s.routeName(s.prof, r.Policy)
+				break
+			}
+		}
+		sort.Slice(d.Recent, func(i, j int) bool { return d.Recent[i].Start.After(d.Recent[j].Start) })
+		if len(d.Recent) > 5 {
+			d.Recent = d.Recent[:5]
+		}
+		out.Devices = append(out.Devices, *d)
+	}
+	sort.Slice(out.Devices, func(i, j int) bool {
+		a, b := out.Devices[i], out.Devices[j]
+		if (a.Active > 0) != (b.Active > 0) {
+			return a.Active > 0
+		}
+		if !a.LastSeen.Equal(b.LastSeen) {
+			return a.LastSeen.After(b.LastSeen)
+		}
+		return a.IP < b.IP
+	})
+	return out, nil
+}
+
+func exactSourceRule(r profile.Rule, ip string) bool {
+	if r.Type != profile.RuleSrcIPCIDR {
+		return false
+	}
+	p, err := netip.ParsePrefix(r.Value)
+	return err == nil && p.Bits() == p.Addr().BitLen() && p.Addr().Unmap().String() == ip
+}
+
+// RouteDevice prepends an ordinary source-host rule, so a device choice
+// takes precedence over existing site, app, category and subnet rules.
+func (s *Service) RouteDevice(req api.DeviceRoute) (api.Change, error) {
+	ip, ok := clientIP(req.IP)
+	if !ok {
+		return api.Change{}, errorf(api.CodeBadRequest, "pass a device IP, without a port or prefix", "invalid device IP")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	via := strings.TrimSpace(req.Via)
+	var policy string
+	if !strings.EqualFold(via, "follow") {
+		if via == "" {
+			return api.Change{}, errorf(api.CodeBadRequest, "use follow, proxy, auto, direct, reject, a country or node:<name>", "no route given")
+		}
+		var err error
+		policy, _, err = s.policyFor(p, via)
+		if err != nil {
+			return api.Change{}, err
+		}
+	}
+	p.Rules = slices.DeleteFunc(p.Rules, func(line string) bool {
+		r, err := profile.ParseRule(line)
+		return err == nil && exactSourceRule(r, ip.String())
+	})
+	if policy != "" {
+		prefix := netip.PrefixFrom(ip, ip.BitLen()).String()
+		line := fmt.Sprintf("SRC-IP-CIDR,%s,%s", prefix, policy)
+		p.Rules = slices.Insert(p.Rules, 0, line)
+	}
+	summary := fmt.Sprintf("device %s follows remaining rules", ip)
+	if policy != "" {
+		summary = fmt.Sprintf("device %s route: %s (new connections; device rule placed first)", ip, via)
+	}
+	return s.apply(p, req.DryRun, summary)
+}

@@ -74,6 +74,8 @@ type snapshot struct {
 		ID       string `json:"id"`
 		Metadata struct {
 			Network         string `json:"network"`
+			SourceIP        string `json:"sourceIP"`
+			SourcePort      string `json:"sourcePort"`
 			Type            string `json:"type"`
 			DestinationIP   string `json:"destinationIP"`
 			DestinationPort string `json:"destinationPort"`
@@ -111,6 +113,17 @@ func (c *Core) Totals() (int64, int64, error) {
 
 // Connections implements core.Stats.
 func (c *Core) Connections() ([]core.Connection, error) {
+	c.mu.Lock()
+	m := c.totals
+	c.mu.Unlock()
+	if m != nil {
+		list := m.Connections()
+		out := make([]core.Connection, 0, len(list))
+		for _, md := range list {
+			out = append(out, trackerConnection(md, false))
+		}
+		return out, nil
+	}
 	k, err := c.ctl()
 	if err != nil {
 		return nil, err
@@ -127,6 +140,7 @@ func (c *Core) Connections() ([]core.Connection, error) {
 			chain[len(x.Chains)-1-i] = v
 		}
 		out = append(out, core.Connection{
+			SourceIP: x.Metadata.SourceIP, SourcePort: x.Metadata.SourcePort,
 			ID: x.ID, Network: x.Metadata.Network, Host: x.Metadata.Host,
 			DestIP: x.Metadata.DestinationIP, DestPort: x.Metadata.DestinationPort,
 			Process: stripUser(x.Metadata.ProcessPath), Inbound: x.Metadata.Type,

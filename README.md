@@ -176,3 +176,9 @@ Release tags trigger [the release workflow](.github/workflows/release.yml). Add 
 ## License
 
 [GPL-3.0-or-later](LICENSE). Linker embeds sing-box under GPL-3.0-or-later. It is an independent project and is not affiliated with or endorsed by sing-box or Surge.
+
+### LAN devices
+
+Use the **Devices** page to share the HTTP/SOCKS5 proxy with other devices,
+inspect traffic by source IP and choose a per-device route. See
+[LAN proxy devices](docs/lan-devices.md) for setup and limitations.

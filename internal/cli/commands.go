@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -596,6 +597,37 @@ func init() {
 					fmt.Fprintf(w, "(%d of %d; --limit for more)\n", len(l.Requests), l.Total)
 				}
 			},
+		},
+		{
+			Noun: "device", Verb: "list", Summary: "LAN proxy clients, recent requests and traffic retained for 90 days",
+			Run: get[api.DeviceList]("/v1/devices"),
+			Human: func(w io.Writer, v any) {
+				for _, d := range v.(api.DeviceList).Devices {
+					fmt.Fprintf(w, "%-39s %-20s %d open  ↑%-9s ↓%-9s %s\n", d.IP, d.Name, d.Active, bytes(d.Up), bytes(d.Down), d.Route)
+				}
+			},
+		},
+		{
+			Noun: "device", Verb: "setup", Summary: "LAN interface addresses and shared HTTP/SOCKS5 proxy port",
+			Run: get[api.LAN]("/v1/lan"),
+			Human: func(w io.Writer, v any) {
+				l := v.(api.LAN)
+				fmt.Fprintf(w, "allow_lan=%t running=%t listen=%s\n", l.AllowLAN, l.Running, l.Listen)
+				if l.AllowLAN {
+					for _, a := range l.Addresses {
+						fmt.Fprintf(w, "%s  %s\n", net.JoinHostPort(a.IP, strconv.Itoa(l.Port)), a.Interface)
+					}
+				}
+			},
+		},
+		{
+			Noun: "device", Verb: "route", Summary: "put an exact SRC-IP-CIDR rule first, overriding existing site and app rules", DryRun: true,
+			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Required: true, Usage: "device IPv4 or IPv6 address"}, {Name: "via", Kind: KindString, Required: true, Usage: "follow, proxy, auto, direct, reject, country code or node:<name>"}},
+			Example: "linker device route --ip 192.168.1.50 --via direct --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/devices/route", api.DeviceRoute{IP: e.Str("ip"), Via: e.Str("via"), DryRun: dry(e)})
+			},
+			Human: humanChange,
 		},
 		{
 			Noun: "stats", Verb: "show", Summary: "data used per day and month, by app and by line (kept 90 days in stats.json)",

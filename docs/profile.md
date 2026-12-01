@@ -6,7 +6,7 @@ The profile is one YAML file (`profile.yaml` in the Linker home). Agents edit it
 mode: rule                 # rule | global | direct
 global: Proxy              # policy for global mode (default: first group)
 listen: 127.0.0.1:7890     # local HTTP + SOCKS5 proxy
-allow_lan: false
+allow_lan: false           # share the HTTP/SOCKS5 port with LAN clients; see docs/lan-devices.md
 tun: false               # enhanced mode: a virtual network interface takes every app's traffic (needs the Linker Helper, see docs/enhanced-mode.md)
 # fake_ip: false         # enhanced mode answers DNS with fake IPs (on by default) so lines resolve names themselves
 browser_listen: 127.0.0.1:7891   # authenticated proxy for IN-USER rules
@@ -131,3 +131,10 @@ nicknames:
 ```
 
 `tun_preserve_tailscale: true` opts in to tailnet-range and known-process bypass only while `tun: true`. It defaults to false, applies in Global mode too, and does not support Tailscale exit-node coexistence. See [network audit](network-audit.md).
+
+## LAN devices
+
+The Devices page shares the existing `listen` port with `allow_lan`, and writes
+ordinary exact-host `SRC-IP-CIDR` rules at the top of the list, before existing
+site, app, category and subnet rules. No gateway profile fields are added. See [LAN proxy devices](lan-devices.md)
+for device setup, QR details and retained traffic semantics.

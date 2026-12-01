@@ -35,8 +35,9 @@ type usageLog struct {
 
 // usageDay is one day in stats.json.
 type usageDay struct {
-	Apps map[string]*[2]int64 `json:"apps"` // name -> [up, down]
-	Vias map[string]*[2]int64 `json:"vias"`
+	Apps    map[string]*[2]int64 `json:"apps"` // name -> [up, down]
+	Vias    map[string]*[2]int64 `json:"vias"`
+	Devices map[string]*[2]int64 `json:"devices,omitempty"`
 }
 
 type usageFile struct {
@@ -86,7 +87,7 @@ func (u *usageLog) pruneLocked(now time.Time) {
 }
 
 // count adds bytes to day under app and via.
-func (u *usageLog) count(day, app, via string, up, down int64) {
+func (u *usageLog) count(day, app, via string, up, down int64, source ...string) {
 	if up <= 0 && down <= 0 {
 		return
 	}
@@ -94,7 +95,7 @@ func (u *usageLog) count(day, app, via string, up, down int64) {
 	defer u.mu.Unlock()
 	d := u.days[day]
 	if d == nil {
-		d = &usageDay{Apps: map[string]*[2]int64{}, Vias: map[string]*[2]int64{}}
+		d = &usageDay{Apps: map[string]*[2]int64{}, Vias: map[string]*[2]int64{}, Devices: map[string]*[2]int64{}}
 		u.days[day] = d
 	}
 	add := func(m map[string]*[2]int64, k string) {
@@ -105,6 +106,12 @@ func (u *usageLog) count(day, app, via string, up, down int64) {
 		}
 		v[0] += max(up, 0)
 		v[1] += max(down, 0)
+	}
+	if d.Devices == nil {
+		d.Devices = map[string]*[2]int64{}
+	}
+	if len(source) > 0 && source[0] != "" {
+		add(d.Devices, source[0])
 	}
 	add(d.Apps, app)
 	add(d.Vias, via)
@@ -136,13 +143,16 @@ func (s *Service) sampleUsage(now time.Time) {
 		u.last = map[string][2]int64{}
 	}
 	day := now.Format(time.DateOnly)
+	locals := localAddresses()
 	step := func(c core.Connection) {
 		prev := u.last[c.ID]
-		u.count(day, usageApp(c), usageVia(c), c.Upload-prev[0], c.Download-prev[1])
+		u.count(day, usageApp(c), usageVia(c), c.Upload-prev[0], c.Download-prev[1], sourceDeviceIP(c, locals))
 	}
 	open := map[string]bool{}
+	sampled := false
 	if st, ok := s.core.(core.Stats); ok && s.core.Running() {
 		if conns, err := st.Connections(); err == nil {
+			sampled = true
 			for _, c := range conns {
 				step(c)
 				u.last[c.ID] = [2]int64{max(c.Upload, u.last[c.ID][0]), max(c.Download, u.last[c.ID][1])}
@@ -153,6 +163,11 @@ func (s *Service) sampleUsage(now time.Time) {
 	for _, c := range s.pollClosed() {
 		step(c)
 		delete(u.last, c.ID)
+	}
+	// A failed snapshot must not discard counters: the next successful
+	// sample would count all of an open connection again.
+	if !sampled && s.core.Running() {
+		return
 	}
 	// Connections gone without a close report (the core stopped) are
 	// counted up to their last sample.
@@ -193,10 +208,11 @@ func (s *Service) Usage(v url.Values) (api.Usage, error) {
 		}
 		m := d[:7]
 		if months[m] == nil {
-			months[m] = &usageDay{Apps: map[string]*[2]int64{}, Vias: map[string]*[2]int64{}}
+			months[m] = &usageDay{Apps: map[string]*[2]int64{}, Vias: map[string]*[2]int64{}, Devices: map[string]*[2]int64{}}
 		}
 		merge(months[m].Apps, day.Apps)
 		merge(months[m].Vias, day.Vias)
+		merge(months[m].Devices, day.Devices)
 	}
 	var ms []string
 	for m := range months {
@@ -234,7 +250,7 @@ func usageEntry(date string, d *usageDay) api.UsageDay {
 		})
 		return out
 	}
-	e := api.UsageDay{Date: date, Apps: list(d.Apps), Vias: list(d.Vias)}
+	e := api.UsageDay{Date: date, Apps: list(d.Apps), Vias: list(d.Vias), Devices: list(d.Devices)}
 	for _, a := range e.Apps {
 		e.Up += a.Up
 		e.Down += a.Down
