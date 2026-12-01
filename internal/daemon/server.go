@@ -385,6 +385,20 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Explain(r.Context(), req)
 	})
+	h("POST /v1/dns/hosts/set", func(r *http.Request) (any, error) {
+		var req api.DNSHostSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetDNSHost(req)
+	})
+	h("POST /v1/dns/hosts/remove", func(r *http.Request) (any, error) {
+		var req api.DNSHostRemove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveDNSHost(req)
+	})
 	h("POST /v1/dns/query", func(r *http.Request) (any, error) {
 		var req api.DNSQuery
 		if err := decode(r, &req); err != nil {

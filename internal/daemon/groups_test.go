@@ -157,3 +157,42 @@ func TestPatchSettings(t *testing.T) {
 		t.Fatal("menu_bar_speed outside the app")
 	}
 }
+
+func TestDNSHostEntries(t *testing.T) {
+	s := newGroupService(t)
+	done := make(chan error, 10)
+	for i := range 10 {
+		go func() {
+			_, err := s.SetDNSHost(api.DNSHostSet{Name: fmt.Sprintf("host%d.lan", i), Addresses: profile.HostValue{fmt.Sprintf("192.168.1.%d", i+1)}})
+			done <- err
+		}()
+	}
+	for range 10 {
+		if err := <-done; err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := len(s.Settings().DNSHosts); n != 10 {
+		t.Fatalf("%d entries after 10 concurrent sets", n)
+	}
+	if _, err := s.SetDNSHost(api.DNSHostSet{Name: "dry.lan", Addresses: profile.HostValue{"10.0.0.1"}, DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := s.Settings().DNSHosts["dry.lan"]; ok {
+		t.Fatal("dry run saved")
+	}
+	if _, err := s.RemoveDNSHost(api.DNSHostRemove{Name: "HOST3.lan"}); err != nil {
+		t.Fatal(err)
+	}
+	h := s.Settings().DNSHosts
+	if _, ok := h["host3.lan"]; ok || len(h) != 9 {
+		t.Fatalf("after remove: %v", h)
+	}
+	var ae *api.Error
+	if _, err := s.RemoveDNSHost(api.DNSHostRemove{Name: "nope.lan"}); !errors.As(err, &ae) || ae.Code != api.CodeNotFound {
+		t.Fatalf("remove missing: %v", err)
+	}
+	if _, err := s.SetDNSHost(api.DNSHostSet{Name: "x.lan"}); err == nil {
+		t.Fatal("no addresses accepted")
+	}
+}

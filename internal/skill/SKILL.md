@@ -113,7 +113,8 @@ error's `details` say what.
 | Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
 | Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
 | System proxy | `linker sysproxy enable` / `disable` | `set_system_proxy` |
-| Settings (only the ones given change) | `linker settings set --test-url ...` / `dns host-set ...` | `set_settings` |
+| Settings (only the ones given change) | `linker settings set --test-url ...` | `set_settings` |
+| A hosts entry: a name to fixed IPs or another domain | `linker dns host-set --name router.lan --value 192.168.1.1` / `dns host-remove` | `set_dns_host` / `remove_dns_host` |
 | Start / stop Linker | `linker core start --system-proxy` / `core stop` | `start` / `stop` |
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |
