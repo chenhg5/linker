@@ -71,11 +71,16 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `DOMAIN-REGEX` | Go regular expression | |
 | `IP-CIDR` (`IP-CIDR6`) | prefix | resolves domains first unless `no-resolve` |
 | `SRC-IP-CIDR` | prefix | client address (LAN devices) |
+| `IP-ASN` | AS number, e.g. `13335` or `AS13335` | automatically downloads MetaCubeX ASN source rule sets; resolves domains unless `no-resolve`; see below |
 | `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets |
 | `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets |
 | `PROCESS-NAME` (`PROCESS`) | executable name, e.g. `Telegram`, `chrome.exe` | needs TUN (M1) to see every app; with the system proxy only apps that use it are seen |
 | `PROCESS-PATH` | full path | |
 | `DST-PORT` | `443` or `8000-9000` | |
+| `SRC-PORT` | `50000` or `50000-51000` | client source port; independent of the destination port |
+| `PROTOCOL` | `HTTP`, `HTTPS`, `TCP`, `UDP`, `QUIC` | TCP/UDP match the transport; HTTP/HTTPS/QUIC use sniffing. HTTPS matches TLS traffic, including non-HTTP TLS |
+| `SUBNET` | CIDR, `ROUTER:IP`, `SSID:pattern`, `TYPE:WIFI/WIRED/OTHER` | current outgoing network, shared with network policies; see below |
+| `USER-AGENT` | unsupported | parsing fails with a MITM explanation and alternatives: `PROCESS-NAME`, `DOMAIN`, `IN-USER` |
 | `NETWORK` | `tcp` or `udp` | |
 | `RULE-SET` | a `rule_sets` name | IP entries in a list match without resolving domains (Surge `no-resolve`) |
 | `IN-USER` | username on `browser_listen` | per-browser / per-profile routing: point a browser profile at `browser_listen` with that username and password |
@@ -94,9 +99,28 @@ An `IP-CIDR` or `GEOIP` condition resolves the domain first unless it has `no-re
 
 Policies are a group name, a node name, `DIRECT` or `REJECT`.
 
+`IP-ASN` uses [MetaCubeX ASN source rule sets](https://github.com/MetaCubeX/meta-rules-dat/tree/sing/asn), which contain IPv4/IPv6 prefixes. The normal rule-list downloader keeps a local copy under `rulesets/`, refreshes it daily and preserves the last good copy if a download fails. Run `linker rulelist update` to fetch immediately. No separate `rule_sets` entry is needed. The `__linker_ip_asn_` name prefix is reserved for these generated subscriptions. Without a first copy, compilation warns and skips the entire containing rule (including AND/OR/NOT), so the core can start and missing data inside NOT cannot become a catch-all. Offline `route explain` reads the same local data; without it the rule is uncertain. `no-resolve` behaves like `IP-CIDR`.
+
+`SUBNET` describes the network this computer is on, using the same physical-interface snapshot as network policies; it does not match the destination or the address of a LAN client. A CIDR matches a local address of the outgoing interface. `ROUTER:` matches its default gateway IP exactly; it is not a router MAC address. `SSID:` is case-sensitive and supports `*` and `?`; macOS may hide it without Location permission, so prefer `ROUTER:` or a CIDR when the name cannot be read. `TYPE:WIRED` matches Ethernet (`TYPE:ETHERNET` is an alias). BSSID and cellular conditions are not supported.
+
+Network changes recompile SUBNET conditions, including conditions nested in logical rules. An unknown network or hidden required field produces a warning and temporarily compiles that SUBNET condition as false, allowing the core to start. Logical rules use that false value too (so NOT of an unknown SUBNET is true) until a network change supplies known data. An offline explanation without a snapshot returns `unknown` and says which information is missing.
+
+```yaml
+rules:
+  - IP-ASN,13335,Proxy,no-resolve
+  - AND,((SUBNET,SSID:Office-*),(PROTOCOL,TCP)),DIRECT
+  - SUBNET,ROUTER:192.168.1.1,DIRECT
+  - SUBNET,192.168.1.0/24,DIRECT
+  - SRC-PORT,50000-51000,DIRECT
+  - PROTOCOL,QUIC,REJECT
+  - MATCH,Proxy
+```
+
+For hypothetical connections, `linker route explain --host example.com --src-port 50000 --protocol HTTPS --verbose` supplies the source port and sniffed protocol. HTTPS is a TLS matcher, not a port-443 check or decrypted HTTP inspection; Linker does not perform MITM. Without a sniffed protocol, application-protocol rules remain uncertain when the transport could match. `--network tcp/udp` supplies the transport (defaults to TCP, or UDP with `--protocol QUIC`).
+
 The app's Sites page and `linker site route` write ordinary rules: a category is a few `GEOSITE` lines (Telegram adds its `IP-CIDR` ranges), a site is a `DOMAIN-SUFFIX` rule, a subscribed list is a `RULE-SET` rule. Editing those lines by hand works; the page then shows the category as custom.
 
-Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Clash-only rule types such as `IP-ASN` or `SCRIPT` are reported and dropped. HTTP `rule-providers` are imported as `format: list` rule sets (`mrs` ones are reported and dropped).
+Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Unsupported Clash rule types such as `SCRIPT` are reported and dropped; `IP-ASN`, source ports, supported protocols and logical conditions are retained. `USER-AGENT` is reported with an explanation and alternatives. HTTP `rule-providers` are imported as `format: list` rule sets (`mrs` ones are reported and dropped).
 
 ## Groups
 

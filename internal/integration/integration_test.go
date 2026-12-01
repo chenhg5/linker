@@ -351,7 +351,7 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	if code != cli.ExitNotFound || json.Unmarshal([]byte(errs), &ae) != nil || ae.Code != api.CodeNotFound {
 		t.Fatalf("not found: exit %d %s", code, errs)
 	}
-	if code, _, _ := h.run("rule", "add", "--rule", "IP-ASN,1,DIRECT"); code != cli.ExitUsage {
+	if code, _, _ := h.run("rule", "add", "--rule", "IP-ASN,invalid,DIRECT"); code != cli.ExitUsage {
 		t.Fatalf("bad rule exit %d", code)
 	}
 	if code, _, _ := h.run("mode", "set", "--mode", "tunnel"); code != cli.ExitInvalid {

@@ -111,3 +111,23 @@ func TestDeviceTools(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainRouteForwardsSourcePortAndProtocol(t *testing.T) {
+	called := false
+	run(t, func(ctx context.Context, method, path string, in, out any) error {
+		b, _ := json.Marshal(in)
+		var args map[string]any
+		if err := json.Unmarshal(b, &args); err != nil {
+			t.Fatal(err)
+		}
+		if path != "/v1/route/explain" || args["src_port"] != float64(50500) || args["protocol"] != "HTTPS" {
+			t.Fatalf("arguments %s", b)
+		}
+		called = true
+		*(out.(*json.RawMessage)) = []byte(`{"policy":"DIRECT"}`)
+		return nil
+	}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"explain_route","arguments":{"host":"example.com","src_port":50500,"protocol":"HTTPS"}}}`)
+	if !called {
+		t.Fatal("explain tool not called")
+	}
+}

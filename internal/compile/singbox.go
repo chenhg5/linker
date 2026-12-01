@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
 )
@@ -48,6 +49,8 @@ const (
 
 // Options tune compilation with runtime state the profile does not hold.
 type Options struct {
+	// Network is the same physical-network snapshot used by network policies.
+	Network *netinfo.Snapshot
 	// Selected maps select-group name to the member the user picked.
 	Selected map[string]string
 	// CacheFile is where sing-box keeps rule sets and its own cache. Empty disables it.
@@ -378,6 +381,27 @@ func (c *compiler) route() (obj, error) {
 				addSet(tag, fmt.Sprintf(geoIPURL, rule.Value), "")
 				m["rule_set"] = tag
 			}
+		case profile.RuleSubnet:
+			result, note := profile.EvalSubnet(rule.Value, c.opt.Network)
+			if result == netinfo.Unknown {
+				c.warn("SUBNET %s: current network is unknown; temporarily treated as no-match (%s)", rule.Value, note)
+				result = netinfo.NoMatch
+			}
+			// Cover every transport with a nonempty matcher. invert yields
+			// a constant false, and nested NOT can invert it safely again.
+			m["network"] = []string{"tcp", "udp", "icmp"}
+			if result == netinfo.NoMatch {
+				m["invert"] = true
+			}
+		case profile.RuleIPASN:
+			name := profile.ASNRuleSetName(rule.Value)
+			tag := "asn-" + rule.Value
+			f := c.opt.RuleSetFiles[name]
+			if !haveSet[tag] {
+				haveSet[tag] = true
+				ruleSets = append(ruleSets, obj{"type": "local", "tag": tag, "format": f.Format, "path": f.Path})
+			}
+			m["rule_set"] = tag
 		case profile.RuleGeoSite:
 			tag := "geosite-" + rule.Value
 			addSet(tag, fmt.Sprintf(geoSiteURL, rule.Value), "")
@@ -405,12 +429,25 @@ func (c *compiler) route() (obj, error) {
 		case profile.RuleProcessPath:
 			m["process_path"] = rule.Value
 			findProcess = true
-		case profile.RuleDstPort:
+		case profile.RuleDstPort, profile.RuleSrcPort:
+			key := "port"
+			if rule.Type == profile.RuleSrcPort {
+				key = "source_port"
+			}
 			lo, hi, _ := profile.PortRange(rule.Value)
 			if lo == hi {
-				m["port"] = lo
+				m[key] = lo
 			} else {
-				m["port_range"] = fmt.Sprintf("%d:%d", lo, hi)
+				m[key+"_range"] = fmt.Sprintf("%d:%d", lo, hi)
+			}
+		case profile.RuleProtocol:
+			switch rule.Value {
+			case "tcp", "udp":
+				m["network"] = rule.Value
+			case "https":
+				m["protocol"] = "tls"
+			default:
+				m["protocol"] = rule.Value
 			}
 		case profile.RuleNetwork:
 			m["network"] = rule.Value
@@ -424,6 +461,9 @@ func (c *compiler) route() (obj, error) {
 	for _, rule := range r.Rules {
 		if rule.Type == profile.RuleMatch {
 			final = rule.Policy
+			continue
+		}
+		if !c.hasASNData(rule) {
 			continue
 		}
 		m, err := matcher(rule)
@@ -456,7 +496,7 @@ func (c *compiler) route() (obj, error) {
 }
 
 func isIPRule(rule profile.Rule) bool {
-	return rule.Type == profile.RuleIPCIDR || rule.Type == profile.RuleGeoIP
+	return rule.Type == profile.RuleIPCIDR || rule.Type == profile.RuleGeoIP || rule.Type == profile.RuleIPASN
 }
 
 // needsResolve: the rule, or a condition within it, is an IP rule that
@@ -597,7 +637,8 @@ func (c *compiler) dns() (obj, error) {
 			var byIP []any
 			for _, rule := range r.Rules {
 				if m := c.dnsIPMatch(rule); m != nil {
-					m["match_response"], m["action"] = true, "respond"
+					matchDNSResponse(m)
+					m["action"] = "respond"
 					byIP = append(byIP, m)
 				}
 			}
@@ -619,6 +660,36 @@ func (c *compiler) dnsIPMatch(rule profile.Rule) obj {
 		return nil
 	}
 	switch rule.Type {
+	case profile.RuleAnd, profile.RuleOr, profile.RuleNot:
+		// DNS cannot inspect process/port/protocol conditions. Keep a real
+		// answer whenever any resolving IP leaf could be true, regardless of
+		// logical polarity; outside all ranges every IP leaf is false on a
+		// fake address too. This preserves nested ASN matches without asking
+		// DNS to evaluate connection metadata.
+		available := true
+		rule.Walk(func(part profile.Rule) {
+			if part.Type == profile.RuleIPASN && c.opt.RuleSetFiles[profile.ASNRuleSetName(part.Value)].Path == "" {
+				available = false
+			}
+		})
+		if !available {
+			return nil
+		}
+		var subs []any
+		for _, part := range rule.Conditions {
+			if m := c.dnsIPMatch(part); m != nil {
+				subs = append(subs, m)
+			}
+		}
+		if len(subs) == 0 {
+			return nil
+		}
+		return obj{"type": "logical", "mode": "or", "rules": subs}
+	case profile.RuleIPASN:
+		if f := c.opt.RuleSetFiles[profile.ASNRuleSetName(rule.Value)]; f.Path != "" {
+			return obj{"rule_set": "asn-" + rule.Value}
+		}
+		return nil
 	case profile.RuleIPCIDR:
 		return obj{"ip_cidr": rule.Value}
 	case profile.RuleGeoIP:
@@ -808,4 +879,28 @@ func firstNonEmpty(s ...string) string {
 		}
 	}
 	return ""
+}
+
+// Missing ASN data disables the entire containing rule, including NOT. An empty
+// set inside NOT would otherwise turn an unavailable database into a catch-all.
+func (c *compiler) hasASNData(rule profile.Rule) bool {
+	ok := true
+	rule.Walk(func(part profile.Rule) {
+		if part.Type == profile.RuleIPASN && c.opt.RuleSetFiles[profile.ASNRuleSetName(part.Value)].Path == "" {
+			c.warn("IP-ASN %s: rule skipped until rule-list data is downloaded; run linker rulelist update", part.Value)
+			ok = false
+		}
+	})
+	return ok
+}
+
+// match_response is a default DNS-rule field, not a logical-rule field.
+func matchDNSResponse(m obj) {
+	if m["type"] == "logical" {
+		for _, sub := range m["rules"].([]any) {
+			matchDNSResponse(sub.(obj))
+		}
+	} else {
+		m["match_response"] = true
+	}
 }

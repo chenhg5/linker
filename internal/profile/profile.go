@@ -436,6 +436,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 	}
 	ruleSets := map[string]bool{}
 	for _, rs := range p.RuleSets {
+		if IsASNRuleSet(rs.Name) {
+			errs = append(errs, fmt.Errorf("rule set %q: name prefix %s is reserved for IP-ASN", rs.Name, ASNRuleSetPrefix))
+		}
 		if rs.Name == "" || rs.URL == "" {
 			errs = append(errs, errors.New("rule set needs name and url"))
 		}

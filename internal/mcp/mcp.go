@@ -251,7 +251,9 @@ var tools = []tool{
 	{Name: "explain_route", Description: "Which rule, group chain and node a request to host (optionally from an app) would use, and why. Does not send traffic.",
 		InputSchema: schema(map[string]any{
 			"host": str("domain or IP"), "process": str("app name or path, e.g. Cursor"), "port": map[string]any{"type": "integer"},
-			"resolve": boolean("resolve the host for IP rules"),
+			"resolve":  boolean("resolve the host for IP rules"),
+			"src_port": map[string]any{"type": "integer"}, "protocol": str("sniffed HTTP, HTTPS (TLS) or QUIC"),
+			"network": str("tcp or udp"),
 		}, "host"), Annotations: readOnly, call: post("/v1/route/explain")},
 	{Name: "test_latency", Description: "Measure latency through nodes or groups (fastest first). Needs Linker running.",
 		InputSchema: schema(map[string]any{"names": strs("node or group names; empty = every node"), "group": str("test every member of this group")}),

@@ -21,6 +21,10 @@ const (
 	RuleProcessName   = "PROCESS-NAME"
 	RuleProcessPath   = "PROCESS-PATH"
 	RuleDstPort       = "DST-PORT"
+	RuleSrcPort       = "SRC-PORT"
+	RuleProtocol      = "PROTOCOL"
+	RuleIPASN         = "IP-ASN"
+	RuleSubnet        = "SUBNET"
 	RuleNetwork       = "NETWORK"
 	RuleRuleSet       = "RULE-SET"
 	RuleInboundUser   = "IN-USER" // proxy username of the local inbound (per-browser routing)
@@ -31,7 +35,7 @@ const (
 var RuleTypes = []string{
 	RuleDomain, RuleDomainSuffix, RuleDomainKeyword, RuleDomainRegex,
 	RuleIPCIDR, RuleSrcIPCIDR, RuleGeoIP, RuleGeoSite,
-	RuleProcessName, RuleProcessPath, RuleDstPort, RuleNetwork,
+	RuleProcessName, RuleProcessPath, RuleDstPort, RuleSrcPort, RuleProtocol, RuleIPASN, RuleSubnet, RuleNetwork,
 	RuleRuleSet, RuleInboundUser, RuleAnd, RuleOr, RuleNot, RuleMatch,
 }
 
@@ -68,6 +72,9 @@ func ParseRule(line string) (Rule, error) {
 		return parseLogical(typ, line)
 	}
 	r := Rule{Type: typ, Line: strings.TrimSpace(line)}
+	if typ == "USER-AGENT" {
+		return r, fmt.Errorf("USER-AGENT is unsupported: HTTPS User-Agent matching requires MITM, which Linker does not provide; use PROCESS-NAME, DOMAIN or IN-USER instead")
+	}
 	if typ == RuleMatch {
 		if len(parts) != 2 || parts[1] == "" {
 			return r, fmt.Errorf("want MATCH,POLICY")
@@ -100,9 +107,30 @@ func ParseRule(line string) (Rule, error) {
 		if _, err := netip.ParsePrefix(r.Value); err != nil {
 			return r, fmt.Errorf("bad CIDR %q", r.Value)
 		}
-	case RuleDstPort:
-		if _, _, err := parsePortRange(r.Value); err != nil {
+	case RuleDstPort, RuleSrcPort:
+		lo, _, err := parsePortRange(r.Value)
+		if err != nil {
 			return r, err
+		}
+		if typ == RuleSrcPort && lo == 0 {
+			return r, fmt.Errorf("SRC-PORT must be between 1 and 65535")
+		}
+	case RuleSubnet:
+		if _, err := SubnetMatcher(r.Value); err != nil {
+			return r, err
+		}
+	case RuleIPASN:
+		n, err := strconv.ParseUint(strings.TrimPrefix(strings.ToUpper(r.Value), "AS"), 10, 32)
+		if err != nil || n == 0 {
+			return r, fmt.Errorf("IP-ASN must be an AS number from 1 to 4294967295")
+		}
+		r.Value = strconv.FormatUint(n, 10)
+	case RuleProtocol:
+		r.Value = strings.ToLower(r.Value)
+		switch r.Value {
+		case "http", "https", "tcp", "udp", "quic":
+		default:
+			return r, fmt.Errorf("PROTOCOL must be HTTP, HTTPS, TCP, UDP or QUIC")
 		}
 	case RuleNetwork:
 		r.Value = strings.ToLower(r.Value)
