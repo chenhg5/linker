@@ -299,3 +299,36 @@ for device setup, QR details and retained traffic semantics.
 file. No new profile fields are needed. Exports omit credentials and URLs
 unless explicitly included. Restoring keeps current system-proxy and
 enhanced-mode activation and excludes update handoff state.
+
+## Import Surge configurations
+
+`linker profile import-surge --file profile.conf --dry-run` previews a Surge
+configuration; omit `--dry-run` to apply. `--file -` reads stdin. The import
+replaces nodes, groups, rule sets, chains and routing rules, adds policy-path
+subscriptions, and applies supplied DNS entries. Local listeners, enhanced-mode
+settings, and DNS fields absent from the input remain unchanged. A recovery point
+is saved through the normal backup transaction before application.
+
+The import dialog detects full Surge/Clash configurations by content. Preview
+shows counts and every skipped entry before replacing routing configuration.
+Proxy links and policy lists continue to append nodes.
+
+Supported sections are Proxy, Proxy Group, Rule, Host and General (dns-server).
+Modern VMess requires vmess-aead=true. Supported transports include TCP and WS,
+with TLS options, and TUIC v5 uses uuid/password; TUIC v4 and Snell are reported
+as unsupported in this build. Load-balance maps to the native group type;
+underlying-proxy on a node maps to via. HTTP(S) policy-path resources become
+ordinary subscriptions with masked URLs and the existing retry/backoff mechanism.
+Their bodies may be Surge policy lists or complete Proxy sections; subscription
+node chains cannot be retained and are reported. Until the first nodes arrive,
+an otherwise empty subscription group rejects traffic. Local policy-path files
+are not opened. RULE-SET and DOMAIN-SET HTTP(S) resources become list-format rule
+sets, also when nested in logical conditions. A missing FINAL adds MATCH with a
+warning; entries after FINAL are skipped.
+
+Host address/alias entries map to dns.hosts; server: entries map to dns.policy.
+dns-server sets direct resolvers, preserving existing remote DNS settings. MITM,
+Script, Rewrite sections and unmapped parameters are reported with section/line
+locations. No diagnostic includes original credential or resource URL values.
+Protocol syntax follows the [Surge manual](https://manual.nssurge.com/policies/overview.html)
+and [external policy syntax](https://manual.nssurge.com/policy-groups/policy-including.html).

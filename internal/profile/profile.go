@@ -447,6 +447,10 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				rg.Type = GroupSelect // nothing to test
 			}
 		}
+		if len(rg.Members) == 0 && len(g.Use) > 0 {
+			rg.Members = []string{PolicyReject}
+			rg.Type = GroupSelect
+		}
 		if g.Pick == PickSpeed {
 			rg.Type = GroupSelect // Linker selects; the core just follows
 		}
