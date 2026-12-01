@@ -1,10 +1,24 @@
 # Changelog
 
-## Unreleased
+## v0.3.0
 
-- **Page recovery:** a page rendering error shows a retry action while keeping sidebar navigation available.
+**Downloads.** `Linker_v0.3.0_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.0_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.0_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
 
-- **Desktop sidebar:** the selection background slides smoothly between pages, including the Advanced group. The effect respects the system Reduce Motion preference.
+- **Enhanced mode (macOS):** a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy (games, command-line tools, Docker), so per-app routing covers them too and connections show which app made them. Turn it on from Home or Settings; the first time, macOS asks for your password once to install the Linker Helper, a small service that runs the core with administrator rights. While it runs, Linker answers DNS itself and puts your DNS settings back when you turn it off. If it cannot start, Linker goes back to normal mode instead of leaving you offline. See docs/enhanced-mode.md.
+- **The Linker Helper is careful:** only the user who installed it can use it, its files are root-owned, it refuses configs that name files outside your home folder, and an updated Linker updates it in place.
+- **Desktop sidebar:** the selection slides smoothly between pages (it respects Reduce Motion).
+- **Page recovery:** if a page fails to render, it offers a retry and the sidebar keeps working.
+- **For agents:** `linker tun on|off`, `linker helper install|uninstall|status`; MCP `set_enhanced_mode`; API `POST /v1/tun`.
+
+**中文**
+
+**下载。** `Linker_v0.3.0_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.0_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`linker_v0.3.0_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **增强模式（macOS）：** 用虚拟网卡接管所有 App 的流量，包括不认系统代理的游戏、命令行工具和 Docker，按应用分流也能覆盖到它们，连接列表里能看到是哪个 App。在首页或设置里打开；第一次会请你输入一次密码来安装 Linker Helper，这是一个以管理员权限运行内核的小服务。增强模式运行期间由 Linker 回答 DNS，关闭时恢复你原来的 DNS 设置。如果开不起来，Linker 会自动回到普通模式，不会让你断网。详见 docs/enhanced-mode.md。
+- **Linker Helper 的安全设计：** 只有安装它的用户能使用；文件归 root 所有；拒绝读取你主目录以外的文件；Linker 升级时它会原地更新。
+- **侧边栏：** 选中项在页面之间平滑滑动（遵循系统的「减弱动态效果」设置）。
+- **页面恢复：** 某个页面出错时会显示「重试」，侧边栏照常可用。
+- **给 agent 用：** `linker tun on|off`、`linker helper install|uninstall|status`；MCP 的 `set_enhanced_mode`；API `POST /v1/tun`。
 
 ## v0.2.0
 
