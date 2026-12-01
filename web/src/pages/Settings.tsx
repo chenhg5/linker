@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, type Settings as S } from "../api";
-import { useApp } from "../state";
+import { goTo, useApp } from "../state";
 import { useT, type LangPref } from "../i18n";
 import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
 import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
@@ -156,6 +156,12 @@ export default function Settings() {
             }
           >
             <EnhancedSwitch />
+          </Row>
+          <Row title={t("audit.title")} hint={t("audit.subtitle")}>
+            <button className="btn-ghost" onClick={() => goTo("audit")}>{t("audit.open")}</button>
+          </Row>
+          <Row title={t("audit.bypass")} hint={t("audit.bypassHint")}>
+            <Switch label={t("audit.bypass")} on={!!s.tun_preserve_tailscale} disabled={busy} onChange={v => save({tun_preserve_tailscale: v})} />
           </Row>
           <Row title={t("set.lan")} hint={t("set.lan.hint")}>
             <Switch label={t("set.lan")} on={s.allow_lan} disabled={busy} onChange={(v) => save({ allow_lan: v })} />

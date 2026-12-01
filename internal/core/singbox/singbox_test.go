@@ -151,6 +151,12 @@ rules:
 	if err := c.Check(tb); err != nil {
 		t.Fatalf("tun profile: %v\n%s", err, tb)
 	}
+	for _, mode := range []string{"rule", "global", "direct"} {
+		y := strings.Replace(tun, "mode: rule", "mode: "+mode+"\ntun_preserve_tailscale: true", 1)
+		if err := c.Check(compileProfile(t, y, compile.Options{TUNDNS: "127.0.0.1:53"})); err != nil {
+			t.Fatalf("Tailscale bypass %s: %v", mode, err)
+		}
+	}
 	for _, mode := range []string{"global", "direct"} {
 		y := strings.Replace(rich, "mode: rule", "mode: "+mode, 1)
 		if err := c.Check(compileProfile(t, y, compile.Options{})); err != nil {

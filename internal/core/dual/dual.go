@@ -6,6 +6,7 @@ package dual
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"sync"
@@ -173,4 +174,14 @@ func (d *Core) Download(ctx context.Context, outbound, url string, max int64) (i
 		return f.Download(ctx, outbound, url, max)
 	}
 	return 0, 0, errors.New("this core cannot measure downloads")
+}
+
+// NetworkState remains readable after stopping enhanced mode.
+func (d *Core) NetworkState() (json.RawMessage, error) {
+	if n, ok := d.Remote.(interface {
+		NetworkState() (json.RawMessage, error)
+	}); ok {
+		return n.NetworkState()
+	}
+	return nil, errors.New("helper has no network change report")
 }

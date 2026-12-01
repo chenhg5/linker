@@ -16,7 +16,8 @@ func (s *Service) Settings() api.Settings {
 	s.mu.Lock()
 	p := s.prof
 	out := api.Settings{
-		Listen: p.Listen, AllowLAN: p.AllowLAN, BrowserListen: p.BrowserListen, TestURL: p.TestURL,
+		TUNPreserveTailscale: &p.TUNPreserveTailscale,
+		Listen:               p.Listen, AllowLAN: p.AllowLAN, BrowserListen: p.BrowserListen, TestURL: p.TestURL,
 		DNSRemote: append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
 	}
 	s.mu.Unlock()
@@ -74,6 +75,9 @@ func (s *Service) SetSettings(req api.Settings) (api.Change, error) {
 		p.TestURL = req.TestURL
 	}
 	p.AllowLAN = req.AllowLAN
+	if req.TUNPreserveTailscale != nil {
+		p.TUNPreserveTailscale = *req.TUNPreserveTailscale
+	}
 	if req.DNSRemote != nil {
 		p.DNS.Remote = clean(req.DNSRemote)
 	}
@@ -87,7 +91,7 @@ func (s *Service) SetSettings(req api.Settings) (api.Change, error) {
 		ch  api.Change
 		err error
 	)
-	if p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
+	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
 		strings.Join(p.DNS.Direct, ",") == strings.Join(s.prof.DNS.Direct, ",") {
 		ch = api.Change{DryRun: req.DryRun, Revision: s.rev, Summary: "settings unchanged"}

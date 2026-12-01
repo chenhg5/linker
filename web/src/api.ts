@@ -130,6 +130,7 @@ export interface Connection {
 }
 
 export interface Settings {
+  tun_preserve_tailscale?: boolean;
   listen: string;
   allow_lan: boolean;
   browser_listen: string;
@@ -255,7 +256,29 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
+export interface NetworkSnapshot {
+  at: string;
+  interfaces: {name: string; addresses?: string[]; owner: string; confidence: string}[];
+  routes: {family?: string; destination: string; gateway?: string; interface: string; flags?: string}[];
+  resolvers: {domain?: string; servers?: string[]; interface?: string; scope: string}[];
+  errors?: string[];
+}
+export interface NetworkAuditReport {
+  supported: boolean; tailscale_bypass?: boolean; platform: string; redacted: boolean; snapshot: NetworkSnapshot;
+  services?: {service: string; servers: string[]; automatic: boolean}[];
+  port53?: string[]; known_software?: string[];
+  lookups?: {target: string; interface?: string; error?: string}[];
+  findings: {id: string; severity: string; summary: string; evidence?: string[]}[];
+  changes?: {dns?: {services: Record<string, {before: string[]; installed: string[]; status: string; error?: string}>}; session?: {started_at: string; stopped_at?: string; before: NetworkSnapshot; active?: NetworkSnapshot; after?: NetworkSnapshot}};
+  limitations: string[];
+}
+
 export const api = {
+  networkAudit: (targets: string[] = [], redact = true) => {
+    const q = new URLSearchParams({redact: String(redact)});
+    targets.forEach(t => q.append("target", t));
+    return call<NetworkAuditReport>("GET", `/v1/net/audit?${q}`);
+  },
   status: () => call<Status>("GET", "/v1/status"),
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
   checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),

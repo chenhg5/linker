@@ -23,6 +23,7 @@ import Home from "./pages/Home";
 import Locations from "./pages/Locations";
 import Apps from "./pages/Apps";
 import Sites from "./pages/Sites";
+import NetworkAudit from "./pages/NetworkAudit";
 import Overview from "./pages/Overview";
 import Policies from "./pages/Policies";
 import Requests from "./pages/Requests";
@@ -42,6 +43,7 @@ const main = [
   { id: "settings", label: "nav.settings", icon: Gear, el: Settings },
 ] as const;
 const advanced = [
+  { id: "audit", label: "audit.title", icon: Activity, el: NetworkAudit },
   { id: "policies", label: "nav.policies", icon: Layers, el: Policies },
   { id: "requests", label: "nav.requests", icon: Radio, el: Requests },
   { id: "rules", label: "nav.rules", icon: ListOrdered, el: Rules },

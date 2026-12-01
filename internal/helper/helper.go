@@ -25,6 +25,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/chenhg5/linker/internal/core"
@@ -51,6 +52,8 @@ type Options struct {
 	Dir string
 	// Core runs the configs.
 	Core core.Core
+	// flush is overridden by isolated tests so they never flush the host DNS cache.
+	flush func()
 }
 
 // Serve runs the helper until ctx ends; it stops the core on the way out.
@@ -81,8 +84,13 @@ func Serve(ctx context.Context, o Options) error {
 	}
 	// DNS settings left pointing at the interface by a helper that did not
 	// stop cleanly (a crash, a power cut) go back to what they were.
-	restoreDNS(o.Dir)
-	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir}
+	if err := restoreDNS(o.Dir); err != nil {
+		log.Printf("linker helper: pending DNS recovery: %v", err)
+	}
+	if err := finishNetwork(o.Dir); err != nil {
+		log.Printf("linker helper: network recovery audit: %v", err)
+	}
+	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, flush: o.flush}
 	srv := &http.Server{Handler: remote.Handler(fc), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
@@ -90,7 +98,9 @@ func Serve(ctx context.Context, o Options) error {
 	}()
 	log.Printf("linker helper: serving %s for uid %d", o.Socket, o.OwnerUID)
 	err = srv.Serve(&ownerListener{Listener: ln, uid: o.OwnerUID})
-	_ = o.Core.Stop()
+	if stopErr := fc.Stop(); stopErr != nil {
+		log.Printf("linker helper: shutdown recovery: %v", stopErr)
+	}
 	_ = os.Remove(o.Socket)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
@@ -124,6 +134,16 @@ func (l *ownerListener) Accept() (net.Conn, error) {
 type filtered struct {
 	core.Core
 	home, dir string
+	mu        sync.Mutex
+	flush     func()
+}
+
+func (f *filtered) flushCache() {
+	if f.flush != nil {
+		f.flush()
+	} else {
+		flushDNS()
+	}
 }
 
 func (f *filtered) Check(config []byte) error {
@@ -135,28 +155,63 @@ func (f *filtered) Check(config []byte) error {
 }
 
 func (f *filtered) Start(config []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	b, err := Sanitize(config, f.home, f.dir)
 	if err != nil {
 		return err
 	}
-	if err := f.Core.Start(b); err != nil {
+	if err := f.Core.Check(b); err != nil {
 		return err
 	}
+	if tunDNS(b) != "" {
+		if err := beginNetwork(f.dir); err != nil {
+			return err
+		}
+		if err := prepareDNSAt(f.dir, tunDNS(b)); err != nil {
+			if !f.Core.Running() {
+				_ = finishNetwork(f.dir)
+			}
+			return err
+		}
+	}
+	if err := f.Core.Start(b); err != nil {
+		if f.Core.Running() {
+			return err
+		} // a failed validation may leave the previous core intact
+		recoveryErr := restoreDNS(f.dir)
+		journalErr := finishNetwork(f.dir)
+		f.flushCache()
+		return errors.Join(err, recoveryErr, journalErr)
+	}
 	if addr := tunDNS(b); addr != "" {
-		pointDNSAt(f.dir, addr)
+		if err := pointDNSAt(f.dir, addr); err != nil {
+			stopErr := f.Core.Stop()
+			restoreErr := restoreDNS(f.dir)
+			f.flushCache()
+			return errors.Join(err, stopErr, restoreErr, finishNetwork(f.dir))
+		}
 	} else {
-		restoreDNS(f.dir) // a config without the interface (normal mode)
+		if err := restoreDNS(f.dir); err != nil {
+			return err
+		} // normal mode
+	}
+	if tunDNS(b) != "" {
+		if err := activeNetwork(f.dir); err != nil {
+			log.Printf("linker helper: active network audit: %v", err)
+		}
 	}
 	// Answers the system cached before (on a censored network, poisoned
 	// ones) would keep apps from asking the interface: start afresh.
-	flushDNS()
+	f.flushCache()
 	return nil
 }
 
 func (f *filtered) Stop() error {
-	err := f.Core.Stop()
-	restoreDNS(f.dir)
-	flushDNS()
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	err := errors.Join(f.Core.Stop(), restoreDNS(f.dir), finishNetwork(f.dir))
+	f.flushCache()
 	return err
 }
 

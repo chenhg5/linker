@@ -138,6 +138,7 @@ stdout 不是终端时，CLI 输出 JSON；错误包含代码、说明、建议�
 | [配置参考](docs/profile.md) | 节点、策略组、分流规则和导入。 |
 | [HTTP API](docs/api.md) | 本地自动化接口约定。 |
 | [增强模式](docs/enhanced-mode.md) | TUN、特权 helper 及其边界。 |
+| [隧道与路由体检（macOS）](docs/network-audit.md) | 只读路由与 DNS 检查、改动记录及恢复边界。 |
 | [浏览器扩展](browser-extension/README.md) | 安装、配置和验证启动器。 |
 | [架构设计](docs/research-architecture.md) | 设计与工程背景。 |
 | [更新记录](CHANGELOG.md) | 发布内容与兼容性说明。 |

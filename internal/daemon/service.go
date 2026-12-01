@@ -29,6 +29,7 @@ import (
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
+	"github.com/chenhg5/linker/internal/netaudit"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
@@ -52,10 +53,12 @@ func (osProxy) Get() (sysproxy.Status, error) { return sysproxy.Get() }
 
 // Config configures a Service.
 type Config struct {
-	Home        string
-	Core        core.Core
-	SystemProxy SystemProxy // nil: the real OS settings
-	HTTPClient  *http.Client
+	// NetworkAudit replaces host observations in isolated tests.
+	NetworkAudit func(context.Context, []string) netaudit.Report
+	Home         string
+	Core         core.Core
+	SystemProxy  SystemProxy // nil: the real OS settings
+	HTTPClient   *http.Client
 	// AppExe is the desktop app's executable; set by the app to enable
 	// launch at login.
 	AppExe string
@@ -90,8 +93,9 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
-	home   string
-	appExe string
+	collectNetwork func(context.Context, []string) netaudit.Report
+	home           string
+	appExe         string
 	// installHelper installs the Linker Helper (Config.InstallHelper).
 	installHelper func() error
 	core          core.Core
@@ -186,7 +190,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Core == nil {
 		return nil, errors.New("daemon: no core")
 	}
-	s := &Service{home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
 	s.ctrl, s.secret = privateAddr(), NewToken()
 	s.ctrlTUN = privateAddr()
 	for s.ctrlTUN == s.ctrl {
@@ -401,6 +405,7 @@ func (s *Service) pickCore(p *profile.Profile) error {
 			s.event("start", "enhanced mode on: the core runs in the Linker Helper and takes every app's traffic")
 		} else {
 			s.event("start", "enhanced mode off: the core runs inside Linker again")
+			s.recordNetworkRecovery()
 		}
 	}
 	return nil
@@ -519,11 +524,15 @@ func (s *Service) Stop() (api.Change, error) {
 	if s.core.Running() {
 		s.captureSelection()
 	}
-	if err := s.core.Stop(); err != nil {
-		return ch, errorf(api.CodeInternal, "", "stop: %v", err)
-	}
+	err := s.core.Stop()
+	s.recordNetworkRecovery()
 	s.st.Running = false
 	s.saveState()
+	if err != nil {
+		s.lastErr = err.Error()
+		s.event("network", "stop or DNS recovery incomplete; inspect the network audit")
+		return ch, errorf(api.CodeInternal, "inspect `linker net audit`; retry stop to recover pending DNS", "stop: %v", err)
+	}
 	return ch, nil
 }
 

@@ -57,6 +57,9 @@ type Profile struct {
 	// app's traffic, including apps that ignore the system proxy. It needs
 	// the Linker Helper, which runs the core with administrator rights.
 	TUN bool `yaml:"tun,omitempty" json:"tun,omitempty"`
+	// TUNPreserveTailscale explicitly bypasses tailnet address ranges and known
+	// Tailscale process names. It is opt-in, including in global mode.
+	TUNPreserveTailscale bool `yaml:"tun_preserve_tailscale,omitempty" json:"tun_preserve_tailscale,omitempty"`
 	// TestURL is the default latency test URL.
 	TestURL string `yaml:"test_url,omitempty" json:"test_url,omitempty"`
 

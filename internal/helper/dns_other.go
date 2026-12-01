@@ -2,8 +2,9 @@
 
 package helper
 
-// On Linux the TUN interface sees DNS queries as they are (resolvers
-// differ too much to manage here): nothing to do.
-func flushDNS()                   {}
-func pointDNSAt(dir, addr string) {}
-func restoreDNS(dir string)       {}
+// Resolvers differ between platforms; only macOS service DNS is managed here.
+func flushDNS()                         {}
+func pointDNSAt(dir, addr string) error { return nil }
+func restoreDNS(dir string) error       { return nil }
+
+func prepareDNSAt(dir, addr string) error { return nil }
