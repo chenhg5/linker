@@ -214,7 +214,7 @@ func (s *Service) reloadIfCountriesMoved(before, after map[string]api.Region) {
 	if !s.core.Running() || !slices.ContainsFunc(s.prof.Groups, func(g profile.Group) bool { return g.Country != "" }) {
 		return
 	}
-	if _, err := s.apply(s.prof, false, "node locations changed"); err != nil {
+	if _, err := s.apply(s.prof, false, sum(api.SumNodesLocated, "node locations changed")); err != nil {
 		s.lastErr = err.Error()
 	}
 }

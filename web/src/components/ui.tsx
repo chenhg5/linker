@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { LinkerError } from "../api";
 import { useT } from "../i18n";
-import { humanize } from "../errors";
+import { errorText } from "../errors";
 
 export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
@@ -136,11 +136,12 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const ok = useCallback((text: string) => push({ kind: "ok", text }), [push]);
   const fail = useCallback(
     (e: unknown) => {
-      const message = e instanceof LinkerError ? e.body.message : typeof e === "string" ? e : String(e instanceof Error ? e.message : e);
-      const h = humanize(message, t);
-      if (h) push({ kind: "error", text: h.text, hint: h.hint, raw: h.raw });
-      else if (e instanceof LinkerError) push({ kind: "error", text: e.body.message, hint: e.body.suggestion });
-      else push({ kind: "error", text: message });
+      if (e instanceof LinkerError) {
+        const h = errorText(e.body, t);
+        push({ kind: "error", text: h.text, hint: h.hint, raw: h.raw === h.text ? undefined : h.raw });
+        return;
+      }
+      push({ kind: "error", text: typeof e === "string" ? e : String(e instanceof Error ? e.message : e) });
     },
     [push, t],
   );

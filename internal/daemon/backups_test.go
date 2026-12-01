@@ -177,7 +177,7 @@ func TestAutomaticBackupTriggersAndFailedWrites(t *testing.T) {
 		t.Fatal("Clash import lacked backup")
 	}
 	old := s.prof.Mode
-	if _, err := s.ChangeProfileWithBackup("before rule batch", false, func(p *profile.Profile) error {
+	if _, err := s.ChangeProfileWithBackup(sum("test", "before rule batch"), false, func(p *profile.Profile) error {
 		p.Rules = []string{"DOMAIN,one.test,DIRECT", "DOMAIN,two.test,REJECT", "MATCH,DIRECT"}
 		return nil
 	}); err != nil {
@@ -196,8 +196,8 @@ func TestAutomaticBackupTriggersAndFailedWrites(t *testing.T) {
 	}
 	// Invalid callback and identical update must not create points.
 	n := len(points(t, s).Backups)
-	s.ChangeProfileWithBackup("invalid", false, func(*profile.Profile) error { return errors.New("invalid batch") })
-	s.ChangeProfileWithBackup("unchanged", false, func(*profile.Profile) error { return nil })
+	s.ChangeProfileWithBackup(sum("test", "invalid"), false, func(*profile.Profile) error { return errors.New("invalid batch") })
+	s.ChangeProfileWithBackup(sum("test", "unchanged"), false, func(*profile.Profile) error { return nil })
 	if len(points(t, s).Backups) != n {
 		t.Fatal("invalid/no-op operation backed up")
 	}
@@ -392,13 +392,13 @@ func TestSingleRuleEditsDoNotConsumeRecoveryHistory(t *testing.T) {
 	p := s.prof.Clone()
 	p.Rules = append([]string{"DOMAIN,d.test,DIRECT", "DOMAIN,e.test,DIRECT"}, p.Rules...)
 	s.mu.Lock()
-	_, err := s.apply(p, false, "batch fixture")
+	_, err := s.apply(p, false, sum("test", "batch fixture"))
 	s.mu.Unlock()
 	if err != nil || len(points(t, s).Backups) != 1 {
 		t.Fatal("batch lacked recovery point", err)
 	}
 	// Explicit batch intent can request a snapshot even for one resulting edit.
-	_, err = s.ChangeProfileWithBackup("before rule batch", false, func(p *profile.Profile) error {
+	_, err = s.ChangeProfileWithBackup(sum("test", "before rule batch"), false, func(p *profile.Profile) error {
 		p.Rules = append([]string{"DOMAIN,f.test,DIRECT"}, p.Rules...)
 		return nil
 	})

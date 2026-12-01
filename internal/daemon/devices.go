@@ -253,9 +253,9 @@ func (s *Service) RouteDevice(req api.DeviceRoute) (api.Change, error) {
 		line := fmt.Sprintf("SRC-IP-CIDR,%s,%s", prefix, policy)
 		p.Rules = slices.Insert(p.Rules, 0, line)
 	}
-	summary := fmt.Sprintf("device %s follows remaining rules", ip)
+	sm := sum(api.SumDeviceFollow, "device %s follows remaining rules", "ip", ip)
 	if policy != "" {
-		summary = fmt.Sprintf("device %s route: %s (new connections; device rule placed first)", ip, via)
+		sm = sum(api.SumDeviceRoute, "device %s route: %s (new connections; device rule placed first)", "ip", ip, "via", via)
 	}
-	return s.apply(p, req.DryRun, summary)
+	return s.apply(p, req.DryRun, sm)
 }

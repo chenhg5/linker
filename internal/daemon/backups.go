@@ -88,14 +88,14 @@ func (s *Service) Checkpoint(req api.Checkpoint) (backup.Info, error) {
 // such as the rules page. The callback modifies only its supplied clone and
 // must not call other Service methods: the service lock is held throughout.
 // No snapshot is written for dry-run, invalid, or unchanged configuration.
-func (s *Service) ChangeProfileWithBackup(reason string, dryRun bool, change func(*profile.Profile) error) (api.Change, error) {
+func (s *Service) ChangeProfileWithBackup(sm summary, dryRun bool, change func(*profile.Profile) error) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.prof.Clone()
 	if err := change(p); err != nil {
 		return api.Change{}, err
 	}
-	return s.applyConfig(p, dryRun, reason, reason)
+	return s.applyConfig(p, dryRun, sm, sm.text)
 }
 func bulkRulesChanged(before, after []string) bool {
 	return backup.BulkRuleEdit(before, after)
@@ -288,11 +288,11 @@ func (s *Service) RestoreBackup(req api.RestoreRequest) (result api.RestoreResul
 		return api.RestoreResult{}, err
 	}
 	if req.DryRun {
-		return api.RestoreResult{Change: api.Change{DryRun: true, Revision: s.rev, Summary: "restore preview is valid"}}, nil
+		return api.RestoreResult{Change: sum(api.SumRestoreValid, "restore preview is valid").change(api.Change{DryRun: true, Revision: s.rev})}, nil
 	}
 	if len(backup.Diff(s.prof, v.Profile, s.personalSelectionsLocked(), v.Selected)) == 0 {
 		delete(s.restorePreviews, req.PreviewID)
-		return api.RestoreResult{Change: api.Change{Revision: s.rev, Summary: "configuration unchanged"}}, nil
+		return api.RestoreResult{Change: sum(api.SumRestoreUnchanged, "configuration unchanged").change(api.Change{Revision: s.rev})}, nil
 	}
 	stagedSubs := s.subs
 	s.subs = originalSubs
@@ -309,7 +309,7 @@ func (s *Service) RestoreBackup(req api.RestoreRequest) (result api.RestoreResul
 		return api.RestoreResult{}, errorf(api.CodeInternal, "check state file permissions; recovery point was retained", "could not save restored group choices")
 	}
 	s.restoring = true
-	ch, applyErr := s.apply(v.Profile, false, "configuration restored")
+	ch, applyErr := s.apply(v.Profile, false, sum(api.SumRestored, "configuration restored"))
 	s.restoring = false
 	if !ch.Applied {
 		s.st.Selected = oldSelected

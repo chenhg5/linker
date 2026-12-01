@@ -110,11 +110,14 @@ type state struct {
 
 // subCache is the cached content of one subscription.
 type subCache struct {
-	Nodes     []node.Node        `yaml:"nodes"`
-	Format    string             `yaml:"format,omitempty"`
-	UpdatedAt time.Time          `yaml:"updated_at,omitempty"`
-	LastError string             `yaml:"last_error,omitempty"`
-	Skipped   []node.SkippedItem `yaml:"skipped,omitempty"`
+	Nodes     []node.Node `yaml:"nodes"`
+	Format    string      `yaml:"format,omitempty"`
+	UpdatedAt time.Time   `yaml:"updated_at,omitempty"`
+	LastError string      `yaml:"last_error,omitempty"`
+	// LastErrorCode and LastErrorArgs: which known problem it was.
+	LastErrorCode string             `yaml:"last_error_code,omitempty"`
+	LastErrorArgs map[string]string  `yaml:"last_error_args,omitempty"`
+	Skipped       []node.SkippedItem `yaml:"skipped,omitempty"`
 	// LastAttempt is the last fetch, successful or not; Failures counts
 	// failed fetches in a row, for backing off (subRetryAfter).
 	LastAttempt time.Time `yaml:"last_attempt,omitempty"`
@@ -381,7 +384,11 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	p = s.withOverlay(p)
 	r, err := s.resolve(p)
 	if err != nil {
-		return nil, nil, nil, errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
+		e := errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
+		if errors.Is(err, profile.ErrCycle) {
+			reason(e, api.ReasonViaCycle)
+		}
+		return nil, nil, nil, e
 	}
 	sel := s.startSelections(r)
 	s.overlaySelections(r, sel)
@@ -431,11 +438,11 @@ func (s *Service) captureSelection() {
 }
 
 // apply validates p and, unless dry, saves it and reloads a running core.
-func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Change, error) {
-	return s.applyConfig(p, dry, summary, "")
+func (s *Service) apply(p *profile.Profile, dry bool, sm summary) (api.Change, error) {
+	return s.applyConfig(p, dry, sm, "")
 }
 
-func (s *Service) applyConfig(p *profile.Profile, dry bool, summary, backupReason string) (api.Change, error) {
+func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupReason string) (api.Change, error) {
 	// The new profile may bring other network policies: build with the
 	// overlay it gives, and keep that only if the change is applied.
 	prevOv := s.netOv
@@ -446,7 +453,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, summary, backupReaso
 		s.netOv = prevOv
 		return api.Change{}, err
 	}
-	ch := api.Change{DryRun: dry, Revision: revision(p), Summary: summary, Warnings: res.Warnings}
+	ch := sm.change(api.Change{DryRun: dry, Revision: revision(p), Warnings: res.Warnings})
 	if dry {
 		s.netOv = prevOv
 		ch.Revision = s.rev
@@ -495,7 +502,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, summary, backupReaso
 		s.reselect()
 		ch.Reloaded = true
 		s.speed.markDirty()
-		s.event("reload", "settings changed (%s); reloaded, so open connections restarted", summary)
+		s.event("reload", "settings changed (%s); reloaded, so open connections restarted", sm.text)
 		// New nodes (an import, a subscription update) get located too;
 		// nodes with a recent result are skipped.
 		s.locateInBackground()
@@ -665,6 +672,9 @@ func (s *Service) Status() api.Status {
 		NetworkPolicy: s.netOv.policy,
 		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}
+	if issue := portIssue(s.lastErr, s.prof); issue != nil {
+		st.LastErrorCode, st.LastErrorArgs = api.ReasonPortBusy, map[string]string{"addr": issue.Listen}
+	}
 	if r, err := s.resolve(s.prof); err == nil {
 		st.Nodes = len(r.Nodes)
 	}
@@ -715,6 +725,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 				e.Suggestion = "another program uses " + issue.Listen + "; quit it and start again"
 			}
 			e.StartIssue = issue
+			reason(e, api.ReasonPortBusy, "addr", issue.Listen)
 			e.Details = []string{"reason: " + issue.Reason, "busy: " + issue.Listen}
 			if issue.Setting != "" {
 				e.Details = append(e.Details, "setting: "+issue.Setting)
@@ -733,12 +744,12 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	s.speed.markDirty()
 	s.event("start", "Linker started on %s (mode %s)", s.prof.Listen, s.prof.Mode)
 	s.locateInBackground()
-	ch := api.Change{Applied: true, Revision: s.rev, Summary: "core started on " + s.prof.Listen, Warnings: res.Warnings}
+	ch := sum(api.SumCoreStarted, "core started on %s", "listen", s.prof.Listen).change(api.Change{Applied: true, Revision: s.rev, Warnings: res.Warnings})
 	if req.SystemProxy {
 		if err := s.enableSystemProxy(); err != nil {
 			ch.Warnings = append(ch.Warnings, "system proxy: "+err.Error())
 		} else {
-			ch.Summary += "; system proxy on"
+			sum(api.SumCoreStartedProxy, "core started on %s; system proxy on", "listen", s.prof.Listen).set(&ch)
 		}
 	}
 	s.saveState()
@@ -762,7 +773,7 @@ func (s *Service) currentStartIssue() *api.StartIssue {
 func (s *Service) Stop() (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ch := api.Change{Applied: true, Revision: s.rev, Summary: "core stopped"}
+	ch := sum(api.SumCoreStopped, "core stopped").change(api.Change{Applied: true, Revision: s.rev})
 	s.event("stop", "Linker stopped")
 	if s.st.SystemProxy {
 		s.forgetSystemProxy()
@@ -770,7 +781,7 @@ func (s *Service) Stop() (api.Change, error) {
 			ch.Warnings = append(ch.Warnings, "system proxy: "+err.Error())
 		} else {
 			s.st.SystemProxy = false
-			ch.Summary += "; system proxy off"
+			sum(api.SumCoreStoppedProxy, "core stopped; system proxy off").set(&ch)
 		}
 	}
 	if s.core.Running() {
@@ -893,7 +904,7 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 		if err != nil {
 			return ch, errorf(api.CodeInvalid, "", "listen address: %v", err)
 		}
-		ch.Summary = fmt.Sprintf("system proxy -> %s:%d", host, port)
+		sum(api.SumSysProxyOn, "system proxy -> %s", "addr", fmt.Sprintf("%s:%d", host, port)).set(&ch)
 		if !s.core.Running() {
 			ch.Warnings = append(ch.Warnings, "the core is not running; traffic will fail until `linker core start`")
 		}
@@ -904,7 +915,7 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 			return ch, sysErr(err)
 		}
 	} else {
-		ch.Summary = "system proxy off"
+		sum(api.SumSysProxyOff, "system proxy off").set(&ch)
 		if req.DryRun {
 			return ch, nil
 		}
@@ -921,7 +932,7 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 
 func sysErr(err error) error {
 	if errors.Is(err, sysproxy.ErrUnsupported) {
-		return errorf(api.CodeUnsupported, "set your apps or browser to use the local proxy address manually", "%v", err)
+		return reason(errorf(api.CodeUnsupported, "set your apps or browser to use the local proxy address manually", "%v", err), api.ReasonSysProxyNA)
 	}
 	return errorf(api.CodeInternal, "", "system proxy: %v", err)
 }
@@ -940,13 +951,13 @@ func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if req.Revision != "" && req.Revision != s.rev {
-		return api.Change{}, errorf(api.CodeConflict, "fetch the profile again and reapply your edit", "profile changed: revision is %s, you sent %s", s.rev, req.Revision)
+		return api.Change{}, reason(errorf(api.CodeConflict, "fetch the profile again and reapply your edit", "profile changed: revision is %s, you sent %s", s.rev, req.Revision), api.ReasonProfileConflict)
 	}
 	p, err := profile.Parse([]byte(req.YAML))
 	if err != nil {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	return s.applyConfig(p, req.DryRun, "profile replaced", "before profile replacement")
+	return s.applyConfig(p, req.DryRun, sum(api.SumProfileReplaced, "profile replaced"), "before profile replacement")
 }
 
 // CheckProfile validates the current profile (or the given YAML).
@@ -964,7 +975,7 @@ func (s *Service) CheckProfile(yamlText string) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, err
 	}
-	return api.Change{DryRun: true, Revision: revision(p), Summary: "profile is valid", Warnings: res.Warnings}, nil
+	return sum(api.SumProfileValid, "profile is valid").change(api.Change{DryRun: true, Revision: revision(p), Warnings: res.Warnings}), nil
 }
 
 // Compiled returns the core config the current profile compiles to.
@@ -1002,7 +1013,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 		}
 	}
 	before := s.prof
-	ch, err := s.applyConfig(p, req.DryRun, "profile replaced from Clash config", "before Clash import")
+	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumProfileClash, "profile replaced from Clash config"), "before Clash import")
 	if err != nil {
 		return api.ClashImportResult{}, err
 	}
@@ -1036,7 +1047,7 @@ func (s *Service) SetMode(req api.ModeRequest) (api.Change, error) {
 		// network changes.
 		s.netOv.mode = ""
 	}
-	return s.apply(p, req.DryRun, "mode -> "+req.Mode)
+	return s.apply(p, req.DryRun, sum(api.SumModeSet, "mode -> %s", "mode", req.Mode))
 }
 
 // Nodes lists every node with secrets masked unless secrets is true.
@@ -1110,7 +1121,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		}
 	}
 	before := s.prof
-	ch, err := s.apply(p, req.DryRun, fmt.Sprintf("imported %d node(s)", len(nodes)))
+	ch, err := s.apply(p, req.DryRun, sum(api.SumNodesImported, "imported %d node(s)", "count", len(nodes)))
 	if err == nil && ch.Applied {
 		if sel := s.autoPick(before, "lines imported"); sel != nil {
 			ch.Selected = sel
@@ -1141,7 +1152,7 @@ func (s *Service) RemoveNodes(req api.NamesRequest) (api.Change, error) {
 		kept = append(kept, e)
 	}
 	if removed == 0 {
-		return api.Change{}, errorf(api.CodeNotFound, "`linker node list` shows names; subscription nodes are removed with their subscription", "no profile node named %s", strings.Join(req.Names, ", "))
+		return api.Change{}, reason(errorf(api.CodeNotFound, "`linker node list` shows names; subscription nodes are removed with their subscription", "no profile node named %s", strings.Join(req.Names, ", ")), api.ReasonNodeNotFound, "name", strings.Join(req.Names, ", "))
 	}
 	p.Proxies = kept
 	for i := range p.Groups {
@@ -1161,7 +1172,7 @@ func (s *Service) RemoveNodes(req api.NamesRequest) (api.Change, error) {
 		rules = append(rules, line)
 	}
 	p.Rules = rules
-	return s.apply(p, req.DryRun, fmt.Sprintf("removed %d node(s)", removed))
+	return s.apply(p, req.DryRun, sum(api.SumNodesRemoved, "removed %d node(s)", "count", removed))
 }
 
 func (s *Service) groupsLocked() ([]core.GroupState, error) {
@@ -1235,7 +1246,7 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 	}
 	g, ok := r.Group(req.Group)
 	if !ok {
-		return api.Change{}, errorf(api.CodeNotFound, "`linker group list` shows groups", "no group %q", req.Group)
+		return api.Change{}, reason(errorf(api.CodeNotFound, "`linker group list` shows groups", "no group %q", req.Group), api.ReasonGroupNotFound, "name", req.Group)
 	}
 	if g.Type != profile.GroupSelect {
 		return api.Change{}, errorf(api.CodeInvalid, "url-test groups pick automatically", "group %q is %s", req.Group, g.Type)
@@ -1264,7 +1275,7 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 	}
 	s.st.Selected[req.Group] = req.Member
 	s.saveState()
-	return api.Change{Applied: true, Revision: s.rev, Summary: fmt.Sprintf("%s -> %s", req.Group, req.Member)}, nil
+	return sum(api.SumGroupSelected, "%s -> %s", "group", req.Group, "member", req.Member).change(api.Change{Applied: true, Revision: s.rev}), nil
 }
 
 // Test measures latency through nodes or groups; fastest first, failures last.
@@ -1353,11 +1364,11 @@ func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 		pos = max(pos, devs)
 	}
 	p.Rules = append(p.Rules[:pos], append([]string{rule.Line}, p.Rules[pos:]...)...)
-	summary := fmt.Sprintf("rule %q added at %d", rule.Line, pos)
+	sm := sum(api.SumRuleAdded, "rule %q added at %d", "rule", rule.Line, "pos", pos)
 	if len(replaced) > 0 {
-		summary = fmt.Sprintf("rule %q added at %d, replacing %s", rule.Line, pos, strings.Join(replaced, "; "))
+		sm = sum(api.SumRuleAddedReplacing, "rule %q added at %d, replacing %s", "rule", rule.Line, "pos", pos, "replaced", strings.Join(replaced, "; "))
 	}
-	return s.apply(p, req.DryRun, summary)
+	return s.apply(p, req.DryRun, sm)
 }
 
 // MoveRule reorders rules; order decides which rule wins.
@@ -1386,7 +1397,7 @@ func (s *Service) MoveRule(req api.RuleMove) (api.Change, error) {
 		}
 		return api.Change{}, errorf(api.CodeBadRequest, hint, "cannot move rule %d to %d: device rules come first", req.From, req.To)
 	}
-	return s.apply(p, req.DryRun, fmt.Sprintf("rule %q moved to %d", line, req.To))
+	return s.apply(p, req.DryRun, sum(api.SumRuleMoved, "rule %q moved to %d", "rule", line, "to", req.To))
 }
 
 // RemoveRule deletes a rule by line or index.
@@ -1410,7 +1421,7 @@ func (s *Service) RemoveRule(req api.RuleRemove) (api.Change, error) {
 	}
 	line := p.Rules[idx]
 	p.Rules = append(p.Rules[:idx], p.Rules[idx+1:]...)
-	return s.apply(p, req.DryRun, fmt.Sprintf("rule %q removed", line))
+	return s.apply(p, req.DryRun, sum(api.SumRuleRemoved, "rule %q removed", "rule", line))
 }
 
 // Explain reports which rule and node a request would use.
@@ -1461,7 +1472,7 @@ func (s *Service) Subscriptions(secrets bool) []api.SubscriptionInfo {
 		if !secrets {
 			sub.URL = MaskURL(sub.URL)
 		}
-		info := api.SubscriptionInfo{Subscription: sub, Nodes: len(c.Nodes), LastError: c.LastError, Failures: c.Failures}
+		info := api.SubscriptionInfo{Subscription: sub, Nodes: len(c.Nodes), LastError: c.LastError, LastErrorCode: c.LastErrorCode, LastErrorArgs: c.LastErrorArgs, Failures: c.Failures}
 		if !c.UpdatedAt.IsZero() {
 			info.UpdatedAt = c.UpdatedAt.Format(time.RFC3339)
 		}
@@ -1495,7 +1506,7 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	for _, sub := range s.prof.Subscriptions {
 		if sub.Name == req.Name {
 			s.mu.Unlock()
-			return api.Change{}, errorf(api.CodeInvalid, "remove it first or pick another name", "subscription %q exists", req.Name)
+			return api.Change{}, reason(errorf(api.CodeInvalid, "remove it first or pick another name", "subscription %q exists", req.Name), api.ReasonSubExists, "name", req.Name)
 		}
 	}
 	s.mu.Unlock()
@@ -1503,7 +1514,7 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	if req.Update && !req.DryRun {
 		c, err := s.fetch(ctx, req.Subscription)
 		if err != nil {
-			return api.Change{}, errorf(api.CodeUnavailable, "check the URL; the subscription was not added", "fetch: %v", err)
+			return api.Change{}, subReason(errorf(api.CodeUnavailable, "check the URL; the subscription was not added", "fetch: %v", err), err)
 		}
 		fetched = c
 	}
@@ -1535,12 +1546,12 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 			p.Groups = append(p.Groups, profile.Group{Name: req.Group, Type: profile.GroupSelect, Use: []string{req.Name}})
 		}
 	}
-	summary := "subscription " + req.Name + " added"
+	sm := sum(api.SumSubAdded, "subscription %s added", "name", req.Name)
 	if fetched != nil {
-		summary += fmt.Sprintf(" with %d node(s)", len(fetched.Nodes))
+		sm = sum(api.SumSubAddedNodes, "subscription %s added with %d node(s)", "name", req.Name, "count", len(fetched.Nodes))
 	}
 	before := s.prof
-	ch, err := s.apply(p, req.DryRun, summary)
+	ch, err := s.apply(p, req.DryRun, sm)
 	if err == nil && ch.Applied {
 		if sel := s.autoPick(before, "subscription added"); sel != nil {
 			ch.Selected = sel
@@ -1578,7 +1589,7 @@ func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
 		}
 		p.Groups[i].Use = use
 	}
-	ch, err := s.apply(p, req.DryRun, "removed subscription(s) "+strings.Join(req.Names, ", "))
+	ch, err := s.apply(p, req.DryRun, sum(api.SumSubsRemoved, "removed subscription(s) %s", "names", strings.Join(req.Names, ", ")))
 	if err == nil && !req.DryRun {
 		for n := range drop {
 			_ = os.Remove(s.subPath(n))
@@ -1603,11 +1614,15 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 	}
 	if err != nil {
 		// Never pass on the URL: it carries the provider's token.
-		return nil, errors.New(subError(err, sub.URL))
+		var st httpStatusError
+		if errors.As(err, &st) {
+			return nil, &fetchError{subError(err, sub.URL), api.ReasonSubHTTP, map[string]string{"status": strconv.Itoa(st.code)}}
+		}
+		return nil, &fetchError{subError(err, sub.URL), api.ReasonSubNetwork, nil}
 	}
 	parsed, err := node.ParseSubscription(body)
 	if err != nil {
-		return nil, errors.New(subError(err, sub.URL))
+		return nil, &fetchError{subError(err, sub.URL), api.ReasonSubFormat, nil}
 	}
 	now := time.Now().UTC()
 	c := &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: now, LastAttempt: now, Skipped: parsed.Skipped,
@@ -1636,7 +1651,7 @@ func (s *Service) downloadHeader(ctx context.Context, u string, client *http.Cli
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, nil, fmt.Errorf("HTTP %s", resp.Status)
+		return nil, nil, httpStatusError{resp.StatusCode, resp.Status}
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
 	return b, resp.Header, err
@@ -1663,6 +1678,7 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 		res := api.SubscriptionUpdateResult{Name: sub.Name}
 		if err != nil {
 			res.Error = err.Error()
+			res.ErrorCode, res.ErrorArgs = fetchReason(err)
 		} else {
 			res.Format, res.Nodes, res.Skipped = c.Format, len(c.Nodes), c.Skipped
 			fetched[sub.Name] = c
@@ -1688,7 +1704,7 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 		} else {
 			// Keep the cached nodes; remember the failure for backing off.
 			old := s.loadSub(res.Name)
-			old.LastError = res.Error
+			old.LastError, old.LastErrorCode, old.LastErrorArgs = res.Error, res.ErrorCode, res.ErrorArgs
 			old.LastAttempt = time.Now().UTC()
 			old.Failures++
 			_ = s.saveSub(res.Name, old)
@@ -1696,7 +1712,7 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 		}
 	}
 	if len(fetched) > 0 {
-		if _, err := s.apply(s.prof, false, "subscriptions updated"); err != nil {
+		if _, err := s.apply(s.prof, false, sum(api.SumSubsUpdated, "subscriptions updated")); err != nil {
 			return results, err
 		}
 	}

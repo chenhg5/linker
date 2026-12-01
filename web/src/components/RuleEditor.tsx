@@ -1,3 +1,4 @@
+import { changeText } from "../errors";
 import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Plus, X } from "lucide-react";
 import { api, type Rule, type RuleCheckResult, type RuleTypeInfo, type RuleTypes } from "../api";
@@ -246,7 +247,7 @@ export function RuleEditor({
     setBusy(true);
     try {
       const ch = index === undefined ? await api.addRule(line, where === "top" ? 0 : -1) : await api.updateRule(index, line);
-      onSaved(ch.summary);
+      onSaved(changeText(ch, t));
     } catch (e) {
       toast.fail(e);
     } finally {
