@@ -172,17 +172,20 @@ export function UpdateNotice() {
       {step === "idle" && (
         <span className="mt-1.5 flex items-center gap-2.5 whitespace-nowrap">
           {u.can_install ? (
-            <button className="btn-primary h-[26px] px-3 text-[12px]" onClick={install}>
-              {t("upd.update")}
-            </button>
+            <>
+              <button className="btn-primary h-[26px] px-3 text-[12px]" onClick={install}>
+                {t("upd.update")}
+              </button>
+              <button className="text-accent2 hover:underline" onClick={() => goTo("settings")}>
+                {t("upd.whatsNew")}
+              </button>
+            </>
           ) : (
+            // Both would open Settings (what changed, and the download).
             <button className="btn-ghost h-[26px] px-3 text-[12px]" onClick={() => goTo("settings")}>
               {t("upd.how")}
             </button>
           )}
-          <button className="text-accent2 hover:underline" onClick={() => goTo("settings")}>
-            {t("upd.whatsNew")}
-          </button>
         </span>
       )}
       {step === "idle" && (
