@@ -32,8 +32,12 @@ proxies:
 subscriptions:
   - name: airport
     url: https://example.com/sub
-    interval: 12h          # empty = update manually
+    interval: 12h          # empty = update manually; new subscriptions default to the provider's suggestion, else 24h
     filter: "HK|JP|US"     # keep matching node names
+    exclude: "剩余|到期"     # drop matching node names (the provider's notices)
+    rename:                # regex replacements, in order ($1 for groups)
+      - {pattern: "^【.*?】", replace: ""}
+    flag: true             # put the country flag before names that have none
 
 rule_sets:
   - name: OpenAI
@@ -125,11 +129,16 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `DOMAIN-REGEX` | Go regular expression | |
 | `IP-CIDR` (`IP-CIDR6`) | prefix | resolves domains first unless `no-resolve` |
 | `SRC-IP-CIDR` | prefix | client address (LAN devices) |
+| `IP-ASN` | AS number, e.g. `13335` or `AS13335` | automatically downloads MetaCubeX ASN source rule sets; resolves domains unless `no-resolve`; see below |
 | `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets |
 | `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets |
 | `PROCESS-NAME` (`PROCESS`) | executable name, e.g. `Telegram`, `chrome.exe` | needs TUN (M1) to see every app; with the system proxy only apps that use it are seen |
 | `PROCESS-PATH` | full path | |
 | `DST-PORT` | `443` or `8000-9000` | |
+| `SRC-PORT` | `50000` or `50000-51000` | client source port; independent of the destination port |
+| `PROTOCOL` | `HTTP`, `HTTPS`, `TCP`, `UDP`, `QUIC` | TCP/UDP match the transport; HTTP/HTTPS/QUIC use sniffing. HTTPS matches TLS traffic, including non-HTTP TLS |
+| `SUBNET` | CIDR, `ROUTER:IP`, `SSID:pattern`, `TYPE:WIFI/WIRED/OTHER` | current outgoing network, shared with network policies; see below |
+| `USER-AGENT` | unsupported | parsing fails with a MITM explanation and alternatives: `PROCESS-NAME`, `DOMAIN`, `IN-USER` |
 | `NETWORK` | `tcp` or `udp` | |
 | `RULE-SET` | a `rule_sets` name | IP entries in a list match without resolving domains (Surge `no-resolve`) |
 | `IN-USER` | username on `browser_listen` | per-browser / per-profile routing: point a browser profile at `browser_listen` with that username and password |
@@ -148,9 +157,36 @@ An `IP-CIDR` or `GEOIP` condition resolves the domain first unless it has `no-re
 
 Policies are a group name, a node name, `DIRECT` or `REJECT`.
 
+`IP-ASN` uses [MetaCubeX ASN source rule sets](https://github.com/MetaCubeX/meta-rules-dat/tree/sing/asn), which contain IPv4/IPv6 prefixes. The normal rule-list downloader keeps a local copy under `rulesets/`, refreshes it daily and preserves the last good copy if a download fails. Run `linker rulelist update` to fetch immediately. No separate `rule_sets` entry is needed. The `__linker_ip_asn_` name prefix is reserved for these generated subscriptions. Without a first copy, compilation warns and skips the entire containing rule (including AND/OR/NOT), so the core can start and missing data inside NOT cannot become a catch-all. Offline `route explain` reads the same local data; without it the rule is uncertain. `no-resolve` behaves like `IP-CIDR`.
+
+`SUBNET` describes the network this computer is on, using the same physical-interface snapshot as network policies; it does not match the destination or the address of a LAN client. A CIDR matches a local address of the outgoing interface. `ROUTER:` matches its default gateway IP exactly; it is not a router MAC address. `SSID:` is case-sensitive and supports `*` and `?`; macOS may hide it without Location permission, so prefer `ROUTER:` or a CIDR when the name cannot be read. `TYPE:WIRED` matches Ethernet (`TYPE:ETHERNET` is an alias). BSSID and cellular conditions are not supported.
+
+Network changes recompile SUBNET conditions, including conditions nested in logical rules. An unknown network or hidden required field produces a warning and temporarily compiles that SUBNET condition as false, allowing the core to start. Logical rules use that false value too (so NOT of an unknown SUBNET is true) until a network change supplies known data. An offline explanation without a snapshot returns `unknown` and says which information is missing.
+
+```yaml
+rules:
+  - IP-ASN,13335,Proxy,no-resolve
+  - AND,((SUBNET,SSID:Office-*),(PROTOCOL,TCP)),DIRECT
+  - SUBNET,ROUTER:192.168.1.1,DIRECT
+  - SUBNET,192.168.1.0/24,DIRECT
+  - SRC-PORT,50000-51000,DIRECT
+  - PROTOCOL,QUIC,REJECT
+  - MATCH,Proxy
+```
+
+For hypothetical connections, `linker route explain --host example.com --src-port 50000 --protocol HTTPS --verbose` supplies the source port and sniffed protocol. HTTPS is a TLS matcher, not a port-443 check or decrypted HTTP inspection; Linker does not perform MITM. Without a sniffed protocol, application-protocol rules remain uncertain when the transport could match. `--network tcp/udp` supplies the transport (defaults to TCP, or UDP with `--protocol QUIC`).
+
 The app's Sites page and `linker site route` write ordinary rules: a category is a few `GEOSITE` lines (Telegram adds its `IP-CIDR` ranges), a site is a `DOMAIN-SUFFIX` rule, a subscribed list is a `RULE-SET` rule. Editing those lines by hand works; the page then shows the category as custom.
 
-Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Clash-only rule types such as `IP-ASN` or `SCRIPT` are reported and dropped. HTTP `rule-providers` are imported as `format: list` rule sets (`mrs` ones are reported and dropped).
+### Editing rules
+
+The app's Rules page lists rules in match order, each with where it came from (Devices, Apps, Sites, a category, a rule list). Add or edit a rule with a form (type, value, policy, `no-resolve`, and nested `AND`/`OR`/`NOT` conditions) or as text; Linker checks it as you type and saves only a valid rule. Drag to reorder. The test bar shows which rule a website, IP, app or port would hit, and the route it takes, and highlights that rule.
+
+Device rules (an exact-host `SRC-IP-CIDR`, set on the Devices page) always come first: other rules are added, moved and edited below them, by the app, the CLI and the API alike. The final `MATCH` rule stays last; only its policy changes.
+
+From the CLI: `linker rule types` (types, policies, rule sets), `linker rule check --rule ...` (validate without saving), `linker rule set --index N --rule ...` (edit in place), `linker rule add`, `rule move`, `rule remove`.
+
+Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Unsupported Clash rule types such as `SCRIPT` are reported and dropped; `IP-ASN`, source ports, supported protocols and logical conditions are retained. `USER-AGENT` is reported with an explanation and alternatives. HTTP `rule-providers` are imported as `format: list` rule sets (`mrs` ones are reported and dropped).
 
 ## Groups
 
@@ -158,7 +194,11 @@ Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become 
 - `url-test`: picks the fastest member automatically (`interval`, `tolerance` in ms, `url`).
 - `fallback`: currently compiled as `url-test` (a warning says so); Linker's own selector replaces it in M2.
 
-`use` pulls in every node of the listed subscriptions; `filter` keeps only names matching a regular expression. A subscription node whose name collides with another node is renamed `<subscription>/<name>`.
+`use` pulls in every node of the listed subscriptions; `filter` keeps only names matching a regular expression.
+
+A subscription's `filter` and `exclude` match the provider's names; then `rename` and `flag` give the names Linker uses everywhere (groups, rules, the app). The flag is the country the node was measured to exit in (`linker node locate`), else guessed from its name. `linker sub preview` (or the Subscriptions page) shows the result before you save; `linker sub set` saves it and moves references to renamed nodes (group members, rule policies, nicknames, network policies, the lines you picked) to the new names. An edit that drops a node a rule still names is refused, with the reason.
+
+When the provider sends a `subscription-userinfo` header, Linker shows the plan's data used and left and its expiry, and notes in the event log when it is about to expire, has expired, or has used 90% or all of its data. A failed update keeps the cached nodes; automatic retries back off from 5 minutes, doubling, up to the interval. Subscription URLs carry the provider's token: Linker keeps them out of errors, logs and the app, and the API masks them unless asked (`?secrets=true`). A subscription node whose name collides with another node is renamed `<subscription>/<name>`.
 
 `include_all: true` adds every node, from the profile and all subscriptions, so the group keeps up with subscription updates. `country: US` adds every node whose traffic exits in that country, as Linker measures it through the node (`linker node locate`), whatever the node is called; with no such node the group rejects traffic rather than sending it out directly. The Apps page and `linker app route` create these groups for you:
 

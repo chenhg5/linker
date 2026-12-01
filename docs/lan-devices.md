@@ -51,7 +51,8 @@ ad-blocking rules. Global and Direct modes set these rules aside. Choices affect
 new connections; they do not forcibly close existing connections.
 **Follow rules** removes only that device's exact source-address rules;
 it leaves broader subnet and compound rules intact. Rules can also be
-edited on the Rules page or in the profile.
+edited on the Rules page or in the profile; the Rules page shows device rules
+in their own section at the top, and other rules cannot be placed above them.
 
 ```sh
 linker device setup

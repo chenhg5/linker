@@ -24,6 +24,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
       {options.map((o) => (
         <button
           key={o.value}
+          type="button"
           onClick={() => onChange(o.value)}
           className={`h-7 whitespace-nowrap rounded-md px-3.5 text-[13px] font-medium transition-all ${
             value === o.value ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"
@@ -72,7 +73,7 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
   );
 }
 
-export function Modal({ title, onClose, children, footer }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
@@ -82,14 +83,14 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
   // (a centred welcome screen made every line in it centred).
   return createPortal(
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-6 text-left" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className="card w-full max-w-lg shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className={`card flex max-h-full w-full flex-col shadow-2xl ${wide ? "max-w-2xl" : "max-w-lg"}`} onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <div className="text-[14px] font-semibold">{title}</div>
           <button className="btn-icon" onClick={onClose} aria-label="Close">
             <X size={15} />
           </button>
         </div>
-        <div className="p-4">{children}</div>
+        <div className="min-h-0 overflow-y-auto p-4">{children}</div>
         {footer && <div className="flex justify-end gap-2 border-t border-line px-4 py-3">{footer}</div>}
       </div>
     </div>,

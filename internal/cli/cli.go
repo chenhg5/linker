@@ -89,8 +89,12 @@ type Env struct {
 	Stdin  io.Reader
 	Stdout io.Writer
 	vals   map[string]any
+	set    map[string]bool // flags given on the command line
 	client *client.Client
 }
+
+// Has reports whether the flag was given (even as an empty value).
+func (e *Env) Has(name string) bool { return e.set[name] }
 
 // Str returns a string flag.
 func (e *Env) Str(name string) string { return *(e.vals[name].(*string)) }
@@ -179,6 +183,8 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err := fs.Parse(flagArgs); err != nil {
 		return fail(stderr, jsonOut, &api.Error{Code: api.CodeBadRequest, Message: err.Error(), Suggestion: "run `linker " + cmd.name() + " --help`"})
 	}
+	env.set = map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { env.set[f.Name] = true })
 	if *cmdHelp {
 		printHelp(stdout, cmd)
 		return ExitOK

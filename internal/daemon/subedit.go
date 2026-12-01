@@ -1,0 +1,286 @@
+package daemon
+
+import (
+	"fmt"
+	"maps"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+// defaultSubInterval is how often a new subscription updates when neither
+// the person nor the provider says.
+const defaultSubInterval = "24h"
+
+// normInterval checks an interval: "" keeps the default, "0" (or
+// "manual") means update by hand only, which the profile writes as "".
+func normInterval(iv string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(iv)) {
+	case "0", "manual", "off":
+		return "", nil
+	}
+	d, err := time.ParseDuration(iv)
+	if err != nil || d < time.Minute {
+		return "", errorf(api.CodeBadRequest, "e.g. 12h, or 0 to update by hand only", "interval %q", iv)
+	}
+	return d.String(), nil
+}
+
+// edited returns sub with req's changes.
+func edited(sub profile.Subscription, req api.SubscriptionSet) (profile.Subscription, error) {
+	if req.Interval != nil {
+		iv, err := normInterval(*req.Interval)
+		if err != nil {
+			return sub, err
+		}
+		sub.Interval = iv
+	}
+	if req.Filter != nil {
+		sub.Filter = *req.Filter
+	}
+	if req.Exclude != nil {
+		sub.Exclude = *req.Exclude
+	}
+	if req.Rename != nil {
+		sub.Rename = slices.Clone(*req.Rename)
+	}
+	if req.Flag != nil {
+		sub.Flag = *req.Flag
+	}
+	return sub, nil
+}
+
+// subMapping compares how a subscription's cached nodes are named before
+// and after an edit: renamed maps old to new names; dropped lists names
+// that no longer appear.
+func (s *Service) subMapping(before, after profile.Subscription) (view []profile.SubscriptionNode, renamed map[string]string, dropped []string, err error) {
+	var names []string
+	for _, n := range s.loadSub(before.Name).Nodes {
+		names = append(names, n.Name)
+	}
+	regions := s.regions.get()
+	countryOf := func(n string) string { return regions[n].Country }
+	old, err := profile.SubscriptionView(before, names, countryOf)
+	if err != nil {
+		old = nil // a broken old filter: nothing was in use
+	}
+	view, err = profile.SubscriptionView(after, names, countryOf)
+	if err != nil {
+		return nil, nil, nil, errorf(api.CodeBadRequest, "check the regular expression", "%v", err)
+	}
+	renamed = map[string]string{}
+	for i, o := range old {
+		if !o.Kept {
+			continue
+		}
+		switch n := view[i]; {
+		case !n.Kept:
+			dropped = append(dropped, o.Name)
+		case n.Name != o.Name:
+			renamed[o.Name] = n.Name
+		}
+	}
+	return view, renamed, dropped, nil
+}
+
+// nodeRefs lists where p names node n: groups, rules, the global policy,
+// nicknames, network policies.
+func nodeRefs(p *profile.Profile, n string) []string {
+	var where []string
+	for _, g := range p.Groups {
+		if slices.Contains(g.Proxies, n) {
+			where = append(where, "group "+g.Name)
+		}
+	}
+	for _, line := range p.Rules {
+		if r, err := profile.ParseRule(line); err == nil && r.Policy == n {
+			where = append(where, "rule "+line)
+		}
+	}
+	if p.Global == n {
+		where = append(where, "global policy")
+	}
+	if _, ok := p.Nicknames[n]; ok {
+		where = append(where, "nickname")
+	}
+	for _, np := range p.NetworkPolicies {
+		for g, m := range np.Select {
+			if m == n {
+				where = append(where, fmt.Sprintf("network policy %s (%s)", np.Name, g))
+			}
+		}
+	}
+	return where
+}
+
+// renameRefs points p's references to renamed nodes at their new names.
+func renameRefs(p *profile.Profile, renamed map[string]string) {
+	for i := range p.Groups {
+		for j, m := range p.Groups[i].Proxies {
+			if n, ok := renamed[m]; ok {
+				p.Groups[i].Proxies[j] = n
+			}
+		}
+	}
+	for i, line := range p.Rules {
+		r, err := profile.ParseRule(line)
+		if err != nil {
+			continue
+		}
+		if n, ok := renamed[r.Policy]; ok {
+			p.Rules[i] = replacePolicy(line, r.Policy, n)
+		}
+	}
+	if n, ok := renamed[p.Global]; ok {
+		p.Global = n
+	}
+	for old, n := range renamed {
+		if nick, ok := p.Nicknames[old]; ok {
+			delete(p.Nicknames, old)
+			p.Nicknames[n] = nick
+		}
+	}
+	for i := range p.NetworkPolicies {
+		for g, m := range p.NetworkPolicies[i].Select {
+			if n, ok := renamed[m]; ok {
+				p.NetworkPolicies[i].Select[g] = n
+			}
+		}
+	}
+}
+
+// replacePolicy swaps a rule line's policy (the last field, or the one
+// before an option such as no-resolve).
+func replacePolicy(line, old, n string) string {
+	if strings.HasSuffix(line, ","+old) {
+		return strings.TrimSuffix(line, old) + n
+	}
+	if i := strings.LastIndex(line, ","+old+","); i >= 0 {
+		return line[:i+1] + n + line[i+1+len(old):]
+	}
+	return line
+}
+
+// PreviewSubscription shows how an edit would name and filter the cached
+// nodes, and which references would follow renamed nodes or lose dropped
+// ones. Nothing is saved.
+func (s *Service) PreviewSubscription(req api.SubscriptionSet) (api.SubscriptionPreview, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	i := slices.IndexFunc(s.prof.Subscriptions, func(x profile.Subscription) bool { return x.Name == req.Name })
+	if i < 0 {
+		return api.SubscriptionPreview{}, errorf(api.CodeNotFound, "`linker sub list` shows subscriptions", "no subscription %q", req.Name)
+	}
+	before := s.prof.Subscriptions[i]
+	after, err := edited(before, req)
+	if err != nil {
+		return api.SubscriptionPreview{}, err
+	}
+	view, renamed, dropped, err := s.subMapping(before, after)
+	if err != nil {
+		return api.SubscriptionPreview{}, err
+	}
+	out := api.SubscriptionPreview{Nodes: view, Total: len(view)}
+	if out.Nodes == nil {
+		out.Nodes = []profile.SubscriptionNode{}
+	}
+	for _, n := range view {
+		if n.Kept {
+			out.Kept++
+		}
+		if n.Name != n.Original {
+			out.Renamed++
+		}
+	}
+	for _, old := range slices.Sorted(maps.Keys(renamed)) {
+		if where := s.refsWithSelection(old); len(where) > 0 {
+			out.Follow = append(out.Follow, api.NodeRefChange{Name: old, NewName: renamed[old], Where: where})
+		}
+	}
+	for _, old := range dropped {
+		if where := s.refsWithSelection(old); len(where) > 0 {
+			out.Lost = append(out.Lost, api.NodeRefChange{Name: old, Where: where})
+		}
+	}
+	return out, nil
+}
+
+// refsWithSelection is nodeRefs plus the groups currently set to n.
+func (s *Service) refsWithSelection(n string) []string {
+	where := nodeRefs(s.prof, n)
+	for g, m := range s.st.Selected {
+		if m == n {
+			where = append(where, "selected in "+g)
+		}
+	}
+	return where
+}
+
+// SetSubscription changes a subscription's interval, filter, exclude,
+// renames or flag. References to renamed nodes (groups, rules, nicknames,
+// network policies, selections) follow the new names; references to
+// dropped nodes are reported as warnings.
+func (s *Service) SetSubscription(req api.SubscriptionSet) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	i := slices.IndexFunc(p.Subscriptions, func(x profile.Subscription) bool { return x.Name == req.Name })
+	if i < 0 {
+		return api.Change{}, errorf(api.CodeNotFound, "`linker sub list` shows subscriptions", "no subscription %q", req.Name)
+	}
+	before := p.Subscriptions[i]
+	after, err := edited(before, req)
+	if err != nil {
+		return api.Change{}, err
+	}
+	_, renamed, dropped, err := s.subMapping(before, after)
+	if err != nil {
+		return api.Change{}, err
+	}
+	p.Subscriptions[i] = after
+	if p.Nicknames != nil {
+		p.Nicknames = maps.Clone(p.Nicknames)
+	}
+	renameRefs(p, renamed)
+	var lost []string
+	for _, old := range dropped {
+		if where := s.refsWithSelection(old); len(where) > 0 {
+			lost = append(lost, fmt.Sprintf("%s is no longer in the subscription but is used by %s", old, strings.Join(where, ", ")))
+		}
+	}
+	summary := "subscription " + req.Name + " changed"
+	if len(renamed) > 0 {
+		summary += fmt.Sprintf("; %d node(s) renamed", len(renamed))
+	}
+	ch, err := s.apply(p, req.DryRun, summary)
+	if err != nil {
+		return ch, err
+	}
+	if !req.DryRun {
+		// Selections are the person's picks: they follow the new names
+		// too. The reload captured them under the old names, so move them
+		// now, live, without another reload.
+		moved := false
+		for g, m := range s.st.Selected {
+			n, ok := renamed[m]
+			if !ok {
+				continue
+			}
+			s.st.Selected[g], moved = n, true
+			if s.core.Running() {
+				_ = s.core.Select(g, n)
+			}
+			if s.wantSel != nil {
+				s.wantSel[g] = n
+			}
+		}
+		if moved {
+			s.saveState()
+		}
+	}
+	ch.Warnings = append(ch.Warnings, lost...)
+	return ch, nil
+}

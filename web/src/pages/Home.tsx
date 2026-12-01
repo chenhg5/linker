@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { PlanBar, urgent } from "../components/SubPlan";
 import { ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, Loader2, Power, RefreshCw, Rss, Stethoscope } from "lucide-react";
 import { api, type Diagnosis, type Probe } from "../api";
 import { goTo, useApp } from "../state";
@@ -328,6 +329,7 @@ function Stats() {
   const { t, lang } = useT();
   const zh = lang === "zh";
   const subs = usePoll(api.subscriptions, 30000).data;
+  const plan = urgent(subs);
   const apps = usePoll(api.apps, 10000).data?.apps.filter((a) => !a.background);
   const group = mainGroup(status);
   const nodes = (group?.members ?? []).filter((m) => m !== "DIRECT" && m !== "REJECT" && !status?.groups?.some((g) => g.name === m));
@@ -358,6 +360,12 @@ function Stats() {
           </button>
         ))}
       </div>
+      {plan?.usage && (
+        <button onClick={() => goTo("subscriptions")} className="mt-3 block w-full rounded-lg px-1 text-left transition-colors hover:bg-fg/[0.03]" title={plan.name}>
+          <div className="text-[12px] text-muted">{t("plan.of", { name: plan.name })}</div>
+          <PlanBar usage={plan.usage} compact />
+        </button>
+      )}
       {countries.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-1.5 overflow-hidden" style={{ maxHeight: 30 }}>
           {shown.map(([code, n]) => (

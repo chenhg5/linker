@@ -1,11 +1,10 @@
-import { useState } from "react";
-import { ChevronDown, ChevronUp, GripVertical, Plus, Trash2 } from "lucide-react";
-import { api } from "../api";
+import { useEffect, useRef, useState } from "react";
+import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, FlaskConical, GripVertical, Loader2, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
+import { api, type Explanation, type Rule, type RuleSource, type RuleTypes } from "../api";
 import { useApp } from "../state";
-import { useT } from "../i18n";
+import { useT, type T } from "../i18n";
 import { PageHeader, usePoll, useToast } from "../components/ui";
-
-const types = ["DOMAIN-SUFFIX", "DOMAIN", "DOMAIN-KEYWORD", "PROCESS-NAME", "IP-CIDR", "GEOSITE", "GEOIP", "DST-PORT", "IN-USER"];
+import { RuleEditor } from "../components/RuleEditor";
 
 // Rule types read as quiet pills; a small dot tells the families apart.
 const dot: Record<string, string> = {
@@ -15,39 +14,159 @@ const dot: Record<string, string> = {
   "IN-USER": "bg-accent2",
   GEOIP: "bg-good",
   GEOSITE: "bg-good",
+  "RULE-SET": "bg-good",
   "IP-CIDR": "bg-warn",
   "SRC-IP-CIDR": "bg-warn",
+  AND: "bg-fg/60",
+  OR: "bg-fg/60",
+  NOT: "bg-fg/60",
 };
 
+function SourceTag({ source, t }: { source?: RuleSource; t: T }) {
+  if (!source || source === "manual" || source === "final") return null;
+  return (
+    <span className="ml-2 inline-flex shrink-0 items-center rounded border border-line px-1 py-px text-[10px] font-medium leading-none text-muted" title={t(`rules.srcHint.${source}`)}>
+      {t(`rules.src.${source}`)}
+    </span>
+  );
+}
+
+// RuleTest asks the daemon which rule a website, IP, app or port would hit.
+function RuleTest({ onResult }: { onResult: (ex?: Explanation) => void }) {
+  const { t } = useT();
+  const [host, setHost] = useState("");
+  const [app, setApp] = useState("");
+  const [port, setPort] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [ex, setEx] = useState<Explanation>();
+  const [err, setErr] = useState<string>();
+  const run = async () => {
+    const h = host.trim().replace(/^[a-z]+:\/\//i, "").split(/[/?#]/)[0];
+    if (!h) return;
+    setBusy(true);
+    try {
+      const r = await api.explain(h, app.trim(), Number(port) || undefined);
+      setEx(r);
+      setErr(undefined);
+      onResult(r);
+    } catch (e) {
+      setEx(undefined);
+      setErr(e instanceof Error ? e.message : String(e));
+      onResult(undefined);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const clear = () => {
+    setEx(undefined);
+    setErr(undefined);
+    onResult(undefined);
+  };
+  return (
+    <div className="card mb-4 p-3">
+      <form
+        className="flex flex-wrap items-center gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run();
+        }}
+      >
+        <FlaskConical size={15} className="shrink-0 text-muted" aria-hidden />
+        <input className="field min-w-[150px] flex-[2]" placeholder={t("rules.test.host")} value={host} onChange={(e) => setHost(e.target.value)} aria-label={t("rules.test.host")} spellCheck={false} autoCapitalize="off" />
+        <input className="field min-w-[100px] flex-1" placeholder={t("rules.test.app")} value={app} onChange={(e) => setApp(e.target.value)} aria-label={t("rules.test.app")} spellCheck={false} />
+        <input className="field w-[76px]" placeholder={t("rules.test.port")} inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, "").slice(0, 5))} aria-label={t("rules.test.port")} />
+        <button className="btn-ghost" type="submit" disabled={busy || !host.trim()}>
+          {busy ? <Loader2 size={13} className="animate-spin" /> : null} {t("rules.test.run")}
+        </button>
+      </form>
+      {(ex || err) && (
+        <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-fg/[0.03] px-3 py-2 text-[12.5px]">
+          <div className="min-w-0 flex-1">
+            {err ? (
+              <span className="text-bad">{err}</span>
+            ) : ex ? (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-muted">{ex.rule_index !== undefined ? t("rules.test.hit", { n: ex.rule_index }) : t("rules.test.mode", { mode: ex.mode })}</span>
+                  {ex.rule && <span className="selectable break-all font-mono text-[11.5px]">{ex.rule}</span>}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1">
+                  {(ex.chain ?? [ex.policy]).map((c, i) => (
+                    <span key={i} className="inline-flex items-center gap-1">
+                      {i > 0 && <ArrowRight size={11} className="text-muted" />}
+                      <span className={`rounded px-1.5 py-px ${i === (ex.chain?.length ?? 1) - 1 ? "bg-accent font-medium text-bg" : "bg-fg/[0.07]"}`}>{c}</span>
+                    </span>
+                  ))}
+                </div>
+                {ex.uncertain && ex.uncertain.length > 0 && (
+                  <div className="mt-1.5 text-[11.5px] text-muted">
+                    {t("rules.test.uncertain")} {ex.uncertain.map((u) => `#${u.index} ${u.rule}`).join(" · ")}
+                  </div>
+                )}
+              </>
+            ) : null}
+          </div>
+          <button className="btn-icon -mr-1 -mt-0.5 h-6 w-6" onClick={clear} aria-label={t("rules.test.clear")}>
+            <X size={12} />
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Rules() {
-  const { status, refresh } = useApp();
+  const { refresh } = useApp();
   const toast = useToast();
   const { t } = useT();
   const { data, reload } = usePoll(api.rules, 10000);
-  const [type, setType] = useState(types[0]);
-  const [value, setValue] = useState("");
-  const policies = ["DIRECT", "REJECT", ...(status?.groups ?? []).map((g) => g.name)];
-  const [policy, setPolicy] = useState("");
+  const [types, setTypes] = useState<RuleTypes>();
+  const [editing, setEditing] = useState<{ rule?: Rule; index?: number }>();
   const [drag, setDrag] = useState<number>();
   const [over, setOver] = useState<number>();
-  const movable = (data?.rules ?? []).filter((r) => r.type !== "MATCH").length;
+  const [hit, setHit] = useState<number>();
+  const rowRefs = useRef<Record<number, HTMLTableRowElement | null>>({});
+
+  const rules = data?.rules ?? [];
+  const devices = (() => {
+    let n = 0;
+    while (n < rules.length && rules[n].source === "device") n++;
+    return n;
+  })();
+  const movable = rules.filter((r) => r.type !== "MATCH").length;
+  // Device rules move among themselves; other rules stay below them.
+  const range = (i: number): [number, number] => (i < devices ? [0, devices - 1] : [devices, movable - 1]);
+
+  const openEditor = async (e: { rule?: Rule; index?: number }) => {
+    try {
+      setTypes(await api.ruleTypes());
+      setEditing(e);
+    } catch (err) {
+      toast.fail(err);
+    }
+  };
+
+  useEffect(() => {
+    if (hit !== undefined) rowRefs.current[hit]?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+  }, [hit]);
+
   const move = async (from: number, to: number) => {
-    if (from === to || to < 0 || to >= movable) return;
+    const [lo, hi] = range(from);
+    if (from === to || to < lo || to > hi) return;
     try {
       await api.moveRule(from, to);
       toast.ok(t("rules.moved", { n: to }));
+      setHit(undefined);
       reload();
     } catch (e) {
       toast.fail(e);
     }
   };
-  const pol = policy || policies[2] || "DIRECT";
 
-  const add = async () => {
-    if (!value.trim()) return;
+  const remove = async (i: number) => {
     try {
-      toast.ok((await api.addRule(`${type},${value.trim()},${pol}`, 0)).summary);
-      setValue("");
+      toast.ok((await api.removeRule(i)).summary);
+      setHit(undefined);
       reload();
       refresh();
     } catch (e) {
@@ -55,126 +174,150 @@ export default function Rules() {
     }
   };
 
+  const row = (r: Rule, i: number) => {
+    const fixed = r.type === "MATCH";
+    const [lo, hi] = range(i);
+    return (
+      <tr
+        key={`${i}-${r.line}`}
+        ref={(el) => (rowRefs.current[i] = el)}
+        draggable={!fixed}
+        onDragStart={(e) => {
+          setDrag(i);
+          e.dataTransfer.effectAllowed = "move";
+        }}
+        onDragOver={(e) => {
+          if (drag === undefined || fixed) return;
+          const [dlo, dhi] = range(drag);
+          if (i < dlo || i > dhi) return;
+          e.preventDefault();
+          setOver(i);
+        }}
+        onDragEnd={() => (setDrag(undefined), setOver(undefined))}
+        onDrop={(e) => {
+          e.preventDefault();
+          if (drag !== undefined) move(drag, i);
+          setDrag(undefined);
+          setOver(undefined);
+        }}
+        onDoubleClick={() => openEditor({ rule: r, index: i })}
+        className={`group border-b border-line/60 last:border-0 ${hit === i ? "bg-accent/[0.12] shadow-[inset_3px_0_0_rgb(var(--accent))]" : r.error ? "bg-bad/[0.06]" : "hover:bg-fg/[0.02]"} ${
+          drag === i ? "opacity-40" : ""
+        } ${over === i && drag !== i ? (drag !== undefined && drag > i ? "shadow-[inset_0_2px_0_rgb(var(--accent))]" : "shadow-[inset_0_-2px_0_rgb(var(--accent))]") : ""}`}
+      >
+        <td className="w-12 px-4 py-1.5 font-mono text-[11px] text-muted">
+          <span className="flex items-center gap-1">
+            {fixed ? <Lock size={11} className="text-muted/50" aria-label={t("rules.finalFixed")} /> : <GripVertical size={12} className="cursor-grab text-muted/40 group-hover:text-muted" aria-hidden />}
+            {i}
+          </span>
+        </td>
+        <td className="whitespace-nowrap px-2 py-1.5">
+          {r.error ? (
+            <span className="inline-flex items-center gap-1 text-[11px] font-medium text-bad">
+              <AlertCircle size={12} /> {t("rules.unreadable")}
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-fg/[0.05] px-1.5 py-0.5 font-mono text-[10.5px] font-medium tracking-tight text-fg/75">
+              <span className={`h-1.5 w-1.5 rounded-full ${dot[r.type] ?? "bg-accent"}`} />
+              {r.type}
+            </span>
+          )}
+        </td>
+        <td className="max-w-0 px-2 py-1.5">
+          <div className="flex min-w-0 items-center">
+            <span className="selectable truncate font-mono text-[12px]" title={r.error ? `${r.line}\n${r.error}` : (r.value ?? r.line)}>
+              {r.error ? r.line : fixed ? <span className="font-sans text-muted">{t("rules.everythingElse")}</span> : (r.value ?? "")}
+            </span>
+            {r.no_resolve && <span className="ml-1.5 shrink-0 text-[10px] text-muted">no-resolve</span>}
+            <SourceTag source={r.source} t={t} />
+          </div>
+          {r.error && <div className="truncate text-[11px] text-bad">{r.error}</div>}
+        </td>
+        <td className="truncate whitespace-nowrap px-2 py-1.5 font-medium" title={r.policy}>{r.policy}</td>
+        <td className="whitespace-nowrap px-2 py-1.5 text-right">
+          <button className="btn-icon opacity-0 focus:opacity-100 group-hover:opacity-100" aria-label={`${t("rules.editBtn")} ${i}`} title={t("rules.editBtn")} onClick={() => openEditor({ rule: r, index: i })}>
+            <Pencil size={12} />
+          </button>
+          {!fixed && (
+            <>
+              <button className="btn-icon hidden opacity-0 focus:opacity-100 group-hover:opacity-100 disabled:invisible lg:inline-flex" disabled={i <= lo} aria-label={t("rules.up")} title={t("rules.up")} onClick={() => move(i, i - 1)}>
+                <ChevronUp size={13} />
+              </button>
+              <button className="btn-icon hidden opacity-0 focus:opacity-100 group-hover:opacity-100 disabled:invisible lg:inline-flex" disabled={i >= hi} aria-label={t("rules.down")} title={t("rules.down")} onClick={() => move(i, i + 1)}>
+                <ChevronDown size={13} />
+              </button>
+              <button className="btn-icon opacity-0 focus:opacity-100 group-hover:opacity-100" aria-label={`${t("rules.remove")} ${r.line}`} title={t("rules.remove")} onClick={() => remove(i)}>
+                <Trash2 size={13} />
+              </button>
+            </>
+          )}
+        </td>
+      </tr>
+    );
+  };
+
+  const section = (label: string, hint: string) => (
+    <tr className="border-b border-line/60 bg-fg/[0.025]">
+      <td colSpan={5} className="px-4 py-1.5">
+        <span className="label">{label}</span>
+        <span className="ml-2 text-[11.5px] text-muted">{hint}</span>
+      </td>
+    </tr>
+  );
+
   return (
     <>
-      <PageHeader title={t("rules.title")} subtitle={t("rules.subtitle")} />
+      <PageHeader title={t("rules.title")} subtitle={t("rules.subtitle")}>
+        <button className="btn-primary" onClick={() => openEditor({})}>
+          <Plus size={14} /> {t("rules.new")}
+        </button>
+      </PageHeader>
       <div className="flex-1 overflow-y-auto px-10 pb-10">
-        <form
-          className="card mb-4 flex flex-wrap items-center gap-2 p-3"
-          onSubmit={(e) => {
-            e.preventDefault();
-            add();
-          }}
-        >
-          <select className="field" value={type} onChange={(e) => setType(e.target.value)} aria-label="Rule type">
-            {types.map((t) => (
-              <option key={t}>{t}</option>
-            ))}
-          </select>
-          <input
-            className="field min-w-[160px] flex-1"
-            placeholder={type === "PROCESS-NAME" ? "Telegram" : type === "IP-CIDR" ? "10.0.0.0/8" : "example.com"}
-            value={value}
-            onChange={(e) => setValue(e.target.value)}
-            aria-label="Rule value"
-          />
-          <select className="field" value={pol} onChange={(e) => setPolicy(e.target.value)} aria-label="Policy">
-            {policies.map((p) => (
-              <option key={p}>{p}</option>
-            ))}
-          </select>
-          <button className="btn-primary" type="submit">
-            <Plus size={14} /> {t("rules.add")}
-          </button>
-        </form>
+        <RuleTest onResult={(ex) => setHit(ex?.rule_index)} />
 
         <div className="card overflow-hidden">
-          <table className="w-full text-[13px]">
+          <table className="w-full table-fixed text-[13px]">
+            <colgroup>
+              <col className="w-14" />
+              <col className="w-[128px]" />
+              <col />
+              <col className="w-[96px] lg:w-[120px]" />
+              <col className="w-[76px] lg:w-[132px]" />
+            </colgroup>
             <thead>
               <tr className="border-b border-line text-left">
-                <th className="label w-12 px-4 py-2">#</th>
+                <th className="label px-4 py-2">#</th>
                 <th className="label px-2 py-2">{t("rules.type")}</th>
                 <th className="label px-2 py-2">{t("rules.value")}</th>
                 <th className="label px-2 py-2">{t("rules.policy")}</th>
-                <th className="w-24" />
+                <th />
               </tr>
             </thead>
             <tbody>
-              {data?.rules.map((r, i) => (
-                <tr
-                  key={`${i}-${r.line}`}
-                  draggable={r.type !== "MATCH"}
-                  onDragStart={(e) => {
-                    setDrag(i);
-                    e.dataTransfer.effectAllowed = "move";
-                  }}
-                  onDragOver={(e) => {
-                    if (drag === undefined || r.type === "MATCH") return;
-                    e.preventDefault();
-                    setOver(i);
-                  }}
-                  onDragEnd={() => (setDrag(undefined), setOver(undefined))}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (drag !== undefined) move(drag, i);
-                    setDrag(undefined);
-                    setOver(undefined);
-                  }}
-                  className={`group border-b border-line/60 last:border-0 hover:bg-fg/[0.02] ${drag === i ? "opacity-40" : ""} ${
-                    over === i && drag !== i ? (drag !== undefined && drag > i ? "shadow-[inset_0_2px_0_rgb(var(--accent))]" : "shadow-[inset_0_-2px_0_rgb(var(--accent))]") : ""
-                  }`}
-                >
-                  <td className="px-4 py-1.5 font-mono text-[11px] text-muted">
-                    <span className="flex items-center gap-1">
-                      {r.type !== "MATCH" ? <GripVertical size={12} className="cursor-grab text-muted/40 group-hover:text-muted" aria-hidden /> : <span className="w-3" />}
-                      {i}
-                    </span>
-                  </td>
-                  <td className="px-2 py-1.5">
-                    <span className="inline-flex items-center gap-1.5 rounded-md bg-fg/[0.05] px-1.5 py-0.5 font-mono text-[10.5px] font-medium tracking-tight text-fg/75">
-                      <span className={`h-1.5 w-1.5 rounded-full ${dot[r.type] ?? "bg-accent"}`} />
-                      {r.type}
-                    </span>
-                  </td>
-                  <td className="selectable px-2 py-1.5 font-mono text-[12px]">
-                    {r.value ?? ""}
-                    {r.no_resolve && <span className="ml-1.5 text-[10px] text-muted">no-resolve</span>}
-                  </td>
-                  <td className="px-2 py-1.5 font-medium">{r.policy}</td>
-                  <td className="whitespace-nowrap px-2 py-1.5 text-right">
-                    {r.type !== "MATCH" && (
-                      <>
-                        <button className="btn-icon opacity-0 group-hover:opacity-100 disabled:invisible" disabled={i === 0} aria-label={t("rules.up")} title={t("rules.up")} onClick={() => move(i, i - 1)}>
-                          <ChevronUp size={13} />
-                        </button>
-                        <button className="btn-icon opacity-0 group-hover:opacity-100 disabled:invisible" disabled={i >= movable - 1} aria-label={t("rules.down")} title={t("rules.down")} onClick={() => move(i, i + 1)}>
-                          <ChevronDown size={13} />
-                        </button>
-                      </>
-                    )}
-                    {r.type !== "MATCH" && (
-                      <button
-                        className="btn-icon opacity-0 group-hover:opacity-100"
-                        aria-label={`${t("rules.remove")} ${r.line}`}
-                        onClick={async () => {
-                          try {
-                            toast.ok((await api.removeRule(i)).summary);
-                            reload();
-                          } catch (e) {
-                            toast.fail(e);
-                          }
-                        }}
-                      >
-                        <Trash2 size={13} />
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {devices > 0 && section(t("rules.sec.devices"), t("rules.sec.devicesHint"))}
+              {rules.slice(0, devices).map((r, i) => row(r, i))}
+              {devices > 0 && rules.length > devices && section(t("rules.sec.rules"), t("rules.sec.rulesHint"))}
+              {rules.slice(devices).map((r, i) => row(r, i + devices))}
             </tbody>
           </table>
         </div>
+        <p className="mt-3 text-[12px] text-muted">{t("rules.footHint")}</p>
       </div>
+      {editing && types && (
+        <RuleEditor
+          rule={editing.rule}
+          index={editing.index}
+          types={types}
+          onClose={() => setEditing(undefined)}
+          onSaved={(summary) => {
+            toast.ok(summary);
+            setEditing(undefined);
+            setHit(undefined);
+            reload();
+            refresh();
+          }}
+        />
+      )}
     </>
   );
 }
