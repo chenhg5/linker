@@ -128,7 +128,9 @@ function RouteControl({ route, countries, lines, onChange }: { route: string; co
 }
 
 export default function Apps() {
-  const { status, regions, delays } = useApp();
+  const { status, regions, delays, refresh } = useApp();
+  // In Global or Direct mode the per-app choices (rules) do not apply.
+  const setAside = !!status?.running && status.mode !== "rule";
   const { t, lang } = useT();
   const toast = useToast();
   const zh = lang === "zh";
@@ -186,12 +188,29 @@ export default function Apps() {
     <>
       <PageHeader title={t("apps.title")} subtitle={t("apps.subtitle")} />
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
+        {setAside && (
+          // Per-app choices are rules; Global and Direct set rules aside.
+          <div className="card flex items-center gap-4 border-l-2 border-warn px-5 py-3.5">
+            <p className="flex-1 text-[13px] leading-relaxed">{t(`apps.modeNotice.${status!.mode as "global" | "direct"}`)}</p>
+            <button
+              className="btn-ghost shrink-0"
+              onClick={() =>
+                api.setMode("rule").then(
+                  () => (refresh(), toast.ok(t("apps.backToRuleDone"))),
+                  toast.fail,
+                )
+              }
+            >
+              {t("apps.backToRule")}
+            </button>
+          </div>
+        )}
         {apps.length === 0 && hidden === 0 ? (
           <Empty icon={<AppWindow size={28} />} title={t("apps.empty")}>
             {status?.running ? t("apps.emptyOn") : t("apps.emptyOff")}
           </Empty>
         ) : apps.length > 0 ? (
-          <div className="card divide-y divide-line/70">
+          <div className={`card divide-y divide-line/70 transition-opacity ${setAside ? "opacity-55" : ""}`}>
             {apps.map((a) => {
               const p = a.via && a.via !== "DIRECT" ? placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city) : undefined;
               const via = a.via ? (p ? p.place : t("apps.viaDirect")) : "";
