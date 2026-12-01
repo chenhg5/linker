@@ -2,7 +2,8 @@ name: Release
 
 # Pushing a tag such as v0.1.0, or running this workflow by hand with a
 # version, builds and publishes a GitHub release: the linker CLI for macOS,
-# Windows and Linux, and Linker.app for Apple Silicon Macs. Release notes are
+# Windows and Linux, the Mac app (universal DMG and per-architecture zips)
+# and the Windows app (.exe for x64 and ARM). Release notes are
 # that version's section of CHANGELOG.md. A manual run creates the tag on
 # the commit it ran from.
 on:
@@ -65,27 +66,113 @@ jobs:
           name: cli
           path: dist/*
 
+  # The Mac app: a universal DMG (Apple silicon + Intel) and zips per
+  # architecture. With the signing secrets set (the same names myco uses:
+  # MAC_CERT_P12_BASE64, MAC_CERT_PASSWORD, NOTARY_APPLE_ID, NOTARY_PASSWORD,
+  # NOTARY_TEAM_ID) they are signed with the Developer ID and notarized, so
+  # they open without a warning; without them they are signed ad hoc.
   mac-app:
     needs: test
     runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      SIGN: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Build Linker.app
-        run: make app VERSION=${{ env.VERSION }}
-      - name: Package
+      - name: Signing identity and notary profile (when the secrets are set)
+        if: env.SIGN == 'true'
+        env:
+          MAC_CERT_P12_BASE64: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          MAC_CERT_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          NOTARY_APPLE_ID: ${{ secrets.NOTARY_APPLE_ID }}
+          NOTARY_TEAM_ID: ${{ secrets.NOTARY_TEAM_ID }}
+          NOTARY_PASSWORD: ${{ secrets.NOTARY_PASSWORD }}
         run: |
-          mkdir -p dist
-          ditto -c -k --keepParent bin/Linker.app "dist/Linker_${{ env.VERSION }}_macos_arm64.zip"
+          # A keychain of this job's own; the runner is thrown away after.
+          kc="$RUNNER_TEMP/sign.keychain-db"
+          kcpw=$(openssl rand -hex 16)
+          security create-keychain -p "$kcpw" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kcpw" "$kc"
+          p12="$RUNNER_TEMP/cert.p12"
+          printf '%s' "$MAC_CERT_P12_BASE64" | base64 --decode > "$p12"
+          if ! security import "$p12" -k "$kc" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign >/dev/null; then
+            # A .p12 from a newer macOS may use algorithms this runner cannot
+            # import: OpenSSL 3 packs it again in the older format.
+            ossl="$(brew --prefix openssl@3)/bin/openssl"
+            { "$ossl" pkcs12 -in "$p12" -passin env:MAC_CERT_PASSWORD -nodes -out "$RUNNER_TEMP/id.pem" 2>/dev/null ||
+              "$ossl" pkcs12 -legacy -in "$p12" -passin env:MAC_CERT_PASSWORD -nodes -out "$RUNNER_TEMP/id.pem" 2>/dev/null; } || {
+              echo "::error::MAC_CERT_PASSWORD does not open the .p12 in MAC_CERT_P12_BASE64"; exit 1; }
+            "$ossl" pkcs12 -export -legacy -in "$RUNNER_TEMP/id.pem" -passout env:MAC_CERT_PASSWORD -out "$p12"
+            rm -f "$RUNNER_TEMP/id.pem"
+            security import "$p12" -k "$kc" -P "$MAC_CERT_PASSWORD" -T /usr/bin/codesign >/dev/null
+          fi
+          rm -f "$p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$kcpw" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          for ca in DeveloperIDG2CA DeveloperIDCA; do
+            curl -fsSL --retry 3 -o "$RUNNER_TEMP/$ca.cer" "https://www.apple.com/certificateauthority/$ca.cer" &&
+              security import "$RUNNER_TEMP/$ca.cer" -k "$kc" >/dev/null 2>&1 || true
+          done
+          # Sign by the identity's hash, so its name stays out of the log.
+          id=$(security find-identity -v -p codesigning "$kc" | awk '/Developer ID Application/ {print $2; exit}')
+          test -n "$id" || { echo "::error::no valid Developer ID Application identity in MAC_CERT_P12_BASE64"; exit 1; }
+          team=$(security find-certificate -c "Developer ID Application" -p "$kc" |
+            openssl x509 -noout -subject -nameopt RFC2253 | grep -o 'OU=[A-Z0-9]\{10\}' | head -1 | cut -c4-)
+          team=${team:-$NOTARY_TEAM_ID}
+          echo "::add-mask::$team"
+          xcrun notarytool store-credentials linker --apple-id "$NOTARY_APPLE_ID" --team-id "$team" \
+            --password "$NOTARY_PASSWORD" --keychain "$kc" >/dev/null
+          {
+            echo "LINKER_SIGN_IDENTITY=$id"
+            echo "LINKER_NOTARY_PROFILE=linker"
+            echo "LINKER_NOTARY_KEYCHAIN=$kc"
+          } >> "$GITHUB_ENV"
+      - name: Build, sign and package (DMG, zips)
+        run: scripts/mac-package.sh ${{ env.VERSION }}
+      - name: The apps run
+        run: |
+          for a in universal arm64; do
+            mkdir -p "check/$a" && unzip -q "dist/Linker_${{ env.VERSION }}_macos_$a.zip" -d "check/$a"
+            "check/$a/Linker.app/Contents/Resources/linker" version
+          done
+          lipo -archs check/universal/Linker.app/Contents/MacOS/linker-app
+          hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/Linker_${{ env.VERSION }}_macos.dmg"
+          test -d "$RUNNER_TEMP/dmg/Linker.app" && test -L "$RUNNER_TEMP/dmg/Applications"
+          hdiutil detach "$RUNNER_TEMP/dmg"
       - uses: actions/upload-artifact@v4
         with:
           name: mac-app
           path: dist/*
 
+  # The Windows desktop app (no cgo needed): one .exe per architecture. It
+  # needs the WebView2 runtime, which Windows 10 and 11 ship.
+  windows-app:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build Linker.exe (amd64, arm64)
+        run: |
+          mkdir -p dist
+          for arch in amd64 arm64; do
+            GOARCH=$arch make windows-app VERSION=${{ env.VERSION }}
+            mv bin/Linker.exe "dist/Linker_${{ env.VERSION }}_windows_$arch.exe"
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-app
+          path: dist/*
+
   publish:
-    needs: [cli, mac-app]
+    needs: [cli, mac-app, windows-app]
     runs-on: ubuntu-latest
     permissions:
       contents: write

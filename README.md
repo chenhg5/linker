@@ -10,10 +10,11 @@ An agent-friendly proxy client for macOS and Windows, in the spirit of Surge, bu
 
 Get the latest from [Releases](https://github.com/chenhg5/linker/releases):
 
-- **macOS app (Apple Silicon):** `Linker_<version>_macos_arm64.zip`. Unzip and move Linker.app to Applications. It is signed ad hoc, not notarized, so the first time right-click it and choose Open (or run `xattr -dr com.apple.quarantine /Applications/Linker.app`).
+- **macOS app:** `Linker_<version>_macos.dmg` runs on Apple silicon and Intel Macs: open it and drag Linker to Applications. The same app comes zipped as `Linker_<version>_macos_universal.zip`, and per chip as `_macos_arm64.zip` (Apple silicon) and `_macos_amd64.zip` (Intel). Releases built without the Developer ID secrets are signed ad hoc: the first time, right-click Linker.app and choose Open (or run `xattr -dr com.apple.quarantine /Applications/Linker.app`).
+- **Windows app:** `Linker_<version>_windows_amd64.exe` (most PCs) or `_windows_arm64.exe` (ARM laptops). It needs the WebView2 runtime, which Windows 10 and 11 include. It is not code-signed yet, so SmartScreen may ask you to confirm ("More info" > "Run anyway").
 - **Command line (macOS, Windows, Linux):** `linker_<version>_<os>_<arch>` archives; checksums in `SHA256SUMS`.
 
-Maintainers publish a release by adding its section to `CHANGELOG.md` and pushing a tag such as `v0.1.0`; `.github/workflows/release.yml` builds and publishes everything.
+Maintainers publish a release by adding its section to `CHANGELOG.md` and pushing a tag such as `v0.1.0`; `.github/workflows/release.yml` builds and publishes everything. The Mac packages come from `scripts/mac-package.sh` (runs on any Mac too); with the repository secrets `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `NOTARY_APPLE_ID`, `NOTARY_PASSWORD` (and optionally `NOTARY_TEAM_ID`) they are signed with a Developer ID and notarized.
 
 ## Desktop app (macOS)
 

@@ -11,7 +11,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app
+.PHONY: build vet test check cross clean web app preview-app windows-app
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -70,6 +70,11 @@ app:
 		codesign --force --sign - $(APP); \
 	fi
 	codesign --verify --strict $(APP) && echo "built $(APP)"
+
+# The Windows desktop app (no cgo): bin/Linker.exe for GOARCH (default amd64).
+windows-app:
+	GOOS=windows GOARCH=$${GOARCH:-amd64} CGO_ENABLED=0 go build -tags "production,$(TAGS)" -trimpath \
+		-ldflags "$(LDFLAGS) -H windowsgui" -o bin/Linker.exe ./cmd/linker-app
 
 preview-app:
 	$(MAKE) app APP_NAME="Linker Preview" APP_ID=dev.linker.app.preview FLAVOR=preview

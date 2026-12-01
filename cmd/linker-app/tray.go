@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"runtime"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
@@ -67,7 +68,14 @@ func newTray(app *application.App, svc *daemon.Service, show func()) *tray {
 	t.menu.Add(t.txt.quit).OnClick(func(*application.Context) { app.Quit() })
 
 	t.icon = app.SystemTray.New()
-	t.icon.SetTemplateIcon(trayIcon)
+	if runtime.GOOS == "darwin" {
+		t.icon.SetTemplateIcon(trayIcon) // a menu bar glyph that follows light and dark
+	} else {
+		// Windows and Linux have no template icons: show the app's own icon,
+		// and open the window on a left click (the menu is on the right).
+		t.icon.SetIcon(appIcon)
+		t.icon.OnClick(show)
+	}
 	t.icon.SetMenu(t.menu)
 	t.refresh()
 	go func() {
