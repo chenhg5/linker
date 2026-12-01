@@ -968,7 +968,50 @@ func init() {
 			Noun: "rule", Verb: "list", Summary: "list rules in match order", Run: get[api.RuleList]("/v1/rules"), Human: humanRules,
 		},
 		{
-			Noun: "rule", Verb: "add", Summary: "insert a rule (default: top, so it wins)", DryRun: true,
+			Noun: "rule", Verb: "types", Summary: "list rule types, and the policies and rule sets rules can name",
+			Run: get[api.RuleTypes]("/v1/rules/types"), Human: humanRuleTypes,
+		},
+		{
+			Noun: "rule", Verb: "check", Summary: "check a rule's syntax, policy and rule sets without saving it",
+			Flags: []FlagSpec{
+				{Name: "rule", Kind: KindString, Required: true, Usage: "rule text, e.g. DOMAIN-SUFFIX,openai.com,Proxy"},
+				{Name: "index", Kind: KindInt, Default: "-1", Usage: "check it as a replacement for this rule"},
+			},
+			Example: `linker rule check --rule "AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.RuleCheck{Rule: e.Str("rule")}
+				if i := e.Int("index"); i >= 0 {
+					req.Index = &i
+				}
+				v, err := do[api.RuleCheckResult](ctx, e, http.MethodPost, "/v1/rules/check", req)
+				if err != nil {
+					return nil, err
+				}
+				if res := v.(api.RuleCheckResult); !res.OK {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: res.Error, Suggestion: res.Suggestion}
+				}
+				return v, nil
+			},
+			Human: func(w io.Writer, v any) { fmt.Fprintf(w, "ok  %s\n", v.(api.RuleCheckResult).Rule.Line) },
+		},
+		{
+			Noun: "rule", Verb: "set", Summary: "replace the rule at an index (the final MATCH rule can change its policy)", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "index", Kind: KindInt, Default: "-1", Usage: "rule index from `linker rule list`"},
+				{Name: "rule", Kind: KindString, Required: true, Usage: "new rule text"},
+			},
+			Example: `linker rule set --index 3 --rule "DOMAIN-SUFFIX,openai.com,US"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				i := e.Int("index")
+				if i < 0 {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "pass --index", Suggestion: "`linker rule list` shows indexes"}
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/rules/update", api.RuleUpdate{Index: i, Rule: e.Str("rule"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "rule", Verb: "add", Summary: "insert a rule (default: top, after device rules, so it wins)", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "rule", Kind: KindString, Required: true, Usage: "TYPE,VALUE,POLICY e.g. PROCESS-NAME,Cursor,US"},
 				{Name: "position", Kind: KindInt, Default: "0", Usage: "index to insert at; -1 = just before MATCH"},
@@ -1190,7 +1233,29 @@ func humanTest(w io.Writer, v any) {
 
 func humanRules(w io.Writer, v any) {
 	for i, r := range v.(api.RuleList).Rules {
-		fmt.Fprintf(w, "%3d  %s\n", i, r.Line)
+		switch {
+		case r.Error != "":
+			fmt.Fprintf(w, "%3d  %s  (error: %s)\n", i, r.Line, r.Error)
+		case r.Source == api.RuleSourceDevice:
+			fmt.Fprintf(w, "%3d  %s  (device)\n", i, r.Line)
+		default:
+			fmt.Fprintf(w, "%3d  %s\n", i, r.Line)
+		}
+	}
+}
+
+func humanRuleTypes(w io.Writer, v any) {
+	rt := v.(api.RuleTypes)
+	for _, t := range rt.Types {
+		ex := t.Example
+		if t.NoResolve {
+			ex += "  [no-resolve]"
+		}
+		fmt.Fprintf(w, "%-15s %-9s %s\n", t.Type, t.Kind, ex)
+	}
+	fmt.Fprintf(w, "\npolicies:  %s\n", strings.Join(rt.Policies, ", "))
+	if len(rt.RuleSets) > 0 {
+		fmt.Fprintf(w, "rule sets: %s\n", strings.Join(rt.RuleSets, ", "))
 	}
 }
 

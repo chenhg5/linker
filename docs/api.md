@@ -81,10 +81,20 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/apps/icon?path=<exe>` | | PNG icon of a recently seen app (from its .app bundle or .exe); `not_found` for programs without one |
 | `GET /v1/regions` | | measured exit regions by node name (see below) |
 | `POST /v1/regions/locate` | `{"names"?, "force"?}` empty names = every node; `force` re-checks results younger than 24 h | regions by node name; needs Linker on |
-| `GET /v1/rules` | | parsed rules |
+| `GET /v1/rules` | | `rules` in match order: parsed rule (`type`, `value`, `policy`, `no_resolve`, `line`, `conditions` for `AND`/`OR`/`NOT`), `source` (`device`, `app`, `browser`, `site`, `category`, `list`, `final` or `manual`: which page wrote it) and `error` for a line Linker cannot read |
+| `GET /v1/rules/types` | | `types` (each with `type`, `kind` of value, `example`, `no_resolve` when the type takes it, `logical` and `max_conditions` for `AND`/`OR`/`NOT`), `policies` (`DIRECT`, `REJECT`, groups, nodes), `groups`, `rule_sets` |
+| `POST /v1/rules/check` | `{"rule", "index"?}` | `{"ok", "rule"?, "error"?, "suggestion"?}`: syntax, policy and rule sets, without saving. With `index`, checked as a replacement for that rule (the final rule must stay `MATCH`) |
 | `POST /v1/rules/add` | `{"rule", "position", "dry_run"?}` position 0 = top, -1 = before MATCH | Change |
+| `POST /v1/rules/update` | `{"index", "rule", "dry_run"?}` | Change; replaces the rule in place |
+| `POST /v1/rules/move` | `{"from", "to", "dry_run"?}` | Change; the final `MATCH` rule stays last |
 | `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
-| `POST /v1/route/explain` | `{"host", "port"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule, policy chain, final node, rules that could not be evaluated offline |
+| `POST /v1/route/explain` | `{"host", "port"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule and its `rule_index`, policy chain, final node, rules that could not be evaluated offline |
+
+Device rules (an exact-host `SRC-IP-CIDR`, written by the Devices page) always
+come first. `rules/add` puts other rules after them (position 0 is the first
+place after the device rules) and a device rule among them; `rules/move` and
+`rules/update` refuse to put another rule above a device rule. The Apps and
+Sites pages place their rules after the device rules too.
 | `GET /v1/subscriptions` | | subscriptions with node counts and last update |
 | `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "interval"?, "group"?, "update"?, "dry_run"?}` | Change |
 | `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |

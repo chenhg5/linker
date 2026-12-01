@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -343,6 +344,31 @@ func TestCLIAgainstDaemon(t *testing.T) {
 		t.Fatalf("after move: %+v", rl.Rules)
 	}
 	h.ok(&ch, "rule", "move", "--from", "1", "--to", "0")
+
+	// Rule editing: types for the form, check before saving, edit in place.
+	var rt api.RuleTypes
+	h.ok(&rt, "rule", "types")
+	if len(rt.Types) == 0 || !slices.Contains(rt.Policies, "Proxy") || !slices.Contains(rt.Policies, "Local SS") {
+		t.Fatalf("rule types: %+v", rt)
+	}
+	var rc api.RuleCheckResult
+	h.ok(&rc, "rule", "check", "--rule", "OR,((DOMAIN-SUFFIX,a.test),(NETWORK,udp)),Proxy")
+	if !rc.OK || rc.Rule == nil || len(rc.Rule.Conditions) != 2 {
+		t.Fatalf("rule check: %+v", rc)
+	}
+	if code, _, errs := h.run("rule", "check", "--rule", "DOMAIN-SUFFIX,a.test,Nowhere"); code != cli.ExitUsage || !strings.Contains(errs, "unknown policy") {
+		t.Fatalf("bad policy check: exit %d %s", code, errs)
+	}
+	h.ok(&ch, "rule", "set", "--index", "0", "--rule", "DOMAIN-SUFFIX,example.com,Proxy")
+	h.ok(&rl, "rule", "list")
+	if rl.Rules[0].Line != "DOMAIN-SUFFIX,example.com,Proxy" || rl.Rules[0].Source != api.RuleSourceSite {
+		t.Fatalf("after rule set: %+v", rl.Rules[0])
+	}
+	h.ok(&ex, "route", "explain", "--host", "www.example.com")
+	if ex["rule_index"] != float64(0) {
+		t.Fatalf("explain rule_index: %v", ex)
+	}
+	h.ok(&ch, "rule", "set", "--index", "0", "--rule", "DOMAIN-SUFFIX,example.com,DIRECT")
 
 	// Errors: structured JSON on stderr and distinct exit codes.
 	code, _, errs = h.run("group", "select", "--group", "Nope", "--member", "x")

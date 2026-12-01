@@ -35,6 +35,59 @@ var RuleTypes = []string{
 	RuleRuleSet, RuleInboundUser, RuleAnd, RuleOr, RuleNot, RuleMatch,
 }
 
+// RuleTypeInfo describes a rule type for editors: what its value is, an
+// example, and which options it takes.
+type RuleTypeInfo struct {
+	Type string `json:"type"`
+	// Kind is what the value is: domain, keyword, regex, cidr, country,
+	// category, process, path, port, network, ruleset, user, logical, final
+	// or text (a type without a more specific description).
+	Kind    string `json:"kind"`
+	Example string `json:"example,omitempty"`
+	// NoResolve is true for IP types, where no-resolve skips DNS lookups.
+	NoResolve bool `json:"no_resolve,omitempty"`
+	// Logical types (AND, OR, NOT) take conditions instead of a value;
+	// MaxConditions is 1 for NOT and 0 (no limit) otherwise.
+	Logical       bool `json:"logical,omitempty"`
+	MaxConditions int  `json:"max_conditions,omitempty"`
+}
+
+var ruleTypeInfo = map[string]RuleTypeInfo{
+	RuleDomain:        {Kind: "domain", Example: "www.example.com"},
+	RuleDomainSuffix:  {Kind: "domain", Example: "example.com"},
+	RuleDomainKeyword: {Kind: "keyword", Example: "google"},
+	RuleDomainRegex:   {Kind: "regex", Example: `^api\d*\.example\.com$`},
+	RuleIPCIDR:        {Kind: "cidr", Example: "10.0.0.0/8", NoResolve: true},
+	RuleSrcIPCIDR:     {Kind: "cidr", Example: "192.168.1.20/32"},
+	RuleGeoIP:         {Kind: "country", Example: "cn", NoResolve: true},
+	RuleGeoSite:       {Kind: "category", Example: "google"},
+	RuleProcessName:   {Kind: "process", Example: "Telegram"},
+	RuleProcessPath:   {Kind: "path", Example: "/Applications/Telegram.app/Contents/MacOS/Telegram"},
+	RuleDstPort:       {Kind: "port", Example: "443"},
+	RuleNetwork:       {Kind: "network", Example: "udp"},
+	RuleRuleSet:       {Kind: "ruleset"},
+	RuleInboundUser:   {Kind: "user", Example: "work"},
+	RuleAnd:           {Kind: "logical", Logical: true},
+	RuleOr:            {Kind: "logical", Logical: true},
+	RuleNot:           {Kind: "logical", Logical: true, MaxConditions: 1},
+	RuleMatch:         {Kind: "final"},
+}
+
+// RuleTypeDetails describes every supported rule type, in RuleTypes order.
+// A type without a description is listed with kind "text".
+func RuleTypeDetails() []RuleTypeInfo {
+	out := make([]RuleTypeInfo, 0, len(RuleTypes))
+	for _, t := range RuleTypes {
+		info, ok := ruleTypeInfo[t]
+		if !ok {
+			info = RuleTypeInfo{Kind: "text"}
+		}
+		info.Type = t
+		out = append(out, info)
+	}
+	return out
+}
+
 var ruleAliases = map[string]string{
 	"IP-CIDR6":  RuleIPCIDR,
 	"FINAL":     RuleMatch,
