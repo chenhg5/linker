@@ -176,10 +176,15 @@ jobs:
         run: scripts/mac-package.sh ${{ env.VERSION }}
       - name: The apps run
         run: |
-          for a in universal arm64; do
+          for a in universal arm64 amd64; do
             mkdir -p "check/$a" && unzip -q "dist/Linker_${{ env.VERSION }}_macos_$a.zip" -d "check/$a"
+            codesign --verify --strict --deep "check/$a/Linker.app"
+          done
+          for a in universal arm64; do
             "check/$a/Linker.app/Contents/Resources/linker" version
           done
+          # The runner is Apple silicon: the Intel app is checked, not run.
+          test "$(lipo -archs check/amd64/Linker.app/Contents/MacOS/linker-app)" = x86_64
           lipo -archs check/universal/Linker.app/Contents/MacOS/linker-app
           hdiutil attach -nobrowse -readonly -mountpoint "$RUNNER_TEMP/dmg" "dist/Linker_${{ env.VERSION }}_macos.dmg"
           test -d "$RUNNER_TEMP/dmg/Linker.app" && test -L "$RUNNER_TEMP/dmg/Applications"
