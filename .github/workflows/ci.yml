@@ -52,6 +52,40 @@ jobs:
         shell: bash
         run: make build
 
+  ui-smoke:
+    # The built UI against a real daemon in Chromium: every page in light
+    # and dark at 1100 and 860 px, plus key interactions. No internet.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: scripts/ui-smoke/package-lock.json
+      - name: Install Playwright
+        working-directory: scripts/ui-smoke
+        run: |
+          npm ci --no-audit --no-fund
+          npx playwright install --with-deps chromium
+      - name: UI smoke test
+        run: make ui-smoke UI_SMOKE_DIR="$RUNNER_TEMP/ui-smoke"
+        env:
+          UI_SMOKE_DIR: ${{ runner.temp }}/ui-smoke
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: ui-smoke
+          path: |
+            ${{ runner.temp }}/ui-smoke/screenshots
+            ${{ runner.temp }}/ui-smoke/log.json
+            ${{ runner.temp }}/ui-smoke/daemon.log
+          if-no-files-found: ignore
+
   cross:
     runs-on: ubuntu-latest
     steps:
