@@ -14,8 +14,12 @@ export default function Overview() {
   const { t } = useT();
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"import" | "sub">();
+  const [subURL, setSubURL] = useState("");
   if (!status) return null;
   const sp = status.system_proxy;
+  // The daemon reports no system proxy where it cannot set one (Linux):
+  // say how to use Linker there instead of offering a switch that fails.
+  const spUnsupported = status.running && !sp;
   const groups = status.groups ?? [];
   const noNodes = status.nodes === 0;
 
@@ -36,7 +40,7 @@ export default function Overview() {
 
   return (
     <>
-      <PageHeader title={t("ov.title")} subtitle={status.running ? t("ov.listening", { addr: status.listen }) : t("ov.stopped")} />
+      <PageHeader title={t("nav.diagnostics")} subtitle={status.running ? t("ov.listening", { addr: status.listen }) : t("ov.stopped")} />
       <div className="flex-1 overflow-y-auto px-10 pb-10">
         <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
           {/* Power, mode, speed */}
@@ -87,9 +91,10 @@ export default function Overview() {
                 <Segmented value={status.mode} options={modes} onChange={(m) => act(() => api.setMode(m))} />
                 <span className="hidden text-[12px] text-muted xl:inline">{t(`ov.mode.${status.mode}.hint`)}</span>
               </div>
-              <label className="flex items-center gap-2.5" title={t("ov.sysproxy.hint")}>
+              <label className="flex items-center gap-2.5" title={spUnsupported ? undefined : t("ov.sysproxy.hint")}>
                 <span className="text-[13px]">{t("ov.sysproxy")}</span>
-                <Switch label={t("ov.sysproxy")} on={!!sp?.enabled && status.running} onChange={(v) => act(() => api.systemProxy(v))} />
+                {spUnsupported && <span className="max-w-[260px] text-[11.5px] leading-snug text-muted">{t("ov.sysproxyNA", { addr: status.listen })}</span>}
+                <Switch label={t("ov.sysproxy")} on={!!sp?.enabled && status.running} disabled={spUnsupported} onChange={(v) => act(() => api.systemProxy(v))} />
               </label>
             </div>
           </section>
@@ -139,8 +144,8 @@ export default function Overview() {
           </>
         )}
       </div>
-      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} />}
-      {dialog === "sub" && <AddSubscriptionDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} />}
+      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} />}
+      {dialog === "sub" && <AddSubscriptionDialog initialURL={subURL} onClose={() => (setDialog(undefined), setSubURL(""))} onDone={() => (setDialog(undefined), setSubURL(""), refresh())} />}
     </>
   );
 }

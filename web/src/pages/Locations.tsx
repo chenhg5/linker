@@ -28,6 +28,7 @@ export default function Locations() {
   const zh = lang === "zh";
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState<"import" | "sub">();
+  const [subURL, setSubURL] = useState("");
   const group = mainGroup(status);
   const auto = autoMember(status);
   const members = useMemo(() => (group?.members ?? []).filter((m) => m !== auto && m !== "DIRECT" && m !== "REJECT"), [group, auto]);
@@ -180,6 +181,14 @@ export default function Locations() {
         </button>
       </PageHeader>
       <div className="flex-1 space-y-5 overflow-y-auto px-10 pb-10">
+        {group?.selected === "DIRECT" && members.length > 0 && (
+          <div className="card flex items-center gap-3 border-l-[3px] border-accent p-4 text-[13px]" role="status">
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{t("loc.directNow")}</div>
+              <div className="mt-0.5 text-[12px] text-muted">{t("loc.directNowHint")}</div>
+            </div>
+          </div>
+        )}
         {auto && (
           <button
             onClick={() => choose(auto)}
@@ -272,8 +281,8 @@ export default function Locations() {
           </div>
         )}
       </div>
-      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} />}
-      {dialog === "sub" && <AddSubscriptionDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} />}
+      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} />}
+      {dialog === "sub" && <AddSubscriptionDialog initialURL={subURL} onClose={() => (setDialog(undefined), setSubURL(""))} onDone={() => (setDialog(undefined), setSubURL(""), refresh())} />}
     </>
   );
 }

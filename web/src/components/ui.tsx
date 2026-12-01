@@ -2,6 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { LinkerError } from "../api";
+import { useT } from "../i18n";
+import { humanize } from "../errors";
 
 export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
@@ -18,7 +20,7 @@ export function Switch({ on, onChange, disabled, label }: { on: boolean; onChang
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
+export function Segmented<T extends string>({ value, options, onChange, compact }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; compact?: boolean }) {
   return (
     <div className="inline-flex rounded-lg bg-fg/[0.06] p-0.5">
       {options.map((o) => (
@@ -26,7 +28,7 @@ export function Segmented<T extends string>({ value, options, onChange }: { valu
           key={o.value}
           type="button"
           onClick={() => onChange(o.value)}
-          className={`h-7 whitespace-nowrap rounded-md px-3.5 text-[13px] font-medium transition-all ${
+          className={`h-7 whitespace-nowrap rounded-md ${compact ? "px-2.5" : "px-3.5"} text-[13px] font-medium transition-all ${
             value === o.value ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"
           }`}
         >
@@ -104,6 +106,7 @@ interface Toast {
   kind: "ok" | "error";
   text: string;
   hint?: string;
+  raw?: string; // the daemon's own message, on hover, when it was reworded
 }
 const ToastCtx = createContext<{ ok: (t: string) => void; fail: (e: unknown) => void }>({ ok: () => {}, fail: () => {} });
 
@@ -115,13 +118,17 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     setItems((xs) => [...xs, { ...t, id }]);
     setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), t.kind === "error" ? 6000 : 2500);
   }, []);
+  const { t } = useT();
   const ok = useCallback((text: string) => push({ kind: "ok", text }), [push]);
   const fail = useCallback(
     (e: unknown) => {
-      if (e instanceof LinkerError) push({ kind: "error", text: e.body.message, hint: e.body.suggestion });
-      else push({ kind: "error", text: String(e instanceof Error ? e.message : e) });
+      const message = e instanceof LinkerError ? e.body.message : typeof e === "string" ? e : String(e instanceof Error ? e.message : e);
+      const h = humanize(message, t);
+      if (h) push({ kind: "error", text: h.text, hint: h.hint, raw: h.raw });
+      else if (e instanceof LinkerError) push({ kind: "error", text: e.body.message, hint: e.body.suggestion });
+      else push({ kind: "error", text: message });
     },
-    [push],
+    [push, t],
   );
   return (
     <ToastCtx.Provider value={{ ok, fail }}>
@@ -131,6 +138,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={t.id}
             className={`card pointer-events-auto px-3.5 py-2.5 text-[13px] shadow-lg ${t.kind === "error" ? "border-l-[3px] border-bad" : ""}`}
+            title={t.raw}
           >
             <div className={t.kind === "error" ? "font-medium text-bad" : ""}>{t.text}</div>
             {t.hint && <div className="mt-0.5 text-[12px] text-muted">{t.hint}</div>}
