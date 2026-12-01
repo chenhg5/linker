@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, Loader2, Power, RefreshCw, Rss, Stethoscope } from "lucide-react";
 import { api, type Diagnosis, type Probe } from "../api";
 import { goTo, useApp } from "../state";
@@ -10,6 +10,7 @@ import { Segmented, usePoll, useToast } from "../components/ui";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
+import { AppIcon } from "./Apps";
 
 export default function Home() {
   const { status, refresh, traffic, delays, regions } = useApp();
@@ -89,11 +90,11 @@ export default function Home() {
   const mode = modes.find((m) => m.value === status.mode) ?? modes[0];
 
   return (
-    <div className="flex-1 overflow-y-auto">
-      <div className="drag h-8" />
-      <div className="mx-auto w-full max-w-[960px] space-y-3.5 px-8 pb-6">
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      <div className="drag h-8 shrink-0" />
+      <div className="mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col gap-3.5 px-8 pb-6">
         {/* Connection and live traffic */}
-        <section className="card px-5 pb-3 pt-5">
+        <section className="card shrink-0 px-5 pb-3 pt-5">
           <div className="flex items-center gap-5">
             <button
               onClick={toggle}
@@ -142,7 +143,7 @@ export default function Home() {
         </section>
 
         {/* Location, mode, network check */}
-        <div className="grid grid-cols-3 gap-3.5">
+        <div className="grid shrink-0 grid-cols-3 gap-3.5">
           <button onClick={() => goTo("locations")} className="card flex flex-col p-4 text-left transition-shadow hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.5)]">
             <div className="flex items-center justify-between text-[12px] text-muted">
               {t("home.location")}
@@ -169,8 +170,119 @@ export default function Home() {
         </div>
 
         <Stats />
+
+        {/* Fills the rest of the window: as many rows as fit, no scrolling. */}
+        <div className="grid min-h-0 flex-1 grid-cols-2 gap-3.5">
+          <Fastest />
+          <OnlineApps />
+        </div>
       </div>
     </div>
+  );
+}
+
+// useFit counts how many rows of rowHeight fit in the element.
+function useFit(rowHeight: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [n, setN] = useState(4);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setN(Math.max(1, Math.floor(el.clientHeight / rowHeight))));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [rowHeight]);
+  return [ref, n] as const;
+}
+
+// Fastest: the quickest lines right now; click one to use it.
+function Fastest() {
+  const { status, delays, regions, refresh } = useApp();
+  const { t, lang } = useT();
+  const toast = useToast();
+  const zh = lang === "zh";
+  const [ref, fit] = useFit(42);
+  const group = mainGroup(status);
+  const lines = (group?.members ?? [])
+    .filter((m) => delays[m]?.ms && !delays[m]?.error)
+    .sort((a, b) => (delays[a]?.ms ?? 0) - (delays[b]?.ms ?? 0))
+    .slice(0, fit);
+  const pick = async (m: string) => {
+    if (!group || group.selected === m) return;
+    try {
+      await api.select(group.name, m);
+      refresh();
+      toast.ok(t("loc.switched", { place: placeOf(m, zh, regions[m]?.country, regions[m]?.city).place }));
+    } catch (e) {
+      toast.fail(e);
+    }
+  };
+  return (
+    <section className="card flex min-h-0 flex-col p-4">
+      <div className="flex items-center justify-between text-[12px] text-muted">
+        {t("home.fastest")}
+        <button className="flex items-center text-accent2 hover:underline" onClick={() => goTo("locations")}>
+          {t("home.all")} <ChevronRight size={14} />
+        </button>
+      </div>
+      <div ref={ref} className="mt-2 min-h-0 flex-1 overflow-hidden">
+        {lines.length === 0 && <p className="pt-2 text-[12px] text-muted">{t("home.fastestEmpty")}</p>}
+        {lines.map((m) => {
+          const p = placeOf(m, zh, regions[m]?.country, regions[m]?.city);
+          const active = group?.selected === m;
+          return (
+            <button
+              key={m}
+              onClick={() => pick(m)}
+              className={`flex h-[42px] w-full items-center gap-3 rounded-lg px-2 text-left transition-colors ${active ? "bg-soft/20" : "hover:bg-fg/[0.04]"}`}
+            >
+              <Flag code={p.code} size={18} />
+              <span className="min-w-0 flex-1 truncate text-[13px]">{status?.nicknames?.[m] || p.label}</span>
+              <span className="shrink-0 text-[11.5px] text-muted">{p.place}</span>
+              <span className="w-14 shrink-0 text-right font-mono text-[12px] tabular-nums">{delays[m]?.ms} ms</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// OnlineApps: apps using the network now and where they go.
+function OnlineApps() {
+  const { regions } = useApp();
+  const { t, lang } = useT();
+  const zh = lang === "zh";
+  const [ref, fit] = useFit(42);
+  const apps = (usePoll(api.apps, 5000).data?.apps ?? [])
+    .filter((a) => !a.background)
+    .sort((a, b) => Date.parse(b.last_seen) - Date.parse(a.last_seen))
+    .slice(0, fit);
+  return (
+    <section className="card flex min-h-0 flex-col p-4">
+      <div className="flex items-center justify-between text-[12px] text-muted">
+        {t("home.onlineApps")}
+        <button className="flex items-center text-accent2 hover:underline" onClick={() => goTo("apps")}>
+          {t("home.all")} <ChevronRight size={14} />
+        </button>
+      </div>
+      <div ref={ref} className="mt-2 min-h-0 flex-1 overflow-hidden">
+        {apps.length === 0 && <p className="pt-2 text-[12px] text-muted">{t("apps.emptyOn")}</p>}
+        {apps.map((a) => {
+          const p = a.via && a.via !== "DIRECT" ? placeOf(a.via, zh, regions[a.via]?.country, regions[a.via]?.city) : undefined;
+          return (
+            <div key={a.path} className="flex h-[42px] items-center gap-3 px-2">
+              <AppIcon app={a} size={24} />
+              <span className="min-w-0 flex-1 truncate text-[13px]">{a.name}</span>
+              <span className="flex shrink-0 items-center gap-1.5 text-[11.5px] text-muted">
+                {p ? <Flag code={p.code} size={14} /> : null}
+                {p ? p.place : a.via ? t("apps.viaDirect") : ""}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -185,9 +297,11 @@ function Stats() {
   const nodes = (group?.members ?? []).filter((m) => m !== "DIRECT" && m !== "REJECT" && !status?.groups?.some((g) => g.name === m));
   const counts = new Map<string, number>();
   let unknown = 0;
+  let dead = 0;
   for (const n of nodes) {
     const c = regions[n]?.country?.toUpperCase();
     if (c) counts.set(c, (counts.get(c) ?? 0) + 1);
+    else if (regions[n]?.error) dead++;
     else unknown++;
   }
   const countries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
@@ -199,7 +313,7 @@ function Stats() {
   ];
   const shown = countries.slice(0, 8);
   return (
-    <section className="card p-4">
+    <section className="card shrink-0 p-4">
       <div className="grid grid-cols-4 gap-3">
         {tiles.map((x) => (
           <button key={x.label} onClick={() => goTo(x.page)} className="flex items-baseline gap-2 rounded-lg bg-fg/[0.035] px-3.5 py-2.5 text-left transition-colors hover:bg-fg/[0.06]">
@@ -222,6 +336,11 @@ function Stats() {
             </button>
           ))}
           {countries.length > shown.length && <span className="px-1 text-[12px] text-muted">+{countries.length - shown.length}</span>}
+          {dead > 0 && (
+            <button className="px-1 text-[12px] text-muted hover:text-fg" onClick={() => goTo("locations")}>
+              {t("home.stat.dead", { n: dead })}
+            </button>
+          )}
           {unknown > 0 && <span className="px-1 text-[12px] text-muted">{t("home.stat.unknown", { n: unknown })}</span>}
         </div>
       )}

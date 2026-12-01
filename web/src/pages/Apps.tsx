@@ -16,7 +16,7 @@ function hue(s: string) {
 
 // AppIcon shows the app's own icon (read by Linker from the app bundle or
 // .exe), or a letter tile for programs without one.
-function AppIcon({ app }: { app: AppInfo }) {
+export function AppIcon({ app, size = 36 }: { app: AppInfo; size?: number }) {
   const [failed, setFailed] = useState(false);
   if (!failed)
     return (
@@ -25,13 +25,14 @@ function AppIcon({ app }: { app: AppInfo }) {
         alt=""
         draggable={false}
         onError={() => setFailed(true)}
-        className="h-9 w-9 shrink-0 object-contain"
+        className="shrink-0 object-contain"
+        style={{ width: size, height: size }}
       />
     );
   return (
     <span
-      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-[14px] font-semibold text-bg"
-      style={{ background: `hsl(${hue(app.name)} 24% 42%)` }}
+      className="flex shrink-0 items-center justify-center rounded-[28%] font-semibold text-bg"
+      style={{ width: size, height: size, fontSize: size * 0.4, background: `hsl(${hue(app.name)} 12% 46%)` }}
     >
       {app.name[0]?.toUpperCase()}
     </span>
