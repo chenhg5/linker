@@ -89,17 +89,17 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/rules/move` | `{"from", "to", "dry_run"?}` | Change; the final `MATCH` rule stays last |
 | `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
 | `POST /v1/route/explain` | `{"host", "port"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule and its `rule_index`, policy chain, final node, rules that could not be evaluated offline |
+| `GET /v1/subscriptions[?secrets=true]` | | subscriptions with node counts, `updated_at` (last successful update), and for the last attempt `last_attempt`, `last_error` and `failures` (failed fetches in a row; the cached nodes stay in use, and automatic retries wait 5 minutes, doubling up to the interval). `url` is masked to `scheme://host/…` (it carries the provider's token) unless `secrets=true`; errors never contain it |
+| `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "interval"?, "group"?, "update"?, "dry_run"?}` | Change |
+| `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |
+| `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change |
+| `POST /v1/system-proxy` | `{"enabled", "dry_run"?}` | Change |
 
 Device rules (an exact-host `SRC-IP-CIDR`, written by the Devices page) always
 come first. `rules/add` puts other rules after them (position 0 is the first
 place after the device rules) and a device rule among them; `rules/move` and
 `rules/update` refuse to put another rule above a device rule. The Apps and
 Sites pages place their rules after the device rules too.
-| `GET /v1/subscriptions` | | subscriptions with node counts and last update |
-| `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "interval"?, "group"?, "update"?, "dry_run"?}` | Change |
-| `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |
-| `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change |
-| `POST /v1/system-proxy` | `{"enabled", "dry_run"?}` | Change |
 
 Exit regions are measured, not guessed: Linker fetches `https://ipinfo.io/json` through the node, then `https://api.ip.sb/geoip`, then Cloudflare's trace (country only), and records what the first one with a country says about the node's real exit IP: `{"country": "TW", "city": "Taipei", "area": "Taipei City", "org", "ip", "checked_at", "error"?}`. A result without `country` was not measured: probes failed (see `error`), and it never carries a city. A failed re-check keeps the last good answer and sets `error`. Results are cached for 24 hours in `regions.json`, and every node is checked in the background when the core starts. The app guesses a country from the node's name only when there is no measurement, and says so; a name never gives a city.
 

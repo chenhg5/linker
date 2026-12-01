@@ -327,7 +327,9 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Explain(r.Context(), req)
 	})
-	h("GET /v1/subscriptions", func(r *http.Request) (any, error) { return s.Subscriptions(), nil })
+	h("GET /v1/subscriptions", func(r *http.Request) (any, error) {
+		return s.Subscriptions(r.URL.Query().Get("secrets") == "true"), nil
+	})
 	h("POST /v1/subscriptions/add", func(r *http.Request) (any, error) {
 		var req api.SubscriptionAdd
 		if err := decode(r, &req); err != nil {
