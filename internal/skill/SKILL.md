@@ -38,6 +38,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Last latency per node (no new test) | `linker node delays` | `get_delays` |
 | Exit country/city per node | `linker node locate [--force]` | `list_regions` (cached), `locate_nodes` (measures) |
 | Why traffic went where it did | `linker event list` | `list_events` |
+| Notifications Linker showed (plan expiring, enhanced mode failing, updates, ...) | `linker notification list` | `list_notifications` |
 | "It's slow": Wi-Fi or the node? | `linker net check` | `check_network` |
 | What could take traffic over (VPNs, DNS, proxies) | `linker net audit` | `audit_network` |
 | The network this computer is on, and its policy | `linker network show` | `get_network` |
@@ -126,6 +127,7 @@ error's `details` say what.
 | Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
 | System proxy | `linker sysproxy enable` / `disable` | `set_system_proxy` |
 | Settings (only the ones given change) | `linker settings set --test-url ...` | `set_settings` |
+| Turn kinds of notifications on or off | `linker notification set --failover true` | `set_notifications` |
 | A hosts entry: a name to fixed IPs or another domain | `linker dns host-set --name router.lan --value 192.168.1.1` / `dns host-remove` | `set_dns_host` / `remove_dns_host` |
 | Start / stop Linker | `linker core start --system-proxy` / `core stop` | `start` / `stop` |
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |

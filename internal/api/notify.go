@@ -1,0 +1,75 @@
+package api
+
+import "time"
+
+// Event codes say what an event (GET /v1/events) is, for events worth
+// telling people about; Event.code with its values in Event.args. Events
+// without a code are only in the log. Notifications are made from coded
+// events.
+const (
+	EvSubExpired      = "sub.expired"       // name, date: the plan expired
+	EvSubExhausted    = "sub.exhausted"     // name: no data left
+	EvSubExpiring     = "sub.expiring"      // name, date: expires within 7 days
+	EvSubLow          = "sub.low"           // name: 90% of the data used
+	EvGroupFailover   = "group.failover"    // group, from, to: an automatic group left a line that stopped answering
+	EvUpdateAvailable = "update.available"  // version, current: a newer Linker is out
+	EvTUNFailed       = "tun.failed"        // error: enhanced mode could not start; back to normal mode
+	EvHelperLost      = "helper.lost"       // the Linker Helper stopped answering while enhanced mode is on
+	EvNetPolicy       = "netpolicy.applied" // name: a network policy took effect on the network Linker is on
+)
+
+// Events lists every event code with the names of its values.
+var Events = map[string][]string{
+	EvSubExpired: {"name", "date"}, EvSubExhausted: {"name"}, EvSubExpiring: {"name", "date"}, EvSubLow: {"name"},
+	EvGroupFailover:   {"group", "from", "to"},
+	EvUpdateAvailable: {"version", "current"},
+	EvTUNFailed:       {"error"}, EvHelperLost: nil,
+	EvNetPolicy: {"name"},
+}
+
+// Notification categories: each can be turned on or off.
+const (
+	NoteSubscription = "subscription" // a plan expiring, expired or running out of data
+	NoteEnhanced     = "enhanced"     // enhanced mode failed, or the Helper stopped answering
+	NoteUpdate       = "update"       // a newer Linker is out
+	NoteFailover     = "failover"     // an automatic group switched away from a line that stopped answering
+	NoteNetwork      = "network"      // a network policy took effect
+)
+
+// NoteCategories are the categories in display order, and NoteDefaults
+// whether each is on when the person has not chosen.
+var (
+	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork}
+	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false}
+)
+
+// Notification is something Linker tells people about: made from a coded
+// event when its category is on, at most once an hour for the same thing.
+// Text is English; apps translate code and args (Events). Page is the
+// app page that shows more: subscriptions, locations, settings, home.
+// Texts carry names only, never addresses or secrets.
+type Notification struct {
+	ID       int64             `json:"id"`
+	Time     time.Time         `json:"time"`
+	Category string            `json:"category"`
+	Code     string            `json:"code"`
+	Args     map[string]string `json:"args,omitempty"`
+	Text     string            `json:"text"`
+	Page     string            `json:"page"`
+}
+
+// Notifications is GET /v1/notifications: the switches (every category,
+// with its current value) and the recent notifications, oldest first;
+// with ?since=<id>, only newer ones. Kept in memory: a restart forgets
+// them, not the switches.
+type Notifications struct {
+	Settings map[string]bool `json:"settings"`
+	Recent   []Notification  `json:"recent"`
+}
+
+// NotificationSettings is PATCH /v1/notifications: the categories to turn
+// on or off; others keep their value.
+type NotificationSettings struct {
+	Settings map[string]bool `json:"settings"`
+	DryRun   bool            `json:"dry_run,omitempty"`
+}

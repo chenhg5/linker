@@ -212,6 +212,17 @@ func routes(s *Service) http.Handler {
 		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		return s.Events(n), nil
 	})
+	h("GET /v1/notifications", func(r *http.Request) (any, error) {
+		since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
+		return s.Notifications(since), nil
+	})
+	h("PATCH /v1/notifications", func(r *http.Request) (any, error) {
+		var req api.NotificationSettings
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetNotifications(req)
+	})
 	h("GET /v1/update", func(r *http.Request) (any, error) {
 		return s.UpdateInfo(r.Context(), r.URL.Query().Get("force") != ""), nil
 	})
@@ -579,6 +590,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	go s.PickBySpeedLoop(ctx)
 	go s.UpdateLoop(ctx)
 	go s.WatchFallback(ctx)
+	go s.WatchAlerts(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()

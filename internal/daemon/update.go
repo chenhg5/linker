@@ -80,7 +80,7 @@ func (s *Service) checkUpdate(ctx context.Context) {
 	newly := u.rel == nil || u.rel.Tag != rel.Tag
 	u.rel, u.err = rel, ""
 	if newly && update.Newer(version.Version, rel.Tag) {
-		s.event("update", "Linker %s is out (this is %s)", rel.Tag, version.Version)
+		s.eventCode("update", sum(api.EvUpdateAvailable, "Linker %s is out (this is %s)", "version", rel.Tag, "current", version.Version))
 	}
 }
 

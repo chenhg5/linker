@@ -23,7 +23,12 @@ func appRoutes(svc *daemon.Service, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.URL.Path == "/v1/app" && r.Method == http.MethodGet:
-			writeAppJSON(w, http.StatusOK, map[string]any{"app": true, "restart": true})
+			writeAppJSON(w, http.StatusOK, map[string]any{"app": true, "restart": true, "notifications": appNotifier != nil})
+		case r.URL.Path == "/v1/app/notifications/authorize" && r.Method == http.MethodPost:
+			// The person turned a kind of notification on: ask the system
+			// for permission now (macOS asks once; elsewhere it is given).
+			ok := appNotifier != nil && appNotifier.authorize()
+			writeAppJSON(w, http.StatusOK, map[string]any{"authorized": ok})
 		case r.URL.Path == "/v1/app/restart" && r.Method == http.MethodPost:
 			if err := restartApp(svc); err != nil {
 				writeAppJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal", "message": "restart: " + err.Error(), "retryable": true})

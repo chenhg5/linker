@@ -35,6 +35,20 @@ func sum(code, format string, kv ...any) summary {
 	return m
 }
 
+// note is a summary whose English text is already written (say, by a
+// describing function); kv are its values as name, value pairs.
+func note(code, text string, kv ...any) summary {
+	m := sum(code, "%s", "text", text)
+	m.args = nil
+	for i := 0; i+1 < len(kv); i += 2 {
+		if m.args == nil {
+			m.args = map[string]string{}
+		}
+		m.args[kv[i].(string)] = fmt.Sprint(kv[i+1])
+	}
+	return m
+}
+
 // set writes the summary into ch.
 func (m summary) set(ch *api.Change) {
 	ch.Summary, ch.SummaryCode, ch.SummaryArgs = m.text, m.code, m.args

@@ -2,8 +2,10 @@ package daemon
 
 import (
 	"context"
+	"fmt"
 	"time"
 
+	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
 )
 
@@ -49,7 +51,10 @@ func (s *Service) noteFallback(groups []core.GroupState) {
 			continue
 		}
 		if why := g.Unhealthy[prev]; why != "" {
-			s.event("select", "%s: %s → %s (fallback: %s is unavailable: %s)", g.Name, prev, g.Selected, prev, why)
+			// A failover like an automatic group's (see WatchAlerts): coded,
+			// so it can become a notification.
+			text := fmt.Sprintf("%s: %s → %s (fallback: %s is unavailable: %s)", g.Name, prev, g.Selected, prev, why)
+			s.eventCode("select", note(api.EvGroupFailover, text, "group", g.Name, "from", prev, "to", g.Selected))
 			continue
 		}
 		if indexOf(g.Members, g.Selected) < indexOf(g.Members, prev) {

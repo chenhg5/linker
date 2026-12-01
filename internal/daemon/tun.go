@@ -51,7 +51,7 @@ func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
 				s.reselect()
 			}
 		}
-		s.event("start", "enhanced mode could not start (%v); back to normal mode", err)
+		s.eventCode("start", sum(api.EvTUNFailed, "enhanced mode could not start (%v); back to normal mode", "error", err))
 		hint := "Linker went back to normal mode; `linker event list` and the helper log say more"
 		if dnsPortBusy(err) {
 			hint = "another program answers DNS on this computer's port 53 (another Linker in enhanced mode, or a VPN or DNS tool): turn its enhanced/TUN mode or DNS server off and try again"

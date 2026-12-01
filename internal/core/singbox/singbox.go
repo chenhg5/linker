@@ -20,6 +20,7 @@ import (
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing/common/json"
+	"github.com/sagernet/sing/service"
 
 	"github.com/chenhg5/linker/internal/core"
 )
@@ -34,6 +35,7 @@ type Core struct {
 	// does not fetch and decode every connection over the clash API.
 	totals *trafficcontrol.Manager
 	closed *closedLog // numbers totals' closed connections (ClosedConnections)
+	ctx    context.Context
 }
 
 var _ core.Core = (*Core)(nil)
@@ -107,7 +109,7 @@ func (c *Core) Start(config []byte) error {
 		cancel()
 		return fmt.Errorf("sing-box start: %w", err)
 	}
-	c.box, c.cancel, c.ctrl, c.totals, c.closed = b, cancel, controllerFrom(opts), totals, newClosedLog()
+	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx = b, cancel, controllerFrom(opts), totals, newClosedLog(), ctx
 	return nil
 }
 
@@ -126,6 +128,24 @@ func (c *Core) stopLocked() error {
 	c.cancel()
 	c.box, c.cancel, c.ctrl = nil, nil, nil
 	return err
+}
+
+// URLTestAlive implements core.URLTestHistory. sing-box keeps a url-test
+// result per outbound and drops it when a test fails, so a running url-test
+// group's member without a result did not answer its last test.
+func (c *Core) URLTestAlive(tag string) (alive, known bool) {
+	c.mu.Lock()
+	ctx := c.ctx
+	running := c.box != nil
+	c.mu.Unlock()
+	if !running || ctx == nil {
+		return false, false
+	}
+	h := service.PtrFromContext[urltest.HistoryStorage](ctx)
+	if h == nil {
+		return false, false
+	}
+	return h.LoadURLTestHistory(tag) != nil, true
 }
 
 // Running implements core.Core.

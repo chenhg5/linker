@@ -61,3 +61,11 @@ export function delayFailure(d: { error?: string; error_code?: string } | undefi
   const cause = code && code !== "delay.failed" ? known(t, `reason.${code}`) : undefined;
   return { label: t("q.down"), cause, raw: d.error };
 }
+
+// noteText is a notification's title and line in the app's language; the
+// Go side words system notifications with the same texts (internal/notify).
+export function noteText(n: { code: string; args?: Args; text: string }, t: T): { title: string; body: string } {
+  const title = known(t, `note.${n.code}.title`, n.args);
+  const body = known(t, `note.${n.code}.body`, n.args);
+  return title === undefined || body === undefined ? { title: "Linker", body: n.text } : { title, body };
+}
