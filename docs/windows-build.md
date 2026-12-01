@@ -43,7 +43,10 @@ The older MSIX overview has a shorter geography list; use the Artifact
 Signing quickstart for eligibility.
 
 Recommendation: apply to SignPath first if its publisher and approval model
-is acceptable. Azure is the inexpensive paid fallback when the publisher
+is acceptable. Ask SignPath to review the embedded Wintun prebuilt-binary
+license: its OSS terms exclude proprietary components except system
+libraries, so Linker's acceptance must not be assumed from its GPL license
+alone. Azure is the inexpensive paid fallback when the publisher
 qualifies. Buy OV when publisher identity, geography or service requirements
 make those options unsuitable. No application, purchase or signing
 integration has been made as part of this change.
