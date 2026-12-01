@@ -122,8 +122,8 @@ func init() {
 			Noun: "daemon", Verb: "run", Local: true,
 			Summary: "run linkerd in the foreground: owns the profile, drives the core, serves the local API",
 			Flags: []FlagSpec{
-				{Name: "addr", Kind: KindString, Default: "127.0.0.1:9097", Usage: "API listen address (loopback)"},
-				{Name: "helper-label", Kind: KindString, Default: helper.Label, Usage: "the Linker Helper to use for enhanced mode"},
+				{Name: "addr", Kind: KindString, Default: defaultAPIAddr(), Usage: "API listen address (loopback)"},
+				{Name: "helper-label", Kind: KindString, Default: defaultHelperLabel(), Usage: "the Linker Helper to use for enhanced mode"},
 			},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				if NewCore == nil {
@@ -141,7 +141,7 @@ func init() {
 			Noun: "helper", Verb: "run", Local: true,
 			Summary: "run the Linker Helper (as root): the core for enhanced mode, served to one user on a local socket",
 			Flags: []FlagSpec{
-				{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label; sets the socket and folder"},
+				{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label; sets the socket and folder"},
 				{Name: "owner-uid", Kind: KindInt, Default: "-1", Usage: "the user allowed to connect (default: the user who ran sudo)"},
 				{Name: "socket", Kind: KindString, Usage: "override the socket path"},
 				{Name: "dir", Kind: KindString, Usage: "override the helper's folder"},
@@ -181,7 +181,7 @@ func init() {
 			Noun: "helper", Verb: "install", Local: true,
 			Summary: "install the Linker Helper as a system service for enhanced mode (macOS; needs sudo); installing again upgrades it",
 			Flags: []FlagSpec{
-				{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label (the preview app uses " + helper.PreviewLabel + ")"},
+				{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label (the preview app uses " + helper.PreviewLabel + ")"},
 				{Name: "owner-uid", Kind: KindInt, Default: "-1", Usage: "the user allowed to use it (default: the user who ran sudo)"},
 			},
 			Example: "sudo linker helper install",
@@ -199,7 +199,7 @@ func init() {
 		{
 			Noun: "helper", Verb: "uninstall", Local: true,
 			Summary: "remove the Linker Helper service (needs sudo); enhanced mode stops working until it is installed again",
-			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label"}},
+			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				if err := helper.Uninstall(e.Str("label")); err != nil {
 					return nil, &api.Error{Code: api.CodeUnavailable, Message: err.Error(), Suggestion: "run it with sudo"}
@@ -210,7 +210,7 @@ func init() {
 		{
 			Noun: "helper", Verb: "status", Local: true,
 			Summary: "is the Linker Helper installed and answering?",
-			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label"}},
+			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				p := helper.PathsFor(e.Str("label"))
 				out := map[string]any{"label": e.Str("label"), "installed": helper.Installed(e.Str("label")), "socket": p.Socket, "answering": false}

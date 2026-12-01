@@ -7,6 +7,7 @@ VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 APP_VERSION ?= $(shell echo "$(VERSION)" | sed -nE 's/^v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | grep . || echo 0.0.0)
 LDFLAGS := -s -w \
 	-X github.com/chenhg5/linker/internal/version.Version=$(VERSION) \
+	-X github.com/chenhg5/linker/internal/cli.Flavor=$(FLAVOR) \
 	-X github.com/sagernet/sing-box/constant.Version=$(SINGBOX_VERSION)
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)

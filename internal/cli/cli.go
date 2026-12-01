@@ -19,7 +19,6 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/client"
-	"github.com/chenhg5/linker/internal/daemon"
 )
 
 // Exit codes.
@@ -207,7 +206,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if *home != "" {
 		env.Home = *home
 	} else {
-		h, err := daemon.DefaultHome()
+		h, err := defaultHome()
 		// The Linker Helper runs as a system service, where launchd sets no
 		// $HOME; its commands do not use Linker's data folder.
 		if err != nil && cmd.Noun != "helper" {
