@@ -99,6 +99,7 @@ type Service struct {
 	regions      regionCache
 	icons        *appicon.Cache
 	speed        speedState
+	events       eventLog
 	traceURL     atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
@@ -178,6 +179,7 @@ func New(cfg Config) (*Service, error) {
 	}
 	s.regions.load(filepath.Join(cfg.Home, "regions.json"))
 	s.icons = appicon.NewCache(filepath.Join(cfg.Home, "icons"))
+	s.speed.load(filepath.Join(cfg.Home, "speeds.json"))
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -271,7 +273,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
 	}
-	res, err := compile.SingBox(r, compile.Options{Selected: s.st.Selected, CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret})
+	res, err := compile.SingBox(r, compile.Options{Selected: s.startSelections(r), CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -328,6 +330,7 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 		}
 		ch.Reloaded = true
 		s.speed.markDirty()
+		s.event("reload", "settings changed (%s); reloaded, so open connections restarted", summary)
 		// New nodes (an import, a subscription update) get located too;
 		// nodes with a recent result are skipped.
 		s.locateInBackground()
@@ -376,6 +379,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	s.warnings = res.Warnings
 	s.st.Running = true
 	s.speed.markDirty()
+	s.event("start", "Linker started on %s (mode %s)", s.prof.Listen, s.prof.Mode)
 	s.locateInBackground()
 	ch := api.Change{Applied: true, Revision: s.rev, Summary: "core started on " + s.prof.Listen, Warnings: res.Warnings}
 	if req.SystemProxy {
@@ -394,6 +398,7 @@ func (s *Service) Stop() (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ch := api.Change{Applied: true, Revision: s.rev, Summary: "core stopped"}
+	s.event("stop", "Linker stopped")
 	if s.st.SystemProxy {
 		s.forgetSystemProxy()
 		if err := s.sys.Disable(); err != nil {
@@ -796,9 +801,10 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 			return api.Change{}, errorf(api.CodeInternal, "", "%v", err)
 		}
 		// Move what is open now, too, not only new connections.
-		s.closeConns(func(c core.Connection) bool {
+		n := s.closeConns(func(c core.Connection) bool {
 			return through(req.Group)(c) && !slices.Contains(c.Chain, req.Member)
 		})
+		s.event("select", "%s → %s (chosen by hand); moved %d open connections", req.Group, req.Member, n)
 	}
 	if s.st.Selected == nil {
 		s.st.Selected = map[string]string{}

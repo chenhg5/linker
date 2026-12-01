@@ -307,9 +307,19 @@ type AppInfo struct {
 	// "direct", "proxy", a country code, "node:<name>", or "custom" for
 	// another policy.
 	Route string `json:"route"`
+	// Routes summarizes the app's open connections by where they go (last
+	// hop: a node or DIRECT), busiest first.
+	Routes []AppRoutes `json:"routes,omitempty"`
 	// Background marks programs that are not apps people open (command-line
 	// tools, system services); the app hides them unless asked.
 	Background bool `json:"background,omitempty"`
+}
+
+// AppRoutes is one destination of an app's open connections.
+type AppRoutes struct {
+	Via   string   `json:"via"`   // node or DIRECT
+	Count int      `json:"count"` // open connections
+	Hosts []string `json:"hosts"` // a few of their hosts
 }
 
 // AppList is GET /v1/apps.
@@ -351,6 +361,21 @@ type Diagnosis struct {
 	Line      *Probe    `json:"line,omitempty"`
 	Node      string    `json:"node,omitempty"`
 	CheckedAt time.Time `json:"checked_at"`
+}
+
+// Event is one routing decision Linker made, with its reason: a speed
+// pick, a line switch, an app's route, a reload. GET /v1/events lists the
+// latest, newest last.
+type Event struct {
+	Time time.Time `json:"time"`
+	// Kind is start, stop, reload, select, route, speed or close.
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// EventList is GET /v1/events.
+type EventList struct {
+	Events []Event `json:"events"`
 }
 
 // Speed is one node's measured download speed.

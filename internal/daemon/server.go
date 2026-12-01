@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -145,6 +146,10 @@ func routes(s *Service) http.Handler {
 		return s.LocateNodes(r.Context(), req.Names, req.Force)
 	})
 	h("GET /v1/apps", func(r *http.Request) (any, error) { return s.Apps(), nil })
+	h("GET /v1/events", func(r *http.Request) (any, error) {
+		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		return s.Events(n), nil
+	})
 	h("GET /v1/speed", func(r *http.Request) (any, error) { return s.Speeds(), nil })
 	h("POST /v1/speed", func(r *http.Request) (any, error) { return s.PickBySpeed(r.Context()) })
 	h("POST /v1/diagnose", func(r *http.Request) (any, error) { return s.Diagnose(r.Context()) })

@@ -208,9 +208,11 @@ func (s *Service) TrackApps(ctx context.Context) {
 
 // Apps lists apps seen recently, newest first, with any per-app rule.
 func (s *Service) Apps() api.AppList {
+	var live []core.Connection
 	if st, ok := s.core.(core.Stats); ok && s.core.Running() {
 		if conns, err := st.Connections(); err == nil {
 			s.apps.observe(conns, time.Now())
+			live = conns
 		}
 	}
 	s.apps.mu.Lock()
@@ -263,6 +265,45 @@ func (s *Service) Apps() api.AppList {
 		out[i].Background = isBackground(out[i].Path)
 	}
 	s.mu.Unlock()
+	// Where each app's open connections go right now: one app often talks
+	// to a few places by different routes (its server through a line, a
+	// mainland service direct), and its last connection alone misleads.
+	names := map[string]string{} // process path -> app name
+	s.apps.mu.Lock()
+	for p, a := range s.apps.apps {
+		names[p] = strings.ToLower(a.Name)
+	}
+	s.apps.mu.Unlock()
+	type agg struct {
+		n     int
+		hosts []string
+	}
+	routes := map[string]map[string]*agg{}
+	for _, c := range live {
+		app, ok := names[c.Process]
+		if !ok || len(c.Chain) == 0 {
+			continue
+		}
+		via := c.Chain[len(c.Chain)-1]
+		if routes[app] == nil {
+			routes[app] = map[string]*agg{}
+		}
+		a := routes[app][via]
+		if a == nil {
+			a = &agg{}
+			routes[app][via] = a
+		}
+		a.n++
+		if c.Host != "" && !slices.Contains(a.hosts, c.Host) && len(a.hosts) < 3 {
+			a.hosts = append(a.hosts, c.Host)
+		}
+	}
+	for i := range out {
+		for via, a := range routes[strings.ToLower(out[i].Name)] {
+			out[i].Routes = append(out[i].Routes, api.AppRoutes{Via: via, Count: a.n, Hosts: a.hosts})
+		}
+		sort.Slice(out[i].Routes, func(x, y int) bool { return out[i].Routes[x].Count > out[i].Routes[y].Count })
+	}
 	// A fixed order (by name), so rows do not jump while people adjust them.
 	sort.Slice(out, func(i, j int) bool {
 		a, b := strings.ToLower(out[i].Name), strings.ToLower(out[j].Name)

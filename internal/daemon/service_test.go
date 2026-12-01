@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"encoding/json"
 	"net"
 	"os"
 	"strings"
@@ -616,5 +617,80 @@ func TestRouteChangesMoveOpenConnections(t *testing.T) {
 	}
 	if strings.Join(closed, ",") != "myco-ws" {
 		t.Fatalf("routing myco closed %v, want only myco's connection", closed)
+	}
+}
+
+func TestSpeedGroupNeverStartsOnFirstMember(t *testing.T) {
+	home := t.TempDir()
+	write := func(name, body string) {
+		if err := os.WriteFile(home+"/"+name, []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("profile.yaml", `mode: rule
+listen: 127.0.0.1:27995
+proxies:
+  - {name: tw-test, type: socks, server: 10.0.0.1, port: 1080}
+  - {name: sub/la-fast, type: socks, server: 10.0.0.2, port: 1080}
+groups:
+  - {name: Proxy, type: select, proxies: [tw-test, sub/la-fast]}
+  - {name: Auto, type: select, include_all: true, pick: speed}
+rules:
+  - MATCH,Proxy
+`)
+	// The saved choice was renamed by a subscription update; speeds from
+	// an earlier run are on disk.
+	write("state.json", `{"selected": {"Auto": "la-fast"}}`)
+	write("speeds.json", `{"tw-test": {"bps": 300000}, "sub/la-fast": {"bps": 900000}}`)
+	on := false
+	s, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	_, _, cfg, err := s.build(s.prof)
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Outbounds []struct {
+			Tag     string `json:"tag"`
+			Default string `json:"default"`
+		} `json:"outbounds"`
+	}
+	if err := json.Unmarshal(cfg, &out); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range out.Outbounds {
+		if o.Tag == "Auto" && o.Default != "sub/la-fast" {
+			t.Fatalf("Auto starts on %q, want the fastest known (sub/la-fast), not the first member", o.Default)
+		}
+	}
+	ev := s.Events(0).Events
+	if len(ev) == 0 || !strings.Contains(ev[len(ev)-1].Text, "Auto starts on sub/la-fast") {
+		t.Fatalf("no event explaining the start choice: %+v", ev)
+	}
+}
+
+func TestAppsSummarizeRoutes(t *testing.T) {
+	on := true
+	var closed []string
+	c := connCore{fakeCore: fakeCore{on: &on}, closed: &closed, conns: []core.Connection{
+		{ID: "1", Process: "/Applications/myco.app/Contents/MacOS/myco-app", Host: "hub.example", Chain: []string{"Proxy", "la"}},
+		{ID: "2", Process: "/usr/local/bin/myco", Host: "hub.example", Chain: []string{"Proxy", "la"}},
+		{ID: "3", Process: "/usr/local/bin/myco", Host: "open.feishu.cn", Chain: []string{"DIRECT"}},
+	}}
+	s, err := New(Config{Home: t.TempDir(), Core: c, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	apps := s.Apps().Apps
+	if len(apps) != 1 {
+		t.Fatalf("apps %+v", apps)
+	}
+	r := apps[0].Routes
+	if len(r) != 2 || r[0].Via != "la" || r[0].Count != 2 || r[1].Via != "DIRECT" || r[1].Hosts[0] != "open.feishu.cn" {
+		t.Fatalf("routes %+v", r)
 	}
 }

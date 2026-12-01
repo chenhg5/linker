@@ -104,10 +104,11 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 	ch, err := s.apply(p, req.DryRun, summary)
 	if err == nil && ch.Applied {
 		// The app's open connections reconnect on the new route.
-		s.closeConns(func(c core.Connection) bool {
+		n := s.closeConns(func(c core.Connection) bool {
 			base := c.Process[strings.LastIndexAny(c.Process, `/\`)+1:]
 			return c.Process != "" && slices.ContainsFunc(matches, func(m string) bool { return strings.EqualFold(m, base) })
 		})
+		s.event("route", "%s; closed %d of its open connections so they reconnect", summary, n)
 	}
 	return ch, err
 }

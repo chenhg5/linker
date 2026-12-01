@@ -298,6 +298,19 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "event", Verb: "list",
+			Summary: "recent routing decisions with their reasons: speed picks, line switches, app routes, reloads, moved connections",
+			Flags:   []FlagSpec{{Name: "limit", Kind: KindInt, Default: "50", Usage: "how many of the latest"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return get[api.EventList](fmt.Sprintf("/v1/events?limit=%d", e.Int("limit")))(ctx, e)
+			},
+			Human: func(w io.Writer, v any) {
+				for _, ev := range v.(api.EventList).Events {
+					fmt.Fprintf(w, "%s  %-7s %s\n", ev.Time.Local().Format("15:04:05"), ev.Kind, ev.Text)
+				}
+			},
+		},
+		{
 			Noun: "net", Verb: "check",
 			Summary: "is it this computer's network (Wi-Fi, mobile data) or the node? measures both and says which is unstable",
 			Run: func(ctx context.Context, e *Env) (any, error) {

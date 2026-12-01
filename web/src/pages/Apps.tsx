@@ -200,12 +200,33 @@ export default function Apps() {
                   <AppIcon key={a.path} app={a} />
                   <div className="min-w-0 flex-1">
                     <div className="truncate text-[14px] font-medium">{a.name}</div>
-                    <div className="flex items-center gap-1 truncate text-[12px] text-muted">
-                      {via && t("apps.now")}
-                      {p && <Flag code={p.code} size={13} />}
-                      {via && ` ${via}`}
-                      {a.last_host && ` · ${a.last_host}`}
-                    </div>
+                    {a.routes?.length ? (
+                      // Where its open connections go now, by route: one app often
+                      // talks to its server through a line and to a mainland
+                      // service directly.
+                      <div className="flex items-center gap-1.5 truncate text-[12px] text-muted">
+                        {t("apps.now")}
+                        {a.routes.map((r, i) => {
+                          const rp = r.via !== "DIRECT" ? placeOf(r.via, zh, regions[r.via]?.country, regions[r.via]?.city) : undefined;
+                          return (
+                            <span key={r.via} className="flex shrink-0 items-center gap-1" title={r.hosts.join(", ")}>
+                              {i > 0 && <span className="text-fg/25">·</span>}
+                              {rp && <Flag code={rp.code} size={13} />}
+                              {rp ? rp.place : t("apps.viaDirect")}
+                              <span className="tabular-nums text-fg/40">{r.count}</span>
+                              {!rp && r.hosts[0] && <span className="text-fg/40">({r.hosts[0]})</span>}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-1 truncate text-[12px] text-muted">
+                        {via && t("apps.now")}
+                        {p && <Flag code={p.code} size={13} />}
+                        {via && ` ${via}`}
+                        {a.last_host && ` · ${a.last_host}`}
+                      </div>
+                    )}
                   </div>
                   <RouteControl route={a.route ?? "follow"} countries={countries} lines={lines} onChange={(v) => set(a, v)} />
                 </div>

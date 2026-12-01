@@ -172,7 +172,8 @@ export interface AppInfo {
   match: string;
   matches?: string[];
   route?: string; // follow, auto, proxy, direct, a country code, or custom
-  background?: boolean; // a command-line tool or system service, not an app people open
+  background?: boolean;
+  routes?: { via: string; count: number; hosts: string[] }[]; // open connections by where they go // a command-line tool or system service, not an app people open
   last_seen: string;
   last_host?: string;
   via?: string;

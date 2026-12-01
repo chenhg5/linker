@@ -24,6 +24,7 @@ linker rule list                 # rules in match order (first match wins)
 linker route explain --host api.openai.com [--process Cursor]   # which rule/node, and why
 linker node test --group Proxy   # latency, fastest first (needs Linker on)
 linker node speed                # real download speed; moves Auto groups to the fastest (~1 MB per node)
+linker event list                # why traffic went where it did: speed picks, switches, app routes, reloads
 linker net check                 # "it's slow": is it the Wi-Fi/mobile network or the node? (verdict: ok, local, line, offline)
 linker node locate [--name N] [--force]   # real exit country/city per node, measured through the node (needs Linker on)
 ```
