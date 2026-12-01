@@ -16,8 +16,23 @@ import (
 // usageDays is how many days of usage stats.json keeps.
 const usageDays = 90
 
-// usageOther is the app name of connections whose program is unknown.
+// usageHourLayout keys hourly buckets (local time).
+const usageHourLayout = "2006-01-02T15"
+
+// usageOther is the app name of connections whose program is unknown, and
+// the name bytes go under once a day or hour holds as many names as it may.
 const usageOther = "Other"
+
+// Limits on names kept per dimension (apps, lines, devices): per day and
+// per hour. Beyond them bytes count under usageOther, so stats.json stays
+// small (under 1 MB with 24-character names) whatever the traffic.
+const (
+	usageDayNames  = 100
+	usageHourNames = 50
+	// usageHourDays is how many days keep hourly detail (today and
+	// yesterday, so "today" is whole just after midnight).
+	usageHourDays = 2
+)
 
 // usageLog counts bytes per day, by app and by line (the last hop of a
 // connection's route: a node, DIRECT or REJECT), and keeps them in
@@ -30,6 +45,7 @@ type usageLog struct {
 	mu    sync.Mutex
 	path  string
 	days  map[string]*usageDay // by local date, 2006-01-02
+	hours map[string]*usageDay // by local hour, 2006-01-02T15 (last usageHourDays days)
 	dirty bool
 }
 
@@ -43,12 +59,13 @@ type usageDay struct {
 type usageFile struct {
 	Version int                  `json:"version"`
 	Days    map[string]*usageDay `json:"days"`
+	Hours   map[string]*usageDay `json:"hours,omitempty"`
 }
 
 func (u *usageLog) load(path string) {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	u.path, u.days = path, map[string]*usageDay{}
+	u.path, u.days, u.hours = path, map[string]*usageDay{}, map[string]*usageDay{}
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return
@@ -56,6 +73,9 @@ func (u *usageLog) load(path string) {
 	var f usageFile
 	if json.Unmarshal(b, &f) == nil && f.Days != nil {
 		u.days = f.Days
+		if f.Hours != nil { // files from before hourly detail have none
+			u.hours = f.Hours
+		}
 	}
 }
 
@@ -66,7 +86,7 @@ func (u *usageLog) save() {
 		return
 	}
 	u.pruneLocked(time.Now())
-	b, err := json.Marshal(usageFile{Version: 1, Days: u.days})
+	b, err := json.Marshal(usageFile{Version: 2, Days: u.days, Hours: u.hours})
 	if err != nil {
 		return
 	}
@@ -76,7 +96,8 @@ func (u *usageLog) save() {
 	}
 }
 
-// pruneLocked drops days older than usageDays.
+// pruneLocked drops days older than usageDays and hours older than
+// usageHourDays.
 func (u *usageLog) pruneLocked(now time.Time) {
 	cut := now.AddDate(0, 0, -usageDays+1).Format(time.DateOnly)
 	for d := range u.days {
@@ -84,38 +105,77 @@ func (u *usageLog) pruneLocked(now time.Time) {
 			delete(u.days, d)
 		}
 	}
+	hcut := now.AddDate(0, 0, -usageHourDays+1).Format(time.DateOnly)
+	for h := range u.hours {
+		if h < hcut {
+			delete(u.hours, h)
+		}
+	}
 }
 
-// count adds bytes to day under app and via.
+// count adds bytes to day (2006-01-02) and, when hour is set
+// (2006-01-02T15), to that hour, under app, via and the source device.
 func (u *usageLog) count(day, app, via string, up, down int64, source ...string) {
+	u.countAt(day, "", app, via, up, down, source...)
+}
+
+func (u *usageLog) countAt(day, hour, app, via string, up, down int64, source ...string) {
 	if up <= 0 && down <= 0 {
 		return
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	d := u.days[day]
+	dev := ""
+	if len(source) > 0 {
+		dev = source[0]
+	}
+	if u.days == nil {
+		u.days = map[string]*usageDay{}
+	}
+	addUsage(u.days, day, usageDayNames, app, via, dev, up, down)
+	if hour != "" {
+		if u.hours == nil {
+			u.hours = map[string]*usageDay{}
+		}
+		addUsage(u.hours, hour, usageHourNames, app, via, dev, up, down)
+	}
+	u.dirty = true
+}
+
+// addUsage counts bytes in the bucket at key, each dimension holding at
+// most limit names (more go under usageOther).
+func addUsage(buckets map[string]*usageDay, key string, limit int, app, via, dev string, up, down int64) {
+	d := buckets[key]
 	if d == nil {
 		d = &usageDay{Apps: map[string]*[2]int64{}, Vias: map[string]*[2]int64{}, Devices: map[string]*[2]int64{}}
-		u.days[day] = d
-	}
-	add := func(m map[string]*[2]int64, k string) {
-		v := m[k]
-		if v == nil {
-			v = new([2]int64)
-			m[k] = v
-		}
-		v[0] += max(up, 0)
-		v[1] += max(down, 0)
+		buckets[key] = d
 	}
 	if d.Devices == nil {
 		d.Devices = map[string]*[2]int64{}
 	}
-	if len(source) > 0 && source[0] != "" {
-		add(d.Devices, source[0])
+	add := func(m map[string]*[2]int64, k string) {
+		v := m[k]
+		if v == nil {
+			if len(m) >= limit && k != usageOther {
+				other := m[usageOther]
+				if other == nil {
+					other = new([2]int64)
+					m[usageOther] = other
+				}
+				v = other
+			} else {
+				v = new([2]int64)
+				m[k] = v
+			}
+		}
+		v[0] += max(up, 0)
+		v[1] += max(down, 0)
+	}
+	if dev != "" {
+		add(d.Devices, dev)
 	}
 	add(d.Apps, app)
 	add(d.Vias, via)
-	u.dirty = true
 }
 
 func usageApp(c core.Connection) string {
@@ -142,11 +202,11 @@ func (s *Service) sampleUsage(now time.Time) {
 	if u.last == nil {
 		u.last = map[string][2]int64{}
 	}
-	day := now.Format(time.DateOnly)
+	day, hour := now.Format(time.DateOnly), now.Format(usageHourLayout)
 	locals := localAddresses()
 	step := func(c core.Connection) {
 		prev := u.last[c.ID]
-		u.count(day, usageApp(c), usageVia(c), c.Upload-prev[0], c.Download-prev[1], sourceDeviceIP(c, locals))
+		u.countAt(day, hour, usageApp(c), usageVia(c), c.Upload-prev[0], c.Download-prev[1], sourceDeviceIP(c, locals))
 	}
 	open := map[string]bool{}
 	sampled := false

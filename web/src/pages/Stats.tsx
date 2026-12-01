@@ -1,67 +1,70 @@
-import { useMemo, useState } from "react";
-import { BarChart3 } from "lucide-react";
-import { api, type UsageDay, type UsageItem } from "../api";
+import { useEffect, useState } from "react";
+import { BarChart3, X } from "lucide-react";
+import { api, type UsageBy, type UsageDay, type UsagePoint, type UsageRange, type UsageSeries, type UsageSeriesItem } from "../api";
 import { useT } from "../i18n";
 import { bytes } from "../format";
 import { Empty, PageHeader, PageLoad, Segmented, usePoll } from "../components/ui";
 
-type Range = "1" | "7" | "30" | "90";
-
 const total = (x: { up: number; down: number }) => x.up + x.down;
 
-// sum merges items with the same name across days, largest first.
-function sum(days: UsageDay[], key: "apps" | "vias"): UsageItem[] {
-  const m = new Map<string, UsageItem>();
-  for (const d of days)
-    for (const it of d[key]) {
-      const v = m.get(it.name) ?? { name: it.name, up: 0, down: 0 };
-      v.up += it.up;
-      v.down += it.down;
-      m.set(it.name, v);
-    }
-  return [...m.values()].sort((a, b) => total(b) - total(a) || a.name.localeCompare(b.name));
+// localDate formats a day offset from today (local) as 2006-01-02.
+function localDate(offset = 0): string {
+  const d = new Date();
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + offset);
+  return `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`;
 }
 
-// lastDays lists the dates of the last n days (local), oldest first, so days
-// without traffic still get a (zero) bar.
-function lastDays(n: number): string[] {
-  const out: string[] = [];
-  const d = new Date();
-  for (let i = n - 1; i >= 0; i--) {
-    const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() - i);
-    out.push(`${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, "0")}-${String(x.getDate()).padStart(2, "0")}`);
-  }
-  return out;
-}
+// bucketLabel: 2006-01-02T15 -> 15:00, 2006-01-02 -> 01-02.
+const bucketLabel = (b: string) => (b.includes("T") ? `${b.slice(11, 13)}:00` : b.slice(5));
 
 export default function Stats() {
   const { t } = useT();
-  const [range, setRange] = useState<Range>("30");
-  const { data, error, reload } = usePoll(() => api.stats(Number(range)), 30000);
+  const [range, setRange] = useState<UsageRange>("7d");
+  const [by, setBy] = useState<UsageBy>("app");
+  const [picked, setPicked] = useState<string>();
+  // Days (for the tiles) and months; the series follows range and dimension.
+  const usage = usePoll(() => api.stats(31), 30000);
+  const series = usePoll(() => api.statsSeries(by, range), 30000);
+  const reloadSeries = series.reload;
+  useEffect(() => {
+    setPicked(undefined);
+    reloadSeries();
+  }, [by, range, reloadSeries]);
+
+  const data = usage.data;
   const days = data?.days ?? [];
-  const apps = useMemo(() => sum(days, "apps"), [days]);
-  const vias = useMemo(() => sum(days, "vias"), [days]);
-  const all = days.reduce((a, d) => ({ up: a.up + d.up, down: a.down + d.down }), { up: 0, down: 0 });
-  const today = days.find((d) => d.date === lastDays(1)[0]);
-  const month = data?.months[data.months.length - 1];
+  const n = range === "today" ? 1 : range === "7d" ? 7 : 30;
+  const since = localDate(1 - n);
+  const inRange = days
+    .filter((d) => d.date >= since)
+    .reduce((a, d) => ({ up: a.up + d.up, down: a.down + d.down }), {
+      up: 0,
+      down: 0,
+    });
+  const zero = { up: 0, down: 0 };
+  const today = days.find((d) => d.date === localDate()) ?? zero;
+  const yesterday = days.find((d) => d.date === localDate(-1)) ?? zero;
+  const month = data?.months[data.months.length - 1] ?? zero;
+  const s = series.data;
+  // A slower answer for the previous choice is shown dimmed until the new one comes.
+  const fresh = s?.by === by && s?.range === range;
 
   return (
     <>
       <PageHeader title={t("stats.title")} subtitle={t("stats.subtitle")}>
-        <Segmented<Range>
+        <Segmented<UsageRange>
           value={range}
           onChange={setRange}
           options={[
-            { value: "1", label: t("stats.today") },
-            { value: "7", label: t("stats.days", { n: 7 }) },
-            { value: "30", label: t("stats.days", { n: 30 }) },
-            { value: "90", label: t("stats.days", { n: 90 }) },
+            { value: "today", label: t("stats.today") },
+            { value: "7d", label: t("stats.days", { n: 7 }) },
+            { value: "30d", label: t("stats.days", { n: 30 }) },
           ]}
         />
       </PageHeader>
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         {!data ? (
-          <PageLoad error={error} onRetry={reload} />
+          <PageLoad error={usage.error} onRetry={usage.reload} />
         ) : data.months.length === 0 ? (
           <Empty icon={<BarChart3 size={28} />} title={t("stats.empty")}>
             {t("stats.emptyHint")}
@@ -69,21 +72,72 @@ export default function Stats() {
         ) : (
           <>
             <div className="grid grid-cols-3 gap-3.5">
-              <Tile label={range === "1" ? t("stats.today") : t("stats.inRange", { n: range })} v={all} />
-              <Tile label={t("stats.today")} v={today ?? { up: 0, down: 0 }} />
-              <Tile label={t("stats.thisMonth")} v={month ?? { up: 0, down: 0 }} />
+              <Tile label={range === "today" ? t("stats.today") : t("stats.inRange", { n })} v={inRange} />
+              <Tile label={range === "today" ? t("stats.yesterday") : t("stats.today")} v={range === "today" ? yesterday : today} />
+              <Tile label={t("stats.thisMonth")} v={month} />
             </div>
-            {range !== "1" && <DayChart days={days} n={Number(range)} />}
-            <div className="grid grid-cols-2 gap-3.5 max-[1000px]:grid-cols-1">
-              <Breakdown title={t("stats.byApp")} items={apps} />
-              <Breakdown title={t("stats.byLine")} items={vias} />
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Segmented<UsageBy>
+                value={by}
+                onChange={setBy}
+                options={[
+                  { value: "app", label: t("stats.byApp") },
+                  { value: "line", label: t("stats.byLine") },
+                  { value: "device", label: t("stats.byDevice") },
+                ]}
+              />
+              {s && fresh && s.items.length > 0 && <span className="text-[12px] text-muted">{t("stats.pickHint")}</span>}
             </div>
-            {data && data.months.length > 0 && <Months months={data.months} />}
+            {!s ? (
+              <PageLoad error={series.error} onRetry={series.reload} />
+            ) : (
+              <div className={`space-y-4 transition-opacity ${fresh ? "" : "opacity-60"}`}>
+                <SeriesView s={s} picked={picked} onPick={setPicked} />
+              </div>
+            )}
+            <Months months={data.months} />
           </>
         )}
       </div>
     </>
   );
+}
+
+function SeriesView({ s, picked, onPick }: { s: UsageSeries; picked?: string; onPick: (name?: string) => void }) {
+  const { t } = useT();
+  const item = s.items.find((it) => it.name === picked);
+  if (s.items.length === 0)
+    return (
+      <div className="card px-4 py-8 text-center text-[13px] text-muted">
+        {s.by === "device" ? (
+          <>
+            <div className="font-medium text-fg">{t("stats.noDevices")}</div>
+            <div className="mt-1">{t("stats.noDevicesHint")}</div>
+          </>
+        ) : (
+          t("stats.none")
+        )}
+      </div>
+    );
+  const title = item ? itemName(item, t("stats.other")) : s.by === "device" ? t("stats.allDevices") : t("stats.all");
+  return (
+    <>
+      <Chart
+        title={title}
+        sub={s.range === "today" ? t("stats.perHour") : t("stats.perDay")}
+        buckets={s.buckets}
+        points={item ? item.series : s.total}
+        onClear={item ? () => onPick(undefined) : undefined}
+      />
+      <Ranking s={s} picked={picked} onPick={onPick} />
+    </>
+  );
+}
+
+// itemName is how the page names an app, line or device: a device by its
+// name on the Devices page, else its address; the rest as one "Other".
+function itemName(it: UsageSeriesItem, other: string) {
+  return it.other ? other : it.label || it.name;
 }
 
 function Tile({ label, v }: { label: string; v: { up: number; down: number } }) {
@@ -93,28 +147,38 @@ function Tile({ label, v }: { label: string; v: { up: number; down: number } }) 
       <div className="text-[12px] text-muted">{label}</div>
       <div className="mt-1.5 font-mono text-[22px] font-semibold tabular-nums">{bytes(total(v))}</div>
       <div className="mt-0.5 font-mono text-[11px] tabular-nums text-muted">
-        ↓ {bytes(v.down)} · ↑ {bytes(v.up)}
+        <span className="whitespace-nowrap">↓ {bytes(v.down)}</span> · <span className="whitespace-nowrap">↑ {bytes(v.up)}</span>
         <span className="sr-only"> {t("stats.downUp")}</span>
       </div>
     </div>
   );
 }
 
-// DayChart: one bar per day, download (accent) under upload (neutral grey),
-// with a 2px gap between them; hover shows the day's numbers.
-function DayChart({ days, n }: { days: UsageDay[]; n: number }) {
+// Chart: one bar per hour or day, download (accent) under upload (neutral
+// grey), with a 2px gap between them; hover shows the bucket's numbers.
+function Chart({ title, sub, buckets, points, onClear }: { title: string; sub: string; buckets: string[]; points: UsagePoint[]; onClear?: () => void }) {
   const { t } = useT();
   const [hover, setHover] = useState<number>();
-  const by = new Map(days.map((d) => [d.date, d]));
-  const dates = lastDays(n);
-  const rows = dates.map((date) => by.get(date) ?? { date, up: 0, down: 0, apps: [], vias: [] });
-  const max = Math.max(1, ...rows.map(total));
+  const max = Math.max(1, ...points.map(total));
   const H = 140;
-  const h = hover !== undefined ? rows[hover] : undefined;
+  const h = hover !== undefined ? points[hover] : undefined;
+  const hourly = buckets[0]?.includes("T");
+  const at = (i: number) => (hourly ? `${bucketLabel(buckets[i])}–${String((Number(buckets[i].slice(11, 13)) + 1) % 24).padStart(2, "0")}:00` : buckets[i]);
   return (
-    <div className="card p-4">
-      <div className="mb-3 flex items-center justify-between text-[12px]">
-        <span className="font-medium">{t("stats.perDay")}</span>
+    <div className="card p-4" data-chart>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-[12px]">
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="truncate font-medium" data-chart-title>
+            {title}
+          </span>
+          <span className="shrink-0 text-muted">· {sub}</span>
+          {onClear && (
+            <button className="flex shrink-0 items-center gap-1 rounded-md px-1.5 py-0.5 text-accent2 hover:bg-fg/[0.06]" onClick={onClear}>
+              <X size={12} />
+              {t("stats.showAll")}
+            </button>
+          )}
+        </span>
         <span className="flex items-center gap-3 text-muted">
           <span className="flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-sm bg-accent" />
@@ -128,15 +192,15 @@ function DayChart({ days, n }: { days: UsageDay[]; n: number }) {
       </div>
       <div className="relative">
         <div className="flex items-end gap-[2px]" style={{ height: H }} onMouseLeave={() => setHover(undefined)}>
-          {rows.map((r, i) => {
+          {points.map((r, i) => {
             const dh = (r.down / max) * H;
             const uh = (r.up / max) * H;
             return (
               <div
-                key={r.date}
+                key={buckets[i]}
                 className="flex h-full min-w-0 flex-1 flex-col justify-end"
                 onMouseEnter={() => setHover(i)}
-                aria-label={`${r.date}: ${bytes(total(r))}`}
+                aria-label={`${at(i)}: ${bytes(total(r))}`}
               >
                 <div className={`flex flex-col justify-end gap-[2px] ${hover === i ? "opacity-100" : hover === undefined ? "opacity-90" : "opacity-50"}`}>
                   {uh >= 1 && <div className="rounded-t-[3px] bg-fg/30" style={{ height: uh }} />}
@@ -148,56 +212,106 @@ function DayChart({ days, n }: { days: UsageDay[]; n: number }) {
         </div>
         {h && (
           <div
-            className="card pointer-events-none absolute top-0 z-10 px-3 py-2 text-[12px] shadow-lg"
-            style={hover! < rows.length / 2 ? { left: `${((hover! + 1) / rows.length) * 100}%` } : { right: `${((rows.length - hover!) / rows.length) * 100}%` }}
+            className="card pointer-events-none absolute top-0 z-10 whitespace-nowrap px-3 py-2 text-[12px] shadow-lg"
+            style={
+              hover! < points.length / 2
+                ? { left: `${((hover! + 1) / points.length) * 100}%` }
+                : {
+                    right: `${((points.length - hover!) / points.length) * 100}%`,
+                  }
+            }
           >
-            <div className="font-medium">{h.date}</div>
+            <div className="font-medium">{at(hover!)}</div>
             <div className="font-mono tabular-nums text-muted">
               ↓ {bytes(h.down)} · ↑ {bytes(h.up)}
             </div>
-            {h.apps[0] && <div className="mt-1 text-muted">{t("stats.topApp", { app: h.apps[0].name })}</div>}
           </div>
         )}
       </div>
       <div className="mt-1.5 flex justify-between border-t border-line pt-1.5 font-mono text-[10.5px] text-muted">
-        <span>{dates[0].slice(5)}</span>
-        <span>{dates[dates.length - 1].slice(5)}</span>
+        {hourly ? (
+          <>
+            <span>00:00</span>
+            <span>06:00</span>
+            <span>12:00</span>
+            <span>18:00</span>
+            <span>23:00</span>
+          </>
+        ) : (
+          <>
+            <span>{bucketLabel(buckets[0])}</span>
+            <span>{bucketLabel(buckets[buckets.length - 1])}</span>
+          </>
+        )}
       </div>
     </div>
   );
 }
 
-function Breakdown({ title, items }: { title: string; items: UsageItem[] }) {
+// Ranking lists the items largest first ("Other" last): name, a small
+// curve, share of the total and bytes. Clicking one shows it in the chart.
+function Ranking({ s, picked, onPick }: { s: UsageSeries; picked?: string; onPick: (name?: string) => void }) {
   const { t } = useT();
-  const [all, setAll] = useState(false);
-  const top = items[0] ? total(items[0]) : 1;
-  const shown = all ? items : items.slice(0, 8);
+  const all = Math.max(1, total(s));
+  const top = Math.max(1, ...s.items.map(total));
+  // Today's curves stop at the current hour rather than falling to zero.
+  const d = new Date();
+  const hourNow = `${localDate()}T${String(d.getHours()).padStart(2, "0")}`;
+  const upTo = s.range === "today" && s.buckets.includes(hourNow) ? s.buckets.indexOf(hourNow) + 1 : s.buckets.length;
   return (
-    <div className="card p-4">
-      <div className="mb-2 text-[12px] font-medium">{title}</div>
-      {items.length === 0 ? (
-        <div className="py-4 text-[12px] text-muted">{t("stats.none")}</div>
-      ) : (
-        <ul className="space-y-2">
-          {shown.map((it) => (
-            <li key={it.name} title={`↓ ${bytes(it.down)} · ↑ ${bytes(it.up)}`}>
-              <div className="flex items-baseline justify-between gap-3 text-[13px]">
-                <span className="truncate">{it.name}</span>
-                <span className="shrink-0 font-mono text-[11.5px] tabular-nums text-muted">{bytes(total(it))}</span>
-              </div>
-              <div className="mt-1 h-1 rounded-full bg-fg/[0.06]">
-                <div className="h-1 rounded-full bg-accent" style={{ width: `${Math.max(1, (total(it) / top) * 100)}%` }} />
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-      {items.length > 8 && (
-        <button className="mt-3 text-[12px] text-accent2 hover:underline" onClick={() => setAll((v) => !v)}>
-          {all ? t("stats.less") : t("stats.more", { n: items.length - 8 })}
-        </button>
-      )}
-    </div>
+    <ul className="card p-2" aria-label={t("stats.ranking")}>
+      {s.items.map((it) => {
+        const on = it.name === picked;
+        const share = (total(it) / all) * 100;
+        const name = itemName(it, t("stats.other"));
+        return (
+          <li key={it.name}>
+            <button
+              aria-pressed={on}
+              data-item={it.name}
+              title={`↓ ${bytes(it.down)} · ↑ ${bytes(it.up)}`}
+              onClick={() => onPick(on ? undefined : it.name)}
+              className={`grid w-full grid-cols-[minmax(0,1fr)_96px_minmax(64px,140px)_72px] items-center gap-4 rounded-lg px-2.5 py-2 text-left max-[960px]:grid-cols-[minmax(0,1fr)_72px_minmax(48px,96px)_68px] max-[960px]:gap-3 ${
+                on ? "bg-accent/[0.12]" : "hover:bg-fg/[0.04]"
+              }`}
+            >
+              <span className="min-w-0">
+                <span className={`block truncate text-[13px] ${it.other ? "text-muted" : ""}`}>{name}</span>
+                {s.by === "device" && it.label && <span className="block truncate font-mono text-[11px] text-muted">{it.name}</span>}
+              </span>
+              <Spark points={it.series.slice(0, upTo)} />
+              <span className="flex items-center gap-2">
+                <span className="h-1 min-w-0 flex-1 rounded-full bg-fg/[0.06]">
+                  <span
+                    className={`block h-1 rounded-full ${it.other ? "bg-fg/30" : "bg-accent"}`}
+                    style={{
+                      width: `${Math.max(1, (total(it) / top) * 100)}%`,
+                    }}
+                  />
+                </span>
+                <span className="w-9 shrink-0 text-right font-mono text-[11px] tabular-nums text-muted">{share < 1 ? "<1" : Math.round(share)}%</span>
+              </span>
+              <span className="text-right font-mono text-[12px] tabular-nums">{bytes(total(it))}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+// Spark is a small line of an item's usage per bucket.
+function Spark({ points }: { points: UsagePoint[] }) {
+  const W = 96;
+  const H = 22;
+  const max = Math.max(1, ...points.map(total));
+  const step = points.length > 1 ? W / (points.length - 1) : W;
+  const d = points.map((p, i) => `${i ? "L" : "M"}${(i * step).toFixed(1)},${(H - 1 - (total(p) / max) * (H - 2)).toFixed(1)}`).join(" ");
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-[22px] w-full text-accent" aria-hidden>
+      <path d={`${d} L${W},${H} L0,${H} Z`} className="fill-current opacity-15" />
+      <path d={d} fill="none" stroke="currentColor" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+    </svg>
   );
 }
 

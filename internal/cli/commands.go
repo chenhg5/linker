@@ -810,6 +810,20 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "stats", Verb: "series", Summary: "data used over time by app, line or device: today by hour, 7 or 30 days by day, largest first with a curve each",
+			Flags: []FlagSpec{
+				{Name: "by", Kind: KindString, Default: "app", Usage: "app, line or device"},
+				{Name: "range", Kind: KindString, Default: "7d", Usage: "today, 7d or 30d"},
+				{Name: "top", Kind: KindInt, Default: "10", Usage: "items before the rest are one \"Other\" (1 to 50)"},
+			},
+			Example: "linker stats series --by device --range today",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := url.Values{"by": {e.Str("by")}, "range": {e.Str("range")}, "top": {strconv.Itoa(e.Int("top"))}}
+				return do[api.UsageSeries](ctx, e, http.MethodGet, "/v1/stats/series?"+q.Encode(), nil)
+			},
+			Human: humanUsageSeries,
+		},
+		{
 			Noun: "stats", Verb: "show", Summary: "data used per day and month, by app and by line (kept 90 days in stats.json)",
 			Aliases: []string{"usage show"},
 			Flags:   []FlagSpec{{Name: "days", Kind: KindInt, Default: "7", Usage: "how many recent days (up to 90)"}},

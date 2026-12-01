@@ -350,6 +350,7 @@ func routes(s *Service) http.Handler {
 		return s.RouteDevice(req)
 	})
 	h("GET /v1/stats", func(r *http.Request) (any, error) { return s.Usage(r.URL.Query()) })
+	h("GET /v1/stats/series", func(r *http.Request) (any, error) { return s.UsageSeries(r.URL.Query()) })
 	h("GET /v1/network", func(r *http.Request) (any, error) { return s.NetworkInfo(), nil })
 	h("POST /v1/network/policies", func(r *http.Request) (any, error) {
 		var req api.NetworkPolicyRequest

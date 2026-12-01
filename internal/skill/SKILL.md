@@ -27,6 +27,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Live connections: host, app, rule, route | `linker conn list` | `list_connections` |
 | Request history (also closed), by app/host/route | `linker request list --app Chrome` | `list_requests` |
 | Data used per day/month, by app and line | `linker stats show --days 7` | `get_stats` |
+| Which app, line or device used the most, and when (today by hour, 7d/30d by day) | `linker stats series --by device --range today` | `get_usage_series` |
 | Which rule and node a request uses, and why | `linker route explain --host api.openai.com [--process Cursor]` | `explain_route` |
 | Policy groups and members | `linker group list` | `list_groups` |
 | Nodes (secrets masked) | `linker node list` | `list_nodes` |

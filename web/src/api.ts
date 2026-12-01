@@ -284,6 +284,37 @@ export interface Usage {
   months: UsageDay[];
 }
 
+// UsageSeries is GET /v1/stats/series: data used over time by app, line or
+// device. Buckets are hours of today (2006-01-02T15) or days (2006-01-02),
+// oldest first; Total and each item's series line up with them. Items are
+// largest first, then at most one item with other: true (the rest).
+export type UsageBy = "app" | "line" | "device";
+export type UsageRange = "today" | "7d" | "30d";
+
+export interface UsagePoint {
+  up: number;
+  down: number;
+}
+
+export interface UsageSeriesItem {
+  name: string;
+  label?: string; // a device's name, when known
+  up: number;
+  down: number;
+  series: UsagePoint[];
+  other?: boolean;
+}
+
+export interface UsageSeries {
+  by: UsageBy;
+  range: UsageRange;
+  buckets: string[];
+  total: UsagePoint[];
+  up: number;
+  down: number;
+  items: UsageSeriesItem[];
+}
+
 // Network is GET /v1/network: the network this computer is on and the
 // network policies (switch mode or lines by network).
 export interface NetworkSnapshot {
@@ -644,6 +675,7 @@ export const api = {
   setSubscription: (req: SubscriptionSet) => call<Change>("POST", "/v1/subscriptions/set", req),
   previewSubscription: (req: SubscriptionSet) => call<SubscriptionPreview>("POST", "/v1/subscriptions/preview", req),
   stats: (days = 30) => call<Usage>("GET", `/v1/stats?days=${days}`),
+  statsSeries: (by: UsageBy, range: UsageRange, top = 10) => call<UsageSeries>("GET", `/v1/stats/series?by=${by}&range=${range}&top=${top}`),
   requests: (q: RequestQuery = {}) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") p.set(k, String(v));
