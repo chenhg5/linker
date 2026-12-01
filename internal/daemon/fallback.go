@@ -4,6 +4,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
 )
 
@@ -49,7 +50,9 @@ func (s *Service) noteFallback(groups []core.GroupState) {
 			continue
 		}
 		if why := g.Unhealthy[prev]; why != "" {
-			s.event("select", "%s: %s → %s (fallback: %s is unavailable: %s)", g.Name, prev, g.Selected, prev, why)
+			// A failover: the same structured event as a url-test group's, so
+			// it reaches notifications (LNK-48) under "failover".
+			s.eventCode("select", sum(api.EvGroupFailover, "%s: %s stopped answering; now on %s", "group", g.Name, "from", prev, "to", g.Selected))
 			continue
 		}
 		if indexOf(g.Members, g.Selected) < indexOf(g.Members, prev) {

@@ -23,7 +23,7 @@ func TestFallbackSwitchEvents(t *testing.T) {
 	for _, e := range s.Events(0).Events {
 		texts = append(texts, e.Kind+" "+e.Text)
 	}
-	want := "select Backup: HK → JP (fallback: HK is unavailable: 3 connection failures in a row: refused)\nselect Backup: JP → HK (fallback: HK is back)"
+	want := "select Backup: HK stopped answering; now on JP\nselect Backup: JP → HK (fallback: HK is back)"
 	if strings.Join(texts, "\n") != want {
 		t.Fatalf("events:\n%s", strings.Join(texts, "\n"))
 	}

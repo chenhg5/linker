@@ -623,7 +623,7 @@ const en = {
   "pol.backupWhy": "{name}: {reason}",
   "pol.backupUnknown": "down (checking again)",
   "pol.downCheck": "health check failed ({err})",
-  "pol.downFailures": "{n} connections in a row failed ({err})",
+  "pol.downFailures": "{n, plural, one {# connection} other {# connections in a row}} failed ({err})",
   "share.action": "Share {name}",
   "share.title": "Share {name}",
   "share.link": "Share link",
