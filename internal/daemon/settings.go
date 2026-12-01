@@ -26,8 +26,10 @@ func (s *Service) Settings() api.Settings {
 	for k, v := range p.DNS.Hosts {
 		out.DNSHosts[k] = append(profile.HostValue{}, v...)
 	}
+	speed := !s.st.HideMenuBarSpeed
 	s.mu.Unlock()
 	if s.appExe != "" {
+		out.MenuBarSpeed = &speed
 		if on, err := autostart.Enabled(); err == nil {
 			out.LaunchAtLogin = &on
 			out.LaunchAtLoginSupported = true
@@ -68,6 +70,15 @@ func (s *Service) SetSettings(req api.Settings) (api.Change, error) {
 	}
 	if req.LaunchAtLogin != nil && s.appExe == "" {
 		return api.Change{}, errorf(api.CodeUnsupported, "launch at login is set from the Linker app", "not running inside the Linker app")
+	}
+	if req.MenuBarSpeed != nil && s.appExe == "" {
+		return api.Change{}, errorf(api.CodeUnsupported, "the menu bar is the Linker app's", "not running inside the Linker app")
+	}
+	if req.MenuBarSpeed != nil && !req.DryRun {
+		s.mu.Lock()
+		s.st.HideMenuBarSpeed = !*req.MenuBarSpeed
+		s.saveState()
+		s.mu.Unlock()
 	}
 	s.mu.Lock()
 	p := s.prof.Clone()
@@ -158,4 +169,11 @@ func clean(xs []string) []string {
 		}
 	}
 	return out
+}
+
+// MenuBarSpeed reports whether the menu-bar icon shows the speed.
+func (s *Service) MenuBarSpeed() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.st.HideMenuBarSpeed
 }

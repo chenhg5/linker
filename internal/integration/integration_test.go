@@ -265,6 +265,10 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	if len(tr.Results) != 2 || tr.Results[0].Error != "" {
 		t.Fatalf("test = %+v", tr)
 	}
+	// The results are remembered for the menu bar and the window.
+	if d := h.svc.Delays().Delays; len(d) != 2 || d[tr.Results[0].Name].MS != tr.Results[0].MS {
+		t.Fatalf("delays = %+v", d)
+	}
 
 	// Explain uses the live selection.
 	var ex map[string]any
