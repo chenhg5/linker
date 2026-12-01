@@ -78,6 +78,34 @@ export interface Rule {
   policy: string;
   no_resolve?: boolean;
   line: string;
+  conditions?: Rule[]; // AND, OR, NOT: their parts (rules without policy)
+  source?: RuleSource; // which page wrote it
+  error?: string; // set when Linker cannot read the line
+}
+
+export type RuleSource = "device" | "app" | "browser" | "site" | "category" | "list" | "final" | "manual";
+
+export interface RuleTypeInfo {
+  type: string;
+  kind: string; // domain, keyword, regex, cidr, country, category, process, path, port, network, ruleset, user, logical, final, text
+  example?: string;
+  no_resolve?: boolean;
+  logical?: boolean;
+  max_conditions?: number;
+}
+
+export interface RuleTypes {
+  types: RuleTypeInfo[];
+  policies: string[]; // DIRECT, REJECT, groups, nodes
+  groups: string[];
+  rule_sets: string[];
+}
+
+export interface RuleCheckResult {
+  ok: boolean;
+  rule?: Rule;
+  error?: string;
+  suggestion?: string;
 }
 
 export interface Subscription {
@@ -93,6 +121,7 @@ export interface Subscription {
 export interface Explanation {
   mode: string;
   rule?: string;
+  rule_index?: number;
   policy: string;
   chain?: string[];
   node?: string;
@@ -440,10 +469,13 @@ export const api = {
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
   rules: () => call<{ rules: Rule[] }>("GET", "/v1/rules"),
   addRule: (rule: string, position = 0) => call<Change>("POST", "/v1/rules/add", { rule, position }),
+  ruleTypes: () => call<RuleTypes>("GET", "/v1/rules/types"),
+  checkRule: (rule: string, index?: number) => call<RuleCheckResult>("POST", "/v1/rules/check", { rule, index }),
+  updateRule: (index: number, rule: string) => call<Change>("POST", "/v1/rules/update", { index, rule }),
   moveRule: (from: number, to: number) => call<Change>("POST", "/v1/rules/move", { from, to }),
   removeRule: (index: number) => call<Change>("POST", "/v1/rules/remove", { index }),
-  explain: (host: string, process?: string) =>
-    call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined }),
+  explain: (host: string, process?: string, port?: number) =>
+    call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined, port: port || undefined }),
   subscriptions: () => call<Subscription[]>("GET", "/v1/subscriptions"),
   addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string }) =>
     call<Change>("POST", "/v1/subscriptions/add", { ...s, update: true }),
