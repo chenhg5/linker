@@ -99,6 +99,13 @@ func routes(s *Service) http.Handler {
 		return s.ExportBackup(req)
 	})
 	h("GET /v1/profile/backups", func(r *http.Request) (any, error) { return s.ListBackups() })
+	h("POST /v1/profile/checkpoint", func(r *http.Request) (any, error) {
+		var req api.Checkpoint
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.Checkpoint(req)
+	})
 	h("POST /v1/profile/restore/preview", func(r *http.Request) (any, error) {
 		var req api.RestorePreviewRequest
 		if err := decode(r, &req); err != nil {
@@ -272,6 +279,13 @@ func routes(s *Service) http.Handler {
 		_, _ = w.Write(b)
 	})
 	h("GET /v1/settings", func(r *http.Request) (any, error) { return s.Settings(), nil })
+	h("PATCH /v1/settings", func(r *http.Request) (any, error) {
+		var req api.SettingsPatch
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.PatchSettings(req)
+	})
 	h("PUT /v1/settings", func(r *http.Request) (any, error) {
 		var req api.Settings
 		if err := decode(r, &req); err != nil {
@@ -308,6 +322,20 @@ func routes(s *Service) http.Handler {
 		return s.CloseConnections(req)
 	})
 	h("GET /v1/groups", func(r *http.Request) (any, error) { return s.Groups() })
+	h("POST /v1/groups/set", func(r *http.Request) (any, error) {
+		var req api.GroupSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetGroup(req)
+	})
+	h("POST /v1/groups/remove", func(r *http.Request) (any, error) {
+		var req api.GroupRemove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveGroup(req)
+	})
 	h("POST /v1/groups/select", func(r *http.Request) (any, error) {
 		var req api.SelectRequest
 		if err := decode(r, &req); err != nil {

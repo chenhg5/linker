@@ -1,70 +1,139 @@
 ---
 name: linker
-description: Control the user's Linker proxy app (Surge-like, sing-box core) with the `linker` CLI - check status and live traffic, see which app/site goes through which node, test latency, switch nodes, change routing rules, import nodes and subscriptions. Use when the user mentions Linker, proxies/VPN nodes, "which route does X take", making an app or site go through a node, or network routing on this computer.
+description: Control the user's Linker proxy app (Surge-like, sing-box core) with the `linker` CLI or its MCP tools - check status and live traffic, see which app/site goes through which node, test latency and pick the fastest, switch nodes, route sites and apps, edit rules and policy groups, switch by network, manage subscriptions, undo configuration changes. Use when the user mentions Linker, proxies/VPN nodes, "which route does X take", making an app or site go through a node, or network routing on this computer.
 ---
 
 # Linker: the user's proxy app
 
-Linker routes this computer's traffic through proxy nodes by rules. The `linker` CLI talks to
-the running Linker app (or `linker daemon run`). Every command is `linker <noun> <verb>`;
-output is JSON when piped. `linker schema` lists every command, flag and exit code.
+Linker routes this computer's traffic through proxy nodes by rules. Everything the app can do,
+you can do too, two ways:
+
+- **CLI**: `linker <noun> <verb>` talks to the running Linker app (or `linker daemon run`).
+  Output is JSON when piped. `linker schema` lists every command, flag and exit code.
+- **MCP**: `linker mcp` serves the same operations as tools over stdio (`linker skill install`
+  and the app's AI page set it up). Tool names are given below next to each command.
 
 Exit codes: 0 ok · 2 bad usage · 3 not found · 4 auth · 5 invalid/conflict · 6 Linker not running
 (ask the user to open the Linker app) · 7 unsupported · 10 dry run ok.
-Errors are JSON on stderr with `message` and `suggestion`: follow the suggestion.
+Errors are JSON with `message`, `suggestion` and sometimes `details` (for example what still uses
+a group): follow the suggestion. MCP tools report the same as an error result.
 
 ## Look before you change
 
-```bash
-linker status                    # on/off, mode, proxy address, groups and what each uses
-linker traffic show              # speed, totals, open connections
-linker conn list                 # live connections: host, app, rule, route (group → node)
-linker group list                # policy groups and members
-linker rule list                 # rules in match order (first match wins)
-linker route explain --host api.openai.com [--process Cursor]   # which rule/node, and why
-linker node test --group Proxy   # latency, fastest first (needs Linker on)
-linker node speed                # real download speed; moves Auto groups to the fastest (~1 MB per node)
-linker event list                # why traffic went where it did: speed picks, switches, app routes, reloads
-linker net check                 # "it's slow": is it the Wi-Fi/mobile network or the node? (verdict: ok, local, line, offline)
-linker node locate [--name N] [--force]   # real exit country/city per node, measured through the node (needs Linker on)
-```
+| What | CLI | MCP |
+|---|---|---|
+| On/off, mode, proxy address, groups and what each uses | `linker status` | `status` |
+| Speed, totals, open connections | `linker traffic show` | `traffic` |
+| Live connections: host, app, rule, route | `linker conn list` | `list_connections` |
+| Request history (also closed), by app/host/route | `linker request list --app Chrome` | `list_requests` |
+| Data used per day/month, by app and line | `linker stats show --days 7` | `get_stats` |
+| Which rule and node a request uses, and why | `linker route explain --host api.openai.com [--process Cursor]` | `explain_route` |
+| Policy groups and members | `linker group list` | `list_groups` |
+| Nodes (secrets masked) | `linker node list` | `list_nodes` |
+| A node's share link (secrets are placeholders unless the user explicitly asks for them) | `linker node share --name "HK 01" [--secrets]` | `share_node` |
+| Export nodes as Clash, sing-box or a link list (same secrets rule; subscription URLs never included) | `linker node export --format clash [--secrets] [--output file]` | `export_nodes` |
+| Rules in match order (first match wins) | `linker rule list` / `linker rule types` | `list_rules` / `rule_types` |
+| Sites: categories, own sites, rule lists, everything else | `linker site list` | `list_sites` |
+| Apps seen recently and their routes | `linker app list` | `list_apps` |
+| Last latency per node (no new test) | `linker node delays` | `get_delays` |
+| Exit country/city per node | `linker node locate [--force]` | `list_regions` (cached), `locate_nodes` (measures) |
+| Why traffic went where it did | `linker event list` | `list_events` |
+| "It's slow": Wi-Fi or the node? | `linker net check` | `check_network` |
+| What could take traffic over (VPNs, DNS, proxies) | `linker net audit` | `audit_network` |
+| The network this computer is on, and its policy | `linker network show` | `get_network` |
+| Subscriptions: plan used/left, expiry, failures | `linker sub list` | `list_subscriptions` |
+| LAN devices using this computer as a gateway | `linker device list` / `device setup` | `list_devices` / `get_lan_setup` |
+| Settings (listen, LAN, DNS, ...) | `linker settings show` / `dns show` | `get_settings` |
+| A DNS answer as Linker resolves it | `linker dns query --name example.com` | `dns_query` |
+| Do the big sites open? | `linker site check` | `check_sites` |
+| Configuration recovery points | `linker profile list-backups` | `list_profile_backups` |
+| A newer Linker? | `linker update check` | `check_update` |
+
+## Typical tasks
+
+**Make chatgpt.com go through a US node.**
+1. `linker node list` / `list_nodes` (and `list_regions` if names don't say the country): pick a
+   US node, say `us-la-01`. With several, `--via US` picks the fastest US node automatically.
+2. `linker route explain --host chatgpt.com` / `explain_route`: see what it uses now.
+3. `linker site route --domain chatgpt.com --via node:us-la-01 --dry-run`, then without
+   `--dry-run` / `route_site {domain, via: "node:us-la-01"}`.
+4. `explain_route` again to confirm. For a whole kind of site use `--category ai`; for one app,
+   `linker app route --name ChatGPT --via US` / `route_app`.
+
+**Undo a configuration change.** Before a change the user may want to undo, save a recovery
+point: `linker profile checkpoint --reason "..."` / `save_recovery_point` (bulk rule edits, group
+changes and restores save one by themselves; Linker keeps the latest ten). To undo:
+1. `linker profile list-backups` / `list_profile_backups`: the newest point before the change.
+2. `linker profile restore --backup <id>` / `preview_profile_restore {backup_id}`: shows what
+   would change and returns a `preview_id` (valid ten minutes). Tell the user what changes.
+3. `linker profile restore --apply --preview <preview_id>` / `restore_profile {preview_id}`.
+
+**Test all nodes and pick the fastest.**
+- Latency: `linker node test --group Proxy` / `test_latency {group}`; then `get_delays`, and
+  `linker group select --group Proxy --member <fastest>` / `select_node`.
+- Real download speed (better, ~1 MB per node): `linker node speed` / `pick_fastest` moves the
+  automatic groups to the fastest line.
+
+**Home Wi-Fi direct, the office through one line.** On that network:
+`linker netpolicy set --name Home --here --mode direct` / `set_network_policy {name, here: true,
+mode: "direct"}` (matches this network's router; macOS hides Wi-Fi names without Location
+permission, so prefer the router). `--select Proxy=jp-01` picks a line instead. It overlays the
+user's own settings and is never saved as theirs. Remove with `netpolicy remove` /
+`remove_network_policy`.
+
+**Is the subscription about to expire / how much data is left?** `linker sub list` /
+`list_subscriptions`: `usage.remaining`, `usage.days_left`, `usage.alert` (expired, exhausted,
+expiring, low). Update now: `linker sub update` / `update_subscriptions`. Clean node names:
+`linker sub preview` then `sub set --exclude "剩余|到期" --rename "^【.*?】=>" --flag` /
+`preview_subscription` then `set_subscription` (renamed nodes keep their place in groups and
+rules).
+
+**A load-balancing group, or a chain.**
+`linker group set --name Balance --type load-balance --proxies hk-01,jp-01 --strategy consistent-hashing`
+/ `set_group {name, type, proxies, strategy}`; send traffic to it with `route_site`, `route_app`
+or `add_rule`. A chain (node A connects through B): `linker node via --name A --via B` /
+`set_node_via`. `group remove` / `remove_group` is refused while something uses the group; the
+error's `details` say what.
 
 ## Change things (preview with --dry-run first)
 
-```bash
-linker group select --group Proxy --member "Tokyo 02"           # switch node (live)
-linker rule add --rule "DOMAIN-SUFFIX,openai.com,AI"            # site + subdomains → policy (added at top)
-linker rule add --rule "PROCESS-NAME,Cursor,AI"                 # one app → policy
-linker node nickname --name "<node>" --nickname "Home TW"   # display name only; rules keep the node name
-linker app route --name ChatGPT --via US     # one app, all its processes: follow | auto | proxy | direct | country code
-linker update check --force                                     # a newer Linker? (the app installs it from Settings)
-linker tun on                                                   # enhanced mode: every app, even ones ignoring the system proxy (needs the Linker Helper)
-linker tun off
-linker site list                                                # kinds of sites, own sites, rule lists, everything else
-linker site route --category ai --via US                        # ai google streaming social telegram github microsoft apple games ads cn
-linker site route --domain openai.com --via auto                # one site and its subdomains; --via off removes it
-linker site route --final --via proxy                           # everything no rule matches
-linker rulelist add --url "https://.../OpenAI.list" --via US    # subscribe: Surge list, Clash rule-provider, sing-box rule set
-linker rule move --from 5 --to 0                                # reorder
-linker rule remove --rule "DOMAIN-SUFFIX,openai.com,AI"
-linker mode set --mode rule|global|direct
-linker node import --text "vless://...#US"                      # links, base64 list or Clash YAML
-linker sub add --name airport --url "https://..." --group Proxy
-linker settings set --listen 127.0.0.1:7890
-linker core start --system-proxy | linker core stop
-```
+| What | CLI | MCP |
+|---|---|---|
+| Switch a group's member (live) | `linker group select --group Proxy --member "Tokyo 02"` | `select_node` |
+| Route a site, a kind of site, or everything else | `linker site route --domain openai.com --via auto` | `route_site` |
+| Route one app (all its processes) | `linker app route --name ChatGPT --via US` | `route_app` |
+| Route a LAN device | `linker device route --ip 192.168.1.20 --via direct` | `route_device` |
+| Add / check / change / move / remove a rule | `linker rule add/check/set/move/remove` | `add_rule` / `check_rule` / `update_rule` / `move_rule` / `remove_rule` |
+| Subscribe to a rule list; update; remove | `linker rulelist add/update/remove` | `add_rule_list` / `update_rule_lists` / `remove_rule_list` |
+| Add, replace or remove a policy group | `linker group set/remove` | `set_group` / `remove_group` |
+| Chain a node through another | `linker node via --name A --via B` | `set_node_via` |
+| Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |
+| Import nodes (links, base64, Clash YAML) | `linker node import --text "vless://..."` | `import_nodes` |
+| Remove nodes | `linker node remove --name N` | `remove_nodes` |
+| Add / edit / preview / update / remove a subscription | `linker sub add/set/preview/update/remove` | `add_subscription` / `set_subscription` / `preview_subscription` / `update_subscriptions` / `remove_subscription` |
+| Switch by network | `linker netpolicy set/remove` | `set_network_policy` / `remove_network_policy` |
+| Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
+| Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
+| System proxy | `linker sysproxy enable` / `disable` | `set_system_proxy` |
+| Settings (only the ones given change) | `linker settings set --test-url ...` / `dns host-set ...` | `set_settings` |
+| Start / stop Linker | `linker core start --system-proxy` / `core stop` | `start` / `stop` |
+| Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
+| Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |
+| Save a backup file of the configuration | `linker profile backup` | `export_profile_backup` |
+| Install an update (only when the user asks) | `linker update install` | `install_update {confirm: true}` |
 
-Rule format: `TYPE,VALUE,POLICY`. Types: DOMAIN, DOMAIN-SUFFIX, DOMAIN-KEYWORD, DOMAIN-REGEX,
-IP-CIDR, SRC-IP-CIDR, GEOIP, GEOSITE, PROCESS-NAME, PROCESS-PATH, DST-PORT, NETWORK, RULE-SET,
-IN-USER, MATCH. Policies are group names, node names, DIRECT or REJECT. A rule for the same
-type and value replaces the old one.
+Rule format: `TYPE,VALUE,POLICY`. `linker rule types` / `rule_types` lists the types (DOMAIN,
+DOMAIN-SUFFIX, PROCESS-NAME, SUBNET, AND/OR/NOT, ...). Policies are group names, node names,
+DIRECT or REJECT. A rule for the same type and value replaces the old one.
 
 ## Working rules
 
-- Read `linker status` first. If exit code 6, Linker is not running: ask the user to open it.
+- Read `status` first. If exit code 6, Linker is not running: ask the user to open it.
 - Explain a route (`route explain`) before changing rules, and confirm after.
-- Use `--dry-run` for anything you are unsure about.
-- Do not stop Linker, close connections, turn off the system proxy or remove nodes and
+- Use `--dry-run` (`dry_run: true`) for anything you are unsure about; most changes also save a
+  recovery point you can return to.
+- Do not stop Linker, close connections, turn off the system proxy or remove nodes, groups and
   subscriptions unless the user asked: it cuts their network.
-- Never print subscription URLs or node passwords; `linker node list` masks secrets by default.
-- Per-app rules (PROCESS-NAME) see apps that use the system proxy.
+- Install updates only when the user asked for it.
+- Never print subscription URLs, tokens or node passwords; Linker masks them by default.
+- Per-app rules (PROCESS-NAME) see apps that use the system proxy, or every app in enhanced mode.

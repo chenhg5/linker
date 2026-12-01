@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/chenhg5/linker/internal/api"
+
+	"github.com/chenhg5/linker/internal/skill"
 )
 
 func run(t *testing.T, call Caller, lines ...string) []map[string]any {
@@ -177,5 +179,15 @@ func TestShareAndExportNodeTools(t *testing.T) {
 	}
 	if strings.Join(got, "\n") != strings.Join(want, "\n") {
 		t.Fatalf("calls:\n%s", strings.Join(got, "\n"))
+	}
+}
+
+// Every tool is in the skill, so agents learn it exists and when to use
+// it; adding a tool without documenting it fails here.
+func TestSkillNamesEveryTool(t *testing.T) {
+	for _, tl := range tools {
+		if !strings.Contains(string(skill.Content), "`"+tl.Name+"`") && !strings.Contains(string(skill.Content), "`"+tl.Name+" ") {
+			t.Errorf("SKILL.md does not mention MCP tool %s", tl.Name)
+		}
 	}
 }

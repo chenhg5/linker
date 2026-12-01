@@ -166,9 +166,9 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-full">
-      <aside className="drag flex w-[220px] shrink-0 flex-col bg-sidebar px-3.5 pb-4 pt-12">
-        <div className="mb-6 flex items-center gap-3 px-2">
+    <div className="flex h-full overflow-hidden">
+      <aside className="drag flex h-full min-h-0 w-[220px] shrink-0 flex-col bg-sidebar pb-4 pt-12">
+        <div className="mb-6 flex shrink-0 items-center gap-3 px-[22px]">
           <Logo />
           <div className="min-w-0">
             <div className="text-[15px] font-semibold leading-tight">Linker</div>
@@ -178,6 +178,9 @@ export default function App() {
             </div>
           </div>
         </div>
+        {/* The list scrolls on its own when the window is shorter than it, so
+            the page itself never moves. */}
+        <div className="no-drag sidebar-scroll min-h-0 flex-1 overflow-y-auto px-3.5">
         <div ref={navigation} className="relative">
           {selection && (
             <div
@@ -197,7 +200,8 @@ export default function App() {
           </button>
           {showAdvanced && <nav className="no-drag relative mt-1 flex flex-col gap-1">{advanced.map((p) => item(p))}</nav>}
         </div>
-        <div className="no-drag mt-auto space-y-2 text-[11px] text-muted">
+        </div>
+        <div className="no-drag mt-3 shrink-0 space-y-2 px-3.5 text-[11px] text-muted">
           {/* As wide as the nav items above: the card needs the room. */}
           <UpdateNotice />
           {running && traffic && (
@@ -207,7 +211,7 @@ export default function App() {
           )}
         </div>
       </aside>
-      <main className="flex min-w-0 flex-1 flex-col bg-bg">
+      <main className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-bg">
         <div className="mx-auto flex w-full max-w-[1080px] min-h-0 flex-1 flex-col">
           <PageBoundary key={page} title={t("page.errorTitle")} body={t("page.errorBody")} retry={t("page.retry")}>
             {offline ? <Offline /> : <Page />}
