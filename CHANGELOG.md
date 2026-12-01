@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Page recovery:** a page rendering error shows a retry action while keeping sidebar navigation available.
+
 - **Desktop sidebar:** the selection background slides smoothly between pages, including the Advanced group. The effect respects the system Reduce Motion preference.
 
 ## v0.2.0

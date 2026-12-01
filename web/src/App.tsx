@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useApp } from "./state";
 import { useT } from "./i18n";
+import { PageBoundary } from "./components/PageBoundary";
 import { LogoMark } from "./components/LogoMark";
 import { speed } from "./format";
 import Home from "./pages/Home";
@@ -192,7 +193,11 @@ export default function App() {
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col bg-bg">
-        <div className="mx-auto flex w-full max-w-[1080px] min-h-0 flex-1 flex-col">{offline ? <Offline /> : <Page />}</div>
+        <div className="mx-auto flex w-full max-w-[1080px] min-h-0 flex-1 flex-col">
+          <PageBoundary key={page} title={t("page.errorTitle")} body={t("page.errorBody")} retry={t("page.retry")}>
+            {offline ? <Offline /> : <Page />}
+          </PageBoundary>
+        </div>
       </main>
     </div>
   );
