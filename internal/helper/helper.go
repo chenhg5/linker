@@ -297,6 +297,13 @@ func Sanitize(config []byte, home, dir string) ([]byte, error) {
 	if err := json.Unmarshal(config, &cfg); err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
+	// Compare real paths on both sides: a home reached through a symlink
+	// (/tmp is /private/tmp on macOS; short names on Windows) is still home.
+	realHome, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		realHome = home
+	}
+	realHome = filepath.Clean(realHome)
 	inside := func(p string) error {
 		if p == "" {
 			return nil
@@ -311,7 +318,7 @@ func Sanitize(config []byte, home, dir string) ([]byte, error) {
 			}
 			real = filepath.Clean(p)
 		}
-		rel, err := filepath.Rel(filepath.Clean(home), real)
+		rel, err := filepath.Rel(realHome, real)
 		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 			return fmt.Errorf("file %q is outside your home folder; the Linker Helper will not read it", p)
 		}

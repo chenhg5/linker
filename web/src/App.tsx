@@ -191,10 +191,11 @@ export default function App() {
           </button>
           {showAdvanced && <nav className="no-drag relative mt-1 flex flex-col gap-1">{advanced.map((p) => item(p))}</nav>}
         </div>
-        <div className="no-drag mt-auto space-y-2 px-3 text-[11px] text-muted">
+        <div className="no-drag mt-auto space-y-2 text-[11px] text-muted">
+          {/* As wide as the nav items above: the card needs the room. */}
           <UpdateNotice />
           {running && traffic && (
-            <div className="font-mono tabular-nums">
+            <div className="px-3 font-mono tabular-nums">
               ↓ {speed(traffic.down_bps)} · ↑ {speed(traffic.up_bps)}
             </div>
           )}
