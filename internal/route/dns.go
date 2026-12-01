@@ -1,0 +1,210 @@
+package route
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+// DNS steps, in the order the compiled DNS rules check them.
+const (
+	DNSStepHosts   = "hosts"    // dns.hosts answers
+	DNSStepAlias   = "alias"    // a dns.hosts alias: fake IP, connections go to the target
+	DNSStepPolicy  = "policy"   // a dns.policy server
+	DNSStepLocal   = "local"    // a local name (.lan, .local, ...): direct resolver
+	DNSStepDirect  = "direct"   // a rule sends the name direct: direct resolver
+	DNSStepIPCheck = "ip-check" // direct resolver; real answer only if an IP rule covers it
+	DNSStepFakeIP  = "fake-ip"  // a fake IP; the line resolves the name
+	DNSStepFinal   = "final"    // the final resolver
+)
+
+// DNSExplanation says how Linker's DNS would answer a query.
+type DNSExplanation struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+	// Step is which part of the DNS settings decides (DNSStep*).
+	Step string `json:"step"`
+	// Server is the resolver asked: "hosts", "direct", "remote",
+	// "fake-ip", or a dns.policy address.
+	Server string `json:"server"`
+	// Address is the resolver's address as configured, when there is one.
+	Address string `json:"address,omitempty"`
+	// Via is the policy a remote resolver's queries go through.
+	Via string `json:"via,omitempty"`
+	// Match is the hosts key, dns.policy match or rule that decided.
+	Match  string `json:"match,omitempty"`
+	Reason string `json:"reason"`
+	// Hosts are the addresses dns.hosts gives (step hosts).
+	Hosts []string `json:"hosts,omitempty"`
+	// Alias is the domain connections to the name go to instead.
+	Alias string `json:"alias,omitempty"`
+	// FakeIP: the answer is a fake IP (enhanced mode).
+	FakeIP bool `json:"fake_ip"`
+	// Uncertain lists earlier entries that might have matched but need
+	// rule-set data (RULE-SET, GEOSITE) to check offline.
+	Uncertain []string `json:"uncertain,omitempty"`
+}
+
+var localSuffixes = []string{"lan", "local", "localdomain", "home.arpa", "ts.net"}
+
+func hasSuffix(name, suffix string) bool {
+	return name == suffix || strings.HasSuffix(name, "."+suffix)
+}
+
+// ExplainDNS walks the DNS settings of r for a query, in the order the
+// compiled config checks them. It does not send the query.
+func ExplainDNS(r *profile.Resolved, name, qtype string) (*DNSExplanation, error) {
+	name = strings.ToLower(strings.TrimSuffix(strings.TrimSpace(name), "."))
+	if name == "" {
+		return nil, fmt.Errorf("name is required")
+	}
+	if _, ok := parseIP(name); ok {
+		return nil, fmt.Errorf("%q is an IP address, not a name", name)
+	}
+	qtype = strings.ToUpper(qtype)
+	if qtype == "" {
+		qtype = "A"
+	}
+	ex := &DNSExplanation{Name: name, Type: qtype}
+	addrQuery := qtype == "A" || qtype == "AAAA"
+	fake := r.UsesFakeIP()
+	direct := func(step, match, reason string) *DNSExplanation {
+		ex.Step, ex.Match, ex.Reason = step, match, reason
+		ex.Server, ex.Address = "direct", directAddress(r)
+		return ex
+	}
+
+	if h, ok := profile.LookupHost(r.Hosts, name); ok {
+		if h.Alias == "" {
+			ex.Step, ex.Server, ex.Match = DNSStepHosts, "hosts", h.Key
+			for _, ip := range h.IPs {
+				if (qtype == "A" && ip.Is4()) || (qtype == "AAAA" && !ip.Is4()) {
+					ex.Hosts = append(ex.Hosts, ip.String())
+				}
+			}
+			ex.Reason = "dns.hosts maps " + h.Key
+			if len(ex.Hosts) == 0 {
+				ex.Reason += fmt.Sprintf("; it has no %s records, so the answer is empty", qtype)
+			}
+			return ex, nil
+		}
+		ex.Alias = h.Alias
+		if fake && addrQuery {
+			ex.Step, ex.Server, ex.Match, ex.FakeIP = DNSStepAlias, "fake-ip", h.Key, true
+			ex.Reason = fmt.Sprintf("dns.hosts maps %s to %s: the app gets a fake IP and connections go to %s", h.Key, h.Alias, h.Alias)
+			return ex, nil
+		}
+	}
+
+	for _, pol := range r.DNS.Policy {
+		kind, v := pol.SplitMatch()
+		if kind != profile.DNSMatchSuffix {
+			ex.Uncertain = append(ex.Uncertain, "dns.policy "+pol.Match+" (needs rule-set data)")
+			continue
+		}
+		if hasSuffix(name, v) {
+			ex.Step, ex.Match = DNSStepPolicy, pol.Match
+			ex.Reason = "dns.policy sends " + pol.Match + " to its own server"
+			switch pol.Server {
+			case profile.DNSServerDirect:
+				ex.Server, ex.Address = "direct", directAddress(r)
+			case profile.DNSServerRemote:
+				ex.Server, ex.Address, ex.Via = remoteServer(r)
+			default:
+				ex.Server, ex.Address = pol.Server, pol.Server
+			}
+			return withAlias(ex), nil
+		}
+	}
+
+	if fake {
+		for _, s := range localSuffixes {
+			if hasSuffix(name, s) {
+				return withAlias(direct(DNSStepLocal, "."+s, "a local name keeps its real address")), nil
+			}
+		}
+	}
+	server, addr, via := remoteServer(r)
+	if (server == "remote" || fake) && r.Mode == profile.ModeRule {
+		for _, rule := range r.Rules {
+			if rule.Policy != profile.PolicyDirect {
+				continue
+			}
+			switch rule.Type {
+			case profile.RuleDomain, profile.RuleDomainSuffix:
+				if res, _ := match(rule, Request{Host: name}); res == "match" {
+					return withAlias(direct(DNSStepDirect, rule.Line, "a rule sends it direct, so the direct resolver answers")), nil
+				}
+			case profile.RuleGeoSite:
+				ex.Uncertain = append(ex.Uncertain, rule.Line+" (needs rule-set data)")
+			}
+		}
+	}
+	if fake && addrQuery {
+		if r.Mode == profile.ModeRule {
+			for _, rule := range r.Rules {
+				if isIPRule(rule) && !rule.NoResolve {
+					return withAlias(direct(DNSStepIPCheck, rule.Line,
+						"IP rules decide by the real address: the direct resolver is asked and its answer kept only if an IP rule covers it; otherwise the app gets a fake IP")), nil
+				}
+			}
+		}
+		ex.Step, ex.Server, ex.FakeIP = DNSStepFakeIP, "fake-ip", true
+		ex.Reason = "enhanced mode answers with a fake IP; the line resolves the name at its end"
+		return withAlias(ex), nil
+	}
+	ex.Step, ex.Server, ex.Address, ex.Via = DNSStepFinal, server, addr, via
+	ex.Reason = "no hosts entry, dns.policy or rule decides, so the " + server + " resolver answers"
+	return withAlias(ex), nil
+}
+
+func isIPRule(rule profile.Rule) bool {
+	return rule.Type == profile.RuleIPCIDR || rule.Type == profile.RuleGeoIP
+}
+
+func withAlias(ex *DNSExplanation) *DNSExplanation {
+	if ex.Alias != "" {
+		ex.Reason += fmt.Sprintf("; connections to it go to %s (dns.hosts)", ex.Alias)
+	}
+	return ex
+}
+
+func directAddress(r *profile.Resolved) string {
+	d := "system"
+	if len(r.DNS.Direct) > 0 {
+		d = r.DNS.Direct[0]
+	}
+	if r.TUN && (d == "system" || d == "local") {
+		return "the network's DNS server (DHCP)"
+	}
+	return d
+}
+
+// remoteServer is the final resolver: remote when configured (and not in
+// direct mode), else direct.
+func remoteServer(r *profile.Resolved) (server, address, via string) {
+	if len(r.DNS.Remote) == 0 || r.Mode == profile.ModeDirect {
+		return "direct", directAddress(r), ""
+	}
+	a := r.DNS.Remote[0]
+	if r.TUN && (a == "system" || a == "local") {
+		return "remote", "the network's DNS server (DHCP)", ""
+	}
+	if a == "system" || a == "local" {
+		return "remote", a, ""
+	}
+	via = r.GlobalPolicy()
+	if r.Mode == profile.ModeRule {
+		via = profile.PolicyDirect
+		for _, rule := range r.Rules {
+			if rule.Type == profile.RuleMatch {
+				via = rule.Policy
+			}
+		}
+	}
+	if via == profile.PolicyDirect || via == profile.PolicyReject {
+		via = ""
+	}
+	return "remote", a, via
+}

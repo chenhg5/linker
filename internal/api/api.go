@@ -199,6 +199,25 @@ type ExplainRequest struct {
 	Verbose bool `json:"verbose,omitempty"`
 }
 
+// DNSQuery is POST /v1/dns/query.
+type DNSQuery struct {
+	Name string `json:"name"`
+	// Type is the query type: A (default), AAAA, or another DNS type.
+	Type string `json:"type,omitempty"`
+}
+
+// DNSQueryResult says which DNS server Linker uses for a name and, while
+// the core runs, what it answers.
+type DNSQueryResult struct {
+	route.DNSExplanation
+	// Live: the running core answered the query (Rcode, Answers).
+	Live    bool             `json:"live"`
+	Rcode   string           `json:"rcode,omitempty"`
+	Answers []core.DNSRecord `json:"answers,omitempty"`
+	// LiveError says why the core could not be asked.
+	LiveError string `json:"live_error,omitempty"`
+}
+
 // SystemProxyRequest is POST /v1/system-proxy.
 type SystemProxyRequest struct {
 	Enabled bool `json:"enabled"`
@@ -316,6 +335,10 @@ type Settings struct {
 	TestURL              string   `json:"test_url"`
 	DNSRemote            []string `json:"dns_remote"`
 	DNSDirect            []string `json:"dns_direct"`
+	// DNSHosts and DNSPolicy are dns.hosts and dns.policy. On PUT, leaving
+	// one out keeps it; an empty map or list clears it.
+	DNSHosts  map[string]profile.HostValue `json:"dns_hosts"`
+	DNSPolicy []profile.DNSPolicy          `json:"dns_policy"`
 	// LaunchAtLogin is nil when unchanged (PUT) or unsupported (GET outside the app).
 	LaunchAtLogin          *bool `json:"launch_at_login,omitempty"`
 	LaunchAtLoginSupported bool  `json:"launch_at_login_supported"`

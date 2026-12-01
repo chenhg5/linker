@@ -97,6 +97,69 @@ type compiler struct {
 	r   *profile.Resolved
 	opt Options
 	res *Result
+	// ruleSets are the route rule sets that route and DNS rules use.
+	ruleSets []any
+	haveSet  map[string]bool
+}
+
+func (c *compiler) addRemoteSet(tag, u, format string) {
+	if c.haveSet[tag] {
+		return
+	}
+	if c.haveSet == nil {
+		c.haveSet = map[string]bool{}
+	}
+	c.haveSet[tag] = true
+	if format == "" {
+		format = "binary"
+	}
+	c.ruleSets = append(c.ruleSets, obj{
+		"type": "remote", "tag": tag, "format": format, "url": u,
+		"download_detour": profile.PolicyDirect, "update_interval": ruleSetUpdate,
+	})
+}
+
+// geoSite returns the tag of a SagerNet geosite rule set, adding it.
+func (c *compiler) geoSite(category string) string {
+	tag := "geosite-" + category
+	c.addRemoteSet(tag, fmt.Sprintf(geoSiteURL, category), "")
+	return tag
+}
+
+// geoIP returns the tag of a SagerNet geoip rule set, adding it.
+func (c *compiler) geoIP(country string) string {
+	tag := "geoip-" + country
+	c.addRemoteSet(tag, fmt.Sprintf(geoIPURL, country), "")
+	return tag
+}
+
+// userRuleSet returns the tag of a profile rule set, adding it: Linker's
+// downloaded copy when there is one, else the list itself (sing-box
+// formats) or an empty stand-in (lists Linker has not fetched yet).
+func (c *compiler) userRuleSet(name string) string {
+	tag := "set-" + name
+	if c.haveSet[tag] {
+		return tag
+	}
+	for _, rs := range c.r.RuleSets {
+		if rs.Name != name {
+			continue
+		}
+		if c.haveSet == nil {
+			c.haveSet = map[string]bool{}
+		}
+		if f, ok := c.opt.RuleSetFiles[rs.Name]; ok {
+			c.haveSet[tag] = true
+			c.ruleSets = append(c.ruleSets, obj{"type": "local", "tag": tag, "format": f.Format, "path": f.Path})
+		} else if rs.Format == profile.RuleSetList {
+			c.haveSet[tag] = true
+			c.ruleSets = append(c.ruleSets, obj{"type": "inline", "tag": tag, "rules": emptyRuleSet})
+		} else {
+			c.addRemoteSet(tag, rs.URL, rs.Format)
+		}
+		break
+	}
+	return tag
 }
 
 func (c *compiler) warn(format string, a ...any) {
@@ -138,6 +201,9 @@ func (c *compiler) run() (*Result, error) {
 	dns, err := c.dns()
 	if err != nil {
 		return nil, err
+	}
+	if len(c.ruleSets) > 0 {
+		route["rule_set"] = c.ruleSets
 	}
 	level := c.opt.LogLevel
 	if level == "" {
@@ -308,31 +374,27 @@ func (c *compiler) route() (obj, error) {
 		// Every app's traffic arrives on the TUN interface: name the app.
 		route["find_process"] = true
 	}
+	// dns.hosts names with addresses: look them up (the DNS rules answer
+	// from the hosts list) so the connection goes to those addresses. The
+	// name stays the destination, so the rules below still match it.
+	if hosts := ipHosts(r.Hosts); len(hosts) > 0 {
+		m := hostMatcher(hosts...)
+		m["action"] = "resolve"
+		rules = append(rules, m)
+	}
+	aliases := aliasGroups(r.Hosts)
 	switch r.Mode {
 	case profile.ModeDirect:
+		rules = append(rules, withAliases(aliases, nil, policyAction(profile.PolicyDirect))...)
 		route["final"] = profile.PolicyDirect
 		route["rules"] = rules
 		return route, nil
 	case profile.ModeGlobal:
 		rules = append(rules, obj{"ip_is_private": true, "action": "route", "outbound": profile.PolicyDirect})
+		rules = append(rules, withAliases(aliases, nil, policyAction(r.GlobalPolicy()))...)
 		route["final"] = r.GlobalPolicy()
 		route["rules"] = rules
 		return route, nil
-	}
-	var ruleSets []any
-	haveSet := map[string]bool{}
-	addSet := func(tag, u, format string) {
-		if haveSet[tag] {
-			return
-		}
-		haveSet[tag] = true
-		if format == "" {
-			format = "binary"
-		}
-		ruleSets = append(ruleSets, obj{
-			"type": "remote", "tag": tag, "format": format, "url": u,
-			"download_detour": profile.PolicyDirect, "update_interval": ruleSetUpdate,
-		})
 	}
 	resolved := false
 	findProcess := false
@@ -374,31 +436,12 @@ func (c *compiler) route() (obj, error) {
 			if rule.Value == "private" || rule.Value == "lan" {
 				m["ip_is_private"] = true
 			} else {
-				tag := "geoip-" + rule.Value
-				addSet(tag, fmt.Sprintf(geoIPURL, rule.Value), "")
-				m["rule_set"] = tag
+				m["rule_set"] = c.geoIP(rule.Value)
 			}
 		case profile.RuleGeoSite:
-			tag := "geosite-" + rule.Value
-			addSet(tag, fmt.Sprintf(geoSiteURL, rule.Value), "")
-			m["rule_set"] = tag
+			m["rule_set"] = c.geoSite(rule.Value)
 		case profile.RuleRuleSet:
-			for _, rs := range r.RuleSets {
-				if rs.Name != rule.Value || haveSet["set-"+rs.Name] {
-					continue
-				}
-				tag := "set-" + rs.Name
-				if f, ok := c.opt.RuleSetFiles[rs.Name]; ok {
-					haveSet[tag] = true
-					ruleSets = append(ruleSets, obj{"type": "local", "tag": tag, "format": f.Format, "path": f.Path})
-				} else if rs.Format == profile.RuleSetList {
-					haveSet[tag] = true
-					ruleSets = append(ruleSets, obj{"type": "inline", "tag": tag, "rules": emptyRuleSet})
-				} else {
-					addSet(tag, rs.URL, rs.Format)
-				}
-			}
-			m["rule_set"] = "set-" + rule.Value
+			m["rule_set"] = c.userRuleSet(rule.Value)
 		case profile.RuleProcessName:
 			m["process_name"] = rule.Value
 			findProcess = true
@@ -435,20 +478,22 @@ func (c *compiler) route() (obj, error) {
 			rules = append(rules, obj{"action": "resolve"})
 			resolved = true
 		}
+		if len(aliases) > 0 {
+			cond, _ := matcher(rule) // a fresh copy for the alias rules
+			rules = append(rules, withAliases(aliases, cond, policyAction(rule.Policy))...)
+		}
 		for k, v := range policyAction(rule.Policy) {
 			m[k] = v
 		}
 		rules = append(rules, m)
 	}
+	rules = append(rules, withAliases(aliases, nil, policyAction(final))...)
 	if final == profile.PolicyReject {
 		rules = append(rules, obj{"action": "reject"})
 		final = profile.PolicyDirect
 	}
 	route["rules"] = rules
 	route["final"] = final
-	if len(ruleSets) > 0 {
-		route["rule_set"] = ruleSets
-	}
 	if findProcess {
 		route["find_process"] = true
 	}
@@ -560,33 +605,50 @@ func (c *compiler) dns() (obj, error) {
 		}
 		servers = append(servers, fs)
 	}
-	dns := obj{"servers": servers, "final": final, "strategy": "prefer_ipv4"}
+	policy, err := c.policyDNSRules(&servers, final)
+	if err != nil {
+		return nil, err
+	}
+	// The order matters (see TestDNSRuleOrder):
+	//  1. dns.hosts: fixed answers, never fake;
+	//  2. dns.policy: the chosen server's real answer;
+	//  3. local names, then names rules send direct: the direct resolver;
+	//  4. IP rules: the direct resolver's answer when it falls under one;
+	//  5. fake IPs (enhanced mode), else the final resolver.
+	rules := hostsDNSRules(r.Hosts)
+	if fake {
+		// An alias name gets a fake IP like any proxied name: the
+		// connection then carries the name, and the route sends it to the
+		// alias target.
+		for _, g := range aliasGroups(r.Hosts) {
+			m := hostMatcher(g.entries...)
+			m["query_type"], m["server"], m["rewrite_ttl"] = []string{"A", "AAAA"}, TagDNSFake, fakeIPTTL
+			rules = append(rules, m)
+		}
+	}
+	rules = append(rules, policy...)
+	if fake {
+		// Local names keep real answers: the LAN, mDNS, Tailscale's
+		// MagicDNS (its own resolver answers it anyway).
+		rules = append(rules, obj{"domain_suffix": []string{"lan", "local", "localdomain", "home.arpa", "ts.net"}, "server": TagDNSDirect})
+	}
 	// Domains that rules send direct are resolved by the direct resolver.
 	if (final == TagDNSRemote || fake) && r.Mode == profile.ModeRule {
-		var dnsRules []any
 		for _, rule := range r.Rules {
 			if rule.Policy != profile.PolicyDirect {
 				continue
 			}
 			switch rule.Type {
 			case profile.RuleDomain:
-				dnsRules = append(dnsRules, obj{"domain": rule.Value, "server": TagDNSDirect})
+				rules = append(rules, obj{"domain": rule.Value, "server": TagDNSDirect})
 			case profile.RuleDomainSuffix:
-				dnsRules = append(dnsRules, obj{"domain_suffix": rule.Value, "server": TagDNSDirect})
+				rules = append(rules, obj{"domain_suffix": rule.Value, "server": TagDNSDirect})
 			case profile.RuleGeoSite:
-				dnsRules = append(dnsRules, obj{"rule_set": "geosite-" + rule.Value, "server": TagDNSDirect})
+				rules = append(rules, obj{"rule_set": c.geoSite(rule.Value), "server": TagDNSDirect})
 			}
-		}
-		if len(dnsRules) > 0 {
-			dns["rules"] = dnsRules
 		}
 	}
 	if fake {
-		rules, _ := dns["rules"].([]any)
-		// Local names keep real answers: the LAN, mDNS, Tailscale's
-		// MagicDNS (its own resolver answers it anyway).
-		local := obj{"domain_suffix": []string{"lan", "local", "localdomain", "home.arpa", "ts.net"}, "server": TagDNSDirect}
-		rules = append([]any{local}, rules...)
 		// IP rules (GEOIP,CN, private ranges, ...) decide by the real
 		// address: ask the direct resolver, and keep its answer only when an
 		// address falls under one of them; anything else gets a fake IP, so
@@ -606,8 +668,11 @@ func (c *compiler) dns() (obj, error) {
 				rules = append(append(rules, evaluate), byIP...)
 			}
 		}
-		ask := obj{"query_type": []string{"A", "AAAA"}, "server": TagDNSFake, "rewrite_ttl": fakeIPTTL}
-		dns["rules"] = append(rules, ask)
+		rules = append(rules, obj{"query_type": []string{"A", "AAAA"}, "server": TagDNSFake, "rewrite_ttl": fakeIPTTL})
+	}
+	dns := obj{"servers": servers, "final": final, "strategy": "prefer_ipv4"}
+	if len(rules) > 0 {
+		dns["rules"] = rules
 	}
 	return dns, nil
 }

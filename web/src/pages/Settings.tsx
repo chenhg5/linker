@@ -5,6 +5,7 @@ import { useT, type LangPref } from "../i18n";
 import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
 import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
 import { UpdateRow } from "../components/Update";
+import { DnsHosts, DnsLookup, DnsPolicyList } from "../components/DnsSettings";
 import { accents, getAccent, getTheme, setAccent, setTheme, type Accent, type Theme } from "../theme";
 
 // Field edits a text setting and saves it when the field loses focus or on
@@ -191,6 +192,9 @@ export default function Settings() {
           <Row title={t("set.dnsDirect")} hint={t("set.dnsDirect.hint")}>
             <Field value={list(s.dns_direct)} width="w-72" label={t("set.dnsDirect")} onCommit={(v) => save({ dns_direct: parse(v) })} />
           </Row>
+          <DnsHosts s={s} save={save} busy={busy} />
+          <DnsPolicyList s={s} save={save} busy={busy} />
+          <DnsLookup />
         </section>
       </div>
     </>

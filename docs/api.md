@@ -83,6 +83,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/rules/add` | `{"rule", "position", "dry_run"?}` position 0 = top, -1 = before MATCH | Change |
 | `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
 | `POST /v1/route/explain` | `{"host", "port"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule, policy chain, final node, rules that could not be evaluated offline |
+| `POST /v1/dns/query` | `{"name", "type"?}` type `A` (default), `AAAA`, ... | how Linker's DNS answers the name: `step` (`hosts`, `alias`, `policy`, `local`, `direct`, `ip-check`, `fake-ip`, `final`), `server` (`hosts`, `direct`, `remote`, `fake-ip` or a `dns.policy` address), `address`, `via` (the policy a remote resolver's queries go through), `match` (the hosts key, `dns.policy` match or rule that decided), `reason`, `hosts` (dns.hosts addresses), `alias`, `fake_ip`, `uncertain` (entries that need rule-set data to check offline). While the core runs it also asks the core: `live: true`, `rcode`, `answers` (`name`, `type`, `ttl`, `data`), and `fake_ip` then says whether the real answer is a fake IP; otherwise `live_error` says why not. Sends no traffic besides the DNS query |
 | `GET /v1/subscriptions` | | subscriptions with node counts and last update |
 | `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "interval"?, "group"?, "update"?, "dry_run"?}` | Change |
 | `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |
@@ -107,6 +108,8 @@ Findings are observations/potential issues, never a certificate of connectivity
 or precise process ownership. Redacted exports omit addresses, domain/service
 identifiers, listener details and raw finding evidence. CLI: `linker net audit`;
 MCP: `audit_network {targets?, redact?}`.
+
+GET/PUT `/v1/settings` also carries `dns_hosts` (name → list of IP addresses or one domain, the profile's `dns.hosts`) and `dns_policy` (`[{"match", "server"}]`, `dns.policy`). Leaving either out of a PUT keeps it; an empty map or list clears it. CLI: `linker dns show`, `dns host-set`, `dns host-remove`, `dns policy-add`, `dns policy-remove` (all with `--dry-run`) and `linker dns query --name <domain> [--type AAAA]`; MCP: `dns_query {name, type?}`.
 
 GET/PUT `/v1/settings` additionally supports optional `tun_preserve_tailscale`.
 Absent on PUT preserves the setting. It is off by default and, only in enhanced

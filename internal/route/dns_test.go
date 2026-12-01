@@ -1,0 +1,77 @@
+package route
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+const dnsBase = `
+dns:
+  remote: [https://1.1.1.1/dns-query]
+  direct: [223.5.5.5]
+  hosts:
+    router.lan: 192.168.1.1
+    "*.dev.test": 127.0.0.1
+    old.test: new.test
+  policy:
+    - {match: "RULE-SET:corp", server: 10.0.0.53}
+    - {match: corp.example, server: 10.0.0.53}
+    - {match: x.example, server: remote}
+rule_sets:
+  - {name: corp, url: "https://example.com/corp.list", format: list}
+proxies:
+  - uri: "trojan://pw@hk.example.com:443#HK"
+groups:
+  - {name: Proxy, type: select, proxies: [HK, DIRECT]}
+rules:
+  - DOMAIN-SUFFIX,example.org,DIRECT
+  - GEOIP,cn,DIRECT
+  - MATCH,Proxy
+`
+
+func TestExplainDNS(t *testing.T) {
+	plain := resolved(t, dnsBase)
+	tun := resolved(t, "tun: true\n"+dnsBase)
+	for _, c := range []struct {
+		r                  *profile.Resolved
+		name, qtype        string
+		step, server, info string
+		fake               bool
+	}{
+		{plain, "Router.LAN.", "A", DNSStepHosts, "hosts", "192.168.1.1", false},
+		{plain, "router.lan", "AAAA", DNSStepHosts, "hosts", "empty", false},
+		{plain, "a.dev.test", "A", DNSStepHosts, "hosts", "127.0.0.1", false},
+		{plain, "git.corp.example", "A", DNSStepPolicy, "10.0.0.53", "RULE-SET:corp", false},
+		{plain, "x.example", "A", DNSStepPolicy, "remote", "via Proxy", false},
+		{plain, "www.example.org", "A", DNSStepDirect, "direct", "223.5.5.5", false},
+		{plain, "old.test", "A", DNSStepFinal, "remote", "go to new.test", false},
+		{plain, "other.test", "A", DNSStepFinal, "remote", "1.1.1.1", false},
+		{tun, "router.lan", "A", DNSStepHosts, "hosts", "192.168.1.1", false},
+		{tun, "old.test", "A", DNSStepAlias, "fake-ip", "new.test", true},
+		{tun, "corp.example", "A", DNSStepPolicy, "10.0.0.53", "", false},
+		{tun, "printer.local", "A", DNSStepLocal, "direct", "", false},
+		{tun, "www.example.org", "A", DNSStepDirect, "direct", "", false},
+		{tun, "other.test", "A", DNSStepIPCheck, "direct", "GEOIP,cn,DIRECT", false},
+		{tun, "other.test", "TXT", DNSStepFinal, "remote", "", false},
+	} {
+		ex, err := ExplainDNS(c.r, c.name, c.qtype)
+		if err != nil {
+			t.Fatal(err)
+		}
+		all := strings.Join(ex.Hosts, " ") + " " + strings.Join(ex.Uncertain, " ") + " " + ex.Match + " " + ex.Address + " via " + ex.Via + " " + ex.Reason + " " + ex.Alias
+		if ex.Step != c.step || ex.Server != c.server || ex.FakeIP != c.fake || !strings.Contains(all, c.info) {
+			t.Errorf("%s %s (tun %v) = %+v, want step %s server %s fake %v mentioning %q", c.name, c.qtype, c.r.TUN, ex, c.step, c.server, c.fake, c.info)
+		}
+	}
+	// Without IP rules, enhanced mode answers with a fake IP.
+	noIP := resolved(t, "tun: true\n"+strings.Replace(dnsBase, "  - GEOIP,cn,DIRECT\n", "", 1))
+	ex, _ := ExplainDNS(noIP, "other.test", "A")
+	if ex.Step != DNSStepFakeIP || !ex.FakeIP || len(ex.Uncertain) != 1 {
+		t.Fatalf("no IP rules: %+v", ex)
+	}
+	if _, err := ExplainDNS(plain, "1.2.3.4", "A"); err == nil {
+		t.Fatal("an IP address should be refused")
+	}
+}

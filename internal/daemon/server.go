@@ -304,6 +304,13 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Explain(r.Context(), req)
 	})
+	h("POST /v1/dns/query", func(r *http.Request) (any, error) {
+		var req api.DNSQuery
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.DNSQuery(r.Context(), req)
+	})
 	h("GET /v1/subscriptions", func(r *http.Request) (any, error) { return s.Subscriptions(), nil })
 	h("POST /v1/subscriptions/add", func(r *http.Request) (any, error) {
 		var req api.SubscriptionAdd

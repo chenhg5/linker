@@ -1,0 +1,232 @@
+package compile
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+)
+
+func dnsRules(m map[string]any) []map[string]any {
+	var out []map[string]any
+	rs, _ := m["dns"].(map[string]any)["rules"].([]any)
+	for _, r := range rs {
+		out = append(out, r.(map[string]any))
+	}
+	return out
+}
+
+// dnsKind names a DNS rule by what it does, for order checks.
+func dnsKind(r map[string]any) string {
+	switch {
+	case r["action"] == "predefined":
+		return "hosts"
+	case r["action"] == "evaluate":
+		return "evaluate"
+	case r["action"] == "respond":
+		return "respond"
+	case r["server"] == TagDNSFake:
+		if r["domain"] != nil || r["domain_suffix"] != nil {
+			return "alias-fake"
+		}
+		return "fake"
+	case strings.HasPrefix(toString(r["server"]), TagDNSPolicy), r["rule_set"] == "set-corp", r["domain_suffix"] == "cn":
+		return "policy"
+	case fmt.Sprint(r["domain_suffix"]) == "[lan local localdomain home.arpa ts.net]":
+		return "local"
+	case r["server"] == TagDNSDirect:
+		return "direct"
+	}
+	return "?"
+}
+
+func toString(v any) string { s, _ := v.(string); return s }
+
+const dnsProfile = `
+dns:
+  remote: [https://1.1.1.1/dns-query]
+  hosts:
+    router.lan: 192.168.1.1
+    "*.dev.test": [127.0.0.1, "::1"]
+    "+.both.test": 10.0.0.9
+    old.test: new.test
+  policy:
+    - {match: corp.example, server: 10.0.0.53}
+    - {match: "RULE-SET:corp", server: 10.0.0.53}
+    - {match: "+.cn", server: direct}
+rule_sets:
+  - {name: corp, url: "https://example.com/corp.list", format: list}
+rules:
+  - DOMAIN-SUFFIX,example.org,DIRECT
+  - GEOIP,cn,DIRECT
+  - MATCH,Proxy
+`
+
+// TestDNSRuleOrder locks the order of DNS rules: hosts, then per-domain
+// servers, then local and direct names, then IP-rule evaluation, then fake
+// IPs. Fake IP broke once because of order; hosts and dns.policy names
+// must never get a fake answer.
+func TestDNSRuleOrder(t *testing.T) {
+	m := build(t, base+"tun: true\n"+dnsProfile, Options{})
+	var kinds []string
+	for _, r := range dnsRules(m) {
+		k := dnsKind(r)
+		if len(kinds) == 0 || kinds[len(kinds)-1] != k {
+			kinds = append(kinds, k)
+		}
+	}
+	want := "hosts alias-fake policy local direct evaluate respond fake"
+	if got := strings.Join(kinds, " "); got != want {
+		t.Fatalf("DNS rule order:\n got %s\nwant %s\n%s", got, want, mustJSON(t, m["dns"]))
+	}
+
+	// Without fake IPs: hosts, policy, then direct names; no fake rules.
+	m = build(t, base+dnsProfile, Options{})
+	kinds = nil
+	for _, r := range dnsRules(m) {
+		k := dnsKind(r)
+		if len(kinds) == 0 || kinds[len(kinds)-1] != k {
+			kinds = append(kinds, k)
+		}
+	}
+	if got := strings.Join(kinds, " "); got != "hosts policy direct" {
+		t.Fatalf("DNS rule order without fake IP: %s\n%s", got, mustJSON(t, m["dns"]))
+	}
+}
+
+func TestHostsAnswers(t *testing.T) {
+	m := build(t, base+dnsProfile, Options{})
+	js := mustJSON(t, m["dns"])
+	for _, want := range []string{
+		`"router.lan. 60 IN A 192.168.1.1"`,
+		`"*.dev.test. 60 IN A 127.0.0.1"`,
+		`"*.dev.test. 60 IN AAAA ::1"`,
+		`"both.test. 60 IN A 10.0.0.9"`,
+		`"*.both.test. 60 IN A 10.0.0.9"`,
+	} {
+		if !strings.Contains(js, want) {
+			t.Errorf("missing answer %s in\n%s", want, js)
+		}
+	}
+	rs := dnsRules(m)
+	// router.lan: A with the address, AAAA empty (no upstream lookup).
+	if rs[0]["domain"] == nil || toStrings(rs[0]["query_type"])[0] != "A" || rs[1]["answer"] != nil || toStrings(rs[1]["query_type"])[0] != "AAAA" {
+		t.Fatalf("router.lan rules: %v %v", rs[0], rs[1])
+	}
+	// A catch-all for other query types of every mapped name; aliases
+	// have no fixed answer.
+	var other map[string]any
+	for _, r := range rs {
+		if r["action"] == "predefined" && r["query_type"] == nil {
+			other = r
+		}
+	}
+	if other == nil || strings.Contains(mustJSON(t, other), "old.test") || !strings.Contains(mustJSON(t, other), `".dev.test"`) {
+		t.Fatalf("catch-all rule: %v", other)
+	}
+	if strings.Contains(js, "old.test") {
+		t.Fatalf("alias in DNS rules without fake IP:\n%s", js)
+	}
+}
+
+func TestDNSPolicyServers(t *testing.T) {
+	m := build(t, base+dnsProfile, Options{})
+	servers := m["dns"].(map[string]any)["servers"].([]any)
+	var policy []map[string]any
+	for _, s := range servers {
+		if strings.HasPrefix(toString(s.(map[string]any)["tag"]), TagDNSPolicy) {
+			policy = append(policy, s.(map[string]any))
+		}
+	}
+	// One server per distinct address; "direct" reuses the direct resolver.
+	if len(policy) != 1 || policy[0]["server"] != "10.0.0.53" || policy[0]["type"] != "udp" || policy[0]["detour"] != nil {
+		t.Fatalf("policy servers: %v", policy)
+	}
+	rs := dnsRules(m)
+	var corp, cn map[string]any
+	for _, r := range rs {
+		if r["rule_set"] == "set-corp" {
+			corp = r
+		}
+		if r["domain_suffix"] == "cn" {
+			cn = r
+		}
+	}
+	if corp == nil || corp["server"] != policy[0]["tag"] || cn == nil || cn["server"] != TagDNSDirect {
+		t.Fatalf("policy rules: corp=%v cn=%v", corp, cn)
+	}
+	// The rule set is defined although no route rule names it.
+	if !strings.Contains(mustJSON(t, m["route"]), `"tag":"set-corp"`) {
+		t.Fatalf("set-corp not defined:\n%s", mustJSON(t, m["route"]))
+	}
+	// "remote" names the remote resolver; without one (direct mode), direct.
+	y := base + "mode: direct\ndns: {remote: [https://1.1.1.1/dns-query], policy: [{match: x.example, server: remote}, {match: 'GEOSITE:apple', server: 'tls://1.0.0.1'}]}\nrules: ['MATCH,Proxy']\n"
+	m = build(t, y, Options{})
+	rs = dnsRules(m)
+	if len(rs) != 2 || rs[0]["server"] != TagDNSDirect || rs[1]["rule_set"] != "geosite-apple" {
+		t.Fatalf("direct-mode policy: %v", rs)
+	}
+	if !strings.Contains(mustJSON(t, m["route"]), `"tag":"geosite-apple"`) {
+		t.Fatalf("geosite-apple not defined in direct mode:\n%s", mustJSON(t, m["route"]))
+	}
+}
+
+func TestHostsRouteRules(t *testing.T) {
+	m := build(t, base+dnsProfile, Options{})
+	rs := rules(m)
+	// The hosts lookup comes before any user rule, so IP rules see the
+	// mapped addresses and domain rules the name.
+	var resolveAt, firstUser = -1, -1
+	for i, r := range rs {
+		if r["action"] == "resolve" && r["domain"] != nil && resolveAt < 0 {
+			resolveAt = i
+			if strings.Contains(mustJSON(t, r), "old.test") {
+				t.Fatalf("alias in the hosts lookup: %v", r)
+			}
+		}
+		if r["domain_suffix"] == "example.org" && firstUser < 0 {
+			firstUser = i
+		}
+	}
+	if resolveAt < 0 || firstUser < resolveAt {
+		t.Fatalf("hosts resolve at %d, first user rule at %d", resolveAt, firstUser)
+	}
+	// Each route rule is preceded by its alias copy, which redirects only
+	// alias names; the final policy gets one too.
+	alias := rs[firstUser-1]
+	if alias["type"] != "logical" || alias["override_address"] != "new.test" || alias["outbound"] != "DIRECT" ||
+		!strings.Contains(mustJSON(t, alias), `"domain_suffix":"example.org"`) || !strings.Contains(mustJSON(t, alias), `"old.test"`) {
+		t.Fatalf("alias copy: %v", alias)
+	}
+	last := rs[len(rs)-1]
+	if last["override_address"] != "new.test" || last["outbound"] != "Proxy" || last["type"] != nil {
+		t.Fatalf("final alias rule: %v", last)
+	}
+	// Global mode: one alias rule to the global policy.
+	m = build(t, base+"mode: global\n"+dnsProfile, Options{})
+	found := false
+	for _, r := range rules(m) {
+		if r["override_address"] == "new.test" && r["outbound"] == "Proxy" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("global mode alias:\n%s", mustJSON(t, m["route"]))
+	}
+	// Nothing about hosts without hosts.
+	m = build(t, base+"rules: ['MATCH,Proxy']\n", Options{})
+	for _, r := range rules(m) {
+		if r["override_address"] != nil || (r["action"] == "resolve" && r["domain"] != nil) {
+			t.Fatalf("hosts rules without hosts: %v", r)
+		}
+	}
+}
+
+func TestAliasNamesGetFakeIP(t *testing.T) {
+	m := build(t, base+"tun: true\n"+dnsProfile, Options{})
+	for _, r := range dnsRules(m) {
+		if r["server"] == TagDNSFake && strings.Contains(mustJSON(t, r), "old.test") {
+			return
+		}
+	}
+	t.Fatalf("no fake rule for the alias:\n%s", mustJSON(t, m["dns"]))
+}
