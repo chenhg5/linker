@@ -104,6 +104,10 @@ type subCache struct {
 	UpdatedAt time.Time          `yaml:"updated_at,omitempty"`
 	LastError string             `yaml:"last_error,omitempty"`
 	Skipped   []node.SkippedItem `yaml:"skipped,omitempty"`
+	// LastAttempt is the last fetch, successful or not; Failures counts
+	// failed fetches in a row, for backing off (subRetryAfter).
+	LastAttempt time.Time `yaml:"last_attempt,omitempty"`
+	Failures    int       `yaml:"failures,omitempty"`
 }
 
 // Service implements the daemon's operations. It is safe for concurrent use.
@@ -305,8 +309,20 @@ func (s *Service) loadSub(name string) *subCache {
 	if b, err := os.ReadFile(s.subPath(name)); err == nil {
 		_ = yaml.Unmarshal(b, c)
 	}
+	// Caches written before errors were scrubbed may hold the URL.
+	c.LastError = scrubURLs(c.LastError, s.subURL(name))
 	s.subs[name] = c
 	return c
+}
+
+// subURL is the URL of the named subscription ("" if none).
+func (s *Service) subURL(name string) string {
+	for _, sub := range s.prof.Subscriptions {
+		if sub.Name == name {
+			return sub.URL
+		}
+	}
+	return ""
 }
 
 func (s *Service) saveSub(name string, c *subCache) error {
@@ -1277,15 +1293,23 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 }
 
 // Subscriptions lists subscriptions with cache info.
-func (s *Service) Subscriptions() []api.SubscriptionInfo {
+// Subscriptions lists subscriptions; their URLs are masked (they carry a
+// token) unless secrets.
+func (s *Service) Subscriptions(secrets bool) []api.SubscriptionInfo {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := []api.SubscriptionInfo{}
 	for _, sub := range s.prof.Subscriptions {
 		c := s.loadSub(sub.Name)
-		info := api.SubscriptionInfo{Subscription: sub, Nodes: len(c.Nodes), LastError: c.LastError}
+		if !secrets {
+			sub.URL = MaskURL(sub.URL)
+		}
+		info := api.SubscriptionInfo{Subscription: sub, Nodes: len(c.Nodes), LastError: c.LastError, Failures: c.Failures}
 		if !c.UpdatedAt.IsZero() {
 			info.UpdatedAt = c.UpdatedAt.Format(time.RFC3339)
+		}
+		if !c.LastAttempt.IsZero() {
+			info.LastAttempt = c.LastAttempt.Format(time.RFC3339)
 		}
 		out = append(out, info)
 	}
@@ -1401,13 +1425,15 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 		}
 	}
 	if err != nil {
-		return nil, err
+		// Never pass on the URL: it carries the provider's token.
+		return nil, errors.New(subError(err, sub.URL))
 	}
 	parsed, err := node.ParseSubscription(body)
 	if err != nil {
-		return nil, err
+		return nil, errors.New(subError(err, sub.URL))
 	}
-	return &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: time.Now().UTC(), Skipped: parsed.Skipped}, nil
+	now := time.Now().UTC()
+	return &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: now, LastAttempt: now, Skipped: parsed.Skipped}, nil
 }
 
 func (s *Service) download(ctx context.Context, u string, client *http.Client) ([]byte, error) {
@@ -1462,9 +1488,13 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 				return results, errorf(api.CodeInternal, "", "%v", err)
 			}
 		} else {
+			// Keep the cached nodes; remember the failure for backing off.
 			old := s.loadSub(res.Name)
 			old.LastError = res.Error
+			old.LastAttempt = time.Now().UTC()
+			old.Failures++
 			_ = s.saveSub(res.Name, old)
+			s.event("subscription", "%s: update failed (%s); still using its %d cached node(s)", res.Name, res.Error, len(old.Nodes))
 		}
 	}
 	if len(fetched) > 0 {
@@ -1486,7 +1516,14 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 		if err != nil || iv <= 0 {
 			continue
 		}
-		if now.Sub(s.loadSub(sub.Name).UpdatedAt) >= iv {
+		c := s.loadSub(sub.Name)
+		last := c.UpdatedAt
+		if c.Failures > 0 && c.LastAttempt.After(last) {
+			// Failing: retry 5 min after the last attempt, doubling, at
+			// most the interval, instead of every minute.
+			last = c.LastAttempt
+		}
+		if now.Sub(last) >= subRetryAfter(c.Failures, iv) {
 			due = append(due, sub.Name)
 		}
 	}
