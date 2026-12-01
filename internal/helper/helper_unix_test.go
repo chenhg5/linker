@@ -47,3 +47,20 @@ sys.exit(0 if d.startswith(b"HTTP/1.1 200") else 3)`
 		t.Fatal("root refused")
 	}
 }
+
+// A home reached through a symlink still counts as home.
+func TestSanitizeSymlinkedHome(t *testing.T) {
+	real := t.TempDir()
+	link := filepath.Join(t.TempDir(), "home")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip(err)
+	}
+	f := filepath.Join(link, "a.json")
+	if err := os.WriteFile(f, []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cfg := `{"route": {"rule_set": [{"type": "local", "tag": "a", "format": "source", "path": "` + f + `"}]}}`
+	if _, err := Sanitize([]byte(cfg), link, t.TempDir()); err != nil {
+		t.Fatal(err)
+	}
+}
