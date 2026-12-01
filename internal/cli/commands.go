@@ -560,6 +560,120 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "module", Verb: "list", Summary: "modules: rule sets switched on and off as a whole, in the order they apply (addresses masked unless --secrets)",
+			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "show the full addresses (they may carry a token)"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				path := "/v1/modules"
+				if e.Bool("secrets") {
+					path += "?secrets=true"
+				}
+				return get[api.ModuleList](path)(ctx, e)
+			},
+			Human: humanModules,
+		},
+		{
+			Noun: "module", Verb: "add",
+			Summary: "read a module (a Surge .sgmodule or Linker's YAML) and show what it would do; it is added only with --yes or `linker module apply`",
+			DryRun:  true,
+			Flags: []FlagSpec{
+				{Name: "url", Kind: KindString, Usage: "https address; checked for newer versions on --interval"},
+				{Name: "file", Kind: KindString, Usage: "a module file (- for stdin)"},
+				{Name: "name", Kind: KindString, Usage: "name it (default: the module's own)"},
+				{Name: "via", Kind: KindString, Usage: "where rules with a policy Linker lacks go: proxy (default, the home page choice), auto, a country code, node:<name>, direct"},
+				{Name: "interval", Kind: KindString, Usage: "how often an address is checked (default 24h; at least 1h)"},
+				{Name: "yes", Kind: KindBool, Usage: "add it right after showing the preview"},
+			},
+			Example: "linker module add --file block-ads.sgmodule",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				src := api.ModuleSource{URL: e.Str("url"), Name: e.Str("name"), Via: e.Str("via"), Interval: e.Str("interval")}
+				if src.URL == "" {
+					text, err := readInput(e, "file", "")
+					if err != nil {
+						return nil, err
+					}
+					src.Text = text
+				}
+				var pv api.ModulePreview
+				err := call(ctx, e, http.MethodPost, "/v1/modules/preview", src, &pv)
+				if err != nil || !e.Bool("yes") {
+					return pv, err
+				}
+				var ch api.Change
+				err = call(ctx, e, http.MethodPost, "/v1/modules/apply", api.ModuleApply{PreviewID: pv.PreviewID, DryRun: dry(e)}, &ch)
+				return moduleResult{Preview: pv, Change: &ch}, err
+			},
+			Human: humanModuleResult,
+		},
+		{
+			Noun: "module", Verb: "apply", Summary: "add or update a module as previewed (`linker module add` or `linker module update` print the preview id)", DryRun: true,
+			Flags: []FlagSpec{{Name: "preview", Kind: KindString, Required: true, Usage: "the preview id"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/modules/apply", api.ModuleApply{PreviewID: e.Str("preview"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "module", Verb: "update",
+			Summary: "read a module's address now and show what a newer version changes; it is used only with --yes or `linker module apply`",
+			DryRun:  true,
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "from `linker module list`"},
+				{Name: "yes", Kind: KindBool, Usage: "apply the newer version right after showing what changes"},
+			},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var pv api.ModulePreview
+				err := call(ctx, e, http.MethodPost, "/v1/modules/update", api.ModuleRef{Name: e.Str("name"), DryRun: dry(e) && !e.Bool("yes")}, &pv)
+				if err != nil || !e.Bool("yes") || pv.PreviewID == "" {
+					return pv, err
+				}
+				var ch api.Change
+				err = call(ctx, e, http.MethodPost, "/v1/modules/apply", api.ModuleApply{PreviewID: pv.PreviewID, DryRun: dry(e)}, &ch)
+				return moduleResult{Preview: pv, Change: &ch}, err
+			},
+			Human: humanModuleResult,
+		},
+		{
+			Noun: "module", Verb: "enable", Summary: "turn a module on", DryRun: true,
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "from `linker module list`"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/modules/enable", api.ModuleRef{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "module", Verb: "disable", Summary: "turn a module off; its rules stop applying", DryRun: true,
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "from `linker module list`"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/modules/disable", api.ModuleRef{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "module", Verb: "set", Summary: "change where a module's unknown policies go, how often it is checked, or its place in the list", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "from `linker module list`"},
+				{Name: "via", Kind: KindString, Usage: "proxy, auto, a country code, node:<name>, direct"},
+				{Name: "interval", Kind: KindString, Usage: "how often its address is checked (12h, 1d)"},
+				{Name: "position", Kind: KindInt, Default: "-1", Usage: "its place, 0 = first (applies first)"},
+			},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.ModuleSet{Name: e.Str("name"), Via: e.Str("via"), Interval: e.Str("interval"), DryRun: dry(e)}
+				if p := e.Int("position"); p >= 0 {
+					req.Position = &p
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/modules/set", req)
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "module", Verb: "remove", Summary: "remove a module and its rules", DryRun: true,
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "from `linker module list`"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/modules/remove", api.ModuleRef{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "notification", Verb: "list",
 			Summary: "recent notifications (plans expiring, enhanced mode failing, updates, line failovers, network policies) and which kinds are on",
 			Flags:   []FlagSpec{{Name: "since", Kind: KindInt, Default: "0", Usage: "only those after this id"}},
@@ -1943,5 +2057,97 @@ func humanTemp(w io.Writer, v any) {
 	for _, r := range rs {
 		left := time.Until(r.Expires).Round(time.Minute)
 		fmt.Fprintf(w, "%s  %s  ends %s (in %s)\n", r.ID, r.Text, r.Expires.Local().Format("Jan 2 15:04"), left)
+	}
+}
+
+// moduleResult is a preview and what applying it did (--yes).
+type moduleResult struct {
+	Preview api.ModulePreview `json:"preview"`
+	Change  *api.Change       `json:"change,omitempty"`
+}
+
+func humanModules(w io.Writer, v any) {
+	ms := v.(api.ModuleList).Modules
+	if len(ms) == 0 {
+		fmt.Fprintln(w, "no modules")
+		return
+	}
+	for i, m := range ms {
+		state := "off"
+		if m.Enabled {
+			state = "on"
+		}
+		fmt.Fprintf(w, "%d. %s [%s]  %d rules", i+1, m.Name, state, len(m.Rules))
+		if m.Hosts+m.DNSPolicy > 0 {
+			fmt.Fprintf(w, ", %d hosts, %d DNS servers", m.Hosts, m.DNSPolicy)
+		}
+		fmt.Fprintf(w, " · %s", m.Source)
+		if m.Remote {
+			fmt.Fprintf(w, " every %s", m.Interval)
+		}
+		fmt.Fprintln(w)
+		if len(m.LeftOut) > 0 {
+			fmt.Fprintf(w, "   %d rules not used now (a rule list not subscribed?)\n", len(m.LeftOut))
+		}
+		if m.LastError != "" {
+			fmt.Fprintf(w, "   error: %s\n", m.LastError)
+		}
+		if u := m.Update; u != nil {
+			fmt.Fprintf(w, "   newer version: +%d -%d rules; look: linker module update --name %q; apply: linker module apply --preview %s\n", len(u.RulesAdded), len(u.RulesRemoved), m.Name, u.PreviewID)
+		}
+	}
+}
+
+func humanModulePreview(w io.Writer, pv api.ModulePreview) {
+	if pv.Unchanged {
+		fmt.Fprintf(w, "%s: no newer version\n", pv.Name)
+		return
+	}
+	fmt.Fprintf(w, "%s (%s): %d rules, %d hosts, %d DNS servers\n", pv.Name, pv.Kind, pv.Rules, pv.Hosts, pv.DNSPolicy)
+	if len(pv.Sites) > 0 {
+		more := ""
+		if pv.SitesMore > 0 {
+			more = fmt.Sprintf(" and %d more", pv.SitesMore)
+		}
+		fmt.Fprintf(w, "routes: %s%s\n", strings.Join(pv.Sites, ", "), more)
+	}
+	if len(pv.Overrides) > 0 {
+		fmt.Fprintf(w, "decides instead of your routes for: %s\n", strings.Join(pv.Overrides, ", "))
+	}
+	for _, r := range pv.RulesAdded {
+		fmt.Fprintf(w, "+ %s\n", r)
+	}
+	for _, r := range pv.RulesRemoved {
+		fmt.Fprintf(w, "- %s\n", r)
+	}
+	if len(pv.HostsChanged) > 0 {
+		fmt.Fprintf(w, "hosts changed: %s\n", strings.Join(pv.HostsChanged, ", "))
+	}
+	if len(pv.DNSChanged) > 0 {
+		fmt.Fprintf(w, "DNS servers changed: %s\n", strings.Join(pv.DNSChanged, ", "))
+	}
+	for _, sk := range pv.Skipped {
+		where := "[" + sk.Section + "]"
+		if sk.Line > 0 {
+			where += fmt.Sprintf(" line %d", sk.Line)
+		} else if sk.Lines > 0 {
+			where += fmt.Sprintf(" (%d lines)", sk.Lines)
+		}
+		fmt.Fprintf(w, "skipped %s: %s\n", where, sk.Reason)
+	}
+}
+
+func humanModuleResult(w io.Writer, v any) {
+	switch x := v.(type) {
+	case api.ModulePreview:
+		humanModulePreview(w, x)
+		if x.PreviewID != "" {
+			fmt.Fprintf(w, "apply: linker module apply --preview %s\n", x.PreviewID)
+		}
+	case moduleResult:
+		humanModulePreview(w, x.Preview)
+		if x.Change != nil {
+			humanChange(w, *x.Change)
+		}
 	}
 }

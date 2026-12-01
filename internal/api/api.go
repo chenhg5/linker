@@ -950,6 +950,9 @@ type Sites struct {
 type SiteRoute struct {
 	Route  string `json:"route"`
 	Policy string `json:"policy,omitempty"`
+	// OverriddenBy is the enabled module whose rules decide this instead
+	// (they come before the person's rules).
+	OverriddenBy string `json:"overridden_by,omitempty"`
 }
 
 // SiteCategory is one built-in kind of site.

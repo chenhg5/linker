@@ -146,8 +146,16 @@ export default function Sites() {
     );
   };
 
-  const custom = (r: SiteRoute) =>
-    r.route === "custom" ? <span className="mr-1.5 rounded bg-warn/15 px-1.5 py-px text-[11px] text-warn">{t("sites.custom")}</span> : null;
+  const custom = (r: SiteRoute) => (
+    <>
+      {r.overridden_by && (
+        <span className="mr-1.5 rounded bg-accent/15 px-1.5 py-px text-[11px] text-accent" title={t("sites.byModuleHint")}>
+          {t("sites.byModule", { name: r.overridden_by })}
+        </span>
+      )}
+      {r.route === "custom" && <span className="mr-1.5 rounded bg-warn/15 px-1.5 py-px text-[11px] text-warn">{t("sites.custom")}</span>}
+    </>
+  );
 
   const addSite = () => {
     const d = domain.trim();

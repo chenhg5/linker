@@ -561,6 +561,35 @@ async function interactions(browser, base, api, shots) {
       await section.waitFor({ state: "detached" });
     });
 
+    await step(page, problems, shots, "Rules page: a pasted module is previewed, added, marked on Sites, turned off and removed", async () => {
+      await api("POST", "/v1/sites/route", { domain: "mod-smoke.example", via: "direct" });
+      await go("rules");
+      const section = page.locator('section[aria-label="Modules"]');
+      await section.waitFor();
+      await section.locator("button", { hasText: "Add module" }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.locator("button", { hasText: "Paste text" }).click();
+      await dialog.locator("textarea").fill("#!name=Smoke Module\n[Rule]\nDOMAIN-SUFFIX,mod-smoke.example,REJECT\nDOMAIN-SUFFIX,other-smoke.example,PROXY\n[Script]\nx = type=cron\n");
+      await dialog.locator("button", { hasText: "Preview" }).click();
+      await dialog.getByText("Decides these instead of your own routes").waitFor();
+      if (!(await dialog.textContent()).includes("scripts are never run")) throw new Error("the skipped [Script] section is not shown");
+      if ((await api("GET", "/v1/modules")).modules.length !== 0) throw new Error("the preview added the module");
+      await dialog.locator("button", { hasText: "Add and turn on" }).click();
+      await dialog.waitFor({ state: "detached" });
+      await until(async () => (await api("GET", "/v1/modules")).modules.some((m) => m.name === "Smoke Module" && m.enabled), "module added");
+      await section.getByText("Smoke Module").waitFor();
+      const ex = await api("POST", "/v1/route/explain", { host: "mod-smoke.example" });
+      if (ex.layer !== "module:Smoke Module") throw new Error(`explain layer ${ex.layer}`);
+      await go("sites");
+      await page.getByText("Decided by module Smoke Module").first().waitFor();
+      await go("rules");
+      await page.getByRole("switch", { name: "Module Smoke Module" }).click();
+      await until(async () => (await api("GET", "/v1/modules")).modules.some((m) => m.name === "Smoke Module" && !m.enabled), "module off");
+      await page.getByRole("button", { name: "Remove Smoke Module" }).click();
+      await until(async () => (await api("GET", "/v1/modules")).modules.length === 0, "module removed");
+      await api("POST", "/v1/sites/route", { domain: "mod-smoke.example", via: "off" });
+    });
+
     await step(page, problems, shots, "Profile page hides node secrets until confirmed", async () => {
       await go("profile");
       const area = page.locator("main textarea");

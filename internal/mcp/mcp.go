@@ -320,6 +320,34 @@ var tools = []tool{
 		err := c(ctx, http.MethodGet, "/v1/net/audit?"+q.Encode(), nil, &out)
 		return out, err
 	}},
+	{Name: "list_modules", Description: "Modules: sets of rules, hosts and per-domain DNS servers switched on and off as a whole (Surge .sgmodule or Linker YAML), applied before the user's own rules in list order. Shows each module's rules as used, what was skipped and why, and a waiting newer version (update.preview_id). Addresses are masked.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/modules")},
+	{Name: "preview_module", Description: "Read a module to add, from an https url or as text, and say what it would do: rules, hosts, DNS servers, the sites it routes, which of the user's routes it would decide instead, and the parts skipped (MITM, scripts and rewrites are never taken). Changes nothing; show the user the result and call apply_module with preview_id only once they agree.",
+		InputSchema: schema(map[string]any{"url": str("https address of the module"), "text": str("the module's text"), "name": str("name it (default: its own)"),
+			"via": str("where rules with a policy Linker lacks go: proxy (default), auto, a country code, node:<name>, direct"), "interval": str("how often a url is checked (default 24h)")}),
+		Annotations: readOnly, call: post("/v1/modules/preview")},
+	{Name: "apply_module", Description: "Add a module, or use a module's newer version, as previewed (preview_module, or check_module_update / list_modules for updates). Only after the user agreed to the preview.",
+		InputSchema: schema(map[string]any{"preview_id": str("from preview_module or check_module_update"), "dry_run": boolean("validate only")}, "preview_id"),
+		Annotations: changes, call: post("/v1/modules/apply")},
+	{Name: "check_module_update", Description: "Read a remote module's address now and say what a newer version would change (rules added and removed, hosts, DNS servers). Nothing is used until apply_module with its preview_id.",
+		InputSchema: schema(map[string]any{"name": str("from list_modules")}, "name"), Annotations: readOnly, call: post("/v1/modules/update")},
+	{Name: "set_module_enabled", Description: "Turn a module on or off.",
+		InputSchema: schema(map[string]any{"name": str("from list_modules"), "enabled": boolean("on or off"), "dry_run": boolean("validate only")}, "name", "enabled"),
+		Annotations: changes, call: func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+			path := "/v1/modules/disable"
+			if args["enabled"] == true {
+				path = "/v1/modules/enable"
+			}
+			delete(args, "enabled")
+			return post(path)(ctx, c, args)
+		}},
+	{Name: "set_module", Description: "Change where a module's rules with unknown policies go (via), how often its address is checked (interval), or its place in the list (position, 0 = first, applies first).",
+		InputSchema: schema(map[string]any{"name": str("from list_modules"), "via": str("proxy, auto, a country code, node:<name>, direct"), "interval": str("12h, 1d"),
+			"position": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}, "name"),
+		Annotations: changes, call: post("/v1/modules/set")},
+	{Name: "remove_module", Description: "Remove a module and its rules.",
+		InputSchema: schema(map[string]any{"name": str("from list_modules"), "dry_run": boolean("validate only")}, "name"),
+		Annotations: destructive, call: post("/v1/modules/remove")},
 	{Name: "list_temporary_rules", Description: "Temporary rules in force (made by add_rule, route_site or route_app with for or until): what each does, when it ends, its id. They sit before the user's own rules and end by themselves.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/temporary")},
 	{Name: "extend_temporary_rule", Description: "Change when a temporary rule ends: for (from now) or until.",

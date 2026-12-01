@@ -115,6 +115,9 @@ type state struct {
 	// Layers are rules laid over the profile without changing it:
 	// temporary rules (layers.go).
 	Layers []layer `json:"layers,omitempty"`
+	// Modules are the modules, in the order their rules apply
+	// (modules.go).
+	Modules []moduleMeta `json:"modules,omitempty"`
 }
 
 // subCache is the cached content of one subscription.
@@ -193,6 +196,11 @@ type Service struct {
 	// layerSkipped notes layers left out, so it is said once.
 	layers       layerView
 	layerSkipped map[string]bool
+	// mods is each module's content (read once), modView how the last
+	// build used it, modPreviews modules waiting to be added (modules.go).
+	mods        map[string]*profile.Module
+	modView     map[string]modView
+	modPreviews map[string]*modPreview
 	// clock is time.Now, or a test's clock.
 	clock  func() time.Time
 	alerts alertWatch

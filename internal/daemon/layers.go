@@ -33,6 +33,12 @@ type layer struct {
 	// Groups are groups Via needs that the profile may not have (a
 	// country's automatic group); the profile's own win.
 	Groups []profile.Group `json:"groups,omitempty"`
+	// Lines are whole rules, each with its own policy (a module's); they
+	// follow Matches. DNSHosts and DNSPolicy are hosts entries and
+	// per-domain DNS servers: the profile's own entries win.
+	Lines     []string                     `json:"lines,omitempty"`
+	DNSHosts  map[string]profile.HostValue `json:"dns_hosts,omitempty"`
+	DNSPolicy []profile.DNSPolicy          `json:"dns_policy,omitempty"`
 	// Hosts are domains whose fallback (where they go without this layer)
 	// can be worked out offline: then expiry switches them over without
 	// restarting other connections. Empty: expiry reloads.
@@ -86,6 +92,21 @@ func layOver(p *profile.Profile, layers []layer, fb map[string]string) (out *pro
 			lines = append(lines, layerLine(m, policy))
 			owners = append(owners, l.ID)
 		}
+		for _, line := range l.Lines {
+			lines = append(lines, line)
+			owners = append(owners, l.ID)
+		}
+		for name, v := range l.DNSHosts {
+			if _, mine := cp.DNS.Hosts[name]; mine {
+				continue
+			}
+			if cp.DNS.Hosts == nil {
+				cp.DNS.Hosts = map[string]profile.HostValue{}
+			}
+			cp.DNS.Hosts[name] = v
+		}
+		// After the profile's own: the first match wins, so theirs do.
+		cp.DNS.Policy = append(cp.DNS.Policy, l.DNSPolicy...)
 	}
 	at = deviceRun(cp.Rules)
 	cp.Rules = slices.Insert(cp.Rules, at, lines...)
@@ -127,7 +148,8 @@ func (s *Service) withLayers(p *profile.Profile) *profile.Profile {
 			s.saveState()
 		}
 	}
-	live := s.liveLayers()
+	// Modules follow the temporary rules, in list order.
+	live := append(s.liveLayers(), s.moduleLayers(p)...)
 	if len(live) == 0 {
 		s.layers = layerView{}
 		return p
@@ -193,7 +215,11 @@ func (s *Service) layerInvalid(l layer, err error) {
 		return
 	}
 	s.layerSkipped[l.ID] = true
-	s.event("rules", "temporary rule %q left out: %s", l.Text, strings.TrimSpace(err.Error()))
+	what := "temporary rule"
+	if l.Source == "module" {
+		what = "module"
+	}
+	s.event("rules", "%s %q left out: %s", what, l.Text, strings.TrimSpace(err.Error()))
 }
 
 // layerOf is the layer a rule index of the built profile belongs to, and

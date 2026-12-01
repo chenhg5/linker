@@ -17,6 +17,7 @@ const (
 	EvHelperLost      = "helper.lost"       // the Linker Helper stopped answering while enhanced mode is on
 	EvNetPolicy       = "netpolicy.applied" // name: a network policy took effect on the network Linker is on
 	EvTempExpired     = "temp.expired"      // subject: a temporary rule ended
+	EvModuleUpdate    = "module.update"     // name: a newer version of a remote module waits to be applied
 )
 
 // Events lists every event code with the names of its values.
@@ -26,7 +27,7 @@ var Events = map[string][]string{
 	EvUpdateAvailable: {"version", "current"},
 	EvTUNFailed:       {"error"}, EvHelperLost: nil,
 	EvNetPolicy:   {"name"},
-	EvTempExpired: {"subject"},
+	EvTempExpired: {"subject"}, EvModuleUpdate: {"name"},
 }
 
 // Notification categories: each can be turned on or off.
@@ -37,13 +38,14 @@ const (
 	NoteFailover     = "failover"     // an automatic group switched away from a line that stopped answering
 	NoteNetwork      = "network"      // a network policy took effect
 	NoteTemporary    = "temporary"    // a temporary rule ended
+	NoteModules      = "modules"      // a module has a newer version to look at
 )
 
 // NoteCategories are the categories in display order, and NoteDefaults
 // whether each is on when the person has not chosen.
 var (
-	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork, NoteTemporary}
-	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false}
+	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork, NoteTemporary, NoteModules}
+	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false, NoteModules: true}
 )
 
 // Notification is something Linker tells people about: made from a coded
