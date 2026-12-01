@@ -17,6 +17,7 @@ import (
 	"github.com/sagernet/sing-box/common/urltest"
 	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/include"
+	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing/common/json"
@@ -68,7 +69,19 @@ func (c *Core) Check(config []byte) error {
 	if err != nil {
 		return fmt.Errorf("sing-box: %w", err)
 	}
-	return b.Close()
+	// A WireGuard endpoint builds its network stack when created but
+	// registers the stack's cleanup only when it starts, and a checked
+	// box never starts: run just that registration and clean up, or every
+	// check of such a config leaks a stack and its goroutines.
+	scope := adapter.NewScope(ctx, log.NewNOPFactory().Logger())
+	for _, e := range b.Endpoint().Endpoints() {
+		if e.Type() == C.TypeWireGuard {
+			_ = e.Start(adapter.StartStateInitialize, scope)
+		}
+	}
+	err = b.Close()
+	_ = scope.Close()
+	return err
 }
 
 // Start implements core.Core.

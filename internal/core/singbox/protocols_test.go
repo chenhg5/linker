@@ -5,8 +5,10 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"runtime"
 	"strings"
 	"testing"
+	"time"
 
 	stls "github.com/sagernet/sing-box/common/tls"
 
@@ -79,5 +81,31 @@ func TestProtocolObjects(t *testing.T) {
 	}
 	if err := New().Check([]byte(cfg)); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// TestCheckReleasesWireGuard: checking a config builds each WireGuard
+// endpoint's network stack; the check must tear it down again (sing-box
+// only cleans up endpoints it started), or every profile change leaks
+// one stack and its goroutines.
+func TestCheckReleasesWireGuard(t *testing.T) {
+	priv, pub := wgKey(t)
+	cfg := compileProfile(t, fmt.Sprintf("mode: rule\nproxies:\n  - {name: WG, type: wireguard, server: 127.0.0.1, port: 51820, wireguard: {private_key: %q, local_address: [10.0.0.2/32], peers: [{public_key: %q}]}}\ngroups:\n  - {name: P, type: select, proxies: [WG]}\nrules:\n  - MATCH,P\n", priv, pub), compile.Options{})
+	c := New()
+	if err := c.Check(cfg); err != nil { // warm up lazily started runtime goroutines
+		t.Fatal(err)
+	}
+	before := runtime.NumGoroutine()
+	for i := 0; i < 5; i++ {
+		if err := c.Check(cfg); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for runtime.NumGoroutine() > before+2 && time.Now().Before(deadline) {
+		time.Sleep(50 * time.Millisecond)
+	}
+	if after := runtime.NumGoroutine(); after > before+2 {
+		t.Fatalf("goroutines grew from %d to %d over 5 checks", before, after)
 	}
 }
