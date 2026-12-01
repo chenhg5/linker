@@ -46,6 +46,7 @@ export interface Status {
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
   tun?: boolean; // enhanced mode
   helper?: "ready" | "outdated" | "missing" | ""; // the Linker Helper enhanced mode needs
+  network_policy?: string; // the network policy in force (it may set mode)
 }
 
 export interface Change {
@@ -165,6 +166,42 @@ export interface UsageDay {
 export interface Usage {
   days: UsageDay[];
   months: UsageDay[];
+}
+
+// Network is GET /v1/network: the network this computer is on and the
+// network policies (switch mode or lines by network).
+export interface NetworkSnapshot {
+  interface?: string;
+  type?: "wifi" | "ethernet" | "other";
+  addrs?: string[];
+  gateway?: string;
+  router_mac?: string;
+  ssid?: string;
+  ssid_hidden?: boolean; // on Wi-Fi, but the OS hides the name
+}
+
+export interface NetworkMatch {
+  ssid?: string[];
+  router?: string[];
+  gateway?: string[];
+  cidr?: string[];
+  type?: string[];
+}
+
+export interface NetworkPolicy {
+  name: string;
+  match: NetworkMatch;
+  mode?: string;
+  select?: Record<string, string>;
+}
+
+export interface NetworkInfo {
+  network: NetworkSnapshot;
+  known: boolean;
+  policy?: string; // the matching policy
+  mode?: string; // what it still sets
+  select?: Record<string, string>;
+  policies: NetworkPolicy[];
 }
 
 export interface LAN {
@@ -380,6 +417,9 @@ export const api = {
   settings: () => call<Settings>("GET", "/v1/settings"),
   putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
+  network: () => call<NetworkInfo>("GET", "/v1/network"),
+  setNetworkPolicy: (policy: NetworkPolicy, here = false) => call<Change>("POST", "/v1/network/policies", { policy, here }),
+  removeNetworkPolicy: (name: string) => call<Change>("POST", "/v1/network/policies", { remove: name }),
   stats: (days = 30) => call<Usage>("GET", `/v1/stats?days=${days}`),
   requests: (q: RequestQuery = {}) => {
     const p = new URLSearchParams();

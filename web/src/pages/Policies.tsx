@@ -82,19 +82,19 @@ export default function Policies() {
   return (
     <>
       <PageHeader title={t("pol.title")} subtitle={t("pol.subtitle")}>
-        <div className="relative">
+        <div className="relative min-w-0">
           <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input className="field w-44 pl-7" placeholder={t("pol.search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("pol.search")} />
+          <input className="field w-32 pl-7 lg:w-44" placeholder={t("pol.search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("pol.search")} />
         </div>
         <button
-          className={`btn-ghost ${byLatency ? "border-accent text-accent" : ""}`}
+          className={`btn-ghost shrink-0 whitespace-nowrap ${byLatency ? "border-accent text-accent" : ""}`}
           onClick={() => setByLatency((v) => !v)}
           aria-pressed={byLatency}
           title={t("pol.sort")}
         >
           <ArrowDownUp size={13} /> {t("pol.sort")}
         </button>
-        <button className="btn-ghost" onClick={() => setImporting(true)}>
+        <button className="btn-ghost shrink-0 whitespace-nowrap" onClick={() => setImporting(true)}>
           <Plus size={14} /> {t("pol.import")}
         </button>
       </PageHeader>

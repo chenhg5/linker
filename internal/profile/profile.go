@@ -100,6 +100,8 @@ type Profile struct {
 	// through (Surge underlying-proxy, Clash dialer-proxy). It applies to
 	// subscription nodes too and survives subscription updates.
 	Via map[string]string `yaml:"via,omitempty" json:"via,omitempty"`
+	// NetworkPolicies switch mode or lines by network (see NetworkPolicy).
+	NetworkPolicies []NetworkPolicy `yaml:"network_policies,omitempty" json:"network_policies,omitempty"`
 }
 
 // DNS settings.
@@ -525,6 +527,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		r.Rules = append(r.Rules, rule)
 	}
+	errs = append(errs, validatePolicies(p.NetworkPolicies, r.Groups)...)
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}

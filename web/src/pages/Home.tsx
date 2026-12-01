@@ -201,6 +201,11 @@ export default function Home() {
               <Segmented value={mode.value} options={modes} onChange={setMode} />
             </div>
             <p className="mt-2 text-[11.5px] leading-snug text-muted">{mode.body}</p>
+            {status.network_policy && (
+              <button className="mt-1 text-left text-[11.5px] leading-snug text-accent2 hover:underline" onClick={() => goTo("settings")}>
+                {t("home.byNetwork", { name: status.network_policy })}
+              </button>
+            )}
             {status.helper !== "" && status.helper !== undefined && (
               <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-line/70 pt-2.5" title={t("tun.hint")}>
                 <div className="min-w-0">
