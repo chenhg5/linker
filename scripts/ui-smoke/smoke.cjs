@@ -597,12 +597,31 @@ rules:
       }
       await go("home");
     });
-    await step(page, problems, shots, "migrate from Home and save a recovery point", async () => {
+    await step(page, problems, shots, "Settings reopens the getting started guide; Skip leaves it", async () => {
+      await go("settings");
+      await page.getByRole("button", { name: "Open guide", exact: true }).click();
+      await page.getByRole("heading", { name: "Get started in three steps" }).waitFor();
+      // Lines exist already, so the guide starts at picking one.
+      await page.locator('li[aria-current="step"]', { hasText: "Pick a line" }).waitFor();
+      await page.screenshot({ path: path.join(shots, "onboarding-reopened.png") });
+      await page.getByRole("button", { name: "Skip", exact: true }).click();
+      await page.getByRole("heading", { name: "Get started in three steps" }).waitFor({ state: "detached" });
+      await go("home");
+      if (await page.getByRole("heading", { name: "Get started in three steps" }).count()) throw new Error("the guide came back after Skip");
+    });
+    await step(page, problems, shots, "first run: the guide recommends migrating, imports, and moves on to picking a line", async () => {
       const status = await api("GET", "/v1/status");
       const profile = await api("GET", "/v1/profile");
       await api("PUT", "/v1/profile", { revision: profile.revision, yaml: `mode: rule\nlisten: ${status.listen}\ngroups: [{name: Proxy, type: select, proxies: [DIRECT]}]\nrules: ["MATCH,Proxy"]\n` });
+      // A person who never saw the guide and has no lines gets it.
+      await page.evaluate(() => localStorage.removeItem("linker.onboarding"));
       await go("home");
-      await page.getByRole("button", { name: "Migrate from Surge / Clash", exact: true }).click();
+      await page.getByRole("heading", { name: "Get started in three steps" }).waitFor();
+      const first = page.locator("main section button").first();
+      await first.getByText("Recommended", { exact: true }).waitFor();
+      if (!/^Move over from /.test((await first.innerText()).trim())) throw new Error(`the first choice is not migration: ${await first.innerText()}`);
+      await page.screenshot({ path: path.join(shots, "onboarding-import.png") });
+      await first.click();
       const dialog = page.getByRole("dialog");
       await dialog.getByText("Migration fixture", { exact: true }).waitFor();
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
@@ -612,6 +631,9 @@ rules:
       if ((await api("GET", "/v1/status")).nodes !== 1) throw new Error("migration did not import the detected node");
       const backups = (await api("GET", "/v1/profile/backups")).backups;
       if (!backups.some(point => point.reason === "before Clash import")) throw new Error("migration did not save its recovery point");
+      await page.locator('li[aria-current="step"]', { hasText: "Pick a line" }).waitFor();
+      await page.getByRole("button", { name: "Skip", exact: true }).click();
+      await page.getByRole("heading", { name: "Get started in three steps" }).waitFor({ state: "detached" });
     });
   } finally {
     await ctx.close();

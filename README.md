@@ -52,8 +52,8 @@ Some release builds use ad-hoc signing on macOS or are unsigned on Windows. Chec
 
 ## Quick start
 
-1. Open Linker and import a node link or subscription.
-2. Choose a line, then enable the system proxy. Use **Rule** mode for per-app and per-site routing.
+1. Open Linker. On first run a three-step guide walks you through it: import lines (migrating from Surge / Clash first when one is found, or a subscription or share link), check the line Linker picked with a speed test, then turn on the system proxy or enhanced mode with a connection check. Skip it at any time; **Settings → Getting started guide** opens it again.
+2. To do it by hand: import a node link or subscription, choose a line, then enable the system proxy. Use **Rule** mode for per-app and per-site routing.
 3. Open Apps or Sites to choose how individual apps and sites connect. Check live connections or network diagnostics to verify the result.
 
 On macOS, opening the app also links its bundled CLI into `~/.local/bin`. Keep the app running for the commands below; add that directory to `PATH` if needed. On other platforms, use the CLI archive. Without the desktop app, start the service with `linker daemon run` in a separate terminal.
