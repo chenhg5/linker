@@ -106,6 +106,9 @@ type state struct {
 	// HideMenuBarSpeed: the app's menu-bar icon shows no speed (an app
 	// preference, so not in the profile).
 	HideMenuBarSpeed bool `json:"hide_menu_bar_speed,omitempty"`
+	// QuickLinksTrusted are the kinds of linker:// action the person chose
+	// not to be asked about again (an app preference; see quickaction).
+	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`

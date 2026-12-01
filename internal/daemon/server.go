@@ -83,6 +83,9 @@ func routes(s *Service) http.Handler {
 		return s.NetworkAudit(r.Context(), r.URL.Query()["target"], redact)
 	})
 	h("GET /v1/status", func(r *http.Request) (any, error) { return s.Status(), nil })
+	// The desktop app answers /v1/app itself ({"app": true}, before this
+	// handler): here, a daemon outside the app says so.
+	h("GET /v1/app", func(r *http.Request) (any, error) { return map[string]bool{"app": false, "restart": false}, nil })
 	h("POST /v1/core/start", func(r *http.Request) (any, error) {
 		var req api.StartRequest
 		if err := decode(r, &req); err != nil {

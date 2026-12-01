@@ -2,25 +2,32 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
+	"strconv"
 	"time"
 
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/daemon"
 )
 
-// restartedEnv marks a Linker the app started to replace itself: it waits
-// for the old one to quit before it opens (see waitForPrevious).
+// restartedEnv marks a Linker the app started to replace itself, with the
+// old process's id: it waits for that one to quit before it opens (see
+// waitForPrevious).
 const restartedEnv = "LINKER_RESTARTED"
 
 // appRoutes are the app's own API, answered here rather than by the
 // daemon's Service so they work even when the Service is stuck: the web
 // UI asks GET /v1/app to know it runs in the app, and POST
 // /v1/app/restart restarts Linker. Other paths go to next.
-func appRoutes(svc *daemon.Service, next http.Handler) http.Handler {
+func appRoutes(svc *daemon.Service, links *linkHandler, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if links.routes(w, r) {
+			return
+		}
 		switch {
 		case r.URL.Path == "/v1/app" && r.Method == http.MethodGet:
 			writeAppJSON(w, http.StatusOK, map[string]any{"app": true, "restart": true, "notifications": appNotifier != nil})
@@ -39,6 +46,10 @@ func appRoutes(svc *daemon.Service, next http.Handler) http.Handler {
 			next.ServeHTTP(w, r)
 		}
 	})
+}
+
+func decodeAppJSON(r *http.Request, v any) error {
+	return json.NewDecoder(io.LimitReader(r.Body, 1<<16)).Decode(v)
 }
 
 func writeAppJSON(w http.ResponseWriter, code int, v any) {
@@ -72,8 +83,8 @@ func restartApp(svc *daemon.Service) error {
 		}
 		return err
 	}
-	cmd := relaunchCommand(exe)
-	cmd.Env = append(os.Environ(), restartedEnv+"=1")
+	cmd := relaunchCommand(exe, strconv.Itoa(os.Getpid()))
+	cmd.Env = append(os.Environ(), restartedEnv+"="+strconv.Itoa(os.Getpid()))
 	if err := cmd.Start(); err != nil {
 		if ready {
 			svc.CancelRestart()
@@ -86,12 +97,23 @@ func restartApp(svc *daemon.Service) error {
 }
 
 // waitForPrevious: a Linker started by restartApp waits up to 15 seconds
-// for the one it replaces to quit, then says so instead of competing with
-// it for the profile and the proxy port.
+// for the one it replaces to quit (its process: the single-instance lock is
+// released last; then its daemon), and otherwise says so instead of
+// competing with it for the profile and the proxy port.
 func waitForPrevious(home string) error {
-	if os.Getenv(restartedEnv) == "" {
+	v := os.Getenv(restartedEnv)
+	if v == "" {
 		return nil
 	}
 	os.Unsetenv(restartedEnv)
-	return client.WaitGone(home, 15*time.Second)
+	deadline := time.Now().Add(15 * time.Second)
+	if pid, err := strconv.Atoi(v); err == nil && pid > 0 && pid != os.Getpid() {
+		for processAlive(pid) {
+			if time.Now().After(deadline) {
+				return fmt.Errorf("the previous Linker (process %d) did not quit within 15s; quit it and open Linker again", pid)
+			}
+			time.Sleep(200 * time.Millisecond)
+		}
+	}
+	return client.WaitGone(home, time.Until(deadline)+time.Second)
 }

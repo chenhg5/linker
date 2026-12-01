@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { useApp } from "./state";
 import { api } from "./api";
+import { QuickLinkConfirm } from "./components/QuickLinkConfirm";
 import { useT } from "./i18n";
 import { PageBoundary } from "./components/PageBoundary";
 import { LogoMark } from "./components/LogoMark";
@@ -246,6 +247,7 @@ export default function App() {
           <PageBoundary key={page} title={t("page.errorTitle")} body={t("page.errorBody")} retry={t("page.retry")}>
             {offline ? <Offline /> : <Page />}
           </PageBoundary>
+          {!offline && <QuickLinkConfirm />}
         </div>
       </main>
     </div>

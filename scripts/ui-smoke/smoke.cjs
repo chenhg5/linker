@@ -818,6 +818,58 @@ async function languageAndKeys(browser, base, api, shots) {
       problems.length = 0;
       problems.push(...rest);
     });
+    await step(page, problems, shots, "linker:// links: the app asks first; allow with remember, Esc cancels, Settings revokes", async () => {
+      // The desktop app's routes, simulated: the CLI daemon has none.
+      let pending = { id: "smoke1", expires: new Date(Date.now() + 60000).toISOString(), action: { kind: "mode", mode: "global" } };
+      const answers = [];
+      const app = (r) => r.fulfill({ json: { app: true, restart: true } });
+      const action = (r) => (pending ? r.fulfill({ json: pending }) : r.fulfill({ status: 204, body: "" }));
+      const answer = (r) => {
+        answers.push({ id: r.request().url().split("/").pop(), ...r.request().postDataJSON() });
+        pending = undefined;
+        return r.fulfill({ json: { done: true } });
+      };
+      await page.route("**/v1/app", app);
+      await page.route("**/v1/app/action", action);
+      await page.route("**/v1/app/action/*", answer);
+      await page.goto(`${base}/#home`);
+      await page.reload();
+      const dlg = page.getByRole("dialog", { name: "Allow this link?" });
+      await dlg.getByText("A link from another program or web page wants to:", { exact: true }).waitFor({ timeout: 8000 });
+      await dlg.getByText("Switch Linker to Global mode", { exact: true }).waitFor();
+      if (await dlg.getByRole("button", { name: "Allow", exact: true }).evaluate((b) => b === document.activeElement)) throw new Error("Allow has the focus: a stray Enter would approve");
+      await page.screenshot({ path: path.join(shots, "link-confirm.png") });
+      await dlg.getByRole("checkbox", { name: "Don't ask again for mode changes" }).check();
+      await dlg.getByRole("button", { name: "Allow", exact: true }).click();
+      await dlg.waitFor({ state: "detached" });
+      if (JSON.stringify(answers[0]) !== JSON.stringify({ id: "smoke1", allow: true, remember: true })) throw new Error(`answer: ${JSON.stringify(answers[0])}`);
+      pending = { id: "smoke2", expires: new Date(Date.now() + 60000).toISOString(), action: { kind: "select", group: "Proxy", member: "Smoke SS" } };
+      await dlg.getByText("Use Smoke SS in Proxy", { exact: true }).waitFor({ timeout: 8000 });
+      await page.keyboard.press("Escape");
+      await dlg.waitFor({ state: "detached" });
+      if (JSON.stringify(answers[1]) !== JSON.stringify({ id: "smoke2", allow: false, remember: false })) throw new Error(`Esc: ${JSON.stringify(answers[1])}`);
+      // Settings lists what runs without asking and can ask again.
+      const puts = [];
+      const settings = async (r) => {
+        if (r.request().method() === "GET") {
+          const res = await r.fetch();
+          return r.fulfill({ response: res, json: { ...(await res.json()), quick_links_trusted: ["mode"] } });
+        }
+        puts.push(r.request().postDataJSON());
+        return r.fulfill({ json: { applied: true, summary: "settings saved", summary_code: "settings.saved", revision: "x" } });
+      };
+      await page.route("**/v1/settings", settings);
+      await page.goto(`${base}/#settings`);
+      await page.reload();
+      await page.getByText("Links that run without asking", { exact: true }).waitFor();
+      await page.getByRole("button", { name: "Ask again", exact: true }).click();
+      await until(async () => puts.length > 0, "the settings to be saved");
+      if (JSON.stringify(puts[0].quick_links_trusted) !== "[]") throw new Error(`revoke sent ${JSON.stringify(puts[0].quick_links_trusted)}`);
+      await page.unroute("**/v1/settings", settings);
+      await page.unroute("**/v1/app/action/*", answer);
+      await page.unroute("**/v1/app/action", action);
+      await page.unroute("**/v1/app", app);
+    });
     await step(page, problems, shots, "dialogs: focus moves in, Tab stays inside, Esc closes and gives focus back", async () => {
       await page.goto(`${base}/#locations`);
       await page.reload();
