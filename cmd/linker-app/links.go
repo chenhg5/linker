@@ -34,7 +34,9 @@ func singleInstance(home string, links *linkHandler) *application.SingleInstance
 	}
 	sum := sha256.Sum256([]byte(home))
 	return &application.SingleInstanceOptions{
-		UniqueID: "dev.linker.app." + hex.EncodeToString(sum[:6]),
+		// D-Bus (the lock on Linux) refuses a name element that starts
+		// with a digit, and Wails then stops the app: the hash is prefixed.
+		UniqueID: "dev.linker.app.h" + hex.EncodeToString(sum[:6]),
 		OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
 			opened := false
 			for _, arg := range d.Args {
