@@ -308,7 +308,14 @@ async function sweep(browser, base, theme, width, shots) {
       await page.screenshot({ path: path.join(shots, `surge-import-${theme}-${width}.png`) });
       await dialog.locator("textarea").fill(conf + "\n# edited");
       if (await apply.isEnabled()) throw new Error("editing retained a stale preview");
-      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+      // The first-run subscription shortcut shares this dialog; keep it
+      // working when switching from a whole configuration back to a URL.
+      await dialog.locator("textarea").fill("http://127.0.0.1:18081/subscription");
+      await dialog.getByRole("button", { name: "Add as subscription", exact: true }).click();
+      const subscription = page.getByRole("dialog");
+      await subscription.locator("input").first().waitFor();
+      if (await subscription.locator("input").first().inputValue() !== "http://127.0.0.1:18081/subscription") throw new Error("subscription shortcut lost the pasted URL");
+      await subscription.getByRole("button", { name: "Close", exact: true }).click();
     });
   } finally {
     await ctx.close();
