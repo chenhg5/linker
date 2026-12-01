@@ -30,6 +30,7 @@ var emptyRuleSet = []obj{{"domain": []string{"linker.invalid"}}}
 const (
 	TagMixedIn    = "mixed-in"
 	TagBrowserIn  = "browser-in"
+	TagTUNIn      = "tun-in"
 	TagDNSRemote  = "dns-remote"
 	TagDNSDirect  = "dns-direct"
 	geoIPURL      = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-%s.srs"
@@ -47,6 +48,9 @@ type Options struct {
 	// sets, by rule set name; the core loads those from disk (and reloads a
 	// file when it changes) instead of downloading the list itself.
 	RuleSetFiles map[string]LocalRuleSet
+	// TUNIPv4Only leaves the enhanced-mode interface without an IPv6
+	// address, for systems where IPv6 is switched off.
+	TUNIPv4Only bool
 	// LogLevel is trace, debug, info, warn or error (default warn).
 	LogLevel string
 	// Controller, if set, enables the core's stats API on this loopback
@@ -179,6 +183,24 @@ func (c *compiler) inbounds() ([]any, error) {
 			users = append(users, obj{"username": rule.Value, "password": rule.Value})
 		}
 	}
+	if c.r.TUN {
+		// Enhanced mode. The addresses are private ranges sing-box suggests;
+		// auto_route sends all traffic in, strict_route keeps it from
+		// leaking around the interface, and the route section's
+		// auto_detect_interface binds outgoing traffic to the real network
+		// so it does not loop back in.
+		addrs := []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"}
+		if c.opt.TUNIPv4Only {
+			addrs = addrs[:1]
+		}
+		ins = append(ins, obj{
+			"type": "tun", "tag": TagTUNIn,
+			"address":      addrs,
+			"auto_route":   true,
+			"strict_route": true,
+			"stack":        "mixed",
+		})
+	}
 	if len(users) > 0 {
 		bh, bp, err := splitListen(c.r.BrowserListen)
 		if err != nil {
@@ -243,6 +265,10 @@ func (c *compiler) route() (obj, error) {
 		obj{"protocol": "dns", "action": "hijack-dns"},
 	}
 	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
+	if r.TUN {
+		// Every app's traffic arrives on the TUN interface: name the app.
+		route["find_process"] = true
+	}
 	switch r.Mode {
 	case profile.ModeDirect:
 		route["final"] = profile.PolicyDirect

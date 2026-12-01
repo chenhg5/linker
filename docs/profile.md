@@ -7,6 +7,7 @@ mode: rule                 # rule | global | direct
 global: Proxy              # policy for global mode (default: first group)
 listen: 127.0.0.1:7890     # local HTTP + SOCKS5 proxy
 allow_lan: false
+tun: false               # enhanced mode: a virtual network interface takes every app's traffic (needs the Linker Helper, see docs/enhanced-mode.md)
 browser_listen: 127.0.0.1:7891   # authenticated proxy for IN-USER rules
 test_url: https://www.gstatic.com/generate_204
 

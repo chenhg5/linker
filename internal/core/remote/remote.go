@@ -1,0 +1,286 @@
+// Package remote runs a core in another process and drives it over a local
+// socket. Enhanced mode needs the core to run with administrator rights
+// (creating a virtual network interface does), so the Linker Helper runs it
+// and the user's Linker talks to it through a Client, which implements
+// every core interface the daemon uses.
+package remote
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"time"
+
+	"github.com/chenhg5/linker/internal/core"
+)
+
+// Wire types, shared by Client and Handler.
+type (
+	startReq  struct{ Config []byte }
+	selectReq struct{ Group, Member string }
+	testReq   struct {
+		Names     []string
+		URL       string
+		TimeoutMS int64
+	}
+	closeReq struct{ ID string }
+	fetchReq struct {
+		Outbound, URL string
+		Max           int64
+	}
+	totalsResp   struct{ Up, Down int64 }
+	downloadResp struct {
+		N      int64
+		TookNS int64
+	}
+	infoResp struct {
+		Name, Version string
+		Running       bool
+	}
+	errResp struct{ Error string }
+)
+
+// Handler serves c. Config checks (what the core may be told to run) are
+// the caller's: wrap Start and Check with a filter before passing c here.
+func Handler(c core.Core) http.Handler {
+	mux := http.NewServeMux()
+	h := func(path string, fn func(r *http.Request) (any, error)) {
+		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
+			v, err := fn(r)
+			w.Header().Set("Content-Type", "application/json")
+			if err != nil {
+				w.WriteHeader(http.StatusInternalServerError)
+				_ = json.NewEncoder(w).Encode(errResp{Error: err.Error()})
+				return
+			}
+			_ = json.NewEncoder(w).Encode(v)
+		})
+	}
+	dec := func(r *http.Request, v any) error {
+		return json.NewDecoder(io.LimitReader(r.Body, 64<<20)).Decode(v)
+	}
+	stats := func() (core.Stats, error) {
+		s, ok := c.(core.Stats)
+		if !ok {
+			return nil, errors.New("core has no stats")
+		}
+		return s, nil
+	}
+	h("/info", func(*http.Request) (any, error) {
+		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running()}, nil
+	})
+	h("/check", func(r *http.Request) (any, error) {
+		var q startReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		return struct{}{}, c.Check(q.Config)
+	})
+	h("/start", func(r *http.Request) (any, error) {
+		var q startReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		return struct{}{}, c.Start(q.Config)
+	})
+	h("/stop", func(*http.Request) (any, error) { return struct{}{}, c.Stop() })
+	h("/groups", func(*http.Request) (any, error) { return c.Groups() })
+	h("/select", func(r *http.Request) (any, error) {
+		var q selectReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		return struct{}{}, c.Select(q.Group, q.Member)
+	})
+	h("/test", func(r *http.Request) (any, error) {
+		var q testReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		return c.Test(r.Context(), q.Names, q.URL, time.Duration(q.TimeoutMS)*time.Millisecond)
+	})
+	h("/totals", func(*http.Request) (any, error) {
+		s, err := stats()
+		if err != nil {
+			return nil, err
+		}
+		up, down, err := s.Totals()
+		return totalsResp{Up: up, Down: down}, err
+	})
+	h("/connections", func(*http.Request) (any, error) {
+		s, err := stats()
+		if err != nil {
+			return nil, err
+		}
+		return s.Connections()
+	})
+	h("/close", func(r *http.Request) (any, error) {
+		var q closeReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		s, err := stats()
+		if err != nil {
+			return nil, err
+		}
+		return struct{}{}, s.CloseConnection(q.ID)
+	})
+	h("/fetch", func(r *http.Request) (any, error) {
+		var q fetchReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		f, ok := c.(core.Fetcher)
+		if !ok {
+			return nil, errors.New("core cannot fetch")
+		}
+		return f.Fetch(r.Context(), q.Outbound, q.URL)
+	})
+	h("/download", func(r *http.Request) (any, error) {
+		var q fetchReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		d, ok := c.(core.Downloader)
+		if !ok {
+			return nil, errors.New("core cannot measure downloads")
+		}
+		n, took, err := d.Download(r.Context(), q.Outbound, q.URL, q.Max)
+		return downloadResp{N: n, TookNS: int64(took)}, err
+	})
+	return mux
+}
+
+// Client drives a core served by Handler on a Unix socket.
+type Client struct {
+	socket string
+	hc     *http.Client
+}
+
+// Dial returns a client for the socket; it does not connect until used.
+func Dial(socket string) *Client {
+	tr := &http.Transport{
+		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			var d net.Dialer
+			return d.DialContext(ctx, "unix", socket)
+		},
+		MaxIdleConns: 4,
+	}
+	return &Client{socket: socket, hc: &http.Client{Transport: tr}}
+}
+
+// Socket is where the client connects.
+func (c *Client) Socket() string { return c.socket }
+
+func (c *Client) call(ctx context.Context, path string, in, out any) error {
+	if in == nil {
+		in = struct{}{}
+	}
+	b, err := json.Marshal(in)
+	if err != nil {
+		return err
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, "http://helper"+path, bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := c.hc.Do(req)
+	if err != nil {
+		return fmt.Errorf("Linker Helper: %w", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		var e errResp
+		if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error != "" {
+			return errors.New(e.Error)
+		}
+		return fmt.Errorf("Linker Helper: HTTP %s", resp.Status)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.NewDecoder(resp.Body).Decode(out)
+}
+
+func (c *Client) quick(path string, in, out any) error {
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return c.call(ctx, path, in, out)
+}
+
+// Ping reports whether the helper answers.
+func (c *Client) Ping(ctx context.Context) error { return c.call(ctx, "/info", nil, nil) }
+
+func (c *Client) info() infoResp {
+	var i infoResp
+	_ = c.quick("/info", nil, &i)
+	return i
+}
+
+func (c *Client) Name() string {
+	if n := c.info().Name; n != "" {
+		return n
+	}
+	return "sing-box"
+}
+
+func (c *Client) Version() string { return c.info().Version }
+
+func (c *Client) Running() bool { return c.info().Running }
+
+func (c *Client) Check(config []byte) error { return c.quick("/check", startReq{Config: config}, nil) }
+
+func (c *Client) Start(config []byte) error { return c.quick("/start", startReq{Config: config}, nil) }
+
+func (c *Client) Stop() error { return c.quick("/stop", nil, nil) }
+
+func (c *Client) Groups() ([]core.GroupState, error) {
+	var g []core.GroupState
+	return g, c.quick("/groups", nil, &g)
+}
+
+func (c *Client) Select(group, member string) error {
+	return c.quick("/select", selectReq{Group: group, Member: member}, nil)
+}
+
+func (c *Client) Test(ctx context.Context, names []string, url string, timeout time.Duration) ([]core.Delay, error) {
+	var d []core.Delay
+	return d, c.call(ctx, "/test", testReq{Names: names, URL: url, TimeoutMS: timeout.Milliseconds()}, &d)
+}
+
+func (c *Client) Totals() (int64, int64, error) {
+	var t totalsResp
+	err := c.quick("/totals", nil, &t)
+	return t.Up, t.Down, err
+}
+
+func (c *Client) Connections() ([]core.Connection, error) {
+	var cs []core.Connection
+	return cs, c.quick("/connections", nil, &cs)
+}
+
+func (c *Client) CloseConnection(id string) error { return c.quick("/close", closeReq{ID: id}, nil) }
+
+func (c *Client) Fetch(ctx context.Context, outbound, url string) ([]byte, error) {
+	var b []byte
+	return b, c.call(ctx, "/fetch", fetchReq{Outbound: outbound, URL: url}, &b)
+}
+
+func (c *Client) Download(ctx context.Context, outbound, url string, max int64) (int64, time.Duration, error) {
+	var d downloadResp
+	err := c.call(ctx, "/download", fetchReq{Outbound: outbound, URL: url, Max: max}, &d)
+	return d.N, time.Duration(d.TookNS), err
+}
+
+var (
+	_ core.Core       = (*Client)(nil)
+	_ core.Stats      = (*Client)(nil)
+	_ core.Fetcher    = (*Client)(nil)
+	_ core.Downloader = (*Client)(nil)
+)

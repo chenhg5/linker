@@ -3,6 +3,7 @@ import { api, type Settings as S } from "../api";
 import { useApp } from "../state";
 import { useT, type LangPref } from "../i18n";
 import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
+import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
 import { accents, getAccent, getTheme, setAccent, setTheme, type Accent, type Theme } from "../theme";
 
 // Field edits a text setting and saves it when the field loses focus or on
@@ -33,7 +34,7 @@ function Field({ value, onCommit, label, width = "w-48" }: { value: string; onCo
   );
 }
 
-function Row({ title, hint, children }: { title: string; hint: string; children: React.ReactNode }) {
+function Row({ title, hint, children }: { title: string; hint: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-6 border-b border-line/60 px-5 py-3.5 last:border-0">
       <div className="min-w-0">
@@ -142,6 +143,19 @@ export default function Settings() {
               disabled={!s.launch_at_login_supported || busy}
               onChange={(v) => save({ launch_at_login: v })}
             />
+          </Row>
+          <Row
+            title={t("tun.title")}
+            hint={
+              <>
+                {t("tun.hint")}
+                <span className="mt-1 block">
+                  <EnhancedState />
+                </span>
+              </>
+            }
+          >
+            <EnhancedSwitch />
           </Row>
           <Row title={t("set.lan")} hint={t("set.lan.hint")}>
             <Switch label={t("set.lan")} on={s.allow_lan} disabled={busy} onChange={(v) => save({ allow_lan: v })} />

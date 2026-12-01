@@ -1,0 +1,137 @@
+// Package dual switches between two cores: the in-process one for normal
+// use, and one in the Linker Helper for enhanced mode (which needs
+// administrator rights). Only one runs at a time; switching stops the other
+// first, since both would listen on the same proxy port.
+package dual
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"time"
+
+	"github.com/chenhg5/linker/internal/core"
+)
+
+// Remote is the helper side: a core that can say whether it is reachable.
+type Remote interface {
+	core.Core
+	Ping(ctx context.Context) error
+}
+
+// ErrNoHelper means enhanced mode was asked for but the helper does not answer.
+var ErrNoHelper = errors.New("the Linker Helper is not running")
+
+// Core is a core.Core (and Stats, Fetcher, Downloader) over Local and Remote.
+type Core struct {
+	Local  core.Core
+	Remote Remote // nil: enhanced mode is not available here
+
+	mu     sync.Mutex
+	remote bool
+}
+
+// New returns a Core that starts in normal (local) mode.
+func New(local core.Core, remote Remote) *Core { return &Core{Local: local, Remote: remote} }
+
+// UseRemote picks the core the next Start runs on, stopping the other one
+// if it runs. Asking for the helper fails with ErrNoHelper when it does not
+// answer; the current core is left alone then.
+func (d *Core) UseRemote(on bool) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if on == d.remote {
+		return nil
+	}
+	if on {
+		if d.Remote == nil {
+			return ErrNoHelper
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		err := d.Remote.Ping(ctx)
+		cancel()
+		if err != nil {
+			return ErrNoHelper
+		}
+		if d.Local.Running() {
+			if err := d.Local.Stop(); err != nil {
+				return err
+			}
+		}
+	} else if d.Remote != nil && d.Remote.Running() {
+		if err := d.Remote.Stop(); err != nil {
+			return err
+		}
+	}
+	d.remote = on
+	return nil
+}
+
+// Remoted reports whether the helper's core is the current one.
+func (d *Core) Remoted() bool {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.remote
+}
+
+// HelperReady reports whether the helper answers now.
+func (d *Core) HelperReady(ctx context.Context) bool {
+	return d.Remote != nil && d.Remote.Ping(ctx) == nil
+}
+
+func (d *Core) cur() core.Core {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.remote && d.Remote != nil {
+		return d.Remote
+	}
+	return d.Local
+}
+
+func (d *Core) Name() string                       { return d.cur().Name() }
+func (d *Core) Version() string                    { return d.Local.Version() }
+func (d *Core) Check(config []byte) error          { return d.Local.Check(config) }
+func (d *Core) Start(config []byte) error          { return d.cur().Start(config) }
+func (d *Core) Stop() error                        { return d.cur().Stop() }
+func (d *Core) Running() bool                      { return d.cur().Running() }
+func (d *Core) Groups() ([]core.GroupState, error) { return d.cur().Groups() }
+func (d *Core) Select(group, member string) error  { return d.cur().Select(group, member) }
+
+func (d *Core) Test(ctx context.Context, names []string, url string, timeout time.Duration) ([]core.Delay, error) {
+	return d.cur().Test(ctx, names, url, timeout)
+}
+
+func (d *Core) Totals() (int64, int64, error) {
+	if s, ok := d.cur().(core.Stats); ok {
+		return s.Totals()
+	}
+	return 0, 0, core.ErrNotRunning
+}
+
+func (d *Core) Connections() ([]core.Connection, error) {
+	if s, ok := d.cur().(core.Stats); ok {
+		return s.Connections()
+	}
+	return nil, core.ErrNotRunning
+}
+
+func (d *Core) CloseConnection(id string) error {
+	if s, ok := d.cur().(core.Stats); ok {
+		return s.CloseConnection(id)
+	}
+	return core.ErrNotRunning
+}
+
+func (d *Core) Fetch(ctx context.Context, outbound, url string) ([]byte, error) {
+	if f, ok := d.cur().(core.Fetcher); ok {
+		return f.Fetch(ctx, outbound, url)
+	}
+	return nil, errors.New("this core cannot fetch")
+}
+
+func (d *Core) Download(ctx context.Context, outbound, url string, max int64) (int64, time.Duration, error) {
+	if f, ok := d.cur().(core.Downloader); ok {
+		return f.Download(ctx, outbound, url, max)
+	}
+	return 0, 0, errors.New("this core cannot measure downloads")
+}

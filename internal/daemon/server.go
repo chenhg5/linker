@@ -150,6 +150,19 @@ func routes(s *Service) http.Handler {
 		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		return s.Events(n), nil
 	})
+	h("POST /v1/tun", func(r *http.Request) (any, error) {
+		var req api.TUNRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetTUN(req)
+	})
+	h("POST /v1/helper/install", func(r *http.Request) (any, error) {
+		if err := s.InstallHelper(); err != nil {
+			return nil, err
+		}
+		return s.Status(), nil
+	})
 	h("GET /v1/sites", func(r *http.Request) (any, error) { return s.Sites(), nil })
 	h("POST /v1/sites/route", func(r *http.Request) (any, error) {
 		var req api.SiteRouteRequest

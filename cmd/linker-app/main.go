@@ -18,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"github.com/chenhg5/linker/internal/cli"
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core/singbox"
 	"github.com/chenhg5/linker/internal/daemon"
@@ -62,7 +63,7 @@ func run() error {
 	}
 
 	exe, _ := os.Executable()
-	svc, err := daemon.New(daemon.Config{Home: home, Core: singbox.New(), AppExe: exe})
+	svc, err := daemon.New(daemon.Config{Home: home, Core: cli.DaemonCore(singbox.New(), helperLabel()), AppExe: exe, InstallHelper: installHelper})
 	if err != nil {
 		return err
 	}

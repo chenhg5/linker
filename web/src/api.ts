@@ -42,6 +42,8 @@ export interface Status {
   last_error?: string;
   warnings?: string[];
   nicknames?: Record<string, string>;
+  tun?: boolean; // enhanced mode
+  helper?: "ready" | "missing" | ""; // the Linker Helper enhanced mode needs
 }
 
 export interface Change {
@@ -275,6 +277,7 @@ export const api = {
   start: (systemProxy: boolean) => call<Change>("POST", "/v1/core/start", { system_proxy: systemProxy }),
   stop: () => call<Change>("POST", "/v1/core/stop"),
   setMode: (mode: string) => call<Change>("POST", "/v1/mode", { mode }),
+  setTUN: (enabled: boolean) => call<Change>("POST", "/v1/tun", { enabled }),
   systemProxy: (enabled: boolean) => call<Change>("POST", "/v1/system-proxy", { enabled }),
   groups: () => call<GroupState[]>("GET", "/v1/groups"),
   select: (group: string, member: string) => call<Change>("POST", "/v1/groups/select", { group, member }),

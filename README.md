@@ -37,6 +37,7 @@ UI development: `cd web && npm install`, run `linker daemon run`, then `LINKER_T
 - **Sites and rule subscriptions:** route kinds of sites (AI tools, Google, video and music, social, Telegram, GitHub, Microsoft, Apple, Steam, ads, mainland sites) or single sites through a country, the fastest node, one node, direct or block, from the app's Sites page or `linker site route`. Subscribe to rule lists in Surge, Clash rule-provider or sing-box format (`linker rulelist add`); Linker converts them and updates them daily. Clash imports bring their rule-providers along.
 - **Policy groups:** `select` (switch live, remembered across restarts), `url-test` (automatic fastest), `fallback` (approximated by url-test for now).
 - **Modes:** rule, global, direct.
+- **Enhanced mode (macOS):** a virtual network interface (TUN) takes every app's traffic, including games, command-line tools and Docker that ignore the system proxy, so per-app routing covers them too. A small privileged helper runs the core; the app installs it the first time (one administrator password prompt). See [docs/enhanced-mode.md](docs/enhanced-mode.md).
 - **System proxy** on macOS (`networksetup`) and Windows (WinINet registry), restored when the core stops.
 - **Agent interface:** `linker` CLI with JSON output, structured errors, distinct exit codes, `--dry-run`, optimistic locking on profile edits, and `linker route explain` to answer "which rule and node will this request use?". The same operations are on a local HTTP API ([docs/api.md](docs/api.md)).
 

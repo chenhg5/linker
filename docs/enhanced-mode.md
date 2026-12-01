@@ -1,0 +1,61 @@
+# Enhanced mode
+
+Normally Linker sets itself as the system proxy. Apps that honour the system proxy (browsers, most desktop apps) go through it; apps that ignore it (games, many command-line tools, Docker, some chat apps) go straight out and never see Linker's rules.
+
+Enhanced mode adds a virtual network interface (TUN) that takes every app's traffic. Linker then routes all of it with the same rules, groups and per-app choices, and names the app behind each connection.
+
+Turn it on in the app (Home or Settings), or with the CLI and MCP:
+
+```bash
+linker tun on
+```
+
+```bash
+linker tun off
+```
+
+## The Linker Helper
+
+Creating a network interface needs administrator rights, while Linker itself runs as you. So a small service, the Linker Helper, runs the proxy core as root, and Linker drives it over a local socket. Everything else (profile, rules, the app, the API) stays in your user account.
+
+The first time you turn enhanced mode on, the app installs the helper; macOS asks for your administrator password once. Installing again (after an update) replaces it. On macOS the helper is a launchd service:
+
+| | |
+|---|---|
+| Binary | `/Library/PrivilegedHelperTools/dev.linker.helper` (root-owned, so other programs cannot replace it) |
+| Service | `/Library/LaunchDaemons/dev.linker.helper.plist` (starts at boot, restarts if it exits) |
+| Socket | `/var/run/dev.linker.helper.sock` |
+| Folder and log | `/Library/Application Support/dev.linker.helper/` |
+
+The preview app uses `dev.linker.helper.preview` instead, so testing it never touches the official helper.
+
+From a terminal:
+
+```bash
+sudo linker helper install
+```
+
+```bash
+linker helper status
+```
+
+```bash
+sudo linker helper uninstall
+```
+
+On Linux, run the helper as root yourself (for example from a systemd unit): `sudo linker helper run --owner-uid <your uid>`.
+
+### What the helper accepts
+
+The helper runs as root, so it trusts nothing it is sent:
+
+- **Who may connect.** The socket belongs to the user who installed the helper (mode `0600`), and each connection's peer is checked by the kernel (`LOCAL_PEERCRED` on macOS, `SO_PEERCRED` on Linux): only that user and root are served.
+- **What it runs.** Every config is filtered before the core sees it. Logs never go to a file. The cache file lives in the helper's own folder. The controller listens on loopback only. Any file the config names (local rule sets, certificates, keys: `*_path` fields) must lie inside the owner's home folder after resolving symlinks. So the helper cannot be used to read or write other files as root.
+
+## How it behaves
+
+- The interface gets `172.19.0.1/30` and `fdfe:dcba:9876::1/126` (IPv4 only where the system has no IPv6), with automatic and strict routes, so traffic cannot slip around it.
+- Linker's own outgoing connections are bound to the real network interface, so they do not loop back in.
+- DNS queries are answered by Linker's DNS settings.
+- If the core cannot start in the helper, Linker goes back to normal mode instead of leaving the computer offline, and says why (`linker event list`).
+- The system proxy setting is independent: with both on, browsers use the proxy port and everything else goes through the interface.

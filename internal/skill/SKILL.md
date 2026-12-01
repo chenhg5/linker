@@ -37,6 +37,8 @@ linker rule add --rule "DOMAIN-SUFFIX,openai.com,AI"            # site + subdoma
 linker rule add --rule "PROCESS-NAME,Cursor,AI"                 # one app → policy
 linker node nickname --name "<node>" --nickname "Home TW"   # display name only; rules keep the node name
 linker app route --name ChatGPT --via US     # one app, all its processes: follow | auto | proxy | direct | country code
+linker tun on                                                   # enhanced mode: every app, even ones ignoring the system proxy (needs the Linker Helper)
+linker tun off
 linker site list                                                # kinds of sites, own sites, rule lists, everything else
 linker site route --category ai --via US                        # ai google streaming social telegram github microsoft apple games ads cn
 linker site route --domain openai.com --via auto                # one site and its subdomains; --via off removes it

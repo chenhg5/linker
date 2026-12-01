@@ -53,6 +53,13 @@ type Status struct {
 	Nicknames map[string]string `json:"nicknames,omitempty"`
 	LastError string            `json:"last_error,omitempty"`
 	Warnings  []string          `json:"warnings,omitempty"`
+	// TUN: enhanced mode is on in the profile (a virtual network interface
+	// takes every app's traffic).
+	TUN bool `json:"tun,omitempty"`
+	// Helper is the Linker Helper that enhanced mode needs: "ready",
+	// "missing" (not installed or not running), or empty where enhanced
+	// mode is not available.
+	Helper string `json:"helper,omitempty"`
 }
 
 // Change is the result of a state-changing request.
@@ -515,4 +522,10 @@ type RuleListUpdateResult struct {
 	Skipped int    `json:"skipped,omitempty"`
 	Changed bool   `json:"changed,omitempty"`
 	Error   string `json:"error,omitempty"`
+}
+
+// TUNRequest is POST /v1/tun: turn enhanced mode on or off.
+type TUNRequest struct {
+	Enabled bool `json:"enabled"`
+	DryRun  bool `json:"dry_run,omitempty"`
 }

@@ -28,6 +28,7 @@ import (
 	"github.com/chenhg5/linker/internal/appicon"
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/core/dual"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
@@ -60,6 +61,9 @@ type Config struct {
 	AppExe string
 	// TraceURL overrides DefaultTraceURL (tests).
 	TraceURL string
+	// InstallHelper installs or upgrades the Linker Helper for enhanced
+	// mode (the app sets it; it asks for the administrator password).
+	InstallHelper func() error
 }
 
 // state is persisted runtime state that is not part of the profile.
@@ -88,9 +92,11 @@ type subCache struct {
 type Service struct {
 	home   string
 	appExe string
-	core   core.Core
-	sys    SystemProxy
-	http   *http.Client
+	// installHelper installs the Linker Helper (Config.InstallHelper).
+	installHelper func() error
+	core          core.Core
+	sys           SystemProxy
+	http          *http.Client
 
 	// ctrl and secret address the core's private stats API.
 	ctrl, secret string
@@ -176,7 +182,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Core == nil {
 		return nil, errors.New("daemon: no core")
 	}
-	s := &Service{home: cfg.Home, appExe: cfg.AppExe, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+	s := &Service{home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
 	s.ctrl, s.secret = privateAddr(), NewToken()
 	s.traceURL.Store(DefaultTraceURL)
 	if cfg.TraceURL != "" {
@@ -282,7 +288,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	s.wantSel = sel
 	files := s.ruleSetFiles(p)
 	s.compiledFiles = files
-	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret, RuleSetFiles: files})
+	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6()})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -333,6 +339,9 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 		if err != nil {
 			return ch, err
 		}
+		if err := s.pickCore(p); err != nil {
+			return ch, err
+		}
 		if err := s.core.Start(cfg); err != nil {
 			s.lastErr = err.Error()
 			return ch, errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err)
@@ -346,6 +355,55 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 		s.locateInBackground()
 	}
 	return ch, nil
+}
+
+// switcher is a core that can run in the Linker Helper (core/dual).
+type switcher interface {
+	UseRemote(on bool) error
+	Remoted() bool
+	HelperReady(ctx context.Context) bool
+}
+
+// pickCore runs the next start in the Linker Helper when p asks for
+// enhanced mode, in-process otherwise. Callers hold s.mu.
+func (s *Service) pickCore(p *profile.Profile) error {
+	sw, ok := s.core.(switcher)
+	if !ok {
+		if p.TUN {
+			return errorf(api.CodeUnsupported, "enhanced mode needs the desktop app or `linker daemon run` with the Linker Helper", "enhanced mode is not available here")
+		}
+		return nil
+	}
+	was := sw.Remoted()
+	if err := sw.UseRemote(p.TUN); err != nil {
+		if errors.Is(err, dual.ErrNoHelper) {
+			return errorf(api.CodeUnavailable, "install the Linker Helper: the app asks for the administrator password once (or run `sudo linker helper install`)", "enhanced mode needs the Linker Helper, which is not running")
+		}
+		return errorf(api.CodeInternal, "", "switching cores: %v", err)
+	}
+	if was != p.TUN {
+		if p.TUN {
+			s.event("start", "enhanced mode on: the core runs in the Linker Helper and takes every app's traffic")
+		} else {
+			s.event("start", "enhanced mode off: the core runs inside Linker again")
+		}
+	}
+	return nil
+}
+
+// helperState is "ready", "missing" (enhanced mode possible, helper not
+// answering) or "" (not available in this build). Callers hold s.mu.
+func (s *Service) helperState() string {
+	sw, ok := s.core.(switcher)
+	if !ok {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
+	defer cancel()
+	if sw.HelperReady(ctx) {
+		return "ready"
+	}
+	return "missing"
 }
 
 // reselect sets every select group to the member Linker chose for it.
@@ -373,6 +431,8 @@ func (s *Service) Status() api.Status {
 	st.SystemProxy = s.systemProxyStatus()
 	st.Groups, _ = s.groupsLocked()
 	st.Nicknames = s.prof.Nicknames
+	st.TUN = s.prof.TUN
+	st.Helper = s.helperState()
 	return st
 }
 
@@ -385,6 +445,9 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	}
 	_, res, cfg, err := s.build(s.prof)
 	if err != nil {
+		return api.Change{}, err
+	}
+	if err := s.pickCore(s.prof); err != nil {
 		return api.Change{}, err
 	}
 	if err := s.core.Start(cfg); err != nil {

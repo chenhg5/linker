@@ -53,6 +53,10 @@ type Profile struct {
 	Listen string `yaml:"listen" json:"listen"`
 	// AllowLAN lets other devices use the local proxy.
 	AllowLAN bool `yaml:"allow_lan,omitempty" json:"allow_lan,omitempty"`
+	// TUN turns on enhanced mode: a virtual network interface takes every
+	// app's traffic, including apps that ignore the system proxy. It needs
+	// the Linker Helper, which runs the core with administrator rights.
+	TUN bool `yaml:"tun,omitempty" json:"tun,omitempty"`
 	// TestURL is the default latency test URL.
 	TestURL string `yaml:"test_url,omitempty" json:"test_url,omitempty"`
 

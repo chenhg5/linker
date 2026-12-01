@@ -8,12 +8,18 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"os/user"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/core/dual"
+	"github.com/chenhg5/linker/internal/core/remote"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/helper"
 	"github.com/chenhg5/linker/internal/mcp"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
@@ -24,6 +30,24 @@ import (
 // NewCore creates the proxy core for `linker daemon run`. main sets it so
 // this package does not depend on a specific core.
 var NewCore func() core.Core
+
+// DaemonCore wraps the in-process core so enhanced mode can move it into
+// the Linker Helper with label (where the helper is supported).
+func DaemonCore(local core.Core, label string) core.Core {
+	var r dual.Remote
+	if sock := helper.PathsFor(label).Socket; sock != "" {
+		r = remote.Dial(sock)
+	}
+	return dual.New(local, r)
+}
+
+// sudoUID is the user who ran sudo, else the current user.
+func sudoUID() int {
+	if v, err := strconv.Atoi(os.Getenv("SUDO_UID")); err == nil && v > 0 {
+		return v
+	}
+	return os.Getuid()
+}
 
 func call(ctx context.Context, e *Env, method, path string, in, out any) error {
 	c, err := e.Client()
@@ -96,17 +120,111 @@ func init() {
 		{
 			Noun: "daemon", Verb: "run", Local: true,
 			Summary: "run linkerd in the foreground: owns the profile, drives the core, serves the local API",
-			Flags:   []FlagSpec{{Name: "addr", Kind: KindString, Default: "127.0.0.1:9097", Usage: "API listen address (loopback)"}},
+			Flags: []FlagSpec{
+				{Name: "addr", Kind: KindString, Default: "127.0.0.1:9097", Usage: "API listen address (loopback)"},
+				{Name: "helper-label", Kind: KindString, Default: helper.Label, Usage: "the Linker Helper to use for enhanced mode"},
+			},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				if NewCore == nil {
 					return nil, &api.Error{Code: api.CodeUnsupported, Message: "this build has no proxy core"}
 				}
-				s, err := daemon.New(daemon.Config{Home: e.Home, Core: NewCore()})
+				s, err := daemon.New(daemon.Config{Home: e.Home, Core: DaemonCore(NewCore(), e.Str("helper-label"))})
 				if err != nil {
 					return nil, err
 				}
 				log.SetOutput(os.Stderr)
 				return nil, daemon.Run(ctx, s, daemon.RunOptions{Addr: e.Str("addr")})
+			},
+		},
+		{
+			Noun: "helper", Verb: "run", Local: true,
+			Summary: "run the Linker Helper (as root): the core for enhanced mode, served to one user on a local socket",
+			Flags: []FlagSpec{
+				{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label; sets the socket and folder"},
+				{Name: "owner-uid", Kind: KindInt, Default: "-1", Usage: "the user allowed to connect (default: the user who ran sudo)"},
+				{Name: "socket", Kind: KindString, Usage: "override the socket path"},
+				{Name: "dir", Kind: KindString, Usage: "override the helper's folder"},
+				{Name: "owner-home", Kind: KindString, Usage: "override the owner's home folder (config files must be inside it)"},
+			},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				if NewCore == nil {
+					return nil, &api.Error{Code: api.CodeUnsupported, Message: "this build has no proxy core"}
+				}
+				uid := e.Int("owner-uid")
+				if uid < 0 {
+					uid = sudoUID()
+				}
+				home := e.Str("owner-home")
+				if home == "" {
+					u, err := user.LookupId(strconv.Itoa(uid))
+					if err != nil {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf("owner uid %d: %v", uid, err), Suggestion: "pass --owner-uid"}
+					}
+					home = u.HomeDir
+				}
+				paths := helper.PathsFor(e.Str("label"))
+				if v := e.Str("socket"); v != "" {
+					paths.Socket = v
+				}
+				if v := e.Str("dir"); v != "" {
+					paths.Dir = v
+				}
+				if paths.Socket == "" {
+					return nil, &api.Error{Code: api.CodeUnsupported, Message: "the Linker Helper runs on macOS and Linux"}
+				}
+				log.SetOutput(os.Stderr)
+				return nil, helper.Serve(ctx, helper.Options{Socket: paths.Socket, Dir: paths.Dir, OwnerUID: uid, OwnerHome: home, Core: NewCore()})
+			},
+		},
+		{
+			Noun: "helper", Verb: "install", Local: true,
+			Summary: "install the Linker Helper as a system service for enhanced mode (macOS; needs sudo); installing again upgrades it",
+			Flags: []FlagSpec{
+				{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label (the preview app uses " + helper.PreviewLabel + ")"},
+				{Name: "owner-uid", Kind: KindInt, Default: "-1", Usage: "the user allowed to use it (default: the user who ran sudo)"},
+			},
+			Example: "sudo linker helper install",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				uid := e.Int("owner-uid")
+				if uid < 0 {
+					uid = sudoUID()
+				}
+				if err := helper.Install(e.Str("label"), uid); err != nil {
+					return nil, &api.Error{Code: api.CodeUnavailable, Message: err.Error(), Suggestion: "run it with sudo, or turn on enhanced mode in the app (it asks for the administrator password)"}
+				}
+				return map[string]any{"installed": true, "label": e.Str("label"), "owner_uid": uid, "socket": helper.PathsFor(e.Str("label")).Socket}, nil
+			},
+		},
+		{
+			Noun: "helper", Verb: "uninstall", Local: true,
+			Summary: "remove the Linker Helper service (needs sudo); enhanced mode stops working until it is installed again",
+			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				if err := helper.Uninstall(e.Str("label")); err != nil {
+					return nil, &api.Error{Code: api.CodeUnavailable, Message: err.Error(), Suggestion: "run it with sudo"}
+				}
+				return map[string]any{"installed": false, "label": e.Str("label")}, nil
+			},
+		},
+		{
+			Noun: "helper", Verb: "status", Local: true,
+			Summary: "is the Linker Helper installed and answering?",
+			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				p := helper.PathsFor(e.Str("label"))
+				out := map[string]any{"label": e.Str("label"), "installed": helper.Installed(e.Str("label")), "socket": p.Socket, "answering": false}
+				if p.Socket != "" {
+					c := remote.Dial(p.Socket)
+					pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+					defer cancel()
+					if err := c.Ping(pctx); err == nil {
+						out["answering"] = true
+						out["core_running"] = c.Running()
+					} else {
+						out["error"] = err.Error()
+					}
+				}
+				return out, nil
 			},
 		},
 		{
@@ -486,6 +604,22 @@ func init() {
 			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Required: true, Usage: "subscription name"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/subscriptions/remove", api.NamesRequest{Names: e.Strs("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "tun", Verb: "on", DryRun: true,
+			Summary: "enhanced mode on: a virtual network interface takes every app's traffic, including apps that ignore the system proxy (installs the Linker Helper first if needed)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/tun", api.TUNRequest{Enabled: true, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "tun", Verb: "off", DryRun: true,
+			Summary: "enhanced mode off: back to the system proxy only",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/tun", api.TUNRequest{Enabled: false, DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},

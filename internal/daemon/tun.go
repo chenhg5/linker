@@ -1,0 +1,76 @@
+package daemon
+
+import (
+	"time"
+
+	"github.com/chenhg5/linker/internal/api"
+)
+
+// SetTUN turns enhanced mode on or off. Turning it on installs the Linker
+// Helper first when it does not answer and the app can install it (macOS
+// shows its administrator password prompt), then saves the profile and
+// reloads a running core into the helper.
+func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
+	if req.Enabled && !req.DryRun {
+		s.mu.Lock()
+		state := s.helperState()
+		s.mu.Unlock()
+		switch state {
+		case "":
+			return api.Change{}, errorf(api.CodeUnsupported, "use the desktop app on macOS", "enhanced mode is not available in this build")
+		case "missing":
+			if err := s.InstallHelper(); err != nil {
+				return api.Change{}, err
+			}
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	prev := s.prof
+	wasRunning := s.core.Running()
+	p := s.prof.Clone()
+	p.TUN = req.Enabled
+	summary := "enhanced mode off: back to the system proxy"
+	if req.Enabled {
+		summary = "enhanced mode on: every app's traffic goes through Linker"
+	}
+	ch, err := s.apply(p, req.DryRun, summary)
+	if err != nil && req.Enabled && !req.DryRun && ch.Applied {
+		// Saved, but the core would not start in the helper: go back to
+		// normal mode rather than leave the computer without Linker.
+		back := prev.Clone()
+		back.TUN = false
+		if _, rerr := s.apply(back, false, "enhanced mode could not start; back to normal mode"); rerr == nil && wasRunning && !s.core.Running() {
+			if _, _, cfg, berr := s.build(back); berr == nil && s.pickCore(back) == nil {
+				_ = s.core.Start(cfg)
+				s.reselect()
+			}
+		}
+		s.event("start", "enhanced mode could not start (%v); back to normal mode", err)
+		return api.Change{}, errorf(api.CodeUnavailable, "Linker went back to normal mode; `linker event list` and the helper log say more", "enhanced mode could not start: %v", err)
+	}
+	return ch, err
+}
+
+// InstallHelper installs or upgrades the Linker Helper and waits until it
+// answers.
+func (s *Service) InstallHelper() error {
+	if s.installHelper == nil {
+		return errorf(api.CodeUnsupported, "run `sudo linker helper install` in a terminal", "this Linker cannot install the helper itself")
+	}
+	if err := s.installHelper(); err != nil {
+		return errorf(api.CodeUnavailable, "try again; macOS asks for the administrator password", "%v", err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for time.Now().Before(deadline) {
+		s.mu.Lock()
+		state := s.helperState()
+		s.mu.Unlock()
+		if state == "ready" {
+			s.event("start", "Linker Helper installed and answering")
+			return nil
+		}
+		time.Sleep(300 * time.Millisecond)
+	}
+	return errorf(api.CodeUnavailable, "check `linker helper status`; reinstalling may help", "the Linker Helper was installed but does not answer")
+}
