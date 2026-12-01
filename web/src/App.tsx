@@ -1,3 +1,4 @@
+import { useNotificationToasts } from "./notifications";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Activity,
@@ -95,6 +96,7 @@ export default function App() {
   const [showAdvanced, setShowAdvanced] = useState(() => stored("linker.advanced", false) || advanced.some((p) => p.id === initialPage()));
   const { status, offline, traffic } = useApp();
   const { t } = useT();
+  useNotificationToasts();
   // Pages this platform does not offer (status.features): their entries
   // are hidden. An older daemon that does not say keeps them.
   const offered = (id: PageId) => !(id === "audit" && status?.features && !status.features.network_audit);

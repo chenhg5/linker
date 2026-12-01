@@ -50,6 +50,48 @@ function Row({ title, hint, children }: { title: string; hint: React.ReactNode; 
   );
 }
 
+const noteKinds = ["subscription", "enhanced", "update", "failover", "network"] as const;
+
+// NotificationSettings turns kinds of notifications on or off. Turning one
+// on in the app asks the system for permission (macOS asks once).
+function NotificationSettings() {
+  const { t } = useT();
+  const toast = useToast();
+  const [on, setOn] = useState<Record<string, boolean>>();
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    // A since past every id: only the switches.
+    api.notifications(Number.MAX_SAFE_INTEGER).then((n) => setOn(n.settings), () => setOn({}));
+  }, []);
+  const set = async (kind: string, v: boolean) => {
+    setBusy(true);
+    try {
+      setOn((await api.setNotifications({ [kind]: v })).settings);
+      if (v) {
+        const a = await api.authorizeNotifications();
+        if (a && !a.authorized) toast.fail(t("set.note.denied"));
+      }
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card overflow-hidden" aria-label={t("set.notes")}>
+      <div className="border-b border-line px-5 py-2.5">
+        <div className="label">{t("set.notes")}</div>
+        <div className="mt-0.5 text-[12px] text-muted">{t("set.notes.hint")}</div>
+      </div>
+      {noteKinds.map((k) => (
+        <Row key={k} title={t(`set.note.${k}`)} hint={t(`set.note.${k}.hint`)}>
+          <Switch label={t(`set.note.${k}`)} on={!!on?.[k]} disabled={!on || busy} onChange={(v) => set(k, v)} />
+        </Row>
+      ))}
+    </section>
+  );
+}
+
 export default function Settings() {
   const { refresh, status } = useApp();
   const { t, pref, setPref } = useT();
@@ -211,6 +253,7 @@ export default function Settings() {
 
         <NetworkPolicies />
 
+        <NotificationSettings />
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.network")}</div>
           <Row title={t("set.listen")} hint={t("set.listen.hint")}>

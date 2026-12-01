@@ -59,6 +59,22 @@ export interface Status {
   features?: { network_audit: boolean }; // optional parts this platform offers
 }
 
+// Notification is something Linker tells people about (GET /v1/notifications).
+export interface Notification {
+  id: number;
+  time: string;
+  category: string; // subscription, enhanced, update, failover, network
+  code: string; // what it is, for translation (note.<code>.title / .body)
+  args?: Record<string, string>;
+  text: string; // English
+  page: string; // the page that shows more
+}
+
+export interface Notifications {
+  settings: Record<string, boolean>;
+  recent: Notification[];
+}
+
 export interface Change {
   dry_run: boolean;
   applied: boolean;
@@ -564,7 +580,12 @@ export const api = {
   },
   status: () => call<Status>("GET", "/v1/status", undefined, 5000),
   // The desktop app answers these itself (not the daemon): null outside it.
-  appInfo: () => call<{ app: boolean; restart: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  // Notifications (docs/api.md): switches by kind, and the recent ones after since.
+  notifications: (since = 0) => call<Notifications>("GET", `/v1/notifications?since=${since}`),
+  setNotifications: (settings: Record<string, boolean>) => call<Notifications>("PATCH", "/v1/notifications", { settings }),
+  // In the app only: ask the system for permission to notify (macOS asks once).
+  authorizeNotifications: () => call<{ authorized: boolean }>("POST", "/v1/app/notifications/authorize").catch(() => null),
   restartApp: () => call<{ restarting: boolean }>("POST", "/v1/app/restart", {}, 10000),
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
   checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),

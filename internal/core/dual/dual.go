@@ -141,7 +141,15 @@ func busy(err error) bool {
 func (d *Core) Stop() error                        { return d.cur().Stop() }
 func (d *Core) Running() bool                      { return d.cur().Running() }
 func (d *Core) Groups() ([]core.GroupState, error) { return d.cur().Groups() }
-func (d *Core) Select(group, member string) error  { return d.cur().Select(group, member) }
+
+// URLTestAlive implements core.URLTestHistory when the core in use does.
+func (d *Core) URLTestAlive(tag string) (alive, known bool) {
+	if h, ok := d.cur().(core.URLTestHistory); ok {
+		return h.URLTestAlive(tag)
+	}
+	return false, false
+}
+func (d *Core) Select(group, member string) error { return d.cur().Select(group, member) }
 
 func (d *Core) Test(ctx context.Context, names []string, url string, timeout time.Duration) ([]core.Delay, error) {
 	return d.cur().Test(ctx, names, url, timeout)

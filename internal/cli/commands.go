@@ -534,6 +534,42 @@ func init() {
 			},
 		},
 		{
+			Noun: "notification", Verb: "list",
+			Summary: "recent notifications (plans expiring, enhanced mode failing, updates, line failovers, network policies) and which kinds are on",
+			Flags:   []FlagSpec{{Name: "since", Kind: KindInt, Default: "0", Usage: "only those after this id"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return get[api.Notifications](fmt.Sprintf("/v1/notifications?since=%d", e.Int("since")))(ctx, e)
+			},
+			Human: humanNotifications,
+		},
+		{
+			Noun: "notification", Verb: "set", Summary: "turn kinds of notifications on or off (unset flags keep their value)", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "subscription", Kind: KindString, Usage: "true or false: a plan expiring, expired or running out of data"},
+				{Name: "enhanced", Kind: KindString, Usage: "true or false: enhanced mode failed, or the Linker Helper stopped"},
+				{Name: "update", Kind: KindString, Usage: "true or false: a newer Linker is out"},
+				{Name: "failover", Kind: KindString, Usage: "true or false: an automatic group left a line that stopped answering"},
+				{Name: "network", Kind: KindString, Usage: "true or false: a network policy took effect"},
+			},
+			Example: "linker notification set --failover true",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.NotificationSettings{Settings: map[string]bool{}, DryRun: dry(e)}
+				for _, c := range api.NoteCategories {
+					if v := e.Str(c); v != "" {
+						if v != "true" && v != "false" {
+							return nil, &api.Error{Code: api.CodeBadRequest, Message: "--" + c + " must be true or false"}
+						}
+						req.Settings[c] = v == "true"
+					}
+				}
+				if len(req.Settings) == 0 {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "say which kinds to change", Suggestion: "e.g. --failover true; `linker notification list` shows them"}
+				}
+				return do[api.Notifications](ctx, e, http.MethodPatch, "/v1/notifications", req)
+			},
+			Human: humanNotifications,
+		},
+		{
 			Noun: "net", Verb: "audit", Summary: "read-only macOS tunnel, route and DNS audit with Linker's recovery record (redacted by default)",
 			Flags: []FlagSpec{{Name: "target", Kind: KindStrings, Usage: "IP literal to inspect without sending traffic (repeatable, at most 16)"}, {Name: "redact", Kind: KindBool, Default: "true", Usage: "remove IPs, domains and service names for export; false exposes local network details"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -1831,4 +1867,20 @@ func subEdit(e *Env) (api.SubscriptionSet, error) {
 		req.Flag = &f
 	}
 	return req, nil
+}
+
+func humanNotifications(w io.Writer, v any) {
+	n := v.(api.Notifications)
+	var on []string
+	for _, c := range api.NoteCategories {
+		state := "off"
+		if n.Settings[c] {
+			state = "on"
+		}
+		on = append(on, c+" "+state)
+	}
+	fmt.Fprintf(w, "notifications: %s\n", strings.Join(on, ", "))
+	for _, x := range n.Recent {
+		fmt.Fprintf(w, "%4d  %s  %-12s %s\n", x.ID, x.Time.Local().Format("01-02 15:04"), x.Category, x.Text)
+	}
 }

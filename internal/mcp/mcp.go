@@ -313,6 +313,13 @@ var tools = []tool{
 		err := c(ctx, http.MethodGet, "/v1/net/audit?"+q.Encode(), nil, &out)
 		return out, err
 	}},
+	{Name: "list_notifications", Description: "Recent notifications Linker showed or would show (a subscription plan expiring or running out of data, enhanced mode failing or the Helper stopping, a new version, an automatic group leaving a line that stopped answering, a network policy taking effect), and which kinds are on. since returns only newer ones (by id).",
+		InputSchema: schema(map[string]any{"since": map[string]any{"type": "integer", "description": "only notifications after this id"}}), Annotations: readOnly, call: query("/v1/notifications")},
+	{Name: "set_notifications", Description: "Turn kinds of notifications on or off; kinds not given keep their value. Kinds: subscription, enhanced, update, failover, network.",
+		InputSchema: schema(map[string]any{
+			"settings": map[string]any{"type": "object", "description": "kind -> true or false, e.g. {\"failover\": true}"},
+			"dry_run":  boolean("validate only"),
+		}, "settings"), Annotations: changes, call: patch("/v1/notifications")},
 	{Name: "list_events", Description: "Recent routing decisions with reasons (speed picks with measured speeds, line switches, app route changes, reloads, moved connections). Use to explain why an app went through a line.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/events?limit=100")},
 	{Name: "pick_fastest", Description: "Measure real download speed (about 1 MB each) through the quickest nodes and move the automatic groups (Auto, Auto <country>) to the fastest. Lowest latency is often not the fastest line.",

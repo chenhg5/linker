@@ -117,3 +117,18 @@ func alertText(a string, u subUsage) string {
 	}
 	return a
 }
+
+// subAlertEvent is the coded event for a subscription reaching alert a;
+// its text is the same as alertText's.
+func subAlertEvent(name, a string, u subUsage) summary {
+	date := u.Expire.Local().Format(time.DateOnly)
+	switch a {
+	case subExpired:
+		return sum(api.EvSubExpired, "%s: the plan expired on %s", "name", name, "date", date)
+	case subExhausted:
+		return sum(api.EvSubExhausted, "%s: the plan has no data left", "name", name)
+	case subExpiring:
+		return sum(api.EvSubExpiring, "%s: the plan expires on %s", "name", name, "date", date)
+	}
+	return sum(api.EvSubLow, "%s: the plan has used 90%% of its data", "name", name)
+}

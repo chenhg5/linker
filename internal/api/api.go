@@ -808,6 +808,10 @@ type Event struct {
 	// Kind is start, stop, reload, select, route, speed or close.
 	Kind string `json:"kind"`
 	Text string `json:"text"`
+	// Code and Args say what the event is, for events worth telling people
+	// about (Events); notifications are made from them.
+	Code string            `json:"code,omitempty"`
+	Args map[string]string `json:"args,omitempty"`
 }
 
 // EventList is GET /v1/events.

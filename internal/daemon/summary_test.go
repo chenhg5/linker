@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/parser"
 	"go/token"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -48,16 +49,19 @@ func TestSummaryCallsMatchCodes(t *testing.T) {
 				return true
 			}
 			fn, ok := call.Fun.(*ast.Ident)
-			if !ok || (fn.Name != "sum" && fn.Name != "reason") {
+			if !ok || (fn.Name != "sum" && fn.Name != "reason" && fn.Name != "note") {
 				return true
 			}
 			pos := fset.Position(call.Pos())
-			codeAt, table := 0, api.Summaries
+			codeAt, table := 0, summariesAndEvents
 			if fn.Name == "reason" {
 				codeAt, table = 1, api.Reasons
 			}
 			sel, ok := call.Args[codeAt].(*ast.SelectorExpr)
 			if !ok {
+				if id, isIdent := call.Args[codeAt].(*ast.Ident); isIdent && id.Name == "code" && f == "summary.go" {
+					return true // note's own call: its caller is checked
+				}
 				t.Errorf("%s: %s's code is not an api constant", pos, fn.Name)
 				return true
 			}
@@ -68,7 +72,7 @@ func TestSummaryCallsMatchCodes(t *testing.T) {
 				return true
 			}
 			kvAt := codeAt + 1
-			if fn.Name == "sum" {
+			if fn.Name == "sum" || fn.Name == "note" {
 				kvAt = 2
 			}
 			var names []string
@@ -95,7 +99,7 @@ func TestSummaryCallsMatchCodes(t *testing.T) {
 			return true
 		})
 	}
-	for _, table := range []map[string][]string{api.Summaries, api.Reasons} {
+	for _, table := range []map[string][]string{api.Summaries, api.Reasons, api.Events} {
 		for code := range table {
 			if !used[code] {
 				t.Errorf("code %q is never used", code)
@@ -104,19 +108,29 @@ func TestSummaryCallsMatchCodes(t *testing.T) {
 	}
 }
 
-// apiConsts maps the names of the Sum* and Reason* constants to their values.
+// summariesAndEvents: sum makes both Change summaries and coded events.
+var summariesAndEvents = func() map[string][]string {
+	m := maps.Clone(api.Summaries)
+	maps.Copy(m, api.Events)
+	return m
+}()
+
+// apiConsts maps the names of the Sum*, Reason* and Ev* constants to their
+// values.
 func apiConsts(t *testing.T) map[string]string {
 	t.Helper()
-	src, err := os.ReadFile(filepath.Join("..", "api", "summary.go"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	m := map[string]string{}
-	for _, x := range regexp.MustCompile(`(?m)^\t((?:Sum|Reason)\w+)\s*=\s*("[^"]*")`).FindAllStringSubmatch(string(src), -1) {
-		m[x[1]], _ = strconv.Unquote(x[2])
+	for _, f := range []string{"summary.go", "notify.go"} {
+		src, err := os.ReadFile(filepath.Join("..", "api", f))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, x := range regexp.MustCompile(`(?m)^\t((?:Sum|Reason|Ev)\w+)\s*=\s*("[^"]*")`).FindAllStringSubmatch(string(src), -1) {
+			m[x[1]], _ = strconv.Unquote(x[2])
+		}
 	}
-	if len(m) < len(api.Summaries)+len(api.Reasons) {
-		t.Fatalf("read %d constants, the tables have %d codes", len(m), len(api.Summaries)+len(api.Reasons))
+	if n := len(api.Summaries) + len(api.Reasons) + len(api.Events); len(m) < n {
+		t.Fatalf("read %d constants, the tables have %d codes", len(m), n)
 	}
 	return m
 }

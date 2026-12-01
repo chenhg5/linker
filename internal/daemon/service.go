@@ -106,6 +106,9 @@ type state struct {
 	// HideMenuBarSpeed: the app's menu-bar icon shows no speed (an app
 	// preference, so not in the profile).
 	HideMenuBarSpeed bool `json:"hide_menu_bar_speed,omitempty"`
+	// Notifications: the categories the person turned on or off (an app
+	// preference); others follow api.NoteDefaults.
+	Notifications map[string]bool `json:"notifications,omitempty"`
 }
 
 // subCache is the cached content of one subscription.
@@ -175,6 +178,8 @@ type Service struct {
 	icons    *appicon.Cache
 	speed    speedState
 	events   eventLog
+	notes    noteStore
+	alerts   alertWatch
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string
@@ -317,6 +322,7 @@ func New(cfg Config) (*Service, error) {
 	if b, err := os.ReadFile(s.statePath()); err == nil {
 		_ = json.Unmarshal(b, &s.st)
 	}
+	s.notes.settings = maps.Clone(s.st.Notifications)
 	for _, sub := range p.Subscriptions {
 		s.loadSub(sub.Name)
 	}
@@ -1716,7 +1722,7 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 			if c.Usage != nil {
 				if a := subAlert(*c.Usage, time.Now()); a != c.Alerted {
 					if a != "" {
-						s.event("subscription", "%s: %s", res.Name, alertText(a, *c.Usage))
+						s.eventCode("subscription", subAlertEvent(res.Name, a, *c.Usage))
 					}
 					c.Alerted = a
 				}

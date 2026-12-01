@@ -174,12 +174,18 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
 // Toasts: short confirmations and structured API errors (message + hint).
 interface Toast {
   id: number;
-  kind: "ok" | "error";
+  kind: "ok" | "error" | "info";
   text: string;
   hint?: string;
   raw?: string; // the daemon's own message, on hover, when it was reworded
 }
-const ToastCtx = createContext<{ ok: (t: string) => void; fail: (e: unknown) => void }>({ ok: () => {}, fail: () => {} });
+// info is a notification from Linker (a title and a line), shown a little
+// longer than ok.
+const ToastCtx = createContext<{ ok: (t: string) => void; fail: (e: unknown) => void; info: (title: string, body?: string) => void }>({
+  ok: () => {},
+  fail: () => {},
+  info: () => {},
+});
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
@@ -187,10 +193,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback((t: Omit<Toast, "id">) => {
     const id = ++seq.current;
     setItems((xs) => [...xs, { ...t, id }]);
-    setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), t.kind === "error" ? 6000 : 2500);
+    setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), t.kind === "ok" ? 2500 : 6000);
   }, []);
   const { t } = useT();
   const ok = useCallback((text: string) => push({ kind: "ok", text }), [push]);
+  const info = useCallback((title: string, body?: string) => push({ kind: "info", text: title, hint: body }), [push]);
   const fail = useCallback(
     (e: unknown) => {
       if (e instanceof LinkerError) {
@@ -203,7 +210,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     [push, t],
   );
   return (
-    <ToastCtx.Provider value={{ ok, fail }}>
+    <ToastCtx.Provider value={{ ok, fail, info }}>
       {children}
       <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2">
         {items.map((t) => (
@@ -212,7 +219,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             className={`card pointer-events-auto px-3.5 py-2.5 text-[13px] shadow-lg ${t.kind === "error" ? "border-l-[3px] border-bad" : ""}`}
             title={t.raw}
           >
-            <div className={t.kind === "error" ? "font-medium text-bad" : ""}>{t.text}</div>
+            <div className={t.kind === "error" ? "font-medium text-bad" : t.kind === "info" ? "font-medium" : ""}>{t.text}</div>
             {t.hint && <div className="mt-0.5 text-[12px] text-muted">{t.hint}</div>}
           </div>
         ))}

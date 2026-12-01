@@ -241,7 +241,11 @@ func (s *Service) onNetworkLocked(n netinfo.Snapshot) {
 	}
 	s.netOv = ov
 	if ov.policy != old.policy {
-		s.event("network", "%s", describeOverlay(ov, old, s.prof))
+		if ov.policy != "" {
+			s.eventCode("network", note(api.EvNetPolicy, describeOverlay(ov, old, s.prof), "name", ov.policy))
+		} else {
+			s.event("network", "%s", describeOverlay(ov, old, s.prof))
+		}
 	}
 	if !s.core.Running() {
 		return

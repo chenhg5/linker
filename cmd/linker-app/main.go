@@ -17,6 +17,7 @@ import (
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
+	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/chenhg5/linker/internal/autostart"
 	"github.com/chenhg5/linker/internal/cli"
@@ -108,8 +109,10 @@ func run() error {
 	})
 	assetsWithApp := appRoutes(svc, assets)
 
+	ns := notifications.New()
 	app := application.New(application.Options{
 		Name:        appName(),
+		Services:    []application.Service{application.NewService(ns)},
 		Description: "Agent-friendly proxy client",
 		Icon:        appIcon,
 		Assets:      application.AssetOptions{Handler: assetsWithApp},
@@ -171,5 +174,6 @@ func run() error {
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show("") })
 
 	newTray(app, svc, show)
+	appNotifier = newNotifier(ns, svc, window, show)
 	return app.Run()
 }

@@ -86,6 +86,13 @@ type Connection struct {
 	End        time.Time `json:"end,omitzero"` // set once the connection closed
 }
 
+// URLTestHistory is implemented by cores that keep the results of their
+// url-test groups' own tests. Alive says whether the last test of the
+// outbound tag answered; known is false when the core has no such record.
+type URLTestHistory interface {
+	URLTestAlive(tag string) (alive, known bool)
+}
+
 // History is implemented by cores that remember recently closed connections.
 type History interface {
 	// ClosedConnections returns connections closed after cursor since,

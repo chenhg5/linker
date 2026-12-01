@@ -474,6 +474,23 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Settings: notification switches show the defaults and save", async () => {
+      await go("settings");
+      const sw = (name) => page.locator(`section[aria-label="Notifications"] [role=switch][aria-label="${name}"]`);
+      await sw("Subscription plans").waitFor();
+      await until(async () => !(await sw("Subscription plans").isDisabled()), "switches loaded");
+      const want = { "Subscription plans": "true", "Enhanced mode problems": "true", "New versions": "true", "Line failovers": "false", "Network policies": "false" };
+      for (const [name, on] of Object.entries(want)) {
+        if ((await sw(name).getAttribute("aria-checked")) !== on) throw new Error(`${name} is not ${on} by default`);
+      }
+      await sw("Line failovers").click();
+      await until(async () => (await api("GET", "/v1/notifications")).settings.failover === true, "failover saved");
+      await go("settings");
+      await until(async () => (await sw("Line failovers").getAttribute("aria-checked")) === "true", "failover still on after reload");
+      await sw("Line failovers").click();
+      await until(async () => (await api("GET", "/v1/notifications")).settings.failover === false, "failover off again");
+    });
+
     await step(page, problems, shots, "Profile page hides node secrets until confirmed", async () => {
       await go("profile");
       const area = page.locator("main textarea");
