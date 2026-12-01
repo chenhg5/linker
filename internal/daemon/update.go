@@ -162,8 +162,13 @@ func (s *Service) InstallUpdate(ctx context.Context) (api.UpdateInfo, error) {
 	s.update.mu.Lock()
 	path := s.update.downloaded
 	s.update.mu.Unlock()
+	s.handOffToHelper()
 	s.event("update", "installing %s; Linker restarts", info.Latest)
 	if err := s.installUpdate(path); err != nil {
+		s.mu.Lock()
+		s.st.HelperCore = false // still here: nothing to take over
+		s.saveState()
+		s.mu.Unlock()
 		return info, errorf(api.CodeInternal, "download it from "+info.URL, "install: %v", err)
 	}
 	return info, nil

@@ -72,6 +72,12 @@ func (d *Core) UseRemote(on bool) error {
 	return nil
 }
 
+// HelperRunning reports whether the helper runs a core now (whichever core
+// is current here): one left running for an update can be taken over.
+func (d *Core) HelperRunning() bool {
+	return d.Remote != nil && d.Remote.Running()
+}
+
 // Remoted reports whether the helper's core is the current one.
 func (d *Core) Remoted() bool {
 	d.mu.Lock()

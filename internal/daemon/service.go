@@ -86,6 +86,10 @@ type state struct {
 	// ResumeSystemProxy asks it to turn the OS proxy back on too: the app
 	// was quit while Linker was the system proxy.
 	ResumeSystemProxy bool `json:"resume_system_proxy,omitempty"`
+	// HelperCore says the core was left running in the Linker Helper for
+	// an update: the next daemon takes it over instead of starting its
+	// own, so the proxy keeps working while Linker is replaced.
+	HelperCore bool `json:"helper_core,omitempty"`
 }
 
 // subCache is the cached content of one subscription.
@@ -117,6 +121,9 @@ type Service struct {
 	// its own, because macOS keeps a port that root's closed connections
 	// were using from being taken by another user for about 30 seconds.
 	ctrlTUN string
+	// handing is set while the core is being moved into the helper for an
+	// update (see handOffToHelper).
+	handing bool
 	traffic trafficState
 	apps    appTracker
 	reqs    requestLog
@@ -421,6 +428,8 @@ func (s *Service) pickCore(p *profile.Profile) error {
 		return errorf(api.CodeInternal, "", "switching cores: %v", err)
 	}
 	switch {
+	case !was && remote && !p.TUN:
+		s.event("start", "the core keeps running in the Linker Helper (taken over after an update)")
 	case !was && remote:
 		s.event("start", "enhanced mode on: the core runs in the Linker Helper and takes every app's traffic")
 	case was && !remote:
@@ -442,7 +451,64 @@ func (s *Service) wantRemote(p *profile.Profile) bool {
 		return true
 	}
 	sw, ok := s.core.(switcher)
-	return ok && sw.Remoted() && s.core.Running()
+	if !ok {
+		return false
+	}
+	if s.handing || (s.st.HelperCore && s.helperCoreRunning()) {
+		return true // handing it over for an update, or taking it over after one
+	}
+	return sw.Remoted() && s.core.Running()
+}
+
+// helperCoreRunning reports whether the Linker Helper runs a core.
+func (s *Service) helperCoreRunning() bool {
+	h, ok := s.core.(interface{ HelperRunning() bool })
+	return ok && h.HelperRunning()
+}
+
+// handOffToHelper moves a running core into the Linker Helper before Linker
+// quits for an update, and marks it to be taken over by the next daemon.
+// Root takes the proxy port at once (another user would wait for its
+// closed connections), so only connections open at that moment restart.
+// Without a helper nothing changes: the update then interrupts the proxy
+// for the few seconds Linker is away.
+func (s *Service) handOffToHelper() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sw, ok := s.core.(switcher)
+	if !ok || !s.core.Running() {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	ready := sw.HelperReady(ctx)
+	cancel()
+	if !ready {
+		return
+	}
+	if !sw.Remoted() {
+		s.captureSelection()
+		s.handing = true // build gives it the helper's controller address
+		_, _, cfg, err := s.build(s.prof)
+		s.handing = false
+		if err == nil {
+			err = sw.UseRemote(true)
+		}
+		if err == nil {
+			err = s.core.Start(cfg)
+		}
+		if err != nil {
+			s.event("update", "could not hand the core to the Linker Helper (%v); the proxy pauses during the update", err)
+			// Back inside Linker, as before.
+			if sw.Remoted() && sw.UseRemote(false) == nil {
+				_ = s.core.Start(cfg)
+			}
+			return
+		}
+		s.reselect()
+	}
+	s.st.HelperCore = true
+	s.saveState()
+	s.event("update", "the core runs in the Linker Helper while Linker updates")
 }
 
 // helperState is "ready", "outdated" (answering, but another Linker
@@ -570,9 +636,19 @@ func (s *Service) Stop() (api.Change, error) {
 func (s *Service) Shutdown() {
 	s.mu.Lock()
 	running, proxy := s.st.Running, s.st.SystemProxy
+	handoff := s.st.HelperCore
 	s.mu.Unlock()
 	s.sampleUsage(time.Now()) // count the last bytes before the core stops
 	s.usage.save()
+	if handoff {
+		// Quitting for an update: the core keeps running in the Linker
+		// Helper, and the system proxy keeps pointing at it.
+		s.mu.Lock()
+		s.event("stop", "Linker quits for an update; the core keeps running in the Linker Helper")
+		s.saveState()
+		s.mu.Unlock()
+		return
+	}
 	_, _ = s.Stop()
 	s.mu.Lock()
 	s.st.Running = running
@@ -591,6 +667,12 @@ func (s *Service) Resume() error {
 		return nil
 	}
 	_, err := s.Start(api.StartRequest{SystemProxy: proxy})
+	s.mu.Lock()
+	if s.st.HelperCore {
+		s.st.HelperCore = false // taken over (or gone): an ordinary start from now on
+		s.saveState()
+	}
+	s.mu.Unlock()
 	return err
 }
 
