@@ -1235,10 +1235,9 @@ func init() {
 			},
 			Example: "linker dns host-set --name router.lan --value 192.168.1.1",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return editDNS(ctx, e, func(s *api.Settings) error {
-					s.DNSHosts[strings.ToLower(e.Str("name"))] = profile.HostValue(e.Strs("value"))
-					return nil
-				})
+				// One entry, changed by the daemon: concurrent edits do not
+				// undo each other.
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/dns/hosts/set", api.DNSHostSet{Name: e.Str("name"), Addresses: profile.HostValue(e.Strs("value")), DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},
@@ -1247,14 +1246,7 @@ func init() {
 			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "the name as listed by `dns show`"}},
 			Example: "linker dns host-remove --name router.lan",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return editDNS(ctx, e, func(s *api.Settings) error {
-					name := strings.ToLower(e.Str("name"))
-					if _, ok := s.DNSHosts[name]; !ok {
-						return &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no hosts entry %q", name), Suggestion: "run `linker dns show`"}
-					}
-					delete(s.DNSHosts, name)
-					return nil
-				})
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/dns/hosts/remove", api.DNSHostRemove{Name: e.Str("name"), DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},

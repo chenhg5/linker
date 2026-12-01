@@ -229,3 +229,37 @@ func (s *Service) MenuBarSpeed() bool {
 	defer s.mu.Unlock()
 	return !s.st.HideMenuBarSpeed
 }
+
+// SetDNSHost adds or replaces one hosts entry. Read, change and write
+// happen under the settings lock, so concurrent edits of different names
+// all stick.
+func (s *Service) SetDNSHost(req api.DNSHostSet) (api.Change, error) {
+	name := strings.ToLower(strings.TrimSpace(req.Name))
+	if name == "" || len(req.Addresses) == 0 {
+		return api.Change{}, errorf(api.CodeBadRequest, "give a name and IP addresses or one domain", "name and addresses are required")
+	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	cur := s.Settings()
+	hosts := cur.DNSHosts
+	if hosts == nil {
+		hosts = map[string]profile.HostValue{}
+	}
+	hosts[name] = req.Addresses
+	return s.setSettings(api.Settings{TUNPreserveTailscale: cur.TUNPreserveTailscale, Listen: cur.Listen, AllowLAN: cur.AllowLAN,
+		BrowserListen: cur.BrowserListen, TestURL: cur.TestURL, DNSRemote: cur.DNSRemote, DNSDirect: cur.DNSDirect, DNSHosts: hosts, DryRun: req.DryRun})
+}
+
+// RemoveDNSHost drops one hosts entry.
+func (s *Service) RemoveDNSHost(req api.DNSHostRemove) (api.Change, error) {
+	name := strings.ToLower(strings.TrimSpace(req.Name))
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	cur := s.Settings()
+	if _, ok := cur.DNSHosts[name]; !ok {
+		return api.Change{}, errorf(api.CodeNotFound, "`linker dns show` lists the entries", "no hosts entry %q", name)
+	}
+	delete(cur.DNSHosts, name)
+	return s.setSettings(api.Settings{TUNPreserveTailscale: cur.TUNPreserveTailscale, Listen: cur.Listen, AllowLAN: cur.AllowLAN,
+		BrowserListen: cur.BrowserListen, TestURL: cur.TestURL, DNSRemote: cur.DNSRemote, DNSDirect: cur.DNSDirect, DNSHosts: cur.DNSHosts, DryRun: req.DryRun})
+}
