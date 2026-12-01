@@ -87,7 +87,7 @@ export type RuleSource = "device" | "app" | "browser" | "site" | "category" | "l
 
 export interface RuleTypeInfo {
   type: string;
-  kind: string; // domain, keyword, regex, cidr, country, category, process, path, port, network, ruleset, user, logical, final, text
+  kind: string; // domain, keyword, regex, cidr, country, category, process, path, port, protocol, asn, subnet, network, ruleset, user, logical, final, text
   example?: string;
   no_resolve?: boolean;
   logical?: boolean;
