@@ -251,3 +251,44 @@ rules:
 		t.Fatal(err)
 	}
 }
+
+func TestLogicalRules(t *testing.T) {
+	r, err := ParseRule("AND,((DOMAIN-SUFFIX,google.com),(NETWORK,UDP)),REJECT")
+	if err != nil || r.Type != RuleAnd || r.Policy != PolicyReject || len(r.Conditions) != 2 ||
+		r.Conditions[0].Type != RuleDomainSuffix || r.Conditions[0].Value != "google.com" || r.Conditions[1].Value != "udp" {
+		t.Fatalf("%+v %v", r, err)
+	}
+	r, err = ParseRule("OR,((IP-CIDR,10.0.0.0/8,no-resolve),(AND,((PROCESS-NAME,curl),(DST-PORT,443)))),Proxy")
+	if err != nil || r.Type != RuleOr || len(r.Conditions) != 2 || !r.Conditions[0].NoResolve ||
+		r.Conditions[1].Type != RuleAnd || len(r.Conditions[1].Conditions) != 2 || r.Policy != "Proxy" {
+		t.Fatalf("nested: %+v %v", r, err)
+	}
+	r, err = ParseRule("NOT,((DOMAIN-SUFFIX,cn)),Proxy")
+	if err != nil || r.Type != RuleNot || len(r.Conditions) != 1 {
+		t.Fatalf("not: %+v %v", r, err)
+	}
+	n := 0
+	r.Walk(func(Rule) { n++ })
+	if n != 2 {
+		t.Fatalf("walk visited %d", n)
+	}
+	for _, bad := range []string{
+		"AND,((DOMAIN,a.com),(NETWORK,udp)",          // unbalanced, no policy
+		"AND,((DOMAIN,a.com)),",                      // empty policy
+		"NOT,((DOMAIN,a.com),(DOMAIN,b.com)),DIRECT", // NOT takes one
+		"AND,((MATCH,x)),DIRECT",                     // MATCH cannot be a condition
+		"AND,((IP-CIDR,notacidr)),DIRECT",            // a bad condition
+		"OR,(DOMAIN,a.com),DIRECT",                   // conditions need their own parentheses
+		"AND,(),DIRECT",                              // no conditions
+	} {
+		if _, err := ParseRule(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	// A RULE-SET inside a condition must exist like any other.
+	p := Default()
+	p.Rules = append([]string{"AND,((RULE-SET,missing),(NETWORK,tcp)),DIRECT"}, p.Rules...)
+	if _, err := p.Resolve(nil); err == nil {
+		t.Fatal("unknown rule set inside a condition accepted")
+	}
+}

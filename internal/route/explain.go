@@ -122,6 +122,8 @@ func match(rule profile.Rule, req Request) (string, string) {
 	switch rule.Type {
 	case profile.RuleMatch:
 		return "match", ""
+	case profile.RuleAnd, profile.RuleOr, profile.RuleNot:
+		return logical(rule, req)
 	case profile.RuleDomain:
 		return b(!hostIsIP && host == v)
 	case profile.RuleDomainSuffix:
@@ -190,6 +192,38 @@ func match(rule profile.Rule, req Request) (string, string) {
 		return b(req.User == rule.Value)
 	}
 	return "unknown", "unsupported rule type"
+}
+
+// logical evaluates AND, OR and NOT with three values: a condition that
+// cannot be decided offline makes the whole rule unknown only when it
+// could change the outcome.
+func logical(rule profile.Rule, req Request) (string, string) {
+	unknown := ""
+	for _, c := range rule.Conditions {
+		res, note := match(c, req)
+		switch {
+		case res == "unknown":
+			if unknown == "" {
+				unknown = note
+			}
+		case rule.Type == profile.RuleOr && res == "match":
+			return "match", ""
+		case rule.Type == profile.RuleAnd && res == "no-match":
+			return "no-match", ""
+		case rule.Type == profile.RuleNot:
+			if res == "match" {
+				return "no-match", ""
+			}
+			return "match", ""
+		}
+	}
+	switch {
+	case unknown != "":
+		return "unknown", unknown
+	case rule.Type == profile.RuleOr:
+		return "no-match", ""
+	}
+	return "match", "" // AND: every condition matched
 }
 
 func parseIP(s string) (netip.Addr, bool) {

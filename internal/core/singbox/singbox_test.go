@@ -113,6 +113,10 @@ rules:
   - PROCESS-PATH,/usr/bin/curl,Backup
   - IN-USER,work,Auto
   - DST-PORT,6881-6889,DIRECT
+  - AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT
+  - OR,((IP-CIDR,203.0.113.0/24),(AND,((PROCESS-NAME,curl),(DST-PORT,8443)))),Proxy
+  - NOT,((DOMAIN-SUFFIX,cn)),Proxy
+  - NOT,((OR,((GEOSITE,cn),(GEOIP,cn,no-resolve)))),Proxy
   - NETWORK,udp,Proxy
   - SRC-IP-CIDR,192.168.1.0/24,DIRECT
   - RULE-SET,ads,REJECT

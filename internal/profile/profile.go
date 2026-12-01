@@ -445,8 +445,14 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			errs = append(errs, fmt.Errorf("rules[%d] %q: %w", i, line, err))
 			continue
 		}
-		if rule.Type == RuleRuleSet && !ruleSets[rule.Value] {
-			errs = append(errs, fmt.Errorf("rules[%d] %q: unknown rule set %q", i, line, rule.Value))
+		missing := ""
+		rule.Walk(func(c Rule) {
+			if c.Type == RuleRuleSet && !ruleSets[c.Value] && missing == "" {
+				missing = c.Value
+			}
+		})
+		if missing != "" {
+			errs = append(errs, fmt.Errorf("rules[%d] %q: unknown rule set %q", i, line, missing))
 			continue
 		}
 		if rule.Type == RuleMatch && i != len(p.Rules)-1 {

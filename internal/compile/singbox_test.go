@@ -254,3 +254,32 @@ func mustJSON(t *testing.T, v any) string {
 	}
 	return string(b)
 }
+
+func TestLogicalRulesCompile(t *testing.T) {
+	p := profile.Default()
+	p.Rules = []string{
+		"AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT",
+		"NOT,((OR,((PROCESS-NAME,curl),(IP-CIDR,10.0.0.0/8)))),DIRECT",
+		"MATCH,DIRECT",
+	}
+	r, err := p.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := SingBox(r, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(out.Config["route"])
+	s := string(b)
+	for _, want := range []string{
+		`{"action":"reject","mode":"and","rules":[{"domain_suffix":"example.com"},{"network":"udp"}],"type":"logical"}`,
+		`"invert":true,"mode":"or","outbound":"DIRECT","rules":[{"process_name":"curl"},{"ip_cidr":"10.0.0.0/8"}]`,
+		`{"action":"resolve"}`,
+		`"find_process":true`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("route lacks %s:\n%s", want, s)
+		}
+	}
+}

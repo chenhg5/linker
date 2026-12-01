@@ -327,12 +327,27 @@ func (c *compiler) route() (obj, error) {
 	resolved := false
 	findProcess := false
 	final := profile.PolicyDirect
-	for _, rule := range r.Rules {
+	var matcher func(rule profile.Rule) (obj, error)
+	matcher = func(rule profile.Rule) (obj, error) {
 		m := obj{}
 		switch rule.Type {
-		case profile.RuleMatch:
-			final = rule.Policy
-			continue
+		case profile.RuleAnd, profile.RuleOr, profile.RuleNot:
+			var subs []any
+			for _, c := range rule.Conditions {
+				sm, err := matcher(c)
+				if err != nil {
+					return nil, err
+				}
+				subs = append(subs, sm)
+			}
+			if rule.Type == profile.RuleNot {
+				// NOT of one condition: the condition, inverted.
+				sm := subs[0].(obj)
+				sm["invert"] = !(sm["invert"] == true)
+				return sm, nil
+			}
+			m["type"], m["rules"] = "logical", subs
+			m["mode"] = map[string]string{profile.RuleAnd: "and", profile.RuleOr: "or"}[rule.Type]
 		case profile.RuleDomain:
 			m["domain"] = rule.Value
 		case profile.RuleDomainSuffix:
@@ -394,8 +409,19 @@ func (c *compiler) route() (obj, error) {
 		default:
 			return nil, fmt.Errorf("rule %q: no sing-box mapping", rule.Line)
 		}
+		return m, nil
+	}
+	for _, rule := range r.Rules {
+		if rule.Type == profile.RuleMatch {
+			final = rule.Policy
+			continue
+		}
+		m, err := matcher(rule)
+		if err != nil {
+			return nil, err
+		}
 		// Surge semantics: an IP rule resolves domains first unless no-resolve.
-		if isIPRule(rule) && !rule.NoResolve && !resolved {
+		if needsResolve(rule) && !resolved {
 			rules = append(rules, obj{"action": "resolve"})
 			resolved = true
 		}
@@ -421,6 +447,18 @@ func (c *compiler) route() (obj, error) {
 
 func isIPRule(rule profile.Rule) bool {
 	return rule.Type == profile.RuleIPCIDR || rule.Type == profile.RuleGeoIP
+}
+
+// needsResolve: the rule, or a condition within it, is an IP rule that
+// resolves domains first.
+func needsResolve(rule profile.Rule) bool {
+	need := false
+	rule.Walk(func(c profile.Rule) {
+		if isIPRule(c) && !c.NoResolve {
+			need = true
+		}
+	})
+	return need
 }
 
 // dnsServer converts "https://1.1.1.1/dns-query", "tls://8.8.8.8",
