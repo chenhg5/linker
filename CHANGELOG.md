@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.2.0
+
+**Downloads.** `Linker_v0.2.0_macos.dmg` is the Mac app for Apple silicon and Intel: open it and drag Linker to Applications. The same app is also zipped as `_macos_universal.zip`, and per chip as `_macos_arm64.zip` (Apple silicon) and `_macos_amd64.zip` (Intel). `Linker_v0.2.0_windows_amd64.exe` (most PCs) and `_windows_arm64.exe` (ARM laptops) are the Windows app; it needs WebView2, which Windows 10 and 11 include, and is not code-signed yet, so SmartScreen may ask you to confirm. The `linker_v0.2.0_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Sites page:** choose where kinds of sites go — AI tools, Google, video and music, social, Telegram, GitHub, Microsoft, Apple services, Steam, ads (block them), mainland sites and everything else — through the Home choice, the fastest line, a country, one line, directly, or blocked. Add your own sites by typing a name or pasting a link; they win over the categories.
+- **Rule subscriptions:** paste the link of a Surge list, a Clash rule-provider or a sing-box rule set. Linker checks it, converts it and updates it every day. Importing a Clash config brings its rule-providers along.
+- **Mac installer:** one DMG for Apple silicon and Intel Macs; signed and notarized when the release is built with a Developer ID.
+- **Windows app:** the desktop app for Windows (x64 and ARM), with its icon in the tray: left click opens the window, right click the menu.
+- **Modes are named Rule, Global and Direct** again, and the Apps and Sites pages say when Global or Direct mode sets per-app and per-site choices aside.
+- **Faster switching:** changing an app's route switches in place without reloading, so other apps' connections are untouched; lower idle CPU.
+- **Fastest is fastest:** automatic groups never fall back to their first member, and Linker's choices win over the core's cache after a reload. An event log (`linker event list`) says why traffic went where it did.
+- **For agents:** `linker site list`, `linker site route`, `linker rulelist add|update|remove`; MCP `list_sites`, `route_site`, `add_rule_list`; API `/v1/sites` and `/v1/rulelists`.
+
+**中文**
+
+**下载。** `Linker_v0.2.0_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用：打开后把 Linker 拖进「应用程序」。同一个 App 也有 zip：通用版 `_macos_universal.zip`，以及按芯片分的 `_macos_arm64.zip`（Apple 芯片）和 `_macos_amd64.zip`（Intel）。`Linker_v0.2.0_windows_amd64.exe`（大多数电脑）和 `_windows_arm64.exe`（ARM 笔记本）是 Windows 版，需要 WebView2（Windows 10/11 自带）；暂时没有代码签名，SmartScreen 可能会让你确认一下。`linker_v0.2.0_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **「网站」页：** 按类别设置网站走哪里——AI 工具、Google、海外影音、海外社交、Telegram、GitHub、微软、苹果服务、Steam、广告（拦截）、国内网站和其他所有网站——可以跟首页、自动最快、指定地区、指定线路、直连或拦截。也能输入网站名或粘贴链接添加自己的网站，优先于分类。
+- **规则订阅：** 粘贴 Surge 列表、Clash 规则集或 sing-box 规则集的链接，Linker 会检查、转换并每天自动更新。导入 Clash 配置时，里面的规则集也会一起带过来。
+- **Mac 安装包：** 一个 DMG 同时支持 Apple 芯片和 Intel；用 Developer ID 打包时会签名并经过 Apple 公证。
+- **Windows 版：** Windows 桌面 App（x64 和 ARM），托盘里有图标：左键打开窗口，右键打开菜单。
+- **模式改回「规则 / 全局 / 直连」**；在全局或直连模式下，应用页和网站页会提示单独设置暂不生效。
+- **切换更快：** 改某个 App 的线路时直接原地切换，不重载，不影响其他 App 的连接；空闲时更省 CPU。
+- **「自动最快」更可靠：** 自动组不会再退回第一条线路，重载后以 Linker 的选择为准；新增事件记录（`linker event list`），说明流量为什么走了某条线路。
+- **给 agent 用：** `linker site list`、`linker site route`、`linker rulelist add|update|remove`；MCP 的 `list_sites`、`route_site`、`add_rule_list`；API `/v1/sites` 和 `/v1/rulelists`。
+
 ## v0.1.0
 
 The first release of Linker: an agent-friendly proxy client for macOS (and a CLI for macOS, Windows and Linux), built on the sing-box core.
