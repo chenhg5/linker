@@ -1,91 +1,254 @@
-import { useState } from "react";
-import { Copy, RefreshCw, ShieldCheck } from "lucide-react";
+import { useEffect, useState } from "react";
+import { AlertTriangle, CheckCircle2, ChevronRight, Copy, Info, RefreshCw } from "lucide-react";
 import { api, type NetworkAuditReport, type NetworkSnapshot } from "../api";
 import { useT } from "../i18n";
 import { PageHeader, useToast } from "../components/ui";
 
+const findingKeys = {
+  multiple_tunnels: "audit.f.multiple",
+  multiple_tunnel_defaults: "audit.f.defaults",
+  tailscale_dns_route: "audit.f.tailDNS",
+  overlapping_prefix: "audit.f.overlap",
+  incomplete: "audit.f.incomplete",
+  helper_journal_unavailable: "audit.noJournal",
+  candidate_interface_remains: "audit.f.residual",
+  incomplete_session: "audit.f.incompleteSession",
+  dns_recovery: "audit.f.recovery",
+  tailscale_coexistence: "audit.f.tailscale",
+} as const;
+const statusKeys = { pending: "audit.s.pending", applied: "audit.s.applied", restored: "audit.s.restored", external_change: "audit.s.external", failed: "audit.s.failed" } as const;
+const scopeKeys = { global: "audit.scope.global", supplemental: "audit.scope.supplemental", interface: "audit.scope.interface" } as const;
+
+type Route = NetworkSnapshot["routes"][number];
+const routeKey = (r: Route) => [r.family, r.destination, r.gateway, r.interface, r.flags].join("|");
+
+// NetworkAudit is a read-only look at who else steers this computer's
+// traffic (other VPNs, Tailscale) and what enhanced mode changed. It runs
+// when the page opens: it changes nothing.
 export default function NetworkAudit() {
   const { t } = useT();
   const toast = useToast();
   const [report, setReport] = useState<NetworkAuditReport>();
   const [targets, setTargets] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [exported, setExported] = useState("");
-  const scan = async (redact = false) => {
-    setBusy(true);
+  const [busy, setBusy] = useState<"scan" | "copy">();
+  const list = () => targets.split(/[\s,]+/).filter(Boolean);
+  const scan = async () => {
+    setBusy("scan");
     try {
-      const r = await api.networkAudit(targets.split(/[\s,]+/).filter(Boolean), redact);
-      if (redact) setExported(JSON.stringify(r, null, 2));
-      else { setReport(r); setExported(""); }
-    } catch (e) { toast.fail(e); }
-    finally { setBusy(false); }
+      setReport(await api.networkAudit(list(), false));
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setBusy(undefined);
+    }
   };
-  const findingKeys = {
-    multiple_tunnels: "audit.f.multiple", multiple_tunnel_defaults: "audit.f.defaults", tailscale_dns_route: "audit.f.tailDNS", overlapping_prefix: "audit.f.overlap",
-    incomplete: "audit.f.incomplete", helper_journal_unavailable: "audit.noJournal", candidate_interface_remains: "audit.f.residual", incomplete_session: "audit.f.incompleteSession", dns_recovery: "audit.f.recovery", tailscale_coexistence: "audit.f.tailscale",
-  } as const;
-  const statusKeys = {pending:"audit.s.pending", applied:"audit.s.applied", restored:"audit.s.restored", external_change:"audit.s.external", failed:"audit.s.failed"} as const;
-  const scopeKeys = {global:"audit.scope.global", supplemental:"audit.scope.supplemental", interface:"audit.scope.interface"} as const;
+  // The shared report is fetched again with addresses and names removed.
+  const copy = async () => {
+    setBusy("copy");
+    try {
+      const r = await api.networkAudit(list(), true);
+      await navigator.clipboard.writeText(JSON.stringify(r, null, 2));
+      toast.ok(t("audit.copied"));
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setBusy(undefined);
+    }
+  };
+  useEffect(() => {
+    scan();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const findings = report?.findings ?? [];
+  const warnings = findings.filter((f) => f.severity === "warning");
   const dns = report?.changes?.dns;
   const session = report?.changes?.session;
-  const routeKey = (r: NetworkSnapshot["routes"][number]) => [r.family, r.destination, r.gateway, r.interface, r.flags].join("|");
-  const beforeRoutes = new Set((session?.before?.routes ?? []).map(routeKey));
-  const activeRoutes = new Set((session?.active?.routes ?? []).map(routeKey));
-  const observedAdded = (session?.active?.routes ?? []).filter(r => !beforeRoutes.has(routeKey(r)));
-  const observedRemoved = (session?.before?.routes ?? []).filter(r => !activeRoutes.has(routeKey(r)));
-  const routes = report?.snapshot.routes?.filter(r => r.interface.startsWith("utun") || r.destination === "default") ?? [];
-  return <>
-    <PageHeader title={t("audit.title")} subtitle={t("audit.subtitle")}>
-      <button className="btn-primary" disabled={busy} onClick={() => scan()}><RefreshCw size={14} className={busy ? "animate-spin" : ""} />{t(busy ? "audit.scanning" : "audit.scan")}</button>
-    </PageHeader>
-    <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
-      <section className="card space-y-3 p-5">
-        <div className="flex items-center gap-2 font-medium"><ShieldCheck size={17} />{t("audit.readonly")}</div>
-        <p className="text-muted">{t("audit.boundary")}</p>
-        <label className="block text-[13px] text-muted">{t("audit.targets")}<input className="field mt-1 w-full" value={targets} onChange={e => setTargets(e.target.value)} placeholder="1.1.1.1, 100.100.100.100" /></label>
-      </section>
-      {report && <>
-        {!report.supported && <p role="alert" className="card p-5 text-warn">{t("audit.unsupported")}</p>}
-        <section className="card p-5">
-          <h2 className="font-medium">{t("audit.findings")}</h2>
-          <p className="mt-2 text-[13px] text-muted">{t("audit.software")}: {report.known_software?.join(", ") || t("audit.unknown")}</p>
-          <p className="mt-1 text-[12px] text-muted">{new Date(report.snapshot.at).toLocaleString()} · {t("audit.noCertificate")}</p>
-          <div className="mt-4 space-y-3">{(report.findings ?? []).map((f, i) => <div key={`${f.id}-${i}`} className="border-l-2 border-line pl-3">
-            <div className={f.severity === "warning" ? "font-medium text-warn" : "font-medium"}>{f.id in findingKeys ? t(findingKeys[f.id as keyof typeof findingKeys]) : f.summary}</div>
-            {!!f.evidence?.length && <p className="selectable mt-1 break-all font-mono text-[12px] text-muted">{f.evidence.join(" · ")}</p>}
-          </div>)}{(report.findings ?? []).length === 0 && <p className="text-muted">{t("audit.noFindings")}</p>}</div>
-        </section>
-        <div className="grid gap-4 lg:grid-cols-2">
-          <section className="card max-h-[420px] overflow-y-auto p-5"><h2 className="mb-3 font-medium">{t("audit.interfaces")}</h2>
-            <p className="mb-3 text-[12px] text-muted">{t("audit.attribution")}</p>
-            {(report.snapshot.interfaces ?? []).filter(i => i.name.startsWith("utun")).map(i => <div key={i.name} className="border-t border-line/60 py-3">
-              <div className="flex justify-between gap-3"><span className="font-mono">{i.name}</span><span className="text-muted">{i.owner === "unknown" ? t("audit.unknown") : i.owner} · {t(i.confidence === "inferred" ? "audit.inferred" : "audit.unknown")}</span></div>
-              <p className="selectable mt-1 break-all font-mono text-[12px] text-muted">{i.addresses?.join(" · ")}</p>
-            </div>)}
-          </section>
-          <section className="card max-h-[420px] overflow-y-auto p-5"><h2 className="mb-3 font-medium">{t("audit.lookups")}</h2><p className="mb-3 text-[12px] text-muted">{t("audit.bypass")}: {t(report.tailscale_bypass ? "audit.s.on" : "audit.s.off")}</p>
-            {report.lookups?.map(q => <div key={q.target} className="flex justify-between gap-3 border-t border-line/60 py-3 font-mono text-[13px]"><span>{q.target}</span><span>{q.interface || q.error}</span></div>)}
-            <details className="mt-4"><summary className="cursor-pointer text-[13px] text-muted">{t("audit.routes")} ({routes.length})</summary><div className="selectable mt-2 max-h-64 overflow-auto font-mono text-[12px]">{routes.map((r, i) => <div key={i} className="flex justify-between gap-4 py-1"><span className="break-all">{r.family} {r.destination}</span><span>{r.interface}</span></div>)}</div></details>
-          </section>
-          <section className="card max-h-[420px] overflow-y-auto p-5"><h2 className="mb-3 font-medium">{t("audit.dns")}</h2>
-            {(report.snapshot.resolvers ?? []).map((r, i) => <div key={i} className="border-t border-line/60 py-2 text-[13px]"><span>{r.scope in scopeKeys ? t(scopeKeys[r.scope as keyof typeof scopeKeys]) : r.scope} · {r.interface || "—"}</span><p className="selectable mt-1 break-all font-mono text-[12px] text-muted">{r.domain || "*"} → {r.servers?.join(", ") || "—"}</p></div>)}
-            <details className="mt-3"><summary className="cursor-pointer text-[13px] text-muted">{t("audit.serviceDNS")}</summary>{report.services?.map(s => <p key={s.service} className="selectable my-2 break-all text-[12px]">{s.service} → {s.automatic ? "DHCP" : s.servers.join(", ")}</p>)}</details>
-            <p className="selectable mt-3 break-all text-[12px] text-muted">{t("audit.port53")}: {report.port53?.join(" · ") || t("audit.notVisible")}</p>
-          </section>
-          <section className="card max-h-[420px] overflow-y-auto p-5"><h2 className="mb-3 font-medium">{t("audit.changes")}</h2>
-            <p className="mb-3 text-[12px] text-muted">{t("audit.changeBoundary")}</p>
-            {!dns && !session && <p className="text-muted">{t("audit.noJournal")}</p>}
-            {session && <p className="mb-3 text-[12px] text-muted">{new Date(session.started_at).toLocaleString()} → {session.stopped_at ? new Date(session.stopped_at).toLocaleString() : t("audit.active")}</p>}
-            {session?.active && <details className="mb-3 text-[12px]"><summary className="cursor-pointer text-muted">{t("audit.routeChanges")} (+{observedAdded.length} / −{observedRemoved.length})</summary><div className="selectable mt-2 max-h-48 overflow-auto break-all font-mono">{observedAdded.map((r, i) => <p key={`a-${i}`}>+ {r.family} {r.destination} → {r.interface}</p>)}{observedRemoved.map((r, i) => <p key={`r-${i}`}>− {r.family} {r.destination} → {r.interface}</p>)}</div></details>}
-            {dns && Object.entries(dns.services ?? {}).map(([name, e]) => <div key={name} className="border-t border-line/60 py-3 text-[13px]"><div className="flex justify-between gap-2"><span>{name}</span><span className={e.status === "failed" ? "text-bad" : "text-muted"}>{e.status in statusKeys ? t(statusKeys[e.status as keyof typeof statusKeys]) : e.status}</span></div><p className="selectable mt-1 break-all font-mono text-[12px] text-muted">{e.before?.join(", ") || "DHCP"} → {e.installed?.join(", ")}</p>{e.error && <p className="mt-1 text-[12px] text-warn">{e.error}</p>}</div>)}
-          </section>
-        </div>
-        <section className="card p-5"><h2 className="font-medium">{t("audit.export")}</h2><p className="mt-1 text-[12px] text-muted">{t("audit.exportHint")}</p>
-          <button className="btn-ghost mt-3" disabled={busy} onClick={() => scan(true)}>{t("audit.prepareExport")}</button>
-          {exported && <><textarea aria-label={t("audit.export")} className="field selectable mt-3 h-48 w-full font-mono text-[12px]" value={exported} readOnly onFocus={e => e.target.select()} /><button className="btn-ghost mt-2" onClick={() => navigator.clipboard.writeText(exported).then(() => toast.ok(t("audit.copied")), toast.fail)}><Copy size={13} />{t("audit.copy")}</button></>}
-          <details className="mt-3 text-[12px] text-muted"><summary className="cursor-pointer">{t("audit.limits")}</summary>{(report.limitations ?? []).map((l, i) => <p className="mt-2" key={i}>{l}</p>)}{report.snapshot.errors?.map((e, i) => <p className="mt-2 text-warn" key={i}>{e}</p>)}</details>
-        </section>
-      </>}
+  const before = new Set((session?.before?.routes ?? []).map(routeKey));
+  const active = new Set((session?.active?.routes ?? []).map(routeKey));
+  const added = (session?.active?.routes ?? []).filter((r) => !before.has(routeKey(r)));
+  const removed = (session?.before?.routes ?? []).filter((r) => !active.has(routeKey(r)));
+  const routes = report?.snapshot.routes?.filter((r) => r.interface.startsWith("utun") || r.destination === "default") ?? [];
+  const tunnels = (report?.snapshot.interfaces ?? []).filter((i) => i.name.startsWith("utun"));
+  const software = report?.known_software?.length ? report.known_software.join("、") : t("audit.unknown");
+
+  return (
+    <>
+      <PageHeader title={t("audit.title")} subtitle={t("audit.subtitle")}>
+        <button className="btn-ghost" disabled={!!busy || !report?.supported} onClick={copy}>
+          <Copy size={14} />
+          {t("audit.copyReport")}
+        </button>
+        <button className="btn-ghost" disabled={!!busy} onClick={scan}>
+          <RefreshCw size={14} className={busy === "scan" ? "animate-spin" : ""} />
+          {t(busy === "scan" ? "audit.scanning" : "audit.rescan")}
+        </button>
+      </PageHeader>
+      <div className="flex-1 space-y-6 overflow-y-auto px-10 pb-10">
+        {!report && <div className="card p-6 text-muted">{t("audit.scanning")}</div>}
+        {report && !report.supported && <div className="card p-6 text-muted">{t("audit.unsupported")}</div>}
+        {report?.supported && (
+          <>
+            <section className="card flex items-center gap-4 p-6">
+              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${warnings.length ? "bg-warn/15 text-warn" : "bg-good/15 text-good"}`}>
+                {warnings.length ? <AlertTriangle size={22} /> : <CheckCircle2 size={22} />}
+              </div>
+              <div className="min-w-0">
+                <div className="text-[18px] font-semibold">{warnings.length ? t("audit.issues", { n: warnings.length }) : t("audit.ok")}</div>
+                <div className="mt-1 text-[13px] text-muted">
+                  {t("audit.seen", { list: software, time: new Date(report.snapshot.at).toLocaleTimeString() })}
+                </div>
+                <div className="mt-0.5 text-[12px] text-muted">{t("audit.boundary")}</div>
+              </div>
+            </section>
+
+            {findings.length > 0 && (
+              <section>
+                <div className="label mb-2 px-1">{t("audit.findings")}</div>
+                <div className="card">
+                  {findings.map((f, i) => (
+                    <div key={`${f.id}-${i}`} className="flex gap-3 border-b border-line/60 px-5 py-3.5 last:border-0">
+                      {f.severity === "warning" ? <AlertTriangle size={15} className="mt-0.5 shrink-0 text-warn" /> : <Info size={15} className="mt-0.5 shrink-0 text-muted" />}
+                      <div className="min-w-0">
+                        <div className={f.severity === "warning" ? "font-medium" : ""}>{f.id in findingKeys ? t(findingKeys[f.id as keyof typeof findingKeys]) : f.summary}</div>
+                        {!!f.evidence?.length && <div className="selectable mt-1 break-all font-mono text-[12px] text-muted">{f.evidence.join(" · ")}</div>}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            <section>
+              <div className="label mb-2 px-1">{t("audit.details")}</div>
+              <div className="grid gap-4 lg:grid-cols-2">
+                <Card title={t("audit.interfaces")} hint={t("audit.attribution")}>
+                  {tunnels.map((i) => (
+                    <Line key={i.name} left={<span className="font-mono">{i.name}</span>} right={i.owner === "unknown" ? t("audit.unknown") : `${i.owner} · ${t(i.confidence === "inferred" ? "audit.inferred" : "audit.unknown")}`} sub={i.addresses?.join(" · ")} />
+                  ))}
+                  {tunnels.length === 0 && <div className="py-2 text-muted">{t("audit.noTunnels")}</div>}
+                </Card>
+
+                <Card title={t("audit.dns")} hint={`${t("audit.port53")}: ${report.port53?.join(" · ") || t("audit.notVisible")}`}>
+                  {(report.snapshot.resolvers ?? []).map((r, i) => (
+                    <Line
+                      key={i}
+                      left={r.domain || t("audit.allDomains")}
+                      right={`${r.scope in scopeKeys ? t(scopeKeys[r.scope as keyof typeof scopeKeys]) : r.scope}${r.interface ? " · " + r.interface : ""}`}
+                      sub={r.servers?.join(", ") || "—"}
+                    />
+                  ))}
+                  <More label={t("audit.serviceDNS")}>
+                    {report.services?.map((s) => (
+                      <Line key={s.service} left={s.service} right={s.automatic ? "DHCP" : s.servers.join(", ")} />
+                    ))}
+                  </More>
+                </Card>
+
+                <Card title={t("audit.lookups")} hint={`${t("audit.bypass")}: ${t(report.tailscale_bypass ? "audit.s.on" : "audit.s.off")}`}>
+                  {report.lookups?.map((q) => (
+                    <Line key={q.target} left={<span className="font-mono">{q.target}</span>} right={<span className="font-mono">{q.interface || q.error}</span>} />
+                  ))}
+                  <form
+                    className="mt-3 flex gap-2"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      scan();
+                    }}
+                  >
+                    <input className="field min-w-0 flex-1" value={targets} onChange={(e) => setTargets(e.target.value)} placeholder={t("audit.targets")} />
+                    <button className="btn-ghost" disabled={!!busy}>
+                      {t("audit.lookup")}
+                    </button>
+                  </form>
+                  <More label={`${t("audit.routes")} (${routes.length})`}>
+                    {routes.map((r, i) => (
+                      <Line key={i} left={<span className="font-mono">{`${r.family ?? ""} ${r.destination}`}</span>} right={<span className="font-mono">{r.interface}</span>} />
+                    ))}
+                  </More>
+                </Card>
+
+                <Card title={t("audit.changes")} hint={t("audit.changeBoundary")}>
+                  {!dns && !session && <div className="py-2 text-muted">{t("audit.noJournal")}</div>}
+                  {session && (
+                    <div className="pb-2 text-[12px] text-muted">
+                      {new Date(session.started_at).toLocaleString()} → {session.stopped_at ? new Date(session.stopped_at).toLocaleString() : t("audit.active")}
+                    </div>
+                  )}
+                  {dns &&
+                    Object.entries(dns.services ?? {}).map(([name, e]) => (
+                      <Line
+                        key={name}
+                        left={name}
+                        right={<span className={e.status === "failed" ? "text-bad" : ""}>{e.status in statusKeys ? t(statusKeys[e.status as keyof typeof statusKeys]) : e.status}</span>}
+                        sub={`${e.before?.join(", ") || "DHCP"} → ${e.installed?.join(", ") || "—"}${e.error ? " · " + e.error : ""}`}
+                      />
+                    ))}
+                  {session?.active && (
+                    <More label={`${t("audit.routeChanges")} (+${added.length} / −${removed.length})`}>
+                      {added.map((r, i) => (
+                        <Line key={`a${i}`} left={<span className="font-mono">+ {r.destination}</span>} right={<span className="font-mono">{r.interface}</span>} />
+                      ))}
+                      {removed.map((r, i) => (
+                        <Line key={`r${i}`} left={<span className="font-mono">− {r.destination}</span>} right={<span className="font-mono">{r.interface}</span>} />
+                      ))}
+                    </More>
+                  )}
+                </Card>
+              </div>
+            </section>
+
+            <More label={t("audit.limits")}>
+              <div className="space-y-1 px-1 pb-1 text-[12px] text-muted">
+                <p>{t("audit.noCertificate")}</p>
+                {(report.limitations ?? []).map((l, i) => (
+                  <p key={i}>{l}</p>
+                ))}
+                {report.snapshot.errors?.map((e, i) => (
+                  <p key={`e${i}`} className="text-warn">
+                    {e}
+                  </p>
+                ))}
+              </div>
+            </More>
+          </>
+        )}
+      </div>
+    </>
+  );
+}
+
+function Card({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
+  return (
+    <div className="card p-5">
+      <div className="font-medium">{title}</div>
+      {hint && <div className="mt-0.5 break-all text-[12px] text-muted">{hint}</div>}
+      <div className="mt-3">{children}</div>
     </div>
-  </>;
+  );
+}
+
+function Line({ left, right, sub }: { left: React.ReactNode; right?: React.ReactNode; sub?: string }) {
+  return (
+    <div className="border-t border-line/60 py-2.5 text-[13px]">
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="min-w-0 break-all">{left}</span>
+        <span className="shrink-0 text-muted">{right}</span>
+      </div>
+      {sub && <div className="selectable mt-0.5 break-all font-mono text-[12px] text-muted">{sub}</div>}
+    </div>
+  );
+}
+
+function More({ label, children }: { label: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="mt-2">
+      <button type="button" className="flex items-center gap-1 text-[12px] text-muted hover:text-fg" onClick={() => setOpen(!open)}>
+        <ChevronRight size={12} className={`transition-transform ${open ? "rotate-90" : ""}`} />
+        {label}
+      </button>
+      {open && <div className="mt-1">{children}</div>}
+    </div>
+  );
 }
