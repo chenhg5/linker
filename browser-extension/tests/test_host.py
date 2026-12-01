@@ -1,0 +1,115 @@
+import importlib.util
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location("host", Path(__file__).parents[1] / "native/host.py")
+host = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(host)
+ID = "dia_" + "a" * 32
+PROXY = {"host": "127.0.0.1", "port": 7900}
+
+
+class Fake(host.Bridge):
+    def __init__(self):
+        self.status = {"running": True, "mode": "rule", "revision": "one"}
+        self.rules = [{"type": "IN-USER", "value": ID, "policy": "US"}]
+        self.route = {"node": "US"}
+        self.samples = [{"ok": True, "status": 200, "ms": n} for n in (100, 130, 110)]
+        self.probed = []
+        self.change = False
+        self.exit = {"ip": "203.0.113.10", "country": "US"}
+
+    def cli(self, *args):
+        if args == ("status",):
+            return self.status.copy()
+        if args == ("settings", "show"):
+            return {"browser_listen": "127.0.0.1:7900"}
+        if args == ("rule", "list"):
+            return {"rules": self.rules}
+        if args[:2] == ("route", "explain"):
+            return self.route
+        raise AssertionError(args)
+
+    def probe(self, url, proxy, identity, timeout):
+        self.probed.append((url, proxy, identity))
+        return self.samples[len(self.probed) - 1]
+
+    def trace(self, proxy, identity, timeout):
+        if self.change:
+            self.status["revision"] = "two"
+        return self.exit
+
+
+def request(**overrides):
+    return dict({"identity": ID, "node": "US", "proxy": PROXY, "url": "https://site.test/start", "healthUrl": "https://site.test/health", "country": "US"}, **overrides)
+
+
+class HostTests(unittest.TestCase):
+    def test_stable_exact_route_passes(self):
+        bridge = Fake()
+        result = bridge.preflight(request())
+        self.assertEqual(result["avgMs"], 113)
+        self.assertEqual(result["jitterMs"], 30)
+        self.assertEqual(len(bridge.probed), 3)
+        self.assertTrue(all(p == ("https://site.test/health", PROXY, ID) for p in bridge.probed))
+
+    def test_route_mismatch_before_any_probe(self):
+        bridge = Fake()
+        with self.assertRaises(host.GateError):
+            bridge.preflight(request(node="TW"))
+        self.assertEqual(bridge.probed, [])
+
+    def test_modes_and_rule_precedence(self):
+        for mode in ("global", "direct"):
+            bridge = Fake()
+            bridge.status["mode"] = mode
+            with self.assertRaises(host.GateError):
+                bridge.preflight(request())
+        bridge = Fake()
+        bridge.rules.insert(0, {"type": "DOMAIN", "value": "third-party.test", "policy": "TW"})
+        with self.assertRaises(host.GateError):
+            bridge.preflight(request())
+        bridge = Fake()
+        bridge.rules.insert(0, {"type": "IN-USER", "value": "another-profile", "policy": "TW"})
+        bridge.preflight(request())
+
+    def test_http_failure_timeout_and_flapping_block(self):
+        for sample in ({"ok": False, "status": 403, "ms": 100}, {"ok": False, "status": 0, "ms": 6000}, {"ok": True, "status": 200, "ms": 2600}):
+            bridge = Fake()
+            bridge.samples[1] = sample
+            with self.assertRaises(host.GateError):
+                bridge.preflight(request())
+        bridge = Fake()
+        bridge.samples[1]["ms"] = 1300
+        with self.assertRaises(host.GateError):
+            bridge.preflight(request())
+
+    def test_country_and_midflight_revision_change(self):
+        bridge = Fake()
+        with self.assertRaises(host.GateError):
+            bridge.preflight(request(country="TW"))
+        bridge = Fake()
+        bridge.change = True
+        with self.assertRaises(host.GateError):
+            bridge.preflight(request())
+
+    def test_invalid_arguments_and_external_bridge_are_rejected(self):
+        for url in ("file:///etc/passwd", "javascript:alert(1)", "https://u:p@a.test", "https://a.test:99999"):
+            with self.assertRaises(host.GateError):
+                host.web_url(url)
+        for address in ("0.0.0.0:7900", "proxy.test:7900", "127.0.0.1:7900/path"):
+            with self.assertRaises(host.GateError):
+                host.endpoint(address)
+        bridge = Fake()
+        with self.assertRaises(host.GateError):
+            bridge.preflight(request(healthUrl="https://other.test/health"))
+        with self.assertRaises(host.GateError):
+            bridge.preflight(request(policy={"samples": 0}))
+        with self.assertRaises(host.GateError):
+            bridge.handle({"op": "shell", "command": "anything"})
+        with self.assertRaises(host.GateError):
+            bridge.identity("dia_a; echo bad")
+
+
+if __name__ == "__main__":
+    unittest.main()
