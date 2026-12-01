@@ -6,6 +6,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -51,7 +52,10 @@ func TestASNUsesRuleListDownloadCacheAndRefresh(t *testing.T) {
 		t.Fatalf("file %+v", file)
 	}
 	st, err := os.Stat(file.Path)
-	if err != nil || st.Mode().Perm() != 0600 {
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0600 {
 		t.Fatalf("cache permissions %v %v", st, err)
 	}
 	if due := s.dueRuleLists(); len(due) != 0 {
