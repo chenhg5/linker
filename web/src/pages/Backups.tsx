@@ -183,6 +183,7 @@ export default function Backups() {
         .forEach((w) => toast.fail(w));
     });
   const reasons: Record<string, string> = {
+    "before Surge import": t("backup.reason.surge"),
     "before Clash import": t("backup.reason.clash"),
     "before profile replacement": t("backup.reason.profile"),
     "before backup import": t("backup.reason.import"),

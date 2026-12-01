@@ -378,6 +378,8 @@ var tools = []tool{
 	{Name: "remove_rule", Description: "Remove a rule by exact text or index (from list_rules). Traffic it matched falls through to later rules; explain_route shows where it goes now.",
 		InputSchema: schema(map[string]any{"rule": str("exact rule text"), "index": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}),
 		Annotations: destructive, call: post("/v1/rules/remove")},
+	{Name: "import_surge_profile", Description: "Replace routing configuration from Surge .conf; automatically backs up before applying. Preview with dry_run. Returns counts and unsupported entries without credentials.",
+		InputSchema: schema(map[string]any{"conf": str("Surge configuration text"), "dry_run": boolean("validate only")}, "conf"), Annotations: changes, call: post("/v1/profile/import-surge")},
 	{Name: "import_nodes", Description: "Add nodes from share links (vless/vmess/ss/trojan/hy2/tuic), a base64 list or Clash YAML. New nodes join the first select group.",
 		InputSchema: schema(map[string]any{"text": str("links or YAML"), "dry_run": boolean("preview only")}, "text"),
 		Annotations: changes, call: post("/v1/nodes/import")},

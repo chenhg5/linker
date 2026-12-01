@@ -962,3 +962,10 @@ type RestoreResult struct {
 	BackupID    string `json:"backup_id,omitempty"`
 	ReloadError string `json:"reload_error,omitempty"`
 }
+
+// SurgeImport replaces routing configuration from a Surge .conf document.
+type SurgeImport struct {
+	Conf   string `json:"conf"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+type SurgeImportResult = ClashImportResult

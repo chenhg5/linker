@@ -1389,6 +1389,26 @@ func init() {
 			},
 		},
 		{
+			Noun: "profile", Verb: "import-surge", DryRun: true,
+			Summary: "replace proxies, groups and rules with a converted Surge config",
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				text, err := readInput(e, "file", "")
+				if err != nil {
+					return nil, err
+				}
+				return do[api.SurgeImportResult](ctx, e, http.MethodPost, "/v1/profile/import-surge", api.SurgeImport{Conf: text, DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.SurgeImportResult)
+				humanChange(w, r.Change)
+				fmt.Fprintf(w, "%d proxies, %d groups, %d rules\n", r.Proxies, r.Groups, r.Rules)
+				for _, d := range r.Dropped {
+					fmt.Fprintf(w, "dropped %s: %s\n", d.Item, d.Reason)
+				}
+			},
+		},
+		{
 			Noun: "profile", Verb: "import-clash", DryRun: true,
 			Summary: "replace proxies, groups and rules with a converted Clash/mihomo config",
 			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}},

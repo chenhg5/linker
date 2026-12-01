@@ -50,6 +50,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `PUT /v1/profile` | `{"yaml", "revision"?, "dry_run"?}` | Change; `conflict` if `revision` is stale |
 | `POST /v1/profile/check` | `{"yaml"?}` | Change (dry run) |
 | `GET /v1/profile/compiled` | | sing-box config JSON (contains secrets) |
+| `POST /v1/profile/import-surge` | `{"conf", "dry_run"?}` | Change plus proxies/groups/rules counts and dropped entries; backs up before applying, preserves local listeners and runtime settings; supplied DNS fields are applied |
 | `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts and `dropped` items |
 | `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
 | `GET /v1/update[?force=1]` | | UpdateInfo: `current`, `latest`, `newer`, `notes` (the release notes), `url`, `asset` (the file this computer would install), `downloaded`, `can_install`, `checked_at`, `error`; `disabled` says why a build does not update itself (preview). Linker asks GitHub at most every 6 hours unless `force` |
@@ -182,3 +183,5 @@ MCP `save_recovery_point`.
 `POST /v1/profile/restore/preview` and `POST /v1/profile/restore` use the same
 local authentication as other endpoints. Restores require a reviewed,
 unexpired candidate and preserve activation/update-handoff state.
+
+MCP `import_surge_profile` takes `conf` and optional `dry_run` with the same import and backup behavior.
