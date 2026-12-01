@@ -338,6 +338,32 @@ var tools = []tool{
 		Annotations: changes, call: post("/v1/rulelists")},
 	{Name: "list_groups", Description: "Policy groups: type (select, url-test, fallback, load-balance), members, the selected member and, for automatic groups, the member in use now. Use before select_node, set_group or routing to a group.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/groups")},
+	{Name: "share_node", Description: "A node's share link (ss://, vless://, hysteria2://, ...) for another client or a QR code. Secrets are placeholders (YOUR_PASSWORD, ...) unless secrets is true; set secrets only when the user explicitly asks to export the node's password or key. Snell has no share link: use export_nodes with format clash.",
+		InputSchema: schema(map[string]any{"name": str("node name"), "secrets": boolean("include the password/UUID/key; only when the user explicitly asks to export secrets")}, "name"),
+		Annotations: readOnly, call: func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+			q := url.Values{"name": {fmt.Sprint(args["name"])}}
+			if args["secrets"] == true {
+				q.Set("secrets", "true")
+			}
+			var out json.RawMessage
+			err := c(ctx, http.MethodGet, "/v1/nodes/share?"+q.Encode(), nil, &out)
+			return out, err
+		}},
+	{Name: "export_nodes", Description: "Export nodes as Clash YAML (format clash), sing-box outbounds JSON (singbox) or a base64 share-link list (links). Returns the content, skipped nodes with reasons, and which nodes came from a subscription (better to share the subscription). Secrets are placeholders unless secrets is true; set secrets only when the user explicitly asks to export passwords or keys. Subscription URLs are never exported.",
+		InputSchema: schema(map[string]any{
+			"format": str("clash, singbox or links"), "names": map[string]any{"type": "array", "items": map[string]any{"type": "string"}, "description": "nodes to export (default: all)"},
+			"secrets": boolean("include passwords, UUIDs and keys; only when the user explicitly asks to export secrets"),
+		}, "format"),
+		Annotations: readOnly, call: func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+			path := "/v1/nodes/export"
+			if args["secrets"] == true {
+				path += "?secrets=true"
+			}
+			body := map[string]any{"format": args["format"], "names": args["names"]}
+			var out json.RawMessage
+			err := c(ctx, http.MethodPost, path, body, &out)
+			return out, err
+		}},
 	{Name: "list_nodes", Description: "All nodes (proxy servers) with type, server and source (profile or subscription:<name>); secrets are masked. Names here are what select_node, route_site (node:<name>) and set_node_via take.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/nodes")},
 	{Name: "list_rules", Description: "Routing rules in match order (first match wins), with their index for update_rule, move_rule and remove_rule. Use explain_route to see which one a host hits.",

@@ -30,6 +30,8 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Which rule and node a request uses, and why | `linker route explain --host api.openai.com [--process Cursor]` | `explain_route` |
 | Policy groups and members | `linker group list` | `list_groups` |
 | Nodes (secrets masked) | `linker node list` | `list_nodes` |
+| A node's share link (secrets are placeholders unless the user explicitly asks for them) | `linker node share --name "HK 01" [--secrets]` | `share_node` |
+| Export nodes as Clash, sing-box or a link list (same secrets rule; subscription URLs never included) | `linker node export --format clash [--secrets] [--output file]` | `export_nodes` |
 | Rules in match order (first match wins) | `linker rule list` / `linker rule types` | `list_rules` / `rule_types` |
 | Sites: categories, own sites, rule lists, everything else | `linker site list` | `list_sites` |
 | Apps seen recently and their routes | `linker app list` | `list_apps` |

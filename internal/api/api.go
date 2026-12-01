@@ -122,6 +122,25 @@ type NodeInfo struct {
 	Via string `json:"via,omitempty"`
 }
 
+// NodeShare is GET /v1/nodes/share?name=<node>[&secrets=true]: one
+// node's share link. Without secrets=true, secrets are placeholders.
+type NodeShare struct {
+	Name    string `json:"name"`
+	URI     string `json:"uri"`
+	Secrets bool   `json:"secrets"`
+	Source  string `json:"source"` // "profile" or "subscription:<name>"
+	// Warnings list settings the link format cannot carry.
+	Warnings []string `json:"warnings,omitempty"`
+}
+
+// NodesExport is POST /v1/nodes/export[?secrets=true]: Format clash,
+// singbox or links; Names empty means every node. The answer is an
+// export.Result.
+type NodesExport struct {
+	Format string   `json:"format"`
+	Names  []string `json:"names,omitempty"`
+}
+
 // ImportRequest is POST /v1/nodes/import: share links, base64 or Clash YAML.
 type ImportRequest struct {
 	Text   string `json:"text"`

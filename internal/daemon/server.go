@@ -168,6 +168,16 @@ func routes(s *Service) http.Handler {
 	h("GET /v1/nodes", func(r *http.Request) (any, error) {
 		return s.Nodes(r.URL.Query().Get("secrets") == "true")
 	})
+	h("GET /v1/nodes/share", func(r *http.Request) (any, error) {
+		return s.NodeShare(r.URL.Query().Get("name"), r.URL.Query().Get("secrets") == "true")
+	})
+	h("POST /v1/nodes/export", func(r *http.Request) (any, error) {
+		var req api.NodesExport
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.NodesExport(req, r.URL.Query().Get("secrets") == "true")
+	})
 	h("POST /v1/nodes/import", func(r *http.Request) (any, error) {
 		var req api.ImportRequest
 		if err := decode(r, &req); err != nil {

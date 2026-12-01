@@ -4,6 +4,7 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"runtime"
 	"strings"
@@ -13,6 +14,8 @@ import (
 	stls "github.com/sagernet/sing-box/common/tls"
 
 	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/export"
+	"github.com/chenhg5/linker/internal/profile"
 )
 
 // wgKey returns a fresh WireGuard (X25519) key pair, base64.
@@ -107,5 +110,35 @@ func TestCheckReleasesWireGuard(t *testing.T) {
 	}
 	if after := runtime.NumGoroutine(); after > before+2 {
 		t.Fatalf("goroutines grew from %d to %d over 5 checks", before, after)
+	}
+}
+
+// TestSingBoxExportChecks: the sing-box export of every protocol, with
+// secrets, is a config the core accepts once given a direct outbound.
+func TestSingBoxExportChecks(t *testing.T) {
+	p, err := profile.Parse([]byte("proxies:\n" + protocolProxies(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var items []export.Item
+	for _, n := range r.Nodes {
+		items = append(items, export.Item{Node: n})
+	}
+	res, err := export.Export(items, export.FormatSingBox, true)
+	if err != nil || len(res.Skipped) != 0 || len(res.Nodes) != len(items) {
+		t.Fatalf("export: %v %+v", err, res)
+	}
+	var cfg map[string]any
+	if err := json.Unmarshal([]byte(res.Content), &cfg); err != nil {
+		t.Fatal(err)
+	}
+	cfg["outbounds"] = append(cfg["outbounds"].([]any), map[string]any{"type": "direct", "tag": "direct"})
+	b, _ := json.Marshal(cfg)
+	if err := New().Check(b); err != nil {
+		t.Fatalf("core rejects the export: %v\n%s", err, res.Content)
 	}
 }

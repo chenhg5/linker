@@ -1,10 +1,11 @@
 import { useState } from "react";
-import { ArrowDownUp, Check, Layers, Loader2, Plus, Search, Trash2, Zap } from "lucide-react";
+import { ArrowDownUp, Check, Download, Layers, Loader2, Plus, Search, Share2, Trash2, Zap } from "lucide-react";
 import { api, type GroupState } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { DelayAge, Empty, Latency, PageHeader, usePoll, useToast } from "../components/ui";
 import { ImportDialog } from "../components/dialogs";
+import { ExportDialog, ShareDialog } from "../components/NodeExport";
 
 const groupLabel = (type: string) =>
   type === "url-test" ? "group.url-test" : type === "fallback" ? "group.fallback" : type === "load-balance" ? "group.load-balance" : "group.select";
@@ -15,6 +16,8 @@ export default function Policies() {
   const { t } = useT();
   const { data: nodes, reload } = usePoll(api.nodes, 10000);
   const [importing, setImporting] = useState(false);
+  const [sharing, setSharing] = useState<string>();
+  const [exporting, setExporting] = useState(false);
   const [q, setQ] = useState("");
   const [byLatency, setByLatency] = useState(false);
   const needle = q.trim().toLowerCase();
@@ -166,7 +169,13 @@ export default function Policies() {
           <section className="card overflow-hidden">
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <h2 className="text-[14px] font-semibold">{t("pol.allNodes")}</h2>
-              <span className="text-[12px] text-muted">{nodes.nodes.length}</span>
+              <div className="flex items-center gap-3">
+                <span className="text-[12px] text-muted">{nodes.nodes.length}</span>
+                <button className="btn-ghost h-7 px-2.5 text-[12px]" onClick={() => setExporting(true)}>
+                  <Download size={13} />
+                  {t("export.action")}
+                </button>
+              </div>
             </div>
             <table className="w-full text-[13px]">
               <tbody>
@@ -196,7 +205,15 @@ export default function Policies() {
                         ))}
                       </select>
                     </td>
-                    <td className="w-10 px-2 py-2 text-right">
+                    <td className="w-20 whitespace-nowrap px-2 py-2 text-right">
+                      <button
+                        className="btn-icon opacity-0 focus:opacity-100 group-hover:opacity-100"
+                        aria-label={t("share.action", { name: n.name })}
+                        title={t("share.action", { name: n.name })}
+                        onClick={() => setSharing(n.name)}
+                      >
+                        <Share2 size={13} />
+                      </button>
                       {n.source === "profile" && (
                         <button
                           className="btn-icon opacity-0 group-hover:opacity-100"
@@ -222,6 +239,8 @@ export default function Policies() {
           </section>
         )}
       </div>
+      {sharing && <ShareDialog name={sharing} onClose={() => setSharing(undefined)} />}
+      {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       {importing && (
         <ImportDialog
           onClose={() => setImporting(false)}
