@@ -48,7 +48,7 @@ export function MigrationDialog({ onClose, onDone }: { onClose: () => void; onDo
   };
 
   return <Modal title={t("migration.title")} onClose={() => { if (!busy) onClose(); }} wide footer={<>
-    <button className="btn-ghost" disabled={busy || loading} onClick={() => setGeneration(n => n + 1)}><RefreshCw size={13} />{t("migration.refresh")}</button>
+    <button className="btn-ghost" disabled={busy || loading} onClick={() => {setPreview(undefined);setLoading(true);setGeneration(n => n + 1);}}><RefreshCw size={13} />{t("migration.refresh")}</button>
     <button className="btn-ghost" disabled={!selected || busy || loading || failed} onClick={() => run(true)}>{t("imp.preview")}</button>
     <button className="btn-primary" disabled={!preview?.preview_id || preview.source.id !== selected || busy || loading || failed} onClick={() => run(false)}>
       {busy && <Loader2 size={13} className="animate-spin" />}{t("imp.import")}
@@ -63,7 +63,7 @@ export function MigrationDialog({ onClose, onDone }: { onClose: () => void; onDo
             <input type="radio" name="migration-source" className="mt-1" checked={selected === profile.id} disabled={!profile.available || busy} onChange={() => { setSelected(profile.id); setPreview(undefined); }} />
             <span className="min-w-0 flex-1 text-[12px]">
               <span className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium"><span className="break-all">{profile.name}</span>{profile.current && <span className="rounded bg-accent/10 px-1.5 text-[10px] text-accent2">{t("migration.current")}</span>}</span>
-              <span className="mt-0.5 block text-[11px] text-muted">{profile.software}{new Date(profile.modified_at).getFullYear() > 1970 && ` · ${new Date(profile.modified_at).toLocaleString(lang === "zh" ? "zh-CN" : "en-US")}`}</span>
+              <span className="mt-0.5 block text-[11px] text-muted">{profile.software}{new Date(profile.modified_at).getFullYear() > 1 && ` · ${new Date(profile.modified_at).toLocaleString(lang === "zh" ? "zh-CN" : "en-US")}`}</span>
               <span className={`mt-1 block ${profile.available ? "text-muted" : "text-bad"}`}>{profile.available ? t("migration.counts", { nodes: profile.proxies, groups: profile.groups }) : t(reasonKeys[profile.reason_code ?? ""] ?? "migration.reason.unreadable")}</span>
             </span>
           </label>)}
