@@ -11,7 +11,8 @@ import (
 )
 
 // ParseURI parses one share link: ss://, vmess://, vless://, trojan://,
-// hysteria2:// (hy2://), tuic://, socks5://, http(s)://.
+// hysteria2:// (hy2://), hysteria://, tuic://, anytls://, wireguard://
+// (wg://), ssh://, socks5://, http(s)://.
 func ParseURI(raw string) (*Node, error) {
 	raw = strings.TrimSpace(raw)
 	scheme, _, ok := strings.Cut(raw, "://")
@@ -33,6 +34,16 @@ func ParseURI(raw string) (*Node, error) {
 		n, err = parseStdURI(raw, TypeTrojan)
 	case "hysteria2", "hy2":
 		n, err = parseStdURI(raw, TypeHysteria2)
+	case "hysteria", "hy":
+		n, err = parseStdURI(raw, TypeHysteria)
+	case "anytls":
+		n, err = parseStdURI(raw, TypeAnyTLS)
+	case "wireguard", "wg":
+		n, err = parseStdURI(raw, TypeWireGuard)
+	case "ssh":
+		n, err = parseStdURI(raw, TypeSSH)
+	case "naive+https", "naive+quic", "naive":
+		return nil, fmt.Errorf("naive links are not supported yet")
 	case "tuic":
 		n, err = parseStdURI(raw, TypeTUIC)
 	case "socks", "socks5":
@@ -140,6 +151,22 @@ func parseSS(raw string) (*Node, error) {
 		if q.Get("uot") == "1" || q.Get("udp-over-tcp") == "true" {
 			n.UDPOverTCP = true
 		}
+		if st := q.Get("shadow-tls"); st != "" {
+			// Shadowrocket: base64 JSON {"version": "3", "host": sni, "password": ...}.
+			var v struct {
+				Version  any    `json:"version"`
+				Host     string `json:"host"`
+				Password string `json:"password"`
+			}
+			dec, err := decodeB64(st)
+			if err != nil || json.Unmarshal(dec, &v) != nil {
+				return nil, fmt.Errorf("ss link: bad shadow-tls parameter")
+			}
+			n.ShadowTLS = &ShadowTLS{Version: anyInt(v.Version), Password: v.Password, SNI: v.Host}
+			if n.ShadowTLS.Version == 0 {
+				n.ShadowTLS.Version = 3
+			}
+		}
 	}
 	return n, nil
 }
@@ -237,19 +264,25 @@ func boolQ(q url.Values, keys ...string) bool {
 // parseStdURI handles scheme://user[:pass]@host:port?query#name links used by
 // vless, trojan, hysteria2, tuic, socks and http.
 func parseStdURI(raw, typ string) (*Node, error) {
+	var hops []string
+	if typ == TypeHysteria2 || typ == TypeHysteria {
+		raw, hops = splitHopPorts(raw)
+	}
 	u, err := url.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s link: %w", typ, err)
 	}
-	n := &Node{Type: typ, Name: u.Fragment, Server: u.Hostname()}
+	n := &Node{Type: typ, Name: u.Fragment, Server: u.Hostname(), Ports: hops}
 	if n.Port, err = strconv.Atoi(u.Port()); err != nil {
 		switch {
 		case u.Port() == "" && typ == TypeHTTP && u.Scheme == "https":
 			n.Port = 443
 		case u.Port() == "" && typ == TypeHTTP:
 			n.Port = 80
-		case u.Port() == "" && (typ == TypeTrojan || typ == TypeHysteria2):
+		case u.Port() == "" && (typ == TypeTrojan || typ == TypeHysteria2 || typ == TypeAnyTLS):
 			n.Port = 443
+		case u.Port() == "" && typ == TypeSSH:
+			n.Port = 22
 		default:
 			return nil, fmt.Errorf("%s link: bad port %q", typ, u.Port())
 		}
@@ -279,12 +312,50 @@ func parseStdURI(raw, typ string) (*Node, error) {
 			n.UpMbps, _ = strconv.Atoi(q.Get("upmbps"))
 			n.DownMbps, _ = strconv.Atoi(q.Get("downmbps"))
 		}
+	case TypeHysteria:
+		if p := q.Get("protocol"); p != "" && p != "udp" {
+			return nil, fmt.Errorf("hysteria link: protocol %q is not supported (only udp)", p)
+		}
+		n.Password = firstNonEmpty(q.Get("auth"), q.Get("auth_str"), user)
+		n.UpMbps = mbps(firstNonEmpty(q.Get("upmbps"), q.Get("up")))
+		n.DownMbps = mbps(firstNonEmpty(q.Get("downmbps"), q.Get("down")))
+		if q.Get("obfs") != "" && q.Get("obfs") != "xplus" {
+			return nil, fmt.Errorf("hysteria link: obfs %q is not supported (only xplus)", q.Get("obfs"))
+		}
+		n.ObfsPassword = q.Get("obfsParam")
+	case TypeAnyTLS:
+		n.Password = user
 	case TypeTUIC:
 		n.UUID, n.Password = user, pass
 		n.Congestion = q.Get("congestion_control")
 		n.UDPRelayMode = q.Get("udp_relay_mode")
-	case TypeSOCKS, TypeHTTP:
+		n.ZeroRTT = boolQ(q, "reduce_rtt", "zero_rtt_handshake", "zero_rtt")
+	case TypeSOCKS, TypeHTTP, TypeSSH:
 		n.Username, n.Password = user, pass
+	case TypeWireGuard:
+		// v2rayN: wireguard://<private key>@host:port?publickey=&address=&reserved=&mtu=&presharedkey=
+		w := &WireGuard{PrivateKey: user, LocalAddress: splitList(firstNonEmpty(q.Get("address"), q.Get("ip")))}
+		w.MTU, _ = strconv.Atoi(q.Get("mtu"))
+		peer := WireGuardPeer{PublicKey: firstNonEmpty(q.Get("publickey"), q.Get("public-key"), q.Get("peer_public_key")), PreSharedKey: firstNonEmpty(q.Get("presharedkey"), q.Get("pre-shared-key"))}
+		if r := q.Get("reserved"); r != "" {
+			if peer.Reserved, err = parseReserved(r); err != nil {
+				return nil, fmt.Errorf("wireguard link: %w", err)
+			}
+		}
+		if a := q.Get("allowedips"); a != "" {
+			peer.AllowedIPs = splitList(a)
+		}
+		w.Peers = []WireGuardPeer{peer}
+		n.WireGuard = w
+		return n, nil // no TLS or transport
+	}
+	if typ == TypeHysteria2 || typ == TypeHysteria {
+		if m := q.Get("mport"); m != "" {
+			n.Ports = append(n.Ports, splitList(m)...)
+		}
+	}
+	if typ == TypeSSH {
+		return n, nil
 	}
 
 	// Transport (vless/vmess/trojan).
@@ -299,6 +370,8 @@ func parseStdURI(raw, typ string) (*Node, error) {
 		n.Transport = &Transport{Type: "grpc", ServiceName: q.Get("serviceName")}
 	case "h2", "http":
 		n.Transport = &Transport{Type: "http", Host: q.Get("host"), Path: q.Get("path")}
+	case "xhttp", "splithttp":
+		return nil, fmt.Errorf("%s link: the xhttp transport is not supported by the sing-box core", typ)
 	default:
 		return nil, fmt.Errorf("%s link: unsupported transport %q", typ, netType)
 	}
@@ -306,7 +379,7 @@ func parseStdURI(raw, typ string) (*Node, error) {
 	// TLS.
 	security := q.Get("security")
 	tlsOn := security == "tls" || security == "reality" ||
-		typ == TypeHysteria2 || typ == TypeTUIC ||
+		typ == TypeHysteria2 || typ == TypeHysteria || typ == TypeTUIC || typ == TypeAnyTLS ||
 		(typ == TypeTrojan && security != "none") ||
 		(typ == TypeHTTP && u.Scheme == "https")
 	if tlsOn {
@@ -319,6 +392,12 @@ func parseStdURI(raw, typ string) (*Node, error) {
 		if a := q.Get("alpn"); a != "" {
 			t.ALPN = strings.Split(a, ",")
 		}
+		if e := q.Get("ech"); e != "" {
+			t.ECH = &ECH{Enabled: true}
+			if !boolQ(q, "ech") {
+				t.ECH.Config = e
+			}
+		}
 		if security == "reality" {
 			t.Reality = &Reality{PublicKey: q.Get("pbk"), ShortID: q.Get("sid")}
 			if t.Fingerprint == "" {
@@ -328,4 +407,93 @@ func parseStdURI(raw, typ string) (*Node, error) {
 		n.TLS = t
 	}
 	return n, nil
+}
+
+// splitHopPorts takes the port list out of a hysteria link with port
+// hopping (host:443,20000-30000 or host:20000-30000), which url.Parse
+// rejects: the first port becomes the link's port, the list the hop ports.
+func splitHopPorts(raw string) (string, []string) {
+	scheme, rest, _ := strings.Cut(raw, "://")
+	end := strings.IndexAny(rest, "/?#")
+	if end < 0 {
+		end = len(rest)
+	}
+	authority := rest[:end]
+	hostStart := strings.LastIndexByte(authority, '@') + 1
+	colon := strings.LastIndexByte(authority, ':')
+	if colon < hostStart || colon < strings.LastIndexByte(authority, ']') {
+		return raw, nil
+	}
+	ports := authority[colon+1:]
+	if !strings.ContainsAny(ports, ",-") {
+		return raw, nil
+	}
+	list := splitList(ports)
+	if len(list) == 0 {
+		return raw, nil
+	}
+	first, _, err := PortRange(list[0])
+	if err != nil {
+		return raw, nil
+	}
+	authority = authority[:colon+1] + strconv.Itoa(first)
+	return scheme + "://" + authority + rest[end:], list
+}
+
+func splitList(s string) []string {
+	var out []string
+	for _, f := range strings.Split(s, ",") {
+		if f = strings.TrimSpace(f); f != "" {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// mbps reads "100", "100 Mbps" or "1 Gbps" as megabits per second.
+func mbps(s string) int {
+	f := strings.Fields(strings.TrimSpace(s))
+	if len(f) == 0 {
+		return 0
+	}
+	num, unit := f[0], ""
+	if len(f) > 1 {
+		unit = strings.ToLower(f[1])
+	} else if i := strings.IndexFunc(num, func(r rune) bool { return (r < '0' || r > '9') && r != '.' }); i > 0 {
+		num, unit = num[:i], strings.ToLower(num[i:])
+	}
+	v, err := strconv.ParseFloat(num, 64)
+	if err != nil {
+		return 0
+	}
+	switch {
+	case strings.HasPrefix(unit, "g"):
+		v *= 1000
+	case strings.HasPrefix(unit, "k"):
+		v /= 1000
+	}
+	return int(v)
+}
+
+// parseReserved reads WireGuard reserved bytes: "1,2,3" or base64 of three bytes.
+func parseReserved(s string) ([]int, error) {
+	if strings.Contains(s, ",") {
+		var out []int
+		for _, f := range splitList(s) {
+			v, err := strconv.Atoi(f)
+			if err != nil || v < 0 || v > 255 {
+				return nil, fmt.Errorf("reserved %q: want three bytes such as 1,2,3", s)
+			}
+			out = append(out, v)
+		}
+		if len(out) != 3 {
+			return nil, fmt.Errorf("reserved %q: want three bytes", s)
+		}
+		return out, nil
+	}
+	b, err := decodeB64(s)
+	if err != nil || len(b) != 3 {
+		return nil, fmt.Errorf("reserved %q: want three bytes such as 1,2,3", s)
+	}
+	return []int{int(b[0]), int(b[1]), int(b[2])}, nil
 }

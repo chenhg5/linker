@@ -23,7 +23,7 @@ dns:
 proxies:
   - uri: "vless://uuid@host:443?security=reality&pbk=...&sid=...&sni=www.apple.com#US"
   - name: HK
-    type: shadowsocks      # shadowsocks vmess vless trojan hysteria2 tuic socks http
+    type: shadowsocks      # see "Node types" below
     server: hk.example.com
     port: 8388
     method: 2022-blake3-aes-128-gcm
@@ -61,6 +61,76 @@ rules:
   - GEOSITE,cn,DIRECT
   - GEOIP,cn,DIRECT
   - MATCH,Proxy
+```
+
+## Node types
+
+Nodes come from share links (`node import`, `uri:` entries), base64 subscription lists, Clash / mihomo YAML (subscriptions and `profile import-clash`) or explicit fields in `proxies:`. Linker never logs node secrets, and the API masks them (passwords, UUIDs, private keys, pre-shared keys) unless asked.
+
+| Type | Share link | Clash `type` | Notes |
+|---|---|---|---|
+| `shadowsocks` | `ss://` (SIP002, legacy) | `ss` | all sing-box ciphers, including `2022-blake3-*` (multi-user keys `k1:k2`); plugins `obfs-local`, `v2ray-plugin`; ShadowTLS, see below |
+| `vless` | `vless://` | `vless` | `flow: xtls-rprx-vision`, REALITY, transports `ws` `grpc` `http` (h2) `httpupgrade`; `xhttp` is not supported by the core and is skipped |
+| `vmess` | `vmess://` (v2rayN JSON or URI) | `vmess` | `alter_id`, `global_padding`, `authenticated_length`, the same transports |
+| `trojan` | `trojan://` | `trojan` | the same transports |
+| `hysteria2` | `hysteria2://`, `hy2://` | `hysteria2` | `obfs: salamander`, bandwidth, port hopping (below) |
+| `hysteria` | `hysteria://` | `hysteria` | Hysteria v1 over UDP (`faketcp` is not supported); `password` is the auth string, `obfs_password` the obfs key, `up_mbps`/`down_mbps` are required |
+| `tuic` | `tuic://` | `tuic` | TUIC v5 (`uuid` + `password`); `zero_rtt`, `heartbeat`; TUIC v4 (token) is not supported |
+| `anytls` | `anytls://` | `anytls` | idle-session settings |
+| `wireguard` | `wireguard://`, `wg://` (v2rayN) | `wireguard` | several peers, `reserved` (e.g. Cloudflare WARP); AmneziaWG is not supported |
+| `ssh` | `ssh://user:pass@host:port` | `ssh` | password or private key, `host_key` pinning |
+| `snell` | — | `snell` | versions 4, 5 and 6; v5 connects with the v4 protocol (v5 servers accept it); `obfs: http`/`tls` with `obfs_host` (v4/v5) |
+| `socks`, `http` | `socks5://`, `http(s)://` | `socks5`, `http` | |
+
+Naive (`naive+https://`) is reported as not supported yet: the core needs an extra native library for it.
+
+TLS options apply to every type that uses TLS:
+
+```yaml
+tls:
+  enabled: true
+  sni: www.example.com
+  insecure: false
+  alpn: [h2, http/1.1]
+  fingerprint: chrome        # uTLS: chrome firefox edge safari 360 qq ios android random randomized
+  reality: {public_key: ..., short_id: ...}
+  ech: {enabled: true, config: <base64 ECHConfigList>}   # no config: looked up in DNS
+```
+
+An unknown fingerprint is replaced by `chrome`, with a warning. Share links carry ECH as `ech=<base64>` (or `ech=1` for a DNS lookup); Clash as `ech-opts: {enable, config}`.
+
+**Port hopping** (Hysteria 2 and v1): `ports` lists extra ports or ranges and `hop_interval` how often to switch. Links may write them in the host part (`hysteria2://auth@host:443,20000-30000/?...`) or as `mport=20000-30000`; Clash as `ports: "20000-30000"` and `hop-interval: 30`.
+
+```yaml
+proxies:
+  - {name: HY2, type: hysteria2, server: h.example.com, port: 443, password: "...", ports: ["20000-30000"], hop_interval: 30s}
+```
+
+**ShadowTLS** (v2, v3) wraps a shadowsocks node; Linker adds a ShadowTLS outbound named `<node>/shadow-tls` that the node dials through. From Clash: `plugin: shadow-tls` with `plugin-opts: {host, password, version}`; from Shadowrocket links: the `shadow-tls=` parameter.
+
+```yaml
+  - name: SS over ShadowTLS
+    type: shadowsocks
+    server: s.example.com
+    port: 443
+    method: 2022-blake3-aes-128-gcm
+    password: "..."
+    shadow_tls: {version: 3, password: "...", sni: www.apple.com, fingerprint: chrome}
+```
+
+**WireGuard** compiles to a sing-box endpoint named after the node; groups and rules use it like any node. A peer without `server` uses the node's server and port; `allowed_ips` defaults to everything.
+
+```yaml
+  - name: WARP
+    type: wireguard
+    server: 162.159.192.1
+    port: 2408
+    wireguard:
+      private_key: "..."
+      local_address: [172.16.0.2/32, "2606:4700:110::2/128"]
+      mtu: 1280
+      peers:
+        - {public_key: "...", reserved: [1, 2, 3]}
 ```
 
 ## DNS
