@@ -39,6 +39,9 @@ type Error struct {
 	// Details lists specifics, e.g. what still refers to a group that
 	// cannot be removed.
 	Details []string `json:"details,omitempty"`
+	// StartIssue is set when a start failed on a busy listen address:
+	// which setting, and a free address next to it.
+	StartIssue *StartIssue `json:"start_issue,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -76,6 +79,9 @@ type Status struct {
 	// person runs to start it. Clients ask for it while Helper is not
 	// "ready".
 	HelperSetup *HelperSetup `json:"helper_setup,omitempty"`
+	// StartIssue is why the last start failed, when Linker knows a fix:
+	// today a listen port another program uses (with a free one nearby).
+	StartIssue *StartIssue `json:"start_issue,omitempty"`
 	// NetworkPolicy is the network policy in force on this network (it
 	// may set Mode), or empty.
 	NetworkPolicy string `json:"network_policy,omitempty"`
@@ -89,6 +95,15 @@ type Change struct {
 	Reloaded bool     `json:"reloaded"`
 	Summary  string   `json:"summary"`
 	Warnings []string `json:"warnings,omitempty"`
+	// Selected is set when the change picked a line on its own: the first
+	// lines arrived while the main group was on DIRECT.
+	Selected *Selection `json:"selected,omitempty"`
+}
+
+// Selection is a group's chosen member.
+type Selection struct {
+	Group  string `json:"group"`
+	Member string `json:"member"`
 }
 
 // StartRequest is POST /v1/core/start.
@@ -299,6 +314,14 @@ type SubscriptionUpdateResult struct {
 	Error   string             `json:"error,omitempty"`
 }
 
+// StartIssue is a start failure with a known fix.
+type StartIssue struct {
+	Reason     string `json:"reason"`  // port_in_use
+	Setting    string `json:"setting"` // listen or browser_listen
+	Listen     string `json:"listen"`  // the busy address
+	FreeListen string `json:"free_listen,omitempty"`
+}
+
 // HelperSetup tells a person how to start the Linker Helper themselves.
 type HelperSetup struct {
 	// Command to run in a terminal, e.g. "sudo linker helper install".
@@ -436,6 +459,24 @@ type ClashImportResult struct {
 	Groups  int                     `json:"groups"`
 	Rules   int                     `json:"rules"`
 	Dropped []profile.ImportWarning `json:"dropped,omitempty"`
+	// ProxyNames and GroupNames are what the config brings in.
+	ProxyNames []string `json:"proxy_names,omitempty"`
+	GroupNames []string `json:"group_names,omitempty"`
+	// Replaces is what the import takes the place of in the current
+	// profile; subscriptions, listen, LAN and DNS settings are kept.
+	Replaces ClashReplaced `json:"replaces"`
+	// SubscriptionsJoin are kept subscriptions no imported group used:
+	// their lines join MainGroup so they stay selectable.
+	SubscriptionsJoin []string `json:"subscriptions_join,omitempty"`
+	MainGroup         string   `json:"main_group,omitempty"`
+}
+
+// ClashReplaced counts the current profile's own nodes, groups and rules
+// that a Clash import replaces.
+type ClashReplaced struct {
+	Proxies int `json:"proxies"`
+	Groups  int `json:"groups"`
+	Rules   int `json:"rules"`
 }
 
 // Traffic is GET /v1/traffic.

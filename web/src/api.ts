@@ -6,6 +6,7 @@ export interface ApiError {
   message: string;
   suggestion?: string;
   retryable: boolean;
+  details?: Record<string, string>; // e.g. a busy port: reason, setting, listen, free_listen
 }
 
 export class LinkerError extends Error {
@@ -49,6 +50,7 @@ export interface Status {
   // Set when this Linker cannot install the helper itself (CLI daemon, Linux):
   // the command a person runs, and whether it installs a service or keeps running.
   helper_setup?: { command: string; mode: "install" | "run" };
+  start_issue?: StartIssue; // why the last start failed, when there is a fix
   network_policy?: string; // the network policy in force (it may set mode)
 }
 
@@ -59,7 +61,16 @@ export interface Change {
   reloaded: boolean;
   summary: string;
   warnings?: string[];
+  selected?: { group: string; member: string }; // a line the change picked on its own
 }
+
+export interface StartIssue {
+  reason: "port_in_use" | string;
+  setting: "listen" | "browser_listen" | "";
+  listen: string;
+  free_listen?: string;
+}
+
 
 export interface NodeInfo {
   name: string;
@@ -546,6 +557,7 @@ export const api = {
   locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),
   settings: () => call<Settings>("GET", "/v1/settings"),
   putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
+  patchSettings: (s: Partial<Settings>) => call<Change>("PATCH", "/v1/settings", s),
   dnsQuery: (name: string, type = "A") => call<DNSQueryResult>("POST", "/v1/dns/query", { name, type }),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
   network: () => call<NetworkInfo>("GET", "/v1/network"),
@@ -636,7 +648,17 @@ export interface RestorePreview {
  includes_secrets: boolean;
 }
 
-export interface ProfileImportResult extends Change { proxies: number; groups: number; rules: number; dropped?: {item: string; reason: string}[] }
+export interface ProfileImportResult extends Change {
+  proxies: number;
+  groups: number;
+  rules: number;
+  dropped?: { item: string; reason: string }[];
+  proxy_names?: string[];
+  group_names?: string[];
+  replaces?: { proxies: number; groups: number; rules: number }; // what of the current profile it replaces
+  subscriptions_join?: string[]; // kept subscriptions whose lines join main_group
+  main_group?: string;
+}
 
 export interface MigrationCandidate {
   id:string;software:string;name:string;format:string;modified_at:string;

@@ -199,6 +199,12 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	if len(imp.Imported) != 1 || len(imp.Skipped) != 1 || !imp.Applied {
 		t.Fatalf("import = %+v", imp)
 	}
+	// The first line into a group that only had DIRECT is chosen for it.
+	if imp.Selected == nil || imp.Selected.Group != "Proxy" || imp.Selected.Member != "Local SS" {
+		t.Fatalf("first import should pick its line: %+v", imp.Selected)
+	}
+	// Chosen by hand from here on: back to DIRECT for the direct checks.
+	h.ok(nil, "group", "select", "--group", "Proxy", "--member", "DIRECT")
 	h.ok(&nodes, "node", "list")
 	if len(nodes.Nodes) != 1 || nodes.Nodes[0].Password != "***" {
 		t.Fatalf("nodes = %+v", nodes)
@@ -211,7 +217,7 @@ func TestCLIAgainstDaemon(t *testing.T) {
 		t.Fatalf("system proxy = %+v", h.sys.st)
 	}
 
-	// Default member is DIRECT; traffic flows.
+	// DIRECT (chosen above); traffic flows.
 	if body, err := fetchVia(h.mixed, backend.URL); err != nil || !strings.HasPrefix(body, "ok:") {
 		t.Fatalf("direct: %q %v", body, err)
 	}

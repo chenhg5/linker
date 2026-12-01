@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PlanBar, urgent } from "../components/SubPlan";
-import { ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, Loader2, Power, RefreshCw, Rss, Stethoscope } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, FileCode2, Loader2, Power, RefreshCw, Rss, Stethoscope } from "lucide-react";
 import { api, type Diagnosis, type Probe } from "../api";
 import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
@@ -53,6 +53,23 @@ export default function Home() {
   // DIRECT is no line at all: say so instead of naming a place.
   const direct = node === "DIRECT";
   const place = node && !direct ? placeOf(node, zh, regions[node]?.country, regions[node]?.city) : undefined;
+  // A busy port with a free one next to it: one click moves Linker there.
+  const issue = status.start_issue;
+  const freeListen = !status.running && issue?.reason === "port_in_use" && issue.setting === "listen" ? issue.free_listen : undefined;
+  const useFreePort = async () => {
+    if (!freeListen) return;
+    setBusy(true);
+    try {
+      await api.patchSettings({ listen: freeListen });
+      await api.start(true);
+      toast.ok(t("home.movedPort", { addr: freeListen }));
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
   const startError = !status.running && status.last_error ? humanize(status.last_error, t) ?? { text: status.last_error, raw: status.last_error, hint: undefined } : undefined;
   const d = node ? delays[node] : undefined;
   const q = qualityOf(d?.ms, d?.error);
@@ -109,6 +126,9 @@ export default function Home() {
             <Rss size={15} /> {t("home.addSub")}
           </button>
         </div>
+        <button className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-accent2 hover:underline" onClick={() => setDialog("import")}>
+          <FileCode2 size={14} /> {t("home.importClash")}
+        </button>
         <p className="mt-6 text-[12px] text-muted">{t("home.welcomeHint")}</p>
         <button className="mt-4 text-[13px] text-accent2 hover:underline" onClick={() => setDialog("migration")}>{t("migration.entry")}</button>
         {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} />}
@@ -171,8 +191,13 @@ export default function Home() {
                 {!on && startError && (
                   <span className="min-w-0 text-bad" title={startError.raw}>
                     {startError.text}
-                    {startError.hint && <span className="ml-1 text-muted">{startError.hint}</span>}
+                    {startError.hint && !freeListen && <span className="ml-1 text-muted">{startError.hint}</span>}
                   </span>
+                )}
+                {!on && freeListen && (
+                  <button className="btn-ghost ml-1 h-7 shrink-0 px-2.5 text-[12px]" disabled={busy} onClick={useFreePort}>
+                    {t("home.useFreePort", { port: freeListen.split(":").pop() ?? freeListen })}
+                  </button>
                 )}
               </p>
             </div>
@@ -246,7 +271,7 @@ export default function Home() {
               </div>
             )}
           </div>
-          <NetCheck on={on} />
+          <NetCheck on={on} lineDown={active && !direct && q === "down"} />
         </div>
 
         <Stats />
@@ -426,7 +451,7 @@ let lastCheck: Diagnosis | undefined;
 
 // NetCheck tells whether slowness comes from this computer's own network
 // (Wi-Fi, mobile data) or from the node, so people know what to change.
-function NetCheck({ on }: { on: boolean }) {
+function NetCheck({ on, lineDown }: { on: boolean; lineDown?: boolean }) {
   const { t } = useT();
   const [d, setD] = useState<Diagnosis | undefined>(lastCheck);
   const [busy, setBusy] = useState(false);
@@ -449,18 +474,28 @@ function NetCheck({ on }: { on: boolean }) {
     return () => clearInterval(id);
   }, [on, run]);
 
-  const tone = !d ? "text-muted" : d.verdict === "ok" || d.verdict === "off" ? "text-good" : d.verdict === "line" ? "text-warn" : "text-bad";
-  const dot = !d ? "bg-fg/20" : d.verdict === "ok" || d.verdict === "off" ? "bg-good" : d.verdict === "line" ? "bg-warn" : "bg-bad";
-  const stat = (label: string, p?: Probe) =>
-    p && (
-      <div className="flex gap-1.5 truncate" title={t(`net.vb.${d?.verdict ?? "ok"}`)}>
-        <span className="w-16 shrink-0">{label}</span>
-        <span className={`font-mono tabular-nums ${p.bad ? "text-bad" : "text-fg"}`}>{p.avg_ms !== undefined ? `${p.avg_ms}ms` : "—"}</span>
-        <span className="truncate font-mono tabular-nums">
-          ±{p.jitter_ms ?? 0} · {p.lost}/{p.samples}
-        </span>
+  // The current line answering nothing at all is not "unstable": say it is
+  // down, whether the check found it or the home page's speed test did.
+  const lineGone = !!d?.line && d.line.samples > 0 && d.line.lost >= d.line.samples;
+  const verdict = d && (lineDown || lineGone) && d.verdict !== "offline" ? "lineDown" : d?.verdict;
+  const good = verdict === "ok" || verdict === "off";
+  const tone = !d ? "text-muted" : good ? "text-good" : verdict === "line" ? "text-warn" : "text-bad";
+  const dot = !d ? "bg-fg/20" : good ? "bg-good" : verdict === "line" ? "bg-warn" : "bg-bad";
+  const stat = (label: string, p?: Probe, down?: boolean) => {
+    if (!p && !down) return null;
+    const gone = down || (!!p && p.samples > 0 && p.lost >= p.samples);
+    return (
+      <div className="min-w-0" title={t(`net.vb.${verdict ?? "ok"}` as "net.vb.ok")}>
+        <div className="flex items-baseline justify-between gap-2">
+          <span className="truncate">{label}</span>
+          <span className={`shrink-0 tabular-nums ${gone || p?.bad ? "text-bad" : "text-fg"}`}>
+            {gone ? t("net.noReply") : p?.avg_ms !== undefined ? t("net.ms", { ms: p.avg_ms }) : t("net.notMeasured")}
+          </span>
+        </div>
+        {p && p.samples > 0 && !gone && p.avg_ms !== undefined && <div className="truncate text-[10.5px]">{t("net.detail", { j: p.jitter_ms ?? 0, lost: p.lost, n: p.samples })}</div>}
       </div>
     );
+  };
   return (
     <section className="card flex flex-col p-4">
       <div className="flex items-center justify-between text-[12px] text-muted">
@@ -473,12 +508,12 @@ function NetCheck({ on }: { on: boolean }) {
       </div>
       <div className="mt-2.5 flex items-center gap-2 text-[14px] font-semibold">
         <span className={`h-2 w-2 shrink-0 rounded-full ${dot}`} />
-        <span className={`truncate ${tone}`}>{d ? t(`net.v.${d.verdict}`) : busy ? t("net.checking") : t("net.short")}</span>
+        <span className={`truncate ${tone}`}>{d ? t(`net.v.${verdict}` as "net.v.ok") : busy ? t("net.checking") : t("net.short")}</span>
       </div>
       {d ? (
         <div className="mt-1.5 space-y-0.5 text-[11.5px] text-muted">
           {stat(t("net.localShort"), d.local)}
-          {stat(t("net.line"), d.line)}
+          {stat(t("net.line"), d.line, verdict === "lineDown")}
         </div>
       ) : (
         <p className="mt-1.5 text-[11.5px] leading-snug text-muted">{t("net.body")}</p>

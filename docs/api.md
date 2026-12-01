@@ -18,6 +18,18 @@ Non-2xx responses carry:
 
 Some errors add `details`, a list of specifics: for example what still uses a group that cannot be removed.
 
+A start that fails because another program holds a listen address lists
+the facts in `details` (`reason: port_in_use`, `busy: …`, `setting: …`,
+`free: …`) and adds them typed as `start_issue`: `{"reason": "port_in_use", "setting": "listen" | "browser_listen", "listen": "127.0.0.1:7890", "free_listen": "127.0.0.1:7891"}`
+(`free_listen` is a free port next to it, when one is found). `GET /v1/status` reports the same while it still applies.
+
+A Change may carry `selected: {"group", "member"}` when it picked a line on
+its own: importing lines, adding a subscription or importing a Clash or
+Surge config into a main group (the first select group) that had no lines
+and was on DIRECT chooses its automatic member (a url-test group) if it has
+one, else the first line. A group that had lines, or a line someone chose,
+is never changed; the choice is logged as a `select` event.
+
 | `error` | HTTP | CLI exit |
 |---|---|---|
 | `bad_request` | 400 | 2 |
@@ -43,17 +55,17 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available); `helper_setup` (`{"command", "mode"}`) where this Linker cannot install the helper itself (the CLI daemon, Linux): the command a person runs, `mode` `install` (a service) or `run` (keeps running in the foreground) |
+| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available); `helper_setup` (`{"command", "mode"}`) where this Linker cannot install the helper itself (the CLI daemon, Linux): the command a person runs, `mode` `install` (a service) or `run` (keeps running in the foreground); `start_issue` (`{"reason", "setting", "listen", "free_listen"}`) while the last start failed on a busy listen address and that setting is unchanged |
 | `POST /v1/core/start` | `{"system_proxy": bool}` | Change |
 | `POST /v1/core/stop` | | Change (also restores the OS proxy if Linker set it) |
 | `GET /v1/profile` | | `{"yaml", "revision"}` |
 | `PUT /v1/profile` | `{"yaml", "revision"?, "dry_run"?}` | Change; `conflict` if `revision` is stale |
 | `POST /v1/profile/check` | `{"yaml"?}` | Change (dry run) |
 | `GET /v1/profile/compiled` | | sing-box config JSON (contains secrets) |
-| `POST /v1/profile/import-surge` | `{"conf", "dry_run"?}` | Change plus proxies/groups/rules counts and dropped entries; backs up before applying, preserves local listeners and runtime settings; supplied DNS fields are applied |
+| `POST /v1/profile/import-surge` | `{"conf", "dry_run"?}` | Change plus proxies/groups/rules counts and dropped entries; backs up before applying, preserves local listeners and runtime settings; supplied DNS fields are applied; also `replaces`, and may pick a line (`selected`) |
 | `GET /v1/profile/detect` | — | Metadata-only local source profiles: IDs, software, names, format, modified time, node/group counts, current flag and unavailable reasons; no paths or configuration content |
 | `POST /v1/profile/migrate` | `{"id", "dry_run"?, "preview_id"?}` | Existing import result plus source metadata; dry-run returns a ten-minute preview ID, required on apply. Source changes invalidate it. Saves a recovery point before applying |
-| `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts and `dropped` items |
+| `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts, `proxy_names`, `group_names`, `dropped` items and `replaces` (`{"proxies", "groups", "rules"}`: what of the current profile it replaces; subscriptions, listen, LAN and DNS stay; `subscriptions_join` lists kept subscriptions no imported group uses, whose lines join `main_group`). Saves a restore point first; may pick a line (`selected`) |
 | `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
 | `GET /v1/update[?force=1]` | | UpdateInfo: `current`, `latest`, `newer`, `notes` (the release notes), `url`, `asset` (the file this computer would install), `downloaded`, `can_install`, `checked_at`, `error`; `disabled` says why a build does not update itself (preview). Linker asks GitHub at most every 6 hours unless `force` |
 | `POST /v1/update/download` | | UpdateInfo. Downloads this computer's file of the latest release (directly, else through Linker's proxy) and verifies it against the release's `SHA256SUMS` |
@@ -61,7 +73,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/tun` | `{"enabled": bool, "dry_run"?}` | Change. Enhanced mode: a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy. The core then runs in the Linker Helper (it needs administrator rights). Turning it on installs the helper first when it does not answer or runs another Linker version, and the app can install it (macOS asks for the administrator password). If the core cannot start in the helper, Linker goes back to normal mode and reports the error |
 | `POST /v1/helper/install` | | Status. Installs or upgrades the Linker Helper (app only; asks for the administrator password) and waits until it answers |
 | `GET /v1/nodes[?secrets=true]` | | nodes with `source` (`profile` or `subscription:<name>`) and `via` when the node is chained |
-| `POST /v1/nodes/import` | `{"text", "dry_run"?}` share links, base64 or Clash YAML | `imported`, `skipped` |
+| `POST /v1/nodes/import` | `{"text", "dry_run"?}` share links, base64 or Clash YAML (lines only) | `imported`, `skipped`; may pick a line (`selected`) |
 | `POST /v1/nodes/remove` | `{"names": [], "dry_run"?}` | Change |
 | `GET /v1/nodes/share?name=<node>[&secrets=true]` | | `{name, uri, secrets, source, warnings}`: the node's share link. Without `secrets=true` passwords, UUIDs and keys are placeholders (`YOUR_PASSWORD`, `YOUR_UUID`, ...). `warnings` lists settings a link cannot carry and notes nodes from a subscription. Snell has no share link: `unsupported` |
 | `POST /v1/nodes/export[?secrets=true]` | `{"format": "clash"\|"singbox"\|"links", "names"?}` (default: every node) | `{format, filename, content, secrets, nodes, skipped: [{name, reason, code}], from_subscription: [{name, subscription}], warnings}`. `clash`: a `proxies:` list (subscription nodes carry a comment); `singbox`: `{"outbounds", "endpoints"}`; `links`: base64 of one share link per line. Secrets follow the same `?secrets=true` rule; subscription URLs are never exported. `code` is `no-link`, `no-clash` or `unsupported` |

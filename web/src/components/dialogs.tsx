@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Loader2, Rss } from "lucide-react";
-import { api, type ImportResult } from "../api";
+import { api, type ImportResult, type ProfileImportResult, type Status } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Modal, useToast } from "./ui";
@@ -21,20 +21,29 @@ export function subscriptionName(url: string): string {
   }
 }
 
+// lineName names the line a change picked: "Fastest" for an automatic
+// group, else the line's nickname or name.
+export function lineName(status: Status | undefined, member: string, auto: string): string {
+  if (status?.groups?.some((g) => g.name === member && g.type === "url-test")) return auto;
+  return status?.nicknames?.[member] || member;
+}
+
 const formats: Record<string, string> = { "uri-list": "imp.fmt.links", base64: "imp.fmt.base64", clash: "imp.fmt.clash", surge: "imp.fmt.surge" };
 
 export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => void; onDone: () => void; onSubscribe?: (url: string) => void }) {
   const toast = useToast();
   const { t } = useT();
+  const { status, refresh } = useApp();
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<ImportResult>();
-  const [counts, setCounts] = useState<{proxies:number;groups:number;rules:number}>();
+  const [counts, setCounts] = useState<ProfileImportResult>();
   const file = useRef<HTMLInputElement>(null);
   const format = /^\s*\[\s*(proxy|proxy group|general|rule|host)\s*\]\s*(?:(?:#|;|\/\/).*)?$/im.test(text.replace(/^\uFEFF/, "")) ? "Surge" : /^\s*(proxy-groups|rules):/m.test(text) ? "Clash" : "nodes";
   const configuration = format !== "nodes";
   const changeText = (value:string) => {setText(value);setPreview(undefined);setCounts(undefined);};
   const [busy, setBusy] = useState(false);
   const sub = subscriptionURL(text);
+  const names = (xs: string[]) => xs.slice(0, 8).join(", ") + (xs.length > 8 ? ` +${xs.length - 8}` : "");
   const run = async (dry: boolean) => {
     setBusy(true);
     try {
@@ -42,7 +51,13 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
       const r: ImportResult = "proxies" in result ? {...result,format,imported:[],skipped:result.dropped} : result;
       if (dry) {setPreview(r);if ("proxies" in result) setCounts(result);}
       else {
-        toast.ok("proxies" in result ? t("imp.configDone", { format }) : t("imp.done", { n: r.imported.length }));
+        await refresh();
+        const line = result.selected ? lineName(status, result.selected.member, t("home.auto")) : "";
+        toast.ok(
+          "proxies" in result
+            ? line ? t("imp.configDoneSelected", { format, line }) : t("imp.configDone", { format })
+            : line ? t("imp.doneSelected", { n: r.imported.length, line }) : t("imp.done", { n: r.imported.length }),
+        );
         onDone();
       }
     } catch (e) {
@@ -98,6 +113,16 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
         <div className="mt-3 rounded-lg bg-fg/[0.03] p-3 text-[12px]">
           <div className="font-medium">{counts ? t("imp.configCounts",{nodes:counts.proxies,groups:counts.groups,rules:counts.rules}) : t("imp.found", { n: preview.imported.length, format: formats[preview.format] ? t(formats[preview.format] as "imp.fmt.links") : preview.format })}</div>
           <div className="mt-1 text-muted">{preview.imported.join(", ")}</div>
+          {counts && (
+            <div className="mt-2 space-y-0.5 text-muted">
+              {!!counts.proxy_names?.length && <div className="truncate">{t("clash.nodes")}: {names(counts.proxy_names)}</div>}
+              {!!counts.group_names?.length && <div className="truncate">{t("clash.groups")}: {names(counts.group_names)}</div>}
+              {counts.replaces && <div className="font-medium text-fg">{t("clash.replaces", { p: counts.replaces.proxies, g: counts.replaces.groups, r: counts.replaces.rules })}</div>}
+              <div>{t("clash.keeps")}</div>
+              {!!counts.subscriptions_join?.length && <div>{t("clash.subsJoin", { subs: counts.subscriptions_join.join(", "), group: counts.main_group ?? "" })}</div>}
+              <div>{t("clash.restorePoint")}</div>
+            </div>
+          )}
           {preview.skipped?.map((s, i) => (
             <div key={`${s.item}-${i}`} className="mt-1 text-bad">
               {t("imp.skipped", { item: s.item, reason: s.reason })}
@@ -112,7 +137,7 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
 export function AddSubscriptionDialog({ onClose, onDone, initialURL = "" }: { onClose: () => void; onDone: () => void; initialURL?: string }) {
   const toast = useToast();
   const { t } = useT();
-  const { status } = useApp();
+  const { status, refresh } = useApp();
   const [name, setName] = useState("");
   const [url, setURL] = useState(initialURL);
   // The name is optional: by default the subscription is named after its host.
@@ -124,8 +149,9 @@ export function AddSubscriptionDialog({ onClose, onDone, initialURL = "" }: { on
     setBusy(true);
     try {
       const n = name.trim() || fallback;
-      await api.addSubscription({ name: n, url: url.trim(), group, interval: "12h" });
-      toast.ok(t("sub.addedToast", { name: n }));
+      const ch = await api.addSubscription({ name: n, url: url.trim(), group, interval: "12h" });
+      await refresh();
+      toast.ok(ch.selected ? t("sub.addedSelected", { name: n, line: lineName(status, ch.selected.member, t("home.auto")) }) : t("sub.addedToast", { name: n }));
       onDone();
     } catch (e) {
       toast.fail(e);

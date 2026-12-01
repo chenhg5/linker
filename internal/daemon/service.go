@@ -193,6 +193,7 @@ type Service struct {
 	st              state
 	subs            map[string]*subCache
 	lastErr         string
+	startIssue      *api.StartIssue
 	warnings        []string
 }
 
@@ -662,7 +663,7 @@ func (s *Service) Status() api.Status {
 		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
 		Running: s.core.Running(), Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
 		NetworkPolicy: s.netOv.policy,
-		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings,
+		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}
 	if r, err := s.resolve(s.prof); err == nil {
 		st.Nodes = len(r.Nodes)
@@ -696,13 +697,36 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	}
 	if err := s.core.Start(cfg); err != nil {
 		s.lastErr = err.Error()
+		s.startIssue = nil
 		hint := "check that remote rule sets can be downloaded"
-		if strings.Contains(err.Error(), "address already in use") || strings.Contains(err.Error(), "Only one usage of each socket address") {
-			hint = "another program uses " + s.prof.Listen + "; change listen (linker profile get/set, or the Profile page) to a free port"
+		e := errorf(api.CodeUnavailable, hint, "%v", err)
+		if issue := portIssue(err.Error(), s.prof); issue != nil {
+			s.startIssue = issue
+			free := issue.FreeListen
+			if free == "" {
+				free = "<free address>"
+			}
+			switch issue.Setting {
+			case "listen":
+				e.Suggestion = "another program uses " + issue.Listen + "; quit it, or `linker settings set --listen " + free + "`, then start again"
+			case "browser_listen":
+				e.Suggestion = "another program uses " + issue.Listen + "; quit it, or set browser_listen to " + free + " (PUT /v1/settings or the Profile page), then start again"
+			default:
+				e.Suggestion = "another program uses " + issue.Listen + "; quit it and start again"
+			}
+			e.StartIssue = issue
+			e.Details = []string{"reason: " + issue.Reason, "busy: " + issue.Listen}
+			if issue.Setting != "" {
+				e.Details = append(e.Details, "setting: "+issue.Setting)
+			}
+			if issue.FreeListen != "" {
+				e.Details = append(e.Details, "free: "+issue.FreeListen)
+			}
 		}
-		return api.Change{}, errorf(api.CodeUnavailable, hint, "%v", err)
+		return api.Change{}, e
 	}
 	s.lastErr = ""
+	s.startIssue = nil
 	s.warnings = res.Warnings
 	s.reselect()
 	s.st.Running = true
@@ -719,6 +743,19 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	}
 	s.saveState()
 	return ch, nil
+}
+
+// currentStartIssue is the last start's known problem while it still
+// applies: once the busy setting was changed, the advice is stale.
+func (s *Service) currentStartIssue() *api.StartIssue {
+	i := s.startIssue
+	if i == nil || s.core.Running() {
+		return nil
+	}
+	if (i.Setting == "listen" && s.prof.Listen != i.Listen) || (i.Setting == "browser_listen" && s.prof.BrowserListen != i.Listen) {
+		return nil
+	}
+	return i
 }
 
 // Stop stops the core and restores the system proxy if Linker set it.
@@ -948,11 +985,44 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 		return api.ClashImportResult{}, errorf(api.CodeInvalid, "pass a Clash or mihomo config with proxies and proxy-groups", "%v", err)
 	}
 	p.Listen, p.AllowLAN, p.DNS, p.Subscriptions = s.prof.Listen, s.prof.AllowLAN, s.prof.DNS, s.prof.Subscriptions
+	// The groups that used the kept subscriptions are gone: their lines
+	// join the new main group, so they stay selectable.
+	var joined []string
+	if main := mainGroupOf(p); main != "" {
+		for _, sub := range p.Subscriptions {
+			used := slices.ContainsFunc(p.Groups, func(g profile.Group) bool { return slices.Contains(g.Use, sub.Name) })
+			if !used {
+				joined = append(joined, sub.Name)
+			}
+		}
+		for i := range p.Groups {
+			if p.Groups[i].Name == main {
+				p.Groups[i].Use = append(p.Groups[i].Use, joined...)
+			}
+		}
+	}
+	before := s.prof
 	ch, err := s.applyConfig(p, req.DryRun, "profile replaced from Clash config", "before Clash import")
 	if err != nil {
 		return api.ClashImportResult{}, err
 	}
-	return api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns}, nil
+	if ch.Applied {
+		if sel := s.autoPick(before, "Clash config imported"); sel != nil {
+			ch.Selected = sel
+			ch.Summary += fmt.Sprintf("; %s now uses %s", sel.Group, sel.Member)
+		}
+	}
+	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, MainGroup: mainGroupOf(p),
+		Replaces: api.ClashReplaced{Proxies: len(before.Proxies), Groups: len(before.Groups), Rules: len(before.Rules)}}
+	for _, e := range p.Proxies {
+		if n, err := e.Resolve(); err == nil {
+			res.ProxyNames = append(res.ProxyNames, n.Name)
+		}
+	}
+	for _, g := range p.Groups {
+		res.GroupNames = append(res.GroupNames, g.Name)
+	}
+	return res, nil
 }
 
 // SetMode switches rule / global / direct.
@@ -1039,7 +1109,14 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 			break
 		}
 	}
+	before := s.prof
 	ch, err := s.apply(p, req.DryRun, fmt.Sprintf("imported %d node(s)", len(nodes)))
+	if err == nil && ch.Applied {
+		if sel := s.autoPick(before, "lines imported"); sel != nil {
+			ch.Selected = sel
+			ch.Summary += fmt.Sprintf("; %s now uses %s", sel.Group, sel.Member)
+		}
+	}
 	res.Change = ch
 	return res, err
 }
@@ -1462,7 +1539,15 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	if fetched != nil {
 		summary += fmt.Sprintf(" with %d node(s)", len(fetched.Nodes))
 	}
-	return s.apply(p, req.DryRun, summary)
+	before := s.prof
+	ch, err := s.apply(p, req.DryRun, summary)
+	if err == nil && ch.Applied {
+		if sel := s.autoPick(before, "subscription added"); sel != nil {
+			ch.Selected = sel
+			ch.Summary += fmt.Sprintf("; %s now uses %s", sel.Group, sel.Member)
+		}
+	}
+	return ch, err
 }
 
 // RemoveSubscription deletes subscriptions and their group references.

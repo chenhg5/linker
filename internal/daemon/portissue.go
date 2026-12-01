@@ -1,0 +1,64 @@
+package daemon
+
+import (
+	"net"
+	"regexp"
+	"strconv"
+	"strings"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+var busyRe = regexp.MustCompile(`listen tcp ([^ ]+?): bind: (?:address already in use|Only one usage of each socket address)`)
+
+// portIssue recognizes a start failure caused by a listen address another
+// program holds, says which setting it is, and finds a free port next to it.
+func portIssue(msg string, p *profile.Profile) *api.StartIssue {
+	addr := ""
+	if m := busyRe.FindStringSubmatch(msg); m != nil {
+		addr = m[1]
+	} else if strings.Contains(msg, "address already in use") || strings.Contains(msg, "Only one usage of each socket address") {
+		addr = p.Listen // the core did not say which; the main port is the usual one
+	} else {
+		return nil
+	}
+	var setting string
+	switch addr {
+	case p.Listen:
+		setting = "listen"
+	case p.BrowserListen:
+		setting = "browser_listen"
+	default:
+		// Not one of Linker's own listen settings: still a busy port, but
+		// there is no setting to change here.
+		return &api.StartIssue{Reason: "port_in_use", Listen: addr}
+	}
+	return &api.StartIssue{Reason: "port_in_use", Setting: setting, Listen: addr, FreeListen: freeNear(addr, p)}
+}
+
+// freeNear returns the first address after addr (same host, up to 50 ports
+// on) that is free now and is not another of Linker's own listen settings.
+func freeNear(addr string, p *profile.Profile) string {
+	host, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return ""
+	}
+	n, err := strconv.Atoi(port)
+	if err != nil {
+		return ""
+	}
+	for i := n + 1; i <= n+50 && i <= 65535; i++ {
+		cand := net.JoinHostPort(host, strconv.Itoa(i))
+		if cand == p.Listen || cand == p.BrowserListen {
+			continue
+		}
+		ln, err := net.Listen("tcp", cand)
+		if err != nil {
+			continue
+		}
+		ln.Close()
+		return cand
+	}
+	return ""
+}

@@ -13,6 +13,9 @@ func (s *Service) ImportSurge(req api.SurgeImport) (api.SurgeImportResult, error
 	if err != nil {
 		return api.SurgeImportResult{}, errorf(api.CodeInvalid, "pass a Surge .conf with supported proxies or groups", "%v", err)
 	}
+	s.mu.Lock()
+	before := s.prof
+	s.mu.Unlock()
 	ch, err := s.ChangeProfileWithBackup("before Surge import", req.DryRun, func(current *profile.Profile) error {
 		taken := map[string]bool{}
 		for _, sub := range current.Subscriptions {
@@ -52,5 +55,14 @@ func (s *Service) ImportSurge(req api.SurgeImport) (api.SurgeImportResult, error
 	if err != nil {
 		return api.SurgeImportResult{}, errorf(api.CodeInvalid, "review policy references and supported parameters", "Surge import: %s", scrubURLs(err.Error()))
 	}
-	return api.SurgeImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns}, nil
+	if ch.Applied {
+		s.mu.Lock()
+		if sel := s.autoPick(before, "Surge config imported"); sel != nil {
+			ch.Selected = sel
+			ch.Summary += fmt.Sprintf("; %s now uses %s", sel.Group, sel.Member)
+		}
+		s.mu.Unlock()
+	}
+	return api.SurgeImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns,
+		Replaces: api.ClashReplaced{Proxies: len(before.Proxies), Groups: len(before.Groups), Rules: len(before.Rules)}}, nil
 }
