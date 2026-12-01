@@ -127,6 +127,25 @@ export interface Connection {
   upload: number;
   download: number;
   start: string;
+  end?: string; // set once closed
+}
+
+// Request is one entry of the request history: an open connection
+// (active) or a recently closed one.
+export interface Request extends Connection {
+  app?: string;
+  via?: "direct" | "proxy" | "reject";
+  active?: boolean;
+  error?: string;
+}
+
+export interface RequestQuery {
+  app?: string;
+  host?: string;
+  via?: string;
+  state?: "active" | "closed";
+  q?: string;
+  limit?: number;
 }
 
 export interface Settings {
@@ -273,6 +292,12 @@ export const api = {
   settings: () => call<Settings>("GET", "/v1/settings"),
   putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
+  requests: (q: RequestQuery = {}) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") p.set(k, String(v));
+    const qs = p.toString();
+    return call<{ requests: Request[]; total: number }>("GET", "/v1/requests" + (qs ? "?" + qs : ""));
+  },
   closeConnection: (id?: string) => call<Change>("POST", "/v1/connections/close", id ? { id } : { all: true }),
   start: (systemProxy: boolean) => call<Change>("POST", "/v1/core/start", { system_proxy: systemProxy }),
   stop: () => call<Change>("POST", "/v1/core/stop"),
