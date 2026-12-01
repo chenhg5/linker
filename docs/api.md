@@ -85,7 +85,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/rules/add` | `{"rule", "position", "dry_run"?}` position 0 = top, -1 = before MATCH | Change |
 | `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
 | `POST /v1/route/explain` | `{"host", "port"?, "src_port"?, "protocol"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule, policy chain, final node, rules that could not be evaluated offline. `src_port` is the client source port; `protocol` is the sniffed HTTP/HTTPS (TLS)/QUIC protocol. The daemon supplies its current network snapshot and local ASN rule-list data; missing data is reported as uncertain |
-| `GET /v1/subscriptions` | | subscriptions with node counts and last update |
+| `GET /v1/subscriptions[?secrets=true]` | | subscriptions with node counts, `updated_at` (last successful update), and for the last attempt `last_attempt`, `last_error` and `failures` (failed fetches in a row; the cached nodes stay in use, and automatic retries wait 5 minutes, doubling up to the interval). `url` is masked to `scheme://host/…` (it carries the provider's token) unless `secrets=true`; errors never contain it |
 | `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "interval"?, "group"?, "update"?, "dry_run"?}` | Change |
 | `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |
 | `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change |
