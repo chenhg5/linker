@@ -54,7 +54,59 @@ func checkListen(field, addr string) error {
 
 // SetSettings applies settings: profile fields are validated, saved and
 // reloaded like any profile change; launch at login is set directly.
+// SetSettings replaces the settings (PUT /v1/settings).
 func (s *Service) SetSettings(req api.Settings) (api.Change, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	return s.setSettings(req)
+}
+
+// PatchSettings changes only the settings given (PATCH /v1/settings).
+// Reading the current ones and writing the result happen under one lock,
+// so concurrent patches of different settings both stick.
+func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	req := s.Settings()
+	req.LaunchAtLogin, req.MenuBarSpeed, req.DNSHosts, req.DNSPolicy = p.LaunchAtLogin, p.MenuBarSpeed, nil, nil
+	req.DryRun = p.DryRun
+	if p.TUNPreserveTailscale != nil {
+		req.TUNPreserveTailscale = p.TUNPreserveTailscale
+	}
+	if p.Listen != nil {
+		req.Listen = *p.Listen
+	}
+	if p.AllowLAN != nil {
+		req.AllowLAN = *p.AllowLAN
+	}
+	if p.BrowserListen != nil {
+		req.BrowserListen = *p.BrowserListen
+	}
+	if p.TestURL != nil {
+		req.TestURL = *p.TestURL
+	}
+	if p.DNSRemote != nil {
+		req.DNSRemote = *p.DNSRemote
+	}
+	if p.DNSDirect != nil {
+		req.DNSDirect = *p.DNSDirect
+	}
+	if p.DNSHosts != nil {
+		req.DNSHosts = *p.DNSHosts
+		if req.DNSHosts == nil {
+			req.DNSHosts = map[string]profile.HostValue{}
+		}
+	}
+	if p.DNSPolicy != nil {
+		req.DNSPolicy = *p.DNSPolicy
+		if req.DNSPolicy == nil {
+			req.DNSPolicy = []profile.DNSPolicy{}
+		}
+	}
+	return s.setSettings(req)
+}
+
+func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	for field, v := range map[string]string{"listen": req.Listen, "browser_listen": req.BrowserListen} {
 		if v == "" {
 			continue

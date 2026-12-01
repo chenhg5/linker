@@ -251,6 +251,21 @@ function overflow(page) {
   });
 }
 
+// windowScroll reports when the window itself is taller than the viewport
+// or has been scrolled: only the sidebar list and the page content may
+// scroll, or the title bar and sidebar slide out of view.
+function windowScroll(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const h = window.innerHeight;
+    for (const [name, el] of [["page", document.documentElement], ["#root", document.getElementById("root")]]) {
+      if (el && el.scrollHeight > h + 1) out.push(`vertical scroll: ${name} ${el.scrollHeight}px > ${h}px`);
+    }
+    if (window.scrollY || document.documentElement.scrollTop) out.push(`window scrolled by ${window.scrollY}px`);
+    return out;
+  });
+}
+
 async function sweep(browser, base, theme, width, shots) {
   let current = "home";
   const { ctx, page, problems } = await newPage(browser, base, theme, width, () => `${current} ${theme} ${width}`);
@@ -270,6 +285,7 @@ async function sweep(browser, base, theme, width, shots) {
       const active = await page.locator("nav [aria-current=page], aside [aria-current=page]").count();
       if (!active) found.push("no sidebar item is current");
       found.push(...(await overflow(page)).map((o) => `horizontal scroll: ${o}`));
+      found.push(...(await windowScroll(page)));
       if (found.length) {
         bad(name, found.join("; "));
         await page.screenshot({ path: path.join(shots, `${slug(name)}.png`), fullPage: true });
@@ -358,6 +374,24 @@ async function interactions(browser, base, api, shots) {
     await page.waitForSelector("main h1");
   };
   try {
+    await step(page, problems, shots, "short window: the sidebar scrolls, the window does not", async () => {
+      await page.setViewportSize({ width: 1100, height: 560 });
+      await go("home");
+      const last = page.locator("aside nav button").last();
+      await last.scrollIntoViewIfNeeded();
+      await last.click();
+      await page.waitForSelector("main h1");
+      await page.mouse.move(600, 300);
+      await page.mouse.wheel(0, 2000);
+      await sleep(200);
+      const found = await windowScroll(page);
+      const top = await page.evaluate(() => document.querySelector("aside").getBoundingClientRect().top);
+      if (top !== 0) found.push(`sidebar moved to ${top}px`);
+      if (found.length) throw new Error(found.join("; "));
+      if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "short-window.png") });
+      await page.setViewportSize({ width: 1100, height: 800 });
+    });
+
     await step(page, problems, shots, "switch mode on Home (global, direct, rule)", async () => {
       await go("home");
       for (const [label, mode] of [

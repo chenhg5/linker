@@ -934,7 +934,7 @@ const zh: Record<Key, string> = {
   "backup.hidden": "凭据及 URL 内容已隐藏。",
   "backup.onlinePreview": "如缺少订阅信息，预览会只读查询订阅以校验原有线路选择；确认应用前不写入配置或缓存。",
   "backup.working": "正在处理…",
-  "backup.title": "配置备份与恢复",
+  "backup.title": "配置备份",
   "backup.subtitle": "保存配置副本，先比较差异，再恢复到之前的配置。",
   "backup.open": "管理备份",
   "backup.export": "导出配置",

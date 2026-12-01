@@ -129,6 +129,46 @@ func subEditSchema() map[string]any {
 	}, "name")
 }
 
+// wrapped sends the tool arguments, except dry_run, as the object under
+// key: {"<key>": {...args}, "dry_run": ...}.
+func wrapped(path, key string) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		inner := map[string]any{}
+		body := map[string]any{key: inner}
+		for k, v := range args {
+			if k == "dry_run" {
+				body[k] = v
+				continue
+			}
+			inner[k] = v
+		}
+		var out json.RawMessage
+		err := c(ctx, http.MethodPost, path, body, &out)
+		return out, err
+	}
+}
+
+// patch sends the tool arguments with PATCH (only the fields given change).
+func patch(path string) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		var out json.RawMessage
+		err := c(ctx, http.MethodPatch, path, args, &out)
+		return out, err
+	}
+}
+
+// installUpdate replaces the running app, so it needs confirm=true: agents
+// call it only when the person asked for the update.
+func installUpdate(ctx context.Context, c Caller, args map[string]any) (any, error) {
+	if ok, _ := args["confirm"].(bool); !ok {
+		return nil, &api.Error{Code: api.CodeBadRequest, Message: "install_update restarts Linker into the new version",
+			Suggestion: "call it only when the user asked to update, with confirm=true; check_update tells what is available"}
+	}
+	var out json.RawMessage
+	err := c(ctx, http.MethodPost, "/v1/update/install", nil, &out)
+	return out, err
+}
+
 // post sends the tool arguments (renamed via keys) as the request body.
 func post(path string) func(context.Context, Caller, map[string]any) (any, error) {
 	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
@@ -147,7 +187,7 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/status")},
 	{Name: "traffic", Description: "Current upload/download speed (bytes/s), totals and number of open connections.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/traffic")},
-	{Name: "list_connections", Description: "Open connections with host, app (process path), matched rule and route chain (group → node), newest first.",
+	{Name: "list_connections", Description: "Open connections now with host, app (process path), matched rule and route chain (group → node), newest first. For connections that already ended use list_requests.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/connections")},
 	{Name: "list_devices", Description: "LAN proxy clients grouped by source IP: retained 90-day traffic, active connections, up to five recent requests and exact device rule. Not a LAN scan; recent activity shares the 1000-closed-request window.", InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/devices")},
 	{Name: "get_lan_setup", Description: "Proxy sharing state, candidate LAN interface addresses and HTTP/SOCKS5 port. Clients need allow_lan enabled and must configure their proxy manually; does not enable gateway mode.", InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/lan")},
@@ -172,7 +212,7 @@ var tools = []tool{
 			"select":  map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "group -> member, e.g. {\"Proxy\": \"hk-03\"} (optional)"},
 			"dry_run": boolean("validate only"),
 		}, "name"), Annotations: changes, call: netPolicy(false)},
-	{Name: "remove_network_policy", Description: "Delete a network policy by name.",
+	{Name: "remove_network_policy", Description: "Delete a network policy by name (get_network lists them). On its network, the user's own mode and lines apply again.",
 		InputSchema: schema(map[string]any{"name": str("policy name"), "dry_run": boolean("validate only")}, "name"),
 		Annotations: changes, call: netPolicy(true)},
 	{Name: "list_subscriptions", Description: "Subscriptions: node count, data used and left and expiry as the provider reports them (usage.alert: expired, exhausted, expiring within 7 days, low at 90% used), update interval, last successful update, and the last error with failures in a row (cached nodes stay in use). URLs are masked.",
@@ -183,6 +223,53 @@ var tools = []tool{
 		InputSchema: subEditSchema(), Annotations: readOnly, call: post("/v1/subscriptions/preview")},
 	{Name: "set_subscription", Description: "Change a subscription: interval (e.g. 12h; \"0\" for manual), filter (keep matching names; \"\" for all), exclude (drop matching names), rename (ordered regex replacements, e.g. remove a provider prefix), flag (put the country flag before names). Omitted fields stay. Renamed nodes keep their place in groups, rules and selections.",
 		InputSchema: subEditSchema(), Annotations: changes, call: post("/v1/subscriptions/set")},
+	{Name: "set_group", Description: "Add a policy group, or replace the one with this name (everything not given is cleared). type: select (pick by hand or with select_node), url-test (follows the lowest latency), fallback (first member that works) or load-balance (spreads connections; strategy round-robin or consistent-hashing, which keeps a site on one member). Members come from proxies (node, group, DIRECT, REJECT names), use (whole subscriptions, with filter), include_all or country. Saves a recovery point first; reloads the core. Use list_nodes and list_groups for names; then route traffic to it with route_site, route_app, add_rule or set_node_via (chains).",
+		InputSchema: schema(map[string]any{
+			"name": str("group name"), "type": str("select, url-test, fallback or load-balance"),
+			"proxies": strs("members: node or group names, DIRECT, REJECT"), "use": strs("subscriptions whose nodes are added"),
+			"filter": str("with use: keep node names matching this regex"), "include_all": boolean("add every node"),
+			"country": str("add nodes that exit in this country (ISO code, measured)"), "strategy": str("load-balance: round-robin or consistent-hashing"),
+			"url": str("health check URL (url-test, fallback, load-balance)"), "interval": str("health check interval, e.g. 5m"),
+			"dry_run": boolean("validate only"),
+		}, "name", "type"), Annotations: changes, call: wrapped("/v1/groups/set", "group")},
+	{Name: "remove_group", Description: "Remove a policy group. Refused while other groups, chains (via), rules, the global policy or network policies use it; the error's details list them, so change those first. Saves a recovery point first.",
+		InputSchema: schema(map[string]any{"name": str("group name"), "dry_run": boolean("validate only")}, "name"),
+		Annotations: destructive, call: post("/v1/groups/remove")},
+	{Name: "get_delays", Description: "The last latency measured for each node or group in the last ten minutes (by test_latency, the window or the menu bar), without measuring again: ms, or error when it failed. Use test_latency first if it is empty or old.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/delays")},
+	{Name: "list_regions", Description: "Where each node's traffic exits (country, city), as measured earlier through the node; does not measure. Use locate_nodes to measure nodes missing here.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/regions")},
+	{Name: "set_system_proxy", Description: "Point the operating system's proxy at Linker (enabled=true) or restore it (false). Apps that follow the system proxy (browsers) then go through Linker; enhanced mode covers the rest.",
+		InputSchema: schema(map[string]any{"enabled": boolean("on or off"), "dry_run": boolean("validate only")}, "enabled"), Annotations: changes, call: post("/v1/system-proxy")},
+	{Name: "add_subscription", Description: "Add a provider's subscription (its URL is a secret: never repeat it back). update=true fetches it now (recommended); group adds its nodes to that group (created as select if missing). Interval defaults to the provider's suggestion or 24h. Then use list_subscriptions for the plan and set_subscription to filter or rename nodes.",
+		InputSchema: schema(map[string]any{
+			"name": str("a short name"), "url": str("subscription URL"), "update": boolean("fetch now"), "group": str("add its nodes to this group"),
+			"interval": str("e.g. 12h; \"0\" for manual"), "filter": str("keep node names matching this regex"), "exclude": str("drop node names matching this regex"),
+			"dry_run": boolean("validate only"),
+		}, "name", "url"), Annotations: changes, call: post("/v1/subscriptions/add")},
+	{Name: "remove_subscription", Description: "Remove subscriptions and their nodes (names). Groups stop using them; rules or chains that name their nodes make the change fail with the reason.",
+		InputSchema: schema(map[string]any{"names": strs("subscription names"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: post("/v1/subscriptions/remove")},
+	{Name: "update_rule_lists", Description: "Download rule lists again now (names; empty = all) and reload if they changed.",
+		InputSchema: schema(map[string]any{"names": strs("rule list names; empty = all")}), Annotations: changes, call: post("/v1/rulelists/update")},
+	{Name: "remove_rule_list", Description: "Remove rule lists (names) and the rules that use them.",
+		InputSchema: schema(map[string]any{"names": strs("rule list names from list_sites"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: post("/v1/rulelists/remove")},
+	{Name: "remove_nodes", Description: "Remove nodes the profile defines (names; subscription nodes come and go with their subscription). Fails, with the reason, while groups, rules or chains still name them.",
+		InputSchema: schema(map[string]any{"names": strs("node names from list_nodes"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: post("/v1/nodes/remove")},
+	{Name: "get_settings", Description: "Everyday settings: local proxy address (listen), allow_lan, test_url, DNS resolvers (dns_remote, dns_direct), dns_hosts, dns_policy, tun_preserve_tailscale, and in the app launch_at_login and menu_bar_speed.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/settings")},
+	{Name: "set_settings", Description: "Change settings: pass only the ones to change (others stay, even if something else changes settings at the same time). dns_hosts and dns_policy replace those lists whole. Changing listen or DNS reloads the core.",
+		InputSchema: schema(map[string]any{
+			"listen": str("local HTTP+SOCKS proxy address, e.g. 127.0.0.1:7890"), "allow_lan": boolean("let other devices use the proxy"),
+			"test_url": str("latency test URL"), "dns_remote": strs("resolvers for proxied traffic"), "dns_direct": strs("resolvers for direct traffic; system = the OS"),
+			"dns_hosts":              map[string]any{"type": "object", "description": "name -> list of IPs (or one domain)"},
+			"dns_policy":             map[string]any{"type": "array", "description": "[{match, server}]", "items": map[string]any{"type": "object"}},
+			"tun_preserve_tailscale": boolean("enhanced mode leaves Tailscale alone"), "launch_at_login": boolean("app only"), "menu_bar_speed": boolean("app only"),
+			"dry_run": boolean("validate only"),
+		}), Annotations: changes, call: patch("/v1/settings")},
+	{Name: "install_update", Description: "Download, verify and install the latest Linker, then restart into it. Only when the user explicitly asked to update; pass confirm=true. check_update first says whether there is one.",
+		InputSchema: schema(map[string]any{"confirm": boolean("the user asked to update")}, "confirm"), Annotations: destructive, call: installUpdate},
+	{Name: "save_recovery_point", Description: "Save a recovery point of the configuration now. Do it before a change the user may want to undo; to undo, list_profile_backups, preview_profile_restore {backup_id}, then restore_profile {preview_id}. Linker keeps the latest ten (bulk rule edits, group changes and restores save one by themselves).",
+		InputSchema: schema(map[string]any{"reason": str("why, shown in the list, e.g. before routing ChatGPT through US")}), Annotations: changes, call: post("/v1/profile/checkpoint")},
 	{Name: "check_sites", Description: "Whether Google, YouTube, ChatGPT, GitHub, Netflix and Baidu open through Linker right now, with time and the node used.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: post("/v1/check")},
 	{Name: "locate_nodes", Description: "Measure the country and city of each node's real exit IP (through the node, cached 24 h; no country means the check failed). Use when names do not say where a node is.",
@@ -249,11 +336,11 @@ var tools = []tool{
 	{Name: "add_rule_list", Description: "Subscribe to a remote rule list (Surge RULE-SET/DOMAIN-SET list, Clash rule-provider YAML or text, sing-box rule set). Linker downloads and checks it first, then routes matches through via (default proxy) and updates it daily.",
 		InputSchema: schema(map[string]any{"url": str("list address"), "name": str("default: from the address"), "via": str("proxy, auto, a country code, node:<name>, direct or reject"), "dry_run": boolean("validate only")}, "url"),
 		Annotations: changes, call: post("/v1/rulelists")},
-	{Name: "list_groups", Description: "Policy groups with members and the selected member.",
+	{Name: "list_groups", Description: "Policy groups: type (select, url-test, fallback, load-balance), members, the selected member and, for automatic groups, the member in use now. Use before select_node, set_group or routing to a group.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/groups")},
-	{Name: "list_nodes", Description: "All nodes (proxy servers) with type, server and source; secrets are masked.",
+	{Name: "list_nodes", Description: "All nodes (proxy servers) with type, server and source (profile or subscription:<name>); secrets are masked. Names here are what select_node, route_site (node:<name>) and set_node_via take.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/nodes")},
-	{Name: "list_rules", Description: "Routing rules in match order (first match wins).",
+	{Name: "list_rules", Description: "Routing rules in match order (first match wins), with their index for update_rule, move_rule and remove_rule. Use explain_route to see which one a host hits.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/rules")},
 	{Name: "explain_route", Description: "Which rule, group chain and node a request to host (optionally from an app) would use, and why. Does not send traffic.",
 		InputSchema: schema(map[string]any{
@@ -265,10 +352,10 @@ var tools = []tool{
 	{Name: "dns_query", Description: "Which DNS server Linker uses for a domain (hosts, per-domain server, direct, remote or fake IP) and why; while Linker runs, also the answer and whether it is a fake IP.",
 		InputSchema: schema(map[string]any{"name": str("domain to look up"), "type": str("query type, default A (AAAA, ...)")}, "name"),
 		Annotations: readOnly, call: post("/v1/dns/query")},
-	{Name: "test_latency", Description: "Measure latency through nodes or groups (fastest first). Needs Linker running.",
+	{Name: "test_latency", Description: "Measure latency now through nodes or groups (names, or every member of group), fastest first; failures say why. Needs Linker running. Results are kept ten minutes (get_delays). For real download speed use pick_fastest.",
 		InputSchema: schema(map[string]any{"names": strs("node or group names; empty = every node"), "group": str("test every member of this group")}),
 		Annotations: readOnly, call: post("/v1/test")},
-	{Name: "select_node", Description: "Make a select group use a member (node, group or DIRECT). Takes effect immediately and is remembered.",
+	{Name: "select_node", Description: "Make a select group use a member (node, group or DIRECT), e.g. the fastest after test_latency. Takes effect immediately, moves open connections, and is remembered.",
 		InputSchema: schema(map[string]any{"group": str("group name"), "member": str("member name")}, "group", "member"),
 		Annotations: changes, call: post("/v1/groups/select")},
 	{Name: "set_mode", Description: "Switch outbound mode: rule (follow rules), global (everything via proxy) or direct (no proxy).",
@@ -288,7 +375,7 @@ var tools = []tool{
 	{Name: "move_rule", Description: "Move the rule at index from to index to (earlier rules win). The final MATCH rule stays last.",
 		InputSchema: schema(map[string]any{"from": map[string]any{"type": "integer"}, "to": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}, "from", "to"),
 		Annotations: changes, call: post("/v1/rules/move")},
-	{Name: "remove_rule", Description: "Remove a rule by exact text or index.",
+	{Name: "remove_rule", Description: "Remove a rule by exact text or index (from list_rules). Traffic it matched falls through to later rules; explain_route shows where it goes now.",
 		InputSchema: schema(map[string]any{"rule": str("exact rule text"), "index": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}),
 		Annotations: destructive, call: post("/v1/rules/remove")},
 	{Name: "import_surge_profile", Description: "Replace routing configuration from Surge .conf; automatically backs up before applying. Preview with dry_run. Returns counts and unsupported entries without credentials.",
@@ -301,7 +388,7 @@ var tools = []tool{
 		Annotations: changes, call: post("/v1/core/start")},
 	{Name: "stop", Description: "Turn Linker off and restore the OS proxy if Linker set it. Interrupts the user's traffic through Linker.",
 		InputSchema: schema(map[string]any{}), Annotations: destructive, call: post("/v1/core/stop")},
-	{Name: "close_connections", Description: "Close one open connection (id) or all of them (all=true).",
+	{Name: "close_connections", Description: "Close one open connection (id from list_connections) or all (all=true), so apps reconnect on the current route. Interrupts downloads and calls; only when the user wants it.",
 		InputSchema: schema(map[string]any{"id": str("connection id"), "all": boolean("close every connection")}),
 		Annotations: destructive, call: post("/v1/connections/close")},
 }
@@ -406,6 +493,9 @@ func toolError(err error) map[string]any {
 	var ae *api.Error
 	if errors.As(err, &ae) {
 		body = map[string]any{"error": ae.Code, "message": ae.Message, "suggestion": ae.Suggestion, "retryable": ae.Retryable}
+		if len(ae.Details) > 0 {
+			body["details"] = ae.Details
+		}
 	}
 	text, _ := json.Marshal(body)
 	return map[string]any{"content": []map[string]any{{"type": "text", "text": string(text)}}, "isError": true}

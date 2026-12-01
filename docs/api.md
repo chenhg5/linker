@@ -16,6 +16,8 @@ Non-2xx responses carry:
 {"error": "not_found", "message": "group \"X\" has no member \"Y\"", "suggestion": "members: A, B", "retryable": false}
 ```
 
+Some errors add `details`, a list of specifics: for example what still uses a group that cannot be removed.
+
 | `error` | HTTP | CLI exit |
 |---|---|---|
 | `bad_request` | 400 | 2 |
@@ -61,6 +63,8 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/nodes/remove` | `{"names": [], "dry_run"?}` | Change |
 | `GET /v1/groups` | | `[{"name", "type", "strategy"?, "members", "selected", "now"}]`; `type` is `select`, `url-test`, `fallback` or `load-balance` (with `strategy` `round-robin` or `consistent-hashing`; `selected` is the member the latest connection went to) |
 | `POST /v1/groups/select` | `{"group", "member"}` | Change |
+| `POST /v1/groups/set` | `{"group": {"name", "type", "proxies"?, "use"?, "filter"?, "include_all"?, "country"?, "strategy"?, "url"?, "interval"?}, "dry_run"?}`; `type` select, url-test, fallback or load-balance (`strategy` round-robin or consistent-hashing) | Change. Adds the group or replaces the one with this name (fields left out are cleared); the profile checks apply (members must exist, no loops). Saves a recovery point first. Names starting with `App: ` are Linker's per-app groups |
+| `POST /v1/groups/remove` | `{"name", "dry_run"?}` | Change; `invalid` with `details` listing what still uses the group (other groups, `via` chains, rules, the global policy, network policies). Saves a recovery point first |
 | `POST /v1/test` | `{"names"?, "group"?, "url"?, "timeout_ms"?}` | delays, fastest first, failures last |
 | `GET /v1/delays` | | `{"delays": {name: {"ms"?, "error"?, "at"}}}`: the last latency test (`POST /v1/test`) of each node or group in the last ten minutes, kept in memory only (a restart forgets them) |
 | `GET /v1/apps` | | apps that used the network recently, one row per app: `name`, `path`, `match` and `matches` (every process name it runs as, e.g. `ChatGPT` and `ChatGPT Helper`; a per-app choice needs a `PROCESS-NAME` rule for each), `last_host`, `via`, `rule`, `route`, `routes` (open connections by where they go: `via`, `count`, a few `hosts`), and `background` for command-line tools and system services (the app hides those by default). Sorted by name, so the order stays put |
@@ -130,6 +134,8 @@ GET/PUT `/v1/settings` also carries `dns_hosts` (name → list of IP addresses o
 
 GET/PUT `/v1/settings` additionally supports optional `tun_preserve_tailscale`.
 
+`PATCH /v1/settings` takes the same fields, each optional, and changes only those given (`dns_hosts` and `dns_policy` replace those lists whole): two clients changing different settings at the same time both keep their change. The CLI and MCP use it; PUT replaces every setting and stays for older clients.
+
 In the desktop app, GET/PUT `/v1/settings` also carries `menu_bar_speed`: whether the menu-bar icon shows the download and upload speed (macOS; on Windows the tray tooltip shows it either way). It is an app preference kept in `state.json`, not in the profile; outside the app GET leaves it out and a PUT with it is refused (`unsupported`).
 Absent on PUT preserves the setting. It is off by default and, only in enhanced
 mode, bypasses tailnet ranges and known Tailscale process names before ordinary
@@ -169,6 +175,10 @@ is exposed on the LAN by these endpoints.
 
 See [Backup and restore](backups.md) for the versioned format, redaction,
 local recovery-point permissions and retention, API schemas and MCP tools.
+`POST /v1/profile/checkpoint` (`{"reason"?}`) saves a recovery point of the
+current configuration now, so a change made next can be undone; it returns the
+point's `id`, and Linker keeps the latest ten. CLI `linker profile checkpoint`,
+MCP `save_recovery_point`.
 `POST /v1/profile/backup`, `GET /v1/profile/backups`,
 `POST /v1/profile/restore/preview` and `POST /v1/profile/restore` use the same
 local authentication as other endpoints. Restores require a reviewed,
