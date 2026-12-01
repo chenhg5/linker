@@ -26,8 +26,10 @@ test:
 
 check: vet test
 
+CROSS_TARGETS ?= darwin/arm64 darwin/amd64 windows/amd64 windows/arm64 linux/amd64 linux/arm64
+
 cross:
-	@for t in darwin/arm64 darwin/amd64 windows/amd64 windows/arm64 linux/amd64 linux/arm64; do \
+	@for t in $(CROSS_TARGETS); do \
 		os=$${t%/*}; arch=$${t#*/}; ext=; [ $$os = windows ] && ext=.exe; \
 		echo "build $$t"; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" \

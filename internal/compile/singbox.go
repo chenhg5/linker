@@ -28,10 +28,17 @@ var emptyRuleSet = []obj{{"domain": []string{"linker.invalid"}}}
 
 // Tags of built-in sing-box objects.
 const (
-	TagMixedIn    = "mixed-in"
-	TagBrowserIn  = "browser-in"
-	TagTUNIn      = "tun-in"
-	TagDNSIn      = "dns-in"
+	TagMixedIn   = "mixed-in"
+	TagBrowserIn = "browser-in"
+	TagTUNIn     = "tun-in"
+	TagDNSIn     = "dns-in"
+	TagDNSFake   = "dns-fake"
+	// FakeIPv4 and FakeIPv6 are the ranges fake IPs come from.
+	FakeIPv4 = "198.18.0.0/15"
+	FakeIPv6 = "fc00::/18"
+	// fakeIPTTL is how long apps may keep a fake answer (seconds): short,
+	// so stale ones are gone soon after enhanced mode stops.
+	fakeIPTTL     = 30
 	TagDNSRemote  = "dns-remote"
 	TagDNSDirect  = "dns-direct"
 	geoIPURL      = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-%s.srs"
@@ -145,7 +152,13 @@ func (c *compiler) run() (*Result, error) {
 	}
 	exp := obj{}
 	if c.opt.CacheFile != "" {
-		exp["cache_file"] = obj{"enabled": true, "path": c.opt.CacheFile}
+		cf := obj{"enabled": true, "path": c.opt.CacheFile}
+		if r.UsesFakeIP() {
+			// Keep the fake-IP mappings across reloads: apps still hold
+			// fake answers from before (for fakeIPTTL seconds).
+			cf["store_fakeip"] = true
+		}
+		exp["cache_file"] = cf
 	}
 	if c.opt.Controller != "" {
 		exp["clash_api"] = obj{"external_controller": c.opt.Controller, "secret": c.opt.Secret}
@@ -314,12 +327,27 @@ func (c *compiler) route() (obj, error) {
 	resolved := false
 	findProcess := false
 	final := profile.PolicyDirect
-	for _, rule := range r.Rules {
+	var matcher func(rule profile.Rule) (obj, error)
+	matcher = func(rule profile.Rule) (obj, error) {
 		m := obj{}
 		switch rule.Type {
-		case profile.RuleMatch:
-			final = rule.Policy
-			continue
+		case profile.RuleAnd, profile.RuleOr, profile.RuleNot:
+			var subs []any
+			for _, c := range rule.Conditions {
+				sm, err := matcher(c)
+				if err != nil {
+					return nil, err
+				}
+				subs = append(subs, sm)
+			}
+			if rule.Type == profile.RuleNot {
+				// NOT of one condition: the condition, inverted.
+				sm := subs[0].(obj)
+				sm["invert"] = !(sm["invert"] == true)
+				return sm, nil
+			}
+			m["type"], m["rules"] = "logical", subs
+			m["mode"] = map[string]string{profile.RuleAnd: "and", profile.RuleOr: "or"}[rule.Type]
 		case profile.RuleDomain:
 			m["domain"] = rule.Value
 		case profile.RuleDomainSuffix:
@@ -381,8 +409,19 @@ func (c *compiler) route() (obj, error) {
 		default:
 			return nil, fmt.Errorf("rule %q: no sing-box mapping", rule.Line)
 		}
+		return m, nil
+	}
+	for _, rule := range r.Rules {
+		if rule.Type == profile.RuleMatch {
+			final = rule.Policy
+			continue
+		}
+		m, err := matcher(rule)
+		if err != nil {
+			return nil, err
+		}
 		// Surge semantics: an IP rule resolves domains first unless no-resolve.
-		if isIPRule(rule) && !rule.NoResolve && !resolved {
+		if needsResolve(rule) && !resolved {
 			rules = append(rules, obj{"action": "resolve"})
 			resolved = true
 		}
@@ -408,6 +447,18 @@ func (c *compiler) route() (obj, error) {
 
 func isIPRule(rule profile.Rule) bool {
 	return rule.Type == profile.RuleIPCIDR || rule.Type == profile.RuleGeoIP
+}
+
+// needsResolve: the rule, or a condition within it, is an IP rule that
+// resolves domains first.
+func needsResolve(rule profile.Rule) bool {
+	need := false
+	rule.Walk(func(c profile.Rule) {
+		if isIPRule(c) && !c.NoResolve {
+			need = true
+		}
+	})
+	return need
 }
 
 // dnsServer converts "https://1.1.1.1/dns-query", "tls://8.8.8.8",
@@ -491,9 +542,17 @@ func (c *compiler) dns() (obj, error) {
 		servers = append(servers, rs)
 		final = TagDNSRemote
 	}
+	fake := r.UsesFakeIP()
+	if fake {
+		fs := obj{"type": "fakeip", "tag": TagDNSFake, "inet4_range": FakeIPv4}
+		if !c.opt.TUNIPv4Only {
+			fs["inet6_range"] = FakeIPv6
+		}
+		servers = append(servers, fs)
+	}
 	dns := obj{"servers": servers, "final": final, "strategy": "prefer_ipv4"}
 	// Domains that rules send direct are resolved by the direct resolver.
-	if final == TagDNSRemote && r.Mode == profile.ModeRule {
+	if (final == TagDNSRemote || fake) && r.Mode == profile.ModeRule {
 		var dnsRules []any
 		for _, rule := range r.Rules {
 			if rule.Policy != profile.PolicyDirect {
@@ -511,6 +570,14 @@ func (c *compiler) dns() (obj, error) {
 		if len(dnsRules) > 0 {
 			dns["rules"] = dnsRules
 		}
+	}
+	if fake {
+		rules, _ := dns["rules"].([]any)
+		// Local names keep real answers: the LAN, mDNS, Tailscale's
+		// MagicDNS (its own resolver answers it anyway).
+		local := obj{"domain_suffix": []string{"lan", "local", "localdomain", "home.arpa", "ts.net"}, "server": TagDNSDirect}
+		ask := obj{"query_type": []string{"A", "AAAA"}, "server": TagDNSFake, "rewrite_ttl": fakeIPTTL}
+		dns["rules"] = append(append([]any{local}, rules...), ask)
 	}
 	return dns, nil
 }

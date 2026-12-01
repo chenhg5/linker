@@ -271,7 +271,11 @@ func Sanitize(config []byte, home, dir string) ([]byte, error) {
 		exp = map[string]any{}
 		cfg["experimental"] = exp
 	}
-	exp["cache_file"] = map[string]any{"enabled": true, "path": filepath.Join(dir, "cache.db")}
+	cf := map[string]any{"enabled": true, "path": filepath.Join(dir, "cache.db")}
+	if old, ok := exp["cache_file"].(map[string]any); ok && old["store_fakeip"] == true {
+		cf["store_fakeip"] = true // fake-IP mappings survive reloads
+	}
+	exp["cache_file"] = cf
 	if api, ok := exp["clash_api"].(map[string]any); ok {
 		for _, k := range []string{"external_ui", "external_ui_download_url", "external_ui_download_detour"} {
 			delete(api, k)

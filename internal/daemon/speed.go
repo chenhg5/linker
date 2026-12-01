@@ -228,12 +228,22 @@ func (s *Service) PickBySpeed(ctx context.Context) (api.SpeedPick, error) {
 				best, bestBPS = d.Name, sp.BPS
 			}
 		}
+		if !s.core.Running() {
+			// The core stopped or moved (enhanced mode switching) while we
+			// measured: these failures say nothing about the lines. A new
+			// check follows the next start.
+			s.event("speed", "%s: the core stopped or switched during the check; results discarded", g.Name)
+			return s.Speeds(), nil
+		}
 		s.event("speed", "%s: %d of %d lines answered; downloads: %s", g.Name, len(delays)-countErr(delays), len(cands), strings.Join(report, ", "))
 		picks[g.Name] = best
 		s.moveGroup(g.Name, best, fmt.Sprintf("fastest download, %d KB/s", bestBPS/1024))
 	}
 	s.speed.mu.Lock()
 	for k, v := range measured {
+		if strings.Contains(v.Error, core.ErrNotRunning.Error()) {
+			continue // not the line's fault
+		}
 		s.speed.speeds[k] = v
 	}
 	s.speed.saveLocked()

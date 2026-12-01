@@ -185,3 +185,101 @@ func TestDNSServerForms(t *testing.T) {
 		t.Error("expected error for unsupported scheme")
 	}
 }
+
+func TestFakeIPInEnhancedMode(t *testing.T) {
+	y := base + `tun: true
+dns: {remote: ["https://dns.google/dns-query"], direct: ["223.5.5.5"]}
+rules:
+  - DOMAIN-SUFFIX,cn,DIRECT
+  - MATCH,Proxy
+`
+	m := build(t, y, Options{CacheFile: "/tmp/c.db"})
+	dns := m["dns"].(map[string]any)
+	var fake map[string]any
+	for _, s := range dns["servers"].([]any) {
+		if s.(map[string]any)["type"] == "fakeip" {
+			fake = s.(map[string]any)
+		}
+	}
+	if fake == nil || fake["inet4_range"] != FakeIPv4 || fake["inet6_range"] != FakeIPv6 {
+		t.Fatalf("fakeip server: %v", dns["servers"])
+	}
+	rs := dns["rules"].([]any)
+	first, last := rs[0].(map[string]any), rs[len(rs)-1].(map[string]any)
+	if first["server"] != TagDNSDirect || !strings.Contains(strings.Join(toStrings(first["domain_suffix"]), ","), "ts.net") {
+		t.Fatalf("local names should come first and stay real: %v", first)
+	}
+	if rs[1].(map[string]any)["domain_suffix"] != "cn" {
+		t.Fatalf("direct domains keep real answers before the fake rule: %v", rs)
+	}
+	if last["server"] != TagDNSFake || last["rewrite_ttl"] != float64(fakeIPTTL) {
+		t.Fatalf("fake rule last: %v", last)
+	}
+	if m["experimental"].(map[string]any)["cache_file"].(map[string]any)["store_fakeip"] != true {
+		t.Fatal("fake-IP mappings should be stored")
+	}
+	// IPv4-only systems get an IPv4 range only.
+	m = build(t, y, Options{TUNIPv4Only: true})
+	for _, s := range m["dns"].(map[string]any)["servers"].([]any) {
+		if s.(map[string]any)["type"] == "fakeip" && s.(map[string]any)["inet6_range"] != nil {
+			t.Fatal("no IPv6 fake range without IPv6")
+		}
+	}
+	// Off when asked, outside enhanced mode, and in direct mode.
+	for name, y2 := range map[string]string{
+		"fake_ip false": strings.Replace(y, "tun: true", "tun: true\nfake_ip: false", 1),
+		"no tun":        strings.Replace(y, "tun: true\n", "", 1),
+		"direct mode":   "mode: direct\n" + y,
+	} {
+		m := build(t, y2, Options{})
+		if strings.Contains(mustJSON(t, m["dns"]), "fakeip") {
+			t.Errorf("%s: fakeip present", name)
+		}
+	}
+}
+
+func toStrings(v any) []string {
+	var out []string
+	for _, x := range v.([]any) {
+		out = append(out, x.(string))
+	}
+	return out
+}
+
+func mustJSON(t *testing.T, v any) string {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestLogicalRulesCompile(t *testing.T) {
+	p := profile.Default()
+	p.Rules = []string{
+		"AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT",
+		"NOT,((OR,((PROCESS-NAME,curl),(IP-CIDR,10.0.0.0/8)))),DIRECT",
+		"MATCH,DIRECT",
+	}
+	r, err := p.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := SingBox(r, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := json.Marshal(out.Config["route"])
+	s := string(b)
+	for _, want := range []string{
+		`{"action":"reject","mode":"and","rules":[{"domain_suffix":"example.com"},{"network":"udp"}],"type":"logical"}`,
+		`"invert":true,"mode":"or","outbound":"DIRECT","rules":[{"process_name":"curl"},{"ip_cidr":"10.0.0.0/8"}]`,
+		`{"action":"resolve"}`,
+		`"find_process":true`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("route lacks %s:\n%s", want, s)
+		}
+	}
+}

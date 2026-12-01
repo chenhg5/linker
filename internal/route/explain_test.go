@@ -95,3 +95,42 @@ func TestExplainModes(t *testing.T) {
 		t.Fatal("expected error for empty host")
 	}
 }
+
+func TestExplainLogical(t *testing.T) {
+	p := profile.Default()
+	p.Rules = []string{
+		"AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT",
+		"OR,((PROCESS-NAME,curl),(DST-PORT,8443)),DIRECT",
+		"NOT,((DOMAIN-SUFFIX,cn)),Proxy",
+		"MATCH,DIRECT",
+	}
+	r, err := p.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		req  Request
+		rule string
+	}{
+		{Request{Host: "a.example.com", Network: "udp"}, p.Rules[0]},
+		{Request{Host: "a.example.com", Port: 8443}, p.Rules[1]},
+		{Request{Host: "x.org", Process: "/usr/bin/curl"}, p.Rules[1]},
+		{Request{Host: "x.org"}, p.Rules[2]},
+		{Request{Host: "baidu.cn"}, p.Rules[3]},
+	}
+	for _, c := range cases {
+		ex, err := Explain(r, c.req, nil, false)
+		if err != nil || ex.Rule != c.rule {
+			t.Errorf("%+v: got rule %q, want %q (%v)", c.req, ex.Rule, c.rule, err)
+		}
+	}
+	// An undecidable condition makes AND unknown only when the rest matched.
+	p.Rules = []string{"AND,((GEOSITE,google),(NETWORK,udp)),REJECT", "MATCH,DIRECT"}
+	r, _ = p.Resolve(nil)
+	if ex, _ := Explain(r, Request{Host: "google.com"}, nil, false); len(ex.Uncertain) != 0 {
+		t.Errorf("tcp request: AND with a failing condition reported uncertain: %+v", ex.Uncertain)
+	}
+	if ex, _ := Explain(r, Request{Host: "google.com", Network: "udp"}, nil, false); len(ex.Uncertain) != 1 {
+		t.Errorf("udp request: want one uncertain rule, got %+v", ex.Uncertain)
+	}
+}

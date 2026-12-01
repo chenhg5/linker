@@ -4,6 +4,7 @@ import { useApp } from "../state";
 import { useT, type LangPref } from "../i18n";
 import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
 import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
+import { UpdateRow } from "../components/Update";
 import { accents, getAccent, getTheme, setAccent, setTheme, type Accent, type Theme } from "../theme";
 
 // Field edits a text setting and saves it when the field loses focus or on
@@ -92,6 +93,7 @@ export default function Settings() {
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.general")}</div>
+          <UpdateRow />
           <Row title={t("set.lang")} hint={t("set.lang.hint")}>
             <Segmented<LangPref>
               value={pref}

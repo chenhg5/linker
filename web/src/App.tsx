@@ -18,6 +18,7 @@ import { useApp } from "./state";
 import { useT } from "./i18n";
 import { PageBoundary } from "./components/PageBoundary";
 import { LogoMark } from "./components/LogoMark";
+import { UpdateNotice } from "./components/Update";
 import { speed } from "./format";
 import Home from "./pages/Home";
 import Locations from "./pages/Locations";
@@ -185,6 +186,7 @@ export default function App() {
           {showAdvanced && <nav className="no-drag relative mt-1 flex flex-col gap-1">{advanced.map((p) => item(p))}</nav>}
         </div>
         <div className="no-drag mt-auto space-y-2 px-3 text-[11px] text-muted">
+          <UpdateNotice />
           {running && traffic && (
             <div className="font-mono tabular-nums">
               ↓ {speed(traffic.down_bps)} · ↑ {speed(traffic.up_bps)}

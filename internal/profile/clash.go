@@ -130,8 +130,14 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 			warns = append(warns, ImportWarning{Item: "rule " + line, Reason: fmt.Sprintf("policy %q not imported", r.Policy)})
 			continue
 		}
-		if r.Type == RuleRuleSet && !slices.ContainsFunc(p.RuleSets, func(rs RuleSet) bool { return rs.Name == r.Value }) {
-			warns = append(warns, ImportWarning{Item: "rule " + line, Reason: fmt.Sprintf("rule-provider %q not imported", r.Value)})
+		missing := ""
+		r.Walk(func(c Rule) {
+			if c.Type == RuleRuleSet && missing == "" && !slices.ContainsFunc(p.RuleSets, func(rs RuleSet) bool { return rs.Name == c.Value }) {
+				missing = c.Value
+			}
+		})
+		if missing != "" {
+			warns = append(warns, ImportWarning{Item: "rule " + line, Reason: fmt.Sprintf("rule-provider %q not imported", missing)})
 			continue
 		}
 		p.Rules = append(p.Rules, r.Line)

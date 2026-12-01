@@ -50,6 +50,9 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/profile/compiled` | | sing-box config JSON (contains secrets) |
 | `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts and `dropped` items |
 | `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
+| `GET /v1/update[?force=1]` | | UpdateInfo: `current`, `latest`, `newer`, `notes` (the release notes), `url`, `asset` (the file this computer would install), `downloaded`, `can_install`, `checked_at`, `error`; `disabled` says why a build does not update itself (preview). Linker asks GitHub at most every 6 hours unless `force` |
+| `POST /v1/update/download` | | UpdateInfo. Downloads this computer's file of the latest release (directly, else through Linker's proxy) and verifies it against the release's `SHA256SUMS` |
+| `POST /v1/update/install` | | UpdateInfo. Downloads if needed, then the desktop app checks the file (on macOS: signature, Gatekeeper/notarization, bundle ID), quits, swaps itself (restoring the old copy if the swap fails) and restarts |
 | `POST /v1/tun` | `{"enabled": bool, "dry_run"?}` | Change. Enhanced mode: a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy. The core then runs in the Linker Helper (it needs administrator rights). Turning it on installs the helper first when it does not answer or runs another Linker version, and the app can install it (macOS asks for the administrator password). If the core cannot start in the helper, Linker goes back to normal mode and reports the error |
 | `POST /v1/helper/install` | | Status. Installs or upgrades the Linker Helper (app only; asks for the administrator password) and waits until it answers |
 | `GET /v1/nodes[?secrets=true]` | | nodes with `source` (`profile` or `subscription:<name>`) |

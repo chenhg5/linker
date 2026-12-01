@@ -32,7 +32,7 @@ var RuleTypes = []string{
 	RuleDomain, RuleDomainSuffix, RuleDomainKeyword, RuleDomainRegex,
 	RuleIPCIDR, RuleSrcIPCIDR, RuleGeoIP, RuleGeoSite,
 	RuleProcessName, RuleProcessPath, RuleDstPort, RuleNetwork,
-	RuleRuleSet, RuleInboundUser, RuleMatch,
+	RuleRuleSet, RuleInboundUser, RuleAnd, RuleOr, RuleNot, RuleMatch,
 }
 
 var ruleAliases = map[string]string{
@@ -50,6 +50,8 @@ type Rule struct {
 	// NoResolve skips DNS resolution for IP rules on domain requests.
 	NoResolve bool   `json:"no_resolve,omitempty"`
 	Line      string `json:"line"`
+	// Conditions are an AND, OR or NOT rule's parts (rules without policy).
+	Conditions []Rule `json:"conditions,omitempty"`
 }
 
 // ParseRule parses TYPE,VALUE,POLICY[,no-resolve] (MATCH,POLICY for the final rule).
@@ -61,6 +63,9 @@ func ParseRule(line string) (Rule, error) {
 	typ := strings.ToUpper(parts[0])
 	if a, ok := ruleAliases[typ]; ok {
 		typ = a
+	}
+	if isLogical(typ) {
+		return parseLogical(typ, line)
 	}
 	r := Rule{Type: typ, Line: strings.TrimSpace(line)}
 	if typ == RuleMatch {

@@ -31,6 +31,10 @@ var trayIcon []byte
 //go:embed build/icon-256.png
 var appIcon []byte
 
+// quitForUpdate quits the app so an update can replace it (set once the
+// app exists).
+var quitForUpdate = func() {}
+
 func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
@@ -63,7 +67,12 @@ func run() error {
 	}
 
 	exe, _ := os.Executable()
-	svc, err := daemon.New(daemon.Config{Home: home, Core: cli.DaemonCore(singbox.New(), helperLabel()), AppExe: exe, InstallHelper: installHelper})
+	noUpdates := ""
+	if isPreview() {
+		noUpdates = "a preview build; it is rebuilt, not updated"
+	}
+	svc, err := daemon.New(daemon.Config{Home: home, Core: cli.DaemonCore(singbox.New(), helperLabel()), AppExe: exe,
+		InstallHelper: installHelper, InstallUpdate: installUpdate, NoUpdates: noUpdates})
 	if err != nil {
 		return err
 	}
@@ -110,6 +119,10 @@ func run() error {
 			}
 		},
 	})
+	quitForUpdate = func() {
+		time.Sleep(300 * time.Millisecond) // let the API answer first
+		app.Quit()
+	}
 
 	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:             "main",
