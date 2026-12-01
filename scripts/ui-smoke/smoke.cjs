@@ -877,6 +877,15 @@ async function languageAndKeys(browser, base, api, shots) {
       await page.keyboard.press("Escape");
       await dlg.waitFor({ state: "detached" });
       if (JSON.stringify(answers[1]) !== JSON.stringify({ id: "smoke2", allow: false, remember: false })) throw new Error(`Esc: ${JSON.stringify(answers[1])}`);
+      // A temporary route says where the site goes and when that ends.
+      const routeEnds = new Date(Date.now() + 3600000);
+      pending = { id: "smoke3", expires: new Date(Date.now() + 60000).toISOString(), action: { kind: "route", site: "chat.openai.com", via: "US", for: "1h", until: routeEnds.toISOString() } };
+      await dlg.getByText(/^Send chat\.openai\.com through United States until .*\d{2}/).waitFor({ timeout: 8000 });
+      await dlg.getByRole("checkbox", { name: "Don't ask again for temporary routes" }).check();
+      await page.screenshot({ path: path.join(shots, "link-confirm-route.png") });
+      await dlg.getByRole("button", { name: "Allow", exact: true }).click();
+      await dlg.waitFor({ state: "detached" });
+      if (JSON.stringify(answers[2]) !== JSON.stringify({ id: "smoke3", allow: true, remember: true })) throw new Error(`route: ${JSON.stringify(answers[2])}`);
       // Settings lists what runs without asking and can ask again.
       const puts = [];
       const settings = async (r) => {

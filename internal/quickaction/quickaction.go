@@ -28,12 +28,19 @@ const (
 	KindMode   = "mode"   // linker://mode/rule|global|direct
 	KindSelect = "select" // linker://select?group=…&member=…
 	KindOpen   = "open"   // linker://open?page=…  (changes nothing)
-	KindRoute  = "route"  // linker://route?site=…&via=…&for=1h (not yet)
+	KindRoute  = "route"  // linker://route?site=…&via=…&for=1h|4h|tonight
 )
 
 // TrustableKinds are the kinds a person can choose to stop being asked
-// about. Open never asks; route is not available yet.
-var TrustableKinds = []string{KindMode, KindSelect}
+// about, each on its own (open never asks).
+var TrustableKinds = []string{KindMode, KindSelect, KindRoute}
+
+// Durations linker://route accepts: an hour, four hours, or until 23:59
+// tonight (local time).
+var RouteDurations = []string{"1h", "4h", "tonight"}
+
+// Now is the clock route links measure from (tests set it).
+var Now = time.Now
 
 // Pages are the app pages linker://open may show.
 var Pages = []string{"home", "locations", "apps", "devices", "sites", "agents", "settings", "policies", "requests", "stats", "rules", "subscriptions", "overview", "backups", "profile", "audit"}
@@ -44,23 +51,29 @@ const (
 	MaxValue = 200
 )
 
-// ErrUnavailable is a well-formed action this Linker cannot do yet.
-var ErrUnavailable = errors.New("this action is not available yet")
-
 // Action is one parsed link.
 type Action struct {
-	Kind   string        `json:"kind"`
-	Mode   string        `json:"mode,omitempty"`
-	Group  string        `json:"group,omitempty"`
-	Member string        `json:"member,omitempty"`
-	Page   string        `json:"page,omitempty"`
-	Site   string        `json:"site,omitempty"`
-	Via    string        `json:"via,omitempty"`
-	For    time.Duration `json:"for,omitempty"`
+	Kind   string `json:"kind"`
+	Mode   string `json:"mode,omitempty"`
+	Group  string `json:"group,omitempty"`
+	Member string `json:"member,omitempty"`
+	Page   string `json:"page,omitempty"`
+	Site   string `json:"site,omitempty"`
+	Via    string `json:"via,omitempty"`
+	// For is the route link's duration as written (1h, 4h, tonight);
+	// Until is when the temporary route ends, fixed when the link arrives,
+	// so it ends when the confirmation said.
+	For   string    `json:"for,omitempty"`
+	Until time.Time `json:"until,omitempty"`
 }
 
 // NeedsConfirm says whether the action changes something.
 func (a Action) NeedsConfirm() bool { return a.Kind != KindOpen }
+
+// routeVia: where a route link may send a site: the Home choice, the
+// fastest line, direct, a country (two letters) or one line. Not off or
+// reject: a link cannot remove rules or block sites.
+var routeVia = regexp.MustCompile(`^(proxy|auto|direct|[A-Z]{2}|node:[^\x00-\x1f]{1,180})$`)
 
 var siteRe = regexp.MustCompile(`^(?i)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$`)
 
@@ -124,7 +137,7 @@ func Parse(raw, scheme string) (Action, error) {
 		if path != "" {
 			return Action{}, errors.New("route takes no path")
 		}
-		v, err := values(q, []string{"site", "via"}, []string{"for"})
+		v, err := values(q, []string{"site", "via", "for"}, nil)
 		if err != nil {
 			return Action{}, err
 		}
@@ -132,17 +145,26 @@ func Parse(raw, scheme string) (Action, error) {
 		if len(site) > 253 || !siteRe.MatchString(site) {
 			return Action{}, errors.New("site must be a domain such as example.com")
 		}
-		a := Action{Kind: KindRoute, Site: site, Via: v["via"]}
-		if f := v["for"]; f != "" {
-			d, err := time.ParseDuration(f)
-			if err != nil || d < time.Minute || d > 24*time.Hour {
-				return Action{}, errors.New("for must be between 1m and 24h")
-			}
-			a.For = d
+		if !routeVia.MatchString(v["via"]) {
+			return Action{}, errors.New("via must be proxy, auto, direct, a country code or node:<line>")
 		}
-		// Temporary routes arrive with LNK-49; until then the link only
-		// opens the window.
-		return a, ErrUnavailable
+		now := Now()
+		var until time.Time
+		switch v["for"] {
+		case "1h":
+			until = now.Add(time.Hour)
+		case "4h":
+			until = now.Add(4 * time.Hour)
+		case "tonight":
+			y, m, d := now.Date()
+			until = time.Date(y, m, d, 23, 59, 0, 0, now.Location())
+			if until.Sub(now) < time.Minute {
+				return Action{}, errors.New("tonight has already ended")
+			}
+		default:
+			return Action{}, errors.New("for must be " + strings.Join(RouteDurations, ", "))
+		}
+		return Action{Kind: KindRoute, Site: site, Via: v["via"], For: v["for"], Until: until.Truncate(time.Second)}, nil
 	default:
 		return Action{}, errors.New("unknown action")
 	}
@@ -180,10 +202,11 @@ func values(q url.Values, required, optional []string) (map[string]string, error
 type Runner interface {
 	SetMode(api.ModeRequest) (api.Change, error)
 	Select(api.SelectRequest) (api.Change, error)
+	RouteSite(api.SiteRouteRequest) (api.Change, error)
 }
 
 // Run carries out a confirmed action. Open is the caller's (it shows a
-// page); route is not available yet.
+// page).
 func Run(r Runner, a Action) (api.Change, error) {
 	switch a.Kind {
 	case KindMode:
@@ -191,7 +214,9 @@ func Run(r Runner, a Action) (api.Change, error) {
 	case KindSelect:
 		return r.Select(api.SelectRequest{Group: a.Group, Member: a.Member})
 	case KindRoute:
-		return api.Change{}, ErrUnavailable
+		// A temporary route (LNK-49): laid over the profile, ending by
+		// itself at Until.
+		return r.RouteSite(api.SiteRouteRequest{Domain: a.Site, Via: a.Via, Temporary: api.Temporary{Until: a.Until.Format(time.RFC3339)}})
 	}
 	return api.Change{}, fmt.Errorf("nothing to run for %q", a.Kind)
 }
@@ -200,8 +225,8 @@ func Run(r Runner, a Action) (api.Change, error) {
 type Outcome int
 
 const (
-	// ShowWindow: the link did not parse (or is not available yet); the
-	// app only brings its window up.
+	// ShowWindow: the link did not parse; the app only brings its window
+	// up.
 	ShowWindow Outcome = iota
 	// ShowPage: open the window on Action.Page.
 	ShowPage

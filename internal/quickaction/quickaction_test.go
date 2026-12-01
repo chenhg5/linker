@@ -73,21 +73,52 @@ func TestParsePreviewScheme(t *testing.T) {
 	}
 }
 
-func TestRouteIsNotAvailableYet(t *testing.T) {
-	a, err := Parse("linker://route?site=chat.openai.com&via=US&for=1h", "linker")
-	if !errors.Is(err, ErrUnavailable) || a.Site != "chat.openai.com" || a.For != time.Hour {
-		t.Fatalf("got %+v, %v", a, err)
+func TestRouteLinks(t *testing.T) {
+	at := func(h, m int) func() time.Time {
+		return func() time.Time { return time.Date(2026, 12, 1, h, m, 0, 0, time.Local) }
+	}
+	defer func() { Now = time.Now }()
+	Now = at(20, 30)
+	for _, c := range []struct {
+		link  string
+		until time.Time
+	}{
+		{"linker://route?site=chat.openai.com&via=US&for=1h", time.Date(2026, 12, 1, 21, 30, 0, 0, time.Local)},
+		{"linker://route?site=Example.com&via=proxy&for=4h", time.Date(2026, 12, 2, 0, 30, 0, 0, time.Local)},
+		{"linker://route?site=a.example.org&via=node%3AJapan%2001&for=tonight", time.Date(2026, 12, 1, 23, 59, 0, 0, time.Local)},
+		{"linker://route?site=github.com&via=direct&for=1h", time.Date(2026, 12, 1, 21, 30, 0, 0, time.Local)},
+		{"linker://route?site=github.com&via=auto&for=1h", time.Date(2026, 12, 1, 21, 30, 0, 0, time.Local)},
+	} {
+		a, err := Parse(c.link, "linker")
+		if err != nil || a.Kind != KindRoute || !a.Until.Equal(c.until) {
+			t.Errorf("%s: %+v, %v; want until %v", c.link, a, err, c.until)
+		}
+	}
+	if a, _ := Parse("linker://route?site=Example.com&via=proxy&for=4h", "linker"); a.Site != "example.com" {
+		t.Errorf("site not lowercased: %q", a.Site)
 	}
 	for _, link := range []string{
-		"linker://route?site=chat.openai.com",
-		"linker://route?site=-bad-.com&via=US",
-		"linker://route?site=localhost&via=US",
-		"linker://route?site=a.com&via=US&for=10s",
-		"linker://route?site=a.com&via=US&for=48h",
+		"linker://route?site=chat.openai.com&via=US",      // for is required
+		"linker://route?site=chat.openai.com&for=1h",      // via is required
+		"linker://route?site=a.com&via=US&for=2h",         // only 1h, 4h, tonight
+		"linker://route?site=a.com&via=US&for=10m",        //
+		"linker://route?site=a.com&via=off&for=1h",        // a link cannot remove rules
+		"linker://route?site=a.com&via=reject&for=1h",     // or block sites
+		"linker://route?site=a.com&via=us&for=1h",         // country codes are upper case
+		"linker://route?site=a.com&via=node%3A&for=1h",    // a line name
+		"linker://route?site=-bad-.com&via=US&for=1h",     //
+		"linker://route?site=localhost&via=US&for=1h",     // a domain
+		"linker://route?site=a.com&via=US&for=1h&exact=1", // nothing else
+		"linker://route/x?site=a.com&via=US&for=1h",       //
 	} {
-		if _, err := Parse(link, "linker"); err == nil || errors.Is(err, ErrUnavailable) {
-			t.Errorf("%s: err = %v, want a parse error", link, err)
+		if a, err := Parse(link, "linker"); err == nil {
+			t.Errorf("%s accepted as %+v", link, a)
 		}
+	}
+	// Temporary rules last at least a minute: with less left, tonight is over.
+	Now = func() time.Time { return time.Date(2026, 12, 1, 23, 58, 30, 0, time.Local) }
+	if _, err := Parse("linker://route?site=a.com&via=US&for=tonight", "linker"); err == nil {
+		t.Error("tonight accepted with 30 seconds left")
 	}
 }
 
@@ -103,6 +134,10 @@ func (f *fakeRunner) SetMode(r api.ModeRequest) (api.Change, error) {
 	f.calls = append(f.calls, "mode "+r.Mode)
 	return api.Change{Applied: true}, nil
 }
+func (f *fakeRunner) RouteSite(r api.SiteRouteRequest) (api.Change, error) {
+	f.calls = append(f.calls, "route "+r.Domain+" via "+r.Via+" until "+r.Until)
+	return api.Change{Applied: true}, nil
+}
 func (f *fakeRunner) Select(r api.SelectRequest) (api.Change, error) {
 	f.calls = append(f.calls, "select "+r.Group+"="+r.Member)
 	return api.Change{Applied: true}, nil
@@ -116,13 +151,14 @@ func TestRun(t *testing.T) {
 	if _, err := Run(f, Action{Kind: KindSelect, Group: "G", Member: "M"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Run(f, Action{Kind: KindRoute}); !errors.Is(err, ErrUnavailable) {
+	until := time.Date(2026, 12, 1, 21, 30, 0, 0, time.UTC)
+	if _, err := Run(f, Action{Kind: KindRoute, Site: "a.com", Via: "US", Until: until}); err != nil {
 		t.Fatalf("route: %v", err)
 	}
 	if _, err := Run(f, Action{Kind: KindOpen}); err == nil {
 		t.Fatal("open has nothing to run")
 	}
-	if strings.Join(f.calls, ";") != "mode global;select G=M" {
+	if strings.Join(f.calls, ";") != "mode global;select G=M;route a.com via US until 2026-12-01T21:30:00Z" {
 		t.Fatalf("calls = %v", f.calls)
 	}
 }
@@ -165,7 +201,8 @@ func TestDecide(t *testing.T) {
 		{"linker://mode/global", AskFirst},
 		{"linker://select?group=G&member=M", AskFirst},
 		{"linker://mode/nope", ShowWindow},
-		{"linker://route?site=a.com&via=US", ShowWindow}, // not available yet
+		{"linker://route?site=a.com&via=US&for=1h", AskFirst},
+		{"linker://route?site=a.com&via=off&for=1h", ShowWindow},
 		{"linker://shell?cmd=x", ShowWindow},
 	} {
 		if _, got, _ := Decide(c.link, "linker", is); got != c.want {
@@ -178,6 +215,13 @@ func TestDecide(t *testing.T) {
 	}
 	if _, got, _ := Decide("linker://mode/global", "linker", is); got != AskFirst {
 		t.Fatal("trusting select trusted mode too")
+	}
+	if _, got, _ := Decide("linker://route?site=a.com&via=US&for=1h", "linker", is); got != AskFirst {
+		t.Fatal("trusting select trusted temporary routes too")
+	}
+	trusted["route"] = true
+	if _, got, _ := Decide("linker://route?site=a.com&via=US&for=1h", "linker", is); got != RunNow {
+		t.Fatal("trusted temporary routes still ask")
 	}
 }
 

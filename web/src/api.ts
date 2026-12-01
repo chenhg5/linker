@@ -825,7 +825,7 @@ export interface ImportSetting {
 export interface PendingLink {
   id: string;
   expires: string;
-  action: { kind: "mode" | "select" | "route"; mode?: string; group?: string; member?: string; site?: string; via?: string };
+  action: { kind: "mode" | "select" | "route"; mode?: string; group?: string; member?: string; site?: string; via?: string; for?: string; until?: string };
 }
 
 export interface MigrationCandidate {
