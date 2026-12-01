@@ -921,6 +921,14 @@ type BackupExport struct {
 	Filename        string `json:"filename"`
 	IncludesSecrets bool   `json:"includes_secrets"`
 }
+
+// Checkpoint is POST /v1/profile/checkpoint: save a recovery point of
+// the current configuration now, before a change that may need undoing.
+// Linker keeps the latest ten; Reason is shown in the list.
+type Checkpoint struct {
+	Reason string `json:"reason,omitempty"`
+}
+
 type BackupList struct {
 	Backups []backup.Info `json:"backups"`
 }

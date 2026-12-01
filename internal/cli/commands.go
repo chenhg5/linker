@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/backup"
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
@@ -1328,6 +1329,14 @@ func init() {
 				for _, b := range v.(api.BackupList).Backups {
 					fmt.Fprintf(w, "%s  %s  %s\n", b.ID, b.CreatedAt.Local().Format(time.RFC3339), b.Reason)
 				}
+			},
+		},
+		{
+			Noun: "profile", Verb: "checkpoint", Summary: "save a recovery point of the configuration now, before a change you may want to undo (Linker keeps the latest ten)",
+			Flags:   []FlagSpec{{Name: "reason", Kind: KindString, Usage: "why, shown in profile list-backups"}},
+			Example: `linker profile checkpoint --reason "before routing ChatGPT through US"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[backup.Info](ctx, e, http.MethodPost, "/v1/profile/checkpoint", api.Checkpoint{Reason: e.Str("reason")})
 			},
 		},
 		{

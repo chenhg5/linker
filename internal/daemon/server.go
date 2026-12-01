@@ -99,6 +99,13 @@ func routes(s *Service) http.Handler {
 		return s.ExportBackup(req)
 	})
 	h("GET /v1/profile/backups", func(r *http.Request) (any, error) { return s.ListBackups() })
+	h("POST /v1/profile/checkpoint", func(r *http.Request) (any, error) {
+		var req api.Checkpoint
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.Checkpoint(req)
+	})
 	h("POST /v1/profile/restore/preview", func(r *http.Request) (any, error) {
 		var req api.RestorePreviewRequest
 		if err := decode(r, &req); err != nil {

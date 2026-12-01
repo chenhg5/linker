@@ -174,6 +174,10 @@ is exposed on the LAN by these endpoints.
 
 See [Backup and restore](backups.md) for the versioned format, redaction,
 local recovery-point permissions and retention, API schemas and MCP tools.
+`POST /v1/profile/checkpoint` (`{"reason"?}`) saves a recovery point of the
+current configuration now, so a change made next can be undone; it returns the
+point's `id`, and Linker keeps the latest ten. CLI `linker profile checkpoint`,
+MCP `save_recovery_point`.
 `POST /v1/profile/backup`, `GET /v1/profile/backups`,
 `POST /v1/profile/restore/preview` and `POST /v1/profile/restore` use the same
 local authentication as other endpoints. Restores require a reviewed,
