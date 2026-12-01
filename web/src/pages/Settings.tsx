@@ -94,6 +94,11 @@ export default function Settings() {
       <PageHeader title={t("set.title")} subtitle={t("set.subtitle")} />
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         <section className="card overflow-hidden">
+          <Row title={t("backup.title")} hint={t("backup.subtitle")}>
+            <button className="btn-ghost" onClick={() => goTo("backups")}>{t("backup.open")}</button>
+          </Row>
+        </section>
+        <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.general")}</div>
           <UpdateRow />
           <Row title={t("set.lang")} hint={t("set.lang.hint")}>

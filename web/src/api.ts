@@ -490,6 +490,10 @@ export interface NetworkAuditReport {
 }
 
 export const api = {
+  exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
+  listBackups: () => call<{backups: ProfileBackup[]}>("GET", "/v1/profile/backups"),
+  previewRestore: (req: {data?: string; backup_id?: string}) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
+  restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
   lan: () => call<LAN>("GET", "/v1/lan"),
   routeDevice: (ip: string, via: string) => call<Change>("POST", "/v1/devices/route", { ip, via }),
@@ -562,3 +566,29 @@ export const api = {
   putProfile: (yaml: string, revision: string, dryRun = false) =>
     call<Change>("PUT", "/v1/profile", { yaml, revision, dry_run: dryRun }),
 };
+
+export interface ProfileBackup {
+ id: string;
+ created_at: string;
+ reason: string;
+ includes_secrets: boolean;
+ size: number;
+}
+export interface BackupDifference {
+ fields?: string[];
+ section: string;
+ kind: "added" | "removed" | "modified" | "reordered";
+ name: string;
+ before?: string;
+ after?: string;
+}
+export interface RestorePreview {
+ preview_id: string;
+ base_revision: string;
+ expires_at: string;
+ changes: BackupDifference[];
+ issues: string[];
+ warnings: string[];
+ can_apply: boolean;
+ includes_secrets: boolean;
+}

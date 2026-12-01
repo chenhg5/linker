@@ -91,6 +91,28 @@ func routes(s *Service) http.Handler {
 		return s.Start(req)
 	})
 	h("POST /v1/core/stop", func(r *http.Request) (any, error) { return s.Stop() })
+	h("POST /v1/profile/backup", func(r *http.Request) (any, error) {
+		var req api.BackupExportRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ExportBackup(req)
+	})
+	h("GET /v1/profile/backups", func(r *http.Request) (any, error) { return s.ListBackups() })
+	h("POST /v1/profile/restore/preview", func(r *http.Request) (any, error) {
+		var req api.RestorePreviewRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.PreviewRestoreContext(r.Context(), req)
+	})
+	h("POST /v1/profile/restore", func(r *http.Request) (any, error) {
+		var req api.RestoreRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RestoreBackup(req)
+	})
 	h("GET /v1/profile", func(r *http.Request) (any, error) { return s.GetProfile(), nil })
 	h("PUT /v1/profile", func(r *http.Request) (any, error) {
 		var req api.Profile

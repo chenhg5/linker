@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Activity,
+  Archive,
   AppWindow,
   MonitorSmartphone,
   Bot,
@@ -37,6 +38,7 @@ import Rules from "./pages/Rules";
 import Subscriptions from "./pages/Subscriptions";
 import Agents from "./pages/Agents";
 import Profile from "./pages/Profile";
+import Backups from "./pages/Backups";
 import Settings from "./pages/Settings";
 
 // Everyday pages first; what only experts and agents need sits in Advanced.
@@ -56,6 +58,7 @@ const advanced = [
   { id: "rules", label: "nav.rules", icon: ListOrdered, el: Rules },
   { id: "subscriptions", label: "nav.subscriptions", icon: Rss, el: Subscriptions },
   { id: "overview", label: "nav.diagnostics", icon: Activity, el: Overview },
+  { id: "backups", label: "backup.title", icon: Archive, el: Backups },
   { id: "profile", label: "nav.profile", icon: FileCode2, el: Profile },
   { id: "audit", label: "audit.title", icon: Network, el: NetworkAudit },
 ] as const;

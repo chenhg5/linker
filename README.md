@@ -184,3 +184,10 @@ Release tags trigger [the release workflow](.github/workflows/release.yml). Add 
 Use the **Devices** page to share the HTTP/SOCKS5 proxy with other devices,
 inspect traffic by source IP and choose a per-device route. See
 [LAN proxy devices](docs/lan-devices.md) for setup and limitations.
+
+### Configuration backups
+
+Open Settings → Backup & restore to export a file, inspect changes before
+importing, or roll back through the ten retained local recovery points.
+Exports omit credentials by default. See [Backup and restore](docs/backups.md)
+for privacy, CLI usage and activation-state behavior.

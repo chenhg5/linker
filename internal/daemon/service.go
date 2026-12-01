@@ -169,13 +169,15 @@ type Service struct {
 	spAt    time.Time
 	spCache *sysproxy.Status
 
-	mu       sync.Mutex
-	prof     *profile.Profile
-	rev      string
-	st       state
-	subs     map[string]*subCache
-	lastErr  string
-	warnings []string
+	restorePreviews map[string]restorePreview
+	restoring       bool // guarded by mu; selections are supplied by a confirmed restore
+	mu              sync.Mutex
+	prof            *profile.Profile
+	rev             string
+	st              state
+	subs            map[string]*subCache
+	lastErr         string
+	warnings        []string
 }
 
 // privateAddr returns a free loopback address for the core's stats API.
@@ -406,6 +408,10 @@ func (s *Service) captureSelection() {
 
 // apply validates p and, unless dry, saves it and reloads a running core.
 func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Change, error) {
+	return s.applyConfig(p, dry, summary, "")
+}
+
+func (s *Service) applyConfig(p *profile.Profile, dry bool, summary, backupReason string) (api.Change, error) {
 	// The new profile may bring other network policies: build with the
 	// overlay it gives, and keep that only if the change is applied.
 	prevOv := s.netOv
@@ -422,7 +428,21 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 		ch.Revision = s.rev
 		return ch, nil
 	}
+	if !s.restoring && revision(p) != s.rev && (backupReason != "" || bulkRulesChanged(s.prof.Rules, p.Rules)) {
+		if backupReason == "" {
+			backupReason = "before bulk rule change"
+		}
+		currentOverlay := s.netOv
+		s.netOv = prevOv
+		_, backupErr := s.saveBackupLocked(backupReason)
+		s.netOv = currentOverlay
+		if backupErr != nil {
+			s.netOv = prevOv
+			return api.Change{}, backupErr
+		}
+	}
 	if err := p.Save(s.profilePath()); err != nil {
+		s.netOv = prevOv
 		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
 	}
 	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
@@ -432,7 +452,9 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 		// still says which live picks were a network policy's.
 		cur := s.netOv
 		s.netOv = prevOv
-		s.captureSelection()
+		if !s.restoring {
+			s.captureSelection()
+		}
 		s.netOv = cur
 		// Selections captured just now go into the reloaded config.
 		_, _, cfg, err = s.build(p)
@@ -850,7 +872,7 @@ func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	return s.apply(p, req.DryRun, "profile replaced")
+	return s.applyConfig(p, req.DryRun, "profile replaced", "before profile replacement")
 }
 
 // CheckProfile validates the current profile (or the given YAML).
@@ -889,7 +911,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 		return api.ClashImportResult{}, errorf(api.CodeInvalid, "pass a Clash or mihomo config with proxies and proxy-groups", "%v", err)
 	}
 	p.Listen, p.AllowLAN, p.DNS, p.Subscriptions = s.prof.Listen, s.prof.AllowLAN, s.prof.DNS, s.prof.Subscriptions
-	ch, err := s.apply(p, req.DryRun, "profile replaced from Clash config")
+	ch, err := s.applyConfig(p, req.DryRun, "profile replaced from Clash config", "before Clash import")
 	if err != nil {
 		return api.ClashImportResult{}, err
 	}

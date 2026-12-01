@@ -159,3 +159,12 @@ CLI: `device setup`, `device list`, `device route --ip … --via … [--dry-run]
 MCP: `get_lan_setup`, `list_devices`, `route_device` (same JSON fields).
 All API routes use the existing local authentication contract. No new service
 is exposed on the LAN by these endpoints.
+
+## Configuration backups
+
+See [Backup and restore](backups.md) for the versioned format, redaction,
+local recovery-point permissions and retention, API schemas and MCP tools.
+`POST /v1/profile/backup`, `GET /v1/profile/backups`,
+`POST /v1/profile/restore/preview` and `POST /v1/profile/restore` use the same
+local authentication as other endpoints. Restores require a reviewed,
+unexpired candidate and preserve activation/update-handoff state.

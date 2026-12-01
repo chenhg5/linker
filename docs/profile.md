@@ -266,3 +266,11 @@ The Devices page shares the existing `listen` port with `allow_lan`, and writes
 ordinary exact-host `SRC-IP-CIDR` rules at the top of the list, before existing
 site, app, category and subnet rules. No gateway profile fields are added. See [LAN proxy devices](lan-devices.md)
 for device setup, QR details and retained traffic semantics.
+
+## Backup and restore
+
+[Configuration backups](backups.md) preserve this profile, including
+`network_policies`, with personal select-group choices in a versioned JSON
+file. No new profile fields are needed. Exports omit credentials and URLs
+unless explicitly included. Restoring keeps current system-proxy and
+enhanced-mode activation and excludes update handoff state.

@@ -7,6 +7,7 @@ package api
 import (
 	"time"
 
+	"github.com/chenhg5/linker/internal/backup"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/netaudit"
 	"github.com/chenhg5/linker/internal/netinfo"
@@ -820,4 +821,42 @@ type DeviceRoute struct {
 	IP     string `json:"ip"`
 	Via    string `json:"via"` // follow, proxy, auto, direct, reject, country, node:<name>
 	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// BackupExportRequest defaults to an export without credentials or URLs.
+// BackupID selects a local recovery point; empty exports current configuration.
+type BackupExportRequest struct {
+	IncludeSecrets bool   `json:"include_secrets,omitempty"`
+	BackupID       string `json:"backup_id,omitempty"`
+}
+type BackupExport struct {
+	Data            string `json:"data"`
+	Filename        string `json:"filename"`
+	IncludesSecrets bool   `json:"includes_secrets"`
+}
+type BackupList struct {
+	Backups []backup.Info `json:"backups"`
+}
+type RestorePreviewRequest struct {
+	Data     string `json:"data,omitempty"`
+	BackupID string `json:"backup_id,omitempty"`
+}
+type RestorePreview struct {
+	IncludesSecrets bool                `json:"includes_secrets"`
+	PreviewID       string              `json:"preview_id"`
+	BaseRevision    string              `json:"base_revision"`
+	ExpiresAt       time.Time           `json:"expires_at"`
+	Changes         []backup.Difference `json:"changes"`
+	Issues          []string            `json:"issues"`
+	Warnings        []string            `json:"warnings"`
+	CanApply        bool                `json:"can_apply"`
+}
+type RestoreRequest struct {
+	PreviewID string `json:"preview_id"`
+	DryRun    bool   `json:"dry_run,omitempty"`
+}
+type RestoreResult struct {
+	Change
+	BackupID    string `json:"backup_id,omitempty"`
+	ReloadError string `json:"reload_error,omitempty"`
 }
