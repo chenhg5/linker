@@ -74,6 +74,15 @@ func (d *Core) Remoted() bool {
 	return d.remote
 }
 
+// HelperVersion is the Linker version the helper runs ("" when it does
+// not answer or cannot say).
+func (d *Core) HelperVersion() string {
+	if v, ok := d.Remote.(interface{ LinkerVersion() string }); ok {
+		return v.LinkerVersion()
+	}
+	return ""
+}
+
 // HelperReady reports whether the helper answers now.
 func (d *Core) HelperReady(ctx context.Context) bool {
 	return d.Remote != nil && d.Remote.Ping(ctx) == nil

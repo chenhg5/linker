@@ -57,8 +57,9 @@ type Status struct {
 	// takes every app's traffic).
 	TUN bool `json:"tun,omitempty"`
 	// Helper is the Linker Helper that enhanced mode needs: "ready",
-	// "missing" (not installed or not running), or empty where enhanced
-	// mode is not available.
+	// "outdated" (it runs another Linker version; turning enhanced mode on
+	// upgrades it), "missing" (not installed or not running), or empty
+	// where enhanced mode is not available.
 	Helper string `json:"helper,omitempty"`
 }
 

@@ -43,7 +43,7 @@ export interface Status {
   warnings?: string[];
   nicknames?: Record<string, string>;
   tun?: boolean; // enhanced mode
-  helper?: "ready" | "missing" | ""; // the Linker Helper enhanced mode needs
+  helper?: "ready" | "outdated" | "missing" | ""; // the Linker Helper enhanced mode needs
 }
 
 export interface Change {

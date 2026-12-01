@@ -391,8 +391,10 @@ func (s *Service) pickCore(p *profile.Profile) error {
 	return nil
 }
 
-// helperState is "ready", "missing" (enhanced mode possible, helper not
-// answering) or "" (not available in this build). Callers hold s.mu.
+// helperState is "ready", "outdated" (answering, but another Linker
+// version: installing again upgrades it), "missing" (enhanced mode
+// possible, helper not answering) or "" (not available in this build).
+// Callers hold s.mu.
 func (s *Service) helperState() string {
 	sw, ok := s.core.(switcher)
 	if !ok {
@@ -400,10 +402,15 @@ func (s *Service) helperState() string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
 	defer cancel()
-	if sw.HelperReady(ctx) {
-		return "ready"
+	if !sw.HelperReady(ctx) {
+		return "missing"
 	}
-	return "missing"
+	if v, ok := s.core.(interface{ HelperVersion() string }); ok {
+		if hv := v.HelperVersion(); hv != "" && hv != version.Version {
+			return "outdated"
+		}
+	}
+	return "ready"
 }
 
 // reselect sets every select group to the member Linker chose for it.

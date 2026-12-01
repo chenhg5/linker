@@ -34,5 +34,6 @@ export function EnhancedState({ busy }: { busy?: boolean }) {
   const { t } = useT();
   if (busy) return <span>{t("tun.installing")}</span>;
   if (!status?.helper) return <span>{t("tun.na")}</span>;
-  return <span>{status.helper === "ready" ? t("tun.helperReady") : t("tun.helperMissing")}</span>;
+  const key = status.helper === "ready" ? "tun.helperReady" : status.helper === "outdated" ? "tun.helperOutdated" : "tun.helperMissing";
+  return <span>{t(key)}</span>;
 }

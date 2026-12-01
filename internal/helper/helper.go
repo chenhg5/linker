@@ -246,7 +246,9 @@ func Sanitize(config []byte, home, dir string) ([]byte, error) {
 		switch x := v.(type) {
 		case map[string]any:
 			for k, val := range x {
-				if strings.HasSuffix(k, "_path") {
+				// process_path and process_path_regex match an app's path in
+				// route rules; nothing is read from them.
+				if strings.HasSuffix(k, "_path") && k != "process_path" {
 					if s, ok := val.(string); ok {
 						if err := inside(s); err != nil {
 							return err

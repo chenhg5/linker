@@ -18,7 +18,7 @@ func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
 		switch state {
 		case "":
 			return api.Change{}, errorf(api.CodeUnsupported, "use the desktop app on macOS", "enhanced mode is not available in this build")
-		case "missing":
+		case "missing", "outdated":
 			if err := s.InstallHelper(); err != nil {
 				return api.Change{}, err
 			}

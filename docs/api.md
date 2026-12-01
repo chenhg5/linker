@@ -41,7 +41,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, last error; `tun` (enhanced mode on) and `helper` (`ready`, `missing`, or empty where enhanced mode is not available) |
+| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available) |
 | `POST /v1/core/start` | `{"system_proxy": bool}` | Change |
 | `POST /v1/core/stop` | | Change (also restores the OS proxy if Linker set it) |
 | `GET /v1/profile` | | `{"yaml", "revision"}` |
@@ -50,7 +50,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/profile/compiled` | | sing-box config JSON (contains secrets) |
 | `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts and `dropped` items |
 | `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
-| `POST /v1/tun` | `{"enabled": bool, "dry_run"?}` | Change. Enhanced mode: a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy. The core then runs in the Linker Helper (it needs administrator rights). Turning it on installs the helper first when it does not answer and the app can install it (macOS asks for the administrator password). If the core cannot start in the helper, Linker goes back to normal mode and reports the error |
+| `POST /v1/tun` | `{"enabled": bool, "dry_run"?}` | Change. Enhanced mode: a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy. The core then runs in the Linker Helper (it needs administrator rights). Turning it on installs the helper first when it does not answer or runs another Linker version, and the app can install it (macOS asks for the administrator password). If the core cannot start in the helper, Linker goes back to normal mode and reports the error |
 | `POST /v1/helper/install` | | Status. Installs or upgrades the Linker Helper (app only; asks for the administrator password) and waits until it answers |
 | `GET /v1/nodes[?secrets=true]` | | nodes with `source` (`profile` or `subscription:<name>`) |
 | `POST /v1/nodes/import` | `{"text", "dry_run"?}` share links, base64 or Clash YAML | `imported`, `skipped` |

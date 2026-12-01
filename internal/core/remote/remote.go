@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/version"
 )
 
 // Wire types, shared by Client and Handler.
@@ -41,6 +42,9 @@ type (
 	infoResp struct {
 		Name, Version string
 		Running       bool
+		// Linker is the helper's Linker version: an app of another
+		// version reinstalls it.
+		Linker string
 	}
 	errResp struct{ Error string }
 )
@@ -72,7 +76,7 @@ func Handler(c core.Core) http.Handler {
 		return s, nil
 	}
 	h("/info", func(*http.Request) (any, error) {
-		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running()}, nil
+		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running(), Linker: version.Version}, nil
 	})
 	h("/check", func(r *http.Request) (any, error) {
 		var q startReq
@@ -213,6 +217,9 @@ func (c *Client) quick(path string, in, out any) error {
 	defer cancel()
 	return c.call(ctx, path, in, out)
 }
+
+// LinkerVersion is the helper's Linker version ("" when it does not answer).
+func (c *Client) LinkerVersion() string { return c.info().Linker }
 
 // Ping reports whether the helper answers.
 func (c *Client) Ping(ctx context.Context) error { return c.call(ctx, "/info", nil, nil) }

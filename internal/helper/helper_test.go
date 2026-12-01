@@ -87,6 +87,10 @@ func TestSanitize(t *testing.T) {
 	if _, err := sanitize(t, `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": "`+link+`"}]}}`, home, dir); err == nil {
 		t.Error("symlink out of home accepted")
 	}
+	// Rules that match an app by its path read nothing.
+	if _, err := sanitize(t, `{"route": {"rules": [{"process_path": ["/Applications/Linker.app/Contents/MacOS/linker-app"], "outbound": "direct"}]}}`, home, dir); err != nil {
+		t.Errorf("process_path refused: %v", err)
+	}
 	// Transport paths ("path" without _path) are URL paths, not files.
 	if _, err := sanitize(t, `{"outbounds": [{"type": "vless", "transport": {"type": "ws", "path": "/ws"}}]}`, home, dir); err != nil {
 		t.Errorf("ws path refused: %v", err)
