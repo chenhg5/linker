@@ -38,6 +38,11 @@ func TestServiceIdentityCannotAcceptAnotherExecutableOrAccount(t *testing.T) {
 	if !validServiceConfig(good, binary, label) {
 		t.Fatal("valid service rejected")
 	}
+	alias := good
+	alias.ServiceStartName = `NT AUTHORITY\LocalSystem`
+	if !validServiceConfig(alias, binary, label) {
+		t.Fatal("LocalSystem account alias rejected")
+	}
 	for name, change := range map[string]func(*mgr.Config){
 		"different account": func(c *mgr.Config) { c.ServiceStartName = `.\someone` },
 		"shared process":    func(c *mgr.Config) { c.ServiceType = windows.SERVICE_WIN32_SHARE_PROCESS },

@@ -17,14 +17,25 @@ import (
 
 // ServiceLocation deliberately accepts only the two shipped helper identities.
 // Known folders come from Windows, not an elevated process's environment.
-func ServiceLocation(label string) (name, binary, dir, pipe string, err error) {
-	name, leaf := "LinkerHelper", "Helper"
+func ServiceName(label string) (string, error) {
 	switch label {
 	case "dev.linker.helper":
+		return "LinkerHelper", nil
 	case "dev.linker.helper.preview":
-		name, leaf = "LinkerHelperPreview", "HelperPreview"
+		return "LinkerHelperPreview", nil
 	default:
-		return "", "", "", "", errors.New("unknown Windows helper label")
+		return "", errors.New("unknown Windows helper label")
+	}
+}
+
+func ServiceLocation(label string) (name, binary, dir, pipe string, err error) {
+	name, err = ServiceName(label)
+	if err != nil {
+		return "", "", "", "", err
+	}
+	leaf := "Helper"
+	if label == "dev.linker.helper.preview" {
+		leaf = "HelperPreview"
 	}
 	programs, err := windows.KnownFolderPath(windows.FOLDERID_ProgramFiles, 0)
 	if err != nil {
@@ -61,7 +72,7 @@ func validServiceConfig(c mgr.Config, binary, label string) bool {
 	return err == nil && len(argv) == 4 && strings.EqualFold(argv[0], binary) &&
 		slices.Equal(argv[1:], []string{"--helper-run", "--label", label}) &&
 		c.ServiceType == windows.SERVICE_WIN32_OWN_PROCESS &&
-		strings.EqualFold(c.ServiceStartName, "LocalSystem")
+		(strings.EqualFold(c.ServiceStartName, "LocalSystem") || strings.EqualFold(c.ServiceStartName, `NT AUTHORITY\LocalSystem`))
 }
 
 // VerifyService rejects a service which could execute a different binary or
@@ -118,6 +129,9 @@ func checkServiceDescriptor(sd *windows.SECURITY_DESCRIPTOR) error {
 		var ace *windows.ACCESS_ALLOWED_ACE
 		if err := windows.GetAce(dacl, i, &ace); err != nil {
 			return err
+		}
+		if ace.Header.AceFlags&windows.INHERIT_ONLY_ACE != 0 {
+			continue
 		}
 		if ace.Header.AceType == windows.ACCESS_DENIED_ACE_TYPE {
 			continue

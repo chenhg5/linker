@@ -116,7 +116,7 @@ windows-app:
 			--file-version "$(VERSION)" --product-version "$(VERSION)"; \
 		test -s "$$resource"; \
 		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -tags "production,$(TAGS)" -trimpath \
-			-ldflags "$(LDFLAGS) -H windowsgui" -o bin/Linker.exe ./cmd/linker-app
+			-ldflags "$(LDFLAGS) -X main.flavor=$(FLAVOR) -H windowsgui" -o bin/Linker.exe ./cmd/linker-app
 
 # Inspect the actual PE, extracted version/manifest, and every icon size.
 # Example: make windows-resource-check EXE=bin/Linker.exe KIND=gui VERSION=v1.2.3

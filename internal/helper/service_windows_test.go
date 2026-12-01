@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -36,6 +37,20 @@ func TestWindowsOwnerCanOnlyQueryServiceProcess(t *testing.T) {
 	}
 	if _, err := processQueryDescriptor(owner + ")(A;;GA;;;WD)"); err == nil {
 		t.Fatal("SID injection accepted")
+	}
+	tokenSD, err := windows.SecurityDescriptorFromString(primaryTokenSDDL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkProtectedDescriptor(tokenSD, true); err != nil {
+		t.Fatal(err)
+	}
+	acl, _, err := tokenSD.DACL()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if acl.AceCount != 2 {
+		t.Fatal("primary token grants rights beyond SYSTEM/Administrators")
 	}
 }
 
@@ -91,7 +106,8 @@ func TestWindowsOwnerConfiguration(t *testing.T) {
 	if err := good.validate(Label); err != nil {
 		t.Fatal(err)
 	}
-	for _, home := range []string{`C:relative`, `\Users\owner`, `\\server\owner`, `\\?\C:\Users\Owner`, `C:\Users\Owner:stream`, ""} {
+	for _, home := range []string{`C:relative`, `\Users\owner`, `\\server\owner`, `\\?\C:\Users\Owner`, `C:\Users\Owner:stream`, "",
+		`C:\`, `C:\Users\Owner\..`, `C:\Users\Owner\.`, `C:\Users\Owner.`, `C:\Users\Owner `, `C:\Users\\Owner`, `C:\Users\Owner\`, `C:/Users/Owner`} {
 		o := good
 		o.Home = home
 		if o.validate(Label) == nil {
@@ -107,6 +123,62 @@ func TestWindowsOwnerConfiguration(t *testing.T) {
 	}
 	if good.validate(PreviewLabel) == nil {
 		t.Fatal("accepted preview config in stable service")
+	}
+}
+
+func TestWindowsOwnerHomeRejectsReparseAncestors(t *testing.T) {
+	dir := t.TempDir()
+	if err := validateOwnerHomeDirectory(dir); err != nil {
+		t.Fatal(err)
+	}
+	target, junction := filepath.Join(dir, "target"), filepath.Join(dir, "junction")
+	if err := os.MkdirAll(filepath.Join(target, "home"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("cmd.exe", "/d", "/c", "mklink", "/J", junction, target).CombinedOutput(); err != nil {
+		t.Fatalf("junction: %v %s", err, out)
+	}
+	if err := validateOwnerHomeDirectory(filepath.Join(junction, "home")); err == nil || !strings.Contains(err.Error(), "reparse") {
+		t.Fatalf("reparse home accepted: %v", err)
+	}
+}
+
+func TestWindowsServiceReportsPendingBeforePreparingAndTimesOut(t *testing.T) {
+	changes := make(chan svc.Status, 16)
+	requests := make(chan svc.ChangeRequest)
+	preparedCanceled := make(chan struct{})
+	reported := false
+	s := windowsService{startupTimeout: 1200 * time.Millisecond,
+		report: func(stage string, err error) { reported = stage == "startup failed" && err != nil },
+		prepare: func(ctx context.Context) (Options, func(), error) {
+			select {
+			case status := <-changes:
+				if status.State != svc.StartPending {
+					t.Error("preparation started before START_PENDING")
+				}
+			default:
+				t.Error("preparation started without reporting to SCM")
+			}
+			<-ctx.Done()
+			close(preparedCanceled)
+			return Options{}, nil, ctx.Err()
+		}}
+	specific, code := s.Execute(nil, requests, changes)
+	if !specific || code != 2 || !reported {
+		t.Fatalf("startup timeout not reported: %v %d %v", specific, code, reported)
+	}
+	select {
+	case <-preparedCanceled:
+	case <-time.After(time.Second):
+		t.Fatal("preparation context was not canceled")
+	}
+	select {
+	case status := <-changes:
+		if status.State != svc.StartPending || status.CheckPoint == 0 {
+			t.Fatalf("missing startup progress: %+v", status)
+		}
+	default:
+		t.Fatal("startup progress was not reported")
 	}
 }
 

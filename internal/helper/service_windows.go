@@ -15,6 +15,7 @@ import (
 	"github.com/chenhg5/linker/internal/localpipe"
 	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/svc"
+	"golang.org/x/sys/windows/svc/eventlog"
 )
 
 type windowsOwner struct {
@@ -32,8 +33,20 @@ func (o windowsOwner) validate(label string) error {
 	if err != nil || (!strings.HasPrefix(sid.String(), "S-1-5-21-") && !strings.HasPrefix(sid.String(), "S-1-12-1-")) {
 		return errors.New("Windows helper owner must be an account SID")
 	}
-	if !filepath.IsAbs(o.Home) || len(filepath.VolumeName(o.Home)) != 2 || strings.HasPrefix(o.Home, `\\`) || strings.Contains(o.Home[2:], ":") {
+	return validateWindowsHome(o.Home)
+}
+
+func validateWindowsHome(home string) error {
+	if !filepath.IsAbs(home) || len(filepath.VolumeName(home)) != 2 || strings.HasPrefix(home, `\\`) || strings.Contains(home[2:], ":") {
 		return errors.New("Windows helper owner home must be an absolute local drive path")
+	}
+	if len(home) <= 3 || filepath.Clean(home) != home {
+		return errors.New("Windows helper owner home must be a clean, non-root directory")
+	}
+	for _, part := range strings.Split(home[3:], `\`) {
+		if part == "" || strings.HasSuffix(part, ".") || strings.HasSuffix(part, " ") || strings.ContainsAny(part, "\x00<>\"|?*") {
+			return errors.New("Windows helper owner home contains an ambiguous path component")
+		}
 	}
 	return nil
 }
@@ -53,71 +66,126 @@ func WindowsOwnerSID() (string, error) {
 // daemon initialization. Only SCM running the protected copy as SYSTEM may
 // enter this mode; command-line owner/path overrides are not accepted.
 func RunWindowsService(label string, c core.Core) error {
-	name, binary, dir, endpoint, err := localpipe.ServiceLocation(label)
+	name, err := localpipe.ServiceName(label)
 	if err != nil {
 		return err
+	}
+	return svc.Run(name, &windowsService{name: name, prepare: func(ctx context.Context) (Options, func(), error) {
+		return prepareWindowsService(ctx, label, c)
+	}})
+}
+
+// All filesystem/identity preparation runs after Execute reports START_PENDING.
+func prepareWindowsService(ctx context.Context, label string, c core.Core) (_ Options, cleanup func(), result error) {
+	var handles []windows.Handle
+	var logFile *os.File
+	release := func() {
+		if logFile != nil {
+			logFile.Close()
+		}
+		closeLocks(handles)
+	}
+	cleanup = release
+	defer func() {
+		if result != nil {
+			release()
+		}
+	}()
+	_, binary, dir, endpoint, err := localpipe.ServiceLocation(label)
+	if err != nil {
+		return Options{}, nil, err
 	}
 	underSCM, err := svc.IsWindowsService()
 	if err != nil || !underSCM {
-		return errors.New("helper-run is only available to the Windows service manager")
+		return Options{}, nil, errors.New("helper-run is only available to the Windows service manager")
 	}
 	sid, err := WindowsOwnerSID()
 	if err != nil || sid != "S-1-5-18" {
-		return errors.New("Windows helper service must run as LocalSystem")
+		return Options{}, nil, errors.New("Windows helper service must run as LocalSystem")
 	}
 	exe, err := os.Executable()
 	if err != nil || !strings.EqualFold(exe, binary) {
-		return errors.New("Windows helper must run from its protected installation path")
+		return Options{}, nil, errors.New("Windows helper must run from its protected installation path")
 	}
 	locks, err := lockServiceDirectories(binary, dir, false)
 	if err != nil {
-		return err
+		return Options{}, nil, err
 	}
-	defer closeLocks(locks)
+	// The protected Linker children are now pinned. Do not hold the Windows
+	// known-folder roots open for the lifetime of a service.
+	closeLocks(locks[:2])
+	handles = append(handles, locks[2:]...)
 	imageHandle, err := lockProtected(binary, false)
 	if err != nil {
-		return err
+		return Options{}, nil, err
 	}
-	defer windows.CloseHandle(imageHandle)
+	handles = append(handles, imageHandle)
+	if err := ctx.Err(); err != nil {
+		return Options{}, nil, err
+	}
 	ownerPath := filepath.Join(dir, "owner.json")
 	h, err := lockProtected(ownerPath, true)
 	if err != nil {
-		return err
+		return Options{}, nil, err
 	}
-	defer windows.CloseHandle(h)
+	handles = append(handles, h)
 	b, err := os.ReadFile(ownerPath)
 	if err != nil {
-		return err
+		return Options{}, nil, err
 	}
 	var owner windowsOwner
 	if err = json.Unmarshal(b, &owner); err != nil {
-		return err
+		return Options{}, nil, errors.New("invalid Windows helper owner.json")
 	}
 	if err := owner.validate(label); err != nil {
-		return err
+		return Options{}, nil, err
+	}
+	if err := validateOwnerHomeDirectory(owner.Home); err != nil {
+		return Options{}, nil, err
+	}
+	if err := protectPrimaryToken(); err != nil {
+		return Options{}, nil, err
 	}
 	if err := allowOwnerProcessQuery(owner.SID); err != nil {
-		return err
+		return Options{}, nil, err
 	}
 	// The private directory is locked and writable only by SYSTEM/Admins.
 	logPath := filepath.Join(dir, "helper.log")
-	if _, err := os.Stat(logPath); err == nil {
+	if _, err := os.Lstat(logPath); err == nil {
 		lh, err := lockProtected(logPath, true)
 		if err != nil {
-			return err
+			return Options{}, nil, err
 		}
-		defer windows.CloseHandle(lh)
+		handles = append(handles, lh)
 	} else if !os.IsNotExist(err) {
-		return err
+		return Options{}, nil, err
 	}
 	f, err := os.OpenFile(logPath, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err != nil {
+		return Options{}, nil, err
+	}
+	logFile = f
+	log.SetOutput(f)
+	if err := ctx.Err(); err != nil {
+		return Options{}, nil, err
+	}
+	return Options{Socket: endpoint, Dir: dir, OwnerSID: owner.SID, OwnerHome: owner.Home, Core: c,
+		beforeConfig: windowsConfigPolicy}, cleanup, nil
+}
+
+const primaryTokenSDDL = "O:SYG:SYD:P(A;;GA;;;SY)(A;;GA;;;BA)"
+
+func protectPrimaryToken() error {
+	var token windows.Token
+	if err := windows.OpenProcessToken(windows.CurrentProcess(), windows.READ_CONTROL|windows.WRITE_DAC, &token); err != nil {
 		return err
 	}
-	defer f.Close()
-	log.SetOutput(f)
-	return svc.Run(name, &windowsService{options: Options{Socket: endpoint, Dir: dir,
-		OwnerSID: owner.SID, OwnerHome: owner.Home, Core: c, beforeConfig: windowsConfigPolicy}})
+	defer token.Close()
+	sd, err := windows.SecurityDescriptorFromString(primaryTokenSDDL)
+	if err != nil {
+		return err
+	}
+	return windows.SetKernelObjectSecurity(windows.Handle(token), windows.DACL_SECURITY_INFORMATION, sd)
 }
 
 func processQueryDescriptor(owner string) (*windows.SECURITY_DESCRIPTOR, error) {
@@ -149,7 +217,25 @@ func windowsConfigPolicy([]byte) error {
 	return errors.New("Windows helper core activation is not available in this build")
 }
 
-type windowsService struct{ options Options }
+type windowsService struct {
+	name           string
+	options        Options
+	prepare        func(context.Context) (Options, func(), error)
+	report         func(string, error)
+	startupTimeout time.Duration
+}
+
+func (s *windowsService) reportError(stage string, err error) {
+	if s.report != nil {
+		s.report(stage, err)
+		return
+	}
+	log.Printf("linker helper: %s: %v", stage, err)
+	if e, openErr := eventlog.Open(s.name); openErr == nil {
+		defer e.Close()
+		_ = e.Error(1, fmt.Sprintf("Linker helper %s: %v", stage, err))
+	}
+}
 
 func (s *windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, changes chan<- svc.Status) (bool, uint32) {
 	changes <- svc.Status{State: svc.StartPending, WaitHint: 15000}
@@ -158,19 +244,58 @@ func (s *windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 	ready, done := make(chan struct{}), make(chan error, 1)
 	o := s.options
 	o.ready = func() { close(ready) }
-	go func() { done <- Serve(ctx, o) }()
-	select {
-	case <-ready:
-	case err := <-done:
-		log.Printf("linker helper: service startup failed: %v", err)
-		return true, 1
+	go func() {
+		if s.prepare != nil {
+			prepared, cleanup, err := s.prepare(ctx)
+			if err != nil {
+				done <- err
+				return
+			}
+			if cleanup != nil {
+				defer cleanup()
+			}
+			prepared.ready = o.ready
+			o = prepared
+		}
+		if err := ctx.Err(); err != nil {
+			done <- err
+			return
+		}
+		done <- Serve(ctx, o)
+	}()
+	timeout := s.startupTimeout
+	if timeout == 0 {
+		timeout = 20 * time.Second
 	}
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	progress := time.NewTicker(time.Second)
+	defer progress.Stop()
+	checkpoint := uint32(1)
+waiting:
+	for {
+		select {
+		case <-ready:
+			break waiting
+		case err := <-done:
+			s.reportError("startup failed", err)
+			return true, 1
+		case <-progress.C:
+			changes <- svc.Status{State: svc.StartPending, CheckPoint: checkpoint, WaitHint: 15000}
+			checkpoint++
+		case <-deadline.C:
+			s.reportError("startup failed", errors.New("service preparation exceeded startup deadline"))
+			return true, 2
+		}
+	}
+	deadline.Stop()
+	progress.Stop()
 	status := svc.Status{State: svc.Running, Accepts: svc.AcceptStop | svc.AcceptShutdown}
 	changes <- status
 	for {
 		select {
 		case err := <-done:
-			log.Printf("linker helper: service ended: %v", err)
+			s.reportError("service ended", err)
 			return true, 1
 		case request, ok := <-requests:
 			if !ok {
@@ -186,7 +311,7 @@ func (s *windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 				select {
 				case err := <-done:
 					if err != nil {
-						log.Print(fmt.Errorf("linker helper: service shutdown: %w", err))
+						s.reportError("shutdown failed", err)
 						return true, 1
 					}
 					return false, 0

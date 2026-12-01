@@ -4,12 +4,52 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
 )
+
+// This startup check is intentionally stricter than lexical validation. It
+// does not authorize later config file reads: M2 must pin/validate each file
+// at use time before removing the beforeConfig gate.
+func validateOwnerHomeDirectory(home string) error {
+	if err := validateWindowsHome(home); err != nil {
+		return err
+	}
+	var handles []windows.Handle
+	defer func() { closeLocks(handles) }()
+	path := filepath.VolumeName(home) + `\`
+	parts := append([]string{""}, strings.Split(home[len(path):], `\`)...)
+	for _, part := range parts {
+		if part != "" {
+			path = filepath.Join(path, part)
+		}
+		p, err := windows.UTF16PtrFromString(path)
+		if err != nil {
+			return err
+		}
+		h, err := windows.CreateFile(p, windows.FILE_READ_ATTRIBUTES, windows.FILE_SHARE_READ|windows.FILE_SHARE_WRITE, nil,
+			windows.OPEN_EXISTING, windows.FILE_FLAG_OPEN_REPARSE_POINT|windows.FILE_FLAG_BACKUP_SEMANTICS, 0)
+		if err != nil {
+			return err
+		}
+		handles = append(handles, h)
+		var info windows.ByHandleFileInformation
+		if err := windows.GetFileInformationByHandle(h, &info); err != nil {
+			return err
+		}
+		if info.FileAttributes&windows.FILE_ATTRIBUTE_REPARSE_POINT != 0 || info.FileAttributes&windows.FILE_ATTRIBUTE_DIRECTORY == 0 {
+			return errors.New("Windows helper owner home must be a directory without reparse ancestors")
+		}
+		if err := checkFinalPath(h, p); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 const (
 	privateSDDL     = "O:BAG:BAD:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)"

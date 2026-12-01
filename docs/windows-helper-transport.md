@@ -29,10 +29,20 @@ token, memory, duplication or termination rights. SCM queries use read-only
 rights. The generic transport used by isolated tests is not this
 service identity policy.
 
+The primary token object also has an explicit SYSTEM/Administrators-only DACL;
+limited process-query permission does not grant token access. Before M2 can
+enable any core execution, the supervised acceptance test must prove this
+boundary with an actual unelevated owner process (see the script below).
+
 The single App executable dispatches `--helper-run`, `--install-helper` and
 `--uninstall-helper` before app-home/profile/logging, singleton checks or Wails.
 Service mode only accepts SCM launch as SYSTEM from the protected path. Normal
 App operation does not request elevation in M1; the UAC user flow follows in M3.
+It connects to SCM before opening installation files: `Execute` reports
+`START_PENDING`, sends progress checkpoints and limits preparation to 20 seconds.
+Early service errors are sent to the Application event log, source
+`LinkerHelper` or `LinkerHelperPreview` (event data remains available without a
+registered message resource). Once the private log opens, it also records state.
 
 An administrator terminal can explicitly run the App with `--install-helper`.
 It copies itself to `%ProgramFiles%\Linker\LinkerHelper.exe` and registers
@@ -41,6 +51,9 @@ The preview build uses `LinkerHelperPreview.exe`, service `LinkerHelperPreview`,
 its own pipe and `%ProgramData%\Linker\HelperPreview`. The stable data leaf is
 `%ProgramData%\Linker\Helper`. Windows known-folder APIs supply these roots;
 environment overrides, custom labels and owner-home arguments are rejected.
+Owner homes must be clean, absolute local paths below the volume root; dot,
+trailing-dot/space, ADS and reparse ancestor paths are rejected. This startup
+check does not authorize later file reads; M2 must validate each file at use time.
 
 The installer takes the SID and profile directory from its account token;
 an optional `--owner-sid` must match that account after elevation. Standard
@@ -51,7 +64,8 @@ their DACL. Users can read/execute the App copy. Existing writable objects or
 reparse points are rejected. The service object itself is also owned by
 Administrators and gives normal Users only query/read-control rights.
 Directory handles exclude delete sharing during
-install/use. `install.lock` serializes installation; after an interrupted
+install/use. The service releases the Program Files/ProgramData root handles
+after pinning the protected Linker children. `install.lock` serializes installation; after an interrupted
 installer, an administrator must inspect/clear the lock and `.previous`/`.new`
 artifacts before retrying. The installer does not silently erase recovery files.
 
@@ -79,5 +93,50 @@ Windows CI runs these tests. Administrative lifecycle and TUN tests on the
 owner's machine are separate, supervised checks; cross compilation alone
 does not validate service installation or recovery.
 
+## Supervised Windows acceptance (pending)
+
+Do not run installation on the owner's machine until the lead has confirmed
+an exclusive memory window and the owner has approved the UAC step. Use a
+preview App built with `GOARCH=amd64 make windows-app VERSION=v1.2.3 FLAVOR=preview`, independent service/pipe/data,
+and leave the normal App/profile and all proxy/DNS settings untouched. This
+checklist is prepared; it is not a claim that the tests have run.
+The cross-build CI publishes the preview payload, CLI, probe and checklist as
+the `Windows-helper-preview-acceptance` artifact. Downloading it does not install
+or run anything. The Windows CI only parses the PowerShell probe and compiles
+its P/Invoke declarations; it does not execute privileged acceptance checks.
+
+1. From the approved administrator session, install the preview App with
+   `--install-helper --label dev.linker.helper.preview`. As it is a GUI exe,
+   use PowerShell `Start-Process -Wait -PassThru` and inspect `ExitCode`;
+   there is no console output. Check private `install.log` / `helper.log` and
+   Application events for startup failures.
+2. Record `sc.exe qc LinkerHelperPreview`, `sc.exe sdshow LinkerHelperPreview`,
+   and `Get-Acl` for the installed binary and private data. The service must
+   use the protected App copy and LocalSystem; no normal-user write rights.
+3. In that administrator session, capture the actual process/token DACLs:
+   `powershell.exe -NoProfile -File scripts/windows-helper/check-access.ps1 -AuditDacl`.
+   This mode only reads ACLs and is not an unprivileged denial test.
+4. In the original **unelevated owner** session, run
+   `powershell.exe -NoProfile -File scripts/windows-helper/check-access.ps1`.
+   Limited process/image query must succeed; VM read/write, handle duplication,
+   thread creation, termination, token duplication/all access/impersonation and
+   token privilege changes must return `ERROR_ACCESS_DENIED`. The script never
+   duplicates a token or reads process memory. Elevated execution is refused.
+5. Verify `linker helper status --label dev.linker.helper.preview` as the normal
+   owner, and rejected pipe access from a different account when available.
+   Check/Start must still return the M1-disabled error without starting a core.
+6. Upgrade a second preview build; measure the stop/replace/start interval.
+   Under administrator supervision, test a failed new-service health check and
+   verify rollback files, the old executable/version, and restored pipe health.
+   A sharing violation while a service in a pending state releases its image
+   must fail safely; pending-state SCM PIDs are not trusted as process identities.
+7. Uninstall the preview service and confirm its pipe/executable/private leaf
+   disappear. Check the normal service/profile/proxy/DNS were unchanged.
+
+Record the exact commit, binary hashes, timestamps, commands, exit codes and
+actual ACL/probe results in the PR before calling service acceptance complete.
+
 Security references: Microsoft's [service access rights](https://learn.microsoft.com/en-us/windows/win32/services/service-security-and-access-rights)
 and [QueryServiceStatusEx PID validity rules](https://learn.microsoft.com/en-us/windows/win32/api/winsvc/nf-winsvc-queryservicestatusex).
+Token-object permissions and security-descriptor APIs follow Microsoft's
+[access-token access rights](https://learn.microsoft.com/en-us/windows/win32/secauthz/access-rights-for-access-token-objects).

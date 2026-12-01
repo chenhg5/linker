@@ -42,6 +42,22 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Parse Windows acceptance probe and compile its P/Invoke declarations
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          $path = (Resolve-Path scripts/windows-helper/check-access.ps1).Path
+          $ast = [Management.Automation.Language.Parser]::ParseFile($path, [ref]$tokens, [ref]$parseErrors)
+          if ($parseErrors.Count -gt 0) { throw ($parseErrors | Out-String) }
+          $sources = @($ast.FindAll({ param($node)
+            $node -is [Management.Automation.Language.StringConstantExpressionAst] -and
+            $node.StringConstantType -eq [Management.Automation.Language.StringConstantType]::SingleQuotedHereString
+          }, $true))
+          if ($sources.Count -ne 1) { throw 'Expected one P/Invoke declaration block' }
+          Add-Type -TypeDefinition $sources[0].Value
+          Write-Output 'Probe syntax and declarations passed; no service/process probe was executed.'
       - name: Vet
         shell: bash
         run: make vet
@@ -102,6 +118,19 @@ jobs:
             GOARCH=$arch make windows-resource-check VERSION=v1.2.3 KIND=gui EXE=bin/Linker.exe
           done
           test -z "$(find cmd/linker cmd/linker-app -name 'rsrc_windows_*.syso' -print)"
+      - name: Build isolated Windows helper acceptance payload
+        run: |
+          GOARCH=amd64 make windows-app VERSION=v1.2.3 FLAVOR=preview
+          mv bin/Linker.exe bin/Linker-Preview-amd64.exe
+          GOARCH=amd64 make windows-resource-check VERSION=v1.2.3 KIND=gui EXE=bin/Linker-Preview-amd64.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Windows-helper-preview-acceptance
+          path: |
+            bin/Linker-Preview-amd64.exe
+            bin/linker-windows-amd64.exe
+            scripts/windows-helper/check-access.ps1
+            docs/windows-helper-transport.md
 
   tun-e2e:
     # Enhanced mode end to end: real TUN, Linker Helper and Fake IP inside a
