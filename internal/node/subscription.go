@@ -82,6 +82,11 @@ type ClashConfig struct {
 	Rules       []string         `yaml:"rules"`
 	// RuleProviders are remote rule lists that RULE-SET rules name.
 	RuleProviders map[string]map[string]any `yaml:"rule-providers"`
+	// Hosts and DNS are kept as YAML nodes: their key order matters.
+	Hosts yaml.Node `yaml:"hosts"`
+	DNS   struct {
+		NameserverPolicy yaml.Node `yaml:"nameserver-policy"`
+	} `yaml:"dns"`
 }
 
 // ParseClash parses a Clash YAML config.

@@ -119,6 +119,16 @@ func netPolicy(remove bool) func(context.Context, Caller, map[string]any) (any, 
 	}
 }
 
+func subEditSchema() map[string]any {
+	return schema(map[string]any{
+		"name": str("subscription name"), "interval": str("e.g. 12h; \"0\" for manual"),
+		"filter": str("keep nodes whose name matches this regex"), "exclude": str("drop nodes whose name matches this regex"),
+		"rename": map[string]any{"type": "array", "description": "regex renames in order; replace may use $1",
+			"items": map[string]any{"type": "object", "properties": map[string]any{"pattern": str("regex"), "replace": str("replacement")}, "required": []string{"pattern"}}},
+		"flag": boolean("put the country flag before names"), "dry_run": boolean("validate only (set_subscription)"),
+	}, "name")
+}
+
 // post sends the tool arguments (renamed via keys) as the request body.
 func post(path string) func(context.Context, Caller, map[string]any) (any, error) {
 	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
@@ -129,6 +139,10 @@ func post(path string) func(context.Context, Caller, map[string]any) (any, error
 }
 
 var tools = []tool{
+	{Name: "export_profile_backup", Description: "Export a versioned configuration document. Credentials and all URLs are omitted by default. include_secrets explicitly includes sensitive unencrypted credentials and URLs; handle the result as a private file. backup_id optionally exports a local recovery point.", InputSchema: schema(map[string]any{"include_secrets": boolean("explicitly include credentials and URLs; sensitive unencrypted file"), "backup_id": str("optional recovery point ID")}), Annotations: readOnly, call: post("/v1/profile/backup")},
+	{Name: "list_profile_backups", Description: "List metadata for the ten retained local full recovery points, without their credentials.", InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/profile/backups")},
+	{Name: "preview_profile_restore", Description: "Preview a configuration backup without applying it. Supply data or backup_id. Returns redacted changes, missing dependencies and an expiring preview_id. Missing credentials block apply; re-export with credentials to resolve them.", InputSchema: schema(map[string]any{"data": str("backup document JSON as text"), "backup_id": str("local recovery point ID")}), Annotations: readOnly, call: post("/v1/profile/restore/preview")},
+	{Name: "restore_profile", Description: "Apply a previously reviewed preview_id if configuration and personal group choices have not changed. Writes a full local 0600 recovery point first. Preserves system-proxy/enhanced-mode activation and helper handoff state. dry_run validates without applying.", InputSchema: schema(map[string]any{"preview_id": str("ID from preview_profile_restore"), "dry_run": boolean("validate only")}, "preview_id"), Annotations: destructive, call: post("/v1/profile/restore")},
 	{Name: "status", Description: "Linker status: running or not, mode, local proxy address, system proxy, policy groups and what each currently uses.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/status")},
 	{Name: "traffic", Description: "Current upload/download speed (bytes/s), totals and number of open connections.",
@@ -161,6 +175,14 @@ var tools = []tool{
 	{Name: "remove_network_policy", Description: "Delete a network policy by name.",
 		InputSchema: schema(map[string]any{"name": str("policy name"), "dry_run": boolean("validate only")}, "name"),
 		Annotations: changes, call: netPolicy(true)},
+	{Name: "list_subscriptions", Description: "Subscriptions: node count, data used and left and expiry as the provider reports them (usage.alert: expired, exhausted, expiring within 7 days, low at 90% used), update interval, last successful update, and the last error with failures in a row (cached nodes stay in use). URLs are masked.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/subscriptions")},
+	{Name: "update_subscriptions", Description: "Fetch subscriptions now (names; empty = all). A failure keeps the cached nodes.",
+		InputSchema: schema(map[string]any{"names": strs("subscription names; empty = all")}), Annotations: changes, call: post("/v1/subscriptions/update")},
+	{Name: "preview_subscription", Description: "Show, without saving, how filter/exclude regexes, renames and flags would name and filter a subscription's cached nodes, which references (groups, rules, nicknames, network policies, selections) would follow renamed nodes, and which would lose dropped ones. Use before set_subscription.",
+		InputSchema: subEditSchema(), Annotations: readOnly, call: post("/v1/subscriptions/preview")},
+	{Name: "set_subscription", Description: "Change a subscription: interval (e.g. 12h; \"0\" for manual), filter (keep matching names; \"\" for all), exclude (drop matching names), rename (ordered regex replacements, e.g. remove a provider prefix), flag (put the country flag before names). Omitted fields stay. Renamed nodes keep their place in groups, rules and selections.",
+		InputSchema: subEditSchema(), Annotations: changes, call: post("/v1/subscriptions/set")},
 	{Name: "check_sites", Description: "Whether Google, YouTube, ChatGPT, GitHub, Netflix and Baidu open through Linker right now, with time and the node used.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: post("/v1/check")},
 	{Name: "locate_nodes", Description: "Measure the country and city of each node's real exit IP (through the node, cached 24 h; no country means the check failed). Use when names do not say where a node is.",
@@ -236,8 +258,13 @@ var tools = []tool{
 	{Name: "explain_route", Description: "Which rule, group chain and node a request to host (optionally from an app) would use, and why. Does not send traffic.",
 		InputSchema: schema(map[string]any{
 			"host": str("domain or IP"), "process": str("app name or path, e.g. Cursor"), "port": map[string]any{"type": "integer"},
-			"resolve": boolean("resolve the host for IP rules"),
+			"resolve":  boolean("resolve the host for IP rules"),
+			"src_port": map[string]any{"type": "integer"}, "protocol": str("sniffed HTTP, HTTPS (TLS) or QUIC"),
+			"network": str("tcp or udp"),
 		}, "host"), Annotations: readOnly, call: post("/v1/route/explain")},
+	{Name: "dns_query", Description: "Which DNS server Linker uses for a domain (hosts, per-domain server, direct, remote or fake IP) and why; while Linker runs, also the answer and whether it is a fake IP.",
+		InputSchema: schema(map[string]any{"name": str("domain to look up"), "type": str("query type, default A (AAAA, ...)")}, "name"),
+		Annotations: readOnly, call: post("/v1/dns/query")},
 	{Name: "test_latency", Description: "Measure latency through nodes or groups (fastest first). Needs Linker running.",
 		InputSchema: schema(map[string]any{"names": strs("node or group names; empty = every node"), "group": str("test every member of this group")}),
 		Annotations: readOnly, call: post("/v1/test")},
@@ -247,9 +274,17 @@ var tools = []tool{
 	{Name: "set_mode", Description: "Switch outbound mode: rule (follow rules), global (everything via proxy) or direct (no proxy).",
 		InputSchema: schema(map[string]any{"mode": map[string]any{"type": "string", "enum": []string{"rule", "global", "direct"}}, "dry_run": boolean("validate only")}, "mode"),
 		Annotations: changes, call: post("/v1/mode")},
-	{Name: "add_rule", Description: "Insert a rule TYPE,VALUE,POLICY (e.g. DOMAIN-SUFFIX,openai.com,Proxy or PROCESS-NAME,Cursor,US). Position 0 = top (wins first).",
+	{Name: "add_rule", Description: "Insert a rule TYPE,VALUE,POLICY (e.g. DOMAIN-SUFFIX,openai.com,Proxy or PROCESS-NAME,Cursor,US). Position 0 = top (wins first), after device rules, which always come first.",
 		InputSchema: schema(map[string]any{"rule": str("TYPE,VALUE,POLICY"), "position": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}, "rule"),
 		Annotations: changes, call: post("/v1/rules/add")},
+	{Name: "rule_types", Description: "Rule types (with what each value is and an example), and the policies (DIRECT, REJECT, groups, nodes) and rule sets a rule can name.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/rules/types")},
+	{Name: "check_rule", Description: "Check a rule's syntax, policy and rule sets without saving it; ok false comes with error and suggestion. Pass index to check it as a replacement for that rule.",
+		InputSchema: schema(map[string]any{"rule": str("rule text"), "index": map[string]any{"type": "integer"}}, "rule"),
+		Annotations: readOnly, call: post("/v1/rules/check")},
+	{Name: "update_rule", Description: "Replace the rule at index in place (the final MATCH rule can only change its policy). Device rules (exact SRC-IP-CIDR) stay first.",
+		InputSchema: schema(map[string]any{"index": map[string]any{"type": "integer"}, "rule": str("new rule text"), "dry_run": boolean("validate only")}, "index", "rule"),
+		Annotations: changes, call: post("/v1/rules/update")},
 	{Name: "move_rule", Description: "Move the rule at index from to index to (earlier rules win). The final MATCH rule stays last.",
 		InputSchema: schema(map[string]any{"from": map[string]any{"type": "integer"}, "to": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}, "from", "to"),
 		Annotations: changes, call: post("/v1/rules/move")},

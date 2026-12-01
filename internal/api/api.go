@@ -7,6 +7,7 @@ package api
 import (
 	"time"
 
+	"github.com/chenhg5/linker/internal/backup"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/netaudit"
 	"github.com/chenhg5/linker/internal/netinfo"
@@ -176,6 +177,61 @@ type SubscriptionInfo struct {
 	// up to the interval). The cached nodes stay in use meanwhile.
 	LastAttempt string `json:"last_attempt,omitempty"`
 	Failures    int    `json:"failures,omitempty"`
+	// Usage is the plan as the provider reports it (subscription-userinfo
+	// header), as of the last successful update; nil if it does not.
+	Usage *SubscriptionUsage `json:"usage,omitempty"`
+	// SuggestedInterval is the provider's update interval
+	// (profile-update-interval), e.g. "24h0m0s".
+	SuggestedInterval string `json:"suggested_interval,omitempty"`
+}
+
+// SubscriptionSet is POST /v1/subscriptions/set (and, without saving,
+// /v1/subscriptions/preview): change one subscription; nil fields stay.
+// Interval "0" means update by hand only. Renamed nodes keep their place
+// in groups, rules, nicknames, network policies and selections.
+type SubscriptionSet struct {
+	Name     string                `json:"name"`
+	Interval *string               `json:"interval,omitempty"`
+	Filter   *string               `json:"filter,omitempty"`
+	Exclude  *string               `json:"exclude,omitempty"`
+	Rename   *[]profile.RenameRule `json:"rename,omitempty"`
+	Flag     *bool                 `json:"flag,omitempty"`
+	DryRun   bool                  `json:"dry_run,omitempty"`
+}
+
+// SubscriptionPreview is POST /v1/subscriptions/preview: the cached nodes
+// as the edit would name and filter them, the references that would follow
+// renamed nodes, and the ones that would lose dropped nodes.
+type SubscriptionPreview struct {
+	Nodes   []profile.SubscriptionNode `json:"nodes"`
+	Total   int                        `json:"total"`
+	Kept    int                        `json:"kept"`
+	Renamed int                        `json:"renamed"`
+	Follow  []NodeRefChange            `json:"follow,omitempty"`
+	Lost    []NodeRefChange            `json:"lost,omitempty"`
+}
+
+// NodeRefChange is a node the profile refers to (Where) that an edit
+// renames (NewName) or drops (NewName empty).
+type NodeRefChange struct {
+	Name    string   `json:"name"`
+	NewName string   `json:"new_name,omitempty"`
+	Where   []string `json:"where"`
+}
+
+// SubscriptionUsage is a plan's data and expiry. Total 0 means the
+// provider gave no limit; Expire is empty without an expiry. Alert is
+// expired, exhausted (no data left), expiring (7 days or less), low (90%
+// used) or empty.
+type SubscriptionUsage struct {
+	Upload    int64  `json:"upload"`
+	Download  int64  `json:"download"`
+	Used      int64  `json:"used"`
+	Total     int64  `json:"total"`
+	Remaining int64  `json:"remaining"`
+	Expire    string `json:"expire,omitempty"`
+	DaysLeft  *int   `json:"days_left,omitempty"`
+	Alert     string `json:"alert,omitempty"`
 }
 
 // SubscriptionUpdateResult is POST /v1/subscriptions/update.
@@ -189,11 +245,66 @@ type SubscriptionUpdateResult struct {
 
 // RuleList is GET /v1/rules.
 type RuleList struct {
-	Rules []profile.Rule `json:"rules"`
+	Rules []RuleInfo `json:"rules"`
 }
 
-// RuleAdd is POST /v1/rules/add. Position 0 inserts at the top; -1 (or a
-// position past the end) inserts just before the final MATCH rule.
+// Rule sources: which page wrote a rule, or the role it plays.
+const (
+	RuleSourceDevice   = "device"   // Devices page: SRC-IP-CIDR of one host; always first
+	RuleSourceApp      = "app"      // Apps page: PROCESS-NAME, PROCESS-PATH
+	RuleSourceBrowser  = "browser"  // browser profiles: IN-USER
+	RuleSourceSite     = "site"     // Sites page: DOMAIN, DOMAIN-SUFFIX
+	RuleSourceCategory = "category" // Sites page: a site category's lines
+	RuleSourceList     = "list"     // Sites page: a subscribed rule list (RULE-SET)
+	RuleSourceFinal    = "final"    // the final MATCH rule
+	RuleSourceManual   = "manual"   // anything else
+)
+
+// RuleInfo is one rule of GET /v1/rules: the parsed rule, where it comes
+// from, and the parse error of a line Linker cannot read.
+type RuleInfo struct {
+	profile.Rule
+	Source string `json:"source,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// RuleTypes is GET /v1/rules/types: what a rule editor can offer.
+type RuleTypes struct {
+	Types []profile.RuleTypeInfo `json:"types"`
+	// Policies a rule can name: DIRECT, REJECT, groups, then nodes.
+	Policies []string `json:"policies"`
+	Groups   []string `json:"groups"`
+	// RuleSets are the profile's rule set names, for RULE-SET rules.
+	RuleSets []string `json:"rule_sets"`
+}
+
+// RuleCheck is POST /v1/rules/check: validate a rule line without saving
+// it. Index, when set, checks it as a replacement for that rule.
+type RuleCheck struct {
+	Rule  string `json:"rule"`
+	Index *int   `json:"index,omitempty"`
+}
+
+// RuleCheckResult reports whether a rule is valid; Rule is the parsed rule
+// (with AND/OR/NOT conditions) when it is.
+type RuleCheckResult struct {
+	OK         bool          `json:"ok"`
+	Rule       *profile.Rule `json:"rule,omitempty"`
+	Error      string        `json:"error,omitempty"`
+	Suggestion string        `json:"suggestion,omitempty"`
+}
+
+// RuleUpdate is POST /v1/rules/update: replace the rule at Index in place.
+// The final MATCH rule can only become another MATCH rule.
+type RuleUpdate struct {
+	Index  int    `json:"index"`
+	Rule   string `json:"rule"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// RuleAdd is POST /v1/rules/add. Position 0 inserts at the top (after the
+// device rules, which always come first); -1 (or a position past the end)
+// inserts just before the final MATCH rule.
 type RuleAdd struct {
 	Rule     string `json:"rule"`
 	Position int    `json:"position"`
@@ -213,6 +324,25 @@ type ExplainRequest struct {
 	// Resolve looks the host up with the system resolver for IP rules.
 	Resolve bool `json:"resolve,omitempty"`
 	Verbose bool `json:"verbose,omitempty"`
+}
+
+// DNSQuery is POST /v1/dns/query.
+type DNSQuery struct {
+	Name string `json:"name"`
+	// Type is the query type: A (default), AAAA, or another DNS type.
+	Type string `json:"type,omitempty"`
+}
+
+// DNSQueryResult says which DNS server Linker uses for a name and, while
+// the core runs, what it answers.
+type DNSQueryResult struct {
+	route.DNSExplanation
+	// Live: the running core answered the query (Rcode, Answers).
+	Live    bool             `json:"live"`
+	Rcode   string           `json:"rcode,omitempty"`
+	Answers []core.DNSRecord `json:"answers,omitempty"`
+	// LiveError says why the core could not be asked.
+	LiveError string `json:"live_error,omitempty"`
 }
 
 // SystemProxyRequest is POST /v1/system-proxy.
@@ -356,6 +486,10 @@ type Settings struct {
 	TestURL              string   `json:"test_url"`
 	DNSRemote            []string `json:"dns_remote"`
 	DNSDirect            []string `json:"dns_direct"`
+	// DNSHosts and DNSPolicy are dns.hosts and dns.policy. On PUT, leaving
+	// one out keeps it; an empty map or list clears it.
+	DNSHosts  map[string]profile.HostValue `json:"dns_hosts"`
+	DNSPolicy []profile.DNSPolicy          `json:"dns_policy"`
 	// LaunchAtLogin is nil when unchanged (PUT) or unsupported (GET outside the app).
 	LaunchAtLogin          *bool `json:"launch_at_login,omitempty"`
 	LaunchAtLoginSupported bool  `json:"launch_at_login_supported"`
@@ -363,7 +497,8 @@ type Settings struct {
 }
 
 // RuleMove is POST /v1/rules/move: move the rule at From to index To.
-// The final MATCH rule cannot move, and nothing can move below it.
+// The final MATCH rule cannot move, and nothing can move below it. Device
+// rules stay first: they move among themselves, other rules below them.
 type RuleMove struct {
 	From   int  `json:"from"`
 	To     int  `json:"to"`
@@ -699,4 +834,42 @@ type DeviceRoute struct {
 	IP     string `json:"ip"`
 	Via    string `json:"via"` // follow, proxy, auto, direct, reject, country, node:<name>
 	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// BackupExportRequest defaults to an export without credentials or URLs.
+// BackupID selects a local recovery point; empty exports current configuration.
+type BackupExportRequest struct {
+	IncludeSecrets bool   `json:"include_secrets,omitempty"`
+	BackupID       string `json:"backup_id,omitempty"`
+}
+type BackupExport struct {
+	Data            string `json:"data"`
+	Filename        string `json:"filename"`
+	IncludesSecrets bool   `json:"includes_secrets"`
+}
+type BackupList struct {
+	Backups []backup.Info `json:"backups"`
+}
+type RestorePreviewRequest struct {
+	Data     string `json:"data,omitempty"`
+	BackupID string `json:"backup_id,omitempty"`
+}
+type RestorePreview struct {
+	IncludesSecrets bool                `json:"includes_secrets"`
+	PreviewID       string              `json:"preview_id"`
+	BaseRevision    string              `json:"base_revision"`
+	ExpiresAt       time.Time           `json:"expires_at"`
+	Changes         []backup.Difference `json:"changes"`
+	Issues          []string            `json:"issues"`
+	Warnings        []string            `json:"warnings"`
+	CanApply        bool                `json:"can_apply"`
+}
+type RestoreRequest struct {
+	PreviewID string `json:"preview_id"`
+	DryRun    bool   `json:"dry_run,omitempty"`
+}
+type RestoreResult struct {
+	Change
+	BackupID    string `json:"backup_id,omitempty"`
+	ReloadError string `json:"reload_error,omitempty"`
 }

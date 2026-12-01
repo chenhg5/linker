@@ -1,0 +1,42 @@
+# UI smoke test
+
+`smoke.cjs` runs the built UI (`internal/webui/dist`, the copy embedded in
+the app) against a real daemon in Chromium, the way the desktop app does:
+one origin serves the UI and forwards `/v1` to the daemon.
+
+```bash
+cd scripts/ui-smoke && npm ci && npx playwright install chromium   # once
+make ui-smoke                                                       # builds bin/linker, then runs it
+UI_SMOKE_DIR=/tmp/ui-smoke make ui-smoke                            # keep output in a known folder
+```
+
+Nothing leaves the machine: the daemon gets a temporary home and free
+local ports, its nodes point at a local port nobody listens on (the core
+starts, traffic goes nowhere), and the update check is pointed at a local
+stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
+
+## Checks
+
+- Every page (Home, Locations, Apps, Devices, Sites, AI, Settings, Policies,
+  Requests, Stats, Rules, Subscriptions, Diagnostics, Profile, Network
+  audit), in light and dark at 1100 and 860 px wide: no console errors, no
+  uncaught page errors, no failed or 5xx requests, no error screen, and
+  nothing that scrolls sideways (the page or any scrolling element).
+- Switching mode on Home (global, direct, rule), checked against
+  `GET /v1/status`.
+- Adding a rule with the Rules page form (it must land after the device
+  rule) and removing it.
+- Routing a site from the Sites page, checked against `GET /v1/sites`.
+- The enhanced mode switch where the Linker Helper cannot be installed
+  (Linux CI): a message says why, the switch settles off and the page keeps
+  working.
+
+Output: one `PASS`/`FAIL` line per check and `RESULT pass=N fail=M`; exit
+code 1 on any failure, 2 when it cannot start. `UI_SMOKE_DIR` gets
+`screenshots/` (failures only, or every page with `UI_SMOKE_SHOTS=all`),
+`log.json` (each check, console errors and warnings) and `daemon.log`. CI
+runs it in the `ui-smoke` job and uploads them when it fails.
+
+Environment: `LINKER_BIN` (default `bin/linker`), `UI_SMOKE_DIR`,
+`UI_SMOKE_SHOTS=all`, `UI_SMOKE_DIST` (another built UI, e.g. to check that
+the test catches a broken one).

@@ -31,7 +31,7 @@ func controllerFrom(opts option.Options) *controller {
 	return &controller{base: "http://" + c.ExternalController, secret: c.Secret}
 }
 
-var statsClient = &http.Client{Timeout: 3 * time.Second}
+var statsClient = &http.Client{Timeout: 6 * time.Second}
 
 func (c *Core) ctl() (*controller, error) {
 	c.mu.Lock()
@@ -46,7 +46,11 @@ func (c *Core) ctl() (*controller, error) {
 }
 
 func (k *controller) do(method, path string, out any) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	return k.doCtx(context.Background(), method, path, out)
+}
+
+func (k *controller) doCtx(ctx context.Context, method, path string, out any) error {
+	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, k.base+path, nil)
 	if err != nil {

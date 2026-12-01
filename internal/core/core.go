@@ -105,3 +105,25 @@ type Fetcher interface {
 type Downloader interface {
 	Download(ctx context.Context, outbound, url string, max int64) (n int64, took time.Duration, err error)
 }
+
+// DNSResolver is implemented by cores that can answer a DNS query with
+// their own DNS settings (hosts, per-domain servers, fake IPs), as an app
+// would see it.
+type DNSResolver interface {
+	QueryDNS(ctx context.Context, name, qtype string) (*DNSResponse, error)
+}
+
+// DNSResponse is the core's answer to one query.
+type DNSResponse struct {
+	// Rcode is the response code, e.g. NOERROR or NXDOMAIN.
+	Rcode   string      `json:"rcode"`
+	Answers []DNSRecord `json:"answers,omitempty"`
+}
+
+// DNSRecord is one answer record.
+type DNSRecord struct {
+	Name string `json:"name"`
+	Type string `json:"type"`
+	TTL  uint32 `json:"ttl"`
+	Data string `json:"data"`
+}

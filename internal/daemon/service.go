@@ -108,6 +108,13 @@ type subCache struct {
 	// failed fetches in a row, for backing off (subRetryAfter).
 	LastAttempt time.Time `yaml:"last_attempt,omitempty"`
 	Failures    int       `yaml:"failures,omitempty"`
+	// Usage is the plan's data and expiry (subscription-userinfo), and
+	// Suggested the provider's update interval (profile-update-interval).
+	Usage     *subUsage `yaml:"usage,omitempty"`
+	Suggested string    `yaml:"suggested_interval,omitempty"`
+	// Alerted is the plan alert last put in the event log, to note each
+	// once.
+	Alerted string `yaml:"alerted,omitempty"`
 }
 
 // Service implements the daemon's operations. It is safe for concurrent use.
@@ -162,13 +169,15 @@ type Service struct {
 	spAt    time.Time
 	spCache *sysproxy.Status
 
-	mu       sync.Mutex
-	prof     *profile.Profile
-	rev      string
-	st       state
-	subs     map[string]*subCache
-	lastErr  string
-	warnings []string
+	restorePreviews map[string]restorePreview
+	restoring       bool // guarded by mu; selections are supplied by a confirmed restore
+	mu              sync.Mutex
+	prof            *profile.Profile
+	rev             string
+	st              state
+	subs            map[string]*subCache
+	lastErr         string
+	warnings        []string
 }
 
 // privateAddr returns a free loopback address for the core's stats API.
@@ -362,7 +371,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if s.wantRemote(p) {
 		ctrl = s.ctrlTUN
 	}
-	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6(), TUNDNS: tunDNSListen,
+	res, err := compile.SingBox(r, compile.Options{Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6(), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"),
@@ -402,6 +411,10 @@ func (s *Service) captureSelection() {
 
 // apply validates p and, unless dry, saves it and reloads a running core.
 func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Change, error) {
+	return s.applyConfig(p, dry, summary, "")
+}
+
+func (s *Service) applyConfig(p *profile.Profile, dry bool, summary, backupReason string) (api.Change, error) {
 	// The new profile may bring other network policies: build with the
 	// overlay it gives, and keep that only if the change is applied.
 	prevOv := s.netOv
@@ -418,7 +431,21 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 		ch.Revision = s.rev
 		return ch, nil
 	}
+	if !s.restoring && revision(p) != s.rev && (backupReason != "" || bulkRulesChanged(s.prof.Rules, p.Rules)) {
+		if backupReason == "" {
+			backupReason = "before bulk rule change"
+		}
+		currentOverlay := s.netOv
+		s.netOv = prevOv
+		_, backupErr := s.saveBackupLocked(backupReason)
+		s.netOv = currentOverlay
+		if backupErr != nil {
+			s.netOv = prevOv
+			return api.Change{}, backupErr
+		}
+	}
 	if err := p.Save(s.profilePath()); err != nil {
+		s.netOv = prevOv
 		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
 	}
 	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
@@ -428,7 +455,9 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 		// still says which live picks were a network policy's.
 		cur := s.netOv
 		s.netOv = prevOv
-		s.captureSelection()
+		if !s.restoring {
+			s.captureSelection()
+		}
 		s.netOv = cur
 		// Selections captured just now go into the reloaded config.
 		_, _, cfg, err = s.build(p)
@@ -856,7 +885,7 @@ func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	return s.apply(p, req.DryRun, "profile replaced")
+	return s.applyConfig(p, req.DryRun, "profile replaced", "before profile replacement")
 }
 
 // CheckProfile validates the current profile (or the given YAML).
@@ -895,7 +924,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 		return api.ClashImportResult{}, errorf(api.CodeInvalid, "pass a Clash or mihomo config with proxies and proxy-groups", "%v", err)
 	}
 	p.Listen, p.AllowLAN, p.DNS, p.Subscriptions = s.prof.Listen, s.prof.AllowLAN, s.prof.DNS, s.prof.Subscriptions
-	ch, err := s.apply(p, req.DryRun, "profile replaced from Clash config")
+	ch, err := s.applyConfig(p, req.DryRun, "profile replaced from Clash config", "before Clash import")
 	if err != nil {
 		return api.ClashImportResult{}, err
 	}
@@ -1183,31 +1212,13 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 	return api.TestResult{URL: testURL, Results: delays}, nil
 }
 
-// Rules lists parsed rules.
-func (s *Service) Rules() api.RuleList {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := api.RuleList{Rules: []profile.Rule{}}
-	for _, line := range s.prof.Rules {
-		r, err := profile.ParseRule(line)
-		if err != nil {
-			r = profile.Rule{Line: line}
-		}
-		out.Rules = append(out.Rules, r)
-	}
-	return out
-}
-
 // AddRule inserts a rule.
 func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rule, err := profile.ParseRule(req.Rule)
-	if err != nil {
-		return api.Change{}, errorf(api.CodeBadRequest, "format: TYPE,VALUE,POLICY e.g. DOMAIN-SUFFIX,openai.com,Proxy", "%v", err)
-	}
-	if rule.Type == profile.RuleMatch {
-		return api.Change{}, errorf(api.CodeBadRequest, "edit the profile to change the final rule", "MATCH cannot be added; the profile already ends with one")
+	rule, e := s.checkRule(s.prof, req.Rule, nil)
+	if e != nil {
+		return api.Change{}, e
 	}
 	p := s.prof.Clone()
 	// A rule for the same target replaces the old one instead of stacking
@@ -1232,6 +1243,12 @@ func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 	pos := req.Position
 	if pos < 0 || pos > end {
 		pos = end
+	}
+	// Device rules stay first: a device rule goes among them, others after.
+	if devs := deviceRun(p.Rules); isDeviceRule(rule) {
+		pos = min(pos, devs)
+	} else {
+		pos = max(pos, devs)
 	}
 	p.Rules = append(p.Rules[:pos], append([]string{rule.Line}, p.Rules[pos:]...)...)
 	summary := fmt.Sprintf("rule %q added at %d", rule.Line, pos)
@@ -1259,6 +1276,14 @@ func (s *Service) MoveRule(req api.RuleMove) (api.Change, error) {
 	line := p.Rules[req.From]
 	rest := append(append([]string{}, p.Rules[:req.From]...), p.Rules[req.From+1:]...)
 	p.Rules = append(append(append([]string{}, rest[:req.To]...), line), rest[req.To:]...)
+	if devicesFirst(s.prof.Rules) && !devicesFirst(p.Rules) {
+		devs := deviceRun(s.prof.Rules)
+		hint := fmt.Sprintf("device rules stay at 0-%d; move other rules to %d or below", devs-1, devs)
+		if devs == 0 {
+			hint = "device rules stay above other rules"
+		}
+		return api.Change{}, errorf(api.CodeBadRequest, hint, "cannot move rule %d to %d: device rules come first", req.From, req.To)
+	}
 	return s.apply(p, req.DryRun, fmt.Sprintf("rule %q moved to %d", line, req.To))
 }
 
@@ -1300,7 +1325,7 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, err := s.resolve(s.prof)
+	r, err := s.resolve(s.withOverlay(s.prof))
 	if err != nil {
 		return nil, errorf(api.CodeInvalid, "", "%v", err)
 	}
@@ -1313,6 +1338,8 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 		}
 		return ""
 	}
+	req.ASNPrefixes = s.asnPrefixes(s.prof)
+	req.NetworkSnapshot = s.buildNetwork()
 	ex, err := route.Explain(r, req.Request, sel, req.Verbose)
 	if err != nil {
 		return nil, errorf(api.CodeBadRequest, "", "%v", err)
@@ -1339,6 +1366,8 @@ func (s *Service) Subscriptions(secrets bool) []api.SubscriptionInfo {
 		if !c.LastAttempt.IsZero() {
 			info.LastAttempt = c.LastAttempt.Format(time.RFC3339)
 		}
+		info.Usage = usageInfo(c.Usage, time.Now())
+		info.SuggestedInterval = c.Suggested
 		out = append(out, info)
 	}
 	return out
@@ -1352,10 +1381,13 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	if u, err := url.Parse(req.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return api.Change{}, errorf(api.CodeBadRequest, "", "url must be http or https")
 	}
-	if req.Interval != "" {
-		if _, err := time.ParseDuration(req.Interval); err != nil {
-			return api.Change{}, errorf(api.CodeBadRequest, "e.g. 12h", "interval: %v", err)
+	explicit := req.Interval != ""
+	if explicit {
+		iv, err := normInterval(req.Interval)
+		if err != nil {
+			return api.Change{}, err
 		}
+		req.Interval = iv
 	}
 	s.mu.Lock()
 	for _, sub := range s.prof.Subscriptions {
@@ -1378,6 +1410,13 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	if fetched != nil {
 		if err := s.saveSub(req.Name, fetched); err != nil {
 			return api.Change{}, errorf(api.CodeInternal, "", "%v", err)
+		}
+	}
+	if !explicit {
+		// Not given: the provider's suggestion, else a day.
+		req.Interval = defaultSubInterval
+		if fetched != nil && fetched.Suggested != "" {
+			req.Interval = fetched.Suggested
 		}
 	}
 	p := s.prof.Clone()
@@ -1443,13 +1482,13 @@ func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
 var subscriptionUA = "Linker/" + version.Version + " clash.meta"
 
 func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCache, error) {
-	body, err := s.download(ctx, sub.URL, s.http)
+	body, hdr, err := s.downloadHeader(ctx, sub.URL, s.http)
 	if err != nil && s.core.Running() {
 		// Retry through Linker's own proxy, for providers blocked locally.
 		if host, port, perr := s.listenHostPort(); perr == nil {
 			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
 			via := &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
-			body, err = s.download(ctx, sub.URL, via)
+			body, hdr, err = s.downloadHeader(ctx, sub.URL, via)
 		}
 	}
 	if err != nil {
@@ -1461,24 +1500,36 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 		return nil, errors.New(subError(err, sub.URL))
 	}
 	now := time.Now().UTC()
-	return &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: now, LastAttempt: now, Skipped: parsed.Skipped}, nil
+	c := &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: now, LastAttempt: now, Skipped: parsed.Skipped,
+		Suggested: parseUpdateInterval(hdr.Get("Profile-Update-Interval"))}
+	if u, ok := parseUserinfo(hdr.Get("Subscription-Userinfo")); ok {
+		c.Usage = &u
+	}
+	return c, nil
 }
 
 func (s *Service) download(ctx context.Context, u string, client *http.Client) ([]byte, error) {
+	b, _, err := s.downloadHeader(ctx, u, client)
+	return b, err
+}
+
+// downloadHeader is download that also returns the response headers.
+func (s *Service) downloadHeader(ctx context.Context, u string, client *http.Client) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	req.Header.Set("User-Agent", subscriptionUA)
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("HTTP %s", resp.Status)
+		return nil, nil, fmt.Errorf("HTTP %s", resp.Status)
 	}
-	return io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	b, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	return b, resp.Header, err
 }
 
 // UpdateSubscriptions fetches the named subscriptions (all when empty) and
@@ -1512,6 +1563,15 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 	defer s.mu.Unlock()
 	for _, res := range results {
 		if c, ok := fetched[res.Name]; ok {
+			c.Alerted = s.loadSub(res.Name).Alerted
+			if c.Usage != nil {
+				if a := subAlert(*c.Usage, time.Now()); a != c.Alerted {
+					if a != "" {
+						s.event("subscription", "%s: %s", res.Name, alertText(a, *c.Usage))
+					}
+					c.Alerted = a
+				}
+			}
 			if err := s.saveSub(res.Name, c); err != nil {
 				return results, errorf(api.CodeInternal, "", "%v", err)
 			}

@@ -111,3 +111,45 @@ func TestDeviceTools(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainRouteForwardsSourcePortAndProtocol(t *testing.T) {
+	called := false
+	run(t, func(ctx context.Context, method, path string, in, out any) error {
+		b, _ := json.Marshal(in)
+		var args map[string]any
+		if err := json.Unmarshal(b, &args); err != nil {
+			t.Fatal(err)
+		}
+		if path != "/v1/route/explain" || args["src_port"] != float64(50500) || args["protocol"] != "HTTPS" {
+			t.Fatalf("arguments %s", b)
+		}
+		called = true
+		*(out.(*json.RawMessage)) = []byte(`{"policy":"DIRECT"}`)
+		return nil
+	}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"explain_route","arguments":{"host":"example.com","src_port":50500,"protocol":"HTTPS"}}}`)
+	if !called {
+		t.Fatal("explain tool not called")
+	}
+}
+
+func TestProfileBackupTools(t *testing.T) {
+	var got []string
+	call := func(ctx context.Context, method, path string, in, out any) error {
+		got = append(got, method+" "+path)
+		*(out.(*json.RawMessage)) = json.RawMessage(`{"ok":true}`)
+		return nil
+	}
+	res := run(t, call,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"export_profile_backup","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_profile_backups","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"preview_profile_restore","arguments":{"backup_id":"fixture-id"}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"restore_profile","arguments":{"preview_id":"fixture-preview","dry_run":true}}}`)
+	if strings.Join(got, ",") != "POST /v1/profile/backup,GET /v1/profile/backups,POST /v1/profile/restore/preview,POST /v1/profile/restore" {
+		t.Fatal("wrong backup API routes")
+	}
+	for _, r := range res {
+		if r["result"].(map[string]any)["isError"] != false {
+			t.Fatal("backup tool failed")
+		}
+	}
+}

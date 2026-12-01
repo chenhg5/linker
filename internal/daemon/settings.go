@@ -9,6 +9,8 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/autostart"
+	"github.com/chenhg5/linker/internal/profile"
+	"gopkg.in/yaml.v3"
 )
 
 // Settings returns the everyday options.
@@ -19,6 +21,10 @@ func (s *Service) Settings() api.Settings {
 		TUNPreserveTailscale: &p.TUNPreserveTailscale,
 		Listen:               p.Listen, AllowLAN: p.AllowLAN, BrowserListen: p.BrowserListen, TestURL: p.TestURL,
 		DNSRemote: append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
+		DNSHosts: map[string]profile.HostValue{}, DNSPolicy: append([]profile.DNSPolicy{}, p.DNS.Policy...),
+	}
+	for k, v := range p.DNS.Hosts {
+		out.DNSHosts[k] = append(profile.HostValue{}, v...)
 	}
 	s.mu.Unlock()
 	if s.appExe != "" {
@@ -87,13 +93,26 @@ func (s *Service) SetSettings(req api.Settings) (api.Change, error) {
 			p.DNS.Direct = []string{"system"}
 		}
 	}
+	if req.DNSHosts != nil {
+		p.DNS.Hosts = req.DNSHosts
+		if len(p.DNS.Hosts) == 0 {
+			p.DNS.Hosts = nil
+		}
+	}
+	if req.DNSPolicy != nil {
+		p.DNS.Policy = req.DNSPolicy
+		if len(p.DNS.Policy) == 0 {
+			p.DNS.Policy = nil
+		}
+	}
+	p.DNS.Normalize()
 	var (
 		ch  api.Change
 		err error
 	)
 	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
-		strings.Join(p.DNS.Direct, ",") == strings.Join(s.prof.DNS.Direct, ",") {
+		sameYAML(p.DNS, s.prof.DNS) {
 		ch = api.Change{DryRun: req.DryRun, Revision: s.rev, Summary: "settings unchanged"}
 	} else {
 		ch, err = s.apply(p, req.DryRun, "settings saved")
@@ -123,6 +142,12 @@ func (s *Service) SetSettings(req api.Settings) (api.Change, error) {
 		}
 	}
 	return ch, nil
+}
+
+func sameYAML(a, b any) bool {
+	x, err1 := yaml.Marshal(a)
+	y, err2 := yaml.Marshal(b)
+	return err1 == nil && err2 == nil && string(x) == string(y)
 }
 
 func clean(xs []string) []string {

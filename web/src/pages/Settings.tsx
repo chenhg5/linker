@@ -6,6 +6,7 @@ import { useT, type LangPref } from "../i18n";
 import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
 import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
 import { UpdateRow } from "../components/Update";
+import { DnsHosts, DnsLookup, DnsPolicyList } from "../components/DnsSettings";
 import { accents, getAccent, getTheme, setAccent, setTheme, type Accent, type Theme } from "../theme";
 
 // Field edits a text setting and saves it when the field loses focus or on
@@ -92,6 +93,11 @@ export default function Settings() {
     <>
       <PageHeader title={t("set.title")} subtitle={t("set.subtitle")} />
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
+        <section className="card overflow-hidden">
+          <Row title={t("backup.title")} hint={t("backup.subtitle")}>
+            <button className="btn-ghost" onClick={() => goTo("backups")}>{t("backup.open")}</button>
+          </Row>
+        </section>
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.general")}</div>
           <UpdateRow />
@@ -194,6 +200,9 @@ export default function Settings() {
           <Row title={t("set.dnsDirect")} hint={t("set.dnsDirect.hint")}>
             <Field value={list(s.dns_direct)} width="w-72" label={t("set.dnsDirect")} onCommit={(v) => save({ dns_direct: parse(v) })} />
           </Row>
+          <DnsHosts s={s} save={save} busy={busy} />
+          <DnsPolicyList s={s} save={save} busy={busy} />
+          <DnsLookup />
         </section>
       </div>
     </>

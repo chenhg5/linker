@@ -87,7 +87,7 @@ func TestResolveErrors(t *testing.T) {
 		"bad type":       "groups: [{name: G, type: round-robin, proxies: [DIRECT]}]",
 		"cycle":          "groups: [{name: A, type: select, proxies: [B]}, {name: B, type: select, proxies: [A]}]",
 		"dup name":       "proxies: [{uri: \"trojan://p@a.example.com:443#X\"}]\ngroups: [{name: X, type: select, proxies: [DIRECT]}]",
-		"bad rule":       "rules: [\"IP-ASN,123,DIRECT\"]",
+		"bad rule":       "rules: [\"IP-ASN,invalid,DIRECT\"]",
 		"bad mode":       "mode: tunnel",
 		"unknown member": "groups: [{name: G, type: select, proxies: [Ghost]}]",
 	}
@@ -171,11 +171,11 @@ func TestFromClash(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(p.Proxies) != 2 || len(p.Groups) != 3 || len(p.Rules) != 3 {
+	if len(p.Proxies) != 2 || len(p.Groups) != 3 || len(p.Rules) != 4 {
 		t.Fatalf("got %d proxies %d groups %d rules", len(p.Proxies), len(p.Groups), len(p.Rules))
 	}
-	// C proxy, C member, IP-ASN rule, Gone policy (load-balance imports as is).
-	if len(warns) != 4 || p.Groups[2].Type != GroupLoadBalance {
+	// C proxy, C member, Gone policy (ASN rules and load-balance import as is).
+	if len(warns) != 3 || p.Groups[2].Type != GroupLoadBalance {
 		t.Fatalf("warnings = %+v", warns)
 	}
 	if p.Groups[1].Interval != "300s" || p.Groups[1].Tolerance != 50 {

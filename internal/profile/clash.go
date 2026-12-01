@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chenhg5/linker/internal/node"
+	"gopkg.in/yaml.v3"
 )
 
 // ImportWarning describes a part of a foreign config that was not carried over.
@@ -171,6 +172,7 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 		}
 		p.Rules = append(p.Rules, r.Line)
 	}
+	warns = append(warns, importClashDNS(p, c)...)
 	if len(p.Rules) == 0 {
 		final := PolicyDirect
 		if len(p.Groups) > 0 {
@@ -179,6 +181,94 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 		p.Rules = []string{"MATCH," + final}
 	}
 	return p, warns, nil
+}
+
+// yamlPairs returns the key/value pairs of a YAML mapping in order; a
+// value is its string or the strings of its list.
+func yamlPairs(n *yaml.Node) [][2]any {
+	if n.Kind != yaml.MappingNode {
+		return nil
+	}
+	var out [][2]any
+	for i := 0; i+1 < len(n.Content); i += 2 {
+		k, v := n.Content[i].Value, n.Content[i+1]
+		switch v.Kind {
+		case yaml.ScalarNode:
+			out = append(out, [2]any{k, []string{v.Value}})
+		case yaml.SequenceNode:
+			var list []string
+			for _, it := range v.Content {
+				list = append(list, it.Value)
+			}
+			out = append(out, [2]any{k, list})
+		default:
+			out = append(out, [2]any{k, []string(nil)})
+		}
+	}
+	return out
+}
+
+// importClashDNS carries over hosts and dns.nameserver-policy.
+func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
+	var warns []ImportWarning
+	for _, kv := range yamlPairs(&c.Hosts) {
+		name, vals := kv[0].(string), kv[1].([]string)
+		e, errs := hostEntries(map[string]HostValue{normalizeHostName(name): vals})
+		if len(errs) > 0 || len(e) == 0 {
+			reason := "not a name mapped to addresses or a domain"
+			if len(errs) > 0 {
+				reason = errs[0].Error()
+			}
+			warns = append(warns, ImportWarning{Item: "hosts " + name, Reason: reason})
+			continue
+		}
+		if p.DNS.Hosts == nil {
+			p.DNS.Hosts = map[string]HostValue{}
+		}
+		p.DNS.Hosts[normalizeHostName(name)] = vals
+	}
+	ruleSets := map[string]bool{}
+	for _, rs := range p.RuleSets {
+		ruleSets[rs.Name] = true
+	}
+	for _, kv := range yamlPairs(&c.DNS.NameserverPolicy) {
+		key, servers := kv[0].(string), kv[1].([]string)
+		if len(servers) == 0 {
+			warns = append(warns, ImportWarning{Item: "nameserver-policy " + key, Reason: "no server"})
+			continue
+		}
+		if len(servers) > 1 {
+			warns = append(warns, ImportWarning{Item: "nameserver-policy " + key, Reason: "only the first server is used"})
+		}
+		server := servers[0]
+		if err := CheckDNSServer(server); err != nil {
+			warns = append(warns, ImportWarning{Item: "nameserver-policy " + key, Reason: err.Error()})
+			continue
+		}
+		// mihomo allows several matches in one key, separated by commas;
+		// "geosite:cn,private" means geosite:cn and geosite:private.
+		prefix := ""
+		for _, m := range strings.Split(key, ",") {
+			m = strings.TrimSpace(m)
+			if k, _, ok := strings.Cut(m, ":"); ok {
+				prefix = k + ":"
+			} else {
+				m = prefix + m
+			}
+			pol := DNSPolicy{Match: NormalizeDNSMatch(m), Server: server}
+			kind, v := pol.SplitMatch()
+			switch {
+			case kind == DNSMatchRuleSet && !ruleSets[v]:
+				warns = append(warns, ImportWarning{Item: "nameserver-policy " + m, Reason: fmt.Sprintf("rule-provider %q not imported", v)})
+				continue
+			case kind == DNSMatchSuffix && !validDomain(v):
+				warns = append(warns, ImportWarning{Item: "nameserver-policy " + m, Reason: "only domain suffixes, geosite: and rule-set: are supported"})
+				continue
+			}
+			p.DNS.Policy = append(p.DNS.Policy, pol)
+		}
+	}
+	return warns
 }
 
 func clashInt(v any) int {

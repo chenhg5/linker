@@ -30,6 +30,7 @@ type (
 		TimeoutMS int64
 	}
 	closeReq   struct{ ID string }
+	dnsReq     struct{ Name, Type string }
 	closedReq  struct{ Since uint64 }
 	closedResp struct {
 		Conns []core.Connection
@@ -170,6 +171,18 @@ func Handler(c core.Core) http.Handler {
 			return nil, errors.New("core cannot fetch")
 		}
 		return f.Fetch(r.Context(), q.Outbound, q.URL)
+	})
+	// Read-only: a DNS query through the core's own DNS settings.
+	h("/dns", func(r *http.Request) (any, error) {
+		var q dnsReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		d, ok := c.(core.DNSResolver)
+		if !ok {
+			return nil, errors.New("core cannot answer DNS queries")
+		}
+		return d.QueryDNS(r.Context(), q.Name, q.Type)
 	})
 	h("/download", func(r *http.Request) (any, error) {
 		var q fetchReq
@@ -343,12 +356,25 @@ func (c *Client) Download(ctx context.Context, outbound, url string, max int64) 
 	return d.N, time.Duration(d.TookNS), err
 }
 
+// QueryDNS implements core.DNSResolver.
+func (c *Client) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSResponse, error) {
+	var d core.DNSResponse
+	if err := c.call(ctx, "/dns", dnsReq{Name: name, Type: qtype}, &d); err != nil {
+		if errors.Is(err, errNoPath) {
+			return nil, errors.New("the Linker Helper is too old to answer DNS queries; install it again")
+		}
+		return nil, err
+	}
+	return &d, nil
+}
+
 var (
-	_ core.Core       = (*Client)(nil)
-	_ core.Stats      = (*Client)(nil)
-	_ core.History    = (*Client)(nil)
-	_ core.Fetcher    = (*Client)(nil)
-	_ core.Downloader = (*Client)(nil)
+	_ core.DNSResolver = (*Client)(nil)
+	_ core.Core        = (*Client)(nil)
+	_ core.Stats       = (*Client)(nil)
+	_ core.History     = (*Client)(nil)
+	_ core.Fetcher     = (*Client)(nil)
+	_ core.Downloader  = (*Client)(nil)
 )
 
 // NetworkState retrieves only the helper's own network-change journal.

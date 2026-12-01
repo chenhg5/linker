@@ -81,21 +81,94 @@ export interface Rule {
   policy: string;
   no_resolve?: boolean;
   line: string;
+  conditions?: Rule[]; // AND, OR, NOT: their parts (rules without policy)
+  source?: RuleSource; // which page wrote it
+  error?: string; // set when Linker cannot read the line
+}
+
+export type RuleSource = "device" | "app" | "browser" | "site" | "category" | "list" | "final" | "manual";
+
+export interface RuleTypeInfo {
+  type: string;
+  kind: string; // domain, keyword, regex, cidr, country, category, process, path, port, protocol, asn, subnet, network, ruleset, user, logical, final, text
+  example?: string;
+  no_resolve?: boolean;
+  logical?: boolean;
+  max_conditions?: number;
+}
+
+export interface RuleTypes {
+  types: RuleTypeInfo[];
+  policies: string[]; // DIRECT, REJECT, groups, nodes
+  groups: string[];
+  rule_sets: string[];
+}
+
+export interface RuleCheckResult {
+  ok: boolean;
+  rule?: Rule;
+  error?: string;
+  suggestion?: string;
+}
+
+export interface RenameRule {
+  pattern: string;
+  replace: string;
+}
+
+// SubscriptionUsage: the plan as the provider reports it.
+export interface SubscriptionUsage {
+  upload: number;
+  download: number;
+  used: number;
+  total: number; // 0: no limit given
+  remaining: number;
+  expire?: string;
+  days_left?: number;
+  alert?: "expired" | "exhausted" | "expiring" | "low";
 }
 
 export interface Subscription {
   name: string;
-  url: string;
+  url: string; // masked: scheme://host/…
+  interval?: string; // empty: update by hand
+  filter?: string;
+  exclude?: string;
+  rename?: RenameRule[];
+  flag?: boolean;
+  nodes: number;
+  updated_at?: string; // last successful update
+  last_attempt?: string;
+  last_error?: string;
+  failures?: number; // failed updates in a row
+  usage?: SubscriptionUsage;
+  suggested_interval?: string;
+}
+
+// SubscriptionSet edits a subscription; omitted fields stay.
+export interface SubscriptionSet {
+  name: string;
   interval?: string;
   filter?: string;
-  nodes: number;
-  updated_at?: string;
-  last_error?: string;
+  exclude?: string;
+  rename?: RenameRule[];
+  flag?: boolean;
+  dry_run?: boolean;
+}
+
+export interface SubscriptionPreview {
+  nodes: { original: string; name: string; kept: boolean }[];
+  total: number;
+  kept: number;
+  renamed: number;
+  follow?: { name: string; new_name?: string; where: string[] }[];
+  lost?: { name: string; where: string[] }[];
 }
 
 export interface Explanation {
   mode: string;
   rule?: string;
+  rule_index?: number;
   policy: string;
   chain?: string[];
   node?: string;
@@ -239,8 +312,37 @@ export interface Settings {
   test_url: string;
   dns_remote: string[];
   dns_direct: string[];
+  // dns.hosts and dns.policy; leaving one out of a PUT keeps it.
+  dns_hosts?: Record<string, string[]>;
+  dns_policy?: DNSPolicy[];
   launch_at_login?: boolean;
   launch_at_login_supported: boolean;
+}
+
+export interface DNSPolicy {
+  match: string;
+  server: string;
+}
+
+export interface DNSQueryResult {
+  name: string;
+  type: string;
+  step: string;
+  server: string;
+  address?: string;
+  via?: string;
+  match?: string;
+  reason: string; // English, for agents; the app translates reason_code
+  reason_code: string;
+  reason_args?: Record<string, string>;
+  hosts?: string[];
+  alias?: string;
+  fake_ip: boolean;
+  uncertain?: string[];
+  live: boolean;
+  rcode?: string;
+  answers?: { name: string; type: string; ttl: number; data: string }[];
+  live_error?: string;
 }
 
 export interface SiteResult {
@@ -391,6 +493,10 @@ export interface NetworkAuditReport {
 }
 
 export const api = {
+  exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
+  listBackups: () => call<{backups: ProfileBackup[]}>("GET", "/v1/profile/backups"),
+  previewRestore: (req: {data?: string; backup_id?: string}) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
+  restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
   lan: () => call<LAN>("GET", "/v1/lan"),
   routeDevice: (ip: string, via: string) => call<Change>("POST", "/v1/devices/route", { ip, via }),
@@ -416,10 +522,13 @@ export const api = {
   locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),
   settings: () => call<Settings>("GET", "/v1/settings"),
   putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
+  dnsQuery: (name: string, type = "A") => call<DNSQueryResult>("POST", "/v1/dns/query", { name, type }),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
   network: () => call<NetworkInfo>("GET", "/v1/network"),
   setNetworkPolicy: (policy: NetworkPolicy, here = false) => call<Change>("POST", "/v1/network/policies", { policy, here }),
   removeNetworkPolicy: (name: string) => call<Change>("POST", "/v1/network/policies", { remove: name }),
+  setSubscription: (req: SubscriptionSet) => call<Change>("POST", "/v1/subscriptions/set", req),
+  previewSubscription: (req: SubscriptionSet) => call<SubscriptionPreview>("POST", "/v1/subscriptions/preview", req),
   stats: (days = 30) => call<Usage>("GET", `/v1/stats?days=${days}`),
   requests: (q: RequestQuery = {}) => {
     const p = new URLSearchParams();
@@ -444,10 +553,13 @@ export const api = {
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
   rules: () => call<{ rules: Rule[] }>("GET", "/v1/rules"),
   addRule: (rule: string, position = 0) => call<Change>("POST", "/v1/rules/add", { rule, position }),
+  ruleTypes: () => call<RuleTypes>("GET", "/v1/rules/types"),
+  checkRule: (rule: string, index?: number) => call<RuleCheckResult>("POST", "/v1/rules/check", { rule, index }),
+  updateRule: (index: number, rule: string) => call<Change>("POST", "/v1/rules/update", { index, rule }),
   moveRule: (from: number, to: number) => call<Change>("POST", "/v1/rules/move", { from, to }),
   removeRule: (index: number) => call<Change>("POST", "/v1/rules/remove", { index }),
-  explain: (host: string, process?: string) =>
-    call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined }),
+  explain: (host: string, process?: string, port?: number) =>
+    call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined, port: port || undefined }),
   subscriptions: () => call<Subscription[]>("GET", "/v1/subscriptions"),
   addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string }) =>
     call<Change>("POST", "/v1/subscriptions/add", { ...s, update: true }),
@@ -458,3 +570,29 @@ export const api = {
   putProfile: (yaml: string, revision: string, dryRun = false) =>
     call<Change>("PUT", "/v1/profile", { yaml, revision, dry_run: dryRun }),
 };
+
+export interface ProfileBackup {
+ id: string;
+ created_at: string;
+ reason: string;
+ includes_secrets: boolean;
+ size: number;
+}
+export interface BackupDifference {
+ fields?: string[];
+ section: string;
+ kind: "added" | "removed" | "modified" | "reordered";
+ name: string;
+ before?: string;
+ after?: string;
+}
+export interface RestorePreview {
+ preview_id: string;
+ base_revision: string;
+ expires_at: string;
+ changes: BackupDifference[];
+ issues: string[];
+ warnings: string[];
+ can_apply: boolean;
+ includes_secrets: boolean;
+}

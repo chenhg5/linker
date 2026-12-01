@@ -1,0 +1,205 @@
+package singbox
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/http/httptest"
+	"net/netip"
+	"strings"
+	"testing"
+
+	"github.com/miekg/dns"
+
+	"github.com/chenhg5/linker/internal/compile"
+)
+
+// dnsStub is a local UDP DNS server answering every A query with addr,
+// so tests never need the internet.
+func dnsStub(t *testing.T, addr string) string {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		m := new(dns.Msg)
+		m.SetReply(q)
+		if q.Question[0].Qtype == dns.TypeA {
+			rr, _ := dns.NewRR(fmt.Sprintf("%s 60 IN A %s", q.Question[0].Name, addr))
+			m.Answer = append(m.Answer, rr)
+		}
+		_ = w.WriteMsg(m)
+	})}
+	go func() { _ = srv.ActivateAndServe() }()
+	t.Cleanup(func() { _ = srv.Shutdown() })
+	return pc.LocalAddr().String()
+}
+
+// withoutTUN drops the TUN inbound from a compiled enhanced-mode config,
+// so its DNS part (fake IPs included) can run without root.
+func withoutTUN(t *testing.T, b []byte) []byte {
+	t.Helper()
+	var cfg map[string]any
+	if err := json.Unmarshal(b, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	var ins []any
+	for _, in := range cfg["inbounds"].([]any) {
+		if in.(map[string]any)["type"] != "tun" {
+			ins = append(ins, in)
+		}
+	}
+	cfg["inbounds"] = ins
+	out, _ := json.Marshal(cfg)
+	return out
+}
+
+func answers(t *testing.T, c *Core, name, qtype string) []string {
+	t.Helper()
+	r, err := c.QueryDNS(context.Background(), name, qtype)
+	if err != nil {
+		t.Fatalf("query %s %s: %v", name, qtype, err)
+	}
+	var out []string
+	for _, a := range r.Answers {
+		out = append(out, a.Data)
+	}
+	return out
+}
+
+func isFake(s string) bool {
+	ip, err := netip.ParseAddr(s)
+	return err == nil && (netip.MustParsePrefix(compile.FakeIPv4).Contains(ip) || netip.MustParsePrefix(compile.FakeIPv6).Contains(ip))
+}
+
+// TestDNSHostsAndPolicyWithFakeIP runs enhanced mode's DNS through the
+// real core: hosts and per-domain servers give real answers, everything
+// else a fake IP.
+func TestDNSHostsAndPolicyWithFakeIP(t *testing.T) {
+	direct := dnsStub(t, "10.2.2.2")
+	corp := dnsStub(t, "10.9.8.7")
+	y := fmt.Sprintf(`
+mode: rule
+tun: true
+listen: 127.0.0.1:%d
+dns:
+  remote: []
+  direct: ["%s"]
+  hosts:
+    router.lan: 192.168.1.1
+    "*.dev.test": 127.0.0.1
+    "+.both.test": 10.0.0.9
+    nas.home: [10.0.0.2, "fd00::2"]
+    v6only.test: "fd00::6"
+    old.test: new.test
+  policy:
+    - {match: corp.example, server: "%s"}
+    - {match: "+.direct.example", server: direct}
+groups:
+  - {name: Proxy, type: select, proxies: [DIRECT]}
+rules:
+  - IP-CIDR,10.1.1.0/24,DIRECT
+  - MATCH,Proxy
+`, freePort(t), direct, corp)
+	cfg := compileProfile(t, y, compile.Options{Controller: fmt.Sprintf("127.0.0.1:%d", freePort(t)), Secret: "s", TUNIPv4Only: false})
+	c := New()
+	if err := c.Check(cfg); err != nil {
+		t.Fatalf("check: %v\n%s", err, cfg)
+	}
+	if err := c.Start(withoutTUN(t, cfg)); err != nil {
+		t.Fatalf("start: %v\n%s", err, cfg)
+	}
+	defer c.Stop()
+
+	for _, tc := range []struct {
+		name, qtype string
+		want        []string // nil: a fake IP
+	}{
+		{"router.lan", "A", []string{"192.168.1.1"}},
+		{"Router.LAN", "A", []string{"192.168.1.1"}},
+		{"router.lan", "AAAA", []string{}},
+		{"api.dev.test", "A", []string{"127.0.0.1"}},
+		{"a.b.dev.test", "A", []string{"127.0.0.1"}},
+		{"dev.test", "A", nil}, // *. does not cover the domain itself
+		{"both.test", "A", []string{"10.0.0.9"}},
+		{"x.both.test", "A", []string{"10.0.0.9"}},
+		{"nas.home", "A", []string{"10.0.0.2"}},
+		{"nas.home", "AAAA", []string{"fd00::2"}},
+		{"v6only.test", "A", []string{}},
+		{"corp.example", "A", []string{"10.9.8.7"}},
+		{"git.corp.example", "A", []string{"10.9.8.7"}},
+		{"www.direct.example", "A", []string{"10.2.2.2"}},
+		{"old.test", "A", nil}, // an alias: fake, the route redirects it
+		{"proxied.example", "A", nil},
+	} {
+		got := answers(t, c, tc.name, tc.qtype)
+		if tc.want == nil {
+			if len(got) != 1 || !isFake(got[0]) {
+				t.Errorf("%s %s = %v, want a fake IP", tc.name, tc.qtype, got)
+			}
+			continue
+		}
+		if strings.Join(got, ",") != strings.Join(tc.want, ",") {
+			t.Errorf("%s %s = %v, want %v", tc.name, tc.qtype, got, tc.want)
+		}
+	}
+	// A query type hosts have no records for gets an empty answer, not
+	// an upstream one.
+	if got := answers(t, c, "router.lan", "TXT"); len(got) != 0 {
+		t.Errorf("router.lan TXT = %v, want nothing", got)
+	}
+}
+
+// TestHostsKeepRuleMatching proves, with the real core and the system
+// proxy path, that a hosts mapping sends the connection to the mapped
+// address or alias target while rules still match the name the app asked
+// for: a rule for the target must not catch it.
+func TestHostsKeepRuleMatching(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "ok "+r.Host)
+	}))
+	defer backend.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(backend.URL, "http://"))
+	mixed := freePort(t)
+	y := fmt.Sprintf(`
+mode: rule
+listen: 127.0.0.1:%d
+dns:
+  remote: []
+  direct: [system]   # resolves the alias target, localhost, offline
+  hosts:
+    svc.test: 127.0.0.1
+    "*.wild.test": 127.0.0.1
+    old.test: localhost
+    chain.test: svc.test
+groups:
+  - {name: Proxy, type: select, proxies: [REJECT]}
+rules:
+  - DOMAIN,localhost,REJECT
+  - AND,((SRC-IP-CIDR,127.0.0.1/32),(DOMAIN,svc.test)),DIRECT
+  - DOMAIN-SUFFIX,wild.test,DIRECT
+  - DOMAIN,old.test,DIRECT
+  - DOMAIN,chain.test,DIRECT
+  - MATCH,Proxy
+`, mixed)
+	cfg := compileProfile(t, y, compile.Options{})
+	c := New()
+	if err := c.Start(cfg); err != nil {
+		t.Fatalf("start: %v\n%s", err, cfg)
+	}
+	defer c.Stop()
+	for _, host := range []string{"svc.test", "a.wild.test", "old.test", "chain.test"} {
+		body, err := get(t, mixed, "http://"+host+":"+port+"/")
+		if err != nil || body != "ok "+host+":"+port {
+			t.Errorf("%s: %q, %v\n%s", host, body, err, cfg)
+		}
+	}
+	// A name no rule sends direct still falls through to MATCH (REJECT).
+	if _, err := get(t, mixed, "http://other.test:"+port+"/"); err == nil {
+		t.Error("other.test: want rejected")
+	}
+}

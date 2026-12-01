@@ -21,6 +21,10 @@ const (
 	RuleProcessName   = "PROCESS-NAME"
 	RuleProcessPath   = "PROCESS-PATH"
 	RuleDstPort       = "DST-PORT"
+	RuleSrcPort       = "SRC-PORT"
+	RuleProtocol      = "PROTOCOL"
+	RuleIPASN         = "IP-ASN"
+	RuleSubnet        = "SUBNET"
 	RuleNetwork       = "NETWORK"
 	RuleRuleSet       = "RULE-SET"
 	RuleInboundUser   = "IN-USER" // proxy username of the local inbound (per-browser routing)
@@ -31,8 +35,66 @@ const (
 var RuleTypes = []string{
 	RuleDomain, RuleDomainSuffix, RuleDomainKeyword, RuleDomainRegex,
 	RuleIPCIDR, RuleSrcIPCIDR, RuleGeoIP, RuleGeoSite,
-	RuleProcessName, RuleProcessPath, RuleDstPort, RuleNetwork,
+	RuleProcessName, RuleProcessPath, RuleDstPort, RuleSrcPort, RuleProtocol, RuleIPASN, RuleSubnet, RuleNetwork,
 	RuleRuleSet, RuleInboundUser, RuleAnd, RuleOr, RuleNot, RuleMatch,
+}
+
+// RuleTypeInfo describes a rule type for editors: what its value is, an
+// example, and which options it takes.
+type RuleTypeInfo struct {
+	Type string `json:"type"`
+	// Kind is what the value is: domain, keyword, regex, cidr, country,
+	// category, process, path, port, protocol, asn, subnet, network, ruleset,
+	// user, logical, final or text (a type without a more specific
+	// description).
+	Kind    string `json:"kind"`
+	Example string `json:"example,omitempty"`
+	// NoResolve is true for IP types, where no-resolve skips DNS lookups.
+	NoResolve bool `json:"no_resolve,omitempty"`
+	// Logical types (AND, OR, NOT) take conditions instead of a value;
+	// MaxConditions is 1 for NOT and 0 (no limit) otherwise.
+	Logical       bool `json:"logical,omitempty"`
+	MaxConditions int  `json:"max_conditions,omitempty"`
+}
+
+var ruleTypeInfo = map[string]RuleTypeInfo{
+	RuleDomain:        {Kind: "domain", Example: "www.example.com"},
+	RuleDomainSuffix:  {Kind: "domain", Example: "example.com"},
+	RuleDomainKeyword: {Kind: "keyword", Example: "google"},
+	RuleDomainRegex:   {Kind: "regex", Example: `^api\d*\.example\.com$`},
+	RuleIPCIDR:        {Kind: "cidr", Example: "10.0.0.0/8", NoResolve: true},
+	RuleSrcIPCIDR:     {Kind: "cidr", Example: "192.168.1.20/32"},
+	RuleGeoIP:         {Kind: "country", Example: "cn", NoResolve: true},
+	RuleGeoSite:       {Kind: "category", Example: "google"},
+	RuleProcessName:   {Kind: "process", Example: "Telegram"},
+	RuleProcessPath:   {Kind: "path", Example: "/Applications/Telegram.app/Contents/MacOS/Telegram"},
+	RuleDstPort:       {Kind: "port", Example: "443"},
+	RuleSrcPort:       {Kind: "port", Example: "50000-51000"},
+	RuleProtocol:      {Kind: "protocol", Example: "QUIC"},
+	RuleIPASN:         {Kind: "asn", Example: "13335", NoResolve: true},
+	RuleSubnet:        {Kind: "subnet", Example: "ROUTER:192.168.1.1"},
+	RuleNetwork:       {Kind: "network", Example: "udp"},
+	RuleRuleSet:       {Kind: "ruleset"},
+	RuleInboundUser:   {Kind: "user", Example: "work"},
+	RuleAnd:           {Kind: "logical", Logical: true},
+	RuleOr:            {Kind: "logical", Logical: true},
+	RuleNot:           {Kind: "logical", Logical: true, MaxConditions: 1},
+	RuleMatch:         {Kind: "final"},
+}
+
+// RuleTypeDetails describes every supported rule type, in RuleTypes order.
+// A type without a description is listed with kind "text".
+func RuleTypeDetails() []RuleTypeInfo {
+	out := make([]RuleTypeInfo, 0, len(RuleTypes))
+	for _, t := range RuleTypes {
+		info, ok := ruleTypeInfo[t]
+		if !ok {
+			info = RuleTypeInfo{Kind: "text"}
+		}
+		info.Type = t
+		out = append(out, info)
+	}
+	return out
 }
 
 var ruleAliases = map[string]string{
@@ -68,6 +130,9 @@ func ParseRule(line string) (Rule, error) {
 		return parseLogical(typ, line)
 	}
 	r := Rule{Type: typ, Line: strings.TrimSpace(line)}
+	if typ == "USER-AGENT" {
+		return r, fmt.Errorf("USER-AGENT is unsupported: HTTPS User-Agent matching requires MITM, which Linker does not provide; use PROCESS-NAME, DOMAIN or IN-USER instead")
+	}
 	if typ == RuleMatch {
 		if len(parts) != 2 || parts[1] == "" {
 			return r, fmt.Errorf("want MATCH,POLICY")
@@ -100,9 +165,30 @@ func ParseRule(line string) (Rule, error) {
 		if _, err := netip.ParsePrefix(r.Value); err != nil {
 			return r, fmt.Errorf("bad CIDR %q", r.Value)
 		}
-	case RuleDstPort:
-		if _, _, err := parsePortRange(r.Value); err != nil {
+	case RuleDstPort, RuleSrcPort:
+		lo, _, err := parsePortRange(r.Value)
+		if err != nil {
 			return r, err
+		}
+		if typ == RuleSrcPort && lo == 0 {
+			return r, fmt.Errorf("SRC-PORT must be between 1 and 65535")
+		}
+	case RuleSubnet:
+		if _, err := SubnetMatcher(r.Value); err != nil {
+			return r, err
+		}
+	case RuleIPASN:
+		n, err := strconv.ParseUint(strings.TrimPrefix(strings.ToUpper(r.Value), "AS"), 10, 32)
+		if err != nil || n == 0 {
+			return r, fmt.Errorf("IP-ASN must be an AS number from 1 to 4294967295")
+		}
+		r.Value = strconv.FormatUint(n, 10)
+	case RuleProtocol:
+		r.Value = strings.ToLower(r.Value)
+		switch r.Value {
+		case "http", "https", "tcp", "udp", "quic":
+		default:
+			return r, fmt.Errorf("PROTOCOL must be HTTP, HTTPS, TCP, UDP or QUIC")
 		}
 	case RuleNetwork:
 		r.Value = strings.ToLower(r.Value)

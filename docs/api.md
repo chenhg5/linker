@@ -77,20 +77,33 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/sites` | | routing in plain terms: `categories` (built-in kinds of sites: `ai`, `google`, `streaming`, `social`, `telegram`, `github`, `microsoft`, `apple`, `games`, `ads`, `cn`, each with the rule lines it writes), `sites` (your `DOMAIN-SUFFIX`/`DOMAIN` rules), `lists` (subscribed rule lists with `kind`, `rules`, `updated_at`, `error`) and `final` (the `MATCH` rule). Each has `route`: `off` (no rule of its own), `proxy` (the main group), `auto`, a country code, `node:<name>`, `direct`, `reject` or `custom` (rules Linker did not write, or that disagree), and `policy` |
 | `POST /v1/sites/route` | `{"category"\|"domain"\|"list"\|"final": true, "exact"?, "via", "dry_run"?}` `via`: `off` (remove the rule; not for `final`), `proxy`, `auto`, a country code, `node:<name>`, `direct`, `reject` | Change. Rules keep this order: apps' `PROCESS-NAME` rules, your sites (subdomains included unless `exact`), rule lists, categories (ad blocking first, mainland sites last), then `MATCH`. A category or site already in the rules is rewritten in place. A domain may be a pasted URL |
 | `POST /v1/rulelists` | `{"url", "name"?, "via"? (default proxy), "interval"? (default 24h), "dry_run"?}` | Change. Linker downloads the list first (directly, else through its own proxy) and refuses what it cannot read. It reads Surge `RULE-SET` lists and `DOMAIN-SET` lists, Clash rule-providers (YAML `payload:` or text) and sing-box rule sets (`.json`, `.srs`); entries it cannot express (`USER-AGENT`, `URL-REGEX`, `AND`, ...) are counted as `skipped`. The converted copy lives under `rulesets/` in Linker's home, the core loads it from there and picks up updates without a reload |
-| `POST /v1/rulelists/update` | `{"names"?}` | per list: `kind`, `rules`, `skipped`, `changed`, `error` |
+| `POST /v1/rulelists/update` | `{"names"?}` | per list: `kind`, `rules`, `skipped`, `changed`, `error`. With no names, includes implicit IP-ASN subscriptions (cached by the same daily updater); a failed refresh preserves the previous data |
 | `POST /v1/rulelists/remove` | `{"names", "dry_run"?}` | Change; drops the lists, their `RULE-SET` rules and files |
 | `GET /v1/apps/icon?path=<exe>` | | PNG icon of a recently seen app (from its .app bundle or .exe); `not_found` for programs without one |
 | `GET /v1/regions` | | measured exit regions by node name (see below) |
 | `POST /v1/regions/locate` | `{"names"?, "force"?}` empty names = every node; `force` re-checks results younger than 24 h | regions by node name; needs Linker on |
-| `GET /v1/rules` | | parsed rules |
+| `GET /v1/rules` | | `rules` in match order: parsed rule (`type`, `value`, `policy`, `no_resolve`, `line`, `conditions` for `AND`/`OR`/`NOT`), `source` (`device`, `app`, `browser`, `site`, `category`, `list`, `final` or `manual`: which page wrote it) and `error` for a line Linker cannot read |
+| `GET /v1/rules/types` | | `types` (each with `type`, `kind` of value, `example`, `no_resolve` when the type takes it, `logical` and `max_conditions` for `AND`/`OR`/`NOT`), `policies` (`DIRECT`, `REJECT`, groups, nodes), `groups`, `rule_sets` |
+| `POST /v1/rules/check` | `{"rule", "index"?}` | `{"ok", "rule"?, "error"?, "suggestion"?}`: syntax, policy and rule sets, without saving. With `index`, checked as a replacement for that rule (the final rule must stay `MATCH`) |
 | `POST /v1/rules/add` | `{"rule", "position", "dry_run"?}` position 0 = top, -1 = before MATCH | Change |
+| `POST /v1/rules/update` | `{"index", "rule", "dry_run"?}` | Change; replaces the rule in place |
+| `POST /v1/rules/move` | `{"from", "to", "dry_run"?}` | Change; the final `MATCH` rule stays last |
 | `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
-| `POST /v1/route/explain` | `{"host", "port"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule, policy chain, final node, `via` (proxies the connection to that node goes through, first hop first), rules that could not be evaluated offline |
-| `GET /v1/subscriptions[?secrets=true]` | | subscriptions with node counts, `updated_at` (last successful update), and for the last attempt `last_attempt`, `last_error` and `failures` (failed fetches in a row; the cached nodes stay in use, and automatic retries wait 5 minutes, doubling up to the interval). `url` is masked to `scheme://host/…` (it carries the provider's token) unless `secrets=true`; errors never contain it |
-| `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "interval"?, "group"?, "update"?, "dry_run"?}` | Change |
+| `POST /v1/route/explain` | `{"host", "port"?, "src_port"?, "protocol"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule and its `rule_index`, policy chain, final node, `via` (proxies the connection to that node goes through, first hop first), rules that could not be evaluated offline. `src_port` is the client source port; `protocol` is the sniffed HTTP/HTTPS (TLS)/QUIC protocol. The daemon supplies its current network snapshot and local ASN rule-list data; missing data is reported as uncertain |
+| `POST /v1/dns/query` | `{"name", "type"?}` type `A` (default), `AAAA`, ... | how Linker's DNS answers the name: `step` (`hosts`, `alias`, `policy`, `local`, `direct`, `ip-check`, `fake-ip`, `final`), `server` (`hosts`, `direct`, `remote`, `fake-ip` or a `dns.policy` address), `address`, `via` (the policy a remote resolver's queries go through), `match` (the hosts key, `dns.policy` match or rule that decided), `reason` (English), `reason_code` (`hosts`, `hosts-empty`, `alias`, `policy`, `local`, `direct-rule`, `ip-check`, `fake-ip`, `final`) and `reason_args` (its values, e.g. `key`, `type`, `alias`, `match`, `suffix`, `rule`, `server`) for apps that translate, `hosts` (dns.hosts addresses), `alias`, `fake_ip`, `uncertain` (entries that need rule-set data to check offline). While the core runs it also asks the core: `live: true`, `rcode`, `answers` (`name`, `type`, `ttl`, `data`), and `fake_ip` then says whether the real answer is a fake IP; otherwise `live_error` says why not. Sends no traffic besides the DNS query |
+| `GET /v1/subscriptions[?secrets=true]` | | subscriptions with node counts, `updated_at` (last successful update), and for the last attempt `last_attempt`, `last_error` and `failures` (failed fetches in a row; the cached nodes stay in use, and automatic retries wait 5 minutes, doubling up to the interval). `usage` (the plan from the provider's `subscription-userinfo` header: `upload`, `download`, `used`, `total`, `remaining`, `expire`, `days_left`, `alert` expired/exhausted/expiring/low) and `suggested_interval` (`profile-update-interval`). `url` is masked to `scheme://host/…` (it carries the provider's token) unless `secrets=true`; errors never contain it |
+| `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "exclude"?, "rename"?, "flag"?, "interval"?, "group"?, "update"?, "dry_run"?}`; without `interval`, the provider's suggestion or 24h ("0": manual) | Change |
+| `POST /v1/subscriptions/set` | `{"name", "interval"?, "filter"?, "exclude"?, "rename"?: [{"pattern", "replace"}], "flag"?, "dry_run"?}`; omitted fields stay; `interval` "0" means manual | Change. References to renamed nodes (group members, rule policies, nicknames, network policies, selections) follow the new names; an edit that drops a node the profile still needs is refused |
+| `POST /v1/subscriptions/preview` | as `/set` | `{"nodes": [{"original", "name", "kept"}], "total", "kept", "renamed", "follow": [{"name", "new_name", "where"}], "lost": [{"name", "where"}]}`: the cached nodes as the edit would name and filter them; nothing is saved |
 | `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |
 | `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change |
 | `POST /v1/system-proxy` | `{"enabled", "dry_run"?}` | Change |
+
+Device rules (an exact-host `SRC-IP-CIDR`, written by the Devices page) always
+come first. `rules/add` puts other rules after them (position 0 is the first
+place after the device rules) and a device rule among them; `rules/move` and
+`rules/update` refuse to put another rule above a device rule. The Apps and
+Sites pages place their rules after the device rules too.
 
 Exit regions are measured, not guessed: Linker fetches `https://ipinfo.io/json` through the node, then `https://api.ip.sb/geoip`, then Cloudflare's trace (country only), and records what the first one with a country says about the node's real exit IP: `{"country": "TW", "city": "Taipei", "area": "Taipei City", "org", "ip", "checked_at", "error"?}`. A result without `country` was not measured: probes failed (see `error`), and it never carries a city. A failed re-check keeps the last good answer and sets `error`. Results are cached for 24 hours in `regions.json`, and every node is checked in the background when the core starts. The app guesses a country from the node's name only when there is no measurement, and says so; a name never gives a city.
 
@@ -110,6 +123,8 @@ Findings are observations/potential issues, never a certificate of connectivity
 or precise process ownership. Redacted exports omit addresses, domain/service
 identifiers, listener details and raw finding evidence. CLI: `linker net audit`;
 MCP: `audit_network {targets?, redact?}`.
+
+GET/PUT `/v1/settings` also carries `dns_hosts` (name → list of IP addresses or one domain, the profile's `dns.hosts`) and `dns_policy` (`[{"match", "server"}]`, `dns.policy`). Leaving either out of a PUT keeps it; an empty map or list clears it. CLI: `linker dns show`, `dns host-set`, `dns host-remove`, `dns policy-add`, `dns policy-remove` (all with `--dry-run`) and `linker dns query --name <domain> [--type AAAA]`; MCP: `dns_query {name, type?}`.
 
 GET/PUT `/v1/settings` additionally supports optional `tun_preserve_tailscale`.
 Absent on PUT preserves the setting. It is off by default and, only in enhanced
@@ -145,3 +160,12 @@ CLI: `device setup`, `device list`, `device route --ip … --via … [--dry-run]
 MCP: `get_lan_setup`, `list_devices`, `route_device` (same JSON fields).
 All API routes use the existing local authentication contract. No new service
 is exposed on the LAN by these endpoints.
+
+## Configuration backups
+
+See [Backup and restore](backups.md) for the versioned format, redaction,
+local recovery-point permissions and retention, API schemas and MCP tools.
+`POST /v1/profile/backup`, `GET /v1/profile/backups`,
+`POST /v1/profile/restore/preview` and `POST /v1/profile/restore` use the same
+local authentication as other endpoints. Restores require a reviewed,
+unexpired candidate and preserve activation/update-handoff state.

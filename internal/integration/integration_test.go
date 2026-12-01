@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/cli"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/singbox"
 	"github.com/chenhg5/linker/internal/daemon"
 	"github.com/chenhg5/linker/internal/sysproxy"
@@ -344,13 +346,38 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	}
 	h.ok(&ch, "rule", "move", "--from", "1", "--to", "0")
 
+	// Rule editing: types for the form, check before saving, edit in place.
+	var rt api.RuleTypes
+	h.ok(&rt, "rule", "types")
+	if len(rt.Types) == 0 || !slices.Contains(rt.Policies, "Proxy") || !slices.Contains(rt.Policies, "Local SS") {
+		t.Fatalf("rule types: %+v", rt)
+	}
+	var rc api.RuleCheckResult
+	h.ok(&rc, "rule", "check", "--rule", "OR,((DOMAIN-SUFFIX,a.test),(NETWORK,udp)),Proxy")
+	if !rc.OK || rc.Rule == nil || len(rc.Rule.Conditions) != 2 {
+		t.Fatalf("rule check: %+v", rc)
+	}
+	if code, _, errs := h.run("rule", "check", "--rule", "DOMAIN-SUFFIX,a.test,Nowhere"); code != cli.ExitUsage || !strings.Contains(errs, "unknown policy") {
+		t.Fatalf("bad policy check: exit %d %s", code, errs)
+	}
+	h.ok(&ch, "rule", "set", "--index", "0", "--rule", "DOMAIN-SUFFIX,example.com,Proxy")
+	h.ok(&rl, "rule", "list")
+	if rl.Rules[0].Line != "DOMAIN-SUFFIX,example.com,Proxy" || rl.Rules[0].Source != api.RuleSourceSite {
+		t.Fatalf("after rule set: %+v", rl.Rules[0])
+	}
+	h.ok(&ex, "route", "explain", "--host", "www.example.com")
+	if ex["rule_index"] != float64(0) {
+		t.Fatalf("explain rule_index: %v", ex)
+	}
+	h.ok(&ch, "rule", "set", "--index", "0", "--rule", "DOMAIN-SUFFIX,example.com,DIRECT")
+
 	// Errors: structured JSON on stderr and distinct exit codes.
 	code, _, errs = h.run("group", "select", "--group", "Nope", "--member", "x")
 	var ae api.Error
 	if code != cli.ExitNotFound || json.Unmarshal([]byte(errs), &ae) != nil || ae.Code != api.CodeNotFound {
 		t.Fatalf("not found: exit %d %s", code, errs)
 	}
-	if code, _, _ := h.run("rule", "add", "--rule", "IP-ASN,1,DIRECT"); code != cli.ExitUsage {
+	if code, _, _ := h.run("rule", "add", "--rule", "IP-ASN,invalid,DIRECT"); code != cli.ExitUsage {
 		t.Fatalf("bad rule exit %d", code)
 	}
 	if code, _, _ := h.run("mode", "set", "--mode", "tunnel"); code != cli.ExitInvalid {
@@ -499,5 +526,44 @@ func TestSchemaIsLocalAndComplete(t *testing.T) {
 	errb.Reset()
 	if code := cli.Main([]string{"--home", t.TempDir(), "status"}, nil, &out, &errb); code != cli.ExitUnavailable {
 		t.Fatalf("status without daemon: exit %d", code)
+	}
+}
+
+// The subscription experience end to end: the provider's plan, a preview
+// of renames, the edit, and no URL or token anywhere in the output.
+func TestSubscriptionPlanAndRenames(t *testing.T) {
+	h := newHarness(t)
+	const token = "TOKEN9f8e7d6c5b4a"
+	sub := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Subscription-Userinfo", fmt.Sprintf("upload=0; download=53687091200; total=107374182400; expire=%d", time.Now().Add(40*24*time.Hour).Unix()))
+		w.Header().Set("Profile-Update-Interval", "6")
+		io.WriteString(w, "proxies:\n  - {name: \"【Air】HK 01\", type: ss, server: hk.example.com, port: 8388, cipher: aes-128-gcm, password: pw}\n  - {name: \"【Air】剩余流量 50G\", type: ss, server: x.example.com, port: 8388, cipher: aes-128-gcm, password: pw}\n")
+	}))
+	defer sub.Close()
+	u := sub.URL + "/api/v1/client/subscribe?token=" + token
+
+	h.ok(nil, "sub", "add", "--name", "air", "--url", u, "--group", "Airport")
+	var subs []api.SubscriptionInfo
+	code, out, _ := h.run("sub", "list")
+	if code != 0 || strings.Contains(out, token) || strings.Contains(out, "subscribe") {
+		t.Fatalf("sub list leaks or fails (%d): %s", code, out)
+	}
+	h.ok(&subs, "sub", "list")
+	if s := subs[0]; s.Interval != "6h0m0s" || s.Usage == nil || s.Usage.Used != 50<<30 || s.Usage.Remaining != 50<<30 || s.Usage.Alert != "" {
+		t.Fatalf("sub = %+v usage %+v", s, s.Usage)
+	}
+
+	var pre api.SubscriptionPreview
+	h.ok(&pre, "sub", "preview", "--name", "air", "--exclude", "剩余", "--rename", "^【.*?】=>", "--flag")
+	if pre.Kept != 1 || pre.Nodes[0].Name != "🇭🇰 HK 01" {
+		t.Fatalf("preview = %+v", pre)
+	}
+	h.ok(nil, "sub", "set", "--name", "air", "--exclude", "剩余", "--rename", "^【.*?】=>", "--flag")
+	var groups []core.GroupState
+	h.ok(&groups, "group", "list")
+	for _, g := range groups {
+		if g.Name == "Airport" && strings.Join(g.Members, ",") != "🇭🇰 HK 01" {
+			t.Fatalf("Airport members = %v", g.Members)
+		}
 	}
 }

@@ -9,17 +9,23 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/profile"
 )
 
 // Request describes a hypothetical connection.
 type Request struct {
-	Host    string `json:"host"`              // domain or IP
-	Port    int    `json:"port,omitempty"`    // destination port
-	Network string `json:"network,omitempty"` // tcp (default) or udp
-	Process string `json:"process,omitempty"` // process name or full path
-	User    string `json:"user,omitempty"`    // local proxy username (browser profile)
-	SrcIP   string `json:"src_ip,omitempty"`
+	Host     string `json:"host"`              // domain or IP
+	Port     int    `json:"port,omitempty"`    // destination port
+	Network  string `json:"network,omitempty"` // tcp (default) or udp
+	Process  string `json:"process,omitempty"` // process name or full path
+	User     string `json:"user,omitempty"`    // local proxy username (browser profile)
+	SrcIP    string `json:"src_ip,omitempty"`
+	SrcPort  int    `json:"src_port,omitempty"`
+	Protocol string `json:"protocol,omitempty"` // sniffed HTTP, HTTPS/TLS or QUIC
+	// ASNPrefixes holds locally cached IP ownership data, supplied by the daemon.
+	ASNPrefixes     map[string][]netip.Prefix `json:"-"`
+	NetworkSnapshot *netinfo.Snapshot         `json:"-"`
 	// IPs are resolved addresses of Host; IP rules use them unless no-resolve.
 	IPs []string `json:"ips,omitempty"`
 }
@@ -34,11 +40,13 @@ type Step struct {
 
 // Explanation is the outcome.
 type Explanation struct {
-	Mode   string   `json:"mode"`
-	Rule   string   `json:"rule,omitempty"`  // the matching rule line, empty in global/direct mode
-	Policy string   `json:"policy"`          // policy named by the rule
-	Chain  []string `json:"chain,omitempty"` // policy -> selected member -> ... -> node
-	Node   string   `json:"node,omitempty"`  // final node or DIRECT/REJECT
+	Mode string `json:"mode"`
+	Rule string `json:"rule,omitempty"` // the matching rule line, empty in global/direct mode
+	// RuleIndex is the matching rule's index in the profile's rules.
+	RuleIndex *int     `json:"rule_index,omitempty"`
+	Policy    string   `json:"policy"`          // policy named by the rule
+	Chain     []string `json:"chain,omitempty"` // policy -> selected member -> ... -> node
+	Node      string   `json:"node,omitempty"`  // final node or DIRECT/REJECT
 	// Via lists the proxies the connection to Node goes through (profile
 	// via), first hop first.
 	Via []string `json:"via,omitempty"`
@@ -56,8 +64,24 @@ func Explain(r *profile.Resolved, req Request, sel Selection, verbose bool) (*Ex
 	if req.Host == "" {
 		return nil, fmt.Errorf("host is required")
 	}
+	req.Network = strings.ToLower(req.Network)
+	req.Protocol = strings.ToLower(req.Protocol)
+	if req.SrcPort < 0 || req.SrcPort > 65535 {
+		return nil, fmt.Errorf("source port must be between 1 and 65535")
+	}
+	switch req.Protocol {
+	case "", "http", "https", "tls", "quic":
+	default:
+		return nil, fmt.Errorf("protocol must be HTTP, HTTPS, TLS or QUIC")
+	}
 	if req.Network == "" {
 		req.Network = "tcp"
+		if req.Protocol == "quic" {
+			req.Network = "udp"
+		}
+	}
+	if req.Network != "tcp" && req.Network != "udp" {
+		return nil, fmt.Errorf("network must be tcp or udp")
 	}
 	ex := &Explanation{Mode: r.Mode}
 	switch r.Mode {
@@ -69,6 +93,15 @@ func Explain(r *profile.Resolved, req Request, sel Selection, verbose bool) (*Ex
 		ex.Policy = profile.PolicyDirect
 		for i, rule := range r.Rules {
 			res, note := match(rule, req)
+			// The compiler disables the whole containing rule until its ASN
+			// data exists, even if another OR condition could match.
+			rule.Walk(func(part profile.Rule) {
+				if part.Type == profile.RuleIPASN {
+					if _, ok := req.ASNPrefixes[part.Value]; !ok {
+						res, note = "unknown", "containing rule skipped until IP-ASN data is cached; run linker rulelist update"
+					}
+				}
+			})
 			st := Step{Index: i, Rule: rule.Line, Result: res, Note: note}
 			if verbose {
 				ex.Steps = append(ex.Steps, st)
@@ -78,7 +111,8 @@ func Explain(r *profile.Resolved, req Request, sel Selection, verbose bool) (*Ex
 				continue
 			}
 			if res == "match" {
-				ex.Rule, ex.Policy = rule.Line, rule.Policy
+				idx := i
+				ex.Rule, ex.Policy, ex.RuleIndex = rule.Line, rule.Policy, &idx
 				break
 			}
 		}
@@ -171,6 +205,29 @@ func match(rule profile.Rule, req Request) (string, string) {
 			}
 		}
 		return "no-match", ""
+	case profile.RuleSubnet:
+		result, note := profile.EvalSubnet(rule.Value, req.NetworkSnapshot)
+		return result.String(), note
+	case profile.RuleIPASN:
+		ips := candidateIPs(hostIP, hostIsIP, req.IPs, rule.NoResolve)
+		if len(ips) == 0 {
+			if rule.NoResolve {
+				return "no-match", "domain skipped by no-resolve"
+			}
+			return "unknown", "domain not resolved; pass --resolve or --ip"
+		}
+		prefixes, ok := req.ASNPrefixes[rule.Value]
+		if !ok {
+			return "unknown", "IP-ASN needs cached rule-list data; run linker rulelist update"
+		}
+		for _, ip := range ips {
+			for _, p := range prefixes {
+				if p.Contains(ip) {
+					return "match", "cached ASN IP ranges"
+				}
+			}
+		}
+		return "no-match", "cached ASN IP ranges"
 	case profile.RuleSrcIPCIDR:
 		pfx, _ := netip.ParsePrefix(rule.Value)
 		ip, ok := parseIP(req.SrcIP)
@@ -202,12 +259,34 @@ func match(rule profile.Rule, req Request) (string, string) {
 			strings.EqualFold(strings.TrimSuffix(filepath.Base(req.Process), ".exe"), strings.TrimSuffix(rule.Value, ".exe")))
 	case profile.RuleProcessPath:
 		return b(req.Process != "" && req.Process == rule.Value)
-	case profile.RuleDstPort:
+	case profile.RuleDstPort, profile.RuleSrcPort:
+		port := req.Port
+		if rule.Type == profile.RuleSrcPort {
+			port = req.SrcPort
+		}
 		lo, hi, _ := profile.PortRange(rule.Value)
-		if req.Port == 0 {
+		if port == 0 {
+			if rule.Type == profile.RuleSrcPort {
+				return "unknown", "no source port given; pass --src-port"
+			}
 			return "no-match", "no port given"
 		}
-		return b(req.Port >= lo && req.Port <= hi)
+		return b(port >= lo && port <= hi)
+	case profile.RuleProtocol:
+		if v == "tcp" || v == "udp" {
+			return b(strings.EqualFold(req.Network, v))
+		}
+		if (v == "quic" && req.Network != "udp") || (v != "quic" && req.Network != "tcp") {
+			return "no-match", "different transport"
+		}
+		protocol := strings.ToLower(req.Protocol)
+		if protocol == "" {
+			return "unknown", "no sniffed protocol given; pass --protocol"
+		}
+		if protocol == "tls" {
+			protocol = "https"
+		}
+		return b(protocol == v)
 	case profile.RuleNetwork:
 		return b(req.Network == v)
 	case profile.RuleInboundUser:
