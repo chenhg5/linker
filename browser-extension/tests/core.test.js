@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {makeSite, siteUrl, parseTrace, assertBinding, assertProxy, assertExit, assertFresh} from '../extension/core.js';
+import {makeSite, siteUrl, parseTrace, assertBinding, assertProxy, assertExit, assertFresh, assertGuardSample} from '../extension/core.js';
 
 test('launch targets reject executable schemes, credentials and cross-origin health checks', () => {
   for (const url of ['javascript:alert(1)','file:///tmp/a','data:text/html,test','https://user:pass@example.com']) assert.throws(() => siteUrl(url));
@@ -30,4 +30,12 @@ test('freshness and real browser exit must agree, even in the same country', () 
   assert.throws(()=>assertFresh({}));
   assert.deepEqual(parseTrace('ip=203.0.113.10\nloc=US\n'),expected);
   assert.throws(()=>parseTrace('<html>bad gateway</html>'));
+});
+test('ongoing guard rejects failed, slow and unstable samples', () => {
+  const policy={maxMs:2500,maxJitter:1000};
+  assertGuardSample({ok:true,ms:150},100,policy);
+  assert.throws(()=>assertGuardSample({ok:false,ms:100},100,policy));
+  assert.throws(()=>assertGuardSample({ok:true,ms:2600},2400,policy));
+  assert.throws(()=>assertGuardSample({ok:true,ms:1500},100,policy));
+  assert.throws(()=>assertGuardSample(undefined,100,policy));
 });

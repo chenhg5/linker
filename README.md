@@ -58,7 +58,7 @@ Data lives in `~/Library/Application Support/linker` (macOS), `%AppData%\linker`
 
 ## Browser Profile Launcher (prototype)
 
-The optional [MV3 browser extension](browser-extension/README.md) pins an independent Dia / Chromium profile to one Linker node and provides a website launcher with a fail-closed preflight. It checks exact routing, repeated target connectivity, latency/jitter, exit country and the real browser exit before opening a tab. This is a macOS prototype with a restricted native messaging bridge, not a continuous browser firewall. See its README for installation and validation limits.
+The optional [MV3 browser extension](browser-extension/README.md) pins an independent Dia / Chromium profile to one Linker node and provides a website launcher with a fail-closed preflight. It checks exact routing, repeated target connectivity, latency/jitter, exit country and the real browser exit before opening a tab. An optional ongoing guardian blocks new requests and closes protected launcher tabs when later checks fail. This is a macOS prototype with a restricted native messaging bridge and detection windows, not a zero-leak firewall. See its README for scope, installation and validation limits.
 
 ## For agents
 

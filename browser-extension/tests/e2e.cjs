@@ -36,10 +36,11 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     const node=tunnelNodes.get(req.socket.remotePort);
     if(req.headers.host==='www.cloudflare.com'){
       const country=state().mode==='country' ? 'JP' : node==='TW' ? 'TW' : 'US';
-      const ip=state().mode==='browserExit' && !req.headers['user-agent']?.startsWith('curl') ? '203.0.113.99' : node==='TW' ? '203.0.113.20' : '203.0.113.10';
+      const ip=state().mode==='exitChanged' ? '203.0.113.88' : state().mode==='browserExit' && !req.headers['user-agent']?.startsWith('curl') ? '203.0.113.99' : node==='TW' ? '203.0.113.20' : '203.0.113.10';
       res.writeHead(200,{'Content-Type':'text/plain','Cache-Control':'no-store'});res.end(`ip=${ip}\nloc=${country}\n`);return;
     }
     resources.push({kind:req.url,node});
+    if(req.url==='/network-failure'){req.socket.destroy();return;}
     res.writeHead(200,{'Content-Type':req.url==='/frame'?'text/html':'application/json','Access-Control-Allow-Origin':'*','Cache-Control':'no-store'});
     if(req.url==='/frame')res.end(`<script>parent.postMessage({frame:${JSON.stringify(node)}},'*')</script>`);
     else res.end(JSON.stringify({node}));
@@ -50,6 +51,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     const accept=crypto.createHash('sha1').update(req.headers['sec-websocket-key']+'258EAFA5-E914-47DA-95CA-C5AB0DC85B11').digest('base64');
     socket.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
     const text=Buffer.from(node || 'unknown');socket.write(Buffer.concat([Buffer.from([0x81,text.length]),text]));
+    socket.on('data',data=>{if((data[0]&0x0f)===8)socket.end(Buffer.from([0x88,0]));});
     socket.on('error',()=>{});
   });
   await new Promise(r=>tls.listen(0,'127.0.0.1',r));
@@ -61,7 +63,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     if(req.method==='HEAD'){
       heads++;
       if(state().mode==='offline'){req.socket.destroy();return;}
-      const delay=state().mode==='unstable' && heads%3===2 ? 1200 : 20;
+      const delay=state().mode==='guardSlow' ? 1400 : state().mode==='unstable' && heads%3===2 ? 1200 : 20;
       setTimeout(()=>{res.writeHead(state().mode==='httpError'?503:200,{'Cache-Control':'no-store'});res.end();},delay);return;
     }
     res.writeHead(200,{'Content-Type':url.pathname==='/worker.js'?'application/javascript':'text/html','Cache-Control':'no-store'});
@@ -127,6 +129,18 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     checks.push({name:label,status:'passed',message:result.error});
     console.error('PASS:',label);
   }
+  async function openManaged(p) {
+    const next=p.context.waitForEvent('page');next.catch(()=>{});
+    const result=await p.send('launch',{id:p.site.id});assert.equal(result.ok,true,JSON.stringify(result));
+    const page=await next;await page.waitForURL('http://launch.test/');await page.waitForLoadState();
+    assert.equal(result.data.guarded,true);
+    return page;
+  }
+  async function expectAutoClose(page,label,trigger) {
+    const closed=page.waitForEvent('close',{timeout:24000});closed.catch(()=>{});
+    await trigger();await closed;
+    checks.push({name:label,status:'passed'});console.error('PASS:',label);
+  }
   try{
     const us=await profile('测试 Profile · US','US');
     const usNewPage=us.context.waitForEvent('page');
@@ -184,10 +198,92 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     const openedAfterRestart=await restoredPage;await openedAfterRestart.waitForURL('http://launch.test/');await openedAfterRestart.waitForLoadState();
     assert.deepEqual(await openedAfterRestart.evaluate(()=>Promise.race([window.routes,new Promise((_,reject)=>setTimeout(()=>reject(new Error('resource probe timeout')),8000))])),['US','US','US','US']);
     checks.push({name:'restart preserves identity, proxy, saved website and successful route',status:'passed'});
+    // Continuously protected tabs, while an unrelated manual tab remains open.
+    const manual=await restarted.context.newPage();await manual.goto('http://manual.test/');
+    await expectAutoClose(openedAfterRestart,'guard closes an already-open page when Linker mode changes',()=>update({coreMode:'direct'}));
+    assert.equal(manual.isClosed(),false);update({coreMode:'rule'});
+    checks.push({name:'unmanaged manual tab is not closed by the guardian',status:'passed'});
+
+    let protectedPage=await openManaged({...restarted,site:us.site});
+    const popupEvent=restarted.context.waitForEvent('page');popupEvent.catch(()=>{});
+    await protectedPage.evaluate(()=>{window.open('http://popup.test/','_blank')});
+    const popup=await popupEvent;await popup.waitForURL('http://popup.test/');
+    for(let i=0;i<40 && (await restarted.send('state')).data.guard.count<2;i++)await new Promise(r=>setTimeout(r,50));
+    assert.equal((await restarted.send('state')).data.guard.count,2);
+    const popupClosed=popup.waitForEvent('close',{timeout:24000});popupClosed.catch(()=>{});
+    await expectAutoClose(protectedPage,'rule mismatch closes the protected page and its popup family',()=>{const s=state();for(const rule of s.rules)if(rule.value===restored.identity)rule.policy='TW';update({rules:s.rules,revision:s.revision+1});});
+    await popupClosed;
+    {const s=state();for(const rule of s.rules)if(rule.value===restored.identity)rule.policy='US';update({rules:s.rules,revision:s.revision+1});}
+
+    protectedPage=await openManaged({...restarted,site:us.site});
+    console.error('CHECK: DNR quarantine order');
+    let currentSW=restarted.context.serviceWorkers()[0];
+    await currentSW.evaluate(()=>{globalThis.savedRemove=chrome.tabs.remove;globalThis.closeDelay=false;chrome.tabs.remove=async ids=>{globalThis.closeDelay=true;await new Promise(r=>setTimeout(r,2000));return globalThis.savedRemove(ids);};});
+    const proxyClose=protectedPage.waitForEvent('close',{timeout:10000});proxyClose.catch(()=>{});
+    const failureTrigger=protectedPage.evaluate(()=>fetch('https://api.shared.test/network-failure').catch(()=>null));failureTrigger.catch(()=>{});
+    for(let i=0;i<100 && !await currentSW.evaluate(()=>globalThis.closeDelay);i++)await new Promise(r=>setTimeout(r,20));
+    assert.equal(await currentSW.evaluate(()=>globalThis.closeDelay),true);
+    const quarantine=await currentSW.evaluate(async()=>({proxy:await chrome.proxy.settings.get({incognito:false}),rules:await chrome.declarativeNetRequest.getSessionRules()}));
+    assert.equal(quarantine.proxy.value.mode,'fixed_servers');
+    assert.ok(quarantine.rules.some(r=>r.action.type==='block' && r.condition.resourceTypes.includes('main_frame') && r.condition.resourceTypes.includes('websocket')));
+    const blockedRequest=await protectedPage.evaluate(()=>fetch('https://api.shared.test/during-trip').then(()=>false).catch(()=>true));
+    assert.equal(blockedRequest,true);assert.equal(resources.some(r=>r.kind==='/during-trip'),false);
+    await proxyClose;await failureTrigger.catch(()=>{});
+    await currentSW.evaluate(()=>{chrome.tabs.remove=globalThis.savedRemove;});
+    checks.push({name:'DNR blocks new tab requests before asynchronous tab closure',status:'passed'});
+    await restarted.send('activate',{node:'US',label:'测试 Profile · US'});
+
+    protectedPage=await openManaged({...restarted,site:us.site});
+    await expectAutoClose(protectedPage,'browser proxy override events automatically close guarded pages',()=>currentSW.evaluate(()=>chrome.proxy.settings.set({scope:'regular',value:{mode:'direct'}})));
+    await restarted.send('activate',{node:'US',label:'测试 Profile · US'});
+
+    protectedPage=await openManaged({...restarted,site:us.site});
+    await expectAutoClose(protectedPage,'live network request errors automatically close guarded pages',()=>protectedPage.evaluate(()=>fetch('https://api.shared.test/network-failure').catch(()=>null)).catch(()=>{}));
+    protectedPage=await openManaged({...restarted,site:us.site});
+    await expectAutoClose(protectedPage,'native guardian disconnect automatically closes guarded pages',()=>{
+      const processes=execFileSync('ps',['-axo','pid=,command=']).toString().split('\n').filter(line=>line.includes(wrapper+' '));
+      assert.ok(processes.length>0);for(const line of processes)process.kill(Number(line.trim().split(/\s+/)[0]),'SIGTERM');
+    });
+    protectedPage=await openManaged({...restarted,site:us.site});
+    await expectAutoClose(protectedPage,'ongoing jitter threshold automatically closes guarded pages',()=>update({mode:'guardSlow'}));update({mode:'stable'});
+    protectedPage=await openManaged({...restarted,site:us.site});
+    await expectAutoClose(protectedPage,'changed exit IP automatically closes guarded pages',()=>update({mode:'exitChanged'}));update({mode:'stable'});
+
+    protectedPage=await openManaged({...restarted,site:us.site});
+    await restarted.page.close();
+    await manual.evaluate(()=>fetch('https://unrelated.invalid/').catch(()=>null));
+    console.error('CHECK: guardian remains active with launcher closed for 35 seconds');
+    await new Promise(r=>setTimeout(r,35000));
+    if(protectedPage.isClosed()) {
+      const diagnostic=await restarted.context.newPage();await diagnostic.goto(origin+'launcher.html');
+      console.error('UNEXPECTED GUARD CLOSE:',JSON.stringify(await diagnostic.evaluate(()=>chrome.storage.local.get('guardIncident'))));
+    }
+    assert.equal(protectedPage.isClosed(),false);
+    await expectAutoClose(protectedPage,'background guardian survives launcher closure and detects later outage',()=>update({mode:'offline'}));update({mode:'stable'});
+    restarted.page=await restarted.context.newPage();await restarted.page.goto(origin+'launcher.html');
+    restarted.send=(op,data={})=>restarted.page.evaluate(async({op,data})=>chrome.runtime.sendMessage({op,...data}),{op,data});
+    await restarted.page.waitForFunction(()=>document.querySelector('#guardIncident').textContent.includes('已关闭'));
+    assert.equal((await restarted.send('state')).data.guard.count,0);
+    await restarted.page.screenshot({path:path.join(artifacts,'guard-closed.png'),fullPage:true});
+    assert.equal(manual.isClosed(),false);
+    checks.push({name:'guard incident is persisted and displayed after reopening launcher',status:'passed'});
+
+    protectedPage=await openManaged({...restarted,site:us.site});
+    const stopSession=await restarted.context.newCDPSession(restarted.page);
+    const versions=[];stopSession.on('ServiceWorker.workerVersionUpdated',event=>versions.push(...event.versions));
+    await stopSession.send('ServiceWorker.enable');
+    for(let i=0;i<50 && !versions.some(v=>v.scriptURL===origin+'background.js');i++)await new Promise(r=>setTimeout(r,50));
+    const version=versions.filter(v=>v.scriptURL===origin+'background.js').at(-1);assert.ok(version);
+    await expectAutoClose(protectedPage,'service-worker restart invalidates and closes previously guarded tabs',async()=>{
+      await stopSession.send('ServiceWorker.stopWorker',{versionId:version.versionId});
+      await restarted.send('state');
+    });
+    await stopSession.detach();
+    assert.equal(manual.isClosed(),false);
     const report={browser:us.context.browser().version(),fixture:'isolated Chromium profiles; local proxy/websites; synthetic Linker CLI; no real user profile',passed:checks.length,failed:0,checks,navigation,resources};
     fs.writeFileSync(path.join(artifacts,'e2e-results.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));
   }catch(error){console.error(JSON.stringify({checks,navigation,resources},null,2));throw error;}finally{
-    for(const context of contexts)await context.close();
+    for(const context of contexts)await context.close().catch(()=>{});
     for(const socket of sockets)socket.destroy();
     proxy.closeAllConnections();tls.closeAllConnections();
     await new Promise(r=>proxy.close(r));await new Promise(r=>tls.close(r));

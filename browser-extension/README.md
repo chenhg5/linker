@@ -1,6 +1,6 @@
 # Linker Profile Launcher (macOS prototype)
 
-A Manifest V3 extension for Dia / Chromium. Each **independent browser profile** uses a fixed local proxy identity. Linker's existing `IN-USER` rules route that identity to one exact node. The launcher opens a website only after a fresh, fail-closed preflight succeeds.
+A Manifest V3 extension for Dia / Chromium. Each **independent browser profile** uses a fixed local proxy identity. Linker's existing `IN-USER` rules route that identity to one exact node. The launcher opens a website only after a fresh, fail-closed preflight succeeds. Version 0.2 adds an optional, default-on continuous guardian for launcher-created tabs in the current browser session.
 
 ## Install
 
@@ -9,6 +9,7 @@ A Manifest V3 extension for Dia / Chromium. Each **independent browser profile**
 3. In the intended Dia profile, open the extension management page, enable **Developer mode**, and choose **Load unpacked**. Select the installed `extension` folder above.
 4. Click the extension's toolbar button. Choose a node, name the profile, and enable its route. This adds/replaces one `IN-USER,dia_<profile-id>,<node>` rule at the top of Linker's rules. The rule operation reloads the core through Linker's normal CLI; use the button when ready for that change.
 5. Add/edit website cards. Each binds an exact node and optionally a two-letter exit country. Use **Check and open** to launch.
+6. With continuous guarding enabled, the tab is registered before its first website navigation. Recognizable child tabs inherit the same guard. A bad route, changed exit, failed health check, excess latency/jitter or local bridge disconnect triggers request blocking and tab closure; the launcher records the reason.
 
 Install the same extension in each genuinely independent Dia profile, then configure each separately. Storage is local to the profile, never `storage.sync`. Profile data-sharing options must not merge the underlying browser contexts. Dia profile integration still needs testing on the user's installation; Chromium tests are not a substitute for that acceptance check.
 
@@ -24,11 +25,24 @@ Install the same extension in each genuinely independent Dia profile, then confi
 
 On browser startup or extension reload/update, a previously enabled profile reapplies its saved proxy and privacy settings only when the extension is allowed to control the proxy. It does not take over from a conflicting extension or enterprise policy. The launch gate still verifies the effective settings independently.
 
-Only the final successful path calls `tabs.create` for the website. Errors do not fall back to DIRECT or another node. Native-messaging requests are restricted to snapshot, configure, validate and preflight; there is no arbitrary shell/API passthrough, and the daemon API token never enters browser storage.
+Only the final successful path navigates the tab to the website. Guarded launch creates an inactive blank tab, arms the guardian, then navigates; any setup failure removes the blank tab. Errors do not fall back to DIRECT or another node. Native-messaging requests are restricted to ping, snapshot, configure, validate, preflight and watch; there is no arbitrary shell/API passthrough, and the daemon API token never enters browser storage. Linker needs no new endpoint, extension-specific logic or app upgrade.
+
+## Continuous guardian
+
+- Scope: tabs opened by this launcher **during the current browser session**, plus child tabs attributable through `openerTabId` or `webNavigation.onCreatedNavigationTarget`. Unrelated manually opened tabs are left alone. Navigating a protected tab to a different origin does not detach its protection.
+- Approximately every five seconds, a bounded native check verifies the live rule and proxy entry, samples each protected site's health URL, and obtains a shared fresh exit IP/country. The real browser fetches its own exit trace. The pinned launch exit, browser exit and native exit must agree. Each ongoing health sample must satisfy the configured latency limit and change-from-previous-sample jitter limit. A rotating exit IP can deliberately cause a conservative closure.
+- Proxy-setting/privacy changes, proxy errors and attributable request errors trigger additional event-driven checks or immediate closure. Expected aborts and `ERR_BLOCKED_BY_CLIENT` are ignored to avoid treating ordinary ad blockers as connection failures.
+- Before closing, the guardian installs high-priority, tab-scoped declarative request blocks, including main frames and WebSocket handshakes. It then requests tab closure and records the reason. If closure fails, the quarantine remains and later checks retry. Family-related child tabs close with the parent when a guard trips.
+- A dedicated native messaging connection keeps the service worker alive while tabs are guarded; a 30-second Chrome alarm is a fallback wake-up. With no protected tabs, both are stopped. A same-browser service-worker restart invalidates saved checks and quarantines/closes known protected tabs rather than silently trusting stale state.
+- Limits: 32 protected tabs and eight distinct launcher websites per profile. Switching/reapplying a profile route, restoring the original proxy, disabling guarding or changing detection policy closes the affected protected pages first. Reopen through the launcher to obtain a fresh authorization.
+
+This is best-effort browser guarding, **not a zero-leak firewall**. The five-second schedule is not a hard response-time guarantee: network timeouts, OS sleep, browser scheduling and worker failures add delay. Requests can occur between a route failure and detection. DNR does not revoke in-flight traffic or inspect messages on already established WebSockets; closing the tab terminates tab-owned connections. Background ServiceWorkers, detached downloads and unidentifiable popup/navigation paths may outlive a tab or lack a usable tab ID. No claim is made that these are completely covered.
+
+After a **full browser restart or extension reload/update**, tabs previously opened by the launcher are not automatically re-enrolled in this prototype: Chrome clears extension session storage on those lifecycle transitions. Close them and reopen through the launcher. The extension cannot promise that restored pages make no requests before extension startup. Extension disable/removal, a browser crash or the local user overriding extension operation is outside this guardian's guarantee. This differs from a same-browser service-worker restart, where session storage remains and known guarded tabs are quarantined/closed.
 
 ## Boundaries
 
-This is a **launcher gate**, not a continuous firewall. It does not intercept manually typed URLs, links opened elsewhere, existing tabs or later network changes. It checks transport availability and configured routing, not account entitlement, successful login, CAPTCHA completion, AI model availability, or every third-party API used after loading. A rejected health check can be caused by a website refusing HEAD/automation or returning 401/403/429; the UI reports that failure. A custom health URL must share the website's origin. Preflight sends read-only network requests before opening a tab, but does not execute page JavaScript.
+When guarding is off, this is only a **launcher gate**. With guarding on, the scope and detection limits above apply. It does not protect manually typed URLs, links opened elsewhere or pre-existing unrelated tabs. It checks transport availability and configured routing, not account entitlement, successful login, CAPTCHA completion, AI model availability, or every third-party API used after loading. A rejected health check can be caused by a website refusing HEAD/automation or returning 401/403/429; the UI reports that failure. A custom health URL must share the website's origin. Preflight sends read-only network requests before opening a tab, but does not execute page JavaScript. Automatic closure can discard unsaved page state, as implied by the requested close-on-failure behavior.
 
 The WebRTC setting limits non-proxied UDP; it is not a guarantee that every browser/native protocol is covered. Inspect worker, iframe, WebSocket, download, login redirects and restart behavior in the target Dia profiles before relying on them. No TLS interception or custom trust certificate is installed by this package.
 

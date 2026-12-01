@@ -72,6 +72,10 @@ class HostTests(unittest.TestCase):
         bridge = Fake()
         bridge.rules.insert(0, {"type": "IN-USER", "value": "another-profile", "policy": "TW"})
         bridge.preflight(request())
+        bridge = Fake()
+        bridge.status["last_error"] = "core reload failed"
+        with self.assertRaises(host.GateError):
+            bridge.preflight(request())
 
     def test_http_failure_timeout_and_flapping_block(self):
         for sample in ({"ok": False, "status": 403, "ms": 100}, {"ok": False, "status": 0, "ms": 6000}, {"ok": True, "status": 200, "ms": 2600}):
@@ -109,6 +113,27 @@ class HostTests(unittest.TestCase):
             bridge.handle({"op": "shell", "command": "anything"})
         with self.assertRaises(host.GateError):
             bridge.identity("dia_a; echo bad")
+
+    def test_watch_shares_route_and_exit_but_samples_each_site(self):
+        bridge = Fake()
+        targets = [{"key": "one", "url": "https://one.test/"}, {"key": "two", "url": "https://two.test/", "healthUrl": "https://two.test/health"}]
+        result = bridge.watch(request(targets=targets))
+        self.assertEqual({r["key"] for r in result["targets"]}, {"one", "two"})
+        self.assertEqual(len(bridge.probed), 2)
+        self.assertEqual(result["exit"]["country"], "US")
+        bridge = Fake()
+        bridge.samples[0] = {"ok": False, "status": 503, "ms": 100}
+        result = bridge.watch(request(targets=targets[:1]))
+        self.assertFalse(result["targets"][0]["ok"])
+
+    def test_watch_rejects_invalid_target_batches_and_rule_changes(self):
+        for targets in ([], [{}], [{"key":"one", "url":"https://one.test", "healthUrl":"https://other.test"}], [{"key":"x", "url":"https://one.test"}] * 9):
+            with self.assertRaises(host.GateError):
+                Fake().watch(request(targets=targets))
+        bridge = Fake()
+        bridge.change = True
+        with self.assertRaises(host.GateError):
+            bridge.watch(request(targets=[{"key":"one", "url":"https://one.test"}]))
 
 
 if __name__ == "__main__":

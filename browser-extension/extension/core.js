@@ -51,3 +51,9 @@ export function assertExit(expected, observed, country) {
 export function assertFresh(result, now = Date.now()) {
   if (!Number.isFinite(result.checkedAt) || now - result.checkedAt > 10000 || result.checkedAt > now + 1000) throw new Error('检查结果已过期，请重新检查');
 }
+
+export function assertGuardSample(sample, lastMs, policy) {
+  if (!sample?.ok || !Number.isFinite(sample.ms)) throw new Error('网站连续守护检查连接失败');
+  if (sample.ms > policy.maxMs) throw new Error(`网站连接过慢（${sample.ms} ms）`);
+  if (Number.isFinite(lastMs) && Math.abs(sample.ms - lastMs) > policy.maxJitter) throw new Error(`网站连接波动过大（${Math.abs(sample.ms-lastMs)} ms）`);
+}

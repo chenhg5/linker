@@ -36,6 +36,7 @@ function render() {
   $('status').className = active ? 'pill on' : 'pill';
   nodeOptions($('routeNode'), cfg.node);
   for (const key of ['samples','timeout','maxMs','maxJitter']) $(key).value = cfg.policy[key];
+  renderGuard();
   $('sites').replaceChildren();
   for (const site of cfg.sites) {
     const card = document.createElement('article'); card.className = 'site-card';
@@ -58,6 +59,14 @@ function render() {
   if (!cfg.sites.length) {const p = document.createElement('p');p.className='empty';p.textContent='添加第一个网站，给它绑定一条线路。';$('sites').append(p);}
   if (state.error) notice(state.error, true);
 }
+function renderGuard() {
+  const g = state.guard || {};
+  $('guardEnabled').checked = state.config.guardEnabled;
+  $('guardCount').textContent = `${g.count || 0} 个标签页`;
+  $('guardStatus').textContent = state.config.guardEnabled ? `从启动器打开的页面及其子标签会持续检查；异常时先阻断新请求，再关页。${g.lastCheck ? ` 最近复核：${new Date(g.lastCheck).toLocaleTimeString()}` : ''}` : '当前仅做启动前检查，打开后的页面不会自动关页。';
+  $('guardIncident').hidden = !g.incident;
+  if (g.incident) $('guardIncident').textContent = `${new Date(g.incident.time).toLocaleTimeString()} · ${g.incident.names.join('、')} · ${g.incident.reason} · 已关闭 ${g.incident.closed}/${g.incident.requested} 个标签页${g.incident.blocked ? '' : '（阻断规则未能安装，已直接请求关页）'}`;
+}
 async function refresh() {state = await request('state'); render();}
 async function perform(fn) {
   if (working) return;
@@ -73,6 +82,7 @@ $('routeForm').addEventListener('submit', event => {
   event.preventDefault(); perform(async () => {const result = await request('activate', {node:$('routeNode').value,label:$('profileLabel').value});notice(result.message);});
 });
 $('deactivate').addEventListener('click', () => perform(async () => {notice((await request('deactivate')).message);}));
+$('guardEnabled').addEventListener('change', () => perform(async () => {notice((await request('setGuard', {enabled:$('guardEnabled').checked})).message);}));
 $('addSite').addEventListener('click', () => siteDialog());
 $('cancelSite').addEventListener('click', () => $('siteDialog').close());
 $('siteForm').addEventListener('submit', async event => {
@@ -85,3 +95,7 @@ $('policyForm').addEventListener('submit', event => {
   event.preventDefault(); perform(async () => {const policy = Object.fromEntries(['samples','timeout','maxMs','maxJitter'].map(key => [key, Number($(key).value)]));notice((await request('savePolicy', {policy})).message);});
 });
 refresh().catch(error => notice(error.message, true));
+setInterval(async () => {
+  if (working || document.hidden || !state) return;
+  try {const latest = await request('state'); state.guard = latest.guard; renderGuard();} catch {}
+}, 5000);

@@ -8,6 +8,7 @@ import struct
 import subprocess
 import sys
 import time
+from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urlsplit
 
 TRACE_URL = "https://www.cloudflare.com/cdn-cgi/trace"
@@ -103,6 +104,8 @@ class Bridge:
         status = self.cli("status")
         if not status.get("running"):
             raise GateError("Linker 内核未运行，已拦截启动")
+        if status.get("last_error"):
+            raise GateError("Linker 报告内核错误，无法确认线路状态")
         if status.get("mode") != "rule":
             raise GateError("Linker 当前不是规则模式，无法保证 Profile 线路")
         if req.get("revision") is not None and status.get("revision") != req["revision"]:
@@ -185,6 +188,26 @@ class Bridge:
         self.validate(dict(req, revision=before["revision"]))
         return {"revision": before["revision"], "exit": exit_info, "samples": results, "avgMs": round(sum(times) / len(times)), "jitterMs": max(times) - min(times), "checkedAt": int(time.time() * 1000)}
 
+    def watch(self, req):
+        """One bounded health sample per protected site, with a shared route/exit check."""
+        before = self.validate(req)
+        targets = req.get("targets")
+        if not isinstance(targets, list) or not 1 <= len(targets) <= 8:
+            raise GateError("持续守护每个 Profile 最多同时检查 8 个网站")
+        for target in targets:
+            if not isinstance(target, dict) or not isinstance(target.get("key"), str) or len(target["key"]) > 80:
+                raise GateError("守护目标无效")
+            if origin(web_url(target.get("url"))) != origin(web_url(target.get("healthUrl") or target["url"])):
+                raise GateError("检查地址必须与守护网站同源")
+        timeout = min(self.number(req.get("policy") or {}, "timeout", 6, 2, 10), 3)
+        def probe_target(target):
+            return dict(self.probe(target.get("healthUrl") or target["url"], before["proxy"], req["identity"], timeout), key=target["key"])
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            results = list(executor.map(probe_target, targets))
+        exit_info = self.trace(before["proxy"], req["identity"], timeout)
+        self.validate(dict(req, revision=before["revision"]))
+        return {"targets": results, "exit": exit_info, "checkedAt": int(time.time() * 1000)}
+
     @staticmethod
     def number(data, key, default, low, high):
         value = data.get(key, default)
@@ -195,7 +218,7 @@ class Bridge:
     def handle(self, req):
         if not isinstance(req, dict):
             raise GateError("消息格式无效")
-        operations = {"snapshot": lambda _: self.snapshot(), "configure": self.configure, "validate": self.validate, "preflight": self.preflight}
+        operations = {"ping": lambda _: {"ready": True}, "snapshot": lambda _: self.snapshot(), "configure": self.configure, "validate": self.validate, "preflight": self.preflight, "watch": self.watch}
         if req.get("op") not in operations:
             raise GateError("不支持的操作")
         return operations[req["op"]](req)

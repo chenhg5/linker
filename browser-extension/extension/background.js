@@ -1,4 +1,5 @@
 import {HOST, TRACE_URL, DEFAULT_POLICY, makeSite, parseTrace, assertBinding, assertProxy, assertExit, assertFresh} from './core.js';
+import {TabGuard} from './guard.js';
 
 let busy = false;
 let initial;
@@ -7,23 +8,23 @@ async function config() {
   if (!initial) initial = (async () => {
     const saved = (await chrome.storage.local.get('config')).config;
     if (!saved) {
-      await chrome.storage.local.set({config: {identity: `dia_${crypto.randomUUID().replaceAll('-', '')}`, label: '当前 Profile', enabled: false, node: '', proxy: null,
+      await chrome.storage.local.set({config: {identity: `dia_${crypto.randomUUID().replaceAll('-', '')}`, label: '当前 Profile', enabled: false, guardEnabled: true, node: '', proxy: null,
         policy: {...DEFAULT_POLICY}, sites: [
           makeSite({name: 'ChatGPT', url: 'https://chatgpt.com/'}),
           makeSite({name: 'Claude', url: 'https://claude.ai/'}),
           makeSite({name: 'Gemini', url: 'https://gemini.google.com/'}),
         ], generation: 0}});
-    }
+    } else if (saved.guardEnabled == null) {saved.guardEnabled = true; await chrome.storage.local.set({config:saved});}
   })();
   await initial;
   return (await chrome.storage.local.get('config')).config;
 }
 
-function native(request) {
+function native(request, timeoutMs = 90000) {
   return new Promise((resolve, reject) => {
     const port = chrome.runtime.connectNative(HOST);
     let settled = false;
-    const timer = setTimeout(() => finish(new Error('本机检查超时，已拦截启动')), 90000);
+    const timer = setTimeout(() => finish(new Error('本机检查超时，已拦截启动')), timeoutMs);
     function finish(error, data) {
       if (settled) return;
       settled = true; clearTimeout(timer); port.disconnect();
@@ -82,6 +83,8 @@ chrome.runtime.onStartup.addListener(restoreAtBrowserStartup);
 chrome.runtime.onInstalled.addListener(restoreAtBrowserStartup);
 
 async function activate(message) {
+  await guard.closeAll('正在重新设置 Profile 线路，旧页面需要重新检查');
+  if (guard.tabs.size) throw new Error('受保护页面未能关闭，已停止切换线路');
   const cfg = await config();
   const result = await native({op: 'configure', identity: cfg.identity, node: message.node});
   cfg.node = message.node; cfg.proxy = result.proxy; cfg.enabled = false; cfg.authReady = true;
@@ -112,16 +115,7 @@ async function launch(id) {
   const request = {identity: cfg.identity, node: site.node, proxy: cfg.proxy, url: site.url, healthUrl: site.healthUrl, country: site.country, policy: cfg.policy};
   const check = await native({...request, op: 'preflight'});
   // This fetch uses this browser profile's real proxy and authentication cache.
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7000);
-  let observed;
-  try {
-    const response = await fetch(`${TRACE_URL}?linker_check=${crypto.randomUUID()}`, {cache: 'no-store', credentials: 'omit', signal: controller.signal, redirect: 'error'});
-    if (!response.ok) throw new Error(`出口检查返回 HTTP ${response.status}`);
-    observed = parseTrace(await response.text());
-  } catch (error) {
-    throw new Error(error.name === 'AbortError' ? '浏览器出口检查超时，已拦截启动' : `浏览器出口检查失败：${error.message}`);
-  } finally {clearTimeout(timer);}
+  const observed = await fetchBrowserExit();
   assertExit(check.exit, observed, site.country);
   const latest = await config();
   if (latest.generation !== cfg.generation) throw new Error('检查期间 Profile 设置发生变化，请重试');
@@ -129,13 +123,38 @@ async function launch(id) {
   await native({...request, op: 'validate', revision: check.revision});
   await verifyBrowser(cfg);
   assertFresh(check);
-  // The only website-opening operation is after every check and final revalidation.
-  await chrome.tabs.create({url: site.url});
-  return {...check, opened: true, site: site.name};
+  if (cfg.guardEnabled) {
+    const tab = await chrome.tabs.create({url: 'about:blank', active: false});
+    try {
+      await guard.arm(tab.id, site, check, cfg);
+      await verifyBrowser(await config());
+      assertFresh(check);
+      // A protected tab is registered before its first website navigation.
+      await chrome.tabs.update(tab.id, {url: site.url, active: true});
+    } catch (error) {
+      try {await chrome.tabs.remove(tab.id);} catch {}
+      await guard.drop(tab.id); throw error;
+    }
+  } else await chrome.tabs.create({url: site.url});
+  return {...check, opened: true, guarded: cfg.guardEnabled, site: site.name};
 }
+
+async function fetchBrowserExit(timeoutMs = 7000) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const response = await fetch(`${TRACE_URL}?linker_check=${crypto.randomUUID()}`, {cache:'no-store',credentials:'omit',signal:controller.signal,redirect:'error'});
+    if (!response.ok) throw new Error(`出口检查返回 HTTP ${response.status}`);
+    return parseTrace(await response.text());
+  } catch (error) {throw new Error(error.name === 'AbortError' ? '浏览器出口检查超时' : `浏览器出口检查失败：${error.message}`);}
+  finally {clearTimeout(timer);}
+}
+
+const guard = new TabGuard(chrome, {config, native, verifyBrowser, fetchExit: fetchBrowserExit});
 
 async function handle(message) {
   await startupRestore;
+  await guard.ready;
   if (message.op === 'state') {
     const cfg = await config();
     let snapshot, error;
@@ -146,7 +165,7 @@ async function handle(message) {
         if (snapshot.mode !== 'rule') throw new Error('Linker 当前不是规则模式，启动检查未就绪');
       } catch (e) {error = e.message;}
     }
-    return {config: cfg, snapshot, error};
+    return {config: cfg, snapshot, error, guard: await guard.state()};
   }
   if (busy) throw new Error('正在检查或切换线路，请稍候');
   busy = true;
@@ -155,18 +174,28 @@ async function handle(message) {
     if (message.op === 'launch') return await launch(message.id);
     const cfg = await config();
     if (message.op === 'deactivate') {
+      await guard.closeAll('Profile 代理已停用，受保护页面需要重新检查');
+      if (guard.tabs.size) throw new Error('受保护页面未能关闭，已停止停用代理');
       await clearOwnedSettings(); cfg.enabled = false; cfg.authReady = false; await save(cfg);
       await chrome.action.setBadgeText({text: ''});
       return {message: '已恢复这个 Profile 原来的代理设置'};
+    }
+    if (message.op === 'setGuard') {
+      if (typeof message.enabled !== 'boolean') throw new Error('持续守护设置无效');
+      await guard.closeAll('持续守护设置已改变，请重新检查打开网站');
+      if (guard.tabs.size) throw new Error('受保护页面未能关闭');
+      cfg.guardEnabled = message.enabled; await save(cfg); return {message: message.enabled ? '持续守护已开启，之后从启动器打开的页面将受保护' : '持续守护已关闭，之后只做启动前检查'};
     }
     if (message.op === 'saveSite') {
       const old = cfg.sites.find(s => s.id === message.site.id);
       if (!old && cfg.sites.length >= 50) throw new Error('最多保存 50 个网站');
       const site = makeSite(message.site, old?.id || crypto.randomUUID());
+      if (old && ['node','country','url','healthUrl'].some(key => old[key] !== site[key])) await guard.trip([...guard.tabs.values()].filter(e => e.site.id === old.id).map(e=>e.tabId), '网站绑定或检查地址已改变');
       cfg.sites = old ? cfg.sites.map(s => s.id === old.id ? site : s) : [...cfg.sites, site];
       await save(cfg); return {message: '网站已保存'};
     }
     if (message.op === 'removeSite') {
+      await guard.trip([...guard.tabs.values()].filter(e=>e.site.id===message.id).map(e=>e.tabId), '网站已从启动器移除');
       cfg.sites = cfg.sites.filter(s => s.id !== message.id); await save(cfg); return {};
     }
     if (message.op === 'savePolicy') {
@@ -174,6 +203,7 @@ async function handle(message) {
       for (const [key, min, max] of [['samples',3,5],['timeout',2,10],['maxMs',100,10000],['maxJitter',50,5000]]) {
         if (!Number.isInteger(p[key]) || p[key] < min || p[key] > max) throw new Error('检测阈值超出允许范围');
       }
+      await guard.closeAll('检测标准已改变，请重新检查打开网站');
       cfg.policy = {samples:p.samples,timeout:p.timeout,maxMs:p.maxMs,maxJitter:p.maxJitter}; await save(cfg); return {message: '检查标准已保存'};
     }
     throw new Error('不支持的操作');
