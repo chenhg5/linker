@@ -84,6 +84,8 @@ type Profile struct {
 	// Nicknames are display names for nodes, by node name. They change
 	// only what people see; rules and groups keep using node names.
 	Nicknames map[string]string `yaml:"nicknames,omitempty" json:"nicknames,omitempty"`
+	// NetworkPolicies switch mode or lines by network (see NetworkPolicy).
+	NetworkPolicies []NetworkPolicy `yaml:"network_policies,omitempty" json:"network_policies,omitempty"`
 }
 
 // DNS settings.
@@ -481,6 +483,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		r.Rules = append(r.Rules, rule)
 	}
+	errs = append(errs, validatePolicies(p.NetworkPolicies, r.Groups)...)
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}

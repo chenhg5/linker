@@ -253,6 +253,14 @@ func routes(s *Service) http.Handler {
 		return s.RouteDevice(req)
 	})
 	h("GET /v1/stats", func(r *http.Request) (any, error) { return s.Usage(r.URL.Query()) })
+	h("GET /v1/network", func(r *http.Request) (any, error) { return s.NetworkInfo(), nil })
+	h("POST /v1/network/policies", func(r *http.Request) (any, error) {
+		var req api.NetworkPolicyRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetNetworkPolicy(req)
+	})
 	h("POST /v1/connections/close", func(r *http.Request) (any, error) {
 		var req api.CloseRequest
 		if err := decode(r, &req); err != nil {
@@ -436,6 +444,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	go s.SampleTraffic(ctx)
 	go s.TrackApps(ctx)
 	go s.TrackRequests(ctx)
+	go s.WatchNetwork(ctx)
 	go s.PickBySpeedLoop(ctx)
 	go s.UpdateLoop(ctx)
 	go func() {

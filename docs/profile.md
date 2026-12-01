@@ -190,6 +190,36 @@ nicknames:
 
 `tun_preserve_tailscale: true` opts in to tailnet-range and known-process bypass only while `tun: true`. It defaults to false, applies in Global mode too, and does not support Tailscale exit-node coexistence. See [network audit](network-audit.md).
 
+## Network policies
+
+`network_policies` switch the mode or lines by the network the computer is on, like Surge's SSID policies: home Wi-Fi direct, the office through one line, everything else as usual. The first policy whose `match` matches applies; any one listed condition is enough.
+
+```yaml
+network_policies:
+  - name: Home
+    match:
+      router: ["a4:2b:b0:01:02:03"]   # the router's MAC (recommended)
+    mode: direct
+  - name: Office
+    match:
+      cidr: [10.20.0.0/16]            # this computer's address is in this range
+    select: {Proxy: hk-03}            # group -> member
+```
+
+Conditions:
+
+| Key | Matches | Notes |
+|---|---|---|
+| `router` | the gateway's MAC address | Works without any permission. `linker netpolicy set --name Home --here --mode direct` fills it in for the network you are on. |
+| `gateway` | the gateway's IP address | Many home routers share 192.168.1.1, so prefer `router`. |
+| `cidr` | this computer's address on the network | Good for offices with their own address range. |
+| `ssid` | the Wi-Fi name, `*` and `?` wildcards | macOS 14 and later hide the Wi-Fi name from programs without Location permission; Windows 11 24H2 does too. A hidden name never matches. |
+| `type` | `wifi`, `ethernet` or `other` | |
+
+A policy sets `mode`, `select` or both. What it sets is applied on top of your own settings and never saved: leaving the network brings back your own mode and the lines you picked. A choice you make by hand on that network wins until the network changes. Changing lines takes effect at once without restarting connections that do not use the group; changing the mode reloads the core once. With enhanced mode or a VPN on, the network is the one under the tunnel.
+
+Linker looks at the network every few seconds, and again right after the computer wakes from sleep; `linker network show` shows what it sees and which policy applies, and the event log (`linker event list`) records each switch.
+
 ## LAN devices
 
 The Devices page shares the existing `listen` port with `allow_lan`, and writes
