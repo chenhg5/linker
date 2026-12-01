@@ -1,13 +1,13 @@
 import { useMemo, useState } from "react";
-import { Check, ClipboardPaste, FileCode2, Loader2, Pencil, RefreshCw, Rss, Search, Sparkles } from "lucide-react";
+import { Check, ClipboardPaste, Loader2, Pencil, RefreshCw, Rss, Search, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, mainGroup } from "../simple";
-import { PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { DelayAge, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
 import { Flag } from "../components/Flag";
-import { AddSubscriptionDialog, ClashDialog, ImportDialog } from "../components/dialogs";
+import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
 function Bars({ q }: { q: Quality }) {
   const n = { great: 3, ok: 2, slow: 1, down: 0, unknown: 0 }[q];
@@ -27,8 +27,7 @@ export default function Locations() {
   const toast = useToast();
   const zh = lang === "zh";
   const [q, setQ] = useState("");
-  const [dialog, setDialog] = useState<"import" | "sub" | "clash">();
-  const [clashText, setClashText] = useState("");
+  const [dialog, setDialog] = useState<"import" | "sub">();
   const [subURL, setSubURL] = useState("");
   const group = mainGroup(status);
   const auto = autoMember(status);
@@ -165,7 +164,10 @@ export default function Locations() {
           </div>
         </div>
         {testing.has(name) ? <Loader2 size={14} className="animate-spin text-muted" /> : <Bars q={qu} />}
-        <span className="w-14 text-right text-[12px] tabular-nums text-muted">{d?.error ? t("q.down") : d?.ms ? `${d.ms} ms` : ""}</span>
+        <span className="w-14 text-right text-[12px] tabular-nums text-muted">
+          {d?.error ? t("q.down") : d?.ms ? `${d.ms} ms` : ""}
+          {(d?.error || d?.ms) && <DelayAge at={d.at} />}
+        </span>
         <span className={`flex h-5 w-5 items-center justify-center rounded-full ${active ? "bg-accent text-bg" : ""}`}>{active && <Check size={12} strokeWidth={3} />}</span>
       </div>
     );
@@ -179,9 +181,6 @@ export default function Locations() {
         </button>
         <button className="btn-ghost" onClick={() => setDialog("import")}>
           <ClipboardPaste size={13} /> {t("loc.add")}
-        </button>
-        <button className="btn-ghost" onClick={() => setDialog("clash")}>
-          <FileCode2 size={13} /> {t("loc.clash")}
         </button>
       </PageHeader>
       <div className="flex-1 space-y-5 overflow-y-auto px-10 pb-10">
@@ -285,9 +284,8 @@ export default function Locations() {
           </div>
         )}
       </div>
-      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} onClash={(x) => (setClashText(x), setDialog("clash"))} />}
+      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} />}
       {dialog === "sub" && <AddSubscriptionDialog initialURL={subURL} onClose={() => (setDialog(undefined), setSubURL(""))} onDone={() => (setDialog(undefined), setSubURL(""), refresh())} />}
-      {dialog === "clash" && <ClashDialog initialText={clashText} onClose={() => (setDialog(undefined), setClashText(""))} onDone={() => (setDialog(undefined), setClashText(""), refresh())} />}
     </>
   );
 }

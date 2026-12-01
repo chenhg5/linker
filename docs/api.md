@@ -16,17 +16,18 @@ Non-2xx responses carry:
 {"error": "not_found", "message": "group \"X\" has no member \"Y\"", "suggestion": "members: A, B", "retryable": false}
 ```
 
-Some errors add `details` with machine-readable facts. Today: a start that
-fails because another program holds a listen address returns
-`{"reason": "port_in_use", "setting": "listen" | "browser_listen", "listen": "127.0.0.1:7890", "free_listen": "127.0.0.1:7891"}`
-(`free_listen` is a free port next to it, when one is found).
+Some errors add `details`, a list of specifics: for example what still uses a group that cannot be removed.
+
+A start that fails because another program holds a listen address adds
+`start_issue`: `{"reason": "port_in_use", "setting": "listen" | "browser_listen", "listen": "127.0.0.1:7890", "free_listen": "127.0.0.1:7891"}`
+(`free_listen` is a free port next to it, when one is found). `GET /v1/status` reports the same while it still applies.
 
 A Change may carry `selected: {"group", "member"}` when it picked a line on
-its own: importing lines, adding a subscription or importing a Clash config
-into a main group (the first select group) that had no lines and was on
-DIRECT chooses its automatic member (a url-test group) if it has one, else
-the first line. A group that had lines, or a line someone chose, is never
-changed; the choice is logged as a `select` event.
+its own: importing lines, adding a subscription or importing a Clash or
+Surge config into a main group (the first select group) that had no lines
+and was on DIRECT chooses its automatic member (a url-test group) if it has
+one, else the first line. A group that had lines, or a line someone chose,
+is never changed; the choice is logged as a `select` event.
 
 | `error` | HTTP | CLI exit |
 |---|---|---|
@@ -60,6 +61,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `PUT /v1/profile` | `{"yaml", "revision"?, "dry_run"?}` | Change; `conflict` if `revision` is stale |
 | `POST /v1/profile/check` | `{"yaml"?}` | Change (dry run) |
 | `GET /v1/profile/compiled` | | sing-box config JSON (contains secrets) |
+| `POST /v1/profile/import-surge` | `{"conf", "dry_run"?}` | Change plus proxies/groups/rules counts and dropped entries; backs up before applying, preserves local listeners and runtime settings; supplied DNS fields are applied; also `replaces`, and may pick a line (`selected`) |
 | `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts, `proxy_names`, `group_names`, `dropped` items and `replaces` (`{"proxies", "groups", "rules"}`: what of the current profile it replaces; subscriptions, listen, LAN and DNS stay; `subscriptions_join` lists kept subscriptions no imported group uses, whose lines join `main_group`). Saves a restore point first; may pick a line (`selected`) |
 | `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
 | `GET /v1/update[?force=1]` | | UpdateInfo: `current`, `latest`, `newer`, `notes` (the release notes), `url`, `asset` (the file this computer would install), `downloaded`, `can_install`, `checked_at`, `error`; `disabled` says why a build does not update itself (preview). Linker asks GitHub at most every 6 hours unless `force` |
@@ -72,6 +74,8 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/nodes/remove` | `{"names": [], "dry_run"?}` | Change |
 | `GET /v1/groups` | | `[{"name", "type", "strategy"?, "members", "selected", "now"}]`; `type` is `select`, `url-test`, `fallback` or `load-balance` (with `strategy` `round-robin` or `consistent-hashing`; `selected` is the member the latest connection went to) |
 | `POST /v1/groups/select` | `{"group", "member"}` | Change |
+| `POST /v1/groups/set` | `{"group": {"name", "type", "proxies"?, "use"?, "filter"?, "include_all"?, "country"?, "strategy"?, "url"?, "interval"?}, "dry_run"?}`; `type` select, url-test, fallback or load-balance (`strategy` round-robin or consistent-hashing) | Change. Adds the group or replaces the one with this name (fields left out are cleared); the profile checks apply (members must exist, no loops). Saves a recovery point first. Names starting with `App: ` are Linker's per-app groups |
+| `POST /v1/groups/remove` | `{"name", "dry_run"?}` | Change; `invalid` with `details` listing what still uses the group (other groups, `via` chains, rules, the global policy, network policies). Saves a recovery point first |
 | `POST /v1/test` | `{"names"?, "group"?, "url"?, "timeout_ms"?}` | delays, fastest first, failures last |
 | `GET /v1/delays` | | `{"delays": {name: {"ms"?, "error"?, "at"}}}`: the last latency test (`POST /v1/test`) of each node or group in the last ten minutes, kept in memory only (a restart forgets them) |
 | `GET /v1/apps` | | apps that used the network recently, one row per app: `name`, `path`, `match` and `matches` (every process name it runs as, e.g. `ChatGPT` and `ChatGPT Helper`; a per-app choice needs a `PROCESS-NAME` rule for each), `last_host`, `via`, `rule`, `route`, `routes` (open connections by where they go: `via`, `count`, a few `hosts`), and `background` for command-line tools and system services (the app hides those by default). Sorted by name, so the order stays put |
@@ -141,6 +145,10 @@ GET/PUT `/v1/settings` also carries `dns_hosts` (name → list of IP addresses o
 
 GET/PUT `/v1/settings` additionally supports optional `tun_preserve_tailscale`.
 
+`POST /v1/dns/hosts/set` (`{"name", "addresses", "dry_run"?}`: IP addresses or one domain) and `POST /v1/dns/hosts/remove` (`{"name", "dry_run"?}`; `not_found` if absent) change one `dns_hosts` entry and leave the others, under the same lock as the settings, so concurrent edits of different names all stick. CLI `dns host-set` / `host-remove`, MCP `set_dns_host` / `remove_dns_host`.
+
+`PATCH /v1/settings` takes the same fields, each optional, and changes only those given (`dns_hosts` and `dns_policy` replace those lists whole): two clients changing different settings at the same time both keep their change. The CLI and MCP use it; PUT replaces every setting and stays for older clients.
+
 In the desktop app, GET/PUT `/v1/settings` also carries `menu_bar_speed`: whether the menu-bar icon shows the download and upload speed (macOS; on Windows the tray tooltip shows it either way). It is an app preference kept in `state.json`, not in the profile; outside the app GET leaves it out and a PUT with it is refused (`unsupported`).
 Absent on PUT preserves the setting. It is off by default and, only in enhanced
 mode, bypasses tailnet ranges and known Tailscale process names before ordinary
@@ -180,7 +188,13 @@ is exposed on the LAN by these endpoints.
 
 See [Backup and restore](backups.md) for the versioned format, redaction,
 local recovery-point permissions and retention, API schemas and MCP tools.
+`POST /v1/profile/checkpoint` (`{"reason"?}`) saves a recovery point of the
+current configuration now, so a change made next can be undone; it returns the
+point's `id`, and Linker keeps the latest ten. CLI `linker profile checkpoint`,
+MCP `save_recovery_point`.
 `POST /v1/profile/backup`, `GET /v1/profile/backups`,
 `POST /v1/profile/restore/preview` and `POST /v1/profile/restore` use the same
 local authentication as other endpoints. Restores require a reviewed,
 unexpired candidate and preserve activation/update-handoff state.
+
+MCP `import_surge_profile` takes `conf` and optional `dry_run` with the same import and backup behavior.

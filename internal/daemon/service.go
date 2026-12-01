@@ -153,7 +153,9 @@ type Service struct {
 	apps    appTracker
 	reqs    requestLog
 	delays  delayCache
-	usage   usageLog
+	// settingsMu serializes settings writes (SetSettings, PatchSettings).
+	settingsMu sync.Mutex
+	usage      usageLog
 	// The network the computer is on (guarded by netMu alone) and what its
 	// policy overlays (netOv, guarded by mu). See network.go.
 	netMu    sync.Mutex
@@ -703,7 +705,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 			default:
 				e.Suggestion = "another program uses " + issue.Listen + "; quit it and start again"
 			}
-			e.Details = map[string]string{"reason": issue.Reason, "setting": issue.Setting, "listen": issue.Listen, "free_listen": issue.FreeListen}
+			e.StartIssue = issue
 		}
 		return api.Change{}, e
 	}

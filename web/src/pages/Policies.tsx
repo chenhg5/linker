@@ -3,7 +3,7 @@ import { ArrowDownUp, Check, Layers, Loader2, Plus, Search, Trash2, Zap } from "
 import { api, type GroupState } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
-import { Empty, Latency, PageHeader, usePoll, useToast } from "../components/ui";
+import { DelayAge, Empty, Latency, PageHeader, usePoll, useToast } from "../components/ui";
 import { ImportDialog } from "../components/dialogs";
 
 const groupLabel = (type: string) =>
@@ -147,7 +147,14 @@ export default function Policies() {
                             : t("pol.group")}
                       </div>
                     </div>
-                    {testing.has(m) ? <Loader2 size={12} className="animate-spin text-muted" /> : <Latency ms={d?.ms} error={d?.error} />}
+                    {testing.has(m) ? (
+                      <Loader2 size={12} className="animate-spin text-muted" />
+                    ) : (
+                      <span className="text-right">
+                        <Latency ms={d?.ms} error={d?.error} />
+                        {(d?.ms || d?.error) && <DelayAge at={d.at} />}
+                      </span>
+                    )}
                   </button>
                 );
               })}

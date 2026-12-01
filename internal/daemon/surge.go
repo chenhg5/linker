@@ -1,0 +1,68 @@
+package daemon
+
+import (
+	"fmt"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+// ImportSurge uses the same backup transaction as every whole-profile editor.
+func (s *Service) ImportSurge(req api.SurgeImport) (api.SurgeImportResult, error) {
+	p, warns, err := profile.FromSurge([]byte(req.Conf))
+	if err != nil {
+		return api.SurgeImportResult{}, errorf(api.CodeInvalid, "pass a Surge .conf with supported proxies or groups", "%v", err)
+	}
+	s.mu.Lock()
+	before := s.prof
+	s.mu.Unlock()
+	ch, err := s.ChangeProfileWithBackup("before Surge import", req.DryRun, func(current *profile.Profile) error {
+		taken := map[string]bool{}
+		for _, sub := range current.Subscriptions {
+			taken[sub.Name] = true
+		}
+		for _, sub := range p.Subscriptions {
+			original := sub.Name
+			for i := 2; taken[sub.Name]; i++ {
+				sub.Name = fmt.Sprintf("%s %d", original, i)
+			}
+			for i := range p.Groups {
+				for j, name := range p.Groups[i].Use {
+					if name == original {
+						p.Groups[i].Use[j] = sub.Name
+					}
+				}
+			}
+			taken[sub.Name] = true
+			current.Subscriptions = append(current.Subscriptions, sub)
+		}
+		current.Proxies = p.Proxies
+		current.Groups = p.Groups
+		current.Rules = p.Rules
+		current.RuleSets = p.RuleSets
+		current.Via = p.Via
+		if len(p.DNS.Direct) > 0 {
+			current.DNS.Direct = p.DNS.Direct
+		}
+		if len(p.DNS.Hosts) > 0 {
+			current.DNS.Hosts = p.DNS.Hosts
+		}
+		if len(p.DNS.Policy) > 0 {
+			current.DNS.Policy = p.DNS.Policy
+		}
+		return nil
+	})
+	if err != nil {
+		return api.SurgeImportResult{}, errorf(api.CodeInvalid, "review policy references and supported parameters", "Surge import: %s", scrubURLs(err.Error()))
+	}
+	if ch.Applied {
+		s.mu.Lock()
+		if sel := s.autoPick(before, "Surge config imported"); sel != nil {
+			ch.Selected = sel
+			ch.Summary += fmt.Sprintf("; %s now uses %s", sel.Group, sel.Member)
+		}
+		s.mu.Unlock()
+	}
+	return api.SurgeImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns,
+		Replaces: api.ClashReplaced{Proxies: len(before.Proxies), Groups: len(before.Groups), Rules: len(before.Rules)}}, nil
+}

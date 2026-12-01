@@ -6,15 +6,14 @@ import { useT } from "../i18n";
 import { Spark } from "../components/Spark";
 import { speed, bytes } from "../format";
 import { Latency, PageHeader, Segmented, Switch, useToast } from "../components/ui";
-import { AddSubscriptionDialog, ClashDialog, ImportDialog } from "../components/dialogs";
+import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
 export default function Overview() {
   const { status, refresh, delays, runTest, testing, traffic } = useApp();
   const toast = useToast();
   const { t } = useT();
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<"import" | "sub" | "clash">();
-  const [clashText, setClashText] = useState("");
+  const [dialog, setDialog] = useState<"import" | "sub">();
   const [subURL, setSubURL] = useState("");
   if (!status) return null;
   const sp = status.system_proxy;
@@ -145,9 +144,8 @@ export default function Overview() {
           </>
         )}
       </div>
-      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} onClash={(x) => (setClashText(x), setDialog("clash"))} />}
+      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} />}
       {dialog === "sub" && <AddSubscriptionDialog initialURL={subURL} onClose={() => (setDialog(undefined), setSubURL(""))} onDone={() => (setDialog(undefined), setSubURL(""), refresh())} />}
-      {dialog === "clash" && <ClashDialog initialText={clashText} onClose={() => (setDialog(undefined), setClashText(""))} onDone={() => (setDialog(undefined), setClashText(""), refresh())} />}
     </>
   );
 }

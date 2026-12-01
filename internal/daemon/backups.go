@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -66,6 +67,21 @@ func (s *Service) saveBackupLocked(reason string) (backup.Info, error) {
 		return info, errorf(api.CodeInternal, "check free disk space and backup directory permissions; configuration was not replaced", "%v", err)
 	}
 	return info, nil
+}
+
+// Checkpoint saves a recovery point of the current configuration now, so a
+// change made next (by hand or by an agent) can be undone with a restore.
+func (s *Service) Checkpoint(req api.Checkpoint) (backup.Info, error) {
+	reason := strings.TrimSpace(req.Reason)
+	if reason == "" {
+		reason = "saved on request"
+	}
+	if len(reason) > 200 {
+		reason = reason[:200]
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.saveBackupLocked(reason)
 }
 
 // ChangeProfileWithBackup is the common transaction boundary for bulk editors

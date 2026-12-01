@@ -24,6 +24,9 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   nothing that scrolls sideways (the page or any scrolling element).
 - Switching mode on Home (global, direct, rule), checked against
   `GET /v1/status`.
+- Surge configuration file detection and dry-run preview in all four display
+  combinations, including skipped options, preview invalidation and overflow.
+  The four `surge-import-*.png` screenshots are always retained for review.
 - Adding a rule with the Rules page form (it must land after the device
   rule) and removing it.
 - Routing a site from the Sites page, checked against `GET /v1/sites`.

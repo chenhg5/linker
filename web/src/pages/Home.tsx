@@ -12,7 +12,7 @@ import { humanize } from "../errors";
 import { EnhancedSwitch, needsManualHelper } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
-import { AddSubscriptionDialog, ClashDialog, ImportDialog } from "../components/dialogs";
+import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 import { AppIcon } from "./Apps";
 
 export default function Home() {
@@ -21,8 +21,7 @@ export default function Home() {
   const toast = useToast();
   const zh = lang === "zh";
   const [busy, setBusy] = useState(false);
-  const [dialog, setDialog] = useState<"import" | "sub" | "clash">();
-  const [clashText, setClashText] = useState("");
+  const [dialog, setDialog] = useState<"import" | "sub">();
   const [subURL, setSubURL] = useState("");
   // The mode to return to after a pause (smart or everything).
   const [lastMode, setLastMode] = useState(() => {
@@ -127,13 +126,12 @@ export default function Home() {
             <Rss size={15} /> {t("home.addSub")}
           </button>
         </div>
-        <button className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-accent2 hover:underline" onClick={() => setDialog("clash")}>
+        <button className="mt-3 inline-flex items-center gap-1.5 text-[13px] text-accent2 hover:underline" onClick={() => setDialog("import")}>
           <FileCode2 size={14} /> {t("home.importClash")}
         </button>
         <p className="mt-6 text-[12px] text-muted">{t("home.welcomeHint")}</p>
-        {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} onClash={(x) => (setClashText(x), setDialog("clash"))} />}
+        {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} />}
         {dialog === "sub" && <AddSubscriptionDialog initialURL={subURL} onClose={() => (setDialog(undefined), setSubURL(""))} onDone={() => (setDialog(undefined), setSubURL(""), refresh())} />}
-        {dialog === "clash" && <ClashDialog initialText={clashText} onClose={() => (setDialog(undefined), setClashText(""))} onDone={() => (setDialog(undefined), setClashText(""), refresh())} />}
       </div>
     );
   }

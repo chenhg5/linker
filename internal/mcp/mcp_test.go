@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	"github.com/chenhg5/linker/internal/api"
+
+	"github.com/chenhg5/linker/internal/skill"
 )
 
 func run(t *testing.T, call Caller, lines ...string) []map[string]any {
@@ -71,6 +73,23 @@ func TestHandshakeAndTools(t *testing.T) {
 	want := []string{http.MethodPost + " /v1/route/explain", http.MethodPost + " /v1/groups/select"}
 	if strings.Join(got, "|") != strings.Join(want, "|") {
 		t.Fatalf("calls = %v", got)
+	}
+}
+
+func TestSurgeImportToolForwardsDryRun(t *testing.T) {
+	called := false
+	call := func(_ context.Context, method, path string, in, out any) error {
+		called = true
+		req, ok := in.(map[string]any)
+		if method != http.MethodPost || path != "/v1/profile/import-surge" || !ok || req["dry_run"] != true || req["conf"] != "[Proxy]" {
+			t.Fatal("Surge tool did not preserve its import request")
+		}
+		*(out.(*json.RawMessage)) = json.RawMessage(`{"dry_run":true}`)
+		return nil
+	}
+	run(t, call, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"import_surge_profile","arguments":{"conf":"[Proxy]","dry_run":true}}}`)
+	if !called {
+		t.Fatal("Surge tool did not call the daemon")
 	}
 }
 
@@ -150,6 +169,16 @@ func TestProfileBackupTools(t *testing.T) {
 	for _, r := range res {
 		if r["result"].(map[string]any)["isError"] != false {
 			t.Fatal("backup tool failed")
+		}
+	}
+}
+
+// Every tool is in the skill, so agents learn it exists and when to use
+// it; adding a tool without documenting it fails here.
+func TestSkillNamesEveryTool(t *testing.T) {
+	for _, tl := range tools {
+		if !strings.Contains(string(skill.Content), "`"+tl.Name+"`") && !strings.Contains(string(skill.Content), "`"+tl.Name+" ") {
+			t.Errorf("SKILL.md does not mention MCP tool %s", tl.Name)
 		}
 	}
 }

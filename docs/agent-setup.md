@@ -44,8 +44,11 @@ sessions how to use Linker safely. The current session can read it with `linker 
 
 ## 3. Optional: connect over MCP
 
-For clients that prefer tools over a shell (17 tools: status, traffic, connections, routes,
-latency, nodes, rules, mode, start/stop):
+For clients that prefer tools over a shell. The MCP tools cover everything the app does
+(status and traffic, request history and data usage, routes for sites, apps and LAN devices,
+rules, policy groups and chains, latency and speed tests, network policies, subscriptions,
+settings, recovery points and restores); the skill (`linker skill install`) maps typical tasks to
+both the CLI commands and the tools:
 
 ```bash
 claude mcp add linker -- linker mcp        # Claude Code

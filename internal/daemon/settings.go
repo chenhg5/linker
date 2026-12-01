@@ -54,7 +54,59 @@ func checkListen(field, addr string) error {
 
 // SetSettings applies settings: profile fields are validated, saved and
 // reloaded like any profile change; launch at login is set directly.
+// SetSettings replaces the settings (PUT /v1/settings).
 func (s *Service) SetSettings(req api.Settings) (api.Change, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	return s.setSettings(req)
+}
+
+// PatchSettings changes only the settings given (PATCH /v1/settings).
+// Reading the current ones and writing the result happen under one lock,
+// so concurrent patches of different settings both stick.
+func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	req := s.Settings()
+	req.LaunchAtLogin, req.MenuBarSpeed, req.DNSHosts, req.DNSPolicy = p.LaunchAtLogin, p.MenuBarSpeed, nil, nil
+	req.DryRun = p.DryRun
+	if p.TUNPreserveTailscale != nil {
+		req.TUNPreserveTailscale = p.TUNPreserveTailscale
+	}
+	if p.Listen != nil {
+		req.Listen = *p.Listen
+	}
+	if p.AllowLAN != nil {
+		req.AllowLAN = *p.AllowLAN
+	}
+	if p.BrowserListen != nil {
+		req.BrowserListen = *p.BrowserListen
+	}
+	if p.TestURL != nil {
+		req.TestURL = *p.TestURL
+	}
+	if p.DNSRemote != nil {
+		req.DNSRemote = *p.DNSRemote
+	}
+	if p.DNSDirect != nil {
+		req.DNSDirect = *p.DNSDirect
+	}
+	if p.DNSHosts != nil {
+		req.DNSHosts = *p.DNSHosts
+		if req.DNSHosts == nil {
+			req.DNSHosts = map[string]profile.HostValue{}
+		}
+	}
+	if p.DNSPolicy != nil {
+		req.DNSPolicy = *p.DNSPolicy
+		if req.DNSPolicy == nil {
+			req.DNSPolicy = []profile.DNSPolicy{}
+		}
+	}
+	return s.setSettings(req)
+}
+
+func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	for field, v := range map[string]string{"listen": req.Listen, "browser_listen": req.BrowserListen} {
 		if v == "" {
 			continue
@@ -176,4 +228,38 @@ func (s *Service) MenuBarSpeed() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return !s.st.HideMenuBarSpeed
+}
+
+// SetDNSHost adds or replaces one hosts entry. Read, change and write
+// happen under the settings lock, so concurrent edits of different names
+// all stick.
+func (s *Service) SetDNSHost(req api.DNSHostSet) (api.Change, error) {
+	name := strings.ToLower(strings.TrimSpace(req.Name))
+	if name == "" || len(req.Addresses) == 0 {
+		return api.Change{}, errorf(api.CodeBadRequest, "give a name and IP addresses or one domain", "name and addresses are required")
+	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	cur := s.Settings()
+	hosts := cur.DNSHosts
+	if hosts == nil {
+		hosts = map[string]profile.HostValue{}
+	}
+	hosts[name] = req.Addresses
+	return s.setSettings(api.Settings{TUNPreserveTailscale: cur.TUNPreserveTailscale, Listen: cur.Listen, AllowLAN: cur.AllowLAN,
+		BrowserListen: cur.BrowserListen, TestURL: cur.TestURL, DNSRemote: cur.DNSRemote, DNSDirect: cur.DNSDirect, DNSHosts: hosts, DryRun: req.DryRun})
+}
+
+// RemoveDNSHost drops one hosts entry.
+func (s *Service) RemoveDNSHost(req api.DNSHostRemove) (api.Change, error) {
+	name := strings.ToLower(strings.TrimSpace(req.Name))
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	cur := s.Settings()
+	if _, ok := cur.DNSHosts[name]; !ok {
+		return api.Change{}, errorf(api.CodeNotFound, "`linker dns show` lists the entries", "no hosts entry %q", name)
+	}
+	delete(cur.DNSHosts, name)
+	return s.setSettings(api.Settings{TUNPreserveTailscale: cur.TUNPreserveTailscale, Listen: cur.Listen, AllowLAN: cur.AllowLAN,
+		BrowserListen: cur.BrowserListen, TestURL: cur.TestURL, DNSRemote: cur.DNSRemote, DNSDirect: cur.DNSDirect, DNSHosts: cur.DNSHosts, DryRun: req.DryRun})
 }

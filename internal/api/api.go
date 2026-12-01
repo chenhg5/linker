@@ -35,10 +35,12 @@ type Error struct {
 	Message    string `json:"message"`
 	Suggestion string `json:"suggestion,omitempty"`
 	Retryable  bool   `json:"retryable"`
-	// Details carry machine-readable facts for some errors, e.g. a busy
-	// port: {"reason": "port_in_use", "setting": "listen",
-	// "listen": "127.0.0.1:7890", "free_listen": "127.0.0.1:7891"}.
-	Details map[string]string `json:"details,omitempty"`
+	// Details lists specifics, e.g. what still refers to a group that
+	// cannot be removed.
+	Details []string `json:"details,omitempty"`
+	// StartIssue is set when a start failed on a busy listen address:
+	// which setting, and a free address next to it.
+	StartIssue *StartIssue `json:"start_issue,omitempty"`
 }
 
 func (e *Error) Error() string { return e.Message }
@@ -172,6 +174,21 @@ type TestRequest struct {
 type TestResult struct {
 	URL     string       `json:"url"`
 	Results []core.Delay `json:"results"`
+}
+
+// GroupSet is POST /v1/groups/set: add a policy group or replace the one
+// with the same name.
+type GroupSet struct {
+	Group  profile.Group `json:"group"`
+	DryRun bool          `json:"dry_run,omitempty"`
+}
+
+// GroupRemove is POST /v1/groups/remove. A group still referred to (by
+// another group, a chain, a rule, the global policy or a network policy)
+// is not removed: the error's details list the references.
+type GroupRemove struct {
+	Name   string `json:"name"`
+	DryRun bool   `json:"dry_run,omitempty"`
 }
 
 // Delays is GET /v1/delays: the last latency test of each node or group
@@ -575,6 +592,40 @@ type Settings struct {
 	DryRun       bool  `json:"dry_run,omitempty"`
 }
 
+// SettingsPatch is PATCH /v1/settings: only the fields given change, so
+// two clients changing different settings do not undo each other (PUT
+// /v1/settings replaces them all and stays for older clients). DNSHosts
+// and DNSPolicy replace those lists as a whole; an empty one clears it.
+type SettingsPatch struct {
+	TUNPreserveTailscale *bool                         `json:"tun_preserve_tailscale,omitempty"`
+	Listen               *string                       `json:"listen,omitempty"`
+	AllowLAN             *bool                         `json:"allow_lan,omitempty"`
+	BrowserListen        *string                       `json:"browser_listen,omitempty"`
+	TestURL              *string                       `json:"test_url,omitempty"`
+	DNSRemote            *[]string                     `json:"dns_remote,omitempty"`
+	DNSDirect            *[]string                     `json:"dns_direct,omitempty"`
+	DNSHosts             *map[string]profile.HostValue `json:"dns_hosts,omitempty"`
+	DNSPolicy            *[]profile.DNSPolicy          `json:"dns_policy,omitempty"`
+	LaunchAtLogin        *bool                         `json:"launch_at_login,omitempty"`
+	MenuBarSpeed         *bool                         `json:"menu_bar_speed,omitempty"`
+	DryRun               bool                          `json:"dry_run,omitempty"`
+}
+
+// DNSHostSet is POST /v1/dns/hosts/set: map one name (router.lan,
+// *.dev.test, +.example.com) to IP addresses or to one domain, leaving
+// the other entries as they are.
+type DNSHostSet struct {
+	Name      string            `json:"name"`
+	Addresses profile.HostValue `json:"addresses"`
+	DryRun    bool              `json:"dry_run,omitempty"`
+}
+
+// DNSHostRemove is POST /v1/dns/hosts/remove: drop one hosts entry.
+type DNSHostRemove struct {
+	Name   string `json:"name"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
 // RuleMove is POST /v1/rules/move: move the rule at From to index To.
 // The final MATCH rule cannot move, and nothing can move below it. Device
 // rules stay first: they move among themselves, other rules below them.
@@ -926,6 +977,14 @@ type BackupExport struct {
 	Filename        string `json:"filename"`
 	IncludesSecrets bool   `json:"includes_secrets"`
 }
+
+// Checkpoint is POST /v1/profile/checkpoint: save a recovery point of
+// the current configuration now, before a change that may need undoing.
+// Linker keeps the latest ten; Reason is shown in the list.
+type Checkpoint struct {
+	Reason string `json:"reason,omitempty"`
+}
+
 type BackupList struct {
 	Backups []backup.Info `json:"backups"`
 }
@@ -959,3 +1018,10 @@ type RestoreResult struct {
 	BackupID    string `json:"backup_id,omitempty"`
 	ReloadError string `json:"reload_error,omitempty"`
 }
+
+// SurgeImport replaces routing configuration from a Surge .conf document.
+type SurgeImport struct {
+	Conf   string `json:"conf"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+type SurgeImportResult = ClashImportResult

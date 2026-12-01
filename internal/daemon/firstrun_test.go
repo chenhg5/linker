@@ -112,10 +112,10 @@ func TestStartReportsBusyPortWithAFreeOne(t *testing.T) {
 	s.prof.Listen = addr
 	_, err = s.Start(api.StartRequest{})
 	var ae *api.Error
-	if !errors.As(err, &ae) || ae.Details["reason"] != "port_in_use" || ae.Details["setting"] != "listen" || ae.Details["listen"] != addr {
+	if !errors.As(err, &ae) || ae.StartIssue == nil || ae.StartIssue.Reason != "port_in_use" || ae.StartIssue.Setting != "listen" || ae.StartIssue.Listen != addr {
 		t.Fatalf("start error: %#v", err)
 	}
-	free := ae.Details["free_listen"]
+	free := ae.StartIssue.FreeListen
 	if free == "" || free == addr || !strings.Contains(ae.Suggestion, "linker settings set --listen "+free) {
 		t.Fatalf("free %q, suggestion %q", free, ae.Suggestion)
 	}
