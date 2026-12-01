@@ -6,6 +6,13 @@ name: Release
 # and the Windows app (.exe for x64 and ARM). Release notes are
 # that version's section of CHANGELOG.md. A manual run creates the tag on
 # the commit it ran from.
+#
+# After publishing, verify downloads the packages on Linux, Windows and
+# macOS and checks them (scripts/verify-release.sh): checksums, versions,
+# and the Mac app's notarization when it was signed. A manual run with
+# verify_only checks an existing release without building anything.
+# report lists how long every job waited and ran, and why one did not
+# finish (scripts/release-jobs-report.sh).
 on:
   push:
     tags: ["v*"]
@@ -14,6 +21,14 @@ on:
       version:
         description: "Version to release, e.g. v0.1.0"
         required: true
+      verify_only:
+        description: "Only verify the existing release of this version (build and publish nothing)"
+        type: boolean
+        default: false
+      signed:
+        description: "With verify_only: the release's Mac app was signed with the Developer ID (require notarization)"
+        type: boolean
+        default: true
 
 env:
   VERSION: ${{ inputs.version || github.ref_name }}
@@ -23,6 +38,7 @@ permissions:
 
 jobs:
   test:
+    if: ${{ !inputs.verify_only }}
     runs-on: ubuntu-latest
     steps:
       - name: Version looks like vX.Y.Z
@@ -37,6 +53,7 @@ jobs:
   # The build jobs run beside the tests; publish waits for both. Each CLI
   # target builds in its own job.
   cli:
+    if: ${{ !inputs.verify_only }}
     runs-on: ubuntu-latest
     strategy:
       matrix:
@@ -82,12 +99,24 @@ jobs:
   # MAC_CERT_P12_BASE64, MAC_CERT_PASSWORD, NOTARY_APPLE_ID, NOTARY_PASSWORD,
   # NOTARY_TEAM_ID) they are signed with the Developer ID and notarized, so
   # they open without a warning; without them they are signed ad hoc.
+  #
+  # macOS runners can queue for a long time. timeout-minutes counts only
+  # once a runner has the job; a job no runner picked up stays queued until
+  # it is cancelled. The report job then says "never got a runner" for it:
+  # nothing was built, so re-run the failed jobs later (gh run rerun <id>
+  # --failed). signed tells verify whether to require notarization.
   mac-app:
+    if: ${{ !inputs.verify_only }}
     runs-on: macos-latest
     timeout-minutes: 60
     env:
       SIGN: ${{ secrets.MAC_CERT_P12_BASE64 != '' }}
+    outputs:
+      signed: ${{ steps.signed.outputs.signed }}
     steps:
+      - name: Signed build or not
+        id: signed
+        run: echo "signed=$SIGN" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
@@ -161,6 +190,7 @@ jobs:
   # The Windows desktop app (no cgo needed): one .exe per architecture. It
   # needs the WebView2 runtime, which Windows 10 and 11 ship.
   windows-app:
+    if: ${{ !inputs.verify_only }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -185,6 +215,7 @@ jobs:
   # natively. They need GTK 4 and WebKitGTK 6.0 on the system (Ubuntu 24.04,
   # Debian 13, Fedora 39 or newer).
   linux-app:
+    if: ${{ !inputs.verify_only }}
     strategy:
       matrix:
         include:
@@ -217,6 +248,7 @@ jobs:
 
   publish:
     needs: [test, cli, mac-app, windows-app, linux-app]
+    if: ${{ !inputs.verify_only }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -243,3 +275,41 @@ jobs:
         run: |
           gh release create "${{ env.VERSION }}" dist/* --target "${{ github.sha }}" \
             --title "Linker ${{ env.VERSION }}" --notes-file notes.md
+
+  # Download the published packages on each system and check them. The
+  # release is out already; a failure here fails the run so it shows.
+  verify:
+    needs: [publish, mac-app]
+    if: ${{ always() && (inputs.verify_only || needs.publish.result == 'success') }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify the published packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SIGNED: ${{ inputs.verify_only && format('{0}', inputs.signed) || needs.mac-app.outputs.signed || 'true' }}
+        run: scripts/verify-release.sh "${{ env.VERSION }}" --signed "$SIGNED"
+
+  # How long each job waited for a runner and ran, and why one did not
+  # finish; runs whatever happened to the others.
+  report:
+    needs: [test, cli, mac-app, windows-app, linux-app, publish]
+    if: ${{ always() && !inputs.verify_only }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Jobs of this run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/release-jobs-report.sh "${{ github.run_id }}" --skip report
