@@ -119,7 +119,7 @@ func (f *fakeCore) Name() string                       { return "fake" }
 func (f *fakeCore) Version() string                    { return "1" }
 func (f *fakeCore) Check([]byte) error                 { return nil }
 func (f *fakeCore) Start(c []byte) error               { f.started = c; return nil }
-func (f *fakeCore) Stop() error                        { return nil }
+func (f *fakeCore) Stop() error                        { f.started = nil; return nil }
 func (f *fakeCore) Running() bool                      { return f.started != nil }
 func (f *fakeCore) Groups() ([]core.GroupState, error) { return nil, nil }
 func (f *fakeCore) Select(string, string) error        { return nil }
