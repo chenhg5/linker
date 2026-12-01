@@ -1,8 +1,11 @@
 package remote
 
 import (
+	"context"
+	"errors"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -10,6 +13,29 @@ import (
 
 	"github.com/chenhg5/linker/internal/core"
 )
+
+func TestLifecycleVersionCheckHonorsDeadline(t *testing.T) {
+	release := make(chan struct{})
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer server.Close()
+	defer close(release)
+	transport := &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		var d net.Dialer
+		return d.DialContext(ctx, "tcp", server.Listener.Addr().String())
+	}}
+	defer transport.CloseIdleConnections()
+	c := &Client{hc: &http.Client{Transport: transport}}
+	ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+	defer cancel()
+	if _, err := c.LinkerVersionContext(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("lifecycle check ignored deadline: %v", err)
+	}
+}
 
 type histCore struct{ core.Core }
 
