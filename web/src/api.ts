@@ -44,6 +44,9 @@ export interface Status {
   nicknames?: Record<string, string>;
   tun?: boolean; // enhanced mode
   helper?: "ready" | "outdated" | "missing" | ""; // the Linker Helper enhanced mode needs
+  // Set when this Linker cannot install the helper itself (CLI daemon, Linux):
+  // the command a person runs, and whether it installs a service or keeps running.
+  helper_setup?: { command: string; mode: "install" | "run" };
   network_policy?: string; // the network policy in force (it may set mode)
 }
 

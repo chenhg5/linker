@@ -27,9 +27,11 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
 - Adding a rule with the Rules page form (it must land after the device
   rule) and removing it.
 - Routing a site from the Sites page, checked against `GET /v1/sites`.
-- The enhanced mode switch where the Linker Helper cannot be installed
-  (Linux CI): a message says why, the switch settles off and the page keeps
-  working.
+- The enhanced mode switch where the Linker Helper is not running and this
+  Linker cannot install it (Linux CI): Settings shows the command that
+  starts it, the switch cannot turn on, and Home points to Settings. (Where
+  the app can install it but fails, a message says why and the switch
+  settles off.)
 
 Output: one `PASS`/`FAIL` line per check and `RESULT pass=N fail=M`; exit
 code 1 on any failure, 2 when it cannot start. `UI_SMOKE_DIR` gets

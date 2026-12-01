@@ -133,7 +133,8 @@ func init() {
 				if NewCore == nil {
 					return nil, &api.Error{Code: api.CodeUnsupported, Message: "this build has no proxy core"}
 				}
-				s, err := daemon.New(daemon.Config{Home: e.Home, Core: DaemonCore(NewCore(), e.Str("helper-label"))})
+				s, err := daemon.New(daemon.Config{Home: e.Home, Core: DaemonCore(NewCore(), e.Str("helper-label")),
+					HelperSetup: helperSetup(e.Str("helper-label"))})
 				if err != nil {
 					return nil, err
 				}

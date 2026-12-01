@@ -3,7 +3,9 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 
+	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/daemon"
 	"github.com/chenhg5/linker/internal/helper"
 )
@@ -21,6 +23,29 @@ func defaultHome() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "linker-preview"), nil
+}
+
+// helperSetup is how a person starts the Linker Helper for label on this
+// system: a service on macOS, a foreground process on Linux.
+func helperSetup(label string) api.HelperSetup {
+	mode := ""
+	switch runtime.GOOS {
+	case "darwin":
+		mode = api.HelperSetupInstall
+	case "linux":
+		mode = api.HelperSetupRun
+	default:
+		return api.HelperSetup{}
+	}
+	name := "linker"
+	if Flavor == "preview" {
+		name = "linker-preview"
+	}
+	cmd := "sudo " + name + " helper " + mode
+	if label != defaultHelperLabel() {
+		cmd += " --label " + label
+	}
+	return api.HelperSetup{Command: cmd, Mode: mode}
 }
 
 func defaultHelperLabel() string {

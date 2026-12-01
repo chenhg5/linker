@@ -70,6 +70,10 @@ type Config struct {
 	// InstallHelper installs or upgrades the Linker Helper for enhanced
 	// mode (the app sets it; it asks for the administrator password).
 	InstallHelper func() error
+	// HelperSetup is how a person starts the Linker Helper when this
+	// daemon cannot install it (no InstallHelper): the command to run and
+	// whether it installs a service or runs in the foreground.
+	HelperSetup api.HelperSetup
 	// InstallUpdate installs a downloaded, verified release file and
 	// restarts the app (the app sets it).
 	InstallUpdate func(path string) error
@@ -124,6 +128,7 @@ type Service struct {
 	appExe         string
 	// installHelper installs the Linker Helper (Config.InstallHelper).
 	installHelper func() error
+	helperSetup   api.HelperSetup
 	installUpdate func(path string) error
 	noUpdates     string
 	updateAPI     string
@@ -234,7 +239,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Core == nil {
 		return nil, errors.New("daemon: no core")
 	}
-	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, installUpdate: cfg.InstallUpdate,
+	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
 		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
 	if s.updateAPI == "" {
 		s.updateAPI = update.DefaultAPI
@@ -640,6 +645,10 @@ func (s *Service) Status() api.Status {
 	st.Nicknames = s.prof.Nicknames
 	st.TUN = s.prof.TUN
 	st.Helper = s.helperState()
+	if st.Helper != "" && s.installHelper == nil && s.helperSetup.Command != "" {
+		hs := s.helperSetup
+		st.HelperSetup = &hs
+	}
 	return st
 }
 
