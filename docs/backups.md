@@ -142,3 +142,12 @@ remain for CLI/MCP compatibility. Restore results include `warning_details` too.
 UI clients suppress codes already explained beside their controls (`preserve`,
 `missing_hint`, `subscription_checked`, `reload_failed`). Rule differences carry
 `line`; section/kind/line and setting keys are presentation-independent labels.
+
+## Migrate from another application
+
+Use **Migrate from Surge / Clash** on this page or Home's welcome screen. Detection
+is read-only and returns metadata rather than source contents. Preview before
+importing; the existing Surge/Clash import transaction saves one recovery point
+first. Dry runs, invalid previews and unchanged imports do not create recovery
+points. A changed source file requires another preview. See
+[local application migration](profile.md#migrate-from-an-installed-proxy-application).

@@ -24,6 +24,10 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   nothing that scrolls sideways (the page or any scrolling element).
 - Switching mode on Home (global, direct, rule), checked against
   `GET /v1/status`.
+- Migration from a fake foreign application's home: unreadable entries remain
+  visible, previews expose no credentials, checking again invalidates the preview,
+  Home can apply a migration with a recovery point, and source bytes/mtime remain
+  unchanged. Four `migration-*.png` screenshots are retained for review.
 - Surge configuration file detection and dry-run preview in all four display
   combinations, including skipped options, preview invalidation and overflow.
   The four `surge-import-*.png` screenshots are always retained for review.

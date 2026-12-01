@@ -121,6 +121,14 @@ func routes(s *Service) http.Handler {
 		return s.RestoreBackup(req)
 	})
 	h("GET /v1/profile", func(r *http.Request) (any, error) { return s.GetProfile(), nil })
+	h("GET /v1/profile/detect", func(r *http.Request) (any, error) { return s.DetectProfiles(), nil })
+	h("POST /v1/profile/migrate", func(r *http.Request) (any, error) {
+		var req api.ProfileMigration
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.MigrateProfile(req)
+	})
 	h("PUT /v1/profile", func(r *http.Request) (any, error) {
 		var req api.Profile
 		if err := decode(r, &req); err != nil {

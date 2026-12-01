@@ -17,6 +17,7 @@ import { useApp } from "../state";
 import { useT } from "../i18n";
 import { bytes } from "../format";
 import { PageHeader, usePoll, useToast } from "../components/ui";
+import { MigrationDialog } from "../components/MigrationDialog";
 
 export default function Backups() {
   const { refresh } = useApp();
@@ -29,6 +30,7 @@ export default function Backups() {
   const [preview, setPreview] = useState<RestorePreview>();
   const [source, setSource] = useState("");
   const [notice, setNotice] = useState("");
+  const [migration, setMigration] = useState(false);
   const [request, setRequest] = useState<{
     data?: string;
     backup_id?: string;
@@ -272,6 +274,7 @@ export default function Backups() {
               aria-label={t("backup.import")}
               onChange={(e) => chooseFile(e.target.files?.[0])}
             />
+            <button className="btn-ghost" disabled={busy} onClick={() => setMigration(true)}>{t("migration.entry")}</button>
           </div>
           <p className="text-[11px] leading-relaxed text-muted">
             {t("backup.preserve")}
@@ -485,6 +488,7 @@ export default function Backups() {
           )}
         </section>
       </div>
+      {migration && <MigrationDialog onClose={() => setMigration(false)} onDone={result => {setMigration(false);reload();refresh();setNotice(t(result.applied ? "migration.done" : "migration.unchanged"));}} />}
     </>
   );
 }

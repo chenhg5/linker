@@ -182,3 +182,22 @@ func TestSkillNamesEveryTool(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileMigrationTools(t *testing.T) {
+	var got []string
+	call := func(_ context.Context, method, path string, in, out any) error {
+		got = append(got, method+" "+path)
+		if path == "/v1/profile/migrate" {
+			args, ok := in.(map[string]any)
+			if !ok || args["id"] != "source_fixture" || args["dry_run"] != true {
+				t.Fatal("migration request was changed")
+			}
+		}
+		*(out.(*json.RawMessage)) = json.RawMessage(`{}`)
+		return nil
+	}
+	run(t, call, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"detect_profiles","arguments":{}}}`, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"migrate_profile","arguments":{"id":"source_fixture","dry_run":true}}}`)
+	if strings.Join(got, ",") != "GET /v1/profile/detect,POST /v1/profile/migrate" {
+		t.Fatal("wrong migration routes")
+	}
+}
