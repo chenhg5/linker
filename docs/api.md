@@ -136,6 +136,8 @@ GET/PUT `/v1/settings` also carries `dns_hosts` (name → list of IP addresses o
 
 GET/PUT `/v1/settings` additionally supports optional `tun_preserve_tailscale`.
 
+`POST /v1/dns/hosts/set` (`{"name", "addresses", "dry_run"?}`: IP addresses or one domain) and `POST /v1/dns/hosts/remove` (`{"name", "dry_run"?}`; `not_found` if absent) change one `dns_hosts` entry and leave the others, under the same lock as the settings, so concurrent edits of different names all stick. CLI `dns host-set` / `host-remove`, MCP `set_dns_host` / `remove_dns_host`.
+
 `PATCH /v1/settings` takes the same fields, each optional, and changes only those given (`dns_hosts` and `dns_policy` replace those lists whole): two clients changing different settings at the same time both keep their change. The CLI and MCP use it; PUT replaces every setting and stays for older clients.
 
 In the desktop app, GET/PUT `/v1/settings` also carries `menu_bar_speed`: whether the menu-bar icon shows the download and upload speed (macOS; on Windows the tray tooltip shows it either way). It is an app preference kept in `state.json`, not in the profile; outside the app GET leaves it out and a PUT with it is refused (`unsupported`).

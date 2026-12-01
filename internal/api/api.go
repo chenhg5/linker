@@ -571,6 +571,21 @@ type SettingsPatch struct {
 	DryRun               bool                          `json:"dry_run,omitempty"`
 }
 
+// DNSHostSet is POST /v1/dns/hosts/set: map one name (router.lan,
+// *.dev.test, +.example.com) to IP addresses or to one domain, leaving
+// the other entries as they are.
+type DNSHostSet struct {
+	Name      string            `json:"name"`
+	Addresses profile.HostValue `json:"addresses"`
+	DryRun    bool              `json:"dry_run,omitempty"`
+}
+
+// DNSHostRemove is POST /v1/dns/hosts/remove: drop one hosts entry.
+type DNSHostRemove struct {
+	Name   string `json:"name"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
 // RuleMove is POST /v1/rules/move: move the rule at From to index To.
 // The final MATCH rule cannot move, and nothing can move below it. Device
 // rules stay first: they move among themselves, other rules below them.
