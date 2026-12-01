@@ -447,18 +447,30 @@ func (c *compiler) route() (obj, error) {
 		m["action"] = "resolve"
 		rules = append(rules, m)
 	}
+	// dns.policy names going DIRECT are looked up through their servers
+	// (policyResolve); add appends that lookup when there is one.
+	names := c.policyNames()
+	add := func(r obj) {
+		if r != nil {
+			rules = append(rules, r)
+		}
+	}
 	aliases := aliasGroups(r.Hosts)
 	if len(aliases) > maxAliasTargets {
 		c.warn("dns.hosts: %d alias targets; every routing rule gets one copy per target, so the core has %d times as many rules (map names to addresses, or fewer targets, to keep it small)", len(aliases), len(aliases)+1)
 	}
 	switch r.Mode {
 	case profile.ModeDirect:
+		add(policyResolve(names, nil))
 		rules = append(rules, withAliases(aliases, nil, policyAction(profile.PolicyDirect))...)
 		route["final"] = profile.PolicyDirect
 		route["rules"] = rules
 		return route, nil
 	case profile.ModeGlobal:
 		rules = append(rules, obj{"ip_is_private": true, "action": "route", "outbound": profile.PolicyDirect})
+		if r.GlobalPolicy() == profile.PolicyDirect {
+			add(policyResolve(names, nil))
+		}
 		rules = append(rules, withAliases(aliases, nil, policyAction(r.GlobalPolicy()))...)
 		route["final"] = r.GlobalPolicy()
 		route["rules"] = rules
@@ -586,6 +598,9 @@ func (c *compiler) route() (obj, error) {
 			rules = append(rules, obj{"action": "resolve"})
 			resolved = true
 		}
+		if rule.Policy == profile.PolicyDirect && names != nil {
+			add(policyResolve(clone(names).(obj), clone(m).(obj)))
+		}
 		if len(aliases) > 0 {
 			cond, _ := matcher(rule) // a fresh copy for the alias rules
 			rules = append(rules, withAliases(aliases, cond, policyAction(rule.Policy))...)
@@ -594,6 +609,9 @@ func (c *compiler) route() (obj, error) {
 			m[k] = v
 		}
 		rules = append(rules, m)
+	}
+	if final == profile.PolicyDirect {
+		add(policyResolve(names, nil))
 	}
 	rules = append(rules, withAliases(aliases, nil, policyAction(final))...)
 	if final == profile.PolicyReject {

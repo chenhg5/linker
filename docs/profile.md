@@ -172,6 +172,8 @@ dns:
 
 `match` also accepts Clash's spellings (`+.example.com`, `geosite:cn`, `rule-set:corp`); they are stored in the form above. `server` takes the same addresses as `dns.direct`, or `direct` / `remote`. Address servers are asked directly, not through a line; use `remote` for names whose queries should go through one. Clash `dns.nameserver-policy` is imported (the first server of each entry).
 
+Connections also follow it. When a rule sends a policy name `DIRECT` (a rule naming `DIRECT` itself, the final `MATCH,DIRECT`, or direct mode), Linker looks the name up with the policy's server and connects to that answer, so internal names that only an office DNS server knows work through the proxy port too. If that server cannot be reached, those connections fail. Names that go through a line are not looked up here: the line gets the name and resolves it at its end. A rule naming a group whose current choice is `DIRECT` uses the `dns.direct` resolver instead; point such names at `DIRECT` with their own rule.
+
 ### Order, and Fake IP
 
 Linker's DNS checks, in this order:
