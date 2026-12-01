@@ -98,7 +98,12 @@ func hostsDNSRules(entries []profile.HostEntry) []any {
 	return append(rules, other)
 }
 
-// aliasGroup is the hosts names that redirect to one target domain.
+// maxAliasTargets is how many alias targets compile without a warning:
+// each target adds a copy of every routing rule.
+const maxAliasTargets = 10
+
+// aliasGroup is the hosts names that redirect to one target domain: all
+// aliases to the same target share one copy of each routing rule.
 type aliasGroup struct {
 	target  string
 	entries []profile.HostEntry

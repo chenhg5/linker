@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight, Plus, Search, X } from "lucide-react";
 import { api, type DNSPolicy, type DNSQueryResult, type Settings } from "../api";
-import { useT } from "../i18n";
+import { useT, type Key, type T } from "../i18n";
 import { Segmented, useToast } from "./ui";
 
 type Save = (patch: Partial<Settings>) => Promise<boolean>;
@@ -128,6 +128,17 @@ export function DnsPolicyList({ s, save, busy }: { s: Settings; save: Save; busy
   );
 }
 
+// dnsReason translates the explanation's reason code, falling back to
+// the English text for codes this app does not know yet.
+function dnsReason(t: T, res: DNSQueryResult): string {
+  const key = `set.dns.reason.${res.reason_code}` as Key;
+  const args: Record<string, string> = { ...res.reason_args };
+  if (args.server === "direct" || args.server === "remote") args.server = t(`set.dns.server.${args.server}` as Key);
+  const text = t(key, args);
+  if (!res.reason_code || text === key) return res.reason; // the English text already notes an alias
+  return res.alias && res.reason_code !== "alias" ? `${text} · ${t("set.dns.reason.aliasNote", { alias: res.alias })}` : text;
+}
+
 // DnsLookup asks Linker how it would resolve a name: which server, why,
 // the answer, and whether it is a fake IP.
 export function DnsLookup() {
@@ -177,7 +188,7 @@ export function DnsLookup() {
             {res.fake_ip && <span className="rounded bg-accent/15 px-1.5 py-0.5 font-sans text-[11px] font-medium text-accent">{t("set.dns.fake")}</span>}
           </dd>
           <dt className="text-muted">{t("set.dns.why")}</dt>
-          <dd>{res.reason}</dd>
+          <dd>{dnsReason(t, res)}</dd>
           {res.live_error && (
             <>
               <dt />

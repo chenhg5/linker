@@ -256,7 +256,9 @@ export interface DNSQueryResult {
   address?: string;
   via?: string;
   match?: string;
-  reason: string;
+  reason: string; // English, for agents; the app translates reason_code
+  reason_code: string;
+  reason_args?: Record<string, string>;
   hosts?: string[];
   alias?: string;
   fake_ip: boolean;

@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/chenhg5/linker/internal/profile"
 )
 
 func dnsRules(m map[string]any) []map[string]any {
@@ -229,4 +231,44 @@ func TestAliasNamesGetFakeIP(t *testing.T) {
 		}
 	}
 	t.Fatalf("no fake rule for the alias:\n%s", mustJSON(t, m["dns"]))
+}
+
+// Aliases to the same target share one copy of each route rule; many
+// targets warn, since each multiplies the rules.
+func TestAliasGroupingAndWarning(t *testing.T) {
+	compileRes := func(hosts string) (*Result, int) {
+		t.Helper()
+		p, err := profile.Parse([]byte(base + "dns:\n  hosts:\n" + hosts + "rules:\n  - DOMAIN-SUFFIX,example.org,DIRECT\n  - MATCH,Proxy\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := p.Resolve(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := SingBox(r, Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, rule := range res.Config["route"].(map[string]any)["rules"].([]any) {
+			if rule.(map[string]any)["override_address"] != nil {
+				n++
+			}
+		}
+		return res, n
+	}
+	// Three names, one target: one copy of the rule and one for the final.
+	res, n := compileRes("    a.test: t.example\n    b.test: t.example\n    c.test: t.example\n")
+	if n != 2 || len(res.Warnings) != 0 {
+		t.Fatalf("one target: %d alias rules, warnings %v", n, res.Warnings)
+	}
+	var hosts strings.Builder
+	for i := 0; i < 11; i++ {
+		fmt.Fprintf(&hosts, "    a%d.test: t%d.example\n", i, i)
+	}
+	res, n = compileRes(hosts.String())
+	if n != 22 || len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0], "11 alias targets") {
+		t.Fatalf("11 targets: %d alias rules, warnings %v", n, res.Warnings)
+	}
 }

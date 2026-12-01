@@ -383,6 +383,9 @@ func (c *compiler) route() (obj, error) {
 		rules = append(rules, m)
 	}
 	aliases := aliasGroups(r.Hosts)
+	if len(aliases) > maxAliasTargets {
+		c.warn("dns.hosts: %d alias targets; every routing rule gets one copy per target, so the core has %d times as many rules (map names to addresses, or fewer targets, to keep it small)", len(aliases), len(aliases)+1)
+	}
 	switch r.Mode {
 	case profile.ModeDirect:
 		rules = append(rules, withAliases(aliases, nil, policyAction(profile.PolicyDirect))...)

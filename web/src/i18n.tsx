@@ -391,6 +391,18 @@ const en = {
   "set.dns.via": "via",
   "set.dns.fake": "Fake IP",
   "set.dns.uncertain": "Not checked without rule-set data: {list}",
+  "set.dns.reason.hosts": "Hosts maps {key}",
+  "set.dns.reason.hosts-empty": "Hosts maps {key} but has no {type} address, so the answer is empty",
+  "set.dns.reason.alias": "Hosts maps {key} to {alias}: apps get a fake IP and connections go to {alias}",
+  "set.dns.reason.policy": "DNS by domain sends {match} to its own server",
+  "set.dns.reason.local": "A local name ({suffix}) keeps its real address",
+  "set.dns.reason.direct-rule": "The rule {rule} sends it direct, so the direct DNS answers",
+  "set.dns.reason.ip-check": "IP rules (such as {rule}) decide by the real address: direct DNS is asked, and its answer is kept only if an IP rule covers it; otherwise apps get a fake IP",
+  "set.dns.reason.fake-ip": "Enhanced mode answers with a fake IP; the line resolves the name at its end",
+  "set.dns.reason.final": "No hosts entry, DNS-by-domain entry or rule decides, so the {server} DNS answers",
+  "set.dns.reason.aliasNote": "Connections to it go to {alias} (hosts)",
+  "set.dns.server.direct": "direct",
+  "set.dns.server.remote": "remote",
   "set.unchanged": "Nothing changed",
   "ov.started": "Linker is on. Apps using the system proxy now follow your rules.",
   "ov.startedNoProxy": "Linker is on. Point apps at {addr}, or turn on the system proxy.",
@@ -626,7 +638,7 @@ const en = {
   "lang": "中文",
 };
 
-type Key = keyof typeof en;
+export type Key = keyof typeof en;
 
 const zh: Record<Key, string> = {
   "nav.devices": "设备",
@@ -1017,6 +1029,18 @@ const zh: Record<Key, string> = {
   "set.dns.via": "经由",
   "set.dns.fake": "Fake IP",
   "set.dns.uncertain": "没有规则集数据，以下未能离线判断：{list}",
+  "set.dns.reason.hosts": "本地映射里有 {key}",
+  "set.dns.reason.hosts-empty": "本地映射里有 {key}，但没有 {type} 地址，所以回答为空",
+  "set.dns.reason.alias": "本地映射把 {key} 指向 {alias}：App 拿到 Fake IP，连接会去 {alias}",
+  "set.dns.reason.policy": "按域名指定 DNS：{match} 交给指定的服务器",
+  "set.dns.reason.local": "本地域名（{suffix}）保留真实地址",
+  "set.dns.reason.direct-rule": "规则 {rule} 让它直连，所以由直连 DNS 解析",
+  "set.dns.reason.ip-check": "有按 IP 判断的规则（例如 {rule}）：先问直连 DNS，结果命中 IP 规则才用真实地址，否则 App 拿到 Fake IP",
+  "set.dns.reason.fake-ip": "增强模式回答 Fake IP，由线路在远端解析域名",
+  "set.dns.reason.final": "本地映射、按域名 DNS 和规则都没有决定，所以由{server} DNS 解析",
+  "set.dns.reason.aliasNote": "连接会改去 {alias}（本地映射）",
+  "set.dns.server.direct": "直连",
+  "set.dns.server.remote": "远程",
   "set.unchanged": "没有改动",
   "ov.started": "Linker 已开启，使用系统代理的 App 现在按你的规则分流。",
   "ov.startedNoProxy": "Linker 已开启。把 App 的代理设为 {addr}，或打开系统代理。",

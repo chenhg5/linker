@@ -19,6 +19,19 @@ const (
 	DNSStepFinal   = "final"    // the final resolver
 )
 
+// Reason codes. ReasonArgs keys are given after each.
+const (
+	DNSReasonHosts      = "hosts"       // key
+	DNSReasonHostsEmpty = "hosts-empty" // key, type: the entry has no records of the type
+	DNSReasonAlias      = "alias"       // key, alias
+	DNSReasonPolicy     = "policy"      // match
+	DNSReasonLocal      = "local"       // suffix
+	DNSReasonDirectRule = "direct-rule" // rule
+	DNSReasonIPCheck    = "ip-check"    // rule
+	DNSReasonFakeIP     = "fake-ip"
+	DNSReasonFinal      = "final" // server: direct or remote
+)
+
 // DNSExplanation says how Linker's DNS would answer a query.
 type DNSExplanation struct {
 	Name string `json:"name"`
@@ -33,8 +46,12 @@ type DNSExplanation struct {
 	// Via is the policy a remote resolver's queries go through.
 	Via string `json:"via,omitempty"`
 	// Match is the hosts key, dns.policy match or rule that decided.
-	Match  string `json:"match,omitempty"`
-	Reason string `json:"reason"`
+	Match string `json:"match,omitempty"`
+	// Reason is in English, for the CLI and agents; apps translate
+	// ReasonCode (DNSReason*) with ReasonArgs instead.
+	Reason     string            `json:"reason"`
+	ReasonCode string            `json:"reason_code"`
+	ReasonArgs map[string]string `json:"reason_args,omitempty"`
 	// Hosts are the addresses dns.hosts gives (step hosts).
 	Hosts []string `json:"hosts,omitempty"`
 	// Alias is the domain connections to the name go to instead.
@@ -69,8 +86,18 @@ func ExplainDNS(r *profile.Resolved, name, qtype string) (*DNSExplanation, error
 	ex := &DNSExplanation{Name: name, Type: qtype}
 	addrQuery := qtype == "A" || qtype == "AAAA"
 	fake := r.UsesFakeIP()
-	direct := func(step, match, reason string) *DNSExplanation {
-		ex.Step, ex.Match, ex.Reason = step, match, reason
+	reason := func(code, english string, args ...string) {
+		ex.ReasonCode, ex.Reason = code, english
+		for i := 0; i+1 < len(args); i += 2 {
+			if ex.ReasonArgs == nil {
+				ex.ReasonArgs = map[string]string{}
+			}
+			ex.ReasonArgs[args[i]] = args[i+1]
+		}
+	}
+	direct := func(step, match, code, english string, args ...string) *DNSExplanation {
+		ex.Step, ex.Match = step, match
+		reason(code, english, args...)
 		ex.Server, ex.Address = "direct", directAddress(r)
 		return ex
 	}
@@ -83,16 +110,17 @@ func ExplainDNS(r *profile.Resolved, name, qtype string) (*DNSExplanation, error
 					ex.Hosts = append(ex.Hosts, ip.String())
 				}
 			}
-			ex.Reason = "dns.hosts maps " + h.Key
 			if len(ex.Hosts) == 0 {
-				ex.Reason += fmt.Sprintf("; it has no %s records, so the answer is empty", qtype)
+				reason(DNSReasonHostsEmpty, fmt.Sprintf("dns.hosts maps %s; it has no %s records, so the answer is empty", h.Key, qtype), "key", h.Key, "type", qtype)
+			} else {
+				reason(DNSReasonHosts, "dns.hosts maps "+h.Key, "key", h.Key)
 			}
 			return ex, nil
 		}
 		ex.Alias = h.Alias
 		if fake && addrQuery {
 			ex.Step, ex.Server, ex.Match, ex.FakeIP = DNSStepAlias, "fake-ip", h.Key, true
-			ex.Reason = fmt.Sprintf("dns.hosts maps %s to %s: the app gets a fake IP and connections go to %s", h.Key, h.Alias, h.Alias)
+			reason(DNSReasonAlias, fmt.Sprintf("dns.hosts maps %s to %s: the app gets a fake IP and connections go to %s", h.Key, h.Alias, h.Alias), "key", h.Key, "alias", h.Alias)
 			return ex, nil
 		}
 	}
@@ -105,7 +133,7 @@ func ExplainDNS(r *profile.Resolved, name, qtype string) (*DNSExplanation, error
 		}
 		if hasSuffix(name, v) {
 			ex.Step, ex.Match = DNSStepPolicy, pol.Match
-			ex.Reason = "dns.policy sends " + pol.Match + " to its own server"
+			reason(DNSReasonPolicy, "dns.policy sends "+pol.Match+" to its own server", "match", pol.Match)
 			switch pol.Server {
 			case profile.DNSServerDirect:
 				ex.Server, ex.Address = "direct", directAddress(r)
@@ -121,7 +149,7 @@ func ExplainDNS(r *profile.Resolved, name, qtype string) (*DNSExplanation, error
 	if fake {
 		for _, s := range localSuffixes {
 			if hasSuffix(name, s) {
-				return withAlias(direct(DNSStepLocal, "."+s, "a local name keeps its real address")), nil
+				return withAlias(direct(DNSStepLocal, "."+s, DNSReasonLocal, "a local name keeps its real address", "suffix", "."+s)), nil
 			}
 		}
 	}
@@ -134,7 +162,7 @@ func ExplainDNS(r *profile.Resolved, name, qtype string) (*DNSExplanation, error
 			switch rule.Type {
 			case profile.RuleDomain, profile.RuleDomainSuffix:
 				if res, _ := match(rule, Request{Host: name}); res == "match" {
-					return withAlias(direct(DNSStepDirect, rule.Line, "a rule sends it direct, so the direct resolver answers")), nil
+					return withAlias(direct(DNSStepDirect, rule.Line, DNSReasonDirectRule, "a rule sends it direct, so the direct resolver answers", "rule", rule.Line)), nil
 				}
 			case profile.RuleGeoSite:
 				ex.Uncertain = append(ex.Uncertain, rule.Line+" (needs rule-set data)")
@@ -145,17 +173,17 @@ func ExplainDNS(r *profile.Resolved, name, qtype string) (*DNSExplanation, error
 		if r.Mode == profile.ModeRule {
 			for _, rule := range r.Rules {
 				if isIPRule(rule) && !rule.NoResolve {
-					return withAlias(direct(DNSStepIPCheck, rule.Line,
-						"IP rules decide by the real address: the direct resolver is asked and its answer kept only if an IP rule covers it; otherwise the app gets a fake IP")), nil
+					return withAlias(direct(DNSStepIPCheck, rule.Line, DNSReasonIPCheck,
+						"IP rules decide by the real address: the direct resolver is asked and its answer kept only if an IP rule covers it; otherwise the app gets a fake IP", "rule", rule.Line)), nil
 				}
 			}
 		}
 		ex.Step, ex.Server, ex.FakeIP = DNSStepFakeIP, "fake-ip", true
-		ex.Reason = "enhanced mode answers with a fake IP; the line resolves the name at its end"
+		reason(DNSReasonFakeIP, "enhanced mode answers with a fake IP; the line resolves the name at its end")
 		return withAlias(ex), nil
 	}
 	ex.Step, ex.Server, ex.Address, ex.Via = DNSStepFinal, server, addr, via
-	ex.Reason = "no hosts entry, dns.policy or rule decides, so the " + server + " resolver answers"
+	reason(DNSReasonFinal, "no hosts entry, dns.policy or rule decides, so the "+server+" resolver answers", "server", server)
 	return withAlias(ex), nil
 }
 

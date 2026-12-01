@@ -61,6 +61,9 @@ func TestExplainDNS(t *testing.T) {
 			t.Fatal(err)
 		}
 		all := strings.Join(ex.Hosts, " ") + " " + strings.Join(ex.Uncertain, " ") + " " + ex.Match + " " + ex.Address + " via " + ex.Via + " " + ex.Reason + " " + ex.Alias
+		if ex.ReasonCode == "" {
+			t.Errorf("%s %s: no reason code", c.name, c.qtype)
+		}
 		if ex.Step != c.step || ex.Server != c.server || ex.FakeIP != c.fake || !strings.Contains(all, c.info) {
 			t.Errorf("%s %s (tun %v) = %+v, want step %s server %s fake %v mentioning %q", c.name, c.qtype, c.r.TUN, ex, c.step, c.server, c.fake, c.info)
 		}
@@ -70,6 +73,14 @@ func TestExplainDNS(t *testing.T) {
 	ex, _ := ExplainDNS(noIP, "other.test", "A")
 	if ex.Step != DNSStepFakeIP || !ex.FakeIP || len(ex.Uncertain) != 1 {
 		t.Fatalf("no IP rules: %+v", ex)
+	}
+	ex, _ = ExplainDNS(plain, "router.lan", "AAAA")
+	if ex.ReasonCode != DNSReasonHostsEmpty || ex.ReasonArgs["key"] != "router.lan" || ex.ReasonArgs["type"] != "AAAA" {
+		t.Fatalf("hosts-empty reason: %+v", ex)
+	}
+	ex, _ = ExplainDNS(tun, "old.test", "A")
+	if ex.ReasonCode != DNSReasonAlias || ex.ReasonArgs["alias"] != "new.test" {
+		t.Fatalf("alias reason: %+v", ex)
 	}
 	if _, err := ExplainDNS(plain, "1.2.3.4", "A"); err == nil {
 		t.Fatal("an IP address should be refused")
