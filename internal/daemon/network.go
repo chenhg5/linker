@@ -349,7 +349,7 @@ func (s *Service) SetNetworkPolicy(req api.NetworkPolicyRequest) (api.Change, er
 			return api.Change{}, errorf(api.CodeNotFound, "`linker network show` lists the policies", "no network policy %q", req.Remove)
 		}
 		p.NetworkPolicies = slices.Delete(p.NetworkPolicies, i, i+1)
-		return s.apply(p, req.DryRun, "network policy "+req.Remove+" removed")
+		return s.apply(p, req.DryRun, sum(api.SumNetPolicyRemoved, "network policy %s removed", "name", req.Remove))
 	}
 	pol := req.Policy
 	if req.Here {
@@ -371,7 +371,7 @@ func (s *Service) SetNetworkPolicy(req api.NetworkPolicyRequest) (api.Change, er
 	} else {
 		p.NetworkPolicies = append(p.NetworkPolicies, pol)
 	}
-	return s.apply(p, req.DryRun, "network policy "+pol.Name+" set")
+	return s.apply(p, req.DryRun, sum(api.SumNetPolicySet, "network policy %s set", "name", pol.Name))
 }
 
 // buildNetwork is the network for compile.Options.Network (SUBNET rules):

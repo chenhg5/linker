@@ -176,9 +176,9 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
 		sameYAML(p.DNS, s.prof.DNS) {
-		ch = api.Change{DryRun: req.DryRun, Revision: s.rev, Summary: "settings unchanged"}
+		ch = sum(api.SumSettingsUnchanged, "settings unchanged").change(api.Change{DryRun: req.DryRun, Revision: s.rev})
 	} else {
-		ch, err = s.apply(p, req.DryRun, "settings saved")
+		ch, err = s.apply(p, req.DryRun, sum(api.SumSettingsSaved, "settings saved"))
 	}
 	listenChanged := err == nil && !req.DryRun && s.st.SystemProxy && p.Listen != ""
 	s.mu.Unlock()
@@ -198,10 +198,11 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 			return ch, errorf(api.CodeInternal, "", "launch at login: %v", err)
 		}
 		ch.Applied = true
+		// The English text keeps what was said about the other settings.
 		if *req.LaunchAtLogin {
-			ch.Summary += "; opens at login"
+			sum(api.SumSettingsLoginOn, ch.Summary+"; opens at login").set(&ch)
 		} else {
-			ch.Summary += "; does not open at login"
+			sum(api.SumSettingsLoginOff, ch.Summary+"; does not open at login").set(&ch)
 		}
 	}
 	return ch, nil

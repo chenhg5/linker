@@ -8,7 +8,7 @@ import { bytes, speed } from "../format";
 import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
 import { Segmented, usePoll, useToast } from "../components/ui";
-import { humanize } from "../errors";
+import { reasonText } from "../errors";
 import { EnhancedSwitch, needsManualHelper } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
@@ -70,7 +70,7 @@ export default function Home() {
       refresh();
     }
   };
-  const startError = !status.running && status.last_error ? humanize(status.last_error, t) ?? { text: status.last_error, raw: status.last_error, hint: undefined } : undefined;
+  const startError = !status.running && status.last_error ? reasonText(status.last_error_code, status.last_error_args, status.last_error, t) ?? { text: status.last_error, raw: status.last_error, hint: undefined } : undefined;
   const d = node ? delays[node] : undefined;
   const q = qualityOf(d?.ms, d?.error);
 

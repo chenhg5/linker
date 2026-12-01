@@ -51,6 +51,34 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 
 `reloaded` is true when the running core picked the change up. Select-group choices are kept across reloads.
 
+### Summary and reason codes
+
+So that apps can show results in the person's language, a Change also
+carries `summary_code` and `summary_args` (names to values, all strings),
+saying the same as `summary`. `summary` stays English and unchanged, for the
+CLI, MCP and clients that do not know a code: show it when the code is
+unknown. Any summary may add `new_group` to its values (the change made that
+policy group for the choice), and `selected` above adds that a group now
+uses a line.
+
+```json
+{"applied": true, "summary": "rule \"DOMAIN,a.com,DIRECT\" added at 0", "summary_code": "rule.added", "summary_args": {"rule": "DOMAIN,a.com,DIRECT", "pos": "0"}}
+```
+
+Summary codes (values): `app.follow` (app), `app.route` (app, via), `conn.closed` (id), `conn.closed_all`, `core.started` (listen), `core.started_proxy` (listen; the system proxy was turned on too), `core.stopped`, `core.stopped_proxy` (the system proxy was turned off too), `device.follow` (ip), `device.route` (ip, via), `group.selected` (group, member), `group.set` (name), `group.removed` (name), `mode.set` (mode), `netpolicy.set` (name), `netpolicy.removed` (name), `nodes.imported` (count), `nodes.removed` (count), `nodes.located`, `node.nickname` (name, nickname), `node.nickname_clear` (name), `node.via` (name, via), `node.via_direct` (name), `profile.replaced`, `profile.valid`, `profile.clash`, `profile.surge`, `restore.valid`, `restore.unchanged`, `restore.done`, `rule.added` (rule, pos), `rule.added_replacing` (rule, pos, replaced), `rule.moved` (rule, to), `rule.removed` (rule), `rule.replaced` (index, old, rule), `rule.unchanged` (index), `rulelist.added` (name, rules, kind, via), `rulelist.added_kind` (name, kind, via), `rulelist.removed` (names), `rulelist.updated`, `settings.saved`, `settings.login_on` (saved; opens at login), `settings.login_off` (saved; does not open at login), `settings.unchanged`, `site.category` (category, via), `site.category_clear` (category), `site.domain` (domain, via), `site.domain_clear` (domain), `site.list` (list, via), `site.list_off` (list), `site.final` (via), `sub.added` (name), `sub.added_nodes` (name, count), `sub.changed` (name), `sub.changed_renamed` (name, count), `sub.removed` (names), `sub.updated`, `sysproxy.on` (addr), `sysproxy.off`, `tun.on`, `tun.off`, `tun.fallback`.
+
+Errors that are a known problem carry `reason_code` and `reason_args`; `error`
+stays the broad category that sets the HTTP status and exit code. The same
+codes describe a stored failure: `GET /v1/status` has `last_error_code` and
+`last_error_args` beside `last_error`, `GET /v1/subscriptions` has them for a
+subscription's `last_error`, and `POST /v1/subscriptions/update` results have
+`error_code` and `error_args` beside `error`.
+
+Reason codes (values): `sub.http` (status: an HTTP status code), `sub.format`, `sub.network`, `sub.exists` (name), `core.port_busy` (addr), `sysproxy.na`, `group.in_use` (name, count; details list the references), `group.not_found` (name), `node.not_found` (name), `node.via_cycle`, `rulelist.fetch`, `rulelist.exists` (name), `core.not_running`, `profile.conflict`.
+
+`internal/api/summary.go` lists the codes and their values; new codes may be
+added, so treat an unknown one as absent.
+
 ## Endpoints
 
 | Method and path | Body | Returns |

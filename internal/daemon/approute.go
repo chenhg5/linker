@@ -52,9 +52,9 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 		name = matches[0]
 	}
 	appGroup := appGroupName(name)
-	summary := fmt.Sprintf("%s follows the home page choice", name)
+	sm := sum(api.SumAppFollow, "%s follows the home page choice", "app", name)
 	if policy != "" {
-		summary = fmt.Sprintf("%s goes through %s", name, policy)
+		sm = sum(api.SumAppRoute, "%s goes through %s", "app", name, "via", policy)
 	}
 	closeApp := func() int {
 		return s.closeConns(func(c core.Connection) bool {
@@ -69,7 +69,7 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 	if policy != "" && added == "" && s.appRoutesThrough(matches, appGroup) {
 		if r, err := s.resolve(s.prof); err == nil {
 			if g, ok := r.Group(appGroup); ok && slices.Contains(g.Members, policy) {
-				ch := api.Change{DryRun: req.DryRun, Revision: s.rev, Summary: summary}
+				ch := sm.change(api.Change{DryRun: req.DryRun, Revision: s.rev})
 				if req.DryRun {
 					return ch, nil
 				}
@@ -85,7 +85,7 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 				s.saveState()
 				ch.Applied = true
 				n := closeApp()
-				s.event("route", "%s (switched in place, no reload); moved %d of its open connections", summary, n)
+				s.event("route", "%s (switched in place, no reload); moved %d of its open connections", sm.text, n)
 				return ch, nil
 			}
 		}
@@ -111,7 +111,7 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 		p.Rules = slices.Insert(p.Rules, deviceRun(p.Rules), lines...)
 	}
 	if added != "" {
-		summary += fmt.Sprintf(" (new group %q)", added)
+		sm = sm.newGroup(added)
 	}
 	var prevSel string
 	hadSel := false
@@ -123,7 +123,7 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 		prevSel, hadSel = s.st.Selected[appGroup]
 		s.st.Selected[appGroup] = policy
 	}
-	ch, err := s.apply(p, req.DryRun, summary)
+	ch, err := s.apply(p, req.DryRun, sm)
 	if err != nil && policy != "" && !req.DryRun {
 		if hadSel {
 			s.st.Selected[appGroup] = prevSel
@@ -142,7 +142,7 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 			}
 		}
 		n := closeApp()
-		s.event("route", "%s; closed %d of its open connections so they reconnect", summary, n)
+		s.event("route", "%s; closed %d of its open connections so they reconnect", sm.text, n)
 	}
 	return ch, err
 }

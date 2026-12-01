@@ -33,7 +33,7 @@ func (s *Service) SetGroup(req api.GroupSet) (api.Change, error) {
 	case g.Strategy != "" && g.Type != profile.GroupLoadBalance:
 		return api.Change{}, errorf(api.CodeBadRequest, "strategy is for load-balance groups", "group %q is %s", g.Name, g.Type)
 	}
-	return s.ChangeProfileWithBackup("group "+g.Name+" set", req.DryRun, func(p *profile.Profile) error {
+	return s.ChangeProfileWithBackup(sum(api.SumGroupSet, "group %s set", "name", g.Name), req.DryRun, func(p *profile.Profile) error {
 		for _, n := range p.Proxies {
 			if n.Name == g.Name {
 				return errorf(api.CodeInvalid, "pick another name", "%q is a node", g.Name)
@@ -50,15 +50,15 @@ func (s *Service) SetGroup(req api.GroupSet) (api.Change, error) {
 
 // RemoveGroup removes a policy group nothing refers to any more.
 func (s *Service) RemoveGroup(req api.GroupRemove) (api.Change, error) {
-	return s.ChangeProfileWithBackup("group "+req.Name+" removed", req.DryRun, func(p *profile.Profile) error {
+	return s.ChangeProfileWithBackup(sum(api.SumGroupRemoved, "group %s removed", "name", req.Name), req.DryRun, func(p *profile.Profile) error {
 		i := slices.IndexFunc(p.Groups, func(x profile.Group) bool { return x.Name == req.Name })
 		if i < 0 {
-			return errorf(api.CodeNotFound, "`linker group list` shows groups", "no group %q", req.Name)
+			return reason(errorf(api.CodeNotFound, "`linker group list` shows groups", "no group %q", req.Name), api.ReasonGroupNotFound, "name", req.Name)
 		}
 		if refs := groupRefs(p, req.Name); len(refs) > 0 {
 			e := errorf(api.CodeInvalid, "change or remove these first", "group %q is still in use (%d reference(s))", req.Name, len(refs))
 			e.Details = refs
-			return e
+			return reason(e, api.ReasonGroupInUse, "name", req.Name, "count", len(refs))
 		}
 		p.Groups = slices.Delete(p.Groups, i, i+1)
 		return nil

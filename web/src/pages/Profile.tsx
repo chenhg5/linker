@@ -1,3 +1,4 @@
+import { changeText } from "../errors";
 import { useEffect, useState } from "react";
 import { Check, RotateCcw, Save } from "lucide-react";
 import { api } from "../api";
@@ -30,7 +31,7 @@ export default function Profile() {
   const save = async (dry: boolean) => {
     try {
       const ch = await api.putProfile(yaml, rev, dry);
-      toast.ok(dry ? t("prof.valid") : ch.summary + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
+      toast.ok(dry ? t("prof.valid") : changeText(ch, t) + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
       ch.warnings?.forEach((w) => toast.fail(w));
       if (!dry) {
         await load();

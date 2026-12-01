@@ -115,6 +115,12 @@ func TestStartReportsBusyPortWithAFreeOne(t *testing.T) {
 	if !errors.As(err, &ae) || ae.StartIssue == nil || ae.StartIssue.Reason != "port_in_use" || ae.StartIssue.Setting != "listen" || ae.StartIssue.Listen != addr {
 		t.Fatalf("start error: %#v", err)
 	}
+	if ae.ReasonCode != api.ReasonPortBusy || ae.ReasonArgs["addr"] != addr {
+		t.Fatalf("reason %q %v", ae.ReasonCode, ae.ReasonArgs)
+	}
+	if st := s.Status(); st.LastErrorCode != api.ReasonPortBusy || st.LastErrorArgs["addr"] != addr {
+		t.Fatalf("status last error code %q %v", st.LastErrorCode, st.LastErrorArgs)
+	}
 	free := ae.StartIssue.FreeListen
 	if !strings.Contains(strings.Join(ae.Details, "; "), "free: "+free) {
 		t.Fatalf("details: %v", ae.Details)

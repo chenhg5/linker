@@ -16,7 +16,7 @@ func (s *Service) ImportSurge(req api.SurgeImport) (api.SurgeImportResult, error
 	s.mu.Lock()
 	before := s.prof
 	s.mu.Unlock()
-	ch, err := s.ChangeProfileWithBackup("before Surge import", req.DryRun, func(current *profile.Profile) error {
+	ch, err := s.ChangeProfileWithBackup(sum(api.SumProfileSurge, "before Surge import"), req.DryRun, func(current *profile.Profile) error {
 		taken := map[string]bool{}
 		for _, sub := range current.Subscriptions {
 			taken[sub.Name] = true
