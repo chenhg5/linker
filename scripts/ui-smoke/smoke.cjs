@@ -176,6 +176,7 @@ rules:
   try {
     for (const theme of THEMES) for (const width of WIDTHS) await sweep(browser, base, theme, width, shots);
     await interactions(browser, base, api, shots);
+    if (ALL_SHOTS) await sidebarShots(browser, base, shots);
   } finally {
     await browser.close();
     try {
@@ -264,6 +265,25 @@ function windowScroll(page) {
     if (window.scrollY || document.documentElement.scrollTop) out.push(`window scrolled by ${window.scrollY}px`);
     return out;
   });
+}
+
+// sidebarShots saves the sidebar with Advanced open, in Chinese, light and
+// dark, for reviewing its layout by eye.
+async function sidebarShots(browser, base, shots) {
+  for (const theme of THEMES) {
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: theme });
+    await ctx.addInitScript(([th]) => {
+      localStorage.setItem("linker.theme", th);
+      localStorage.setItem("linker.lang", "zh");
+      localStorage.setItem("linker.advanced", "1");
+    }, [theme]);
+    const page = await ctx.newPage();
+    await page.goto(`${base}/#rules`);
+    await page.waitForSelector("main h1");
+    await sleep(400);
+    await page.screenshot({ path: path.join(shots, `sidebar-zh-${theme}.png`), clip: { x: 0, y: 0, width: 440, height: 900 } });
+    await ctx.close();
+  }
 }
 
 async function sweep(browser, base, theme, width, shots) {
@@ -374,6 +394,13 @@ async function interactions(browser, base, api, shots) {
     await page.waitForSelector("main h1");
   };
   try {
+    await step(page, problems, shots, "sidebar: Advanced opens into labelled groups", async () => {
+      await go("home");
+      for (const label of ["Routing", "Monitoring", "Configuration"]) {
+        if (!(await page.locator(`aside nav[aria-label="${label}"]`).count())) throw new Error(`no ${label} group`);
+      }
+    });
+
     await step(page, problems, shots, "short window: the sidebar scrolls, the window does not", async () => {
       await page.setViewportSize({ width: 1100, height: 560 });
       await go("home");

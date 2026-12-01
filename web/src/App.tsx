@@ -64,6 +64,14 @@ const advanced = [
 ] as const;
 const pages = [...main, ...advanced];
 
+// Advanced pages in small labelled groups, so the expanded list reads as
+// three short sections rather than one long column.
+const advancedGroups = [
+  { label: "nav.groupRouting", ids: ["policies", "rules", "subscriptions"] },
+  { label: "nav.groupMonitor", ids: ["requests", "stats", "overview", "audit"] },
+  { label: "nav.groupConfig", ids: ["backups", "profile"] },
+] as const;
+
 export type PageId = (typeof pages)[number]["id"];
 
 function initialPage(): PageId {
@@ -142,7 +150,7 @@ export default function App() {
   const paused = running && status?.mode === "direct";
   const mac = /Mac/.test(navigator.platform);
 
-  const item = (p: (typeof pages)[number], i?: number) => {
+  const item = (p: (typeof pages)[number], i?: number, compact = false) => {
     const Icon = p.icon;
     const active = p.id === page;
     return (
@@ -152,11 +160,11 @@ export default function App() {
         aria-current={active ? "page" : undefined}
         onClick={() => setPage(p.id)}
         title={i !== undefined ? `${t(p.label)}  ${mac ? "⌘" : "Ctrl+"}${i + 1}` : t(p.label)}
-        className={`relative z-10 flex h-9 items-center gap-3 rounded-lg px-3 text-[13.5px] transition-colors ${
+        className={`relative z-10 flex items-center gap-3 rounded-lg px-3 transition-colors ${compact ? "h-8 text-[13px]" : "h-9 text-[13.5px]"} ${
           active ? "font-medium text-fg" : "text-fg/70 hover:bg-fg/[0.04] hover:text-fg"
         }`}
       >
-        <Icon size={16} strokeWidth={active ? 2.1 : 1.7} className={active ? "text-accent2" : ""} />
+        <Icon size={compact ? 15 : 16} strokeWidth={active ? 2.1 : 1.7} className={active ? "text-accent2" : ""} />
         <span className="flex-1 text-left">{t(p.label)}</span>
         {p.id === "requests" && running && traffic && traffic.connections > 0 && (
           <span className="rounded-full bg-fg/[0.07] px-1.5 text-[10px] tabular-nums text-muted">{traffic.connections}</span>
@@ -190,15 +198,27 @@ export default function App() {
             />
           )}
           <nav className="no-drag relative flex flex-col gap-1">{main.map((p, i) => item(p, i))}</nav>
+          <div className="relative mx-3 mt-5 border-t border-line/70" />
           <button
-            className="no-drag relative mt-6 flex items-center gap-1.5 px-3 text-[11.5px] font-medium uppercase tracking-wide text-muted hover:text-fg"
+            className="no-drag relative mt-3 flex h-8 w-full items-center rounded-lg px-3 text-[12.5px] font-medium text-muted transition-colors hover:bg-fg/[0.04] hover:text-fg"
             onClick={() => setShowAdvanced((v) => !v)}
             aria-expanded={showAdvanced}
           >
-            <ChevronRight size={12} className={`transition-transform ${showAdvanced ? "rotate-90" : ""}`} />
-            {t("nav.advanced")}
+            <span className="flex-1 text-left">{t("nav.advanced")}</span>
+            <ChevronRight size={14} className={`transition-transform ${showAdvanced ? "rotate-90" : ""}`} />
           </button>
-          {showAdvanced && <nav className="no-drag relative mt-1 flex flex-col gap-1">{advanced.map((p) => item(p))}</nav>}
+          {showAdvanced && (
+            <div className="relative">
+              {advancedGroups.map((g) => (
+                <div key={g.label} className="mt-2">
+                  <div className="px-3 pb-1 pt-1.5 text-[11px] text-muted/80">{t(g.label)}</div>
+                  <nav className="no-drag relative flex flex-col gap-0.5" aria-label={t(g.label)}>
+                    {g.ids.map((id) => item(advanced.find((p) => p.id === id)!, undefined, true))}
+                  </nav>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
         </div>
         <div className="no-drag mt-3 shrink-0 space-y-2 px-3.5 text-[11px] text-muted">
