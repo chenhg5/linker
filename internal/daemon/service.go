@@ -1269,6 +1269,7 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 		}
 		return ""
 	}
+	req.ASNPrefixes = s.asnPrefixes(s.prof)
 	ex, err := route.Explain(r, req.Request, sel, req.Verbose)
 	if err != nil {
 		return nil, errorf(api.CodeBadRequest, "", "%v", err)

@@ -1013,6 +1013,8 @@ func init() {
 			Flags: []FlagSpec{
 				{Name: "host", Kind: KindString, Required: true, Usage: "domain or IP"},
 				{Name: "port", Kind: KindInt, Usage: "destination port"},
+				{Name: "src-port", Kind: KindInt, Usage: "client source port"},
+				{Name: "protocol", Kind: KindString, Usage: "sniffed HTTP, HTTPS (TLS) or QUIC"},
 				{Name: "network", Kind: KindString, Usage: "tcp or udp"},
 				{Name: "process", Kind: KindString, Usage: "process name or path"},
 				{Name: "user", Kind: KindString, Usage: "browser-profile proxy username"},
@@ -1024,7 +1026,7 @@ func init() {
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req := api.ExplainRequest{
 					Request: route.Request{Host: e.Str("host"), Port: e.Int("port"), Network: e.Str("network"),
-						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip")},
+						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip"), SrcPort: e.Int("src-port"), Protocol: e.Str("protocol")},
 					Resolve: e.Bool("resolve"), Verbose: e.Bool("verbose"),
 				}
 				return do[route.Explanation](ctx, e, http.MethodPost, "/v1/route/explain", req)

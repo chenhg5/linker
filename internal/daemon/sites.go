@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path"
@@ -440,7 +441,7 @@ func ruleListFile(base, format string) string {
 // ruleSetFiles are the downloaded copies of p's rule sets, for the compiler.
 func (s *Service) ruleSetFiles(p *profile.Profile) map[string]compile.LocalRuleSet {
 	out := map[string]compile.LocalRuleSet{}
-	for _, rs := range p.RuleSets {
+	for _, rs := range p.DownloadRuleSets() {
 		m := s.ruleListMeta(rs.Name)
 		if m.Format == "" {
 			continue
@@ -495,7 +496,7 @@ func (s *Service) storeRuleList(name string, l *ruleset.List) (bool, error) {
 func (s *Service) UpdateRuleLists(ctx context.Context, names []string) ([]api.RuleListUpdateResult, error) {
 	s.mu.Lock()
 	var todo []profile.RuleSet
-	for _, rs := range s.prof.RuleSets {
+	for _, rs := range s.prof.DownloadRuleSets() {
 		if len(names) == 0 || contains(names, rs.Name) {
 			todo = append(todo, rs)
 		}
@@ -509,6 +510,9 @@ func (s *Service) UpdateRuleLists(ctx context.Context, names []string) ([]api.Ru
 		res := api.RuleListUpdateResult{Name: rs.Name}
 		body, err := s.downloadAny(ctx, rs.URL)
 		var l *ruleset.List
+		if err == nil && profile.IsASNRuleSet(rs.Name) {
+			_, err = ruleset.ASNPrefixes(body)
+		}
 		if err == nil {
 			l, err = ruleset.Convert(body)
 		}
@@ -556,7 +560,7 @@ func (s *Service) dueRuleLists() []string {
 	defer s.mu.Unlock()
 	var due []string
 	now := time.Now()
-	for _, rs := range s.prof.RuleSets {
+	for _, rs := range s.prof.DownloadRuleSets() {
 		m := s.ruleListMeta(rs.Name)
 		every := RuleListEvery
 		if d, err := time.ParseDuration(rs.Interval); err == nil && d > 0 {
@@ -686,4 +690,24 @@ func (s *Service) RemoveRuleLists(req api.NamesRequest) (api.Change, error) {
 		}
 	}
 	return ch, err
+}
+
+// asnPrefixes reads the same validated source data the compiler loads locally.
+// Missing or invalid data stays unknown in offline explanations.
+func (s *Service) asnPrefixes(p *profile.Profile) map[string][]netip.Prefix {
+	out := map[string][]netip.Prefix{}
+	for name, file := range s.ruleSetFiles(p) {
+		if !profile.IsASNRuleSet(name) {
+			continue
+		}
+		data, err := os.ReadFile(file.Path)
+		if err != nil {
+			continue
+		}
+		prefixes, err := ruleset.ASNPrefixes(data)
+		if err == nil {
+			out[strings.TrimPrefix(name, profile.ASNRuleSetPrefix)] = prefixes
+		}
+	}
+	return out
 }

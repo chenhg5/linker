@@ -16,8 +16,10 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/ruleset"
+	"net/netip"
 )
 
 func freePort(t *testing.T) int {
@@ -113,6 +115,21 @@ rules:
   - PROCESS-PATH,/usr/bin/curl,Backup
   - IN-USER,work,Auto
   - DST-PORT,6881-6889,DIRECT
+  - SRC-PORT,50000,DIRECT
+  - SRC-PORT,50001-51000,DIRECT
+  - PROTOCOL,HTTP,DIRECT
+  - PROTOCOL,HTTPS,DIRECT
+  - PROTOCOL,TCP,DIRECT
+  - PROTOCOL,UDP,DIRECT
+  - PROTOCOL,QUIC,DIRECT
+  - IP-ASN,13335,Proxy
+  - SUBNET,192.168.1.0/24,DIRECT
+  - SUBNET,ROUTER:192.168.1.1,DIRECT
+  - SUBNET,SSID:Office-*,DIRECT
+  - SUBNET,TYPE:WIRED,DIRECT
+  - AND,((IP-ASN,13335,no-resolve),(SRC-PORT,50000),(PROTOCOL,HTTPS),(SUBNET,TYPE:WIFI)),Proxy
+  - OR,((SUBNET,10.0.0.0/8),(PROTOCOL,QUIC)),DIRECT
+  - NOT,((SUBNET,ROUTER:192.168.2.1)),DIRECT
   - AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT
   - OR,((IP-CIDR,203.0.113.0/24),(AND,((PROCESS-NAME,curl),(DST-PORT,8443)))),Proxy
   - NOT,((DOMAIN-SUFFIX,cn)),Proxy
@@ -140,15 +157,20 @@ rules:
 	if err := os.WriteFile(listPath, list.Data, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	b := compileProfile(t, rich, compile.Options{Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s",
-		RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}}})
+	asnPath := filepath.Join(t.TempDir(), "asn.json")
+	if err := os.WriteFile(asnPath, []byte(`{"version":2,"rules":[{"ip_cidr":["1.1.1.0/24","2606:4700::/32"]}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	network := &netinfo.Snapshot{Interface: "en0", Type: "wifi", SSID: "Office-Test", Gateway: netip.MustParseAddr("192.168.1.1"), Addrs: []netip.Prefix{netip.MustParsePrefix("192.168.1.22/24")}}
+	b := compileProfile(t, rich, compile.Options{Network: network, Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s",
+		RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
 	if err := c.Check(b); err != nil {
 		t.Fatalf("rich profile: %v\n%s", err, b)
 	}
 	// Enhanced mode: the TUN inbound, and DHCP for the "system" resolver.
 	tun := strings.Replace(rich, "mode: rule", "mode: rule\ntun: true", 1)
 	tun = strings.Replace(tun, `direct: ["223.5.5.5"]`, `direct: [system]`, 1)
-	tb := compileProfile(t, tun, compile.Options{TUNDNS: "127.0.0.1:53"})
+	tb := compileProfile(t, tun, compile.Options{Network: network, TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
 	if !strings.Contains(string(tb), `"type": "dhcp"`) || !strings.Contains(string(tb), `"type": "tun"`) || !strings.Contains(string(tb), `"tag": "dns-in"`) {
 		t.Fatalf("tun profile: no dhcp DNS or tun inbound:\n%s", tb)
 	}
@@ -157,7 +179,7 @@ rules:
 	}
 	for _, mode := range []string{"rule", "global", "direct"} {
 		y := strings.Replace(tun, "mode: rule", "mode: "+mode+"\ntun_preserve_tailscale: true", 1)
-		if err := c.Check(compileProfile(t, y, compile.Options{TUNDNS: "127.0.0.1:53"})); err != nil {
+		if err := c.Check(compileProfile(t, y, compile.Options{Network: network, TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})); err != nil {
 			t.Fatalf("Tailscale bypass %s: %v", mode, err)
 		}
 	}
