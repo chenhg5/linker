@@ -100,6 +100,7 @@ export default function App() {
   }, [showAdvanced]);
   const Page = pages.find((p) => p.id === page)!.el;
   const running = status?.running;
+  const paused = running && status?.mode === "direct";
   const mac = /Mac/.test(navigator.platform);
 
   const item = (p: (typeof pages)[number], i?: number) => {
@@ -131,8 +132,8 @@ export default function App() {
           <div className="min-w-0">
             <div className="text-[15px] font-semibold leading-tight">Linker</div>
             <div className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-muted">
-              <span className={`h-1.5 w-1.5 rounded-full ${offline ? "bg-bad" : running ? "bg-good" : "bg-muted/50"}`} />
-              {offline ? t("state.offline") : running ? t("home.connected") : t("home.notConnected")}
+              <span className={`h-1.5 w-1.5 rounded-full ${offline ? "bg-bad" : paused ? "bg-warn" : running ? "bg-good" : "bg-muted/50"}`} />
+              {offline ? t("state.offline") : paused ? t("home.paused") : running ? t("home.connected") : t("home.notConnected")}
             </div>
           </div>
         </div>

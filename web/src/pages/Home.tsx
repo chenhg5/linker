@@ -19,8 +19,29 @@ export default function Home() {
   const zh = lang === "zh";
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"import" | "sub">();
+  // The mode to return to after a pause (smart or everything).
+  const [lastMode, setLastMode] = useState(() => {
+    try {
+      return localStorage.getItem("linker.lastMode") === "global" ? "global" : "rule";
+    } catch {
+      return "rule";
+    }
+  });
+  const liveMode = status?.mode;
+  useEffect(() => {
+    if (liveMode === "rule" || liveMode === "global") {
+      setLastMode(liveMode);
+      try {
+        localStorage.setItem("linker.lastMode", liveMode);
+      } catch {
+        /* fine without it */
+      }
+    }
+  }, [liveMode]);
   if (!status) return null;
   const on = status.running;
+  const paused = on && status.mode === "direct";
+  const active = on && !paused;
   const node = currentNode(status);
   const group = mainGroup(status);
   const isAuto = group && autoMember(status) === group.selected;
@@ -28,14 +49,21 @@ export default function Home() {
   const d = node ? delays[node] : undefined;
   const q = qualityOf(d?.ms, d?.error);
 
+  // The big button pauses and resumes: Linker stays on (its port keeps
+  // answering, so apps set to use it keep working), and only stops using
+  // locations. Turning Linker off entirely is in the menu bar.
   const toggle = async () => {
     setBusy(true);
     try {
-      if (on) {
-        await api.stop();
-        toast.ok(t("home.offToast"));
+      if (active) {
+        await api.setMode("direct");
+        toast.ok(t("home.pausedToast"));
+      } else if (paused) {
+        await api.setMode(lastMode);
+        toast.ok(t("home.resumedToast"));
       } else {
         const ch = await api.start(true);
+        if (status.mode === "direct") await api.setMode(lastMode);
         const proxied = !ch.warnings?.some((w) => w.startsWith("system proxy"));
         toast.ok(proxied ? t("home.onToast") : t("ov.startedNoProxy", { addr: status.listen }));
       }
@@ -85,9 +113,8 @@ export default function Home() {
   const modes = [
     { value: "rule", label: t("home.mode.smart"), body: t("home.mode.smartBody") },
     { value: "global", label: t("home.mode.allShort"), body: t("home.mode.allBody") },
-    { value: "direct", label: t("home.mode.pause"), body: t("home.mode.pauseBody") },
   ];
-  const mode = modes.find((m) => m.value === status.mode) ?? modes[0];
+  const mode = modes.find((m) => m.value === (paused ? lastMode : status.mode)) ?? modes[0];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -99,26 +126,29 @@ export default function Home() {
             <button
               onClick={toggle}
               disabled={busy}
-              aria-label={on ? t("home.disconnect") : t("home.connect")}
+              aria-label={active ? t("home.pause") : t("home.resume")}
+              title={active ? t("home.pause") : t("home.resume")}
               className={`relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full transition-all duration-500 active:scale-[0.97] ${
-                on ? "bg-accent text-bg shadow-[0_14px_36px_-14px_rgb(var(--accent)/0.7)]" : "bg-fg/[0.05] text-accent hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.6)]"
+                active ? "bg-accent text-bg shadow-[0_14px_36px_-14px_rgb(var(--accent)/0.7)]" : "bg-fg/[0.05] text-accent hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.6)]"
               }`}
             >
-              {on && <span className="absolute inset-[-6px] rounded-full border border-accent/20" />}
+              {active && <span className="absolute inset-[-6px] rounded-full border border-accent/20" />}
               {busy ? <Loader2 size={28} className="animate-spin" /> : <Power size={30} strokeWidth={2} />}
             </button>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[22px] font-semibold tracking-tight">{on ? t("home.connected") : t("home.notConnected")}</h1>
+              <h1 className="text-[22px] font-semibold tracking-tight">{paused ? t("home.paused") : on ? t("home.connected") : t("home.notConnected")}</h1>
               <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
-                {on && place && <Flag code={place.code} size={15} />}
+                {active && place && <Flag code={place.code} size={15} />}
                 <span className="truncate">
-                  {on
+                  {paused
+                    ? t("home.pausedBody")
+                    : on
                     ? place
                       ? t("home.using", { place: isAuto ? t("home.autoPlace", { place: place.place }) : place.place })
                       : t("home.usingUnknown")
                     : t("home.tapToConnect")}
                 </span>
-                {on && <span className={`shrink-0 font-medium ${qualityTone}`}>· {qualityText}{d?.ms ? ` ${d.ms} ms` : ""}</span>}
+                {active && <span className={`shrink-0 font-medium ${qualityTone}`}>· {qualityText}{d?.ms ? ` ${d.ms} ms` : ""}</span>}
               </p>
             </div>
             <div className="flex shrink-0 gap-6">
@@ -162,9 +192,11 @@ export default function Home() {
           <div className="card p-4">
             <div className="text-[12px] text-muted">{t("home.how")}</div>
             <div className="mt-2.5 max-w-full overflow-hidden">
-              <Segmented value={mode.value} options={modes} onChange={setMode} />
+              <div className={paused ? "opacity-60" : ""}>
+                <Segmented value={mode.value} options={modes} onChange={setMode} />
+              </div>
             </div>
-            <p className="mt-2 text-[11.5px] leading-snug text-muted">{mode.body}</p>
+            <p className="mt-2 text-[11.5px] leading-snug text-muted">{paused ? t("home.pausedMode") : mode.body}</p>
           </div>
           <NetCheck on={on} />
         </div>
