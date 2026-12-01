@@ -284,6 +284,21 @@ func routes(s *Service) http.Handler {
 		return s.Test(r.Context(), req)
 	})
 	h("GET /v1/rules", func(r *http.Request) (any, error) { return s.Rules(), nil })
+	h("GET /v1/rules/types", func(r *http.Request) (any, error) { return s.RuleTypes(), nil })
+	h("POST /v1/rules/check", func(r *http.Request) (any, error) {
+		var req api.RuleCheck
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.CheckRule(req), nil
+	})
+	h("POST /v1/rules/update", func(r *http.Request) (any, error) {
+		var req api.RuleUpdate
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.UpdateRule(req)
+	})
 	h("POST /v1/rules/add", func(r *http.Request) (any, error) {
 		var req api.RuleAdd
 		if err := decode(r, &req); err != nil {

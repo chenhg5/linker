@@ -81,10 +81,14 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/apps/icon?path=<exe>` | | PNG icon of a recently seen app (from its .app bundle or .exe); `not_found` for programs without one |
 | `GET /v1/regions` | | measured exit regions by node name (see below) |
 | `POST /v1/regions/locate` | `{"names"?, "force"?}` empty names = every node; `force` re-checks results younger than 24 h | regions by node name; needs Linker on |
-| `GET /v1/rules` | | parsed rules |
+| `GET /v1/rules` | | `rules` in match order: parsed rule (`type`, `value`, `policy`, `no_resolve`, `line`, `conditions` for `AND`/`OR`/`NOT`), `source` (`device`, `app`, `browser`, `site`, `category`, `list`, `final` or `manual`: which page wrote it) and `error` for a line Linker cannot read |
+| `GET /v1/rules/types` | | `types` (each with `type`, `kind` of value, `example`, `no_resolve` when the type takes it, `logical` and `max_conditions` for `AND`/`OR`/`NOT`), `policies` (`DIRECT`, `REJECT`, groups, nodes), `groups`, `rule_sets` |
+| `POST /v1/rules/check` | `{"rule", "index"?}` | `{"ok", "rule"?, "error"?, "suggestion"?}`: syntax, policy and rule sets, without saving. With `index`, checked as a replacement for that rule (the final rule must stay `MATCH`) |
 | `POST /v1/rules/add` | `{"rule", "position", "dry_run"?}` position 0 = top, -1 = before MATCH | Change |
+| `POST /v1/rules/update` | `{"index", "rule", "dry_run"?}` | Change; replaces the rule in place |
+| `POST /v1/rules/move` | `{"from", "to", "dry_run"?}` | Change; the final `MATCH` rule stays last |
 | `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
-| `POST /v1/route/explain` | `{"host", "port"?, "src_port"?, "protocol"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule, policy chain, final node, rules that could not be evaluated offline. `src_port` is the client source port; `protocol` is the sniffed HTTP/HTTPS (TLS)/QUIC protocol. The daemon supplies its current network snapshot and local ASN rule-list data; missing data is reported as uncertain |
+| `POST /v1/route/explain` | `{"host", "port"?, "src_port"?, "protocol"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule and its `rule_index`, policy chain, final node, rules that could not be evaluated offline. `src_port` is the client source port; `protocol` is the sniffed HTTP/HTTPS (TLS)/QUIC protocol. The daemon supplies its current network snapshot and local ASN rule-list data; missing data is reported as uncertain |
 | `GET /v1/subscriptions[?secrets=true]` | | subscriptions with node counts, `updated_at` (last successful update), and for the last attempt `last_attempt`, `last_error` and `failures` (failed fetches in a row; the cached nodes stay in use, and automatic retries wait 5 minutes, doubling up to the interval). `usage` (the plan from the provider's `subscription-userinfo` header: `upload`, `download`, `used`, `total`, `remaining`, `expire`, `days_left`, `alert` expired/exhausted/expiring/low) and `suggested_interval` (`profile-update-interval`). `url` is masked to `scheme://host/…` (it carries the provider's token) unless `secrets=true`; errors never contain it |
 | `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "exclude"?, "rename"?, "flag"?, "interval"?, "group"?, "update"?, "dry_run"?}`; without `interval`, the provider's suggestion or 24h ("0": manual) | Change |
 | `POST /v1/subscriptions/set` | `{"name", "interval"?, "filter"?, "exclude"?, "rename"?: [{"pattern", "replace"}], "flag"?, "dry_run"?}`; omitted fields stay; `interval` "0" means manual | Change. References to renamed nodes (group members, rule policies, nicknames, network policies, selections) follow the new names; an edit that drops a node the profile still needs is refused |
@@ -92,6 +96,12 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |
 | `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change |
 | `POST /v1/system-proxy` | `{"enabled", "dry_run"?}` | Change |
+
+Device rules (an exact-host `SRC-IP-CIDR`, written by the Devices page) always
+come first. `rules/add` puts other rules after them (position 0 is the first
+place after the device rules) and a device rule among them; `rules/move` and
+`rules/update` refuse to put another rule above a device rule. The Apps and
+Sites pages place their rules after the device rules too.
 
 Exit regions are measured, not guessed: Linker fetches `https://ipinfo.io/json` through the node, then `https://api.ip.sb/geoip`, then Cloudflare's trace (country only), and records what the first one with a country says about the node's real exit IP: `{"country": "TW", "city": "Taipei", "area": "Taipei City", "org", "ip", "checked_at", "error"?}`. A result without `country` was not measured: probes failed (see `error`), and it never carries a city. A failed re-check keeps the last good answer and sets `error`. Results are cached for 24 hours in `regions.json`, and every node is checked in the background when the core starts. The app guesses a country from the node's name only when there is no measurement, and says so; a name never gives a city.
 

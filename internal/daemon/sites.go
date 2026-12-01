@@ -161,8 +161,11 @@ func (s *Service) Sites() api.Sites {
 }
 
 // leadingRun is the index after the rules at the top whose type is in types.
+// It starts after the device rules, which always come first.
 func leadingRun(rules []string, types ...string) int {
-	for i, line := range rules {
+	start := deviceRun(rules)
+	for i, line := range rules[start:] {
+		i += start
 		r, err := profile.ParseRule(line)
 		if err != nil || !slices.Contains(types, r.Type) {
 			return i

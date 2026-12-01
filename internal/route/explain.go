@@ -40,11 +40,13 @@ type Step struct {
 
 // Explanation is the outcome.
 type Explanation struct {
-	Mode   string   `json:"mode"`
-	Rule   string   `json:"rule,omitempty"`  // the matching rule line, empty in global/direct mode
-	Policy string   `json:"policy"`          // policy named by the rule
-	Chain  []string `json:"chain,omitempty"` // policy -> selected member -> ... -> node
-	Node   string   `json:"node,omitempty"`  // final node or DIRECT/REJECT
+	Mode string `json:"mode"`
+	Rule string `json:"rule,omitempty"` // the matching rule line, empty in global/direct mode
+	// RuleIndex is the matching rule's index in the profile's rules.
+	RuleIndex *int     `json:"rule_index,omitempty"`
+	Policy    string   `json:"policy"`          // policy named by the rule
+	Chain     []string `json:"chain,omitempty"` // policy -> selected member -> ... -> node
+	Node      string   `json:"node,omitempty"`  // final node or DIRECT/REJECT
 	// Uncertain lists earlier rules that might have matched but cannot be
 	// evaluated offline (GEOIP, GEOSITE, RULE-SET need rule-set data).
 	Uncertain []Step `json:"uncertain,omitempty"`
@@ -106,7 +108,8 @@ func Explain(r *profile.Resolved, req Request, sel Selection, verbose bool) (*Ex
 				continue
 			}
 			if res == "match" {
-				ex.Rule, ex.Policy = rule.Line, rule.Policy
+				idx := i
+				ex.Rule, ex.Policy, ex.RuleIndex = rule.Line, rule.Policy, &idx
 				break
 			}
 		}

@@ -1162,31 +1162,13 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 	return api.TestResult{URL: testURL, Results: delays}, nil
 }
 
-// Rules lists parsed rules.
-func (s *Service) Rules() api.RuleList {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := api.RuleList{Rules: []profile.Rule{}}
-	for _, line := range s.prof.Rules {
-		r, err := profile.ParseRule(line)
-		if err != nil {
-			r = profile.Rule{Line: line}
-		}
-		out.Rules = append(out.Rules, r)
-	}
-	return out
-}
-
 // AddRule inserts a rule.
 func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rule, err := profile.ParseRule(req.Rule)
-	if err != nil {
-		return api.Change{}, errorf(api.CodeBadRequest, "format: TYPE,VALUE,POLICY e.g. DOMAIN-SUFFIX,openai.com,Proxy", "%v", err)
-	}
-	if rule.Type == profile.RuleMatch {
-		return api.Change{}, errorf(api.CodeBadRequest, "edit the profile to change the final rule", "MATCH cannot be added; the profile already ends with one")
+	rule, e := s.checkRule(s.prof, req.Rule, nil)
+	if e != nil {
+		return api.Change{}, e
 	}
 	p := s.prof.Clone()
 	// A rule for the same target replaces the old one instead of stacking
@@ -1211,6 +1193,12 @@ func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 	pos := req.Position
 	if pos < 0 || pos > end {
 		pos = end
+	}
+	// Device rules stay first: a device rule goes among them, others after.
+	if devs := deviceRun(p.Rules); isDeviceRule(rule) {
+		pos = min(pos, devs)
+	} else {
+		pos = max(pos, devs)
 	}
 	p.Rules = append(p.Rules[:pos], append([]string{rule.Line}, p.Rules[pos:]...)...)
 	summary := fmt.Sprintf("rule %q added at %d", rule.Line, pos)
@@ -1238,6 +1226,14 @@ func (s *Service) MoveRule(req api.RuleMove) (api.Change, error) {
 	line := p.Rules[req.From]
 	rest := append(append([]string{}, p.Rules[:req.From]...), p.Rules[req.From+1:]...)
 	p.Rules = append(append(append([]string{}, rest[:req.To]...), line), rest[req.To:]...)
+	if devicesFirst(s.prof.Rules) && !devicesFirst(p.Rules) {
+		devs := deviceRun(s.prof.Rules)
+		hint := fmt.Sprintf("device rules stay at 0-%d; move other rules to %d or below", devs-1, devs)
+		if devs == 0 {
+			hint = "device rules stay above other rules"
+		}
+		return api.Change{}, errorf(api.CodeBadRequest, hint, "cannot move rule %d to %d: device rules come first", req.From, req.To)
+	}
 	return s.apply(p, req.DryRun, fmt.Sprintf("rule %q moved to %d", line, req.To))
 }
 

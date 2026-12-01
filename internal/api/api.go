@@ -239,11 +239,66 @@ type SubscriptionUpdateResult struct {
 
 // RuleList is GET /v1/rules.
 type RuleList struct {
-	Rules []profile.Rule `json:"rules"`
+	Rules []RuleInfo `json:"rules"`
 }
 
-// RuleAdd is POST /v1/rules/add. Position 0 inserts at the top; -1 (or a
-// position past the end) inserts just before the final MATCH rule.
+// Rule sources: which page wrote a rule, or the role it plays.
+const (
+	RuleSourceDevice   = "device"   // Devices page: SRC-IP-CIDR of one host; always first
+	RuleSourceApp      = "app"      // Apps page: PROCESS-NAME, PROCESS-PATH
+	RuleSourceBrowser  = "browser"  // browser profiles: IN-USER
+	RuleSourceSite     = "site"     // Sites page: DOMAIN, DOMAIN-SUFFIX
+	RuleSourceCategory = "category" // Sites page: a site category's lines
+	RuleSourceList     = "list"     // Sites page: a subscribed rule list (RULE-SET)
+	RuleSourceFinal    = "final"    // the final MATCH rule
+	RuleSourceManual   = "manual"   // anything else
+)
+
+// RuleInfo is one rule of GET /v1/rules: the parsed rule, where it comes
+// from, and the parse error of a line Linker cannot read.
+type RuleInfo struct {
+	profile.Rule
+	Source string `json:"source,omitempty"`
+	Error  string `json:"error,omitempty"`
+}
+
+// RuleTypes is GET /v1/rules/types: what a rule editor can offer.
+type RuleTypes struct {
+	Types []profile.RuleTypeInfo `json:"types"`
+	// Policies a rule can name: DIRECT, REJECT, groups, then nodes.
+	Policies []string `json:"policies"`
+	Groups   []string `json:"groups"`
+	// RuleSets are the profile's rule set names, for RULE-SET rules.
+	RuleSets []string `json:"rule_sets"`
+}
+
+// RuleCheck is POST /v1/rules/check: validate a rule line without saving
+// it. Index, when set, checks it as a replacement for that rule.
+type RuleCheck struct {
+	Rule  string `json:"rule"`
+	Index *int   `json:"index,omitempty"`
+}
+
+// RuleCheckResult reports whether a rule is valid; Rule is the parsed rule
+// (with AND/OR/NOT conditions) when it is.
+type RuleCheckResult struct {
+	OK         bool          `json:"ok"`
+	Rule       *profile.Rule `json:"rule,omitempty"`
+	Error      string        `json:"error,omitempty"`
+	Suggestion string        `json:"suggestion,omitempty"`
+}
+
+// RuleUpdate is POST /v1/rules/update: replace the rule at Index in place.
+// The final MATCH rule can only become another MATCH rule.
+type RuleUpdate struct {
+	Index  int    `json:"index"`
+	Rule   string `json:"rule"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// RuleAdd is POST /v1/rules/add. Position 0 inserts at the top (after the
+// device rules, which always come first); -1 (or a position past the end)
+// inserts just before the final MATCH rule.
 type RuleAdd struct {
 	Rule     string `json:"rule"`
 	Position int    `json:"position"`
@@ -413,7 +468,8 @@ type Settings struct {
 }
 
 // RuleMove is POST /v1/rules/move: move the rule at From to index To.
-// The final MATCH rule cannot move, and nothing can move below it.
+// The final MATCH rule cannot move, and nothing can move below it. Device
+// rules stay first: they move among themselves, other rules below them.
 type RuleMove struct {
 	From   int  `json:"from"`
 	To     int  `json:"to"`

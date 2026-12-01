@@ -108,7 +108,7 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 		for _, m := range matches {
 			lines = append(lines, fmt.Sprintf("%s,%s,%s", profile.RuleProcessName, m, appGroup))
 		}
-		p.Rules = append(lines, p.Rules...)
+		p.Rules = slices.Insert(p.Rules, deviceRun(p.Rules), lines...)
 	}
 	if added != "" {
 		summary += fmt.Sprintf(" (new group %q)", added)
