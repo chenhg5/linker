@@ -165,7 +165,8 @@ jobs:
       - name: Package (.deb, AppImage)
         run: |
           tool=$(sh scripts/fetch-appimagetool.sh "$RUNNER_TEMP")
-          APPIMAGETOOL=$tool sh scripts/linux-package.sh "$(git describe --tags --always)" ${{ matrix.arch }}
+          runtime=$(sh scripts/fetch-appimage-runtime.sh "$RUNNER_TEMP")
+          APPIMAGETOOL=$tool APPIMAGE_RUNTIME=$runtime sh scripts/linux-package.sh "$(git describe --tags --always)" ${{ matrix.arch }}
           dpkg-deb -I dist/*.deb
           ls -l dist
           test -f dist/*.AppImage

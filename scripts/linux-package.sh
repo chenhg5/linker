@@ -12,8 +12,10 @@
 # processes do not work from inside one).
 #
 # The AppImage is built with appimagetool: set APPIMAGETOOL to its path
-# (the release workflow downloads a pinned version and checks its SHA-256).
-# Without it only the .deb is made.
+# (scripts/fetch-appimagetool.sh) and APPIMAGE_RUNTIME to the runtime it
+# embeds (scripts/fetch-appimage-runtime.sh; without it appimagetool
+# downloads the moving "continuous" runtime). Both are pinned releases whose
+# SHA-256 the scripts check. Without APPIMAGETOOL only the .deb is made.
 set -eu
 VERSION=${1:?usage: scripts/linux-package.sh <version> <amd64|arm64>}
 ARCH=${2:?usage: scripts/linux-package.sh <version> <amd64|arm64>}
