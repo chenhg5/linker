@@ -1,17 +1,23 @@
 # Linker Profile Launcher (macOS prototype)
 
-A Manifest V3 extension for Dia / Chromium. Each **independent browser profile** uses a fixed local proxy identity. Linker's existing `IN-USER` rules route that identity to one exact node. The launcher opens a website only after a fresh, fail-closed preflight succeeds. Version 0.2 adds an optional, default-on continuous guardian for launcher-created tabs in the current browser session.
+A Manifest V3 extension for Dia / Chromium. Each **independent browser profile** uses a fixed local proxy identity. Linker's existing `IN-USER` rules route that identity to one exact node. The launcher opens a website only after a fresh, fail-closed preflight succeeds. An optional, default-on continuous guardian protects launcher-created tabs in the current browser session. Version 0.3 refreshes the interface with a macOS-inspired sidebar, compact website cards, separate settings, keyboard search, and automatic light/dark appearance.
 
 ## Install
 
 1. Open Linker and leave its core in **rule** mode.
 2. Run `python3 native/install.py`, or double-click `安装本机组件.command`. This copies the extension to `~/Library/Application Support/Linker Launcher/extension` and registers a restricted native messaging bridge for Dia and Chrome. It does not enable a route or change system proxy settings.
 3. In the intended Dia profile, open the extension management page, enable **Developer mode**, and choose **Load unpacked**. Select the installed `extension` folder above.
-4. Click the extension's toolbar button. Choose a node, name the profile, and enable its route. This adds/replaces one `IN-USER,dia_<profile-id>,<node>` rule at the top of Linker's rules. The rule operation reloads the core through Linker's normal CLI; use the button when ready for that change.
+4. Click the extension's toolbar button, then open **Settings**. Choose a node, name the profile, and apply its route. This adds/replaces one `IN-USER,dia_<profile-id>,<node>` rule at the top of Linker's rules. The rule operation reloads the core through Linker's normal CLI; use the button when ready for that change.
 5. Add/edit website cards. Each binds an exact node and optionally a two-letter exit country. Use **Check and open** to launch.
 6. With continuous guarding enabled, the tab is registered before its first website navigation. Recognizable child tabs inherit the same guard. A bad route, changed exit, failed health check, excess latency/jitter or local bridge disconnect triggers request blocking and tab closure; the launcher records the reason.
 
 Install the same extension in each genuinely independent Dia profile, then configure each separately. Storage is local to the profile, never `storage.sync`. Profile data-sharing options must not merge the underlying browser contexts. Dia profile integration still needs testing on the user's installation; Chromium tests are not a substitute for that acceptance check.
+
+## Interface
+
+The layout follows the desktop hierarchy, system typography, restrained controls and adaptable appearance described in [Apple’s macOS Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos). This remains a web extension, not a native macOS application. Website cards keep the primary **Check and open** action visible; editing/removal live in each card’s More menu. Profile routing and connection thresholds are grouped in Settings. Press `/` to search websites and `Escape` to dismiss dialogs. Guardian scope and lifecycle limitations remain available from **Guard coverage** and the home-page help link.
+
+No remote favicons, fonts or UI libraries are loaded. The design uses system fonts and local SVG symbols. Light/dark appearance follows the browser’s preference, focus indicators support keyboard navigation, and reduced-motion preferences suppress transitions.
 
 ## What the gate checks
 
@@ -50,7 +56,7 @@ The WebRTC setting limits non-proxied UDP; it is not a guarantee that every brow
 
 ## Develop / verify
 
-No build step or runtime npm dependency is needed. `npm test` runs JS gate and Python bridge checks. Add `LINKER_TEST_BINARY=/absolute/path/to/linker` to also run the real CLI/core integration test; it creates an independent `LINKER_HOME`, synthetic nodes and free ports, preserves the existing OS proxy, and shuts down only its own temporary daemon. Browser integration tests use `playwright-core` (set `PLAYWRIGHT_MODULE` to its module path and `CHROMIUM_EXECUTABLE` to a Chromium-for-Testing binary, or install it locally). Run `npm run test:e2e`. Tests use isolated user-data directories, local synthetic websites/proxies, synthetic credentials and mock Linker CLI state, never the user's real profile, nodes or system proxy.
+No build step or runtime npm dependency is needed. `npm test` runs JS gate and Python bridge checks. Add `LINKER_TEST_BINARY=/absolute/path/to/linker` to also run the real CLI/core integration test; it creates an independent `LINKER_HOME`, synthetic nodes and free ports, preserves the existing OS proxy, and shuts down only its own temporary daemon. Browser integration tests use `playwright-core` (set `PLAYWRIGHT_MODULE` to its module path and `CHROMIUM_EXECUTABLE` to a Chromium-for-Testing binary, or install it locally). Run `npm run test:e2e`. For the shorter interface acceptance checks and light/dark/responsive screenshots, run `node tests/e2e.cjs --ui-only` with the same environment variables. Tests use isolated user-data directories, local synthetic websites/proxies, synthetic credentials and mock Linker CLI state, never the user's real profile, nodes or system proxy.
 
 From the repository root also run `make vet` and `make test` as required by the repository. The desktop app is not changed by this prototype.
 

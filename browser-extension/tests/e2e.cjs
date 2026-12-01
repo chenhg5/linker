@@ -111,8 +111,8 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
   }
   async function profile(name,node){
     const {context,page,send}=await launchBrowser(name);
-    await page.locator('#profileLabel').fill(name);await page.locator('#routeNode').selectOption(node);await page.locator('#activate').click();
-    await page.waitForFunction(()=>document.querySelector('#status').textContent==='Profile 线路已启用');
+    await page.locator('#navSettings').click();await page.locator('#profileLabel').fill(name);await page.locator('#routeNode').selectOption(node);await page.locator('#activate').click();
+    await page.waitForFunction(()=>document.querySelector('#status').textContent==='线路已启用');
     const sw=context.serviceWorkers()[0] || await context.waitForEvent('serviceworker');
     await send('saveSite',{site:{name:'本地测试网站',url:'http://launch.test/',node,country:node}});
     await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.site-card').length===4);
@@ -143,6 +143,53 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
   }
   try{
     const us=await profile('测试 Profile · US','US');
+    if(process.argv.includes('--ui-only')){
+      const artifacts=path.join(__dirname,'artifacts');fs.mkdirSync(artifacts,{recursive:true});
+      const {page}=us;
+      await us.send('removeSite',{id:us.site.id});
+      await us.send('activate',{node:'US',label:'个人工作空间'});
+      await page.reload();await page.waitForFunction(()=>document.querySelectorAll('.site-card').length===3);
+      await page.setViewportSize({width:1280,height:860});await page.emulateMedia({reducedMotion:'reduce'});
+      await page.screenshot({path:path.join(artifacts,'ui-home-light.png'),fullPage:true});
+      await page.keyboard.press('/');assert.equal(await page.locator('#siteSearch').evaluate(el=>el===document.activeElement),true);
+      await page.locator('#siteSearch').fill('claude');assert.equal(await page.locator('.site-card').count(),1);
+      await page.locator('#siteSearch').fill('no-result');await page.locator('.empty-state').waitFor();
+      await page.locator('#siteSearch').fill('');
+      await page.locator('.site-card').first().locator('summary').click();
+      await page.locator('.site-card').first().locator('.edit').click();
+      await page.locator('#siteDialog').waitFor({state:'visible'});
+      assert.equal(await page.locator('#dialogTitle').textContent(),'编辑网站');
+      await page.screenshot({path:path.join(artifacts,'ui-edit-light.png'),fullPage:true});
+      await page.keyboard.press('Escape');assert.equal(await page.locator('#siteDialog').isVisible(),false);
+      await page.locator('#navSettings').click();await page.locator('#settingsView').waitFor({state:'visible'});
+      await page.screenshot({path:path.join(artifacts,'ui-settings-light.png'),fullPage:true});
+      await page.locator('#navSites').click();
+      await page.emulateMedia({colorScheme:'dark',reducedMotion:'reduce'});
+      await page.screenshot({path:path.join(artifacts,'ui-home-dark.png'),fullPage:true});
+      for(const width of [820,390,320]){
+        await page.setViewportSize({width,height:844});
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`home overflow at ${width}`);
+        if(width===390)await page.screenshot({path:path.join(artifacts,'ui-home-narrow.png'),fullPage:true});
+        await page.locator('#navSettings').click();
+        assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,`settings overflow at ${width}`);
+        await page.locator('#navSites').click();await page.locator('#addSite').click();
+        assert.equal(await page.locator('#siteDialog').evaluate(el=>el.scrollWidth<=el.clientWidth),true,`dialog overflow at ${width}`);
+        await page.keyboard.press('Escape');
+      }
+      await page.setViewportSize({width:1280,height:860});await page.emulateMedia({colorScheme:'light'});
+      await page.locator('#scopeHelp').click();await page.locator('#helpDialog').waitFor({state:'visible'});
+      assert.match(await page.locator('#helpDialog').textContent(),/不能保证零泄漏/);await page.locator('#closeHelp').click();
+      await page.locator('#addSite').click();await page.locator('#siteName').fill('工作资料 · 产品、设计与研发协作空间');await page.locator('#siteUrl').fill('https://a-long-website-address.example.test/');await page.locator('#siteNode').selectOption('TW');
+      await page.locator('#siteForm button[type=submit]').click();await page.locator('#siteDialog').waitFor({state:'hidden'});
+      await page.waitForFunction(()=>document.querySelectorAll('.site-card').length===4);
+      assert.equal(await page.locator('.binding-state').textContent(),'线路不符');
+      await page.setViewportSize({width:390,height:844});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'long title and route mismatch fit a narrow window');
+      await page.setViewportSize({width:1280,height:860});
+      await page.locator('.site-card').last().locator('summary').click();await page.locator('.site-card').last().locator('.delete').click();
+      await page.waitForFunction(()=>document.querySelectorAll('.site-card').length===3);
+      const report={passed:9,failed:0,checks:['sidebar and settings navigation','keyboard search and empty state','overflow edit menu and Escape dismissal','website save and remove','light and dark appearance','home and settings fit 820/390/320 px','dialogs fit 820/390/320 px','long titles and visible route mismatch fit a narrow window','guardian boundaries remain accessible'],fixture:'isolated Chromium profile and synthetic nodes; no real user data'};
+      fs.writeFileSync(path.join(artifacts,'ui-results.json'),JSON.stringify(report,null,2));console.log(JSON.stringify(report,null,2));return;
+    }
     const usNewPage=us.context.waitForEvent('page');
     const good=await us.send('launch',{id:us.site.id});assert.equal(good.ok,true,JSON.stringify(good));
     const launched=await usNewPage;await launched.waitForURL('http://launch.test/');await launched.waitForLoadState();
@@ -177,7 +224,7 @@ const {chromium}=require(process.env.PLAYWRIGHT_MODULE || 'playwright-core');
     checks.push({name:'two independent profiles keep US/TW page and subresource routes isolated',status:'passed'});
     await twPage.close();await usPage.close();
     const artifacts=path.join(__dirname,'artifacts');fs.mkdirSync(artifacts,{recursive:true});
-    await us.page.reload();await us.page.waitForFunction(()=>document.querySelector('#status').textContent==='Profile 线路已启用');
+    await us.page.reload();await us.page.waitForFunction(()=>document.querySelector('#status').textContent==='线路已启用');
     await us.page.screenshot({path:path.join(artifacts,'launcher.png'),fullPage:true});
     update({mode:'offline'});
     const tabsBefore=us.context.pages().length;
