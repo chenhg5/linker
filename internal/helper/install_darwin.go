@@ -50,13 +50,17 @@ func Install(label string, ownerUID int) error {
 		<string>--owner-uid</string>
 		<string>%d</string>
 	</array>
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key><string>%s</string>
+	</dict>
 	<key>RunAtLoad</key><true/>
 	<key>KeepAlive</key><true/>
 	<key>StandardOutPath</key><string>%s</string>
 	<key>StandardErrorPath</key><string>%s</string>
 </dict>
 </plist>
-`, label, p.Binary, label, ownerUID, filepath.Join(p.Dir, "helper.log"), filepath.Join(p.Dir, "helper.log"))
+`, label, p.Binary, label, ownerUID, p.Dir, filepath.Join(p.Dir, "helper.log"), filepath.Join(p.Dir, "helper.log"))
 	if err := os.WriteFile(p.Plist, []byte(plist), 0o644); err != nil {
 		return err
 	}

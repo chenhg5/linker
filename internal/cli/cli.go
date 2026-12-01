@@ -208,7 +208,9 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		env.Home = *home
 	} else {
 		h, err := daemon.DefaultHome()
-		if err != nil {
+		// The Linker Helper runs as a system service, where launchd sets no
+		// $HOME; its commands do not use Linker's data folder.
+		if err != nil && cmd.Noun != "helper" {
 			return fail(stderr, jsonOut, err)
 		}
 		env.Home = h
