@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 	"sync"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -121,6 +122,34 @@ var tools = []tool{
 		Annotations: changes, call: post("/v1/nodes/nickname")},
 	{Name: "check_network", Description: "When things feel slow: measures this computer's own network (Wi-Fi/mobile, direct) and the node in use, and says which is unstable. verdict: ok, local (fix the Wi-Fi, not the node), line (switch node), offline, off.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: post("/v1/diagnose")},
+	{Name: "audit_network", Description: "Read-only macOS tunnel/route/DNS observations and Linker's recovery journal. No changes or probes. Redacted by default. Findings and ownership guesses are not proof of a conflict or connectivity.", InputSchema: schema(map[string]any{"targets": strs("IP literals to inspect (max 16); no DNS lookup"), "redact": boolean("default true; false includes local network addresses")}), Annotations: readOnly, call: func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		q := url.Values{}
+		redact := true
+		if v, ok := args["redact"]; ok {
+			var valid bool
+			redact, valid = v.(bool)
+			if !valid {
+				return nil, &api.Error{Code: api.CodeBadRequest, Message: "redact must be boolean"}
+			}
+		}
+		q.Set("redact", strconv.FormatBool(redact))
+		if v, ok := args["targets"]; ok {
+			xs, ok := v.([]any)
+			if !ok {
+				return nil, &api.Error{Code: api.CodeBadRequest, Message: "targets must be an array"}
+			}
+			for _, v := range xs {
+				ip, ok := v.(string)
+				if !ok {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "targets must contain IP strings"}
+				}
+				q.Add("target", ip)
+			}
+		}
+		var out json.RawMessage
+		err := c(ctx, http.MethodGet, "/v1/net/audit?"+q.Encode(), nil, &out)
+		return out, err
+	}},
 	{Name: "list_events", Description: "Recent routing decisions with reasons (speed picks with measured speeds, line switches, app route changes, reloads, moved connections). Use to explain why an app went through a line.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/events?limit=100")},
 	{Name: "pick_fastest", Description: "Measure real download speed (about 1 MB each) through the quickest nodes and move the automatic groups (Auto, Auto <country>) to the fastest. Lowest latency is often not the fastest line.",

@@ -129,3 +129,5 @@ Each app with its own route gets a select group `App: <name>`; its member is the
 nicknames:
   "台湾HiNet[M][Trojan][测试][倍率:0.5]": 台湾家宽
 ```
+
+`tun_preserve_tailscale: true` opts in to tailnet-range and known-process bypass only while `tun: true`. It defaults to false, applies in Global mode too, and does not support Tailscale exit-node coexistence. See [network audit](network-audit.md).

@@ -83,6 +83,14 @@ func Handler(c core.Core) http.Handler {
 	h("/info", func(*http.Request) (any, error) {
 		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running(), Linker: version.Version}, nil
 	})
+	h("/network-state", func(*http.Request) (any, error) {
+		if n, ok := c.(interface {
+			NetworkState() (json.RawMessage, error)
+		}); ok {
+			return n.NetworkState()
+		}
+		return nil, errors.New("helper has no network change report")
+	})
 	h("/check", func(r *http.Request) (any, error) {
 		var q startReq
 		if err := dec(r, &q); err != nil {
@@ -342,3 +350,12 @@ var (
 	_ core.Fetcher    = (*Client)(nil)
 	_ core.Downloader = (*Client)(nil)
 )
+
+// NetworkState retrieves only the helper's own network-change journal.
+func (c *Client) NetworkState() (json.RawMessage, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	var out json.RawMessage
+	err := c.call(ctx, "/network-state", nil, &out)
+	return out, err
+}

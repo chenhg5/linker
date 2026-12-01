@@ -140,6 +140,7 @@ stdout 不是終端機時，CLI 輸出 JSON；錯誤包含代碼、說明、建�
 | [設定參考](docs/profile.md) | 節點、策略群組、分流規則與匯入。 |
 | [HTTP API](docs/api.md) | 本機自動化介面約定。 |
 | [增強模式](docs/enhanced-mode.md) | TUN、特權 helper 及其邊界。 |
+| [隧道與路由體檢（macOS）](docs/network-audit.md) | 唯讀路由與 DNS 檢查、變更記錄及復原邊界。 |
 | [瀏覽器擴充功能](browser-extension/README.md) | 安裝、設定與驗證啟動器。 |
 | [架構設計](docs/research-architecture.md) | 設計與工程背景。 |
 | [更新紀錄](CHANGELOG.md) | 發布內容與相容性說明。 |

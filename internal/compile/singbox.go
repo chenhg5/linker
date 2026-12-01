@@ -212,13 +212,17 @@ func (c *compiler) inbounds() ([]any, error) {
 		if c.opt.TUNIPv4Only {
 			addrs = addrs[:1]
 		}
-		ins = append(ins, obj{
+		tun := obj{
 			"type": "tun", "tag": TagTUNIn,
 			"address":      addrs,
 			"auto_route":   true,
 			"strict_route": true,
 			"stack":        "mixed",
-		})
+		}
+		if c.r.TUNPreserveTailscale {
+			tun["route_exclude_address"] = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
+		}
+		ins = append(ins, tun)
 	}
 	if c.r.TUN && c.opt.TUNDNS != "" {
 		dh, dp, err := splitListen(c.opt.TUNDNS)
@@ -294,6 +298,12 @@ func (c *compiler) route() (obj, error) {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
 	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
+	if r.TUN && r.TUNPreserveTailscale {
+		// This explicit bypass wins over app/domain rules, including global mode.
+		// Matching a name is not identity verification; document the exact scope.
+		rules = append(rules, obj{"inbound": TagTUNIn, "process_name": []string{"tailscaled", "Tailscale", "io.tailscale.ipn.macsys.network-extension", "IPNExtension"}, "action": "route", "outbound": profile.PolicyDirect})
+		c.warn("Tailscale bypass: tailnet ranges and known Tailscale process names bypass enhanced-mode proxy rules; exit-node coexistence is not supported")
+	}
 	if r.TUN {
 		// Every app's traffic arrives on the TUN interface: name the app.
 		route["find_process"] = true

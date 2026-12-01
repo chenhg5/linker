@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Network audit (macOS):** read-only interface, route and DNS inspection, redacted exports, `linker net audit`, API/MCP access, enhanced-mode preflight and Helper change records. Interface ownership remains inferred and findings do not certify connectivity.
+- **Safer DNS recovery:** preserve external changes, verify writes, keep failed recovery records and report errors. Requires an updated Helper.
+- **Optional Tailscale bypass:** explicitly preserve tailnet ranges and known Tailscale process traffic in enhanced mode, including Global mode. Exit-node coexistence is not supported; two-device validation is still required. See docs/network-audit.md.
+
 ## v0.3.1
 
 **Downloads.** `Linker_v0.3.1_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.1_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.1_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.

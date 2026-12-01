@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/netaudit"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
@@ -307,12 +308,13 @@ type CloseRequest struct {
 // Settings is GET/PUT /v1/settings: the everyday options, so a person
 // never has to edit the profile YAML for them.
 type Settings struct {
-	Listen        string   `json:"listen"`
-	AllowLAN      bool     `json:"allow_lan"`
-	BrowserListen string   `json:"browser_listen"`
-	TestURL       string   `json:"test_url"`
-	DNSRemote     []string `json:"dns_remote"`
-	DNSDirect     []string `json:"dns_direct"`
+	TUNPreserveTailscale *bool    `json:"tun_preserve_tailscale,omitempty"`
+	Listen               string   `json:"listen"`
+	AllowLAN             bool     `json:"allow_lan"`
+	BrowserListen        string   `json:"browser_listen"`
+	TestURL              string   `json:"test_url"`
+	DNSRemote            []string `json:"dns_remote"`
+	DNSDirect            []string `json:"dns_direct"`
 	// LaunchAtLogin is nil when unchanged (PUT) or unsupported (GET outside the app).
 	LaunchAtLogin          *bool `json:"launch_at_login,omitempty"`
 	LaunchAtLoginSupported bool  `json:"launch_at_login_supported"`
@@ -586,6 +588,9 @@ type TUNRequest struct {
 	Enabled bool `json:"enabled"`
 	DryRun  bool `json:"dry_run,omitempty"`
 }
+
+// NetworkAudit is GET /v1/net/audit. Redacted by default; observations only.
+type NetworkAudit = netaudit.Report
 
 // UpdateInfo is GET /v1/update: is a newer Linker released?
 type UpdateInfo struct {

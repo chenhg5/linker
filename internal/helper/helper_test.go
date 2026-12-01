@@ -3,6 +3,7 @@ package helper
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -28,7 +29,10 @@ func sanitize(t *testing.T, cfg, home, dir string) (map[string]any, error) {
 }
 
 func TestSanitize(t *testing.T) {
-	home := t.TempDir()
+	home, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := t.TempDir()
 	inside := filepath.Join(home, "rulesets", "a.json")
 	if err := os.MkdirAll(filepath.Dir(inside), 0o700); err != nil {
@@ -44,7 +48,7 @@ func TestSanitize(t *testing.T) {
 			"clash_api": {"external_controller": "127.0.0.1:9090", "external_ui": "/tmp/ui", "secret": "s"},
 			"v2ray_api": {"listen": "0.0.0.0:1"}
 		},
-		"route": {"rule_set": [{"type": "local", "tag": "a", "format": "source", "path": "`+inside+`"}]}
+		"route": {"rule_set": [{"type": "local", "tag": "a", "format": "source", "path": "`+filepath.ToSlash(inside)+`"}]}
 	}`, home, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -77,7 +81,7 @@ func TestSanitize(t *testing.T) {
 	bad := map[string]string{
 		"rule set outside home":   `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": "/etc/shadow"}]}}`,
 		"relative rule set":       `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": "a.json"}]}}`,
-		"escape with ..":          `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": "` + home + `/../../etc/shadow"}]}}`,
+		"escape with ..":          `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": "` + filepath.ToSlash(home) + `/../../etc/shadow"}]}}`,
 		"certificate outside":     `{"outbounds": [{"type": "trojan", "tls": {"certificate_path": "/root/.ssh/id_rsa"}}]}`,
 		"controller on all hosts": `{"experimental": {"clash_api": {"external_controller": "0.0.0.0:9090"}}}`,
 		"not json":                `{`,
@@ -89,10 +93,14 @@ func TestSanitize(t *testing.T) {
 	}
 	// A symlink inside home that points outside it does not get through.
 	link := filepath.Join(home, "link.json")
-	if err := os.Symlink("/etc/hostname", link); err != nil {
+	outside := filepath.Join(t.TempDir(), "outside.json")
+	if err := os.WriteFile(outside, []byte("{}"), 0600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sanitize(t, `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": "`+link+`"}]}}`, home, dir); err == nil {
+	if err := os.Symlink(outside, link); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sanitize(t, `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": "`+filepath.ToSlash(link)+`"}]}}`, home, dir); err == nil {
 		t.Error("symlink out of home accepted")
 	}
 	// Rules that match an app by its path read nothing.
@@ -127,7 +135,7 @@ func serve(t *testing.T, owner int) (string, *fakeCore) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- Serve(ctx, Options{Socket: sock, Dir: filepath.Join(dir, "d"), OwnerUID: owner, OwnerHome: dir, Core: fc})
+		done <- Serve(ctx, Options{Socket: sock, Dir: filepath.Join(dir, "d"), OwnerUID: owner, OwnerHome: dir, Core: fc, flush: func() {}})
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	for i := 0; i < 100; i++ {
@@ -173,5 +181,59 @@ func TestTUNDNS(t *testing.T) {
 		if got := tunDNS([]byte(cfg)); got != want {
 			t.Errorf("%s: %q, want %q", cfg, got, want)
 		}
+	}
+}
+
+func TestNetworkJournal(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("Unix helper")
+	}
+	sock, _ := serve(t, os.Getuid())
+	c := remote.Dial(sock)
+	b, err := c.NetworkState()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var v map[string]any
+	if err = json.Unmarshal(b, &v); err != nil {
+		t.Fatal(err)
+	}
+	if len(v) != 0 {
+		t.Fatal("unexpected journal for a fresh test helper")
+	}
+}
+
+type reloadFailCore struct {
+	fakeCore
+	checkFails bool
+}
+
+func (f *reloadFailCore) Check([]byte) error {
+	if f.checkFails {
+		return fmt.Errorf("check rejected")
+	}
+	return nil
+}
+func (f *reloadFailCore) Start([]byte) error { return fmt.Errorf("reload rejected") }
+func (f *reloadFailCore) Running() bool      { return true }
+func TestReloadKeepsLiveRecoveryState(t *testing.T) {
+	for _, checkFails := range []bool{false, true} {
+		t.Run(fmt.Sprint(checkFails), func(t *testing.T) {
+			dir := t.TempDir()
+			record := []byte("{invalid recovery record")
+			if err := os.WriteFile(dnsBackupPath(dir), record, 0600); err != nil {
+				t.Fatal(err)
+			}
+			flushed := false
+			f := &filtered{Core: &reloadFailCore{checkFails: checkFails}, home: dir, dir: dir, flush: func() { flushed = true }}
+			err := f.Start([]byte(`{}`))
+			if err == nil || strings.Contains(err.Error(), "recovery") {
+				t.Fatal("failed reload touched recovery state", err)
+			}
+			got, _ := os.ReadFile(dnsBackupPath(dir))
+			if string(got) != string(record) || flushed {
+				t.Fatal("changed live recovery state")
+			}
+		})
 	}
 }
