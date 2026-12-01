@@ -136,6 +136,13 @@ func routes(s *Service) http.Handler {
 		return s.CheckProfile(req.YAML)
 	})
 	h("GET /v1/profile/compiled", func(r *http.Request) (any, error) { return s.Compiled() })
+	h("POST /v1/profile/import-surge", func(r *http.Request) (any, error) {
+		var req api.SurgeImport
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ImportSurge(req)
+	})
 	h("POST /v1/profile/import-clash", func(r *http.Request) (any, error) {
 		var req api.ClashImport
 		if err := decode(r, &req); err != nil {
@@ -394,6 +401,20 @@ func routes(s *Service) http.Handler {
 			return nil, err
 		}
 		return s.Explain(r.Context(), req)
+	})
+	h("POST /v1/dns/hosts/set", func(r *http.Request) (any, error) {
+		var req api.DNSHostSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetDNSHost(req)
+	})
+	h("POST /v1/dns/hosts/remove", func(r *http.Request) (any, error) {
+		var req api.DNSHostRemove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveDNSHost(req)
 	})
 	h("POST /v1/dns/query", func(r *http.Request) (any, error) {
 		var req api.DNSQuery

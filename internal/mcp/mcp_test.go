@@ -76,6 +76,23 @@ func TestHandshakeAndTools(t *testing.T) {
 	}
 }
 
+func TestSurgeImportToolForwardsDryRun(t *testing.T) {
+	called := false
+	call := func(_ context.Context, method, path string, in, out any) error {
+		called = true
+		req, ok := in.(map[string]any)
+		if method != http.MethodPost || path != "/v1/profile/import-surge" || !ok || req["dry_run"] != true || req["conf"] != "[Proxy]" {
+			t.Fatal("Surge tool did not preserve its import request")
+		}
+		*(out.(*json.RawMessage)) = json.RawMessage(`{"dry_run":true}`)
+		return nil
+	}
+	run(t, call, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"import_surge_profile","arguments":{"conf":"[Proxy]","dry_run":true}}}`)
+	if !called {
+		t.Fatal("Surge tool did not call the daemon")
+	}
+}
+
 func TestNetworkAuditReadOnlyDefaultAndRawOption(t *testing.T) {
 	var paths []string
 	call := func(_ context.Context, method, path string, in, out any) error {

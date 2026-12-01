@@ -89,7 +89,7 @@ recover the old configuration. Lists show only metadata. Only completed files
 enter the list; failed writes never cause existing recovery points to be
 removed. A newly saved point is finalized before the oldest are pruned.
 
-Recovery points precede Clash imports, whole-profile replacement, backup
+Recovery points precede Surge and Clash imports, whole-profile replacement, backup
 imports, rollback itself, and bulk rule edits. Rule mutations involving at
 least two logical edits are also detected at the common apply boundary using
 line-based LCS. Single additions, removals, replacements and moves do not

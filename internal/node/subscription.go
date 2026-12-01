@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/chenhg5/linker/internal/surgeconf"
 	"gopkg.in/yaml.v3"
 )
 
@@ -34,6 +35,9 @@ func ParseSubscription(body []byte) (*ImportResult, error) {
 	body = bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")))
 	if len(body) == 0 {
 		return nil, fmt.Errorf("subscription is empty")
+	}
+	if surgeconf.LooksLike(string(body)) {
+		return parseSurgeProxies(body)
 	}
 	if looksLikeClash(body) {
 		return parseClashProxies(body)

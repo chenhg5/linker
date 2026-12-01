@@ -53,6 +53,20 @@ export function Latency({ ms, error }: { ms?: number; error?: string }) {
   return <span className={`font-mono text-[11px] tabular-nums ${latencyTone(ms)}`}>{ms} ms</span>;
 }
 
+// DelayAge: how long ago a latency was measured, in secondary text so it
+// does not compete with the number.
+export function DelayAge({ at }: { at?: string }) {
+  const { t } = useT();
+  if (!at) return null;
+  const min = Math.floor((Date.now() - Date.parse(at)) / 60000);
+  const text = min < 1 ? t("delay.now") : t("delay.min", { n: min });
+  return (
+    <span className="block whitespace-nowrap text-[10px] leading-tight text-muted/70" title={new Date(at).toLocaleString()}>
+      {text}
+    </span>
+  );
+}
+
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
     <div className="drag flex shrink-0 items-end justify-between gap-4 px-10 pb-6 pt-10">

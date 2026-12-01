@@ -110,12 +110,14 @@ error's `details` say what.
 | Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |
 | Import nodes (links, base64, Clash YAML) | `linker node import --text "vless://..."` | `import_nodes` |
 | Remove nodes | `linker node remove --name N` | `remove_nodes` |
+| Replace nodes, groups and rules with a Surge .conf (saves a recovery point first; preview with --dry-run) | `linker profile import-surge --file surge.conf --dry-run` | `import_surge_profile` |
 | Add / edit / preview / update / remove a subscription | `linker sub add/set/preview/update/remove` | `add_subscription` / `set_subscription` / `preview_subscription` / `update_subscriptions` / `remove_subscription` |
 | Switch by network | `linker netpolicy set/remove` | `set_network_policy` / `remove_network_policy` |
 | Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
 | Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
 | System proxy | `linker sysproxy enable` / `disable` | `set_system_proxy` |
-| Settings (only the ones given change) | `linker settings set --test-url ...` / `dns host-set ...` | `set_settings` |
+| Settings (only the ones given change) | `linker settings set --test-url ...` | `set_settings` |
+| A hosts entry: a name to fixed IPs or another domain | `linker dns host-set --name router.lan --value 192.168.1.1` / `dns host-remove` | `set_dns_host` / `remove_dns_host` |
 | Start / stop Linker | `linker core start --system-proxy` / `core stop` | `start` / `stop` |
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |

@@ -5,7 +5,7 @@ import { useApp } from "../state";
 import { useT } from "../i18n";
 import { placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, mainGroup } from "../simple";
-import { PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { DelayAge, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
@@ -164,7 +164,10 @@ export default function Locations() {
           </div>
         </div>
         {testing.has(name) ? <Loader2 size={14} className="animate-spin text-muted" /> : <Bars q={qu} />}
-        <span className="w-14 text-right text-[12px] tabular-nums text-muted">{d?.error ? t("q.down") : d?.ms ? `${d.ms} ms` : ""}</span>
+        <span className="w-14 text-right text-[12px] tabular-nums text-muted">
+          {d?.error ? t("q.down") : d?.ms ? `${d.ms} ms` : ""}
+          {(d?.error || d?.ms) && <DelayAge at={d.at} />}
+        </span>
         <span className={`flex h-5 w-5 items-center justify-center rounded-full ${active ? "bg-accent text-bg" : ""}`}>{active && <Check size={12} strokeWidth={3} />}</span>
       </div>
     );

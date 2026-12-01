@@ -76,6 +76,7 @@ export interface Delay {
   name: string;
   ms?: number;
   error?: string;
+  at?: string; // when it was measured
 }
 
 export interface Rule {
@@ -569,9 +570,14 @@ export const api = {
   systemProxy: (enabled: boolean) => call<Change>("POST", "/v1/system-proxy", { enabled }),
   groups: () => call<GroupState[]>("GET", "/v1/groups"),
   select: (group: string, member: string) => call<Change>("POST", "/v1/groups/select", { group, member }),
+  // The last latency per node or group from the daemon (ten minutes), so
+  // tests made elsewhere (the menu bar, the CLI, an agent) show here too.
+  delays: () => call<{ delays: Record<string, { ms?: number; error?: string; at: string }> }>("GET", "/v1/delays"),
   test: (req: { names?: string[]; group?: string; timeout_ms?: number }) =>
     call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),
   nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),
+  importSurge: (conf: string, dry_run = false) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run}),
+  importClash: (yaml: string, dry_run = false) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run}),
   importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
   nodeShare: (name: string, secrets = false) =>
@@ -627,3 +633,5 @@ export interface RestorePreview {
  can_apply: boolean;
  includes_secrets: boolean;
 }
+
+export interface ProfileImportResult extends Change { proxies: number; groups: number; rules: number; dropped?: {item: string; reason: string}[] }

@@ -1322,10 +1322,9 @@ func init() {
 			},
 			Example: "linker dns host-set --name router.lan --value 192.168.1.1",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return editDNS(ctx, e, func(s *api.Settings) error {
-					s.DNSHosts[strings.ToLower(e.Str("name"))] = profile.HostValue(e.Strs("value"))
-					return nil
-				})
+				// One entry, changed by the daemon: concurrent edits do not
+				// undo each other.
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/dns/hosts/set", api.DNSHostSet{Name: e.Str("name"), Addresses: profile.HostValue(e.Strs("value")), DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},
@@ -1334,14 +1333,7 @@ func init() {
 			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "the name as listed by `dns show`"}},
 			Example: "linker dns host-remove --name router.lan",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return editDNS(ctx, e, func(s *api.Settings) error {
-					name := strings.ToLower(e.Str("name"))
-					if _, ok := s.DNSHosts[name]; !ok {
-						return &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no hosts entry %q", name), Suggestion: "run `linker dns show`"}
-					}
-					delete(s.DNSHosts, name)
-					return nil
-				})
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/dns/hosts/remove", api.DNSHostRemove{Name: e.Str("name"), DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},
@@ -1473,6 +1465,26 @@ func init() {
 			Noun: "profile", Verb: "compile", Summary: "print the sing-box config the profile compiles to (contains secrets); load-balance groups use Linker's own outbound type linker-load-balance, which only Linker's embedded core runs",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[json.RawMessage](ctx, e, http.MethodGet, "/v1/profile/compiled", nil)
+			},
+		},
+		{
+			Noun: "profile", Verb: "import-surge", DryRun: true,
+			Summary: "replace proxies, groups and rules with a converted Surge config",
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				text, err := readInput(e, "file", "")
+				if err != nil {
+					return nil, err
+				}
+				return do[api.SurgeImportResult](ctx, e, http.MethodPost, "/v1/profile/import-surge", api.SurgeImport{Conf: text, DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.SurgeImportResult)
+				humanChange(w, r.Change)
+				fmt.Fprintf(w, "%d proxies, %d groups, %d rules\n", r.Proxies, r.Groups, r.Rules)
+				for _, d := range r.Dropped {
+					fmt.Fprintf(w, "dropped %s: %s\n", d.Item, d.Reason)
+				}
 			},
 		},
 		{

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Loader2, Rss } from "lucide-react";
 import { api, type ImportResult } from "../api";
 import { useApp } from "../state";
@@ -21,22 +21,28 @@ export function subscriptionName(url: string): string {
   }
 }
 
-const formats: Record<string, string> = { "uri-list": "imp.fmt.links", base64: "imp.fmt.base64", clash: "imp.fmt.clash" };
+const formats: Record<string, string> = { "uri-list": "imp.fmt.links", base64: "imp.fmt.base64", clash: "imp.fmt.clash", surge: "imp.fmt.surge" };
 
 export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => void; onDone: () => void; onSubscribe?: (url: string) => void }) {
   const toast = useToast();
   const { t } = useT();
   const [text, setText] = useState("");
   const [preview, setPreview] = useState<ImportResult>();
+  const [counts, setCounts] = useState<{proxies:number;groups:number;rules:number}>();
+  const file = useRef<HTMLInputElement>(null);
+  const format = /^\s*\[\s*(proxy|proxy group|general|rule|host)\s*\]\s*(?:(?:#|;|\/\/).*)?$/im.test(text.replace(/^\uFEFF/, "")) ? "Surge" : /^\s*(proxy-groups|rules):/m.test(text) ? "Clash" : "nodes";
+  const configuration = format !== "nodes";
+  const changeText = (value:string) => {setText(value);setPreview(undefined);setCounts(undefined);};
   const [busy, setBusy] = useState(false);
   const sub = subscriptionURL(text);
   const run = async (dry: boolean) => {
     setBusy(true);
     try {
-      const r = await api.importNodes(text, dry);
-      if (dry) setPreview(r);
+      const result = format === "Surge" ? await api.importSurge(text,dry) : format === "Clash" ? await api.importClash(text,dry) : await api.importNodes(text,dry);
+      const r: ImportResult = "proxies" in result ? {...result,format,imported:[],skipped:result.dropped} : result;
+      if (dry) {setPreview(r);if ("proxies" in result) setCounts(result);}
       else {
-        toast.ok(t("imp.done", { n: r.imported.length }));
+        toast.ok("proxies" in result ? t("imp.configDone", { format }) : t("imp.done", { n: r.imported.length }));
         onDone();
       }
     } catch (e) {
@@ -54,21 +60,24 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
           <button className="btn-ghost" disabled={!text.trim() || busy} onClick={() => run(true)}>
             {t("imp.preview")}
           </button>
-          <button className="btn-primary" disabled={!text.trim() || busy} onClick={() => run(false)}>
+          <button className="btn-primary" disabled={!text.trim() || busy || (configuration && !preview)} onClick={() => run(false)}>
             {busy && <Loader2 size={13} className="animate-spin" />} {t("imp.import")}
           </button>
         </>
       }
     >
       <p className="mb-2 text-[12px] text-muted">{t("imp.body")}</p>
+      <button className="btn-ghost mb-2" disabled={busy} onClick={() => file.current?.click()}>{t("imp.file")}</button>
+      <input ref={file} type="file" accept=".conf,.yaml,.yml,.txt" className="hidden" aria-label={t("imp.file")} onChange={async e => {const selected=e.target.files?.[0];if(selected){if(selected.size>8*1024*1024){toast.fail(t("backup.tooLarge"));}else{try{changeText(await selected.text());}catch{toast.fail(t("backup.readFailed"));}}}e.target.value="";}}/>
+      {configuration && <p className="mb-2 text-[12px] text-warn" role="status">{t("imp.replace",{format})}</p>}
       <textarea
         autoFocus
+        disabled={busy}
         className="field h-40 w-full resize-none py-2 font-mono text-[12px]"
         placeholder={"vless://…#US\ntrojan://…#HK"}
         value={text}
         onChange={(e) => {
-          setText(e.target.value);
-          setPreview(undefined);
+          changeText(e.target.value);
         }}
       />
       {sub && (
@@ -87,10 +96,10 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
       )}
       {preview && (
         <div className="mt-3 rounded-lg bg-fg/[0.03] p-3 text-[12px]">
-          <div className="font-medium">{t("imp.found", { n: preview.imported.length, format: formats[preview.format] ? t(formats[preview.format] as "imp.fmt.links") : preview.format })}</div>
+          <div className="font-medium">{counts ? t("imp.configCounts",{nodes:counts.proxies,groups:counts.groups,rules:counts.rules}) : t("imp.found", { n: preview.imported.length, format: formats[preview.format] ? t(formats[preview.format] as "imp.fmt.links") : preview.format })}</div>
           <div className="mt-1 text-muted">{preview.imported.join(", ")}</div>
-          {preview.skipped?.map((s) => (
-            <div key={s.item} className="mt-1 text-bad">
+          {preview.skipped?.map((s, i) => (
+            <div key={`${s.item}-${i}`} className="mt-1 text-bad">
               {t("imp.skipped", { item: s.item, reason: s.reason })}
             </div>
           ))}

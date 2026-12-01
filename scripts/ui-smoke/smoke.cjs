@@ -176,6 +176,7 @@ rules:
   try {
     for (const theme of THEMES) for (const width of WIDTHS) await sweep(browser, base, theme, width, shots);
     await interactions(browser, base, api, shots);
+    if (ALL_SHOTS) await sidebarShots(browser, base, shots);
   } finally {
     await browser.close();
     try {
@@ -266,6 +267,25 @@ function windowScroll(page) {
   });
 }
 
+// sidebarShots saves the sidebar with Advanced open, in Chinese, light and
+// dark, for reviewing its layout by eye.
+async function sidebarShots(browser, base, shots) {
+  for (const theme of THEMES) {
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 900 }, colorScheme: theme });
+    await ctx.addInitScript(([th]) => {
+      localStorage.setItem("linker.theme", th);
+      localStorage.setItem("linker.lang", "zh");
+      localStorage.setItem("linker.advanced", "1");
+    }, [theme]);
+    const page = await ctx.newPage();
+    await page.goto(`${base}/#rules`);
+    await page.waitForSelector("main h1");
+    await sleep(400);
+    await page.screenshot({ path: path.join(shots, `sidebar-zh-${theme}.png`), clip: { x: 0, y: 0, width: 440, height: 900 } });
+    await ctx.close();
+  }
+}
+
 async function sweep(browser, base, theme, width, shots) {
   let current = "home";
   const { ctx, page, problems } = await newPage(browser, base, theme, width, () => `${current} ${theme} ${width}`);
@@ -294,6 +314,45 @@ async function sweep(browser, base, theme, width, shots) {
         if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, `${slug(name)}.png`) });
       }
     }
+    current = "Surge import";
+    await step(page, problems, shots, `Surge import preview (${theme}, ${width})`, async () => {
+      await page.goto(`${base}/#locations`);
+      await page.reload(); // The app reads its initial page from the hash on load.
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      const conf = [
+        "[Proxy] // synthetic example",
+        "Demo = http, 127.0.0.1, 18081, tfo=true, test-url=http://127.0.0.1/test",
+        "[Proxy Group]",
+        "Proxy = select, Demo, DIRECT",
+        "[Rule]",
+        "DOMAIN-SUFFIX,example.invalid,DIRECT",
+        "FINAL,Proxy",
+      ].join("\n");
+      await dialog.locator("input[type=file]").setInputFiles({ name: "example.conf", mimeType: "text/plain", buffer: Buffer.from(conf) });
+      await dialog.getByRole("status").filter({ hasText: "Detected Surge" }).waitFor();
+      const apply = dialog.getByRole("button", { name: "Import", exact: true });
+      if (await apply.isEnabled()) throw new Error("configuration import enabled before preview");
+      await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+      await dialog.getByText("1 nodes · 1 groups · 2 rules", { exact: true }).waitFor();
+      if (!(await apply.isEnabled())) throw new Error("configuration import disabled after preview");
+      await dialog.getByText(/tfo is not imported/).waitFor();
+      await dialog.getByText(/test-url is not imported/).waitFor();
+      const sideways = await overflow(page);
+      if (sideways.length) throw new Error(sideways.join("; "));
+      // Keep all four required review images even when the test passes.
+      await page.screenshot({ path: path.join(shots, `surge-import-${theme}-${width}.png`) });
+      await dialog.locator("textarea").fill(conf + "\n# edited");
+      if (await apply.isEnabled()) throw new Error("editing retained a stale preview");
+      // The first-run subscription shortcut shares this dialog; keep it
+      // working when switching from a whole configuration back to a URL.
+      await dialog.locator("textarea").fill("http://127.0.0.1:18081/subscription");
+      await dialog.getByRole("button", { name: "Add as subscription", exact: true }).click();
+      const subscription = page.getByRole("dialog");
+      await subscription.locator("input").first().waitFor();
+      if (await subscription.locator("input").first().inputValue() !== "http://127.0.0.1:18081/subscription") throw new Error("subscription shortcut lost the pasted URL");
+      await subscription.getByRole("button", { name: "Close", exact: true }).click();
+    });
   } finally {
     await ctx.close();
   }
@@ -335,6 +394,13 @@ async function interactions(browser, base, api, shots) {
     await page.waitForSelector("main h1");
   };
   try {
+    await step(page, problems, shots, "sidebar: Advanced opens into labelled groups", async () => {
+      await go("home");
+      for (const label of ["Routing", "Monitoring", "Configuration"]) {
+        if (!(await page.locator(`aside nav[aria-label="${label}"]`).count())) throw new Error(`no ${label} group`);
+      }
+    });
+
     await step(page, problems, shots, "short window: the sidebar scrolls, the window does not", async () => {
       await page.setViewportSize({ width: 1100, height: 560 });
       await go("home");
