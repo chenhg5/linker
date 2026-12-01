@@ -116,3 +116,31 @@ mode, bypasses tailnet ranges and known Tailscale process names before ordinary
 proxy rules, including Global mode. CLI: `linker settings set --tailscale-bypass
 true|false [--dry-run]`. See [network-audit.md](network-audit.md) for exact scope,
 recovery semantics, privacy and integration-test limitations.
+
+## LAN proxy devices
+
+- `GET /v1/lan` → `{allow_lan,running,listen,port,addresses:[{ip,interface}]}`.
+  `listen` is the effective mixed-proxy listener, not the control API. Addresses
+  are local interface candidates; discovery does not probe the network.
+- `GET /v1/devices` → `{days:90,devices:[{ip,name?,up,down,active,last_seen?,recent,route,policy?}]}`.
+  `recent` contains up to five ordinary Request objects. Traffic aggregates the
+  existing 90-day usage device dimension; recent/last-seen share the closed
+  request window. A device retained only in usage has no `last_seen`.
+- `POST /v1/devices/route` accepts `{ip,via,dry_run?}`. `via` is `follow`,
+  `proxy`, `auto`, `direct`, `reject`, a country code or `node:<name>`.
+  It replaces exact source-host rules with an ordinary `SRC-IP-CIDR` rule
+  at the top of the rule list, before existing site, app, category and subnet
+  rules. `follow` removes
+  only exact-host rules; other rules remain. Returns the usual Change.
+
+Connections and Requests additionally carry optional `source_ip`, `source_port`
+and `source_name` (passively provided by the core when known). The daily and
+monthly entries in `/v1/stats` add `devices`, an array of the same
+`{name,up,down}` items as apps and vias; `name` is a normalized source IP.
+Device bytes are a subset of total traffic, not an additional amount to sum
+into totals. Existing clients and old stats files remain compatible.
+
+CLI: `device setup`, `device list`, `device route --ip … --via … [--dry-run]`.
+MCP: `get_lan_setup`, `list_devices`, `route_device` (same JSON fields).
+All API routes use the existing local authentication contract. No new service
+is exposed on the LAN by these endpoints.

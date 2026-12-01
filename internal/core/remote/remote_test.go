@@ -14,7 +14,7 @@ import (
 type histCore struct{ core.Core }
 
 func (histCore) ClosedConnections(since uint64) ([]core.Connection, uint64, error) {
-	all := []core.Connection{{ID: "1", Host: "a.com"}, {ID: "2", Host: "b.com", End: time.Unix(5, 0)}}
+	all := []core.Connection{{ID: "1", Host: "a.com", SourceIP: "192.0.2.2", SourcePort: "50000", SourceName: "TV.local"}, {ID: "2", Host: "b.com", End: time.Unix(5, 0)}}
 	if since >= 2 {
 		return nil, 2, nil
 	}
@@ -44,6 +44,9 @@ func TestClosedConnections(t *testing.T) {
 	conns, next, err := c.ClosedConnections(0)
 	if err != nil || next != 2 || len(conns) != 2 || conns[1].Host != "b.com" || !conns[1].End.Equal(time.Unix(5, 0)) {
 		t.Fatalf("got %+v, %d, %v", conns, next, err)
+	}
+	if conns[0].SourceIP != "192.0.2.2" || conns[0].SourcePort != "50000" || conns[0].SourceName != "TV.local" {
+		t.Fatalf("source metadata lost: %+v", conns[0])
 	}
 	conns, next, err = c.ClosedConnections(next)
 	if err != nil || next != 2 || len(conns) != 0 {

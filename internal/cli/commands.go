@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
@@ -124,8 +125,8 @@ func init() {
 			Noun: "daemon", Verb: "run", Local: true,
 			Summary: "run linkerd in the foreground: owns the profile, drives the core, serves the local API",
 			Flags: []FlagSpec{
-				{Name: "addr", Kind: KindString, Default: "127.0.0.1:9097", Usage: "API listen address (loopback)"},
-				{Name: "helper-label", Kind: KindString, Default: helper.Label, Usage: "the Linker Helper to use for enhanced mode"},
+				{Name: "addr", Kind: KindString, Default: defaultAPIAddr(), Usage: "API listen address (loopback)"},
+				{Name: "helper-label", Kind: KindString, Default: defaultHelperLabel(), Usage: "the Linker Helper to use for enhanced mode"},
 			},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				if NewCore == nil {
@@ -143,7 +144,7 @@ func init() {
 			Noun: "helper", Verb: "run", Local: true,
 			Summary: "run the Linker Helper (as root): the core for enhanced mode, served to one user on a local socket",
 			Flags: []FlagSpec{
-				{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label; sets the socket and folder"},
+				{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label; sets the socket and folder"},
 				{Name: "owner-uid", Kind: KindInt, Default: "-1", Usage: "the user allowed to connect (default: the user who ran sudo)"},
 				{Name: "socket", Kind: KindString, Usage: "override the socket path"},
 				{Name: "dir", Kind: KindString, Usage: "override the helper's folder"},
@@ -183,7 +184,7 @@ func init() {
 			Noun: "helper", Verb: "install", Local: true,
 			Summary: "install the Linker Helper as a system service for enhanced mode (macOS; needs sudo); installing again upgrades it",
 			Flags: []FlagSpec{
-				{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label (the preview app uses " + helper.PreviewLabel + ")"},
+				{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label (the preview app uses " + helper.PreviewLabel + ")"},
 				{Name: "owner-uid", Kind: KindInt, Default: "-1", Usage: "the user allowed to use it (default: the user who ran sudo)"},
 			},
 			Example: "sudo linker helper install",
@@ -201,7 +202,7 @@ func init() {
 		{
 			Noun: "helper", Verb: "uninstall", Local: true,
 			Summary: "remove the Linker Helper service (needs sudo); enhanced mode stops working until it is installed again",
-			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label"}},
+			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				if err := helper.Uninstall(e.Str("label")); err != nil {
 					return nil, &api.Error{Code: api.CodeUnavailable, Message: err.Error(), Suggestion: "run it with sudo"}
@@ -212,7 +213,7 @@ func init() {
 		{
 			Noun: "helper", Verb: "status", Local: true,
 			Summary: "is the Linker Helper installed and answering?",
-			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: helper.Label, Usage: "service label"}},
+			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				p := helper.PathsFor(e.Str("label"))
 				out := map[string]any{"label": e.Str("label"), "installed": helper.Installed(e.Str("label")), "socket": p.Socket, "answering": false}
@@ -598,6 +599,37 @@ func init() {
 					fmt.Fprintf(w, "(%d of %d; --limit for more)\n", len(l.Requests), l.Total)
 				}
 			},
+		},
+		{
+			Noun: "device", Verb: "list", Summary: "LAN proxy clients, recent requests and traffic retained for 90 days",
+			Run: get[api.DeviceList]("/v1/devices"),
+			Human: func(w io.Writer, v any) {
+				for _, d := range v.(api.DeviceList).Devices {
+					fmt.Fprintf(w, "%-39s %-20s %d open  ↑%-9s ↓%-9s %s\n", d.IP, d.Name, d.Active, bytes(d.Up), bytes(d.Down), d.Route)
+				}
+			},
+		},
+		{
+			Noun: "device", Verb: "setup", Summary: "LAN interface addresses and shared HTTP/SOCKS5 proxy port",
+			Run: get[api.LAN]("/v1/lan"),
+			Human: func(w io.Writer, v any) {
+				l := v.(api.LAN)
+				fmt.Fprintf(w, "allow_lan=%t running=%t listen=%s\n", l.AllowLAN, l.Running, l.Listen)
+				if l.AllowLAN {
+					for _, a := range l.Addresses {
+						fmt.Fprintf(w, "%s  %s\n", net.JoinHostPort(a.IP, strconv.Itoa(l.Port)), a.Interface)
+					}
+				}
+			},
+		},
+		{
+			Noun: "device", Verb: "route", Summary: "put an exact SRC-IP-CIDR rule first, overriding existing site and app rules", DryRun: true,
+			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Required: true, Usage: "device IPv4 or IPv6 address"}, {Name: "via", Kind: KindString, Required: true, Usage: "follow, proxy, auto, direct, reject, country code or node:<name>"}},
+			Example: "linker device route --ip 192.168.1.50 --via direct --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/devices/route", api.DeviceRoute{IP: e.Str("ip"), Via: e.Str("via"), DryRun: dry(e)})
+			},
+			Human: humanChange,
 		},
 		{
 			Noun: "stats", Verb: "show", Summary: "data used per day and month, by app and by line (kept 90 days in stats.json)",

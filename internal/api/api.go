@@ -289,11 +289,12 @@ type Usage struct {
 // same bytes by app and by line (a node name, DIRECT or REJECT), largest
 // first. Connections without a known program count under app "Other".
 type UsageDay struct {
-	Date string      `json:"date"`
-	Up   int64       `json:"up"`
-	Down int64       `json:"down"`
-	Apps []UsageItem `json:"apps"`
-	Vias []UsageItem `json:"vias"`
+	Date    string      `json:"date"`
+	Up      int64       `json:"up"`
+	Down    int64       `json:"down"`
+	Apps    []UsageItem `json:"apps"`
+	Vias    []UsageItem `json:"vias"`
+	Devices []UsageItem `json:"devices"`
 }
 
 // UsageItem is the bytes one app or line moved.
@@ -639,4 +640,43 @@ type UpdateInfo struct {
 	Downloaded bool `json:"downloaded,omitempty"`
 	// CanInstall: this Linker can install it itself (the desktop app).
 	CanInstall bool `json:"can_install,omitempty"`
+}
+
+// LAN describes proxy sharing, independently of enhanced mode. Addresses
+// are candidate LAN interfaces, not a promise that a firewall permits access.
+type LAN struct {
+	AllowLAN  bool         `json:"allow_lan"`
+	Running   bool         `json:"running"`
+	Listen    string       `json:"listen"`
+	Port      int          `json:"port"`
+	Addresses []LANAddress `json:"addresses"`
+}
+type LANAddress struct {
+	IP        string `json:"ip"`
+	Interface string `json:"interface"`
+}
+
+// DeviceList combines request history and the retained usage device dimension.
+type DeviceList struct {
+	Devices []Device `json:"devices"`
+	Days    int      `json:"days"`
+}
+type Device struct {
+	IP       string    `json:"ip"`
+	Name     string    `json:"name,omitempty"`
+	Up       int64     `json:"up"`
+	Down     int64     `json:"down"`
+	Active   int       `json:"active"`
+	LastSeen time.Time `json:"last_seen,omitzero"`
+	Recent   []Request `json:"recent"` // at most five; same window as /v1/requests
+	Route    string    `json:"route"`
+	Policy   string    `json:"policy,omitempty"`
+}
+
+// DeviceRoute replaces the exact host's SRC-IP-CIDR rules. Follow removes
+// only exact host rules; it preserves broader and compound rules.
+type DeviceRoute struct {
+	IP     string `json:"ip"`
+	Via    string `json:"via"` // follow, proxy, auto, direct, reject, country, node:<name>
+	DryRun bool   `json:"dry_run,omitempty"`
 }

@@ -135,6 +135,9 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/traffic")},
 	{Name: "list_connections", Description: "Open connections with host, app (process path), matched rule and route chain (group → node), newest first.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/connections")},
+	{Name: "list_devices", Description: "LAN proxy clients grouped by source IP: retained 90-day traffic, active connections, up to five recent requests and exact device rule. Not a LAN scan; recent activity shares the 1000-closed-request window.", InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/devices")},
+	{Name: "get_lan_setup", Description: "Proxy sharing state, candidate LAN interface addresses and HTTP/SOCKS5 port. Clients need allow_lan enabled and must configure their proxy manually; does not enable gateway mode.", InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/lan")},
+	{Name: "route_device", Description: "Put an ordinary exact SRC-IP-CIDR /32 or /128 rule first, overriding existing site, app, category and subnet rules; affects new connections only. follow removes exact host rules, preserving broader rules.", InputSchema: schema(map[string]any{"ip": str("device IPv4 or IPv6 address"), "via": str("follow, proxy, auto, direct, reject, country code or node:<name>"), "dry_run": boolean("validate without changing profile")}, "ip", "via"), Annotations: changes, call: post("/v1/devices/route")},
 	{Name: "list_requests", Description: "Request history: open and recently closed connections (the last 1000), newest first, with app, host, matched rule, route chain (group → node), via (direct/proxy/reject), bytes and start/end time. Use to see what an app connected to and which line it took.",
 		InputSchema: schema(map[string]any{
 			"app": str("only this app (name or path, substring)"), "host": str("only hosts containing this"),

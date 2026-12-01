@@ -166,7 +166,7 @@ export default function Settings() {
           <Row title={t("audit.bypass")} hint={t("audit.bypassHint")}>
             <Switch label={t("audit.bypass")} on={!!s.tun_preserve_tailscale} disabled={busy} onChange={v => save({tun_preserve_tailscale: v})} />
           </Row>
-          <Row title={t("set.lan")} hint={t("set.lan.hint")}>
+          <Row title={t("set.lan")} hint={<>{t("set.lan.hint")} <button className="text-accent hover:underline" onClick={() => goTo("devices")}>{t("devices.open")}</button></>}>
             <Switch label={t("set.lan")} on={s.allow_lan} disabled={busy} onChange={(v) => save({ allow_lan: v })} />
           </Row>
         </section>

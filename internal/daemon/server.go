@@ -243,6 +243,15 @@ func routes(s *Service) http.Handler {
 	h("GET /v1/traffic", func(r *http.Request) (any, error) { return s.Traffic(), nil })
 	h("GET /v1/connections", func(r *http.Request) (any, error) { return s.Connections() })
 	h("GET /v1/requests", func(r *http.Request) (any, error) { return s.Requests(r.URL.Query()) })
+	h("GET /v1/devices", func(r *http.Request) (any, error) { return s.Devices() })
+	h("GET /v1/lan", func(r *http.Request) (any, error) { return s.LAN() })
+	h("POST /v1/devices/route", func(r *http.Request) (any, error) {
+		var req api.DeviceRoute
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RouteDevice(req)
+	})
 	h("GET /v1/stats", func(r *http.Request) (any, error) { return s.Usage(r.URL.Query()) })
 	h("GET /v1/network", func(r *http.Request) (any, error) { return s.NetworkInfo(), nil })
 	h("POST /v1/network/policies", func(r *http.Request) (any, error) {

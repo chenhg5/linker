@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/gofrs/uuid/v5"
 	"github.com/sagernet/sing-box/common/trafficcontrol"
@@ -98,6 +99,12 @@ func (c *Core) ClosedConnections(since uint64) ([]core.Connection, uint64, error
 // fromTracker converts what sing-box's tracker knows about a connection,
 // the same way its clash API does for open ones (see Connections).
 func fromTracker(m *trafficcontrol.TrackerMetadata) core.Connection {
+	return trackerConnection(m, true)
+}
+
+// An open tracker's ClosedAt can be written concurrently by Manager.leave.
+// Read it only from the closed-history copy, never from a live tracker.
+func trackerConnection(m *trafficcontrol.TrackerMetadata, closed bool) core.Connection {
 	md := m.Metadata
 	host := md.Domain
 	if host == "" {
@@ -134,9 +141,21 @@ func fromTracker(m *trafficcontrol.TrackerMetadata) core.Connection {
 	if m.Download != nil {
 		down = m.Download.Load()
 	}
+	var sourceIP, sourcePort string
+	if md.Source.Addr.IsValid() {
+		sourceIP = md.Source.Addr.String()
+	}
+	if md.Source.Port != 0 {
+		sourcePort = strconv.Itoa(int(md.Source.Port))
+	}
+	var end time.Time
+	if closed {
+		end = m.ClosedAt
+	}
 	return core.Connection{
+		SourceIP: sourceIP, SourcePort: sourcePort, SourceName: md.SourceHostname,
 		ID: m.ID.String(), Network: md.Network, Host: host, DestIP: ip, DestPort: port,
-		Process: process, Inbound: inbound, Rule: cleanRule(rule), Chain: chain,
-		Upload: up, Download: down, Start: m.CreatedAt, End: m.ClosedAt,
+		Process: stripUser(process), Inbound: inbound, Rule: cleanRule(rule), Chain: chain,
+		Upload: up, Download: down, Start: m.CreatedAt, End: end,
 	}
 }

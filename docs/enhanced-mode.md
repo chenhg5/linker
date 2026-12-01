@@ -27,7 +27,7 @@ The first time you turn enhanced mode on, the app installs the helper; macOS ask
 | Socket | `/var/run/dev.linker.helper.sock` |
 | Folder and log | `/Library/Application Support/dev.linker.helper/` |
 
-The preview app uses `dev.linker.helper.preview` instead, so testing it never touches the official helper.
+The preview app and its bundled `linker-preview` CLI use `dev.linker.helper.preview` instead, with a separate `linker-preview` data directory and API port 9098. Explicit `--home`, `LINKER_HOME`, and daemon/helper flags still override these defaults for isolated tests. A renamed symlink to an official CLI is not a preview build.
 
 From a terminal:
 

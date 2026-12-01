@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Activity,
   AppWindow,
+  MonitorSmartphone,
   Bot,
   ChevronRight,
   FileCode2,
@@ -26,6 +27,7 @@ import Home from "./pages/Home";
 import Locations from "./pages/Locations";
 import Apps from "./pages/Apps";
 import Sites from "./pages/Sites";
+import Devices from "./pages/Devices";
 import NetworkAudit from "./pages/NetworkAudit";
 import Overview from "./pages/Overview";
 import Policies from "./pages/Policies";
@@ -42,6 +44,7 @@ const main = [
   { id: "home", label: "nav.home", icon: House, el: Home },
   { id: "locations", label: "nav.locations", icon: Globe2, el: Locations },
   { id: "apps", label: "nav.apps", icon: AppWindow, el: Apps },
+  { id: "devices", label: "nav.devices", icon: MonitorSmartphone, el: Devices },
   { id: "sites", label: "nav.sites", icon: Signpost, el: Sites },
   { id: "agents", label: "nav.ai", icon: Bot, el: Agents },
   { id: "settings", label: "nav.settings", icon: Gear, el: Settings },
