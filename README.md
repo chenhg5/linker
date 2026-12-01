@@ -168,7 +168,7 @@ make preview-app  # isolated Linker Preview on macOS
 
 For UI development, run `cd web && npm install`, start `linker daemon run` with an isolated `LINKER_HOME`, then use `LINKER_TOKEN=<token from daemon.json> npm run dev`. `make web` rebuilds the embedded UI. Never commit daemon tokens or real profiles.
 
-Release tags trigger [the release workflow](.github/workflows/release.yml). Add release notes to `CHANGELOG.md` before tagging. [The Mac packaging script](scripts/mac-package.sh) creates the packages; Developer ID signing and notarization depend on the configured release secrets. See the workflow for the current signing setup.
+Release tags trigger [the release workflow](.github/workflows/release.yml). Add release notes to `CHANGELOG.md` before tagging. [The Mac packaging script](scripts/mac-package.sh) creates the packages; Developer ID signing and notarization depend on the configured release secrets. See the workflow for the current signing setup. After publishing, the workflow downloads the packages on Linux, Windows and macOS and checks them ([scripts/verify-release.sh](scripts/verify-release.sh): checksums, versions, `.deb` and AppImage contents, Mac notarization), and its summary lists how long each job waited and ran ([scripts/release-jobs-report.sh](scripts/release-jobs-report.sh): a Mac job that never got a runner says so). To check an existing release again, run the workflow by hand with `verify_only`; both scripts also run locally (`scripts/verify-release.sh vX.Y.Z`, `scripts/release-jobs-report.sh <run id>`).
 
 </details>
 
