@@ -49,6 +49,12 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 
 ## Typical tasks
 
+**Import a Surge configuration.** Preview with `linker profile import-surge --file profile.conf
+--dry-run` / `import_surge_profile {conf, dry_run: true}`. Check the node/group/rule counts and
+skipped entries, then apply without dry-run. This replaces routing configuration and saves a
+recovery point first. Remote policy-path resources become ordinary subscriptions; use
+`linker sub update` / `update_subscriptions` to fetch their nodes.
+
 **Make chatgpt.com go through a US node.**
 1. `linker node list` / `list_nodes` (and `list_regions` if names don't say the country): pick a
    US node, say `us-la-01`. With several, `--via US` picks the fastest US node automatically.
@@ -106,7 +112,8 @@ error's `details` say what.
 | Add, replace or remove a policy group | `linker group set/remove` | `set_group` / `remove_group` |
 | Chain a node through another | `linker node via --name A --via B` | `set_node_via` |
 | Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |
-| Import nodes (links, base64, Clash YAML) | `linker node import --text "vless://..."` | `import_nodes` |
+| Import nodes (links, base64, Clash YAML, Surge policy lists) | `linker node import --text "vless://..."` | `import_nodes` |
+| Replace routing configuration from Surge .conf | `linker profile import-surge --file profile.conf --dry-run` | `import_surge_profile {conf, dry_run: true}` |
 | Remove nodes | `linker node remove --name N` | `remove_nodes` |
 | Add / edit / preview / update / remove a subscription | `linker sub add/set/preview/update/remove` | `add_subscription` / `set_subscription` / `preview_subscription` / `update_subscriptions` / `remove_subscription` |
 | Switch by network | `linker netpolicy set/remove` | `set_network_policy` / `remove_network_policy` |
