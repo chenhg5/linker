@@ -43,7 +43,9 @@ linker helper status
 sudo linker helper uninstall
 ```
 
-On Linux, run the helper as root yourself (for example from a systemd unit): `sudo linker helper run --owner-uid <your uid>`.
+On Linux, run the helper as root yourself (for example from a systemd unit): `sudo linker helper run` (with `sudo`, `--owner-uid` defaults to your user). It runs in the foreground until stopped.
+
+Where Linker cannot install the helper itself (the CLI daemon, and Linux), Settings says so up front and shows the command to run (`sudo linker helper run` on Linux, `sudo linker helper install` on macOS, with `--label` for a non-default helper); the switch turns on once the helper answers. `GET /v1/status` reports the same in `helper_setup`.
 
 ### What the helper accepts
 

@@ -12,7 +12,7 @@ logs, traffic, tokens, Helper recovery journals, or the update handoff state.
 **Include node credentials and subscription addresses** is off by default.
 A public export normalizes share links to structured nodes and omits their
 credentials, transport authentication parameters, REALITY key/ID fields,
-subscription/rule-set URLs and other configured URLs. URLs can contain access
+subscription/rule-set URLs, DNS policy server addresses and other configured URLs. URLs can contain access
 credentials in paths as well as queries. The file still contains configuration
 names, server addresses, rules and network-policy matches.
 
@@ -34,7 +34,9 @@ linker profile backup --file ./test.json --dry-run
 
 Choose a file or **Preview rollback** on a recovery point. The preview shows
 added, removed, modified and reordered configuration, with credential/URL
-values hidden. Merely previewing changes no configuration or cache files.
+values hidden. Rule differences use a longest common subsequence to show only
+added/deleted lines with their original/target line numbers, including moves
+as a deletion and an addition. Merely previewing changes no configuration or cache files.
 When subscription metadata is unavailable or a subscription's address changed,
 preview makes bounded read-only requests to validate the saved group choices.
 It holds those results only in memory until confirmation. Offline or unusable
@@ -88,8 +90,10 @@ enter the list; failed writes never cause existing recovery points to be
 removed. A newly saved point is finalized before the oldest are pruned.
 
 Recovery points precede Clash imports, whole-profile replacement, backup
-imports, rollback itself, and bulk rule edits. Rule mutations affecting at
-least two positions are also detected at the common apply boundary. Invalid
+imports, rollback itself, and bulk rule edits. Rule mutations involving at
+least two logical edits are also detected at the common apply boundary using
+line-based LCS. Single additions, removals, replacements and moves do not
+consume the recovery history merely because later line positions shift. Invalid
 or unchanged configuration and dry runs do not create points. Small routine
 settings changes and transient group/network selections are not a separate
 backup collector.
@@ -130,3 +134,11 @@ API endpoints use the existing authenticated loopback contract:
 
 MCP exposes `export_profile_backup`, `list_profile_backups`,
 `preview_profile_restore` and `restore_profile` with the same fields.
+
+Preview responses also include `issue_details` and `warning_details` arrays of
+`{code,params?}` for localized clients. `params.name` identifies a missing
+resource without copying credentials. The legacy English `issues`/`warnings`
+remain for CLI/MCP compatibility. Restore results include `warning_details` too.
+UI clients suppress codes already explained beside their controls (`preserve`,
+`missing_hint`, `subscription_checked`, `reload_failed`). Rule differences carry
+`line`; section/kind/line and setting keys are presentation-independent labels.

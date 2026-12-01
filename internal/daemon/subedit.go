@@ -87,7 +87,8 @@ func (s *Service) subMapping(before, after profile.Subscription) (view []profile
 }
 
 // nodeRefs lists where p names node n: groups, rules, the global policy,
-// nicknames, network policies.
+// nicknames, network policies, chains (n goes via another, or others via
+// n).
 func nodeRefs(p *profile.Profile, n string) []string {
 	var where []string
 	for _, g := range p.Groups {
@@ -113,10 +114,20 @@ func nodeRefs(p *profile.Profile, n string) []string {
 			}
 		}
 	}
+	if v, ok := p.Via[n]; ok && v != "" {
+		where = append(where, "via "+v)
+	}
+	for _, k := range slices.Sorted(maps.Keys(p.Via)) {
+		if p.Via[k] == n {
+			where = append(where, "via of "+k)
+		}
+	}
 	return where
 }
 
-// renameRefs points p's references to renamed nodes at their new names.
+// renameRefs points p's references to renamed nodes at their new names:
+// group members, rule policies, the global policy, nicknames, network
+// policies, and chains (via) on either side.
 func renameRefs(p *profile.Profile, renamed map[string]string) {
 	for i := range p.Groups {
 		for j, m := range p.Groups[i].Proxies {
@@ -149,6 +160,20 @@ func renameRefs(p *profile.Profile, renamed map[string]string) {
 				p.NetworkPolicies[i].Select[g] = n
 			}
 		}
+	}
+	// Chains: both the node that goes via another and the one it goes via.
+	if len(p.Via) > 0 {
+		via := make(map[string]string, len(p.Via))
+		for k, v := range p.Via {
+			if n, ok := renamed[k]; ok {
+				k = n
+			}
+			if n, ok := renamed[v]; ok {
+				v = n
+			}
+			via[k] = v
+		}
+		p.Via = via
 	}
 }
 

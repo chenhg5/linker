@@ -141,7 +141,7 @@ func TestBackupValidationAndRedactedDiff(t *testing.T) {
 	}
 	if !slices.ContainsFunc(changes, func(d Difference) bool {
 		return d.Section == "nodes" && d.Kind == "modified" && slices.Contains(d.Fields, "password")
-	}) || !slices.ContainsFunc(changes, func(d Difference) bool { return d.Section == "rules" && d.Kind == "reordered" }) {
+	}) || !slices.ContainsFunc(changes, func(d Difference) bool { return d.Section == "rules" && d.Kind == "removed" }) {
 		t.Fatal("sensitive or ordering change was missed")
 	}
 	full, _ := Export(old, nil, true)
@@ -149,5 +149,112 @@ func TestBackupValidationAndRedactedDiff(t *testing.T) {
 	b = bytes.Replace(b, []byte(`"version": 1`), []byte(`"version": 99`), 1)
 	if _, err := Decode(b); err == nil {
 		t.Fatal("unknown version accepted")
+	}
+}
+
+func TestDNSPolicyRedactionAndRuleLCS(t *testing.T) {
+	p := testProfile()
+	p.DNS.Policy = []profile.DNSPolicy{{Match: "example.com", Server: "https://dns.example/fixture-private"}}
+	d, _ := Export(p, nil, false)
+	encoded, _ := Encode(d)
+	if bytes.Contains(encoded, []byte("fixture-private")) {
+		t.Fatal("policy address leaked")
+	}
+	got, issues, err := Prepare(d, p)
+	if err != nil || len(issues) > 0 || got.DNS.Policy[0].Server != p.DNS.Policy[0].Server {
+		t.Fatal("policy restore failed")
+	}
+	current := p.Clone()
+	current.DNS.Policy[0].Server = "https://other.example/private"
+	_, issues, err = Prepare(d, current)
+	if err != nil || !slices.Contains(issues, "setting: dns.policy.0") {
+		t.Fatal("missing policy URL was not blocked")
+	}
+	for _, c := range []struct {
+		a, b           []string
+		added, removed int
+	}{
+		{[]string{"A", "B", "C"}, []string{"X", "A", "B", "C"}, 1, 0},
+		{[]string{"A", "B", "A"}, []string{"A", "A"}, 0, 1},
+		{[]string{"A", "B"}, []string{"B", "A"}, 1, 1},
+		{nil, []string{"A"}, 1, 0},
+	} {
+		ds := ruleDiff(c.a, c.b)
+		adds, dels := 0, 0
+		for _, d := range ds {
+			if d.Kind == "added" {
+				adds++
+			}
+			if d.Kind == "removed" {
+				dels++
+			}
+			if d.Line < 1 {
+				t.Fatal("missing line")
+			}
+		}
+		if adds != c.added || dels != c.removed {
+			t.Fatal("incorrect line changes", ds)
+		}
+	}
+}
+
+func TestRuleLCSRepeatedLines(t *testing.T) {
+	lists := [][]string{nil}
+	for n := 1; n <= 4; n++ {
+		for bits := 0; bits < 1<<n; bits++ {
+			v := []string{}
+			for i := 0; i < n; i++ {
+				if bits&(1<<i) > 0 {
+					v = append(v, "A")
+				} else {
+					v = append(v, "B")
+				}
+			}
+			lists = append(lists, v)
+		}
+	}
+	for _, a := range lists {
+		for _, b := range lists {
+			changes := ruleDiff(a, b)
+			want := len(a) + len(b) - 2*lcsRow(a, b, false)[len(b)]
+			if len(changes) != want {
+				t.Fatal("not a minimal edit script")
+			}
+			removed, added := map[int]bool{}, map[int]string{}
+			for _, c := range changes {
+				if c.Kind == "removed" {
+					if a[c.Line-1] != c.Before {
+						t.Fatal("wrong old line")
+					}
+					removed[c.Line-1] = true
+				} else {
+					if b[c.Line-1] != c.After {
+						t.Fatal("wrong new line")
+					}
+					added[c.Line-1] = c.After
+				}
+			}
+			kept := []string{}
+			for i, v := range a {
+				if !removed[i] {
+					kept = append(kept, v)
+				}
+			}
+			got := []string{}
+			for i := range b {
+				if v, ok := added[i]; ok {
+					got = append(got, v)
+				} else {
+					if len(kept) == 0 {
+						t.Fatal("missing kept line")
+					}
+					got = append(got, kept[0])
+					kept = kept[1:]
+				}
+			}
+			if !slices.Equal(got, b) || len(kept) != 0 {
+				t.Fatal("edit script does not reconstruct target")
+			}
+		}
 	}
 }

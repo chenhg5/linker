@@ -1,0 +1,38 @@
+package daemon
+
+import (
+	"github.com/chenhg5/linker/internal/api"
+	"strings"
+)
+
+// Keep legacy English strings for existing CLI/MCP clients. UI clients use
+// stable codes/parameters and never need to parse or translate server prose.
+func backupMessages(messages []string) []api.BackupMessage {
+	out := []api.BackupMessage{}
+	fixed := map[string]string{
+		"The system proxy, enhanced-mode state and helper handoff state will remain unchanged.":      "preserve",
+		"The backup's enhanced-mode switch is not restored.":                                         "preserve",
+		"Missing credentials or URLs: re-export the source with Include credentials enabled.":        "missing_hint",
+		"Required subscriptions could not be read. Check their availability and preview again.":      "subscription_hint",
+		"Required subscriptions were read for validation; no cache files are saved until you apply.": "subscription_checked",
+		"Subscription cache could not be saved; refresh subscriptions before restarting.":            "cache_failed",
+		"The enabled system proxy could not be updated to the restored listener.":                    "proxy_failed",
+		"Configuration was saved, but the core could not reload. The recovery point is available.":   "reload_failed",
+	}
+	for _, message := range messages {
+		code, ok := fixed[message]
+		m := api.BackupMessage{Code: code}
+		if !ok {
+			m.Code = "validation"
+			for _, pair := range [][2]string{{"node: ", "node"}, {"subscription: ", "subscription"}, {"rule set: ", "rule_set"}, {"setting: ", "setting"}, {"subscription unavailable: ", "subscription_unavailable"}, {"subscription has no usable nodes: ", "subscription_empty"}} {
+				if name, found := strings.CutPrefix(message, pair[0]); found {
+					m.Code = pair[1]
+					m.Params = map[string]string{"name": name}
+					break
+				}
+			}
+		}
+		out = append(out, m)
+	}
+	return out
+}

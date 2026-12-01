@@ -67,6 +67,11 @@ type Status struct {
 	// upgrades it), "missing" (not installed or not running), or empty
 	// where enhanced mode is not available.
 	Helper string `json:"helper,omitempty"`
+	// HelperSetup is set where enhanced mode is possible but this Linker
+	// cannot install the helper itself (the CLI daemon, Linux): what a
+	// person runs to start it. Clients ask for it while Helper is not
+	// "ready".
+	HelperSetup *HelperSetup `json:"helper_setup,omitempty"`
 	// NetworkPolicy is the network policy in force on this network (it
 	// may set Mode), or empty.
 	NetworkPolicy string `json:"network_policy,omitempty"`
@@ -242,6 +247,21 @@ type SubscriptionUpdateResult struct {
 	Skipped []node.SkippedItem `json:"skipped,omitempty"`
 	Error   string             `json:"error,omitempty"`
 }
+
+// HelperSetup tells a person how to start the Linker Helper themselves.
+type HelperSetup struct {
+	// Command to run in a terminal, e.g. "sudo linker helper install".
+	Command string `json:"command"`
+	// Mode is "install" (a system service that keeps running) or "run"
+	// (runs in the foreground: keep it running).
+	Mode string `json:"mode"`
+}
+
+// HelperSetup modes.
+const (
+	HelperSetupInstall = "install"
+	HelperSetupRun     = "run"
+)
 
 // RuleList is GET /v1/rules.
 type RuleList struct {
@@ -854,7 +874,13 @@ type RestorePreviewRequest struct {
 	Data     string `json:"data,omitempty"`
 	BackupID string `json:"backup_id,omitempty"`
 }
+type BackupMessage struct {
+	Code   string            `json:"code"`
+	Params map[string]string `json:"params,omitempty"`
+}
 type RestorePreview struct {
+	IssueDetails    []BackupMessage     `json:"issue_details"`
+	WarningDetails  []BackupMessage     `json:"warning_details"`
 	IncludesSecrets bool                `json:"includes_secrets"`
 	PreviewID       string              `json:"preview_id"`
 	BaseRevision    string              `json:"base_revision"`
@@ -869,6 +895,7 @@ type RestoreRequest struct {
 	DryRun    bool   `json:"dry_run,omitempty"`
 }
 type RestoreResult struct {
+	WarningDetails []BackupMessage `json:"warning_details"`
 	Change
 	BackupID    string `json:"backup_id,omitempty"`
 	ReloadError string `json:"reload_error,omitempty"`
