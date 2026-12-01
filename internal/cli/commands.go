@@ -621,7 +621,7 @@ func init() {
 			},
 		},
 		{
-			Noun: "device", Verb: "route", Summary: "set an exact SRC-IP-CIDR rule before MATCH; earlier rules still win", DryRun: true,
+			Noun: "device", Verb: "route", Summary: "put an exact SRC-IP-CIDR rule first, overriding existing site and app rules", DryRun: true,
 			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Required: true, Usage: "device IPv4 or IPv6 address"}, {Name: "via", Kind: KindString, Required: true, Usage: "follow, proxy, auto, direct, reject, country code or node:<name>"}},
 			Example: "linker device route --ip 192.168.1.50 --via direct --dry-run",
 			Run: func(ctx context.Context, e *Env) (any, error) {

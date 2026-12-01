@@ -10,7 +10,7 @@ traffic. Enhanced mode is not required.
 1. Connect the Mac and the other device to the same trusted network.
 2. Open **Devices** and turn on **Allow LAN access**. Start Linker on the
    Home page if the proxy is stopped.
-3. Choose the Mac address on that network. Enter that address and the
+3. Choose this Mac's IP address on that network. Enter that address and the
    displayed port in the other device's manual HTTP proxy settings, or
    SOCKS5 settings if supported. HTTP and SOCKS5 share the same port.
 4. Keep the device's gateway and DNS settings unchanged.
@@ -45,8 +45,9 @@ restores the profile's `listen` host. If that host is already a wildcard
 or LAN address, adjust it to loopback in Settings to restrict access.
 
 A device choice writes an ordinary `SRC-IP-CIDR` rule, `/32` for IPv4 or
-`/128` for IPv6, immediately before the final MATCH rule. Earlier rules
-still win. Global and Direct modes set these rules aside. Choices affect
+`/128` for IPv6, at the top of the rule list. This device choice takes
+precedence over existing site, app, category and subnet rules, including
+ad-blocking rules. Global and Direct modes set these rules aside. Choices affect
 new connections; they do not forcibly close existing connections.
 **Follow rules** removes only that device's exact source-address rules;
 it leaves broader subnet and compound rules intact. Rules can also be

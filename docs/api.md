@@ -127,7 +127,8 @@ recovery semantics, privacy and integration-test limitations.
 - `POST /v1/devices/route` accepts `{ip,via,dry_run?}`. `via` is `follow`,
   `proxy`, `auto`, `direct`, `reject`, a country code or `node:<name>`.
   It replaces exact source-host rules with an ordinary `SRC-IP-CIDR` rule
-  immediately before MATCH. Earlier rules retain precedence. `follow` removes
+  at the top of the rule list, before existing site, app, category and subnet
+  rules. `follow` removes
   only exact-host rules; other rules remain. Returns the usual Change.
 
 Connections and Requests additionally carry optional `source_ip`, `source_port`

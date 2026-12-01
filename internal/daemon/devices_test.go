@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/netip"
@@ -13,6 +14,7 @@ import (
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/route"
 )
 
 func TestDeviceSource(t *testing.T) {
@@ -117,7 +119,7 @@ func TestDeviceOldUsageFileAndRetention(t *testing.T) {
 
 func TestDeviceRulePlacementAndDryRun(t *testing.T) {
 	s, _ := newHistService(t)
-	s.prof.Rules = []string{"DOMAIN-SUFFIX,example.com,DIRECT", "SRC-IP-CIDR,192.0.2.0/24,DIRECT", "SRC-IP-CIDR,192.0.2.2/32,REJECT", "MATCH,DIRECT"}
+	s.prof.Rules = []string{"DOMAIN-SUFFIX,example.com,REJECT", "SRC-IP-CIDR,192.0.2.0/24,REJECT", "SRC-IP-CIDR,192.0.2.2/32,REJECT", "MATCH,DIRECT"}
 	before := slices.Clone(s.prof.Rules)
 	for _, dry := range []bool{true, false} {
 		ch, err := s.RouteDevice(api.DeviceRoute{IP: "::ffff:192.0.2.2", Via: "direct", DryRun: dry})
@@ -131,7 +133,7 @@ func TestDeviceRulePlacementAndDryRun(t *testing.T) {
 			t.Fatal("dry run changed rules")
 		}
 	}
-	want := []string{before[0], before[1], "SRC-IP-CIDR,192.0.2.2/32,DIRECT", before[3]}
+	want := []string{"SRC-IP-CIDR,192.0.2.2/32,DIRECT", before[0], before[1], before[3]}
 	if !slices.Equal(s.prof.Rules, want) {
 		t.Fatalf("rules: %v", s.prof.Rules)
 	}
@@ -148,7 +150,7 @@ func TestDeviceRulePlacementAndDryRun(t *testing.T) {
 	if _, err := s.RouteDevice(api.DeviceRoute{IP: "2001:db8::2", Via: "reject"}); err != nil {
 		t.Fatal(err)
 	}
-	if s.prof.Rules[len(s.prof.Rules)-2] != "SRC-IP-CIDR,2001:db8::2/128,REJECT" {
+	if s.prof.Rules[0] != "SRC-IP-CIDR,2001:db8::2/128,REJECT" {
 		t.Fatal(s.prof.Rules)
 	}
 	for _, req := range []api.DeviceRoute{{IP: "bad", Via: "direct"}, {IP: "192.0.2.2/32", Via: "direct"}, {IP: "127.0.0.1", Via: "direct"}, {IP: "192.0.2.2", Via: "bad"}, {IP: "192.0.2.2"}} {
@@ -156,7 +158,7 @@ func TestDeviceRulePlacementAndDryRun(t *testing.T) {
 			t.Fatalf("accepted %+v", req)
 		}
 	}
-	if r, err := profile.ParseRule(s.prof.Rules[len(s.prof.Rules)-2]); err != nil || !exactSourceRule(r, "2001:db8::2") {
+	if r, err := profile.ParseRule(s.prof.Rules[0]); err != nil || !exactSourceRule(r, "2001:db8::2") {
 		t.Fatal(r, err)
 	}
 }
@@ -188,4 +190,30 @@ func TestDeviceUsageRetainsCountersOnSnapshotFailure(t *testing.T) {
 	if err != nil || len(d.Devices) != 1 || d.Devices[0].Down != 150 {
 		t.Fatalf("device usage %+v %v", d, err)
 	}
+}
+
+// A TV explicitly set to direct must not be proxied or blocked by a
+// pre-existing site/app rule. Other devices must keep those rules.
+func TestDeviceChoiceOverridesExistingRules(t *testing.T) {
+	s, _ := newHistService(t)
+	s.prof.Rules = []string{"PROCESS-NAME,TV,REJECT", "DOMAIN-SUFFIX,example.com,REJECT", "SRC-IP-CIDR,192.0.2.0/24,REJECT", "MATCH,DIRECT"}
+	explain := func(source, host, process, want string) {
+		t.Helper()
+		ex, err := s.Explain(context.Background(), api.ExplainRequest{Request: route.Request{SrcIP: source, Host: host, Process: process}})
+		if err != nil || ex.Policy != want {
+			t.Fatalf("source %s host %s process %s: %+v %v; want %s", source, host, process, ex, err, want)
+		}
+	}
+	explain("192.0.2.2", "video.example.com", "TV", "REJECT")
+	if _, err := s.RouteDevice(api.DeviceRoute{IP: "192.0.2.2", Via: "direct"}); err != nil {
+		t.Fatal(err)
+	}
+	explain("192.0.2.2", "video.example.com", "TV", "DIRECT")
+	explain("192.0.2.2", "other.test", "TV", "DIRECT")
+	explain("192.0.2.2", "other.test", "other", "DIRECT")
+	explain("192.0.2.3", "video.example.com", "TV", "REJECT")
+	if _, err := s.RouteDevice(api.DeviceRoute{IP: "192.0.2.2", Via: "follow"}); err != nil {
+		t.Fatal(err)
+	}
+	explain("192.0.2.2", "video.example.com", "TV", "REJECT")
 }

@@ -135,6 +135,6 @@ nicknames:
 ## LAN devices
 
 The Devices page shares the existing `listen` port with `allow_lan`, and writes
-ordinary exact-host `SRC-IP-CIDR` rules immediately before MATCH. Earlier rules
-retain precedence. No gateway profile fields are added. See [LAN proxy devices](lan-devices.md)
+ordinary exact-host `SRC-IP-CIDR` rules at the top of the list, before existing
+site, app, category and subnet rules. No gateway profile fields are added. See [LAN proxy devices](lan-devices.md)
 for device setup, QR details and retained traffic semantics.

@@ -222,8 +222,8 @@ func exactSourceRule(r profile.Rule, ip string) bool {
 	return err == nil && p.Bits() == p.Addr().BitLen() && p.Addr().Unmap().String() == ip
 }
 
-// RouteDevice writes ordinary rules immediately before MATCH. Earlier
-// site, subnet and compound rules retain their precedence.
+// RouteDevice prepends an ordinary source-host rule, so a device choice
+// takes precedence over existing site, app, category and subnet rules.
 func (s *Service) RouteDevice(req api.DeviceRoute) (api.Change, error) {
 	ip, ok := clientIP(req.IP)
 	if !ok {
@@ -251,14 +251,11 @@ func (s *Service) RouteDevice(req api.DeviceRoute) (api.Change, error) {
 	if policy != "" {
 		prefix := netip.PrefixFrom(ip, ip.BitLen()).String()
 		line := fmt.Sprintf("SRC-IP-CIDR,%s,%s", prefix, policy)
-		at := len(p.Rules)
-		for i, l := range p.Rules {
-			if r, err := profile.ParseRule(l); err == nil && r.Type == profile.RuleMatch {
-				at = i
-				break
-			}
-		}
-		p.Rules = slices.Insert(p.Rules, at, line)
+		p.Rules = slices.Insert(p.Rules, 0, line)
 	}
-	return s.apply(p, req.DryRun, fmt.Sprintf("device %s route: %s (new connections; earlier rules take precedence)", ip, via))
+	summary := fmt.Sprintf("device %s follows remaining rules", ip)
+	if policy != "" {
+		summary = fmt.Sprintf("device %s route: %s (new connections; device rule placed first)", ip, via)
+	}
+	return s.apply(p, req.DryRun, summary)
 }
