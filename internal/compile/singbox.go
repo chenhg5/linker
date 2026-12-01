@@ -59,6 +59,10 @@ const TypeLoadBalance = "linker-load-balance"
 // one recovers. Like TypeLoadBalance, only Linker's core knows it.
 const TypeFallback = "linker-fallback"
 
+// TypeSmart is Linker's smart outbound: the member that scores best on
+// recent real connections and health checks.
+const TypeSmart = "linker-smart"
+
 // urlTestIdleTimeout is sing-box's default idle_timeout for url-test groups.
 const urlTestIdleTimeout = 30 * time.Minute
 
@@ -395,7 +399,25 @@ func (c *compiler) group(g profile.ResolvedGroup) obj {
 			c.warn("group %q: %s is a Linker extension to sing-box; only Linker's embedded core runs this config", g.Name, TypeFallback)
 			return o
 		}
-		c.warn("group %q: the Linker Helper is too old for fallback groups; using url-test until it is updated", g.Name)
+		if g.Type == profile.GroupFallback {
+			c.warn("group %q: the Linker Helper is too old for fallback groups; using url-test until it is updated", g.Name)
+		}
+		fallthrough
+	case profile.GroupSmart:
+		if g.Type == profile.GroupSmart && !c.opt.NoLinkerGroups {
+			o := obj{"type": TypeSmart, "tag": g.Name, "outbounds": g.Members, "url": firstNonEmpty(g.URL, c.r.TestURL)}
+			if g.Interval != "" {
+				o["interval"] = g.Interval
+			}
+			if g.Timeout > 0 {
+				o["timeout"] = fmt.Sprintf("%dms", g.Timeout)
+			}
+			c.warn("group %q: %s is a Linker extension to sing-box; only Linker's embedded core runs this config", g.Name, TypeSmart)
+			return o
+		}
+		if g.Type == profile.GroupSmart {
+			c.warn("group %q: the Linker Helper is too old for smart groups; using url-test until it is updated", g.Name)
+		}
 		fallthrough
 	default: // url-test
 		u := g.URL

@@ -1,0 +1,203 @@
+package singbox
+
+import (
+	"fmt"
+	"math"
+	"time"
+)
+
+// Smart groups score each member from what happened to it lately: real
+// connections through the group (did the connection open, how long it
+// took) and the group's own health checks. Scoring and the decision to
+// switch are pure functions of those results and the time, so they can be
+// tested with a made-up history.
+const (
+	// smartSamples results are kept per member, newest last.
+	smartSamples = 50
+	// smartHalfLife: a result this old counts half as much as a new one.
+	smartHalfLife = 10 * time.Minute
+	// smartLatencyRef is the latency (ms) that halves the speed part of a
+	// score: 100 × S² × ref / (ref + L).
+	smartLatencyRef = 500.0
+	// smartNoLatency is the latency assumed when nothing got through.
+	smartNoLatency = 5000.0
+	// smartCooldown: after a switch, the group only moves to a better
+	// member once this much time has passed (a member that is down is
+	// left at once).
+	smartCooldown = 5 * time.Minute
+	// A better member must score this much more than the current one,
+	// both relatively and in points.
+	smartMinGainRatio  = 1.15
+	smartMinGainPoints = 5.0
+	// smartMaxFailures real connection failures in a row take a member
+	// down until something gets through again.
+	smartMaxFailures = 3
+)
+
+// smartResult is one connection or health check through a member.
+type smartResult struct {
+	at   time.Time
+	ok   bool
+	ms   int  // how long it took, when ok
+	test bool // a health check, not a real connection
+}
+
+// smartHistory is what a smart group knows about one member.
+type smartHistory struct {
+	results    []smartResult // oldest first, at most smartSamples
+	failures   int           // real connection failures in a row
+	testFailed bool          // the latest health check failed
+}
+
+// add records a result: a success clears the failure streak and a failed
+// health check; a failed check or connection is remembered as such.
+func (h *smartHistory) add(r smartResult) {
+	h.results = append(h.results, r)
+	if len(h.results) > smartSamples {
+		h.results = append(h.results[:0:0], h.results[len(h.results)-smartSamples:]...)
+	}
+	switch {
+	case r.ok:
+		h.failures, h.testFailed = 0, false
+	case r.test:
+		h.testFailed = true
+	default:
+		h.failures++
+	}
+}
+
+// down says whether the member is unusable now, and why.
+func (h *smartHistory) down() (bool, string) {
+	switch {
+	case h.failures >= smartMaxFailures:
+		return true, fmt.Sprintf("%d connection failures in a row", h.failures)
+	case h.testFailed:
+		return true, "health check failed"
+	}
+	return false, ""
+}
+
+// smartScore is a member's score and what it is made of. It carries only
+// numbers, never addresses.
+type smartScore struct {
+	Known   bool    // there are results to score
+	Score   float64 // 0–100, higher is better
+	Success float64 // weighted success rate, 0–1
+	Latency float64 // weighted latency of successes, ms
+	Samples int     // results kept
+	Down    bool
+	Why     string // why it is down
+}
+
+// score scores a member at now. Each result weighs 0.5^(age/half-life).
+// Success rate S = (Σw·ok + 1) / (Σw + 1): one pretend success, so a
+// single early failure does not sink a member. Latency L is the weighted
+// mean of successful results. Score = 100 × S² × ref / (ref + L).
+func (h *smartHistory) score(now time.Time) smartScore {
+	s := smartScore{Samples: len(h.results)}
+	s.Down, s.Why = h.down()
+	if len(h.results) == 0 {
+		return s
+	}
+	var wAll, wOK, wMS float64
+	for _, r := range h.results {
+		age := max(now.Sub(r.at), 0)
+		w := math.Pow(0.5, float64(age)/float64(smartHalfLife))
+		wAll += w
+		if r.ok {
+			wOK += w
+			wMS += w * float64(r.ms)
+		}
+	}
+	s.Known = true
+	s.Success = (wOK + 1) / (wAll + 1)
+	s.Latency = smartNoLatency
+	if wOK > 0 {
+		s.Latency = wMS / wOK
+	}
+	s.Score = 100 * s.Success * s.Success * smartLatencyRef / (smartLatencyRef + s.Latency)
+	return s
+}
+
+// smartMove is why decide changed the member.
+type smartMove int
+
+const (
+	smartStay     smartMove = iota
+	smartFailover           // the current member is down
+	smartBetter             // another member scores clearly better
+)
+
+// smartDecide picks the member to use: cur is the current one (-1: none
+// yet), last when the group last switched. A member that is down is left
+// at once for the best member that is not; otherwise the group moves only
+// after the cooldown, to a member scoring at least 15% and 5 points more.
+// Members not scored yet are only picked when nothing else is up.
+func smartDecide(cur int, scores []smartScore, now, last time.Time) (int, smartMove) {
+	if len(scores) == 0 {
+		return -1, smartStay
+	}
+	best := -1
+	for i, s := range scores {
+		if s.Down || !s.Known {
+			continue
+		}
+		if best < 0 || s.Score > scores[best].Score {
+			best = i
+		}
+	}
+	if best < 0 { // nothing scored and up: the first member not down
+		for i, s := range scores {
+			if !s.Down {
+				best = i
+				break
+			}
+		}
+	}
+	if cur < 0 || cur >= len(scores) {
+		if best < 0 {
+			return 0, smartStay
+		}
+		return best, smartStay
+	}
+	c := scores[cur]
+	if c.Down {
+		if best < 0 || best == cur {
+			return cur, smartStay // everything is down: keep trying this one
+		}
+		return best, smartFailover
+	}
+	if best < 0 || best == cur || !scores[best].Known || now.Sub(last) < smartCooldown {
+		return cur, smartStay
+	}
+	if !c.Known {
+		// The current member has no results yet (the group just started
+		// and the first checks are still out): wait for them.
+		return cur, smartStay
+	}
+	b := scores[best].Score
+	if b >= c.Score*smartMinGainRatio && b-c.Score >= smartMinGainPoints {
+		return best, smartBetter
+	}
+	return cur, smartStay
+}
+
+// describe is a member's score for a switch reason: names and numbers
+// only.
+func (s smartScore) describe(name string) string {
+	if !s.Known {
+		return name + " (not tested yet)"
+	}
+	return fmt.Sprintf("%s %.0f (%.0f%% success, %.0f ms)", name, s.Score, 100*s.Success, s.Latency)
+}
+
+// smartReason says why the group moved from one member to another.
+func smartReason(move smartMove, from, to string, fs, ts smartScore) string {
+	switch move {
+	case smartFailover:
+		return fmt.Sprintf("%s is down (%s); %s", from, fs.Why, ts.describe(to))
+	case smartBetter:
+		return fmt.Sprintf("%s scores better than %s", ts.describe(to), fs.describe(from))
+	}
+	return ""
+}

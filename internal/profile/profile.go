@@ -42,6 +42,9 @@ const (
 	GroupFallback = "fallback"
 	// GroupLoadBalance spreads connections over its live members.
 	GroupLoadBalance = "load-balance"
+	// GroupSmart uses the member that scores best on recent real
+	// connections and health checks.
+	GroupSmart = "smart"
 )
 
 // Load-balance strategies.
@@ -232,7 +235,8 @@ type Group struct {
 	URL       string `yaml:"url,omitempty" json:"url,omitempty"`
 	Interval  string `yaml:"interval,omitempty" json:"interval,omitempty"`
 	Tolerance int    `yaml:"tolerance,omitempty" json:"tolerance,omitempty"`
-	// Timeout (ms) bounds one health check of a fallback group (default 5000).
+	// Timeout (ms) bounds one health check of a fallback or smart group
+	// (default 5000).
 	Timeout int `yaml:"timeout,omitempty" json:"timeout,omitempty"`
 }
 
@@ -426,9 +430,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			continue
 		}
 		switch g.Type {
-		case GroupSelect, GroupURLTest, GroupFallback, GroupLoadBalance:
+		case GroupSelect, GroupURLTest, GroupFallback, GroupLoadBalance, GroupSmart:
 		default:
-			errs = append(errs, fmt.Errorf("group %q: type %q, want select, url-test, fallback or load-balance", g.Name, g.Type))
+			errs = append(errs, fmt.Errorf("group %q: type %q, want select, url-test, fallback, load-balance or smart", g.Name, g.Type))
 		}
 		switch {
 		case g.Strategy == "":

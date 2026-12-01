@@ -157,16 +157,26 @@ proxies:
 groups:
   - {name: Proxy, type: select, proxies: [HK, DIRECT]}
   - {name: F, type: fallback, proxies: [HK, DIRECT], interval: 1h, timeout: 2500}
-rules: ["MATCH,F"]
+  - {name: S, type: smart, proxies: [HK, DIRECT], interval: 1h, timeout: 2500}
+rules: ["DOMAIN,s.example.com,S", "MATCH,F"]
 `
-	find := func(m map[string]any) map[string]any {
+	findTag := func(m map[string]any, tag string) map[string]any {
 		for _, o := range m["outbounds"].([]any) {
-			if o.(map[string]any)["tag"] == "F" {
+			if o.(map[string]any)["tag"] == tag {
 				return o.(map[string]any)
 			}
 		}
-		t.Fatal("no F")
+		t.Fatal("no " + tag)
 		return nil
+	}
+	find := func(m map[string]any) map[string]any { return findTag(m, "F") }
+	sm := findTag(build(t, y, Options{}), "S")
+	if sm["type"] != TypeSmart || sm["url"] != "https://check.example.com/204" || sm["interval"] != "1h" || sm["timeout"] != "2500ms" ||
+		fmt.Sprint(sm["outbounds"]) != "[HK DIRECT]" {
+		t.Fatalf("smart: %v", sm)
+	}
+	if sm = findTag(build(t, y, Options{NoLinkerGroups: true}), "S"); sm["type"] != "urltest" || sm["idle_timeout"] != "1h" {
+		t.Fatalf("smart for an old Helper: %v", sm)
 	}
 	f := find(build(t, y, Options{}))
 	if f["type"] != TypeFallback || f["url"] != "https://check.example.com/204" || f["interval"] != "1h" || f["timeout"] != "2500ms" ||

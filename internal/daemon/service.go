@@ -149,6 +149,7 @@ type Service struct {
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex
 	fallbackNow    map[string]string
+	smartSeen      map[string]time.Time // latest switch seen per smart group
 	migration      migrationState
 	collectNetwork func(context.Context, []string) netaudit.Report
 	home           string
@@ -656,7 +657,7 @@ func (s *Service) handOffToHelper() {
 
 func hasLinkerGroups(r *profile.Resolved) bool {
 	for _, g := range r.Groups {
-		if g.Type == profile.GroupLoadBalance || g.Type == profile.GroupFallback {
+		if g.Type == profile.GroupLoadBalance || g.Type == profile.GroupFallback || g.Type == profile.GroupSmart {
 			return true
 		}
 	}
@@ -1234,11 +1235,11 @@ func (s *Service) groupsLocked() ([]core.GroupState, error) {
 		if err != nil {
 			return nil, err
 		}
-		// With an old Linker Helper the core runs fallback as url-test;
-		// say what the profile says.
+		// With an old Linker Helper the core runs fallback and smart
+		// groups as url-test; say what the profile says.
 		for i := range live {
 			for _, g := range s.prof.Groups {
-				if g.Name == live[i].Name && g.Type == profile.GroupFallback {
+				if g.Name == live[i].Name && (g.Type == profile.GroupFallback || g.Type == profile.GroupSmart) {
 					live[i].Type = g.Type
 				}
 			}

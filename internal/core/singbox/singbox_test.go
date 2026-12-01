@@ -116,6 +116,7 @@ groups:
   - {name: Proxy, type: select, proxies: [Auto, SS, VLESS, DIRECT, REJECT]}
   - {name: Auto, type: url-test, proxies: [SS, VLESS, GRPC, TROJAN, HY2, TUIC, VMESS], interval: 10m, tolerance: 80}
   - {name: Backup, type: fallback, proxies: [SOCKS, HTTP], interval: 1h, timeout: 3000}
+  - {name: Smart, type: smart, proxies: [SOCKS, HTTP], interval: 1h, timeout: 3000}
   - {name: Everything, type: url-test, include_all: true}
   - {name: Fastest, type: select, include_all: true, pick: speed}
   - {name: "App: Slack", type: select, include_all: true, proxies: [DIRECT, Proxy, Fastest]}
@@ -137,6 +138,7 @@ rules:
   - DOMAIN-REGEX,^ads\.,REJECT
   - PROCESS-NAME,Telegram,Proxy
   - PROCESS-PATH,/usr/bin/curl,Backup
+  - PROCESS-PATH,/usr/bin/wget,Smart
   - IN-USER,work,Auto
   - DST-PORT,6881-6889,DIRECT
   - SRC-PORT,50000,DIRECT

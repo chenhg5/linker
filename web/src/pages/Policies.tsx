@@ -9,7 +9,15 @@ import { ImportDialog } from "../components/dialogs";
 import { ExportDialog, ShareDialog } from "../components/NodeExport";
 
 const groupLabel = (type: string) =>
-  type === "url-test" ? "group.url-test" : type === "fallback" ? "group.fallback" : type === "load-balance" ? "group.load-balance" : "group.select";
+  type === "url-test"
+    ? "group.url-test"
+    : type === "fallback"
+      ? "group.fallback"
+      : type === "load-balance"
+        ? "group.load-balance"
+        : type === "smart"
+          ? "group.smart"
+          : "group.select";
 
 export default function Policies() {
   const { status, refresh, delays, runTest, testing } = useApp();
@@ -36,6 +44,22 @@ export default function Policies() {
     };
     const lines = ahead.map((m) => t("pol.backupWhy", { name: m, reason: reason(g.unhealthy?.[m]) }));
     return [t("pol.backupUsing", { name: g.selected }), ...lines].join("\n");
+  };
+  // Why a smart group last moved: the core's reason is English, so it is
+  // worded again from its parts.
+  const switchWhy = (g: GroupState) => {
+    const sw = g.last_switch;
+    if (!sw) return "";
+    if (!sw.failover) return t("pol.switchBetter", { from: sw.from, to: sw.to });
+    const fails = /is down \((\d+) connection failures in a row\)/.exec(sw.reason);
+    if (fails) return t("pol.switchDownFailures", { from: sw.from, n: fails[1] });
+    if (/is down \(health check failed\)/.test(sw.reason)) return t("pol.switchDownCheck", { from: sw.from });
+    return t("pol.switchDown", { from: sw.from });
+  };
+  const scoreDetail = (g: GroupState, m: string) => {
+    const sc = g.scores?.[m];
+    if (!sc || sc.samples === 0) return t("pol.scoreDetailNone");
+    return t("pol.scoreDetail", { score: sc.score, rate: Math.round(sc.success_rate * 100), ms: sc.latency_ms ?? 0, n: sc.samples });
   };
   const members = (g: GroupState) => {
     let ms = needle ? g.members.filter((m) => m.toLowerCase().includes(needle)) : [...g.members];
@@ -149,17 +173,30 @@ export default function Policies() {
                 <Zap size={13} /> {t("pol.test")}
               </button>
             </div>
+            {g.last_switch && (
+              <p className="-mt-1.5 mb-3 truncate text-[12px] text-muted" title={g.last_switch.reason}>
+                {t("pol.lastSwitch", {
+                  time: new Date(g.last_switch.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+                  from: g.last_switch.from,
+                  to: g.last_switch.to,
+                })}
+                {" · "}
+                {switchWhy(g)}
+              </p>
+            )}
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {members(g).map((m) => {
                 const n = nodeByName.get(m);
                 // A load balancer has no one choice: each connection picks.
                 const active = g.type !== "load-balance" && g.selected === m;
                 const d = delays[m];
+                const sc = g.scores?.[m];
                 return (
                   <button
                     key={m}
                     onClick={() => select(g, m)}
                     disabled={g.type !== "select"}
+                    title={g.scores ? scoreDetail(g, m) : undefined}
                     className={`group relative flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-all active:scale-[0.99] disabled:cursor-default ${
                       active ? "border-accent bg-accent/[0.07] ring-1 ring-accent" : "border-line hover:border-fg/20 hover:bg-fg/[0.02]"
                     }`}
@@ -168,6 +205,15 @@ export default function Policies() {
                       <div className="flex items-center gap-1.5">
                         <span className="truncate font-medium">{m}</span>
                         {active && <Check size={13} className="shrink-0 text-accent" strokeWidth={3} />}
+                        {g.scores && (
+                          <span
+                            className={`ml-auto shrink-0 rounded px-1.5 py-px text-[10px] font-medium tabular-nums ${
+                              sc?.down ? "bg-bad/15 text-bad" : !sc || sc.samples === 0 ? "bg-fg/5 text-muted" : "bg-accent/10 text-accent"
+                            }`}
+                          >
+                            {sc?.down ? t("pol.scoreDown") : !sc || sc.samples === 0 ? t("pol.scoreUntested") : t("pol.score", { n: sc.score })}
+                          </span>
+                        )}
                       </div>
                       <div className="truncate text-[11px] text-muted">
                         {n

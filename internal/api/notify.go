@@ -12,6 +12,7 @@ const (
 	EvSubExpiring     = "sub.expiring"      // name, date: expires within 7 days
 	EvSubLow          = "sub.low"           // name: 90% of the data used
 	EvGroupFailover   = "group.failover"    // group, from, to: an automatic group left a line that stopped answering
+	EvGroupSmart      = "group.smart"       // group, from, to, reason: a smart group moved to a member that scores better
 	EvUpdateAvailable = "update.available"  // version, current: a newer Linker is out
 	EvTUNFailed       = "tun.failed"        // error: enhanced mode could not start; back to normal mode
 	EvHelperLost      = "helper.lost"       // the Linker Helper stopped answering while enhanced mode is on
@@ -24,6 +25,7 @@ const (
 var Events = map[string][]string{
 	EvSubExpired: {"name", "date"}, EvSubExhausted: {"name"}, EvSubExpiring: {"name", "date"}, EvSubLow: {"name"},
 	EvGroupFailover:   {"group", "from", "to"},
+	EvGroupSmart:      {"group", "from", "to", "reason"},
 	EvUpdateAvailable: {"version", "current"},
 	EvTUNFailed:       {"error"}, EvHelperLost: nil,
 	EvNetPolicy:   {"name"},
@@ -39,13 +41,14 @@ const (
 	NoteNetwork      = "network"      // a network policy took effect
 	NoteTemporary    = "temporary"    // a temporary rule ended
 	NoteModules      = "modules"      // a module has a newer version to look at
+	NoteSmart        = "smart"        // a smart group moved to a member that scores better
 )
 
 // NoteCategories are the categories in display order, and NoteDefaults
 // whether each is on when the person has not chosen.
 var (
-	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork, NoteTemporary, NoteModules}
-	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false, NoteModules: true}
+	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork, NoteTemporary, NoteModules, NoteSmart}
+	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false, NoteModules: true, NoteSmart: false}
 )
 
 // Notification is something Linker tells people about: made from a coded

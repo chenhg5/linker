@@ -690,6 +690,9 @@ func init() {
 				{Name: "update", Kind: KindString, Usage: "true or false: a newer Linker is out"},
 				{Name: "failover", Kind: KindString, Usage: "true or false: an automatic group left a line that stopped answering"},
 				{Name: "network", Kind: KindString, Usage: "true or false: a network policy took effect"},
+				{Name: "temporary", Kind: KindString, Usage: "true or false: a temporary rule ended"},
+				{Name: "modules", Kind: KindString, Usage: "true or false: a module has a newer version to look at"},
+				{Name: "smart", Kind: KindString, Usage: "true or false: a smart group moved to a member that scores better"},
 			},
 			Example: "linker notification set --failover true",
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -1085,19 +1088,19 @@ func init() {
 		},
 		{
 			Noun: "group", Verb: "set", DryRun: true,
-			Summary: "add a policy group or replace the one with this name: select, url-test (fastest), fallback or load-balance; saves a recovery point first",
+			Summary: "add a policy group or replace the one with this name: select, url-test (fastest), fallback, load-balance or smart (best recent results); saves a recovery point first",
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindString, Required: true, Usage: "group name"},
-				{Name: "type", Kind: KindString, Required: true, Usage: "select, url-test, fallback or load-balance"},
+				{Name: "type", Kind: KindString, Required: true, Usage: "select, url-test, fallback, load-balance or smart"},
 				{Name: "proxies", Kind: KindStrings, Usage: "members: nodes, groups, DIRECT or REJECT (repeat or comma-separate)"},
 				{Name: "use", Kind: KindStrings, Usage: "add every node of these subscriptions"},
 				{Name: "filter", Kind: KindString, Usage: "with --use: keep only nodes whose name matches this regex"},
 				{Name: "include-all", Kind: KindBool, Usage: "add every node"},
 				{Name: "country", Kind: KindString, Usage: "add every node that exits in this country (ISO code, as measured)"},
 				{Name: "strategy", Kind: KindString, Usage: "load-balance: round-robin (default) or consistent-hashing"},
-				{Name: "url", Kind: KindString, Usage: "url-test, fallback, load-balance: health check URL"},
+				{Name: "url", Kind: KindString, Usage: "url-test, fallback, load-balance, smart: health check URL"},
 				{Name: "interval", Kind: KindString, Usage: "health check interval, e.g. 5m"},
-				{Name: "timeout", Kind: KindInt, Usage: "fallback: milliseconds one health check may take (default 5000)"},
+				{Name: "timeout", Kind: KindInt, Usage: "fallback, smart: milliseconds one health check may take (default 5000)"},
 			},
 			Example: "linker group set --name Balance --type load-balance --proxies hk-01,jp-01 --strategy consistent-hashing",
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -1806,7 +1809,25 @@ func humanNodes(w io.Writer, v any) {
 
 func humanGroups(w io.Writer, v any) {
 	for _, g := range v.([]core.GroupState) {
-		fmt.Fprintf(w, "%s (%s) → %s\n    %s\n", g.Name, g.Type, g.Selected, strings.Join(g.Members, " · "))
+		members := g.Members
+		if len(g.Scores) > 0 {
+			members = nil
+			for _, m := range g.Members {
+				sc, ok := g.Scores[m]
+				switch {
+				case !ok || sc.Samples == 0:
+					members = append(members, m+" (not tested)")
+				case sc.Down:
+					members = append(members, fmt.Sprintf("%s %d, down", m, sc.Score))
+				default:
+					members = append(members, fmt.Sprintf("%s %d (%.0f%%, %d ms)", m, sc.Score, 100*sc.SuccessRate, sc.LatencyMS))
+				}
+			}
+		}
+		fmt.Fprintf(w, "%s (%s) → %s\n    %s\n", g.Name, g.Type, g.Selected, strings.Join(members, " · "))
+		if sw := g.LastSwitch; sw != nil {
+			fmt.Fprintf(w, "    last switch %s: %s → %s, %s\n", sw.At.Local().Format("15:04"), sw.From, sw.To, sw.Reason)
+		}
 	}
 }
 

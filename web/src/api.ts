@@ -19,13 +19,32 @@ export class LinkerError extends Error {
 
 export interface GroupState {
   name: string;
-  type: "select" | "url-test" | "fallback" | "load-balance" | string;
+  type: "select" | "url-test" | "fallback" | "load-balance" | "smart" | string;
   strategy?: "round-robin" | "consistent-hashing" | string; // load-balance only
   members: string[];
   selected: string;
   now?: string;
   // Fallback groups: members that are down, and why.
   unhealthy?: Record<string, string>;
+  // Smart groups: each member's score (numbers only) and the latest switch.
+  scores?: Record<string, MemberScore>;
+  last_switch?: GroupSwitch;
+}
+
+export interface MemberScore {
+  score: number; // 0–100
+  success_rate: number; // 0–1
+  latency_ms?: number;
+  samples: number; // 0: not tested yet
+  down?: boolean;
+}
+
+export interface GroupSwitch {
+  from: string;
+  to: string;
+  reason: string; // English, member names and numbers only
+  failover?: boolean;
+  at: string;
 }
 
 export interface SystemProxy {

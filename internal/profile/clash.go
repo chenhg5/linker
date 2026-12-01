@@ -93,6 +93,15 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 			grp.Type = GroupURLTest
 		case "fallback":
 			grp.Type = GroupFallback
+		case "smart":
+			// mihomo's Smart variant. Linker scores members its own way;
+			// its tuning options do not carry over.
+			grp.Type = GroupSmart
+			for _, k := range []string{"uselightgbm", "collectdata", "strategy", "policy-priority", "sample-rate", "prefer-asn"} {
+				if _, ok := g[k]; ok {
+					warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("smart option %s is not imported; Linker scores members by recent connections and health checks", k)})
+				}
+			}
 		case "load-balance":
 			grp.Type = GroupLoadBalance
 			switch st, _ := g["strategy"].(string); st {
@@ -117,10 +126,10 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 		if iv := clashInt(g["interval"]); iv > 0 {
 			grp.Interval = fmt.Sprintf("%ds", iv)
 		}
-		if grp.Type != GroupLoadBalance {
+		if grp.Type != GroupLoadBalance && grp.Type != GroupSmart {
 			grp.Tolerance = clashInt(g["tolerance"])
 		}
-		if grp.Type == GroupFallback {
+		if grp.Type == GroupFallback || grp.Type == GroupSmart {
 			grp.Timeout = clashInt(g["timeout"]) // milliseconds, as Linker's
 		}
 		if f, ok := g["filter"].(string); ok && f != "" {

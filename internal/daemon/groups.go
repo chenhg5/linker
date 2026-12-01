@@ -10,7 +10,7 @@ import (
 	"github.com/chenhg5/linker/internal/profile"
 )
 
-var groupTypes = []string{profile.GroupSelect, profile.GroupURLTest, profile.GroupFallback, profile.GroupLoadBalance}
+var groupTypes = []string{profile.GroupSelect, profile.GroupURLTest, profile.GroupFallback, profile.GroupLoadBalance, profile.GroupSmart}
 
 // SetGroup adds a policy group or replaces the one with the same name, so
 // agents can build groups (load balancing included) without editing the

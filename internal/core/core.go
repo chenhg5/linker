@@ -37,7 +37,7 @@ type Core interface {
 // GroupState is the live state of one policy group.
 type GroupState struct {
 	Name string `json:"name"`
-	Type string `json:"type"` // select, url-test, fallback, load-balance
+	Type string `json:"type"` // select, url-test, fallback, load-balance, smart
 	// Strategy of a load-balance group: round-robin or consistent-hashing.
 	Strategy string   `json:"strategy,omitempty"`
 	Members  []string `json:"members"`
@@ -47,6 +47,30 @@ type GroupState struct {
 	// Unhealthy maps the members of a fallback group that are down to the
 	// reason (a failed health check, or connection failures in a row).
 	Unhealthy map[string]string `json:"unhealthy,omitempty"`
+	// Scores of a smart group's members (numbers only, never addresses).
+	Scores map[string]MemberScore `json:"scores,omitempty"`
+	// LastSwitch is a smart group's latest move to another member.
+	LastSwitch *GroupSwitch `json:"last_switch,omitempty"`
+}
+
+// MemberScore is how a smart group rates a member, from recent real
+// connections and health checks.
+type MemberScore struct {
+	Score       int     `json:"score"`        // 0–100, higher is better
+	SuccessRate float64 `json:"success_rate"` // 0–1, recent results weigh more
+	LatencyMS   int     `json:"latency_ms,omitempty"`
+	Samples     int     `json:"samples"` // results kept; 0: not tested yet
+	Down        bool    `json:"down,omitempty"`
+}
+
+// GroupSwitch is a smart group's move from one member to another and why.
+// Reason names members only.
+type GroupSwitch struct {
+	From     string    `json:"from"`
+	To       string    `json:"to"`
+	Reason   string    `json:"reason"`
+	Failover bool      `json:"failover,omitempty"` // From was down
+	At       time.Time `json:"at"`
 }
 
 // Delay is one latency measurement.

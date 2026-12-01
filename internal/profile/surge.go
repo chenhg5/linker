@@ -84,7 +84,7 @@ func SurgeForImport(body []byte) (*Profile, []ImportWarning, error) {
 		}
 		g := Group{Name: e.Key, Type: strings.ToLower(f[0])}
 		switch g.Type {
-		case GroupSelect, GroupURLTest, GroupFallback, GroupLoadBalance:
+		case GroupSelect, GroupURLTest, GroupFallback, GroupLoadBalance, GroupSmart:
 		default:
 			warn(e, "unsupported group type")
 			continue
@@ -125,7 +125,7 @@ func SurgeForImport(body []byte) (*Profile, []ImportWarning, error) {
 			case "timeout":
 				// Surge: seconds per health check; Linker: milliseconds.
 				if n, err := strconv.ParseFloat(v, 64); err == nil && n > 0 {
-					if g.Type == GroupFallback {
+					if g.Type == GroupFallback || g.Type == GroupSmart {
 						g.Timeout = int(n * 1000)
 					}
 				} else {

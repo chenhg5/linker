@@ -184,6 +184,16 @@ func (c *Core) Groups() ([]core.GroupState, error) {
 			out = append(out, st)
 			continue
 		}
+		if sm, ok := ob.(*smart); ok {
+			st := core.GroupState{Name: ob.Tag(), Type: "smart", Members: sm.All()}
+			if sel := sm.Selected(""); sel != nil {
+				st.Selected = sel.Tag()
+				st.Now = group.RealTag(sel, "")
+			}
+			st.Scores, st.LastSwitch = sm.Scores()
+			out = append(out, st)
+			continue
+		}
 		if lb, ok := ob.(*loadBalance); ok {
 			st := core.GroupState{Name: ob.Tag(), Type: "load-balance", Strategy: "round-robin", Members: lb.All()}
 			if lb.hashing {

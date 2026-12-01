@@ -130,7 +130,17 @@ export default function Overview() {
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center gap-2">
                         <span className="truncate font-medium">{g.name}</span>
-                        <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">{t(g.type === "url-test" ? "group.url-test" : "group.select")}</span>
+                        <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">{t(
+                          g.type === "url-test"
+                            ? "group.url-test"
+                            : g.type === "fallback"
+                              ? "group.fallback"
+                              : g.type === "load-balance"
+                                ? "group.load-balance"
+                                : g.type === "smart"
+                                  ? "group.smart"
+                                  : "group.select",
+                        )}</span>
                       </div>
                       <div className="mt-0.5 flex items-center gap-1 truncate text-[12px] text-muted">
                         <ArrowRight size={11} className="shrink-0" />
