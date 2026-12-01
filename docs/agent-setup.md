@@ -23,7 +23,7 @@ command -v linker || ls ~/.local/bin/linker /Applications/Linker.app/Contents/Re
 - Not found otherwise: install it from source (needs Go; Go downloads the right toolchain):
 
   ```bash
-  go install -tags with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api \
+  go install -tags with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp \
     github.com/chenhg5/linker/cmd/linker@main
   ```
 

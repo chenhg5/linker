@@ -442,6 +442,13 @@ func (c *compiler) dns() (obj, error) {
 		return nil, err
 	}
 	delete(ds, "domain_resolver") // the direct resolver cannot resolve itself
+	if r.TUN && ds["type"] == "local" {
+		// In enhanced mode the system's resolver points into the TUN
+		// interface, that is, back at this core: asking it would loop.
+		// Ask the DNS server the network hands out (DHCP) instead, over
+		// the real interface.
+		ds = obj{"type": "dhcp", "tag": TagDNSDirect}
+	}
 	servers := []any{ds}
 	final := TagDNSDirect
 	if len(r.DNS.Remote) > 0 && r.Mode != profile.ModeDirect {
@@ -451,6 +458,9 @@ func (c *compiler) dns() (obj, error) {
 		rs, err := dnsServer(TagDNSRemote, r.DNS.Remote[0])
 		if err != nil {
 			return nil, err
+		}
+		if r.TUN && rs["type"] == "local" {
+			rs = obj{"type": "dhcp", "tag": TagDNSRemote} // see the direct server
 		}
 		if rs["type"] != "local" {
 			// Remote DNS goes through the same policy as unmatched traffic.

@@ -1,6 +1,6 @@
 # sing-box features compiled into Linker. QUIC protocols (Hysteria2, TUIC)
 # need with_quic, uTLS/REALITY need with_utls, TUN needs with_gvisor.
-TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api
+TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp
 SINGBOX_VERSION := $(shell go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Info.plist wants a plain number: v0.1.0 -> 0.1.0, anything else -> 0.0.0.

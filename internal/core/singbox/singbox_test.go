@@ -141,6 +141,16 @@ rules:
 	if err := c.Check(b); err != nil {
 		t.Fatalf("rich profile: %v\n%s", err, b)
 	}
+	// Enhanced mode: the TUN inbound, and DHCP for the "system" resolver.
+	tun := strings.Replace(rich, "mode: rule", "mode: rule\ntun: true", 1)
+	tun = strings.Replace(tun, `direct: ["223.5.5.5"]`, `direct: [system]`, 1)
+	tb := compileProfile(t, tun, compile.Options{})
+	if !strings.Contains(string(tb), `"type": "dhcp"`) || !strings.Contains(string(tb), `"type": "tun"`) {
+		t.Fatalf("tun profile: no dhcp DNS or tun inbound:\n%s", tb)
+	}
+	if err := c.Check(tb); err != nil {
+		t.Fatalf("tun profile: %v\n%s", err, tb)
+	}
 	for _, mode := range []string{"global", "direct"} {
 		y := strings.Replace(rich, "mode: rule", "mode: "+mode, 1)
 		if err := c.Check(compileProfile(t, y, compile.Options{})); err != nil {
