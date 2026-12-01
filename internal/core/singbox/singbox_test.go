@@ -25,17 +25,18 @@ import (
 func freePort(t *testing.T) int {
 	t.Helper()
 	// Shadowsocks listens on TCP and UDP on the same port, and Windows
-	// reserves some UDP ports that look free over TCP: check both.
-	for i := 0; i < 50; i++ {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
+	// reserves some UDP ports that look free over TCP. Start from a port
+	// the system gave out for UDP, then check TCP on it.
+	for i := 0; i < 100; i++ {
+		u, err := net.ListenPacket("udp", "127.0.0.1:0")
 		if err != nil {
 			t.Fatal(err)
 		}
-		port := l.Addr().(*net.TCPAddr).Port
-		u, err := net.ListenPacket("udp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-		l.Close()
+		port := u.LocalAddr().(*net.UDPAddr).Port
+		l, err := net.Listen("tcp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
+		u.Close()
 		if err == nil {
-			u.Close()
+			l.Close()
 			return port
 		}
 	}
