@@ -173,7 +173,9 @@ jobs:
         run: |
           sudo apt-get install -y -q ./dist/*.deb
           desktop-file-validate /usr/share/applications/dev.linker.app.desktop
-          sh scripts/linux-app-smoke.sh linux-app.png
+          echo "user namespaces restricted: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo n/a)"
+          ls -l /etc/apparmor.d/dev.linker.app
+          LINKER_SMOKE_SANDBOX=1 sh scripts/linux-app-smoke.sh linux-app.png
       - uses: actions/upload-artifact@v4
         with:
           name: Linker-linux-${{ matrix.arch }}

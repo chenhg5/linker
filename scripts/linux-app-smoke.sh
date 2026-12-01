@@ -38,6 +38,15 @@ if [ -z "$ok" ]; then
 	exit 1
 fi
 echo "PASS linker-app started and its daemon answers"
+# LINKER_SMOKE_SANDBOX=1: the .deb's AppArmor profile must keep WebKit's
+# sandbox on (where user namespaces are restricted, as on Ubuntu 24.04).
+if [ "${LINKER_SMOKE_SANDBOX:-}" = 1 ]; then
+	if grep -q "webkit sandbox off" "$T/home/app.log" 2> /dev/null; then
+		echo "FAIL WebKit's sandbox was turned off: the AppArmor profile is not in effect" >&2
+		exit 1
+	fi
+	echo "PASS WebKit's sandbox stays on"
+fi
 kill -0 "$APP" 2> /dev/null && echo "PASS linker-app is still running" || { echo "FAIL linker-app exited" >&2; exit 1; }
 if [ -n "$SHOT" ] && command -v xwd > /dev/null && command -v convert > /dev/null; then
 	sleep 2

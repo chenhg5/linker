@@ -67,6 +67,7 @@ func run() error {
 		}
 	}
 
+	webkitSandbox()
 	exe, _ := os.Executable()
 	noUpdates := ""
 	if isPreview() {

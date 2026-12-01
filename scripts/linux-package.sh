@@ -58,6 +58,43 @@ ln -s ../lib/linker/linker-app "$d/usr/bin/linker-app"
 desktop /usr/bin/linker-app > "$d/usr/share/applications/$ID.desktop"
 install -m 0644 cmd/linker-app/build/icon-256.png "$d/usr/share/icons/hicolor/256x256/apps/$ID.png"
 install -m 0644 LICENSE "$d/usr/share/doc/linker/copyright"
+# AppArmor: Ubuntu 24.04 lets only programs whose profile allows it create
+# the user namespace WebKit's sandbox (bubblewrap) needs. The profile is
+# installed only where AppArmor 4 is (its abi/4.0 knows "userns").
+mkdir -p "$d/usr/share/linker"
+cat > "$d/usr/share/linker/apparmor-$ID" <<PROFILE
+abi <abi/4.0>,
+include <tunables/global>
+
+profile $ID /usr/lib/linker/linker-app flags=(unconfined) {
+  userns,
+
+  include if exists <local/$ID>
+}
+PROFILE
+cat > "$d/DEBIAN/postinst" <<SCRIPT
+#!/bin/sh
+set -e
+if [ "\$1" = configure ] && [ -e /etc/apparmor.d/abi/4.0 ]; then
+	install -m 0644 /usr/share/linker/apparmor-$ID /etc/apparmor.d/$ID
+	if command -v apparmor_parser > /dev/null && [ -d /sys/kernel/security/apparmor ]; then
+		apparmor_parser -r -T -W /etc/apparmor.d/$ID || true
+	fi
+fi
+SCRIPT
+cat > "$d/DEBIAN/postrm" <<SCRIPT
+#!/bin/sh
+set -e
+if [ "\$1" = remove ] || [ "\$1" = purge ]; then
+	if [ -e /etc/apparmor.d/$ID ]; then
+		if command -v apparmor_parser > /dev/null && [ -d /sys/kernel/security/apparmor ]; then
+			apparmor_parser -R /etc/apparmor.d/$ID 2> /dev/null || true
+		fi
+		rm -f /etc/apparmor.d/$ID
+	fi
+fi
+SCRIPT
+chmod 0755 "$d/DEBIAN/postinst" "$d/DEBIAN/postrm"
 size=$(du -sk "$d/usr" | cut -f1)
 cat > "$d/DEBIAN/control" <<EOF
 Package: linker
