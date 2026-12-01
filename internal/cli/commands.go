@@ -371,6 +371,7 @@ func init() {
 				{Name: "test-url", Kind: KindString, Usage: "latency test URL"},
 				{Name: "dns-remote", Kind: KindStrings, Usage: "resolver for proxied traffic (repeatable)"},
 				{Name: "dns-direct", Kind: KindStrings, Usage: "resolver for direct traffic (repeatable; system = OS resolver)"},
+				{Name: "tailscale-bypass", Kind: KindString, Usage: "true or false: opt-in tailnet/process bypass in enhanced mode"},
 				{Name: "launch-at-login", Kind: KindString, Usage: "true or false (only when the Linker app runs)"},
 			},
 			Example: "linker settings set --listen 127.0.0.1:7899",
@@ -394,7 +395,7 @@ func init() {
 				if v := e.Strs("dns-direct"); len(v) > 0 {
 					req.DNSDirect = v
 				}
-				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin} {
+				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale} {
 					if v := e.Str(flag); v != "" {
 						b := v == "true"
 						if !b && v != "false" {
@@ -427,6 +428,26 @@ func init() {
 				for _, ev := range v.(api.EventList).Events {
 					fmt.Fprintf(w, "%s  %-7s %s\n", ev.Time.Local().Format("15:04:05"), ev.Kind, ev.Text)
 				}
+			},
+		},
+		{
+			Noun: "net", Verb: "audit", Summary: "read-only macOS tunnel, route and DNS audit with Linker's recovery record (redacted by default)",
+			Flags: []FlagSpec{{Name: "target", Kind: KindStrings, Usage: "IP literal to inspect without sending traffic (repeatable, at most 16)"}, {Name: "redact", Kind: KindBool, Default: "true", Usage: "remove IPs, domains and service names for export; false exposes local network details"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := url.Values{}
+				q.Set("redact", strconv.FormatBool(e.Bool("redact")))
+				for _, ip := range e.Strs("target") {
+					q.Add("target", ip)
+				}
+				return get[api.NetworkAudit]("/v1/net/audit?"+q.Encode())(ctx, e)
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.NetworkAudit)
+				fmt.Fprintf(w, "Network audit (%s, redacted=%t); observations do not certify connectivity\n", r.Platform, r.Redacted)
+				for _, f := range r.Findings {
+					fmt.Fprintf(w, "  %s: %s\n", f.Severity, f.Summary)
+				}
+				fmt.Fprintln(w, "Use --json for interfaces, routes, resolvers and change records.")
 			},
 		},
 		{

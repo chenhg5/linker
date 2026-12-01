@@ -73,3 +73,19 @@ func TestHandshakeAndTools(t *testing.T) {
 		t.Fatalf("calls = %v", got)
 	}
 }
+
+func TestNetworkAuditReadOnlyDefaultAndRawOption(t *testing.T) {
+	var paths []string
+	call := func(_ context.Context, method, path string, in, out any) error {
+		if method != http.MethodGet {
+			t.Fatal("audit mutated backend")
+		}
+		paths = append(paths, path)
+		*(out.(*json.RawMessage)) = json.RawMessage(`{"supported":true}`)
+		return nil
+	}
+	run(t, call, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"audit_network","arguments":{}}}`, `{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"audit_network","arguments":{"redact":false,"targets":["::1"]}}}`)
+	if len(paths) != 2 || paths[0] != "/v1/net/audit?redact=true" || !strings.Contains(paths[1], "redact=false") || !strings.Contains(paths[1], "target=%3A%3A1") {
+		t.Fatal(paths)
+	}
+}

@@ -92,3 +92,25 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 Exit regions are measured, not guessed: Linker fetches `https://ipinfo.io/json` through the node, then `https://api.ip.sb/geoip`, then Cloudflare's trace (country only), and records what the first one with a country says about the node's real exit IP: `{"country": "TW", "city": "Taipei", "area": "Taipei City", "org", "ip", "checked_at", "error"?}`. A result without `country` was not measured: probes failed (see `error`), and it never carries a city. A failed re-check keeps the last good answer and sets `error`. Results are cached for 24 hours in `regions.json`, and every node is checked in the background when the core starts. The app guesses a country from the node's name only when there is no measurement, and says so; a name never gives a city.
 
 Subscriptions are fetched with a User-Agent containing `clash.meta`, so providers return Clash YAML when they can. If a direct fetch fails while the core is running, Linker retries through its own proxy.
+
+## Network audit (macOS)
+
+`GET /v1/net/audit` is a read-only local network inspection. Query `redact` defaults
+to `true`; `redact=false` includes private network details. Repeated `target`
+parameters accept at most 16 IP literals; no name resolution or probes occur.
+Non-macOS returns `supported: false`. The result includes `snapshot` (interfaces,
+routes, DNS resolvers, collection errors), `services`, `known_software`, `port53`,
+`lookups`, `findings`, `limitations`, the configured `tailscale_bypass` flag, and
+optional `changes` (`dns`, `session`) from the owner-checked Helper.
+
+Findings are observations/potential issues, never a certificate of connectivity
+or precise process ownership. Redacted exports omit addresses, domain/service
+identifiers, listener details and raw finding evidence. CLI: `linker net audit`;
+MCP: `audit_network {targets?, redact?}`.
+
+GET/PUT `/v1/settings` additionally supports optional `tun_preserve_tailscale`.
+Absent on PUT preserves the setting. It is off by default and, only in enhanced
+mode, bypasses tailnet ranges and known Tailscale process names before ordinary
+proxy rules, including Global mode. CLI: `linker settings set --tailscale-bypass
+true|false [--dry-run]`. See [network-audit.md](network-audit.md) for exact scope,
+recovery semantics, privacy and integration-test limitations.

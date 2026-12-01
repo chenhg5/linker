@@ -36,6 +36,9 @@ func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
 		summary = "enhanced mode on: every app's traffic goes through Linker"
 	}
 	ch, err := s.apply(p, req.DryRun, summary)
+	if prev.TUN && !req.Enabled && !req.DryRun && ch.Applied {
+		s.recordNetworkRecovery()
+	}
 	if err != nil && req.Enabled && !req.DryRun && ch.Applied {
 		// Saved, but the core would not start in the helper: go back to
 		// normal mode rather than leave the computer without Linker.

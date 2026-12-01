@@ -74,6 +74,14 @@ func routes(s *Service) http.Handler {
 			writeJSON(w, http.StatusOK, v)
 		})
 	}
+	h("GET /v1/net/audit", func(r *http.Request) (any, error) {
+		v := r.URL.Query().Get("redact")
+		if v != "" && v != "true" && v != "false" {
+			return nil, errorf(api.CodeBadRequest, "use true or false", "redact must be boolean")
+		}
+		redact := v != "false"
+		return s.NetworkAudit(r.Context(), r.URL.Query()["target"], redact)
+	})
 	h("GET /v1/status", func(r *http.Request) (any, error) { return s.Status(), nil })
 	h("POST /v1/core/start", func(r *http.Request) (any, error) {
 		var req api.StartRequest

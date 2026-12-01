@@ -2,6 +2,7 @@ package compile
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -280,6 +281,44 @@ func TestLogicalRulesCompile(t *testing.T) {
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("route lacks %s:\n%s", want, s)
+		}
+	}
+}
+
+func TestTailscaleBypassIsExplicitAndTUNScoped(t *testing.T) {
+	for _, mode := range []string{"rule", "global", "direct"} {
+		m := build(t, base+"tun: true\ntun_preserve_tailscale: true\nmode: "+mode+"\nrules:\n  - MATCH,Proxy\n", Options{})
+		found := false
+		for _, v := range m["inbounds"].([]any) {
+			in := v.(map[string]any)
+			if in["type"] == "tun" {
+				if !strings.Contains(fmt.Sprint(in["route_exclude_address"]), "100.64.0.0/10") {
+					t.Fatal(in)
+				}
+				found = true
+			}
+		}
+		if !found {
+			t.Fatal("missing TUN")
+		}
+		matched := false
+		for _, r := range rules(m) {
+			if _, ok := r["process_name"]; ok {
+				if r["inbound"] != "tun-in" || r["outbound"] != "DIRECT" {
+					t.Fatal(r)
+				}
+				matched = true
+			}
+		}
+		if !matched {
+			t.Fatal("no Tailscale underlay bypass")
+		}
+	}
+	for _, extra := range []string{"tun: true\n", "tun_preserve_tailscale: true\n"} {
+		m := build(t, base+extra, Options{})
+		b, _ := json.Marshal(m)
+		if strings.Contains(string(b), "100.64.0.0/10") || strings.Contains(string(b), "IPNExtension") {
+			t.Fatal("bypass escaped explicit enhanced-mode opt-in")
 		}
 	}
 }

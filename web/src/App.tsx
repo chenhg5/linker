@@ -9,6 +9,7 @@ import {
   House,
   Layers,
   ListOrdered,
+  Network,
   Radio,
   BarChart3,
   Rss,
@@ -25,6 +26,7 @@ import Home from "./pages/Home";
 import Locations from "./pages/Locations";
 import Apps from "./pages/Apps";
 import Sites from "./pages/Sites";
+import NetworkAudit from "./pages/NetworkAudit";
 import Overview from "./pages/Overview";
 import Policies from "./pages/Policies";
 import Requests from "./pages/Requests";
@@ -52,6 +54,7 @@ const advanced = [
   { id: "subscriptions", label: "nav.subscriptions", icon: Rss, el: Subscriptions },
   { id: "overview", label: "nav.diagnostics", icon: Activity, el: Overview },
   { id: "profile", label: "nav.profile", icon: FileCode2, el: Profile },
+  { id: "audit", label: "audit.title", icon: Network, el: NetworkAudit },
 ] as const;
 const pages = [...main, ...advanced];
 
