@@ -113,8 +113,9 @@ export default function Home() {
   const modes = [
     { value: "rule", label: t("home.mode.smart"), body: t("home.mode.smartBody") },
     { value: "global", label: t("home.mode.allShort"), body: t("home.mode.allBody") },
+    { value: "direct", label: t("home.mode.pause"), body: t("home.mode.pauseBody") },
   ];
-  const mode = modes.find((m) => m.value === (paused ? lastMode : status.mode)) ?? modes[0];
+  const mode = modes.find((m) => m.value === status.mode) ?? modes[0];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -123,25 +124,24 @@ export default function Home() {
         {/* Connection and live traffic */}
         <section className="card shrink-0 px-5 pb-3 pt-5">
           <div className="flex items-center gap-5">
-            <button
-              onClick={toggle}
-              disabled={busy}
-              aria-label={active ? t("home.pause") : t("home.resume")}
-              title={active ? t("home.pause") : t("home.resume")}
-              className={`relative flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-full transition-all duration-500 active:scale-[0.97] ${
-                active ? "bg-accent text-bg shadow-[0_14px_36px_-14px_rgb(var(--accent)/0.7)]" : "bg-fg/[0.05] text-accent hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.6)]"
-              }`}
-            >
-              {active && <span className="absolute inset-[-6px] rounded-full border border-accent/20" />}
-              {busy ? <Loader2 size={28} className="animate-spin" /> : <Power size={30} strokeWidth={2} />}
-            </button>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[22px] font-semibold tracking-tight">{paused ? t("home.paused") : on ? t("home.connected") : t("home.notConnected")}</h1>
+              <h1 className="flex items-center gap-3 text-[22px] font-semibold tracking-tight">
+                <span className="relative flex h-2.5 w-2.5 shrink-0" aria-hidden>
+                  {active && <span className="absolute inset-0 animate-ping rounded-full bg-good/40" />}
+                  <span className={`relative h-2.5 w-2.5 rounded-full ${active ? "bg-good" : paused ? "bg-warn" : "bg-fg/25"}`} />
+                </span>
+                {paused ? t("home.paused") : on ? t("home.connected") : t("home.notConnected")}
+                {!on && (
+                  <button className="btn-primary h-8 px-3.5 text-[13px] font-medium tracking-normal" onClick={toggle} disabled={busy}>
+                    {busy ? <Loader2 size={13} className="animate-spin" /> : <Power size={13} />} {t("home.turnOn")}
+                  </button>
+                )}
+              </h1>
               <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-muted">
                 {active && place && <Flag code={place.code} size={15} />}
                 <span className="truncate">
                   {paused
-                    ? t("home.pausedBody")
+                    ? t("home.pausedBodyMode")
                     : on
                     ? place
                       ? t("home.using", { place: isAuto ? t("home.autoPlace", { place: place.place }) : place.place })
@@ -192,11 +192,9 @@ export default function Home() {
           <div className="card p-4">
             <div className="text-[12px] text-muted">{t("home.how")}</div>
             <div className="mt-2.5 max-w-full overflow-hidden">
-              <div className={paused ? "opacity-60" : ""}>
-                <Segmented value={mode.value} options={modes} onChange={setMode} />
-              </div>
+              <Segmented value={mode.value} options={modes} onChange={setMode} />
             </div>
-            <p className="mt-2 text-[11.5px] leading-snug text-muted">{paused ? t("home.pausedMode") : mode.body}</p>
+            <p className="mt-2 text-[11.5px] leading-snug text-muted">{mode.body}</p>
           </div>
           <NetCheck on={on} />
         </div>
