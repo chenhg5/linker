@@ -14,6 +14,8 @@ import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 import { MigrationDialog } from "../components/MigrationDialog";
+import { Onboarding } from "../components/Onboarding";
+import { setGuideState, showGuide } from "../onboarding";
 import { AppIcon } from "./Apps";
 
 export default function Home() {
@@ -24,6 +26,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"import" | "sub" | "migration">();
   const [subURL, setSubURL] = useState("");
+  const [, setGuideTick] = useState(0);
   // The mode to return to after a pause (smart or everything).
   const [lastMode, setLastMode] = useState(() => {
     try {
@@ -108,6 +111,17 @@ export default function Home() {
       toast.fail(e);
     }
   };
+
+  if (showGuide(status)) {
+    return (
+      <Onboarding
+        onExit={(state) => {
+          setGuideState(state);
+          setGuideTick((n) => n + 1);
+        }}
+      />
+    );
+  }
 
   if (status.nodes === 0) {
     return (

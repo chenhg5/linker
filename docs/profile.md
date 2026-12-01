@@ -417,7 +417,8 @@ and [external policy syntax](https://manual.nssurge.com/policy-groups/policy-inc
 
 ## Migrate from an installed proxy application
 
-Home's welcome screen and Configuration backups provide **Migrate from Surge /
+Home's first-run guide (where a detected configuration is recommended first), its
+welcome screen and Configuration backups provide **Migrate from Surge /
 Clash**. Choose a detected configuration, preview supported node/group/rule counts
 and skipped entries, then import. The source application files remain unchanged;
 Linker saves its own normal recovery point before applying. A source changed after
