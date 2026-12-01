@@ -28,7 +28,7 @@ die() { echo "tun-e2e: $*" >&2; exit 2; }
 [ "$(id -u)" = 0 ] || die "needs root (run: sudo unshare -n sh $0)"
 [ -x "$BIN" ] || die "no linker binary at $BIN (run make build)"
 [ -c /dev/net/tun ] || die "/dev/net/tun missing"
-for t in curl python3; do command -v $t > /dev/null || die "$t not found"; done
+for t in curl python3 ip; do command -v $t > /dev/null || die "$t not found"; done
 # Refuse to run in a namespace with real interfaces: tun on would change its
 # routes and DNS. A fresh `unshare -n` namespace has only lo.
 # (/proc/net follows this process's namespace; /sys/class/net does not.)
@@ -70,7 +70,7 @@ DNSS=$!; PIDS="$PIDS $DNSS"
 PIDS="$PIDS $!"
 # The Linker Helper under test (default socket for its label).
 "$BIN" helper run --label "$LABEL" --owner-uid 0 --owner-home "$T" > "$T/helper.log" 2>&1 &
-PIDS="$PIDS $!"
+HELPER=$!; PIDS="$PIDS $HELPER"
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "$T/ss.sock" ] && [ -S "/run/$LABEL.sock" ] && break; sleep 0.5; done
 python3 "$HERE/start_core.py" "$T/ss.sock" "$HERE/ss-server.json" && ok "SS server core up" || bad "SS server"
 
@@ -129,6 +129,38 @@ L tun on | grep -q '"applied": true' && [ "$(get)" = 200 ] && ok "on again from 
 L tun off | grep -q '"applied": true' && [ "$(get)" != 200 ] && ok "off again" || bad "second tun off"
 L core stop > /dev/null; L core start > /dev/null && curl -s -m 5 -x http://127.0.0.1:27990 -o /dev/null -w "%{http_code}" http://203.0.113.5:18080/ok | grep -q 200 && ok "core stop and start: back inside Linker, proxy port works" || bad "restart after off"
 L event list --limit 6 | grep -q "core runs inside Linker again" && ok "restart moved the core back into Linker" || bad "core not moved back"
+
+# Linux DNS: Linker never edits /etc/resolv.conf. A local forwarder (what
+# dnsmasq or unbound on 127.0.0.1 would be) sends its upstream queries out,
+# into the TUN interface, where they are answered with fake IPs.
+python3 "$HERE/dnsfwd.py" 203.0.113.53 > /dev/null 2>&1 &
+PIDS="$PIDS $!"
+rules() { ip rule show 2> /dev/null; ip -6 rule show 2> /dev/null; }
+tunif() { awk -F: 'NR > 2 { gsub(/ /, "", $1); if ($1 != "lo") print $1 }' /proc/net/dev; }
+BEFORE=$(rules)
+L tun on | grep -q '"applied": true' && sleep 1.5 || bad "tun on for the DNS checks"
+LIP=$(python3 "$HERE/dnsq.py" 127.0.0.1 www.local.test 2>&1 | tail -n 1)
+case "$LIP" in 198.18.*|198.19.*) ok "local DNS forwarder on 127.0.0.1: its upstream query is answered in the TUN ($LIP)";; *) bad "forwarder answered '$LIP'";; esac
+ADDED=$(rules | grep -v -x -F "$BEFORE")
+[ -n "$ADDED" ] && ok "enhanced mode added its routing rules" || bad "no routing rules while on?"
+echo "$ADDED" | grep -q -e '^900[0-9]:' -e 'lookup 2022' && bad "rules use sing-box's default range (shared with other programs)" || ok "rules use the helper's own range, not sing-box's defaults"
+
+# The helper killed outright (no cleanup): the interface goes with it, so
+# nothing it set on the link (routes, systemd-resolved's per-link DNS)
+# outlives it. Its policy rules must not cut the machine off either.
+kill -9 "$HELPER"; wait "$HELPER" 2> /dev/null; sleep 1
+[ -z "$(tunif)" ] && ok "kill -9: the TUN interface is gone" || bad "kill -9: interface left: $(tunif)"
+[ "$(curl -s -m 4 -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ok)" = 200 ] && ok "kill -9: local traffic still works" || bad "kill -9: loopback broken"
+[ -n "$(rules | grep -v -x -F "$BEFORE")" ] && ok "kill -9 leaves policy rules behind (the case the next start cleans up)" || ok "kill -9 left no rules"
+# systemd restarts the helper; the new one removes the old one's rules.
+"$BIN" helper run --label "$LABEL" --owner-uid 0 --owner-home "$T" > "$T/helper2.log" 2>&1 &
+HELPER=$!; PIDS="$PIDS $HELPER"
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "/run/$LABEL.sock" ] && L helper status 2> /dev/null | grep -q '"answering": true' && break; sleep 0.5; done
+[ "$(rules)" = "$BEFORE" ] && ok "kill -9: the restarted helper removed the rules the killed one left" || { bad "rules still left after the helper restarted"; rules | grep -v -x -F "$BEFORE"; }
+L core stop > /dev/null 2>&1; L core start > /dev/null 2>&1
+L tun on | grep -q '"applied": true' && sleep 1.5 && [ "$(get)" = 200 ] && ok "after kill -9: a new helper turns enhanced mode on again" || bad "enhanced mode after kill -9"
+L tun off | grep -q '"applied": true' && sleep 1
+[ "$(rules)" = "$BEFORE" ] && ok "after tun off: routing rules are back to how they were" || { bad "rules left after tun off"; rules | grep -v -x -F "$BEFORE"; }
 
 # The helper refuses configs that name files outside the owner's home.
 python3 "$HERE/start_core.py" "$T/ss.sock" "$HERE/bad-path.json" 2>/dev/null && bad "helper accepted a path outside home" || ok "helper refuses files outside the owner's home"

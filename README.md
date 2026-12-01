@@ -88,7 +88,7 @@ Keep subscription URLs, node credentials and API tokens private.
 
 Set `LINKER_HOME` or pass `--home` to use a different directory. The desktop app runs the daemon in-process; closing its window leaves it running. Quit from the menu bar or tray when you intend to stop it.
 
-The system proxy covers apps that honor it. The [macOS enhanced mode on main](docs/enhanced-mode.md) uses a virtual network interface (TUN) to route traffic from apps that ignore the system proxy; it installs a privileged helper and requires administrator approval. This is separate from the browser extension's profile routing.
+The system proxy covers apps that honor it (on Linux, Linker sets it on GNOME-family desktops and KDE Plasma; elsewhere set it by hand or use enhanced mode). The [macOS enhanced mode on main](docs/enhanced-mode.md) uses a virtual network interface (TUN) to route traffic from apps that ignore the system proxy; it installs a privileged helper and requires administrator approval. This is separate from the browser extension's profile routing.
 
 The desktop app looks for new releases every few hours. **Settings › Version & updates** shows what changed, downloads the release, verifies it against the release checksums (and, on macOS, that Apple notarized it) and restarts into it. Preview builds do not update themselves.
 

@@ -42,6 +42,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Desktop proxy tools (Linux system proxy tests use the real gsettings and kwriteconfig)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gsettings-desktop-schemas kde-cli-tools
       - name: Vet
         shell: bash
         run: make vet

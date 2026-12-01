@@ -869,7 +869,7 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 
 func sysErr(err error) error {
 	if errors.Is(err, sysproxy.ErrUnsupported) {
-		return errorf(api.CodeUnsupported, "set your apps or browser to use the local proxy address manually", "%v", err)
+		return errorf(api.CodeUnsupported, "set your apps or browser to use the local proxy address manually, or turn on enhanced mode", "%v", err)
 	}
 	return errorf(api.CodeInternal, "", "system proxy: %v", err)
 }

@@ -18,6 +18,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash/fnv"
 	"log"
 	"net"
 	"net/http"
@@ -81,6 +82,11 @@ func Serve(ctx context.Context, o Options) error {
 			ln.Close()
 			return err
 		}
+	}
+	// Routing rules left by a helper that was killed (Linux; the interface
+	// and its routes went with it, its policy rules did not).
+	if err := cleanupRoutes(o.Dir); err != nil {
+		log.Printf("linker helper: removing leftover routing rules: %v", err)
 	}
 	// DNS settings left pointing at the interface by a helper that did not
 	// stop cleanly (a crash, a power cut) go back to what they were.
@@ -355,6 +361,16 @@ func Sanitize(config []byte, home, dir string) ([]byte, error) {
 			delete(exp, k) // e.g. v2ray_api: nothing Linker uses
 		}
 	}
+	// Enhanced mode on Linux: this helper's own routing table and rule
+	// priorities, so after a crash it can remove exactly what it added
+	// (see cleanupRoutes) without touching other programs' rules.
+	table, rule := routeRange(dir)
+	ins, _ := cfg["inbounds"].([]any)
+	for _, in := range ins {
+		if m, ok := in.(map[string]any); ok && m["type"] == "tun" {
+			m["iproute2_table_index"], m["iproute2_rule_index"] = table, rule
+		}
+	}
 	if route, ok := cfg["route"].(map[string]any); ok {
 		sets, _ := route["rule_set"].([]any)
 		for _, s := range sets {
@@ -399,3 +415,17 @@ func Sanitize(config []byte, home, dir string) ([]byte, error) {
 	}
 	return json.Marshal(cfg)
 }
+
+// routeRange is the routing table and first rule priority a helper keeping
+// its state in dir gives enhanced mode on Linux. They differ per helper (the
+// official and preview helpers can be installed together) and stay clear of
+// sing-box's defaults (table 2022, rules from 9000) used by other programs.
+func routeRange(dir string) (table, rule int) {
+	h := fnv.New32a()
+	_, _ = h.Write([]byte(filepath.Clean(dir)))
+	n := int(h.Sum32() % 200)
+	return 24000 + n, 20000 + n*ruleSpan
+}
+
+// ruleSpan is how many rule priorities enhanced mode may use from its first.
+const ruleSpan = 20

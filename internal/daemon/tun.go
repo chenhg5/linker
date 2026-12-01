@@ -75,7 +75,7 @@ func (s *Service) InstallHelper() error {
 		return errorf(api.CodeUnsupported, hint, "the Linker Helper is not running, and this Linker cannot install it itself")
 	}
 	if err := s.installHelper(); err != nil {
-		return errorf(api.CodeUnavailable, "try again; macOS asks for the administrator password", "%v", err)
+		return errorf(api.CodeUnavailable, "try again; your system asks for the administrator password", "%v", err)
 	}
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {
