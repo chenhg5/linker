@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.5
+
+**Downloads.** `Linker_v0.3.5_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.5_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.5_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Fix:** a site given its own DNS server (DNS policy) failed with a 502 error when its rule sent it direct. Direct connections to those sites now use the server you chose; connections through a proxy still send the domain name.
+- **Move from another app:** Linker finds your Surge, ClashX, Clash Verge and Mihomo Party configurations (read-only, without changing them) and imports one after a preview. A restore point is saved first. `linker profile detect|migrate`.
+- **Share and export nodes:** a share link and QR code for a node; export all nodes as Clash, sing-box or a list of links. Passwords are left out unless you ask for them and confirm. Subscription addresses are never exported. `linker node share|export`.
+- **Getting started:** after importing nodes or a subscription, Linker picks a line instead of staying on Direct; importing a whole Clash or Surge file shows what it adds and replaces, and keeps your subscriptions' lines in a group; when the port is taken, one click switches to a free one; the network check on Home says plainly when the line does not answer.
+
+**中文**
+
+**下载。** `Linker_v0.3.5_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.5_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`linker_v0.3.5_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **修复：** 给某个网站单独指定了 DNS 服务器（DNS 分流）后，规则让它直连时会出现 502 错误。现在直连这些网站会用你指定的服务器解析，走代理的连接仍然把域名交给代理。
+- **从其他软件迁移：** Linker 会找到本机 Surge、ClashX、Clash Verge、Mihomo Party 的配置（只读，不会改动它们），预览后一键导入，导入前先存恢复点。命令行 `linker profile detect|migrate`。
+- **分享和导出节点：** 单个节点可以生成分享链接和二维码；全部节点可以导出成 Clash、sing-box 或链接列表。默认不带密码，要带需要明确勾选并确认；订阅地址永远不会导出。命令行 `linker node share|export`。
+- **新手上手：** 导入节点或订阅后，Linker 会自动选好线路，不再停在直连；整份导入 Clash 或 Surge 文件时会显示会新增和替换什么，订阅里的线路也会放进策略组；端口被占用时一键换到空闲端口；首页的网络体检在线路没有回应时会直接说明。
+
 ## v0.3.4
 
 **Downloads.** `Linker_v0.3.4_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.4_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.4_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
