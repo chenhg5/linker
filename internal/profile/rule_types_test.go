@@ -98,7 +98,9 @@ func TestSubnetUsesSharedNetworkMatcher(t *testing.T) {
 }
 
 func TestClashRetainsNewConditionsAndExplainsUserAgent(t *testing.T) {
-	p, warns, err := FromClash([]byte(`rules:
+	p, warns, err := FromClash([]byte(`proxy-groups:
+  - {name: Proxy, type: select, proxies: [DIRECT]}
+rules:
   - AND,((IP-ASN,AS13335),(SRC-PORT,50000),(PROTOCOL,HTTPS),(SUBNET,192.168.1.0/24)),DIRECT
   - USER-AGENT,Chrome,DIRECT
   - MATCH,DIRECT
