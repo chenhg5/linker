@@ -4,6 +4,8 @@
 package compile
 
 import (
+	"time"
+
 	"encoding/json"
 	"fmt"
 	"net"
@@ -51,6 +53,9 @@ const (
 // groups, registered by the embedded core (internal/core/singbox). Stock
 // sing-box has no such type.
 const TypeLoadBalance = "linker-load-balance"
+
+// urlTestIdleTimeout is sing-box's default idle_timeout for url-test groups.
+const urlTestIdleTimeout = 30 * time.Minute
 
 // Load-balance strategies, as the outbound takes them.
 const (
@@ -384,6 +389,11 @@ func (c *compiler) group(g profile.ResolvedGroup) obj {
 		o := obj{"type": "urltest", "tag": g.Name, "outbounds": g.Members, "url": u, "interrupt_exist_connections": true}
 		if g.Interval != "" {
 			o["interval"] = g.Interval
+			// sing-box refuses an interval longer than idle_timeout (30
+			// minutes by default): stretch the timeout to match.
+			if d, err := time.ParseDuration(g.Interval); err == nil && d > urlTestIdleTimeout {
+				o["idle_timeout"] = g.Interval
+			}
 		}
 		if g.Tolerance > 0 {
 			o["tolerance"] = g.Tolerance

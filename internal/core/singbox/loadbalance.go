@@ -11,6 +11,7 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/adapter/outbound"
 	"github.com/sagernet/sing-box/common/urltest"
+	C "github.com/sagernet/sing-box/constant"
 	"github.com/sagernet/sing-box/include"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/protocol/group"
@@ -105,7 +106,14 @@ func (l *loadBalance) Start(stage adapter.StartStage, scope *adapter.Scope) erro
 			}
 			l.members = append(l.members, ob)
 		}
-		h, err := group.NewURLTestGroup(l.ctx, l.manager, l.logger, l.members, l.link, l.interval, 0, 0, false)
+		// sing-box refuses a test interval longer than the idle timeout
+		// (30 minutes unless set); stretch the timeout to the interval so
+		// a group tested hourly still starts.
+		idle := C.DefaultURLTestIdleTimeout
+		if l.interval > idle {
+			idle = l.interval
+		}
+		h, err := group.NewURLTestGroup(l.ctx, l.manager, l.logger, l.members, l.link, l.interval, 0, idle, false)
 		if err != nil {
 			return err
 		}
