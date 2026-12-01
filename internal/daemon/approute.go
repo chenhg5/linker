@@ -160,6 +160,14 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 	}
 	if err == nil && ch.Applied {
 		s.saveState()
+		// The core's cache file restores each selector's last member on
+		// reload, which would override the new choice (an app just moved
+		// to a group that blocks would keep its old line): set it again.
+		if policy != "" && ch.Reloaded {
+			if err := s.core.Select(appGroup, policy); err != nil {
+				s.event("route", "%s: could not select %s after reload: %v", name, policy, err)
+			}
+		}
 		n := closeApp()
 		s.event("route", "%s; closed %d of its open connections so they reconnect", summary, n)
 	}

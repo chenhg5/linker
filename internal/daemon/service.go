@@ -100,7 +100,10 @@ type Service struct {
 	icons        *appicon.Cache
 	speed        speedState
 	events       eventLog
-	traceURL     atomic.Value // string
+	// wantSel is the member each select group should start on, from the
+	// last build; reselect applies it after the core starts.
+	wantSel  map[string]string
+	traceURL atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
 	// networksetup on macOS, too slow for once-a-second polling.
@@ -273,7 +276,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
 	}
-	res, err := compile.SingBox(r, compile.Options{Selected: s.startSelections(r), CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret})
+	sel := s.startSelections(r)
+	s.wantSel = sel
+	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -328,6 +333,7 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 			s.lastErr = err.Error()
 			return ch, errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err)
 		}
+		s.reselect()
 		ch.Reloaded = true
 		s.speed.markDirty()
 		s.event("reload", "settings changed (%s); reloaded, so open connections restarted", summary)
@@ -336,6 +342,16 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 		s.locateInBackground()
 	}
 	return ch, nil
+}
+
+// reselect sets every select group to the member Linker chose for it.
+// The core's cache file restores each selector's last member when it
+// starts, which can differ (a member picked just before a reload, an
+// out-of-date pick): Linker's choice wins. Callers hold s.mu.
+func (s *Service) reselect() {
+	for g, m := range s.wantSel {
+		_ = s.core.Select(g, m)
+	}
 }
 
 // Status reports daemon and core state.
@@ -377,6 +393,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	}
 	s.lastErr = ""
 	s.warnings = res.Warnings
+	s.reselect()
 	s.st.Running = true
 	s.speed.markDirty()
 	s.event("start", "Linker started on %s (mode %s)", s.prof.Listen, s.prof.Mode)
