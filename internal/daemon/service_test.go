@@ -569,3 +569,52 @@ rules:
 		t.Fatalf("la-fast speed %+v", sp)
 	}
 }
+
+// connCore has open connections and records which get closed.
+type connCore struct {
+	fakeCore
+	conns  []core.Connection
+	closed *[]string
+}
+
+func (c connCore) Groups() ([]core.GroupState, error) { return nil, nil }
+func (c connCore) Select(string, string) error        { return nil }
+func (c connCore) Totals() (int64, int64, error)      { return 0, 0, nil }
+func (c connCore) Connections() ([]core.Connection, error) {
+	return c.conns, nil
+}
+func (c connCore) CloseConnection(id string) error {
+	*c.closed = append(*c.closed, id)
+	return nil
+}
+
+func TestRouteChangesMoveOpenConnections(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(home+"/profile.yaml", []byte("mode: rule\nlisten: 127.0.0.1:27996\nproxies:\n  - {name: tw, type: socks, server: 10.0.0.1, port: 1080}\n  - {name: la, type: socks, server: 10.0.0.2, port: 1080}\ngroups:\n  - {name: Proxy, type: select, proxies: [tw, la]}\nrules:\n  - MATCH,Proxy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	var closed []string
+	c := connCore{fakeCore: fakeCore{on: &on}, closed: &closed, conns: []core.Connection{
+		{ID: "myco-ws", Process: "/Applications/myco.app/Contents/MacOS/myco-app", Chain: []string{"Proxy", "tw"}},
+		{ID: "chrome-la", Process: "/Applications/Chrome.app/Contents/MacOS/Chrome", Chain: []string{"Proxy", "la"}},
+		{ID: "lark-direct", Process: "/Applications/Lark.app/Contents/MacOS/Lark", Chain: []string{"DIRECT"}},
+	}}
+	s, err := New(Config{Home: home, Core: c, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Select(api.SelectRequest{Group: "Proxy", Member: "la"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(closed, ",") != "myco-ws" {
+		t.Fatalf("switching Proxy to la closed %v, want only the connection still on tw", closed)
+	}
+	closed = closed[:0]
+	if _, err := s.RouteApp(api.AppRoute{Name: "myco", Matches: []string{"myco-app"}, Via: "direct"}); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(closed, ",") != "myco-ws" {
+		t.Fatalf("routing myco closed %v, want only myco's connection", closed)
+	}
+}

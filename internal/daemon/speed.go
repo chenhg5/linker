@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -120,6 +121,11 @@ func (s *Service) PickBySpeed(ctx context.Context) (api.SpeedPick, error) {
 			s.st.Selected[g.Name] = best
 			s.saveState()
 			s.mu.Unlock()
+			// Connections still on a slower member move to the new one.
+			group := g.Name
+			s.closeConns(func(c core.Connection) bool {
+				return through(group)(c) && !slices.Contains(c.Chain, best)
+			})
 		}
 	}
 	s.speed.mu.Lock()

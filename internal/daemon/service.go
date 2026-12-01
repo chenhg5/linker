@@ -16,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -794,6 +795,10 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 		if err := s.core.Select(req.Group, req.Member); err != nil {
 			return api.Change{}, errorf(api.CodeInternal, "", "%v", err)
 		}
+		// Move what is open now, too, not only new connections.
+		s.closeConns(func(c core.Connection) bool {
+			return through(req.Group)(c) && !slices.Contains(c.Chain, req.Member)
+		})
 	}
 	if s.st.Selected == nil {
 		s.st.Selected = map[string]string{}

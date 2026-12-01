@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/profile"
 )
 
@@ -100,7 +101,15 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 	if added != "" {
 		summary += fmt.Sprintf(" (new group %q)", added)
 	}
-	return s.apply(p, req.DryRun, summary)
+	ch, err := s.apply(p, req.DryRun, summary)
+	if err == nil && ch.Applied {
+		// The app's open connections reconnect on the new route.
+		s.closeConns(func(c core.Connection) bool {
+			base := c.Process[strings.LastIndexAny(c.Process, `/\`)+1:]
+			return c.Process != "" && slices.ContainsFunc(matches, func(m string) bool { return strings.EqualFold(m, base) })
+		})
+	}
+	return ch, err
 }
 
 // ensureAutoGroup finds the url-test group over every node (country "") or

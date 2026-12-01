@@ -273,3 +273,30 @@ func (s *Service) Apps() api.AppList {
 	})
 	return api.AppList{Apps: out}
 }
+
+// closeConns closes open connections that match, so the apps behind them
+// reconnect and take the new route: a route change only applies to new
+// connections, and an app with one long-lived connection (a chat app, a
+// WebSocket) would otherwise stay on the old line indefinitely.
+func (s *Service) closeConns(match func(core.Connection) bool) int {
+	st, ok := s.core.(core.Stats)
+	if !ok || !s.core.Running() {
+		return 0
+	}
+	conns, err := st.Connections()
+	if err != nil {
+		return 0
+	}
+	n := 0
+	for _, c := range conns {
+		if match(c) && st.CloseConnection(c.ID) == nil {
+			n++
+		}
+	}
+	return n
+}
+
+// through reports whether a connection's route passes through name.
+func through(name string) func(core.Connection) bool {
+	return func(c core.Connection) bool { return slices.Contains(c.Chain, name) }
+}
