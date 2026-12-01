@@ -153,7 +153,9 @@ type Service struct {
 	apps    appTracker
 	reqs    requestLog
 	delays  delayCache
-	usage   usageLog
+	// settingsMu serializes settings writes (SetSettings, PatchSettings).
+	settingsMu sync.Mutex
+	usage      usageLog
 	// The network the computer is on (guarded by netMu alone) and what its
 	// policy overlays (netOv, guarded by mu). See network.go.
 	netMu    sync.Mutex

@@ -6,12 +6,14 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net"
 	"net/http"
 	"net/netip"
 	"net/url"
 	"os"
 	"os/user"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -350,6 +352,24 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "node", Verb: "delays", Summary: "the last latency measured for each node or group in the last ten minutes (node test, the window or the menu bar); does not measure",
+			Run: get[api.Delays]("/v1/delays"),
+			Human: func(w io.Writer, v any) {
+				d := v.(api.Delays).Delays
+				for _, n := range slices.Sorted(maps.Keys(d)) {
+					x := d[n]
+					if x.Error != "" {
+						fmt.Fprintf(w, "%-32s %s\n", n, x.Error)
+					} else {
+						fmt.Fprintf(w, "%-32s %d ms\n", n, x.MS)
+					}
+				}
+				if len(d) == 0 {
+					fmt.Fprintln(w, "nothing measured in the last ten minutes: linker node test")
+				}
+			},
+		},
+		{
 			Noun: "node", Verb: "test", Summary: "measure latency through nodes or groups, fastest first",
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindStrings, Usage: "node or group (default: every node)"},
@@ -378,29 +398,28 @@ func init() {
 				{Name: "dns-direct", Kind: KindStrings, Usage: "resolver for direct traffic (repeatable; system = OS resolver)"},
 				{Name: "tailscale-bypass", Kind: KindString, Usage: "true or false: opt-in tailnet/process bypass in enhanced mode"},
 				{Name: "launch-at-login", Kind: KindString, Usage: "true or false (only when the Linker app runs)"},
+				{Name: "menu-bar-speed", Kind: KindString, Usage: "true or false: speed next to the menu-bar icon (only when the Linker app runs)"},
 			},
 			Example: "linker settings set --listen 127.0.0.1:7899",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				var cur api.Settings
-				if err := call(ctx, e, http.MethodGet, "/v1/settings", nil, &cur); err != nil {
-					return nil, err
+				// PATCH: only what is given changes, even if something else
+				// changes the settings at the same time.
+				req := api.SettingsPatch{DryRun: dry(e)}
+				if e.Has("listen") {
+					v := e.Str("listen")
+					req.Listen = &v
 				}
-				req := cur
-				req.LaunchAtLogin = nil
-				req.DryRun = dry(e)
-				if v := e.Str("listen"); v != "" {
-					req.Listen = v
-				}
-				if v := e.Str("test-url"); v != "" {
-					req.TestURL = v
+				if e.Has("test-url") {
+					v := e.Str("test-url")
+					req.TestURL = &v
 				}
 				if v := e.Strs("dns-remote"); len(v) > 0 {
-					req.DNSRemote = v
+					req.DNSRemote = &v
 				}
 				if v := e.Strs("dns-direct"); len(v) > 0 {
-					req.DNSDirect = v
+					req.DNSDirect = &v
 				}
-				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale} {
+				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "menu-bar-speed": &req.MenuBarSpeed} {
 					if v := e.Str(flag); v != "" {
 						b := v == "true"
 						if !b && v != "false" {
@@ -409,16 +428,7 @@ func init() {
 						*dst = &b
 					}
 				}
-				switch e.Str("allow-lan") {
-				case "true":
-					req.AllowLAN = true
-				case "false":
-					req.AllowLAN = false
-				case "":
-				default:
-					return nil, &api.Error{Code: api.CodeBadRequest, Message: "--allow-lan must be true or false"}
-				}
-				return do[api.Change](ctx, e, http.MethodPut, "/v1/settings", req)
+				return do[api.Change](ctx, e, http.MethodPatch, "/v1/settings", req)
 			},
 			Human: humanChange,
 		},
@@ -791,6 +801,46 @@ func init() {
 		{
 			Noun: "group", Verb: "list", Summary: "list policy groups with their members and current choice",
 			Run: get[[]core.GroupState]("/v1/groups"), Human: humanGroups,
+		},
+		{
+			Noun: "group", Verb: "set", DryRun: true,
+			Summary: "add a policy group or replace the one with this name: select, url-test (fastest), fallback or load-balance; saves a recovery point first",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "group name"},
+				{Name: "type", Kind: KindString, Required: true, Usage: "select, url-test, fallback or load-balance"},
+				{Name: "proxies", Kind: KindStrings, Usage: "members: nodes, groups, DIRECT or REJECT (repeat or comma-separate)"},
+				{Name: "use", Kind: KindStrings, Usage: "add every node of these subscriptions"},
+				{Name: "filter", Kind: KindString, Usage: "with --use: keep only nodes whose name matches this regex"},
+				{Name: "include-all", Kind: KindBool, Usage: "add every node"},
+				{Name: "country", Kind: KindString, Usage: "add every node that exits in this country (ISO code, as measured)"},
+				{Name: "strategy", Kind: KindString, Usage: "load-balance: round-robin (default) or consistent-hashing"},
+				{Name: "url", Kind: KindString, Usage: "url-test, fallback, load-balance: health check URL"},
+				{Name: "interval", Kind: KindString, Usage: "health check interval, e.g. 5m"},
+			},
+			Example: "linker group set --name Balance --type load-balance --proxies hk-01,jp-01 --strategy consistent-hashing",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var members []string
+				for _, p := range e.Strs("proxies") {
+					for _, m := range strings.Split(p, ",") {
+						if m = strings.TrimSpace(m); m != "" {
+							members = append(members, m)
+						}
+					}
+				}
+				g := profile.Group{Name: e.Str("name"), Type: e.Str("type"), Proxies: members, Use: e.Strs("use"), Filter: e.Str("filter"),
+					IncludeAll: e.Bool("include-all"), Country: e.Str("country"), Strategy: e.Str("strategy"), URL: e.Str("url"), Interval: e.Str("interval")}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/set", api.GroupSet{Group: g, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "group", Verb: "remove", DryRun: true,
+			Summary: "remove a policy group; refused, listing them, while other groups, chains, rules or network policies still use it",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "group name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/remove", api.GroupRemove{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
 		},
 		{
 			Noun: "group", Verb: "select", Summary: "pick the member a select group uses (live, persisted)",
@@ -1510,9 +1560,7 @@ func editDNS(ctx context.Context, e *Env, edit func(*api.Settings) error) (any, 
 	if err := edit(&cur); err != nil {
 		return nil, err
 	}
-	cur.LaunchAtLogin = nil
-	cur.DryRun = dry(e)
-	return do[api.Change](ctx, e, http.MethodPut, "/v1/settings", cur)
+	return do[api.Change](ctx, e, http.MethodPatch, "/v1/settings", api.SettingsPatch{DNSHosts: &cur.DNSHosts, DNSPolicy: &cur.DNSPolicy, DryRun: dry(e)})
 }
 
 func humanDNSQuery(w io.Writer, v any) {

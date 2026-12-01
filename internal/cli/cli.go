@@ -270,6 +270,9 @@ func fail(stderr io.Writer, jsonOut bool, err error) int {
 		fmt.Fprintln(stderr, string(b))
 	} else {
 		fmt.Fprintf(stderr, "error: %s\n", ae.Message)
+		for _, d := range ae.Details {
+			fmt.Fprintf(stderr, "  - %s\n", d)
+		}
 		if ae.Suggestion != "" {
 			fmt.Fprintf(stderr, "hint: %s\n", ae.Suggestion)
 		}
