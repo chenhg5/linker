@@ -2,6 +2,8 @@ package integration
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -48,5 +50,38 @@ func TestLatencyFailureReason(t *testing.T) {
 	h.ok(&d, "node", "delays")
 	if got := d.Delays["dead"]; got.ErrorCode != api.ReasonDelayRefused || got.Error == "" {
 		t.Fatalf("remembered delay: %+v", got)
+	}
+}
+
+// A share-link node in the profile comes out of a backup and a Clash
+// export as a whole node, without empty fields (LNK-46).
+func TestURINodeInBackupAndExport(t *testing.T) {
+	h := newHarness(t)
+	var prof api.Profile
+	h.ok(&prof, "profile", "get", "--secrets")
+	yaml := strings.Replace(prof.YAML, "proxies: []", "proxies:\n    - uri: \"trojan://pw-fixture@127.0.0.1:9?sni=example.com#tr-link\"", 1)
+	if yaml == prof.YAML {
+		t.Fatalf("fixture: no empty proxies list:\n%s", prof.YAML)
+	}
+	if code, out, errs := h.runIn(yaml, "profile", "set", "--file", "-", "--revision", prof.Revision); code != 0 {
+		t.Fatalf("profile set: %d %s %s", code, out, errs)
+	}
+	h.ok(&prof, "profile", "get")
+	if strings.Contains(prof.YAML, `server: ""`) || strings.Contains(prof.YAML, "port: 0") {
+		t.Fatalf("profile get has empty fields:\n%s", prof.YAML)
+	}
+	file := filepath.Join(t.TempDir(), "b.json")
+	h.ok(nil, "profile", "backup", "--file", file)
+	b, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	backup := string(b)
+	if !strings.Contains(backup, "tr-link") || strings.Contains(backup, `"server":""`) || strings.Contains(backup, `"server": ""`) {
+		t.Fatalf("backup: %s", backup)
+	}
+	_, clash, _ := h.run("node", "export", "--format", "clash")
+	if !strings.Contains(clash, "tr-link") || strings.Contains(clash, `server: ""`) || strings.Contains(clash, "port: 0") {
+		t.Fatalf("clash export: %s", clash)
 	}
 }
