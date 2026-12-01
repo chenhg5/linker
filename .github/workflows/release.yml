@@ -1,11 +1,21 @@
 name: Release
 
-# Pushing a tag such as v0.1.0 builds and publishes a GitHub release:
-# the linker CLI for macOS, Windows and Linux, and Linker.app for Apple
-# Silicon Macs. Release notes are that version's section of CHANGELOG.md.
+# Pushing a tag such as v0.1.0, or running this workflow by hand with a
+# version, builds and publishes a GitHub release: the linker CLI for macOS,
+# Windows and Linux, and Linker.app for Apple Silicon Macs. Release notes are
+# that version's section of CHANGELOG.md. A manual run creates the tag on
+# the commit it ran from.
 on:
   push:
     tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. v0.1.0"
+        required: true
+
+env:
+  VERSION: ${{ inputs.version || github.ref_name }}
 
 permissions:
   contents: read
@@ -14,6 +24,8 @@ jobs:
   test:
     runs-on: ubuntu-latest
     steps:
+      - name: Version looks like vX.Y.Z
+        run: echo "${{ env.VERSION }}" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
@@ -30,11 +42,11 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Build
-        run: make cross VERSION=${{ github.ref_name }}
+        run: make cross VERSION=${{ env.VERSION }}
       - name: Package
         run: |
           mkdir -p dist
-          ver=${{ github.ref_name }}
+          ver=${{ env.VERSION }}
           for f in bin/linker-*; do
             base=$(basename "$f"); base=${base%.exe}
             os_arch=${base#linker-}; os=${os_arch%-*}; arch=${os_arch#*-}
@@ -62,11 +74,11 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Build Linker.app
-        run: make app VERSION=${{ github.ref_name }}
+        run: make app VERSION=${{ env.VERSION }}
       - name: Package
         run: |
           mkdir -p dist
-          ditto -c -k --keepParent bin/Linker.app "dist/Linker_${{ github.ref_name }}_macos_arm64.zip"
+          ditto -c -k --keepParent bin/Linker.app "dist/Linker_${{ env.VERSION }}_macos_arm64.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: mac-app
@@ -87,16 +99,16 @@ jobs:
         run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
       - name: Release notes from CHANGELOG.md
         run: |
-          awk -v v="## ${{ github.ref_name }}" '
+          awk -v v="## ${{ env.VERSION }}" '
             $0 == v { on = 1; next }
             on && /^## / { exit }
             on { print }
           ' CHANGELOG.md > notes.md
-          test -s notes.md || { echo "CHANGELOG.md has no section for ${{ github.ref_name }}"; exit 1; }
+          test -s notes.md || { echo "CHANGELOG.md has no section for ${{ env.VERSION }}"; exit 1; }
           cat notes.md
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" dist/* \
-            --title "Linker ${{ github.ref_name }}" --notes-file notes.md
+          gh release create "${{ env.VERSION }}" dist/* --target "${{ github.sha }}" \
+            --title "Linker ${{ env.VERSION }}" --notes-file notes.md
