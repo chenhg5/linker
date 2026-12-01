@@ -31,6 +31,7 @@ const (
 	TagMixedIn    = "mixed-in"
 	TagBrowserIn  = "browser-in"
 	TagTUNIn      = "tun-in"
+	TagDNSIn      = "dns-in"
 	TagDNSRemote  = "dns-remote"
 	TagDNSDirect  = "dns-direct"
 	geoIPURL      = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-%s.srs"
@@ -51,6 +52,11 @@ type Options struct {
 	// TUNIPv4Only leaves the enhanced-mode interface without an IPv6
 	// address, for systems where IPv6 is switched off.
 	TUNIPv4Only bool
+	// TUNDNS, in enhanced mode, adds a DNS listener at this address (e.g.
+	// 127.0.0.1:53) answered by the core. macOS's resolver sends queries
+	// out of the real network interface, never into the TUN interface, so
+	// the Linker Helper points the system's DNS at this listener instead.
+	TUNDNS string
 	// LogLevel is trace, debug, info, warn or error (default warn).
 	LogLevel string
 	// Controller, if set, enables the core's stats API on this loopback
@@ -201,6 +207,13 @@ func (c *compiler) inbounds() ([]any, error) {
 			"stack":        "mixed",
 		})
 	}
+	if c.r.TUN && c.opt.TUNDNS != "" {
+		dh, dp, err := splitListen(c.opt.TUNDNS)
+		if err != nil {
+			return nil, err
+		}
+		ins = append(ins, obj{"type": "direct", "tag": TagDNSIn, "listen": dh, "listen_port": dp, "network": "udp"})
+	}
 	if len(users) > 0 {
 		bh, bp, err := splitListen(c.r.BrowserListen)
 		if err != nil {
@@ -263,6 +276,9 @@ func (c *compiler) route() (obj, error) {
 	rules := []any{
 		obj{"action": "sniff"},
 		obj{"protocol": "dns", "action": "hijack-dns"},
+	}
+	if r.TUN && c.opt.TUNDNS != "" {
+		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
 	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
 	if r.TUN {

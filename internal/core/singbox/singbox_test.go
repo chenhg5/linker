@@ -144,8 +144,8 @@ rules:
 	// Enhanced mode: the TUN inbound, and DHCP for the "system" resolver.
 	tun := strings.Replace(rich, "mode: rule", "mode: rule\ntun: true", 1)
 	tun = strings.Replace(tun, `direct: ["223.5.5.5"]`, `direct: [system]`, 1)
-	tb := compileProfile(t, tun, compile.Options{})
-	if !strings.Contains(string(tb), `"type": "dhcp"`) || !strings.Contains(string(tb), `"type": "tun"`) {
+	tb := compileProfile(t, tun, compile.Options{TUNDNS: "127.0.0.1:53"})
+	if !strings.Contains(string(tb), `"type": "dhcp"`) || !strings.Contains(string(tb), `"type": "tun"`) || !strings.Contains(string(tb), `"tag": "dns-in"`) {
 		t.Fatalf("tun profile: no dhcp DNS or tun inbound:\n%s", tb)
 	}
 	if err := c.Check(tb); err != nil {

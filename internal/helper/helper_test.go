@@ -190,9 +190,10 @@ sys.exit(0 if d.startswith(b"HTTP/1.1 200") else 3)`
 
 func TestTUNDNS(t *testing.T) {
 	cases := map[string]string{
-		`{"inbounds": [{"type": "mixed"}, {"type": "tun", "address": ["fdfe::1/126", "172.19.0.1/30"]}]}`: "172.19.0.2",
-		`{"inbounds": [{"type": "mixed"}]}`:                           "",
-		`{"inbounds": [{"type": "tun", "address": ["10.0.0.1/32"]}]}`: "",
+		`{"inbounds": [{"type": "tun"}, {"type": "direct", "tag": "dns-in", "listen": "127.0.0.1", "listen_port": 53}]}`: "127.0.0.1",
+		`{"inbounds": [{"type": "direct", "tag": "dns-in", "listen": "127.0.0.1", "listen_port": 53}]}`:                  "",
+		`{"inbounds": [{"type": "tun"}, {"type": "direct", "tag": "dns-in", "listen": "0.0.0.0", "listen_port": 53}]}`:   "",
+		`{"inbounds": [{"type": "tun"}]}`: "",
 	}
 	for cfg, want := range cases {
 		if got := tunDNS([]byte(cfg)); got != want {

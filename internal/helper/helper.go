@@ -160,26 +160,31 @@ func (f *filtered) Stop() error {
 	return err
 }
 
-// tunDNS is the address inside a config's TUN interface where DNS queries
-// reach the core (the interface's first IPv4 address plus one), or "".
+// tunDNS is where the system's DNS should point while config runs: the
+// loopback DNS listener of an enhanced-mode config (compile.TagDNSIn), or ""
+// when the config has none.
 func tunDNS(config []byte) string {
 	var cfg struct {
 		Inbounds []struct {
-			Type    string   `json:"type"`
-			Address []string `json:"address"`
+			Type   string `json:"type"`
+			Tag    string `json:"tag"`
+			Listen string `json:"listen"`
+			Port   int    `json:"listen_port"`
 		} `json:"inbounds"`
 	}
 	if json.Unmarshal(config, &cfg) != nil {
 		return ""
 	}
+	hasTUN := false
 	for _, in := range cfg.Inbounds {
-		if in.Type != "tun" {
+		hasTUN = hasTUN || in.Type == "tun"
+	}
+	for _, in := range cfg.Inbounds {
+		if !hasTUN || in.Tag != "dns-in" || in.Port != 53 {
 			continue
 		}
-		for _, a := range in.Address {
-			if p, err := netip.ParsePrefix(a); err == nil && p.Addr().Is4() && p.Bits() <= 30 {
-				return p.Addr().Next().String()
-			}
+		if a, err := netip.ParseAddr(in.Listen); err == nil && a.IsLoopback() && a.Is4() {
+			return a.String()
 		}
 	}
 	return ""

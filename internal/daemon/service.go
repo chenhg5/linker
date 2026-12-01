@@ -300,7 +300,10 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if p.TUN {
 		ctrl = s.ctrlTUN
 	}
-	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6()})
+	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6(), TUNDNS: tunDNSListen,
+		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
+		// troubleshooting; in enhanced mode the log is the helper's.
+		LogLevel: os.Getenv("LINKER_CORE_LOG")})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
