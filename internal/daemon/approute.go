@@ -56,6 +56,18 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 	if policy != "" {
 		sm = sum(api.SumAppRoute, "%s goes through %s", "app", name, "via", policy)
 	}
+	if req.Wanted() {
+		// A temporary route: PROCESS-NAME rules laid over the profile
+		// (temp.go), not the app's own group.
+		if policy == "" {
+			return api.Change{}, tempSubjectErr("following the home page choice")
+		}
+		l := layer{Subject: "app:" + name, Via: policy, Groups: newGroups(s.prof, p)}
+		for _, m := range matches {
+			l.Matches = append(l.Matches, profile.RuleProcessName+","+m)
+		}
+		return s.addTemp(l, sm.newGroup(added), req.Temporary, req.DryRun)
+	}
 	closeApp := func() int {
 		return s.closeConns(func(c core.Connection) bool {
 			base := c.Process[strings.LastIndexAny(c.Process, `/\`)+1:]

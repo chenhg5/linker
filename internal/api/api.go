@@ -122,6 +122,8 @@ type Change struct {
 	// Selected is set when the change picked a line on its own: the first
 	// lines arrived while the main group was on DIRECT.
 	Selected *Selection `json:"selected,omitempty"`
+	// TemporaryRule is set when the change made a temporary rule.
+	TemporaryRule *TempRule `json:"temporary,omitempty"`
 }
 
 // Selection is a group's chosen member.
@@ -439,6 +441,9 @@ type RuleAdd struct {
 	Rule     string `json:"rule"`
 	Position int    `json:"position"`
 	DryRun   bool   `json:"dry_run,omitempty"`
+	// Temporary rules go before the person's rules (after device rules);
+	// Position does not apply.
+	Temporary
 }
 
 // RuleRemove is POST /v1/rules/remove: by exact line or by index.
@@ -863,7 +868,20 @@ type AppRoute struct {
 	Matches []string `json:"matches,omitempty"`
 	Via     string   `json:"via"`
 	DryRun  bool     `json:"dry_run,omitempty"`
+	Temporary
 }
+
+// Temporary makes a route or rule temporary: For is how long (90m, 2h,
+// 1d; 1 minute to 7 days), or Until when it ends (RFC 3339). It is laid
+// over the profile without changing it, and undone by itself
+// (GET /v1/temporary).
+type Temporary struct {
+	For   string `json:"for,omitempty"`
+	Until string `json:"until,omitempty"`
+}
+
+// Wanted says whether a duration or an end was given.
+func (t Temporary) Wanted() bool { return t.For != "" || t.Until != "" }
 
 // LocateRequest is POST /v1/regions/locate. Empty Names measures every node.
 type LocateRequest struct {
@@ -942,6 +960,7 @@ type SiteRouteRequest struct {
 	Final  bool   `json:"final,omitempty"`
 	Via    string `json:"via"`
 	DryRun bool   `json:"dry_run,omitempty"`
+	Temporary
 }
 
 // RuleListAdd is POST /v1/rulelists: subscribe to a rule list. Linker
@@ -1119,4 +1138,38 @@ type ProfileMigrationResult struct {
 	Source    migration.Candidate `json:"source"`
 	PreviewID string              `json:"preview_id,omitempty"`
 	ExpiresAt time.Time           `json:"expires_at,omitempty"`
+}
+
+// TempRule is a temporary rule (GET /v1/temporary): routes laid over the
+// profile until Expires. Code, Args and Text say what it does, as the
+// Change that made it did; Subject is what it is about (site:<domain>,
+// category:<id>, list:<name>, app:<name> or rule:<match>).
+type TempRule struct {
+	ID      string            `json:"id"`
+	Subject string            `json:"subject"`
+	Code    string            `json:"code"`
+	Args    map[string]string `json:"args,omitempty"`
+	Text    string            `json:"text"`
+	Via     string            `json:"via"`
+	Rules   []string          `json:"rules"`
+	Created time.Time         `json:"created"`
+	Expires time.Time         `json:"expires"`
+	// SwitchesLive: when it ends, its sites switch to where they went
+	// before (Fallback) without restarting other connections; otherwise
+	// the core reloads.
+	SwitchesLive bool   `json:"switches_live"`
+	Fallback     string `json:"fallback,omitempty"`
+}
+
+// TempRules is GET /v1/temporary, the soonest to end first.
+type TempRules struct {
+	Rules []TempRule `json:"rules"`
+}
+
+// TempChange is POST /v1/temporary/extend (with For or Until: the new
+// end) and POST /v1/temporary/remove (ends it now).
+type TempChange struct {
+	ID     string `json:"id"`
+	DryRun bool   `json:"dry_run,omitempty"`
+	Temporary
 }

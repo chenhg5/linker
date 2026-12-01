@@ -68,6 +68,9 @@ const (
 	SumTUNOn              = "tun.on"               //
 	SumTUNOff             = "tun.off"              //
 	SumTUNFallback        = "tun.fallback"         //
+	SumRuleAddedTemp      = "rule.added_temp"      // rule: a temporary rule, before the person's rules
+	SumTempExtended       = "temp.extended"        // subject, until
+	SumTempRemoved        = "temp.removed"         // subject
 )
 
 // SumArgNewGroup is an optional value of any summary: the change made this
@@ -75,6 +78,10 @@ const (
 // A Change's Selected, when set, likewise adds that a group now uses a
 // line the change picked by itself ("; <group> now uses <member>").
 const SumArgNewGroup = "new_group"
+
+// SumArgUntil is an optional value of a summary: the change is temporary
+// and ends at this time (RFC 3339); the English text ends "until ...".
+const SumArgUntil = "until"
 
 // Summaries lists every summary code with the names of its values.
 var Summaries = map[string][]string{
@@ -104,6 +111,7 @@ var Summaries = map[string][]string{
 	SumSubsRemoved: {"names"}, SumSubsUpdated: nil,
 	SumSysProxyOn: {"addr"}, SumSysProxyOff: nil,
 	SumTUNOn: nil, SumTUNOff: nil, SumTUNFallback: nil,
+	SumRuleAddedTemp: {"rule"}, SumTempExtended: {"subject", "until"}, SumTempRemoved: {"subject"},
 }
 
 // Reason codes say which known problem an error, or a stored last_error,

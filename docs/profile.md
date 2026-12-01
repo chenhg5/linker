@@ -4,6 +4,8 @@ The profile is one YAML file (`profile.yaml` in the Linker home). Agents edit it
 
 `linker profile get` (and the app's Profile page) hide node passwords, UUIDs, keys and subscription addresses as `***` unless you ask for them (`--secrets`, or "Show secrets" in the app). Saving the hidden form keeps the saved secrets; a new or renamed node or subscription needs its own.
 
+Temporary rules (`linker site route --domain chatgpt.com --via US --for 2h`, `rule add --ttl`, `app route --for`, or a duration on the Sites and Apps pages) are not written to the profile: they sit before your rules until they end, and `linker temp list` and the Rules page show them.
+
 ```yaml
 mode: rule                 # rule | global | direct
 global: Proxy              # policy for global mode (default: first group)

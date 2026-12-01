@@ -66,14 +66,15 @@ func (s *Service) effectiveMode(p *profile.Profile) string {
 	return p.Mode
 }
 
-// withOverlay returns p with the overlay's mode, for building.
+// withOverlay returns p with the network policy's mode and the live
+// layers' rules (layers.go), for building and explaining. Callers hold s.mu.
 func (s *Service) withOverlay(p *profile.Profile) *profile.Profile {
 	if m := s.effectiveMode(p); m != p.Mode {
 		cp := *p
 		cp.Mode = m
-		return &cp
+		p = &cp
 	}
-	return p
+	return s.withLayers(p)
 }
 
 // overlaySelections adds the overlay's picks to sel, where the group

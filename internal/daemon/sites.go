@@ -255,6 +255,9 @@ func (s *Service) RouteSite(req api.SiteRouteRequest) (api.Change, error) {
 		}
 	}
 	var sm summary
+	if req.Wanted() {
+		return s.routeSiteTemp(req, domain, policy, added, p, off)
+	}
 	switch {
 	case req.Category != "":
 		i := slices.IndexFunc(SiteCategories, func(c siteCategory) bool { return c.ID == req.Category })
@@ -706,6 +709,55 @@ func (s *Service) asnPrefixes(p *profile.Profile) map[string][]netip.Prefix {
 		prefixes, err := ruleset.ASNPrefixes(data)
 		if err == nil {
 			out[strings.TrimPrefix(name, profile.ASNRuleSetPrefix)] = prefixes
+		}
+	}
+	return out
+}
+
+// routeSiteTemp routes a site, category or rule list temporarily: a layer
+// over the profile (temp.go). p is the profile with any group the choice
+// needed added. Callers hold s.mu.
+func (s *Service) routeSiteTemp(req api.SiteRouteRequest, domain, policy, added string, p *profile.Profile, off bool) (api.Change, error) {
+	switch {
+	case off:
+		return api.Change{}, tempSubjectErr("turning a site's own rule off")
+	case req.Final:
+		return api.Change{}, tempSubjectErr("everything else")
+	}
+	l := layer{Via: policy, Groups: newGroups(s.prof, p)}
+	var sm summary
+	switch {
+	case req.Category != "":
+		i := slices.IndexFunc(SiteCategories, func(c siteCategory) bool { return c.ID == req.Category })
+		if i < 0 {
+			return api.Change{}, errorf(api.CodeNotFound, "`linker site list` shows categories", "no category %q", req.Category)
+		}
+		l.Subject, l.Matches = "category:"+req.Category, SiteCategories[i].Rules
+		sm = sum(api.SumSiteCategory, "category %s goes through %s", "category", req.Category, "via", policy)
+	case domain != "":
+		typ := profile.RuleDomainSuffix
+		if req.Exact {
+			typ = profile.RuleDomain
+		}
+		l.Subject, l.Matches, l.Hosts = "site:"+domain, []string{typ + "," + domain}, []string{domain}
+		sm = sum(api.SumSiteDomain, "%s goes through %s", "domain", domain, "via", policy)
+	default:
+		if !slices.ContainsFunc(p.RuleSets, func(rs profile.RuleSet) bool { return rs.Name == req.List }) {
+			return api.Change{}, errorf(api.CodeNotFound, "`linker site list` shows rule lists", "no rule list %q", req.List)
+		}
+		l.Subject, l.Matches = "list:"+req.List, []string{profile.RuleRuleSet + "," + req.List}
+		sm = sum(api.SumSiteList, "rule list %s goes through %s", "list", req.List, "via", policy)
+	}
+	return s.addTemp(l, sm.newGroup(added), req.Temporary, req.DryRun)
+}
+
+// newGroups are the groups p has that base does not: what a choice such
+// as "a US line" added.
+func newGroups(base, p *profile.Profile) []profile.Group {
+	var out []profile.Group
+	for _, g := range p.Groups {
+		if !slices.ContainsFunc(base.Groups, func(b profile.Group) bool { return b.Name == g.Name }) {
+			out = append(out, g)
 		}
 	}
 	return out

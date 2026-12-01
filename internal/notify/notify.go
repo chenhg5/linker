@@ -27,6 +27,7 @@ var rules = map[string]rule{
 	api.EvTUNFailed:       {api.NoteEnhanced, "home"},
 	api.EvHelperLost:      {api.NoteEnhanced, "home"},
 	api.EvNetPolicy:       {api.NoteNetwork, "settings"},
+	api.EvTempExpired:     {api.NoteTemporary, "rules"},
 }
 
 // Category is the category of an event code, if it has one.
@@ -85,6 +86,7 @@ var texts = map[string][2][2]string{
 	api.EvTUNFailed:       {{"Enhanced mode could not start", "Linker went back to normal mode."}, {"增强模式无法启动", "Linker 已回到普通模式。"}},
 	api.EvHelperLost:      {{"Linker Helper stopped", "Enhanced mode is not working until the Helper answers again."}, {"Linker Helper 已停止", "在 Helper 恢复之前，增强模式不起作用。"}},
 	api.EvNetPolicy:       {{"Network policy applied", "{name} is in effect on this network."}, {"网络策略已生效", "当前网络已启用「{name}」。"}},
+	api.EvTempExpired:     {{"Temporary rule ended", "{subject} goes the usual way again."}, {"临时规则已到期", "{subject} 恢复按原来的规则走。"}},
 }
 
 // Text is the title and body of a notification in English or Chinese.

@@ -6,6 +6,7 @@ import { useApp } from "../state";
 import { useT, type T } from "../i18n";
 import { PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { RuleEditor } from "../components/RuleEditor";
+import { TemporaryRules } from "../components/TemporaryRules";
 
 // Rule types read as quiet pills; a small dot tells the families apart.
 const dot: Record<string, string> = {
@@ -275,6 +276,7 @@ export default function Rules() {
       </PageHeader>
       <div className="flex-1 overflow-y-auto px-10 pb-10">
         <RuleTest onResult={(ex) => setHit(ex?.rule_index)} />
+        <TemporaryRules onChanged={reload} />
 
         {!data ? (
           <PageLoad error={error} onRetry={reload} />

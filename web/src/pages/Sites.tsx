@@ -1,3 +1,4 @@
+import { DurationPicker, temporaryFor, type Duration } from "../components/Duration";
 import { useState, type ReactNode } from "react";
 import {
   Apple,
@@ -17,7 +18,8 @@ import {
   Sparkles,
   Trash2,
 } from "lucide-react";
-import { api, type SiteRoute } from "../api";
+import { api, type Change, type SiteRoute } from "../api";
+import { changeText } from "../errors";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
@@ -63,6 +65,9 @@ function ago(iso: string | undefined, zh: boolean) {
   return zh ? `${Math.round(h / 24)} 天前` : `${Math.round(h / 24)} days ago`;
 }
 
+// CHANGE as run's ok message: show the change's own summary.
+const CHANGE = "\u0000change";
+
 export default function Sites() {
   const { status, refresh } = useApp();
   const { t, lang } = useT();
@@ -76,11 +81,14 @@ export default function Sites() {
   // Like per-app choices, these are rules: Global and Direct set them aside.
   const setAside = !!status?.running && status.mode !== "rule";
 
+  // ok is the message on success; CHANGE shows the change's own summary
+  // (a temporary route's says when it ends).
   const run = async (key: string, f: () => Promise<{ summary?: string } | unknown>, ok?: string) => {
     setBusy(key);
     try {
-      await f();
-      if (ok) toast.ok(ok);
+      const r = await f();
+      if (ok === CHANGE) toast.ok(changeText(r as Change, t));
+      else if (ok) toast.ok(ok);
       reload();
       refresh();
     } catch (e) {
@@ -89,6 +97,11 @@ export default function Sites() {
       setBusy(undefined);
     }
   };
+
+  // How long the routes chosen here last (a temporary one ends by itself).
+  const [dur, setDur] = useState<Duration>("always");
+  const temporary = (via: string) => dur !== "always" && via !== "off";
+  const tmp = (via: string) => (temporary(via) ? temporaryFor(dur) : {});
 
   const routeLabel = (via: string) => {
     if (via === "off") return t("sites.r.off");
@@ -160,6 +173,7 @@ export default function Sites() {
     <>
       <PageHeader title={t("sites.title")} subtitle={t("sites.subtitle")} />
       <div className="flex-1 space-y-7 overflow-y-auto px-10 pb-10">
+        <DurationPicker value={dur} onChange={setDur} />
         {setAside && (
           <div className="card flex items-center gap-4 border-l-2 border-warn px-5 py-3.5">
             <p className="flex-1 text-[13px] leading-relaxed">{t(`sites.modeNotice.${status!.mode as "global" | "direct"}`)}</p>
@@ -190,11 +204,13 @@ export default function Sites() {
                     (via) =>
                       run(
                         c.id,
-                        () => api.routeSite({ category: c.id, via }),
-                        t("sites.set", {
-                          what: t(`sites.cat.${c.id}` as "sites.cat.ai"),
-                          how: routeLabel(via),
-                        }),
+                        () => api.routeSite({ category: c.id, via, ...tmp(via) }),
+                        temporary(via)
+                          ? CHANGE
+                          : t("sites.set", {
+                              what: t(`sites.cat.${c.id}` as "sites.cat.ai"),
+                              how: routeLabel(via),
+                            }),
                       ),
                     c.id === "ads" ? "ads" : "category",
                   )}
@@ -276,11 +292,14 @@ export default function Sites() {
                             domain: s.domain,
                             exact: s.exact,
                             via,
+                            ...tmp(via),
                           }),
-                        t("sites.set", {
-                          what: s.domain,
-                          how: routeLabel(via),
-                        }),
+                        temporary(via)
+                          ? CHANGE
+                          : t("sites.set", {
+                              what: s.domain,
+                              how: routeLabel(via),
+                            }),
                       ),
                     "site",
                   )}
@@ -350,7 +369,7 @@ export default function Sites() {
                           : t("sites.listPending")}
                     </div>
                   </div>
-                  {control(l, (via) => run(l.name, () => api.routeSite({ list: l.name, via }), t("sites.set", { what: l.name, how: routeLabel(via) })), "list")}
+                  {control(l, (via) => run(l.name, () => api.routeSite({ list: l.name, via, ...tmp(via) }), temporary(via) ? CHANGE : t("sites.set", { what: l.name, how: routeLabel(via) })), "list")}
                   <button
                     className="btn-icon"
                     aria-label={t("sites.updateList", { what: l.name })}

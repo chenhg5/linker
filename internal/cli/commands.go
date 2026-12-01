@@ -534,6 +534,32 @@ func init() {
 			},
 		},
 		{
+			Noun: "temp", Verb: "list", Summary: "temporary rules in force (made with --for, --ttl or --until), the soonest to end first",
+			Run:   get[api.TempRules]("/v1/temporary"),
+			Human: humanTemp,
+		},
+		{
+			Noun: "temp", Verb: "extend", Summary: "change when a temporary rule ends", DryRun: true,
+			Flags: []FlagSpec{
+				{Name: "id", Kind: KindString, Required: true, Usage: "from `linker temp list`"},
+				{Name: "for", Kind: KindString, Usage: "from now: 30m, 2h, 1d"},
+				{Name: "until", Kind: KindString, Usage: "or until this time (RFC 3339)"},
+			},
+			Example: "linker temp extend --id 3f2a9c01 --for 1h",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/temporary/extend", api.TempChange{ID: e.Str("id"), DryRun: dry(e), Temporary: api.Temporary{For: e.Str("for"), Until: e.Str("until")}})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "temp", Verb: "remove", Summary: "end a temporary rule now", DryRun: true,
+			Flags: []FlagSpec{{Name: "id", Kind: KindString, Required: true, Usage: "from `linker temp list`"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/temporary/remove", api.TempChange{ID: e.Str("id"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "notification", Verb: "list",
 			Summary: "recent notifications (plans expiring, enhanced mode failing, updates, line failovers, network policies) and which kinds are on",
 			Flags:   []FlagSpec{{Name: "since", Kind: KindInt, Default: "0", Usage: "only those after this id"}},
@@ -683,10 +709,13 @@ func init() {
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindString, Required: true, Usage: "app name as `linker app list` shows it"},
 				{Name: "via", Kind: KindString, Required: true, Usage: "follow, auto, proxy, direct, a country code such as US, or one node: node:<name>"},
+				{Name: "for", Kind: KindString, Usage: "temporary: for how long (30m, 2h, 1d); undone by itself, without changing your rules"},
+				{Name: "until", Kind: KindString, Usage: "temporary: until this time (RFC 3339, e.g. 2026-12-01T23:59:00+08:00)"},
 			},
 			Example: "linker app route --name ChatGPT --via US",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/apps/route", api.AppRoute{Name: e.Str("name"), Via: e.Str("via"), DryRun: dry(e)})
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/apps/route", api.AppRoute{Name: e.Str("name"), Via: e.Str("via"), DryRun: dry(e),
+					Temporary: api.Temporary{For: e.Str("for"), Until: e.Str("until")}})
 			},
 			Human: humanChange,
 		},
@@ -1188,12 +1217,14 @@ func init() {
 				{Name: "list", Kind: KindString, Usage: "a rule list name from `linker site list`"},
 				{Name: "final", Kind: KindBool, Usage: "everything no other rule matches"},
 				{Name: "via", Kind: KindString, Required: true, Usage: "proxy (home page choice), auto, a country code such as US, node:<name>, direct, reject, or off (remove the rule)"},
+				{Name: "for", Kind: KindString, Usage: "temporary: for how long (30m, 2h, 1d); undone by itself, without changing your rules"},
+				{Name: "until", Kind: KindString, Usage: "temporary: until this time (RFC 3339, e.g. 2026-12-01T23:59:00+08:00)"},
 			},
 			Example: "linker site route --category ai --via US",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/sites/route", api.SiteRouteRequest{
 					Category: e.Str("category"), Domain: e.Str("domain"), Exact: e.Bool("exact"), List: e.Str("list"),
-					Final: e.Bool("final"), Via: e.Str("via"), DryRun: dry(e)})
+					Final: e.Bool("final"), Via: e.Str("via"), DryRun: dry(e), Temporary: api.Temporary{For: e.Str("for"), Until: e.Str("until")}})
 			},
 			Human: humanChange,
 		},
@@ -1279,10 +1310,13 @@ func init() {
 			Flags: []FlagSpec{
 				{Name: "rule", Kind: KindString, Required: true, Usage: "TYPE,VALUE,POLICY e.g. PROCESS-NAME,Cursor,US"},
 				{Name: "position", Kind: KindInt, Default: "0", Usage: "index to insert at; -1 = just before MATCH"},
+				{Name: "ttl", Kind: KindString, Usage: "temporary: for how long (30m, 2h, 1d); goes before your rules and is undone by itself"},
+				{Name: "until", Kind: KindString, Usage: "temporary: until this time (RFC 3339)"},
 			},
-			Example: `linker rule add --rule "DOMAIN-SUFFIX,anthropic.com,US"`,
+			Example: `linker rule add --rule "DOMAIN-SUFFIX,anthropic.com,US" --ttl 2h`,
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/rules/add", api.RuleAdd{Rule: e.Str("rule"), Position: e.Int("position"), DryRun: dry(e)})
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/rules/add", api.RuleAdd{Rule: e.Str("rule"), Position: e.Int("position"), DryRun: dry(e),
+					Temporary: api.Temporary{For: e.Str("ttl"), Until: e.Str("until")}})
 			},
 			Human: humanChange,
 		},
@@ -1883,5 +1917,17 @@ func humanNotifications(w io.Writer, v any) {
 	fmt.Fprintf(w, "notifications: %s\n", strings.Join(on, ", "))
 	for _, x := range n.Recent {
 		fmt.Fprintf(w, "%4d  %s  %-12s %s\n", x.ID, x.Time.Local().Format("01-02 15:04"), x.Category, x.Text)
+	}
+}
+
+func humanTemp(w io.Writer, v any) {
+	rs := v.(api.TempRules).Rules
+	if len(rs) == 0 {
+		fmt.Fprintln(w, "no temporary rules")
+		return
+	}
+	for _, r := range rs {
+		left := time.Until(r.Expires).Round(time.Minute)
+		fmt.Fprintf(w, "%s  %s  ends %s (in %s)\n", r.ID, r.Text, r.Expires.Local().Format("Jan 2 15:04"), left)
 	}
 }

@@ -109,6 +109,9 @@ type state struct {
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`
+	// Layers are rules laid over the profile without changing it:
+	// temporary rules (layers.go).
+	Layers []layer `json:"layers,omitempty"`
 }
 
 // subCache is the cached content of one subscription.
@@ -183,7 +186,13 @@ type Service struct {
 	speed    speedState
 	events   eventLog
 	notes    noteStore
-	alerts   alertWatch
+	// layers is what the last build laid over the profile (layers.go);
+	// layerSkipped notes layers left out, so it is said once.
+	layers       layerView
+	layerSkipped map[string]bool
+	// clock is time.Now, or a test's clock.
+	clock  func() time.Time
+	alerts alertWatch
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string
@@ -439,6 +448,10 @@ func (s *Service) captureSelection() {
 	for _, g := range groups {
 		// A network policy's pick is not the person's: keep theirs.
 		if _, overlaid := s.netOv.sel[g.Name]; overlaid {
+			continue
+		}
+		// A temporary rule's own group is not either.
+		if strings.HasPrefix(g.Name, tempGroupPrefix) {
 			continue
 		}
 		if g.Type == "select" && g.Selected != "" {
@@ -1368,6 +1381,20 @@ func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 	if e != nil {
 		return api.Change{}, e
 	}
+	if req.Wanted() {
+		switch {
+		case rule.Type == profile.RuleMatch:
+			return api.Change{}, tempSubjectErr("the final MATCH rule")
+		case isDeviceRule(rule):
+			return api.Change{}, tempSubjectErr("a device rule")
+		}
+		m := matchOf(rule)
+		l := layer{Subject: "rule:" + m, Matches: []string{m}, Via: rule.Policy}
+		if rule.Type == profile.RuleDomain || rule.Type == profile.RuleDomainSuffix {
+			l.Hosts = []string{rule.Value}
+		}
+		return s.addTemp(l, sum(api.SumRuleAddedTemp, "rule %q added before your rules", "rule", rule.Line), req.Temporary, req.DryRun)
+	}
 	p := s.prof.Clone()
 	// A rule for the same target replaces the old one instead of stacking
 	// a second, dead rule (rules match top-down, so only one would ever win).
@@ -1492,7 +1519,25 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 	if err != nil {
 		return nil, errorf(api.CodeBadRequest, "", "%v", err)
 	}
+	// Rule indexes are the person's rules; a temporary rule's line says
+	// which layer it is instead.
+	if ex.RuleIndex != nil {
+		id, i := s.layers.layerOf(*ex.RuleIndex)
+		if id != "" {
+			ex.RuleIndex, ex.Layer = nil, id
+		} else {
+			ex.RuleIndex = &i
+		}
+	}
 	return ex, nil
+}
+
+// now is the service's clock.
+func (s *Service) now() time.Time {
+	if s.clock != nil {
+		return s.clock()
+	}
+	return time.Now()
 }
 
 // Subscriptions lists subscriptions with cache info.

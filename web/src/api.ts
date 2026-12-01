@@ -470,13 +470,35 @@ export interface Sites {
   final: SiteRoute;
 }
 
-export interface SiteRouteRequest {
+// Temporary makes a route last only a while (docs/api.md): for a
+// duration (30m, 2h) or until a time (RFC 3339).
+export interface Temporary {
+  for?: string;
+  until?: string;
+}
+
+export interface SiteRouteRequest extends Temporary {
   category?: string;
   domain?: string;
   exact?: boolean;
   list?: string;
   final?: boolean;
   via: string;
+}
+
+// TempRule is a temporary rule in force (GET /v1/temporary).
+export interface TempRule {
+  id: string;
+  subject: string; // site:<domain>, category:<id>, list:<name>, app:<name>, rule:<match>
+  code: string; // what it does, as a summary code
+  args?: Record<string, string>;
+  text: string; // English
+  via: string;
+  rules: string[];
+  created: string;
+  expires: string;
+  switches_live: boolean;
+  fallback?: string;
 }
 
 export interface UpdateInfo {
@@ -595,7 +617,10 @@ export const api = {
   diagnose: () => call<Diagnosis>("POST", "/v1/diagnose", {}),
   setNickname: (name: string, nickname: string) => call<Change>("POST", "/v1/nodes/nickname", { name, nickname }),
   setVia: (name: string, via: string) => call<Change>("POST", "/v1/nodes/via", { name, via }),
-  routeApp: (name: string, via: string) => call<Change>("POST", "/v1/apps/route", { name, via }),
+  routeApp: (name: string, via: string, tmp: Temporary = {}) => call<Change>("POST", "/v1/apps/route", { name, via, ...tmp }),
+  temporary: () => call<{ rules: TempRule[] }>("GET", "/v1/temporary"),
+  extendTemp: (id: string, tmp: Temporary) => call<Change>("POST", "/v1/temporary/extend", { id, ...tmp }),
+  removeTemp: (id: string) => call<Change>("POST", "/v1/temporary/remove", { id }),
   sites: () => call<Sites>("GET", "/v1/sites"),
   routeSite: (req: SiteRouteRequest) => call<Change>("POST", "/v1/sites/route", req),
   addRuleList: (url: string, via = "proxy", name?: string) => call<Change>("POST", "/v1/rulelists", { url, via, name }),
@@ -647,7 +672,7 @@ export const api = {
   exportNodes: (format: string, secrets = false, names?: string[]) =>
     call<NodeExport>("POST", `/v1/nodes/export${secrets ? "?secrets=true" : ""}`, { format, names }),
   rules: () => call<{ rules: Rule[] }>("GET", "/v1/rules"),
-  addRule: (rule: string, position = 0) => call<Change>("POST", "/v1/rules/add", { rule, position }),
+  addRule: (rule: string, position = 0, tmp: Temporary = {}) => call<Change>("POST", "/v1/rules/add", { rule, position, ...tmp }),
   ruleTypes: () => call<RuleTypes>("GET", "/v1/rules/types"),
   checkRule: (rule: string, index?: number) => call<RuleCheckResult>("POST", "/v1/rules/check", { rule, index }),
   updateRule: (index: number, rule: string) => call<Change>("POST", "/v1/rules/update", { index, rule }),

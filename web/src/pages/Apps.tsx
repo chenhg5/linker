@@ -7,6 +7,8 @@ import { placeOf } from "../region";
 import { mainGroup } from "../simple";
 import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { Flag } from "../components/Flag";
+import { DurationPicker, temporaryFor, type Duration } from "../components/Duration";
+import { changeText } from "../errors";
 
 function hue(s: string) {
   let h = 0;
@@ -228,9 +230,18 @@ export default function Apps() {
 
   const { countries, lines } = useRouteChoices();
 
+  // How long the routes chosen here last (a temporary one ends by itself;
+  // "follow" is never temporary).
+  const [dur, setDur] = useState<Duration>("always");
+
   const set = async (a: AppInfo, via: string) => {
-    if (via === a.route) return;
+    if (via === a.route && dur === "always") return;
     try {
+      if (dur !== "always" && via !== "follow") {
+        toast.ok(changeText(await api.routeApp(a.name, via, temporaryFor(dur)), t));
+        reload();
+        return;
+      }
       await api.routeApp(a.name, via);
       const c = countries.find((x) => x.code === via);
       const l = lines.find((x) => `node:${x.name}` === via);
@@ -251,6 +262,7 @@ export default function Apps() {
     <>
       <PageHeader title={t("apps.title")} subtitle={t("apps.subtitle")} />
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
+        <DurationPicker value={dur} onChange={setDur} />
         {setAside && (
           // Per-app choices are rules; Global and Direct set rules aside.
           <div className="card flex items-center gap-4 border-l-2 border-warn px-5 py-3.5">

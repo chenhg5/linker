@@ -212,6 +212,21 @@ func routes(s *Service) http.Handler {
 		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		return s.Events(n), nil
 	})
+	h("GET /v1/temporary", func(r *http.Request) (any, error) { return s.TempRules(), nil })
+	h("POST /v1/temporary/extend", func(r *http.Request) (any, error) {
+		var req api.TempChange
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ExtendTemp(req)
+	})
+	h("POST /v1/temporary/remove", func(r *http.Request) (any, error) {
+		var req api.TempChange
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveTemp(req)
+	})
 	h("GET /v1/notifications", func(r *http.Request) (any, error) {
 		since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 		return s.Notifications(since), nil
@@ -590,6 +605,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	go s.PickBySpeedLoop(ctx)
 	go s.UpdateLoop(ctx)
 	go s.WatchAlerts(ctx)
+	go s.TempLoop(ctx)
 	go s.WatchFallback(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)

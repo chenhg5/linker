@@ -43,10 +43,13 @@ type Explanation struct {
 	Mode string `json:"mode"`
 	Rule string `json:"rule,omitempty"` // the matching rule line, empty in global/direct mode
 	// RuleIndex is the matching rule's index in the profile's rules.
-	RuleIndex *int     `json:"rule_index,omitempty"`
-	Policy    string   `json:"policy"`          // policy named by the rule
-	Chain     []string `json:"chain,omitempty"` // policy -> selected member -> ... -> node
-	Node      string   `json:"node,omitempty"`  // final node or DIRECT/REJECT
+	RuleIndex *int   `json:"rule_index,omitempty"`
+	Policy    string `json:"policy"` // policy named by the rule
+	// Layer is the temporary rule (layer id) that matched, when one did;
+	// RuleIndex is then empty.
+	Layer string   `json:"layer,omitempty"`
+	Chain []string `json:"chain,omitempty"` // policy -> selected member -> ... -> node
+	Node  string   `json:"node,omitempty"`  // final node or DIRECT/REJECT
 	// Via lists the proxies the connection to Node goes through (profile
 	// via), first hop first.
 	Via []string `json:"via,omitempty"`

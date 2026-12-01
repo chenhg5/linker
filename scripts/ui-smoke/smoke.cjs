@@ -491,6 +491,23 @@ async function interactions(browser, base, api, shots) {
       await until(async () => (await api("GET", "/v1/notifications")).settings.failover === false, "failover off again");
     });
 
+    await step(page, problems, shots, "Rules page: a temporary rule shows its end and can be extended and ended", async () => {
+      const made = await api("POST", "/v1/sites/route", { domain: "temp-smoke.example", via: "direct", for: "2h" });
+      const end = Date.parse(made.temporary.expires);
+      await go("rules");
+      const section = page.locator('section[aria-label="Temporary rules"]');
+      await section.waitFor();
+      if (!(await section.textContent()).includes("temp-smoke.example")) throw new Error("the temporary rule is not listed");
+      await section.locator("button", { hasText: "+1 hour" }).click();
+      await until(async () => {
+        const r = (await api("GET", "/v1/temporary")).rules.find((x) => x.subject === "site:temp-smoke.example");
+        return r && Date.parse(r.expires) >= end + 3600e3 - 1000;
+      }, "extended by an hour");
+      await section.locator("button", { hasText: "End now" }).click();
+      await until(async () => !(await api("GET", "/v1/temporary")).rules.some((x) => x.subject === "site:temp-smoke.example"), "ended");
+      await section.waitFor({ state: "detached" });
+    });
+
     await step(page, problems, shots, "Profile page hides node secrets until confirmed", async () => {
       await go("profile");
       const area = page.locator("main textarea");

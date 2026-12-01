@@ -1,0 +1,230 @@
+package daemon
+
+import (
+	"slices"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/route"
+)
+
+// A layer is a set of rules, with the groups they need, laid over the
+// profile when Linker builds the core's configuration, without changing
+// the profile: a temporary rule now (source "temp"), a module later
+// ("module:<name>", without an expiry). Layers are kept in state.json.
+//
+// Their rules go after the device rules and before the person's own, the
+// newest layer first. A network policy changes the mode and the lines
+// groups use; a layer changes where particular sites or apps go: the two
+// apply together.
+type layer struct {
+	ID     string `json:"id"`
+	Source string `json:"source"`
+	// Subject is what the layer is about, one layer per subject: a new
+	// one replaces it. site:<domain>, category:<id>, list:<name>,
+	// app:<name> or rule:<match>.
+	Subject string `json:"subject"`
+	// Matches are the rules' TYPE,VALUE[,options], without the policy;
+	// Via is the policy they go to.
+	Matches []string `json:"matches"`
+	Via     string   `json:"via"`
+	// Groups are groups Via needs that the profile may not have (a
+	// country's automatic group); the profile's own win.
+	Groups []profile.Group `json:"groups,omitempty"`
+	// Hosts are domains whose fallback (where they go without this layer)
+	// can be worked out offline: then expiry switches them over without
+	// restarting other connections. Empty: expiry reloads.
+	Hosts []string `json:"hosts,omitempty"`
+	// What says what it does: a summary code, values and English text.
+	Code string            `json:"code"`
+	Args map[string]string `json:"args,omitempty"`
+	Text string            `json:"text"`
+
+	Created time.Time `json:"created"`
+	Expires time.Time `json:"expires,omitempty"` // zero: no expiry
+	// Expired: the layer was switched to its fallback; it is left out of
+	// the next build.
+	Expired bool `json:"expired,omitempty"`
+}
+
+// tempGroupPrefix names the group a layer's rules go through when its
+// fallback is known: members are Via and the fallback.
+const tempGroupPrefix = "⏱ "
+
+// live says whether the layer applies at now.
+func (l layer) live(now time.Time) bool {
+	return !l.Expired && (l.Expires.IsZero() || now.Before(l.Expires))
+}
+
+// layOver lays layers (in order: the first wins) over p, after its device
+// rules. A layer with a fallback in fb goes through its own select group
+// [Via, fallback]. It returns the new profile and, for each rule line it
+// added, the layer it came from, starting at index at.
+func layOver(p *profile.Profile, layers []layer, fb map[string]string) (out *profile.Profile, owners []string, at int) {
+	cp := p.Clone()
+	have := map[string]bool{}
+	for _, g := range cp.Groups {
+		have[g.Name] = true
+	}
+	var lines []string
+	for _, l := range layers {
+		for _, g := range l.Groups {
+			if !have[g.Name] {
+				cp.Groups = append(cp.Groups, g)
+				have[g.Name] = true
+			}
+		}
+		policy := l.Via
+		if f := fb[l.ID]; f != "" {
+			tg := tempGroupPrefix + l.ID
+			cp.Groups = append(cp.Groups, profile.Group{Name: tg, Type: profile.GroupSelect, Proxies: []string{l.Via, f}})
+			policy = tg
+		}
+		for _, m := range l.Matches {
+			lines = append(lines, layerLine(m, policy))
+			owners = append(owners, l.ID)
+		}
+	}
+	at = deviceRun(cp.Rules)
+	cp.Rules = slices.Insert(cp.Rules, at, lines...)
+	return cp, owners, at
+}
+
+// liveLayers returns the layers that apply now, newest first.
+func (s *Service) liveLayers() []layer {
+	now := s.now()
+	var out []layer
+	// Later in the list is newer: walk it backwards, so layers made at the
+	// same moment keep that order too.
+	for i := len(s.st.Layers) - 1; i >= 0; i-- {
+		if l := s.st.Layers[i]; l.live(now) {
+			out = append(out, l)
+		}
+	}
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Created.After(out[j].Created) })
+	return out
+}
+
+// layerView is what the last withLayers laid over the profile: the
+// fallback of each layer that has one, and which rule lines are whose.
+type layerView struct {
+	fallback map[string]string
+	owners   []string
+	at       int
+}
+
+// withLayers lays the live layers over p. A layer whose rules or groups no
+// longer work with p (its line was removed, say) is left out and noted
+// once. Callers hold s.mu.
+func (s *Service) withLayers(p *profile.Profile) *profile.Profile {
+	// Layers that ended (switched to their fallback, or ran out while
+	// Linker was off) are left out from now on.
+	if n := len(s.st.Layers); n > 0 {
+		s.pruneLayers()
+		if len(s.st.Layers) != n {
+			s.saveState()
+		}
+	}
+	live := s.liveLayers()
+	if len(live) == 0 {
+		s.layers = layerView{}
+		return p
+	}
+	var applied []layer
+	for _, l := range live {
+		trial, _, _ := layOver(p, append(slices.Clone(applied), l), nil)
+		if _, err := s.resolve(trial); err != nil {
+			s.layerInvalid(l, err)
+			continue
+		}
+		applied = append(applied, l)
+	}
+	fb := map[string]string{}
+	for i, l := range applied {
+		if len(l.Hosts) == 0 {
+			continue
+		}
+		others := slices.Delete(slices.Clone(applied), i, i+1)
+		base, _, _ := layOver(p, others, nil)
+		if f := fallbackFor(s, base, l); f != "" {
+			fb[l.ID] = f
+		}
+	}
+	out, owners, at := layOver(p, applied, fb)
+	s.layers = layerView{fallback: fb, owners: owners, at: at}
+	return out
+}
+
+// fallbackFor is where l's hosts go in base (the profile without l): the
+// policy of the rule they match, when every host agrees, the answer is
+// certain offline, and it is not REJECT (a select group cannot hold it)
+// or l's own policy.
+func fallbackFor(s *Service, base *profile.Profile, l layer) string {
+	r, err := s.resolve(base)
+	if err != nil {
+		return ""
+	}
+	none := func(string) string { return "" }
+	policy := ""
+	for _, h := range l.Hosts {
+		ex, err := route.Explain(r, route.Request{Host: h}, none, false)
+		if err != nil || len(ex.Uncertain) > 0 || ex.Policy == "" {
+			return ""
+		}
+		if policy != "" && ex.Policy != policy {
+			return ""
+		}
+		policy = ex.Policy
+	}
+	if policy == profile.PolicyReject || policy == l.Via {
+		return ""
+	}
+	return policy
+}
+
+// layerInvalid notes once that a layer was left out of the build.
+func (s *Service) layerInvalid(l layer, err error) {
+	if s.layerSkipped == nil {
+		s.layerSkipped = map[string]bool{}
+	}
+	if s.layerSkipped[l.ID] {
+		return
+	}
+	s.layerSkipped[l.ID] = true
+	s.event("rules", "temporary rule %q left out: %s", l.Text, strings.TrimSpace(err.Error()))
+}
+
+// layerOf is the layer a rule index of the built profile belongs to, and
+// the index in the person's rules otherwise (-1 for a layer's line).
+func (v layerView) layerOf(i int) (string, int) {
+	if i < v.at {
+		return "", i
+	}
+	if i < v.at+len(v.owners) {
+		return v.owners[i-v.at], -1
+	}
+	return "", i - len(v.owners)
+}
+
+// layerLine is the rule for a match (TYPE,VALUE[,no-resolve], VALUE may be
+// a logical rule's conditions, commas and all) and a policy.
+func layerLine(spec, policy string) string {
+	body, nr := strings.CutSuffix(spec, ",no-resolve")
+	line := body + "," + policy
+	if nr {
+		line += ",no-resolve"
+	}
+	return line
+}
+
+// matchOf is a rule line without its policy: the inverse of layerLine.
+func matchOf(r profile.Rule) string {
+	body, nr := strings.CutSuffix(r.Line, ",no-resolve")
+	body = strings.TrimSuffix(body, ","+r.Policy)
+	if nr {
+		body += ",no-resolve"
+	}
+	return body
+}

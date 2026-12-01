@@ -27,6 +27,7 @@ export function changeText(ch: Pick<Change, "summary" | "summary_code" | "summar
   if (text === undefined) return ch.summary ?? "";
   let s = text;
   if (args.new_group) s += t("chg.newGroup", { group: args.new_group });
+  if (args.until) s += t("chg.until", { until: whenText(args.until) });
   if (ch.selected) s += t("chg.selected", { group: ch.selected.group, member: ch.selected.member });
   return s;
 }
@@ -68,4 +69,15 @@ export function noteText(n: { code: string; args?: Args; text: string }, t: T): 
   const title = known(t, `note.${n.code}.title`, n.args);
   const body = known(t, `note.${n.code}.body`, n.args);
   return title === undefined || body === undefined ? { title: "Linker", body: n.text } : { title, body };
+}
+
+// whenText is a time (RFC 3339) as people read it here, the same in every
+// language: 23:59 today, else 12/2 23:59.
+export function whenText(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  const today = new Date();
+  const sameDay = d.toDateString() === today.toDateString();
+  const hm = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  return sameDay ? hm : `${d.getMonth() + 1}/${d.getDate()} ${hm}`;
 }

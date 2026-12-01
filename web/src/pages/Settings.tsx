@@ -50,7 +50,7 @@ function Row({ title, hint, children }: { title: string; hint: React.ReactNode; 
   );
 }
 
-const noteKinds = ["subscription", "enhanced", "update", "failover", "network"] as const;
+const noteKinds = ["subscription", "enhanced", "update", "failover", "network", "temporary"] as const;
 
 // NotificationSettings turns kinds of notifications on or off. Turning one
 // on in the app asks the system for permission (macOS asks once).

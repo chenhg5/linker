@@ -128,6 +128,8 @@ error's `details` say what.
 | System proxy | `linker sysproxy enable` / `disable` | `set_system_proxy` |
 | Settings (only the ones given change) | `linker settings set --test-url ...` | `set_settings` |
 | Turn kinds of notifications on or off | `linker notification set --failover true` | `set_notifications` |
+| Route something only for a while (undone by itself) | `linker site route --domain chatgpt.com --via US --for 2h` (also `rule add --ttl`, `app route --for`) | `route_site` / `add_rule` / `route_app` with `for` |
+| Temporary rules: list, extend, end now | `linker temp list` / `temp extend --id ID --for 1h` / `temp remove --id ID` | `list_temporary_rules` / `extend_temporary_rule` / `remove_temporary_rule` |
 | A hosts entry: a name to fixed IPs or another domain | `linker dns host-set --name router.lan --value 192.168.1.1` / `dns host-remove` | `set_dns_host` / `remove_dns_host` |
 | Start / stop Linker | `linker core start --system-proxy` / `core stop` | `start` / `stop` |
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
