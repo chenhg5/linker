@@ -63,6 +63,8 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/profile/check` | `{"yaml"?}` | Change (dry run) |
 | `GET /v1/profile/compiled` | | sing-box config JSON (contains secrets) |
 | `POST /v1/profile/import-surge` | `{"conf", "dry_run"?}` | Change plus proxies/groups/rules counts and dropped entries; backs up before applying, preserves local listeners and runtime settings; supplied DNS fields are applied; also `replaces`, and may pick a line (`selected`) |
+| `GET /v1/profile/detect` | — | Metadata-only local source profiles: IDs, software, names, format, modified time, node/group counts, current flag and unavailable reasons; no paths or configuration content |
+| `POST /v1/profile/migrate` | `{"id", "dry_run"?, "preview_id"?}` | Existing import result plus source metadata; dry-run returns a ten-minute preview ID, required on apply. Source changes invalidate it. Saves a recovery point before applying |
 | `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts, `proxy_names`, `group_names`, `dropped` items and `replaces` (`{"proxies", "groups", "rules"}`: what of the current profile it replaces; subscriptions, listen, LAN and DNS stay; `subscriptions_join` lists kept subscriptions no imported group uses, whose lines join `main_group`). Saves a restore point first; may pick a line (`selected`) |
 | `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
 | `GET /v1/update[?force=1]` | | UpdateInfo: `current`, `latest`, `newer`, `notes` (the release notes), `url`, `asset` (the file this computer would install), `downloaded`, `can_install`, `checked_at`, `error`; `disabled` says why a build does not update itself (preview). Linker asks GitHub at most every 6 hours unless `force` |
@@ -199,3 +201,20 @@ local authentication as other endpoints. Restores require a reviewed,
 unexpired candidate and preserve activation/update-handoff state.
 
 MCP `import_surge_profile` takes `conf` and optional `dry_run` with the same import and backup behavior.
+
+## Local application migration
+
+`GET /v1/profile/detect` checks known configuration locations read-only. Each `profiles`
+entry contains `id`, `software`, `name`, `format`, `modified_at`, `proxies`, `groups`,
+`current`, `available`, and optional `reason` / `reason_code`. An unreadable, missing,
+undownloaded iCloud or invalid configuration is an unavailable entry; it does not
+interrupt the list. Neither source paths nor configuration bodies are returned.
+
+`POST /v1/profile/migrate` accepts a detected `id`, never a path or user-controlled
+file location. Use `dry_run: true` to obtain counts, skipped entries, `preview_id`
+and `expires_at`; apply with the same `id` and `preview_id`. Previews expire after ten
+minutes, are single use, and bind source contents and modification time. Applying
+uses the existing Surge/Clash import transaction and its automatic recovery point.
+
+MCP: `detect_profiles`, then `migrate_profile {id, dry_run: true}` and
+`migrate_profile {id, preview_id}`. No migration request contains source credentials.

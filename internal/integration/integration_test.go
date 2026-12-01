@@ -25,6 +25,7 @@ import (
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/singbox"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/migration"
 	"github.com/chenhg5/linker/internal/sysproxy"
 )
 
@@ -95,7 +96,7 @@ func (h *harness) ok(v any, args ...string) {
 	}
 }
 
-func newHarness(t *testing.T) *harness {
+func newHarness(t *testing.T, sources ...*migration.Detector) *harness {
 	home := t.TempDir()
 	mixed := freePort(t)
 	// A profile without remote rule sets, so the core starts offline.
@@ -112,7 +113,11 @@ rules:
 		t.Fatal(err)
 	}
 	sys := &fakeProxy{}
-	svc, err := daemon.New(daemon.Config{Home: home, Core: singbox.New(), SystemProxy: sys})
+	cfg := daemon.Config{Home: home, Core: singbox.New(), SystemProxy: sys}
+	if len(sources) > 0 {
+		cfg.MigrationSources = sources[0]
+	}
+	svc, err := daemon.New(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}

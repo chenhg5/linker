@@ -100,7 +100,10 @@ proxies:
   - {name: Dead end, type: shadowsocks, server: 127.0.0.1, port: %d, method: aes-128-gcm, password: exit-secret}
 groups:
   - {name: Spread, type: load-balance, proxies: [Exit, Hop, Broken]}
-  - {name: Sticky, type: load-balance, strategy: consistent-hashing, proxies: [Exit, Hop]}
+  # Tested hourly: longer than sing-box's default idle timeout, which used
+  # to stop the core from starting.
+  - {name: Sticky, type: load-balance, strategy: consistent-hashing, interval: 1h, proxies: [Exit, Hop]}
+  - {name: Hourly, type: url-test, interval: 1h, proxies: [Exit, Hop]}
 via:
   Chained: Hop
   Dead end: Broken
@@ -160,7 +163,7 @@ rules:
 		t.Fatalf("one site, several members: %v", seen)
 	}
 	groups, err := c.Groups()
-	if err != nil || len(groups) != 2 || groups[0].Type != "load-balance" || groups[0].Members[0] != "Exit" {
+	if err != nil || len(groups) != 3 || groups[0].Type != "load-balance" || groups[0].Members[0] != "Exit" {
 		t.Fatalf("groups %+v, %v", groups, err)
 	}
 

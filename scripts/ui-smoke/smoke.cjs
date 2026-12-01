@@ -120,8 +120,23 @@ rules:
   );
 
   const daemonLog = fs.openSync(path.join(OUT, "daemon.log"), "w");
+  // A foreign application's configuration lives in a separate fake OS home.
+  // Only the daemon receives this HOME; Playwright keeps its browser cache.
+  const sourceHome = path.join(OUT, "source-home");
+  const sourceData = path.join(sourceHome, "AppData", "Roaming");
+  const sourceRoot = process.platform === "darwin"
+    ? path.join(sourceHome, "Library", "Application Support", "io.github.clash-verge-rev.clash-verge-rev")
+    : process.platform === "win32" ? path.join(sourceData, "io.github.clash-verge-rev.clash-verge-rev")
+      : path.join(sourceHome, ".local", "share", "io.github.clash-verge-rev.clash-verge-rev");
+  fs.mkdirSync(path.join(sourceRoot, "profiles"), { recursive: true });
+  fs.writeFileSync(path.join(sourceRoot, "profiles.yaml"), "current: active\nitems:\n  - {uid: active, file: active.yaml, name: Migration fixture, type: local}\n  - {uid: broken, file: broken.yaml, name: Unreadable fixture, type: local}\n", { mode: 0o600 });
+  const sourceFile = path.join(sourceRoot, "profiles", "active.yaml");
+  const sourceBody = `proxies: [{name: Migration node, type: http, server: 127.0.0.1, port: ${deadPort}, username: fixture, password: migration-secret}]\nproxy-groups: [{name: Imported, type: select, proxies: [Migration node]}]\nrules: ["MATCH,Imported"]\n`;
+  fs.writeFileSync(sourceFile, sourceBody, { mode: 0o600 });
+  fs.writeFileSync(path.join(sourceRoot, "profiles", "broken.yaml"), "proxies: [", { mode: 0o600 });
+  const sourceMTime = fs.statSync(sourceFile).mtimeMs;
   const daemon = spawn(BIN, ["--home", home, "daemon", "run", "--addr", `127.0.0.1:${apiPort}`], {
-    env: { ...process.env, LINKER_HOME: "", LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest` },
+    env: { ...process.env, HOME: sourceHome, USERPROFILE: sourceHome, APPDATA: sourceData, XDG_CONFIG_HOME: path.join(sourceHome, ".config"), LINKER_HOME: "", LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest` },
     stdio: ["ignore", daemonLog, daemonLog],
   });
   let daemonExit;
@@ -176,6 +191,8 @@ rules:
   try {
     for (const theme of THEMES) for (const width of WIDTHS) await sweep(browser, base, theme, width, shots);
     await interactions(browser, base, api, shots);
+    if (fs.readFileSync(sourceFile, "utf8") !== sourceBody || fs.statSync(sourceFile).mtimeMs !== sourceMTime) bad("migration source stays read-only", "source bytes or modification time changed");
+    else ok("migration source stays read-only");
     if (ALL_SHOTS) await sidebarShots(browser, base, shots);
   } finally {
     await browser.close();
@@ -352,6 +369,30 @@ async function sweep(browser, base, theme, width, shots) {
       await subscription.locator("input").first().waitFor();
       if (await subscription.locator("input").first().inputValue() !== "http://127.0.0.1:18081/subscription") throw new Error("subscription shortcut lost the pasted URL");
       await subscription.getByRole("button", { name: "Close", exact: true }).click();
+    });
+    current = "Migration preview";
+    await step(page, problems, shots, `Migration preview (${theme}, ${width})`, async () => {
+      await page.goto(`${base}/#backups`);
+      await page.reload();
+      await page.getByRole("button", { name: "Migrate from Surge / Clash", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByText("Migration fixture", { exact: true }).waitFor();
+      await dialog.getByText("The configuration or its index has an invalid format.", { exact: true }).waitFor();
+      const radios = dialog.getByRole("radio");
+      if (await radios.count() !== 2 || await radios.nth(1).isEnabled()) throw new Error("unreadable source is selectable or missing");
+      const apply = dialog.getByRole("button", { name: "Import", exact: true });
+      if (await apply.isEnabled()) throw new Error("migration enabled without preview");
+      await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+      await dialog.getByText("1 nodes · 1 groups · 1 rules", { exact: true }).waitFor();
+      if (!(await apply.isEnabled())) throw new Error("migration preview cannot be applied");
+      if ((await page.content()).includes("migration-secret")) throw new Error("source credentials reached the UI");
+      const sideways = await overflow(page);
+      if (sideways.length) throw new Error(sideways.join("; "));
+      await page.screenshot({ path: path.join(shots, `migration-${theme}-${width}.png`) });
+      await dialog.getByRole("button", { name: "Check again", exact: true }).click();
+      await dialog.getByText("Migration fixture", { exact: true }).waitFor();
+      if (await apply.isEnabled()) throw new Error("checking sources retained a stale preview");
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
     });
   } finally {
     await ctx.close();
@@ -530,6 +571,22 @@ rules:
         problems.push(...rest);
       }
       await go("home");
+    });
+    await step(page, problems, shots, "migrate from Home and save a recovery point", async () => {
+      const status = await api("GET", "/v1/status");
+      const profile = await api("GET", "/v1/profile");
+      await api("PUT", "/v1/profile", { revision: profile.revision, yaml: `mode: rule\nlisten: ${status.listen}\ngroups: [{name: Proxy, type: select, proxies: [DIRECT]}]\nrules: ["MATCH,Proxy"]\n` });
+      await go("home");
+      await page.getByRole("button", { name: "Migrate from Surge / Clash", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      await dialog.getByText("Migration fixture", { exact: true }).waitFor();
+      await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+      await dialog.getByText("1 nodes · 1 groups · 1 rules", { exact: true }).waitFor();
+      await dialog.getByRole("button", { name: "Import", exact: true }).click();
+      await dialog.waitFor({ state: "detached" });
+      if ((await api("GET", "/v1/status")).nodes !== 1) throw new Error("migration did not import the detected node");
+      const backups = (await api("GET", "/v1/profile/backups")).backups;
+      if (!backups.some(point => point.reason === "before Clash import")) throw new Error("migration did not save its recovery point");
     });
   } finally {
     await ctx.close();

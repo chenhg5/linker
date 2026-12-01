@@ -404,3 +404,33 @@ Script, Rewrite sections and unmapped parameters are reported with section/line
 locations. No diagnostic includes original credential or resource URL values.
 Protocol syntax follows the [Surge manual](https://manual.nssurge.com/policies/overview.html)
 and [external policy syntax](https://manual.nssurge.com/policy-groups/policy-including.html).
+
+## Migrate from an installed proxy application
+
+Home's welcome screen and Configuration backups provide **Migrate from Surge /
+Clash**. Choose a detected configuration, preview supported node/group/rule counts
+and skipped entries, then import. The source application files remain unchanged;
+Linker saves its own normal recovery point before applying. A source changed after
+preview must be previewed again. Identical imports do not consume recovery history.
+
+```sh
+linker profile detect
+linker profile migrate --from source_ID --dry-run
+linker profile migrate --from source_ID --preview PREVIEW_ID
+```
+
+`--from` is an ID from detection, not a path. Without `--preview`, CLI migration
+validates a fresh preview before applying. The underlying Surge/Clash importer
+defines which settings can be carried over; its skipped entries remain visible.
+
+Known locations include Surge's macOS application-support and iCloud Documents
+folders, the shared `~/.config/clash` folder of ClashX / ClashX Pro, and Clash Verge
+Rev / Mihomo Party profile indexes. Windows includes Clash Verge Rev under
+`%APPDATA%/io.github.clash-verge-rev.clash-verge-rev`. Only confirmed selections are
+marked current; other found files remain selectable candidates. Custom portable
+locations can be exported and imported through the existing file dialog.
+
+Detection reads at most 256 candidates and rejects files over 8 MiB, special files,
+index traversal and symlinks escaping a source root. Undownloaded iCloud files are
+listed without reading their contents. Metadata APIs return counts and reasons,
+without paths, node records, passwords or subscription addresses.

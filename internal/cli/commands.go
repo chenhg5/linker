@@ -1345,6 +1345,15 @@ func init() {
 			},
 		},
 		{
+			Noun: "profile", Verb: "detect", Summary: "find other proxy applications' local configurations (metadata only, read-only)",
+			Run: get[api.ProfileDetection]("/v1/profile/detect"), Human: humanDetectedProfiles,
+		},
+		{
+			Noun: "profile", Verb: "migrate", Summary: "import a detected configuration ID, saving a recovery point first", DryRun: true,
+			Flags: []FlagSpec{{Name: "from", Kind: KindString, Required: true, Usage: "configuration ID from profile detect; paths are not accepted"}, {Name: "preview", Kind: KindString, Usage: "optional preview ID from an earlier dry run; verifies the source has not changed"}},
+			Run:   migrateProfile, Human: humanMigratedProfile,
+		},
+		{
 			Noun: "profile", Verb: "set", Summary: "replace the profile from a YAML file", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "file", Kind: KindString, Required: true, Usage: "profile YAML, - for stdin"},

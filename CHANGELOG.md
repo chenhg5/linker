@@ -11,7 +11,7 @@
 - **Getting started:** a subscription address pasted into the link box is recognised; a subscription no longer needs a name first; errors for a bad address, a busy port or no system proxy say what happened and what to do; Home says when traffic goes direct instead of naming a region, and offers another line when the current one fails.
 - **Latency** measured anywhere (window, menu bar, agents) is shown on the Lines and Policy groups pages with its age, for ten minutes.
 - **For agents:** the CLI and MCP can now do what the app does: create, change and remove policy groups, change single settings, save a restore point before a change, read latency and regions, manage subscriptions, rule lists and DNS hosts one at a time. MCP has 66 tools, and the skill is organised by task.
-- **Fixes:** checking a configuration with a WireGuard node no longer leaks memory; renaming nodes in a subscription keeps proxy chains; editing a single rule no longer uses up a restore point; backups leave out more private fields, and their previews are translated. Where Linker cannot install the Helper itself (Linux, the command-line daemon), it shows the command to run.
+- **Fixes:** a load-balance or url-test group tested less often than every 30 minutes (for example hourly) no longer stops Linker from starting; checking a configuration with a WireGuard node no longer leaks memory; renaming nodes in a subscription keeps proxy chains; editing a single rule no longer uses up a restore point; backups leave out more private fields, and their previews are translated. Where Linker cannot install the Helper itself (Linux, the command-line daemon), it shows the command to run.
 
 **中文**
 
@@ -24,7 +24,7 @@
 - **新手上手：** 把订阅地址粘进链接框时能认出来；添加订阅不用先起名；订阅地址错误、端口被占用、不支持系统代理时，提示会说清楚出了什么问题、下一步怎么做；首页在直连时直接说「直连」，不再显示成某个地区；当前线路连不上时提示换一条。
 - **延迟：** 在任何地方测的延迟（主窗口、菜单栏、agent）都会在线路页和策略组页显示，并标出是多久前测的，保留 10 分钟。
 - **给 agent：** 命令行和 MCP 现在能做 App 能做的事：新建、修改、删除策略组，单独改某一项设置，改动前先存恢复点，读延迟和地区，管理订阅、规则列表，以及逐条增删 DNS hosts。MCP 共 66 个工具，skill 按任务重新组织。
-- **其他修复：** 检查带 WireGuard 节点的配置不再泄漏内存；订阅里节点改名后，代理链也会跟着改；只改一条规则不再占用一个恢复点；备份会去掉更多隐私字段，预览也翻译好了；在 Linker 不能自己安装 Helper 的地方（Linux、命令行 daemon），会给出要运行的命令。
+- **其他修复：** 负载均衡或自动测速策略组的测速间隔超过 30 分钟（比如每小时一次）时，Linker 会启动失败，现在修好了；检查带 WireGuard 节点的配置不再泄漏内存；订阅里节点改名后，代理链也会跟着改；只改一条规则不再占用一个恢复点；备份会去掉更多隐私字段，预览也翻译好了；在 Linker 不能自己安装 Helper 的地方（Linux、命令行 daemon），会给出要运行的命令。
 
 ## v0.3.3
 
