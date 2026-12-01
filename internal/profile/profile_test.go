@@ -218,3 +218,36 @@ rules:
 		t.Errorf("empty country group type %s", g.Type)
 	}
 }
+
+func TestFromClashRuleProviders(t *testing.T) {
+	y := `
+proxies:
+  - {name: a, type: socks5, server: 1.1.1.1, port: 1080}
+proxy-groups:
+  - {name: Proxy, type: select, proxies: [a]}
+rule-providers:
+  openai: {type: http, behavior: classical, url: "https://example.com/openai.yaml", interval: 86400}
+  fast: {type: http, behavior: domain, format: mrs, url: "https://example.com/fast.mrs"}
+  local: {type: file, path: ./x.yaml}
+rules:
+  - RULE-SET,openai,Proxy
+  - RULE-SET,fast,DIRECT
+  - MATCH,Proxy
+`
+	p, warns, err := FromClash([]byte(y))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.RuleSets) != 1 || p.RuleSets[0] != (RuleSet{Name: "openai", URL: "https://example.com/openai.yaml", Format: RuleSetList, Interval: "86400s"}) {
+		t.Fatalf("rule sets %+v", p.RuleSets)
+	}
+	if len(p.Rules) != 2 || p.Rules[0] != "RULE-SET,openai,Proxy" {
+		t.Fatalf("rules %v", p.Rules)
+	}
+	if len(warns) != 3 {
+		t.Fatalf("warnings %+v", warns)
+	}
+	if _, err := p.Resolve(nil); err != nil {
+		t.Fatal(err)
+	}
+}

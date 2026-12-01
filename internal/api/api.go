@@ -421,3 +421,98 @@ type LocateRequest struct {
 	Names []string `json:"names,omitempty"`
 	Force bool     `json:"force,omitempty"`
 }
+
+// Sites is GET /v1/sites: how kinds of sites, single sites and rule lists
+// are routed, in plain terms. Every entry is backed by rule lines (see GET
+// /v1/rules), so the advanced rule list shows the same thing.
+type Sites struct {
+	// Categories are Linker's built-in kinds of sites (AI tools, streaming,
+	// ...), each backed by community-maintained lists that update by
+	// themselves.
+	Categories []SiteCategory `json:"categories"`
+	// Sites are the user's own sites: DOMAIN-SUFFIX and DOMAIN rules.
+	Sites []SiteRule `json:"sites"`
+	// Lists are subscribed rule lists (RULE-SET rules).
+	Lists []RuleListInfo `json:"lists"`
+	// Final is where every other site goes (the MATCH rule).
+	Final SiteRoute `json:"final"`
+}
+
+// SiteRoute says where traffic goes. Route is off (no rule: the rules
+// below decide), proxy (the home page choice), auto, a country code,
+// node:<name>, direct, reject or custom (rules Linker did not write, or
+// that disagree); Policy is the group or node the rule names.
+type SiteRoute struct {
+	Route  string `json:"route"`
+	Policy string `json:"policy,omitempty"`
+}
+
+// SiteCategory is one built-in kind of site.
+type SiteCategory struct {
+	ID string `json:"id"`
+	// Rules are the rule lines the category writes, without policy, e.g.
+	// GEOSITE,category-ai-!cn.
+	Rules []string `json:"rules"`
+	SiteRoute
+}
+
+// SiteRule is one site the user routed.
+type SiteRule struct {
+	Domain string `json:"domain"`
+	// Exact is a DOMAIN rule (only this name); otherwise subdomains match too.
+	Exact bool `json:"exact,omitempty"`
+	SiteRoute
+}
+
+// RuleListInfo is one subscribed rule list.
+type RuleListInfo struct {
+	Name     string `json:"name"`
+	URL      string `json:"url"`
+	Format   string `json:"format,omitempty"`
+	Interval string `json:"interval,omitempty"`
+	// Kind is what the list was: surge, domains, clash, sing-box, sing-box binary.
+	Kind      string    `json:"kind,omitempty"`
+	Rules     int       `json:"rules,omitempty"`
+	Skipped   int       `json:"skipped,omitempty"`
+	UpdatedAt time.Time `json:"updated_at,omitempty"`
+	Error     string    `json:"error,omitempty"`
+	SiteRoute
+}
+
+// SiteRouteRequest is POST /v1/sites/route: set how a category, a site, a
+// rule list or everything else goes. Exactly one of Category, Domain, List
+// or Final. Via is off (remove the rule; not for Final), proxy, auto, a
+// country code, node:<name>, direct or reject.
+type SiteRouteRequest struct {
+	Category string `json:"category,omitempty"`
+	// Domain is a site such as openai.com, or a pasted URL.
+	Domain string `json:"domain,omitempty"`
+	// Exact routes only this exact name, not its subdomains.
+	Exact  bool   `json:"exact,omitempty"`
+	List   string `json:"list,omitempty"`
+	Final  bool   `json:"final,omitempty"`
+	Via    string `json:"via"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// RuleListAdd is POST /v1/rulelists: subscribe to a rule list. Linker
+// downloads it first and refuses lists it cannot read.
+type RuleListAdd struct {
+	// Name defaults to one taken from the URL.
+	Name string `json:"name,omitempty"`
+	URL  string `json:"url"`
+	// Via is where matching traffic goes (default proxy).
+	Via      string `json:"via,omitempty"`
+	Interval string `json:"interval,omitempty"`
+	DryRun   bool   `json:"dry_run,omitempty"`
+}
+
+// RuleListUpdateResult is one list's result from POST /v1/rulelists/update.
+type RuleListUpdateResult struct {
+	Name    string `json:"name"`
+	Kind    string `json:"kind,omitempty"`
+	Rules   int    `json:"rules,omitempty"`
+	Skipped int    `json:"skipped,omitempty"`
+	Changed bool   `json:"changed,omitempty"`
+	Error   string `json:"error,omitempty"`
+}

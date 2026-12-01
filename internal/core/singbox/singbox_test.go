@@ -17,6 +17,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/ruleset"
 )
 
 func freePort(t *testing.T) int {
@@ -90,6 +91,8 @@ proxies:
   - {name: HTTP, type: http, server: 10.0.0.2, port: 8080, username: u, password: p, tls: {enabled: true, sni: proxy.example.com}}
 rule_sets:
   - {name: ads, url: "https://example.com/ads.srs"}
+  - {name: openai, url: "https://example.com/OpenAI.list", format: list, interval: 12h}
+  - {name: later, url: "https://example.com/later.list", format: list}
 groups:
   - {name: Proxy, type: select, proxies: [Auto, SS, VLESS, DIRECT, REJECT]}
   - {name: Auto, type: url-test, proxies: [SS, VLESS, GRPC, TROJAN, HY2, TUIC, VMESS], interval: 10m, tolerance: 80}
@@ -113,13 +116,28 @@ rules:
   - NETWORK,udp,Proxy
   - SRC-IP-CIDR,192.168.1.0/24,DIRECT
   - RULE-SET,ads,REJECT
+  - RULE-SET,openai,Proxy
+  - RULE-SET,later,DIRECT
+  - GEOSITE,category-ai-!cn,Proxy
+  - IP-CIDR,91.108.0.0/16,Proxy,no-resolve
   - GEOSITE,cn,DIRECT
   - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
   - GEOIP,cn,DIRECT
   - GEOIP,private,DIRECT
   - MATCH,Proxy
 `
-	b := compileProfile(t, rich, compile.Options{Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s"})
+	// A downloaded, converted list is loaded from disk; one not yet
+	// downloaded ("later") stands in as an empty inline rule set.
+	list, err := ruleset.Convert([]byte("DOMAIN-SUFFIX,openai.com\nIP-CIDR,1.2.3.0/24\nPROCESS-NAME,ChatGPT\nDST-PORT,443\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	listPath := filepath.Join(t.TempDir(), "openai.json")
+	if err := os.WriteFile(listPath, list.Data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b := compileProfile(t, rich, compile.Options{Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s",
+		RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}}})
 	if err := c.Check(b); err != nil {
 		t.Fatalf("rich profile: %v\n%s", err, b)
 	}

@@ -16,6 +16,16 @@ import (
 	"github.com/chenhg5/linker/internal/profile"
 )
 
+// LocalRuleSet is a rule set file on disk.
+type LocalRuleSet struct {
+	Path   string
+	Format string // binary or source
+}
+
+// emptyRuleSet matches nothing; it stands in for a "list" rule set Linker
+// has not downloaded yet.
+var emptyRuleSet = []obj{{"domain": []string{"linker.invalid"}}}
+
 // Tags of built-in sing-box objects.
 const (
 	TagMixedIn    = "mixed-in"
@@ -33,6 +43,10 @@ type Options struct {
 	Selected map[string]string
 	// CacheFile is where sing-box keeps rule sets and its own cache. Empty disables it.
 	CacheFile string
+	// RuleSetFiles are Linker's downloaded copies of the profile's rule
+	// sets, by rule set name; the core loads those from disk (and reloads a
+	// file when it changes) instead of downloading the list itself.
+	RuleSetFiles map[string]LocalRuleSet
 	// LogLevel is trace, debug, info, warn or error (default warn).
 	LogLevel string
 	// Controller, if set, enables the core's stats API on this loopback
@@ -290,8 +304,18 @@ func (c *compiler) route() (obj, error) {
 			m["rule_set"] = tag
 		case profile.RuleRuleSet:
 			for _, rs := range r.RuleSets {
-				if rs.Name == rule.Value {
-					addSet("set-"+rs.Name, rs.URL, rs.Format)
+				if rs.Name != rule.Value || haveSet["set-"+rs.Name] {
+					continue
+				}
+				tag := "set-" + rs.Name
+				if f, ok := c.opt.RuleSetFiles[rs.Name]; ok {
+					haveSet[tag] = true
+					ruleSets = append(ruleSets, obj{"type": "local", "tag": tag, "format": f.Format, "path": f.Path})
+				} else if rs.Format == profile.RuleSetList {
+					haveSet[tag] = true
+					ruleSets = append(ruleSets, obj{"type": "inline", "tag": tag, "rules": emptyRuleSet})
+				} else {
+					addSet(tag, rs.URL, rs.Format)
 				}
 			}
 			m["rule_set"] = "set-" + rule.Value

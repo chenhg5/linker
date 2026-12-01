@@ -102,8 +102,10 @@ type Service struct {
 	events       eventLog
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
-	wantSel  map[string]string
-	traceURL atomic.Value // string
+	wantSel map[string]string
+	// compiledFiles are the rule list files the last build used.
+	compiledFiles map[string]compile.LocalRuleSet
+	traceURL      atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
 	// networksetup on macOS, too slow for once-a-second polling.
@@ -278,7 +280,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	}
 	sel := s.startSelections(r)
 	s.wantSel = sel
-	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret})
+	files := s.ruleSetFiles(p)
+	s.compiledFiles = files
+	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret, RuleSetFiles: files})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -1231,5 +1235,8 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 	s.mu.Unlock()
 	if len(due) > 0 {
 		_, _ = s.UpdateSubscriptions(ctx, due)
+	}
+	if lists := s.dueRuleLists(); len(lists) > 0 {
+		_, _ = s.UpdateRuleLists(ctx, lists)
 	}
 }

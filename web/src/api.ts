@@ -166,6 +166,49 @@ export interface Diagnosis {
   checked_at: string;
 }
 
+export interface SiteRoute {
+  route: string; // off, proxy, auto, a country code, node:<name>, direct, reject or custom
+  policy?: string;
+}
+
+export interface SiteCategory extends SiteRoute {
+  id: string;
+  rules: string[];
+}
+
+export interface SiteRule extends SiteRoute {
+  domain: string;
+  exact?: boolean;
+}
+
+export interface RuleListInfo extends SiteRoute {
+  name: string;
+  url: string;
+  format?: string;
+  interval?: string;
+  kind?: string;
+  rules?: number;
+  skipped?: number;
+  updated_at?: string;
+  error?: string;
+}
+
+export interface Sites {
+  categories: SiteCategory[];
+  sites: SiteRule[];
+  lists: RuleListInfo[];
+  final: SiteRoute;
+}
+
+export interface SiteRouteRequest {
+  category?: string;
+  domain?: string;
+  exact?: boolean;
+  list?: string;
+  final?: boolean;
+  via: string;
+}
+
 export interface AppInfo {
   name: string;
   path: string;
@@ -218,6 +261,11 @@ export const api = {
   diagnose: () => call<Diagnosis>("POST", "/v1/diagnose", {}),
   setNickname: (name: string, nickname: string) => call<Change>("POST", "/v1/nodes/nickname", { name, nickname }),
   routeApp: (name: string, via: string) => call<Change>("POST", "/v1/apps/route", { name, via }),
+  sites: () => call<Sites>("GET", "/v1/sites"),
+  routeSite: (req: SiteRouteRequest) => call<Change>("POST", "/v1/sites/route", req),
+  addRuleList: (url: string, via = "proxy", name?: string) => call<Change>("POST", "/v1/rulelists", { url, via, name }),
+  removeRuleList: (name: string) => call<Change>("POST", "/v1/rulelists/remove", { names: [name] }),
+  updateRuleLists: (names?: string[]) => call<{ name: string; rules?: number; error?: string }[]>("POST", "/v1/rulelists/update", { names }),
   regions: () => call<Record<string, Region>>("GET", "/v1/regions"),
   locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),
   settings: () => call<Settings>("GET", "/v1/settings"),

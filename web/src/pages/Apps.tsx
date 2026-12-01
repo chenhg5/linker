@@ -39,21 +39,48 @@ export function AppIcon({ app, size = 36 }: { app: AppInfo; size?: number }) {
   );
 }
 
-interface Country {
+export interface Country {
   code: string;
   place: string;
   nodes: number;
 }
 
-interface Line {
+export interface Line {
   name: string;
   label: string; // nickname or name
   code: string;
   ms?: number;
 }
 
-// RouteControl: follow the home page / fastest / one country / direct.
-function RouteControl({ route, countries, lines, onChange }: { route: string; countries: Country[]; lines: Line[]; onChange: (via: string) => void }) {
+export interface RouteSeg {
+  value: string;
+  label: string;
+  active?: (route: string) => boolean;
+  disabled?: boolean;
+}
+
+// RouteControl: a row of choices (by default: follow the home page /
+// fastest / one country or line / direct). The country button opens a menu
+// of countries, then lines; extras go at the top of that menu.
+export function RouteControl({
+  route,
+  countries,
+  lines,
+  onChange,
+  before,
+  after,
+  extras = [],
+  hideMenu,
+}: {
+  route: string;
+  countries: Country[];
+  lines: Line[];
+  onChange: (via: string) => void;
+  before?: RouteSeg[];
+  after?: RouteSeg[];
+  extras?: { value: string; label: string }[];
+  hideMenu?: boolean;
+}) {
   const { t } = useT();
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
@@ -68,53 +95,63 @@ function RouteControl({ route, countries, lines, onChange }: { route: string; co
       document.removeEventListener("keydown", esc);
     };
   }, [open]);
+  const head = before ?? [
+    { value: "follow", label: t("apps.follow"), active: (r: string) => r === "follow" || r === "proxy" },
+    { value: "auto", label: t("apps.fastest"), disabled: countries.length === 0 },
+  ];
+  const tail = after ?? [{ value: "direct", label: t("apps.direct") }];
   const isCountry = /^[A-Z]{2}$/.test(route);
   const picked = countries.find((c) => c.code === route);
   const line = route.startsWith("node:") ? lines.find((l) => `node:${l.name}` === route) : undefined;
+  const extra = extras.find((x) => x.value === route);
   const seg = (active: boolean) =>
-    `flex h-7 items-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-all ${active ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`;
+    `flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-all ${active ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`;
+  const button = (s: RouteSeg) => (
+    <button key={s.value} className={seg(s.active ? s.active(route) : route === s.value)} onClick={() => onChange(s.value)} disabled={s.disabled}>
+      {s.label}
+    </button>
+  );
+  const item = "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] hover:bg-fg/[0.05]";
   return (
     <div ref={box} className="relative inline-flex shrink-0 rounded-lg bg-fg/[0.06] p-0.5">
-      <button className={seg(route === "follow" || route === "proxy")} onClick={() => onChange("follow")}>
-        {t("apps.follow")}
-      </button>
-      <button className={seg(route === "auto")} onClick={() => onChange("auto")} disabled={countries.length === 0}>
-        {t("apps.fastest")}
-      </button>
-      <button className={seg(isCountry || !!line)} onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} disabled={lines.length === 0}>
-        {isCountry && <Flag code={route} size={14} />}
-        {line && <Flag code={line.code} size={14} />}
-        <span className="max-w-[9rem] truncate">{line ? line.label : isCountry ? picked?.place ?? route : t("apps.country")}</span>
-        <ChevronDown size={12} />
-      </button>
-      <button className={seg(route === "direct")} onClick={() => onChange("direct")}>
-        {t("apps.direct")}
-      </button>
+      {head.map(button)}
+      {!hideMenu && (
+        <button
+          className={seg(isCountry || !!line || !!extra)}
+          onClick={() => setOpen((o) => !o)}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          disabled={lines.length === 0 && extras.length === 0}
+        >
+          {isCountry && <Flag code={route} size={14} />}
+          {line && <Flag code={line.code} size={14} />}
+          <span className="max-w-[9rem] truncate">{extra ? extra.label : line ? line.label : isCountry ? picked?.place ?? route : t("apps.country")}</span>
+          <ChevronDown size={12} />
+        </button>
+      )}
+      {tail.map(button)}
       {open && (
         <div role="menu" className="card absolute right-0 top-full z-20 mt-1.5 max-h-96 w-72 overflow-y-auto p-1 text-left">
-          <div className="px-3 pb-1 pt-2 text-[12px] text-muted">{t("apps.pickCountry")}</div>
+          {extras.map((x) => (
+            <button key={x.value} role="menuitem" onClick={() => (setOpen(false), onChange(x.value))} className={item}>
+              <span className="flex-1 truncate">{x.label}</span>
+              {route === x.value && <Check size={13} className="text-accent" />}
+            </button>
+          ))}
+          {countries.length > 0 && (
+            <div className={`px-3 pb-1 pt-2 text-[12px] text-muted ${extras.length ? "mt-1 border-t border-line/70 pt-2.5" : ""}`}>{t("apps.pickCountry")}</div>
+          )}
           {countries.map((c) => (
-            <button
-              key={c.code}
-              role="menuitem"
-              onClick={() => (setOpen(false), onChange(c.code))}
-              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] hover:bg-fg/[0.05]"
-            >
+            <button key={c.code} role="menuitem" onClick={() => (setOpen(false), onChange(c.code))} className={item}>
               <Flag code={c.code} size={16} />
               <span className="flex-1 truncate">{c.place}</span>
               <span className="text-[12px] text-muted">{t("apps.nodes", { n: c.nodes })}</span>
               {route === c.code && <Check size={13} className="text-accent" />}
             </button>
           ))}
-          <div className="mt-1 border-t border-line/70 px-3 pb-1 pt-2.5 text-[12px] text-muted">{t("apps.pickLine")}</div>
+          {lines.length > 0 && <div className="mt-1 border-t border-line/70 px-3 pb-1 pt-2.5 text-[12px] text-muted">{t("apps.pickLine")}</div>}
           {lines.map((l) => (
-            <button
-              key={l.name}
-              role="menuitem"
-              onClick={() => (setOpen(false), onChange(`node:${l.name}`))}
-              className="flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] hover:bg-fg/[0.05]"
-              title={l.name}
-            >
+            <button key={l.name} role="menuitem" onClick={() => (setOpen(false), onChange(`node:${l.name}`))} className={item} title={l.name}>
               <Flag code={l.code} size={16} />
               <span className="flex-1 truncate">{l.label}</span>
               {l.ms ? <span className="text-[12px] tabular-nums text-muted">{l.ms} ms</span> : null}
@@ -127,21 +164,13 @@ function RouteControl({ route, countries, lines, onChange }: { route: string; co
   );
 }
 
-export default function Apps() {
-  const { status, regions, delays, refresh } = useApp();
-  // In Global or Direct mode the per-app choices (rules) do not apply.
-  const setAside = !!status?.running && status.mode !== "rule";
-  const { t, lang } = useT();
-  const toast = useToast();
+// useRouteChoices: the countries (measured exit) and lines of the main
+// group, for RouteControl.
+export function useRouteChoices() {
+  const { status, regions, delays } = useApp();
+  const { lang } = useT();
   const zh = lang === "zh";
   const group = mainGroup(status);
-  const { data, reload } = usePoll(api.apps, 4000);
-  const all = data?.apps ?? [];
-  const [showBackground, setShowBackground] = useState(false);
-  const hidden = all.filter((a) => a.background).length;
-  const apps = showBackground ? all : all.filter((a) => !a.background);
-
-  // Countries with at least one node, measured from the real exit IP.
   const countries = useMemo(() => {
     const n = new Map<string, number>();
     for (const m of group?.members ?? []) {
@@ -152,8 +181,6 @@ export default function Apps() {
       .map(([code, nodes]) => ({ code, nodes, place: placeOf(code, zh, code).place }))
       .sort((a, b) => b.nodes - a.nodes);
   }, [group, regions, zh]);
-
-  // Every node, for "always this one line".
   const lines = useMemo(
     () =>
       (group?.members ?? [])
@@ -164,6 +191,23 @@ export default function Apps() {
         }),
     [group, status, regions, delays, zh],
   );
+  return { countries, lines };
+}
+
+export default function Apps() {
+  const { status, regions, refresh } = useApp();
+  // In Global or Direct mode the per-app choices (rules) do not apply.
+  const setAside = !!status?.running && status.mode !== "rule";
+  const { t, lang } = useT();
+  const toast = useToast();
+  const zh = lang === "zh";
+  const { data, reload } = usePoll(api.apps, 4000);
+  const all = data?.apps ?? [];
+  const [showBackground, setShowBackground] = useState(false);
+  const hidden = all.filter((a) => a.background).length;
+  const apps = showBackground ? all : all.filter((a) => !a.background);
+
+  const { countries, lines } = useRouteChoices();
 
   const set = async (a: AppInfo, via: string) => {
     if (via === a.route) return;

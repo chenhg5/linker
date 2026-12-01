@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/chenhg5/linker/internal/node"
@@ -94,6 +95,31 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 		}
 		p.Groups = append(p.Groups, grp)
 	}
+	providers := make([]string, 0, len(c.RuleProviders))
+	for name := range c.RuleProviders {
+		providers = append(providers, name)
+	}
+	slices.Sort(providers)
+	for _, name := range providers {
+		rp := c.RuleProviders[name]
+		u, _ := rp["url"].(string)
+		switch {
+		case u == "" || fmt.Sprint(rp["type"]) != "http":
+			warns = append(warns, ImportWarning{Item: "rule-provider " + name, Reason: "only http providers with a url are imported"})
+			continue
+		case fmt.Sprint(rp["format"]) == "mrs":
+			warns = append(warns, ImportWarning{Item: "rule-provider " + name, Reason: "mrs lists are not supported; use its yaml or text version"})
+			continue
+		case strings.ContainsAny(name, ",/\\"):
+			warns = append(warns, ImportWarning{Item: "rule-provider " + name, Reason: "a name cannot hold a comma or slash"})
+			continue
+		}
+		rs := RuleSet{Name: name, URL: u, Format: RuleSetList}
+		if iv := clashInt(rp["interval"]); iv > 0 {
+			rs.Interval = fmt.Sprintf("%ds", iv)
+		}
+		p.RuleSets = append(p.RuleSets, rs)
+	}
 	for _, line := range c.Rules {
 		r, err := ParseRule(line)
 		if err != nil {
@@ -102,6 +128,10 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 		}
 		if !known[r.Policy] {
 			warns = append(warns, ImportWarning{Item: "rule " + line, Reason: fmt.Sprintf("policy %q not imported", r.Policy)})
+			continue
+		}
+		if r.Type == RuleRuleSet && !slices.ContainsFunc(p.RuleSets, func(rs RuleSet) bool { return rs.Name == r.Value }) {
+			warns = append(warns, ImportWarning{Item: "rule " + line, Reason: fmt.Sprintf("rule-provider %q not imported", r.Value)})
 			continue
 		}
 		p.Rules = append(p.Rules, r.Line)

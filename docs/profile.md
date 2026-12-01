@@ -30,9 +30,13 @@ subscriptions:
     filter: "HK|JP|US"     # keep matching node names
 
 rule_sets:
+  - name: OpenAI
+    url: https://example.com/OpenAI.list
+    format: list           # Linker downloads and converts it: Surge list, Clash rule-provider or sing-box rule set
+    interval: 24h          # how often (default 24h)
   - name: ads
     url: https://example.com/ads.srs
-    format: binary         # binary (.srs) | source (.json)
+    format: binary         # binary (.srs) | source (.json): sing-box rule sets the core may fetch itself
 
 groups:
   - {name: Proxy, type: select, proxies: [Auto, US, HK, DIRECT]}
@@ -67,13 +71,15 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `PROCESS-PATH` | full path | |
 | `DST-PORT` | `443` or `8000-9000` | |
 | `NETWORK` | `tcp` or `udp` | |
-| `RULE-SET` | a `rule_sets` name | |
+| `RULE-SET` | a `rule_sets` name | IP entries in a list match without resolving domains (Surge `no-resolve`) |
 | `IN-USER` | username on `browser_listen` | per-browser / per-profile routing: point a browser profile at `browser_listen` with that username and password |
 | `MATCH` | — | final rule |
 
 Policies are a group name, a node name, `DIRECT` or `REJECT`.
 
-Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Clash-only rule types such as `IP-ASN` or `SCRIPT` are reported and dropped.
+The app's Sites page and `linker site route` write ordinary rules: a category is a few `GEOSITE` lines (Telegram adds its `IP-CIDR` ranges), a site is a `DOMAIN-SUFFIX` rule, a subscribed list is a `RULE-SET` rule. Editing those lines by hand works; the page then shows the category as custom.
+
+Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Clash-only rule types such as `IP-ASN` or `SCRIPT` are reported and dropped. HTTP `rule-providers` are imported as `format: list` rule sets (`mrs` ones are reported and dropped).
 
 ## Groups
 

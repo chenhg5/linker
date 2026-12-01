@@ -150,6 +150,35 @@ func routes(s *Service) http.Handler {
 		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 		return s.Events(n), nil
 	})
+	h("GET /v1/sites", func(r *http.Request) (any, error) { return s.Sites(), nil })
+	h("POST /v1/sites/route", func(r *http.Request) (any, error) {
+		var req api.SiteRouteRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RouteSite(req)
+	})
+	h("POST /v1/rulelists", func(r *http.Request) (any, error) {
+		var req api.RuleListAdd
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.AddRuleList(r.Context(), req)
+	})
+	h("POST /v1/rulelists/remove", func(r *http.Request) (any, error) {
+		var req api.NamesRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveRuleLists(req)
+	})
+	h("POST /v1/rulelists/update", func(r *http.Request) (any, error) {
+		var req api.NamesRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.UpdateRuleLists(r.Context(), req.Names)
+	})
 	h("GET /v1/speed", func(r *http.Request) (any, error) { return s.Speeds(), nil })
 	h("POST /v1/speed", func(r *http.Request) (any, error) { return s.PickBySpeed(r.Context()) })
 	h("POST /v1/diagnose", func(r *http.Request) (any, error) { return s.Diagnose(r.Context()) })

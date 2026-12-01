@@ -36,42 +36,15 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.prof.Clone()
-	var policy, added string
-	// A specific node: "node:<name>", or a node's exact name.
-	if n, ok := strings.CutPrefix(via, "node:"); ok || s.isNode(via) {
-		if !ok {
-			n = via
-		}
-		if !s.isNode(n) {
-			return api.Change{}, errorf(api.CodeNotFound, "node names: linker node list", "no node %q", n)
-		}
-		if strings.Contains(n, ",") {
-			return api.Change{}, errorf(api.CodeInvalid, "rename the node, or choose its country", "node %q has a comma in its name, which a rule cannot name", n)
-		}
-		policy, via = n, "node"
+	if strings.EqualFold(via, "reject") {
+		return api.Change{}, errorf(api.CodeBadRequest, "use follow, auto, direct, proxy, a country code or node:<name>", "an app cannot be blocked here")
 	}
-	switch strings.ToLower(via) {
-	case "node":
-	case "follow", "":
-	case "direct":
-		policy = profile.PolicyDirect
-	case "proxy":
-		for _, g := range p.Groups {
-			if g.Type == profile.GroupSelect {
-				policy = g.Name
-				break
-			}
+	var policy, added string
+	if !strings.EqualFold(via, "follow") && via != "" {
+		var err error
+		if policy, added, err = s.policyFor(p, via); err != nil {
+			return api.Change{}, err
 		}
-		if policy == "" {
-			return api.Change{}, errorf(api.CodeInvalid, "add a select group, or choose auto or a country", "the profile has no main group")
-		}
-	case "auto":
-		policy, added = ensureAutoGroup(p, "")
-	default:
-		if !countryCode.MatchString(via) {
-			return api.Change{}, errorf(api.CodeBadRequest, "use follow, auto, direct, proxy or a country code such as US", "unknown route %q", via)
-		}
-		policy, added = ensureAutoGroup(p, strings.ToUpper(via))
 	}
 
 	name := req.Name
@@ -172,6 +145,57 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 		s.event("route", "%s; closed %d of its open connections so they reconnect", summary, n)
 	}
 	return ch, err
+}
+
+// policyFor turns a route choice into the policy a rule names, creating
+// the automatic group it needs in p (added names it). via is node:<name>
+// (or a node's exact name), proxy (the main group, the home page choice),
+// auto (the fastest node), a country code such as US (the fastest node
+// exiting there), direct or reject. Callers hold s.mu.
+func (s *Service) policyFor(p *profile.Profile, via string) (policy, added string, err error) {
+	via = strings.TrimSpace(via)
+	if n, ok := strings.CutPrefix(via, "node:"); ok || s.isNode(via) {
+		if !ok {
+			n = via
+		}
+		if !s.isNode(n) {
+			return "", "", errorf(api.CodeNotFound, "node names: linker node list", "no node %q", n)
+		}
+		if strings.Contains(n, ",") {
+			return "", "", errorf(api.CodeInvalid, "rename the node, or choose its country", "node %q has a comma in its name, which a rule cannot name", n)
+		}
+		return n, "", nil
+	}
+	switch strings.ToLower(via) {
+	case "direct":
+		return profile.PolicyDirect, "", nil
+	case "reject":
+		return profile.PolicyReject, "", nil
+	case "proxy":
+		if g := mainGroupOf(p); g != "" {
+			return g, "", nil
+		}
+		return "", "", errorf(api.CodeInvalid, "add a select group, or choose auto or a country", "the profile has no main group")
+	case "auto":
+		policy, added = ensureAutoGroup(p, "")
+		return policy, added, nil
+	}
+	if !countryCode.MatchString(via) {
+		return "", "", errorf(api.CodeBadRequest, "use proxy, auto, direct, reject, a country code such as US, or node:<name>", "unknown route %q", via)
+	}
+	policy, added = ensureAutoGroup(p, strings.ToUpper(via))
+	return policy, added, nil
+}
+
+// mainGroupOf is the main group: the first select group that is not an
+// automatic or per-app one (what the home page picks).
+func mainGroupOf(p *profile.Profile) string {
+	for _, g := range p.Groups {
+		if g.Type == profile.GroupSelect {
+			return g.Name
+		}
+	}
+	return ""
 }
 
 // appGroupName is the group an app's choice lives in.

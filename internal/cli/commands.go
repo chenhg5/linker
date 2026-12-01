@@ -490,6 +490,93 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "site", Verb: "list",
+			Summary: "how kinds of sites (AI, streaming, ...), your own sites, rule lists and everything else are routed",
+			Run:     get[api.Sites]("/v1/sites"),
+			Human: func(w io.Writer, v any) {
+				x := v.(api.Sites)
+				route := func(r api.SiteRoute) string {
+					if r.Policy != "" && r.Route != r.Policy {
+						return r.Route + " (" + r.Policy + ")"
+					}
+					return r.Route
+				}
+				fmt.Fprintln(w, "categories:")
+				for _, c := range x.Categories {
+					fmt.Fprintf(w, "  %-10s %s\n", c.ID, route(c.SiteRoute))
+				}
+				if len(x.Sites) > 0 {
+					fmt.Fprintln(w, "sites:")
+					for _, st := range x.Sites {
+						fmt.Fprintf(w, "  %-28s %s\n", st.Domain, route(st.SiteRoute))
+					}
+				}
+				if len(x.Lists) > 0 {
+					fmt.Fprintln(w, "rule lists:")
+					for _, l := range x.Lists {
+						state := fmt.Sprintf("%d rules", l.Rules)
+						if l.Error != "" {
+							state = "error: " + l.Error
+						} else if l.UpdatedAt.IsZero() {
+							state = "not downloaded yet"
+						}
+						fmt.Fprintf(w, "  %-20s %-22s %s\n", l.Name, route(l.SiteRoute), state)
+					}
+				}
+				fmt.Fprintf(w, "everything else: %s\n", route(x.Final))
+			},
+		},
+		{
+			Noun: "site", Verb: "route", DryRun: true,
+			Summary: "set how a category, a site, a rule list or everything else goes (one of --category, --domain, --list, --final)",
+			Flags: []FlagSpec{
+				{Name: "category", Kind: KindString, Usage: "ai, google, streaming, social, telegram, github, microsoft, apple, games, ads or cn"},
+				{Name: "domain", Kind: KindString, Usage: "a site such as openai.com (its subdomains too), or a pasted URL"},
+				{Name: "exact", Kind: KindBool, Usage: "with --domain: only this exact name, not subdomains"},
+				{Name: "list", Kind: KindString, Usage: "a rule list name from `linker site list`"},
+				{Name: "final", Kind: KindBool, Usage: "everything no other rule matches"},
+				{Name: "via", Kind: KindString, Required: true, Usage: "proxy (home page choice), auto, a country code such as US, node:<name>, direct, reject, or off (remove the rule)"},
+			},
+			Example: "linker site route --category ai --via US",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/sites/route", api.SiteRouteRequest{
+					Category: e.Str("category"), Domain: e.Str("domain"), Exact: e.Bool("exact"), List: e.Str("list"),
+					Final: e.Bool("final"), Via: e.Str("via"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "rulelist", Verb: "add", DryRun: true,
+			Summary: "subscribe to a rule list (Surge RULE-SET or DOMAIN-SET list, Clash rule-provider, sing-box rule set); it updates daily",
+			Flags: []FlagSpec{
+				{Name: "url", Kind: KindString, Required: true, Usage: "the list's address"},
+				{Name: "name", Kind: KindString, Usage: "default: taken from the address"},
+				{Name: "via", Kind: KindString, Default: "proxy", Usage: "where matches go: proxy, auto, a country code, node:<name>, direct or reject"},
+				{Name: "interval", Kind: KindString, Usage: "how often to update, e.g. 12h (default 24h)"},
+			},
+			Example: "linker rulelist add --url https://example.com/OpenAI.list --via US",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/rulelists", api.RuleListAdd{
+					URL: e.Str("url"), Name: e.Str("name"), Via: e.Str("via"), Interval: e.Str("interval"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "rulelist", Verb: "update", Summary: "download rule lists now (all when no --name)",
+			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "rule list name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[[]api.RuleListUpdateResult](ctx, e, http.MethodPost, "/v1/rulelists/update", api.NamesRequest{Names: e.Strs("name")})
+			},
+		},
+		{
+			Noun: "rulelist", Verb: "remove", Summary: "remove rule lists and their rules", DryRun: true,
+			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Required: true, Usage: "rule list name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/rulelists/remove", api.NamesRequest{Names: e.Strs("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "rule", Verb: "list", Summary: "list rules in match order", Run: get[api.RuleList]("/v1/rules"), Human: humanRules,
 		},
 		{

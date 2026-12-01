@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/chenhg5/linker/internal/node"
 	"gopkg.in/yaml.v3"
@@ -111,13 +112,22 @@ type Subscription struct {
 	Filter string `yaml:"filter,omitempty" json:"filter,omitempty"`
 }
 
-// RuleSet is a remote rule list in sing-box format.
+// RuleSet is a remote rule list, referenced by RULE-SET rules.
 type RuleSet struct {
 	Name string `yaml:"name" json:"name"`
 	URL  string `yaml:"url" json:"url"`
-	// Format is binary (.srs, default) or source (.json).
+	// Format "list" (what Linker adds): any list Linker understands, a Surge
+	// RULE-SET or DOMAIN-SET list, a Clash rule-provider, or a sing-box rule
+	// set; Linker downloads and converts it. "binary" (.srs, the default
+	// when empty) or "source" (.json): a sing-box rule set the core may
+	// download itself until Linker has a copy.
 	Format string `yaml:"format,omitempty" json:"format,omitempty"`
+	// Interval between updates, e.g. 24h (the default).
+	Interval string `yaml:"interval,omitempty" json:"interval,omitempty"`
 }
+
+// RuleSetList is the RuleSet format Linker downloads and converts.
+const RuleSetList = "list"
 
 // Group is a policy group.
 type Group struct {
@@ -401,8 +411,16 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		if rs.Name == "" || rs.URL == "" {
 			errs = append(errs, errors.New("rule set needs name and url"))
 		}
-		if rs.Format != "" && rs.Format != "binary" && rs.Format != "source" {
-			errs = append(errs, fmt.Errorf("rule set %q: format %q, want binary or source", rs.Name, rs.Format))
+		if rs.Format != "" && rs.Format != "binary" && rs.Format != "source" && rs.Format != RuleSetList {
+			errs = append(errs, fmt.Errorf("rule set %q: format %q, want list, binary or source", rs.Name, rs.Format))
+		}
+		if strings.ContainsAny(rs.Name, ",/\\") {
+			errs = append(errs, fmt.Errorf("rule set %q: a name cannot hold a comma or slash", rs.Name))
+		}
+		if rs.Interval != "" {
+			if d, err := time.ParseDuration(rs.Interval); err != nil || d <= 0 {
+				errs = append(errs, fmt.Errorf("rule set %q: interval %q, want a duration such as 24h", rs.Name, rs.Interval))
+			}
 		}
 		ruleSets[rs.Name] = true
 	}

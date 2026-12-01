@@ -80,6 +80,8 @@ type ClashConfig struct {
 	Proxies     []ClashProxy     `yaml:"proxies"`
 	ProxyGroups []map[string]any `yaml:"proxy-groups"`
 	Rules       []string         `yaml:"rules"`
+	// RuleProviders are remote rule lists that RULE-SET rules name.
+	RuleProviders map[string]map[string]any `yaml:"rule-providers"`
 }
 
 // ParseClash parses a Clash YAML config.

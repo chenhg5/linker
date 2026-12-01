@@ -11,6 +11,7 @@ import {
   ListOrdered,
   Radio,
   Rss,
+  Signpost,
   Settings as Gear,
 } from "lucide-react";
 import { useApp } from "./state";
@@ -20,6 +21,7 @@ import { speed } from "./format";
 import Home from "./pages/Home";
 import Locations from "./pages/Locations";
 import Apps from "./pages/Apps";
+import Sites from "./pages/Sites";
 import Overview from "./pages/Overview";
 import Policies from "./pages/Policies";
 import Requests from "./pages/Requests";
@@ -34,6 +36,7 @@ const main = [
   { id: "home", label: "nav.home", icon: House, el: Home },
   { id: "locations", label: "nav.locations", icon: Globe2, el: Locations },
   { id: "apps", label: "nav.apps", icon: AppWindow, el: Apps },
+  { id: "sites", label: "nav.sites", icon: Signpost, el: Sites },
   { id: "agents", label: "nav.ai", icon: Bot, el: Agents },
   { id: "settings", label: "nav.settings", icon: Gear, el: Settings },
 ] as const;
