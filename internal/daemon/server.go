@@ -430,6 +430,9 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	}
 	defer os.Remove(EndpointPath(s.home))
 
+	// SUBNET rules and network-policy overlays need a snapshot before a
+	// saved running profile resumes. The watcher keeps this snapshot fresh.
+	s.refreshNetwork(ctx)
 	if err := s.Resume(); err != nil {
 		log.Printf("linkerd: resume core: %v", err)
 	}

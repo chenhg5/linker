@@ -346,7 +346,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if s.wantRemote(p) {
 		ctrl = s.ctrlTUN
 	}
-	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6(), TUNDNS: tunDNSListen,
+	res, err := compile.SingBox(r, compile.Options{Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6(), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG")})
@@ -1256,7 +1256,7 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, err := s.resolve(s.prof)
+	r, err := s.resolve(s.withOverlay(s.prof))
 	if err != nil {
 		return nil, errorf(api.CodeInvalid, "", "%v", err)
 	}
@@ -1270,6 +1270,7 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 		return ""
 	}
 	req.ASNPrefixes = s.asnPrefixes(s.prof)
+	req.NetworkSnapshot = s.buildNetwork()
 	ex, err := route.Explain(r, req.Request, sel, req.Verbose)
 	if err != nil {
 		return nil, errorf(api.CodeBadRequest, "", "%v", err)
