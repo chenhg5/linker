@@ -1,0 +1,371 @@
+package daemon
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/backup"
+	"github.com/chenhg5/linker/internal/node"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+type restorePreview struct {
+	Profile  *profile.Profile
+	Selected map[string]string
+	Base     string
+	Until    time.Time
+	Source   string
+	Fetched  map[string]*subCache
+}
+
+func (s *Service) backupStore() backup.Store {
+	return backup.Store{Dir: filepath.Join(s.home, "backups")}
+}
+
+// personalSelectionsLocked excludes the currently active network overlay.
+// Reading live groups does not save or mutate state during export/preview.
+func (s *Service) personalSelectionsLocked() map[string]string {
+	selected := maps.Clone(s.st.Selected)
+	if selected == nil {
+		selected = map[string]string{}
+	}
+	if s.core.Running() {
+		if groups, err := s.core.Groups(); err == nil {
+			for _, g := range groups {
+				if _, overlaid := s.netOv.sel[g.Name]; !overlaid && g.Type == profile.GroupSelect && g.Selected != "" {
+					selected[g.Name] = g.Selected
+				}
+			}
+		}
+	}
+	return selected
+}
+func (s *Service) backupBaseLocked() string {
+	b, _ := json.Marshal(struct {
+		Revision string
+		Selected map[string]string
+	}{s.rev, s.personalSelectionsLocked()})
+	h := sha256.Sum256(b)
+	return hex.EncodeToString(h[:])
+}
+func (s *Service) saveBackupLocked(reason string) (backup.Info, error) {
+	d, err := backup.Export(s.prof, s.personalSelectionsLocked(), true)
+	if err != nil {
+		return backup.Info{}, errorf(api.CodeInvalid, "check the current profile", "cannot snapshot current configuration")
+	}
+	info, err := s.backupStore().Save(d, reason)
+	if err != nil {
+		return info, errorf(api.CodeInternal, "check free disk space and backup directory permissions; configuration was not replaced", "%v", err)
+	}
+	return info, nil
+}
+
+// ChangeProfileWithBackup is the common transaction boundary for bulk editors
+// such as the rules page. The callback modifies only its supplied clone and
+// must not call other Service methods: the service lock is held throughout.
+// No snapshot is written for dry-run, invalid, or unchanged configuration.
+func (s *Service) ChangeProfileWithBackup(reason string, dryRun bool, change func(*profile.Profile) error) (api.Change, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	if err := change(p); err != nil {
+		return api.Change{}, err
+	}
+	return s.applyConfig(p, dryRun, reason, reason)
+}
+func bulkRulesChanged(before, after []string) bool {
+	changes := 0
+	for i := range max(len(before), len(after)) {
+		if i >= len(before) || i >= len(after) || before[i] != after[i] {
+			changes++
+		}
+	}
+	return changes >= 2
+}
+func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p, selected := s.prof, s.personalSelectionsLocked()
+	if req.BackupID != "" {
+		d, err := s.backupStore().Read(req.BackupID)
+		if err != nil {
+			return api.BackupExport{}, errorf(api.CodeNotFound, "choose an ID from profile list-backups", "cannot read recovery point")
+		}
+		p, selected = d.Profile, d.Selected
+	}
+	d, err := backup.Export(p, selected, req.IncludeSecrets)
+	if err != nil {
+		return api.BackupExport{}, errorf(api.CodeInvalid, "check the profile", "cannot export configuration")
+	}
+	b, err := backup.Encode(d)
+	if err != nil || len(b) > backup.MaxSize {
+		return api.BackupExport{}, errorf(api.CodeInvalid, "reduce configuration size", "backup cannot be encoded within 8 MiB")
+	}
+	return api.BackupExport{Data: string(b), Filename: "linker-" + d.CreatedAt.Format("20060102-150405") + ".linker-backup.json", IncludesSecrets: req.IncludeSecrets}, nil
+}
+func (s *Service) ListBackups() (api.BackupList, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	list, err := s.backupStore().List()
+	if err != nil {
+		return api.BackupList{}, errorf(api.CodeInternal, "check the backup directory", "cannot list recovery points")
+	}
+	return api.BackupList{Backups: list}, nil
+}
+
+// checkRestoreLocked validates against current resources without changing
+// selections, network overlays, or the core's desired selections.
+func (s *Service) checkRestoreLocked(p *profile.Profile, selected map[string]string) error {
+	prevSel, prevOv, prevWant, prevFiles := s.st.Selected, s.netOv, s.wantSel, s.compiledFiles
+	defer func() { s.st.Selected = prevSel; s.netOv = prevOv; s.wantSel = prevWant; s.compiledFiles = prevFiles }()
+	s.st.Selected = maps.Clone(selected)
+	n, known := s.Network()
+	s.netOv = overlayFor(p, n, known, prevOv)
+	r, err := s.resolve(p)
+	if err != nil {
+		return errorf(api.CodeInvalid, "check node, group, subscription and rule references", "backup profile validation failed")
+	}
+	for name, member := range selected {
+		g, ok := r.Group(name)
+		if !ok || g.Type != profile.GroupSelect || !slices.Contains(g.Members, member) {
+			return errorf(api.CodeInvalid, "refresh the required subscriptions before previewing again", "unavailable saved selection in group %q", name)
+		}
+	}
+	if _, _, _, err := s.build(p); err != nil {
+		return errorf(api.CodeInvalid, "check node, group, rule and resource settings", "backup core validation failed")
+	}
+	return nil
+}
+func (s *Service) PreviewRestore(req api.RestorePreviewRequest) (api.RestorePreview, error) {
+	return s.PreviewRestoreContext(context.Background(), req)
+}
+
+func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePreviewRequest) (api.RestorePreview, error) {
+	if (req.Data == "") == (req.BackupID == "") {
+		return api.RestorePreview{}, errorf(api.CodeBadRequest, "provide data or backup_id, not both", "one backup source is required")
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var d *backup.Document
+	var err error
+	source := "before backup import"
+	if req.BackupID != "" {
+		d, err = s.backupStore().Read(req.BackupID)
+		source = "before rollback"
+	} else {
+		d, err = backup.Decode([]byte(req.Data))
+	}
+	if err != nil {
+		return api.RestorePreview{}, errorf(api.CodeBadRequest, "use a supported Linker backup file or a listed recovery point", "invalid or unavailable backup")
+	}
+	p, issues, err := backup.Prepare(d, s.prof)
+	if err != nil {
+		return api.RestorePreview{}, errorf(api.CodeInvalid, "re-export using Include credentials, or choose another recovery point", "backup contains inconsistent or invalid omission metadata")
+	}
+	if issues == nil {
+		issues = []string{}
+	}
+	out := api.RestorePreview{IncludesSecrets: d.IncludesSecrets, Changes: []backup.Difference{}, Issues: issues, Warnings: []string{"The system proxy, enhanced-mode state and helper handoff state will remain unchanged."}, ExpiresAt: time.Now().Add(10 * time.Minute), BaseRevision: s.backupBaseLocked()}
+	// Restore configuration, not activation state. Preserve enhanced mode even
+	// when the file originated on a machine with a different mode.
+	if p.TUN != s.prof.TUN {
+		out.Warnings = append(out.Warnings, "The backup's enhanced-mode switch is not restored.")
+	}
+	p.TUN = s.prof.TUN
+	out.Changes = backup.Diff(s.prof, p, s.personalSelectionsLocked(), d.Selected)
+	if len(issues) > 0 {
+		out.Warnings = append(out.Warnings, "Missing credentials or URLs: re-export the source with Include credentials enabled.")
+		return out, nil
+	}
+	fetched, fetchIssues, fetchErr := s.fetchPreviewSubscriptionsLocked(ctx, p)
+	if fetchErr != nil {
+		return api.RestorePreview{}, fetchErr
+	}
+	if len(fetchIssues) > 0 {
+		out.Issues = append(out.Issues, fetchIssues...)
+		out.Warnings = append(out.Warnings, "Required subscriptions could not be read. Check their availability and preview again.")
+		return out, nil
+	}
+	oldSubs := s.subs
+	s.subs = maps.Clone(s.subs)
+	for name, c := range fetched {
+		s.subs[name] = c
+	}
+	err = s.checkRestoreLocked(p, d.Selected)
+	s.subs = oldSubs
+	if len(fetched) > 0 {
+		out.Warnings = append(out.Warnings, "Required subscriptions were read for validation; no cache files are saved until you apply.")
+	}
+	if err != nil {
+		// This error is deliberately constructed without imported values.
+		out.Issues = append(out.Issues, err.Error())
+		return out, nil
+	}
+	if s.restorePreviews == nil {
+		s.restorePreviews = map[string]restorePreview{}
+	}
+	now := time.Now()
+	for id, v := range s.restorePreviews {
+		if now.After(v.Until) {
+			delete(s.restorePreviews, id)
+		}
+	}
+	if len(s.restorePreviews) >= 10 {
+		return api.RestorePreview{}, errorf(api.CodeConflict, "wait for an earlier preview to expire", "too many pending previews")
+	}
+	id := backup.ID()
+	s.restorePreviews[id] = restorePreview{Profile: p, Selected: maps.Clone(d.Selected), Base: out.BaseRevision, Until: out.ExpiresAt, Source: source, Fetched: fetched}
+	out.PreviewID = id
+	out.CanApply = true
+	return out, nil
+}
+
+// writeStateLocked persists only the existing state with the desired personal
+// selections. No fields from state.json are ever read from a backup document.
+func (s *Service) writeStateLocked() error {
+	b, err := json.MarshalIndent(s.st, "", "  ")
+	if err != nil {
+		return err
+	}
+	path := s.statePath()
+	temp := filepath.Join(s.home, ".restore-state-"+backup.ID())
+	if err = backup.WriteFile(temp, b); err != nil {
+		return err
+	}
+	if err = os.Rename(temp, path); err != nil {
+		os.Remove(temp)
+		return err
+	}
+	return nil
+}
+func (s *Service) RestoreBackup(req api.RestoreRequest) (api.RestoreResult, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	v, ok := s.restorePreviews[req.PreviewID]
+	if !ok || time.Now().After(v.Until) {
+		delete(s.restorePreviews, req.PreviewID)
+		return api.RestoreResult{}, errorf(api.CodeConflict, "preview the backup again", "restore preview is missing or expired")
+	}
+	if v.Base != s.backupBaseLocked() {
+		delete(s.restorePreviews, req.PreviewID)
+		return api.RestoreResult{}, errorf(api.CodeConflict, "preview the current configuration again", "configuration or group choices changed after preview")
+	}
+	originalSubs := s.subs
+	s.subs = maps.Clone(s.subs)
+	for name, c := range v.Fetched {
+		s.subs[name] = c
+	}
+	keepSubs := false
+	defer func() {
+		if !keepSubs {
+			s.subs = originalSubs
+		}
+	}()
+	if err := s.checkRestoreLocked(v.Profile, v.Selected); err != nil {
+		return api.RestoreResult{}, err
+	}
+	if req.DryRun {
+		return api.RestoreResult{Change: api.Change{DryRun: true, Revision: s.rev, Summary: "restore preview is valid"}}, nil
+	}
+	if len(backup.Diff(s.prof, v.Profile, s.personalSelectionsLocked(), v.Selected)) == 0 {
+		delete(s.restorePreviews, req.PreviewID)
+		return api.RestoreResult{Change: api.Change{Revision: s.rev, Summary: "configuration unchanged"}}, nil
+	}
+	stagedSubs := s.subs
+	s.subs = originalSubs
+	point, err := s.saveBackupLocked(v.Source)
+	s.subs = stagedSubs
+	if err != nil {
+		return api.RestoreResult{}, err
+	}
+	oldListen := s.prof.Listen
+	oldSelected := s.st.Selected
+	s.st.Selected = maps.Clone(v.Selected)
+	if err = s.writeStateLocked(); err != nil {
+		s.st.Selected = oldSelected
+		return api.RestoreResult{}, errorf(api.CodeInternal, "check state file permissions; recovery point was retained", "could not save restored group choices")
+	}
+	s.restoring = true
+	ch, applyErr := s.apply(v.Profile, false, "configuration restored")
+	s.restoring = false
+	if !ch.Applied {
+		s.st.Selected = oldSelected
+		if err = s.writeStateLocked(); err != nil {
+			return api.RestoreResult{}, errorf(api.CodeInternal, "use the retained recovery point after fixing file permissions", "restore failed and group choices could not be restored")
+		}
+		if applyErr != nil {
+			return api.RestoreResult{}, errorf(api.CodeUnavailable, "configuration was not replaced; recovery point is available", "restore did not apply")
+		}
+	}
+	delete(s.restorePreviews, req.PreviewID)
+	result := api.RestoreResult{Change: ch, BackupID: point.ID}
+	if ch.Applied {
+		keepSubs = true
+		for name, c := range v.Fetched {
+			if err := s.saveSub(name, c); err != nil {
+				result.Warnings = append(result.Warnings, "Subscription cache could not be saved; refresh subscriptions before restarting.")
+			}
+		}
+	}
+	if ch.Applied && s.st.SystemProxy && s.prof.Listen != oldListen {
+		if err := s.enableSystemProxy(); err != nil {
+			result.Warnings = append(result.Warnings, "The enabled system proxy could not be updated to the restored listener.")
+		}
+	}
+	if applyErr != nil {
+		result.ReloadError = "Configuration was saved, but the core could not reload. The recovery point is available."
+		result.Warnings = append(result.Warnings, result.ReloadError)
+	}
+	return result, nil
+}
+
+// Called with mu held; it releases the lock for bounded read-only network IO.
+// Configuration and group choices are checked again before a preview is kept.
+func (s *Service) fetchPreviewSubscriptionsLocked(ctx context.Context, p *profile.Profile) (map[string]*subCache, []string, error) {
+	todo := []profile.Subscription{}
+	for _, sub := range p.Subscriptions {
+		old := slices.IndexFunc(s.prof.Subscriptions, func(v profile.Subscription) bool { return v.Name == sub.Name && v.URL == sub.URL })
+		if old < 0 || len(s.subNodes(sub.Name)) == 0 {
+			todo = append(todo, sub)
+		}
+	}
+	fetched := map[string]*subCache{}
+	issues := []string{}
+	if len(todo) == 0 {
+		return fetched, issues, nil
+	}
+	base := s.backupBaseLocked()
+	client := s.http
+	s.mu.Unlock()
+	func() {
+		defer s.mu.Lock()
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		defer cancel()
+		for _, sub := range todo {
+			// download reads only its explicit arguments and the fixed User-Agent.
+			body, err := s.download(ctx, sub.URL, client)
+			if err != nil {
+				issues = append(issues, "subscription unavailable: "+sub.Name)
+				continue
+			}
+			parsed, err := node.ParseSubscription(body)
+			if err != nil || len(parsed.Nodes) == 0 {
+				issues = append(issues, "subscription has no usable nodes: "+sub.Name)
+				continue
+			}
+			fetched[sub.Name] = &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: time.Now().UTC()}
+		}
+	}()
+	if base != s.backupBaseLocked() {
+		return nil, nil, errorf(api.CodeConflict, "preview again", "configuration changed while subscriptions were being checked")
+	}
+	return fetched, issues, nil
+}

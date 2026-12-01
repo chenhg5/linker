@@ -1246,6 +1246,32 @@ func init() {
 			Human: humanDNSQuery,
 		},
 		{
+			Noun: "profile", Verb: "backup", Summary: "export a configuration file (0600), without credentials or URLs unless explicitly included", DryRun: true,
+			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "new export path (default: timestamped filename); never stdout"}, {Name: "include-secrets", Kind: KindBool, Usage: "include credentials and URLs in an unencrypted sensitive file"}, {Name: "backup", Kind: KindString, Usage: "export a stored recovery point instead of current config"}},
+			Run:   exportProfileBackup,
+			Human: func(w io.Writer, v any) {
+				r := v.(map[string]any)
+				fmt.Fprintf(w, "backup file: %s (includes_secrets=%v, dry_run=%v)\n", r["file"], r["includes_secrets"], r["dry_run"])
+				if warn, ok := r["warning"]; ok {
+					fmt.Fprintln(w, warn)
+				}
+			},
+		},
+		{
+			Noun: "profile", Verb: "list-backups", Summary: "list the last ten local full recovery points; no credential contents",
+			Run: get[api.BackupList]("/v1/profile/backups"),
+			Human: func(w io.Writer, v any) {
+				for _, b := range v.(api.BackupList).Backups {
+					fmt.Fprintf(w, "%s  %s  %s\n", b.ID, b.CreatedAt.Local().Format(time.RFC3339), b.Reason)
+				}
+			},
+		},
+		{
+			Noun: "profile", Verb: "restore", Summary: "preview a file or recovery point; apply only a previously reviewed preview", DryRun: true,
+			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "backup file to preview"}, {Name: "backup", Kind: KindString, Usage: "local recovery-point ID to preview"}, {Name: "apply", Kind: KindBool, Usage: "apply the reviewed preview, saving a full recovery point first"}, {Name: "preview", Kind: KindString, Usage: "preview ID from the first restore call; expires after ten minutes"}},
+			Run:   restoreProfileBackup, Human: humanRestoreBackup,
+		},
+		{
 			Noun: "profile", Verb: "get", Summary: "print the profile YAML and its revision",
 			Run: get[api.Profile]("/v1/profile"),
 			Human: func(w io.Writer, v any) {

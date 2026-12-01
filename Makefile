@@ -12,7 +12,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app windows-app tun-e2e
+.PHONY: build vet test check cross clean web app preview-app windows-app tun-e2e ui-smoke
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -35,6 +35,13 @@ SUDO = $(shell [ "$$(id -u)" = 0 ] || echo sudo)
 
 tun-e2e: build
 	$(SUDO) env TUN_E2E_DIR="$(TUN_E2E_DIR)" unshare -n sh scripts/tun-e2e/run.sh
+
+# The built UI (internal/webui/dist) against a real daemon in Chromium:
+# every page in light and dark at 1100 and 860 px, plus key interactions.
+# Needs Node and Playwright: cd scripts/ui-smoke && npm ci &&
+# npx playwright install chromium. See scripts/ui-smoke/README.md.
+ui-smoke: build
+	node scripts/ui-smoke/smoke.cjs
 
 CROSS_TARGETS ?= darwin/arm64 darwin/amd64 windows/amd64 windows/arm64 linux/amd64 linux/arm64
 

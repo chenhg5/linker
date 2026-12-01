@@ -1,0 +1,369 @@
+package daemon
+
+import (
+	"encoding/json"
+	"errors"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/backup"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+type backupCore struct {
+	fakeCore
+	failReload bool
+}
+
+func (c *backupCore) Select(string, string) error { return nil }
+func (c *backupCore) Start(b []byte) error {
+	if c.failReload {
+		return errors.New("fixture reload failure")
+	}
+	return c.fakeCore.Start(b)
+}
+func newBackupService(t *testing.T) (*Service, *backupCore) {
+	t.Helper()
+	on := true
+	c := &backupCore{fakeCore: fakeCore{on: &on}}
+	s, err := New(Config{Home: t.TempDir(), Core: c, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, c
+}
+func backupData(t *testing.T, s *Service) string {
+	t.Helper()
+	r, err := s.ExportBackup(api.BackupExportRequest{IncludeSecrets: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.Data
+}
+func restorePreviewOf(t *testing.T, s *Service, data string) api.RestorePreview {
+	t.Helper()
+	v, err := s.PreviewRestore(api.RestorePreviewRequest{Data: data})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+func points(t *testing.T, s *Service) api.BackupList {
+	t.Helper()
+	v, err := s.ListBackups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+func TestRestorePreviewApplyAndRollback(t *testing.T) {
+	s, h := newBackupService(t)
+	s.st.Selected = map[string]string{"Proxy": "DIRECT"}
+	s.st.HelperCore = true
+	s.st.Running = true
+	s.st.ResumeSystemProxy = true
+	original := s.prof.Mode
+	data := backupData(t, s)
+	// Change config, then preview the old file. A preview writes nothing.
+	if _, err := s.SetMode(api.ModeRequest{Mode: "direct"}); err != nil {
+		t.Fatal(err)
+	}
+	beforeProfile, _ := os.ReadFile(s.profilePath())
+	beforeState, _ := os.ReadFile(s.statePath())
+	beforePoints := len(points(t, s).Backups)
+	v := restorePreviewOf(t, s, data)
+	response, _ := json.Marshal(v)
+	if strings.Contains(string(response), `"issues":null`) {
+		t.Fatal("preview issues must be an array for clients")
+	}
+	if !v.CanApply || len(v.Changes) == 0 {
+		t.Fatalf("preview unusable: %+v", v.Issues)
+	}
+	afterProfile, _ := os.ReadFile(s.profilePath())
+	afterState, _ := os.ReadFile(s.statePath())
+	if string(beforeProfile) != string(afterProfile) || string(beforeState) != string(afterState) || len(points(t, s).Backups) != beforePoints {
+		t.Fatal("preview wrote configuration")
+	}
+	if _, err := s.RestoreBackup(api.RestoreRequest{PreviewID: v.PreviewID, DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if s.prof.Mode != "direct" || len(points(t, s).Backups) != beforePoints {
+		t.Fatal("dry run changed state")
+	}
+	result, err := s.RestoreBackup(api.RestoreRequest{PreviewID: v.PreviewID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Applied || !result.Reloaded || result.BackupID == "" || s.prof.Mode != original || !h.Running() {
+		t.Fatal("restore did not apply/reload")
+	}
+	if !s.st.HelperCore || !s.st.Running || !s.st.ResumeSystemProxy {
+		t.Fatal("runtime/update state changed")
+	}
+	rollback, err := s.PreviewRestore(api.RestorePreviewRequest{BackupID: result.BackupID})
+	if err != nil || !rollback.CanApply {
+		t.Fatal("cannot preview rollback", err)
+	}
+	result, err = s.RestoreBackup(api.RestoreRequest{PreviewID: rollback.PreviewID})
+	if err != nil || !result.Applied || s.prof.Mode != "direct" {
+		t.Fatal("rollback failed", err)
+	}
+	if len(points(t, s).Backups) != beforePoints+2 {
+		t.Fatal("rollback did not save its own recovery point")
+	}
+}
+func TestRestoreRetainsActivationAndRejectsStalePreview(t *testing.T) {
+	s, _ := newBackupService(t)
+	data := backupData(t, s)
+	d, _ := backup.Decode([]byte(data))
+	d.Profile.TUN = true
+	d.Profile.Mode = "direct"
+	b, _ := backup.Encode(d)
+	v := restorePreviewOf(t, s, string(b))
+	if !v.CanApply {
+		t.Fatal(v.Issues)
+	}
+	if s.restorePreviews[v.PreviewID].Profile.TUN != s.prof.TUN {
+		t.Fatal("preview would enable enhanced mode")
+	}
+	s.st.Selected = map[string]string{"Proxy": "DIRECT"}
+	if _, err := s.RestoreBackup(api.RestoreRequest{PreviewID: v.PreviewID}); err == nil {
+		t.Fatal("changed selections did not invalidate preview")
+	}
+	v = restorePreviewOf(t, s, string(b))
+	x := s.restorePreviews[v.PreviewID]
+	x.Until = time.Now().Add(-time.Second)
+	s.restorePreviews[v.PreviewID] = x
+	if _, err := s.RestoreBackup(api.RestoreRequest{PreviewID: v.PreviewID}); err == nil {
+		t.Fatal("expired preview accepted")
+	}
+	if _, err := s.RestoreBackup(api.RestoreRequest{PreviewID: "unknown"}); err == nil {
+		t.Fatal("unreviewed restore accepted")
+	}
+}
+
+const clashBackupFixture = `mode: direct
+proxy-groups:
+  - name: Proxy
+    type: select
+    proxies: [DIRECT]
+rules:
+  - MATCH,DIRECT
+`
+
+func TestAutomaticBackupTriggersAndFailedWrites(t *testing.T) {
+	s, _ := newBackupService(t)
+	if err := os.WriteFile(filepath.Join(s.home, "cache.db"), []byte("cache-fixture"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.ImportClash(api.ClashImport{YAML: clashBackupFixture, DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if len(points(t, s).Backups) != 0 {
+		t.Fatal("dry import backed up")
+	}
+	if _, err := s.ImportClash(api.ClashImport{YAML: clashBackupFixture}); err != nil {
+		t.Fatal(err)
+	}
+	if len(points(t, s).Backups) != 1 {
+		t.Fatal("Clash import lacked backup")
+	}
+	old := s.prof.Mode
+	if _, err := s.ChangeProfileWithBackup("before rule batch", false, func(p *profile.Profile) error {
+		p.Rules = []string{"DOMAIN,one.test,DIRECT", "DOMAIN,two.test,REJECT", "MATCH,DIRECT"}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(points(t, s).Backups) != 2 {
+		t.Fatal("public batch entry lacked backup")
+	}
+	stored, err := s.backupStore().Read(points(t, s).Backups[0].ID)
+	if err != nil || stored.Profile.Mode != old {
+		t.Fatal("recovery did not precede mutation")
+	}
+	encoded, _ := backup.Encode(stored)
+	if strings.Contains(string(encoded), "cache-fixture") {
+		t.Fatal("cache included in backup")
+	}
+	// Invalid callback and identical update must not create points.
+	n := len(points(t, s).Backups)
+	s.ChangeProfileWithBackup("invalid", false, func(*profile.Profile) error { return errors.New("invalid batch") })
+	s.ChangeProfileWithBackup("unchanged", false, func(*profile.Profile) error { return nil })
+	if len(points(t, s).Backups) != n {
+		t.Fatal("invalid/no-op operation backed up")
+	}
+	// A regular file at backups/ blocks a safe snapshot and therefore the change.
+	other, _ := newBackupService(t)
+	os.WriteFile(filepath.Join(other.home, "backups"), []byte("blocked"), 0600)
+	before := other.rev
+	if _, err := other.ImportClash(api.ClashImport{YAML: clashBackupFixture}); err == nil || other.rev != before {
+		t.Fatal("configuration changed after backup write failed")
+	}
+}
+func TestMissingCredentialsAndNoRuntimeStateInExport(t *testing.T) {
+	s, _ := newBackupService(t)
+	s.prof.Subscriptions = []profile.Subscription{{Name: "fixture-sub", URL: "https://fixture.invalid/private"}}
+	out, err := s.ExportBackup(api.BackupExportRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.Data, "fixture.invalid") || strings.Contains(out.Data, "helper_core") {
+		t.Fatal("public export exposed private/runtime state")
+	}
+	other, _ := newBackupService(t)
+	v := restorePreviewOf(t, other, out.Data)
+	if v.CanApply || len(v.Issues) == 0 || !strings.Contains(strings.Join(v.Issues, ","), "fixture-sub") {
+		t.Fatal("missing subscription was not named")
+	}
+	if !strings.Contains(strings.Join(v.Warnings, " "), "Include credentials") {
+		t.Fatal("no re-export guidance")
+	}
+}
+func TestSelectionsPersistAndBackupReason(t *testing.T) {
+	s, _ := newBackupService(t)
+	s.prof.Groups[0].Proxies = []string{"DIRECT", "REJECT"}
+	s.st.Selected = map[string]string{"Proxy": "REJECT"}
+	data := backupData(t, s)
+	s.st.Selected["Proxy"] = "DIRECT"
+	v := restorePreviewOf(t, s, data)
+	if !v.CanApply {
+		t.Fatal(v.Issues)
+	}
+	r, err := s.RestoreBackup(api.RestoreRequest{PreviewID: v.PreviewID})
+	if err != nil || !r.Applied {
+		t.Fatal(err)
+	}
+	b, _ := os.ReadFile(s.statePath())
+	var st state
+	json.Unmarshal(b, &st)
+	if !maps.Equal(st.Selected, map[string]string{"Proxy": "REJECT"}) {
+		t.Fatal("restored choices were not persisted")
+	}
+}
+
+func TestRestoreReportsSavedButReloadFailed(t *testing.T) {
+	s, c := newBackupService(t)
+	data := backupData(t, s)
+	d, _ := backup.Decode([]byte(data))
+	d.Profile.Mode = "direct"
+	b, _ := backup.Encode(d)
+	v := restorePreviewOf(t, s, string(b))
+	if !v.CanApply {
+		t.Fatal(v.Issues)
+	}
+	c.failReload = true
+	r, err := s.RestoreBackup(api.RestoreRequest{PreviewID: v.PreviewID})
+	if err != nil || !r.Applied || r.Reloaded || r.ReloadError == "" || r.BackupID == "" || s.prof.Mode != "direct" {
+		t.Fatal("partial application was not reported accurately")
+	}
+}
+
+func TestRestoreValidatesSubscriptionsWithoutBackingUpCaches(t *testing.T) {
+	var requests atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		w.Write([]byte("socks5://127.0.0.1:12345#sub-node"))
+	}))
+	defer server.Close()
+	s, _ := newBackupService(t)
+	p := s.prof.Clone()
+	p.Subscriptions = []profile.Subscription{{Name: "Fixture", URL: server.URL}}
+	p.Groups = []profile.Group{{Name: "Proxy", Type: "select", Use: []string{"Fixture"}}}
+	p.Rules = []string{"MATCH,Proxy"}
+	doc, _ := backup.Export(p, map[string]string{"Proxy": "sub-node"}, true)
+	b, _ := backup.Encode(doc)
+	v := restorePreviewOf(t, s, string(b))
+	if !v.CanApply || requests.Load() != 1 {
+		t.Fatal("could not validate a fresh-machine subscription restore", v.Issues)
+	}
+	if _, err := os.Stat(s.subPath("Fixture")); !os.IsNotExist(err) {
+		t.Fatal("preview wrote subscription cache")
+	}
+	if len(points(t, s).Backups) != 0 || len(s.prof.Subscriptions) != 0 {
+		t.Fatal("preview changed configuration")
+	}
+	result, err := s.RestoreBackup(api.RestoreRequest{PreviewID: v.PreviewID})
+	if err != nil || !result.Applied {
+		t.Fatal("subscription restore failed", err)
+	}
+	if _, err := os.Stat(s.subPath("Fixture")); err != nil {
+		t.Fatal("confirmed restore did not save rebuilt subscription cache")
+	}
+	old, err := s.backupStore().Read(result.BackupID)
+	if err != nil || len(old.Profile.Subscriptions) != 0 {
+		t.Fatal("recovery point was not the previous config")
+	}
+}
+
+// This proxy records calls only; it never touches the operating system.
+type restoreProxy struct {
+	nopProxy
+	enabled  []int
+	disabled int
+}
+
+func (p *restoreProxy) Enable(_ string, port int) error {
+	p.enabled = append(p.enabled, port)
+	return nil
+}
+func (p *restoreProxy) Disable() error { p.disabled++; return nil }
+func TestRestorePreservesCoreAndProxySwitches(t *testing.T) {
+	for _, running := range []bool{false, true} {
+		for _, enabled := range []bool{false, true} {
+			s, c := newBackupService(t)
+			*c.on = running
+			sys := &restoreProxy{}
+			s.sys = sys
+			s.st.SystemProxy = enabled
+			d, err := backup.Decode([]byte(backupData(t, s)))
+			if err != nil {
+				t.Fatal(err)
+			}
+			d.Profile.Listen = "127.0.0.1:27895"
+			d.Profile.Mode = "direct"
+			b, _ := backup.Encode(d)
+			preview := restorePreviewOf(t, s, string(b))
+			if !preview.CanApply {
+				t.Fatal(preview.Issues)
+			}
+			result, err := s.RestoreBackup(api.RestoreRequest{PreviewID: preview.PreviewID})
+			if err != nil || !result.Applied || result.Reloaded != running || c.Running() != running || s.st.SystemProxy != enabled {
+				t.Fatal("restore changed activation switches", err)
+			}
+			if sys.disabled != 0 || (!enabled && len(sys.enabled) != 0) || (enabled && (len(sys.enabled) != 1 || sys.enabled[0] != 27895)) {
+				t.Fatal("restore did not preserve/update the existing proxy switch")
+			}
+		}
+	}
+}
+func TestRestoreStateWriteFailureKeepsConfigurationAndRecoveryPoint(t *testing.T) {
+	s, _ := newBackupService(t)
+	d, _ := backup.Decode([]byte(backupData(t, s)))
+	d.Profile.Mode = "direct"
+	b, _ := backup.Encode(d)
+	preview := restorePreviewOf(t, s, string(b))
+	if !preview.CanApply {
+		t.Fatal(preview.Issues)
+	}
+	before := s.rev
+	beforePoints := len(points(t, s).Backups)
+	os.Remove(s.statePath())
+	if err := os.Mkdir(s.statePath(), 0700); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RestoreBackup(api.RestoreRequest{PreviewID: preview.PreviewID}); err == nil {
+		t.Fatal("state write failure was ignored")
+	}
+	if s.rev != before || len(points(t, s).Backups) != beforePoints+1 {
+		t.Fatal("state failure replaced profile or lost the recovery point")
+	}
+}
