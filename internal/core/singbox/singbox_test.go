@@ -96,11 +96,12 @@ groups:
   - {name: Backup, type: fallback, proxies: [SOCKS, HTTP]}
   - {name: Everything, type: url-test, include_all: true}
   - {name: Fastest, type: select, include_all: true, pick: speed}
+  - {name: "App: Slack", type: select, include_all: true, proxies: [DIRECT, Proxy, Fastest]}
   - {name: Auto US, type: url-test, country: US}
 rules:
   - PROCESS-NAME,ChatGPT,Auto US
   - PROCESS-NAME,ChatGPT Helper,Everything
-  - PROCESS-NAME,Slack,Fastest
+  - "PROCESS-NAME,Slack,App: Slack"
   - DOMAIN,example.org,DIRECT
   - DOMAIN-SUFFIX,openai.com,Auto
   - DOMAIN-KEYWORD,google,Proxy

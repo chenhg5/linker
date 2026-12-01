@@ -190,7 +190,7 @@ func (s *Service) AppIcon(path string) ([]byte, error) {
 
 // TrackApps samples connections every few seconds until ctx ends.
 func (s *Service) TrackApps(ctx context.Context) {
-	tick := time.NewTicker(3 * time.Second)
+	tick := time.NewTicker(10 * time.Second) // the Apps page asks for fresh data itself
 	defer tick.Stop()
 	for {
 		select {
@@ -261,7 +261,12 @@ func (s *Service) Apps() api.AppList {
 				break
 			}
 		}
-		out[i].Route = routeOf(s.prof, out[i].Rule, isNode)
+		policy := out[i].Rule
+		if strings.HasPrefix(policy, "App: ") {
+			// The app's own group: its route is the group's member.
+			policy = s.st.Selected[policy]
+		}
+		out[i].Route = routeOf(s.prof, policy, isNode)
 		out[i].Background = isBackground(out[i].Path)
 	}
 	s.mu.Unlock()

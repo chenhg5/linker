@@ -388,7 +388,7 @@ function NetCheck({ on }: { on: boolean }) {
     if (!on) return;
     const stale = !lastCheck || Date.now() - Date.parse(lastCheck.checked_at) > 60_000;
     if (stale) run();
-    const id = setInterval(run, 90_000);
+    const id = setInterval(() => document.visibilityState !== "hidden" && run(), 90_000);
     return () => clearInterval(id);
   }, [on, run]);
 

@@ -300,14 +300,14 @@ func TestRouteApp(t *testing.T) {
 		}
 		return n
 	}
-	if a := route("us"); a.Route != "US" || a.Rule != "Auto US" || countRules() != 2 {
+	if a := route("us"); a.Route != "US" || a.Rule != "App: ChatGPT" || countRules() != 2 {
 		t.Fatalf("US: route %q rule %q, %d rules", a.Route, a.Rule, countRules())
 	}
 	if a := route("auto"); a.Route != "auto" || countRules() != 2 {
 		t.Fatalf("auto: route %q, %d rules", a.Route, countRules())
 	}
-	if a := route("US"); a.Rule != "Auto US" {
-		t.Fatalf("second US choice made another group: %q", a.Rule)
+	if a := route("US"); a.Route != "US" || s.st.Selected["App: ChatGPT"] != "Auto US" {
+		t.Fatalf("second US choice: route %q, app group on %q", a.Route, s.st.Selected["App: ChatGPT"])
 	}
 	if a := route("direct"); a.Route != "direct" {
 		t.Fatalf("direct: %q", a.Route)
@@ -419,7 +419,7 @@ func TestRouteAppToNode(t *testing.T) {
 		if _, err := s.RouteApp(api.AppRoute{Name: "ChatGPT", Via: via}); err != nil {
 			t.Fatalf("%s: %v", via, err)
 		}
-		if a := s.Apps().Apps[0]; a.Route != "node:la-dmit" || a.Rule != "la-dmit" {
+		if a := s.Apps().Apps[0]; a.Route != "node:la-dmit" || s.st.Selected["App: ChatGPT"] != "la-dmit" {
 			t.Fatalf("%s: route %q rule %q", via, a.Route, a.Rule)
 		}
 	}
@@ -694,3 +694,51 @@ func TestAppsSummarizeRoutes(t *testing.T) {
 		t.Fatalf("routes %+v", r)
 	}
 }
+
+func TestAppRouteSwitchesWithoutReload(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(home+"/profile.yaml", []byte("mode: rule\nlisten: 127.0.0.1:27994\nproxies:\n  - {name: tw, type: socks, server: 10.0.0.1, port: 1080}\n  - {name: la, type: socks, server: 10.0.0.2, port: 1080}\ngroups:\n  - {name: Proxy, type: select, proxies: [tw, la]}\nrules:\n  - MATCH,Proxy\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	starts := 0
+	on := false
+	s, err := New(Config{Home: home, Core: countingCore{fakeCore{on: &on}, &starts}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Start(api.StartRequest{}); err != nil {
+		t.Fatal(err)
+	}
+	s.apps.observe([]core.Connection{{Process: "/Applications/myco.app/Contents/MacOS/myco-app"}}, time.Now())
+	route := func(via string) string {
+		t.Helper()
+		if _, err := s.RouteApp(api.AppRoute{Name: "myco", Via: via}); err != nil {
+			t.Fatalf("%s: %v", via, err)
+		}
+		return s.Apps().Apps[0].Route
+	}
+	before := starts
+	if r := route("auto"); r != "auto" || starts != before+1 {
+		t.Fatalf("first choice: route %q, %d reloads (want 1: the app's group is new)", r, starts-before)
+	}
+	before = starts
+	for _, via := range []string{"direct", "node:la", "proxy", "auto"} {
+		want := via
+		if r := route(via); r != want {
+			t.Fatalf("%s: route %q", via, r)
+		}
+	}
+	if starts != before {
+		t.Fatalf("%d reloads switching between direct, a node, the home choice and auto; want none", starts-before)
+	}
+	if r := route("follow"); r != "follow" || starts != before+1 {
+		t.Fatalf("follow: route %q, %d reloads (want 1: the rules go away)", r, starts-before)
+	}
+	for _, g := range s.prof.Groups {
+		if g.Name == "App: myco" {
+			t.Fatal("app group left behind after follow")
+		}
+	}
+}
+
+func (countingCore) Select(string, string) error { return nil }

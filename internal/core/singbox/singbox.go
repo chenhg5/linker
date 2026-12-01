@@ -8,6 +8,7 @@ package singbox
 import (
 	"context"
 	"fmt"
+	"github.com/sagernet/sing-box/common/trafficcontrol"
 	"sync"
 	"time"
 
@@ -29,6 +30,9 @@ type Core struct {
 	box    *box.Box
 	cancel context.CancelFunc
 	ctrl   *controller
+	// totals counts bytes in process, so the once-a-second traffic sample
+	// does not fetch and decode every connection over the clash API.
+	totals *trafficcontrol.Manager
 }
 
 var _ core.Core = (*Core)(nil)
@@ -83,12 +87,14 @@ func (c *Core) Start(config []byte) error {
 		cancel()
 		return fmt.Errorf("sing-box: %w", err)
 	}
+	totals := trafficcontrol.NewManager()
+	b.Router().AppendTracker(totals)
 	if err := b.Start(); err != nil {
 		_ = b.Close()
 		cancel()
 		return fmt.Errorf("sing-box start: %w", err)
 	}
-	c.box, c.cancel, c.ctrl = b, cancel, controllerFrom(opts)
+	c.box, c.cancel, c.ctrl, c.totals = b, cancel, controllerFrom(opts), totals
 	return nil
 }
 

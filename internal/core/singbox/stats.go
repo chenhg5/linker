@@ -88,8 +88,16 @@ type snapshot struct {
 	} `json:"connections"`
 }
 
-// Totals implements core.Stats.
+// Totals implements core.Stats, from in-process counters (cheap enough to
+// call every second).
 func (c *Core) Totals() (int64, int64, error) {
+	c.mu.Lock()
+	m := c.totals
+	c.mu.Unlock()
+	if m != nil {
+		up, down := m.Total()
+		return up, down, nil
+	}
 	k, err := c.ctl()
 	if err != nil {
 		return 0, 0, err

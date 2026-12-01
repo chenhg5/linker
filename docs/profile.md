@@ -91,10 +91,16 @@ Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become 
 groups:
   - {name: Auto, type: select, include_all: true, pick: speed}     # fastest of everything
   - {name: Auto US, type: select, country: US, pick: speed}        # fastest node that exits in the US
+  - name: "App: ChatGPT"                                   # made by the Apps page
+    type: select
+    include_all: true
+    proxies: [DIRECT, Proxy, Auto, Auto US]
 rules:
-  - PROCESS-NAME,ChatGPT,Auto US
-  - PROCESS-NAME,ChatGPT Helper,Auto US
+  - "PROCESS-NAME,ChatGPT,App: ChatGPT"
+  - "PROCESS-NAME,ChatGPT Helper,App: ChatGPT"
 ```
+
+Each app with its own route gets a select group `App: <name>`; its member is the app's choice (here `Auto US`), so changing the choice later is a switch, not a profile edit.
 
 ## Nicknames
 

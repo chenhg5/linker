@@ -142,7 +142,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
 export const useToast = () => useContext(ToastCtx);
 
-// usePoll calls fn now and every ms milliseconds while mounted.
+// usePoll calls fn now and every ms milliseconds while mounted and visible:
+// with the window hidden (closed to the menu bar) it stops, so Linker does
+// no work for a page nobody sees, and catches up as soon as it shows.
 export function usePoll<T>(fn: () => Promise<T>, ms: number): { data?: T; error?: unknown; reload: () => void } {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<unknown>();
@@ -159,8 +161,13 @@ export function usePoll<T>(fn: () => Promise<T>, ms: number): { data?: T; error?
   }, []);
   useEffect(() => {
     reload();
-    const t = setInterval(reload, ms);
-    return () => clearInterval(t);
+    const t = setInterval(() => document.visibilityState !== "hidden" && reload(), ms);
+    const onShow = () => document.visibilityState === "visible" && reload();
+    document.addEventListener("visibilitychange", onShow);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener("visibilitychange", onShow);
+    };
   }, [reload, ms]);
   return { data, error, reload };
 }

@@ -74,6 +74,51 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 		policy, added = ensureAutoGroup(p, strings.ToUpper(via))
 	}
 
+	name := req.Name
+	if name == "" {
+		name = matches[0]
+	}
+	appGroup := appGroupName(name)
+	summary := fmt.Sprintf("%s follows the home page choice", name)
+	if policy != "" {
+		summary = fmt.Sprintf("%s goes through %s", name, policy)
+	}
+	closeApp := func() int {
+		return s.closeConns(func(c core.Connection) bool {
+			base := c.Process[strings.LastIndexAny(c.Process, `/\`)+1:]
+			return c.Process != "" && slices.ContainsFunc(matches, func(m string) bool { return strings.EqualFold(m, base) })
+		})
+	}
+
+	// Fast path: the app already routes through its own group, and the
+	// new choice is one of that group's members. Switching the member is
+	// instant and leaves every other app's connections alone; no reload.
+	if policy != "" && added == "" && s.appRoutesThrough(matches, appGroup) {
+		if r, err := s.resolve(s.prof); err == nil {
+			if g, ok := r.Group(appGroup); ok && slices.Contains(g.Members, policy) {
+				ch := api.Change{DryRun: req.DryRun, Revision: s.rev, Summary: summary}
+				if req.DryRun {
+					return ch, nil
+				}
+				if s.core.Running() {
+					if err := s.core.Select(appGroup, policy); err != nil {
+						return api.Change{}, errorf(api.CodeInternal, "", "%v", err)
+					}
+				}
+				if s.st.Selected == nil {
+					s.st.Selected = map[string]string{}
+				}
+				s.st.Selected[appGroup] = policy
+				s.saveState()
+				ch.Applied = true
+				n := closeApp()
+				s.event("route", "%s (switched in place, no reload); moved %d of its open connections", summary, n)
+				return ch, nil
+			}
+		}
+	}
+
+	// Slow path: write the rules and the app's group, then reload once.
 	kept := p.Rules[:0]
 	for _, line := range p.Rules {
 		if r, err := profile.ParseRule(line); err == nil && r.Type == profile.RuleProcessName &&
@@ -83,34 +128,86 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 		kept = append(kept, line)
 	}
 	p.Rules = kept
+	p.Groups = slices.DeleteFunc(p.Groups, func(g profile.Group) bool { return g.Name == appGroup })
 	if policy != "" {
+		p.Groups = append(p.Groups, appGroupFor(p, appGroup))
 		lines := make([]string, 0, len(matches))
 		for _, m := range matches {
-			lines = append(lines, fmt.Sprintf("%s,%s,%s", profile.RuleProcessName, m, policy))
+			lines = append(lines, fmt.Sprintf("%s,%s,%s", profile.RuleProcessName, m, appGroup))
 		}
 		p.Rules = append(lines, p.Rules...)
-	}
-	name := req.Name
-	if name == "" {
-		name = matches[0]
-	}
-	summary := fmt.Sprintf("%s follows the home page choice", name)
-	if policy != "" {
-		summary = fmt.Sprintf("%s goes through %s", name, policy)
 	}
 	if added != "" {
 		summary += fmt.Sprintf(" (new group %q)", added)
 	}
+	var prevSel string
+	hadSel := false
+	if policy != "" && !req.DryRun {
+		// The reloaded core starts the app's group on the choice.
+		if s.st.Selected == nil {
+			s.st.Selected = map[string]string{}
+		}
+		prevSel, hadSel = s.st.Selected[appGroup]
+		s.st.Selected[appGroup] = policy
+	}
 	ch, err := s.apply(p, req.DryRun, summary)
+	if err != nil && policy != "" && !req.DryRun {
+		if hadSel {
+			s.st.Selected[appGroup] = prevSel
+		} else {
+			delete(s.st.Selected, appGroup)
+		}
+	}
 	if err == nil && ch.Applied {
-		// The app's open connections reconnect on the new route.
-		n := s.closeConns(func(c core.Connection) bool {
-			base := c.Process[strings.LastIndexAny(c.Process, `/\`)+1:]
-			return c.Process != "" && slices.ContainsFunc(matches, func(m string) bool { return strings.EqualFold(m, base) })
-		})
+		s.saveState()
+		n := closeApp()
 		s.event("route", "%s; closed %d of its open connections so they reconnect", summary, n)
 	}
 	return ch, err
+}
+
+// appGroupName is the group an app's choice lives in.
+func appGroupName(app string) string { return "App: " + app }
+
+// appGroupFor builds an app's group: every node, DIRECT, the main group
+// and the automatic groups, so moving the app between any of them is a
+// switch of the group's member, not a profile change.
+func appGroupFor(p *profile.Profile, name string) profile.Group {
+	g := profile.Group{Name: name, Type: profile.GroupSelect, IncludeAll: true, Proxies: []string{profile.PolicyDirect}}
+	for _, x := range p.Groups {
+		if x.Name == name || strings.HasPrefix(x.Name, "App: ") {
+			continue
+		}
+		if x.Type == profile.GroupSelect && len(g.Proxies) == 1 && x.Pick == "" {
+			g.Proxies = append(g.Proxies, x.Name) // the main group: the home page choice
+			continue
+		}
+		if isAutoGroup(x) {
+			g.Proxies = append(g.Proxies, x.Name)
+		}
+	}
+	return g
+}
+
+// appRoutesThrough reports whether every one of the app's process names
+// has its rule pointing at group. Callers hold s.mu.
+func (s *Service) appRoutesThrough(matches []string, group string) bool {
+	found := map[string]bool{}
+	for _, line := range s.prof.Rules {
+		r, err := profile.ParseRule(line)
+		if err != nil || r.Type != profile.RuleProcessName {
+			continue
+		}
+		for _, m := range matches {
+			if strings.EqualFold(m, r.Value) {
+				if r.Policy != group {
+					return false
+				}
+				found[strings.ToLower(m)] = true
+			}
+		}
+	}
+	return len(found) == len(matches)
 }
 
 // ensureAutoGroup finds the url-test group over every node (country "") or
@@ -178,6 +275,9 @@ func routeOf(p *profile.Profile, policy string, isNode func(string) bool) string
 	}
 	if isNode(policy) {
 		return "node:" + policy
+	}
+	if strings.HasPrefix(policy, "App: ") {
+		return "custom" // resolved by the caller from the group's member
 	}
 	if policy == profile.PolicyDirect {
 		return "direct"
