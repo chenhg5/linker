@@ -160,7 +160,7 @@ Conditions:
 
 A policy sets `mode`, `select` or both. What it sets is applied on top of your own settings and never saved: leaving the network brings back your own mode and the lines you picked. A choice you make by hand on that network wins until the network changes. Changing lines takes effect at once without restarting connections that do not use the group; changing the mode reloads the core once. With enhanced mode or a VPN on, the network is the one under the tunnel.
 
-Linker looks at the network every few seconds; `linker network show` shows what it sees and which policy applies, and the event log (`linker event list`) records each switch.
+Linker looks at the network every few seconds, and again right after the computer wakes from sleep; `linker network show` shows what it sees and which policy applies, and the event log (`linker event list`) records each switch.
 
 ## LAN devices
 

@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
@@ -233,4 +234,76 @@ func TestWatchNetworkReads(t *testing.T) {
 
 func profileNetworkPolicy(name, mode string) profile.NetworkPolicy {
 	return profile.NetworkPolicy{Name: name, Mode: mode}
+}
+
+// A network policy's mode change reloads the core from the saved profile,
+// so device rules (SRC-IP-CIDR, written by RouteDevice) stay: compiled
+// whenever the mode in force is rule, kept in the profile throughout.
+func TestNetworkPolicyReloadKeepsDeviceRules(t *testing.T) {
+	s, c, home := newPolicyService(t)
+	if _, err := s.RouteDevice(api.DeviceRoute{IP: "192.168.1.50", Via: "direct"}); err != nil {
+		t.Fatal(err)
+	}
+	compiled := func() bool { return strings.Contains(c.cfgs[len(c.cfgs)-1], "192.168.1.50/32") }
+	saved := func() bool {
+		b, _ := os.ReadFile(filepath.Join(home, "profile.yaml"))
+		return strings.Contains(string(b), "SRC-IP-CIDR,192.168.1.50/32")
+	}
+	if !compiled() || !saved() {
+		t.Fatalf("device rule missing before: compiled=%v saved=%v", compiled(), saved())
+	}
+
+	// Home: direct mode (reload). Direct sends everything direct, as when
+	// picked by hand, but the rule stays saved.
+	starts := c.starts
+	s.setNetwork(homeNet)
+	if c.starts != starts+1 || !saved() {
+		t.Fatalf("home: starts %d->%d saved=%v", starts, c.starts, saved())
+	}
+	// Leaving: rule mode again (reload) with the device rule compiled.
+	s.setNetwork(cafeNet)
+	if c.starts != starts+2 || !compiled() || !saved() {
+		t.Fatalf("back: starts %d compiled=%v saved=%v", c.starts, compiled(), saved())
+	}
+
+	// A policy that switches to rule mode from global compiles it too.
+	if _, err := s.SetMode(api.ModeRequest{Mode: "global"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetNetworkPolicy(api.NetworkPolicyRequest{Policy: profile.NetworkPolicy{Name: "Office", Mode: "rule",
+		Match: netinfo.Matcher{CIDR: []netip.Prefix{netip.MustParsePrefix("10.20.0.0/16")}}}}); err != nil {
+		t.Fatal(err)
+	}
+	starts = c.starts
+	s.setNetwork(officeNet)
+	if c.starts != starts+1 || s.Status().Mode != "rule" || !compiled() || !saved() {
+		t.Fatalf("office: starts %d->%d mode %s compiled=%v saved=%v", starts, c.starts, s.Status().Mode, compiled(), saved())
+	}
+}
+
+func TestNetWatchStep(t *testing.T) {
+	t0 := time.Now()
+	w := netWatch{last: "a", full: t0, wall: t0.Round(0)}
+	at := func(d time.Duration) time.Time { return t0.Add(d) }
+	if w.step("a", at(5*time.Second)) {
+		t.Fatal("refresh with nothing changed")
+	}
+	// A change is read once it holds for a second look.
+	if w.step("b", at(10*time.Second)) || !w.step("b", at(15*time.Second)) {
+		t.Fatal("settled change not read")
+	}
+	// A blip that goes back is not read.
+	if w.step("x", at(20*time.Second)) || w.step("b", at(25*time.Second)) {
+		t.Fatal("blip read")
+	}
+	// Every minute regardless.
+	if !w.step("b", at(76*time.Second)) {
+		t.Fatal("no read after a minute")
+	}
+	// Waking up: the monotonic clock moved 5 s, the wall clock 2 hours.
+	mono := at(81 * time.Second)
+	w.wall = w.wall.Add(-2 * time.Hour)
+	if !w.step("b", mono) {
+		t.Fatal("no read after waking up on the same addresses")
+	}
 }

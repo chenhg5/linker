@@ -141,32 +141,54 @@ func localKey() string {
 	return strings.Join(parts, ",")
 }
 
+// netWatch decides when to read the full network (see WatchNetwork).
+type netWatch struct {
+	last, pending string    // local key read last time, and a change seen once
+	full          time.Time // last full read, monotonic
+	wall          time.Time // last look, wall clock (counts time asleep)
+}
+
+// step takes one look (the local key, now) and reports whether to read the
+// full network: once a change of local addresses has held for two looks;
+// right after the computer wakes (the wall clock jumped while the
+// monotonic one, which stops in sleep, did not), since it may have woken
+// on another network that hands out the same address; and every minute.
+func (w *netWatch) step(key string, now time.Time) bool {
+	wall := now.Round(0)
+	woke := !w.wall.IsZero() && wall.Sub(w.wall) > 15*time.Second
+	w.wall = wall
+	refresh := false
+	switch {
+	case woke:
+		refresh = true
+	case key != w.last && key != w.pending:
+		w.pending = key // changed: look once more, it may still be settling
+	case key != w.last && key == w.pending:
+		refresh = true
+	case now.Sub(w.full) >= time.Minute:
+		refresh = true
+	}
+	if refresh {
+		w.last, w.pending, w.full = key, "", now
+	}
+	return refresh
+}
+
 // WatchNetwork follows the network until ctx ends: it looks at the local
-// addresses every 5 seconds (cheap) and reads the full network (gateway,
-// router, Wi-Fi) once they have stayed changed for one more look, and at
-// least every minute (a new router can hand out the same address).
+// addresses every 5 seconds (cheap, no external tools) and reads the full
+// network (gateway, router, Wi-Fi) when netWatch.step says so.
 func (s *Service) WatchNetwork(ctx context.Context) {
 	s.refreshNetwork(ctx)
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
-	last, pending := localKey(), ""
-	full := time.Now()
+	w := netWatch{last: localKey(), full: time.Now(), wall: time.Now().Round(0)}
 	for {
 		select {
 		case <-ctx.Done():
 			return
 		case <-tick.C:
-			k := localKey()
-			switch {
-			case k != last && k != pending:
-				pending = k // changed: wait one more look, it may still be settling
-			case k != last && k == pending:
-				last, pending = k, ""
+			if w.step(localKey(), time.Now()) {
 				s.refreshNetwork(ctx)
-				full = time.Now()
-			case time.Since(full) >= time.Minute:
-				s.refreshNetwork(ctx)
-				full = time.Now()
 			}
 		}
 	}
