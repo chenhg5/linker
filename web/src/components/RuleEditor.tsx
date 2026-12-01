@@ -52,6 +52,16 @@ function ValueInput({ cond, info, types, onChange }: { cond: Cond; info?: RuleTy
       </select>
     );
   }
+  if (info?.kind === "protocol") {
+    return (
+      <select className="field min-w-0 flex-1" value={cond.value.toUpperCase()} onChange={(e) => onChange(e.target.value)} aria-label={t("rules.value")}>
+        <option value="">—</option>
+        {["HTTP", "HTTPS", "TCP", "UDP", "QUIC"].map((p) => (
+          <option key={p}>{p}</option>
+        ))}
+      </select>
+    );
+  }
   if (info?.kind === "ruleset") {
     return (
       <select className="field min-w-0 flex-1" value={cond.value} onChange={(e) => onChange(e.target.value)} aria-label={t("rules.value")}>
