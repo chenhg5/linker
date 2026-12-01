@@ -50,3 +50,14 @@ export function reasonText(code: string | undefined, args: Args | undefined, raw
 export function errorText(body: ApiError, t: T): Human {
   return reasonText(body.reason_code, body.reason_args, body.message, t) ?? { text: body.message, hint: body.suggestion, raw: body.message };
 }
+
+// delayFailure is a failed latency test for people: "Timed out", or
+// "Not reachable" with the cause when Linker knows it; raw is the core's
+// message, for a tooltip.
+export function delayFailure(d: { error?: string; error_code?: string } | undefined, t: T): { label: string; cause?: string; raw: string } | undefined {
+  if (!d?.error) return undefined;
+  const code = d.error_code;
+  if (code === "delay.timeout") return { label: t("q.timeout"), raw: d.error };
+  const cause = code && code !== "delay.failed" ? known(t, `reason.${code}`) : undefined;
+  return { label: t("q.down"), cause, raw: d.error };
+}

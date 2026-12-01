@@ -130,6 +130,10 @@ type Profile struct {
 	YAML     string `json:"yaml"`
 	Revision string `json:"revision"`
 	DryRun   bool   `json:"dry_run,omitempty"`
+	// SecretsHidden: GET /v1/profile replaced node secrets and subscription
+	// URLs with placeholders (*** and scheme://host/…), as it does unless
+	// ?secrets=true. PUT puts the saved ones back where placeholders remain.
+	SecretsHidden bool `json:"secrets_hidden,omitempty"`
 }
 
 // ModeRequest is POST /v1/mode.
@@ -233,9 +237,11 @@ type Delays struct {
 
 // NodeDelay is one latency measurement: MS, or Error when it failed.
 type NodeDelay struct {
-	MS    int       `json:"ms,omitempty"`
-	Error string    `json:"error,omitempty"`
-	At    time.Time `json:"at"`
+	MS    int    `json:"ms,omitempty"`
+	Error string `json:"error,omitempty"`
+	// ErrorCode: what kind of failure (Reasons, delay.*).
+	ErrorCode string    `json:"error_code,omitempty"`
+	At        time.Time `json:"at"`
 }
 
 // SubscriptionAdd is POST /v1/subscriptions/add.

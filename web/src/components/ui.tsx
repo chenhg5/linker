@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { LinkerError } from "../api";
 import { useT } from "../i18n";
-import { errorText } from "../errors";
+import { delayFailure, errorText } from "../errors";
 
 export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
@@ -47,8 +47,21 @@ export function latencyTone(ms?: number, error?: string) {
   return "text-bad";
 }
 
-export function Latency({ ms, error }: { ms?: number; error?: string }) {
-  if (error) return <span className="font-mono text-[11px] text-bad" title={error}>timeout</span>;
+// Latency is a measured delay, or why the test failed ("Timed out", "Not
+// reachable · Connection refused"); detail shows the cause, otherwise it
+// is in the tooltip with the core's own message.
+export function Latency({ ms, error, code, detail }: { ms?: number; error?: string; code?: string; detail?: boolean }) {
+  const { t } = useT();
+  const f = delayFailure({ error, error_code: code }, t);
+  if (f) {
+    const tip = f.cause ? `${f.cause} — ${f.raw}` : f.raw;
+    return (
+      <span className="whitespace-nowrap text-[11px] text-bad" title={tip}>
+        {f.label}
+        {detail && f.cause && <span className="text-bad/80"> · {f.cause}</span>}
+      </span>
+    );
+  }
   if (ms === undefined) return <span className="font-mono text-[11px] text-muted/60">—</span>;
   return <span className={`font-mono text-[11px] tabular-nums ${latencyTone(ms)}`}>{ms} ms</span>;
 }

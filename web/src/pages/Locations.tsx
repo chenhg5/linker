@@ -1,3 +1,4 @@
+import { delayFailure } from "../errors";
 import { useMemo, useState } from "react";
 import { Check, ClipboardPaste, Loader2, Pencil, RefreshCw, Rss, Search, Sparkles } from "lucide-react";
 import { api } from "../api";
@@ -107,6 +108,7 @@ export default function Locations() {
   const row = ({ name, nick, code, place, label, measured }: { name: string; nick?: string; code: string; place: string; label: string; measured: boolean }) => {
     const d = delays[name];
     const qu = qualityOf(d?.ms, d?.error);
+    const fail = delayFailure(d, t);
     const active = group?.selected === name;
     const ip = measured ? regions[name]?.ip : undefined;
     return (
@@ -161,11 +163,12 @@ export default function Locations() {
             {place}
             {ip && <span className="font-mono"> · {ip}</span>} · {measured ? t("loc.measured") : t("loc.guessed")}
             {nick && <span> · {label}</span>}
+            {fail?.cause && <span className="text-bad"> · {fail.cause}</span>}
           </div>
         </div>
         {testing.has(name) ? <Loader2 size={14} className="animate-spin text-muted" /> : <Bars q={qu} />}
-        <span className="w-14 text-right text-[12px] tabular-nums text-muted">
-          {d?.error ? t("q.down") : d?.ms ? `${d.ms} ms` : ""}
+        <span className={`w-16 shrink-0 text-right text-[12px] tabular-nums ${fail ? "text-bad" : "text-muted"}`} title={fail ? (fail.cause ? `${fail.cause} — ${fail.raw}` : fail.raw) : undefined}>
+          {fail ? fail.label : d?.ms ? `${d.ms} ms` : ""}
           {(d?.error || d?.ms) && <DelayAge at={d.at} />}
         </span>
         <span className={`flex h-5 w-5 items-center justify-center rounded-full ${active ? "bg-accent text-bg" : ""}`}>{active && <Check size={12} strokeWidth={3} />}</span>

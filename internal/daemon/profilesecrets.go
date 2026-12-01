@@ -1,0 +1,258 @@
+package daemon
+
+import (
+	"net/url"
+	"strings"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/node"
+	"github.com/chenhg5/linker/internal/profile"
+)
+
+// secretPlaceholder stands for a secret in a profile shown without secrets
+// (GET /v1/profile). Saving puts the original back by node name.
+const secretPlaceholder = "***"
+
+// maskedProfile is a copy of p with node secrets and subscription URLs
+// replaced by placeholders: structured fields by ***, share links by the
+// link with its credentials as *** (the whole link when they cannot be
+// cut out), subscription URLs by MaskURL.
+func maskedProfile(p *profile.Profile) *profile.Profile {
+	m := p.Clone()
+	for i, e := range m.Proxies {
+		if e.URI != "" {
+			m.Proxies[i].URI = maskURI(e.URI)
+			continue
+		}
+		m.Proxies[i].Node = e.Node.Redacted()
+	}
+	for i := range m.Subscriptions {
+		m.Subscriptions[i].URL = MaskURL(m.Subscriptions[i].URL)
+	}
+	return m
+}
+
+// nodeSecrets lists n's non-empty secrets.
+func nodeSecrets(n node.Node) []string {
+	var out []string
+	add := func(s string) {
+		if s != "" {
+			out = append(out, s)
+		}
+	}
+	add(n.UUID)
+	add(n.Password)
+	add(n.ObfsPassword)
+	add(n.PrivateKey)
+	add(n.PrivateKeyPassphrase)
+	if n.WireGuard != nil {
+		add(n.WireGuard.PrivateKey)
+		for _, p := range n.WireGuard.Peers {
+			add(p.PreSharedKey)
+		}
+	}
+	if n.ShadowTLS != nil {
+		add(n.ShadowTLS.Password)
+	}
+	return out
+}
+
+// maskURI replaces the credentials in a share link with ***. When they are
+// encoded (ss userinfo in base64, a vmess JSON payload) and so cannot be
+// cut out, everything but the scheme and the #name is replaced.
+func maskURI(uri string) string {
+	n, err := node.ParseURI(uri)
+	if err != nil {
+		return wholeMasked(uri, "")
+	}
+	secrets := nodeSecrets(*n)
+	if len(secrets) == 0 {
+		return uri
+	}
+	out := uri
+	for _, s := range secrets {
+		for _, form := range []string{s, url.QueryEscape(s), url.PathEscape(s), url.UserPassword("", s).String()[1:]} {
+			if form != "" {
+				out = strings.ReplaceAll(out, form, secretPlaceholder)
+			}
+		}
+	}
+	// The masked link must not give away any secret, however encoded.
+	if revealsSecret(out, secrets) {
+		return wholeMasked(uri, n.Name)
+	}
+	return out
+}
+
+// revealsSecret: s still contains, or decodes to, one of the secrets.
+func revealsSecret(s string, secrets []string) bool {
+	for _, x := range secrets {
+		if strings.Contains(s, x) {
+			return true
+		}
+	}
+	if n, err := node.ParseURI(s); err == nil {
+		got := nodeSecrets(*n)
+		for _, x := range secrets {
+			for _, g := range got {
+				if g == x {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+// wholeMasked keeps only the scheme and the #name of a link. A link whose
+// name is inside its encoded payload (vmess) gets it as #name, so the
+// masked link still says which node it is.
+func wholeMasked(uri, name string) string {
+	scheme, rest, ok := strings.Cut(uri, "://")
+	if !ok {
+		return secretPlaceholder
+	}
+	frag := ""
+	if i := strings.LastIndex(rest, "#"); i >= 0 {
+		frag = rest[i:]
+	} else if name != "" {
+		frag = "#" + url.PathEscape(name)
+	}
+	return scheme + "://" + secretPlaceholder + frag
+}
+
+// mergeSecrets puts the secrets of cur back into p where p, a profile that
+// was read without secrets, still has placeholders: by node name for node
+// fields and links, by subscription name for URLs. A placeholder that has
+// no original (a new or renamed node or subscription, a link changed while
+// masked) is an error: it must never be saved as a password.
+func mergeSecrets(p, cur *profile.Profile) error {
+	byName := map[string]profile.ProxyEntry{}
+	for _, e := range cur.Proxies {
+		byName[entryName(e)] = e
+	}
+	for i, e := range p.Proxies {
+		name := entryName(e)
+		orig, ok := byName[name]
+		if e.URI != "" {
+			if !strings.Contains(e.URI, secretPlaceholder) {
+				continue
+			}
+			if ok && orig.URI != "" && maskURI(orig.URI) == e.URI {
+				p.Proxies[i].URI = orig.URI
+				continue
+			}
+			return placeholderErr(name, "show secrets and edit the link with them, or paste the full link")
+		}
+		if !hasPlaceholder(e.Node) {
+			continue
+		}
+		if !ok {
+			return placeholderErr(name, "a new or renamed node needs its own password or key")
+		}
+		on, err := orig.Resolve()
+		if err != nil {
+			return placeholderErr(name, "show secrets and edit with them")
+		}
+		n := &p.Proxies[i].Node
+		keep := func(dst *string, src string) bool {
+			if *dst == secretPlaceholder {
+				if src == "" {
+					return false
+				}
+				*dst = src
+			}
+			return true
+		}
+		ok = keep(&n.UUID, on.UUID) && keep(&n.Password, on.Password) && keep(&n.ObfsPassword, on.ObfsPassword) &&
+			keep(&n.PrivateKey, on.PrivateKey) && keep(&n.PrivateKeyPassphrase, on.PrivateKeyPassphrase)
+		if ok && n.WireGuard != nil {
+			w := *n.WireGuard
+			w.Peers = append([]node.WireGuardPeer(nil), w.Peers...)
+			var ow node.WireGuard
+			if on.WireGuard != nil {
+				ow = *on.WireGuard
+			}
+			ok = keep(&w.PrivateKey, ow.PrivateKey)
+			for j := range w.Peers {
+				psk := ""
+				if j < len(ow.Peers) {
+					psk = ow.Peers[j].PreSharedKey
+				}
+				ok = ok && keep(&w.Peers[j].PreSharedKey, psk)
+			}
+			n.WireGuard = &w
+		}
+		if ok && n.ShadowTLS != nil {
+			st := *n.ShadowTLS
+			src := ""
+			if on.ShadowTLS != nil {
+				src = on.ShadowTLS.Password
+			}
+			ok = keep(&st.Password, src)
+			n.ShadowTLS = &st
+		}
+		if !ok {
+			return placeholderErr(name, "show secrets and edit with them")
+		}
+	}
+	subs := map[string]string{}
+	for _, s := range cur.Subscriptions {
+		subs[s.Name] = s.URL
+	}
+	for i, s := range p.Subscriptions {
+		if !strings.HasSuffix(s.URL, "…") {
+			continue
+		}
+		if orig, ok := subs[s.Name]; ok && MaskURL(orig) == s.URL {
+			p.Subscriptions[i].URL = orig
+			continue
+		}
+		return placeholderErr(s.Name, "a new or renamed subscription needs its full address")
+	}
+	return nil
+}
+
+// entryName is the name of a profile node entry, also for a share link
+// that carries its name after #.
+func entryName(e profile.ProxyEntry) string {
+	if e.Name != "" || e.URI == "" {
+		return e.Name
+	}
+	if n, err := node.ParseURI(e.URI); err == nil {
+		return n.Name
+	}
+	if i := strings.LastIndex(e.URI, "#"); i >= 0 {
+		name, err := url.PathUnescape(e.URI[i+1:])
+		if err == nil {
+			return name
+		}
+		return e.URI[i+1:]
+	}
+	return ""
+}
+
+// hasPlaceholder: one of n's secret fields is the placeholder.
+func hasPlaceholder(n node.Node) bool {
+	for _, s := range []string{n.UUID, n.Password, n.ObfsPassword, n.PrivateKey, n.PrivateKeyPassphrase} {
+		if s == secretPlaceholder {
+			return true
+		}
+	}
+	if n.WireGuard != nil {
+		if n.WireGuard.PrivateKey == secretPlaceholder {
+			return true
+		}
+		for _, p := range n.WireGuard.Peers {
+			if p.PreSharedKey == secretPlaceholder {
+				return true
+			}
+		}
+	}
+	return n.ShadowTLS != nil && n.ShadowTLS.Password == secretPlaceholder
+}
+
+func placeholderErr(name, hint string) error {
+	return reason(errorf(api.CodeInvalid, hint, "%q still has a hidden secret (%s) and no saved one to keep", name, secretPlaceholder),
+		api.ReasonSecretPlaceholder, "name", name)
+}

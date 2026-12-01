@@ -93,6 +93,7 @@ export interface Delay {
   name: string;
   ms?: number;
   error?: string;
+  error_code?: string; // delay.timeout, delay.refused, delay.dns, delay.tls, delay.closed, delay.failed
   at?: string; // when it was measured
 }
 
@@ -621,7 +622,8 @@ export const api = {
   updateSubscriptions: (names?: string[]) =>
     call<{ name: string; nodes: number; error?: string; error_code?: string; error_args?: Record<string, string> }[]>("POST", "/v1/subscriptions/update", { names }),
   removeSubscription: (name: string) => call<Change>("POST", "/v1/subscriptions/remove", { names: [name] }),
-  profile: () => call<{ yaml: string; revision: string }>("GET", "/v1/profile"),
+  // Secrets (node passwords, keys, subscription URLs) are *** unless secrets; saving keeps the saved ones.
+  profile: (secrets = false) => call<{ yaml: string; revision: string; secrets_hidden?: boolean }>("GET", `/v1/profile${secrets ? "?secrets=true" : ""}`),
   putProfile: (yaml: string, revision: string, dryRun = false) =>
     call<Change>("PUT", "/v1/profile", { yaml, revision, dry_run: dryRun }),
 };
