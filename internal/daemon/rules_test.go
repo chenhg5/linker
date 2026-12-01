@@ -53,13 +53,21 @@ func TestRuleTypes(t *testing.T) {
 	}
 	by := map[string]profile.RuleTypeInfo{}
 	for _, ti := range rt.Types {
-		if ti.Kind == "" {
-			t.Errorf("%s has no kind", ti.Type)
+		if ti.Kind == "" || ti.Kind == "text" {
+			t.Errorf("%s has no description in RuleTypeDetails", ti.Type)
 		}
 		by[ti.Type] = ti
 	}
-	if !by["IP-CIDR"].NoResolve || by["DOMAIN"].NoResolve || !by["AND"].Logical || by["NOT"].MaxConditions != 1 {
+	if !by["IP-CIDR"].NoResolve || !by["IP-ASN"].NoResolve || by["DOMAIN"].NoResolve || !by["AND"].Logical || by["NOT"].MaxConditions != 1 {
 		t.Fatalf("type details: %+v", rt.Types)
+	}
+	for _, ti := range rt.Types {
+		if ti.Example == "" || ti.Logical {
+			continue
+		}
+		if _, err := profile.ParseRule(ti.Type + "," + ti.Example + ",DIRECT"); err != nil {
+			t.Errorf("%s example %q does not parse: %v", ti.Type, ti.Example, err)
+		}
 	}
 	if len(rt.Policies) < 2 || rt.Policies[0] != "DIRECT" || rt.Policies[1] != "REJECT" {
 		t.Fatalf("policies: %v", rt.Policies)

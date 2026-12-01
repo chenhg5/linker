@@ -44,8 +44,9 @@ var RuleTypes = []string{
 type RuleTypeInfo struct {
 	Type string `json:"type"`
 	// Kind is what the value is: domain, keyword, regex, cidr, country,
-	// category, process, path, port, network, ruleset, user, logical, final
-	// or text (a type without a more specific description).
+	// category, process, path, port, protocol, asn, subnet, network, ruleset,
+	// user, logical, final or text (a type without a more specific
+	// description).
 	Kind    string `json:"kind"`
 	Example string `json:"example,omitempty"`
 	// NoResolve is true for IP types, where no-resolve skips DNS lookups.
@@ -68,6 +69,10 @@ var ruleTypeInfo = map[string]RuleTypeInfo{
 	RuleProcessName:   {Kind: "process", Example: "Telegram"},
 	RuleProcessPath:   {Kind: "path", Example: "/Applications/Telegram.app/Contents/MacOS/Telegram"},
 	RuleDstPort:       {Kind: "port", Example: "443"},
+	RuleSrcPort:       {Kind: "port", Example: "50000-51000"},
+	RuleProtocol:      {Kind: "protocol", Example: "QUIC"},
+	RuleIPASN:         {Kind: "asn", Example: "13335", NoResolve: true},
+	RuleSubnet:        {Kind: "subnet", Example: "ROUTER:192.168.1.1"},
 	RuleNetwork:       {Kind: "network", Example: "udp"},
 	RuleRuleSet:       {Kind: "ruleset"},
 	RuleInboundUser:   {Kind: "user", Example: "work"},
