@@ -19,6 +19,12 @@ The layout follows the desktop hierarchy, system typography, restrained controls
 
 No remote favicons, fonts or UI libraries are loaded. The design uses system fonts and local SVG symbols. Light/dark appearance follows the browser’s preference, focus indicators support keyboard navigation, and reduced-motion preferences suppress transitions.
 
+### Routing scope
+
+Enabling a fixed route changes the browser proxy for the **current independent profile**. All web requests that use that profile’s proxy follow its selected node, including websites opened manually. Other independent profiles require their own installation and configuration. The namespaced `IN-USER` rule is intentionally placed before ordinary domain/process rules, so this mode does not automatically send domestic websites direct or choose a different node according to those rules. Only launcher-created tabs and attributable children receive continuous guarding; fixed-route scope and guarding scope are different.
+
+Version 0.3.1 reuses the main Linker app’s nested-L mark, neutral light/dark surfaces and mist-blue accent from [`web/src/index.css` on Linker main](https://github.com/chenhg5/linker/blob/d75a98a/web/src/index.css). Primary browser text is larger than the compact desktop layout: 15 px base, 14 px controls/body copy and 13 px secondary labels. Routing scope is also explained next to the profile settings.
+
 ## What the gate checks
 
 - The configured profile node equals the website's bound node. It never silently changes routes.

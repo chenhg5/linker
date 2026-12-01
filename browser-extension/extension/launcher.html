@@ -3,10 +3,11 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark"><title>Linker · 启动器</title>
-  <link rel="stylesheet" href="launcher.css">
+  <link rel="icon" href="icons/icon-32.png"><link rel="stylesheet" href="launcher.css">
 </head>
 <body>
 <svg class="symbol-library" aria-hidden="true" xmlns="http://www.w3.org/2000/svg"><defs>
+  <symbol id="i-logo" viewBox="0 0 1024 1024"><path d="M 0 0 L 117.029 0 L 117.029 546.133 C 117.029 641.834 155.045 733.614 222.716 801.284 C 290.386 868.955 382.166 906.971 477.867 906.971 L 1024 906.971 L 1024 1024 L 438.857 1024 C 196.483 1024 0 827.517 0 585.143 L 0 0 Z M 156.038 0 L 273.067 0 L 273.067 477.867 C 273.067 628.677 395.323 750.933 546.133 750.933 L 1024 750.933 L 1024 867.962 L 477.867 867.962 C 392.512 867.962 310.654 834.055 250.299 773.7 C 189.945 713.346 156.038 631.488 156.038 546.133 L 156.038 0 Z M 312.076 0 L 429.105 0 L 429.105 477.867 C 429.105 542.5 481.5 594.895 546.133 594.895 L 1024 594.895 L 1024 711.924 L 546.133 711.924 C 416.867 711.924 312.076 607.133 312.076 477.867 L 312.076 0 Z" fill="currentColor" fill-rule="evenodd" stroke="none"/></symbol>
   <symbol id="i-link" viewBox="0 0 24 24"><path d="m10 14 4-4M8.5 16.5l-1 1a4.25 4.25 0 0 1-6-6l4-4a4.25 4.25 0 0 1 6 0m1 9a4.25 4.25 0 0 0 6 0l4-4a4.25 4.25 0 0 0-6-6l-1 1" transform="translate(1 0) scale(.92)"/></symbol>
   <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="3.5" width="6.5" height="6.5" rx="1.5"/><rect x="3.5" y="14" width="6.5" height="6.5" rx="1.5"/><rect x="14" y="14" width="6.5" height="6.5" rx="1.5"/></symbol>
   <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h4m5 0h7M4 12h10m5 0h1M4 18h2m5 0h9"/><circle cx="10.5" cy="6" r="2.5"/><circle cx="16.5" cy="12" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/></symbol>
@@ -26,14 +27,14 @@
 
 <div class="app-shell">
   <aside class="sidebar">
-    <div class="app-brand"><div class="app-mark"><svg class="icon"><use href="#i-link"/></svg></div><div><strong>Linker</strong><span>线路启动器</span></div></div>
+    <div class="app-brand"><div class="app-mark"><svg class="icon"><use href="#i-logo"/></svg></div><div><strong>Linker</strong><span>线路启动器</span></div></div>
     <nav aria-label="主导航"><span class="sidebar-caption">工作空间</span>
       <button id="navSites" class="nav-item is-active" aria-current="page"><svg class="icon"><use href="#i-grid"/></svg><span>网站</span><span id="siteCount" class="nav-count">3</span></button>
       <button id="navSettings" class="nav-item"><svg class="icon"><use href="#i-sliders"/></svg><span>设置</span></button>
     </nav>
     <div class="sidebar-bottom">
       <button id="openProfile" class="profile-summary" title="设置当前 Profile 线路"><span class="profile-avatar"><svg class="icon"><use href="#i-person"/></svg></span><span class="profile-copy"><strong id="profileTitle">当前 Profile</strong><span id="profileRoute">尚未选择线路</span></span><svg class="icon small"><use href="#i-chevron"/></svg></button>
-      <button id="openHelp" class="help-button"><svg class="icon"><use href="#i-help"/></svg>守护范围<span>0.3</span></button>
+      <button id="openHelp" class="help-button"><svg class="icon"><use href="#i-help"/></svg>守护范围<span>0.3.1</span></button>
     </div>
   </aside>
 
@@ -48,7 +49,8 @@
       <section id="sitesView" aria-label="网站启动器"><div id="sites" class="site-grid"></div><p class="scope-note"><svg class="icon small"><use href="#i-shield"/></svg>仅守护从启动器打开的页面及可识别的子标签。<button id="scopeHelp" class="text-button">了解详情</button></p></section>
 
       <section id="settingsView" hidden aria-label="偏好设置">
-        <section class="settings-section"><h2>Profile 线路</h2><p class="section-description">为这个 Profile 的网页和跨域资源固定一条线路。</p>
+        <section class="settings-section"><h2>Profile 线路</h2><p class="section-description">启用后，此 Profile 中的全部网页代理流量固定走这条线路，包含手动打开的网站。</p>
+          <p class="route-scope"><svg class="icon small"><use href="#i-person"/></svg><span>仅影响当前独立 Profile；不会再按普通域名规则自动直连或换线路。其他 Profile 需单独配置。</span></p>
           <form id="routeForm"><div class="settings-group">
             <label class="settings-row"><span><strong>名称</strong><small>用于区分不同的浏览环境</small></span><input id="profileLabel" maxlength="40" placeholder="例如：美国工作"></label>
             <label class="settings-row"><span><strong>固定线路</strong><small>选择 Linker 中的一条具体线路</small></span><select id="routeNode" required><option value="">正在读取线路…</option></select></label>
@@ -75,6 +77,6 @@
   <p id="formError" class="form-error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancelSite" class="secondary">取消</button><button type="submit" class="primary">保存网站</button></div>
 </form></dialog>
 
-<dialog id="helpDialog" aria-labelledby="helpTitle"><div class="dialog-heading"><div class="dialog-icon"><svg class="icon"><use href="#i-shield"/></svg></div><h2 id="helpTitle">关于持续守护</h2><p>检查线路，保护当前浏览会话。</p></div><div class="help-content"><h3>保护哪些页面？</h3><p>只管理从启动器打开的页面，以及能识别来源的子标签。其他手动打开的页面不受影响。</p><h3>什么时候会关页？</h3><p>约每 5 秒复核线路、连接质量和出口；代理变更与页面连接错误也会触发检查。检测到异常后，先阻断新请求，再请求关页。未保存的页面内容可能丢失。</p><h3>需要知道的边界</h3><p>检测和关页存在时间窗口，不能保证零泄漏，也不能覆盖所有在途连接和后台流量。完整重启浏览器或重载、更新扩展后，须从启动器重新检查打开。浏览器自动恢复的旧页面不会自动纳入守护。</p></div><div class="dialog-actions"><button id="closeHelp" class="primary">知道了</button></div></dialog>
+<dialog id="helpDialog" aria-labelledby="helpTitle"><div class="dialog-heading"><div class="dialog-icon"><svg class="icon"><use href="#i-shield"/></svg></div><h2 id="helpTitle">关于持续守护</h2><p>检查线路，保护当前浏览会话。</p></div><div class="help-content"><h3>线路影响哪些页面？</h3><p>启用后，当前独立 Profile 内经浏览器代理的网页流量统一走指定线路，包括手动打开的网站；其他独立 Profile 不受影响。固定身份规则优先于普通域名规则，不自动选择直连或其他线路。</p><h3>保护哪些页面？</h3><p>只管理从启动器打开的页面，以及能识别来源的子标签。其他手动打开的页面不受影响。</p><h3>什么时候会关页？</h3><p>约每 5 秒复核线路、连接质量和出口；代理变更与页面连接错误也会触发检查。检测到异常后，先阻断新请求，再请求关页。未保存的页面内容可能丢失。</p><h3>需要知道的边界</h3><p>检测和关页存在时间窗口，不能保证零泄漏，也不能覆盖所有在途连接和后台流量。完整重启浏览器或重载、更新扩展后，须从启动器重新检查打开。浏览器自动恢复的旧页面不会自动纳入守护。</p></div><div class="dialog-actions"><button id="closeHelp" class="primary">知道了</button></div></dialog>
 <script type="module" src="launcher.js"></script>
 </body></html>
