@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.3.3
+
+**Downloads.** `Linker_v0.3.3_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.3_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.3_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Security fix:** a subscription that failed to update could show its full address, including the provider's token, in error messages, the API and the app. Errors now leave the address out, the API masks it unless `?secrets=true`, and old cached errors are cleaned. Failed updates also back off (5 minutes, doubling, up to the subscription's interval) instead of retrying every minute.
+- **Subscriptions:** see each plan's usage and expiry date (from the provider), with a warning when it is nearly used up or about to expire; set each subscription's update interval; keep, drop and rename nodes with patterns, or add country flags, with a live preview. Renaming keeps rules, groups and selections pointing at the right nodes. `linker sub set|preview`.
+- **Rules:** a form to add and edit rules, including AND/OR/NOT; a test bar that shows which rule a site or app hits; where each rule came from; device rules always first. New rule types: `IP-ASN`, `SUBNET`, `SRC-PORT` and `PROTOCOL`. `linker rule types|check|set`.
+- **Switch by network:** network policies set the mode or a line when you are on a given Wi-Fi, router or subnet, without changing your saved settings; leaving the network restores them. `linker network show`, `linker netpolicy set|remove`.
+- **Load balancing and proxy chains:** load-balance groups (round-robin, or the same line for the same site); a node can connect through another node or group. Clash configs keep both on import. `linker node via`.
+- **DNS:** local hosts mappings (also `*.domain`), per-domain DNS servers, a DNS section in Settings, and `linker dns query` to see which server answers a name and whether it is a Fake IP.
+- **Backups:** export your configuration (without passwords and subscription addresses unless you ask), preview the differences before restoring, and roll back to one of the last 10 automatic restore points. `linker profile backup|restore|list-backups`.
+- **Windows:** the app and the command-line tool have an icon and version information.
+
+**中文**
+
+**下载。** `Linker_v0.3.3_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.3_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`linker_v0.3.3_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **安全修复：** 订阅更新失败时，错误信息、API 和界面里可能会出现完整的订阅地址（含机场的 token）。现在错误信息不再包含地址，API 默认遮挡（`?secrets=true` 才显示），旧的缓存错误也会被清理。更新失败后改为逐步延后重试（5 分钟起，每次翻倍，最多到订阅的更新间隔），不再每分钟重试。
+- **订阅：** 显示每个套餐的用量和到期时间（来自机场），快用完或快到期时提醒；每个订阅可以单独设更新间隔；用正则保留、去掉、改名节点，或加上国旗，并能实时预览。改名后规则、策略组和已选的节点都会跟着改。命令行 `linker sub set|preview`。
+- **规则：** 用表单添加和修改规则（包括 AND/OR/NOT）；测试栏能看某个网站或 App 会命中哪条规则；每条规则标出来源；设备规则始终排在最前。新增规则类型 `IP-ASN`、`SUBNET`、`SRC-PORT`、`PROTOCOL`。命令行 `linker rule types|check|set`。
+- **按网络自动切换：** 连上指定的 Wi-Fi、路由器或网段时，自动切换模式或线路，不改动你保存的设置；离开这个网络就恢复。命令行 `linker network show`、`linker netpolicy set|remove`。
+- **负载均衡和代理链：** 负载均衡策略组（轮询，或同一网站固定走同一条线路）；节点可以经由另一个节点或策略组连接。导入 Clash 配置时两者都会保留。命令行 `linker node via`。
+- **DNS：** 本地 hosts 映射（支持 `*.domain`）、按域名指定 DNS 服务器、设置里新增 DNS 一节，以及 `linker dns query`，可以查看某个域名由哪个服务器解析、拿到的是不是 Fake IP。
+- **配置备份：** 导出配置（默认不含节点密码和订阅地址），恢复前预览差异，并可以回滚到最近 10 份自动恢复点中的任意一份。命令行 `linker profile backup|restore|list-backups`。
+- **Windows：** App 和命令行工具都有了图标和版本信息。
+
 ## v0.3.2
 
 **Downloads.** `Linker_v0.3.2_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.2_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.2_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
