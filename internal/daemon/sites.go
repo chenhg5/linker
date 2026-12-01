@@ -115,6 +115,9 @@ func (s *Service) Sites() api.Sites {
 	policies := map[string][]string{} // category -> policy of each of its lines present
 	out := api.Sites{Categories: []api.SiteCategory{}, Sites: []api.SiteRule{}, Lists: []api.RuleListInfo{}}
 	listRoute := map[string]string{}
+	if len(s.st.Modules) > 0 {
+		s.layerFixup() // which modules' rules are in use (s.modView)
+	}
 	for _, line := range p.Rules {
 		r, err := profile.ParseRule(line)
 		if err != nil {
@@ -127,7 +130,7 @@ func (s *Service) Sites() api.Sites {
 		switch r.Type {
 		case profile.RuleDomainSuffix, profile.RuleDomain:
 			out.Sites = append(out.Sites, api.SiteRule{Domain: r.Value, Exact: r.Type == profile.RuleDomain,
-				SiteRoute: api.SiteRoute{Route: s.routeName(p, r.Policy), Policy: r.Policy}})
+				SiteRoute: api.SiteRoute{Route: s.routeName(p, r.Policy), Policy: r.Policy, OverriddenBy: s.moduleDeciding(r.Type, r.Value)}})
 		case profile.RuleRuleSet:
 			if _, seen := listRoute[r.Value]; !seen {
 				listRoute[r.Value] = r.Policy
@@ -144,6 +147,8 @@ func (s *Service) Sites() api.Sites {
 			if len(ps) != len(c.Rules) || slices.ContainsFunc(ps, func(x string) bool { return x != ps[0] }) {
 				sc.Route = "custom" // some of its lines, or lines that disagree
 			}
+			typ, value, _ := catSpec(c.Rules[0])
+			sc.OverriddenBy = s.moduleDeciding(typ, value)
 		}
 		out.Categories = append(out.Categories, sc)
 	}
@@ -153,7 +158,7 @@ func (s *Service) Sites() api.Sites {
 			Kind: m.Kind, Rules: m.Rules, Skipped: m.Skipped, UpdatedAt: m.UpdatedAt, Error: m.Error,
 			SiteRoute: api.SiteRoute{Route: "off"}}
 		if pol, ok := listRoute[rs.Name]; ok {
-			info.SiteRoute = api.SiteRoute{Route: s.routeName(p, pol), Policy: pol}
+			info.SiteRoute = api.SiteRoute{Route: s.routeName(p, pol), Policy: pol, OverriddenBy: s.moduleDeciding(profile.RuleRuleSet, rs.Name)}
 		}
 		out.Lists = append(out.Lists, info)
 	}

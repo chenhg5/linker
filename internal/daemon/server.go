@@ -609,6 +609,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	go s.UpdateLoop(ctx)
 	go s.WatchAlerts(ctx)
 	go s.TempLoop(ctx)
+	go s.ModuleLoop(ctx)
 	go s.WatchFallback(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)

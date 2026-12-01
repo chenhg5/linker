@@ -69,6 +69,12 @@ const (
 	SumTUNOff             = "tun.off"              //
 	SumTUNFallback        = "tun.fallback"         //
 	SumRuleAddedTemp      = "rule.added_temp"      // rule: a temporary rule, before the person's rules
+	SumModuleAdded        = "module.added"         // name, rules
+	SumModuleUpdated      = "module.updated"       // name, rules
+	SumModuleEnabled      = "module.enabled"       // name
+	SumModuleDisabled     = "module.disabled"      // name
+	SumModuleRemoved      = "module.removed"       // name
+	SumModuleSet          = "module.set"           // name
 	SumTempExtended       = "temp.extended"        // subject, until
 	SumTempRemoved        = "temp.removed"         // subject
 )
@@ -111,7 +117,9 @@ var Summaries = map[string][]string{
 	SumSubsRemoved: {"names"}, SumSubsUpdated: nil,
 	SumSysProxyOn: {"addr"}, SumSysProxyOff: nil,
 	SumTUNOn: nil, SumTUNOff: nil, SumTUNFallback: nil,
-	SumRuleAddedTemp: {"rule"}, SumTempExtended: {"subject", "until"}, SumTempRemoved: {"subject"},
+	SumRuleAddedTemp: {"rule"},
+	SumModuleAdded:   {"name", "rules"}, SumModuleUpdated: {"name", "rules"}, SumModuleEnabled: {"name"},
+	SumModuleDisabled: {"name"}, SumModuleRemoved: {"name"}, SumModuleSet: {"name"}, SumTempExtended: {"subject", "until"}, SumTempRemoved: {"subject"},
 }
 
 // Reason codes say which known problem an error, or a stored last_error,
@@ -132,6 +140,8 @@ const (
 	ReasonRuleListExists    = "rulelist.exists"            // name
 	ReasonCoreNotRunning    = "core.not_running"           //
 	ReasonProfileConflict   = "profile.conflict"           //
+	ReasonModuleFetch       = "module.fetch"               // the module's address could not be read
+	ReasonModuleInvalid     = "module.invalid"             // it is not a module Linker can use
 	ReasonSecretPlaceholder = "profile.secret_placeholder" // name: saved with a hidden secret it has no original for
 	// Latency test failures (NodeDelay.error_code, core.Delay.error_code).
 	ReasonDelayTimeout = "delay.timeout" // no answer in time
@@ -148,6 +158,6 @@ var Reasons = map[string][]string{
 	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil,
 	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonNodeNotFound: {"name"},
 	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},
-	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"},
+	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"}, ReasonModuleFetch: nil, ReasonModuleInvalid: nil,
 	ReasonDelayTimeout: nil, ReasonDelayRefused: nil, ReasonDelayDNS: nil, ReasonDelayTLS: nil, ReasonDelayClosed: nil, ReasonDelayFailed: nil,
 }
