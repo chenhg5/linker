@@ -56,6 +56,7 @@ The helper runs as root, so it trusts nothing it is sent:
 
 - The interface gets `172.19.0.1/30` and `fdfe:dcba:9876::1/126` (IPv4 only where the system has no IPv6), with automatic and strict routes, so traffic cannot slip around it.
 - Linker's own outgoing connections are bound to the real network interface, so they do not loop back in.
-- DNS queries are answered by Linker's DNS settings.
+- DNS queries are answered by Linker's DNS settings. macOS sends DNS queries out of the real network interface, around the virtual one, so while enhanced mode runs the helper points every network service's DNS server at an address inside the interface (`172.19.0.2`), and flushes the DNS cache so answers cached before (poisoned ones, on a censored network) are not reused. The previous DNS settings are saved in the helper's folder and put back when enhanced mode stops, or when the helper starts again after a crash.
+- Turning it off can take up to about 30 seconds when the core in the helper had open connections: macOS keeps a port that root's closed connections used from being taken by another user until they expire, so Linker waits for the proxy port to free up.
 - If the core cannot start in the helper, Linker goes back to normal mode instead of leaving the computer offline, and says why (`linker event list`).
 - The system proxy setting is independent: with both on, browsers use the proxy port and everything else goes through the interface.

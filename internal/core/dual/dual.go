@@ -60,7 +60,9 @@ func (d *Core) UseRemote(on bool) error {
 				return err
 			}
 		}
-	} else if d.Remote != nil && d.Remote.Running() {
+	} else if d.Remote != nil {
+		// Stop it whatever it reports: stopping a stopped core is a no-op,
+		// and a core left running would keep its ports.
 		if err := d.Remote.Stop(); err != nil {
 			return err
 		}
@@ -104,17 +106,22 @@ func (d *Core) Name() string              { return d.cur().Name() }
 func (d *Core) Version() string           { return d.Local.Version() }
 func (d *Core) Check(config []byte) error { return d.Local.Check(config) }
 
-// Start runs config on the current core. Right after a switch the other
-// core may not have let go of its ports yet (the helper's controller port
-// on macOS, for one): a start that fails on a busy address is retried for
-// a few seconds then.
+// SwitchRetry is how long Start keeps trying a busy address right after a
+// switch. Connections the other core closed linger (TIME_WAIT, about 30
+// seconds on macOS), and macOS does not let another user bind a port
+// root's lingering connections still use, so a port the helper's core
+// served (the proxy port, say) can stay busy that long.
+var SwitchRetry = 45 * time.Second
+
+// Start runs config on the current core, retrying a busy address for up
+// to SwitchRetry right after a switch.
 func (d *Core) Start(config []byte) error {
 	err := d.cur().Start(config)
 	d.mu.Lock()
-	recent := time.Since(d.switched) < 10*time.Second
+	deadline := d.switched.Add(SwitchRetry)
 	d.mu.Unlock()
-	for i := 0; err != nil && recent && busy(err) && i < 20; i++ {
-		time.Sleep(250 * time.Millisecond)
+	for err != nil && busy(err) && time.Now().Before(deadline) {
+		time.Sleep(500 * time.Millisecond)
 		err = d.cur().Start(config)
 	}
 	return err

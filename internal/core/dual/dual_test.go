@@ -66,6 +66,7 @@ func TestNoHelper(t *testing.T) {
 
 // Right after a switch the other core may still hold a port: Start retries.
 func TestStartRetriesBusyPortAfterSwitch(t *testing.T) {
+	SwitchRetry = 5 * time.Second
 	local, remote := &fake{failsLeft: 2}, &fake{running: true}
 	d := New(local, remote)
 	d.remote = true

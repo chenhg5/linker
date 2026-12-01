@@ -21,6 +21,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -78,6 +79,9 @@ func Serve(ctx context.Context, o Options) error {
 			return err
 		}
 	}
+	// DNS settings left pointing at the interface by a helper that did not
+	// stop cleanly (a crash, a power cut) go back to what they were.
+	restoreDNS(o.Dir)
 	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir}
 	srv := &http.Server{Handler: remote.Handler(fc), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
@@ -138,17 +142,47 @@ func (f *filtered) Start(config []byte) error {
 	if err := f.Core.Start(b); err != nil {
 		return err
 	}
-	// Answers the system cached before the interface came up (on a
-	// censored network, poisoned ones) would keep apps from ever asking
-	// the interface's DNS: start from an empty cache.
+	if addr := tunDNS(b); addr != "" {
+		pointDNSAt(f.dir, addr)
+	} else {
+		restoreDNS(f.dir) // a config without the interface (normal mode)
+	}
+	// Answers the system cached before (on a censored network, poisoned
+	// ones) would keep apps from asking the interface: start afresh.
 	flushDNS()
 	return nil
 }
 
 func (f *filtered) Stop() error {
 	err := f.Core.Stop()
+	restoreDNS(f.dir)
 	flushDNS()
 	return err
+}
+
+// tunDNS is the address inside a config's TUN interface where DNS queries
+// reach the core (the interface's first IPv4 address plus one), or "".
+func tunDNS(config []byte) string {
+	var cfg struct {
+		Inbounds []struct {
+			Type    string   `json:"type"`
+			Address []string `json:"address"`
+		} `json:"inbounds"`
+	}
+	if json.Unmarshal(config, &cfg) != nil {
+		return ""
+	}
+	for _, in := range cfg.Inbounds {
+		if in.Type != "tun" {
+			continue
+		}
+		for _, a := range in.Address {
+			if p, err := netip.ParsePrefix(a); err == nil && p.Addr().Is4() && p.Bits() <= 30 {
+				return p.Addr().Next().String()
+			}
+		}
+	}
+	return ""
 }
 
 // The wrapped core's optional interfaces, passed through.

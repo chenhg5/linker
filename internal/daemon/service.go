@@ -100,12 +100,16 @@ type Service struct {
 
 	// ctrl and secret address the core's private stats API.
 	ctrl, secret string
-	traffic      trafficState
-	apps         appTracker
-	regions      regionCache
-	icons        *appicon.Cache
-	speed        speedState
-	events       eventLog
+	// ctrlTUN is the controller address of the core in the Linker Helper:
+	// its own, because macOS keeps a port that root's closed connections
+	// were using from being taken by another user for about 30 seconds.
+	ctrlTUN string
+	traffic trafficState
+	apps    appTracker
+	regions regionCache
+	icons   *appicon.Cache
+	speed   speedState
+	events  eventLog
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string
@@ -184,6 +188,10 @@ func New(cfg Config) (*Service, error) {
 	}
 	s := &Service{home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
 	s.ctrl, s.secret = privateAddr(), NewToken()
+	s.ctrlTUN = privateAddr()
+	for s.ctrlTUN == s.ctrl {
+		s.ctrlTUN = privateAddr()
+	}
 	s.traceURL.Store(DefaultTraceURL)
 	if cfg.TraceURL != "" {
 		s.traceURL.Store(cfg.TraceURL)
@@ -288,7 +296,11 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	s.wantSel = sel
 	files := s.ruleSetFiles(p)
 	s.compiledFiles = files
-	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: s.ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6()})
+	ctrl := s.ctrl
+	if p.TUN {
+		ctrl = s.ctrlTUN
+	}
+	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6()})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}

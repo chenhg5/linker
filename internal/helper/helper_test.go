@@ -187,3 +187,16 @@ sys.exit(0 if d.startswith(b"HTTP/1.1 200") else 3)`
 		t.Fatal("root refused")
 	}
 }
+
+func TestTUNDNS(t *testing.T) {
+	cases := map[string]string{
+		`{"inbounds": [{"type": "mixed"}, {"type": "tun", "address": ["fdfe::1/126", "172.19.0.1/30"]}]}`: "172.19.0.2",
+		`{"inbounds": [{"type": "mixed"}]}`:                           "",
+		`{"inbounds": [{"type": "tun", "address": ["10.0.0.1/32"]}]}`: "",
+	}
+	for cfg, want := range cases {
+		if got := tunDNS([]byte(cfg)); got != want {
+			t.Errorf("%s: %q, want %q", cfg, got, want)
+		}
+	}
+}
