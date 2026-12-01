@@ -116,6 +116,9 @@ func TestStartReportsBusyPortWithAFreeOne(t *testing.T) {
 		t.Fatalf("start error: %#v", err)
 	}
 	free := ae.StartIssue.FreeListen
+	if !strings.Contains(strings.Join(ae.Details, "; "), "free: "+free) {
+		t.Fatalf("details: %v", ae.Details)
+	}
 	if free == "" || free == addr || !strings.Contains(ae.Suggestion, "linker settings set --listen "+free) {
 		t.Fatalf("free %q, suggestion %q", free, ae.Suggestion)
 	}

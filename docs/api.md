@@ -18,8 +18,9 @@ Non-2xx responses carry:
 
 Some errors add `details`, a list of specifics: for example what still uses a group that cannot be removed.
 
-A start that fails because another program holds a listen address adds
-`start_issue`: `{"reason": "port_in_use", "setting": "listen" | "browser_listen", "listen": "127.0.0.1:7890", "free_listen": "127.0.0.1:7891"}`
+A start that fails because another program holds a listen address lists
+the facts in `details` (`reason: port_in_use`, `busy: …`, `setting: …`,
+`free: …`) and adds them typed as `start_issue`: `{"reason": "port_in_use", "setting": "listen" | "browser_listen", "listen": "127.0.0.1:7890", "free_listen": "127.0.0.1:7891"}`
 (`free_listen` is a free port next to it, when one is found). `GET /v1/status` reports the same while it still applies.
 
 A Change may carry `selected: {"group", "member"}` when it picked a line on

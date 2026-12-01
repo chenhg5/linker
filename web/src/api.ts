@@ -538,6 +538,7 @@ export const api = {
   locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),
   settings: () => call<Settings>("GET", "/v1/settings"),
   putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
+  patchSettings: (s: Partial<Settings>) => call<Change>("PATCH", "/v1/settings", s),
   dnsQuery: (name: string, type = "A") => call<DNSQueryResult>("POST", "/v1/dns/query", { name, type }),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
   network: () => call<NetworkInfo>("GET", "/v1/network"),

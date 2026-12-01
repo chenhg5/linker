@@ -706,6 +706,13 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 				e.Suggestion = "another program uses " + issue.Listen + "; quit it and start again"
 			}
 			e.StartIssue = issue
+			e.Details = []string{"reason: " + issue.Reason, "busy: " + issue.Listen}
+			if issue.Setting != "" {
+				e.Details = append(e.Details, "setting: "+issue.Setting)
+			}
+			if issue.FreeListen != "" {
+				e.Details = append(e.Details, "free: "+issue.FreeListen)
+			}
 		}
 		return api.Change{}, e
 	}

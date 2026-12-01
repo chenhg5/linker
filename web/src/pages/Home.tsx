@@ -59,8 +59,7 @@ export default function Home() {
     if (!freeListen) return;
     setBusy(true);
     try {
-      const cur = await api.settings();
-      await api.putSettings({ ...cur, listen: freeListen });
+      await api.patchSettings({ listen: freeListen });
       await api.start(true);
       toast.ok(t("home.movedPort", { addr: freeListen }));
     } catch (e) {
