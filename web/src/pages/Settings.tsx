@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { NetworkPolicies } from "../components/NetworkPolicies";
 import { api, type Settings as S } from "../api";
 import { goTo, useApp } from "../state";
 import { useT, type LangPref } from "../i18n";
@@ -169,6 +170,8 @@ export default function Settings() {
             <Switch label={t("set.lan")} on={s.allow_lan} disabled={busy} onChange={(v) => save({ allow_lan: v })} />
           </Row>
         </section>
+
+        <NetworkPolicies />
 
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.network")}</div>
