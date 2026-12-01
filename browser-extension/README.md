@@ -1,6 +1,6 @@
 # Linker Profile Launcher (macOS prototype)
 
-A Manifest V3 extension for Dia / Chromium. Each **independent browser profile** uses a fixed local proxy identity. Linker's existing `IN-USER` rules route that identity to one exact node. The launcher opens a website only after a fresh, fail-closed preflight succeeds. An optional, default-on continuous guardian protects launcher-created tabs in the current browser session. Version 0.3 refreshes the interface with a macOS-inspired sidebar, compact website cards, separate settings, keyboard search, and automatic light/dark appearance.
+A Manifest V3 extension for Dia / Chromium. Each **independent browser profile** uses a fixed local proxy identity. Linker's existing `IN-USER` rules route that identity to one exact node. The launcher opens a website only after a fresh, fail-closed preflight succeeds. An optional, default-on continuous guardian protects launcher-created tabs in the current browser session. Version 0.5 includes a Linker-styled interface, a searchable route picker and an opt-in local Agent API.
 
 ## Install
 
@@ -11,7 +11,7 @@ A Manifest V3 extension for Dia / Chromium. Each **independent browser profile**
 5. Add/edit website cards. Each binds an exact node and optionally a two-letter exit country. Use **Check and open** to launch.
 6. With continuous guarding enabled, the tab is registered before its first website navigation. Recognizable child tabs inherit the same guard. A bad route, changed exit, failed health check, excess latency/jitter or local bridge disconnect triggers request blocking and tab closure; the launcher records the reason.
 
-Install the same extension in each genuinely independent Dia profile, then configure each separately. Storage is local to the profile, never `storage.sync`. Profile data-sharing options must not merge the underlying browser contexts. Dia profile integration still needs testing on the user's installation; Chromium tests are not a substitute for that acceptance check.
+Install the same extension in each genuinely independent Dia profile, then configure each separately. Storage is local to the profile, never `storage.sync`. Profile data-sharing options must not merge the underlying browser contexts. Installation, route selection and a live browser exit have been checked in Dia, with separate profile configuration observed. Full multi-profile, restart and protocol coverage still needs acceptance testing on the target installation; isolated Chromium tests are not a substitute for those checks.
 
 ## Interface
 
