@@ -26,13 +26,14 @@ func defaultHome() (string, error) {
 }
 
 // helperSetup is how a person starts the Linker Helper for label on this
-// system: a service on macOS, a foreground process on Linux.
+// system: a service on macOS and on Linux with systemd, a foreground
+// process on other Linux systems.
 func helperSetup(label string) api.HelperSetup {
 	mode := ""
-	switch runtime.GOOS {
-	case "darwin":
+	switch {
+	case runtime.GOOS == "darwin", runtime.GOOS == "linux" && helper.ServiceManager():
 		mode = api.HelperSetupInstall
-	case "linux":
+	case runtime.GOOS == "linux":
 		mode = api.HelperSetupRun
 	default:
 		return api.HelperSetup{}
@@ -60,4 +61,20 @@ func defaultAPIAddr() string {
 		return "127.0.0.1:9098"
 	}
 	return "127.0.0.1:9097"
+}
+
+// helperInstaller installs the Linker Helper for label with this binary
+// where Linker can ask for the password itself (polkit on a Linux desktop),
+// or is nil: the daemon then tells people the command to run (helperSetup).
+func helperInstaller(label string) func() error {
+	if !helper.CanInstallService() {
+		return nil
+	}
+	return func() error {
+		exe, err := os.Executable()
+		if err != nil {
+			return err
+		}
+		return helper.InstallWithPolkit(exe, label)
+	}
 }

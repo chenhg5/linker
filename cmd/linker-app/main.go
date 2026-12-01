@@ -18,6 +18,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"github.com/chenhg5/linker/internal/autostart"
 	"github.com/chenhg5/linker/internal/cli"
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core/singbox"
@@ -66,13 +67,14 @@ func run() error {
 		}
 	}
 
+	webkitSandbox()
 	exe, _ := os.Executable()
 	noUpdates := ""
 	if isPreview() {
 		noUpdates = "a preview build; it is rebuilt, not updated"
 	}
 	svc, err := daemon.New(daemon.Config{Home: home, Core: cli.DaemonCore(singbox.New(), helperLabel()), AppExe: exe,
-		InstallHelper: installHelper, InstallUpdate: installUpdate, NoUpdates: noUpdates})
+		InstallHelper: installHelper, InstallUpdate: updateInstaller(), NoUpdates: noUpdates})
 	if err != nil {
 		return err
 	}
@@ -106,6 +108,9 @@ func run() error {
 		Description: "Agent-friendly proxy client",
 		Icon:        appIcon,
 		Assets:      application.AssetOptions{Handler: assets},
+		// The GTK and Wayland app id: matches dev.linker.app.desktop, so
+		// docks show Linker's name and icon for the window.
+		Linux: application.LinuxOptions{ApplicationID: autostart.Label},
 		Mac: application.MacOptions{
 			ActivationPolicy: application.ActivationPolicyRegular,
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
@@ -139,8 +144,13 @@ func run() error {
 			Backdrop:                application.MacBackdropTranslucent,
 		},
 	})
-	// Closing the window keeps Linker running in the menu bar.
+	// Closing the window keeps Linker running in the menu bar. A Linux
+	// desktop that shows no tray icons (plain GNOME) would leave no way back
+	// to the window, and none to quit: there, closing the window quits.
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
+		if !trayShown() {
+			return
+		}
 		window.Hide()
 		e.Cancel()
 	})

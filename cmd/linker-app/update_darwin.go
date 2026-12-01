@@ -20,3 +20,6 @@ func installUpdate(dmg string) error {
 	go quitForUpdate()
 	return nil
 }
+
+// updateInstaller is how this app installs a downloaded update.
+func updateInstaller() func(string) error { return installUpdate }

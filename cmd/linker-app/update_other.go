@@ -1,10 +1,7 @@
-//go:build !darwin && !windows
+//go:build !darwin && !windows && !linux
 
 package main
 
-import "errors"
-
-// installUpdate: Linux has no app release to install.
-func installUpdate(string) error {
-	return errors.New("updates install themselves on macOS and Windows")
-}
+// updateInstaller: no app release for this system; Linker says where to
+// download one.
+func updateInstaller() func(string) error { return nil }

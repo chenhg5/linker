@@ -12,7 +12,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check tun-e2e ui-smoke
+.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package tun-e2e ui-smoke
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -101,6 +101,19 @@ app:
 		codesign --force --sign - $(APP); \
 	fi
 	codesign --verify --strict $(APP) && echo "built $(APP)"
+
+# Linux only: bin/linux/linker-app (Wails v3, cgo + GTK 4 + WebKitGTK 6.0;
+# apt install libgtk-4-dev libwebkitgtk-6.0-dev) and the CLI beside it, as
+# the packages ship them. `make linux-package` then makes the .deb (and the
+# AppImage with APPIMAGETOOL set) in dist/; see scripts/linux-package.sh.
+linux-app:
+	@test "$$(uname)" = Linux || { echo "make linux-app needs Linux"; exit 1; }
+	mkdir -p bin/linux
+	CGO_ENABLED=1 go build -tags "production,$(TAGS)" -trimpath -ldflags "$(LDFLAGS) -X main.flavor=$(FLAVOR)" -o bin/linux/linker-app ./cmd/linker-app
+	CGO_ENABLED=0 go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linux/linker ./cmd/linker
+
+linux-package: linux-app
+	sh scripts/linux-package.sh "$(VERSION)" "$$(go env GOARCH)"
 
 # The Windows desktop app (no cgo): bin/Linker.exe for GOARCH (default amd64).
 # Resources are regenerated for every build so VERSION cannot go stale.

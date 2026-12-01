@@ -25,8 +25,11 @@ func helperLabel() string {
 // shipped in the app bundle. macOS shows its own administrator password
 // prompt; Linker never sees the password.
 func installHelper() error {
+	if runtime.GOOS == "linux" {
+		return installHelperLinux()
+	}
 	if runtime.GOOS != "darwin" {
-		return errors.New("enhanced mode's helper is available on macOS for now")
+		return errors.New("enhanced mode's helper is available on macOS and Linux")
 	}
 	exe, err := os.Executable()
 	if err != nil {

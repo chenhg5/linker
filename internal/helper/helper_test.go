@@ -237,3 +237,25 @@ func TestReloadKeepsLiveRecoveryState(t *testing.T) {
 		})
 	}
 }
+
+func TestSanitizeGivesTUNTheHelpersRouteRange(t *testing.T) {
+	cfg := `{"inbounds":[{"type":"tun","tag":"tun-in"},{"type":"mixed","tag":"m"}]}`
+	dir := t.TempDir()
+	b, err := Sanitize([]byte(cfg), t.TempDir(), dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, rule := routeRange(dir)
+	if !strings.Contains(string(b), fmt.Sprintf(`"iproute2_table_index":%d`, table)) || !strings.Contains(string(b), fmt.Sprintf(`"iproute2_rule_index":%d`, rule)) {
+		t.Fatalf("config %s", b)
+	}
+	if strings.Count(string(b), "iproute2_table_index") != 1 {
+		t.Fatal("set on a non-TUN inbound")
+	}
+	if table == 2022 || rule < 20000 || rule+ruleSpan > 32766 {
+		t.Fatalf("range %d %d", table, rule)
+	}
+	if t2, _ := routeRange("/var/lib/" + PreviewLabel); t2 == func() int { t1, _ := routeRange("/var/lib/" + Label); return t1 }() {
+		t.Fatal("official and preview helpers share a table")
+	}
+}
