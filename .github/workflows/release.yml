@@ -235,7 +235,8 @@ jobs:
         run: |
           make linux-app VERSION=${{ env.VERSION }}
           tool=$(sh scripts/fetch-appimagetool.sh "$RUNNER_TEMP")
-          APPIMAGETOOL=$tool sh scripts/linux-package.sh ${{ env.VERSION }} ${{ matrix.arch }}
+          runtime=$(sh scripts/fetch-appimage-runtime.sh "$RUNNER_TEMP")
+          APPIMAGETOOL=$tool APPIMAGE_RUNTIME=$runtime sh scripts/linux-package.sh ${{ env.VERSION }} ${{ matrix.arch }}
           ls -l dist
           test -f "dist/Linker_${{ env.VERSION }}_linux_${{ matrix.arch }}.deb"
           test -f "dist/Linker_${{ env.VERSION }}_linux_${{ matrix.arch }}.AppImage"
