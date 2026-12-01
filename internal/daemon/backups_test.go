@@ -367,3 +367,42 @@ func TestRestoreStateWriteFailureKeepsConfigurationAndRecoveryPoint(t *testing.T
 		t.Fatal("state failure replaced profile or lost the recovery point")
 	}
 }
+
+func TestSingleRuleEditsDoNotConsumeRecoveryHistory(t *testing.T) {
+	s, _ := newBackupService(t)
+	for _, line := range []string{"DOMAIN,a.test,DIRECT", "DOMAIN,b.test,DIRECT", "DOMAIN,c.test,DIRECT"} {
+		if _, err := s.AddRule(api.RuleAdd{Rule: line, Position: 0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := s.MoveRule(api.RuleMove{From: 0, To: 2}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UpdateRule(api.RuleUpdate{Index: 0, Rule: "DOMAIN,b.test,REJECT"}); err != nil {
+		t.Fatal(err)
+	}
+	index := 0
+	if _, err := s.RemoveRule(api.RuleRemove{Index: &index}); err != nil {
+		t.Fatal(err)
+	}
+	if len(points(t, s).Backups) != 0 {
+		t.Fatal("single rule edits consumed recovery history")
+	}
+	// The fallback still detects an actual batch at the shared apply boundary.
+	p := s.prof.Clone()
+	p.Rules = append([]string{"DOMAIN,d.test,DIRECT", "DOMAIN,e.test,DIRECT"}, p.Rules...)
+	s.mu.Lock()
+	_, err := s.apply(p, false, "batch fixture")
+	s.mu.Unlock()
+	if err != nil || len(points(t, s).Backups) != 1 {
+		t.Fatal("batch lacked recovery point", err)
+	}
+	// Explicit batch intent can request a snapshot even for one resulting edit.
+	_, err = s.ChangeProfileWithBackup("before rule batch", false, func(p *profile.Profile) error {
+		p.Rules = append([]string{"DOMAIN,f.test,DIRECT"}, p.Rules...)
+		return nil
+	})
+	if err != nil || len(points(t, s).Backups) != 2 {
+		t.Fatal("explicit batch lacked recovery point", err)
+	}
+}

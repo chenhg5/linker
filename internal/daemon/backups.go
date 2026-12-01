@@ -82,13 +82,7 @@ func (s *Service) ChangeProfileWithBackup(reason string, dryRun bool, change fun
 	return s.applyConfig(p, dryRun, reason, reason)
 }
 func bulkRulesChanged(before, after []string) bool {
-	changes := 0
-	for i := range max(len(before), len(after)) {
-		if i >= len(before) || i >= len(after) || before[i] != after[i] {
-			changes++
-		}
-	}
-	return changes >= 2
+	return backup.BulkRuleEdit(before, after)
 }
 func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, error) {
 	s.mu.Lock()
@@ -148,7 +142,11 @@ func (s *Service) PreviewRestore(req api.RestorePreviewRequest) (api.RestorePrev
 	return s.PreviewRestoreContext(context.Background(), req)
 }
 
-func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePreviewRequest) (api.RestorePreview, error) {
+func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePreviewRequest) (out api.RestorePreview, retErr error) {
+	defer func() {
+		out.IssueDetails = backupMessages(out.Issues)
+		out.WarningDetails = backupMessages(out.Warnings)
+	}()
 	if (req.Data == "") == (req.BackupID == "") {
 		return api.RestorePreview{}, errorf(api.CodeBadRequest, "provide data or backup_id, not both", "one backup source is required")
 	}
@@ -173,7 +171,7 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	if issues == nil {
 		issues = []string{}
 	}
-	out := api.RestorePreview{IncludesSecrets: d.IncludesSecrets, Changes: []backup.Difference{}, Issues: issues, Warnings: []string{"The system proxy, enhanced-mode state and helper handoff state will remain unchanged."}, ExpiresAt: time.Now().Add(10 * time.Minute), BaseRevision: s.backupBaseLocked()}
+	out = api.RestorePreview{IncludesSecrets: d.IncludesSecrets, Changes: []backup.Difference{}, Issues: issues, Warnings: []string{"The system proxy, enhanced-mode state and helper handoff state will remain unchanged."}, ExpiresAt: time.Now().Add(10 * time.Minute), BaseRevision: s.backupBaseLocked()}
 	// Restore configuration, not activation state. Preserve enhanced mode even
 	// when the file originated on a machine with a different mode.
 	if p.TUN != s.prof.TUN {
@@ -246,7 +244,8 @@ func (s *Service) writeStateLocked() error {
 	}
 	return nil
 }
-func (s *Service) RestoreBackup(req api.RestoreRequest) (api.RestoreResult, error) {
+func (s *Service) RestoreBackup(req api.RestoreRequest) (result api.RestoreResult, retErr error) {
+	defer func() { result.WarningDetails = backupMessages(result.Warnings) }()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	v, ok := s.restorePreviews[req.PreviewID]
@@ -306,7 +305,7 @@ func (s *Service) RestoreBackup(req api.RestoreRequest) (api.RestoreResult, erro
 		}
 	}
 	delete(s.restorePreviews, req.PreviewID)
-	result := api.RestoreResult{Change: ch, BackupID: point.ID}
+	result = api.RestoreResult{Change: ch, BackupID: point.ID}
 	if ch.Applied {
 		keepSubs = true
 		for name, c := range v.Fetched {

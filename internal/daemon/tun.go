@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"fmt"
 	"strings"
 	"time"
 
@@ -64,7 +65,14 @@ func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
 // answers.
 func (s *Service) InstallHelper() error {
 	if s.installHelper == nil {
-		return errorf(api.CodeUnsupported, "run `sudo linker helper install` in a terminal", "this Linker cannot install the helper itself")
+		hint := "start it from a terminal (see `linker schema` for the helper commands)"
+		switch {
+		case s.helperSetup.Command != "" && s.helperSetup.Mode == api.HelperSetupRun:
+			hint = fmt.Sprintf("run `%s` in a terminal and keep it running, then try again", s.helperSetup.Command)
+		case s.helperSetup.Command != "":
+			hint = fmt.Sprintf("run `%s` in a terminal, then try again", s.helperSetup.Command)
+		}
+		return errorf(api.CodeUnsupported, hint, "the Linker Helper is not running, and this Linker cannot install it itself")
 	}
 	if err := s.installHelper(); err != nil {
 		return errorf(api.CodeUnavailable, "try again; macOS asks for the administrator password", "%v", err)

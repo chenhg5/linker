@@ -22,6 +22,8 @@ rules:
   - MATCH,Proxy
 nicknames:
   "【A】jp-01": 东京
+via:
+  "【A】hk-01": "【A】jp-01"
 network_policies:
   - {name: Office, match: {cidr: [10.20.0.0/16]}, select: {Proxy: "【A】jp-01"}}
 `
@@ -79,6 +81,9 @@ func TestSetSubscriptionRenameFollows(t *testing.T) {
 		t.Fatal(err)
 	}
 	p := s.prof
+	if p.Via["hk-01"] != "jp-01" || len(p.Via) != 1 {
+		t.Fatalf("via after rename = %v", p.Via)
+	}
 	if p.Rules[0] != "DOMAIN-SUFFIX,openai.com,jp-01" || p.Nicknames["jp-01"] != "东京" || p.NetworkPolicies[0].Select["Proxy"] != "jp-01" || p.Subscriptions[0].Interval != "12h0m0s" {
 		t.Fatalf("profile after rename: rules %v nicknames %v policy %v interval %q", p.Rules, p.Nicknames, p.NetworkPolicies[0].Select, p.Subscriptions[0].Interval)
 	}
@@ -98,7 +103,7 @@ func TestSetSubscriptionDropWarns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if pre.Kept != 1 || len(pre.Lost) != 1 || pre.Lost[0].Name != "【A】jp-01" {
+	if pre.Kept != 1 || len(pre.Lost) != 1 || pre.Lost[0].Name != "【A】jp-01" || !strings.Contains(strings.Join(pre.Lost[0].Where, ";"), "via of 【A】hk-01") {
 		t.Fatalf("preview = %+v", pre)
 	}
 	// The rule still names the dropped node, so the profile no longer

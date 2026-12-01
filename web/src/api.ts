@@ -46,6 +46,9 @@ export interface Status {
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
   tun?: boolean; // enhanced mode
   helper?: "ready" | "outdated" | "missing" | ""; // the Linker Helper enhanced mode needs
+  // Set when this Linker cannot install the helper itself (CLI daemon, Linux):
+  // the command a person runs, and whether it installs a service or keeps running.
+  helper_setup?: { command: string; mode: "install" | "run" };
   network_policy?: string; // the network policy in force (it may set mode)
 }
 
@@ -496,7 +499,7 @@ export const api = {
   exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
   listBackups: () => call<{backups: ProfileBackup[]}>("GET", "/v1/profile/backups"),
   previewRestore: (req: {data?: string; backup_id?: string}) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
-  restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
+  restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; warning_details: BackupMessage[]; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
   lan: () => call<LAN>("GET", "/v1/lan"),
   routeDevice: (ip: string, via: string) => call<Change>("POST", "/v1/devices/route", { ip, via }),
@@ -578,7 +581,9 @@ export interface ProfileBackup {
  includes_secrets: boolean;
  size: number;
 }
+export interface BackupMessage { code: string; params?: Record<string, string> }
 export interface BackupDifference {
+ line?: number;
  fields?: string[];
  section: string;
  kind: "added" | "removed" | "modified" | "reordered";
@@ -587,6 +592,8 @@ export interface BackupDifference {
  after?: string;
 }
 export interface RestorePreview {
+ issue_details: BackupMessage[];
+ warning_details: BackupMessage[];
  preview_id: string;
  base_revision: string;
  expires_at: string;

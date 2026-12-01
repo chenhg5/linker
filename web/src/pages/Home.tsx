@@ -9,7 +9,7 @@ import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
 import { Segmented, usePoll, useToast } from "../components/ui";
 import { humanize } from "../errors";
-import { EnhancedSwitch } from "../components/Enhanced";
+import { EnhancedSwitch, needsManualHelper } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
@@ -228,10 +228,16 @@ export default function Home() {
               </button>
             )}
             {status.helper !== "" && status.helper !== undefined && (
-              <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-line/70 pt-2.5" title={t("tun.hint")}>
+              <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-line/70 pt-2.5" title={t(status.helper_setup ? "tun.hintManual" : "tun.hint")}>
                 <div className="min-w-0">
                   <div className="text-[12.5px] font-medium">{t("tun.title")}</div>
-                  <div className="truncate text-[11px] text-muted">{t("tun.short")}</div>
+                  {needsManualHelper(status) ? (
+                    <button className="block max-w-full truncate text-left text-[11px] text-accent2 hover:underline" onClick={() => goTo("settings")}>
+                      {t("tun.manualShort")}
+                    </button>
+                  ) : (
+                    <div className="truncate text-[11px] text-muted">{t("tun.short")}</div>
+                  )}
                 </div>
                 <EnhancedSwitch />
               </div>

@@ -365,7 +365,7 @@ async function interactions(browser, base, api, shots) {
       if (after !== before) throw new Error(`site rule not removed (${before} -> ${after})`);
     });
 
-    await step(page, problems, shots, "enhanced mode switch on Linux: clear hint, switch stays off, page responsive", async () => {
+    await step(page, problems, shots, "enhanced mode where the helper is not running: clear hint, switch stays off, page responsive", async () => {
       await go("settings");
       const status = await api("GET", "/v1/status");
       const sw = page.locator("button[role=switch][aria-label='Enhanced mode']").first();
@@ -374,6 +374,17 @@ async function interactions(browser, base, api, shots) {
         // No Linker Helper on this system: the switch is disabled and says why.
         if (await sw.isEnabled()) throw new Error("switch enabled although the helper is not available");
         await page.locator("text=Not available on this system yet").first().waitFor({ timeout: 3000 });
+      } else if (status.helper_setup && status.helper !== "ready") {
+        // This Linker cannot install the helper (the CLI daemon, Linux): the
+        // page says up front which command starts it, and the switch cannot
+        // turn on (so no "preflight" or install error appears).
+        if (await sw.isEnabled()) throw new Error("switch can be turned on although the helper must be started by hand");
+        const cmd = page.locator("main code", { hasText: status.helper_setup.command });
+        await cmd.first().waitFor({ timeout: 3000 });
+        if (/installed when you turn this on/.test(await page.locator("main").innerText())) throw new Error("still promises to install the helper");
+        log.checks.push({ name: "enhanced mode on this system", command: status.helper_setup.command, mode: status.helper_setup.mode });
+        await go("home");
+        await page.locator("main button", { hasText: "Start the Linker Helper first" }).first().waitFor({ timeout: 3000 });
       } else {
         // The helper cannot be installed here: turning it on must fail with
         // a message and leave the switch off, without hanging.
