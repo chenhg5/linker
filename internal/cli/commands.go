@@ -505,6 +505,19 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "node", Verb: "via", DryRun: true,
+			Summary: "chain proxies: the node connects through another node or group (empty --via connects it directly)",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "node name"},
+				{Name: "via", Kind: KindString, Usage: "node or group to connect through; empty removes the chain"},
+			},
+			Example: "linker node via --name \"US Home\" --via HK",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/nodes/via", api.Via{Name: e.Str("name"), Via: e.Str("via"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "node", Verb: "speed",
 			Summary: "measure download speed through the quickest nodes and move speed-picked groups (Auto, Auto <CC>) to the fastest; about 1 MB per node",
 			Flags:   []FlagSpec{{Name: "last", Kind: KindBool, Usage: "show the last results without measuring"}},
@@ -1310,7 +1323,7 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "profile", Verb: "compile", Summary: "print the sing-box config the profile compiles to (contains secrets)",
+			Noun: "profile", Verb: "compile", Summary: "print the sing-box config the profile compiles to (contains secrets); load-balance groups use Linker's own outbound type linker-load-balance, which only Linker's embedded core runs",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[json.RawMessage](ctx, e, http.MethodGet, "/v1/profile/compiled", nil)
 			},
@@ -1551,6 +1564,9 @@ func humanExplain(w io.Writer, v any) {
 		fmt.Fprintf(w, "mode   %s\n", ex.Mode)
 	}
 	fmt.Fprintf(w, "route  %s\n", strings.Join(ex.Chain, " → "))
+	if len(ex.Via) > 0 {
+		fmt.Fprintf(w, "via    %s → %s\n", strings.Join(ex.Via, " → "), ex.Node)
+	}
 	for _, u := range ex.Uncertain {
 		fmt.Fprintf(w, "note   rule %d %q not evaluated: %s\n", u.Index, u.Rule, u.Note)
 	}
