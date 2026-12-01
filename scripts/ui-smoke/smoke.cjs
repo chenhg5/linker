@@ -1,0 +1,419 @@
+// UI smoke test: the built UI (internal/webui/dist) against a real daemon,
+// in a real browser. Everything is local: a test home and ports, nodes that
+// point at a closed local port, and a local stand-in for the update check.
+//
+//   make ui-smoke                 (builds bin/linker first)
+//   node scripts/ui-smoke/smoke.cjs
+//
+// Environment:
+//   LINKER_BIN    linker binary (default <repo>/bin/linker)
+//   UI_SMOKE_DIR  work folder for the daemon home, screenshots and log.json
+//                 (default: a new temporary folder; kept after the run)
+//   UI_SMOKE_SHOTS=all  also screenshot pages that pass
+//   UI_SMOKE_DIST built UI to test (default <repo>/internal/webui/dist)
+//
+// Prints PASS/FAIL per check and "RESULT pass=N fail=M"; exits 1 on any
+// failure, 2 when it cannot start.
+"use strict";
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const http = require("node:http");
+const net = require("node:net");
+const { spawn } = require("node:child_process");
+
+let chromium;
+try {
+  ({ chromium } = require("playwright"));
+} catch {
+  console.error("ui-smoke: playwright not found; run `npm ci` in scripts/ui-smoke (and `npx playwright install chromium`)");
+  process.exit(2);
+}
+
+const ROOT = path.resolve(__dirname, "../..");
+const BIN = process.env.LINKER_BIN || path.join(ROOT, "bin", "linker");
+const DIST = path.resolve(process.env.UI_SMOKE_DIST || path.join(ROOT, "internal", "webui", "dist"));
+const OUT = process.env.UI_SMOKE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "linker-ui-smoke-"));
+const ALL_SHOTS = process.env.UI_SMOKE_SHOTS === "all";
+
+// Pages in sidebar order (web/src/App.tsx).
+const PAGES = ["home", "locations", "apps", "devices", "sites", "agents", "settings", "policies", "requests", "stats", "rules", "subscriptions", "overview", "profile", "audit"];
+const WIDTHS = [1100, 860];
+const THEMES = ["light", "dark"];
+
+let pass = 0;
+let fail = 0;
+const log = { checks: [], console: [] };
+const ok = (name) => {
+  pass++;
+  log.checks.push({ name, ok: true });
+  console.log(`PASS ${name}`);
+};
+const bad = (name, why) => {
+  fail++;
+  log.checks.push({ name, ok: false, why });
+  console.log(`FAIL ${name}${why ? `: ${why}` : ""}`);
+};
+const die = (msg) => {
+  console.error(`ui-smoke: ${msg}`);
+  process.exit(2);
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const s = net.createServer();
+    s.unref();
+    s.on("error", reject);
+    s.listen(0, "127.0.0.1", () => {
+      const { port } = s.address();
+      s.close(() => resolve(port));
+    });
+  });
+}
+
+function listen(server) {
+  return new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(server.address().port)));
+}
+
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".svg": "image/svg+xml", ".png": "image/png", ".woff2": "font/woff2", ".json": "application/json" };
+
+async function main() {
+  if (!fs.existsSync(BIN)) die(`no linker binary at ${BIN} (run make build)`);
+  if (!fs.existsSync(path.join(DIST, "index.html"))) die(`no built UI in ${DIST} (run make web)`);
+  const home = path.join(OUT, "home");
+  const shots = path.join(OUT, "screenshots");
+  fs.mkdirSync(home, { recursive: true });
+  fs.mkdirSync(shots, { recursive: true });
+  console.log(`ui-smoke: binary ${BIN}, output in ${OUT}`);
+
+  // Local stand-in for the GitHub release API (update check).
+  const updates = http.createServer((req, res) => {
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ tag_name: "v0.0.1", name: "v0.0.1", body: "", html_url: "http://127.0.0.1/", published_at: "2026-01-01T00:00:00Z", assets: [] }));
+  });
+  const updatesPort = await listen(updates);
+
+  const [apiPort, mixedPort, deadPort] = await Promise.all([freePort(), freePort(), freePort()]);
+  // Nodes point at a local port nobody listens on: the core starts, but no
+  // traffic leaves the machine. Passwords are fixtures, not secrets.
+  fs.writeFileSync(
+    path.join(home, "profile.yaml"),
+    `mode: rule
+listen: 127.0.0.1:${mixedPort}
+proxies:
+  - {name: Tokyo 01, type: shadowsocks, server: 127.0.0.1, port: ${deadPort}, method: aes-128-gcm, password: ui-smoke}
+  - {name: US West, type: shadowsocks, server: 127.0.0.1, port: ${deadPort}, method: aes-128-gcm, password: ui-smoke}
+groups:
+  - {name: Proxy, type: select, proxies: [Tokyo 01, US West, DIRECT]}
+  - {name: AI, type: select, proxies: [US West, Tokyo 01]}
+rules:
+  - SRC-IP-CIDR,192.0.2.23/32,DIRECT
+  - PROCESS-NAME,Telegram,Proxy
+  - DOMAIN-SUFFIX,example.com,AI
+  - AND,((DOMAIN-SUFFIX,example.net),(NETWORK,udp)),REJECT
+  - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
+  - MATCH,Proxy
+`,
+    { mode: 0o600 },
+  );
+
+  const daemonLog = fs.openSync(path.join(OUT, "daemon.log"), "w");
+  const daemon = spawn(BIN, ["--home", home, "daemon", "run", "--addr", `127.0.0.1:${apiPort}`], {
+    env: { ...process.env, LINKER_HOME: "", LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest` },
+    stdio: ["ignore", daemonLog, daemonLog],
+  });
+  let daemonExit;
+  daemon.on("exit", (code) => (daemonExit = code));
+  const epFile = path.join(home, "daemon.json");
+  for (let i = 0; i < 100 && !fs.existsSync(epFile) && daemonExit === undefined; i++) await sleep(100);
+  if (!fs.existsSync(epFile)) die(`daemon did not start (see ${path.join(OUT, "daemon.log")})`);
+  const ep = JSON.parse(fs.readFileSync(epFile, "utf8"));
+
+  // The desktop app serves the UI and /v1 from one origin without a token;
+  // this server does the same: dist files, and /v1 forwarded with the token.
+  const ui = http.createServer((req, res) => {
+    if (req.url.startsWith("/v1/")) {
+      const up = http.request(
+        { host: "127.0.0.1", port: apiPort, path: req.url, method: req.method, headers: { ...req.headers, host: `127.0.0.1:${apiPort}`, authorization: `Bearer ${ep.token}` } },
+        (r) => {
+          res.writeHead(r.statusCode, r.headers);
+          r.pipe(res);
+        },
+      );
+      up.on("error", (e) => {
+        res.writeHead(502);
+        res.end(String(e));
+      });
+      req.pipe(up);
+      return;
+    }
+    let file = path.normalize(path.join(DIST, decodeURIComponent(req.url.split("?")[0])));
+    if (!file.startsWith(DIST) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(DIST, "index.html");
+    res.writeHead(200, { "Content-Type": TYPES[path.extname(file)] || "application/octet-stream" });
+    fs.createReadStream(file).pipe(res);
+  });
+  const uiPort = await listen(ui);
+  const base = `http://127.0.0.1:${uiPort}`;
+  const api = async (method, p, body) => {
+    const r = await fetch(base + p, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    const data = await r.json().catch(() => undefined);
+    if (!r.ok) throw new Error(`${method} ${p}: ${r.status} ${data?.message ?? ""}`);
+    return data;
+  };
+
+  // Start the core so pages render in the connected state.
+  try {
+    await api("POST", "/v1/core/start", {});
+    ok("core starts with local-only nodes");
+  } catch (e) {
+    bad("core starts with local-only nodes", e.message);
+  }
+
+  const browser = await chromium.launch({ args: ["--no-proxy-server"] });
+  const started = Date.now();
+  try {
+    for (const theme of THEMES) for (const width of WIDTHS) await sweep(browser, base, theme, width, shots);
+    await interactions(browser, base, api, shots);
+  } finally {
+    await browser.close();
+    try {
+      await api("POST", "/v1/core/stop", {});
+    } catch {
+      // the daemon is going away anyway
+    }
+    daemon.kill("SIGTERM");
+    ui.close();
+    updates.close();
+  }
+  fs.writeFileSync(path.join(OUT, "log.json"), JSON.stringify(log, null, 2));
+  console.log(`ui-smoke: browser checks took ${((Date.now() - started) / 1000).toFixed(1)}s`);
+  console.log(`RESULT pass=${pass} fail=${fail}`);
+  process.exit(fail === 0 && pass > 0 ? 0 : 1);
+}
+
+// watch collects what a page reports: console errors, uncaught errors,
+// failed or 5xx API requests.
+function watch(page, where) {
+  const problems = [];
+  page.on("console", (m) => {
+    if (m.type() === "error") problems.push(`console: ${m.text()}`);
+    if (m.type() === "error" || m.type() === "warning") log.console.push({ where: where(), type: m.type(), text: m.text() });
+  });
+  page.on("pageerror", (e) => {
+    problems.push(`pageerror: ${e.message}`);
+    log.console.push({ where: where(), type: "pageerror", text: String(e.stack || e) });
+  });
+  page.on("requestfailed", (r) => {
+    // Polls cut short by navigation are not failures.
+    if (r.failure()?.errorText === "net::ERR_ABORTED") return;
+    problems.push(`request failed: ${r.method()} ${new URL(r.url()).pathname} ${r.failure()?.errorText}`);
+  });
+  page.on("response", (r) => {
+    if (r.status() >= 500) problems.push(`HTTP ${r.status()}: ${r.request().method()} ${new URL(r.url()).pathname}`);
+  });
+  return problems;
+}
+
+async function newPage(browser, base, theme, width, where) {
+  const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: theme });
+  await ctx.addInitScript(
+    ([th]) => {
+      localStorage.setItem("linker.theme", th);
+      localStorage.setItem("linker.lang", "en");
+      localStorage.setItem("linker.advanced", "1");
+    },
+    [theme],
+  );
+  const page = await ctx.newPage();
+  const problems = watch(page, where);
+  await page.goto(`${base}/#home`);
+  await page.waitForSelector("main");
+  return { ctx, page, problems };
+}
+
+// overflow lists elements that scroll sideways: the page itself, or any
+// element whose content is wider than it and may scroll.
+function overflow(page) {
+  return page.evaluate(() => {
+    const out = [];
+    const de = document.documentElement;
+    if (de.scrollWidth > de.clientWidth + 1) out.push(`page ${de.scrollWidth}px > ${de.clientWidth}px`);
+    for (const el of document.querySelectorAll("body *")) {
+      const ox = getComputedStyle(el).overflowX;
+      if ((ox === "auto" || ox === "scroll") && el.scrollWidth > el.clientWidth + 1) {
+        const name = el.tagName.toLowerCase() + (el.className && typeof el.className === "string" ? "." + el.className.trim().split(/\s+/).slice(0, 3).join(".") : "");
+        out.push(`${name} ${el.scrollWidth}px > ${el.clientWidth}px`);
+      }
+    }
+    return out;
+  });
+}
+
+async function sweep(browser, base, theme, width, shots) {
+  let current = "home";
+  const { ctx, page, problems } = await newPage(browser, base, theme, width, () => `${current} ${theme} ${width}`);
+  try {
+    for (const id of PAGES) {
+      current = id;
+      const name = `${id} (${theme}, ${width})`;
+      problems.length = 0;
+      await page.evaluate((h) => (location.hash = h), id);
+      await page.reload();
+      await page.waitForSelector("main h1, main [role=alert]", { timeout: 8000 }).catch(() => {});
+      await page.waitForLoadState("networkidle", { timeout: 4000 }).catch(() => {});
+      await sleep(250);
+      const found = [...problems];
+      const crashed = await page.locator("text=Something went wrong").count();
+      if (crashed) found.push("page shows its error screen");
+      const active = await page.locator("nav [aria-current=page], aside [aria-current=page]").count();
+      if (!active) found.push("no sidebar item is current");
+      found.push(...(await overflow(page)).map((o) => `horizontal scroll: ${o}`));
+      if (found.length) {
+        bad(name, found.join("; "));
+        await page.screenshot({ path: path.join(shots, `${slug(name)}.png`), fullPage: true });
+      } else {
+        ok(name);
+        if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, `${slug(name)}.png`) });
+      }
+    }
+  } finally {
+    await ctx.close();
+  }
+}
+
+// step runs one interaction; a failure records a screenshot and the
+// problems the page reported.
+async function step(page, problems, shots, name, fn) {
+  problems.length = 0;
+  try {
+    await fn();
+    await sleep(200);
+    if (problems.length) throw new Error(problems.join("; "));
+    ok(name);
+  } catch (e) {
+    bad(name, String(e.message || e).split("\n")[0]);
+    await page.screenshot({ path: path.join(shots, `${slug(name)}.png`), fullPage: true }).catch(() => {});
+  }
+}
+
+async function until(fn, what, ms = 8000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    last = await fn();
+    if (last) return last;
+    await sleep(150);
+  }
+  throw new Error(`timed out waiting for ${what}`);
+}
+
+async function interactions(browser, base, api, shots) {
+  let current = "interactions";
+  const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => current);
+  const go = async (id) => {
+    current = id;
+    await page.evaluate((h) => (location.hash = h), id);
+    await page.reload();
+    await page.waitForSelector("main h1");
+  };
+  try {
+    await step(page, problems, shots, "switch mode on Home (global, direct, rule)", async () => {
+      await go("home");
+      for (const [label, mode] of [
+        ["Global", "global"],
+        ["Direct", "direct"],
+        ["Rule", "rule"],
+      ]) {
+        await page.locator("main button", { hasText: new RegExp(`^${label}$`) }).first().click();
+        await until(async () => (await api("GET", "/v1/status")).mode === mode, `mode ${mode}`);
+      }
+    });
+
+    await step(page, problems, shots, "add and remove a rule on the Rules page", async () => {
+      await go("rules");
+      await page.click("main button:has-text('New rule')");
+      const dlg = page.locator("[role=dialog]");
+      await dlg.locator("select[aria-label=Type]").first().selectOption("DOMAIN-KEYWORD");
+      await dlg.locator("input[aria-label=Value]").first().fill("ui-smoke");
+      await dlg.locator("select[aria-label=Policy]").selectOption("AI");
+      await dlg.locator("text=Valid rule").waitFor();
+      await dlg.locator("button", { hasText: "Add rule" }).click();
+      await dlg.waitFor({ state: "detached" });
+      const rules = (await api("GET", "/v1/rules")).rules.map((r) => r.line);
+      if (rules[1] !== "DOMAIN-KEYWORD,ui-smoke,AI") throw new Error(`added rule not right after the device rule: ${rules.slice(0, 3).join(" | ")}`);
+      const row = page.locator("tbody tr", { hasText: "ui-smoke" });
+      await row.hover();
+      await row.locator("button[aria-label^='Remove rule']").click();
+      await until(async () => !(await api("GET", "/v1/rules")).rules.some((r) => r.line.includes("ui-smoke")), "rule removal");
+      await row.waitFor({ state: "detached" });
+    });
+
+    await step(page, problems, shots, "route a site on the Sites page, then remove it", async () => {
+      await go("sites");
+      const before = (await api("GET", "/v1/sites")).sites.length;
+      await routeSite(page);
+      const sites = await until(async () => {
+        const s = (await api("GET", "/v1/sites")).sites;
+        return s.find((x) => x.domain === "ui-smoke.test") && s;
+      }, "site rule");
+      const site = sites.find((x) => x.domain === "ui-smoke.test");
+      if (site.route === "off") throw new Error("site saved without a route");
+      await api("POST", "/v1/sites/route", { domain: "ui-smoke.test", via: "off" });
+      const after = (await api("GET", "/v1/sites")).sites.length;
+      if (after !== before) throw new Error(`site rule not removed (${before} -> ${after})`);
+    });
+
+    await step(page, problems, shots, "enhanced mode switch on Linux: clear hint, switch stays off, page responsive", async () => {
+      await go("settings");
+      const status = await api("GET", "/v1/status");
+      const sw = page.locator("button[role=switch][aria-label='Enhanced mode']").first();
+      await sw.waitFor();
+      if (!status.helper) {
+        // No Linker Helper on this system: the switch is disabled and says why.
+        if (await sw.isEnabled()) throw new Error("switch enabled although the helper is not available");
+        await page.locator("text=Not available on this system yet").first().waitFor({ timeout: 3000 });
+      } else {
+        // The helper cannot be installed here: turning it on must fail with
+        // a message and leave the switch off, without hanging.
+        await sw.click();
+        const plan = page.locator("[role=dialog] button", { hasText: "Continue" });
+        if (await plan.isVisible().catch(() => false)) await plan.click();
+        // Error toasts: the preflight check may say it could not run first;
+        // the refusal itself must follow and say why.
+        const texts = async () => (await page.locator(".border-bad").allInnerTexts()).map((t) => t.replace(/\s+/g, " ").trim());
+        const refusal = /not available|not supported|unsupported|cannot install|helper/i;
+        let seen = [];
+        try {
+          await until(async () => (seen = await texts()).some((t) => refusal.test(t)), "a message saying enhanced mode is unavailable", 15000);
+        } catch {
+          throw new Error(`no clear message; error toasts: ${JSON.stringify(seen)}`);
+        }
+        log.checks.push({ name: "enhanced mode messages on Linux", texts: seen });
+        await until(async () => (await sw.getAttribute("aria-checked")) === "false" && (await sw.isEnabled()), "the switch to settle off", 15000);
+        if ((await api("GET", "/v1/status")).tun) throw new Error("status says tun is on");
+        // The refused POST /v1/tun is expected (501 and its console line).
+        const rest = problems.filter((p) => !/\/v1\/tun\b|status of 501/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
+      }
+      await go("home");
+    });
+  } finally {
+    await ctx.close();
+  }
+}
+
+// routeSite adds ui-smoke.test on the Sites page with the page's own form.
+async function routeSite(page) {
+  const input = page.locator("main input[placeholder*='.']").first();
+  await input.waitFor();
+  await input.fill("ui-smoke.test");
+  await input.press("Enter");
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(2);
+});
