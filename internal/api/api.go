@@ -9,6 +9,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/netaudit"
+	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
@@ -62,6 +63,9 @@ type Status struct {
 	// upgrades it), "missing" (not installed or not running), or empty
 	// where enhanced mode is not available.
 	Helper string `json:"helper,omitempty"`
+	// NetworkPolicy is the network policy in force on this network (it
+	// may set Mode), or empty.
+	NetworkPolicy string `json:"network_policy,omitempty"`
 }
 
 // Change is the result of a state-changing request.
@@ -297,6 +301,30 @@ type UsageItem struct {
 	Name string `json:"name"`
 	Up   int64  `json:"up"`
 	Down int64  `json:"down"`
+}
+
+// Network is GET /v1/network: the network this computer is on, the
+// network policies, and what the matching one sets on top of the person's
+// own settings (it is never saved to the profile).
+type Network struct {
+	Network netinfo.Snapshot `json:"network"`
+	Known   bool             `json:"known"` // the network has been read
+	// Policy is the matching policy; Mode and Select are what it still
+	// sets (a choice made by hand on this network removes it).
+	Policy   string                  `json:"policy,omitempty"`
+	Mode     string                  `json:"mode,omitempty"`
+	Select   map[string]string       `json:"select,omitempty"`
+	Policies []profile.NetworkPolicy `json:"policies"`
+}
+
+// NetworkPolicyRequest is POST /v1/network/policies: add or replace
+// Policy (by name), or delete the policy named Remove. Here adds the
+// current network's router (its MAC, else the gateway IP) to the match.
+type NetworkPolicyRequest struct {
+	Policy profile.NetworkPolicy `json:"policy"`
+	Here   bool                  `json:"here,omitempty"`
+	Remove string                `json:"remove,omitempty"`
+	DryRun bool                  `json:"dry_run,omitempty"`
 }
 
 // CloseRequest is POST /v1/connections/close.

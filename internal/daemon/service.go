@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -30,6 +31,7 @@ import (
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
 	"github.com/chenhg5/linker/internal/netaudit"
+	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
@@ -132,10 +134,17 @@ type Service struct {
 	apps    appTracker
 	reqs    requestLog
 	usage   usageLog
-	regions regionCache
-	icons   *appicon.Cache
-	speed   speedState
-	events  eventLog
+	// The network the computer is on (guarded by netMu alone) and what its
+	// policy overlays (netOv, guarded by mu). See network.go.
+	netMu    sync.Mutex
+	netSnap  netinfo.Snapshot
+	netKnown bool
+	netRead  func(context.Context) (netinfo.Snapshot, error)
+	netOv    netOverlay
+	regions  regionCache
+	icons    *appicon.Cache
+	speed    speedState
+	events   eventLog
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string
@@ -320,13 +329,16 @@ func errorf(code, suggestion, format string, a ...any) *api.Error {
 		Retryable: code == api.CodeUnavailable || code == api.CodeConflict}
 }
 
-// build resolves, compiles and checks p.
+// build resolves, compiles and checks p, with the network policy's
+// overlay (mode, lines) on top.
 func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result, []byte, error) {
+	p = s.withOverlay(p)
 	r, err := s.resolve(p)
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
 	}
 	sel := s.startSelections(r)
+	s.overlaySelections(r, sel)
 	s.wantSel = sel
 	files := s.ruleSetFiles(p)
 	s.compiledFiles = files
@@ -358,6 +370,10 @@ func (s *Service) captureSelection() {
 		s.st.Selected = map[string]string{}
 	}
 	for _, g := range groups {
+		// A network policy's pick is not the person's: keep theirs.
+		if _, overlaid := s.netOv.sel[g.Name]; overlaid {
+			continue
+		}
 		if g.Type == "select" && g.Selected != "" {
 			s.st.Selected[g.Name] = g.Selected
 		}
@@ -367,12 +383,19 @@ func (s *Service) captureSelection() {
 
 // apply validates p and, unless dry, saves it and reloads a running core.
 func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Change, error) {
+	// The new profile may bring other network policies: build with the
+	// overlay it gives, and keep that only if the change is applied.
+	prevOv := s.netOv
+	n, known := s.Network()
+	s.netOv = overlayFor(p, n, known, prevOv)
 	_, res, cfg, err := s.build(p)
 	if err != nil {
+		s.netOv = prevOv
 		return api.Change{}, err
 	}
 	ch := api.Change{DryRun: dry, Revision: revision(p), Summary: summary, Warnings: res.Warnings}
 	if dry {
+		s.netOv = prevOv
 		ch.Revision = s.rev
 		return ch, nil
 	}
@@ -382,7 +405,12 @@ func (s *Service) apply(p *profile.Profile, dry bool, summary string) (api.Chang
 	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
 	ch.Applied = true
 	if s.core.Running() {
+		// Capture the person's picks while the overlay in force until now
+		// still says which live picks were a network policy's.
+		cur := s.netOv
+		s.netOv = prevOv
 		s.captureSelection()
+		s.netOv = cur
 		// Selections captured just now go into the reloaded config.
 		_, _, cfg, err = s.build(p)
 		if err != nil {
@@ -555,8 +583,9 @@ func (s *Service) Status() api.Status {
 	defer s.mu.Unlock()
 	st := api.Status{
 		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
-		Running: s.core.Running(), Mode: s.prof.Mode, Listen: s.prof.Listen, Home: s.home,
-		Revision: s.rev, LastError: s.lastErr, Warnings: s.warnings,
+		Running: s.core.Running(), Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
+		NetworkPolicy: s.netOv.policy,
+		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings,
 	}
 	if r, err := s.resolve(s.prof); err == nil {
 		st.Nodes = len(r.Nodes)
@@ -850,6 +879,11 @@ func (s *Service) SetMode(req api.ModeRequest) (api.Change, error) {
 	defer s.mu.Unlock()
 	p := s.prof.Clone()
 	p.Mode = req.Mode
+	if !req.DryRun {
+		// Chosen by hand: it wins over the network policy until the
+		// network changes.
+		s.netOv.mode = ""
+	}
 	return s.apply(p, req.DryRun, "mode -> "+req.Mode)
 }
 
@@ -1044,6 +1078,12 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 			return through(req.Group)(c) && !slices.Contains(c.Chain, req.Member)
 		})
 		s.event("select", "%s → %s (chosen by hand); moved %d open connections", req.Group, req.Member, n)
+	}
+	if _, ok := s.netOv.sel[req.Group]; ok {
+		// Chosen by hand: it wins over the network policy until the
+		// network changes.
+		s.netOv.sel = maps.Clone(s.netOv.sel)
+		delete(s.netOv.sel, req.Group)
 	}
 	if s.st.Selected == nil {
 		s.st.Selected = map[string]string{}

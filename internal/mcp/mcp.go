@@ -85,6 +85,40 @@ func query(path string) func(context.Context, Caller, map[string]any) (any, erro
 	}
 }
 
+// netPolicy turns flat tool arguments into POST /v1/network/policies.
+func netPolicy(remove bool) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		strList := func(k string) []string {
+			var out []string
+			if v, ok := args[k].([]any); ok {
+				for _, x := range v {
+					if s, ok := x.(string); ok {
+						out = append(out, s)
+					}
+				}
+			}
+			return out
+		}
+		name, _ := args["name"].(string)
+		dry, _ := args["dry_run"].(bool)
+		body := map[string]any{"dry_run": dry}
+		if remove {
+			body["remove"] = name
+		} else {
+			mode, _ := args["mode"].(string)
+			here, _ := args["here"].(bool)
+			body["here"] = here
+			body["policy"] = map[string]any{
+				"name": name, "mode": mode, "select": args["select"],
+				"match": map[string]any{"router": strList("router"), "gateway": strList("gateway"), "cidr": strList("cidr"), "ssid": strList("ssid"), "type": strList("type")},
+			}
+		}
+		var out json.RawMessage
+		err := c(ctx, http.MethodPost, "/v1/network/policies", body, &out)
+		return out, err
+	}
+}
+
 // post sends the tool arguments (renamed via keys) as the request body.
 func post(path string) func(context.Context, Caller, map[string]any) (any, error) {
 	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
@@ -110,6 +144,20 @@ var tools = []tool{
 	{Name: "get_stats", Description: "Data used per day (last N days, default 30) and per month, each split by app and by line (node, DIRECT, REJECT), largest first. Use to answer how much an app or a line used.",
 		InputSchema: schema(map[string]any{"days": map[string]any{"type": "integer", "description": "how many recent days, 1 to 90 (default 30)"}}),
 		Annotations: readOnly, call: query("/v1/stats")},
+	{Name: "get_network", Description: "The network this computer is on (interface, wifi/ethernet, gateway IP, router MAC, Wi-Fi name when the OS reveals it: macOS 14+ hides it without Location permission), the network policies, and what the matching one sets on top of the person's own mode and lines.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/network")},
+	{Name: "set_network_policy", Description: "Add or replace (by name) a network policy: on matching networks Linker uses this mode and/or these group members, like Surge's SSID policies (e.g. home Wi-Fi direct, the office through one line). It overlays the person's settings without saving them; leaving the network restores theirs. Match by router MAC (here=true takes this network's; needs no permission), gateway IP, cidr (this computer's address range), ssid or type. First matching policy wins.",
+		InputSchema: schema(map[string]any{
+			"name": str("policy name, e.g. Home"), "here": boolean("match this network's router"),
+			"router": strs("router MACs"), "gateway": strs("gateway IPs"), "cidr": strs("address ranges like 10.20.0.0/16"),
+			"ssid": strs("Wi-Fi names, * and ? wildcards"), "type": strs("wifi, ethernet or other"),
+			"mode":    str("rule, global or direct (optional)"),
+			"select":  map[string]any{"type": "object", "additionalProperties": map[string]any{"type": "string"}, "description": "group -> member, e.g. {\"Proxy\": \"hk-03\"} (optional)"},
+			"dry_run": boolean("validate only"),
+		}, "name"), Annotations: changes, call: netPolicy(false)},
+	{Name: "remove_network_policy", Description: "Delete a network policy by name.",
+		InputSchema: schema(map[string]any{"name": str("policy name"), "dry_run": boolean("validate only")}, "name"),
+		Annotations: changes, call: netPolicy(true)},
 	{Name: "check_sites", Description: "Whether Google, YouTube, ChatGPT, GitHub, Netflix and Baidu open through Linker right now, with time and the node used.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: post("/v1/check")},
 	{Name: "locate_nodes", Description: "Measure the country and city of each node's real exit IP (through the node, cached 24 h; no country means the check failed). Use when names do not say where a node is.",
