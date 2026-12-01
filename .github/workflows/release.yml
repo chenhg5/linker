@@ -228,7 +228,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: GTK 4, WebKitGTK 6.0 and a virtual display
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus desktop-file-utils
       - name: Build and package
         run: |
           make linux-app VERSION=${{ env.VERSION }}
