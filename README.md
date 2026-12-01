@@ -1,77 +1,169 @@
-# Linker
+<div align="center">
+  <img src="cmd/linker-app/build/icon-256.png" width="112" alt="Linker app icon" />
+  <h1>Linker</h1>
+  <p><strong>Your network, with clear control.</strong></p>
+  <p>A proxy client for people and agents. Desktop app · CLI · Local API · MCP</p>
+  <p><strong>English</strong> · <a href="README.zh-CN.md">简体中文</a> · <a href="README.zh-TW.md">繁體中文</a></p>
+  <p>
+    <a href="https://github.com/chenhg5/linker/releases/latest"><img src="https://img.shields.io/github/v/release/chenhg5/linker?style=flat-square&color=7891ad" alt="Latest release" /></a>
+    <a href="https://github.com/chenhg5/linker/actions/workflows/ci.yml"><img src="https://github.com/chenhg5/linker/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-7891ad?style=flat-square" alt="License: GPL-3.0-or-later" /></a>
+  </p>
+  <p><a href="https://github.com/chenhg5/linker/releases/latest">Download</a> · <a href="#quick-start">Quick start</a> · <a href="docs/agent-setup.md">Connect your agent</a> · <a href="#documentation">Documentation</a></p>
+</div>
 
-An agent-friendly proxy client for macOS and Windows, in the spirit of Surge, built on the [sing-box](https://sing-box.sagernet.org/) core.
+---
 
-> 一个对 agent 友好的代理客户端（类 Surge），基于 sing-box 内核，支持 macOS 与 Windows。CLI 与本地 API 让 Claude Code、Codex 等 agent 可以直接查看、测速、切换线路和修改规则。
+Linker brings desktop controls and agent automation to the same proxy engine. See where traffic goes, choose routes for apps and sites, and inspect the result through a readable YAML profile, a JSON CLI or a local API. It is built on the [sing-box](https://sing-box.sagernet.org/) core, in the spirit of Surge.
 
-**Status: v0.1.0, the first release (engine, CLI, macOS app).** See [CHANGELOG.md](CHANGELOG.md) and [docs/research-architecture.md](docs/research-architecture.md).
+**Desktop:** macOS and Windows. **Command line:** macOS, Windows and Linux. The features below describe `main`; check the [release notes](CHANGELOG.md) for what ships in each version.
+
+## Why Linker
+
+| | What you can do |
+| --- | --- |
+| **See your network** | View live traffic and app connections, check network health, and explain which rule and node a request uses. |
+| **Choose how traffic travels** | Route apps and sites through a specific node, a country, the fastest line, DIRECT or REJECT. Use Rule, Global or Direct mode. |
+| **Use measured results** | Identify a node's actual exit country and city; choose automatic routes by real download speed rather than latency alone. |
+| **Bring your own configuration** | Import share links, subscriptions and Clash/mihomo configurations. Manage rule subscriptions and readable YAML profiles. |
+| **Let an agent help** | Use the same engine through the CLI, local HTTP API, MCP server and installable skill, with structured output and dry-run support. |
+| **Separate browser profiles** | An optional Dia/Chromium extension pins an independent profile to a node and checks a website before opening it. |
+
+**Protocols:** VLESS (REALITY / Vision), VMess, Shadowsocks (including 2022 and supported plugins), Trojan, Hysteria2, TUIC, SOCKS5 and HTTP(S). Transports include WebSocket, gRPC, HTTP/2 and HTTPUpgrade, with uTLS fingerprints. See the [profile reference](docs/profile.md) for configuration details and limitations.
 
 ## Download
 
-Get the latest from [Releases](https://github.com/chenhg5/linker/releases):
+Get packages and `SHA256SUMS` from **[the latest release](https://github.com/chenhg5/linker/releases/latest)**.
 
-- **macOS app:** `Linker_<version>_macos.dmg` runs on Apple silicon and Intel Macs: open it and drag Linker to Applications. The same app comes zipped as `Linker_<version>_macos_universal.zip`, and per chip as `_macos_arm64.zip` (Apple silicon) and `_macos_amd64.zip` (Intel). Releases built without the Developer ID secrets are signed ad hoc: the first time, right-click Linker.app and choose Open (or run `xattr -dr com.apple.quarantine /Applications/Linker.app`).
-- **Windows app:** `Linker_<version>_windows_amd64.exe` (most PCs) or `_windows_arm64.exe` (ARM laptops). It needs the WebView2 runtime, which Windows 10 and 11 include. It is not code-signed yet, so SmartScreen may ask you to confirm ("More info" > "Run anyway").
-- **Command line (macOS, Windows, Linux):** `linker_<version>_<os>_<arch>` archives; checksums in `SHA256SUMS`.
+| Platform | Package | Getting started |
+| --- | --- | --- |
+| **macOS · Apple silicon & Intel** | `Linker_<version>_macos.dmg` | Open the disk image and drag Linker to Applications. Universal and per-chip ZIPs are also available. |
+| **Windows · x64** | `Linker_<version>_windows_amd64.exe` | Run the desktop app. It requires Microsoft WebView2. |
+| **Windows · ARM64** | `Linker_<version>_windows_arm64.exe` | Use this build on ARM Windows devices; WebView2 is required. |
+| **CLI · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` archives | Extract the binary and put it on your `PATH`. |
 
-Maintainers publish a release by adding its section to `CHANGELOG.md` and pushing a tag such as `v0.1.0`; `.github/workflows/release.yml` builds and publishes everything. The Mac packages come from `scripts/mac-package.sh` (runs on any Mac too); with the repository secrets `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `NOTARY_APPLE_ID`, `NOTARY_PASSWORD` (and optionally `NOTARY_TEAM_ID`) they are signed with a Developer ID and notarized.
-
-## Desktop app (macOS)
-
-```bash
-make app                          # bin/Linker.app (needs macOS + Xcode command line tools)
-ditto bin/Linker.app /Applications/Linker.app
-```
-
-`make preview-app` builds **Linker Preview** for testing: its own name, bundle id, data directory (`linker-preview`), API port 9098, CLI link `linker-preview` and login item, so it runs beside the official app without touching it.
-
-The app *is* the daemon: it runs linkerd in-process, shows the UI (Overview, Policies, Rules, Subscriptions, Agents, Profile), puts an icon in the menu bar (on/off, system proxy, mode) and links the bundled `linker` CLI into `~/.local/bin`, so agents drive the same instance. Closing the window keeps it running; quit from the menu bar. Builds are signed ad hoc; set `LINKER_SIGN_IDENTITY` to a Developer ID to sign for distribution. CI builds the app on every push to `main` (artifact `Linker-macos-arm64`).
-
-UI development: `cd web && npm install`, run `linker daemon run`, then `LINKER_TOKEN=<token from daemon.json> npm run dev`; `make web` rebuilds the embedded UI.
-
-## What works today
-
-- **Protocols:** VLESS (incl. REALITY / Vision), VMess, Shadowsocks (incl. 2022, obfs/v2ray-plugin), Trojan, Hysteria2, TUIC, SOCKS5, HTTP(S); WebSocket, gRPC, HTTP/2 and HTTPUpgrade transports; uTLS fingerprints.
-- **Import:** share links, base64 subscription lists, Clash/mihomo YAML subscriptions, and whole Clash configs (proxies, groups and rules converted, with a report of anything dropped).
-- **Profile:** one readable YAML file with Surge/Clash-style rules: `DOMAIN`, `DOMAIN-SUFFIX`, `DOMAIN-KEYWORD`, `DOMAIN-REGEX`, `IP-CIDR`, `SRC-IP-CIDR`, `GEOIP`, `GEOSITE`, `PROCESS-NAME`, `PROCESS-PATH`, `DST-PORT`, `NETWORK`, `RULE-SET`, `IN-USER` (per-browser routing), `MATCH`. See [docs/profile.md](docs/profile.md).
-- **Sites and rule subscriptions:** route kinds of sites (AI tools, Google, video and music, social, Telegram, GitHub, Microsoft, Apple, Steam, ads, mainland sites) or single sites through a country, the fastest node, one node, direct or block, from the app's Sites page or `linker site route`. Subscribe to rule lists in Surge, Clash rule-provider or sing-box format (`linker rulelist add`); Linker converts them and updates them daily. Clash imports bring their rule-providers along.
-- **Policy groups:** `select` (switch live, remembered across restarts), `url-test` (automatic fastest), `fallback` (approximated by url-test for now).
-- **Modes:** rule, global, direct.
-- **Enhanced mode (macOS):** a virtual network interface (TUN) takes every app's traffic, including games, command-line tools and Docker that ignore the system proxy, so per-app routing covers them too. A small privileged helper runs the core; the app installs it the first time (one administrator password prompt). See [docs/enhanced-mode.md](docs/enhanced-mode.md).
-- **System proxy** on macOS (`networksetup`) and Windows (WinINet registry), restored when the core stops.
-- **Agent interface:** `linker` CLI with JSON output, structured errors, distinct exit codes, `--dry-run`, optimistic locking on profile edits, and `linker route explain` to answer "which rule and node will this request use?". The same operations are on a local HTTP API ([docs/api.md](docs/api.md)).
+Some release builds use ad-hoc signing on macOS or are unsigned on Windows. Check the release details, verify the package checksum and review your operating system's security prompts before installing. Linker supplies the client software; you provide your own authorized nodes or subscriptions.
 
 ## Quick start
 
+1. Open Linker and import a node link or subscription.
+2. Choose a line, then enable the system proxy. Use **Rule** mode for per-app and per-site routing.
+3. Open Apps or Sites to choose how individual apps and sites connect. Check live connections or network diagnostics to verify the result.
+
+On macOS, opening the app also links its bundled CLI into `~/.local/bin`. Keep the app running for the commands below; add that directory to `PATH` if needed. On other platforms, use the CLI archive. Without the desktop app, start the service with `linker daemon run` in a separate terminal.
+
 ```bash
-make build                       # bin/linker (Go 1.26+)
-bin/linker daemon run &          # linkerd: profile, core, API
-bin/linker node import --text "vless://...#US"
-bin/linker sub add --name airport --url "https://..." --group Proxy
-bin/linker core start --system-proxy
-bin/linker node test --group Proxy
-bin/linker group select --group Proxy --member "US"
-bin/linker rule add --rule "PROCESS-NAME,Cursor,Proxy"
-bin/linker route explain --host api.openai.com --process Cursor
+linker status
+linker node list
+linker node test --group Proxy
+linker route explain --host api.openai.com --process Cursor
+linker conn list
 ```
 
-Data lives in `~/Library/Application Support/linker` (macOS), `%AppData%\linker` (Windows) or `~/.config/linker`; set `LINKER_HOME` or `--home` to override.
+To import and select your own line from the terminal:
 
-## Browser Profile Launcher (prototype)
+```bash
+# Replace the placeholders with your own authorized subscription and node name.
+linker sub add --name my-subscription --url "https://your-subscription-url" --group Proxy
+linker core start --system-proxy
+linker group select --group Proxy --member "YOUR_NODE_NAME"
+```
 
-The optional [MV3 browser extension](browser-extension/README.md) pins an independent Dia / Chromium profile to one Linker node and provides a website launcher with a fail-closed preflight. It checks exact routing, repeated target connectivity, latency/jitter, exit country and the real browser exit before opening a tab. An optional ongoing guardian blocks new requests and closes protected launcher tabs when later checks fail. This is a macOS prototype with a restricted native messaging bridge and detection windows, not a zero-leak firewall. See its README for scope, installation and validation limits.
+Keep subscription URLs, node credentials and API tokens private.
+
+<details>
+<summary><strong>Data directories and network modes</strong></summary>
+
+| Platform | Default data directory |
+| --- | --- |
+| macOS | `~/Library/Application Support/linker` |
+| Windows | `%AppData%\linker` |
+| Linux | `~/.config/linker` |
+
+Set `LINKER_HOME` or pass `--home` to use a different directory. The desktop app runs the daemon in-process; closing its window leaves it running. Quit from the menu bar or tray when you intend to stop it.
+
+The system proxy covers apps that honor it. The [macOS enhanced mode on main](docs/enhanced-mode.md) uses a virtual network interface (TUN) to route traffic from apps that ignore the system proxy; it installs a privileged helper and requires administrator approval. This is separate from the browser extension's profile routing.
+
+</details>
 
 ## For agents
 
-- **MCP:** `claude mcp add linker -- linker mcp` gives Claude Code (or any MCP client) tools for status, traffic, connections, site checks, apps, groups, nodes, rules, explain_route, test_latency, locate_nodes, select_node, set_mode, add/remove_rule, import_nodes, start/stop, close_connections. Tools are annotated read-only or destructive, and errors carry a suggestion.
-- **Where nodes really exit:** `linker node locate` (MCP `locate_nodes`, `GET /v1/regions`) checks each node's exit IP and reports country and city, so a node named "LA-03" that exits in Taiwan shows as Taiwan.
-- **Live data:** `linker traffic show` (speed, totals) and `linker conn list` (host, app, rule, route per connection).
+Give your agent this prompt:
 
-- Run `linker schema` to get every command, flag and exit code as JSON.
-- Output is JSON whenever stdout is not a terminal; errors go to stderr as `{"error", "message", "suggestion", "retryable"}`.
-- Exit codes: 0 ok, 1 internal, 2 usage, 3 not found, 4 auth, 5 invalid/conflict, 6 daemon or core unavailable, 7 unsupported, 10 dry-run ok.
-- Change safely: every state-changing command takes `--dry-run`; `linker profile set --revision <rev>` fails if someone else edited the profile first.
+> Read https://raw.githubusercontent.com/chenhg5/linker/main/docs/agent-setup.md and follow the steps to connect to Linker. Run `linker status`, then tell me what you can help with.
+
+Or connect directly:
+
+```bash
+linker skill install
+claude mcp add linker -- linker mcp
+```
+
+Other MCP clients can run `linker mcp` as a stdio server. The [agent setup guide](docs/agent-setup.md) explains CLI discovery, skill installation and connection checks.
+
+| Interface | Entry point |
+| --- | --- |
+| **Discover commands** | `linker schema` lists commands, flags and exit codes as JSON. |
+| **Explain routing** | `linker route explain --host example.com` shows the matching rule and route. |
+| **Inspect traffic** | `linker traffic show`, `linker conn list` and `linker event list`. |
+| **Check exits** | `linker node locate` measures exit country and city. |
+| **Preview changes** | State-changing commands support `--dry-run`; profile edits support revision checks. |
+| **Local API** | See the [HTTP API reference](docs/api.md). Keep its credentials local. |
+
+CLI output is JSON when stdout is not a terminal. Errors include a code, message, suggestion and retryability. Read current state before changing routes; do not expose subscriptions or credentials in agent logs.
+
+## Browser Profile Launcher
+
+The optional **[Dia / Chromium extension](browser-extension/README.md)** is a macOS prototype with its own local native bridge. It reuses Linker's existing CLI and authenticated browser entry; Linker does not need extension-specific business logic.
+
+- Pin all proxied web traffic in one independent browser profile to one exact node, including manually opened sites.
+- Search lines by name, country, city or subscription, with local favorites and recent choices.
+- Open saved websites only after live route, exit and connection-quality checks pass.
+- Optionally guard launcher-created tabs and attributable children, blocking new requests and closing those tabs on detected failures.
+- Let local agents configure an explicitly opted-in profile through `linker-launcher guide` and its [Agent API instructions](browser-extension/docs/AGENT.md).
+
+This is **best-effort session guarding, not a zero-leak firewall**. Manually opened tabs are not automatically guarded, and restored tabs after a full browser restart must be reopened through the launcher. See the extension documentation for detection delays, protocol coverage and other limits.
+
+## Documentation
+
+| Guide | Contents |
+| --- | --- |
+| [Agent setup](docs/agent-setup.md) | Connect a local agent to Linker. |
+| [Profile reference](docs/profile.md) | Nodes, groups, routing rules and imports. |
+| [HTTP API](docs/api.md) | Local automation contract. |
+| [Enhanced mode](docs/enhanced-mode.md) | TUN, the privileged helper and its boundaries. |
+| [Browser extension](browser-extension/README.md) | Install, configure and test the launcher. |
+| [Architecture](docs/research-architecture.md) | Design and engineering background. |
+| [Changelog](CHANGELOG.md) | Release contents and compatibility notes. |
+
+<details>
+<summary><strong>Build, develop and publish</strong></summary>
+
+Go 1.26+ is required for the CLI. Desktop builds also need the platform's native build tools; on macOS, install Xcode command line tools.
+
+```bash
+make build        # bin/linker, with the required sing-box feature tags
+make vet
+make test         # Go race tests
+make preview-app  # isolated Linker Preview on macOS
+```
+
+`make app` builds `bin/Linker.app`. For development, prefer `make preview-app`: it has its own bundle ID, data directory, API port 9098, CLI `linker-preview` and login item. It can run beside the official app without replacing it or touching its profile.
+
+For UI development, run `cd web && npm install`, start `linker daemon run` with an isolated `LINKER_HOME`, then use `LINKER_TOKEN=<token from daemon.json> npm run dev`. `make web` rebuilds the embedded UI. Never commit daemon tokens or real profiles.
+
+Release tags trigger [the release workflow](.github/workflows/release.yml). Add release notes to `CHANGELOG.md` before tagging. [The Mac packaging script](scripts/mac-package.sh) creates the packages; Developer ID signing and notarization depend on the configured release secrets. See the workflow for the current signing setup.
+
+</details>
+
+## Responsible use & risk notice
+
+- **Lawful, authorized use only.** Use Linker only for legitimate network access, development and administration. Comply with applicable laws, network policies and service terms. Do not use it for illegal activities, unauthorized access, fraud, infringement or other abuse.
+- **Understand the trust boundary.** Linker does not supply proxy services or endorse third-party providers. You choose the nodes, subscriptions and rules you use; their operators may observe traffic metadata or unencrypted content.
+- **No absolute protection.** A proxy does not guarantee anonymity, privacy, security or access to any service. Routing mistakes, outages, DNS behavior and browser/OS limitations can affect the outcome. Enhanced mode changes system networking; the browser guardian has the limits described above.
+- **Protect your data.** Keep credentials private, review configuration changes and back up important profiles. Switching routes or automatically closing guarded tabs can interrupt work and discard unsaved content.
+- **Provided as is.** Linker is distributed without warranty, to the extent stated in its [GPL license](LICENSE). You remain responsible for how you configure and use it.
 
 ## License
 
-GPL-3.0-or-later. Linker embeds sing-box (GPL-3.0-or-later). Linker is an independent project and is not affiliated with or endorsed by sing-box.
+[GPL-3.0-or-later](LICENSE). Linker embeds sing-box under GPL-3.0-or-later. It is an independent project and is not affiliated with or endorsed by sing-box or Surge.
