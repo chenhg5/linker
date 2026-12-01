@@ -1,10 +1,26 @@
 # Changelog
 
-## Unreleased
+## v0.3.2
 
-- **Network audit (macOS):** read-only interface, route and DNS inspection, redacted exports, `linker net audit`, API/MCP access, enhanced-mode preflight and Helper change records. Interface ownership remains inferred and findings do not certify connectivity.
-- **Safer DNS recovery:** preserve external changes, verify writes, keep failed recovery records and report errors. Requires an updated Helper.
-- **Optional Tailscale bypass:** explicitly preserve tailnet ranges and known Tailscale process traffic in enhanced mode, including Global mode. Exit-node coexistence is not supported; two-device validation is still required. See docs/network-audit.md.
+**Downloads.** `Linker_v0.3.2_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.2_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.2_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Smooth updates:** when the Linker Helper is installed, updating Linker from inside the app keeps the proxy working: the core keeps running in the Helper while Linker is replaced, and the new Linker takes it over (measured on a Mac: under a second without a working proxy). From v0.3.2 on; the update to v0.3.2 itself still pauses for a few seconds.
+- **Devices:** a new page lets phones, TVs and other computers on the same network use this Mac's proxy: allow LAN connections, then show them the address, port and a QR code. Devices that use it are listed with their traffic and recent connections, and each can get its own route (follow the rules, a line, direct or blocked). `linker device list|route`, API `/v1/lan`, `/v1/devices`.
+- **Tunnel audit (macOS):** a read-only check of who else steers this computer's traffic (other VPNs, Tailscale), its routes and DNS, and what enhanced mode changed, with a redacted report to share. Before enhanced mode turns on, Linker warns when another tunnel could clash. `linker net audit`, MCP `audit_network`.
+- **Safer DNS recovery:** turning enhanced mode off restores DNS only where Linker's setting is still in place, keeps changes made by other software, checks the result and reports failures. Needs the updated Helper (macOS asks for the password once).
+- **Tailscale (optional):** a setting keeps Tailscale's network and the Tailscale app out of enhanced mode. Using a Tailscale exit node at the same time is not supported.
+- **Fixes:** the update card fits the sidebar; files under a home folder reached through a symlink are no longer refused by the Helper.
+
+**中文**
+
+**下载。** `Linker_v0.3.2_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.2_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`linker_v0.3.2_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **平滑更新：** 装了 Linker Helper 时，在 App 里更新不再断网：替换 Linker 的过程中内核在 Helper 里继续运行，新版本打开后直接接管（Mac 实测断网不到 1 秒）。从 v0.3.2 开始生效；更新到 v0.3.2 这一次仍会断几秒。
+- **设备：** 新页面让同一网络里的手机、电视和其他电脑使用这台 Mac 的代理：打开「允许局域网连接」后，页面显示地址、端口和二维码。正在使用的设备会列出来，能看到流量和最近的连接，每台设备都能单独选线路（跟随规则、某条线路、直连或拦截）。命令行 `linker device list|route`，API `/v1/lan`、`/v1/devices`。
+- **隧道体检（macOS）：** 只读地检查还有谁在接管这台电脑的流量（其他 VPN、Tailscale）、路由和 DNS，以及增强模式改了什么，可以导出去掉敏感信息的报告。开启增强模式前，如果发现别的隧道可能冲突，会先提醒。命令行 `linker net audit`，MCP `audit_network`。
+- **更安全的 DNS 恢复：** 关闭增强模式时，只在 Linker 的设置还在时才恢复 DNS，保留其他软件做的改动，恢复后复查结果，失败会报告。需要更新 Helper（macOS 会请你输入一次密码）。
+- **Tailscale（可选）：** 有一个设置可以让 Tailscale 的网络和 Tailscale 应用不经过增强模式。不支持同时使用 Tailscale 出口节点。
+- **修复：** 更新卡片在侧边栏里不再被截断；Helper 不再拒绝通过符号链接访问的 home 目录下的文件。
 
 ## v0.3.1
 
