@@ -199,7 +199,7 @@ func Handler(c core.Core) http.Handler {
 	return mux
 }
 
-// Client drives a core served by Handler on a Unix socket.
+// Client drives a core served by Handler on a local socket or named pipe.
 type Client struct {
 	socket string
 	hc     *http.Client
@@ -209,8 +209,7 @@ type Client struct {
 func Dial(socket string) *Client {
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			var d net.Dialer
-			return d.DialContext(ctx, "unix", socket)
+			return dialEndpoint(ctx, socket)
 		},
 		MaxIdleConns: 4,
 	}
@@ -266,6 +265,14 @@ func (c *Client) quick(path string, in, out any) error {
 
 // LinkerVersion is the helper's Linker version ("" when it does not answer).
 func (c *Client) LinkerVersion() string { return c.info().Linker }
+
+// LinkerVersionContext bounds a lifecycle health check by its install/stop
+// deadline rather than the normal RPC timeout.
+func (c *Client) LinkerVersionContext(ctx context.Context) (string, error) {
+	var i infoResp
+	err := c.call(ctx, "/info", nil, &i)
+	return i.Linker, err
+}
 
 // Ping reports whether the helper answers.
 func (c *Client) Ping(ctx context.Context) error { return c.call(ctx, "/info", nil, nil) }

@@ -1,6 +1,6 @@
 // Package helper is the Linker Helper: a small service that runs the proxy
 // core with administrator rights, which enhanced mode needs to create its
-// virtual network interface. The user's Linker drives it over a Unix socket
+// virtual network interface. The user's Linker drives it over a local transport
 // (see internal/core/remote).
 //
 // The helper runs as root, so it trusts nothing it is sent:
@@ -43,10 +43,13 @@ const (
 
 // Options configure Serve.
 type Options struct {
-	// Socket is where the helper listens (see SocketPath).
+	// Socket is the local endpoint: a Unix socket or Windows named pipe.
 	Socket string
-	// OwnerUID is the only user (besides root) allowed to connect.
+	// OwnerUID is the only Unix user (besides root) allowed to connect.
 	OwnerUID int
+	// OwnerSID is required by the Windows pipe transport. UID is never an
+	// identity on Windows; an empty SID must not permit a connection.
+	OwnerSID string
 	// OwnerHome is the owner's home folder: files a config names must be in it.
 	OwnerHome string
 	// Dir is the helper's own folder (cache file).
@@ -55,6 +58,10 @@ type Options struct {
 	Core core.Core
 	// flush is overridden by isolated tests so they never flush the host DNS cache.
 	flush func()
+	// beforeConfig can disable privileged config handling during a staged
+	// platform rollout. It runs before Sanitize touches any referenced path.
+	beforeConfig func([]byte) error
+	ready        func()
 }
 
 // Serve runs the helper until ctx ends; it stops the core on the way out.
@@ -65,24 +72,12 @@ func Serve(ctx context.Context, o Options) error {
 	if err := os.MkdirAll(o.Dir, 0o700); err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(o.Socket), 0o755); err != nil {
-		return err
-	}
-	_ = os.Remove(o.Socket)
-	ln, err := net.Listen("unix", o.Socket)
+	ln, cleanup, err := listenOwned(o)
 	if err != nil {
 		return err
 	}
-	if err := os.Chmod(o.Socket, 0o600); err != nil {
-		ln.Close()
-		return err
-	}
-	if os.Geteuid() == 0 && o.OwnerUID > 0 {
-		if err := os.Chown(o.Socket, o.OwnerUID, -1); err != nil {
-			ln.Close()
-			return err
-		}
-	}
+	defer cleanup()
+	defer ln.Close()
 	// Routing rules left by a helper that was killed (Linux; the interface
 	// and its routes went with it, its policy rules did not).
 	if err := cleanupRoutes(o.Dir); err != nil {
@@ -96,52 +91,35 @@ func Serve(ctx context.Context, o Options) error {
 	if err := finishNetwork(o.Dir); err != nil {
 		log.Printf("linker helper: network recovery audit: %v", err)
 	}
-	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, flush: o.flush}
+	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, flush: o.flush, beforeConfig: o.beforeConfig}
 	srv := &http.Server{Handler: remote.Handler(fc), ReadHeaderTimeout: 10 * time.Second}
+	serveCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	go func() {
-		<-ctx.Done()
+		<-serveCtx.Done()
 		_ = srv.Close()
 	}()
-	log.Printf("linker helper: serving %s for uid %d", o.Socket, o.OwnerUID)
-	err = srv.Serve(&ownerListener{Listener: ln, uid: o.OwnerUID})
+	log.Printf("linker helper: serving local endpoint %s", o.Socket)
+	if o.ready != nil {
+		o.ready()
+	}
+	err = srv.Serve(ln)
 	if stopErr := fc.Stop(); stopErr != nil {
 		log.Printf("linker helper: shutdown recovery: %v", stopErr)
 	}
-	_ = os.Remove(o.Socket)
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}
 	return err
 }
 
-// ownerListener drops connections from anyone but the owner and root.
-type ownerListener struct {
-	net.Listener
-	uid int
-}
-
-func (l *ownerListener) Accept() (net.Conn, error) {
-	for {
-		c, err := l.Listener.Accept()
-		if err != nil {
-			return nil, err
-		}
-		uid, err := peerUID(c)
-		if err != nil || (uid != l.uid && uid != 0) {
-			log.Printf("linker helper: refused a connection from uid %d (%v)", uid, err)
-			c.Close()
-			continue
-		}
-		return c, nil
-	}
-}
-
 // filtered checks every config before the core sees it.
 type filtered struct {
 	core.Core
-	home, dir string
-	mu        sync.Mutex
-	flush     func()
+	home, dir    string
+	mu           sync.Mutex
+	flush        func()
+	beforeConfig func([]byte) error
 }
 
 func (f *filtered) flushCache() {
@@ -153,6 +131,11 @@ func (f *filtered) flushCache() {
 }
 
 func (f *filtered) Check(config []byte) error {
+	if f.beforeConfig != nil {
+		if err := f.beforeConfig(config); err != nil {
+			return err
+		}
+	}
 	b, err := Sanitize(config, f.home, f.dir)
 	if err != nil {
 		return err
@@ -163,6 +146,11 @@ func (f *filtered) Check(config []byte) error {
 func (f *filtered) Start(config []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.beforeConfig != nil {
+		if err := f.beforeConfig(config); err != nil {
+			return err
+		}
+	}
 	b, err := Sanitize(config, f.home, f.dir)
 	if err != nil {
 		return err
