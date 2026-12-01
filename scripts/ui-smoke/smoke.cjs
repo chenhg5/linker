@@ -281,6 +281,7 @@ async function sweep(browser, base, theme, width, shots) {
     current = "Surge import";
     await step(page, problems, shots, `Surge import preview (${theme}, ${width})`, async () => {
       await page.goto(`${base}/#locations`);
+      await page.reload(); // The app reads its initial page from the hash on load.
       await page.getByRole("button", { name: "Add", exact: true }).click();
       const dialog = page.getByRole("dialog");
       const conf = [
