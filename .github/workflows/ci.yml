@@ -59,7 +59,15 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - run: make cross
+      - run: make cross VERSION=v1.2.3
+      - name: Verify Windows CLI and app resources (amd64, arm64)
+        run: |
+          for arch in amd64 arm64; do
+            GOARCH=$arch make windows-resource-check VERSION=v1.2.3 KIND=cli EXE=bin/linker-windows-$arch.exe
+            GOARCH=$arch make windows-app VERSION=v1.2.3
+            GOARCH=$arch make windows-resource-check VERSION=v1.2.3 KIND=gui EXE=bin/Linker.exe
+          done
+          test -z "$(find cmd/linker cmd/linker-app -name 'rsrc_windows_*.syso' -print)"
 
   mac-app:
     runs-on: macos-latest

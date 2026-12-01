@@ -11,7 +11,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app windows-app
+.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -29,11 +29,20 @@ check: vet test
 CROSS_TARGETS ?= darwin/arm64 darwin/amd64 windows/amd64 windows/arm64 linux/amd64 linux/arm64
 
 cross:
-	@for t in $(CROSS_TARGETS); do \
+	@set -eu; resource=; \
+	trap '[ -z "$$resource" ] || rm -f "$$resource"' 0 1 2 3 15; \
+	for t in $(CROSS_TARGETS); do \
 		os=$${t%/*}; arch=$${t#*/}; ext=; [ $$os = windows ] && ext=.exe; \
 		echo "build $$t"; \
+		if [ "$$os" = windows ]; then \
+			resource="cmd/linker/rsrc_windows_$$arch.syso"; \
+			$(GO_WINRES) make --arch "$$arch" --out cmd/linker/rsrc --in cmd/linker/winres.json \
+				--file-version "$(VERSION)" --product-version "$(VERSION)"; \
+			test -s "$$resource"; \
+		fi; \
 		CGO_ENABLED=0 GOOS=$$os GOARCH=$$arch go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" \
 			-o bin/linker-$$os-$$arch$$ext ./cmd/linker || exit 1; \
+		if [ -n "$$resource" ]; then rm -f "$$resource"; resource=; fi; \
 	done
 
 # Rebuild the React UI into internal/webui/dist (Node 18+). Commit the result.
@@ -85,12 +94,18 @@ windows-app:
 		case "$$arch" in amd64|arm64) ;; *) echo "windows-app supports amd64 and arm64"; exit 1;; esac; \
 		resource="cmd/linker-app/rsrc_windows_$$arch.syso"; \
 		trap 'rm -f "$$resource"' 0 1 2 3 15; \
-		$(GO_WINRES) simply --arch "$$arch" --out cmd/linker-app/rsrc \
-			--icon cmd/linker-app/build/icon-1024.png --manifest gui \
-			--product-name Linker --file-description Linker --original-filename Linker.exe \
+		$(GO_WINRES) make --arch "$$arch" --out cmd/linker-app/rsrc --in cmd/linker-app/build/winres.json \
 			--file-version "$(VERSION)" --product-version "$(VERSION)"; \
+		test -s "$$resource"; \
 		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -tags "production,$(TAGS)" -trimpath \
 			-ldflags "$(LDFLAGS) -H windowsgui" -o bin/Linker.exe ./cmd/linker-app
+
+# Inspect the actual PE, extracted version/manifest, and every icon size.
+# Example: make windows-resource-check EXE=bin/Linker.exe KIND=gui VERSION=v1.2.3
+windows-resource-check:
+	@set -eu; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' 0 1 2 3 15; \
+		$(GO_WINRES) extract --dir "$$tmp" "$(EXE)"; \
+		python3 scripts/check-windows-resources.py "$(EXE)" "$$tmp/winres.json" "$(VERSION)" "$(KIND)" "$${GOARCH:-amd64}"
 
 preview-app:
 	$(MAKE) app APP_NAME="Linker Preview" APP_ID=dev.linker.app.preview FLAVOR=preview
