@@ -54,6 +54,9 @@ type Status struct {
 	Groups      []core.GroupState `json:"groups,omitempty"`
 	// Nicknames are display names for nodes, by node name.
 	Nicknames map[string]string `json:"nicknames,omitempty"`
+	// Via is the profile's proxy chains: by node name, the node or group
+	// it connects through.
+	Via       map[string]string `json:"via,omitempty"`
 	LastError string            `json:"last_error,omitempty"`
 	Warnings  []string          `json:"warnings,omitempty"`
 	// TUN: enhanced mode is on in the profile (a virtual network interface
@@ -106,6 +109,8 @@ type NodeList struct {
 type NodeInfo struct {
 	node.Node
 	Source string `json:"source"` // "profile" or "subscription:<name>"
+	// Via is the node or group this node connects through, if any.
+	Via string `json:"via,omitempty"`
 }
 
 // ImportRequest is POST /v1/nodes/import: share links, base64 or Clash YAML.
@@ -635,6 +640,14 @@ type Nickname struct {
 	Name     string `json:"name"`
 	Nickname string `json:"nickname"`
 	DryRun   bool   `json:"dry_run,omitempty"`
+}
+
+// Via is POST /v1/nodes/via: the node or group a node connects through
+// (a proxy chain). An empty Via removes it, so the node connects directly.
+type Via struct {
+	Name   string `json:"name"`
+	Via    string `json:"via"`
+	DryRun bool   `json:"dry_run,omitempty"`
 }
 
 // AppRoute is POST /v1/apps/route: how one app's traffic goes.

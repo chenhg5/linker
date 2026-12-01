@@ -359,3 +359,41 @@ rules:
 		t.Errorf("no resolve step without Fake IP:\n%s", r)
 	}
 }
+
+func TestLoadBalanceAndChains(t *testing.T) {
+	y := `
+proxies:
+  - uri: "trojan://pw@hk.example.com:443#HK"
+  - uri: "trojan://pw@jp.example.com:443#JP"
+  - {name: Home, type: socks, server: 10.0.0.1, port: 1080}
+groups:
+  - {name: LB, type: load-balance, strategy: consistent-hashing, proxies: [HK, JP], interval: 5m}
+  - {name: RR, type: load-balance, proxies: [HK, JP]}
+via:
+  Home: LB
+rules:
+  - MATCH,RR
+`
+	obs := func(m map[string]any) map[string]map[string]any {
+		out := map[string]map[string]any{}
+		for _, o := range m["outbounds"].([]any) {
+			ob := o.(map[string]any)
+			out[ob["tag"].(string)] = ob
+		}
+		return out
+	}
+	o := obs(build(t, y, Options{}))
+	if o["LB"]["type"] != TypeLoadBalance || o["LB"]["strategy"] != StrategyConsistentHashing || o["LB"]["interval"] != "5m" || o["LB"]["url"] == nil {
+		t.Fatalf("LB %v", o["LB"])
+	}
+	if o["RR"]["strategy"] != StrategyRoundRobin {
+		t.Fatalf("RR %v", o["RR"])
+	}
+	if o["Home"]["detour"] != "LB" || o["HK"]["detour"] != nil {
+		t.Fatalf("detour: Home %v, HK %v", o["Home"]["detour"], o["HK"]["detour"])
+	}
+	o = obs(build(t, y, Options{NoLoadBalance: true}))
+	if o["LB"]["type"] != "urltest" || o["LB"]["strategy"] != nil {
+		t.Fatalf("old helper: %v", o["LB"])
+	}
+}

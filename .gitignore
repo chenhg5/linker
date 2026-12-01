@@ -3,3 +3,5 @@ bin/
 .DS_Store
 /linker
 /dist/
+/cmd/linker-app/rsrc_windows_*.syso
+/cmd/linker/rsrc_windows_*.syso

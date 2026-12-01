@@ -237,6 +237,13 @@ func routes(s *Service) http.Handler {
 		}
 		return s.SetNickname(req)
 	})
+	h("POST /v1/nodes/via", func(r *http.Request) (any, error) {
+		var req api.Via
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetVia(req)
+	})
 	h("POST /v1/apps/route", func(r *http.Request) (any, error) {
 		var req api.AppRoute
 		if err := decode(r, &req); err != nil {

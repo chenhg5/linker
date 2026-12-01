@@ -47,6 +47,9 @@ type Explanation struct {
 	Policy    string   `json:"policy"`          // policy named by the rule
 	Chain     []string `json:"chain,omitempty"` // policy -> selected member -> ... -> node
 	Node      string   `json:"node,omitempty"`  // final node or DIRECT/REJECT
+	// Via lists the proxies the connection to Node goes through (profile
+	// via), first hop first.
+	Via []string `json:"via,omitempty"`
 	// Uncertain lists earlier rules that might have matched but cannot be
 	// evaluated offline (GEOIP, GEOSITE, RULE-SET need rule-set data).
 	Uncertain []Step `json:"uncertain,omitempty"`
@@ -115,6 +118,7 @@ func Explain(r *profile.Resolved, req Request, sel Selection, verbose bool) (*Ex
 		}
 	}
 	ex.Chain, ex.Node = follow(r, ex.Policy, sel)
+	ex.Via = hops(r, ex.Node, sel)
 	return ex, nil
 }
 
@@ -141,6 +145,24 @@ func follow(r *profile.Resolved, policy string, sel Selection) ([]string, string
 		chain = append(chain, next)
 		cur = next
 	}
+}
+
+// hops follows proxy chains back from node: the nodes its connection goes
+// through, first hop first. A group in a chain counts as its current
+// member (the first, for a load balancer).
+func hops(r *profile.Resolved, node string, sel Selection) []string {
+	var out []string
+	seen := map[string]bool{node: true}
+	for cur := node; r.Chains[cur] != ""; {
+		_, hop := follow(r, r.Chains[cur], sel)
+		if seen[hop] {
+			break
+		}
+		seen[hop] = true
+		out = append([]string{hop}, out...)
+		cur = hop
+	}
+	return out
 }
 
 func match(rule profile.Rule, req Request) (string, string) {

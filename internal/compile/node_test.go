@@ -62,3 +62,33 @@ func TestNodeConfigNewProtocols(t *testing.T) {
 		t.Fatalf("hysteria tls: %v", tls)
 	}
 }
+
+// A proxy chain detours what dials the server: the ShadowTLS layer of a
+// wrapped node, the endpoint of a WireGuard node.
+func TestChainsOnShadowTLSAndWireGuard(t *testing.T) {
+	m := build(t, `
+proxies:
+  - uri: "trojan://pw@hk.example.com:443#HK"
+  - {name: S, type: shadowsocks, server: s.example.com, port: 443, method: 2022-blake3-aes-128-gcm, password: k, shadow_tls: {version: 3, password: st, sni: www.apple.com}}
+  - {name: W, type: wireguard, server: 1.2.3.4, port: 51820, wireguard: {private_key: k, local_address: [10.0.0.2/32], peers: [{public_key: p}]}}
+via:
+  S: HK
+  W: HK
+groups:
+  - {name: Proxy, type: select, proxies: [S, W, HK]}
+rules: ["MATCH,Proxy"]
+`, Options{})
+	var ss, st map[string]any
+	for _, o := range m["outbounds"].([]any) {
+		switch o := o.(map[string]any); o["tag"] {
+		case "S":
+			ss = o
+		case "S/shadow-tls":
+			st = o
+		}
+	}
+	wg := m["endpoints"].([]any)[0].(map[string]any)
+	if ss["detour"] != "S/shadow-tls" || st["detour"] != "HK" || wg["detour"] != "HK" {
+		t.Fatalf("ss %v\nshadowtls %v\nwireguard %v", ss, st, wg)
+	}
+}

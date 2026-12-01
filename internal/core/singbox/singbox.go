@@ -16,7 +16,6 @@ import (
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/urltest"
 	C "github.com/sagernet/sing-box/constant"
-	"github.com/sagernet/sing-box/include"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
 	"github.com/sagernet/sing-box/protocol/group"
@@ -59,7 +58,7 @@ func parse(ctx context.Context, config []byte) (option.Options, error) {
 // Check implements core.Core: it parses the config and builds (but does
 // not start) a box, which catches unknown fields and bad references.
 func (c *Core) Check(config []byte) error {
-	ctx, cancel := context.WithCancel(include.Context(context.Background()))
+	ctx, cancel := context.WithCancel(boxContext(context.Background()))
 	defer cancel()
 	opts, err := parse(ctx, config)
 	if err != nil {
@@ -86,7 +85,7 @@ func (c *Core) Check(config []byte) error {
 
 // Start implements core.Core.
 func (c *Core) Start(config []byte) error {
-	ctx, cancel := context.WithCancel(include.Context(context.Background()))
+	ctx, cancel := context.WithCancel(boxContext(context.Background()))
 	opts, err := parse(ctx, config)
 	if err != nil {
 		cancel()
@@ -153,6 +152,18 @@ func (c *Core) Groups() ([]core.GroupState, error) {
 	}
 	var out []core.GroupState
 	for _, ob := range b.Outbound().Outbounds() {
+		if lb, ok := ob.(*loadBalance); ok {
+			st := core.GroupState{Name: ob.Tag(), Type: "load-balance", Strategy: "round-robin", Members: lb.All()}
+			if lb.hashing {
+				st.Strategy = "consistent-hashing"
+			}
+			if sel := lb.Selected(""); sel != nil {
+				st.Selected = sel.Tag()
+				st.Now = group.RealTag(sel, "")
+			}
+			out = append(out, st)
+			continue
+		}
 		g, ok := ob.(adapter.OutboundGroup)
 		if !ok {
 			continue

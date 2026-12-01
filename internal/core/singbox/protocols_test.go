@@ -73,8 +73,8 @@ func protocolProxies(t *testing.T) string {
 // TestProtocolObjects checks the compiled form of each protocol option and
 // that the real core accepts it.
 func TestProtocolObjects(t *testing.T) {
-	cfg := string(compileProfile(t, "mode: rule\nproxies:\n"+protocolProxies(t)+"groups:\n  - {name: P, type: select, proxies: [WG, SS-STLS, HY2-HOP]}\nrules:\n  - MATCH,P\n", compile.Options{}))
-	for _, want := range []string{`"endpoints"`, `"type": "wireguard"`, `"type": "shadowtls"`, `"detour": "SS-STLS/shadow-tls"`, `"server_ports"`, `"20000:30000"`, `"type": "hysteria"`, `"type": "anytls"`, `"type": "snell"`, `"type": "ssh"`, `"zero_rtt_handshake": true`, `BEGIN ECH CONFIGS`, `"reserved"`, `"global_padding": true`, `"max_early_data": 2048`} {
+	cfg := string(compileProfile(t, "mode: rule\nproxies:\n"+protocolProxies(t)+"via:\n  WG: SS2022\n  SS-STLS: TROJAN-GRPC\ngroups:\n  - {name: P, type: select, proxies: [WG, SS-STLS, HY2-HOP]}\nrules:\n  - MATCH,P\n", compile.Options{}))
+	for _, want := range []string{`"endpoints"`, `"type": "wireguard"`, `"type": "shadowtls"`, `"detour": "SS-STLS/shadow-tls"`, `"server_ports"`, `"20000:30000"`, `"type": "hysteria"`, `"type": "anytls"`, `"type": "snell"`, `"type": "ssh"`, `"zero_rtt_handshake": true`, `BEGIN ECH CONFIGS`, `"reserved"`, `"global_padding": true`, `"max_early_data": 2048`, `"detour": "TROJAN-GRPC"`, `"detour": "SS2022"`} {
 		if !strings.Contains(cfg, want) {
 			t.Errorf("missing %s", want)
 		}

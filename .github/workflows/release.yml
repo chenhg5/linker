@@ -47,7 +47,12 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Build
-        run: make cross VERSION=${{ env.VERSION }} CROSS_TARGETS=${{ matrix.target }}
+        run: |
+          make cross VERSION=${{ env.VERSION }} CROSS_TARGETS=${{ matrix.target }}
+          case '${{ matrix.target }}' in windows/*)
+            arch='${{ matrix.target }}'; arch=${arch#*/}
+            GOARCH=$arch make windows-resource-check VERSION=${{ env.VERSION }} KIND=cli EXE=bin/linker-windows-$arch.exe
+          esac
       - name: Package
         run: |
           mkdir -p dist
@@ -162,11 +167,12 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Build Linker.exe (amd64, arm64)
+      - name: Build Linker.exe with icon and version resources (amd64, arm64)
         run: |
           mkdir -p dist
           for arch in amd64 arm64; do
             GOARCH=$arch make windows-app VERSION=${{ env.VERSION }}
+            GOARCH=$arch make windows-resource-check VERSION=${{ env.VERSION }} KIND=gui EXE=bin/Linker.exe
             mv bin/Linker.exe "dist/Linker_${{ env.VERSION }}_windows_$arch.exe"
           done
           ls -l dist
