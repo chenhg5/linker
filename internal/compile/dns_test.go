@@ -272,3 +272,57 @@ func TestAliasGroupingAndWarning(t *testing.T) {
 		t.Fatalf("11 targets: %d alias rules, warnings %v", n, res.Warnings)
 	}
 }
+
+// dns.policy names are looked up through their servers only on the way to
+// DIRECT (LNK-39): a resolved connection is dialled by address whatever
+// the outbound, and a proxy should get the name.
+func TestPolicyResolveOnlyForDirect(t *testing.T) {
+	const policy = "dns: {policy: [{match: corp.test, server: 10.0.0.53}, {match: 'RULE-SET:corp', server: 10.0.0.54}, {match: cn, server: direct}]}\n" +
+		"rule_sets: [{name: corp, url: 'https://lists.example/corp.list', format: list}]\n"
+	resolves := func(rs []map[string]any) (out []map[string]any) {
+		for _, r := range rs {
+			if r["action"] == "resolve" {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	y := base + policy + "rules: ['DOMAIN-SUFFIX,vpn.corp.test,Proxy', 'PROCESS-NAME,Mail,DIRECT', 'MATCH,Proxy']\n"
+	rs := rules(build(t, y, Options{}))
+	got := resolves(rs)
+	if len(got) != 1 {
+		t.Fatalf("resolve rules: %v", got)
+	}
+	// Only before the DIRECT rule, limited to its condition and the policy
+	// names; a "direct" policy needs no lookup of its own.
+	j := mustJSON(t, got[0])
+	if got[0]["type"] != "logical" || got[0]["mode"] != "and" || !strings.Contains(j, `"process_name":"Mail"`) ||
+		!strings.Contains(j, `"domain_suffix":"corp.test"`) || !strings.Contains(j, `"rule_set":"set-corp"`) || strings.Contains(j, `"cn"`) {
+		t.Fatalf("resolve rule: %s", j)
+	}
+	for i, r := range rs {
+		if r["process_name"] == "Mail" && (i == 0 || rs[i-1]["action"] != "resolve") {
+			t.Fatalf("resolve not right before the DIRECT rule:\n%s", mustJSON(t, rs))
+		}
+	}
+
+	// Everything else DIRECT: one more lookup after the rules, of the names alone.
+	y = base + policy + "rules: ['DOMAIN-SUFFIX,vpn.corp.test,Proxy', 'MATCH,DIRECT']\n"
+	got = resolves(rules(build(t, y, Options{})))
+	if len(got) != 1 || got[0]["mode"] != "or" {
+		t.Fatalf("final DIRECT: %v", got)
+	}
+	// Direct mode: the names alone; global mode through a proxy: none.
+	got = resolves(rules(build(t, base+"mode: direct\n"+policy, Options{})))
+	if len(got) != 1 || got[0]["mode"] != "or" {
+		t.Fatalf("direct mode: %v", got)
+	}
+	if got := resolves(rules(build(t, base+"mode: global\n"+policy, Options{}))); len(got) != 0 {
+		t.Fatalf("global mode: %v", got)
+	}
+	// Only "direct" policies: nothing to look up.
+	y = base + "dns: {policy: [{match: cn, server: direct}]}\nrules: ['MATCH,DIRECT']\n"
+	if got := resolves(rules(build(t, y, Options{}))); len(got) != 0 {
+		t.Fatalf("direct-only policy: %v", got)
+	}
+}

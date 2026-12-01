@@ -9,7 +9,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/miekg/dns"
@@ -202,4 +204,154 @@ rules:
 	if _, err := get(t, mixed, "http://other.test:"+port+"/"); err == nil {
 		t.Error("other.test: want rejected")
 	}
+}
+
+// TestPolicyNamesReachableDirect (LNK-39): a name only its dns.policy
+// server knows, sent DIRECT, is reached through the proxy port in normal
+// mode and with fake IPs (enhanced mode, here without the TUN interface).
+// Before the fix the direct outbound resolved it with the default
+// resolver, which skips the DNS rules, and the request failed (502).
+func TestPolicyNamesReachableDirect(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, "ok "+r.Host)
+	}))
+	defer backend.Close()
+	_, port, _ := net.SplitHostPort(strings.TrimPrefix(backend.URL, "http://"))
+	corp := dnsStub(t, "127.0.0.1")     // the only server that knows corp.test
+	direct := dnsStub(t, "203.0.113.9") // anything else: a wrong, unreachable answer
+	up := socksRecorder(t, "127.0.0.1:"+port)
+	for _, tun := range []bool{false, true} {
+		t.Run(fmt.Sprintf("tun=%v", tun), func(t *testing.T) {
+			mixed := freePort(t)
+			y := fmt.Sprintf(`
+mode: rule
+tun: %v
+listen: 127.0.0.1:%d
+dns:
+  remote: []
+  direct: ["%s"]
+  policy:
+    - {match: corp.test, server: "%s"}
+    - {match: other.test, server: "%s"}
+groups:
+  - {name: Proxy, type: select, proxies: [REJECT]}
+proxies:
+  - {name: up, type: socks, server: 127.0.0.1, port: %d}
+rules:
+  - DOMAIN,vpn.corp.test,up
+  - DOMAIN-SUFFIX,corp.test,DIRECT
+  - MATCH,Proxy
+`, tun, mixed, direct, corp, corp, up.port)
+			cfg := compileProfile(t, y, compile.Options{})
+			if tun {
+				cfg = withoutTUN(t, cfg)
+			}
+			c := New()
+			if err := c.Start(cfg); err != nil {
+				t.Fatalf("start: %v\n%s", err, cfg)
+			}
+			defer c.Stop()
+			host := "app.corp.test"
+			body, err := get(t, mixed, "http://"+host+":"+port+"/")
+			if err != nil || body != "ok "+host+":"+port {
+				t.Fatalf("%s: %q, %v\n%s", host, body, err, cfg)
+			}
+			// A policy name sent through a proxy still reaches it as a
+			// name: the proxy, not Linker, decides where it goes.
+			host = "vpn.corp.test"
+			body, err = get(t, mixed, "http://"+host+":"+port+"/")
+			if err != nil || body != "ok "+host+":"+port {
+				t.Fatalf("%s: %q, %v\n%s", host, body, err, cfg)
+			}
+			if got := up.last(); got != host+":"+port {
+				t.Fatalf("the proxy was asked for %q, want %q", got, host+":"+port)
+			}
+		})
+	}
+}
+
+// socksUp is a SOCKS5 server that records the address each client asks
+// for, as sent (a name stays a name), and connects every request to target.
+type socksUp struct {
+	port int
+	mu   sync.Mutex
+	addr string
+}
+
+func (s *socksUp) last() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.addr
+}
+
+func socksRecorder(t *testing.T, target string) *socksUp {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { ln.Close() })
+	s := &socksUp{port: ln.Addr().(*net.TCPAddr).Port}
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			go s.serve(c, target)
+		}
+	}()
+	return s
+}
+
+func (s *socksUp) serve(c net.Conn, target string) {
+	defer c.Close()
+	b := make([]byte, 262)
+	// Greeting: version, method count, methods; answer "no auth".
+	if _, err := io.ReadFull(c, b[:2]); err != nil {
+		return
+	}
+	if _, err := io.ReadFull(c, b[:b[1]]); err != nil {
+		return
+	}
+	c.Write([]byte{5, 0})
+	// Request: version, CONNECT, reserved, address type, address, port.
+	if _, err := io.ReadFull(c, b[:4]); err != nil {
+		return
+	}
+	var host string
+	switch b[3] {
+	case 1, 4:
+		ip := make([]byte, map[byte]int{1: 4, 4: 16}[b[3]])
+		if _, err := io.ReadFull(c, ip); err != nil {
+			return
+		}
+		host = net.IP(ip).String()
+	case 3:
+		if _, err := io.ReadFull(c, b[:1]); err != nil {
+			return
+		}
+		n := int(b[0])
+		if _, err := io.ReadFull(c, b[:n]); err != nil {
+			return
+		}
+		host = string(b[:n])
+	default:
+		return
+	}
+	if _, err := io.ReadFull(c, b[:2]); err != nil {
+		return
+	}
+	s.mu.Lock()
+	s.addr = net.JoinHostPort(host, strconv.Itoa(int(b[0])<<8|int(b[1])))
+	s.mu.Unlock()
+	u, err := net.Dial("tcp", target)
+	if err != nil {
+		c.Write([]byte{5, 5, 0, 1, 0, 0, 0, 0, 0, 0})
+		return
+	}
+	defer u.Close()
+	c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
+	go io.Copy(u, c)
+	io.Copy(c, u)
 }

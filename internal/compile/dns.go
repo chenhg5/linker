@@ -212,3 +212,76 @@ func (c *compiler) policyDNSRules(servers *[]any, final string) ([]any, error) {
 	}
 	return rules, nil
 }
+
+// policyNames matches the dns.policy names whose server is not the direct
+// resolver, or is nil when there are none.
+func (c *compiler) policyNames() obj {
+	var ms []any
+	for _, pol := range c.r.DNS.Policy {
+		if pol.Server == profile.DNSServerDirect {
+			continue // the default resolver asks that server already
+		}
+		kind, v := pol.SplitMatch()
+		m := obj{}
+		switch kind {
+		case profile.DNSMatchRuleSet:
+			m["rule_set"] = c.userRuleSet(v)
+		case profile.DNSMatchGeoSite:
+			m["rule_set"] = c.geoSite(strings.ToLower(v))
+		default:
+			m["domain_suffix"] = v
+		}
+		ms = append(ms, m)
+	}
+	switch len(ms) {
+	case 0:
+		return nil
+	case 1:
+		return ms[0].(obj)
+	}
+	return obj{"type": "logical", "mode": "or", "rules": ms}
+}
+
+// policyResolve is a route rule that looks up the dns.policy names among
+// connections matching cond (nil: all of them) before they go DIRECT.
+//
+// The direct outbound resolves names with the route's default resolver,
+// which asks dns-direct and skips the DNS rules, so a name only its policy
+// server knows (an internal domain) would not resolve. A resolve action
+// without a server goes through the DNS rules, which send the name to its
+// policy server (hosts still come first). It is limited to connections the
+// rules send DIRECT: once resolved, sing-box dials the addresses whatever
+// the outbound, so a proxy would get the address instead of the name. A
+// rule naming a group that selects DIRECT is not covered; the selection
+// changes at run time without compiling again.
+func policyResolve(names, cond obj) obj {
+	if names == nil {
+		return nil
+	}
+	r := obj{"type": "logical", "mode": "and", "rules": []any{names, cond}}
+	if cond == nil {
+		r = clone(names).(obj)
+	}
+	r["action"] = "resolve"
+	return r
+}
+
+// clone copies the maps and slices of a compiled rule, so a copy can be
+// changed or emitted twice.
+func clone(v any) any {
+	switch v := v.(type) {
+	case obj:
+		o := obj{}
+		for k, x := range v {
+			o[k] = clone(x)
+		}
+		return o
+	case []any:
+		s := make([]any, len(v))
+		for i, x := range v {
+			s[i] = clone(x)
+		}
+		return s
+	}
+	return v
+}
