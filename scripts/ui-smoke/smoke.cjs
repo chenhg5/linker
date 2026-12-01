@@ -399,6 +399,26 @@ async function interactions(browser, base, api, shots) {
       if (after !== before) throw new Error(`site rule not removed (${before} -> ${after})`);
     });
 
+    await step(page, problems, shots, "Clash config: the import dialog previews what comes in and what it replaces", async () => {
+      await go("locations");
+      await page.click("main button:has-text('Clash config')");
+      const dlg = page.locator("[role=dialog]");
+      await dlg.locator("textarea").fill(`proxies:
+  - {name: Smoke SS, type: ss, server: 127.0.0.1, port: 9, cipher: aes-128-gcm, password: ui-smoke}
+proxy-groups:
+  - {name: Smoke, type: select, proxies: [Smoke SS, DIRECT]}
+rules:
+  - MATCH,Smoke
+`);
+      await dlg.getByRole("button", { name: "Preview", exact: true }).click();
+      await dlg.locator("text=Brings in 1 lines, 1 groups and 1 rules").waitFor({ timeout: 5000 });
+      await dlg.locator("text=/Replaces your \\d+ lines/").waitFor({ timeout: 3000 });
+      const before = (await api("GET", "/v1/groups")).map((g) => g.name).join(",");
+      await dlg.locator("button", { hasText: "Cancel" }).click();
+      await dlg.waitFor({ state: "detached" });
+      if ((await api("GET", "/v1/groups")).map((g) => g.name).join(",") !== before) throw new Error("previewing changed the profile");
+    });
+
     await step(page, problems, shots, "enhanced mode where the helper is not running: clear hint, switch stays off, page responsive", async () => {
       await go("settings");
       const status = await api("GET", "/v1/status");

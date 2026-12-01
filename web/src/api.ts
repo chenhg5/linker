@@ -6,6 +6,7 @@ export interface ApiError {
   message: string;
   suggestion?: string;
   retryable: boolean;
+  details?: Record<string, string>; // e.g. a busy port: reason, setting, listen, free_listen
 }
 
 export class LinkerError extends Error {
@@ -49,6 +50,7 @@ export interface Status {
   // Set when this Linker cannot install the helper itself (CLI daemon, Linux):
   // the command a person runs, and whether it installs a service or keeps running.
   helper_setup?: { command: string; mode: "install" | "run" };
+  start_issue?: StartIssue; // why the last start failed, when there is a fix
   network_policy?: string; // the network policy in force (it may set mode)
 }
 
@@ -59,6 +61,26 @@ export interface Change {
   reloaded: boolean;
   summary: string;
   warnings?: string[];
+  selected?: { group: string; member: string }; // a line the change picked on its own
+}
+
+export interface StartIssue {
+  reason: "port_in_use" | string;
+  setting: "listen" | "browser_listen" | "";
+  listen: string;
+  free_listen?: string;
+}
+
+export interface ClashImportResult extends Change {
+  proxies: number;
+  groups: number;
+  rules: number;
+  dropped?: { item: string; reason: string }[];
+  proxy_names?: string[];
+  group_names?: string[];
+  replaces: { proxies: number; groups: number; rules: number };
+  subscriptions_join?: string[]; // kept subscriptions whose lines join main_group
+  main_group?: string;
 }
 
 export interface NodeInfo {
@@ -553,6 +575,7 @@ export const api = {
   test: (req: { names?: string[]; group?: string; timeout_ms?: number }) =>
     call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),
   nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),
+  importClash: (yaml: string, dryRun = false) => call<ClashImportResult>("POST", "/v1/profile/import-clash", { yaml, dry_run: dryRun }),
   importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
   rules: () => call<{ rules: Rule[] }>("GET", "/v1/rules"),

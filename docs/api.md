@@ -16,6 +16,18 @@ Non-2xx responses carry:
 {"error": "not_found", "message": "group \"X\" has no member \"Y\"", "suggestion": "members: A, B", "retryable": false}
 ```
 
+Some errors add `details` with machine-readable facts. Today: a start that
+fails because another program holds a listen address returns
+`{"reason": "port_in_use", "setting": "listen" | "browser_listen", "listen": "127.0.0.1:7890", "free_listen": "127.0.0.1:7891"}`
+(`free_listen` is a free port next to it, when one is found).
+
+A Change may carry `selected: {"group", "member"}` when it picked a line on
+its own: importing lines, adding a subscription or importing a Clash config
+into a main group (the first select group) that had no lines and was on
+DIRECT chooses its automatic member (a url-test group) if it has one, else
+the first line. A group that had lines, or a line someone chose, is never
+changed; the choice is logged as a `select` event.
+
 | `error` | HTTP | CLI exit |
 |---|---|---|
 | `bad_request` | 400 | 2 |
@@ -41,14 +53,14 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available); `helper_setup` (`{"command", "mode"}`) where this Linker cannot install the helper itself (the CLI daemon, Linux): the command a person runs, `mode` `install` (a service) or `run` (keeps running in the foreground) |
+| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available); `helper_setup` (`{"command", "mode"}`) where this Linker cannot install the helper itself (the CLI daemon, Linux): the command a person runs, `mode` `install` (a service) or `run` (keeps running in the foreground); `start_issue` (`{"reason", "setting", "listen", "free_listen"}`) while the last start failed on a busy listen address and that setting is unchanged |
 | `POST /v1/core/start` | `{"system_proxy": bool}` | Change |
 | `POST /v1/core/stop` | | Change (also restores the OS proxy if Linker set it) |
 | `GET /v1/profile` | | `{"yaml", "revision"}` |
 | `PUT /v1/profile` | `{"yaml", "revision"?, "dry_run"?}` | Change; `conflict` if `revision` is stale |
 | `POST /v1/profile/check` | `{"yaml"?}` | Change (dry run) |
 | `GET /v1/profile/compiled` | | sing-box config JSON (contains secrets) |
-| `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts and `dropped` items |
+| `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts, `proxy_names`, `group_names`, `dropped` items and `replaces` (`{"proxies", "groups", "rules"}`: what of the current profile it replaces; subscriptions, listen, LAN and DNS stay; `subscriptions_join` lists kept subscriptions no imported group uses, whose lines join `main_group`). Saves a restore point first; may pick a line (`selected`) |
 | `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
 | `GET /v1/update[?force=1]` | | UpdateInfo: `current`, `latest`, `newer`, `notes` (the release notes), `url`, `asset` (the file this computer would install), `downloaded`, `can_install`, `checked_at`, `error`; `disabled` says why a build does not update itself (preview). Linker asks GitHub at most every 6 hours unless `force` |
 | `POST /v1/update/download` | | UpdateInfo. Downloads this computer's file of the latest release (directly, else through Linker's proxy) and verifies it against the release's `SHA256SUMS` |
@@ -56,7 +68,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/tun` | `{"enabled": bool, "dry_run"?}` | Change. Enhanced mode: a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy. The core then runs in the Linker Helper (it needs administrator rights). Turning it on installs the helper first when it does not answer or runs another Linker version, and the app can install it (macOS asks for the administrator password). If the core cannot start in the helper, Linker goes back to normal mode and reports the error |
 | `POST /v1/helper/install` | | Status. Installs or upgrades the Linker Helper (app only; asks for the administrator password) and waits until it answers |
 | `GET /v1/nodes[?secrets=true]` | | nodes with `source` (`profile` or `subscription:<name>`) and `via` when the node is chained |
-| `POST /v1/nodes/import` | `{"text", "dry_run"?}` share links, base64 or Clash YAML | `imported`, `skipped` |
+| `POST /v1/nodes/import` | `{"text", "dry_run"?}` share links, base64 or Clash YAML (lines only) | `imported`, `skipped`; may pick a line (`selected`) |
 | `POST /v1/nodes/remove` | `{"names": [], "dry_run"?}` | Change |
 | `GET /v1/groups` | | `[{"name", "type", "strategy"?, "members", "selected", "now"}]`; `type` is `select`, `url-test`, `fallback` or `load-balance` (with `strategy` `round-robin` or `consistent-hashing`; `selected` is the member the latest connection went to) |
 | `POST /v1/groups/select` | `{"group", "member"}` | Change |

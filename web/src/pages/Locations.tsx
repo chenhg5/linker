@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Check, ClipboardPaste, Loader2, Pencil, RefreshCw, Rss, Search, Sparkles } from "lucide-react";
+import { Check, ClipboardPaste, FileCode2, Loader2, Pencil, RefreshCw, Rss, Search, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
@@ -7,7 +7,7 @@ import { placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, mainGroup } from "../simple";
 import { PageHeader, Segmented, usePoll, useToast } from "../components/ui";
 import { Flag } from "../components/Flag";
-import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
+import { AddSubscriptionDialog, ClashDialog, ImportDialog } from "../components/dialogs";
 
 function Bars({ q }: { q: Quality }) {
   const n = { great: 3, ok: 2, slow: 1, down: 0, unknown: 0 }[q];
@@ -27,7 +27,8 @@ export default function Locations() {
   const toast = useToast();
   const zh = lang === "zh";
   const [q, setQ] = useState("");
-  const [dialog, setDialog] = useState<"import" | "sub">();
+  const [dialog, setDialog] = useState<"import" | "sub" | "clash">();
+  const [clashText, setClashText] = useState("");
   const [subURL, setSubURL] = useState("");
   const group = mainGroup(status);
   const auto = autoMember(status);
@@ -179,6 +180,9 @@ export default function Locations() {
         <button className="btn-ghost" onClick={() => setDialog("import")}>
           <ClipboardPaste size={13} /> {t("loc.add")}
         </button>
+        <button className="btn-ghost" onClick={() => setDialog("clash")}>
+          <FileCode2 size={13} /> {t("loc.clash")}
+        </button>
       </PageHeader>
       <div className="flex-1 space-y-5 overflow-y-auto px-10 pb-10">
         {group?.selected === "DIRECT" && members.length > 0 && (
@@ -281,8 +285,9 @@ export default function Locations() {
           </div>
         )}
       </div>
-      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} />}
+      {dialog === "import" && <ImportDialog onClose={() => setDialog(undefined)} onDone={() => (setDialog(undefined), refresh())} onSubscribe={(u) => (setSubURL(u), setDialog("sub"))} onClash={(x) => (setClashText(x), setDialog("clash"))} />}
       {dialog === "sub" && <AddSubscriptionDialog initialURL={subURL} onClose={() => (setDialog(undefined), setSubURL(""))} onDone={() => (setDialog(undefined), setSubURL(""), refresh())} />}
+      {dialog === "clash" && <ClashDialog initialText={clashText} onClose={() => (setDialog(undefined), setClashText(""))} onDone={() => (setDialog(undefined), setClashText(""), refresh())} />}
     </>
   );
 }
