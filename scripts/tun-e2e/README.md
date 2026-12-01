@@ -11,8 +11,8 @@ sudo unshare -n sh scripts/tun-e2e/run.sh      # same, with an existing bin/link
 make tun-e2e TUN_E2E_DIR=/tmp/tun-e2e          # keep logs in a known folder
 ```
 
-It needs Linux, root (for the namespace and `/dev/net/tun`), `curl` and
-`python3`. It refuses to run outside a namespace that has only `lo`.
+It needs Linux, root (for the namespace and `/dev/net/tun`), `curl`,
+`python3` and `ip` (iproute2). It refuses to run outside a namespace that has only `lo`.
 
 Environment:
 
@@ -40,7 +40,7 @@ Only loopback and reserved addresses are used: `127.0.0.1` and
   (`dev.linker.helper.e2e<pid>`), and the daemon with a profile whose rules
   send `203.0.113.0/24` and `*.fake.test` through the `SS` node.
 
-## Checks (26)
+## Checks (35)
 
 1. The SS server core starts through its helper.
 2. `core start` in normal mode.
@@ -67,8 +67,21 @@ Only loopback and reserved addresses are used: `127.0.0.1` and
 23. `tun off` again.
 24. `core stop` and `core start`: the core is back inside Linker and the proxy port works.
 25. The event log says the core moved back into Linker.
-26. The helper refuses a config that names a file outside the owner's home.
+26. Linux DNS without changing `/etc/resolv.conf`: a local forwarder on
+    `127.0.0.1:53` (`dnsfwd.py`, as dnsmasq or unbound would be) gets fake
+    addresses, because its own upstream query goes through the interface.
+27. Enhanced mode adds its routing rules (`ip rule`)...
+28. ...in the helper's own range, not sing-box's defaults (table 2022, rules
+    from 9000) that other programs use.
+29. `kill -9` of the helper: the TUN interface is gone.
+30. Loopback traffic still works.
+31. The killed helper's policy rules are still there (the case below).
+32. A new helper (systemd restarts it) removes exactly those rules at start.
+33. Enhanced mode turns on again through the new helper.
+34. After `tun off`, the routing rules are as they were before.
+35. The helper refuses a config that names a file outside the owner's home.
 
 Files: `dnsq.py` (one DNS A query), `dnssrv.py` (the fake DNS server),
+`dnsfwd.py` (a local DNS forwarder),
 `lo_up.py` (brings `lo` up), `start_core.py` (posts a config to a helper
 socket), `ss-server.json`, `bad-path.json`.

@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { NetworkPolicies } from "../components/NetworkPolicies";
 import { api, type Settings as S } from "../api";
 import { goTo, useApp } from "../state";
+import { setGuideState } from "../onboarding";
 import { useT, type LangPref } from "../i18n";
 import { PageHeader, Segmented, Switch, useToast } from "../components/ui";
 import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
@@ -73,7 +74,7 @@ export default function Settings() {
       if (!("menu_bar_speed" in patch)) delete body.menu_bar_speed;
       setS({ ...s, ...patch });
       const ch = await api.putSettings(body);
-      if (ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
+      if (ch.summary_code !== "settings.unchanged" && ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
       ch.warnings?.forEach((w) => toast.fail(w));
       await load();
       refresh();
@@ -97,6 +98,17 @@ export default function Settings() {
         <section className="card overflow-hidden">
           <Row title={t("backup.title")} hint={t("backup.subtitle")}>
             <button className="btn-ghost" onClick={() => goTo("backups")}>{t("backup.open")}</button>
+          </Row>
+          <Row title={t("onb.reopen")} hint={t("onb.reopenHint")}>
+            <button
+              className="btn-ghost"
+              onClick={() => {
+                setGuideState("active");
+                goTo("home");
+              }}
+            >
+              {t("onb.reopenButton")}
+            </button>
           </Row>
         </section>
         <section className="card overflow-hidden">

@@ -8,12 +8,14 @@ import { bytes, speed } from "../format";
 import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
 import { Segmented, usePoll, useToast } from "../components/ui";
-import { humanize } from "../errors";
+import { reasonText } from "../errors";
 import { EnhancedSwitch, needsManualHelper } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 import { MigrationDialog } from "../components/MigrationDialog";
+import { Onboarding } from "../components/Onboarding";
+import { setGuideState, showGuide } from "../onboarding";
 import { AppIcon } from "./Apps";
 
 export default function Home() {
@@ -24,6 +26,7 @@ export default function Home() {
   const [busy, setBusy] = useState(false);
   const [dialog, setDialog] = useState<"import" | "sub" | "migration">();
   const [subURL, setSubURL] = useState("");
+  const [, setGuideTick] = useState(0);
   // The mode to return to after a pause (smart or everything).
   const [lastMode, setLastMode] = useState(() => {
     try {
@@ -70,7 +73,7 @@ export default function Home() {
       refresh();
     }
   };
-  const startError = !status.running && status.last_error ? humanize(status.last_error, t) ?? { text: status.last_error, raw: status.last_error, hint: undefined } : undefined;
+  const startError = !status.running && status.last_error ? reasonText(status.last_error_code, status.last_error_args, status.last_error, t) ?? { text: status.last_error, raw: status.last_error, hint: undefined } : undefined;
   const d = node ? delays[node] : undefined;
   const q = qualityOf(d?.ms, d?.error);
 
@@ -108,6 +111,17 @@ export default function Home() {
       toast.fail(e);
     }
   };
+
+  if (showGuide(status)) {
+    return (
+      <Onboarding
+        onExit={(state) => {
+          setGuideState(state);
+          setGuideTick((n) => n + 1);
+        }}
+      />
+    );
+  }
 
   if (status.nodes === 0) {
     return (

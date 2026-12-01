@@ -51,26 +51,54 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 
 `reloaded` is true when the running core picked the change up. Select-group choices are kept across reloads.
 
+### Summary and reason codes
+
+So that apps can show results in the person's language, a Change also
+carries `summary_code` and `summary_args` (names to values, all strings),
+saying the same as `summary`. `summary` stays English and unchanged, for the
+CLI, MCP and clients that do not know a code: show it when the code is
+unknown. Any summary may add `new_group` to its values (the change made that
+policy group for the choice), and `selected` above adds that a group now
+uses a line.
+
+```json
+{"applied": true, "summary": "rule \"DOMAIN,a.com,DIRECT\" added at 0", "summary_code": "rule.added", "summary_args": {"rule": "DOMAIN,a.com,DIRECT", "pos": "0"}}
+```
+
+Summary codes (values): `app.follow` (app), `app.route` (app, via), `conn.closed` (id), `conn.closed_all`, `core.started` (listen), `core.started_proxy` (listen; the system proxy was turned on too), `core.stopped`, `core.stopped_proxy` (the system proxy was turned off too), `device.follow` (ip), `device.route` (ip, via), `group.selected` (group, member), `group.set` (name), `group.removed` (name), `mode.set` (mode), `netpolicy.set` (name), `netpolicy.removed` (name), `nodes.imported` (count), `nodes.removed` (count), `nodes.located`, `node.nickname` (name, nickname), `node.nickname_clear` (name), `node.via` (name, via), `node.via_direct` (name), `profile.replaced`, `profile.valid`, `profile.clash`, `profile.surge`, `restore.valid`, `restore.unchanged`, `restore.done`, `rule.added` (rule, pos), `rule.added_replacing` (rule, pos, replaced), `rule.moved` (rule, to), `rule.removed` (rule), `rule.replaced` (index, old, rule), `rule.unchanged` (index), `rulelist.added` (name, rules, kind, via), `rulelist.added_kind` (name, kind, via), `rulelist.removed` (names), `rulelist.updated`, `settings.saved`, `settings.login_on` (saved; opens at login), `settings.login_off` (saved; does not open at login), `settings.unchanged`, `site.category` (category, via), `site.category_clear` (category), `site.domain` (domain, via), `site.domain_clear` (domain), `site.list` (list, via), `site.list_off` (list), `site.final` (via), `sub.added` (name), `sub.added_nodes` (name, count), `sub.changed` (name), `sub.changed_renamed` (name, count), `sub.removed` (names), `sub.updated`, `sysproxy.on` (addr), `sysproxy.off`, `tun.on`, `tun.off`, `tun.fallback`.
+
+Errors that are a known problem carry `reason_code` and `reason_args`; `error`
+stays the broad category that sets the HTTP status and exit code. The same
+codes describe a stored failure: `GET /v1/status` has `last_error_code` and
+`last_error_args` beside `last_error`, `GET /v1/subscriptions` has them for a
+subscription's `last_error`, and `POST /v1/subscriptions/update` results have
+`error_code` and `error_args` beside `error`.
+
+Reason codes (values): `sub.http` (status: an HTTP status code), `sub.format`, `sub.network`, `sub.exists` (name), `core.port_busy` (addr), `sysproxy.na`, `group.in_use` (name, count; details list the references), `group.not_found` (name), `node.not_found` (name), `node.via_cycle`, `rulelist.fetch`, `rulelist.exists` (name), `core.not_running`, `profile.conflict`.
+
+`internal/api/summary.go` lists the codes and their values; new codes may be
+added, so treat an unknown one as absent.
+
 ## Endpoints
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available); `helper_setup` (`{"command", "mode"}`) where this Linker cannot install the helper itself (the CLI daemon, Linux): the command a person runs, `mode` `install` (a service) or `run` (keeps running in the foreground); `start_issue` (`{"reason", "setting", "listen", "free_listen"}`) while the last start failed on a busy listen address and that setting is unchanged |
+| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available); `helper_setup` (`{"command", "mode"}`) where this Linker cannot install the helper itself (the CLI daemon on macOS; Linux without systemd, or without polkit in a desktop session): the command a person runs, `mode` `install` (a service) or `run` (keeps running in the foreground); `start_issue` (`{"reason", "setting", "listen", "free_listen"}`) while the last start failed on a busy listen address and that setting is unchanged |
 | `POST /v1/core/start` | `{"system_proxy": bool}` | Change |
 | `POST /v1/core/stop` | | Change (also restores the OS proxy if Linker set it) |
 | `GET /v1/profile` | | `{"yaml", "revision"}` |
 | `PUT /v1/profile` | `{"yaml", "revision"?, "dry_run"?}` | Change; `conflict` if `revision` is stale |
 | `POST /v1/profile/check` | `{"yaml"?}` | Change (dry run) |
 | `GET /v1/profile/compiled` | | sing-box config JSON (contains secrets) |
-| `POST /v1/profile/import-surge` | `{"conf", "dry_run"?}` | Change plus proxies/groups/rules counts and dropped entries; backs up before applying, preserves local listeners and runtime settings; supplied DNS fields are applied; also `replaces`, and may pick a line (`selected`) |
+| `POST /v1/profile/import-surge` | `{"conf", "dry_run"?, "override"?}` | Change plus proxies/groups/rules counts and dropped entries; backs up before applying; keeps this computer's settings (mode, listeners, LAN, enhanced mode, test URL, DNS, nicknames, network policies) and lists those the config sets differently in `settings` (`[{"key", "current", "imported", "overridden"}]`); `override` names keys to take from the config instead: `mode`, `test_url`, `dns.direct`, `dns.hosts`, `dns.policy` (others are refused, `bad_request`). Also `replaces`, and may pick a line (`selected`). In earlier versions supplied DNS fields replaced the current ones |
 | `GET /v1/profile/detect` | — | Metadata-only local source profiles: IDs, software, names, format, modified time, node/group counts, current flag and unavailable reasons; no paths or configuration content |
-| `POST /v1/profile/migrate` | `{"id", "dry_run"?, "preview_id"?}` | Existing import result plus source metadata; dry-run returns a ten-minute preview ID, required on apply. Source changes invalidate it. Saves a recovery point before applying |
-| `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?}` | counts, `proxy_names`, `group_names`, `dropped` items and `replaces` (`{"proxies", "groups", "rules"}`: what of the current profile it replaces; subscriptions, listen, LAN and DNS stay; `subscriptions_join` lists kept subscriptions no imported group uses, whose lines join `main_group`). Saves a restore point first; may pick a line (`selected`) |
+| `POST /v1/profile/migrate` | `{"id", "dry_run"?, "preview_id"?, "override"?}` | Existing import result plus source metadata; dry-run returns a ten-minute preview ID, required on apply. Source changes invalidate it. Saves a recovery point before applying. `settings` and `override` as for the importers |
+| `POST /v1/profile/import-clash` | `{"yaml", "dry_run"?, "override"?}` | counts, `proxy_names`, `group_names`, `dropped` items and `replaces` (`{"proxies", "groups", "rules"}`: what of the current profile it replaces; subscriptions and this computer's settings stay, with `settings` and `override` as for `import-surge` (earlier versions reset mode, enhanced mode and the test URL); `subscriptions_join` lists kept subscriptions no imported group uses, whose lines join `main_group`). Saves a restore point first; may pick a line (`selected`) |
 | `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
 | `GET /v1/update[?force=1]` | | UpdateInfo: `current`, `latest`, `newer`, `notes` (the release notes), `url`, `asset` (the file this computer would install), `downloaded`, `can_install`, `checked_at`, `error`; `disabled` says why a build does not update itself (preview). Linker asks GitHub at most every 6 hours unless `force` |
 | `POST /v1/update/download` | | UpdateInfo. Downloads this computer's file of the latest release (directly, else through Linker's proxy) and verifies it against the release's `SHA256SUMS` |
 | `POST /v1/update/install` | | UpdateInfo. Downloads if needed, then the desktop app checks the file (on macOS: signature, Gatekeeper/notarization, bundle ID), quits, swaps itself (restoring the old copy if the swap fails) and restarts |
-| `POST /v1/tun` | `{"enabled": bool, "dry_run"?}` | Change. Enhanced mode: a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy. The core then runs in the Linker Helper (it needs administrator rights). Turning it on installs the helper first when it does not answer or runs another Linker version, and the app can install it (macOS asks for the administrator password). If the core cannot start in the helper, Linker goes back to normal mode and reports the error |
+| `POST /v1/tun` | `{"enabled": bool, "dry_run"?}` | Change. Enhanced mode: a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy. The core then runs in the Linker Helper (it needs administrator rights). Turning it on installs the helper first when it does not answer or runs another Linker version, and the app can install it (macOS asks for the administrator password; on Linux with systemd, the app and `linker daemon run` in a desktop session ask through polkit). If the core cannot start in the helper, Linker goes back to normal mode and reports the error |
 | `POST /v1/helper/install` | | Status. Installs or upgrades the Linker Helper (app only; asks for the administrator password) and waits until it answers |
 | `GET /v1/nodes[?secrets=true]` | | nodes with `source` (`profile` or `subscription:<name>`) and `via` when the node is chained |
 | `POST /v1/nodes/import` | `{"text", "dry_run"?}` share links, base64 or Clash YAML (lines only) | `imported`, `skipped`; may pick a line (`selected`) |

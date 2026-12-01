@@ -19,6 +19,23 @@ type ImportWarning struct {
 // FromClash converts a Clash / mihomo config into a Linker profile. Parts
 // Linker cannot express are dropped and reported as warnings.
 func FromClash(body []byte) (*Profile, []ImportWarning, error) {
+	p, warns, err := ClashForImport(body)
+	if err != nil {
+		return nil, nil, err
+	}
+	d := Default()
+	if p.Mode == "" {
+		p.Mode = d.Mode
+	}
+	p.TestURL = d.TestURL
+	p.DNS.Remote, p.DNS.Direct = d.DNS.Remote, d.DNS.Direct
+	return p, warns, nil
+}
+
+// ClashForImport is FromClash for a whole-config import: settings of this
+// computer the config does not set (mode, test URL, DNS servers) are left
+// empty, for ImportLocal to fill from the current profile.
+func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 	c, err := node.ParseClash(body)
 	if err != nil {
 		return nil, nil, err
@@ -29,8 +46,13 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 	p := Default()
 	p.Groups = nil
 	p.Rules = nil
+	p.DNS = DNS{}  // only the hosts and nameserver-policy the config sets
+	p.TestURL = "" // the config does not set one
 	var warns []ImportWarning
+	p.Mode = "" // only what the config sets
 	switch strings.ToLower(c.Mode) {
+	case "rule":
+		p.Mode = ModeRule
 	case "global":
 		p.Mode = ModeGlobal
 	case "direct":

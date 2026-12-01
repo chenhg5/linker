@@ -117,7 +117,7 @@ func (s *Service) Connections() (api.ConnectionList, error) {
 func (s *Service) CloseConnections(req api.CloseRequest) (api.Change, error) {
 	st, ok := s.core.(core.Stats)
 	if !ok || !s.core.Running() {
-		return api.Change{}, errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running")
+		return api.Change{}, reason(errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running"), api.ReasonCoreNotRunning)
 	}
 	if req.ID == "" && !req.All {
 		return api.Change{}, errorf(api.CodeBadRequest, "pass id or all", "nothing to close")
@@ -125,9 +125,9 @@ func (s *Service) CloseConnections(req api.CloseRequest) (api.Change, error) {
 	if err := st.CloseConnection(req.ID); err != nil {
 		return api.Change{}, errorf(api.CodeNotFound, "", "%v", err)
 	}
-	summary := "closed connection " + req.ID
+	sm := sum(api.SumConnClosed, "closed connection %s", "id", req.ID)
 	if req.All {
-		summary = "closed all connections"
+		sm = sum(api.SumConnClosedAll, "closed all connections")
 	}
-	return api.Change{Applied: true, Summary: summary}, nil
+	return sm.change(api.Change{Applied: true}), nil
 }

@@ -39,6 +39,11 @@ type Error struct {
 	// Details lists specifics, e.g. what still refers to a group that
 	// cannot be removed.
 	Details []string `json:"details,omitempty"`
+	// ReasonCode and ReasonArgs say which known problem this is (codes
+	// and value names: Reasons), for apps that translate. Code stays the
+	// broad category.
+	ReasonCode string            `json:"reason_code,omitempty"`
+	ReasonArgs map[string]string `json:"reason_args,omitempty"`
 	// StartIssue is set when a start failed on a busy listen address:
 	// which setting, and a free address next to it.
 	StartIssue *StartIssue `json:"start_issue,omitempty"`
@@ -65,7 +70,11 @@ type Status struct {
 	// it connects through.
 	Via       map[string]string `json:"via,omitempty"`
 	LastError string            `json:"last_error,omitempty"`
-	Warnings  []string          `json:"warnings,omitempty"`
+	// LastErrorCode and LastErrorArgs say which known problem LastError is
+	// (Reasons), when it is one.
+	LastErrorCode string            `json:"last_error_code,omitempty"`
+	LastErrorArgs map[string]string `json:"last_error_args,omitempty"`
+	Warnings      []string          `json:"warnings,omitempty"`
 	// TUN: enhanced mode is on in the profile (a virtual network interface
 	// takes every app's traffic).
 	TUN bool `json:"tun,omitempty"`
@@ -89,12 +98,17 @@ type Status struct {
 
 // Change is the result of a state-changing request.
 type Change struct {
-	DryRun   bool     `json:"dry_run"`
-	Applied  bool     `json:"applied"`
-	Revision string   `json:"revision"`
-	Reloaded bool     `json:"reloaded"`
-	Summary  string   `json:"summary"`
-	Warnings []string `json:"warnings,omitempty"`
+	DryRun   bool   `json:"dry_run"`
+	Applied  bool   `json:"applied"`
+	Revision string `json:"revision"`
+	Reloaded bool   `json:"reloaded"`
+	Summary  string `json:"summary"`
+	// SummaryCode and SummaryArgs say the same as Summary for apps that
+	// translate (codes and value names: Summaries). Clients that do not
+	// know a code show Summary.
+	SummaryCode string            `json:"summary_code,omitempty"`
+	SummaryArgs map[string]string `json:"summary_args,omitempty"`
+	Warnings    []string          `json:"warnings,omitempty"`
 	// Selected is set when the change picked a line on its own: the first
 	// lines arrived while the main group was on DIRECT.
 	Selected *Selection `json:"selected,omitempty"`
@@ -243,6 +257,9 @@ type SubscriptionInfo struct {
 	Nodes     int    `json:"nodes"`
 	UpdatedAt string `json:"updated_at,omitempty"` // last successful update
 	LastError string `json:"last_error,omitempty"` // of the last attempt, if it failed
+	// LastErrorCode and LastErrorArgs: which known problem it was (Reasons).
+	LastErrorCode string            `json:"last_error_code,omitempty"`
+	LastErrorArgs map[string]string `json:"last_error_args,omitempty"`
 	// LastAttempt is the last fetch, successful or not; Failures counts
 	// failed fetches in a row (retries back off from 5 minutes, doubling,
 	// up to the interval). The cached nodes stay in use meanwhile.
@@ -312,6 +329,9 @@ type SubscriptionUpdateResult struct {
 	Nodes   int                `json:"nodes"`
 	Skipped []node.SkippedItem `json:"skipped,omitempty"`
 	Error   string             `json:"error,omitempty"`
+	// ErrorCode and ErrorArgs: which known problem Error is (Reasons).
+	ErrorCode string            `json:"error_code,omitempty"`
+	ErrorArgs map[string]string `json:"error_args,omitempty"`
 }
 
 // StartIssue is a start failure with a known fix.
@@ -450,6 +470,10 @@ type SystemProxyRequest struct {
 type ClashImport struct {
 	YAML   string `json:"yaml"`
 	DryRun bool   `json:"dry_run,omitempty"`
+	// Override names settings of this computer (profile.LocalKeys: mode,
+	// test_url, dns.direct, dns.hosts, dns.policy) to take from the config.
+	// Others are kept; see Settings in the result.
+	Override []string `json:"override,omitempty"`
 }
 
 // ClashImportResult reports a Clash conversion.
@@ -463,8 +487,13 @@ type ClashImportResult struct {
 	ProxyNames []string `json:"proxy_names,omitempty"`
 	GroupNames []string `json:"group_names,omitempty"`
 	// Replaces is what the import takes the place of in the current
-	// profile; subscriptions, listen, LAN and DNS settings are kept.
+	// profile: its nodes, groups and rules. Subscriptions and the settings
+	// of this computer (mode, listen, LAN, enhanced mode, test URL, DNS,
+	// nicknames, network policies) are kept.
 	Replaces ClashReplaced `json:"replaces"`
+	// Settings are settings of this computer the config sets differently.
+	// They are kept unless named in the request's Override (Overridden).
+	Settings []profile.LocalSetting `json:"settings,omitempty"`
 	// SubscriptionsJoin are kept subscriptions no imported group used:
 	// their lines join MainGroup so they stay selectable.
 	SubscriptionsJoin []string `json:"subscriptions_join,omitempty"`
@@ -1043,6 +1072,10 @@ type RestoreResult struct {
 type SurgeImport struct {
 	Conf   string `json:"conf"`
 	DryRun bool   `json:"dry_run,omitempty"`
+	// Override names settings of this computer (profile.LocalKeys: mode,
+	// test_url, dns.direct, dns.hosts, dns.policy) to take from the config.
+	// Others are kept; see Settings in the result.
+	Override []string `json:"override,omitempty"`
 }
 type SurgeImportResult = ClashImportResult
 
@@ -1055,6 +1088,10 @@ type ProfileMigration struct {
 	ID        string `json:"id"`
 	DryRun    bool   `json:"dry_run,omitempty"`
 	PreviewID string `json:"preview_id,omitempty"`
+	// Override names settings of this computer (profile.LocalKeys: mode,
+	// test_url, dns.direct, dns.hosts, dns.policy) to take from the config.
+	// Others are kept; see Settings in the result.
+	Override []string `json:"override,omitempty"`
 }
 
 type ProfileMigrationResult struct {

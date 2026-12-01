@@ -43,9 +43,31 @@ linker helper status
 sudo linker helper uninstall
 ```
 
-On Linux, run the helper as root yourself (for example from a systemd unit): `sudo linker helper run` (with `sudo`, `--owner-uid` defaults to your user). It runs in the foreground until stopped.
+### Linux
 
-Where Linker cannot install the helper itself (the CLI daemon, and Linux), Settings says so up front and shows the command to run (`sudo linker helper run` on Linux, `sudo linker helper install` on macOS, with `--label` for a non-default helper); the switch turns on once the helper answers. `GET /v1/status` reports the same in `helper_setup`.
+On Linux with systemd the helper is a system service, installed the same way (`sudo linker helper install`, or by Linker itself in a desktop session: polkit asks for your password once):
+
+| | |
+|---|---|
+| Binary | `/usr/local/lib/dev.linker.helper/linker` (root-owned) |
+| Service | `/etc/systemd/system/dev.linker.helper.service` (starts at boot, restarts if it exits; the owner's home is read-only to it) |
+| Socket | `/run/dev.linker.helper.sock` |
+| Folder | `/var/lib/dev.linker.helper/`; the log is in the journal: `journalctl -u dev.linker.helper` |
+
+Without systemd (or to try it out), run it as root yourself: `sudo linker helper run` (with `sudo`, `--owner-uid` defaults to your user). It runs in the foreground until stopped.
+
+Where Linker cannot install the helper itself (the CLI daemon on macOS; Linux without systemd, or without polkit in a desktop session), Settings says so up front and shows the command to run (`sudo linker helper install`, or `sudo linker helper run` on Linux without systemd, with `--label` for a non-default helper); the switch turns on once the helper answers. `GET /v1/status` reports the same in `helper_setup`.
+
+#### DNS on Linux: nothing to change, nothing to restore
+
+On Linux the helper does not touch the system's DNS settings (`/etc/resolv.conf`, NetworkManager, systemd-resolved's global settings):
+
+- With **systemd-resolved** (Ubuntu, Fedora and most current desktops), the core sets DNS on its own interface only (`resolvectl dns`/`domain ~.` for that link), so resolved sends every query there. That setting belongs to the interface: when enhanced mode stops, or the helper is killed and the interface disappears, it goes with it.
+- **Without systemd-resolved**, whatever resolver `/etc/resolv.conf` names (a public server, the router, or a local forwarder such as dnsmasq or unbound on `127.0.0.1`) sends its queries out over the network, and every outgoing packet now goes through the interface, where the core answers DNS.
+
+Either way there is no saved state that a crash could leave behind, unlike macOS, whose resolver bypasses the virtual interface and so has to be pointed at Linker.
+
+The routing rules enhanced mode adds (`ip rule`) are in a range of the helper's own (table `24000`+ and priorities `20000`+, different for the preview helper, away from sing-box's defaults that other tools use). The core removes them when it stops; if the helper is killed before that, they are harmless (their table is empty once the interface is gone) and the helper removes exactly those when it starts again. `scripts/tun-e2e` tests both, including a `kill -9`.
 
 ### What the helper accepts
 

@@ -32,11 +32,11 @@ func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
 	wasRunning := s.core.Running()
 	p := s.prof.Clone()
 	p.TUN = req.Enabled
-	summary := "enhanced mode off: back to the system proxy"
+	sm := sum(api.SumTUNOff, "enhanced mode off: back to the system proxy")
 	if req.Enabled {
-		summary = "enhanced mode on: every app's traffic goes through Linker"
+		sm = sum(api.SumTUNOn, "enhanced mode on: every app's traffic goes through Linker")
 	}
-	ch, err := s.apply(p, req.DryRun, summary)
+	ch, err := s.apply(p, req.DryRun, sm)
 	if prev.TUN && !req.Enabled && !req.DryRun && ch.Applied {
 		s.recordNetworkRecovery()
 	}
@@ -45,7 +45,7 @@ func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
 		// normal mode rather than leave the computer without Linker.
 		back := prev.Clone()
 		back.TUN = false
-		if _, rerr := s.apply(back, false, "enhanced mode could not start; back to normal mode"); rerr == nil && wasRunning && !s.core.Running() {
+		if _, rerr := s.apply(back, false, sum(api.SumTUNFallback, "enhanced mode could not start; back to normal mode")); rerr == nil && wasRunning && !s.core.Running() {
 			if _, _, cfg, berr := s.build(back); berr == nil && s.pickCore(back) == nil {
 				_ = s.core.Start(cfg)
 				s.reselect()
@@ -75,7 +75,7 @@ func (s *Service) InstallHelper() error {
 		return errorf(api.CodeUnsupported, hint, "the Linker Helper is not running, and this Linker cannot install it itself")
 	}
 	if err := s.installHelper(); err != nil {
-		return errorf(api.CodeUnavailable, "try again; macOS asks for the administrator password", "%v", err)
+		return errorf(api.CodeUnavailable, "try again; your system asks for the administrator password", "%v", err)
 	}
 	deadline := time.Now().Add(15 * time.Second)
 	for time.Now().Before(deadline) {

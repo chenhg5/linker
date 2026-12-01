@@ -103,8 +103,8 @@ func Newer(current, latest string) bool {
 	return false
 }
 
-// AssetName is the app file for this system in release tag, or "" where
-// the app is not released (Linux: the CLI archives only).
+// AssetName is the app file for this system in release tag that Linker
+// can install itself, or "" (a .deb install on Linux; other systems).
 func AssetName(tag, goos, goarch string) string {
 	switch goos {
 	case "darwin":
@@ -114,6 +114,12 @@ func AssetName(tag, goos, goarch string) string {
 			return "Linker_" + tag + "_windows_arm64.exe"
 		}
 		return "Linker_" + tag + "_windows_amd64.exe"
+	case "linux":
+		// Only an AppImage updates itself; a .deb is the package
+		// manager's to update, so there is nothing for Linker to install.
+		if os.Getenv("APPIMAGE") != "" && (goarch == "amd64" || goarch == "arm64") {
+			return "Linker_" + tag + "_linux_" + goarch + ".AppImage"
+		}
 	}
 	return ""
 }

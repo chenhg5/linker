@@ -1,6 +1,7 @@
+import { changeText } from "../errors";
 import { useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, ClipboardPaste, Globe2, Loader2, Power, Rss, Search, Zap } from "lucide-react";
-import { api, type Explanation, type Traffic } from "../api";
+import { api, type Change, type Explanation, type Traffic } from "../api";
 import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
 import { Spark } from "../components/Spark";
@@ -23,11 +24,11 @@ export default function Overview() {
   const groups = status.groups ?? [];
   const noNodes = status.nodes === 0;
 
-  const act = async (fn: () => Promise<{ summary: string; warnings?: string[] }>) => {
+  const act = async (fn: () => Promise<Change>) => {
     setBusy(true);
     try {
       const ch = await fn();
-      toast.ok(ch.summary);
+      toast.ok(changeText(ch, t));
       ch.warnings?.forEach((w) => toast.fail(w));
     } catch (e) {
       toast.fail(e);
@@ -59,13 +60,13 @@ export default function Overview() {
                   act(async () => {
                     if (status.running) {
                       const ch = await api.stop();
-                      return { ...ch, summary: t("ov.stopped.toast") };
+                      return { ...ch, summary: t("ov.stopped.toast"), summary_code: undefined };
                     }
                     const ch = await api.start(true);
                     const proxied = !ch.warnings?.some((w) => w.startsWith("system proxy"));
                     // The message already explains a missing system proxy.
                     const warnings = ch.warnings?.filter((w) => !w.startsWith("system proxy"));
-                    return { ...ch, warnings, summary: proxied ? t("ov.started") : t("ov.startedNoProxy", { addr: status.listen }) };
+                    return { ...ch, warnings, summary: proxied ? t("ov.started") : t("ov.startedNoProxy", { addr: status.listen }), summary_code: undefined };
                   })
                 }
                 className={`flex h-16 w-16 shrink-0 items-center justify-center rounded-full transition-all duration-300 active:scale-95 ${

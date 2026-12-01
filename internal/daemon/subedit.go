@@ -276,11 +276,11 @@ func (s *Service) SetSubscription(req api.SubscriptionSet) (api.Change, error) {
 			lost = append(lost, fmt.Sprintf("%s is no longer in the subscription but is used by %s", old, strings.Join(where, ", ")))
 		}
 	}
-	summary := "subscription " + req.Name + " changed"
+	sm := sum(api.SumSubChanged, "subscription %s changed", "name", req.Name)
 	if len(renamed) > 0 {
-		summary += fmt.Sprintf("; %d node(s) renamed", len(renamed))
+		sm = sum(api.SumSubChangedRenamed, "subscription %s changed; %d node(s) renamed", "name", req.Name, "count", len(renamed))
 	}
-	ch, err := s.apply(p, req.DryRun, summary)
+	ch, err := s.apply(p, req.DryRun, sm)
 	if err != nil {
 		return ch, err
 	}

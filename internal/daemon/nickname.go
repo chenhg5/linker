@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"fmt"
 	"strings"
 	"unicode/utf8"
 
@@ -23,7 +22,7 @@ func (s *Service) SetNickname(req api.Nickname) (api.Change, error) {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
 	if _, ok := r.Node(req.Name); !ok {
-		return api.Change{}, errorf(api.CodeNotFound, "node names: linker node list", "no node %q", req.Name)
+		return api.Change{}, reason(errorf(api.CodeNotFound, "node names: linker node list", "no node %q", req.Name), api.ReasonNodeNotFound, "name", req.Name)
 	}
 	p := s.prof.Clone()
 	if nick == "" || nick == req.Name {
@@ -34,11 +33,11 @@ func (s *Service) SetNickname(req api.Nickname) (api.Change, error) {
 		}
 		p.Nicknames[req.Name] = nick
 	}
-	summary := fmt.Sprintf("%q is shown as %q", req.Name, nick)
+	sm := sum(api.SumNickname, "%q is shown as %q", "name", req.Name, "nickname", nick)
 	if nick == "" || nick == req.Name {
-		summary = fmt.Sprintf("%q is shown by its name", req.Name)
+		sm = sum(api.SumNicknameCleared, "%q is shown by its name", "name", req.Name)
 	}
-	ch := api.Change{DryRun: req.DryRun, Revision: s.rev, Summary: summary}
+	ch := sm.change(api.Change{DryRun: req.DryRun, Revision: s.rev})
 	if req.DryRun {
 		return ch, nil
 	}

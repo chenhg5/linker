@@ -14,6 +14,20 @@ import (
 
 // FromSurge converts a Surge profile without reading files or fetching URLs.
 func FromSurge(body []byte) (*Profile, []ImportWarning, error) {
+	p, warns, err := SurgeForImport(body)
+	if err != nil {
+		return nil, nil, err
+	}
+	p.Mode = ModeRule
+	if p.TestURL == "" {
+		p.TestURL = DefaultTestURL
+	}
+	return p, warns, nil
+}
+
+// SurgeForImport is FromSurge for a whole-config import: mode and test URL
+// are left empty unless the config sets them, for ImportLocal.
+func SurgeForImport(body []byte) (*Profile, []ImportWarning, error) {
 	entries, err := surgeconf.Parse(string(body))
 	if err != nil {
 		return nil, nil, err
@@ -26,6 +40,8 @@ func FromSurge(body []byte) (*Profile, []ImportWarning, error) {
 	p.Groups = nil
 	p.Rules = nil
 	p.DNS = DNS{}
+	p.Mode = ""    // Surge configs do not set one
+	p.TestURL = "" // only what the config sets: see ImportLocal
 	p.Via = map[string]string{}
 	var warns []ImportWarning
 	warn := func(e surgeconf.Entry, reason string) {
@@ -267,6 +283,13 @@ func FromSurge(body []byte) (*Profile, []ImportWarning, error) {
 					}
 					p.DNS.Direct = append(p.DNS.Direct, v)
 				}
+			} else if strings.EqualFold(e.Key, "proxy-test-url") {
+				v := surgeconf.Value(strings.TrimSpace(e.Value))
+				if u, err := url.Parse(v); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+					warn(e, "proxy-test-url is not an http(s) URL")
+					continue
+				}
+				p.TestURL = v
 			} else {
 				warn(e, "General setting "+e.Key+" is not imported")
 			}

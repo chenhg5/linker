@@ -4,6 +4,7 @@ import { api, type ImportResult, type ProfileImportResult, type Status } from ".
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Modal, useToast } from "./ui";
+import { ProfileImportPreview } from "./ProfileImportPreview";
 
 // A single http(s) address pasted into the link box is almost always a
 // subscription, not a node: offer to add it as one.
@@ -40,14 +41,14 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
   const file = useRef<HTMLInputElement>(null);
   const format = /^\s*\[\s*(proxy|proxy group|general|rule|host)\s*\]\s*(?:(?:#|;|\/\/).*)?$/im.test(text.replace(/^\uFEFF/, "")) ? "Surge" : /^\s*(proxy-groups|rules):/m.test(text) ? "Clash" : "nodes";
   const configuration = format !== "nodes";
-  const changeText = (value:string) => {setText(value);setPreview(undefined);setCounts(undefined);};
+  const [override, setOverride] = useState<string[]>([]);
+  const changeText = (value:string) => {setText(value);setPreview(undefined);setCounts(undefined);setOverride([]);};
   const [busy, setBusy] = useState(false);
   const sub = subscriptionURL(text);
-  const names = (xs: string[]) => xs.slice(0, 8).join(", ") + (xs.length > 8 ? ` +${xs.length - 8}` : "");
   const run = async (dry: boolean) => {
     setBusy(true);
     try {
-      const result = format === "Surge" ? await api.importSurge(text,dry) : format === "Clash" ? await api.importClash(text,dry) : await api.importNodes(text,dry);
+      const result = format === "Surge" ? await api.importSurge(text,dry,override) : format === "Clash" ? await api.importClash(text,dry,override) : await api.importNodes(text,dry);
       const r: ImportResult = "proxies" in result ? {...result,format,imported:[],skipped:result.dropped} : result;
       if (dry) {setPreview(r);if ("proxies" in result) setCounts(result);}
       else {
@@ -109,26 +110,20 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
           )}
         </div>
       )}
-      {preview && (
-        <div className="mt-3 rounded-lg bg-fg/[0.03] p-3 text-[12px]">
-          <div className="font-medium">{counts ? t("imp.configCounts",{nodes:counts.proxies,groups:counts.groups,rules:counts.rules}) : t("imp.found", { n: preview.imported.length, format: formats[preview.format] ? t(formats[preview.format] as "imp.fmt.links") : preview.format })}</div>
-          <div className="mt-1 text-muted">{preview.imported.join(", ")}</div>
-          {counts && (
-            <div className="mt-2 space-y-0.5 text-muted">
-              {!!counts.proxy_names?.length && <div className="truncate">{t("clash.nodes")}: {names(counts.proxy_names)}</div>}
-              {!!counts.group_names?.length && <div className="truncate">{t("clash.groups")}: {names(counts.group_names)}</div>}
-              {counts.replaces && <div className="font-medium text-fg">{t("clash.replaces", { p: counts.replaces.proxies, g: counts.replaces.groups, r: counts.replaces.rules })}</div>}
-              <div>{t("clash.keeps")}</div>
-              {!!counts.subscriptions_join?.length && <div>{t("clash.subsJoin", { subs: counts.subscriptions_join.join(", "), group: counts.main_group ?? "" })}</div>}
-              <div>{t("clash.restorePoint")}</div>
-            </div>
-          )}
-          {preview.skipped?.map((s, i) => (
-            <div key={`${s.item}-${i}`} className="mt-1 text-bad">
-              {t("imp.skipped", { item: s.item, reason: s.reason })}
-            </div>
-          ))}
-        </div>
+      {counts ? (
+        <ProfileImportPreview result={counts} override={override} onOverride={setOverride} />
+      ) : (
+        preview && (
+          <div className="mt-3 rounded-lg bg-fg/[0.03] p-3 text-[12px]">
+            <div className="font-medium">{t("imp.found", { n: preview.imported.length, format: formats[preview.format] ? t(formats[preview.format] as "imp.fmt.links") : preview.format })}</div>
+            <div className="mt-1 text-muted">{preview.imported.join(", ")}</div>
+            {preview.skipped?.map((s, i) => (
+              <div key={`${s.item}-${i}`} className="mt-1 text-bad">
+                {t("imp.skipped", { item: s.item, reason: s.reason })}
+              </div>
+            ))}
+          </div>
+        )
       )}
     </Modal>
   );

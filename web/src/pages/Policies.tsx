@@ -1,3 +1,4 @@
+import { changeText } from "../errors";
 import { useState } from "react";
 import { ArrowDownUp, Check, Download, Layers, Loader2, Plus, Search, Share2, Trash2, Zap } from "lucide-react";
 import { api, type GroupState } from "../api";
@@ -246,7 +247,7 @@ export default function Policies() {
                           aria-label={`Remove ${n.name}`}
                           onClick={async () => {
                             try {
-                              toast.ok((await api.removeNodes([n.name])).summary);
+                              toast.ok(changeText(await api.removeNodes([n.name]), t));
                               reload();
                               refresh();
                             } catch (e) {

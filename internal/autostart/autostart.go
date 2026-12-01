@@ -1,5 +1,6 @@
 // Package autostart opens the Linker app when the user logs in: a
-// LaunchAgent on macOS, the Run registry key on Windows.
+// LaunchAgent on macOS, the Run registry key on Windows, an XDG autostart
+// entry on Linux.
 package autostart
 
 import "errors"

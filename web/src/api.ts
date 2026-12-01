@@ -7,6 +7,8 @@ export interface ApiError {
   suggestion?: string;
   retryable: boolean;
   details?: Record<string, string>; // e.g. a busy port: reason, setting, listen, free_listen
+  reason_code?: string; // which known problem (docs/api.md, reason codes)
+  reason_args?: Record<string, string>;
 }
 
 export class LinkerError extends Error {
@@ -44,6 +46,8 @@ export interface Status {
   nodes: number;
   groups?: GroupState[];
   last_error?: string;
+  last_error_code?: string;
+  last_error_args?: Record<string, string>;
   warnings?: string[];
   nicknames?: Record<string, string>;
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
@@ -62,6 +66,8 @@ export interface Change {
   revision: string;
   reloaded: boolean;
   summary: string;
+  summary_code?: string; // what it did, for translation (docs/api.md, summary codes)
+  summary_args?: Record<string, string>;
   warnings?: string[];
   selected?: { group: string; member: string }; // a line the change picked on its own
 }
@@ -157,6 +163,8 @@ export interface Subscription {
   updated_at?: string; // last successful update
   last_attempt?: string;
   last_error?: string;
+  last_error_code?: string;
+  last_error_args?: Record<string, string>;
   failures?: number; // failed updates in a row
   usage?: SubscriptionUsage;
   suggested_interval?: string;
@@ -590,10 +598,10 @@ export const api = {
   test: (req: { names?: string[]; group?: string; timeout_ms?: number }) =>
     call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),
   nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),
-  importSurge: (conf: string, dry_run = false) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run}),
+  importSurge: (conf: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run, override}),
 	 detectProfiles: () => call<{profiles:MigrationCandidate[]}>("GET", "/v1/profile/detect"),
-	 migrateProfile: (id:string,dry_run:boolean,preview_id?:string) => call<ProfileMigrationResult>("POST","/v1/profile/migrate",{id,dry_run,preview_id}),
-  importClash: (yaml: string, dry_run = false) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run}),
+	 migrateProfile: (id:string,dry_run:boolean,preview_id?:string,override?:string[]) => call<ProfileMigrationResult>("POST","/v1/profile/migrate",{id,dry_run,preview_id,override}),
+  importClash: (yaml: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run, override}),
   importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
   nodeShare: (name: string, secrets = false) =>
@@ -613,7 +621,7 @@ export const api = {
   addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string }) =>
     call<Change>("POST", "/v1/subscriptions/add", { ...s, update: true }),
   updateSubscriptions: (names?: string[]) =>
-    call<{ name: string; nodes: number; error?: string }[]>("POST", "/v1/subscriptions/update", { names }),
+    call<{ name: string; nodes: number; error?: string; error_code?: string; error_args?: Record<string, string> }[]>("POST", "/v1/subscriptions/update", { names }),
   removeSubscription: (name: string) => call<Change>("POST", "/v1/subscriptions/remove", { names: [name] }),
   profile: () => call<{ yaml: string; revision: string }>("GET", "/v1/profile"),
   putProfile: (yaml: string, revision: string, dryRun = false) =>
@@ -660,6 +668,16 @@ export interface ProfileImportResult extends Change {
   replaces?: { proxies: number; groups: number; rules: number }; // what of the current profile it replaces
   subscriptions_join?: string[]; // kept subscriptions whose lines join main_group
   main_group?: string;
+  // Settings of this computer the config sets differently: kept unless
+  // named in the request's override. dns.hosts and dns.policy are counts.
+  settings?: ImportSetting[];
+}
+
+export interface ImportSetting {
+  key: "mode" | "test_url" | "dns.direct" | "dns.hosts" | "dns.policy";
+  current: string;
+  imported: string;
+  overridden: boolean;
 }
 
 export interface MigrationCandidate {

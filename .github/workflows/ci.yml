@@ -42,6 +42,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Desktop proxy tools (Linux system proxy tests use the real gsettings and kwriteconfig)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends gsettings-desktop-schemas kde-cli-tools
       - name: Vet
         shell: bash
         run: make vet
@@ -139,3 +142,43 @@ jobs:
         with:
           name: Linker-macos-arm64
           path: bin/Linker.app
+
+  # The Linux desktop app: build it, package the .deb and the AppImage,
+  # install the .deb and start the app on a virtual display.
+  linux-app:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: GTK 4, WebKitGTK 6.0 and a virtual display
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus x11-apps imagemagick desktop-file-utils
+      - name: Build
+        run: make linux-app
+      - name: Package (.deb, AppImage)
+        run: |
+          tool=$(sh scripts/fetch-appimagetool.sh "$RUNNER_TEMP")
+          APPIMAGETOOL=$tool sh scripts/linux-package.sh "$(git describe --tags --always)" ${{ matrix.arch }}
+          dpkg-deb -I dist/*.deb
+          ls -l dist
+          test -f dist/*.AppImage
+      - name: Install the .deb and start the app
+        run: |
+          sudo apt-get install -y -q ./dist/*.deb
+          desktop-file-validate /usr/share/applications/dev.linker.app.desktop
+          echo "user namespaces restricted: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo n/a)"
+          ls -l /etc/apparmor.d/dev.linker.app
+          LINKER_SMOKE_SANDBOX=1 sh scripts/linux-app-smoke.sh linux-app.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Linker-linux-${{ matrix.arch }}
+          path: |
+            dist/*
+            linux-app.png

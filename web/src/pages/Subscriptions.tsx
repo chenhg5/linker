@@ -1,3 +1,4 @@
+import { changeText, reasonText } from "../errors";
 import { useState } from "react";
 import { Loader2, Plus, RefreshCw, Rss, SlidersHorizontal, Trash2 } from "lucide-react";
 import { api, type Subscription } from "../api";
@@ -39,7 +40,7 @@ export default function Subscriptions() {
     setUpdating(name ?? "*");
     try {
       const res = await api.updateSubscriptions(name ? [name] : undefined);
-      for (const r of res) r.error ? toast.fail(`${r.name}: ${r.error}`) : toast.ok(t("sub.nodesResult", { name: r.name, n: r.nodes }));
+      for (const r of res) r.error ? toast.fail(`${r.name}: ${(reasonText(r.error_code, r.error_args, r.error, t)?.text ?? r.error)}`) : toast.ok(t("sub.nodesResult", { name: r.name, n: r.nodes }));
     } catch (e) {
       toast.fail(e);
     } finally {
@@ -83,7 +84,7 @@ export default function Subscriptions() {
               {s.usage && (s.usage.total > 0 || s.usage.expire) && <PlanBar usage={s.usage} />}
               {s.last_error && (
                 <div className="mt-1 text-[12px] text-bad">
-                  <div className="truncate">{t("sub.failing", { n: s.failures ?? 1, error: s.last_error })}</div>
+                  <div className="truncate">{t("sub.failing", { n: s.failures ?? 1, error: reasonText(s.last_error_code, s.last_error_args, s.last_error, t)?.text ?? s.last_error })}</div>
                   <div className="truncate text-muted">{s.updated_at ? t("sub.usingCache", { n: s.nodes, ago: ago(t, s.updated_at) }) : t("sub.neverOk")}</div>
                 </div>
               )}
@@ -99,7 +100,7 @@ export default function Subscriptions() {
               aria-label={`Remove ${s.name}`}
               onClick={async () => {
                 try {
-                  toast.ok((await api.removeSubscription(s.name)).summary);
+                  toast.ok(changeText(await api.removeSubscription(s.name), t));
                   reload();
                   refresh();
                 } catch (e) {

@@ -384,16 +384,17 @@ enhanced-mode activation and excludes update handoff state.
 
 `linker profile import-surge --file profile.conf --dry-run` previews a Surge
 configuration; omit `--dry-run` to apply. `--file -` reads stdin. The import
-replaces nodes, groups, rule sets, chains and routing rules, adds policy-path
-subscriptions, and applies supplied DNS entries. Local listeners, enhanced-mode
-settings, and DNS fields absent from the input remain unchanged. A recovery point
-is saved through the normal backup transaction before application.
+replaces nodes, groups, rule sets, chains and routing rules and adds policy-path
+subscriptions. The settings of this computer stay as they are (see [Settings
+kept on import](#settings-kept-on-import)). A recovery point is saved through the
+normal backup transaction before application.
 
 The import dialog detects full Surge/Clash configurations by content. Preview
 shows counts and every skipped entry before replacing routing configuration.
 Proxy links and policy lists continue to append nodes.
 
-Supported sections are Proxy, Proxy Group, Rule, Host and General (dns-server).
+Supported sections are Proxy, Proxy Group, Rule, Host and General (dns-server,
+proxy-test-url).
 Modern VMess requires vmess-aead=true. Supported transports include TCP and WS,
 with TLS options, and TUIC v5 uses uuid/password; TUIC v4 is reported as
 unsupported. Snell maps psk, version (4/5/6), obfs and obfs-host to the shared
@@ -409,15 +410,48 @@ sets, also when nested in logical conditions. A missing FINAL adds MATCH with a
 warning; entries after FINAL are skipped.
 
 Host address/alias entries map to dns.hosts; server: entries map to dns.policy.
-dns-server sets direct resolvers, preserving existing remote DNS settings. MITM,
+dns-server maps to dns.direct and proxy-test-url to test_url. These are settings
+of this computer: they are offered, not applied (see below). MITM,
 Script, Rewrite sections and unmapped parameters are reported with section/line
 locations. No diagnostic includes original credential or resource URL values.
 Protocol syntax follows the [Surge manual](https://manual.nssurge.com/policies/overview.html)
 and [external policy syntax](https://manual.nssurge.com/policy-groups/policy-including.html).
 
+## Settings kept on import
+
+Importing a whole Clash or Surge configuration (including migration) replaces the
+routing configuration only: nodes, groups, rules, rule sets and chains. Settings
+that belong to this computer are kept: mode, the global policy, listen and
+browser listen addresses, LAN access, enhanced mode (`tun`, `fake_ip`,
+`tun_preserve_tailscale`), `test_url`, DNS (remote, direct, hosts and policy),
+nicknames and network policies. Subscriptions are kept too.
+
+When the imported configuration sets one of these to something else, the result
+lists it under `settings` (`key`, `current`, `imported`, `overridden`), and the
+preview shows it with a choice to take the configuration's value. Nothing is taken
+unless asked: `linker profile import-clash --file c.yaml --override mode,dns.hosts`,
+the `override` field of the API, or the checkbox in the app. Keys that can be taken:
+
+| Key | Clash | Surge |
+| --- | --- | --- |
+| `mode` | `mode` | |
+| `test_url` | | `proxy-test-url` |
+| `dns.direct` | | `dns-server` |
+| `dns.hosts` | `hosts` | `[Host]` addresses and aliases |
+| `dns.policy` | `dns.nameserver-policy` | `[Host]` `server:` entries |
+
+For `dns.hosts` and `dns.policy` the result shows entry counts; URLs are shown
+without user info or query. Listen addresses and LAN access are never taken from
+another configuration: its ports are rarely right for this computer.
+
+Before this, a Clash import reset mode, enhanced mode, the test URL and other
+settings to defaults, and dropped the configuration's hosts silently; a Surge
+import replaced DNS whenever the configuration had any.
+
 ## Migrate from an installed proxy application
 
-Home's welcome screen and Configuration backups provide **Migrate from Surge /
+Home's first-run guide (where a detected configuration is recommended first), its
+welcome screen and Configuration backups provide **Migrate from Surge /
 Clash**. Choose a detected configuration, preview supported node/group/rule counts
 and skipped entries, then import. The source application files remain unchanged;
 Linker saves its own normal recovery point before applying. A source changed after
@@ -432,6 +466,8 @@ linker profile migrate --from source_ID --preview PREVIEW_ID
 `--from` is an ID from detection, not a path. Without `--preview`, CLI migration
 validates a fresh preview before applying. The underlying Surge/Clash importer
 defines which settings can be carried over; its skipped entries remain visible.
+`--override` works as for the importers ([Settings kept on
+import](#settings-kept-on-import)).
 
 Known locations include Surge's macOS application-support and iCloud Documents
 folders, the shared `~/.config/clash` folder of ClashX / ClashX Pro, and Clash Verge
