@@ -84,7 +84,7 @@ export default function Home() {
   const qualityTone = { great: "text-good", ok: "text-warn", slow: "text-bad", down: "text-bad", unknown: "text-muted" }[q];
   const modes = [
     { value: "rule", label: t("home.mode.smart"), body: t("home.mode.smartBody") },
-    { value: "global", label: t("home.mode.all"), body: t("home.mode.allBody") },
+    { value: "global", label: t("home.mode.allShort"), body: t("home.mode.allBody") },
     { value: "direct", label: t("home.mode.pause"), body: t("home.mode.pauseBody") },
   ];
   const mode = modes.find((m) => m.value === status.mode) ?? modes[0];
@@ -161,7 +161,7 @@ export default function Home() {
           </button>
           <div className="card p-4">
             <div className="text-[12px] text-muted">{t("home.how")}</div>
-            <div className="mt-2.5">
+            <div className="mt-2.5 max-w-full overflow-hidden">
               <Segmented value={mode.value} options={modes} onChange={setMode} />
             </div>
             <p className="mt-2 text-[11.5px] leading-snug text-muted">{mode.body}</p>
