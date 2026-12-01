@@ -241,9 +241,21 @@ func (c *Client) Version() string { return c.info().Version }
 
 func (c *Client) Running() bool { return c.info().Running }
 
-func (c *Client) Check(config []byte) error { return c.quick("/check", startReq{Config: config}, nil) }
+// StartTimeout bounds a start (and a config check) in the helper. The
+// first start there can take a while: the helper keeps its own cache, so
+// the rule sets download again, over a network that is just being
+// rerouted through the new interface.
+var StartTimeout = 3 * time.Minute
 
-func (c *Client) Start(config []byte) error { return c.quick("/start", startReq{Config: config}, nil) }
+func (c *Client) slow(path string, in, out any) error {
+	ctx, cancel := context.WithTimeout(context.Background(), StartTimeout)
+	defer cancel()
+	return c.call(ctx, path, in, out)
+}
+
+func (c *Client) Check(config []byte) error { return c.slow("/check", startReq{Config: config}, nil) }
+
+func (c *Client) Start(config []byte) error { return c.slow("/start", startReq{Config: config}, nil) }
 
 func (c *Client) Stop() error { return c.quick("/stop", nil, nil) }
 

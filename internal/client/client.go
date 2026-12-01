@@ -33,12 +33,12 @@ func New(home string) (*Client, error) {
 		}
 		return nil, &api.Error{Code: api.CodeUnavailable, Message: "cannot read daemon file: " + err.Error(), Retryable: true}
 	}
-	return &Client{base: "http://" + ep.Addr, token: ep.Token, http: &http.Client{Timeout: 2 * time.Minute}}, nil
+	return &Client{base: "http://" + ep.Addr, token: ep.Token, http: &http.Client{Timeout: 5 * time.Minute}}, nil
 }
 
 // NewWith builds a client for an explicit address and token.
 func NewWith(addr, token string) *Client {
-	return &Client{base: "http://" + addr, token: token, http: &http.Client{Timeout: 2 * time.Minute}}
+	return &Client{base: "http://" + addr, token: token, http: &http.Client{Timeout: 5 * time.Minute}}
 }
 
 // Do sends a request; in is JSON-encoded when non-nil; out receives the response.

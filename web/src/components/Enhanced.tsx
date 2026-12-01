@@ -25,7 +25,16 @@ export function EnhancedSwitch() {
       refresh();
     }
   };
-  return <Switch label={t("tun.title")} on={!!status?.tun} disabled={!available || busy} onChange={set} />;
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      {busy && (
+        <span className="whitespace-nowrap text-[11.5px] text-muted" title={t("tun.installingHint")}>
+          {t("tun.installing")}
+        </span>
+      )}
+      <Switch label={t("tun.title")} on={!!status?.tun} disabled={!available || busy} onChange={set} />
+    </span>
+  );
 }
 
 // EnhancedState is one line about the helper under the switch.
