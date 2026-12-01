@@ -229,7 +229,7 @@ var tools = []tool{
 			"proxies": strs("members: node or group names, DIRECT, REJECT"), "use": strs("subscriptions whose nodes are added"),
 			"filter": str("with use: keep node names matching this regex"), "include_all": boolean("add every node"),
 			"country": str("add nodes that exit in this country (ISO code, measured)"), "strategy": str("load-balance: round-robin or consistent-hashing"),
-			"url": str("health check URL (url-test, fallback, load-balance)"), "interval": str("health check interval, e.g. 5m"),
+			"url": str("health check URL (url-test, fallback, load-balance)"), "interval": str("health check interval, e.g. 5m"), "timeout": map[string]any{"type": "integer", "description": "fallback: milliseconds one health check may take (default 5000)"},
 			"dry_run": boolean("validate only"),
 		}, "name", "type"), Annotations: changes, call: wrapped("/v1/groups/set", "group")},
 	{Name: "remove_group", Description: "Remove a policy group. Refused while other groups, chains (via), rules, the global policy or network policies use it; the error's details list them, so change those first. Saves a recovery point first.",

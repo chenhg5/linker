@@ -232,6 +232,8 @@ type Group struct {
 	URL       string `yaml:"url,omitempty" json:"url,omitempty"`
 	Interval  string `yaml:"interval,omitempty" json:"interval,omitempty"`
 	Tolerance int    `yaml:"tolerance,omitempty" json:"tolerance,omitempty"`
+	// Timeout (ms) bounds one health check of a fallback group (default 5000).
+	Timeout int `yaml:"timeout,omitempty" json:"timeout,omitempty"`
 }
 
 // UsesFakeIP reports whether enhanced mode answers DNS with fake IPs.
@@ -434,6 +436,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			errs = append(errs, fmt.Errorf("group %q: strategy is for load-balance groups", g.Name))
 		case g.Strategy != StrategyRoundRobin && g.Strategy != StrategyConsistentHashing:
 			errs = append(errs, fmt.Errorf("group %q: strategy %q, want round-robin or consistent-hashing", g.Name, g.Strategy))
+		}
+		if g.Timeout < 0 {
+			errs = append(errs, fmt.Errorf("group %q: timeout %d, want milliseconds (0 for the default)", g.Name, g.Timeout))
 		}
 		if g.Pick != "" && g.Pick != PickSpeed {
 			errs = append(errs, fmt.Errorf("group %q: pick %q, want speed or nothing", g.Name, g.Pick))

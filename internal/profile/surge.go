@@ -122,6 +122,15 @@ func SurgeForImport(body []byte) (*Profile, []ImportWarning, error) {
 					warn(e, "invalid interval")
 					valid = false
 				}
+			case "timeout":
+				// Surge: seconds per health check; Linker: milliseconds.
+				if n, err := strconv.ParseFloat(v, 64); err == nil && n > 0 {
+					if g.Type == GroupFallback {
+						g.Timeout = int(n * 1000)
+					}
+				} else {
+					warn(e, "invalid timeout")
+				}
 			case "tolerance":
 				n, err := strconv.Atoi(v)
 				if err != nil || n < 0 {

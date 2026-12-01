@@ -172,6 +172,18 @@ func (c *Core) Groups() ([]core.GroupState, error) {
 	}
 	var out []core.GroupState
 	for _, ob := range b.Outbound().Outbounds() {
+		if fb, ok := ob.(*fallback); ok {
+			st := core.GroupState{Name: ob.Tag(), Type: "fallback", Members: fb.All()}
+			if sel := fb.Selected(""); sel != nil {
+				st.Selected = sel.Tag()
+				st.Now = group.RealTag(sel, "")
+			}
+			if u := fb.Unhealthy(); len(u) > 0 {
+				st.Unhealthy = u
+			}
+			out = append(out, st)
+			continue
+		}
 		if lb, ok := ob.(*loadBalance); ok {
 			st := core.GroupState{Name: ob.Tag(), Type: "load-balance", Strategy: "round-robin", Members: lb.All()}
 			if lb.hashing {

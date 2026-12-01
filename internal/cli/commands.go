@@ -940,6 +940,7 @@ func init() {
 				{Name: "strategy", Kind: KindString, Usage: "load-balance: round-robin (default) or consistent-hashing"},
 				{Name: "url", Kind: KindString, Usage: "url-test, fallback, load-balance: health check URL"},
 				{Name: "interval", Kind: KindString, Usage: "health check interval, e.g. 5m"},
+				{Name: "timeout", Kind: KindInt, Usage: "fallback: milliseconds one health check may take (default 5000)"},
 			},
 			Example: "linker group set --name Balance --type load-balance --proxies hk-01,jp-01 --strategy consistent-hashing",
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -952,7 +953,7 @@ func init() {
 					}
 				}
 				g := profile.Group{Name: e.Str("name"), Type: e.Str("type"), Proxies: members, Use: e.Strs("use"), Filter: e.Str("filter"),
-					IncludeAll: e.Bool("include-all"), Country: e.Str("country"), Strategy: e.Str("strategy"), URL: e.Str("url"), Interval: e.Str("interval")}
+					IncludeAll: e.Bool("include-all"), Country: e.Str("country"), Strategy: e.Str("strategy"), URL: e.Str("url"), Interval: e.Str("interval"), Timeout: e.Int("timeout")}
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/set", api.GroupSet{Group: g, DryRun: dry(e)})
 			},
 			Human: humanChange,

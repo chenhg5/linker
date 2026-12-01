@@ -120,6 +120,9 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 		if grp.Type != GroupLoadBalance {
 			grp.Tolerance = clashInt(g["tolerance"])
 		}
+		if grp.Type == GroupFallback {
+			grp.Timeout = clashInt(g["timeout"]) // milliseconds, as Linker's
+		}
 		if f, ok := g["filter"].(string); ok && f != "" {
 			grp.Filter = f
 		}

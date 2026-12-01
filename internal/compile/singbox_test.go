@@ -148,21 +148,34 @@ func TestModes(t *testing.T) {
 	}
 }
 
-func TestFallbackWarns(t *testing.T) {
-	p, err := profile.Parse([]byte("proxies: [{uri: \"trojan://pw@hk.example.com:443#HK\"}]\ngroups: [{name: F, type: fallback, proxies: [HK]}]\nrules: [\"MATCH,F\"]\n"))
-	if err != nil {
-		t.Fatal(err)
+// Fallback groups compile to Linker's own outbound, with their health
+// check settings; with NoLinkerGroups (an old Helper) to url-test.
+func TestFallbackGroups(t *testing.T) {
+	y := `test_url: https://check.example.com/204
+proxies:
+  - uri: "trojan://pw@hk.example.com:443#HK"
+groups:
+  - {name: Proxy, type: select, proxies: [HK, DIRECT]}
+  - {name: F, type: fallback, proxies: [HK, DIRECT], interval: 1h, timeout: 2500}
+rules: ["MATCH,F"]
+`
+	find := func(m map[string]any) map[string]any {
+		for _, o := range m["outbounds"].([]any) {
+			if o.(map[string]any)["tag"] == "F" {
+				return o.(map[string]any)
+			}
+		}
+		t.Fatal("no F")
+		return nil
 	}
-	r, err := p.Resolve(nil)
-	if err != nil {
-		t.Fatal(err)
+	f := find(build(t, y, Options{}))
+	if f["type"] != TypeFallback || f["url"] != "https://check.example.com/204" || f["interval"] != "1h" || f["timeout"] != "2500ms" ||
+		fmt.Sprint(f["outbounds"]) != "[HK DIRECT]" {
+		t.Fatalf("fallback: %v", f)
 	}
-	res, err := SingBox(r, Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if len(res.Warnings) != 1 {
-		t.Fatalf("warnings = %v", res.Warnings)
+	f = find(build(t, y, Options{NoLinkerGroups: true}))
+	if f["type"] != "urltest" || f["idle_timeout"] != "1h" {
+		t.Fatalf("fallback for an old Helper: %v", f)
 	}
 }
 
@@ -392,7 +405,7 @@ rules:
 	if o["Home"]["detour"] != "LB" || o["HK"]["detour"] != nil {
 		t.Fatalf("detour: Home %v, HK %v", o["Home"]["detour"], o["HK"]["detour"])
 	}
-	o = obs(build(t, y, Options{NoLoadBalance: true}))
+	o = obs(build(t, y, Options{NoLinkerGroups: true}))
 	if o["LB"]["type"] != "urltest" || o["LB"]["strategy"] != nil {
 		t.Fatalf("old helper: %v", o["LB"])
 	}

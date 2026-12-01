@@ -54,6 +54,11 @@ const (
 // sing-box has no such type.
 const TypeLoadBalance = "linker-load-balance"
 
+// TypeFallback is Linker's own sing-box outbound type for fallback groups:
+// the first member that is up, in order, switching back when an earlier
+// one recovers. Like TypeLoadBalance, only Linker's core knows it.
+const TypeFallback = "linker-fallback"
+
 // urlTestIdleTimeout is sing-box's default idle_timeout for url-test groups.
 const urlTestIdleTimeout = 30 * time.Minute
 
@@ -89,10 +94,10 @@ type Options struct {
 	// address with Secret, for traffic and connection views.
 	Controller string
 	Secret     string
-	// NoLoadBalance compiles load-balance groups as url-test, for a core
-	// that does not know Linker's load-balance outbound (an older Linker
-	// Helper).
-	NoLoadBalance bool
+	// NoLinkerGroups compiles load-balance and fallback groups as
+	// url-test, for a core that does not know Linker's own outbounds (an
+	// older Linker Helper).
+	NoLinkerGroups bool
 }
 
 // Result is the compiled config plus notes about approximations.
@@ -367,7 +372,7 @@ func (c *compiler) group(g profile.ResolvedGroup) obj {
 		}
 		return o
 	case profile.GroupLoadBalance:
-		if !c.opt.NoLoadBalance {
+		if !c.opt.NoLinkerGroups {
 			o := obj{"type": TypeLoadBalance, "tag": g.Name, "outbounds": g.Members, "strategy": firstNonEmpty(g.Strategy, StrategyRoundRobin)}
 			o["url"] = firstNonEmpty(g.URL, c.r.TestURL)
 			if g.Interval != "" {
@@ -378,10 +383,21 @@ func (c *compiler) group(g profile.ResolvedGroup) obj {
 		}
 		c.warn("group %q: the Linker Helper is too old for load balancing; using url-test until it is updated", g.Name)
 		fallthrough
-	default: // url-test, fallback
-		if g.Type == profile.GroupFallback {
-			c.warn("group %q: fallback is approximated by url-test until Linker's own selector lands", g.Name)
+	case profile.GroupFallback:
+		if !c.opt.NoLinkerGroups {
+			o := obj{"type": TypeFallback, "tag": g.Name, "outbounds": g.Members, "url": firstNonEmpty(g.URL, c.r.TestURL)}
+			if g.Interval != "" {
+				o["interval"] = g.Interval
+			}
+			if g.Timeout > 0 {
+				o["timeout"] = fmt.Sprintf("%dms", g.Timeout)
+			}
+			c.warn("group %q: %s is a Linker extension to sing-box; only Linker's embedded core runs this config", g.Name, TypeFallback)
+			return o
 		}
+		c.warn("group %q: the Linker Helper is too old for fallback groups; using url-test until it is updated", g.Name)
+		fallthrough
+	default: // url-test
 		u := g.URL
 		if u == "" {
 			u = c.r.TestURL
