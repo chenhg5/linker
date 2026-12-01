@@ -118,8 +118,11 @@ linux-package: linux-app
 	sh scripts/linux-package.sh "$(VERSION)" "$$(go env GOARCH)"
 
 # The Windows desktop app (no cgo): bin/Linker.exe for GOARCH (default amd64).
+# FLAVOR=preview builds bin/Linker-Preview.exe: "Linker Preview" with its own
+# data folder, port 9098 and login item, beside the official app.
 # Resources are regenerated for every build so VERSION cannot go stale.
 # Remove the object on success or failure; direct Go builds stay unaffected.
+WINDOWS_EXE = $(if $(filter preview,$(FLAVOR)),Linker-Preview.exe,Linker.exe)
 windows-app:
 	@set -eu; \
 		arch=$${GOARCH:-amd64}; \
@@ -130,7 +133,7 @@ windows-app:
 			--file-version "$(VERSION)" --product-version "$(VERSION)"; \
 		test -s "$$resource"; \
 		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -tags "production,$(TAGS)" -trimpath \
-			-ldflags "$(LDFLAGS) -H windowsgui" -o bin/Linker.exe ./cmd/linker-app
+			-ldflags "$(LDFLAGS) -X main.flavor=$(FLAVOR) -H windowsgui" -o bin/$(WINDOWS_EXE) ./cmd/linker-app
 
 # Inspect the actual PE, extracted version/manifest, and every icon size.
 # Example: make windows-resource-check EXE=bin/Linker.exe KIND=gui VERSION=v1.2.3

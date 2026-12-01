@@ -46,10 +46,11 @@ func On(settings map[string]bool, category string) bool {
 }
 
 // Key identifies "the same thing" for throttling: the code and what it is
-// about (a subscription, a group, a version, a network policy).
+// about (a subscription, a group, a version, a network policy, a module, the
+// site or app of a temporary rule).
 func Key(code string, args map[string]string) string {
 	k := code
-	for _, a := range []string{"name", "group", "version"} {
+	for _, a := range []string{"name", "group", "version", "subject"} {
 		if v := args[a]; v != "" {
 			k += "|" + v
 		}

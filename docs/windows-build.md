@@ -9,7 +9,11 @@ GOARCH=arm64 make windows-app VERSION=v0.3.0
 make cross VERSION=v0.3.0 CROSS_TARGETS=windows/amd64
 ```
 
-The output is `bin/Linker.exe`. The target runs pinned
+The output is `bin/Linker.exe`. `make windows-app FLAVOR=preview` builds
+`bin/Linker-Preview.exe` instead: "Linker Preview", with its own data folder
+(`%APPDATA%\linker-preview`), API port 9098 and login item, for testing beside
+the official app; it does not register `linker://` links. `make cross
+FLAVOR=preview` builds the matching CLI. The target runs pinned
 `github.com/tc-hib/go-winres@v0.3.3` on the build host before cross-compiling
 the app. Go downloads the tool on first use. The existing
 `cmd/linker-app/build/icon-1024.png` supplies the Explorer icon at multiple

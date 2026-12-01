@@ -118,3 +118,24 @@ func TestTexts(t *testing.T) {
 		t.Fatalf("zh title %q", title)
 	}
 }
+
+// Temporary rules for different sites or apps ending within the hour are
+// each told about; the same one again is not.
+func TestDecideTemporaryBySubject(t *testing.T) {
+	t0 := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	settings := map[string]bool{api.NoteTemporary: true}
+	last := map[string]time.Time{}
+	send := func(subject string, at time.Time) bool {
+		_, key, ok := Decide(ev(api.EvTempExpired, map[string]string{"subject": subject}, at), settings, last, at)
+		if ok {
+			last[key] = at
+		}
+		return ok
+	}
+	if !send("chatgpt.com", t0) || !send("Telegram", t0.Add(time.Minute)) {
+		t.Fatal("a second temporary rule ending was not told about")
+	}
+	if send("chatgpt.com", t0.Add(30*time.Minute)) {
+		t.Fatal("the same temporary rule again within an hour")
+	}
+}
