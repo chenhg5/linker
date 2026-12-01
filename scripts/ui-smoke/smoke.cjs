@@ -186,6 +186,7 @@ rules:
     bad("core starts with local-only nodes", e.message);
   }
 
+  englishCounts();
   const browser = await chromium.launch({ args: ["--no-proxy-server"] });
   const started = Date.now();
   try {
@@ -352,7 +353,7 @@ async function sweep(browser, base, theme, width, shots) {
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
       if (await apply.isEnabled()) throw new Error("configuration import enabled before preview");
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-      await dialog.getByText("1 lines · 1 groups · 2 rules", { exact: true }).waitFor();
+      await dialog.getByText("1 line · 1 group · 2 rules", { exact: true }).waitFor();
       if (!(await apply.isEnabled())) throw new Error("configuration import disabled after preview");
       await dialog.getByText(/tfo is not imported/).waitFor();
       await dialog.getByText(/test-url is not imported/).waitFor();
@@ -384,7 +385,7 @@ async function sweep(browser, base, theme, width, shots) {
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
       if (await apply.isEnabled()) throw new Error("migration enabled without preview");
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-      await dialog.getByText("1 lines · 1 groups · 1 rules", { exact: true }).waitFor();
+      await dialog.getByText("1 line · 1 group · 1 rule", { exact: true }).waitFor();
       if (!(await apply.isEnabled())) throw new Error("migration preview cannot be applied");
       if ((await page.content()).includes("migration-secret")) throw new Error("source credentials reached the UI");
       const sideways = await overflow(page);
@@ -545,7 +546,7 @@ rules:
 `);
       const before = (await api("GET", "/v1/groups")).map((g) => g.name).join(",");
       await dlg.getByRole("button", { name: "Preview", exact: true }).click();
-      await dlg.locator("text=/Replaces your \\d+ lines/").waitFor({ timeout: 5000 });
+      await dlg.locator("text=/Replaces your \\d+ lines?/").waitFor({ timeout: 5000 });
       await dlg.locator("text=Lines: Smoke SS").waitFor({ timeout: 3000 });
       await page.keyboard.press("Escape");
       await dlg.waitFor({ state: "detached" });
@@ -661,7 +662,7 @@ rules:
       const dialog = page.getByRole("dialog");
       await dialog.getByText("Migration fixture", { exact: true }).waitFor();
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-      await dialog.getByText("1 lines · 1 groups · 1 rules", { exact: true }).waitFor();
+      await dialog.getByText("1 line · 1 group · 1 rule", { exact: true }).waitFor();
       await dialog.getByRole("button", { name: "Import", exact: true }).click();
       await dialog.waitFor({ state: "detached" });
       if ((await api("GET", "/v1/status")).nodes !== 1) throw new Error("migration did not import the detected node");
@@ -723,6 +724,47 @@ async function languageAndKeys(browser, base, api, shots) {
 
   const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "keyboard");
   try {
+    await step(page, problems, shots, "pages this platform does not offer are hidden (tunnel audit outside macOS)", async () => {
+      const features = (await api("GET", "/v1/status")).features ?? {};
+      await page.goto(`${base}/#audit`);
+      await page.reload();
+      await page.waitForSelector("main h1");
+      const entry = await page.locator("aside button", { hasText: "Tunnel audit" }).count();
+      if (features.network_audit === false) {
+        if (entry) throw new Error("the sidebar shows Tunnel audit where it is not offered");
+        if (!(await page.locator("aside [aria-current=page]", { hasText: "Home" }).count())) throw new Error("#audit did not go back to Home");
+      } else if (!entry) throw new Error("the sidebar hides Tunnel audit where it is offered");
+    });
+    await step(page, problems, shots, "Linker stops answering mid-session: the offline screen shows retries, then recovers", async () => {
+      await page.goto(`${base}/#home`);
+      await page.reload();
+      await page.waitForSelector("main h1");
+      const down = (r) => r.abort("connectionrefused");
+      // In a browser (the CLI daemon): the command to start it.
+      await page.route("**/v1/status", down);
+      const browserTitle = page.getByText("Can't reach the Linker daemon", { exact: true });
+      await browserTitle.waitFor({ timeout: 15000 });
+      await page.getByText("linker daemon run", { exact: true }).waitFor();
+      await page.getByText(/Waited \d+ s · try \d+/).waitFor();
+      await page.screenshot({ path: path.join(shots, "offline-browser.png") });
+      await page.unroute("**/v1/status", down);
+      await browserTitle.waitFor({ state: "detached", timeout: 10000 });
+      // In the app: no command, a reconnecting message.
+      const app = (r) => r.fulfill({ json: { app: true, restart: true } });
+      await page.route("**/v1/app", app);
+      await page.route("**/v1/status", down);
+      const appTitle = page.getByText("Linker's background isn't responding. Reconnecting…", { exact: true });
+      await appTitle.waitFor({ timeout: 15000 });
+      if (await page.getByText("linker daemon run", { exact: true }).count()) throw new Error("the app shows the CLI command");
+      await page.screenshot({ path: path.join(shots, "offline-app.png") });
+      await page.unroute("**/v1/status", down);
+      await page.unroute("**/v1/app", app);
+      await appTitle.waitFor({ state: "detached", timeout: 10000 });
+      // The refused requests are the point of this step.
+      const rest = problems.filter((p) => !/v1\/status|ERR_CONNECTION_REFUSED|Failed to load resource/.test(p));
+      problems.length = 0;
+      problems.push(...rest);
+    });
     await step(page, problems, shots, "dialogs: focus moves in, Tab stays inside, Esc closes and gives focus back", async () => {
       await page.goto(`${base}/#locations`);
       await page.reload();
@@ -767,6 +809,37 @@ async function languageAndKeys(browser, base, api, shots) {
   } finally {
     await ctx.close();
   }
+}
+
+// englishCounts checks the English dictionary without a browser: counts
+// use the plural form ({n, plural, one {# line} other {# lines}}), so the
+// app never says "1 lines" or "line(s)".
+function englishCounts() {
+  const src = fs.readFileSync(path.join(__dirname, "..", "..", "web", "src", "i18n.tsx"), "utf8");
+  const enEnd = src.indexOf('"home.welcome": "欢迎使用 Linker"');
+  const en = src.slice(0, src.lastIndexOf("\n};", enEnd));
+  const entries = [...en.matchAll(/^\s*"([^"]+)":\s*"((?:[^"\\]|\\.)*)"/gm)].map((m) => [m[1], JSON.parse(`"${m[2]}"`)]);
+  // The app's own formatter, taken from the source.
+  const start = src.indexOf("export function format(");
+  const body = src
+    .slice(start, src.indexOf("\n}\n", start) + 3)
+    .replace(/export function format\([^)]*\): string/, "function format(s, vars)")
+    .replace("const forms: Record<string, string> = {};", "const forms = {};");
+  const format = new Function(`${body}; return format;`)();
+  const countVar = /\{(n|count|nodes|groups|rules|p|g|r|total|kept|renamed|days)\}\s+([a-z]+)\b/g;
+  const found = [];
+  for (const [key, value] of entries) {
+    if (value.includes("(s)")) found.push(`${key}: "(s)"`);
+    const plain = value.replace(/\{\w+, plural,(?:[^{}]|\{[^{}]*\})*\}/g, "");
+    for (const m of plain.matchAll(countVar)) if (/s$/.test(m[2]) && !["is", "was", "has", "this"].includes(m[2])) found.push(`${key}: "{${m[1]}} ${m[2]}" without a plural form`);
+    if (value.includes(", plural,")) {
+      const vars = Object.fromEntries([...value.matchAll(/\{(\w+)[,}]/g)].map((m) => [m[1], 1]));
+      const one = format(value, vars);
+      if (/\b1 [a-z]+s\b/.test(one) && !/\b1 (is|was|has)\b/.test(one)) found.push(`${key}: "${one}" with a count of 1`);
+    }
+  }
+  if (found.length) bad("English counts use plural forms", found.slice(0, 15).join("; "));
+  else ok("English counts use plural forms");
 }
 
 // routeSite adds ui-smoke.test on the Sites page with the page's own form.

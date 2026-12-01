@@ -41,6 +41,10 @@ func SnapshotNow(ctx context.Context) Snapshot {
 	}
 	return s
 }
+
+// Supported says whether Collect inspects this system.
+const Supported = true
+
 func Collect(ctx context.Context, targets []string) Report {
 	r := Report{Supported: true, Platform: "darwin", Snapshot: SnapshotNow(ctx), Limitations: []string{"Interface ownership is inferred, not a verified process-to-interface mapping.", "System route lookups do not prove an application's actual path, firewall permission or end-to-end connectivity.", "No DNS queries, pings, settings changes or VPN stop/start operations are performed.", "No guarantee is made for two VPN exit nodes or default-route owners. Inspect VPN settings explicitly."}}
 	if b, e := command(ctx, "/bin/ps", "-axo", "comm="); e == nil {

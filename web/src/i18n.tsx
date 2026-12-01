@@ -12,7 +12,7 @@ const en = {
   "migration.empty": "No configurations found. You can export a configuration from the other app and import it with Add lines.",
   "migration.sources": "Detected configurations",
   "migration.current": "Current",
-  "migration.counts": "{nodes} lines · {groups} groups",
+  "migration.counts": "{nodes, plural, one {# line} other {# lines}} · {groups, plural, one {# group} other {# groups}}",
   "migration.refresh": "Check again",
   "migration.replace": "Importing replaces your routing configuration and saves a recovery point first. Unsupported entries are listed below.",
   "migration.done": "Configuration migrated; a recovery point was saved",
@@ -82,7 +82,7 @@ const en = {
   "backup.tooLarge": "Backup files must be at most 8 MiB.",
   "backup.readFailed": "Could not read that file.",
   "backup.preview": "Review changes",
-  "backup.changes": "{n} changes",
+  "backup.changes": "{n, plural, one {# change} other {# changes}}",
   "backup.blocked": "This backup cannot be applied yet.",
   "backup.missingHint": "For missing node credentials or subscription addresses, export again on the source with Include credentials selected. Resolve missing resources, then preview again.",
   "backup.fileSensitive": "This file includes credentials. Values stay hidden in the difference preview.",
@@ -187,7 +187,7 @@ const en = {
   "audit.incomplete": "Check incomplete",
   "audit.preflightUnavailable": "The preflight could not finish. Enabling enhanced mode with your current settings.",
   "audit.ok": "No obvious risks found",
-  "audit.issues": "{n} things to look at",
+  "audit.issues": "{n, plural, one {# thing to look at} other {# things to look at}}",
   "audit.seen": "Networking software found: {list} · checked at {time}",
   "audit.details": "Details",
   "audit.noTunnels": "No virtual interfaces",
@@ -242,7 +242,13 @@ const en = {
   "nav.profile": "Profile",
   "state.running": "Running",
   "state.stopped": "Stopped",
-  "state.offline": "Daemon offline",
+  "state.offline": "Not responding",
+  "offline.appTitle": "Linker's background isn't responding. Reconnecting…",
+  "offline.progress": "Waited {s} s · try {n}",
+  "offline.restartBody": "Still no answer. Restarting Linker keeps your lines and settings; with the Linker Helper the proxy keeps working meanwhile.",
+  "offline.restart": "Restart Linker",
+  "offline.restarting": "Restarting…",
+  "offline.restartFailed": "Linker could not restart itself. Quit it and open it again.",
   "offline.title": "Can't reach the Linker daemon",
   "offline.body": "Start it with {cmd}. This page reconnects by itself.",
 
@@ -251,7 +257,7 @@ const en = {
   "ov.stopped": "The proxy core is stopped",
   "ov.on": "Linker is on",
   "ov.off": "Linker is off",
-  "ov.summary": "{nodes} nodes · {groups} policy groups",
+  "ov.summary": "{nodes, plural, one {# node} other {# nodes}} · {groups, plural, one {# policy group} other {# policy groups}}",
   "ov.startHint": "Start to route traffic through your rules",
   "ov.start": "Start",
   "ov.stop": "Stop",
@@ -275,7 +281,7 @@ const en = {
   "ov.check": "Check",
   "ov.matched": "matched {rule}",
   "ov.modeOnly": "{mode} mode",
-  "ov.uncertain": "{n} earlier rule(s) (GEOIP / GEOSITE / RULE-SET) are only checked live",
+  "ov.uncertain": "{n, plural, one {# earlier rule (GEOIP / GEOSITE / RULE-SET) is} other {# earlier rules (GEOIP / GEOSITE / RULE-SET) are}} only checked live",
 
   "start.title": "Get started",
   "start.body": "Linker needs at least one line (a proxy server) before it can route traffic.",
@@ -295,7 +301,7 @@ const en = {
   "pol.subtitle": "Pick a node per group, or let auto groups pick the fastest.",
   "pol.import": "Import nodes",
   "pol.test": "Test speed",
-  "pol.members": "{n} members",
+  "pol.members": "{n, plural, one {# member} other {# members}}",
   "pol.empty": "No policy groups yet",
   "pol.emptyBody": "Import nodes or add a subscription to get started.",
   "pol.allNodes": "All nodes",
@@ -321,12 +327,12 @@ const en = {
   "imp.fmt.surge": "Surge policy list",
   "imp.file": "Choose a configuration file",
   "imp.replace": "Detected {format} configuration. Preview first: importing replaces lines, groups and rules, and saves a recovery point.",
-  "imp.configCounts": "{nodes} lines · {groups} groups · {rules} rules",
+  "imp.configCounts": "{nodes, plural, one {# line} other {# lines}} · {groups, plural, one {# group} other {# groups}} · {rules, plural, one {# rule} other {# rules}}",
   "backup.reason.surge": "Before Surge import",
   "imp.body": "Paste the links your provider gave you (they start with vless://, ss://, trojan:// …). Many at once is fine. Surge and Clash configurations are detected automatically.",
   "imp.preview": "Preview",
   "imp.import": "Import",
-  "imp.found": "{n} line(s) ({format})",
+  "imp.found": "{n, plural, one {# line} other {# lines}} ({format})",
   "imp.skipped": "skipped {item}: {reason}",
 
   "req.title": "Requests",
@@ -346,7 +352,7 @@ const en = {
   "delay.now": "just now",
   "delay.min": "{n} min ago",
   "plan.left": "{left} left of {total}",
-  "plan.expires": "expires {date} ({n} days)",
+  "plan.expires": "expires {date} ({n, plural, one {# day} other {# days}})",
   "plan.expired": "expired {date}",
   "plan.used": "Data used",
   "plan.alert.expired": "Plan expired",
@@ -355,8 +361,8 @@ const en = {
   "plan.alert.low": "Data running low",
   "plan.of": "Plan · {name}",
   "sub.customized": "filtered or renamed",
-  "sub.failing": "Last update failed ({n} in a row): {error}",
-  "sub.usingCache": "Using the {n} lines from the last good update ({ago})",
+  "sub.failing": "Last update failed ({n, plural, one {# time} other {# times in a row}}): {error}",
+  "sub.usingCache": "Using the {n, plural, one {# line} other {# lines}} from the last good update ({ago})",
   "sub.neverOk": "It has not updated successfully yet.",
   "sub.updateOne": "Update {name} now",
   "sub.edit": "Edit {name}",
@@ -420,8 +426,8 @@ const en = {
   "stats.title": "Data usage",
   "stats.subtitle": "How much each app and line used, per day and month. Kept for 90 days on this computer.",
   "stats.today": "Today",
-  "stats.days": "{n} days",
-  "stats.inRange": "Last {n} days",
+  "stats.days": "{n, plural, one {# day} other {# days}}",
+  "stats.inRange": "{n, plural, one {Last day} other {Last # days}}",
   "stats.thisMonth": "This month",
   "stats.downUp": "download, upload",
   "stats.perDay": "Per day",
@@ -536,7 +542,7 @@ const en = {
   "sub.updateAll": "Update all",
   "sub.empty": "No subscriptions",
   "sub.emptyBody": "Add your provider's subscription link. Clash, base64 and plain link lists all work.",
-  "sub.line": "{nodes} lines · updated {ago}",
+  "sub.line": "{nodes, plural, one {# line} other {# lines}} · updated {ago}",
   "sub.every": "every {interval}",
   "sub.never": "never",
   "sub.justNow": "just now",
@@ -549,7 +555,7 @@ const en = {
   "sub.url": "URL",
   "sub.group": "Add to (usually leave as is)",
   "sub.addUpdate": "Add and update",
-  "sub.nodesResult": "{name}: {n} lines",
+  "sub.nodesResult": "{name}: {n, plural, one {# line} other {# lines}}",
 
   "ag.title": "AI assistant",
   "ag.subtitle": "Let AI tools like Claude Code or Codex manage Linker for you.",
@@ -630,13 +636,13 @@ const en = {
   "export.title": "Export nodes",
   "export.links": "Share links",
   "export.download": "Download",
-  "export.count": "{n} nodes",
+  "export.count": "{n, plural, one {# node} other {# nodes}}",
   "export.warn": "The export will contain every node's password and keys. Keep the file private.",
   "export.fromSub": "From a subscription: {list}. Better to share the subscription itself.",
   "export.skipped": "Left out {name}: {reason}",
   "export.noLink": "this type has no common share-link format; export it as Clash instead",
   "set.dnsSection": "Advanced · DNS",
-  "set.dns.count": "{n} entries",
+  "set.dns.count": "{n, plural, one {# entry} other {# entries}}",
   "set.dns.hosts": "Hosts",
   "set.dns.hosts.hint": "Fixed answers, like a hosts file: a name to IP addresses or to another domain. *.example.com covers subdomains.",
   "set.dns.policy": "DNS by domain",
@@ -697,7 +703,7 @@ const en = {
   "home.disconnect": "Disconnect",
   "home.tapToConnect": "Tap the button to connect",
   "home.using": "You're online through {place}",
-  "imp.done": "Added {n} lines",
+  "imp.done": "Added {n, plural, one {# line} other {# lines}}",
   "imp.fmt.links": "share links",
   "imp.fmt.base64": "subscription content",
   "imp.fmt.clash": "Clash config",
@@ -724,7 +730,7 @@ const en = {
   "home.auto": "Automatic (fastest)",
   "home.change": "Change",
   "home.used": "Used this session",
-  "home.conns": "{n} open connections",
+  "home.conns": "{n, plural, one {# open connection} other {# open connections}}",
   "home.stats": "At a glance",
   "net.title": "Network check",
   "net.short": "Not checked yet",
@@ -746,24 +752,24 @@ const en = {
   "net.vb.line": "Your own network is fine. Try another line, or pick Automatic.",
   "net.vb.offline": "This computer can't reach the internet. Check Wi-Fi or the cable.",
   "net.vb.off": "Linker is off, so only your own network was checked.",
-  "imp.doneSelected": "Added {n} lines and chose {line}",
+  "imp.doneSelected": "Added {n, plural, one {# line} other {# lines}} and chose {line}",
   "sub.addedSelected": "Added subscription \u201c{name}\u201d and chose {line}",
   "clash.nodes": "Lines",
   "clash.groups": "Groups",
-  "clash.replaces": "Replaces your {p} lines, {g} groups and {r} rules",
+  "clash.replaces": "Replaces your {p, plural, one {# line} other {# lines}}, {g, plural, one {# group} other {# groups}} and {r, plural, one {# rule} other {# rules}}",
   "imp.localTitle": "The config also sets these settings of this computer",
   "imp.localBody": "Linker keeps yours unless you tick one.",
   "imp.localTake": "Use the config's {setting}",
   "imp.localKeeping": "Keeping {current} (config: {imported})",
   "imp.localTaking": "Using the config's {imported} (now {current})",
-  "imp.entries": "{n} entries",
+  "imp.entries": "{n, plural, one {# entry} other {# entries}}",
   "imp.local.mode": "Mode",
   "imp.local.test_url": "Speed test URL",
   "imp.local.dns.direct": "Direct DNS servers",
   "imp.local.dns.hosts": "Hosts",
   "imp.local.dns.policy": "DNS by domain",
   "clash.keeps": "Subscriptions and this computer's settings (proxy port, LAN access, mode, enhanced mode, speed test URL, DNS) stay as they are.",
-  "clash.dropped": "{n} parts Linker cannot use are left out",
+  "clash.dropped": "{n, plural, one {# part Linker cannot use is left out} other {# parts Linker cannot use are left out}}",
   "clash.subsJoin": "Lines from your subscriptions ({subs}) join \u201c{group}\u201d.",
   "clash.restorePoint": "Linker saves a recovery point first; you can restore it on the Backup & restore page.",
   "imp.configDoneSelected": "Imported the {format} config and chose {line}",
@@ -776,10 +782,10 @@ const en = {
   "net.noReply": "no reply",
   "net.notMeasured": "not measured",
   "net.detail": "jitter \u00b1{j} ms \u00b7 lost {lost}/{n}",
-  "home.stat.subs": "Subscriptions",
-  "home.stat.nodes": "Lines",
-  "home.stat.countries": "Countries",
-  "home.stat.apps": "Apps online",
+  "home.stat.subs": "{n, plural, one {Subscription} other {Subscriptions}}",
+  "home.stat.nodes": "{n, plural, one {Line} other {Lines}}",
+  "home.stat.countries": "{n, plural, one {Country} other {Countries}}",
+  "home.stat.apps": "{n, plural, one {App online} other {Apps online}}",
   "home.stat.unknown": "{n} not checked yet",
   "home.stat.dead": "{n} can't connect",
   "home.fastest": "Fastest lines",
@@ -821,7 +827,7 @@ const en = {
   "onb.step3": "Turn on",
   "onb.importBody": "Lines are the servers Linker sends traffic through. Bring them from another app, your provider's subscription, or a share link.",
   "onb.migrate": "Move over from {app}",
-  "onb.migrateBody": "Found “{name}” with {n} lines on this computer. Linker shows what it imports before anything changes.",
+  "onb.migrateBody": "Found “{name}” with {n, plural, one {# line} other {# lines}} on this computer. Linker shows what it imports before anything changes.",
   "onb.recommended": "Recommended",
   "onb.subBody": "The subscription address from your provider. Linker keeps the lines up to date.",
   "onb.paste": "Paste a share link or config file",
@@ -930,7 +936,7 @@ const en = {
   "sites.listPlaceholder": "https://…/OpenAI.list",
   "sites.addList": "Subscribe",
   "sites.listAdded": "Subscribed; matching sites go through the Home choice",
-  "sites.listInfo": "{n} rules · updated {when}",
+  "sites.listInfo": "{n, plural, one {# rule} other {# rules}} · updated {when}",
   "sites.listPending": "Downloading…",
   "sites.listError": "Update failed: {error}",
   "sites.updateList": "Update {what} now",
@@ -983,9 +989,9 @@ const en = {
   "apps.country": "Country / line",
   "apps.direct": "Direct",
   "apps.pickCountry": "Always leave from",
-  "apps.nodes": "{n} lines",
+  "apps.nodes": "{n, plural, one {# line} other {# lines}}",
   "apps.pickLine": "Or always this line",
-  "apps.showBackground": "Show {n} background programs (command-line tools, system services)",
+  "apps.showBackground": "Show {n, plural, one {# background program} other {# background programs}} (command-line tools, system services)",
   "apps.hideBackground": "Hide background programs",
   "apps.now": "Now:",
   "apps.viaDirect": "direct",
@@ -1014,8 +1020,8 @@ const en = {
   "chg.mode.set": "Mode changed to {mode}",
   "chg.netpolicy.set": "Network policy {name} saved",
   "chg.netpolicy.removed": "Network policy {name} removed",
-  "chg.nodes.imported": "Imported {count} line(s)",
-  "chg.nodes.removed": "Removed {count} line(s)",
+  "chg.nodes.imported": "Imported {count, plural, one {# line} other {# lines}}",
+  "chg.nodes.removed": "Removed {count, plural, one {# line} other {# lines}}",
   "chg.nodes.located": "Line regions updated",
   "chg.node.nickname": "{name} is shown as {nickname}",
   "chg.node.nickname_clear": "{name} is shown by its own name",
@@ -1034,7 +1040,7 @@ const en = {
   "chg.rule.removed": "Rule removed",
   "chg.rule.replaced": "Rule {index} changed",
   "chg.rule.unchanged": "Rule {index} unchanged",
-  "chg.rulelist.added": "Rule list {name} added ({rules} rules), going through {via}",
+  "chg.rulelist.added": "Rule list {name} added ({rules, plural, one {# rule} other {# rules}}), going through {via}",
   "chg.rulelist.added_kind": "Rule list {name} added, going through {via}",
   "chg.rulelist.removed": "Rule lists removed: {names}",
   "chg.rulelist.updated": "Rule lists downloaded",
@@ -1050,9 +1056,9 @@ const en = {
   "chg.site.list_off": "Rule list {list} is off",
   "chg.site.final": "Everything else now goes through {via}",
   "chg.sub.added": "Subscription {name} added",
-  "chg.sub.added_nodes": "Subscription {name} added with {count} line(s)",
+  "chg.sub.added_nodes": "Subscription {name} added with {count, plural, one {# line} other {# lines}}",
   "chg.sub.changed": "Subscription {name} saved",
-  "chg.sub.changed_renamed": "Subscription {name} saved; {count} node(s) renamed",
+  "chg.sub.changed_renamed": "Subscription {name} saved; {count, plural, one {# line renamed} other {# lines renamed}}",
   "chg.sub.removed": "Subscriptions removed: {names}",
   "chg.sub.updated": "Subscriptions updated",
   "chg.sysproxy.on": "System proxy set to {addr}",
@@ -1076,7 +1082,7 @@ const en = {
   "reason.core.port_busy.hint": "Quit the other program (often another proxy app), or pick a free port for listen on the Profile page.",
   "reason.sysproxy.na": "This system cannot set the system proxy automatically",
   "reason.sysproxy.na.hint": "Set your apps or browser to use Linker's address yourself.",
-  "reason.group.in_use": "Policy group {name} is still in use ({count} place(s))",
+  "reason.group.in_use": "Policy group {name} is still in use ({count, plural, one {# place} other {# places}})",
   "reason.group.in_use.hint": "Change or remove what uses it first.",
   "reason.group.not_found": "There is no policy group {name}",
   "reason.node.not_found": "There is no node {name}",
@@ -1333,7 +1339,13 @@ const zh: Record<Key, string> = {
   "nav.profile": "配置文件",
   "state.running": "运行中",
   "state.stopped": "已停止",
-  "state.offline": "守护进程未连接",
+  "state.offline": "后台没响应",
+  "offline.appTitle": "Linker 后台没响应，正在重新连接…",
+  "offline.progress": "已等待 {s} 秒 · 第 {n} 次尝试",
+  "offline.restartBody": "还是没有响应。重启 Linker 不会丢失线路和设置；装了 Linker Helper 的话，重启期间代理不会断。",
+  "offline.restart": "重启 Linker",
+  "offline.restarting": "正在重启…",
+  "offline.restartFailed": "Linker 没能自己重启。请退出后重新打开。",
   "offline.title": "连接不到 Linker 守护进程",
   "offline.body": "用 {cmd} 启动它，本页会自动重连。",
 
@@ -2203,6 +2215,45 @@ function resolve(p: LangPref): Lang {
 
 export type T = (key: Key, vars?: Record<string, string | number>) => string;
 
+// format fills {name} with vars. English counts use
+// {name, plural, one {# line} other {# lines}}: "one" when the value is 1,
+// "other" otherwise, with # standing for the number. Chinese needs none.
+export function format(s: string, vars?: Record<string, string | number>): string {
+  if (!vars) return s;
+  let out = "";
+  for (let i = 0; i < s.length; ) {
+    const m = /^\{(\w+), plural,/.exec(s.slice(i));
+    if (!m) {
+      out += s[i++];
+      continue;
+    }
+    // Read the {...} branches up to the closing brace of the whole form.
+    let j = i + m[0].length;
+    const forms: Record<string, string> = {};
+    for (;;) {
+      while (s[j] === " ") j++;
+      if (s[j] === "}") break;
+      const sel = /^(\w+)\s*\{/.exec(s.slice(j));
+      if (!sel) return s; // malformed: show it as written
+      j += sel[0].length;
+      let depth = 1;
+      const from = j;
+      while (j < s.length && depth > 0) {
+        if (s[j] === "{") depth++;
+        else if (s[j] === "}") depth--;
+        j++;
+      }
+      forms[sel[1]] = s.slice(from, j - 1);
+    }
+    const n = vars[m[1]];
+    const form = (Number(n) === 1 ? forms.one : undefined) ?? forms.other ?? "";
+    out += form.split("#").join(String(n));
+    i = j + 1;
+  }
+  for (const [k, v] of Object.entries(vars)) out = out.split(`{${k}}`).join(String(v));
+  return out;
+}
+
 const Ctx = createContext<{ lang: Lang; t: T; pref: LangPref; setPref: (p: LangPref) => void }>({
   lang: "en",
   t: (k) => k,
@@ -2216,9 +2267,7 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const lang = resolve(pref);
   const t = useCallback<T>(
     (key, vars) => {
-      let s = dicts[lang][key] ?? en[key] ?? key;
-      if (vars) for (const [k, v] of Object.entries(vars)) s = s.split(`{${k}}`).join(String(v));
-      return s;
+      return format(dicts[lang][key] ?? en[key] ?? key, vars);
     },
     [lang],
   );

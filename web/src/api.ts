@@ -56,6 +56,7 @@ export interface Status {
   helper_setup?: { command: string; mode: "install" | "run" };
   start_issue?: StartIssue; // why the last start failed, when there is a fix
   network_policy?: string; // the network policy in force (it may set mode)
+  features?: { network_audit: boolean }; // optional parts this platform offers
 }
 
 export interface Change {
@@ -498,12 +499,24 @@ export interface Region {
   error?: string;
 }
 
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
-    method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+// timeoutMs, when set, gives up on a request that gets no answer (a stuck
+// daemon), failing with a TypeError like a network error.
+async function call<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
+  const ctl = timeoutMs ? new AbortController() : undefined;
+  const timer = ctl && setTimeout(() => ctl.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: ctl?.signal,
+    });
+  } catch (e) {
+    throw e instanceof DOMException && e.name === "AbortError" ? new TypeError("no answer in time") : e;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   const text = await res.text();
   let data: unknown = undefined;
   try {
@@ -548,7 +561,10 @@ export const api = {
     targets.forEach(t => q.append("target", t));
     return call<NetworkAuditReport>("GET", `/v1/net/audit?${q}`);
   },
-  status: () => call<Status>("GET", "/v1/status"),
+  status: () => call<Status>("GET", "/v1/status", undefined, 5000),
+  // The desktop app answers these itself (not the daemon): null outside it.
+  appInfo: () => call<{ app: boolean; restart: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  restartApp: () => call<{ restarting: boolean }>("POST", "/v1/app/restart", {}, 10000),
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
   checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),
   apps: () => call<{ apps: AppInfo[] }>("GET", "/v1/apps"),

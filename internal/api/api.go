@@ -94,6 +94,16 @@ type Status struct {
 	// NetworkPolicy is the network policy in force on this network (it
 	// may set Mode), or empty.
 	NetworkPolicy string `json:"network_policy,omitempty"`
+	// Features are optional parts of Linker this build and platform
+	// offer. Clients hide what is not offered.
+	Features Features `json:"features"`
+}
+
+// Features says which optional parts of Linker work here.
+type Features struct {
+	// NetworkAudit: the tunnel audit (GET /v1/network/audit) inspects this
+	// system (macOS for now).
+	NetworkAudit bool `json:"network_audit"`
 }
 
 // Change is the result of a state-changing request.

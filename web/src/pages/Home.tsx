@@ -412,10 +412,10 @@ function Stats() {
   }
   const countries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   const tiles = [
-    { label: t("home.stat.subs"), value: subs?.length ?? "—", page: "subscriptions" },
-    { label: t("home.stat.nodes"), value: status?.nodes ?? nodes.length, page: "locations" },
-    { label: t("home.stat.countries"), value: countries.length, page: "locations" },
-    { label: t("home.stat.apps"), value: apps?.length ?? "—", page: "apps" },
+    { label: t("home.stat.subs", { n: subs?.length ?? "—" }), value: subs?.length ?? "—", page: "subscriptions" },
+    { label: t("home.stat.nodes", { n: status?.nodes ?? nodes.length }), value: status?.nodes ?? nodes.length, page: "locations" },
+    { label: t("home.stat.countries", { n: countries.length }), value: countries.length, page: "locations" },
+    { label: t("home.stat.apps", { n: apps?.length ?? "—" }), value: apps?.length ?? "—", page: "apps" },
   ];
   const shown = countries.slice(0, 8);
   return (

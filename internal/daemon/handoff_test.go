@@ -102,3 +102,72 @@ func TestUpdateWithoutHelperStopsAsBefore(t *testing.T) {
 		t.Fatal("quit should stop the core and restore the OS proxy")
 	}
 }
+
+// Restart (the app's button) works as an update does: with the helper the
+// proxy keeps running; without it the next Linker turns the core and the
+// system proxy back on, and nothing points at a dead port in between.
+func TestRestartKeepsTheProxyOrRestoresIt(t *testing.T) {
+	for _, withHelper := range []bool{true, false} {
+		home := t.TempDir()
+		var localOn, helperOn atomic.Bool
+		var proxyOn bool
+		var stops atomic.Int32
+		helper := helperFake{atomicCore: atomicCore{on: &helperOn}, stops: &stops}
+		if !withHelper {
+			helper.pingErr = errors.New("not installed")
+		}
+		open := func(local *atomic.Bool) *Service {
+			s, err := New(Config{Home: home, Core: dual.New(atomicCore{on: local}, helper), SystemProxy: countProxy{on: &proxyOn}})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return s
+		}
+		s := open(&localOn)
+		if _, err := s.Start(api.StartRequest{SystemProxy: true}); err != nil {
+			t.Fatal(err)
+		}
+		s.PrepareRestart()
+		s.Shutdown()
+		if withHelper && (!helperOn.Load() || !proxyOn) {
+			t.Fatalf("helper: after quit helper %v proxy %v, want both on", helperOn.Load(), proxyOn)
+		}
+		if !withHelper && (localOn.Load() || proxyOn) {
+			t.Fatalf("no helper: after quit core %v proxy %v, want both off", localOn.Load(), proxyOn)
+		}
+		var local2 atomic.Bool
+		s2 := open(&local2)
+		if err := s2.Resume(); err != nil {
+			t.Fatal(err)
+		}
+		if !proxyOn || (withHelper && !helperOn.Load()) || (!withHelper && !local2.Load()) {
+			t.Fatalf("helper %v: after restart proxy %v helper %v local %v", withHelper, proxyOn, helperOn.Load(), local2.Load())
+		}
+		s2.Shutdown()
+	}
+}
+
+// A restart that could not start the new Linker leaves nothing to take over.
+func TestCancelRestart(t *testing.T) {
+	home := t.TempDir()
+	var localOn, helperOn atomic.Bool
+	var proxyOn bool
+	var stops atomic.Int32
+	helper := helperFake{atomicCore: atomicCore{on: &helperOn}, stops: &stops}
+	s, err := New(Config{Home: home, Core: dual.New(atomicCore{on: &localOn}, helper), SystemProxy: countProxy{on: &proxyOn}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Start(api.StartRequest{SystemProxy: true}); err != nil {
+		t.Fatal(err)
+	}
+	s.PrepareRestart()
+	s.CancelRestart()
+	if s.st.HelperCore {
+		t.Fatal("handoff flag kept after a cancelled restart")
+	}
+	s.Shutdown()
+	if helperOn.Load() || proxyOn {
+		t.Fatalf("an ordinary quit after a cancelled restart left helper %v proxy %v", helperOn.Load(), proxyOn)
+	}
+}

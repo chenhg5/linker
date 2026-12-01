@@ -196,9 +196,11 @@ export default function Settings() {
           >
             <EnhancedSwitch />
           </Row>
-          <Row title={t("audit.title")} hint={t("audit.subtitle")}>
-            <button className="btn-ghost" onClick={() => goTo("audit")}>{t("audit.open")}</button>
-          </Row>
+          {status?.features?.network_audit !== false && (
+            <Row title={t("audit.title")} hint={t("audit.subtitle")}>
+              <button className="btn-ghost" onClick={() => goTo("audit")}>{t("audit.open")}</button>
+            </Row>
+          )}
           <Row title={t("audit.bypass")} hint={t("audit.bypassHint")}>
             <Switch label={t("audit.bypass")} on={!!s.tun_preserve_tailscale} disabled={busy} onChange={v => save({tun_preserve_tailscale: v})} />
           </Row>

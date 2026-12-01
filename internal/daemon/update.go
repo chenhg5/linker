@@ -174,6 +174,28 @@ func (s *Service) InstallUpdate(ctx context.Context) (api.UpdateInfo, error) {
 	return info, nil
 }
 
+// PrepareRestart readies Linker to quit and open again (the app's Restart
+// button), as for an update: with the Linker Helper, the core moves into
+// it and the next Linker takes it over, so the proxy keeps working.
+// Without one, Shutdown stops the core and restores the system proxy, and
+// the next Linker turns both back on (Resume). CancelRestart undoes it
+// when the new Linker could not be started.
+func (s *Service) PrepareRestart() {
+	s.handOffToHelper()
+	s.mu.Lock()
+	s.event("restart", "Linker restarts")
+	s.mu.Unlock()
+}
+
+// CancelRestart: Linker stays, so nothing is left for another to take over.
+func (s *Service) CancelRestart() {
+	s.mu.Lock()
+	s.st.HelperCore = false
+	s.saveState()
+	s.event("restart", "restart cancelled: the new Linker could not be started")
+	s.mu.Unlock()
+}
+
 // UpdateLoop checks for releases now and then (the result shows in the app).
 func (s *Service) UpdateLoop(ctx context.Context) {
 	if s.noUpdates != "" {

@@ -83,7 +83,7 @@ added, so treat an unknown one as absent.
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available); `helper_setup` (`{"command", "mode"}`) where this Linker cannot install the helper itself (the CLI daemon on macOS; Linux without systemd, or without polkit in a desktop session): the command a person runs, `mode` `install` (a service) or `run` (keeps running in the foreground); `start_issue` (`{"reason", "setting", "listen", "free_listen"}`) while the last start failed on a busy listen address and that setting is unchanged |
+| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available); `helper_setup` (`{"command", "mode"}`) where this Linker cannot install the helper itself (the CLI daemon on macOS; Linux without systemd, or without polkit in a desktop session): the command a person runs, `mode` `install` (a service) or `run` (keeps running in the foreground); `start_issue` (`{"reason", "setting", "listen", "free_listen"}`) while the last start failed on a busy listen address and that setting is unchanged; `features` (`{"network_audit"}`): optional parts this build and platform offer (the tunnel audit works on macOS only), which clients hide when false |
 | `POST /v1/core/start` | `{"system_proxy": bool}` | Change |
 | `POST /v1/core/stop` | | Change (also restores the OS proxy if Linker set it) |
 | `GET /v1/profile` | | `{"yaml", "revision"}` |
@@ -158,6 +158,21 @@ Sites pages place their rules after the device rules too.
 Exit regions are measured, not guessed: Linker fetches `https://ipinfo.io/json` through the node, then `https://api.ip.sb/geoip`, then Cloudflare's trace (country only), and records what the first one with a country says about the node's real exit IP: `{"country": "TW", "city": "Taipei", "area": "Taipei City", "org", "ip", "checked_at", "error"?}`. A result without `country` was not measured: probes failed (see `error`), and it never carries a city. A failed re-check keeps the last good answer and sets `error`. Results are cached for 24 hours in `regions.json`, and every node is checked in the background when the core starts. The app guesses a country from the node's name only when there is no measurement, and says so; a name never gives a city.
 
 Subscriptions are fetched with a User-Agent containing `clash.meta`, so providers return Clash YAML when they can. If a direct fetch fails while the core is running, Linker retries through its own proxy.
+
+## Desktop app only
+
+The Linker app answers two paths itself, beside the daemon's API, so they work
+even when the daemon does not answer. The CLI daemon (`linker daemon run`) does
+not have them: a 404 there tells the web UI it runs in a browser.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /v1/app` | | `{"app": true, "restart": true}` |
+| `POST /v1/app/restart` | `{}` | `{"restarting": true}`; Linker opens a new instance and quits. As for an update, a running core moves into the Linker Helper first when there is one, so the proxy keeps working; without the Helper the core and system proxy stop and the new Linker turns them back on. The new instance waits up to 15 seconds for the old daemon to quit, and otherwise stops with an error rather than compete for the profile and proxy port. |
+
+The web UI uses them on its offline screen: after the status has failed for a
+few seconds it shows that Linker is reconnecting, and after 30 seconds offers
+**Restart Linker**.
 
 ## Network audit (macOS)
 
