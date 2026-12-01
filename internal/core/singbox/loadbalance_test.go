@@ -118,7 +118,16 @@ rules:
 
 	ob, _ := c.box.Outbound().Outbound("Spread")
 	lb := ob.(*loadBalance)
-	res, err := lb.URLTest(context.Background())
+	// The group starts its own check when the core starts; a test asked
+	// for meanwhile returns at once with no results. Ask until one has
+	// run, so Broken is known to be down before the requests below.
+	var res map[string]uint16
+	var err error
+	for deadline := time.Now().Add(10 * time.Second); len(res) == 0 && time.Now().Before(deadline); {
+		if res, err = lb.URLTest(context.Background()); len(res) == 0 {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
 	t.Logf("urltest %v %v", res, err)
 	// Broken fails its test, so round-robin alternates over Exit and Hop.
 	pu, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", mixed))
