@@ -3,6 +3,9 @@ import { createContext, useCallback, useContext, useState, type ReactNode } from
 // UI strings. Chinese is shown when the system language is Chinese; the
 // sidebar switch overrides it (remembered on this device).
 const en = {
+  "page.errorTitle": "This page couldn't be displayed",
+  "page.errorBody": "Try loading it again, or choose another page. This does not change your proxy settings.",
+  "page.retry": "Try again",
   "nav.overview": "Overview",
   "nav.policies": "Policy groups",
   "nav.requests": "Live requests",
@@ -404,6 +407,9 @@ const en = {
 type Key = keyof typeof en;
 
 const zh: Record<Key, string> = {
+  "page.errorTitle": "暂时无法显示此页面",
+  "page.errorBody": "可以重新加载，或切换到其他页面。这不会改变你的代理设置。",
+  "page.retry": "重新加载",
   "nav.overview": "概览",
   "nav.policies": "策略组",
   "nav.requests": "实时请求",

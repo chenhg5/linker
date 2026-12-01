@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Page recovery:** a page rendering error shows a retry action while keeping sidebar navigation available.
+
+- **Desktop sidebar:** the selection background slides smoothly between pages, including the Advanced group. The effect respects the system Reduce Motion preference.
+
 ## v0.2.0
 
 **Downloads.** `Linker_v0.2.0_macos.dmg` is the Mac app for Apple silicon and Intel: open it and drag Linker to Applications. The same app is also zipped as `_macos_universal.zip`, and per chip as `_macos_arm64.zip` (Apple silicon) and `_macos_amd64.zip` (Intel). `Linker_v0.2.0_windows_amd64.exe` (most PCs) and `_windows_arm64.exe` (ARM laptops) are the Windows app; it needs WebView2, which Windows 10 and 11 include, and is not code-signed yet, so SmartScreen may ask you to confirm. The `linker_v0.2.0_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
