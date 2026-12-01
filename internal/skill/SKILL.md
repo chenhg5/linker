@@ -108,6 +108,7 @@ error's `details` say what.
 | Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |
 | Import nodes (links, base64, Clash YAML) | `linker node import --text "vless://..."` | `import_nodes` |
 | Remove nodes | `linker node remove --name N` | `remove_nodes` |
+| Replace nodes, groups and rules with a Surge .conf (saves a recovery point first; preview with --dry-run) | `linker profile import-surge --file surge.conf --dry-run` | `import_surge_profile` |
 | Add / edit / preview / update / remove a subscription | `linker sub add/set/preview/update/remove` | `add_subscription` / `set_subscription` / `preview_subscription` / `update_subscriptions` / `remove_subscription` |
 | Switch by network | `linker netpolicy set/remove` | `set_network_policy` / `remove_network_policy` |
 | Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
