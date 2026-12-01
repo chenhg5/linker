@@ -16,7 +16,8 @@ export class LinkerError extends Error {
 
 export interface GroupState {
   name: string;
-  type: "select" | "url-test" | string;
+  type: "select" | "url-test" | "fallback" | "load-balance" | string;
+  strategy?: "round-robin" | "consistent-hashing" | string; // load-balance only
   members: string[];
   selected: string;
   now?: string;
@@ -42,6 +43,7 @@ export interface Status {
   last_error?: string;
   warnings?: string[];
   nicknames?: Record<string, string>;
+  via?: Record<string, string>; // proxy chains: node -> node or group it connects through
   tun?: boolean; // enhanced mode
   helper?: "ready" | "outdated" | "missing" | ""; // the Linker Helper enhanced mode needs
 }
@@ -61,6 +63,7 @@ export interface NodeInfo {
   server: string;
   port: number;
   source: string;
+  via?: string;
   tls?: { enabled: boolean; sni?: string; reality?: unknown };
   transport?: { type: string };
 }
@@ -365,6 +368,7 @@ export const api = {
   apps: () => call<{ apps: AppInfo[] }>("GET", "/v1/apps"),
   diagnose: () => call<Diagnosis>("POST", "/v1/diagnose", {}),
   setNickname: (name: string, nickname: string) => call<Change>("POST", "/v1/nodes/nickname", { name, nickname }),
+  setVia: (name: string, via: string) => call<Change>("POST", "/v1/nodes/via", { name, via }),
   routeApp: (name: string, via: string) => call<Change>("POST", "/v1/apps/route", { name, via }),
   sites: () => call<Sites>("GET", "/v1/sites"),
   routeSite: (req: SiteRouteRequest) => call<Change>("POST", "/v1/sites/route", req),

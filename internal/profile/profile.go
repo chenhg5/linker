@@ -7,6 +7,7 @@ package profile
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -38,6 +39,17 @@ const (
 	// PickSpeed is Group.Pick for "keep the fastest download".
 	PickSpeed     = "speed"
 	GroupFallback = "fallback"
+	// GroupLoadBalance spreads connections over its live members.
+	GroupLoadBalance = "load-balance"
+)
+
+// Load-balance strategies.
+const (
+	// StrategyRoundRobin sends each connection to the next live member.
+	StrategyRoundRobin = "round-robin"
+	// StrategyConsistentHashing keeps each site (registrable domain, or
+	// IP) on one member, moving it only when that member goes down.
+	StrategyConsistentHashing = "consistent-hashing"
 )
 
 // DefaultTestURL is used for latency tests when a group sets none.
@@ -84,6 +96,10 @@ type Profile struct {
 	// Nicknames are display names for nodes, by node name. They change
 	// only what people see; rules and groups keep using node names.
 	Nicknames map[string]string `yaml:"nicknames,omitempty" json:"nicknames,omitempty"`
+	// Via chains proxies: by node name, the node or group a node connects
+	// through (Surge underlying-proxy, Clash dialer-proxy). It applies to
+	// subscription nodes too and survives subscription updates.
+	Via map[string]string `yaml:"via,omitempty" json:"via,omitempty"`
 }
 
 // DNS settings.
@@ -165,7 +181,11 @@ type Group struct {
 	// sees it as a select group. Empty: the type decides (url-test picks
 	// by latency alone).
 	Pick string `yaml:"pick,omitempty" json:"pick,omitempty"`
-	// URL, Interval and Tolerance (ms) tune url-test and fallback groups.
+	// Strategy picks how a load-balance group spreads connections:
+	// round-robin (the default) or consistent-hashing.
+	Strategy string `yaml:"strategy,omitempty" json:"strategy,omitempty"`
+	// URL, Interval and Tolerance (ms) tune url-test and fallback groups;
+	// URL and Interval also tune load-balance health checks.
 	URL       string `yaml:"url,omitempty" json:"url,omitempty"`
 	Interval  string `yaml:"interval,omitempty" json:"interval,omitempty"`
 	Tolerance int    `yaml:"tolerance,omitempty" json:"tolerance,omitempty"`
@@ -271,6 +291,8 @@ type Resolved struct {
 	Nodes  []node.Node
 	Groups []ResolvedGroup
 	Rules  []Rule
+	// Chains is Profile.Via for the nodes that exist now, checked.
+	Chains map[string]string
 }
 
 // ResolvedGroup is a group whose members are concrete names.
@@ -357,9 +379,16 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			continue
 		}
 		switch g.Type {
-		case GroupSelect, GroupURLTest, GroupFallback:
+		case GroupSelect, GroupURLTest, GroupFallback, GroupLoadBalance:
 		default:
-			errs = append(errs, fmt.Errorf("group %q: type %q, want select, url-test or fallback", g.Name, g.Type))
+			errs = append(errs, fmt.Errorf("group %q: type %q, want select, url-test, fallback or load-balance", g.Name, g.Type))
+		}
+		switch {
+		case g.Strategy == "":
+		case g.Type != GroupLoadBalance:
+			errs = append(errs, fmt.Errorf("group %q: strategy is for load-balance groups", g.Name))
+		case g.Strategy != StrategyRoundRobin && g.Strategy != StrategyConsistentHashing:
+			errs = append(errs, fmt.Errorf("group %q: strategy %q, want round-robin or consistent-hashing", g.Name, g.Strategy))
 		}
 		if g.Pick != "" && g.Pick != PickSpeed {
 			errs = append(errs, fmt.Errorf("group %q: pick %q, want speed or nothing", g.Name, g.Pick))
@@ -417,7 +446,34 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		r.Groups = append(r.Groups, rg)
 	}
-	if err := checkGroupCycles(r.Groups); err != nil {
+	nodeNames := map[string]bool{}
+	for _, n := range r.Nodes {
+		nodeNames[n.Name] = true
+	}
+	r.Chains = map[string]string{}
+	for _, n := range slices.Sorted(maps.Keys(p.Via)) {
+		v := p.Via[n]
+		switch {
+		case v == "":
+		case !nodeNames[n]:
+			if _, ok := names[n]; ok {
+				errs = append(errs, fmt.Errorf("via %q: only nodes can go via another policy", n))
+			}
+			// Otherwise a subscription node that is gone for now: keep
+			// the setting for when it comes back.
+		case v == PolicyDirect || v == PolicyReject:
+			errs = append(errs, fmt.Errorf("via %q: %s is not a proxy; remove the entry to connect directly", n, v))
+		case v == n:
+			errs = append(errs, fmt.Errorf("via %q: a node cannot go via itself", n))
+		default:
+			if _, ok := names[v]; !ok {
+				errs = append(errs, fmt.Errorf("via %q: unknown node or group %q", n, v))
+				continue
+			}
+			r.Chains[n] = v
+		}
+	}
+	if err := checkCycles(r.Groups, r.Chains); err != nil {
 		errs = append(errs, err)
 	}
 	if p.Global != "" {
@@ -475,24 +531,39 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 	return r, nil
 }
 
-func checkGroupCycles(groups []ResolvedGroup) error {
-	byName := map[string]ResolvedGroup{}
+// checkCycles finds loops through group members and proxy chains (a node
+// connecting via a group that, somewhere down, holds the node itself).
+func checkCycles(groups []ResolvedGroup, via map[string]string) error {
+	next := map[string][]string{}
 	for _, g := range groups {
-		byName[g.Name] = g
+		next[g.Name] = g.Members
 	}
+	for n, v := range via {
+		next[n] = []string{v}
+	}
+	var order []string
+	for _, g := range groups {
+		order = append(order, g.Name)
+	}
+	order = append(order, slices.Sorted(maps.Keys(via))...)
+	return findCycle(order, next)
+}
+
+func findCycle(order []string, next map[string][]string) error {
 	state := map[string]int{} // 0 new, 1 visiting, 2 done
 	var visit func(string, []string) error
 	visit = func(name string, path []string) error {
 		switch state[name] {
 		case 1:
-			return fmt.Errorf("group cycle: %s", strings.Join(append(path, name), " -> "))
+			loop := append(path[slices.Index(path, name):], name)
+			return fmt.Errorf("cycle: %s", strings.Join(loop, " -> "))
 		case 2:
 			return nil
 		}
 		state[name] = 1
-		for _, m := range byName[name].Members {
-			if _, ok := byName[m]; ok {
-				if err := visit(m, append(path, name)); err != nil {
+		for _, m := range next[name] {
+			if _, ok := next[m]; ok {
+				if err := visit(m, append(slices.Clone(path), name)); err != nil {
 					return err
 				}
 			}
@@ -500,8 +571,8 @@ func checkGroupCycles(groups []ResolvedGroup) error {
 		state[name] = 2
 		return nil
 	}
-	for _, g := range groups {
-		if err := visit(g.Name, nil); err != nil {
+	for _, n := range order {
+		if err := visit(n, nil); err != nil {
 			return err
 		}
 	}

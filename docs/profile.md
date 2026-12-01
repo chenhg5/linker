@@ -92,6 +92,8 @@ Policies are a group name, a node name, `DIRECT` or `REJECT`.
 
 The app's Sites page and `linker site route` write ordinary rules: a category is a few `GEOSITE` lines (Telegram adds its `IP-CIDR` ranges), a site is a `DOMAIN-SUFFIX` rule, a subscribed list is a `RULE-SET` rule. Editing those lines by hand works; the page then shows the category as custom.
 
+Clash `load-balance` groups import as `load-balance` with their strategy (Clash's default, `consistent-hashing`, when none is set; `sticky-sessions` becomes `consistent-hashing` with a warning). A proxy's `dialer-proxy` imports into `via`.
+
 Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Clash-only rule types such as `IP-ASN` or `SCRIPT` are reported and dropped. HTTP `rule-providers` are imported as `format: list` rule sets (`mrs` ones are reported and dropped).
 
 ## Groups
@@ -99,6 +101,29 @@ Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become 
 - `select`: you or an agent pick the member (`linker group select`); the choice survives reloads and restarts.
 - `url-test`: picks the fastest member automatically (`interval`, `tolerance` in ms, `url`).
 - `fallback`: currently compiled as `url-test` (a warning says so); Linker's own selector replaces it in M2.
+- `load-balance`: spreads connections over the members that pass their latency test (all of them until the first test, or when none passes). `strategy: round-robin` (the default) sends each new connection to the next member; `strategy: consistent-hashing` keeps each site on one member, by registrable domain (`www.example.co.uk` and `api.example.co.uk` share one) or IP, and moves a site only when its member goes down. `url` and `interval` tune the test as for `url-test`. Existing connections stay on their member.
+
+```yaml
+groups:
+  - {name: Spread, type: load-balance, proxies: [HK 01, HK 02, JP 01]}
+  - {name: Same site, type: load-balance, strategy: consistent-hashing, use: [airport], filter: "HK", interval: 5m}
+```
+
+sing-box has no load balancer of its own, so Linker adds one to its embedded core: `linker profile compile` shows these groups as type `linker-load-balance`, which stock sing-box cannot load. If enhanced mode runs the core in a Linker Helper of another version, the group runs as `url-test` until the Helper is updated (a warning says so). Linker's own tests and statistics see the load balancer, but the core's connection list names the group rather than the member each connection used.
+
+Groups cannot contain themselves, directly or through other groups or proxy chains.
+
+## Proxy chains
+
+`via` makes a node connect through another node or group (Surge `underlying-proxy`, Clash `dialer-proxy`): Linker connects to the `via` policy, and through it to the node's server. It is set by node name, so it works for subscription nodes too and survives subscription updates; an entry for a node that is gone (for example, dropped from a subscription) is kept and does nothing until the node comes back.
+
+```yaml
+via:
+  US Home: HK 01           # US Home's server is reached through HK 01
+  "airport/JP 01": Spread  # or through a group
+```
+
+The value must be a node or group, not `DIRECT` or `REJECT` (remove the entry to connect directly). Loops are refused, including ones through groups: `A` via `G` where `G` contains `A`. Set it on the Policies page (the "Via" menu next to each node, which offers only choices without loops) or with `linker node via --name "US Home" --via "HK 01"` (empty `--via` removes it).
 
 `use` pulls in every node of the listed subscriptions; `filter` keeps only names matching a regular expression. A subscription node whose name collides with another node is renamed `<subscription>/<name>`.
 

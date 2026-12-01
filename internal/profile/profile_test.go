@@ -174,8 +174,8 @@ func TestFromClash(t *testing.T) {
 	if len(p.Proxies) != 2 || len(p.Groups) != 3 || len(p.Rules) != 3 {
 		t.Fatalf("got %d proxies %d groups %d rules", len(p.Proxies), len(p.Groups), len(p.Rules))
 	}
-	// C proxy, C member, LB type, IP-ASN rule, Gone policy.
-	if len(warns) != 5 {
+	// C proxy, C member, IP-ASN rule, Gone policy (load-balance imports as is).
+	if len(warns) != 4 || p.Groups[2].Type != GroupLoadBalance {
 		t.Fatalf("warnings = %+v", warns)
 	}
 	if p.Groups[1].Interval != "300s" || p.Groups[1].Tolerance != 50 {

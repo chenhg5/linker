@@ -46,6 +46,17 @@ const (
 	ruleSetUpdate = "72h"
 )
 
+// TypeLoadBalance is Linker's own sing-box outbound type for load-balance
+// groups, registered by the embedded core (internal/core/singbox). Stock
+// sing-box has no such type.
+const TypeLoadBalance = "linker-load-balance"
+
+// Load-balance strategies, as the outbound takes them.
+const (
+	StrategyRoundRobin        = profile.StrategyRoundRobin
+	StrategyConsistentHashing = profile.StrategyConsistentHashing
+)
+
 // Options tune compilation with runtime state the profile does not hold.
 type Options struct {
 	// Selected maps select-group name to the member the user picked.
@@ -70,6 +81,10 @@ type Options struct {
 	// address with Secret, for traffic and connection views.
 	Controller string
 	Secret     string
+	// NoLoadBalance compiles load-balance groups as url-test, for a core
+	// that does not know Linker's load-balance outbound (an older Linker
+	// Helper).
+	NoLoadBalance bool
 }
 
 // Result is the compiled config plus notes about approximations.
@@ -110,6 +125,10 @@ func (c *compiler) run() (*Result, error) {
 		ob, err := Outbound(n)
 		if err != nil {
 			return nil, err
+		}
+		if v := r.Chains[n.Name]; v != "" {
+			// Proxy chain: the node's own connection goes out via v.
+			ob["detour"] = v
 		}
 		outbounds = append(outbounds, ob)
 	}
@@ -252,6 +271,18 @@ func (c *compiler) group(g profile.ResolvedGroup) obj {
 			o["default"] = sel
 		}
 		return o
+	case profile.GroupLoadBalance:
+		if !c.opt.NoLoadBalance {
+			o := obj{"type": TypeLoadBalance, "tag": g.Name, "outbounds": g.Members, "strategy": firstNonEmpty(g.Strategy, StrategyRoundRobin)}
+			o["url"] = firstNonEmpty(g.URL, c.r.TestURL)
+			if g.Interval != "" {
+				o["interval"] = g.Interval
+			}
+			c.warn("group %q: %s is a Linker extension to sing-box; only Linker's embedded core runs this config", g.Name, TypeLoadBalance)
+			return o
+		}
+		c.warn("group %q: the Linker Helper is too old for load balancing; using url-test until it is updated", g.Name)
+		fallthrough
 	default: // url-test, fallback
 		if g.Type == profile.GroupFallback {
 			c.warn("group %q: fallback is approximated by url-test until Linker's own selector lands", g.Name)

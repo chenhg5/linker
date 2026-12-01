@@ -101,7 +101,14 @@ groups:
   - {name: Fastest, type: select, include_all: true, pick: speed}
   - {name: "App: Slack", type: select, include_all: true, proxies: [DIRECT, Proxy, Fastest]}
   - {name: Auto US, type: url-test, country: US}
+  - {name: Spread, type: load-balance, proxies: [SS, TROJAN, Auto]}
+  - {name: Sticky, type: load-balance, strategy: consistent-hashing, proxies: [VLESS, GRPC], url: "https://cp.cloudflare.com", interval: 3m}
+via:
+  SOCKS: TROJAN
+  HTTP: Sticky
 rules:
+  - DOMAIN-SUFFIX,example.net,Spread
+  - DOMAIN-SUFFIX,example.edu,HTTP
   - PROCESS-NAME,ChatGPT,Auto US
   - PROCESS-NAME,ChatGPT Helper,Everything
   - "PROCESS-NAME,Slack,App: Slack"

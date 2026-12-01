@@ -41,7 +41,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available) |
+| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available) |
 | `POST /v1/core/start` | `{"system_proxy": bool}` | Change |
 | `POST /v1/core/stop` | | Change (also restores the OS proxy if Linker set it) |
 | `GET /v1/profile` | | `{"yaml", "revision"}` |
@@ -55,10 +55,10 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/update/install` | | UpdateInfo. Downloads if needed, then the desktop app checks the file (on macOS: signature, Gatekeeper/notarization, bundle ID), quits, swaps itself (restoring the old copy if the swap fails) and restarts |
 | `POST /v1/tun` | `{"enabled": bool, "dry_run"?}` | Change. Enhanced mode: a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy. The core then runs in the Linker Helper (it needs administrator rights). Turning it on installs the helper first when it does not answer or runs another Linker version, and the app can install it (macOS asks for the administrator password). If the core cannot start in the helper, Linker goes back to normal mode and reports the error |
 | `POST /v1/helper/install` | | Status. Installs or upgrades the Linker Helper (app only; asks for the administrator password) and waits until it answers |
-| `GET /v1/nodes[?secrets=true]` | | nodes with `source` (`profile` or `subscription:<name>`) |
+| `GET /v1/nodes[?secrets=true]` | | nodes with `source` (`profile` or `subscription:<name>`) and `via` when the node is chained |
 | `POST /v1/nodes/import` | `{"text", "dry_run"?}` share links, base64 or Clash YAML | `imported`, `skipped` |
 | `POST /v1/nodes/remove` | `{"names": [], "dry_run"?}` | Change |
-| `GET /v1/groups` | | `[{"name", "type", "members", "selected", "now"}]` |
+| `GET /v1/groups` | | `[{"name", "type", "strategy"?, "members", "selected", "now"}]`; `type` is `select`, `url-test`, `fallback` or `load-balance` (with `strategy` `round-robin` or `consistent-hashing`; `selected` is the member the latest connection went to) |
 | `POST /v1/groups/select` | `{"group", "member"}` | Change |
 | `POST /v1/test` | `{"names"?, "group"?, "url"?, "timeout_ms"?}` | delays, fastest first, failures last |
 | `GET /v1/apps` | | apps that used the network recently, one row per app: `name`, `path`, `match` and `matches` (every process name it runs as, e.g. `ChatGPT` and `ChatGPT Helper`; a per-app choice needs a `PROCESS-NAME` rule for each), `last_host`, `via`, `rule`, `route`, `routes` (open connections by where they go: `via`, `count`, a few `hosts`), and `background` for command-line tools and system services (the app hides those by default). Sorted by name, so the order stays put |
@@ -70,6 +70,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `POST /v1/speed` | | measure now: latency of every member of each speed-picked group, then download about 1 MB through the quickest few, and select the fastest; runs by itself after start/reload and hourly |
 | `POST /v1/diagnose` | | is it this computer's network or the node? Dials public DNS servers directly (10 samples) and tests the node in use (6 samples); `verdict`: `ok`, `local` (Wi-Fi or mobile network unstable: switching nodes will not help), `line` (node unstable), `offline`, `off` (Linker off, network only); `local` and `line` carry `avg_ms`, `jitter_ms`, `lost`/`samples`, `bad`. Takes a few seconds |
 | `POST /v1/nodes/nickname` | `{"name", "nickname", "dry_run"?}` empty nickname removes it | Change; saved in the profile (`nicknames`), shown in `GET /v1/status` as `nicknames`; the core is not reloaded |
+| `POST /v1/nodes/via` | `{"name", "via", "dry_run"?}` node or group to connect through; empty removes the chain | Change; saved in the profile (`via`). Loops through group members and other chains, `DIRECT`, `REJECT` and unknown names are refused (`invalid`). The core reloads |
 | `POST /v1/apps/route` | `{"name", "via", "matches"?, "dry_run"?}` `via`: `follow`, `auto`, `proxy`, `direct`, a country code, or `node:<name>` for one node | Change. The app routes through its own select group `App: <name>` (DIRECT, the main group, the automatic groups and every node; one `PROCESS-NAME` rule per process name points at it), so changing between those later just switches the group's member: no reload, other apps' connections untouched. The first choice, going back to `follow`, and a country that needs a new `Auto <CC>` group (speed-picked, see `/v1/speed`) change the profile and reload once. The app's own open connections are closed so they reconnect on the new route; `GET /v1/apps` reports the choice as `route` |
 | `GET /v1/sites` | | routing in plain terms: `categories` (built-in kinds of sites: `ai`, `google`, `streaming`, `social`, `telegram`, `github`, `microsoft`, `apple`, `games`, `ads`, `cn`, each with the rule lines it writes), `sites` (your `DOMAIN-SUFFIX`/`DOMAIN` rules), `lists` (subscribed rule lists with `kind`, `rules`, `updated_at`, `error`) and `final` (the `MATCH` rule). Each has `route`: `off` (no rule of its own), `proxy` (the main group), `auto`, a country code, `node:<name>`, `direct`, `reject` or `custom` (rules Linker did not write, or that disagree), and `policy` |
 | `POST /v1/sites/route` | `{"category"\|"domain"\|"list"\|"final": true, "exact"?, "via", "dry_run"?}` `via`: `off` (remove the rule; not for `final`), `proxy`, `auto`, a country code, `node:<name>`, `direct`, `reject` | Change. Rules keep this order: apps' `PROCESS-NAME` rules, your sites (subdomains included unless `exact`), rule lists, categories (ad blocking first, mainland sites last), then `MATCH`. A category or site already in the rules is rewritten in place. A domain may be a pasted URL |
@@ -82,7 +83,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 | `GET /v1/rules` | | parsed rules |
 | `POST /v1/rules/add` | `{"rule", "position", "dry_run"?}` position 0 = top, -1 = before MATCH | Change |
 | `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
-| `POST /v1/route/explain` | `{"host", "port"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule, policy chain, final node, rules that could not be evaluated offline |
+| `POST /v1/route/explain` | `{"host", "port"?, "network"?, "process"?, "user"?, "ips"?, "resolve"?, "verbose"?}` | matching rule, policy chain, final node, `via` (proxies the connection to that node goes through, first hop first), rules that could not be evaluated offline |
 | `GET /v1/subscriptions` | | subscriptions with node counts and last update |
 | `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "interval"?, "group"?, "update"?, "dry_run"?}` | Change |
 | `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results |

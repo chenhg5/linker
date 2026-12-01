@@ -36,8 +36,10 @@ type Core interface {
 
 // GroupState is the live state of one policy group.
 type GroupState struct {
-	Name     string   `json:"name"`
-	Type     string   `json:"type"` // select, url-test
+	Name string `json:"name"`
+	Type string `json:"type"` // select, url-test, fallback, load-balance
+	// Strategy of a load-balance group: round-robin or consistent-hashing.
+	Strategy string   `json:"strategy,omitempty"`
 	Members  []string `json:"members"`
 	Selected string   `json:"selected"`
 	// Now is the member traffic actually uses after following nested groups.

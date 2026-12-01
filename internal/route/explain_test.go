@@ -1,6 +1,7 @@
 package route
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/chenhg5/linker/internal/profile"
@@ -132,5 +133,28 @@ func TestExplainLogical(t *testing.T) {
 	}
 	if ex, _ := Explain(r, Request{Host: "google.com", Network: "udp"}, nil, false); len(ex.Uncertain) != 1 {
 		t.Errorf("udp request: want one uncertain rule, got %+v", ex.Uncertain)
+	}
+}
+
+func TestExplainProxyChain(t *testing.T) {
+	y := `
+proxies:
+  - uri: "trojan://pw@hk.example.com:443#HK"
+  - uri: "trojan://pw@jp.example.com:443#JP"
+  - uri: "trojan://pw@us.example.com:443#US"
+groups:
+  - {name: Relay, type: load-balance, proxies: [JP, HK]}
+via:
+  US: Relay
+  JP: HK
+rules:
+  - MATCH,US
+`
+	ex, err := Explain(resolved(t, y), Request{Host: "example.com"}, nil, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ex.Node != "US" || strings.Join(ex.Via, ",") != "HK,JP" {
+		t.Fatalf("node %s via %v", ex.Node, ex.Via)
 	}
 }

@@ -337,7 +337,10 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6(), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
-		LogLevel: os.Getenv("LINKER_CORE_LOG")})
+		LogLevel: os.Getenv("LINKER_CORE_LOG"),
+		// A Helper of another version may not know Linker's
+		// load-balance outbound; url-test stands in until it is updated.
+		NoLoadBalance: s.wantRemote(p) && hasLoadBalance(r) && s.helperState() != "ready"})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -515,6 +518,15 @@ func (s *Service) handOffToHelper() {
 	s.event("update", "the core runs in the Linker Helper while Linker updates")
 }
 
+func hasLoadBalance(r *profile.Resolved) bool {
+	for _, g := range r.Groups {
+		if g.Type == profile.GroupLoadBalance {
+			return true
+		}
+	}
+	return false
+}
+
 // helperState is "ready", "outdated" (answering, but another Linker
 // version: installing again upgrades it), "missing" (enhanced mode
 // possible, helper not answering) or "" (not available in this build).
@@ -564,6 +576,7 @@ func (s *Service) Status() api.Status {
 	st.SystemProxy = s.systemProxyStatus()
 	st.Groups, _ = s.groupsLocked()
 	st.Nicknames = s.prof.Nicknames
+	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
 	st.Helper = s.helperState()
 	return st
@@ -883,7 +896,7 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 		if !secrets {
 			n = n.Redacted()
 		}
-		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src})
+		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src, Via: r.Chains[n.Name]})
 	}
 	return out, nil
 }
@@ -973,7 +986,19 @@ func (s *Service) RemoveNodes(req api.NamesRequest) (api.Change, error) {
 
 func (s *Service) groupsLocked() ([]core.GroupState, error) {
 	if s.core.Running() {
-		return s.core.Groups()
+		live, err := s.core.Groups()
+		if err != nil {
+			return nil, err
+		}
+		// The core runs fallback as url-test; say what the profile says.
+		for i := range live {
+			for _, g := range s.prof.Groups {
+				if g.Name == live[i].Name && g.Type == profile.GroupFallback {
+					live[i].Type = g.Type
+				}
+			}
+		}
+		return live, nil
 	}
 	r, err := s.resolve(s.prof)
 	if err != nil {
@@ -982,8 +1007,11 @@ func (s *Service) groupsLocked() ([]core.GroupState, error) {
 	var out []core.GroupState
 	for _, g := range r.Groups {
 		gs := core.GroupState{Name: g.Name, Type: g.Type, Members: g.Members}
-		if g.Type == profile.GroupFallback {
-			gs.Type = profile.GroupURLTest
+		if g.Type == profile.GroupLoadBalance {
+			gs.Strategy = g.Strategy
+			if gs.Strategy == "" {
+				gs.Strategy = profile.StrategyRoundRobin
+			}
 		}
 		gs.Selected = s.st.Selected[g.Name]
 		if gs.Selected == "" || !contains(g.Members, gs.Selected) {

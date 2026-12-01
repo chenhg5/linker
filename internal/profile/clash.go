@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -35,6 +36,7 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 		p.Mode = ModeDirect
 	}
 	known := map[string]bool{PolicyDirect: true, PolicyReject: true}
+	via := map[string]string{}
 	for _, cp := range c.Proxies {
 		n, err := node.FromClash(cp)
 		if err != nil {
@@ -47,6 +49,9 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 		}
 		known[n.Name] = true
 		p.Proxies = append(p.Proxies, ProxyEntry{Node: *n})
+		if d, _ := cp["dialer-proxy"].(string); d != "" {
+			via[n.Name] = d
+		}
 	}
 	for _, g := range c.ProxyGroups {
 		name, _ := g["name"].(string)
@@ -66,8 +71,19 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 		case "fallback":
 			grp.Type = GroupFallback
 		case "load-balance":
-			grp.Type = GroupURLTest
-			warns = append(warns, ImportWarning{Item: "group " + name, Reason: "load-balance imported as url-test"})
+			grp.Type = GroupLoadBalance
+			switch st, _ := g["strategy"].(string); st {
+			case "round-robin":
+				grp.Strategy = StrategyRoundRobin
+			case "", "consistent-hashing": // Clash's default
+				grp.Strategy = StrategyConsistentHashing
+			case "sticky-sessions":
+				grp.Strategy = StrategyConsistentHashing
+				warns = append(warns, ImportWarning{Item: "group " + name, Reason: "sticky-sessions imported as consistent-hashing (by site, not by source and site)"})
+			default:
+				grp.Strategy = StrategyRoundRobin
+				warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("strategy %q imported as round-robin", st)})
+			}
 		default:
 			warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("type %q imported as select", t)})
 			grp.Type = GroupSelect
@@ -78,7 +94,9 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 		if iv := clashInt(g["interval"]); iv > 0 {
 			grp.Interval = fmt.Sprintf("%ds", iv)
 		}
-		grp.Tolerance = clashInt(g["tolerance"])
+		if grp.Type != GroupLoadBalance {
+			grp.Tolerance = clashInt(g["tolerance"])
+		}
 		if f, ok := g["filter"].(string); ok && f != "" {
 			grp.Filter = f
 		}
@@ -94,6 +112,17 @@ func FromClash(body []byte) (*Profile, []ImportWarning, error) {
 			grp.Proxies = append(grp.Proxies, m)
 		}
 		p.Groups = append(p.Groups, grp)
+	}
+	for _, n := range slices.Sorted(maps.Keys(via)) {
+		d := normalizePolicy(via[n])
+		if !known[d] || d == PolicyDirect || d == PolicyReject {
+			warns = append(warns, ImportWarning{Item: "proxy " + n, Reason: fmt.Sprintf("dialer-proxy %q dropped (not imported)", via[n])})
+			continue
+		}
+		if p.Via == nil {
+			p.Via = map[string]string{}
+		}
+		p.Via[n] = d
 	}
 	providers := make([]string, 0, len(c.RuleProviders))
 	for name := range c.RuleProviders {

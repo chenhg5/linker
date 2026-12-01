@@ -6,6 +6,9 @@ import { useT } from "../i18n";
 import { Empty, Latency, PageHeader, usePoll, useToast } from "../components/ui";
 import { ImportDialog } from "../components/dialogs";
 
+const groupLabel = (type: string) =>
+  type === "url-test" ? "group.url-test" : type === "fallback" ? "group.fallback" : type === "load-balance" ? "group.load-balance" : "group.select";
+
 export default function Policies() {
   const { status, refresh, delays, runTest, testing } = useApp();
   const toast = useToast();
@@ -34,6 +37,38 @@ export default function Policies() {
     if (g.type !== "select" || g.selected === m) return;
     try {
       await api.select(g.name, m);
+      refresh();
+    } catch (e) {
+      toast.fail(e);
+    }
+  };
+  // Proxy chains: a node may go via any node or group that does not lead
+  // back to it (through group members or other chains). The daemon refuses
+  // loops too; this keeps them out of the menu.
+  const via = status?.via ?? {};
+  const next = new Map<string, string[]>(groups.map((g) => [g.name, g.members]));
+  const viaChoices = (name: string) => {
+    const leadsTo = (from: string) => {
+      const seen = new Set<string>();
+      const stack = [from];
+      while (stack.length) {
+        const x = stack.pop()!;
+        if (x === name) return true;
+        if (seen.has(x)) continue;
+        seen.add(x);
+        stack.push(...(next.get(x) ?? []));
+        if (x !== name && via[x]) stack.push(via[x]);
+      }
+      return false;
+    };
+    const all = [...(nodes?.nodes ?? []).map((n) => n.name), ...groups.map((g) => g.name)];
+    return all.filter((v) => v !== name && !leadsTo(v));
+  };
+  const setVia = async (name: string, v: string) => {
+    try {
+      await api.setVia(name, v);
+      toast.ok(v ? t("pol.viaSet", { name, via: v }) : t("pol.viaCleared", { name }));
+      reload();
       refresh();
     } catch (e) {
       toast.fail(e);
@@ -74,7 +109,10 @@ export default function Policies() {
             <div className="mb-3 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
                 <h2 className="text-[14px] font-semibold">{g.name}</h2>
-                <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">{t(g.type === "url-test" ? "group.url-test" : "group.select")}</span>
+                <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">
+                  {t(groupLabel(g.type))}
+                  {g.type === "load-balance" && ` · ${t(g.strategy === "consistent-hashing" ? "group.consistent-hashing" : "group.round-robin")}`}
+                </span>
                 <span className="text-[12px] text-muted">{t("pol.members", { n: g.members.length })}</span>
               </div>
               <button className="btn-ghost" onClick={() => testGroup(g)}>
@@ -84,7 +122,8 @@ export default function Policies() {
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
               {members(g).map((m) => {
                 const n = nodeByName.get(m);
-                const active = g.selected === m;
+                // A load balancer has no one choice: each connection picks.
+                const active = g.type !== "load-balance" && g.selected === m;
                 const d = delays[m];
                 return (
                   <button
@@ -132,6 +171,24 @@ export default function Policies() {
                       {n.server}:{n.port}
                     </td>
                     <td className="px-2 py-2 text-[12px] text-muted">{n.source}</td>
+                    <td className="px-2 py-1.5">
+                      <select
+                        className={`field h-7 max-w-[11rem] py-0 text-[12px] ${n.via ? "" : "text-muted"}`}
+                        value={n.via ?? ""}
+                        onChange={(e) => setVia(n.name, e.target.value)}
+                        aria-label={`${t("pol.via")}: ${n.name}`}
+                        title={t("pol.viaHint")}
+                      >
+                        <option value="">
+                          {t("pol.via")}: {t("pol.viaDirect")}
+                        </option>
+                        {viaChoices(n.name).map((v) => (
+                          <option key={v} value={v}>
+                            {t("pol.via")}: {v}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
                     <td className="w-10 px-2 py-2 text-right">
                       {n.source === "profile" && (
                         <button
