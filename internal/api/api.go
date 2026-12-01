@@ -242,6 +242,36 @@ type ConnectionList struct {
 	Connections []core.Connection `json:"connections"`
 }
 
+// Request is one connection in the request history (GET /v1/requests):
+// open ones (Active) and recently closed ones.
+type Request struct {
+	core.Connection
+	// App is the display name of Process, e.g. "Google Chrome".
+	App string `json:"app,omitempty"`
+	// Via is where the connection went: direct, proxy or reject (from the
+	// last hop of Chain).
+	Via    string `json:"via,omitempty"`
+	Active bool   `json:"active,omitempty"`
+	// Error is why the connection failed, when the core reports it.
+	Error string `json:"error,omitempty"`
+}
+
+// Values of Request.Via.
+const (
+	ViaDirect = "direct"
+	ViaProxy  = "proxy"
+	ViaReject = "reject"
+)
+
+// RequestList is GET /v1/requests, newest first. Query parameters filter
+// it: app (name or path, substring), host (substring), via (direct, proxy
+// or reject), state (active or closed), q (any of host, app, rule, chain)
+// and limit (default 200, at most 1000). Total counts matches before limit.
+type RequestList struct {
+	Requests []Request `json:"requests"`
+	Total    int       `json:"total"`
+}
+
 // CloseRequest is POST /v1/connections/close.
 type CloseRequest struct {
 	ID  string `json:"id,omitempty"`

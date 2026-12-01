@@ -231,6 +231,13 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	}
 	h.ok(nil, "conn", "close", "--all")
 
+	// The closed connections stay in the request history.
+	var reqs api.RequestList
+	h.ok(&reqs, "request", "list", "--state", "closed", "--via", "direct")
+	if reqs.Total == 0 || reqs.Requests[0].End.IsZero() || reqs.Requests[0].DestIP != "127.0.0.1" {
+		t.Fatalf("request history = %+v", reqs)
+	}
+
 	var tr api.TestResult
 	h.ok(&tr, "node", "test", "--group", "Proxy", "--url", backend.URL+"/204")
 	if len(tr.Results) != 2 || tr.Results[0].Error != "" {

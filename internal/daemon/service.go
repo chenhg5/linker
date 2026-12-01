@@ -106,6 +106,7 @@ type Service struct {
 	ctrlTUN string
 	traffic trafficState
 	apps    appTracker
+	reqs    requestLog
 	regions regionCache
 	icons   *appicon.Cache
 	speed   speedState

@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"os/user"
 	"strconv"
@@ -536,6 +537,42 @@ func init() {
 						app = app[i+1:]
 					}
 					fmt.Fprintf(w, "%-32s %-14s %-28s ↑%-8s ↓%s\n", c.Host, app, strings.Join(c.Chain, " → "), bytes(c.Upload), bytes(c.Download))
+				}
+			},
+		},
+		{
+			Noun: "request", Verb: "list", Summary: "request history: open and recently closed connections (the last 1000), newest first, with app, rule, route and bytes",
+			Aliases: []string{"req list"},
+			Flags: []FlagSpec{
+				{Name: "app", Kind: KindString, Usage: "only this app (name or path, substring)"},
+				{Name: "host", Kind: KindString, Usage: "only hosts containing this"},
+				{Name: "via", Kind: KindString, Usage: "direct, proxy or reject"},
+				{Name: "state", Kind: KindString, Usage: "active or closed"},
+				{Name: "q", Kind: KindString, Usage: "search host, app, rule and route"},
+				{Name: "limit", Kind: KindInt, Default: "50", Usage: "at most this many (up to 1000)"},
+			},
+			Example: "linker request list --app Chrome --via proxy",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := url.Values{}
+				for _, k := range []string{"app", "host", "via", "state", "q"} {
+					if v := e.Str(k); v != "" {
+						q.Set(k, v)
+					}
+				}
+				q.Set("limit", strconv.Itoa(e.Int("limit")))
+				return do[api.RequestList](ctx, e, http.MethodGet, "/v1/requests?"+q.Encode(), nil)
+			},
+			Human: func(w io.Writer, v any) {
+				l := v.(api.RequestList)
+				for _, r := range l.Requests {
+					state := "    "
+					if r.Active {
+						state = "open"
+					}
+					fmt.Fprintf(w, "%s %s %-32s %-16s %-28s ↑%-8s ↓%s\n", r.Start.Local().Format("15:04:05"), state, r.Host, r.App, strings.Join(r.Chain, " → "), bytes(r.Upload), bytes(r.Download))
+				}
+				if l.Total > len(l.Requests) {
+					fmt.Fprintf(w, "(%d of %d; --limit for more)\n", len(l.Requests), l.Total)
 				}
 			},
 		},

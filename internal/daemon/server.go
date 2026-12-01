@@ -229,6 +229,7 @@ func routes(s *Service) http.Handler {
 	})
 	h("GET /v1/traffic", func(r *http.Request) (any, error) { return s.Traffic(), nil })
 	h("GET /v1/connections", func(r *http.Request) (any, error) { return s.Connections() })
+	h("GET /v1/requests", func(r *http.Request) (any, error) { return s.Requests(r.URL.Query()) })
 	h("POST /v1/connections/close", func(r *http.Request) (any, error) {
 		var req api.CloseRequest
 		if err := decode(r, &req); err != nil {
@@ -404,6 +405,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	srv := &http.Server{Handler: Handler(s, ep.Token), ReadHeaderTimeout: 10 * time.Second}
 	go s.SampleTraffic(ctx)
 	go s.TrackApps(ctx)
+	go s.TrackRequests(ctx)
 	go s.PickBySpeedLoop(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)

@@ -83,3 +83,26 @@ func TestStartRetriesBusyPortAfterSwitch(t *testing.T) {
 		t.Fatalf("no switch: %v after %d tries", err, other.starts)
 	}
 }
+
+type histFake struct {
+	fake
+	host string
+}
+
+func (h *histFake) ClosedConnections(since uint64) ([]core.Connection, uint64, error) {
+	return []core.Connection{{Host: h.host}}, since + 1, nil
+}
+
+func TestClosedConnectionsFollowsCurrentCore(t *testing.T) {
+	local, remote := &histFake{host: "local"}, &histFake{host: "remote"}
+	d := New(local, remote)
+	if c, _, _ := d.ClosedConnections(0); len(c) != 1 || c[0].Host != "local" {
+		t.Fatalf("local: %+v", c)
+	}
+	if err := d.UseRemote(true); err != nil {
+		t.Fatal(err)
+	}
+	if c, _, _ := d.ClosedConnections(0); len(c) != 1 || c[0].Host != "remote" {
+		t.Fatalf("remote: %+v", c)
+	}
+}
