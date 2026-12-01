@@ -31,12 +31,16 @@ export default function NetworkAudit() {
   const [report, setReport] = useState<NetworkAuditReport>();
   const [targets, setTargets] = useState("");
   const [busy, setBusy] = useState<"scan" | "copy">();
+  const [failed, setFailed] = useState(false);
   const list = () => targets.split(/[\s,]+/).filter(Boolean);
   const scan = async () => {
+    if (busy) return;
     setBusy("scan");
     try {
       setReport(await api.networkAudit(list(), false));
+      setFailed(false);
     } catch (e) {
+      setFailed(true);
       toast.fail(e);
     } finally {
       setBusy(undefined);
@@ -47,7 +51,22 @@ export default function NetworkAudit() {
     setBusy("copy");
     try {
       const r = await api.networkAudit(list(), true);
-      await navigator.clipboard.writeText(JSON.stringify(r, null, 2));
+      if (!r.redacted) throw new Error(t("audit.copyFailed"));
+      const text = JSON.stringify(r, null, 2);
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // Match the app's selection-copy fallback for restricted WebViews.
+        const area = document.createElement("textarea");
+        area.value = text;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        try {
+          area.select();
+          if (!document.execCommand("copy")) throw new Error(t("audit.copyFailed"));
+        } finally { area.remove(); }
+      }
       toast.ok(t("audit.copied"));
     } catch (e) {
       toast.fail(e);
@@ -62,6 +81,7 @@ export default function NetworkAudit() {
 
   const findings = report?.findings ?? [];
   const warnings = findings.filter((f) => f.severity === "warning");
+  const incomplete = failed || !!report?.snapshot.errors?.length;
   const dns = report?.changes?.dns;
   const session = report?.changes?.session;
   const before = new Set((session?.before?.routes ?? []).map(routeKey));
@@ -85,16 +105,16 @@ export default function NetworkAudit() {
         </button>
       </PageHeader>
       <div className="flex-1 space-y-6 overflow-y-auto px-10 pb-10">
-        {!report && <div className="card p-6 text-muted">{t("audit.scanning")}</div>}
+        {!report && <div role={failed ? "alert" : undefined} className="card p-6 text-muted">{t(failed ? "audit.failed" : "audit.scanning")}</div>}
         {report && !report.supported && <div className="card p-6 text-muted">{t("audit.unsupported")}</div>}
         {report?.supported && (
           <>
             <section className="card flex items-center gap-4 p-6">
-              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${warnings.length ? "bg-warn/15 text-warn" : "bg-good/15 text-good"}`}>
-                {warnings.length ? <AlertTriangle size={22} /> : <CheckCircle2 size={22} />}
+              <div className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-full ${warnings.length || incomplete ? "bg-warn/15 text-warn" : "bg-good/15 text-good"}`}>
+                {warnings.length || incomplete ? <AlertTriangle size={22} /> : <CheckCircle2 size={22} />}
               </div>
               <div className="min-w-0">
-                <div className="text-[18px] font-semibold">{warnings.length ? t("audit.issues", { n: warnings.length }) : t("audit.ok")}</div>
+                <div className="text-[18px] font-semibold">{incomplete ? t("audit.incomplete") : warnings.length ? t("audit.issues", { n: warnings.length }) : t("audit.ok")}</div>
                 <div className="mt-1 text-[13px] text-muted">
                   {t("audit.seen", { list: software, time: new Date(report.snapshot.at).toLocaleTimeString() })}
                 </div>
@@ -156,7 +176,7 @@ export default function NetworkAudit() {
                       scan();
                     }}
                   >
-                    <input className="field min-w-0 flex-1" value={targets} onChange={(e) => setTargets(e.target.value)} placeholder={t("audit.targets")} />
+                    <input aria-label={t("audit.targets")} className="field min-w-0 flex-1" value={targets} onChange={(e) => setTargets(e.target.value)} placeholder={t("audit.targets")} />
                     <button className="btn-ghost" disabled={!!busy}>
                       {t("audit.lookup")}
                     </button>
@@ -233,7 +253,7 @@ function Line({ left, right, sub }: { left: React.ReactNode; right?: React.React
     <div className="border-t border-line/60 py-2.5 text-[13px]">
       <div className="flex items-baseline justify-between gap-3">
         <span className="min-w-0 break-all">{left}</span>
-        <span className="shrink-0 text-muted">{right}</span>
+        <span className="min-w-0 break-all text-right text-muted">{right}</span>
       </div>
       {sub && <div className="selectable mt-0.5 break-all font-mono text-[12px] text-muted">{sub}</div>}
     </div>

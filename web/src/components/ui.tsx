@@ -82,7 +82,7 @@ export function Modal({ title, onClose, children, footer }: { title: string; onC
   // (a centred welcome screen made every line in it centred).
   return createPortal(
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-6 text-left" onMouseDown={onClose}>
-      <div className="card w-full max-w-lg shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-modal="true" aria-label={title} className="card w-full max-w-lg shadow-2xl" onMouseDown={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <div className="text-[14px] font-semibold">{title}</div>
           <button className="btn-icon" onClick={onClose} aria-label="Close">

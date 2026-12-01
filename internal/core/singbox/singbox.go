@@ -33,6 +33,7 @@ type Core struct {
 	// totals counts bytes in process, so the once-a-second traffic sample
 	// does not fetch and decode every connection over the clash API.
 	totals *trafficcontrol.Manager
+	closed *closedLog // numbers totals' closed connections (ClosedConnections)
 }
 
 var _ core.Core = (*Core)(nil)
@@ -94,7 +95,7 @@ func (c *Core) Start(config []byte) error {
 		cancel()
 		return fmt.Errorf("sing-box start: %w", err)
 	}
-	c.box, c.cancel, c.ctrl, c.totals = b, cancel, controllerFrom(opts), totals
+	c.box, c.cancel, c.ctrl, c.totals, c.closed = b, cancel, controllerFrom(opts), totals, newClosedLog()
 	return nil
 }
 

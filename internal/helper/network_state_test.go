@@ -2,8 +2,33 @@ package helper
 
 import (
 	"github.com/chenhg5/linker/internal/netaudit"
+	"runtime"
 	"testing"
+	"time"
 )
+
+func TestNormalReloadFinishesTUNJournal(t *testing.T) {
+	if runtime.GOOS != "darwin" {
+		t.Skip("macOS network journal")
+	}
+	dir := t.TempDir()
+	if err := savePrivate(networkSessionPath(dir), &netaudit.Session{StartedAt: time.Now().UTC()}); err != nil {
+		t.Fatal(err)
+	}
+	// A normal-mode reload can keep the core in Helper. No DNS backup or
+	// real proxy core exists here; only the journal snapshot is read.
+	f := &filtered{Core: &fakeCore{}, home: dir, dir: dir, flush: func() {}}
+	if err := f.Start([]byte(`{}`)); err != nil {
+		t.Fatal(err)
+	}
+	s, err := readSession(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.StoppedAt == nil || s.After == nil || !f.Core.Running() {
+		t.Fatal("normal Helper reload left TUN session active", s)
+	}
+}
 
 func TestNetworkResidualsOnlyIdentifySessionCandidates(t *testing.T) {
 	old := netaudit.Interface{Name: "utun2", Owner: "Linker", Confidence: "inferred"}

@@ -562,6 +562,73 @@ func init() {
 			},
 		},
 		{
+			Noun: "request", Verb: "list", Summary: "request history: open and recently closed connections (the last 1000), newest first, with app, rule, route and bytes",
+			Aliases: []string{"req list"},
+			Flags: []FlagSpec{
+				{Name: "app", Kind: KindString, Usage: "only this app (name or path, substring)"},
+				{Name: "host", Kind: KindString, Usage: "only hosts containing this"},
+				{Name: "via", Kind: KindString, Usage: "direct, proxy or reject"},
+				{Name: "state", Kind: KindString, Usage: "active or closed"},
+				{Name: "q", Kind: KindString, Usage: "search host, app, rule and route"},
+				{Name: "limit", Kind: KindInt, Default: "50", Usage: "at most this many (up to 1000)"},
+			},
+			Example: "linker request list --app Chrome --via proxy",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := url.Values{}
+				for _, k := range []string{"app", "host", "via", "state", "q"} {
+					if v := e.Str(k); v != "" {
+						q.Set(k, v)
+					}
+				}
+				q.Set("limit", strconv.Itoa(e.Int("limit")))
+				return do[api.RequestList](ctx, e, http.MethodGet, "/v1/requests?"+q.Encode(), nil)
+			},
+			Human: func(w io.Writer, v any) {
+				l := v.(api.RequestList)
+				for _, r := range l.Requests {
+					state := "    "
+					if r.Active {
+						state = "open"
+					}
+					fmt.Fprintf(w, "%s %s %-32s %-16s %-28s ↑%-8s ↓%s\n", r.Start.Local().Format("15:04:05"), state, r.Host, r.App, strings.Join(r.Chain, " → "), bytes(r.Upload), bytes(r.Download))
+				}
+				if l.Total > len(l.Requests) {
+					fmt.Fprintf(w, "(%d of %d; --limit for more)\n", len(l.Requests), l.Total)
+				}
+			},
+		},
+		{
+			Noun: "stats", Verb: "show", Summary: "data used per day and month, by app and by line (kept 90 days in stats.json)",
+			Aliases: []string{"usage show"},
+			Flags:   []FlagSpec{{Name: "days", Kind: KindInt, Default: "7", Usage: "how many recent days (up to 90)"}},
+			Example: "linker stats show --days 30",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Usage](ctx, e, http.MethodGet, "/v1/stats?days="+strconv.Itoa(e.Int("days")), nil)
+			},
+			Human: func(w io.Writer, v any) {
+				u := v.(api.Usage)
+				top := func(items []api.UsageItem) string {
+					var parts []string
+					for i, it := range items {
+						if i == 3 {
+							break
+						}
+						parts = append(parts, fmt.Sprintf("%s %s", it.Name, bytes(it.Up+it.Down)))
+					}
+					return strings.Join(parts, ", ")
+				}
+				for _, d := range u.Days {
+					fmt.Fprintf(w, "%s  ↑ %-9s ↓ %-9s apps: %s · lines: %s\n", d.Date, bytes(d.Up), bytes(d.Down), top(d.Apps), top(d.Vias))
+				}
+				for _, m := range u.Months {
+					fmt.Fprintf(w, "%s     ↑ %-9s ↓ %s\n", m.Date, bytes(m.Up), bytes(m.Down))
+				}
+				if len(u.Days) == 0 {
+					fmt.Fprintln(w, "no traffic counted yet")
+				}
+			},
+		},
+		{
 			Noun: "conn", Verb: "close", Summary: "close one connection (--id) or all (--all)",
 			Aliases: []string{"connection close"},
 			Flags: []FlagSpec{

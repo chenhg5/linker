@@ -62,6 +62,29 @@ func get(path string) func(context.Context, Caller, map[string]any) (any, error)
 	}
 }
 
+// query sends the tool arguments as GET query parameters.
+func query(path string) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		q := url.Values{}
+		for k, v := range args {
+			switch v := v.(type) {
+			case string:
+				if v != "" {
+					q.Set(k, v)
+				}
+			case float64:
+				q.Set(k, fmt.Sprint(int(v)))
+			}
+		}
+		if len(q) > 0 {
+			path += "?" + q.Encode()
+		}
+		var out json.RawMessage
+		err := c(ctx, http.MethodGet, path, nil, &out)
+		return out, err
+	}
+}
+
 // post sends the tool arguments (renamed via keys) as the request body.
 func post(path string) func(context.Context, Caller, map[string]any) (any, error) {
 	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
@@ -78,6 +101,15 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/traffic")},
 	{Name: "list_connections", Description: "Open connections with host, app (process path), matched rule and route chain (group → node), newest first.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/connections")},
+	{Name: "list_requests", Description: "Request history: open and recently closed connections (the last 1000), newest first, with app, host, matched rule, route chain (group → node), via (direct/proxy/reject), bytes and start/end time. Use to see what an app connected to and which line it took.",
+		InputSchema: schema(map[string]any{
+			"app": str("only this app (name or path, substring)"), "host": str("only hosts containing this"),
+			"via": str("direct, proxy or reject"), "state": str("active or closed"),
+			"q": str("search host, app, rule and route"), "limit": map[string]any{"type": "integer", "description": "at most this many (default 200, up to 1000)"},
+		}), Annotations: readOnly, call: query("/v1/requests")},
+	{Name: "get_stats", Description: "Data used per day (last N days, default 30) and per month, each split by app and by line (node, DIRECT, REJECT), largest first. Use to answer how much an app or a line used.",
+		InputSchema: schema(map[string]any{"days": map[string]any{"type": "integer", "description": "how many recent days, 1 to 90 (default 30)"}}),
+		Annotations: readOnly, call: query("/v1/stats")},
 	{Name: "check_sites", Description: "Whether Google, YouTube, ChatGPT, GitHub, Netflix and Baidu open through Linker right now, with time and the node used.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: post("/v1/check")},
 	{Name: "locate_nodes", Description: "Measure the country and city of each node's real exit IP (through the node, cached 24 h; no country means the check failed). Use when names do not say where a node is.",

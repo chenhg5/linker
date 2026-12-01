@@ -11,8 +11,11 @@
 **Downloads.** `Linker_v0.3.1_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.1_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.1_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
 
 - **In-app updates:** Linker checks for new releases now and then. When one is out, a card at the foot of the sidebar shows it; Update downloads it, checks it against the release's checksums, installs it and reopens Linker. Settings › Version shows what changed. `linker update check|install` does the same from the command line.
+- **Request history:** the Requests page lists recent connections, open and closed, with their app, rule, line, traffic and duration; from any of them, choose where that site goes from now on. `linker request list`, MCP `list_requests`.
+- **Data usage:** a new page shows how much data each app and each line used, per day and per month (kept for 90 days). `linker stats show`, MCP `get_stats`.
 - **Combined rules:** `AND`, `OR` and `NOT` rules, as in Surge and Clash, for example `AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT`. Clash configs keep them on import, and `linker route explain` follows them.
 - **Enhanced mode answers DNS with Fake IP:** apps get an address at once and the real lookup happens through the chosen line, so sites open faster and DNS no longer leaks. Local names and direct sites still get real addresses. Turn it off with `fake_ip: false` in the profile.
+- **Turning enhanced mode off is instant:** it used to wait about 30 seconds for macOS to free the proxy port. The switch now says "Turning off…" while it works.
 - **Speed checks:** a check that was running while the core stopped or switched lines is discarded instead of marking lines as down.
 
 **中文**
@@ -20,8 +23,11 @@
 **下载。** `Linker_v0.3.1_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.1_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`linker_v0.3.1_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
 
 - **应用内更新：** Linker 会不时检查新版本。有新版本时，侧边栏底部会出现一张小卡片；点「更新」会下载、按发布的校验和核对、安装并重新打开 Linker。设置 › 版本里能看到改了什么。命令行用 `linker update check|install`。
+- **请求记录：** 「请求」页列出最近的连接（进行中和已结束），能看到是哪个 App、命中哪条规则、走哪条线路、流量和时长；在任意一条上都能直接设置「以后这个网站走…」。命令行 `linker request list`，MCP `list_requests`。
+- **流量统计：** 新的页面按天、按月显示每个 App 和每条线路用了多少流量（保留 90 天）。命令行 `linker stats show`，MCP `get_stats`。
 - **组合规则：** 支持 `AND`、`OR`、`NOT` 规则，写法同 Surge 和 Clash，例如 `AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT`。导入 Clash 配置时会保留它们，`linker route explain` 也能解释它们。
 - **增强模式用 Fake IP 回答 DNS：** App 立刻拿到地址，真正的解析经由所选线路完成，网站打开更快，DNS 也不再泄露。本地名称和直连网站仍然拿到真实地址。在配置里写 `fake_ip: false` 可以关掉。
+- **关闭增强模式不再要等：** 以前要等 macOS 释放代理端口，大约 30 秒；关闭时开关显示「正在关闭…」。
 - **测速：** 测速途中内核停止或切换线路时，这次结果会被丢弃，不再把线路误判为不可用。
 
 ## v0.3.0

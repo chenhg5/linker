@@ -155,6 +155,16 @@ func (d *Core) Connections() ([]core.Connection, error) {
 	return nil, core.ErrNotRunning
 }
 
+// ClosedConnections implements core.History for the current core. Each
+// core numbers its own cursor; one from the other core gets everything the
+// current one remembers.
+func (d *Core) ClosedConnections(since uint64) ([]core.Connection, uint64, error) {
+	if h, ok := d.cur().(core.History); ok {
+		return h.ClosedConnections(since)
+	}
+	return nil, since, core.ErrNotRunning
+}
+
 func (d *Core) CloseConnection(id string) error {
 	if s, ok := d.cur().(core.Stats); ok {
 		return s.CloseConnection(id)
@@ -185,3 +195,8 @@ func (d *Core) NetworkState() (json.RawMessage, error) {
 	}
 	return nil, errors.New("helper has no network change report")
 }
+
+var (
+	_ core.Stats   = (*Core)(nil)
+	_ core.History = (*Core)(nil)
+)

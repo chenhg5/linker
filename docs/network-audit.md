@@ -1,9 +1,9 @@
 # Tunnel and route audit (macOS)
 
 Open **Settings → Tunnel audit**, or **Advanced → Tunnel audit**.
-Inspection is manual and read-only. It does not stop another VPN, change routes,
+The page runs a read-only check when opened; use **Check again** to refresh it. It does not stop another VPN, change routes,
 change DNS, resolve names, ping devices, or certify that every app is conflict-free.
-The page shows local addresses; prepare a redacted report before sharing it.
+The page shows local addresses; use **Copy redacted report** before sharing it.
 
 ## Agent interfaces
 
@@ -84,8 +84,10 @@ The updated Helper stores private, atomic records in its own data directory:
 These files are mode `0600`. The owner-checked Helper socket exposes only these
 fixed records; the audit cannot request arbitrary privileged file reads.
 
-Before turning enhanced mode on in the app, a read-only preflight explains the
-planned interface/routes, service DNS change to `127.0.0.1`, and DNS cache flush.
+Before turning enhanced mode on in the app, a read-only preflight checks for
+potential issues. Warnings or detected Tailscale show a confirmation dialog;
+otherwise the requested operation proceeds. A failed preflight is advisory and
+shown as such, not certified safe. Turning it off skips this preflight.
 
 Recovery only considers services present in the original record. It reads the
 current value first. If that value still equals what Linker installed, it restores

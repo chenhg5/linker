@@ -11,6 +11,7 @@ import {
   ListOrdered,
   Network,
   Radio,
+  BarChart3,
   Rss,
   Signpost,
   Settings as Gear,
@@ -29,6 +30,7 @@ import NetworkAudit from "./pages/NetworkAudit";
 import Overview from "./pages/Overview";
 import Policies from "./pages/Policies";
 import Requests from "./pages/Requests";
+import Stats from "./pages/Stats";
 import Rules from "./pages/Rules";
 import Subscriptions from "./pages/Subscriptions";
 import Agents from "./pages/Agents";
@@ -47,6 +49,7 @@ const main = [
 const advanced = [
   { id: "policies", label: "nav.policies", icon: Layers, el: Policies },
   { id: "requests", label: "nav.requests", icon: Radio, el: Requests },
+  { id: "stats", label: "nav.stats", icon: BarChart3, el: Stats },
   { id: "rules", label: "nav.rules", icon: ListOrdered, el: Rules },
   { id: "subscriptions", label: "nav.subscriptions", icon: Rss, el: Subscriptions },
   { id: "overview", label: "nav.diagnostics", icon: Activity, el: Overview },

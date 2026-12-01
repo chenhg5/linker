@@ -231,6 +231,19 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	}
 	h.ok(nil, "conn", "close", "--all")
 
+	// The closed connections stay in the request history.
+	var reqs api.RequestList
+	h.ok(&reqs, "request", "list", "--state", "closed", "--via", "direct")
+	if reqs.Total == 0 || reqs.Requests[0].End.IsZero() || reqs.Requests[0].DestIP != "127.0.0.1" {
+		t.Fatalf("request history = %+v", reqs)
+	}
+	// Their bytes are counted in today's usage, under the DIRECT line.
+	var usage api.Usage
+	h.ok(&usage, "stats", "show", "--days", "1")
+	if len(usage.Days) != 1 || usage.Days[0].Down == 0 || len(usage.Days[0].Vias) == 0 || usage.Days[0].Vias[0].Name != "DIRECT" {
+		t.Fatalf("usage = %+v", usage)
+	}
+
 	var tr api.TestResult
 	h.ok(&tr, "node", "test", "--group", "Proxy", "--url", backend.URL+"/204")
 	if len(tr.Results) != 2 || tr.Results[0].Error != "" {

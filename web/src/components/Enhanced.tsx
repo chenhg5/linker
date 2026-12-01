@@ -11,18 +11,18 @@ export function EnhancedSwitch() {
   const { status, refresh } = useApp();
   const { t } = useT();
   const toast = useToast();
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<"check" | "on" | "off">();
   const [plan, setPlan] = useState<NetworkAuditReport>();
   const available = !!status?.helper;
   const apply = async (on: boolean) => {
-    setBusy(true);
+    setBusy(on ? "on" : "off");
     try {
       await api.setTUN(on);
       toast.ok(t(on ? "tun.on" : "tun.off"));
     } catch (e) {
       toast.fail(e);
     } finally {
-      setBusy(false);
+      setBusy(undefined);
       refresh();
     }
   };
@@ -30,14 +30,15 @@ export function EnhancedSwitch() {
   // Tailscale could clash, say so first; otherwise just turn it on.
   const set = async (on: boolean) => {
     if (!on) return apply(false);
-    setBusy(true);
+    setBusy("check");
     let r: NetworkAuditReport | undefined;
     try {
       r = await api.networkAudit([], true);
     } catch {
-      /* the check is advice only */
+      toast.fail(t("audit.preflightUnavailable"));
     }
-    setBusy(false);
+    setBusy(undefined);
+    if (r && !r.supported) toast.fail(t("audit.preflightUnavailable"));
     const warn = r?.findings?.some((f) => f.severity === "warning") || r?.known_software?.includes("tailscale");
     if (r && warn) setPlan(r);
     else apply(true);
@@ -46,11 +47,11 @@ export function EnhancedSwitch() {
     <>
       <span className="flex shrink-0 items-center gap-2">
         {busy && (
-          <span className="whitespace-nowrap text-[11.5px] text-muted" title={t("tun.installingHint")}>
-            {t("tun.installing")}
+          <span className="whitespace-nowrap text-[11.5px] text-muted" title={busy === "on" ? t("tun.installingHint") : undefined}>
+            {t(busy === "check" ? "audit.scanning" : busy === "off" ? "tun.stopping" : "tun.installing")}
           </span>
         )}
-        <Switch label={t("tun.title")} on={!!status?.tun} disabled={!available || busy} onChange={set} />
+        <Switch label={t("tun.title")} on={busy === "on" ? true : busy === "off" ? false : !!status?.tun} disabled={!available || !!busy || !!plan} onChange={set} />
       </span>
       {plan && (
         <Modal

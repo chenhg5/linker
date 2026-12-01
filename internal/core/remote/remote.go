@@ -29,7 +29,12 @@ type (
 		URL       string
 		TimeoutMS int64
 	}
-	closeReq struct{ ID string }
+	closeReq   struct{ ID string }
+	closedReq  struct{ Since uint64 }
+	closedResp struct {
+		Conns []core.Connection
+		Next  uint64
+	}
 	fetchReq struct {
 		Outbound, URL string
 		Max           int64
@@ -131,6 +136,19 @@ func Handler(c core.Core) http.Handler {
 		}
 		return s.Connections()
 	})
+	// Read-only: the helper runs this as root, so it takes nothing but a cursor.
+	h("/closed", func(r *http.Request) (any, error) {
+		var q closedReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		hs, ok := c.(core.History)
+		if !ok {
+			return nil, errors.New("core keeps no connection history")
+		}
+		conns, next, err := hs.ClosedConnections(q.Since)
+		return closedResp{Conns: conns, Next: next}, err
+	})
 	h("/close", func(r *http.Request) (any, error) {
 		var q closeReq
 		if err := dec(r, &q); err != nil {
@@ -207,6 +225,9 @@ func (c *Client) call(ctx context.Context, path string, in, out any) error {
 		return fmt.Errorf("Linker Helper: %w", err)
 	}
 	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return errNoPath
+	}
 	if resp.StatusCode != http.StatusOK {
 		var e errResp
 		if json.NewDecoder(resp.Body).Decode(&e) == nil && e.Error != "" {
@@ -219,6 +240,10 @@ func (c *Client) call(ctx context.Context, path string, in, out any) error {
 	}
 	return json.NewDecoder(resp.Body).Decode(out)
 }
+
+// errNoPath means the helper does not serve a path: it is an older
+// version than this client.
+var errNoPath = errors.New("Linker Helper: not supported by this version")
 
 func (c *Client) quick(path string, in, out any) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
@@ -292,6 +317,19 @@ func (c *Client) Connections() ([]core.Connection, error) {
 	return cs, c.quick("/connections", nil, &cs)
 }
 
+// ClosedConnections implements core.History. A helper too old to keep
+// history answers with nothing rather than an error.
+func (c *Client) ClosedConnections(since uint64) ([]core.Connection, uint64, error) {
+	var r closedResp
+	if err := c.quick("/closed", closedReq{Since: since}, &r); err != nil {
+		if errors.Is(err, errNoPath) {
+			return nil, since, nil
+		}
+		return nil, since, err
+	}
+	return r.Conns, r.Next, nil
+}
+
 func (c *Client) CloseConnection(id string) error { return c.quick("/close", closeReq{ID: id}, nil) }
 
 func (c *Client) Fetch(ctx context.Context, outbound, url string) ([]byte, error) {
@@ -308,6 +346,7 @@ func (c *Client) Download(ctx context.Context, outbound, url string, max int64) 
 var (
 	_ core.Core       = (*Client)(nil)
 	_ core.Stats      = (*Client)(nil)
+	_ core.History    = (*Client)(nil)
 	_ core.Fetcher    = (*Client)(nil)
 	_ core.Downloader = (*Client)(nil)
 )

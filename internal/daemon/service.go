@@ -123,6 +123,8 @@ type Service struct {
 	ctrlTUN string
 	traffic trafficState
 	apps    appTracker
+	reqs    requestLog
+	usage   usageLog
 	regions regionCache
 	icons   *appicon.Cache
 	speed   speedState
@@ -223,6 +225,7 @@ func New(cfg Config) (*Service, error) {
 	s.regions.load(filepath.Join(cfg.Home, "regions.json"))
 	s.icons = appicon.NewCache(filepath.Join(cfg.Home, "icons"))
 	s.speed.load(filepath.Join(cfg.Home, "speeds.json"))
+	s.usage.load(filepath.Join(cfg.Home, "stats.json"))
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -321,7 +324,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	files := s.ruleSetFiles(p)
 	s.compiledFiles = files
 	ctrl := s.ctrl
-	if p.TUN {
+	if s.wantRemote(p) {
 		ctrl = s.ctrlTUN
 	}
 	res, err := compile.SingBox(r, compile.Options{Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6(), TUNDNS: tunDNSListen,
@@ -414,21 +417,36 @@ func (s *Service) pickCore(p *profile.Profile) error {
 		return nil
 	}
 	was := sw.Remoted()
-	if err := sw.UseRemote(p.TUN); err != nil {
+	remote := s.wantRemote(p)
+	if err := sw.UseRemote(remote); err != nil {
 		if errors.Is(err, dual.ErrNoHelper) {
 			return errorf(api.CodeUnavailable, "install the Linker Helper: the app asks for the administrator password once (or run `sudo linker helper install`)", "enhanced mode needs the Linker Helper, which is not running")
 		}
 		return errorf(api.CodeInternal, "", "switching cores: %v", err)
 	}
-	if was != p.TUN {
-		if p.TUN {
-			s.event("start", "enhanced mode on: the core runs in the Linker Helper and takes every app's traffic")
-		} else {
-			s.event("start", "enhanced mode off: the core runs inside Linker again")
-			s.recordNetworkRecovery()
-		}
+	switch {
+	case !was && remote:
+		s.event("start", "enhanced mode on: the core runs in the Linker Helper and takes every app's traffic")
+	case was && !remote:
+		s.event("start", "the core runs inside Linker again")
+	case was && remote && !p.TUN:
+		s.event("start", "enhanced mode off: apps that use the system proxy go through Linker; the core stays in the Linker Helper until Linker restarts")
 	}
 	return nil
+}
+
+// wantRemote reports whether p's core runs in the Linker Helper: in
+// enhanced mode, and also after enhanced mode is turned off while the
+// helper's core runs. Moving the core back into Linker then would mean
+// waiting for the proxy port: on macOS a port another user (root) used
+// stays closed to Linker while its connections linger in TIME_WAIT,
+// about 30 seconds. Callers hold s.mu.
+func (s *Service) wantRemote(p *profile.Profile) bool {
+	if p.TUN {
+		return true
+	}
+	sw, ok := s.core.(switcher)
+	return ok && sw.Remoted() && s.core.Running()
 }
 
 // helperState is "ready", "outdated" (answering, but another Linker
@@ -561,6 +579,8 @@ func (s *Service) Shutdown() {
 	s.mu.Lock()
 	running, proxy := s.st.Running, s.st.SystemProxy
 	s.mu.Unlock()
+	s.sampleUsage(time.Now()) // count the last bytes before the core stops
+	s.usage.save()
 	_, _ = s.Stop()
 	s.mu.Lock()
 	s.st.Running = running

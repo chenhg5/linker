@@ -192,7 +192,8 @@ func (f *filtered) Start(config []byte) error {
 			return errors.Join(err, stopErr, restoreErr, finishNetwork(f.dir))
 		}
 	} else {
-		if err := restoreDNS(f.dir); err != nil {
+		if err := errors.Join(restoreDNS(f.dir), finishNetwork(f.dir)); err != nil {
+			f.flushCache()
 			return err
 		} // normal mode
 	}
@@ -258,6 +259,13 @@ func (f *filtered) Connections() ([]core.Connection, error) {
 		return s.Connections()
 	}
 	return nil, errors.New("core has no stats")
+}
+
+func (f *filtered) ClosedConnections(since uint64) ([]core.Connection, uint64, error) {
+	if h, ok := f.Core.(core.History); ok {
+		return h.ClosedConnections(since)
+	}
+	return nil, since, errors.New("core keeps no connection history")
 }
 
 func (f *filtered) CloseConnection(id string) error {

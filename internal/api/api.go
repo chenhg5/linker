@@ -243,6 +243,62 @@ type ConnectionList struct {
 	Connections []core.Connection `json:"connections"`
 }
 
+// Request is one connection in the request history (GET /v1/requests):
+// open ones (Active) and recently closed ones.
+type Request struct {
+	core.Connection
+	// App is the display name of Process, e.g. "Google Chrome".
+	App string `json:"app,omitempty"`
+	// Via is where the connection went: direct, proxy or reject (from the
+	// last hop of Chain).
+	Via    string `json:"via,omitempty"`
+	Active bool   `json:"active,omitempty"`
+	// Error is why the connection failed, when the core reports it.
+	Error string `json:"error,omitempty"`
+}
+
+// Values of Request.Via.
+const (
+	ViaDirect = "direct"
+	ViaProxy  = "proxy"
+	ViaReject = "reject"
+)
+
+// RequestList is GET /v1/requests, newest first. Query parameters filter
+// it: app (name or path, substring), host (substring), via (direct, proxy
+// or reject), state (active or closed), q (any of host, app, rule, chain)
+// and limit (default 200, at most 1000). Total counts matches before limit.
+type RequestList struct {
+	Requests []Request `json:"requests"`
+	Total    int       `json:"total"`
+}
+
+// Usage is GET /v1/stats?days=N: bytes counted by the daemon per day
+// (local time, the last N days, default 30) and per month (every month
+// kept; days are kept for 90), oldest first.
+type Usage struct {
+	Days   []UsageDay `json:"days"`
+	Months []UsageDay `json:"months"`
+}
+
+// UsageDay is one day (2006-01-02) or month (2006-01): totals, and the
+// same bytes by app and by line (a node name, DIRECT or REJECT), largest
+// first. Connections without a known program count under app "Other".
+type UsageDay struct {
+	Date string      `json:"date"`
+	Up   int64       `json:"up"`
+	Down int64       `json:"down"`
+	Apps []UsageItem `json:"apps"`
+	Vias []UsageItem `json:"vias"`
+}
+
+// UsageItem is the bytes one app or line moved.
+type UsageItem struct {
+	Name string `json:"name"`
+	Up   int64  `json:"up"`
+	Down int64  `json:"down"`
+}
+
 // CloseRequest is POST /v1/connections/close.
 type CloseRequest struct {
 	ID  string `json:"id,omitempty"`

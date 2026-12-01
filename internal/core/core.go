@@ -75,6 +75,17 @@ type Connection struct {
 	Upload   int64     `json:"upload"`
 	Download int64     `json:"download"`
 	Start    time.Time `json:"start"`
+	End      time.Time `json:"end,omitzero"` // set once the connection closed
+}
+
+// History is implemented by cores that remember recently closed connections.
+type History interface {
+	// ClosedConnections returns connections closed after cursor since,
+	// oldest first, and the cursor to pass next time. Pass 0 the first
+	// time. A cursor from an earlier run of the core (or from another
+	// core) is not an error: everything still remembered comes back, so
+	// callers must tolerate seeing a connection twice.
+	ClosedConnections(since uint64) ([]Connection, uint64, error)
 }
 
 // Fetcher is implemented by cores that can make an HTTP request through a
