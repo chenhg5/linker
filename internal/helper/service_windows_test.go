@@ -187,15 +187,26 @@ type fakeWindowsService struct {
 	controls               int
 	queryErr, errorControl error
 	neverStops             bool
+	pendingReads           int
 }
 
 func (s *fakeWindowsService) Query() (svc.Status, error) {
-	return svc.Status{State: s.state}, s.queryErr
+	state := s.state
+	if s.pendingReads > 0 {
+		s.pendingReads--
+		if s.pendingReads == 0 {
+			s.state = svc.Running
+		}
+	}
+	return svc.Status{State: state}, s.queryErr
 }
 func (s *fakeWindowsService) Control(c svc.Cmd) (svc.Status, error) {
 	s.controls++
 	if c != svc.Stop {
 		panic("unexpected service control")
+	}
+	if s.state == svc.StartPending {
+		return svc.Status{State: s.state}, errors.New("service cannot accept STOP while starting")
 	}
 	if s.errorControl == nil && !s.neverStops {
 		s.state = svc.Stopped
@@ -204,6 +215,10 @@ func (s *fakeWindowsService) Control(c svc.Cmd) (svc.Status, error) {
 }
 
 func TestWindowsWaitsForStoppedBeforeReplacingExecutable(t *testing.T) {
+	starting := &fakeWindowsService{state: svc.StartPending, pendingReads: 2}
+	if err := stopWindowsService(starting); err != nil || starting.controls != 1 || starting.state != svc.Stopped {
+		t.Fatalf("startup stop/rollback: %+v %v", starting, err)
+	}
 	for _, state := range []svc.State{svc.Stopped, svc.Running} {
 		s := &fakeWindowsService{state: state}
 		if err := stopWindowsService(s); err != nil {

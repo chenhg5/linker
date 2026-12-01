@@ -39,7 +39,9 @@ The single App executable dispatches `--helper-run`, `--install-helper` and
 Service mode only accepts SCM launch as SYSTEM from the protected path. Normal
 App operation does not request elevation in M1; the UAC user flow follows in M3.
 It connects to SCM before opening installation files: `Execute` reports
-`START_PENDING`, sends progress checkpoints and limits preparation to 20 seconds.
+`START_PENDING`, sends progress checkpoints and limits preparation to 10 seconds
+(inside the installer's 15-second health deadline). Rollback waits for a
+starting service to accept STOP instead of sending an invalid control request.
 Early service errors are sent to the Application event log, source
 `LinkerHelper` or `LinkerHelperPreview` (event data remains available without a
 registered message resource). Once the private log opens, it also records state.

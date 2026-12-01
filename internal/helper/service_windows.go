@@ -265,7 +265,9 @@ func (s *windowsService) Execute(_ []string, requests <-chan svc.ChangeRequest, 
 	}()
 	timeout := s.startupTimeout
 	if timeout == 0 {
-		timeout = 20 * time.Second
+		// Leave time to terminate and roll back inside the installer's
+		// 15-second health deadline.
+		timeout = 10 * time.Second
 	}
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()

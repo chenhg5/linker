@@ -401,25 +401,23 @@ func stopWindowsService(s windowsServiceControl) error {
 }
 
 func stopServiceContext(ctx context.Context, s windowsServiceControl) error {
-	status, err := s.Query()
-	if err != nil {
-		return err
-	}
-	if status.State == svc.Stopped {
-		return nil
-	}
-	if status.State != svc.StopPending {
-		if _, err := s.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
-			return err
-		}
-	}
+	stopSent := false
 	for {
-		status, err = s.Query()
+		status, err := s.Query()
 		if err != nil {
 			return err
 		}
 		if status.State == svc.Stopped {
 			return nil
+		}
+		// START_PENDING services cannot accept STOP. Wait until SCM reports
+		// RUNNING or STOPPED, within the same bounded rollback deadline.
+		if !stopSent && status.State != svc.StartPending && status.State != svc.StopPending {
+			if _, err := s.Control(svc.Stop); err != nil && !errors.Is(err, windows.ERROR_SERVICE_NOT_ACTIVE) {
+				return err
+			}
+			stopSent = true
+			continue
 		}
 		select {
 		case <-ctx.Done():
