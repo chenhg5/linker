@@ -115,7 +115,7 @@ rule_sets:
 groups:
   - {name: Proxy, type: select, proxies: [Auto, SS, VLESS, DIRECT, REJECT]}
   - {name: Auto, type: url-test, proxies: [SS, VLESS, GRPC, TROJAN, HY2, TUIC, VMESS], interval: 10m, tolerance: 80}
-  - {name: Backup, type: fallback, proxies: [SOCKS, HTTP]}
+  - {name: Backup, type: fallback, proxies: [SOCKS, HTTP], interval: 1h, timeout: 3000}
   - {name: Everything, type: url-test, include_all: true}
   - {name: Fastest, type: select, include_all: true, pick: speed}
   - {name: "App: Slack", type: select, include_all: true, proxies: [DIRECT, Proxy, Fastest]}

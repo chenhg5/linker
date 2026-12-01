@@ -130,6 +130,10 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
+	// fallbackNow is the member each fallback group used at the last look
+	// (WatchFallback), to log switches.
+	fallbackMu     sync.Mutex
+	fallbackNow    map[string]string
 	migration      migrationState
 	collectNetwork func(context.Context, []string) netaudit.Report
 	home           string
@@ -397,8 +401,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"),
 		// A Helper of another version may not know Linker's
-		// load-balance outbound; url-test stands in until it is updated.
-		NoLoadBalance: s.wantRemote(p) && hasLoadBalance(r) && s.helperState() != "ready"})
+		// load-balance and fallback outbounds; url-test stands in until
+		// it is updated.
+		NoLinkerGroups: s.wantRemote(p) && hasLinkerGroups(r) && s.helperState() != "ready"})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -612,9 +617,9 @@ func (s *Service) handOffToHelper() {
 	s.event("update", "the core runs in the Linker Helper while Linker updates")
 }
 
-func hasLoadBalance(r *profile.Resolved) bool {
+func hasLinkerGroups(r *profile.Resolved) bool {
 	for _, g := range r.Groups {
-		if g.Type == profile.GroupLoadBalance {
+		if g.Type == profile.GroupLoadBalance || g.Type == profile.GroupFallback {
 			return true
 		}
 	}
@@ -1170,7 +1175,8 @@ func (s *Service) groupsLocked() ([]core.GroupState, error) {
 		if err != nil {
 			return nil, err
 		}
-		// The core runs fallback as url-test; say what the profile says.
+		// With an old Linker Helper the core runs fallback as url-test;
+		// say what the profile says.
 		for i := range live {
 			for _, g := range s.prof.Groups {
 				if g.Name == live[i].Name && g.Type == profile.GroupFallback {

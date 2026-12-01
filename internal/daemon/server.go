@@ -578,6 +578,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	go s.WatchNetwork(ctx)
 	go s.PickBySpeedLoop(ctx)
 	go s.UpdateLoop(ctx)
+	go s.WatchFallback(ctx)
 	go func() {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()

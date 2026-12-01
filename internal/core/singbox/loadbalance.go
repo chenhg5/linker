@@ -32,6 +32,7 @@ import (
 func boxContext(ctx context.Context) context.Context {
 	outbounds := include.OutboundRegistry()
 	outbound.Register[loadBalanceOptions](outbounds, compile.TypeLoadBalance, newLoadBalance)
+	outbound.Register[fallbackOptions](outbounds, compile.TypeFallback, newFallback)
 	return box.Context(ctx, include.InboundRegistry(), outbounds, include.EndpointRegistry(),
 		include.DNSTransportRegistry(), include.ServiceRegistry(), include.CertificateProviderRegistry())
 }

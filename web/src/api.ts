@@ -22,6 +22,8 @@ export interface GroupState {
   members: string[];
   selected: string;
   now?: string;
+  // Fallback groups: members that are down, and why.
+  unhealthy?: Record<string, string>;
 }
 
 export interface SystemProxy {

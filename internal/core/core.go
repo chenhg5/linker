@@ -44,6 +44,9 @@ type GroupState struct {
 	Selected string   `json:"selected"`
 	// Now is the member traffic actually uses after following nested groups.
 	Now string `json:"now,omitempty"`
+	// Unhealthy maps the members of a fallback group that are down to the
+	// reason (a failed health check, or connection failures in a row).
+	Unhealthy map[string]string `json:"unhealthy,omitempty"`
 }
 
 // Delay is one latency measurement.

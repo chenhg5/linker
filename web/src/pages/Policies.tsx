@@ -21,6 +21,21 @@ export default function Policies() {
   const [q, setQ] = useState("");
   const [byLatency, setByLatency] = useState(false);
   const needle = q.trim().toLowerCase();
+  // Why a fallback group is not on its first member: each member ahead of
+  // the one in use, with the reason the core gives.
+  const fallbackWhy = (g: GroupState) => {
+    const ahead = g.members.slice(0, Math.max(0, g.members.indexOf(g.selected)));
+    const reason = (r?: string) => {
+      if (!r) return t("pol.backupUnknown");
+      const check = /^health check failed: (.*)$/s.exec(r);
+      if (check) return t("pol.downCheck", { err: check[1] });
+      const fails = /^(\d+) connection failures in a row: (.*)$/s.exec(r);
+      if (fails) return t("pol.downFailures", { n: fails[1], err: fails[2] });
+      return r;
+    };
+    const lines = ahead.map((m) => t("pol.backupWhy", { name: m, reason: reason(g.unhealthy?.[m]) }));
+    return [t("pol.backupUsing", { name: g.selected }), ...lines].join("\n");
+  };
   const members = (g: GroupState) => {
     let ms = needle ? g.members.filter((m) => m.toLowerCase().includes(needle)) : [...g.members];
     if (byLatency) {
@@ -117,6 +132,17 @@ export default function Policies() {
                   {g.type === "load-balance" && ` · ${t(g.strategy === "consistent-hashing" ? "group.consistent-hashing" : "group.round-robin")}`}
                 </span>
                 <span className="text-[12px] text-muted">{t("pol.members", { n: g.members.length })}</span>
+                {g.type === "fallback" && g.selected && g.members.length > 0 && g.selected !== g.members[0] && (
+                  <span className="group/backup relative" tabIndex={0} aria-label={`${t("pol.onBackup")}: ${fallbackWhy(g)}`}>
+                    <span className="cursor-help rounded bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">{t("pol.onBackup")}</span>
+                    <span
+                      role="tooltip"
+                      className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 hidden w-72 whitespace-pre-line rounded-lg border border-line bg-panel px-3 py-2 text-[12px] leading-relaxed text-fg shadow-lg group-hover/backup:block group-focus/backup:block"
+                    >
+                      {fallbackWhy(g)}
+                    </span>
+                  </span>
+                )}
               </div>
               <button className="btn-ghost" onClick={() => testGroup(g)}>
                 <Zap size={13} /> {t("pol.test")}
