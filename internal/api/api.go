@@ -158,6 +158,19 @@ type TestResult struct {
 	Results []core.Delay `json:"results"`
 }
 
+// Delays is GET /v1/delays: the last latency test of each node or group
+// (POST /v1/test), by name, for the last ten minutes; kept in memory only.
+type Delays struct {
+	Delays map[string]NodeDelay `json:"delays"`
+}
+
+// NodeDelay is one latency measurement: MS, or Error when it failed.
+type NodeDelay struct {
+	MS    int       `json:"ms,omitempty"`
+	Error string    `json:"error,omitempty"`
+	At    time.Time `json:"at"`
+}
+
 // SubscriptionAdd is POST /v1/subscriptions/add.
 type SubscriptionAdd struct {
 	profile.Subscription
@@ -513,7 +526,11 @@ type Settings struct {
 	// LaunchAtLogin is nil when unchanged (PUT) or unsupported (GET outside the app).
 	LaunchAtLogin          *bool `json:"launch_at_login,omitempty"`
 	LaunchAtLoginSupported bool  `json:"launch_at_login_supported"`
-	DryRun                 bool  `json:"dry_run,omitempty"`
+	// MenuBarSpeed shows the speed next to the menu-bar icon (macOS; on
+	// Windows it is in the tray icon's tooltip either way). Like
+	// LaunchAtLogin: nil when unchanged (PUT) or outside the app (GET).
+	MenuBarSpeed *bool `json:"menu_bar_speed,omitempty"`
+	DryRun       bool  `json:"dry_run,omitempty"`
 }
 
 // RuleMove is POST /v1/rules/move: move the rule at From to index To.

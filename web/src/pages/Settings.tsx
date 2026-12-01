@@ -70,6 +70,7 @@ export default function Settings() {
     try {
       const body: S = { ...s, ...patch };
       if (!("launch_at_login" in patch)) delete body.launch_at_login;
+      if (!("menu_bar_speed" in patch)) delete body.menu_bar_speed;
       setS({ ...s, ...patch });
       const ch = await api.putSettings(body);
       if (ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
@@ -153,6 +154,11 @@ export default function Settings() {
               onChange={(v) => save({ launch_at_login: v })}
             />
           </Row>
+          {s.menu_bar_speed !== undefined && (
+            <Row title={t("set.menuSpeed")} hint={t("set.menuSpeed.hint")}>
+              <Switch label={t("set.menuSpeed")} on={s.menu_bar_speed} disabled={busy} onChange={(v) => save({ menu_bar_speed: v })} />
+            </Row>
+          )}
           <Row
             title={t("tun.title")}
             hint={

@@ -91,7 +91,16 @@ func FromSurge(name, value string) (*Node, string, []string, error) {
 		n.Username = take("username")
 		n.Password = take("password")
 	case "snell":
-		return nil, "", nil, fmt.Errorf("Snell is not supported by this build yet")
+		n.Type = TypeSnell
+		n.Password = take("psk")
+		n.Obfs, n.ObfsHost = take("obfs"), take("obfs-host")
+		n.Version = 4
+		if v := take("version"); v != "" {
+			n.Version, err = strconv.Atoi(v)
+			if err != nil || n.Version < 4 || n.Version > 6 {
+				return nil, "", nil, fmt.Errorf("unsupported Snell version; use version 4, 5 or 6")
+			}
+		}
 	default:
 		return nil, "", nil, fmt.Errorf("unsupported proxy protocol")
 	}
@@ -113,8 +122,8 @@ func FromSurge(name, value string) (*Node, string, []string, error) {
 	if n.Type == TypeSOCKS && (tls || typ == "socks5-tls") {
 		return nil, "", nil, fmt.Errorf("TLS over SOCKS5 is unsupported by the current core mapping")
 	}
-	if n.Type == TypeShadowsocks && tls {
-		return nil, "", nil, fmt.Errorf("TLS over Shadowsocks is unsupported by the current core mapping")
+	if (n.Type == TypeShadowsocks || n.Type == TypeSnell) && tls {
+		return nil, "", nil, fmt.Errorf("TLS wrapping is unsupported for this proxy protocol")
 	}
 	insecure, err := boolval("skip-cert-verify")
 	if err != nil {
@@ -166,7 +175,7 @@ func FromSurge(name, value string) (*Node, string, []string, error) {
 	slices.Sort(keys)
 	for _, k := range keys {
 		switch k {
-		case "tfo", "udp-relay", "test-url", "test-timeout", "test-udp", "ecn":
+		case "tfo", "udp-relay", "test-url", "test-timeout", "test-udp", "ecn", "reuse":
 			warns = append(warns, k+" is not imported")
 		default:
 			return nil, "", nil, fmt.Errorf("unsupported proxy parameter %s", k)

@@ -186,17 +186,32 @@ func (c *compiler) warn(format string, a ...any) {
 
 func (c *compiler) run() (*Result, error) {
 	r := c.r
-	var outbounds []any
+	var outbounds, endpoints []any
 	for _, n := range r.Nodes {
-		ob, err := Outbound(n)
+		nc, err := NodeConfig(n)
 		if err != nil {
 			return nil, err
 		}
-		if v := r.Chains[n.Name]; v != "" {
-			// Proxy chain: the node's own connection goes out via v.
-			ob["detour"] = v
+		for _, w := range nc.Warnings {
+			c.warn("node %q: %s", n.Name, w)
 		}
-		outbounds = append(outbounds, ob)
+		if v := r.Chains[n.Name]; v != "" {
+			// Proxy chain: the node's own connection goes out via v. For a
+			// node behind ShadowTLS that is the ShadowTLS layer, which dials
+			// the server; for WireGuard, the endpoint.
+			switch {
+			case nc.Endpoint != nil:
+				nc.Endpoint["detour"] = v
+			default:
+				nc.Outbounds[len(nc.Outbounds)-1]["detour"] = v
+			}
+		}
+		for _, ob := range nc.Outbounds {
+			outbounds = append(outbounds, ob)
+		}
+		if nc.Endpoint != nil {
+			endpoints = append(endpoints, nc.Endpoint)
+		}
 	}
 	usesReject := false
 	for _, g := range r.Groups {
@@ -237,6 +252,9 @@ func (c *compiler) run() (*Result, error) {
 		"inbounds":  inbounds,
 		"outbounds": outbounds,
 		"route":     route,
+	}
+	if len(endpoints) > 0 {
+		cfg["endpoints"] = endpoints
 	}
 	exp := obj{}
 	if c.opt.CacheFile != "" {
@@ -815,7 +833,113 @@ func (c *compiler) finalPolicy() string {
 	return profile.PolicyDirect
 }
 
-// Outbound converts one node into a sing-box outbound.
+// NodeObjects is what one node compiles to: its outbounds (the node's
+// own, tagged with its name, first; then helpers such as a ShadowTLS
+// layer) or, for WireGuard, an endpoint tagged with its name.
+type NodeObjects struct {
+	Outbounds []obj
+	Endpoint  obj
+	Warnings  []string
+}
+
+// ShadowTLSTag is the tag of the ShadowTLS layer of a shadowsocks node.
+func ShadowTLSTag(node string) string { return node + "/shadow-tls" }
+
+// NodeConfig converts one node into sing-box outbounds or an endpoint.
+func NodeConfig(n node.Node) (*NodeObjects, error) {
+	res := &NodeObjects{}
+	if n.TLS != nil && n.TLS.Fingerprint != "" && !contains(node.Fingerprints, n.TLS.Fingerprint) {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("uTLS fingerprint %q is unknown; using chrome", n.TLS.Fingerprint))
+		t := *n.TLS
+		t.Fingerprint = "chrome"
+		n.TLS = &t
+	}
+	if n.Type == node.TypeWireGuard {
+		res.Endpoint = wireGuardEndpoint(n)
+		return res, nil
+	}
+	o, err := Outbound(n)
+	if err != nil {
+		return nil, err
+	}
+	res.Outbounds = append(res.Outbounds, o)
+	if st := n.ShadowTLS; st != nil {
+		// ShadowTLS carries the shadowsocks stream: the ss outbound dials
+		// through it, and it connects to the server.
+		o["detour"] = ShadowTLSTag(n.Name)
+		t := obj{"enabled": true, "server_name": st.SNI}
+		if st.Fingerprint != "" {
+			fp := st.Fingerprint
+			if !contains(node.Fingerprints, fp) {
+				fp = "chrome"
+			}
+			t["utls"] = obj{"enabled": true, "fingerprint": fp}
+		}
+		res.Outbounds = append(res.Outbounds, obj{
+			"type": "shadowtls", "tag": ShadowTLSTag(n.Name), "server": n.Server, "server_port": n.Port,
+			"version": st.Version, "password": st.Password, "tls": t,
+		})
+	}
+	if n.Type == node.TypeSnell && n.Version == 5 {
+		res.Warnings = append(res.Warnings, "snell v5 connects with the v4 protocol, which v5 servers accept")
+	}
+	return res, nil
+}
+
+// serverPorts turns "20000-30000" into sing-box's "20000:30000".
+func serverPorts(ports []string) []string {
+	var out []string
+	for _, p := range ports {
+		lo, hi, err := node.PortRange(p)
+		if err == nil {
+			out = append(out, fmt.Sprintf("%d:%d", lo, hi))
+		}
+	}
+	return out
+}
+
+func wireGuardEndpoint(n node.Node) obj {
+	w := n.WireGuard
+	var addrs []string
+	for _, a := range w.LocalAddress {
+		if !strings.Contains(a, "/") {
+			if strings.Contains(a, ":") {
+				a += "/128"
+			} else {
+				a += "/32"
+			}
+		}
+		addrs = append(addrs, a)
+	}
+	e := obj{"type": "wireguard", "tag": n.Name, "address": addrs, "private_key": w.PrivateKey}
+	if w.MTU > 0 {
+		e["mtu"] = w.MTU
+	}
+	var peers []any
+	for _, p := range w.Peers {
+		server, port := p.Server, p.Port
+		if server == "" {
+			server, port = n.Server, n.Port
+		}
+		allowed := p.AllowedIPs
+		if len(allowed) == 0 {
+			allowed = []string{"0.0.0.0/0", "::/0"}
+		}
+		po := obj{"address": server, "port": port, "public_key": p.PublicKey, "allowed_ips": allowed}
+		if p.PreSharedKey != "" {
+			po["pre_shared_key"] = p.PreSharedKey
+		}
+		if len(p.Reserved) == 3 {
+			po["reserved"] = p.Reserved
+		}
+		peers = append(peers, po)
+	}
+	e["peers"] = peers
+	return e
+}
+
+// Outbound converts one node into its main sing-box outbound (see
+// NodeConfig for WireGuard and ShadowTLS).
 func Outbound(n node.Node) (obj, error) {
 	o := obj{"tag": n.Name, "server": n.Server, "server_port": n.Port}
 	switch n.Type {
@@ -838,6 +962,12 @@ func Outbound(n node.Node) (obj, error) {
 			o["alter_id"] = n.AlterID
 		}
 		o["packet_encoding"] = "xudp"
+		if n.GlobalPadding {
+			o["global_padding"] = true
+		}
+		if n.AuthenticatedLength {
+			o["authenticated_length"] = true
+		}
 	case node.TypeVLESS:
 		o["type"] = "vless"
 		o["uuid"] = n.UUID
@@ -860,6 +990,69 @@ func Outbound(n node.Node) (obj, error) {
 		if n.Obfs != "" {
 			o["obfs"] = obj{"type": n.Obfs, "password": n.ObfsPassword}
 		}
+		if len(n.Ports) > 0 {
+			o["server_ports"] = serverPorts(n.Ports)
+			if n.HopInterval != "" {
+				o["hop_interval"] = n.HopInterval
+			}
+		}
+	case node.TypeHysteria:
+		o["type"] = "hysteria"
+		o["auth_str"] = n.Password
+		o["up_mbps"], o["down_mbps"] = n.UpMbps, n.DownMbps
+		if n.ObfsPassword != "" {
+			o["obfs"] = n.ObfsPassword
+		}
+		if len(n.Ports) > 0 {
+			o["server_ports"] = serverPorts(n.Ports)
+			if n.HopInterval != "" {
+				o["hop_interval"] = n.HopInterval
+			}
+		}
+	case node.TypeAnyTLS:
+		o["type"] = "anytls"
+		o["password"] = n.Password
+		if n.IdleSessionCheckInterval != "" {
+			o["idle_session_check_interval"] = n.IdleSessionCheckInterval
+		}
+		if n.IdleSessionTimeout != "" {
+			o["idle_session_timeout"] = n.IdleSessionTimeout
+		}
+		if n.MinIdleSession > 0 {
+			o["min_idle_session"] = n.MinIdleSession
+		}
+	case node.TypeSnell:
+		o["type"] = "snell"
+		o["psk"] = n.Password
+		v := n.Version
+		if v == 0 || v == 5 {
+			v = 4 // v5 servers accept v4 clients
+		}
+		o["version"] = v
+		if v == 4 && n.Obfs != "" && n.Obfs != "none" {
+			o["obfs_mode"] = n.Obfs
+			if n.ObfsHost != "" {
+				o["obfs_host"] = n.ObfsHost
+			}
+		}
+	case node.TypeSSH:
+		o["type"] = "ssh"
+		o["user"] = n.Username
+		if n.Password != "" {
+			o["password"] = n.Password
+		}
+		if n.PrivateKey != "" {
+			o["private_key"] = n.PrivateKey
+			if n.PrivateKeyPassphrase != "" {
+				o["private_key_passphrase"] = n.PrivateKeyPassphrase
+			}
+		}
+		if len(n.HostKey) > 0 {
+			o["host_key"] = n.HostKey
+		}
+		if len(n.HostKeyAlgorithms) > 0 {
+			o["host_key_algorithms"] = n.HostKeyAlgorithms
+		}
 	case node.TypeTUIC:
 		o["type"] = "tuic"
 		o["uuid"] = n.UUID
@@ -869,6 +1062,12 @@ func Outbound(n node.Node) (obj, error) {
 		}
 		if n.UDPRelayMode != "" {
 			o["udp_relay_mode"] = n.UDPRelayMode
+		}
+		if n.ZeroRTT {
+			o["zero_rtt_handshake"] = true
+		}
+		if n.Heartbeat != "" {
+			o["heartbeat"] = n.Heartbeat
 		}
 	case node.TypeSOCKS:
 		o["type"] = "socks"
@@ -920,7 +1119,30 @@ func tlsOptions(n node.Node) obj {
 	if n.TLS.Reality != nil {
 		t["reality"] = obj{"enabled": true, "public_key": n.TLS.Reality.PublicKey, "short_id": n.TLS.Reality.ShortID}
 	}
+	if n.Type == node.TypeHysteria && len(n.TLS.ALPN) == 0 {
+		t["alpn"] = []string{"hysteria"} // what Hysteria servers expect by default
+	}
+	if e := n.TLS.ECH; e != nil && e.Enabled {
+		ech := obj{"enabled": true}
+		if e.Config != "" {
+			ech["config"] = echPEM(e.Config)
+		}
+		if e.QueryServerName != "" {
+			ech["query_server_name"] = e.QueryServerName
+		}
+		t["ech"] = ech
+	}
 	return t
+}
+
+// echPEM returns an ECHConfigList as the PEM lines sing-box reads; Clash
+// and share links carry it as bare base64.
+func echPEM(cfg string) []string {
+	cfg = strings.TrimSpace(cfg)
+	if strings.Contains(cfg, "BEGIN") {
+		return strings.Split(cfg, "\n")
+	}
+	return []string{"-----BEGIN ECH CONFIGS-----", cfg, "-----END ECH CONFIGS-----"}
 }
 
 func transportOptions(n node.Node) (obj, error) {
@@ -941,6 +1163,14 @@ func transportOptions(n node.Node) (obj, error) {
 		}
 		if path != "" {
 			t["path"] = path
+		}
+		if tr.MaxEarlyData > 0 {
+			t["max_early_data"] = tr.MaxEarlyData
+			if tr.EarlyDataHeader != "" {
+				t["early_data_header_name"] = tr.EarlyDataHeader
+			} else {
+				delete(t, "early_data_header_name")
+			}
 		}
 		headers := obj{}
 		for k, v := range tr.Headers {

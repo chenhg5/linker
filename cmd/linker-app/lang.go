@@ -28,23 +28,3 @@ func prefersChinese() bool {
 	}
 	return false
 }
-
-// trayText holds the menu-bar strings in one language.
-type trayText struct {
-	on, off, turnOn, turnOff, sysProxy, rule, global, direct, open, quit string
-}
-
-func trayStrings(zh bool, name string) trayText {
-	if zh {
-		return trayText{
-			on: name + " 已连接 · ", off: name + " 已关闭", turnOn: "开启 " + name, turnOff: "彻底关闭 " + name + "（用它端口的程序会断网）",
-			sysProxy: "设为系统代理", rule: "规则", global: "全局", direct: "直连",
-			open: "打开 " + name, quit: "退出 " + name,
-		}
-	}
-	return trayText{
-		on: name + " is on · ", off: name + " is off", turnOn: "Turn On " + name, turnOff: "Turn Off " + name + " (apps using its port lose the network)",
-		sysProxy: "Set as System Proxy", rule: "Rule", global: "Global", direct: "Direct",
-		open: "Open " + name, quit: "Quit " + name,
-	}
-}

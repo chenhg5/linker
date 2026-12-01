@@ -170,6 +170,11 @@ rules:
   - GEOIP,private,DIRECT
   - MATCH,Proxy
 `
+	rich = strings.Replace(rich, "proxies:\n", "proxies:\n"+protocolProxies(t), 1)
+	rich = strings.Replace(rich, "  - {name: Proxy, type: select, proxies: [Auto, SS, VLESS, DIRECT, REJECT]}",
+		"  - {name: Proxy, type: select, proxies: [Auto, SS, VLESS, DIRECT, REJECT]}\n"+
+			"  - {name: More, type: select, proxies: [SS2022, SS-STLS, VLESS-WS, VMESS-H2, TROJAN-GRPC, HY2-HOP, HY1, TUIC5, ANYTLS, WG, WG-MULTI, SSH, SNELL4, SNELL5, SNELL6, ECH-DNS, ECH-CFG]}", 1)
+	rich = strings.Replace(rich, "  - MATCH,Proxy", "  - DOMAIN,wg.example,WG\n  - MATCH,Proxy", 1)
 	// A downloaded, converted list is loaded from disk; one not yet
 	// downloaded ("later") stands in as an empty inline rule set.
 	list, err := ruleset.Convert([]byte("DOMAIN-SUFFIX,openai.com\nIP-CIDR,1.2.3.0/24\nPROCESS-NAME,ChatGPT\nDST-PORT,443\n"))
