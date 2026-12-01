@@ -152,7 +152,7 @@ const en = {
 
   "nav.settings": "Settings",
   "set.title": "Settings",
-  "set.subtitle": "Everyday options; the Profile page has everything else",
+  "set.subtitle": "Changes apply right away; the Profile page has everything else",
   "set.general": "General",
   "set.network": "Advanced · local proxy ports",
   "set.login": "Open at login",
@@ -471,7 +471,7 @@ const zh: Record<Key, string> = {
 
   "nav.settings": "设置",
   "set.title": "设置",
-  "set.subtitle": "常用选项；其他都在“配置文件”页",
+  "set.subtitle": "改了立即生效；其他都在“配置文件”页",
   "set.general": "通用",
   "set.network": "高级 · 本地代理端口",
   "set.login": "开机自动打开",
