@@ -8,6 +8,7 @@ global: Proxy              # policy for global mode (default: first group)
 listen: 127.0.0.1:7890     # local HTTP + SOCKS5 proxy
 allow_lan: false
 tun: false               # enhanced mode: a virtual network interface takes every app's traffic (needs the Linker Helper, see docs/enhanced-mode.md)
+# fake_ip: false         # enhanced mode answers DNS with fake IPs (on by default) so lines resolve names themselves
 browser_listen: 127.0.0.1:7891   # authenticated proxy for IN-USER rules
 test_url: https://www.gstatic.com/generate_204
 
@@ -74,7 +75,18 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `NETWORK` | `tcp` or `udp` | |
 | `RULE-SET` | a `rule_sets` name | IP entries in a list match without resolving domains (Surge `no-resolve`) |
 | `IN-USER` | username on `browser_listen` | per-browser / per-profile routing: point a browser profile at `browser_listen` with that username and password |
+| `AND`, `OR`, `NOT` | conditions in parentheses | see below |
 | `MATCH` | — | final rule |
+
+Combine rules with `AND`, `OR` and `NOT`, as in Surge and Clash. Each condition is a rule without its policy, in its own parentheses; conditions can nest. `NOT` takes one condition.
+
+```yaml
+- AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT       # QUIC to example.com
+- OR,((PROCESS-NAME,curl),(DST-PORT,8443)),DIRECT
+- NOT,((OR,((GEOSITE,cn),(GEOIP,cn)))),Proxy                   # everything not Chinese
+```
+
+An `IP-CIDR` or `GEOIP` condition resolves the domain first unless it has `no-resolve`, as on its own. `linker route explain` evaluates combined rules too; a `GEOSITE` or `RULE-SET` condition it cannot check offline makes the rule uncertain only when it could change the result.
 
 Policies are a group name, a node name, `DIRECT` or `REJECT`.
 

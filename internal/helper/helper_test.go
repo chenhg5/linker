@@ -69,6 +69,16 @@ func TestSanitize(t *testing.T) {
 	if _, ok := exp["v2ray_api"]; ok {
 		t.Fatal("v2ray_api kept")
 	}
+	if _, ok := exp["cache_file"].(map[string]any)["store_fakeip"]; ok {
+		t.Fatal("store_fakeip added when the config did not ask")
+	}
+	m2, err := sanitize(t, `{"experimental": {"cache_file": {"enabled": true, "path": "/etc/x", "store_fakeip": true}}}`, home, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cf := m2["experimental"].(map[string]any)["cache_file"].(map[string]any); cf["store_fakeip"] != true || cf["path"] != filepath.Join(dir, "cache.db") {
+		t.Fatalf("store_fakeip should be kept, path forced: %v", cf)
+	}
 
 	bad := map[string]string{
 		"rule set outside home":   `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": "/etc/shadow"}]}}`,

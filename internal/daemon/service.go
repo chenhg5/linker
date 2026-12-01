@@ -34,6 +34,7 @@ import (
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
 	"github.com/chenhg5/linker/internal/sysproxy"
+	"github.com/chenhg5/linker/internal/update"
 	"github.com/chenhg5/linker/internal/version"
 	"gopkg.in/yaml.v3"
 )
@@ -67,6 +68,14 @@ type Config struct {
 	// InstallHelper installs or upgrades the Linker Helper for enhanced
 	// mode (the app sets it; it asks for the administrator password).
 	InstallHelper func() error
+	// InstallUpdate installs a downloaded, verified release file and
+	// restarts the app (the app sets it).
+	InstallUpdate func(path string) error
+	// NoUpdates, when set, says why this build does not look for updates
+	// (a preview build).
+	NoUpdates string
+	// UpdateAPI overrides update.DefaultAPI (tests).
+	UpdateAPI string
 }
 
 // state is persisted runtime state that is not part of the profile.
@@ -98,6 +107,10 @@ type Service struct {
 	appExe         string
 	// installHelper installs the Linker Helper (Config.InstallHelper).
 	installHelper func() error
+	installUpdate func(path string) error
+	noUpdates     string
+	updateAPI     string
+	update        updateState
 	core          core.Core
 	sys           SystemProxy
 	http          *http.Client
@@ -190,7 +203,14 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Core == nil {
 		return nil, errors.New("daemon: no core")
 	}
-	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, installUpdate: cfg.InstallUpdate,
+		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+	if s.updateAPI == "" {
+		s.updateAPI = update.DefaultAPI
+		if v := os.Getenv("LINKER_UPDATE_API"); v != "" {
+			s.updateAPI = v // a staging release feed (testing)
+		}
+	}
 	s.ctrl, s.secret = privateAddr(), NewToken()
 	s.ctrlTUN = privateAddr()
 	for s.ctrlTUN == s.ctrl {

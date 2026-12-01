@@ -6,6 +6,24 @@
 - **Safer DNS recovery:** preserve external changes, verify writes, keep failed recovery records and report errors. Requires an updated Helper.
 - **Optional Tailscale bypass:** explicitly preserve tailnet ranges and known Tailscale process traffic in enhanced mode, including Global mode. Exit-node coexistence is not supported; two-device validation is still required. See docs/network-audit.md.
 
+## v0.3.1
+
+**Downloads.** `Linker_v0.3.1_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.1_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.1_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **In-app updates:** Linker checks for new releases now and then. When one is out, a card at the foot of the sidebar shows it; Update downloads it, checks it against the release's checksums, installs it and reopens Linker. Settings › Version shows what changed. `linker update check|install` does the same from the command line.
+- **Combined rules:** `AND`, `OR` and `NOT` rules, as in Surge and Clash, for example `AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT`. Clash configs keep them on import, and `linker route explain` follows them.
+- **Enhanced mode answers DNS with Fake IP:** apps get an address at once and the real lookup happens through the chosen line, so sites open faster and DNS no longer leaks. Local names and direct sites still get real addresses. Turn it off with `fake_ip: false` in the profile.
+- **Speed checks:** a check that was running while the core stopped or switched lines is discarded instead of marking lines as down.
+
+**中文**
+
+**下载。** `Linker_v0.3.1_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.1_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`linker_v0.3.1_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **应用内更新：** Linker 会不时检查新版本。有新版本时，侧边栏底部会出现一张小卡片；点「更新」会下载、按发布的校验和核对、安装并重新打开 Linker。设置 › 版本里能看到改了什么。命令行用 `linker update check|install`。
+- **组合规则：** 支持 `AND`、`OR`、`NOT` 规则，写法同 Surge 和 Clash，例如 `AND,((DOMAIN-SUFFIX,example.com),(NETWORK,udp)),REJECT`。导入 Clash 配置时会保留它们，`linker route explain` 也能解释它们。
+- **增强模式用 Fake IP 回答 DNS：** App 立刻拿到地址，真正的解析经由所选线路完成，网站打开更快，DNS 也不再泄露。本地名称和直连网站仍然拿到真实地址。在配置里写 `fake_ip: false` 可以关掉。
+- **测速：** 测速途中内核停止或切换线路时，这次结果会被丢弃，不再把线路误判为不可用。
+
 ## v0.3.0
 
 **Downloads.** `Linker_v0.3.0_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.0_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. The `linker_v0.3.0_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.

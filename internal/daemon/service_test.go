@@ -742,3 +742,45 @@ func TestAppRouteSwitchesWithoutReload(t *testing.T) {
 }
 
 func (countingCore) Select(string, string) error { return nil }
+
+// stoppingCore stops (as when enhanced mode switches cores) during the
+// download checks.
+type stoppingCore struct{ speedCore }
+
+func (c stoppingCore) Download(context.Context, string, string, int64) (int64, time.Duration, error) {
+	*c.on = false
+	return 0, 0, core.ErrNotRunning
+}
+
+func TestPickBySpeedDiscardsResultsWhenCoreStops(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(home+"/profile.yaml", []byte(`mode: rule
+listen: 127.0.0.1:27996
+proxies:
+  - {name: a, type: socks, server: 10.0.0.1, port: 1080}
+  - {name: b, type: socks, server: 10.0.0.2, port: 1080}
+groups:
+  - {name: Proxy, type: select, proxies: [a, b]}
+  - {name: Auto, type: select, pick: speed, include_all: true}
+rules:
+  - MATCH,Proxy
+`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	on := true
+	c := stoppingCore{speedCore{fakeCore: fakeCore{on: &on}, ms: map[string]int{"a": 50, "b": 60}, bps: map[string]int64{}, selected: map[string]string{}}}
+	s, err := New(Config{Home: home, Core: c, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.st.Selected = map[string]string{"Auto": "b"}
+	if _, err := s.PickBySpeed(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Speeds().Speeds; len(got) != 0 {
+		t.Fatalf("failures from a stopped core were saved: %+v", got)
+	}
+	if s.st.Selected["Auto"] != "b" || c.selected["Auto"] != "" {
+		t.Fatalf("a stopped core's check moved the group: state %q, core %q", s.st.Selected["Auto"], c.selected["Auto"])
+	}
+}

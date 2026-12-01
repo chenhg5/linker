@@ -60,6 +60,13 @@ type Profile struct {
 	// TUNPreserveTailscale explicitly bypasses tailnet address ranges and known
 	// Tailscale process names. It is opt-in, including in global mode.
 	TUNPreserveTailscale bool `yaml:"tun_preserve_tailscale,omitempty" json:"tun_preserve_tailscale,omitempty"`
+
+	// FakeIP (enhanced mode only; on unless set to false) answers apps'
+	// DNS queries with addresses from a reserved range and maps them back
+	// to the names, so lines get the name and resolve it at their end: no
+	// poisoned answers, no wait for a real lookup. Names that rules send
+	// direct, and local names, still get real addresses.
+	FakeIP *bool `yaml:"fake_ip,omitempty" json:"fake_ip,omitempty"`
 	// TestURL is the default latency test URL.
 	TestURL string `yaml:"test_url,omitempty" json:"test_url,omitempty"`
 
@@ -162,6 +169,11 @@ type Group struct {
 	URL       string `yaml:"url,omitempty" json:"url,omitempty"`
 	Interval  string `yaml:"interval,omitempty" json:"interval,omitempty"`
 	Tolerance int    `yaml:"tolerance,omitempty" json:"tolerance,omitempty"`
+}
+
+// UsesFakeIP reports whether enhanced mode answers DNS with fake IPs.
+func (p *Profile) UsesFakeIP() bool {
+	return p.TUN && p.Mode != ModeDirect && (p.FakeIP == nil || *p.FakeIP)
 }
 
 // Default returns a minimal working profile with no proxies.
@@ -437,8 +449,14 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			errs = append(errs, fmt.Errorf("rules[%d] %q: %w", i, line, err))
 			continue
 		}
-		if rule.Type == RuleRuleSet && !ruleSets[rule.Value] {
-			errs = append(errs, fmt.Errorf("rules[%d] %q: unknown rule set %q", i, line, rule.Value))
+		missing := ""
+		rule.Walk(func(c Rule) {
+			if c.Type == RuleRuleSet && !ruleSets[c.Value] && missing == "" {
+				missing = c.Value
+			}
+		})
+		if missing != "" {
+			errs = append(errs, fmt.Errorf("rules[%d] %q: unknown rule set %q", i, line, missing))
 			continue
 		}
 		if rule.Type == RuleMatch && i != len(p.Rules)-1 {
