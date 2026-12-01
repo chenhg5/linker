@@ -44,13 +44,13 @@ const main = [
   { id: "settings", label: "nav.settings", icon: Gear, el: Settings },
 ] as const;
 const advanced = [
-  { id: "audit", label: "audit.title", icon: Activity, el: NetworkAudit },
   { id: "policies", label: "nav.policies", icon: Layers, el: Policies },
   { id: "requests", label: "nav.requests", icon: Radio, el: Requests },
   { id: "rules", label: "nav.rules", icon: ListOrdered, el: Rules },
   { id: "subscriptions", label: "nav.subscriptions", icon: Rss, el: Subscriptions },
   { id: "overview", label: "nav.diagnostics", icon: Activity, el: Overview },
   { id: "profile", label: "nav.profile", icon: FileCode2, el: Profile },
+  { id: "audit", label: "audit.title", icon: Activity, el: NetworkAudit },
 ] as const;
 const pages = [...main, ...advanced];
 
