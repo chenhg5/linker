@@ -61,6 +61,29 @@ jobs:
           go-version-file: go.mod
       - run: make cross
 
+  tun-e2e:
+    # Enhanced mode end to end: real TUN, Linker Helper and Fake IP inside a
+    # private network namespace (scripts/tun-e2e). Linux only.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Enhanced mode end to end
+        run: make tun-e2e TUN_E2E_DIR="$RUNNER_TEMP/tun-e2e"
+      - name: Make logs readable
+        if: failure()
+        run: sudo chmod -R a+rX "$RUNNER_TEMP/tun-e2e" || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: tun-e2e-logs
+          path: |
+            ${{ runner.temp }}/tun-e2e/*.log
+            ${{ runner.temp }}/tun-e2e/reqs.json
+          if-no-files-found: ignore
+
   mac-app:
     runs-on: macos-latest
     steps:

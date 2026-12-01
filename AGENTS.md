@@ -33,6 +33,7 @@ make vet      # gofmt check + go vet
 make test     # go test -race with sing-box build tags
 make check    # vet + test (what CI runs on Linux, macOS and Windows)
 make cross    # release binaries for darwin/windows/linux
+make tun-e2e  # Linux, root or sudo: enhanced mode end to end in a private netns (scripts/tun-e2e)
 ```
 
 Always build and test through `make` (or pass `-tags "$(TAGS)"`): without the tags, QUIC, uTLS/REALITY and TUN support are compiled out and configs using them fail.
