@@ -7,6 +7,7 @@ package dual
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,8 +28,9 @@ type Core struct {
 	Local  core.Core
 	Remote Remote // nil: enhanced mode is not available here
 
-	mu     sync.Mutex
-	remote bool
+	mu       sync.Mutex
+	remote   bool
+	switched time.Time // when UseRemote last changed cores
 }
 
 // New returns a Core that starts in normal (local) mode.
@@ -64,6 +66,7 @@ func (d *Core) UseRemote(on bool) error {
 		}
 	}
 	d.remote = on
+	d.switched = time.Now()
 	return nil
 }
 
@@ -97,10 +100,30 @@ func (d *Core) cur() core.Core {
 	return d.Local
 }
 
-func (d *Core) Name() string                       { return d.cur().Name() }
-func (d *Core) Version() string                    { return d.Local.Version() }
-func (d *Core) Check(config []byte) error          { return d.Local.Check(config) }
-func (d *Core) Start(config []byte) error          { return d.cur().Start(config) }
+func (d *Core) Name() string              { return d.cur().Name() }
+func (d *Core) Version() string           { return d.Local.Version() }
+func (d *Core) Check(config []byte) error { return d.Local.Check(config) }
+
+// Start runs config on the current core. Right after a switch the other
+// core may not have let go of its ports yet (the helper's controller port
+// on macOS, for one): a start that fails on a busy address is retried for
+// a few seconds then.
+func (d *Core) Start(config []byte) error {
+	err := d.cur().Start(config)
+	d.mu.Lock()
+	recent := time.Since(d.switched) < 10*time.Second
+	d.mu.Unlock()
+	for i := 0; err != nil && recent && busy(err) && i < 20; i++ {
+		time.Sleep(250 * time.Millisecond)
+		err = d.cur().Start(config)
+	}
+	return err
+}
+
+func busy(err error) bool {
+	s := err.Error()
+	return strings.Contains(s, "address already in use") || strings.Contains(s, "Only one usage of each socket address")
+}
 func (d *Core) Stop() error                        { return d.cur().Stop() }
 func (d *Core) Running() bool                      { return d.cur().Running() }
 func (d *Core) Groups() ([]core.GroupState, error) { return d.cur().Groups() }

@@ -135,7 +135,20 @@ func (f *filtered) Start(config []byte) error {
 	if err != nil {
 		return err
 	}
-	return f.Core.Start(b)
+	if err := f.Core.Start(b); err != nil {
+		return err
+	}
+	// Answers the system cached before the interface came up (on a
+	// censored network, poisoned ones) would keep apps from ever asking
+	// the interface's DNS: start from an empty cache.
+	flushDNS()
+	return nil
+}
+
+func (f *filtered) Stop() error {
+	err := f.Core.Stop()
+	flushDNS()
+	return err
 }
 
 // The wrapped core's optional interfaces, passed through.
