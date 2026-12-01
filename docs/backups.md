@@ -12,7 +12,7 @@ logs, traffic, tokens, Helper recovery journals, or the update handoff state.
 **Include node credentials and subscription addresses** is off by default.
 A public export normalizes share links to structured nodes and omits their
 credentials, transport authentication parameters, REALITY key/ID fields,
-subscription/rule-set URLs and other configured URLs. URLs can contain access
+subscription/rule-set URLs, DNS policy server addresses and other configured URLs. URLs can contain access
 credentials in paths as well as queries. The file still contains configuration
 names, server addresses, rules and network-policy matches.
 
@@ -34,7 +34,9 @@ linker profile backup --file ./test.json --dry-run
 
 Choose a file or **Preview rollback** on a recovery point. The preview shows
 added, removed, modified and reordered configuration, with credential/URL
-values hidden. Merely previewing changes no configuration or cache files.
+values hidden. Rule differences use a longest common subsequence to show only
+added/deleted lines with their original/target line numbers, including moves
+as a deletion and an addition. Merely previewing changes no configuration or cache files.
 When subscription metadata is unavailable or a subscription's address changed,
 preview makes bounded read-only requests to validate the saved group choices.
 It holds those results only in memory until confirmation. Offline or unusable
@@ -130,3 +132,11 @@ API endpoints use the existing authenticated loopback contract:
 
 MCP exposes `export_profile_backup`, `list_profile_backups`,
 `preview_profile_restore` and `restore_profile` with the same fields.
+
+Preview responses also include `issue_details` and `warning_details` arrays of
+`{code,params?}` for localized clients. `params.name` identifies a missing
+resource without copying credentials. The legacy English `issues`/`warnings`
+remain for CLI/MCP compatibility. Restore results include `warning_details` too.
+UI clients suppress codes already explained beside their controls (`preserve`,
+`missing_hint`, `subscription_checked`, `reload_failed`). Rule differences carry
+`line`; section/kind/line and setting keys are presentation-independent labels.

@@ -874,7 +874,13 @@ type RestorePreviewRequest struct {
 	Data     string `json:"data,omitempty"`
 	BackupID string `json:"backup_id,omitempty"`
 }
+type BackupMessage struct {
+	Code   string            `json:"code"`
+	Params map[string]string `json:"params,omitempty"`
+}
 type RestorePreview struct {
+	IssueDetails    []BackupMessage     `json:"issue_details"`
+	WarningDetails  []BackupMessage     `json:"warning_details"`
 	IncludesSecrets bool                `json:"includes_secrets"`
 	PreviewID       string              `json:"preview_id"`
 	BaseRevision    string              `json:"base_revision"`
@@ -889,6 +895,7 @@ type RestoreRequest struct {
 	DryRun    bool   `json:"dry_run,omitempty"`
 }
 type RestoreResult struct {
+	WarningDetails []BackupMessage `json:"warning_details"`
 	Change
 	BackupID    string `json:"backup_id,omitempty"`
 	ReloadError string `json:"reload_error,omitempty"`

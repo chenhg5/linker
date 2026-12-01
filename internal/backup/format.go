@@ -16,7 +16,6 @@ import (
 	"reflect"
 	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"github.com/chenhg5/linker/internal/node"
@@ -154,6 +153,9 @@ func urlFields(p *profile.Profile) map[string]*string {
 	}
 	for i := range p.DNS.Direct {
 		m[fmt.Sprintf("dns.direct.%d", i)] = &p.DNS.Direct[i]
+	}
+	for i := range p.DNS.Policy {
+		m[fmt.Sprintf("dns.policy.%d", i)] = &p.DNS.Policy[i].Server
 	}
 	for i := range p.Groups {
 		m["group_url:"+p.Groups[i].Name] = &p.Groups[i].URL
@@ -334,6 +336,7 @@ func intersection(a, b []string) []string {
 
 // Difference contains only already-redacted before/after values.
 type Difference struct {
+	Line    int      `json:"line,omitempty"`
 	Fields  []string `json:"fields,omitempty"`
 	Section string   `json:"section"`
 	Kind    string   `json:"kind"`
@@ -388,9 +391,6 @@ func Diff(before, after *profile.Profile, oldSelected, newSelected map[string]st
 		for k, v := range sel {
 			put("selected", k, v)
 		}
-		for i, r := range p.Rules {
-			put("rules", fmt.Sprintf("%06d", i+1), r)
-		}
 		blob, _ := json.Marshal(p)
 		var copy profile.Profile
 		json.Unmarshal(blob, &copy)
@@ -443,10 +443,6 @@ func Diff(before, after *profile.Profile, oldSelected, newSelected map[string]st
 			out = append(out, Difference{Section: section, Kind: "reordered", Name: "Order", Before: text(a), After: text(b)})
 		}
 	}
-	ra, rb := slices.Clone(before.Rules), slices.Clone(after.Rules)
-	sort.Strings(ra)
-	sort.Strings(rb)
-	ruleOrderChanged := !slices.Equal(before.Rules, after.Rules) && slices.Equal(ra, rb)
 	keys := map[string]bool{}
 	for k := range fullA {
 		keys[k] = true
@@ -469,9 +465,6 @@ func Diff(before, after *profile.Profile, oldSelected, newSelected map[string]st
 				continue
 			}
 			kind := "modified"
-			if section == "rules" && ruleOrderChanged {
-				kind = "reordered"
-			}
 			if !aok {
 				kind = "added"
 			}
@@ -483,13 +476,10 @@ func Diff(before, after *profile.Profile, oldSelected, newSelected map[string]st
 				prev = "[sensitive fields hidden]"
 				next = prev
 			}
-			if section == "rules" {
-				name = "Rule " + strings.TrimLeft(name, "0")
-			}
 			out = append(out, Difference{Section: section, Kind: kind, Name: name, Before: prev, After: next, Fields: changedFields(av, bv)})
 		}
 	}
-	return out
+	return append(out, ruleDiff(before.Rules, after.Rules)...)
 }
 
 func changedFields(a, b any) []string {
