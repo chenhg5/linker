@@ -237,6 +237,20 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	if reqs.Total == 0 || reqs.Requests[0].End.IsZero() || reqs.Requests[0].DestIP != "127.0.0.1" {
 		t.Fatalf("request history = %+v", reqs)
 	}
+	// Network policies: a dry run validates without saving; a bad one fails.
+	var netw api.Network
+	h.ok(&netw, "network", "show")
+	if code, out, _ := h.run("netpolicy", "set", "--name", "Office", "--cidr", "10.20.0.0/16", "--select", "Proxy=DIRECT", "--dry-run"); code != cli.ExitDryRun || !strings.Contains(out, `"dry_run": true`) {
+		t.Fatalf("netpolicy dry run: exit %d\n%s", code, out)
+	}
+	if code, _, _ := h.run("netpolicy", "set", "--name", "Bad", "--cidr", "10.20.0.0/16", "--select", "Proxy=nowhere"); code == 0 {
+		t.Fatal("netpolicy with a missing member accepted")
+	}
+	h.ok(&netw, "network", "show")
+	if len(netw.Policies) != 0 {
+		t.Fatalf("policies after dry run = %+v", netw.Policies)
+	}
+
 	// Their bytes are counted in today's usage, under the DIRECT line.
 	var usage api.Usage
 	h.ok(&usage, "stats", "show", "--days", "1")

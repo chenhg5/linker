@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/user"
@@ -23,6 +24,7 @@ import (
 	"github.com/chenhg5/linker/internal/daemon"
 	"github.com/chenhg5/linker/internal/helper"
 	"github.com/chenhg5/linker/internal/mcp"
+	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
 	"github.com/chenhg5/linker/internal/skill"
@@ -661,6 +663,105 @@ func init() {
 			},
 		},
 		{
+			Noun: "network", Verb: "show", Summary: "the network this computer is on (gateway, router MAC, Wi-Fi), the network policies and what the matching one sets",
+			Run: get[api.Network]("/v1/network"),
+			Human: func(w io.Writer, v any) {
+				n := v.(api.Network)
+				s := n.Network
+				switch {
+				case !n.Known:
+					fmt.Fprintln(w, "network: not read yet")
+				case !s.Online():
+					fmt.Fprintln(w, "network: offline")
+				default:
+					gw := "?"
+					if s.Gateway.IsValid() {
+						gw = s.Gateway.String()
+					}
+					ssid := s.SSID
+					if s.SSIDHidden {
+						ssid = "(hidden by the OS: needs Location permission)"
+					}
+					fmt.Fprintf(w, "network: %s (%s) gateway %s router %s", s.Interface, s.Type, gw, orDash(s.RouterMAC))
+					if s.Type == netinfo.TypeWiFi {
+						fmt.Fprintf(w, " wifi %s", ssid)
+					}
+					fmt.Fprintln(w)
+				}
+				for _, p := range n.Policies {
+					mark := " "
+					if p.Name == n.Policy {
+						mark = "*"
+					}
+					var does []string
+					if p.Mode != "" {
+						does = append(does, "mode "+p.Mode)
+					}
+					for g, m := range p.Select {
+						does = append(does, g+" → "+m)
+					}
+					fmt.Fprintf(w, "%s %-16s %s\n", mark, p.Name, strings.Join(does, ", "))
+				}
+				if len(n.Policies) == 0 {
+					fmt.Fprintln(w, "no network policies: linker netpolicy set --name Home --here --mode direct")
+				}
+			},
+		},
+		{
+			Noun: "netpolicy", Verb: "set", DryRun: true, Aliases: []string{"network-policy set"},
+			Summary: "add or replace a network policy: on matching networks, use this mode and/or these lines (not saved as your own choice; leaving the network restores yours)",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "policy name, e.g. Home"},
+				{Name: "here", Kind: KindBool, Usage: "match this network's router (needs no Location permission)"},
+				{Name: "router", Kind: KindStrings, Usage: "router (gateway) MAC, e.g. a4:2b:b0:01:02:03"},
+				{Name: "gateway", Kind: KindStrings, Usage: "gateway IP, e.g. 192.168.1.1"},
+				{Name: "cidr", Kind: KindStrings, Usage: "this computer's address is in this range, e.g. 10.20.0.0/16"},
+				{Name: "ssid", Kind: KindStrings, Usage: "Wi-Fi name (* and ? wildcards); macOS 14+ needs Location permission to read it"},
+				{Name: "type", Kind: KindStrings, Usage: "wifi, ethernet or other"},
+				{Name: "mode", Kind: KindString, Usage: "rule, global or direct"},
+				{Name: "select", Kind: KindStrings, Usage: "Group=Member, e.g. Proxy=hk-03"},
+			},
+			Example: "linker netpolicy set --name Home --here --mode direct",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				pol := profile.NetworkPolicy{Name: e.Str("name"), Mode: e.Str("mode"),
+					Match: netinfo.Matcher{Router: e.Strs("router"), SSID: e.Strs("ssid"), Type: e.Strs("type")}}
+				for _, g := range e.Strs("gateway") {
+					a, err := netip.ParseAddr(g)
+					if err != nil {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf("gateway %q is not an IP address", g)}
+					}
+					pol.Match.Gateway = append(pol.Match.Gateway, a)
+				}
+				for _, c := range e.Strs("cidr") {
+					p, err := netip.ParsePrefix(c)
+					if err != nil {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf("cidr %q is not a range like 10.20.0.0/16", c)}
+					}
+					pol.Match.CIDR = append(pol.Match.CIDR, p)
+				}
+				for _, gm := range e.Strs("select") {
+					g, m, ok := strings.Cut(gm, "=")
+					if !ok || g == "" || m == "" {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf("select %q: want Group=Member", gm)}
+					}
+					if pol.Select == nil {
+						pol.Select = map[string]string{}
+					}
+					pol.Select[g] = m
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/network/policies", api.NetworkPolicyRequest{Policy: pol, Here: e.Bool("here"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "netpolicy", Verb: "remove", DryRun: true, Aliases: []string{"network-policy remove"}, Summary: "delete a network policy",
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "policy name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/network/policies", api.NetworkPolicyRequest{Remove: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "conn", Verb: "close", Summary: "close one connection (--id) or all (--all)",
 			Aliases: []string{"connection close"},
 			Flags: []FlagSpec{
@@ -1107,4 +1208,11 @@ func humanExplain(w io.Writer, v any) {
 	for _, s := range ex.Steps {
 		fmt.Fprintf(w, "  %3d %-9s %s\n", s.Index, s.Result, s.Rule)
 	}
+}
+
+func orDash(s string) string {
+	if s == "" {
+		return "-"
+	}
+	return s
 }

@@ -18,12 +18,12 @@ import (
 )
 
 func TestDeviceSource(t *testing.T) {
-	locals := map[netip.Addr]bool{netip.MustParseAddr("192.0.2.1"): true}
+	locals := map[netip.Addr]bool{netip.MustParseAddr("198.51.100.1"): true}
 	for _, tc := range []struct{ source, inbound, want string }{
-		{"::ffff:192.0.2.2", "Mixed/mixed-in", "192.0.2.2"},
+		{"::ffff:198.51.100.2", "Mixed/mixed-in", "198.51.100.2"},
 		{"2001:db8::2", "socks", "2001:db8::2"},
-		{"192.0.2.1", "mixed", ""}, {"127.0.0.2", "mixed", ""}, {"::1", "mixed", ""},
-		{"192.0.2.2", "tun", ""}, {"", "mixed", ""}, {"224.0.0.1", "mixed", ""}, {"fe80::2%en0", "mixed", ""},
+		{"198.51.100.1", "mixed", ""}, {"127.0.0.2", "mixed", ""}, {"::1", "mixed", ""},
+		{"198.51.100.2", "tun", ""}, {"", "mixed", ""}, {"224.0.0.1", "mixed", ""}, {"fe80::2%en0", "mixed", ""},
 	} {
 		if got := sourceDeviceIP(core.Connection{SourceIP: tc.source, Inbound: tc.inbound}, locals); got != tc.want {
 			t.Errorf("%+v: %s", tc, got)
@@ -34,7 +34,7 @@ func TestDeviceSource(t *testing.T) {
 func TestDeviceUsageAndRequestWindow(t *testing.T) {
 	s, h := newHistService(t)
 	now := time.Now()
-	h.open = []core.Connection{{ID: "a", SourceIP: "::ffff:192.0.2.2", SourceName: "TV.local", Inbound: "mixed/mixed-in", Upload: 10, Download: 100, Start: now.Add(-time.Minute), Host: "one.example"}}
+	h.open = []core.Connection{{ID: "a", SourceIP: "::ffff:198.51.100.2", SourceName: "TV.local", Inbound: "mixed/mixed-in", Upload: 10, Download: 100, Start: now.Add(-time.Minute), Host: "one.example"}}
 	s.sampleUsage(now)
 	h.open[0].Upload = 20
 	h.open[0].Download = 120
@@ -55,7 +55,7 @@ func TestDeviceUsageAndRequestWindow(t *testing.T) {
 		t.Fatalf("devices: %+v", got)
 	}
 	d := got.Devices[0]
-	if d.IP != "192.0.2.2" || d.Name != "TV.local" || d.Up != 25 || d.Down != 130 || d.Active != 0 || !d.LastSeen.Equal(now) || len(d.Recent) != 1 {
+	if d.IP != "198.51.100.2" || d.Name != "TV.local" || d.Up != 25 || d.Down != 130 || d.Active != 0 || !d.LastSeen.Equal(now) || len(d.Recent) != 1 {
 		t.Fatalf("device: %+v", d)
 	}
 	// Usage lives beyond the request ring, in the existing stats file.
@@ -76,9 +76,9 @@ func TestDevicesRecentAndActive(t *testing.T) {
 	s, h := newHistService(t)
 	now := time.Now()
 	for i := range 8 {
-		h.closed = append(h.closed, core.Connection{ID: time.Unix(int64(i), 0).String(), SourceIP: "192.0.2.2", Inbound: "mixed", Host: "closed.example", Start: now.Add(time.Duration(i-20) * time.Second), End: now.Add(-time.Second), Download: 1})
+		h.closed = append(h.closed, core.Connection{ID: time.Unix(int64(i), 0).String(), SourceIP: "198.51.100.2", Inbound: "mixed", Host: "closed.example", Start: now.Add(time.Duration(i-20) * time.Second), End: now.Add(-time.Second), Download: 1})
 	}
-	h.open = []core.Connection{{ID: "open", SourceIP: "192.0.2.2", Inbound: "mixed", Start: now, Download: 2}, {ID: "local", SourceIP: "127.0.0.1", Inbound: "mixed", Download: 100}, {ID: "tun", SourceIP: "192.0.2.3", Inbound: "tun", Download: 100}}
+	h.open = []core.Connection{{ID: "open", SourceIP: "198.51.100.2", Inbound: "mixed", Start: now, Download: 2}, {ID: "local", SourceIP: "127.0.0.1", Inbound: "mixed", Download: 100}, {ID: "tun", SourceIP: "198.51.100.3", Inbound: "tun", Download: 100}}
 	got, err := s.Devices()
 	if err != nil {
 		t.Fatal(err)
@@ -91,7 +91,7 @@ func TestDevicesRecentAndActive(t *testing.T) {
 		t.Fatalf("device %+v", d)
 	}
 	usage := usageOf(t, s, "")
-	if item(usage.Days[0].Devices, "192.0.2.2").Down != 10 || len(usage.Months[0].Devices) != 1 {
+	if item(usage.Days[0].Devices, "198.51.100.2").Down != 10 || len(usage.Months[0].Devices) != 1 {
 		t.Fatalf("usage %+v", usage)
 	}
 }
@@ -105,12 +105,12 @@ func TestDeviceOldUsageFileAndRetention(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.usage.load(path)
-	h.closed = []core.Connection{{ID: "x", SourceIP: "192.0.2.2", Inbound: "mixed", Upload: 1, Download: 2}}
+	h.closed = []core.Connection{{ID: "x", SourceIP: "198.51.100.2", Inbound: "mixed", Upload: 1, Download: 2}}
 	s.sampleUsage(time.Now())
-	if v := item(usageOf(t, s, "").Days[0].Devices, "192.0.2.2"); v.Down != 2 {
+	if v := item(usageOf(t, s, "").Days[0].Devices, "198.51.100.2"); v.Down != 2 {
 		t.Fatal(v)
 	}
-	s.usage.days[time.Now().AddDate(0, 0, -91).Format(time.DateOnly)] = &usageDay{Devices: map[string]*[2]int64{"192.0.2.9": {1, 999}}}
+	s.usage.days[time.Now().AddDate(0, 0, -91).Format(time.DateOnly)] = &usageDay{Devices: map[string]*[2]int64{"198.51.100.9": {1, 999}}}
 	got, err := s.Devices()
 	if err != nil || len(got.Devices) != 1 {
 		t.Fatalf("retention %+v %v", got, err)
@@ -119,10 +119,10 @@ func TestDeviceOldUsageFileAndRetention(t *testing.T) {
 
 func TestDeviceRulePlacementAndDryRun(t *testing.T) {
 	s, _ := newHistService(t)
-	s.prof.Rules = []string{"DOMAIN-SUFFIX,example.com,REJECT", "SRC-IP-CIDR,192.0.2.0/24,REJECT", "SRC-IP-CIDR,192.0.2.2/32,REJECT", "MATCH,DIRECT"}
+	s.prof.Rules = []string{"DOMAIN-SUFFIX,example.com,REJECT", "SRC-IP-CIDR,198.51.100.0/24,REJECT", "SRC-IP-CIDR,198.51.100.2/32,REJECT", "MATCH,DIRECT"}
 	before := slices.Clone(s.prof.Rules)
 	for _, dry := range []bool{true, false} {
-		ch, err := s.RouteDevice(api.DeviceRoute{IP: "::ffff:192.0.2.2", Via: "direct", DryRun: dry})
+		ch, err := s.RouteDevice(api.DeviceRoute{IP: "::ffff:198.51.100.2", Via: "direct", DryRun: dry})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -133,7 +133,7 @@ func TestDeviceRulePlacementAndDryRun(t *testing.T) {
 			t.Fatal("dry run changed rules")
 		}
 	}
-	want := []string{"SRC-IP-CIDR,192.0.2.2/32,DIRECT", before[0], before[1], before[3]}
+	want := []string{"SRC-IP-CIDR,198.51.100.2/32,DIRECT", before[0], before[1], before[3]}
 	if !slices.Equal(s.prof.Rules, want) {
 		t.Fatalf("rules: %v", s.prof.Rules)
 	}
@@ -141,7 +141,7 @@ func TestDeviceRulePlacementAndDryRun(t *testing.T) {
 	if err != nil || len(got.Devices) != 1 || got.Devices[0].Route != "direct" {
 		t.Fatalf("configured device %+v %v", got, err)
 	}
-	if _, err := s.RouteDevice(api.DeviceRoute{IP: "192.0.2.2", Via: "follow"}); err != nil {
+	if _, err := s.RouteDevice(api.DeviceRoute{IP: "198.51.100.2", Via: "follow"}); err != nil {
 		t.Fatal(err)
 	}
 	if !slices.Equal(s.prof.Rules, []string{before[0], before[1], before[3]}) {
@@ -153,7 +153,7 @@ func TestDeviceRulePlacementAndDryRun(t *testing.T) {
 	if s.prof.Rules[0] != "SRC-IP-CIDR,2001:db8::2/128,REJECT" {
 		t.Fatal(s.prof.Rules)
 	}
-	for _, req := range []api.DeviceRoute{{IP: "bad", Via: "direct"}, {IP: "192.0.2.2/32", Via: "direct"}, {IP: "127.0.0.1", Via: "direct"}, {IP: "192.0.2.2", Via: "bad"}, {IP: "192.0.2.2"}} {
+	for _, req := range []api.DeviceRoute{{IP: "bad", Via: "direct"}, {IP: "198.51.100.2/32", Via: "direct"}, {IP: "127.0.0.1", Via: "direct"}, {IP: "198.51.100.2", Via: "bad"}, {IP: "198.51.100.2"}} {
 		if _, err := s.RouteDevice(req); err == nil {
 			t.Fatalf("accepted %+v", req)
 		}
@@ -179,7 +179,7 @@ func TestDeviceUsageRetainsCountersOnSnapshotFailure(t *testing.T) {
 	s, h := newHistService(t)
 	f := &flakyHist{histCore: h}
 	s.core = f
-	h.open = []core.Connection{{ID: "a", SourceIP: "192.0.2.2", Inbound: "mixed", Download: 100}}
+	h.open = []core.Connection{{ID: "a", SourceIP: "198.51.100.2", Inbound: "mixed", Download: 100}}
 	s.sampleUsage(time.Now())
 	f.fail = true
 	s.sampleUsage(time.Now())
@@ -196,7 +196,7 @@ func TestDeviceUsageRetainsCountersOnSnapshotFailure(t *testing.T) {
 // pre-existing site/app rule. Other devices must keep those rules.
 func TestDeviceChoiceOverridesExistingRules(t *testing.T) {
 	s, _ := newHistService(t)
-	s.prof.Rules = []string{"PROCESS-NAME,TV,REJECT", "DOMAIN-SUFFIX,example.com,REJECT", "SRC-IP-CIDR,192.0.2.0/24,REJECT", "MATCH,DIRECT"}
+	s.prof.Rules = []string{"PROCESS-NAME,TV,REJECT", "DOMAIN-SUFFIX,example.com,REJECT", "SRC-IP-CIDR,198.51.100.0/24,REJECT", "MATCH,DIRECT"}
 	explain := func(source, host, process, want string) {
 		t.Helper()
 		ex, err := s.Explain(context.Background(), api.ExplainRequest{Request: route.Request{SrcIP: source, Host: host, Process: process}})
@@ -204,16 +204,16 @@ func TestDeviceChoiceOverridesExistingRules(t *testing.T) {
 			t.Fatalf("source %s host %s process %s: %+v %v; want %s", source, host, process, ex, err, want)
 		}
 	}
-	explain("192.0.2.2", "video.example.com", "TV", "REJECT")
-	if _, err := s.RouteDevice(api.DeviceRoute{IP: "192.0.2.2", Via: "direct"}); err != nil {
+	explain("198.51.100.2", "video.example.com", "TV", "REJECT")
+	if _, err := s.RouteDevice(api.DeviceRoute{IP: "198.51.100.2", Via: "direct"}); err != nil {
 		t.Fatal(err)
 	}
-	explain("192.0.2.2", "video.example.com", "TV", "DIRECT")
-	explain("192.0.2.2", "other.test", "TV", "DIRECT")
-	explain("192.0.2.2", "other.test", "other", "DIRECT")
-	explain("192.0.2.3", "video.example.com", "TV", "REJECT")
-	if _, err := s.RouteDevice(api.DeviceRoute{IP: "192.0.2.2", Via: "follow"}); err != nil {
+	explain("198.51.100.2", "video.example.com", "TV", "DIRECT")
+	explain("198.51.100.2", "other.test", "TV", "DIRECT")
+	explain("198.51.100.2", "other.test", "other", "DIRECT")
+	explain("198.51.100.3", "video.example.com", "TV", "REJECT")
+	if _, err := s.RouteDevice(api.DeviceRoute{IP: "198.51.100.2", Via: "follow"}); err != nil {
 		t.Fatal(err)
 	}
-	explain("192.0.2.2", "video.example.com", "TV", "REJECT")
+	explain("198.51.100.2", "video.example.com", "TV", "REJECT")
 }
