@@ -115,6 +115,9 @@ export interface Traffic {
 }
 
 export interface Connection {
+  source_ip?: string;
+  source_port?: string;
+  source_name?: string;
   id: string;
   network: string;
   host: string;
@@ -153,6 +156,7 @@ export interface UsageDay {
   down: number;
   apps: UsageItem[];
   vias: UsageItem[];
+  devices: UsageItem[];
 }
 
 export interface Usage {
@@ -160,6 +164,24 @@ export interface Usage {
   months: UsageDay[];
 }
 
+export interface LAN {
+  allow_lan: boolean;
+  running: boolean;
+  listen: string;
+  port: number;
+  addresses: { ip: string; interface: string }[];
+}
+export interface Device {
+  ip: string;
+  name?: string;
+  up: number;
+  down: number;
+  active: number;
+  last_seen?: string;
+  recent: Request[];
+  route: string;
+  policy?: string;
+}
 export interface RequestQuery {
   app?: string;
   host?: string;
@@ -329,6 +351,9 @@ export interface NetworkAuditReport {
 }
 
 export const api = {
+  devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
+  lan: () => call<LAN>("GET", "/v1/lan"),
+  routeDevice: (ip: string, via: string) => call<Change>("POST", "/v1/devices/route", { ip, via }),
   networkAudit: (targets: string[] = [], redact = true) => {
     const q = new URLSearchParams({redact: String(redact)});
     targets.forEach(t => q.append("target", t));

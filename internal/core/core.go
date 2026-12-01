@@ -63,19 +63,22 @@ type Stats interface {
 
 // Connection is one open connection.
 type Connection struct {
-	ID       string    `json:"id"`
-	Network  string    `json:"network"`
-	Host     string    `json:"host"`
-	DestIP   string    `json:"dest_ip,omitempty"`
-	DestPort string    `json:"dest_port,omitempty"`
-	Process  string    `json:"process,omitempty"` // full path when known
-	Inbound  string    `json:"inbound,omitempty"`
-	Rule     string    `json:"rule"`
-	Chain    []string  `json:"chain"` // outermost first: group -> ... -> node
-	Upload   int64     `json:"upload"`
-	Download int64     `json:"download"`
-	Start    time.Time `json:"start"`
-	End      time.Time `json:"end,omitzero"` // set once the connection closed
+	SourceIP   string    `json:"source_ip,omitempty"`
+	SourcePort string    `json:"source_port,omitempty"`
+	SourceName string    `json:"source_name,omitempty"` // passively supplied by the core, when known
+	ID         string    `json:"id"`
+	Network    string    `json:"network"`
+	Host       string    `json:"host"`
+	DestIP     string    `json:"dest_ip,omitempty"`
+	DestPort   string    `json:"dest_port,omitempty"`
+	Process    string    `json:"process,omitempty"` // full path when known
+	Inbound    string    `json:"inbound,omitempty"`
+	Rule       string    `json:"rule"`
+	Chain      []string  `json:"chain"` // outermost first: group -> ... -> node
+	Upload     int64     `json:"upload"`
+	Download   int64     `json:"download"`
+	Start      time.Time `json:"start"`
+	End        time.Time `json:"end,omitzero"` // set once the connection closed
 }
 
 // History is implemented by cores that remember recently closed connections.

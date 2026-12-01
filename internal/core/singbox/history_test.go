@@ -18,7 +18,7 @@ func tracked(host string, up int64) *trafficcontrol.TrackerMetadata {
 	d.Store(up * 2)
 	return &trafficcontrol.TrackerMetadata{
 		ID:       id,
-		Metadata: adapter.InboundContext{Network: "tcp", InboundType: "mixed", Inbound: "mixed-in", Domain: host, Destination: M.ParseSocksaddrHostPort("1.2.3.4", 443)},
+		Metadata: adapter.InboundContext{Network: "tcp", InboundType: "mixed", Inbound: "mixed-in", Domain: host, Source: M.ParseSocksaddrHostPort("192.0.2.50", 50000), SourceHostname: "TV.local", Destination: M.ParseSocksaddrHostPort("1.2.3.4", 443)},
 		Upload:   u, Download: d,
 		Chain:     []string{"node-a", "Proxy"}, // innermost first, as sing-box keeps it
 		CreatedAt: time.Unix(100, 0), ClosedAt: time.Unix(105, 0),
@@ -67,6 +67,9 @@ func TestClosedLogConversion(t *testing.T) {
 	l.sync([]*trafficcontrol.TrackerMetadata{tracked("x.com", 10)})
 	conns, _ := l.since(0)
 	c := conns[0]
+	if c.SourceIP != "192.0.2.50" || c.SourcePort != "50000" || c.SourceName != "TV.local" {
+		t.Fatalf("source = %+v", c)
+	}
 	if c.Host != "x.com" || c.DestIP != "1.2.3.4" || c.DestPort != "443" || c.Inbound != "mixed/mixed-in" {
 		t.Fatalf("metadata = %+v", c)
 	}

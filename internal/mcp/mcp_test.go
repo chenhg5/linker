@@ -89,3 +89,25 @@ func TestNetworkAuditReadOnlyDefaultAndRawOption(t *testing.T) {
 		t.Fatal(paths)
 	}
 }
+
+func TestDeviceTools(t *testing.T) {
+	var got []string
+	call := func(ctx context.Context, method, path string, in, out any) error {
+		got = append(got, method+" "+path)
+		*(out.(*json.RawMessage)) = json.RawMessage(`{"ok":true}`)
+		return nil
+	}
+	res := run(t, call,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_devices","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"get_lan_setup","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"route_device","arguments":{"ip":"192.0.2.2","via":"direct","dry_run":true}}}`,
+	)
+	if strings.Join(got, ",") != "GET /v1/devices,GET /v1/lan,POST /v1/devices/route" {
+		t.Fatal(got)
+	}
+	for _, r := range res {
+		if r["result"].(map[string]any)["isError"] != false {
+			t.Fatal(r)
+		}
+	}
+}
