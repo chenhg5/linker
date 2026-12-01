@@ -139,6 +139,27 @@ export interface Request extends Connection {
   error?: string;
 }
 
+// Usage is GET /v1/stats: data used per day (last N days) and per month,
+// oldest first, each split by app and by line (node, DIRECT, REJECT).
+export interface UsageItem {
+  name: string;
+  up: number;
+  down: number;
+}
+
+export interface UsageDay {
+  date: string; // 2006-01-02, or 2006-01 for a month
+  up: number;
+  down: number;
+  apps: UsageItem[];
+  vias: UsageItem[];
+}
+
+export interface Usage {
+  days: UsageDay[];
+  months: UsageDay[];
+}
+
 export interface RequestQuery {
   app?: string;
   host?: string;
@@ -307,6 +328,7 @@ export const api = {
   settings: () => call<Settings>("GET", "/v1/settings"),
   putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
+  stats: (days = 30) => call<Usage>("GET", `/v1/stats?days=${days}`),
   requests: (q: RequestQuery = {}) => {
     const p = new URLSearchParams();
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") p.set(k, String(v));
