@@ -57,6 +57,10 @@ bin/linker route explain --host api.openai.com --process Cursor
 
 Data lives in `~/Library/Application Support/linker` (macOS), `%AppData%\linker` (Windows) or `~/.config/linker`; set `LINKER_HOME` or `--home` to override.
 
+## Browser Profile Launcher (prototype)
+
+The optional [MV3 browser extension](browser-extension/README.md) pins an independent Dia / Chromium profile to one Linker node and provides a website launcher with a fail-closed preflight. It checks exact routing, repeated target connectivity, latency/jitter, exit country and the real browser exit before opening a tab. An optional ongoing guardian blocks new requests and closes protected launcher tabs when later checks fail. This is a macOS prototype with a restricted native messaging bridge and detection windows, not a zero-leak firewall. See its README for scope, installation and validation limits.
+
 ## For agents
 
 - **MCP:** `claude mcp add linker -- linker mcp` gives Claude Code (or any MCP client) tools for status, traffic, connections, site checks, apps, groups, nodes, rules, explain_route, test_latency, locate_nodes, select_node, set_mode, add/remove_rule, import_nodes, start/stop, close_connections. Tools are annotated read-only or destructive, and errors carry a suggestion.

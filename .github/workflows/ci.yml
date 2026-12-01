@@ -13,6 +13,24 @@ permissions:
   contents: read
 
 jobs:
+  browser-extension:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test browser extension and native bridge
+        working-directory: browser-extension
+        run: npm test
+
   test:
     strategy:
       fail-fast: false
