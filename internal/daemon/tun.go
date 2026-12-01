@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"strings"
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -47,7 +48,11 @@ func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
 			}
 		}
 		s.event("start", "enhanced mode could not start (%v); back to normal mode", err)
-		return api.Change{}, errorf(api.CodeUnavailable, "Linker went back to normal mode; `linker event list` and the helper log say more", "enhanced mode could not start: %v", err)
+		hint := "Linker went back to normal mode; `linker event list` and the helper log say more"
+		if dnsPortBusy(err) {
+			hint = "another program answers DNS on this computer's port 53 (another Linker in enhanced mode, or a VPN or DNS tool): turn its enhanced/TUN mode or DNS server off and try again"
+		}
+		return api.Change{}, errorf(api.CodeUnavailable, hint, "enhanced mode could not start: %v", err)
 	}
 	return ch, err
 }
@@ -73,4 +78,11 @@ func (s *Service) InstallHelper() error {
 		time.Sleep(300 * time.Millisecond)
 	}
 	return errorf(api.CodeUnavailable, "check `linker helper status`; reinstalling may help", "the Linker Helper was installed but does not answer")
+}
+
+// dnsPortBusy: enhanced mode failed because its DNS listener's port 53 is
+// taken by another program.
+func dnsPortBusy(err error) bool {
+	m := err.Error()
+	return strings.Contains(m, ":53: bind") && strings.Contains(m, "address already in use")
 }
