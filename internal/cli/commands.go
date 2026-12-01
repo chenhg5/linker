@@ -138,7 +138,7 @@ func init() {
 					return nil, &api.Error{Code: api.CodeUnsupported, Message: "this build has no proxy core"}
 				}
 				s, err := daemon.New(daemon.Config{Home: e.Home, Core: DaemonCore(NewCore(), e.Str("helper-label")),
-					HelperSetup: helperSetup(e.Str("helper-label"))})
+					HelperSetup: helperSetup(e.Str("helper-label")), InstallHelper: helperInstaller(e.Str("helper-label"))})
 				if err != nil {
 					return nil, err
 				}
@@ -188,7 +188,7 @@ func init() {
 		},
 		{
 			Noun: "helper", Verb: "install", Local: true,
-			Summary: "install the Linker Helper as a system service for enhanced mode (macOS; needs sudo); installing again upgrades it",
+			Summary: "install the Linker Helper as a system service for enhanced mode (macOS, or Linux with systemd; needs sudo); installing again upgrades it",
 			Flags: []FlagSpec{
 				{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label (the preview app uses " + helper.PreviewLabel + ")"},
 				{Name: "owner-uid", Kind: KindInt, Default: "-1", Usage: "the user allowed to use it (default: the user who ran sudo)"},
