@@ -57,6 +57,10 @@ type Options struct {
 	Core core.Core
 	// flush is overridden by isolated tests so they never flush the host DNS cache.
 	flush func()
+	// beforeConfig can disable privileged config handling during a staged
+	// platform rollout. It runs before Sanitize touches any referenced path.
+	beforeConfig func([]byte) error
+	ready        func()
 }
 
 // Serve runs the helper until ctx ends; it stops the core on the way out.
@@ -81,7 +85,7 @@ func Serve(ctx context.Context, o Options) error {
 	if err := finishNetwork(o.Dir); err != nil {
 		log.Printf("linker helper: network recovery audit: %v", err)
 	}
-	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, flush: o.flush}
+	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, flush: o.flush, beforeConfig: o.beforeConfig}
 	srv := &http.Server{Handler: remote.Handler(fc), ReadHeaderTimeout: 10 * time.Second}
 	serveCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -90,6 +94,9 @@ func Serve(ctx context.Context, o Options) error {
 		_ = srv.Close()
 	}()
 	log.Printf("linker helper: serving local endpoint %s", o.Socket)
+	if o.ready != nil {
+		o.ready()
+	}
 	err = srv.Serve(ln)
 	if stopErr := fc.Stop(); stopErr != nil {
 		log.Printf("linker helper: shutdown recovery: %v", stopErr)
@@ -103,9 +110,10 @@ func Serve(ctx context.Context, o Options) error {
 // filtered checks every config before the core sees it.
 type filtered struct {
 	core.Core
-	home, dir string
-	mu        sync.Mutex
-	flush     func()
+	home, dir    string
+	mu           sync.Mutex
+	flush        func()
+	beforeConfig func([]byte) error
 }
 
 func (f *filtered) flushCache() {
@@ -117,6 +125,11 @@ func (f *filtered) flushCache() {
 }
 
 func (f *filtered) Check(config []byte) error {
+	if f.beforeConfig != nil {
+		if err := f.beforeConfig(config); err != nil {
+			return err
+		}
+	}
 	b, err := Sanitize(config, f.home, f.dir)
 	if err != nil {
 		return err
@@ -127,6 +140,11 @@ func (f *filtered) Check(config []byte) error {
 func (f *filtered) Start(config []byte) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.beforeConfig != nil {
+		if err := f.beforeConfig(config); err != nil {
+			return err
+		}
+	}
 	b, err := Sanitize(config, f.home, f.dir)
 	if err != nil {
 		return err

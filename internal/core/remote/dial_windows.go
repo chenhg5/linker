@@ -11,6 +11,11 @@ import (
 
 func dialEndpoint(ctx context.Context, endpoint string) (net.Conn, error) {
 	if localpipe.IsPipePath(endpoint) {
+		for _, label := range []string{"dev.linker.helper", "dev.linker.helper.preview"} {
+			if strings.EqualFold(endpoint, `\\.\pipe\linker-helper-`+label) {
+				return localpipe.DialService(ctx, label)
+			}
+		}
 		return localpipe.DialContext(ctx, endpoint)
 	}
 	if strings.HasPrefix(endpoint, `\\`) || strings.HasPrefix(endpoint, "//") {

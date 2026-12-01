@@ -36,6 +36,12 @@ var appIcon []byte
 var quitForUpdate = func() {}
 
 func main() {
+	if handled, err := dispatchHelper(os.Args[1:]); handled {
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}

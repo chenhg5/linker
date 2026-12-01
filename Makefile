@@ -21,6 +21,7 @@ vet:
 	@test -z "$$(gofmt -l cmd internal)" || (echo "gofmt needed:"; gofmt -l cmd internal; exit 1)
 	go vet -tags "$(TAGS)" $(PKGS)
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go vet -tags "purego,$(TAGS)" ./cmd/linker-app
+	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet -tags "$(TAGS)" ./cmd/linker-app
 
 test:
 	go test -race -tags "$(TAGS)" $(PKGS)

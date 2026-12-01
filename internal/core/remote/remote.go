@@ -266,6 +266,14 @@ func (c *Client) quick(path string, in, out any) error {
 // LinkerVersion is the helper's Linker version ("" when it does not answer).
 func (c *Client) LinkerVersion() string { return c.info().Linker }
 
+// LinkerVersionContext bounds a lifecycle health check by its install/stop
+// deadline rather than the normal RPC timeout.
+func (c *Client) LinkerVersionContext(ctx context.Context) (string, error) {
+	var i infoResp
+	err := c.call(ctx, "/info", nil, &i)
+	return i.Linker, err
+}
+
 // Ping reports whether the helper answers.
 func (c *Client) Ping(ctx context.Context) error { return c.call(ctx, "/info", nil, nil) }
 
