@@ -139,6 +139,10 @@ func TestModuleImportAndToggle(t *testing.T) {
 	if sites := s.Sites().Sites; sites[0].OverriddenBy != "" {
 		t.Fatalf("a disabled module still decides: %+v", sites)
 	}
+	// Off, its rules are still shown as they would be used.
+	if l := s.Modules(false).Modules[0]; l.Enabled || len(l.Rules) != 3 || l.Rules[2] != "DOMAIN-SUFFIX,tracker.example,Proxy" {
+		t.Fatalf("list of a disabled module %+v", l)
+	}
 	if _, err := s.SetModuleEnabled(api.ModuleRef{Name: "Block Ads"}, true); err != nil {
 		t.Fatal(err)
 	}

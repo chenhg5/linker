@@ -29,24 +29,54 @@ type Module struct {
 
 // ModuleSkip is a part of a module that was not taken: a whole section
 // (its line count) or one line, and why.
+// Code says which (SkipReasons) for apps to translate; Key is the setting
+// or name it is about, where there is one; Reason is the English text.
 type ModuleSkip struct {
 	Section string `json:"section"`
 	Line    int    `json:"line,omitempty"`  // one line; 0 for a whole section
 	Lines   int    `json:"lines,omitempty"` // lines in a skipped section
+	Code    string `json:"code"`
+	Key     string `json:"key,omitempty"`
 	Reason  string `json:"reason"`
 }
 
-// Sections Linker never takes from a Surge module, and why.
+// SkipReasons are the reasons a part of a module is skipped, by code, in
+// English; {key} is the skip's Key.
+var SkipReasons = map[string]string{
+	"mitm":         "MITM needs a trusted root certificate; Linker does not decrypt HTTPS",
+	"script":       "scripts are never run",
+	"rewrite":      "rewriting needs MITM, which Linker does not do",
+	"panel":        "panels run scripts, which are never run",
+	"proxy":        "a module does not add lines; use a subscription",
+	"proxy_group":  "a module does not add policy groups",
+	"section":      "section is not supported",
+	"general_dns":  "{key} changes every lookup; set DNS in Settings instead",
+	"general":      "{key} is not taken from modules",
+	"needs_mitm":   "needs MITM, which Linker does not do",
+	"remote_list":  "names a remote rule list: subscribe to it as a rule list instead",
+	"invalid_rule": "unsupported or invalid rule",
+	"final":        "a module cannot set the final rule",
+	"host_value":   "invalid value",
+	"host_mapping": "unsupported mapping for {key}",
+	"dns_server":   "unsupported DNS server for {key}",
+}
+
+// skip makes a ModuleSkip with its English reason.
+func skip(section string, line int, code, key string) ModuleSkip {
+	return ModuleSkip{Section: section, Line: line, Code: code, Key: key, Reason: strings.ReplaceAll(SkipReasons[code], "{key}", key)}
+}
+
+// Sections Linker never takes from a Surge module, and the reason code.
 var skippedSections = map[string]string{
-	"mitm":           "MITM needs a trusted root certificate; Linker does not decrypt HTTPS",
-	"script":         "scripts are never run",
-	"url rewrite":    "URL rewriting needs MITM, which Linker does not do",
-	"header rewrite": "header rewriting needs MITM, which Linker does not do",
-	"body rewrite":   "body rewriting needs MITM, which Linker does not do",
-	"map local":      "local mapping needs MITM, which Linker does not do",
-	"panel":          "panels run scripts, which are never run",
-	"proxy":          "a module does not add lines; use a subscription",
-	"proxy group":    "a module does not add policy groups",
+	"mitm":           "mitm",
+	"script":         "script",
+	"url rewrite":    "rewrite",
+	"header rewrite": "rewrite",
+	"body rewrite":   "rewrite",
+	"map local":      "rewrite",
+	"panel":          "panel",
+	"proxy":          "proxy",
+	"proxy group":    "proxy_group",
 }
 
 // rejectAlias maps Surge's REJECT variants to REJECT.
@@ -94,7 +124,7 @@ func parseLinkerModule(body []byte) (*Module, []ModuleSkip, error) {
 	m.Rules = nil
 	for i, line := range rules {
 		if r, why := moduleRule(line); why != "" {
-			skips = append(skips, ModuleSkip{Section: "rules", Line: i + 1, Reason: why})
+			skips = append(skips, skip("rules", i+1, why, ""))
 		} else {
 			m.Rules = append(m.Rules, r)
 		}
@@ -103,7 +133,7 @@ func parseLinkerModule(body []byte) (*Module, []ModuleSkip, error) {
 	m.Hosts = nil
 	for name, v := range hosts {
 		if _, errs := hostEntries(map[string]HostValue{normalizeHostName(name): v}); len(errs) > 0 {
-			skips = append(skips, ModuleSkip{Section: "hosts", Reason: "unsupported mapping for " + name})
+			skips = append(skips, skip("hosts", 0, "host_mapping", name))
 			continue
 		}
 		if m.Hosts == nil {
@@ -115,7 +145,7 @@ func parseLinkerModule(body []byte) (*Module, []ModuleSkip, error) {
 	m.DNSPolicy = nil
 	for _, p := range policy {
 		if err := CheckDNSServer(p.Server); err != nil {
-			skips = append(skips, ModuleSkip{Section: "dns_policy", Reason: "unsupported DNS server for " + p.Match})
+			skips = append(skips, skip("dns_policy", 0, "dns_server", p.Match))
 			continue
 		}
 		m.DNSPolicy = append(m.DNSPolicy, DNSPolicy{Match: NormalizeDNSMatch(p.Match), Server: p.Server})
@@ -147,20 +177,20 @@ func parseSurgeModule(text string) (*Module, []ModuleSkip, error) {
 		switch e.Section {
 		case "rule":
 			if r, why := moduleRule(e.Value); why != "" {
-				skips = append(skips, ModuleSkip{Section: "Rule", Line: e.Line, Reason: why})
+				skips = append(skips, skip("Rule", e.Line, why, ""))
 			} else {
 				m.Rules = append(m.Rules, r)
 			}
 		case "host":
 			f, err := surgeconf.Fields(e.Value)
 			if err != nil {
-				skips = append(skips, ModuleSkip{Section: "Host", Line: e.Line, Reason: "invalid value"})
+				skips = append(skips, skip("Host", e.Line, "host_value", ""))
 				continue
 			}
 			if len(f) == 1 && strings.HasPrefix(strings.ToLower(f[0]), "server:") {
 				server := strings.TrimSpace(f[0][len("server:"):])
 				if CheckDNSServer(server) != nil {
-					skips = append(skips, ModuleSkip{Section: "Host", Line: e.Line, Reason: "unsupported DNS server"})
+					skips = append(skips, skip("Host", e.Line, "dns_server", e.Key))
 					continue
 				}
 				m.DNSPolicy = append(m.DNSPolicy, DNSPolicy{Match: NormalizeDNSMatch(e.Key), Server: server})
@@ -172,7 +202,7 @@ func parseSurgeModule(text string) (*Module, []ModuleSkip, error) {
 			}
 			name := normalizeHostName(e.Key)
 			if _, errs := hostEntries(map[string]HostValue{name: vals}); len(errs) > 0 {
-				skips = append(skips, ModuleSkip{Section: "Host", Line: e.Line, Reason: "unsupported mapping"})
+				skips = append(skips, skip("Host", e.Line, "host_mapping", e.Key))
 				continue
 			}
 			if m.Hosts == nil {
@@ -184,9 +214,9 @@ func parseSurgeModule(text string) (*Module, []ModuleSkip, error) {
 			// own domains: they are listed, not used ([Host] server: is).
 			switch strings.ToLower(e.Key) {
 			case "dns-server", "encrypted-dns-server":
-				skips = append(skips, ModuleSkip{Section: "General", Line: e.Line, Reason: e.Key + " changes every lookup; set DNS in Settings instead"})
+				skips = append(skips, skip("General", e.Line, "general_dns", e.Key))
 			default:
-				skips = append(skips, ModuleSkip{Section: "General", Line: e.Line, Reason: e.Key + " is not taken from modules"})
+				skips = append(skips, skip("General", e.Line, "general", e.Key))
 			}
 		default:
 			sectionLines[e.Section]++
@@ -198,11 +228,13 @@ func parseSurgeModule(text string) (*Module, []ModuleSkip, error) {
 	}
 	sort.Strings(names)
 	for _, s := range names {
-		why, known := skippedSections[s]
+		code, known := skippedSections[s]
 		if !known {
-			why = "section is not supported"
+			code = "section"
 		}
-		skips = append(skips, ModuleSkip{Section: surgeSectionTitle(s), Lines: sectionLines[s], Reason: why})
+		sk := skip(surgeSectionTitle(s), 0, code, "")
+		sk.Lines = sectionLines[s]
+		skips = append(skips, sk)
 	}
 	if m.Name == "" {
 		return nil, skips, fmt.Errorf("the module has no #!name line")
@@ -225,23 +257,23 @@ func surgeSectionTitle(s string) string {
 	return strings.Join(words, " ")
 }
 
-// moduleRule checks one rule of a module and normalizes it, or says why
-// it is skipped.
+// moduleRule checks one rule of a module and normalizes it, or gives the
+// reason code it is skipped.
 func moduleRule(line string) (string, string) {
 	line = rejectAlias.ReplaceAllString(strings.TrimSpace(line), ",REJECT$2")
 	upper := strings.ToUpper(line)
 	if strings.HasPrefix(upper, "USER-AGENT,") || strings.HasPrefix(upper, "URL-REGEX,") {
-		return "", "needs MITM, which Linker does not do"
+		return "", "needs_mitm"
 	}
 	if strings.Contains(upper, "RULE-SET,HTTP") || strings.Contains(upper, "DOMAIN-SET,") {
-		return "", "names a remote rule list: subscribe to it as a rule list instead"
+		return "", "remote_list"
 	}
 	r, err := ParseRule(line)
 	if err != nil {
-		return "", "unsupported or invalid rule"
+		return "", "invalid_rule"
 	}
 	if r.Type == RuleMatch {
-		return "", "a module cannot set the final rule"
+		return "", "final"
 	}
 	return r.Line, ""
 }

@@ -7,6 +7,7 @@ import { useT, type T } from "../i18n";
 import { PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { RuleEditor } from "../components/RuleEditor";
 import { TemporaryRules } from "../components/TemporaryRules";
+import { Modules } from "../components/Modules";
 
 // Rule types read as quiet pills; a small dot tells the families apart.
 const dot: Record<string, string> = {
@@ -89,7 +90,15 @@ function RuleTest({ onResult }: { onResult: (ex?: Explanation) => void }) {
             ) : ex ? (
               <>
                 <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-muted">{ex.rule_index !== undefined ? t("rules.test.hit", { n: ex.rule_index }) : t("rules.test.mode", { mode: ex.mode })}</span>
+                  <span className="text-muted">
+                    {ex.rule_index !== undefined
+                      ? t("rules.test.hit", { n: ex.rule_index })
+                      : ex.layer?.startsWith("module:")
+                        ? t("rules.test.module", { name: ex.layer.slice("module:".length) })
+                        : ex.layer
+                          ? t("rules.test.temporary")
+                          : t("rules.test.mode", { mode: ex.mode })}
+                  </span>
                   {ex.rule && <span className="selectable break-all font-mono text-[11.5px]">{ex.rule}</span>}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-1">
@@ -277,6 +286,7 @@ export default function Rules() {
       <div className="flex-1 overflow-y-auto px-10 pb-10">
         <RuleTest onResult={(ex) => setHit(ex?.rule_index)} />
         <TemporaryRules onChanged={reload} />
+        <Modules onChanged={reload} />
 
         {!data ? (
           <PageLoad error={error} onRetry={reload} />

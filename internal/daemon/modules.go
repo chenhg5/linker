@@ -902,11 +902,11 @@ func (s *Service) Modules(secrets bool) api.ModuleList {
 			info.LastError = "the module's file is missing; remove it and add it again"
 		} else {
 			info.Hosts, info.DNSPolicy = len(mod.Hosts), len(mod.DNSPolicy)
-			if v, ok := s.modView[m.Name]; ok {
-				info.Rules, info.LeftOut = v.lines, v.leftOut
-			} else {
-				info.Rules = slices.Clone(mod.Rules)
+			v, ok := s.modView[m.Name]
+			if !ok { // off: how its rules would be used
+				_, v = s.moduleLayer(s.withOverlayMode(s.prof), m, mod)
 			}
+			info.Rules, info.LeftOut = v.lines, v.leftOut
 			if info.Rules == nil {
 				info.Rules = []string{}
 			}

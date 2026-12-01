@@ -216,6 +216,9 @@ export interface Explanation {
   chain?: string[];
   node?: string;
   uncertain?: { index: number; rule: string; note?: string }[];
+  // layer: the temporary rule (its id) or module (module:<name>) whose
+  // rule matched; rule_index is then empty.
+  layer?: string;
 }
 
 export interface ImportResult extends Change {
@@ -440,6 +443,7 @@ export interface Diagnosis {
 export interface SiteRoute {
   route: string; // off, proxy, auto, a country code, node:<name>, direct, reject or custom
   policy?: string;
+  overridden_by?: string; // the module whose rules decide this first
 }
 
 export interface SiteCategory extends SiteRoute {
@@ -485,6 +489,67 @@ export interface SiteRouteRequest extends Temporary {
   list?: string;
   final?: boolean;
   via: string;
+}
+
+// ModuleSkip is a part of a module Linker did not take, and why.
+export interface ModuleSkip {
+  section: string;
+  line?: number;
+  lines?: number;
+  code: string; // mod.reason.<code> in the app's texts
+  key?: string;
+  reason: string; // English
+}
+
+// ModulePreview is what adding or updating a module would do
+// (docs/modules.md); nothing changes until applyModule(preview_id).
+export interface ModulePreview {
+  preview_id?: string;
+  kind: "add" | "update";
+  name: string;
+  description?: string;
+  expires?: string;
+  rules: number;
+  hosts: number;
+  dns_policy: number;
+  sites: string[];
+  sites_more?: number;
+  overrides?: string[];
+  skipped?: ModuleSkip[];
+  rules_added?: string[];
+  rules_removed?: string[];
+  hosts_changed?: string[];
+  dns_changed?: string[];
+  unchanged?: boolean;
+}
+
+// ModuleInfo is one module (GET /v1/modules), in the order they apply.
+export interface ModuleInfo {
+  name: string;
+  description?: string;
+  source: string; // "text", or the https address (masked)
+  remote: boolean;
+  interval?: string;
+  enabled: boolean;
+  via: string;
+  rules: string[];
+  hosts: number;
+  dns_policy: number;
+  skipped?: ModuleSkip[];
+  left_out?: string[];
+  added: string;
+  updated: string;
+  checked?: string;
+  last_error?: string;
+  update?: ModulePreview;
+}
+
+export interface ModuleSource {
+  url?: string;
+  text?: string;
+  name?: string;
+  via?: string;
+  interval?: string;
 }
 
 // TempRule is a temporary rule in force (GET /v1/temporary).
@@ -624,6 +689,13 @@ export const api = {
   setVia: (name: string, via: string) => call<Change>("POST", "/v1/nodes/via", { name, via }),
   routeApp: (name: string, via: string, tmp: Temporary = {}) => call<Change>("POST", "/v1/apps/route", { name, via, ...tmp }),
   temporary: () => call<{ rules: TempRule[] }>("GET", "/v1/temporary"),
+  modules: () => call<{ modules: ModuleInfo[] }>("GET", "/v1/modules"),
+  previewModule: (src: ModuleSource) => call<ModulePreview>("POST", "/v1/modules/preview", src),
+  applyModule: (preview_id: string) => call<Change>("POST", "/v1/modules/apply", { preview_id }),
+  checkModule: (name: string) => call<ModulePreview>("POST", "/v1/modules/update", { name }),
+  setModuleEnabled: (name: string, on: boolean) => call<Change>("POST", on ? "/v1/modules/enable" : "/v1/modules/disable", { name }),
+  setModule: (name: string, set: { via?: string; interval?: string; position?: number }) => call<Change>("POST", "/v1/modules/set", { name, ...set }),
+  removeModule: (name: string) => call<Change>("POST", "/v1/modules/remove", { name }),
   extendTemp: (id: string, tmp: Temporary) => call<Change>("POST", "/v1/temporary/extend", { id, ...tmp }),
   removeTemp: (id: string) => call<Change>("POST", "/v1/temporary/remove", { id }),
   sites: () => call<Sites>("GET", "/v1/sites"),
