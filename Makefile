@@ -48,6 +48,9 @@ web:
 APP_NAME ?= Linker
 APP_ID ?= dev.linker.app
 FLAVOR ?=
+# Run the resource tool on the build host, even for a cross-compiled app.
+# Pin it independently of the runtime module's dependencies.
+GO_WINRES = GOOS= GOARCH= CGO_ENABLED=0 go run github.com/tc-hib/go-winres@v0.3.3
 APP = "bin/$(APP_NAME).app"
 app:
 	@test "$$(uname)" = Darwin || { echo "make app needs macOS"; exit 1; }
@@ -74,9 +77,20 @@ app:
 	codesign --verify --strict $(APP) && echo "built $(APP)"
 
 # The Windows desktop app (no cgo): bin/Linker.exe for GOARCH (default amd64).
+# Resources are regenerated for every build so VERSION cannot go stale.
+# Remove the object on success or failure; direct Go builds stay unaffected.
 windows-app:
-	GOOS=windows GOARCH=$${GOARCH:-amd64} CGO_ENABLED=0 go build -tags "production,$(TAGS)" -trimpath \
-		-ldflags "$(LDFLAGS) -H windowsgui" -o bin/Linker.exe ./cmd/linker-app
+	@set -eu; \
+		arch=$${GOARCH:-amd64}; \
+		case "$$arch" in amd64|arm64) ;; *) echo "windows-app supports amd64 and arm64"; exit 1;; esac; \
+		resource="cmd/linker-app/rsrc_windows_$$arch.syso"; \
+		trap 'rm -f "$$resource"' 0 1 2 3 15; \
+		$(GO_WINRES) simply --arch "$$arch" --out cmd/linker-app/rsrc \
+			--icon cmd/linker-app/build/icon-1024.png --manifest gui \
+			--product-name Linker --file-description Linker --original-filename Linker.exe \
+			--file-version "$(VERSION)" --product-version "$(VERSION)"; \
+		GOOS=windows GOARCH=$$arch CGO_ENABLED=0 go build -tags "production,$(TAGS)" -trimpath \
+			-ldflags "$(LDFLAGS) -H windowsgui" -o bin/Linker.exe ./cmd/linker-app
 
 preview-app:
 	$(MAKE) app APP_NAME="Linker Preview" APP_ID=dev.linker.app.preview FLAVOR=preview

@@ -162,7 +162,7 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Build Linker.exe (amd64, arm64)
+      - name: Build Linker.exe with icon and version resources (amd64, arm64)
         run: |
           mkdir -p dist
           for arch in amd64 arm64; do
