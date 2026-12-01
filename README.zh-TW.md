@@ -14,6 +14,12 @@
 
 ---
 
+<p align="center">
+  <img src="docs/assets/linker-home.png" width="1000" alt="Linker 桌面首頁：即時流量、目前線路、網路健檢與應用程式連線。" />
+  <br />
+  <sub>Linker macOS 版 · 簡體中文介面</sub>
+</p>
+
 Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以查看流量去向，為應用程式和網站選擇線路，透過可讀的 YAML 設定、JSON 命令列或本機 API 檢查結果。專案以 [sing-box](https://sing-box.sagernet.org/) 為核心，設計參考 Surge。
 
 **桌面 App：** macOS、Windows。**命令列：** macOS、Windows、Linux。下文介紹 `main` 分支的功能，各版本實際包含的內容請查看[更新紀錄](CHANGELOG.md)。
