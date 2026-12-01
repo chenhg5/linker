@@ -10,7 +10,6 @@ format = "UDZO"
 filesystem = "HFS+"
 files = [app]
 symlinks = {"Applications": "/Applications"}
-hide_extensions = [appname]
 
 window_rect = ((240, 160), (560, 340))
 default_view = "icon-view"

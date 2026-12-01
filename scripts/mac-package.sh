@@ -117,6 +117,12 @@ if [ -n "$ID" ]; then
   fi
 fi
 hdiutil verify -quiet "$dmg"
+# The app as it lands from the DMG must still verify (Finder metadata on the
+# bundle, for one, breaks the signature: the "damaged app" message).
+mnt="$work/mnt"
+hdiutil attach -nobrowse -readonly -mountpoint "$mnt" "$dmg" >/dev/null
+codesign --verify --strict --deep "$mnt/Linker.app" || { hdiutil detach "$mnt" >/dev/null; exit 1; }
+hdiutil detach "$mnt" >/dev/null
 rm -rf dist/Linker.app
 
 if [ -n "$ID" ] && [ -n "$PROFILE" ]; then
