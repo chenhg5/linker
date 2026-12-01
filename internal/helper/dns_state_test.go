@@ -3,6 +3,7 @@ package helper
 import (
 	"errors"
 	"os"
+	"runtime"
 	"slices"
 	"testing"
 )
@@ -64,7 +65,11 @@ func TestDNSRestoreVerified(t *testing.T) {
 		t.Fatal("recovery record retained after success", err)
 	}
 	st, err := os.Stat(dnsReportPath(d.dir))
-	if err != nil || st.Mode().Perm() != 0600 {
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Windows does not expose Unix permission bits through FileMode.
+	if runtime.GOOS != "windows" && st.Mode().Perm() != 0600 {
 		t.Fatal(st, err)
 	}
 }
