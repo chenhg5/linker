@@ -596,10 +596,10 @@ export const api = {
   test: (req: { names?: string[]; group?: string; timeout_ms?: number }) =>
     call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),
   nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),
-  importSurge: (conf: string, dry_run = false) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run}),
+  importSurge: (conf: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run, override}),
 	 detectProfiles: () => call<{profiles:MigrationCandidate[]}>("GET", "/v1/profile/detect"),
-	 migrateProfile: (id:string,dry_run:boolean,preview_id?:string) => call<ProfileMigrationResult>("POST","/v1/profile/migrate",{id,dry_run,preview_id}),
-  importClash: (yaml: string, dry_run = false) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run}),
+	 migrateProfile: (id:string,dry_run:boolean,preview_id?:string,override?:string[]) => call<ProfileMigrationResult>("POST","/v1/profile/migrate",{id,dry_run,preview_id,override}),
+  importClash: (yaml: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run, override}),
   importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
   nodeShare: (name: string, secrets = false) =>
@@ -666,6 +666,16 @@ export interface ProfileImportResult extends Change {
   replaces?: { proxies: number; groups: number; rules: number }; // what of the current profile it replaces
   subscriptions_join?: string[]; // kept subscriptions whose lines join main_group
   main_group?: string;
+  // Settings of this computer the config sets differently: kept unless
+  // named in the request's override. dns.hosts and dns.policy are counts.
+  settings?: ImportSetting[];
+}
+
+export interface ImportSetting {
+  key: "mode" | "test_url" | "dns.direct" | "dns.hosts" | "dns.policy";
+  current: string;
+  imported: string;
+  overridden: boolean;
 }
 
 export interface MigrationCandidate {

@@ -41,13 +41,14 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
   const file = useRef<HTMLInputElement>(null);
   const format = /^\s*\[\s*(proxy|proxy group|general|rule|host)\s*\]\s*(?:(?:#|;|\/\/).*)?$/im.test(text.replace(/^\uFEFF/, "")) ? "Surge" : /^\s*(proxy-groups|rules):/m.test(text) ? "Clash" : "nodes";
   const configuration = format !== "nodes";
-  const changeText = (value:string) => {setText(value);setPreview(undefined);setCounts(undefined);};
+  const [override, setOverride] = useState<string[]>([]);
+  const changeText = (value:string) => {setText(value);setPreview(undefined);setCounts(undefined);setOverride([]);};
   const [busy, setBusy] = useState(false);
   const sub = subscriptionURL(text);
   const run = async (dry: boolean) => {
     setBusy(true);
     try {
-      const result = format === "Surge" ? await api.importSurge(text,dry) : format === "Clash" ? await api.importClash(text,dry) : await api.importNodes(text,dry);
+      const result = format === "Surge" ? await api.importSurge(text,dry,override) : format === "Clash" ? await api.importClash(text,dry,override) : await api.importNodes(text,dry);
       const r: ImportResult = "proxies" in result ? {...result,format,imported:[],skipped:result.dropped} : result;
       if (dry) {setPreview(r);if ("proxies" in result) setCounts(result);}
       else {
@@ -110,7 +111,7 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
         </div>
       )}
       {counts ? (
-        <ProfileImportPreview result={counts} />
+        <ProfileImportPreview result={counts} override={override} onOverride={setOverride} />
       ) : (
         preview && (
           <div className="mt-3 rounded-lg bg-fg/[0.03] p-3 text-[12px]">

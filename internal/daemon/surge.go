@@ -2,21 +2,33 @@ package daemon
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/profile"
 )
 
 // ImportSurge uses the same backup transaction as every whole-profile editor.
+// It replaces nodes, groups and rules, adds the config's subscriptions, and
+// keeps the settings of this computer (profile.ImportLocal) unless
+// req.Override names them.
 func (s *Service) ImportSurge(req api.SurgeImport) (api.SurgeImportResult, error) {
-	p, warns, err := profile.FromSurge([]byte(req.Conf))
+	if err := profile.CheckLocalKeys(req.Override); err != nil {
+		return api.SurgeImportResult{}, errorf(api.CodeBadRequest, "override takes "+strings.Join(profile.LocalKeys, ", "), "%v", err)
+	}
+	p, warns, err := profile.SurgeForImport([]byte(req.Conf))
 	if err != nil {
 		return api.SurgeImportResult{}, errorf(api.CodeInvalid, "pass a Surge .conf with supported proxies or groups", "%v", err)
 	}
 	s.mu.Lock()
 	before := s.prof
 	s.mu.Unlock()
+	var settings []profile.LocalSetting
 	ch, err := s.ChangeProfileWithBackup(sum(api.SumProfileSurge, "before Surge import"), req.DryRun, func(current *profile.Profile) error {
+		merged, local := profile.ImportLocal(current, p, req.Override)
+		settings = local
+		merged.Subscriptions = current.Subscriptions
+		*current = *merged
 		taken := map[string]bool{}
 		for _, sub := range current.Subscriptions {
 			taken[sub.Name] = true
@@ -36,20 +48,8 @@ func (s *Service) ImportSurge(req api.SurgeImport) (api.SurgeImportResult, error
 			taken[sub.Name] = true
 			current.Subscriptions = append(current.Subscriptions, sub)
 		}
-		current.Proxies = p.Proxies
+		// The config's groups name renamed subscriptions: take them again.
 		current.Groups = p.Groups
-		current.Rules = p.Rules
-		current.RuleSets = p.RuleSets
-		current.Via = p.Via
-		if len(p.DNS.Direct) > 0 {
-			current.DNS.Direct = p.DNS.Direct
-		}
-		if len(p.DNS.Hosts) > 0 {
-			current.DNS.Hosts = p.DNS.Hosts
-		}
-		if len(p.DNS.Policy) > 0 {
-			current.DNS.Policy = p.DNS.Policy
-		}
 		return nil
 	})
 	if err != nil {
@@ -63,6 +63,6 @@ func (s *Service) ImportSurge(req api.SurgeImport) (api.SurgeImportResult, error
 		}
 		s.mu.Unlock()
 	}
-	return api.SurgeImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns,
+	return api.SurgeImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, Settings: settings,
 		Replaces: api.ClashReplaced{Proxies: len(before.Proxies), Groups: len(before.Groups), Rules: len(before.Rules)}}, nil
 }

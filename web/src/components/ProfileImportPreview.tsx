@@ -1,4 +1,4 @@
-import type { ProfileImportResult } from "../api";
+import type { ImportSetting, ProfileImportResult } from "../api";
 import { useT } from "../i18n";
 
 const names = (xs: string[]) => xs.slice(0, 8).join(", ") + (xs.length > 8 ? ` +${xs.length - 8}` : "");
@@ -7,8 +7,14 @@ const names = (xs: string[]) => xs.slice(0, 8).join(", ") + (xs.length > 8 ? ` +
 // Configuration content is never needed to render a preview. Fields past
 // the counts are optional: what comes in by name, what it replaces, and
 // subscriptions whose lines join the new main group.
-export function ProfileImportPreview({ result }: { result: ProfileImportResult }) {
+// override and onOverride, when given, let the person take some of the
+// config's settings of this computer; they are kept by default.
+export function ProfileImportPreview({ result, override, onOverride }: { result: ProfileImportResult; override?: string[]; onOverride?: (keys: string[]) => void }) {
   const { t } = useT();
+  const shown = (s: ImportSetting, v: string) =>
+    s.key === "mode" ? t(v === "global" ? "home.mode.all" : v === "direct" ? "home.mode.pause" : "home.mode.smart")
+      : s.key === "dns.hosts" || s.key === "dns.policy" ? t("imp.entries", { n: Number(v) })
+      : v || "—";
   return <div className="mt-3 rounded-lg bg-fg/[0.03] p-3 text-[12px]" role="status">
     <div className="font-medium">{t("imp.configCounts", { nodes: result.proxies, groups: result.groups, rules: result.rules })}</div>
     {!!result.proxy_names?.length && <div className="mt-1 truncate text-muted">{t("clash.nodes")}: {names(result.proxy_names)}</div>}
@@ -19,6 +25,35 @@ export function ProfileImportPreview({ result }: { result: ProfileImportResult }
         <div>{t("clash.keeps")}</div>
         {!!result.subscriptions_join?.length && <div>{t("clash.subsJoin", { subs: result.subscriptions_join.join(", "), group: result.main_group ?? "" })}</div>}
         <div>{t("clash.restorePoint")}</div>
+      </div>
+    )}
+    {!!result.settings?.length && (
+      <div className="mt-2 border-t border-line/60 pt-2">
+        <div className="font-medium">{t("imp.localTitle")}</div>
+        <div className="text-muted">{t("imp.localBody")}</div>
+        <ul className="mt-1.5 space-y-1.5">
+          {result.settings.map((s) => {
+            const on = override ? override.includes(s.key) : s.overridden;
+            return (
+              <li key={s.key} className="flex items-start gap-2">
+                <input
+                  type="checkbox"
+                  className="mt-0.5 accent-[rgb(var(--accent))]"
+                  aria-label={t("imp.localTake", { setting: t(`imp.local.${s.key}` as "imp.local.mode") })}
+                  checked={on}
+                  disabled={!onOverride}
+                  onChange={(e) => onOverride?.(e.target.checked ? [...(override ?? []), s.key] : (override ?? []).filter((k) => k !== s.key))}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="font-medium">{t(`imp.local.${s.key}` as "imp.local.mode")}</div>
+                  <div className="break-all text-muted">
+                    {t(on ? "imp.localTaking" : "imp.localKeeping", { current: shown(s, s.current), imported: shown(s, s.imported) })}
+                  </div>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
       </div>
     )}
     {result.dropped?.map((item, index) => <div key={index} className="mt-1 text-bad">{t("imp.skipped", item)}</div>)}

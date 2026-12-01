@@ -470,6 +470,10 @@ type SystemProxyRequest struct {
 type ClashImport struct {
 	YAML   string `json:"yaml"`
 	DryRun bool   `json:"dry_run,omitempty"`
+	// Override names settings of this computer (profile.LocalKeys: mode,
+	// test_url, dns.direct, dns.hosts, dns.policy) to take from the config.
+	// Others are kept; see Settings in the result.
+	Override []string `json:"override,omitempty"`
 }
 
 // ClashImportResult reports a Clash conversion.
@@ -483,8 +487,13 @@ type ClashImportResult struct {
 	ProxyNames []string `json:"proxy_names,omitempty"`
 	GroupNames []string `json:"group_names,omitempty"`
 	// Replaces is what the import takes the place of in the current
-	// profile; subscriptions, listen, LAN and DNS settings are kept.
+	// profile: its nodes, groups and rules. Subscriptions and the settings
+	// of this computer (mode, listen, LAN, enhanced mode, test URL, DNS,
+	// nicknames, network policies) are kept.
 	Replaces ClashReplaced `json:"replaces"`
+	// Settings are settings of this computer the config sets differently.
+	// They are kept unless named in the request's Override (Overridden).
+	Settings []profile.LocalSetting `json:"settings,omitempty"`
 	// SubscriptionsJoin are kept subscriptions no imported group used:
 	// their lines join MainGroup so they stay selectable.
 	SubscriptionsJoin []string `json:"subscriptions_join,omitempty"`
@@ -1063,6 +1072,10 @@ type RestoreResult struct {
 type SurgeImport struct {
 	Conf   string `json:"conf"`
 	DryRun bool   `json:"dry_run,omitempty"`
+	// Override names settings of this computer (profile.LocalKeys: mode,
+	// test_url, dns.direct, dns.hosts, dns.policy) to take from the config.
+	// Others are kept; see Settings in the result.
+	Override []string `json:"override,omitempty"`
 }
 type SurgeImportResult = ClashImportResult
 
@@ -1075,6 +1088,10 @@ type ProfileMigration struct {
 	ID        string `json:"id"`
 	DryRun    bool   `json:"dry_run,omitempty"`
 	PreviewID string `json:"preview_id,omitempty"`
+	// Override names settings of this computer (profile.LocalKeys: mode,
+	// test_url, dns.direct, dns.hosts, dns.policy) to take from the config.
+	// Others are kept; see Settings in the result.
+	Override []string `json:"override,omitempty"`
 }
 
 type ProfileMigrationResult struct {

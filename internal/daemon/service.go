@@ -986,16 +986,21 @@ func (s *Service) Compiled() (json.RawMessage, error) {
 	return cfg, err
 }
 
-// ImportClash replaces the profile with a converted Clash config, keeping
-// the current listen address, DNS and subscriptions.
+// ImportClash replaces the profile's nodes, groups and rules with a
+// converted Clash config, keeping subscriptions and the settings of this
+// computer (profile.ImportLocal) unless req.Override names them.
 func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error) {
+	if err := profile.CheckLocalKeys(req.Override); err != nil {
+		return api.ClashImportResult{}, errorf(api.CodeBadRequest, "override takes "+strings.Join(profile.LocalKeys, ", "), "%v", err)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	p, warns, err := profile.FromClash([]byte(req.YAML))
+	imported, warns, err := profile.ClashForImport([]byte(req.YAML))
 	if err != nil {
 		return api.ClashImportResult{}, errorf(api.CodeInvalid, "pass a Clash or mihomo config with proxies and proxy-groups", "%v", err)
 	}
-	p.Listen, p.AllowLAN, p.DNS, p.Subscriptions = s.prof.Listen, s.prof.AllowLAN, s.prof.DNS, s.prof.Subscriptions
+	p, settings := profile.ImportLocal(s.prof, imported, req.Override)
+	p.Subscriptions = s.prof.Clone().Subscriptions
 	// The groups that used the kept subscriptions are gone: their lines
 	// join the new main group, so they stay selectable.
 	var joined []string
@@ -1023,7 +1028,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 			ch.Summary += fmt.Sprintf("; %s now uses %s", sel.Group, sel.Member)
 		}
 	}
-	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, MainGroup: mainGroupOf(p),
+	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, MainGroup: mainGroupOf(p), Settings: settings,
 		Replaces: api.ClashReplaced{Proxies: len(before.Proxies), Groups: len(before.Groups), Rules: len(before.Rules)}}
 	for _, e := range p.Proxies {
 		if n, err := e.Resolve(); err == nil {

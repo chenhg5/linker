@@ -12,6 +12,7 @@ import (
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/backup"
 	"github.com/chenhg5/linker/internal/migration"
+	"github.com/chenhg5/linker/internal/profile"
 )
 
 type migrationPreview struct {
@@ -43,12 +44,15 @@ func (s *Service) MigrateProfile(req api.ProfileMigration) (api.ProfileMigration
 		}
 		return api.ProfileMigrationResult{}, errorf(code, "detect configurations again for their current status", "configuration is unavailable")
 	}
+	if err := profile.CheckLocalKeys(req.Override); err != nil {
+		return api.ProfileMigrationResult{}, errorf(api.CodeBadRequest, "override takes "+strings.Join(profile.LocalKeys, ", "), "%v", err)
+	}
 	fingerprint := migration.Fingerprint(c, body)
 	importSource := func(dry bool) (api.ClashImportResult, error) {
 		if c.Format == "surge" {
-			return s.ImportSurge(api.SurgeImport{Conf: string(body), DryRun: dry})
+			return s.ImportSurge(api.SurgeImport{Conf: string(body), DryRun: dry, Override: req.Override})
 		}
-		return s.ImportClash(api.ClashImport{YAML: string(body), DryRun: dry})
+		return s.ImportClash(api.ClashImport{YAML: string(body), DryRun: dry, Override: req.Override})
 	}
 	if req.DryRun {
 		out, err := importSource(true)

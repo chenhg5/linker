@@ -551,6 +551,41 @@ rules:
       if ((await api("GET", "/v1/groups")).map((g) => g.name).join(",") !== before) throw new Error("previewing changed the profile");
     });
 
+    await step(page, problems, shots, "Clash config: this computer's settings are kept unless ticked", async () => {
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const status = await api("GET", "/v1/status");
+      const settings = await api("GET", "/v1/settings");
+      await go("locations");
+      await page.click("main button:has-text('Add')");
+      const dlg = page.locator("[role=dialog]");
+      const other = status.mode === "global" ? "direct" : "global";
+      await dlg.locator("textarea").fill(`mode: ${other}
+hosts: {smoke-a.test: 10.0.0.2, smoke-b.test: 10.0.0.3}
+proxies:
+  - {name: Smoke SS, type: ss, server: 127.0.0.1, port: 9, cipher: aes-128-gcm, password: ui-smoke}
+proxy-groups:
+  - {name: Smoke, type: select, proxies: [Smoke SS, DIRECT]}
+rules:
+  - MATCH,Smoke
+`);
+      await dlg.getByRole("button", { name: "Preview", exact: true }).click();
+      await dlg.getByText("The config also sets these settings of this computer", { exact: true }).waitFor({ timeout: 5000 });
+      const mode = dlg.getByRole("checkbox", { name: "Use the config's Mode" });
+      const hosts = dlg.getByRole("checkbox", { name: "Use the config's Hosts" });
+      if ((await mode.isChecked()) || (await hosts.isChecked())) throw new Error("a setting is ticked by default");
+      await hosts.check();
+      await dlg.getByText(/Using the config's 2 entries/).waitFor();
+      await page.screenshot({ path: path.join(shots, "import-local-settings.png") });
+      await dlg.getByRole("button", { name: "Import", exact: true }).click();
+      await dlg.waitFor({ state: "detached" });
+      const after = await api("GET", "/v1/settings");
+      if ((await api("GET", "/v1/status")).mode !== status.mode) throw new Error("import changed the mode without asking");
+      if (after.test_url !== settings.test_url) throw new Error("import changed the test URL");
+      if (!after.dns_hosts?.["smoke-a.test"]) throw new Error("ticked hosts were not taken from the config");
+      const now = await api("GET", "/v1/profile");
+      await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+    });
+
     await step(page, problems, shots, "enhanced mode where the helper is not running: clear hint, switch stays off, page responsive", async () => {
       await go("settings");
       const status = await api("GET", "/v1/status");
