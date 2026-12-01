@@ -162,7 +162,7 @@ make preview-app  # macOS 上獨立的 Linker Preview
 
 開發介面時執行 `cd web && npm install`，使用獨立的 `LINKER_HOME` 啟動 `linker daemon run`，再以 `LINKER_TOKEN=<daemon.json 中的 token> npm run dev` 啟動前端。`make web` 重新建置內嵌介面。不要提交 daemon token 或真實設定檔。
 
-版本標籤會觸發[發布工作流程](.github/workflows/release.yml)，加上標籤前請更新 `CHANGELOG.md`。[Mac 打包指令碼](scripts/mac-package.sh)產生安裝套件，Developer ID 簽章與公證依賴發布金鑰設定；目前的簽章方式以工作流程為準。
+版本標籤會觸發[發布工作流程](.github/workflows/release.yml)，加上標籤前請更新 `CHANGELOG.md`。[Mac 打包指令碼](scripts/mac-package.sh)產生安裝套件，Developer ID 簽章與公證依賴發布金鑰設定；目前的簽章方式以工作流程為準。發布之後，工作流程會在 Linux、Windows 和 macOS 上下載安裝套件並檢查（[scripts/verify-release.sh](scripts/verify-release.sh)：校驗和、版本號、`.deb` 與 AppImage 內容、Mac 公證），摘要裡列出每個工作排隊和執行的時間（[scripts/release-jobs-report.sh](scripts/release-jobs-report.sh)：Mac 工作沒排到機器時會直接寫明）。要重新檢查已發布的版本，可以手動執行工作流程並勾選 `verify_only`；兩個指令碼也能在本機執行（`scripts/verify-release.sh vX.Y.Z`、`scripts/release-jobs-report.sh <run id>`）。
 
 </details>
 

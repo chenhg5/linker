@@ -54,6 +54,9 @@ type Delay struct {
 	Name  string `json:"name"`
 	MS    int    `json:"ms,omitempty"`
 	Error string `json:"error,omitempty"`
+	// ErrorCode says what kind of failure Error is (api.Reasons, delay.*);
+	// the daemon sets it.
+	ErrorCode string `json:"error_code,omitempty"`
 }
 
 // Stats is implemented by cores that can report traffic and connections.

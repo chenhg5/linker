@@ -94,6 +94,16 @@ type Status struct {
 	// NetworkPolicy is the network policy in force on this network (it
 	// may set Mode), or empty.
 	NetworkPolicy string `json:"network_policy,omitempty"`
+	// Features are optional parts of Linker this build and platform
+	// offer. Clients hide what is not offered.
+	Features Features `json:"features"`
+}
+
+// Features says which optional parts of Linker work here.
+type Features struct {
+	// NetworkAudit: the tunnel audit (GET /v1/network/audit) inspects this
+	// system (macOS for now).
+	NetworkAudit bool `json:"network_audit"`
 }
 
 // Change is the result of a state-changing request.
@@ -130,6 +140,10 @@ type Profile struct {
 	YAML     string `json:"yaml"`
 	Revision string `json:"revision"`
 	DryRun   bool   `json:"dry_run,omitempty"`
+	// SecretsHidden: GET /v1/profile replaced node secrets and subscription
+	// URLs with placeholders (*** and scheme://host/…), as it does unless
+	// ?secrets=true. PUT puts the saved ones back where placeholders remain.
+	SecretsHidden bool `json:"secrets_hidden,omitempty"`
 }
 
 // ModeRequest is POST /v1/mode.
@@ -233,9 +247,11 @@ type Delays struct {
 
 // NodeDelay is one latency measurement: MS, or Error when it failed.
 type NodeDelay struct {
-	MS    int       `json:"ms,omitempty"`
-	Error string    `json:"error,omitempty"`
-	At    time.Time `json:"at"`
+	MS    int    `json:"ms,omitempty"`
+	Error string `json:"error,omitempty"`
+	// ErrorCode: what kind of failure (Reasons, delay.*).
+	ErrorCode string    `json:"error_code,omitempty"`
+	At        time.Time `json:"at"`
 }
 
 // SubscriptionAdd is POST /v1/subscriptions/add.

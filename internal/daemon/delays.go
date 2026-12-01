@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"strings"
 	"sync"
 	"time"
 
@@ -26,7 +27,7 @@ func (c *delayCache) record(ds []core.Delay, at time.Time) {
 		c.last = map[string]api.NodeDelay{}
 	}
 	for _, d := range ds {
-		c.last[d.Name] = api.NodeDelay{MS: d.MS, Error: d.Error, At: at}
+		c.last[d.Name] = api.NodeDelay{MS: d.MS, Error: d.Error, ErrorCode: d.ErrorCode, At: at}
 	}
 }
 
@@ -44,6 +45,34 @@ func (c *delayCache) fresh(now time.Time) map[string]api.NodeDelay {
 		out[n] = d
 	}
 	return out
+}
+
+// delayReason says what kind of failure a latency test error is, from
+// the message the core gives (Go's and sing-box's error texts; the helper
+// passes them on as text).
+func delayReason(msg string) string {
+	m := strings.ToLower(msg)
+	has := func(subs ...string) bool {
+		for _, s := range subs {
+			if strings.Contains(m, s) {
+				return true
+			}
+		}
+		return false
+	}
+	switch {
+	case has("no such host", "lookup ", "server misbehaving"):
+		return api.ReasonDelayDNS // also a lookup that timed out
+	case has("deadline exceeded", "timeout", "timed out"):
+		return api.ReasonDelayTimeout
+	case has("connection refused", "actively refused"):
+		return api.ReasonDelayRefused
+	case has("tls:", "x509", "certificate", "handshake"):
+		return api.ReasonDelayTLS
+	case has("eof", "connection reset", "broken pipe", "forcibly closed", "closed"):
+		return api.ReasonDelayClosed
+	}
+	return api.ReasonDelayFailed
 }
 
 // Delays returns the latency of each node or group tested in the last ten

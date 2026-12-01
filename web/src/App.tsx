@@ -17,8 +17,10 @@ import {
   Rss,
   Signpost,
   Settings as Gear,
+  Loader2,
 } from "lucide-react";
 import { useApp } from "./state";
+import { api } from "./api";
 import { useT } from "./i18n";
 import { PageBoundary } from "./components/PageBoundary";
 import { LogoMark } from "./components/LogoMark";
@@ -93,6 +95,12 @@ export default function App() {
   const [showAdvanced, setShowAdvanced] = useState(() => stored("linker.advanced", false) || advanced.some((p) => p.id === initialPage()));
   const { status, offline, traffic } = useApp();
   const { t } = useT();
+  // Pages this platform does not offer (status.features): their entries
+  // are hidden. An older daemon that does not say keeps them.
+  const offered = (id: PageId) => !(id === "audit" && status?.features && !status.features.network_audit);
+  useEffect(() => {
+    if (!offered(page)) setPage("home");
+  }, [page, status?.features?.network_audit]); // eslint-disable-line react-hooks/exhaustive-deps
   const navigation = useRef<HTMLDivElement>(null);
   const activeItem = useRef<HTMLButtonElement>(null);
   const [selection, setSelection] = useState<{ top: number; height: number } | null>(null);
@@ -213,7 +221,7 @@ export default function App() {
                 <div key={g.label} className="mt-2">
                   <div className="px-3 pb-1 pt-1.5 text-[11px] text-muted/80">{t(g.label)}</div>
                   <nav className="no-drag relative flex flex-col gap-0.5" aria-label={t(g.label)}>
-                    {g.ids.map((id) => item(advanced.find((p) => p.id === id)!, undefined, true))}
+                    {g.ids.filter(offered).map((id) => item(advanced.find((p) => p.id === id)!, undefined, true))}
                   </nav>
                 </div>
               ))}
@@ -250,18 +258,67 @@ function Logo() {
   );
 }
 
+// Offline: Linker's background does not answer. In the app it reconnects
+// by itself, shows how long it has tried, and after a while offers to
+// restart Linker; in a browser (the CLI daemon, development) it also says
+// how to start the daemon.
 function Offline() {
   const { t } = useT();
-  const [before, after] = t("offline.body").split("{cmd}");
+  const { down } = useApp();
+  const [inApp, setInApp] = useState<{ restart: boolean } | null>();
+  const [now, setNow] = useState(Date.now());
+  const [restart, setRestart] = useState<"idle" | "busy" | "failed">("idle");
+  useEffect(() => {
+    api.appInfo().then((v) => setInApp(v?.app ? { restart: v.restart } : null));
+    const tick = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(tick);
+  }, []);
+  const secs = down ? Math.max(0, Math.round((now - down.since) / 1000)) : 0;
+  const tries = down?.tries ?? 0;
+  const progress = t("offline.progress", { s: secs, n: tries });
+  if (inApp === undefined) return null; // asking the app, a moment
+  if (!inApp) {
+    const [before, after] = t("offline.body").split("{cmd}");
+    return (
+      <div className="flex flex-1 items-center justify-center p-8" role="alert">
+        <div className="card max-w-sm p-6 text-center">
+          <div className="text-[15px] font-semibold">{t("offline.title")}</div>
+          <p className="mt-2 text-muted">
+            {before}
+            <code className="selectable rounded bg-fg/5 px-1 font-mono">linker daemon run</code>
+            {after}
+          </p>
+          <p className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-muted">
+            <Loader2 size={12} className="animate-spin" /> {progress}
+          </p>
+        </div>
+      </div>
+    );
+  }
+  const doRestart = async () => {
+    setRestart("busy");
+    try {
+      await api.restartApp(); // the app quits and opens again
+    } catch {
+      setRestart("failed");
+    }
+  };
   return (
-    <div className="flex flex-1 items-center justify-center p-8">
+    <div className="flex flex-1 items-center justify-center p-8" role="alert">
       <div className="card max-w-sm p-6 text-center">
-        <div className="text-[15px] font-semibold">{t("offline.title")}</div>
-        <p className="mt-2 text-muted">
-          {before}
-          <code className="selectable rounded bg-fg/5 px-1 font-mono">linker daemon run</code>
-          {after}
+        <div className="text-[15px] font-semibold">{t("offline.appTitle")}</div>
+        <p className="mt-2 flex items-center justify-center gap-1.5 text-[12.5px] text-muted">
+          <Loader2 size={12} className="animate-spin" /> {progress}
         </p>
+        {secs >= 30 && inApp.restart && (
+          <div className="mt-4 space-y-2">
+            <p className="text-[12.5px] leading-relaxed text-muted">{t("offline.restartBody")}</p>
+            <button className="btn-primary" disabled={restart === "busy"} onClick={doRestart}>
+              {restart === "busy" && <Loader2 size={13} className="animate-spin" />} {t(restart === "busy" ? "offline.restarting" : "offline.restart")}
+            </button>
+            {restart === "failed" && <p className="text-[12px] text-bad">{t("offline.restartFailed")}</p>}
+          </div>
+        )}
       </div>
     </div>
   );

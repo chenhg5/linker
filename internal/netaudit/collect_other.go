@@ -8,6 +8,9 @@ import (
 	"time"
 )
 
+// Supported says whether Collect inspects this system.
+const Supported = false
+
 func SnapshotNow(context.Context) Snapshot {
 	return Snapshot{At: time.Now().UTC(), Interfaces: []Interface{}, Routes: []Route{}, Resolvers: []Resolver{}, Errors: []string{"system network audit is currently implemented only on macOS"}}
 }

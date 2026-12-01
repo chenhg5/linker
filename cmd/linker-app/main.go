@@ -55,6 +55,10 @@ func run() error {
 		log.SetOutput(logFile)
 	}
 
+	// Restarted by the app itself: wait for the old Linker to quit.
+	if err := waitForPrevious(home); err != nil {
+		return err
+	}
 	// One daemon per home: if the CLI's daemon (or another app) is running,
 	// say so instead of fighting over the profile.
 	if c, err := client.New(home); err == nil {
@@ -102,12 +106,13 @@ func run() error {
 		}
 		ui.ServeHTTP(w, r)
 	})
+	assetsWithApp := appRoutes(svc, assets)
 
 	app := application.New(application.Options{
 		Name:        appName(),
 		Description: "Agent-friendly proxy client",
 		Icon:        appIcon,
-		Assets:      application.AssetOptions{Handler: assets},
+		Assets:      application.AssetOptions{Handler: assetsWithApp},
 		// The GTK and Wayland app id: matches dev.linker.app.desktop, so
 		// docks show Linker's name and icon for the window.
 		Linux: application.LinuxOptions{ApplicationID: autostart.Label},

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Loader2, Plus, RefreshCw, Rss, SlidersHorizontal, Trash2 } from "lucide-react";
 import { api, type Subscription } from "../api";
 import { useApp } from "../state";
-import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
+import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { AddSubscriptionDialog } from "../components/dialogs";
 import { PlanBar } from "../components/SubPlan";
 import { SubscriptionEditor } from "../components/SubscriptionEditor";
@@ -31,7 +31,7 @@ export default function Subscriptions() {
   const { refresh } = useApp();
   const toast = useToast();
   const { t } = useT();
-  const { data, reload } = usePoll(api.subscriptions, 10000);
+  const { data, error, reload } = usePoll(api.subscriptions, 10000);
   const [adding, setAdding] = useState(false);
   const [updating, setUpdating] = useState<string>();
   const [editing, setEditing] = useState<Subscription>();
@@ -63,6 +63,7 @@ export default function Subscriptions() {
         </button>
       </PageHeader>
       <div className="flex-1 space-y-3 overflow-y-auto px-10 pb-10">
+        {!data && <PageLoad error={error} onRetry={reload} />}
         {data?.length === 0 && (
           <Empty icon={<Rss size={28} />} title={t("sub.empty")}>
             {t("sub.emptyBody")}

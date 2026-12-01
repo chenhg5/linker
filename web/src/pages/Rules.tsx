@@ -4,7 +4,7 @@ import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, FlaskConical, GripVert
 import { api, type Explanation, type Rule, type RuleSource, type RuleTypes } from "../api";
 import { useApp } from "../state";
 import { useT, type T } from "../i18n";
-import { PageHeader, usePoll, useToast } from "../components/ui";
+import { PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { RuleEditor } from "../components/RuleEditor";
 
 // Rule types read as quiet pills; a small dot tells the families apart.
@@ -120,7 +120,7 @@ export default function Rules() {
   const { refresh } = useApp();
   const toast = useToast();
   const { t } = useT();
-  const { data, reload } = usePoll(api.rules, 10000);
+  const { data, error, reload } = usePoll(api.rules, 10000);
   const [types, setTypes] = useState<RuleTypes>();
   const [editing, setEditing] = useState<{ rule?: Rule; index?: number }>();
   const [drag, setDrag] = useState<number>();
@@ -276,32 +276,36 @@ export default function Rules() {
       <div className="flex-1 overflow-y-auto px-10 pb-10">
         <RuleTest onResult={(ex) => setHit(ex?.rule_index)} />
 
-        <div className="card overflow-hidden">
-          <table className="w-full table-fixed text-[13px]">
-            <colgroup>
-              <col className="w-14" />
-              <col className="w-[128px]" />
-              <col />
-              <col className="w-[96px] lg:w-[120px]" />
-              <col className="w-[76px] lg:w-[132px]" />
-            </colgroup>
-            <thead>
-              <tr className="border-b border-line text-left">
-                <th className="label px-4 py-2">#</th>
-                <th className="label px-2 py-2">{t("rules.type")}</th>
-                <th className="label px-2 py-2">{t("rules.value")}</th>
-                <th className="label px-2 py-2">{t("rules.policy")}</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {devices > 0 && section(t("rules.sec.devices"), t("rules.sec.devicesHint"))}
-              {rules.slice(0, devices).map((r, i) => row(r, i))}
-              {devices > 0 && rules.length > devices && section(t("rules.sec.rules"), t("rules.sec.rulesHint"))}
-              {rules.slice(devices).map((r, i) => row(r, i + devices))}
-            </tbody>
-          </table>
-        </div>
+        {!data ? (
+          <PageLoad error={error} onRetry={reload} />
+        ) : (
+          <div className="card overflow-hidden">
+            <table className="w-full table-fixed text-[13px]">
+              <colgroup>
+                <col className="w-14" />
+                <col className="w-[128px]" />
+                <col />
+                <col className="w-[96px] lg:w-[120px]" />
+                <col className="w-[76px] lg:w-[132px]" />
+              </colgroup>
+              <thead>
+                <tr className="border-b border-line text-left">
+                  <th className="label px-4 py-2">#</th>
+                  <th className="label px-2 py-2">{t("rules.type")}</th>
+                  <th className="label px-2 py-2">{t("rules.value")}</th>
+                  <th className="label px-2 py-2">{t("rules.policy")}</th>
+                  <th />
+                </tr>
+              </thead>
+              <tbody>
+                {devices > 0 && section(t("rules.sec.devices"), t("rules.sec.devicesHint"))}
+                {rules.slice(0, devices).map((r, i) => row(r, i))}
+                {devices > 0 && rules.length > devices && section(t("rules.sec.rules"), t("rules.sec.rulesHint"))}
+                {rules.slice(devices).map((r, i) => row(r, i + devices))}
+              </tbody>
+            </table>
+          </div>
+        )}
         <p className="mt-3 text-[12px] text-muted">{t("rules.footHint")}</p>
       </div>
       {editing && types && (

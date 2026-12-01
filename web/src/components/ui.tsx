@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { LinkerError } from "../api";
 import { useT } from "../i18n";
-import { errorText } from "../errors";
+import { delayFailure, errorText } from "../errors";
 
 export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
@@ -47,8 +47,21 @@ export function latencyTone(ms?: number, error?: string) {
   return "text-bad";
 }
 
-export function Latency({ ms, error }: { ms?: number; error?: string }) {
-  if (error) return <span className="font-mono text-[11px] text-bad" title={error}>timeout</span>;
+// Latency is a measured delay, or why the test failed ("Timed out", "Not
+// reachable · Connection refused"); detail shows the cause, otherwise it
+// is in the tooltip with the core's own message.
+export function Latency({ ms, error, code, detail }: { ms?: number; error?: string; code?: string; detail?: boolean }) {
+  const { t } = useT();
+  const f = delayFailure({ error, error_code: code }, t);
+  if (f) {
+    const tip = f.cause ? `${f.cause} — ${f.raw}` : f.raw;
+    return (
+      <span className="whitespace-nowrap text-[11px] text-bad" title={tip}>
+        {f.label}
+        {detail && f.cause && <span className="text-bad/80"> · {f.cause}</span>}
+      </span>
+    );
+  }
   if (ms === undefined) return <span className="font-mono text-[11px] text-muted/60">—</span>;
   return <span className={`font-mono text-[11px] tabular-nums ${latencyTone(ms)}`}>{ms} ms</span>;
 }
@@ -69,10 +82,10 @@ export function DelayAge({ at }: { at?: string }) {
 
 export function PageHeader({ title, subtitle, children }: { title: string; subtitle?: string; children?: ReactNode }) {
   return (
-    <div className="drag flex shrink-0 items-end justify-between gap-4 px-10 pb-6 pt-10">
-      <div className="min-w-0">
+    <div className="drag flex shrink-0 flex-wrap items-end justify-between gap-x-4 gap-y-3 px-10 pb-6 pt-10">
+      <div className="min-w-[12rem] flex-1">
         <h1 className="truncate text-[24px] font-semibold tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-1 truncate text-[13px] text-muted">{subtitle}</p>}
+        {subtitle && <p className="mt-1 line-clamp-2 text-[13px] text-muted">{subtitle}</p>}
       </div>
       <div className="no-drag flex items-center gap-2">{children}</div>
     </div>
@@ -90,24 +103,68 @@ export function Empty({ icon, title, children }: { icon: ReactNode; title: strin
 }
 
 export function Modal({ title, onClose, children, footer, wide }: { title: string; onClose: () => void; children: ReactNode; footer?: ReactNode; wide?: boolean }) {
+  const { t } = useT();
+  const box = useRef<HTMLDivElement>(null);
+  const foot = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", k);
     return () => window.removeEventListener("keydown", k);
   }, [onClose]);
+  // Focus moves into the dialog when it opens and back where it was when
+  // it closes, so keyboard users stay in place.
+  // Taken while rendering: by the time effects run, autoFocus has moved it.
+  const [before] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => {
+    const first = box.current?.querySelector<HTMLElement>("[autofocus], input:not([type=hidden]):not(:disabled), textarea:not(:disabled), select:not(:disabled)");
+    (first ?? box.current)?.focus();
+    return () => before?.focus?.();
+  }, [before]);
+  const focusables = () =>
+    [...(box.current?.querySelectorAll<HTMLElement>("a[href], button:not(:disabled), input:not(:disabled):not([type=hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex='-1'])") ?? [])].filter((el) => el.offsetParent !== null);
+  const onKeyDown = (e: React.KeyboardEvent) => {
+    // Tab stays inside the dialog.
+    if (e.key === "Tab") {
+      const els = focusables();
+      if (!els.length) return;
+      const i = els.indexOf(document.activeElement as HTMLElement);
+      if (e.shiftKey && i <= 0) (e.preventDefault(), els[els.length - 1].focus());
+      else if (!e.shiftKey && i === els.length - 1) (e.preventDefault(), els[0].focus());
+    }
+    // Enter in a one-line field presses the dialog's main button, as in a
+    // form; forms handle Enter themselves.
+    const el = e.target as HTMLElement;
+    if (e.key === "Enter" && !e.nativeEvent.isComposing && el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit"].includes((el as HTMLInputElement).type) && !el.closest("form")) {
+      const primary = [...(foot.current?.querySelectorAll<HTMLButtonElement>(".btn-primary") ?? [])].pop();
+      if (primary && !primary.disabled) (e.preventDefault(), primary.click());
+    }
+  };
   // Rendered into <body> so a dialog never inherits the page's layout
   // (a centred welcome screen made every line in it centred).
   return createPortal(
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/30 p-6 text-left" onMouseDown={onClose}>
-      <div role="dialog" aria-modal="true" aria-label={title} className={`card flex max-h-full w-full flex-col shadow-2xl ${wide ? "max-w-2xl" : "max-w-lg"}`} onMouseDown={(e) => e.stopPropagation()}>
+      <div
+        ref={box}
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        tabIndex={-1}
+        className={`card flex max-h-full w-full flex-col shadow-2xl outline-none ${wide ? "max-w-2xl" : "max-w-lg"}`}
+        onMouseDown={(e) => e.stopPropagation()}
+        onKeyDown={onKeyDown}
+      >
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <div className="text-[14px] font-semibold">{title}</div>
-          <button className="btn-icon" onClick={onClose} aria-label="Close">
+          <button className="btn-icon" onClick={onClose} aria-label={t("common.close")}>
             <X size={15} />
           </button>
         </div>
         <div className="min-h-0 overflow-y-auto p-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-line px-4 py-3">{footer}</div>}
+        {footer && (
+          <div ref={foot} className="flex justify-end gap-2 border-t border-line px-4 py-3">
+            {footer}
+          </div>
+        )}
       </div>
     </div>,
     document.body,
@@ -141,7 +198,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         push({ kind: "error", text: h.text, hint: h.hint, raw: h.raw === h.text ? undefined : h.raw });
         return;
       }
-      push({ kind: "error", text: typeof e === "string" ? e : String(e instanceof Error ? e.message : e) });
+      push({ kind: "error", text: errorMessage(e, t) });
     },
     [push, t],
   );
@@ -165,6 +222,36 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export const useToast = () => useContext(ToastCtx);
+
+// errorMessage is one line for any failure: the daemon's reworded error, or
+// "cannot reach Linker" for the browser's own network error (whose text,
+// such as "Failed to fetch", is English whatever the app's language).
+export function errorMessage(e: unknown, t: ReturnType<typeof useT>["t"]): string {
+  if (e instanceof LinkerError) return errorText(e.body, t).text;
+  if (e instanceof TypeError) return t("page.unreachable");
+  return typeof e === "string" ? e : String(e instanceof Error ? e.message : e);
+}
+
+// PageLoad stands in for a page's content until its first data arrives:
+// a loading line, or why loading failed and a way to try again. Pages show
+// their empty state only once data says there is nothing.
+export function PageLoad({ error, onRetry }: { error?: unknown; onRetry: () => void }) {
+  const { t } = useT();
+  if (!error)
+    return (
+      <p className="text-[13px] text-muted" role="status">
+        {t("page.loading")}
+      </p>
+    );
+  return (
+    <div className="card space-y-2 p-5" role="alert">
+      <p className="text-[13px]">{t("page.loadFailed", { reason: errorMessage(error, t) })}</p>
+      <button className="btn-ghost" onClick={onRetry}>
+        {t("page.retry")}
+      </button>
+    </div>
+  );
+}
 
 // usePoll calls fn now and every ms milliseconds while mounted and visible:
 // with the window hidden (closed to the menu bar) it stops, so Linker does

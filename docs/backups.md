@@ -32,7 +32,7 @@ linker profile backup --file ./test.json --dry-run
 
 ## Preview and apply
 
-Choose a file or **Preview rollback** on a recovery point. The preview shows
+Choose a file or **Preview restore** on a recovery point. The preview shows
 added, removed, modified and reordered configuration, with credential/URL
 values hidden. Rule differences use a longest common subsequence to show only
 added/deleted lines with their original/target line numbers, including moves

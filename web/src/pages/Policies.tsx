@@ -181,7 +181,7 @@ export default function Policies() {
                       <Loader2 size={12} className="animate-spin text-muted" />
                     ) : (
                       <span className="text-right">
-                        <Latency ms={d?.ms} error={d?.error} />
+                        <Latency ms={d?.ms} error={d?.error} code={d?.error_code} detail />
                         {(d?.ms || d?.error) && <DelayAge at={d.at} />}
                       </span>
                     )}
@@ -208,12 +208,12 @@ export default function Policies() {
               <tbody>
                 {nodes.nodes.map((n) => (
                   <tr key={n.name} className="group border-b border-line/60 last:border-0">
-                    <td className="px-4 py-2 font-medium">{n.name}</td>
-                    <td className="px-2 py-2 text-muted">{n.type}</td>
-                    <td className="selectable px-2 py-2 font-mono text-[12px] text-muted">
+                    <td className="whitespace-nowrap px-4 py-2 font-medium">{n.name}</td>
+                    <td className="px-2 py-2 text-muted max-[1000px]:hidden">{n.type}</td>
+                    <td className="selectable px-2 py-2 font-mono text-[12px] text-muted max-[1000px]:hidden">
                       {n.server}:{n.port}
                     </td>
-                    <td className="px-2 py-2 text-[12px] text-muted">{n.source}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-[12px] text-muted">{n.source === "profile" ? t("pol.src.profile") : n.source.startsWith("subscription:") ? t("pol.src.sub", { name: n.source.slice("subscription:".length) }) : n.source === "subscription" ? t("pol.src.subAny") : n.source}</td>
                     <td className="px-2 py-1.5">
                       <select
                         className={`field h-7 max-w-[11rem] py-0 text-[12px] ${n.via ? "" : "text-muted"}`}

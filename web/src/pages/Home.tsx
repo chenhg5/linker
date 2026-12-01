@@ -274,7 +274,7 @@ export default function Home() {
                 <div className="min-w-0">
                   <div className="text-[12.5px] font-medium">{t("tun.title")}</div>
                   {needsManualHelper(status) ? (
-                    <button className="block max-w-full truncate text-left text-[11px] text-accent2 hover:underline" onClick={() => goTo("settings")}>
+                    <button className="block max-w-full text-left text-[11px] leading-snug text-accent2 hover:underline" onClick={() => goTo("settings")}>
                       {t("tun.manualShort")}
                     </button>
                   ) : (
@@ -412,10 +412,10 @@ function Stats() {
   }
   const countries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   const tiles = [
-    { label: t("home.stat.subs"), value: subs?.length ?? "—", page: "subscriptions" },
-    { label: t("home.stat.nodes"), value: status?.nodes ?? nodes.length, page: "locations" },
-    { label: t("home.stat.countries"), value: countries.length, page: "locations" },
-    { label: t("home.stat.apps"), value: apps?.length ?? "—", page: "apps" },
+    { label: t("home.stat.subs", { n: subs?.length ?? "—" }), value: subs?.length ?? "—", page: "subscriptions" },
+    { label: t("home.stat.nodes", { n: status?.nodes ?? nodes.length }), value: status?.nodes ?? nodes.length, page: "locations" },
+    { label: t("home.stat.countries", { n: countries.length }), value: countries.length, page: "locations" },
+    { label: t("home.stat.apps", { n: apps?.length ?? "—" }), value: apps?.length ?? "—", page: "apps" },
   ];
   const shown = countries.slice(0, 8);
   return (

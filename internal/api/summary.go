@@ -110,20 +110,28 @@ var Summaries = map[string][]string{
 // is: Error.reason_code (or last_error_code) with reason_args. The error
 // code (error) stays the broad category that sets the CLI's exit code.
 const (
-	ReasonSubHTTP         = "sub.http"         // status: an HTTP status code
-	ReasonSubFormat       = "sub.format"       //
-	ReasonSubNetwork      = "sub.network"      //
-	ReasonSubExists       = "sub.exists"       // name
-	ReasonPortBusy        = "core.port_busy"   // addr
-	ReasonSysProxyNA      = "sysproxy.na"      //
-	ReasonGroupInUse      = "group.in_use"     // name, count; details list the references
-	ReasonGroupNotFound   = "group.not_found"  // name
-	ReasonNodeNotFound    = "node.not_found"   // name
-	ReasonViaCycle        = "node.via_cycle"   //
-	ReasonRuleListFetch   = "rulelist.fetch"   //
-	ReasonRuleListExists  = "rulelist.exists"  // name
-	ReasonCoreNotRunning  = "core.not_running" //
-	ReasonProfileConflict = "profile.conflict" //
+	ReasonSubHTTP           = "sub.http"                   // status: an HTTP status code
+	ReasonSubFormat         = "sub.format"                 //
+	ReasonSubNetwork        = "sub.network"                //
+	ReasonSubExists         = "sub.exists"                 // name
+	ReasonPortBusy          = "core.port_busy"             // addr
+	ReasonSysProxyNA        = "sysproxy.na"                //
+	ReasonGroupInUse        = "group.in_use"               // name, count; details list the references
+	ReasonGroupNotFound     = "group.not_found"            // name
+	ReasonNodeNotFound      = "node.not_found"             // name
+	ReasonViaCycle          = "node.via_cycle"             //
+	ReasonRuleListFetch     = "rulelist.fetch"             //
+	ReasonRuleListExists    = "rulelist.exists"            // name
+	ReasonCoreNotRunning    = "core.not_running"           //
+	ReasonProfileConflict   = "profile.conflict"           //
+	ReasonSecretPlaceholder = "profile.secret_placeholder" // name: saved with a hidden secret it has no original for
+	// Latency test failures (NodeDelay.error_code, core.Delay.error_code).
+	ReasonDelayTimeout = "delay.timeout" // no answer in time
+	ReasonDelayRefused = "delay.refused" // the server refused the connection
+	ReasonDelayDNS     = "delay.dns"     // a name could not be resolved
+	ReasonDelayTLS     = "delay.tls"     // the TLS handshake failed
+	ReasonDelayClosed  = "delay.closed"  // the server closed the connection
+	ReasonDelayFailed  = "delay.failed"  // another failure; error has the details
 )
 
 // Reasons lists every reason code with the names of its values.
@@ -132,5 +140,6 @@ var Reasons = map[string][]string{
 	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil,
 	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonNodeNotFound: {"name"},
 	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},
-	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil,
+	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"},
+	ReasonDelayTimeout: nil, ReasonDelayRefused: nil, ReasonDelayDNS: nil, ReasonDelayTLS: nil, ReasonDelayClosed: nil, ReasonDelayFailed: nil,
 }

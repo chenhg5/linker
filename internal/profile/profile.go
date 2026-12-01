@@ -5,6 +5,7 @@
 package profile
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -123,6 +124,32 @@ type DNS struct {
 type ProxyEntry struct {
 	URI       string `yaml:"uri,omitempty" json:"uri,omitempty"`
 	node.Node `yaml:",inline"`
+}
+
+// uriEntry is how a share-link entry is written: the link, and the name
+// when it overrides the link's own. The node fields are not used for such
+// an entry (Resolve reads the link), so they are not written either.
+type uriEntry struct {
+	URI  string `yaml:"uri" json:"uri"`
+	Name string `yaml:"name,omitempty" json:"name,omitempty"`
+}
+
+// MarshalYAML writes a share-link entry as its link (and name) only.
+func (e ProxyEntry) MarshalYAML() (any, error) {
+	if e.URI != "" {
+		return uriEntry{URI: e.URI, Name: e.Name}, nil
+	}
+	return struct {
+		node.Node `yaml:",inline"`
+	}{e.Node}, nil
+}
+
+// MarshalJSON likewise.
+func (e ProxyEntry) MarshalJSON() ([]byte, error) {
+	if e.URI != "" {
+		return json.Marshal(uriEntry{URI: e.URI, Name: e.Name})
+	}
+	return json.Marshal(e.Node)
 }
 
 // Resolve returns the node the entry describes.

@@ -63,15 +63,17 @@ export function EnhancedSwitch() {
           onClose={() => setPlan(undefined)}
           footer={
             <>
-              <button
-                className="btn-ghost mr-auto"
-                onClick={() => {
-                  setPlan(undefined);
-                  goTo("audit");
-                }}
-              >
-                {t("audit.open")}
-              </button>
+              {status?.features?.network_audit !== false && (
+                <button
+                  className="btn-ghost mr-auto"
+                  onClick={() => {
+                    setPlan(undefined);
+                    goTo("audit");
+                  }}
+                >
+                  {t("audit.open")}
+                </button>
+              )}
               <button className="btn-ghost" autoFocus onClick={() => setPlan(undefined)}>
                 {t("audit.cancel")}
               </button>

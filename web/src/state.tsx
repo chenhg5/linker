@@ -8,6 +8,7 @@ interface AppState {
   traffic?: Traffic;
   regions: Record<string, Region>;
   offline: boolean;
+  down?: { since: number; tries: number }; // while the status fails
   refresh: () => void;
   delays: Record<string, Delay>;
   testing: Set<string>;
@@ -18,6 +19,15 @@ const Ctx = createContext<AppState | null>(null);
 
 export function AppStateProvider({ children }: { children: ReactNode }) {
   const { data: status, error, reload } = usePoll(api.status, 2000);
+  // How long the status has failed, and how often: Linker counts as gone
+  // after a few seconds, even when it answered earlier (it may have quit
+  // or got stuck), and the offline screen shows the retries.
+  const [down, setDown] = useState<{ since: number; tries: number }>();
+  useEffect(() => {
+    if (error) setDown((d) => (d ? { ...d, tries: d.tries + 1 } : { since: Date.now(), tries: 1 }));
+    else setDown(undefined);
+  }, [error]);
+  const offline = !!error && (!status || (!!down && (down.tries >= 3 || Date.now() - down.since > 4000)));
   const { data: traffic } = usePoll(api.traffic, 1000);
   // Measured exit countries fill in after Linker turns on; poll gently.
   const { data: regions } = usePoll(api.regions, 10000);
@@ -98,7 +108,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
   }, [status?.running, status?.groups, runTest, loadCached]);
 
   return (
-    <Ctx.Provider value={{ status, traffic, regions: regions ?? {}, offline: !!error && !status, refresh: reload, delays, testing, runTest }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ status, traffic, regions: regions ?? {}, offline, down, refresh: reload, delays, testing, runTest }}>{children}</Ctx.Provider>
   );
 }
 
