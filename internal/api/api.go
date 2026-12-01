@@ -67,6 +67,11 @@ type Status struct {
 	// upgrades it), "missing" (not installed or not running), or empty
 	// where enhanced mode is not available.
 	Helper string `json:"helper,omitempty"`
+	// HelperSetup is set where enhanced mode is possible but this Linker
+	// cannot install the helper itself (the CLI daemon, Linux): what a
+	// person runs to start it. Clients ask for it while Helper is not
+	// "ready".
+	HelperSetup *HelperSetup `json:"helper_setup,omitempty"`
 	// NetworkPolicy is the network policy in force on this network (it
 	// may set Mode), or empty.
 	NetworkPolicy string `json:"network_policy,omitempty"`
@@ -242,6 +247,21 @@ type SubscriptionUpdateResult struct {
 	Skipped []node.SkippedItem `json:"skipped,omitempty"`
 	Error   string             `json:"error,omitempty"`
 }
+
+// HelperSetup tells a person how to start the Linker Helper themselves.
+type HelperSetup struct {
+	// Command to run in a terminal, e.g. "sudo linker helper install".
+	Command string `json:"command"`
+	// Mode is "install" (a system service that keeps running) or "run"
+	// (runs in the foreground: keep it running).
+	Mode string `json:"mode"`
+}
+
+// HelperSetup modes.
+const (
+	HelperSetupInstall = "install"
+	HelperSetupRun     = "run"
+)
 
 // RuleList is GET /v1/rules.
 type RuleList struct {

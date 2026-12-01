@@ -41,7 +41,7 @@ State-changing endpoints accept `"dry_run": true` (validate, compile and check w
 
 | Method and path | Body | Returns |
 |---|---|---|
-| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available) |
+| `GET /v1/status` | | version, core, running, mode, listen, system proxy, groups, `nicknames`, `via` (node → node or group it connects through), last error; `tun` (enhanced mode on) and `helper` (`ready`, `outdated` when it runs another Linker version, `missing`, or empty where enhanced mode is not available); `helper_setup` (`{"command", "mode"}`) where this Linker cannot install the helper itself (the CLI daemon, Linux): the command a person runs, `mode` `install` (a service) or `run` (keeps running in the foreground) |
 | `POST /v1/core/start` | `{"system_proxy": bool}` | Change |
 | `POST /v1/core/stop` | | Change (also restores the OS proxy if Linker set it) |
 | `GET /v1/profile` | | `{"yaml", "revision"}` |

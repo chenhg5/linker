@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type NetworkAuditReport } from "../api";
+import { api, type NetworkAuditReport, type Status } from "../api";
 import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
 import { Modal, Switch, useToast } from "./ui";
@@ -13,7 +13,10 @@ export function EnhancedSwitch() {
   const toast = useToast();
   const [busy, setBusy] = useState<"check" | "on" | "off">();
   const [plan, setPlan] = useState<NetworkAuditReport>();
-  const available = !!status?.helper;
+  // Where Linker cannot install the helper itself, it must be started by
+  // hand first: until it answers, the switch cannot turn enhanced mode on.
+  const blocked = needsManualHelper(status);
+  const available = !!status?.helper && (!blocked || !!status?.tun);
   const apply = async (on: boolean) => {
     setBusy(on ? "on" : "off");
     try {
@@ -38,7 +41,8 @@ export function EnhancedSwitch() {
       toast.fail(t("audit.preflightUnavailable"));
     }
     setBusy(undefined);
-    if (r && !r.supported) toast.fail(t("audit.preflightUnavailable"));
+    // Where the check does not exist (it is macOS only), say nothing: it
+    // did not fail, there is just nothing to check.
     const warn = r?.findings?.some((f) => f.severity === "warning") || r?.known_software?.includes("tailscale");
     if (r && warn) setPlan(r);
     else apply(true);
@@ -91,12 +95,29 @@ export function EnhancedSwitch() {
   );
 }
 
-// EnhancedState is one line about the helper under the switch.
+// needsManualHelper: the helper is not ready and Linker cannot install it,
+// so a person has to start it (status.helper_setup says how).
+export function needsManualHelper(status?: Status) {
+  return !!status?.helper_setup && !!status.helper && status.helper !== "ready";
+}
+
+// EnhancedState is one line about the helper under the switch; where the
+// helper must be started by hand, the command to run.
 export function EnhancedState({ busy }: { busy?: boolean }) {
   const { status } = useApp();
   const { t } = useT();
   if (busy) return <span>{t("tun.installing")}</span>;
   if (!status?.helper) return <span>{t("tun.na")}</span>;
+  if (needsManualHelper(status) && status.helper_setup) {
+    const setup = status.helper_setup;
+    return (
+      <span className="block">
+        <span className="block">{t(status.helper === "outdated" ? "tun.manualOutdated" : "tun.manualMissing")}</span>
+        <code className="selectable mt-1 inline-block rounded-md bg-fg/[0.06] px-1.5 py-0.5 font-mono text-[11.5px] text-fg">{setup.command}</code>
+        <span className="mt-1 block">{t(setup.mode === "run" ? "tun.manualRun" : "tun.manualInstall")}</span>
+      </span>
+    );
+  }
   const key = status.helper === "ready" ? "tun.helperReady" : status.helper === "outdated" ? "tun.helperOutdated" : "tun.helperMissing";
   return <span>{t(key)}</span>;
 }

@@ -50,7 +50,7 @@ function Row({ title, hint, children }: { title: string; hint: React.ReactNode; 
 }
 
 export default function Settings() {
-  const { refresh } = useApp();
+  const { refresh, status } = useApp();
   const { t, pref, setPref } = useT();
   const toast = useToast();
   const [s, setS] = useState<S>();
@@ -157,7 +157,7 @@ export default function Settings() {
             title={t("tun.title")}
             hint={
               <>
-                {t("tun.hint")}
+                {t(status?.helper_setup ? "tun.hintManual" : "tun.hint")}
                 <span className="mt-1 block">
                   <EnhancedState />
                 </span>
