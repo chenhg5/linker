@@ -8,7 +8,7 @@ switch the mode, choose a line or show a page with one click.
 | `linker://mode/rule`, `linker://mode/global`, `linker://mode/direct` | Switches the mode |
 | `linker://select?group=Proxy&member=Japan%2001` | Chooses a line in a policy group (names are URL-encoded) |
 | `linker://open` or `linker://open?page=rules` | Shows the window, on a page: `home`, `locations`, `apps`, `devices`, `sites`, `agents`, `settings`, `policies`, `requests`, `stats`, `rules`, `subscriptions`, `overview`, `backups`, `profile`, `audit` |
-| `linker://route?site=example.com&via=US&for=1h` | Reserved for temporary site routes; for now it only shows the window |
+| `linker://route?site=example.com&via=US&for=1h` | Sends a site through a line for a while, without changing your rules: a [temporary rule](profile.md) that ends by itself. `for` is `1h`, `4h` or `tonight` (until 23:59 local time); `via` is `proxy` (the line chosen on Home), `auto` (the fastest), `direct`, a country code such as `US`, or `node:<line>`. Links cannot remove rules or block sites (`off` and `reject` are not accepted) |
 
 ## Safety
 
@@ -18,14 +18,17 @@ did. So:
 - **Only the actions above.** A link with another action, a parameter missing,
   repeated or unknown, or a value too long or malformed does nothing but bring
   the window up. Nothing from the link is written to logs.
-- **Changes ask first.** Before a link switches the mode or chooses a line, the
-  window shows what it wants ("A link from another program or web page wants
-  to: Switch Linker to Global mode") with **Allow** and **Cancel**. The dialog
+- **Changes ask first.** Before a link switches the mode, chooses a line or
+  routes a site, the window shows what it wants ("A link from another program
+  or web page wants to: Send chat.openai.com through United States until
+  21:30") with **Allow** and **Cancel**. The end of a temporary route is fixed
+  when the link arrives, so it ends when the dialog said. The dialog
   does not name the sender because Linker cannot know it. Esc cancels; Enter
   does not allow. A pending link expires after two minutes, and a newer one
   replaces it.
-- **Don't ask again** is per kind of action: mode changes, or line choices (any
-  group and line, not just the one in that link). **Settings → Links that run
+- **Don't ask again** is per kind of action, each on its own: mode changes,
+  line choices (any group and line, not just the one in that link), or
+  temporary routes. **Settings → Links that run
   without asking** lists them, and **Ask again** undoes it.
 - `linker://open` changes nothing and never asks.
 
@@ -65,6 +68,12 @@ supported macOS version.
   ```applescript
   open location "linker://select?group=Proxy&member=Japan%2001"
   ```
+
+A temporary route for the next hour, from a terminal or a launcher:
+
+```sh
+open "linker://route?site=chat.openai.com&via=US&for=1h"
+```
 
 ### Raycast
 

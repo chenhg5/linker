@@ -178,8 +178,8 @@ the others; older daemons answer 404.
 | Method and path | Body | Result |
 | --- | --- | --- |
 | `GET /v1/app` | | `{"app": true, "restart": true}` |
-| `GET /v1/app/action` | | The `linker://` link waiting to be allowed: `{"id", "action": {"kind", "mode"?, "group"?, "member"?}, "expires"}`, or 204 when none (see [linker:// links](links.md)) |
-| `POST /v1/app/action/{id}` | `{"allow", "remember"}` | `{"done", "change"?}`: runs the action when allowed; with `remember` that kind of link (`mode` or `select`) runs without asking from now on. 409 when the link expired or was answered |
+| `GET /v1/app/action` | | The `linker://` link waiting to be allowed: `{"id", "action": {"kind", "mode"?, "group"?, "member"?, "site"?, "via"?, "for"?, "until"?}, "expires"}`, or 204 when none (see [linker:// links](links.md)) |
+| `POST /v1/app/action/{id}` | `{"allow", "remember"}` | `{"done", "change"?}`: runs the action when allowed; with `remember` that kind of link (`mode`, `select` or `route`) runs without asking from now on; a route becomes a temporary rule ending at `until`. 409 when the link expired or was answered |
 | `POST /v1/app/restart` | `{}` | `{"restarting": true}`; Linker opens a new instance and quits. As for an update, a running core moves into the Linker Helper first when there is one, so the proxy keeps working; without the Helper the core and system proxy stop and the new Linker turns them back on. The new instance waits up to 15 seconds for the old daemon to quit, and otherwise stops with an error rather than compete for the profile and proxy port. |
 
 The web UI uses them on its offline screen: after the status has failed for a
@@ -209,7 +209,7 @@ GET/PUT `/v1/settings` additionally supports optional `tun_preserve_tailscale`.
 
 `PATCH /v1/settings` takes the same fields, each optional, and changes only those given (`dns_hosts` and `dns_policy` replace those lists whole): two clients changing different settings at the same time both keep their change. The CLI and MCP use it; PUT replaces every setting and stays for older clients.
 
-In the desktop app, GET/PUT `/v1/settings` also carries `menu_bar_speed`: whether the menu-bar icon shows the download and upload speed (macOS; on Windows the tray tooltip shows it either way). It is an app preference kept in `state.json`, not in the profile; outside the app GET leaves it out and a PUT with it is refused (`unsupported`). Likewise `quick_links_trusted`: the kinds of `linker://` link (`mode`, `select`) that run without asking ([linker:// links](links.md)); an empty list makes every link ask again, and other kinds are refused (`bad_request`).
+In the desktop app, GET/PUT `/v1/settings` also carries `menu_bar_speed`: whether the menu-bar icon shows the download and upload speed (macOS; on Windows the tray tooltip shows it either way). It is an app preference kept in `state.json`, not in the profile; outside the app GET leaves it out and a PUT with it is refused (`unsupported`). Likewise `quick_links_trusted`: the kinds of `linker://` link (`mode`, `select`, `route`) that run without asking ([linker:// links](links.md)); an empty list makes every link ask again, and other kinds are refused (`bad_request`).
 Absent on PUT preserves the setting. It is off by default and, only in enhanced
 mode, bypasses tailnet ranges and known Tailscale process names before ordinary
 proxy rules, including Global mode. CLI: `linker settings set --tailscale-bypass

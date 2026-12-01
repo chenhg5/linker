@@ -42,7 +42,7 @@ function flagOf(code: string) {
   return [...code.toUpperCase()].map((c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 65)).join("");
 }
 
-function countryName(code: string, zh: boolean) {
+export function countryName(code: string, zh: boolean) {
   const known = regions.find((r) => r.code === code.toUpperCase());
   if (known) return zh ? known.zh : known.en;
   try {
