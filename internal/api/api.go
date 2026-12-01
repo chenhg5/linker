@@ -9,6 +9,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/backup"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/migration"
 	"github.com/chenhg5/linker/internal/netaudit"
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/node"
@@ -969,3 +970,21 @@ type SurgeImport struct {
 	DryRun bool   `json:"dry_run,omitempty"`
 }
 type SurgeImportResult = ClashImportResult
+
+// ProfileDetection contains metadata only, never source paths or node content.
+type ProfileDetection struct {
+	Profiles []migration.Candidate `json:"profiles"`
+}
+
+type ProfileMigration struct {
+	ID        string `json:"id"`
+	DryRun    bool   `json:"dry_run,omitempty"`
+	PreviewID string `json:"preview_id,omitempty"`
+}
+
+type ProfileMigrationResult struct {
+	ClashImportResult
+	Source    migration.Candidate `json:"source"`
+	PreviewID string              `json:"preview_id,omitempty"`
+	ExpiresAt time.Time           `json:"expires_at,omitempty"`
+}

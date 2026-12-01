@@ -30,6 +30,7 @@ import (
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
+	"github.com/chenhg5/linker/internal/migration"
 	"github.com/chenhg5/linker/internal/netaudit"
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/node"
@@ -56,6 +57,9 @@ func (osProxy) Get() (sysproxy.Status, error) { return sysproxy.Get() }
 
 // Config configures a Service.
 type Config struct {
+	// MigrationSources overrides the source locations for isolated tests.
+	// It is independent of Home, which holds Linker's own configuration.
+	MigrationSources *migration.Detector
 	// NetworkAudit replaces host observations in isolated tests.
 	NetworkAudit func(context.Context, []string) netaudit.Report
 	Home         string
@@ -126,6 +130,7 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
+	migration      migrationState
 	collectNetwork func(context.Context, []string) netaudit.Report
 	home           string
 	appExe         string
@@ -247,6 +252,10 @@ func New(cfg Config) (*Service, error) {
 	}
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
 		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+	s.migration.sources = cfg.MigrationSources
+	if s.migration.sources == nil {
+		s.migration.sources = migration.System()
+	}
 	if s.updateAPI == "" {
 		s.updateAPI = update.DefaultAPI
 		if v := os.Getenv("LINKER_UPDATE_API"); v != "" {

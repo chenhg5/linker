@@ -49,6 +49,15 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 
 ## Typical tasks
 
+**Migrate from another proxy application.** `linker profile detect` / `detect_profiles` lists
+local configurations using metadata only. Choose its ID; paths and configuration contents are
+not API inputs. Preview with `linker profile migrate --from <id> --dry-run` /
+`migrate_profile {id, dry_run: true}`, then apply with the returned `preview_id` (CLI:
+`--preview <preview_id>`). The source must be unchanged and the preview expires after ten
+minutes. Migration uses the existing Surge/Clash importer and saves a recovery point first;
+the source application files are never changed. CLI without `--preview` validates a fresh
+preview before importing.
+
 **Make chatgpt.com go through a US node.**
 1. `linker node list` / `list_nodes` (and `list_regions` if names don't say the country): pick a
    US node, say `us-la-01`. With several, `--via US` picks the fastest US node automatically.

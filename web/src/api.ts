@@ -554,6 +554,8 @@ export const api = {
     call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),
   nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),
   importSurge: (conf: string, dry_run = false) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run}),
+	 detectProfiles: () => call<{profiles:MigrationCandidate[]}>("GET", "/v1/profile/detect"),
+	 migrateProfile: (id:string,dry_run:boolean,preview_id?:string) => call<ProfileMigrationResult>("POST","/v1/profile/migrate",{id,dry_run,preview_id}),
   importClash: (yaml: string, dry_run = false) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run}),
   importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
@@ -608,3 +610,11 @@ export interface RestorePreview {
 }
 
 export interface ProfileImportResult extends Change { proxies: number; groups: number; rules: number; dropped?: {item: string; reason: string}[] }
+
+export interface MigrationCandidate {
+  id:string;software:string;name:string;format:string;modified_at:string;
+  proxies:number;groups:number;current:boolean;available:boolean;reason?:string;reason_code?:string;
+}
+export interface ProfileMigrationResult extends ProfileImportResult {
+  source:MigrationCandidate;preview_id?:string;expires_at?:string;
+}
