@@ -9,6 +9,7 @@ import {
   House,
   Layers,
   ListOrdered,
+  Network,
   Radio,
   Rss,
   Signpost,
@@ -50,7 +51,7 @@ const advanced = [
   { id: "subscriptions", label: "nav.subscriptions", icon: Rss, el: Subscriptions },
   { id: "overview", label: "nav.diagnostics", icon: Activity, el: Overview },
   { id: "profile", label: "nav.profile", icon: FileCode2, el: Profile },
-  { id: "audit", label: "audit.title", icon: Activity, el: NetworkAudit },
+  { id: "audit", label: "audit.title", icon: Network, el: NetworkAudit },
 ] as const;
 const pages = [...main, ...advanced];
 
