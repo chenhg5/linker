@@ -4,7 +4,16 @@ An agent-friendly proxy client for macOS and Windows, in the spirit of Surge, bu
 
 > 一个对 agent 友好的代理客户端（类 Surge），基于 sing-box 内核，支持 macOS 与 Windows。CLI 与本地 API 让 Claude Code、Codex 等 agent 可以直接查看、测速、切换线路和修改规则。
 
-**Status: M1 (engine, CLI, macOS app).** See [docs/research-architecture.md](docs/research-architecture.md) for the plan.
+**Status: v0.1.0, the first release (engine, CLI, macOS app).** See [CHANGELOG.md](CHANGELOG.md) and [docs/research-architecture.md](docs/research-architecture.md).
+
+## Download
+
+Get the latest from [Releases](https://github.com/chenhg5/linker/releases):
+
+- **macOS app (Apple Silicon):** `Linker_<version>_macos_arm64.zip`. Unzip and move Linker.app to Applications. It is signed ad hoc, not notarized, so the first time right-click it and choose Open (or run `xattr -dr com.apple.quarantine /Applications/Linker.app`).
+- **Command line (macOS, Windows, Linux):** `linker_<version>_<os>_<arch>` archives; checksums in `SHA256SUMS`.
+
+Maintainers publish a release by adding its section to `CHANGELOG.md` and pushing a tag such as `v0.1.0`; `.github/workflows/release.yml` builds and publishes everything.
 
 ## Desktop app (macOS)
 

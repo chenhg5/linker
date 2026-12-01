@@ -3,6 +3,8 @@
 TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api
 SINGBOX_VERSION := $(shell go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+# Info.plist wants a plain number: v0.1.0 -> 0.1.0, anything else -> 0.0.0.
+APP_VERSION ?= $(shell echo "$(VERSION)" | sed -nE 's/^v?([0-9]+\.[0-9]+\.[0-9]+).*/\1/p' | grep . || echo 0.0.0)
 LDFLAGS := -s -w \
 	-X github.com/chenhg5/linker/internal/version.Version=$(VERSION) \
 	-X github.com/sagernet/sing-box/constant.Version=$(SINGBOX_VERSION)
@@ -53,7 +55,7 @@ app:
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources bin/Linker.iconset
 	cp bin/linker-app $(APP)/Contents/MacOS/linker-app
 	CGO_ENABLED=0 go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o $(APP)/Contents/Resources/linker ./cmd/linker
-	sed -e 's/@VERSION@/0.1.0/g' -e 's/@NAME@/$(APP_NAME)/g' -e 's/@ID@/$(APP_ID)/g' cmd/linker-app/build/Info.plist > $(APP)/Contents/Info.plist
+	sed -e 's/@VERSION@/$(APP_VERSION)/g' -e 's/@NAME@/$(APP_NAME)/g' -e 's/@ID@/$(APP_ID)/g' cmd/linker-app/build/Info.plist > $(APP)/Contents/Info.plist
 	for s in 16 32 128 256 512; do \
 		sips -z $$s $$s cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}.png >/dev/null; \
 		d=$$((s*2)); sips -z $$d $$d cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \

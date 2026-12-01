@@ -1,0 +1,102 @@
+name: Release
+
+# Pushing a tag such as v0.1.0 builds and publishes a GitHub release:
+# the linker CLI for macOS, Windows and Linux, and Linker.app for Apple
+# Silicon Macs. Release notes are that version's section of CHANGELOG.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make vet
+      - run: make test
+
+  cli:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build
+        run: make cross VERSION=${{ github.ref_name }}
+      - name: Package
+        run: |
+          mkdir -p dist
+          ver=${{ github.ref_name }}
+          for f in bin/linker-*; do
+            base=$(basename "$f"); base=${base%.exe}
+            os_arch=${base#linker-}; os=${os_arch%-*}; arch=${os_arch#*-}
+            name="linker_${ver}_${os}_${arch}"
+            mkdir -p "pkg/$name"
+            cp "$f" "pkg/$name/"; cp LICENSE README.md "pkg/$name/"
+            if [ "$os" = windows ]; then
+              (cd pkg && zip -qr "../dist/$name.zip" "$name")
+            else
+              tar -C pkg -czf "dist/$name.tar.gz" "$name"
+            fi
+          done
+          ls -l dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cli
+          path: dist/*
+
+  mac-app:
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build Linker.app
+        run: make app VERSION=${{ github.ref_name }}
+      - name: Package
+        run: |
+          mkdir -p dist
+          ditto -c -k --keepParent bin/Linker.app "dist/Linker_${{ github.ref_name }}_macos_arm64.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-app
+          path: dist/*
+
+  publish:
+    needs: [cli, mac-app]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="## ${{ github.ref_name }}" '
+            $0 == v { on = 1; next }
+            on && /^## / { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          test -s notes.md || { echo "CHANGELOG.md has no section for ${{ github.ref_name }}"; exit 1; }
+          cat notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" dist/* \
+            --title "Linker ${{ github.ref_name }}" --notes-file notes.md
