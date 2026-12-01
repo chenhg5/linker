@@ -39,11 +39,15 @@ export default function Locations() {
     .map((m) => ({ name: m, nick: nicks[m], ...placeOf(m, zh, regions[m]?.country, regions[m]?.city) }))
     .filter((r) => !q.trim() || `${r.place} ${r.label} ${r.nick ?? ""} ${regions[r.name]?.ip ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
 
-  const saveNick = async (name: string) => {
+  // The field starts with the name people see, so they can edit it; saving
+  // the original name (or an empty field) means "no nickname".
+  const saveNick = async (name: string, label: string) => {
     setEditing(undefined);
-    if (draft.trim() === (nicks[name] ?? "")) return;
+    const v = draft.trim();
+    const next = v === "" || v === label || v === name ? "" : v;
+    if (next === (nicks[name] ?? "")) return;
     try {
-      await api.setNickname(name, draft.trim());
+      await api.setNickname(name, next);
       refresh();
     } catch (e) {
       toast.fail(e);
@@ -118,6 +122,7 @@ export default function Locations() {
           {editing === name ? (
             <input
               autoFocus
+              onFocus={(e) => e.currentTarget.setSelectionRange(e.currentTarget.value.length, e.currentTarget.value.length)}
               className="field h-7 w-full max-w-sm px-2 text-[14px]"
               value={draft}
               maxLength={40}
@@ -125,10 +130,10 @@ export default function Locations() {
               aria-label={t("loc.nickname")}
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => setDraft(e.target.value)}
-              onBlur={() => saveNick(name)}
+              onBlur={() => saveNick(name, label)}
               onKeyDown={(e) => {
                 e.stopPropagation();
-                if (e.key === "Enter") saveNick(name);
+                if (e.key === "Enter") saveNick(name, label);
                 if (e.key === "Escape") setEditing(undefined);
               }}
             />
@@ -143,7 +148,7 @@ export default function Locations() {
                 title={t("loc.nickname")}
                 onClick={(e) => {
                   e.stopPropagation();
-                  setDraft(nick ?? "");
+                  setDraft(nick || label);
                   setEditing(name);
                 }}
               >
