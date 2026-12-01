@@ -1,0 +1,136 @@
+package api
+
+// Summary codes say what a Change did, so an app can show it in the
+// user's language: Change.summary_code, with its values in summary_args
+// (names below). Change.summary is the same in English and stays for
+// clients that do not know a code. The daemon writes the English text,
+// the code and the values in one call, so they cannot drift apart.
+const (
+	SumAppFollow          = "app.follow"           // app
+	SumAppRoute           = "app.route"            // app, via
+	SumConnClosed         = "conn.closed"          // id
+	SumConnClosedAll      = "conn.closed_all"      //
+	SumCoreStarted        = "core.started"         // listen
+	SumCoreStartedProxy   = "core.started_proxy"   // listen; the system proxy was turned on too
+	SumCoreStopped        = "core.stopped"         //
+	SumCoreStoppedProxy   = "core.stopped_proxy"   // the system proxy was turned off too
+	SumDeviceFollow       = "device.follow"        // ip
+	SumDeviceRoute        = "device.route"         // ip, via
+	SumGroupSelected      = "group.selected"       // group, member
+	SumGroupSet           = "group.set"            // name
+	SumGroupRemoved       = "group.removed"        // name
+	SumModeSet            = "mode.set"             // mode
+	SumNetPolicySet       = "netpolicy.set"        // name
+	SumNetPolicyRemoved   = "netpolicy.removed"    // name
+	SumNodesImported      = "nodes.imported"       // count
+	SumNodesRemoved       = "nodes.removed"        // count
+	SumNodesLocated       = "nodes.located"        //
+	SumNickname           = "node.nickname"        // name, nickname
+	SumNicknameCleared    = "node.nickname_clear"  // name
+	SumViaSet             = "node.via"             // name, via
+	SumViaDirect          = "node.via_direct"      // name
+	SumProfileReplaced    = "profile.replaced"     //
+	SumProfileValid       = "profile.valid"        //
+	SumProfileClash       = "profile.clash"        //
+	SumProfileSurge       = "profile.surge"        //
+	SumRestoreValid       = "restore.valid"        //
+	SumRestoreUnchanged   = "restore.unchanged"    //
+	SumRestored           = "restore.done"         //
+	SumRuleAdded          = "rule.added"           // rule, pos
+	SumRuleAddedReplacing = "rule.added_replacing" // rule, pos, replaced
+	SumRuleMoved          = "rule.moved"           // rule, to
+	SumRuleRemoved        = "rule.removed"         // rule
+	SumRuleReplaced       = "rule.replaced"        // index, old, rule
+	SumRuleUnchanged      = "rule.unchanged"       // index
+	SumRuleListAdded      = "rulelist.added"       // name, rules, kind, via
+	SumRuleListAddedKind  = "rulelist.added_kind"  // name, kind, via
+	SumRuleListsRemoved   = "rulelist.removed"     // names
+	SumRuleListsUpdated   = "rulelist.updated"     //
+	SumSettingsSaved      = "settings.saved"       //
+	SumSettingsLoginOn    = "settings.login_on"    // saved; opens at login
+	SumSettingsLoginOff   = "settings.login_off"   // saved; does not open at login
+	SumSettingsUnchanged  = "settings.unchanged"   //
+	SumSiteCategory       = "site.category"        // category, via
+	SumSiteCategoryClear  = "site.category_clear"  // category
+	SumSiteDomain         = "site.domain"          // domain, via
+	SumSiteDomainClear    = "site.domain_clear"    // domain
+	SumSiteList           = "site.list"            // list, via
+	SumSiteListOff        = "site.list_off"        // list
+	SumSiteFinal          = "site.final"           // via
+	SumSubAdded           = "sub.added"            // name
+	SumSubAddedNodes      = "sub.added_nodes"      // name, count
+	SumSubChanged         = "sub.changed"          // name
+	SumSubChangedRenamed  = "sub.changed_renamed"  // name, count
+	SumSubsRemoved        = "sub.removed"          // names
+	SumSubsUpdated        = "sub.updated"          //
+	SumSysProxyOn         = "sysproxy.on"          // addr
+	SumSysProxyOff        = "sysproxy.off"         //
+	SumTUNOn              = "tun.on"               //
+	SumTUNOff             = "tun.off"              //
+	SumTUNFallback        = "tun.fallback"         //
+)
+
+// SumArgNewGroup is an optional value of any summary: the change made this
+// policy group for the choice (the English text ends "(new group ...)").
+// A Change's Selected, when set, likewise adds that a group now uses a
+// line the change picked by itself ("; <group> now uses <member>").
+const SumArgNewGroup = "new_group"
+
+// Summaries lists every summary code with the names of its values.
+var Summaries = map[string][]string{
+	SumAppFollow: {"app"}, SumAppRoute: {"app", "via"},
+	SumConnClosed: {"id"}, SumConnClosedAll: nil,
+	SumCoreStarted: {"listen"}, SumCoreStartedProxy: {"listen"}, SumCoreStopped: nil, SumCoreStoppedProxy: nil,
+	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"},
+	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"},
+	SumModeSet:      {"mode"},
+	SumNetPolicySet: {"name"}, SumNetPolicyRemoved: {"name"},
+	SumNodesImported: {"count"}, SumNodesRemoved: {"count"}, SumNodesLocated: nil,
+	SumNickname: {"name", "nickname"}, SumNicknameCleared: {"name"},
+	SumViaSet: {"name", "via"}, SumViaDirect: {"name"},
+	SumProfileReplaced: nil, SumProfileValid: nil, SumProfileClash: nil, SumProfileSurge: nil,
+	SumRestoreValid: nil, SumRestoreUnchanged: nil, SumRestored: nil,
+	SumRuleAdded: {"rule", "pos"}, SumRuleAddedReplacing: {"rule", "pos", "replaced"},
+	SumRuleMoved: {"rule", "to"}, SumRuleRemoved: {"rule"},
+	SumRuleReplaced: {"index", "old", "rule"}, SumRuleUnchanged: {"index"},
+	SumRuleListAdded: {"name", "rules", "kind", "via"}, SumRuleListAddedKind: {"name", "kind", "via"},
+	SumRuleListsRemoved: {"names"}, SumRuleListsUpdated: nil,
+	SumSettingsSaved: nil, SumSettingsLoginOn: nil, SumSettingsLoginOff: nil, SumSettingsUnchanged: nil,
+	SumSiteCategory: {"category", "via"}, SumSiteCategoryClear: {"category"},
+	SumSiteDomain: {"domain", "via"}, SumSiteDomainClear: {"domain"},
+	SumSiteList: {"list", "via"}, SumSiteListOff: {"list"}, SumSiteFinal: {"via"},
+	SumSubAdded: {"name"}, SumSubAddedNodes: {"name", "count"},
+	SumSubChanged: {"name"}, SumSubChangedRenamed: {"name", "count"},
+	SumSubsRemoved: {"names"}, SumSubsUpdated: nil,
+	SumSysProxyOn: {"addr"}, SumSysProxyOff: nil,
+	SumTUNOn: nil, SumTUNOff: nil, SumTUNFallback: nil,
+}
+
+// Reason codes say which known problem an error, or a stored last_error,
+// is: Error.reason_code (or last_error_code) with reason_args. The error
+// code (error) stays the broad category that sets the CLI's exit code.
+const (
+	ReasonSubHTTP         = "sub.http"         // status: an HTTP status code
+	ReasonSubFormat       = "sub.format"       //
+	ReasonSubNetwork      = "sub.network"      //
+	ReasonSubExists       = "sub.exists"       // name
+	ReasonPortBusy        = "core.port_busy"   // addr
+	ReasonSysProxyNA      = "sysproxy.na"      //
+	ReasonGroupInUse      = "group.in_use"     // name, count; details list the references
+	ReasonGroupNotFound   = "group.not_found"  // name
+	ReasonNodeNotFound    = "node.not_found"   // name
+	ReasonViaCycle        = "node.via_cycle"   //
+	ReasonRuleListFetch   = "rulelist.fetch"   //
+	ReasonRuleListExists  = "rulelist.exists"  // name
+	ReasonCoreNotRunning  = "core.not_running" //
+	ReasonProfileConflict = "profile.conflict" //
+)
+
+// Reasons lists every reason code with the names of its values.
+var Reasons = map[string][]string{
+	ReasonSubHTTP: {"status"}, ReasonSubFormat: nil, ReasonSubNetwork: nil, ReasonSubExists: {"name"},
+	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil,
+	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonNodeNotFound: {"name"},
+	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},
+	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil,
+}

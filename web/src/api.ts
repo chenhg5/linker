@@ -7,6 +7,8 @@ export interface ApiError {
   suggestion?: string;
   retryable: boolean;
   details?: Record<string, string>; // e.g. a busy port: reason, setting, listen, free_listen
+  reason_code?: string; // which known problem (docs/api.md, reason codes)
+  reason_args?: Record<string, string>;
 }
 
 export class LinkerError extends Error {
@@ -42,6 +44,8 @@ export interface Status {
   nodes: number;
   groups?: GroupState[];
   last_error?: string;
+  last_error_code?: string;
+  last_error_args?: Record<string, string>;
   warnings?: string[];
   nicknames?: Record<string, string>;
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
@@ -60,6 +64,8 @@ export interface Change {
   revision: string;
   reloaded: boolean;
   summary: string;
+  summary_code?: string; // what it did, for translation (docs/api.md, summary codes)
+  summary_args?: Record<string, string>;
   warnings?: string[];
   selected?: { group: string; member: string }; // a line the change picked on its own
 }
@@ -155,6 +161,8 @@ export interface Subscription {
   updated_at?: string; // last successful update
   last_attempt?: string;
   last_error?: string;
+  last_error_code?: string;
+  last_error_args?: Record<string, string>;
   failures?: number; // failed updates in a row
   usage?: SubscriptionUsage;
   suggested_interval?: string;
@@ -611,7 +619,7 @@ export const api = {
   addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string }) =>
     call<Change>("POST", "/v1/subscriptions/add", { ...s, update: true }),
   updateSubscriptions: (names?: string[]) =>
-    call<{ name: string; nodes: number; error?: string }[]>("POST", "/v1/subscriptions/update", { names }),
+    call<{ name: string; nodes: number; error?: string; error_code?: string; error_args?: Record<string, string> }[]>("POST", "/v1/subscriptions/update", { names }),
   removeSubscription: (name: string) => call<Change>("POST", "/v1/subscriptions/remove", { names: [name] }),
   profile: () => call<{ yaml: string; revision: string }>("GET", "/v1/profile"),
   putProfile: (yaml: string, revision: string, dryRun = false) =>

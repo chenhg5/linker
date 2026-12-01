@@ -1,7 +1,6 @@
 package daemon
 
 import (
-	"fmt"
 	"strings"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -19,10 +18,10 @@ func (s *Service) SetVia(req api.Via) (api.Change, error) {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
 	if _, ok := r.Node(req.Name); !ok {
-		return api.Change{}, errorf(api.CodeNotFound, "node names: linker node list", "no node %q", req.Name)
+		return api.Change{}, reason(errorf(api.CodeNotFound, "node names: linker node list", "no node %q", req.Name), api.ReasonNodeNotFound, "name", req.Name)
 	}
 	p := s.prof.Clone()
-	summary := fmt.Sprintf("%q connects directly", req.Name)
+	sm := sum(api.SumViaDirect, "%q connects directly", "name", req.Name)
 	if via == "" {
 		delete(p.Via, req.Name)
 		if len(p.Via) == 0 {
@@ -33,7 +32,7 @@ func (s *Service) SetVia(req api.Via) (api.Change, error) {
 			p.Via = map[string]string{}
 		}
 		p.Via[req.Name] = via
-		summary = fmt.Sprintf("%q connects via %q", req.Name, via)
+		sm = sum(api.SumViaSet, "%q connects via %q", "name", req.Name, "via", via)
 	}
-	return s.apply(p, req.DryRun, summary)
+	return s.apply(p, req.DryRun, sm)
 }

@@ -1,27 +1,52 @@
-import type { T } from "./i18n";
+import type { Key, T } from "./i18n";
+import type { ApiError, Change } from "./api";
 
-// humanize turns the daemon's technical error messages that people meet
-// most (a bad subscription address, a busy port, no system proxy on this
-// system) into plain words with a next step. Other messages are left
-// alone: the daemon's own text, with its suggestion, is still accurate.
-// The raw message stays available as `raw` (shown on hover).
+// Linker says what a change did and which known problem an error is with
+// codes (docs/api.md, "Summary and reason codes"), so the app shows them
+// in the person's language. Without a code, or with one this app does not
+// know (a newer Linker), the daemon's English text is shown as it is.
+
+export type Args = Record<string, string>;
+
 export interface Human {
   text: string;
   hint?: string;
-  raw: string;
+  raw: string; // the daemon's own message, shown on hover
 }
 
-export function humanize(message: string, t: T): Human | undefined {
-  const raw = message;
-  let m: RegExpMatchArray | null;
-  if ((m = message.match(/^fetch: HTTP (\d{3})/))) {
-    const code = m[1];
-    return { text: t(code === "404" ? "err.sub404" : code === "401" || code === "403" ? "err.subDenied" : "err.subHttp", { code }), hint: t("err.subHttpHint"), raw };
+// known is t(key), or undefined when no language has the key.
+function known(t: T, key: string, args?: Args): string | undefined {
+  const s = t(key as Key, args);
+  return s === key ? undefined : s;
+}
+
+// changeText is what a change did, in the app's language.
+export function changeText(ch: Pick<Change, "summary" | "summary_code" | "summary_args" | "selected">, t: T): string {
+  const args = ch.summary_args ?? {};
+  const text = ch.summary_code ? known(t, `chg.${ch.summary_code}`, args) : undefined;
+  if (text === undefined) return ch.summary ?? "";
+  let s = text;
+  if (args.new_group) s += t("chg.newGroup", { group: args.new_group });
+  if (ch.selected) s += t("chg.selected", { group: ch.selected.group, member: ch.selected.member });
+  return s;
+}
+
+// reasonText is a known problem in the app's language, with a next step.
+export function reasonText(code: string | undefined, args: Args | undefined, raw: string, t: T): Human | undefined {
+  if (!code) return undefined;
+  let key = `reason.${code}`;
+  if (code === "sub.http") {
+    const status = args?.status;
+    if (status === "404") key += ".404";
+    else if (status === "401" || status === "403") key += ".denied";
   }
-  if (/subscription is neither share links, base64 nor Clash YAML/.test(message)) return { text: t("err.subFormat"), hint: t("err.subFormatHint"), raw };
-  if (/^fetch: /.test(message) && /(connection refused|no such host|i\/o timeout|deadline exceeded|network is unreachable|connection reset|tls:|x509|EOF)/i.test(message))
-    return { text: t("err.subNetwork"), hint: t("err.subNetworkHint"), raw };
-  if ((m = message.match(/listen tcp ([^:]+:\d+): bind: address already in use/))) return { text: t("err.portBusy", { addr: m[1] }), hint: t("err.portBusyHint"), raw };
-  if (/system proxy is not supported on this platform/.test(message)) return { text: t("err.sysproxyNA"), hint: t("err.sysproxyNAHint"), raw };
-  return undefined;
+  const text = known(t, key, args);
+  if (text === undefined) return undefined;
+  return { text, hint: known(t, `reason.${code}.hint`, args), raw };
+}
+
+// errorText is an API error for people: its reason translated when known,
+// otherwise the daemon's message and suggestion.
+export function errorText(body: ApiError, t: T): Human {
+  return reasonText(body.reason_code, body.reason_args, body.message, t) ?? { text: body.message, hint: body.suggestion, raw: body.message };
 }

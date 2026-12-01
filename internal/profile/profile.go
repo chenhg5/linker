@@ -578,6 +578,9 @@ func checkCycles(groups []ResolvedGroup, via map[string]string) error {
 	return findCycle(order, next)
 }
 
+// ErrCycle: groups or proxy chains (via) refer to each other in a loop.
+var ErrCycle = errors.New("cycle")
+
 func findCycle(order []string, next map[string][]string) error {
 	state := map[string]int{} // 0 new, 1 visiting, 2 done
 	var visit func(string, []string) error
@@ -585,7 +588,7 @@ func findCycle(order []string, next map[string][]string) error {
 		switch state[name] {
 		case 1:
 			loop := append(path[slices.Index(path, name):], name)
-			return fmt.Errorf("cycle: %s", strings.Join(loop, " -> "))
+			return fmt.Errorf("%w: %s", ErrCycle, strings.Join(loop, " -> "))
 		case 2:
 			return nil
 		}

@@ -1,3 +1,4 @@
+import { changeText } from "../errors";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, FlaskConical, GripVertical, Loader2, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
 import { api, type Explanation, type Rule, type RuleSource, type RuleTypes } from "../api";
@@ -165,7 +166,7 @@ export default function Rules() {
 
   const remove = async (i: number) => {
     try {
-      toast.ok((await api.removeRule(i)).summary);
+      toast.ok(changeText(await api.removeRule(i), t));
       setHit(undefined);
       reload();
       refresh();

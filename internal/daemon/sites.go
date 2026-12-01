@@ -254,7 +254,7 @@ func (s *Service) RouteSite(req api.SiteRouteRequest) (api.Change, error) {
 			return api.Change{}, err
 		}
 	}
-	var summary string
+	var sm summary
 	switch {
 	case req.Category != "":
 		i := slices.IndexFunc(SiteCategories, func(c siteCategory) bool { return c.ID == req.Category })
@@ -266,9 +266,9 @@ func (s *Service) RouteSite(req api.SiteRouteRequest) (api.Change, error) {
 			return api.Change{}, errorf(api.CodeNotFound, "categories: "+strings.Join(ids, ", "), "no category %q", req.Category)
 		}
 		p.Rules = setCategory(p.Rules, SiteCategories[i], policy)
-		summary = fmt.Sprintf("category %s goes through %s", req.Category, policy)
+		sm = sum(api.SumSiteCategory, "category %s goes through %s", "category", req.Category, "via", policy)
 		if off {
-			summary = fmt.Sprintf("category %s has no rule of its own now", req.Category)
+			sm = sum(api.SumSiteCategoryClear, "category %s has no rule of its own now", "category", req.Category)
 		}
 	case domain != "":
 		typ := profile.RuleDomainSuffix
@@ -276,18 +276,18 @@ func (s *Service) RouteSite(req api.SiteRouteRequest) (api.Change, error) {
 			typ = profile.RuleDomain
 		}
 		p.Rules = setSite(p.Rules, typ, domain, policy)
-		summary = fmt.Sprintf("%s goes through %s", domain, policy)
+		sm = sum(api.SumSiteDomain, "%s goes through %s", "domain", domain, "via", policy)
 		if off {
-			summary = fmt.Sprintf("%s has no rule of its own now", domain)
+			sm = sum(api.SumSiteDomainClear, "%s has no rule of its own now", "domain", domain)
 		}
 	case req.List != "":
 		if !slices.ContainsFunc(p.RuleSets, func(rs profile.RuleSet) bool { return rs.Name == req.List }) {
 			return api.Change{}, errorf(api.CodeNotFound, "`linker site list` shows rule lists", "no rule list %q", req.List)
 		}
 		p.Rules = setList(p.Rules, req.List, policy)
-		summary = fmt.Sprintf("rule list %s goes through %s", req.List, policy)
+		sm = sum(api.SumSiteList, "rule list %s goes through %s", "list", req.List, "via", policy)
 		if off {
-			summary = fmt.Sprintf("rule list %s is off", req.List)
+			sm = sum(api.SumSiteListOff, "rule list %s is off", "list", req.List)
 		}
 	default:
 		if n := len(p.Rules); n > 0 {
@@ -296,14 +296,12 @@ func (s *Service) RouteSite(req api.SiteRouteRequest) (api.Change, error) {
 			}
 		}
 		p.Rules = append(p.Rules, "MATCH,"+policy)
-		summary = fmt.Sprintf("everything else goes through %s", policy)
+		sm = sum(api.SumSiteFinal, "everything else goes through %s", "via", policy)
 	}
-	if added != "" {
-		summary += fmt.Sprintf(" (new group %q)", added)
-	}
-	ch, err := s.apply(p, req.DryRun, summary)
+	sm = sm.newGroup(added)
+	ch, err := s.apply(p, req.DryRun, sm)
 	if err == nil && ch.Applied {
-		s.event("route", "%s", summary)
+		s.event("route", "%s", sm.text)
 	}
 	return ch, err
 }
@@ -537,7 +535,7 @@ func (s *Service) UpdateRuleLists(ctx context.Context, names []string) ([]api.Ru
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.compiledFiles != nil && !sameFiles(s.compiledFiles, s.ruleSetFiles(s.prof)) {
-		if _, err := s.apply(s.prof, false, "rule lists downloaded"); err != nil {
+		if _, err := s.apply(s.prof, false, sum(api.SumRuleListsUpdated, "rule lists downloaded")); err != nil {
 			return results, err
 		}
 	}
@@ -613,7 +611,7 @@ func (s *Service) AddRuleList(ctx context.Context, req api.RuleListAdd) (api.Cha
 	}
 	body, err := s.downloadAny(ctx, u)
 	if err != nil {
-		return api.Change{}, errorf(api.CodeUnavailable, "check the address, or turn Linker on so it can download through a line", "download: %s", shortError(err))
+		return api.Change{}, reason(errorf(api.CodeUnavailable, "check the address, or turn Linker on so it can download through a line", "download: %s", shortError(err)), api.ReasonRuleListFetch)
 	}
 	l, err := ruleset.Convert(body)
 	if err != nil {
@@ -634,7 +632,7 @@ func (s *Service) AddRuleList(ctx context.Context, req api.RuleListAdd) (api.Cha
 	if name == "" {
 		name = listName(u, taken)
 	} else if taken(name) {
-		return api.Change{}, errorf(api.CodeConflict, "choose another name, or remove the old list", "a rule list named %q exists", name)
+		return api.Change{}, reason(errorf(api.CodeConflict, "choose another name, or remove the old list", "a rule list named %q exists", name), api.ReasonRuleListExists, "name", name)
 	} else if strings.ContainsAny(name, ",/\\") {
 		return api.Change{}, errorf(api.CodeBadRequest, "leave out commas and slashes", "name %q", name)
 	}
@@ -644,21 +642,19 @@ func (s *Service) AddRuleList(ctx context.Context, req api.RuleListAdd) (api.Cha
 	}
 	p.RuleSets = append(p.RuleSets, profile.RuleSet{Name: name, URL: u, Format: profile.RuleSetList, Interval: req.Interval})
 	p.Rules = setList(p.Rules, name, policy)
-	summary := fmt.Sprintf("rule list %s (%d rules, %s) goes through %s", name, l.Rules, l.Kind, policy)
+	sm := sum(api.SumRuleListAdded, "rule list %s (%d rules, %s) goes through %s", "name", name, "rules", l.Rules, "kind", l.Kind, "via", policy)
 	if l.Rules < 0 {
-		summary = fmt.Sprintf("rule list %s (%s) goes through %s", name, l.Kind, policy)
+		sm = sum(api.SumRuleListAddedKind, "rule list %s (%s) goes through %s", "name", name, "kind", l.Kind, "via", policy)
 	}
-	if added != "" {
-		summary += fmt.Sprintf(" (new group %q)", added)
-	}
+	sm = sm.newGroup(added)
 	if !req.DryRun {
 		if _, err := s.storeRuleList(name, l); err != nil {
 			return api.Change{}, errorf(api.CodeInternal, "", "%v", err)
 		}
 	}
-	ch, err := s.apply(p, req.DryRun, summary)
+	ch, err := s.apply(p, req.DryRun, sm)
 	if err == nil && ch.Applied {
-		s.event("rules", "%s", summary)
+		s.event("rules", "%s", sm.text)
 	}
 	return ch, err
 }
@@ -683,7 +679,7 @@ func (s *Service) RemoveRuleLists(req api.NamesRequest) (api.Change, error) {
 		r, err := profile.ParseRule(line)
 		return err == nil && r.Type == profile.RuleRuleSet && contains(gone, r.Value)
 	})
-	ch, err := s.apply(p, req.DryRun, "rule lists removed: "+strings.Join(gone, ", "))
+	ch, err := s.apply(p, req.DryRun, sum(api.SumRuleListsRemoved, "rule lists removed: %s", "names", strings.Join(gone, ", ")))
 	if err == nil && ch.Applied {
 		for _, n := range gone {
 			base := s.ruleListBase(n)

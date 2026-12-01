@@ -74,7 +74,7 @@ export default function Settings() {
       if (!("menu_bar_speed" in patch)) delete body.menu_bar_speed;
       setS({ ...s, ...patch });
       const ch = await api.putSettings(body);
-      if (ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
+      if (ch.summary_code !== "settings.unchanged" && ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
       ch.warnings?.forEach((w) => toast.fail(w));
       await load();
       refresh();

@@ -1,6 +1,7 @@
+import { changeText } from "../errors";
 import { useState } from "react";
 import { Cable, Check, Plus, Trash2, Wifi, WifiOff } from "lucide-react";
-import { api, type NetworkInfo, type NetworkPolicy } from "../api";
+import { api, type Change, type NetworkInfo, type NetworkPolicy } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Segmented, usePoll, useToast } from "./ui";
@@ -17,10 +18,10 @@ export function NetworkPolicies() {
   const [adding, setAdding] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const run = async (f: () => Promise<{ summary?: string }>) => {
+  const run = async (f: () => Promise<Change>) => {
     setBusy(true);
     try {
-      toast.ok((await f()).summary ?? "");
+      toast.ok(changeText(await f(), t));
       reload();
       refresh();
       return true;

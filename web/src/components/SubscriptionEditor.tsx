@@ -1,3 +1,4 @@
+import { changeText } from "../errors";
 import { useEffect, useState } from "react";
 import { ArrowRight, Plus, X } from "lucide-react";
 import { api, type RenameRule, type Subscription, type SubscriptionPreview, type SubscriptionSet } from "../api";
@@ -44,7 +45,7 @@ export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription
     setBusy(true);
     try {
       const ch = await api.setSubscription(req());
-      toast.ok(ch.summary);
+      toast.ok(changeText(ch, t));
       for (const w of ch.warnings ?? []) toast.fail(w);
       onDone();
     } catch (e) {

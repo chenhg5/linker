@@ -1,3 +1,4 @@
+import { changeText } from "../errors";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowRight, Radio, Split, X } from "lucide-react";
 import { api, type Request } from "../api";
@@ -84,7 +85,7 @@ export default function Requests() {
 
   const close = async (id?: string) => {
     try {
-      toast.ok((await api.closeConnection(id)).summary);
+      toast.ok(changeText(await api.closeConnection(id), t));
       reload();
     } catch (e) {
       toast.fail(e);
@@ -205,7 +206,7 @@ function Detail({ r, running, onClose, onDisconnect, onMore }: { r: Request; run
     if (via === route || busy) return;
     setBusy(true);
     try {
-      toast.ok((await api.routeSite({ domain: site, via })).summary);
+      toast.ok(changeText(await api.routeSite({ domain: site, via }), t));
       reload();
     } catch (e) {
       toast.fail(e);
