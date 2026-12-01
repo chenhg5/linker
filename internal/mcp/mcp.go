@@ -201,6 +201,13 @@ var tools = []tool{
 	{Name: "get_stats", Description: "Data used per day (last N days, default 30) and per month, each split by app and by line (node, DIRECT, REJECT), largest first. Use to answer how much an app or a line used.",
 		InputSchema: schema(map[string]any{"days": map[string]any{"type": "integer", "description": "how many recent days, 1 to 90 (default 30)"}}),
 		Annotations: readOnly, call: query("/v1/stats")},
+	{Name: "get_usage_series", Description: "Data used over time by one dimension: app (program), line (node, DIRECT, REJECT) or device (other devices using Linker over the LAN, named as on the Devices page). Range today is hourly; 7d and 30d are daily. Items are largest first, each with its own curve; the rest are one item Other. Use to answer which app, line or device used the most, and when.",
+		InputSchema: schema(map[string]any{
+			"by":    map[string]any{"type": "string", "enum": []string{"app", "line", "device"}, "description": "dimension (default app)"},
+			"range": map[string]any{"type": "string", "enum": []string{"today", "7d", "30d"}, "description": "time range (default 7d)"},
+			"top":   map[string]any{"type": "integer", "description": "items before the rest are one Other, 1 to 50 (default 10)"},
+		}),
+		Annotations: readOnly, call: query("/v1/stats/series")},
 	{Name: "get_network", Description: "The network this computer is on (interface, wifi/ethernet, gateway IP, router MAC, Wi-Fi name when the OS reveals it: macOS 14+ hides it without Location permission), the network policies, and what the matching one sets on top of the person's own mode and lines.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/network")},
 	{Name: "set_network_policy", Description: "Add or replace (by name) a network policy: on matching networks Linker uses this mode and/or these group members, like Surge's SSID policies (e.g. home Wi-Fi direct, the office through one line). It overlays the person's settings without saving them; leaving the network restores theirs. Match by router MAC (here=true takes this network's; needs no permission), gateway IP, cidr (this computer's address range), ssid or type. First matching policy wins.",

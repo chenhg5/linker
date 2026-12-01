@@ -119,6 +119,29 @@ rules:
     { mode: 0o600 },
   );
 
+  // Data used so far: two days and three hours, by app, line and LAN
+  // device (192.0.2.x stands in for phones on the LAN), with more apps than
+  // the ranking shows so "Other" appears.
+  {
+    const pad = (n) => String(n).padStart(2, "0");
+    const date = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const now = new Date();
+    const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+    const MB = 1 << 20;
+    const bucket = (k) => {
+      const apps = { Safari: [k * 3 * MB, k * 90 * MB], Telegram: [k * MB, k * 25 * MB], Slack: [k * MB, k * 8 * MB] };
+      for (let i = 1; i <= 12; i++) apps[`helper-${i}`] = [k * 10000, k * (13 - i) * 100000];
+      return {
+        apps,
+        vias: { "Tokyo 01": [k * 4 * MB, k * 100 * MB], DIRECT: [k * MB, k * 24 * MB] },
+        devices: { "192.0.2.20": [k * MB, k * 30 * MB], "192.0.2.21": [k * 100000, k * 2 * MB] },
+      };
+    };
+    const hours = {};
+    for (const h of [Math.max(0, now.getHours() - 2), now.getHours()]) hours[`${date(now)}T${pad(h)}`] = bucket(1);
+    fs.writeFileSync(path.join(home, "stats.json"), JSON.stringify({ version: 2, days: { [date(yesterday)]: bucket(3), [date(now)]: bucket(2) }, hours }), { mode: 0o600 });
+  }
+
   const daemonLog = fs.openSync(path.join(OUT, "daemon.log"), "w");
   // A foreign application's configuration lives in a separate fake OS home.
   // Only the daemon receives this HOME; Playwright keeps its browser cache.
@@ -471,6 +494,36 @@ async function interactions(browser, base, api, shots) {
       ]) {
         await page.locator("main button", { hasText: new RegExp(`^${label}$`) }).first().click();
         await until(async () => (await api("GET", "/v1/status")).mode === mode, `mode ${mode}`);
+      }
+    });
+
+    await step(page, problems, shots, "Data usage: ranges, dimensions, one Other item, an item's curve", async () => {
+      await go("stats");
+      const items = page.locator("main [data-item]");
+      const title = page.locator("main [data-chart-title]");
+      await items.first().waitFor();
+      const names = await items.evaluateAll((els) => els.map((e) => e.getAttribute("data-item")));
+      // 15 apps: the top 10, then one "Other", last.
+      if (names.length !== 11 || names[0] !== "Safari" || names[10] !== "Other") throw new Error(`apps ranking: ${names.join(", ")}`);
+      if ((await items.last().locator("span").first().innerText()) !== "Other") throw new Error("Other is not labelled Other");
+      await items.nth(1).click();
+      await until(async () => (await title.innerText()) === "Telegram", "Telegram in the chart");
+      if ((await items.nth(1).getAttribute("aria-pressed")) !== "true") throw new Error("picked item not pressed");
+      await page.locator("main button", { hasText: /^Show all$/ }).click();
+      await until(async () => (await title.innerText()) === "All traffic", "back to all traffic");
+      await page.locator("main button", { hasText: /^Today$/ }).first().click();
+      await until(async () => (await page.locator("main [data-chart] [aria-label]").count()) === 24, "24 hourly bars");
+      await page.locator("main button", { hasText: /^By line$/ }).click();
+      await until(async () => (await items.first().getAttribute("data-item")) === "Tokyo 01", "lines ranked");
+      await page.locator("main button", { hasText: /^By device$/ }).click();
+      await until(async () => (await items.first().getAttribute("data-item")) === "192.0.2.20", "devices ranked");
+      await page.locator("main button", { hasText: /^30 days$/ }).click();
+      await until(async () => (await page.locator("main [data-chart] [aria-label]").count()) === 30, "30 daily bars");
+      for (const width of [860, 1100]) {
+        await page.setViewportSize({ width, height: 800 });
+        await sleep(150);
+        const found = await overflow(page);
+        if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
       }
     });
 

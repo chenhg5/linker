@@ -601,6 +601,39 @@ type UsageDay struct {
 	Devices []UsageItem `json:"devices"`
 }
 
+// UsageSeries is GET /v1/stats/series: data used over time by app, line
+// or device, for today (hourly), the last 7 or 30 days (daily). Items are
+// the largest first, each with its own curve; the rest are one item
+// "Other" (Other true), always last.
+type UsageSeries struct {
+	By    string `json:"by"`    // app, line or device
+	Range string `json:"range"` // today, 7d or 30d
+	// Buckets are local hours (2006-01-02T15) for today, dates otherwise.
+	Buckets []string          `json:"buckets"`
+	Total   []UsagePoint      `json:"total"` // per bucket
+	Up      int64             `json:"up"`
+	Down    int64             `json:"down"`
+	Items   []UsageSeriesItem `json:"items"`
+}
+
+// UsagePoint is the bytes of one bucket.
+type UsagePoint struct {
+	Up   int64 `json:"up"`
+	Down int64 `json:"down"`
+}
+
+// UsageSeriesItem is one app, line or device: its total and its curve
+// (one point per bucket). Label is a device's name as the Devices page
+// shows it.
+type UsageSeriesItem struct {
+	Name   string       `json:"name"`
+	Label  string       `json:"label,omitempty"`
+	Up     int64        `json:"up"`
+	Down   int64        `json:"down"`
+	Series []UsagePoint `json:"series"`
+	Other  bool         `json:"other,omitempty"`
+}
+
 // UsageItem is the bytes one app or line moved.
 type UsageItem struct {
 	Name string `json:"name"`
