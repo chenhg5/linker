@@ -32,6 +32,7 @@ class LinkerTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
+        Log.i(TAG, "tile: click")
         if (VpnService.prepare(this) != null) {
             openApp()
             return

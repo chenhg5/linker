@@ -45,8 +45,11 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `ui/LinesScreen.kt` | Lines: by country, search, region and source filters, speed sort and test, pick a line (`web/src/pages/Locations.tsx`) |
 | `ui/RequestsScreen.kt` | Requests: open and recent connections, app, rule, line, traffic, why one failed; close (`web/src/pages/Requests.tsx`) |
 | `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links, about (`web/src/pages/Subscriptions.tsx`, the import dialog) |
-| `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all but them, and the app picker |
+| `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all except them, and the app picker |
+| `ui/AutoConnectSection.kt` | Connect automatically in Settings: connect at startup, Always-on VPN and lockdown state, the system's VPN settings |
 | `LinkerTileService.kt` | The Quick Settings tile: connect and disconnect, with the line in use |
+| `BootReceiver.kt` | Connect at startup: after a restart or an update, connect again if Linker was connected |
+| `VpnState.kt` | What the VPN process tells the app: whether the person wants the VPN on, Always-on and lockdown |
 | `AppLabels.kt` | Names and icons of the apps behind connections |
 | `Region.kt` | Where a node is: its measured exit, else a guess from its name (a port of `web/src/region.ts`) |
 

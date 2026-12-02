@@ -139,12 +139,15 @@ The cost is one JVM and one Go runtime per process, about 20–30 MB more RSS. T
 - `Builder.setHttpProxy` (Android 10+) is offered as an advanced switch. Some apps that ignore VPN routes still honour it.
 
 **Always-on and lockdown**
-- `SUPPORTS_ALWAYS_ON` is declared. The service starts from `tunnel.json` when the system brings it up.
-- The Settings page links to the system's VPN settings for "Always-on" and "Block connections without VPN".
+- `SUPPORTS_ALWAYS_ON` is declared. The service starts from `tunnel.json` when the system brings it up. A start the person does not watch (Always-on, boot, a notice's Connect) that fails, or finds no `tunnel.json` because Linker never connected, posts a notice instead of failing silently.
+- When the system starts the service while the VPN already runs (Always-on just turned on, or after the boot receiver), it keeps the running core and its connections.
+- Settings, under "Connect automatically", links to the system's VPN settings for "Always-on VPN" and "Block connections without VPN". While the VPN runs it says which are on: only the VpnService can ask (`isAlwaysOn`, `isLockdownEnabled`, Android 10+), so the service writes `vpn-system.json` for the app.
+- Disconnecting with lockdown on leaves apps with no internet. Linker still disconnects, as asked, and posts a notice that says so, with Connect.
 
 **Boot**
-- A `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` receiver restarts the VPN if it was on and the user enabled "Start on boot". Always-on VPN is the recommended way.
-- `tunnel.json` lives in credential-encrypted storage, so the tunnel can start only after the first unlock. Same as iOS.
+- "Connect at startup" (off by default): a `BOOT_COMPLETED` and `MY_PACKAGE_REPLACED` receiver connects again if the VPN was on. "On" is the `vpn-on` file: written when the VPN starts, removed when the person disconnects or another VPN takes over, kept when the system stops the process or the phone shuts down. Always-on VPN is the recommended way.
+- The receiver starts the service directly, without the daemon or the UI. It needs VPN permission already granted; it cannot ask.
+- `tunnel.json` lives in credential-encrypted storage, so the tunnel can start only after the first unlock (`BOOT_COMPLETED`, not `LOCKED_BOOT_COMPLETED`). Same as iOS.
 
 **Quick Settings tile**
 - `TileService` with `TOGGLEABLE_TILE`. It shows on or off and the current line, and a tap toggles the VPN.

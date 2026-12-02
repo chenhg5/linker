@@ -40,10 +40,16 @@ class LinkerApplication : Application() {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
             NotificationChannel(CHANNEL_VPN, getString(R.string.channel_vpn), NotificationManager.IMPORTANCE_LOW),
         )
+        // The VPN went off without the person seeing it (startup, Always-on,
+        // lockdown): worth a sound.
+        getSystemService(NotificationManager::class.java).createNotificationChannel(
+            NotificationChannel(CHANNEL_ALERTS, getString(R.string.channel_alerts), NotificationManager.IMPORTANCE_DEFAULT),
+        )
     }
 
     companion object {
         const val CHANNEL_VPN = "vpn"
+        const val CHANNEL_ALERTS = "alerts"
         private const val TAG = "Linker"
     }
 }

@@ -288,14 +288,56 @@ python3 "$HERE/ui.py" tap Home; sleep 1
 # The Quick Settings tile connects and disconnects (the VPN is off here).
 TILE=$PKG/.LinkerTileService
 adb shell cmd statusbar add-tile $TILE; sleep 2
+# First in the list, so the screenshot shows it on the first page.
+tiles=$(adb shell settings get secure sysui_qs_tiles | tr -d '\r')
+mine="custom($TILE)"
+rest=$(echo "$tiles" | tr ',' '\n' | grep -vF "$mine" | paste -sd, -)
+adb shell settings put secure sysui_qs_tiles "'$mine,$rest'"; sleep 2
 adb shell cmd statusbar click-tile $TILE
 i=0
 until tun_up; do i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1; done
 [ $i -lt 20 ] && ok "tile: connects" || bad "tile: did not connect"
-adb shell cmd statusbar expand-settings; sleep 3; shot 8-tile
+echo "sysui_qs_tiles: $(adb shell settings get secure sysui_qs_tiles)" >> "$T/vpn.txt"
+# The panel opens on the page last shown: swipe back to the first one.
+adb shell cmd statusbar expand-settings; sleep 3
+for _ in 1 2 3; do adb shell input swipe 150 600 950 600 200; sleep 1; done
+shot 8-tile
+python3 "$HERE/ui.py" has Linker && ok "tile: shown in Quick Settings" || bad "tile: not on the first page"
 adb shell cmd statusbar collapse; sleep 1
-adb shell cmd statusbar click-tile $TILE
+
+# Connect at startup: turn it on in Settings (the VPN is on, from the tile),
+# then update Linker (MY_PACKAGE_REPLACED, as after a restart: the same
+# receiver): the VPN comes back by itself.
+timeout 30 adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 2
+python3 "$HERE/ui.py" tap Settings; sleep 2
+adb shell input swipe 540 1900 540 500 300; sleep 1
+adb shell input swipe 540 1900 540 500 300; sleep 2
+if python3 "$HERE/ui.py" tap "Connect at startup"; then
+	sleep 2
+	python3 "$HERE/ui.py" has "Always-on VPN is off." && ok "Settings: says whether Always-on VPN is on" || bad "Settings: Always-on state missing"
+	shot 9-auto-connect
+else
+	bad "Settings: Connect at startup"
+fi
+reinstall() {
+	adb logcat -c
+	adb install -r -t "$APK" >> "$T/install.log" 2>&1
+}
+reinstall
+i=0
+until tun_up && adb logcat -d -s LinkerBoot 2> /dev/null | grep -q "connecting"; do
+	i=$((i + 1)); [ $i -ge 30 ] && break; sleep 1
+done
+[ $i -lt 30 ] && ok "connect at startup: the VPN comes back after an update" || bad "connect at startup: VPN not back after an update"
+# Turned off by the person: it stays off. After an update the system binds
+# the tile again only once Quick Settings shows it.
+adb shell cmd statusbar expand-settings; sleep 3
+adb shell cmd statusbar click-tile $TILE; sleep 2
+adb shell cmd statusbar collapse
 tun_gone && ok "tile: disconnects" || bad "tile: did not disconnect"
+reinstall; sleep 8
+adb logcat -d -s LinkerBoot 2> /dev/null | grep -q "was not connected" && ! tun_up \
+	&& ok "connect at startup: stays off when the person disconnected" || bad "connect at startup: reconnected after the person disconnected"
 
 # 3. Per-app VPN, exclude: the shell bypasses the VPN, so it goes direct.
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "android: {per_app: exclude, apps: [com.android.shell]}" > "$T/p3.yaml"
