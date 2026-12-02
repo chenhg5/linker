@@ -273,7 +273,7 @@ class LinkerVpnService : VpnService() {
                     name = lp.interfaceName ?: ""
                     // The core's "local" DNS server asks these: Go cannot
                     // read Android's resolvers itself.
-                    l.updateDNSServers(JSONArray(lp.dnsServers.mapNotNull { it.hostAddress }).toString())
+                    l.updateDNSServers(dnsJSON(lp))
                     l.updateDefaultInterface(name, metered, false)
                 }
 
@@ -288,6 +288,11 @@ class LinkerVpnService : VpnService() {
                     l.updateDefaultInterface("", false, false)
                 }
             }
+            // The DNS servers at once: the core's first lookups (rule
+            // sets) come before the callback below first reports them.
+            physicalNetwork(cm)?.let { n ->
+                cm.getLinkProperties(n)?.let { lp -> l.updateDNSServers(dnsJSON(lp)) }
+            }
             // The best physical network. Not registerDefaultNetworkCallback:
             // this app's own default network is its VPN once it is up.
             val request = NetworkRequest.Builder()
@@ -301,6 +306,18 @@ class LinkerVpnService : VpnService() {
             }
             networkCallback = cb
         }
+
+        /** A connected physical (not VPN) network with internet, if any. */
+        @Suppress("DEPRECATION") // allNetworks: the callback reports later changes
+        private fun physicalNetwork(cm: ConnectivityManager): Network? =
+            cm.allNetworks.firstOrNull { n ->
+                cm.getNetworkCapabilities(n)?.let {
+                    it.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+                        it.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                } == true
+            }
+
+        private fun dnsJSON(lp: LinkProperties): String = JSONArray(lp.dnsServers.mapNotNull { it.hostAddress }).toString()
 
         override fun closeDefaultInterfaceMonitor(l: InterfaceListener) {
             networkCallback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
