@@ -4,11 +4,19 @@ import androidx.compose.foundation.clickable
 import android.content.Context
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.PlainTooltip
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
+import androidx.compose.material3.rememberTooltipState
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
@@ -40,7 +48,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -256,15 +263,26 @@ fun LinesScreen(
                         Text(stringResource(R.string.nav_lines), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         Text(stringResource(R.string.lines_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    // Test speed: the lines shown (a count on it when filtered).
+                    val testLabel = if (shown.size < all.size) pluralStringResource(R.plurals.loc_test_n, shown.size, shown.size) else stringResource(R.string.lines_test)
+                    IconAction(testLabel, enabled = !testing && shown.isNotEmpty(), onClick = { onTest(shown.map { it.name }) }) {
+                        if (testing) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        } else {
+                            BadgedBox(badge = { if (shown.size < all.size) Badge { Text(shown.size.toString()) } }) {
+                                Icon(painterResource(R.drawable.ic_speed), contentDescription = null)
+                            }
+                        }
+                    }
                     if (exit != null) {
-                        IconButton(onClick = {
+                        IconAction(stringResource(R.string.loc_locate_current, status.label(exit)), onClick = {
                             // Clear what hides it, then scroll to it.
                             if (shown.none { it.name == exit }) {
                                 query = ""; searching = false; region = ALL; source = ALL
                             }
                             locate = true
                         }) {
-                            Icon(Icons.Filled.LocationOn, contentDescription = stringResource(R.string.loc_locate_current, status.label(exit)))
+                            Icon(painterResource(R.drawable.ic_locate), contentDescription = null)
                         }
                     }
                     SearchButton(stringResource(R.string.lines_search)) { searching = true }
@@ -308,32 +326,24 @@ fun LinesScreen(
                 if (searching || query.isNotEmpty()) {
                     SearchField(query, { query = it }, stringResource(R.string.lines_search), onClose = { query = ""; searching = false })
                 }
-                // One row: region chips, then Test speed for the lines shown.
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (regionCounts.size > 1) {
-                        val names = all.associate { it.region to it.regionLabel }
-                        val showing = if (moreRegions) regionCounts.keys.sortedByDescending { regionCounts[it] } else chips
-                        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            item { FilterChip(selected = regionOn == ALL, onClick = { region = ALL }, label = { Text(stringResource(R.string.all)) }) }
-                            items(showing, key = { it }) { r ->
-                                FilterChip(selected = regionOn == r, onClick = { region = r }, label = { Text("${names[r] ?: r} ${regionCounts[r]}") })
-                            }
-                            if (hidden > 0 || moreRegions) {
-                                item {
-                                    FilterChip(
-                                        selected = false,
-                                        onClick = { moreRegions = !moreRegions },
-                                        label = { Text(if (moreRegions) stringResource(R.string.loc_fewer) else stringResource(R.string.loc_more_regions, hidden.toString())) },
-                                    )
-                                }
+                // The whole row for regions; it scrolls, "N more" last.
+                if (regionCounts.size > 1) {
+                    val names = all.associate { it.region to it.regionLabel }
+                    val showing = if (moreRegions) regionCounts.keys.sortedByDescending { regionCounts[it] } else chips
+                    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        item { FilterChip(selected = regionOn == ALL, onClick = { region = ALL }, label = { Text(stringResource(R.string.all)) }) }
+                        items(showing, key = { it }) { r ->
+                            FilterChip(selected = regionOn == r, onClick = { region = r }, label = { Text("${names[r] ?: r} ${regionCounts[r]}") })
+                        }
+                        if (hidden > 0 || moreRegions) {
+                            item {
+                                FilterChip(
+                                    selected = false,
+                                    onClick = { moreRegions = !moreRegions },
+                                    label = { Text(if (moreRegions) stringResource(R.string.loc_fewer) else stringResource(R.string.loc_more_regions, hidden.toString())) },
+                                )
                             }
                         }
-                    } else {
-                        Spacer(Modifier.weight(1f))
-                    }
-                    OutlinedButton(onClick = { onTest(shown.map { it.name }) }, enabled = !testing && shown.isNotEmpty()) {
-                        if (testing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                        else Text(if (shown.size < all.size) pluralStringResource(R.plurals.loc_test_n, shown.size, shown.size) else stringResource(R.string.lines_test))
                     }
                 }
             }
@@ -405,6 +415,19 @@ fun LinesScreen(
         }
         // Advanced: every other policy group, as the desktop's Policies page.
         if (status != null) policyGroupItems(status, onOpenGroup)
+    }
+}
+
+/** An icon in the title row; a long press shows what it does. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IconAction(description: String, enabled: Boolean = true, onClick: () -> Unit, icon: @Composable () -> Unit) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = { PlainTooltip { Text(description) } },
+        state = rememberTooltipState(),
+    ) {
+        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) { icon() }
     }
 }
 

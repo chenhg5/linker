@@ -179,7 +179,7 @@ private fun ModuleRow(m: Module, onClick: () -> Unit) {
             Text(m.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (m.hasUpdate) Tag(stringResource(R.string.mod_update_available), tones.warn)
             Tag(
-                stringResource(if (m.enabled) R.string.state_on else R.string.state_off),
+                stringResource(if (m.enabled) R.string.module_on else R.string.module_off),
                 if (m.enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
