@@ -283,7 +283,7 @@ private fun ScoreBadge(sc: MemberScore?) {
 }
 
 @Composable
-private fun Tag(text: String, tone: Color) {
+internal fun Tag(text: String, tone: Color) {
     Text(
         text,
         style = MaterialTheme.typography.labelSmall,
