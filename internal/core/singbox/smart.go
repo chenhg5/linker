@@ -2,6 +2,7 @@ package singbox
 
 import (
 	"context"
+	"math"
 	"net"
 	"slices"
 	"sync"
@@ -301,18 +302,13 @@ func (s *smart) Scores() (map[string]core.MemberScore, *core.GroupSwitch) {
 	defer s.mu.Unlock()
 	out := map[string]core.MemberScore{}
 	for i, sc := range s.scoresLocked(s.now()) {
-		out[s.tags[i]] = core.MemberScore{
-			Score:       int(sc.Score + 0.5),
-			SuccessRate: float64(int(sc.Success*100+0.5)) / 100,
-			LatencyMS:   int(sc.Latency + 0.5),
-			Samples:     sc.Samples,
-			Down:        sc.Down,
+		m := core.MemberScore{Score: int(sc.Score + 0.5), Samples: sc.Samples, Down: sc.Down, DownReason: sc.DownCode, Failures: sc.Failures}
+		if sc.Known {
+			m.SuccessRate = math.Round(sc.Success*100) / 100
+			m.LatencyMS = int(sc.Latency + 0.5)
+			m.Few = sc.Few()
 		}
-		if !sc.Known {
-			m := out[s.tags[i]]
-			m.SuccessRate, m.LatencyMS = 0, 0
-			out[s.tags[i]] = m
-		}
+		out[s.tags[i]] = m
 	}
 	var last *core.GroupSwitch
 	if s.last != nil {

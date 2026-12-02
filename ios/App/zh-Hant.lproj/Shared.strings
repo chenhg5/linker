@@ -157,6 +157,14 @@
 "pol.backupUsing" = "正在用 {name}，排在前面的成員不可用：";
 "pol.backupWhy" = "{name}：{reason}";
 "pol.builtin" = "內建";
+"pol.detailDownCheck" = "無法使用：最近一次測速失敗。";
+"pol.detailDownFailures" = "無法使用：連續 {n} 次連線失敗。";
+"pol.detailFew" = "剛開始統計：最近的結果太少，還算不出成功率。";
+"pol.detailMs" = "成功時平均 {ms} 毫秒。";
+"pol.detailNoMs" = "最近沒有成功的結果，沒有平均耗時。";
+"pol.detailRate" = "最近的連線和測速成功 {rate}%。";
+"pol.detailResults" = "保留了 {n} 次結果。";
+"pol.detailScore" = "{score} 分（滿分 100）。";
 "pol.downCheck" = "健康檢查失敗（{err}）";
 "pol.downFailures" = "連續 {n} 次連線失敗（{err}）";
 "pol.empty" = "還沒有策略群組";
@@ -169,9 +177,11 @@
 "pol.onBackup" = "備用中";
 "pol.otherMembers" = "策略群組和其他";
 "pol.score" = "{n} 分";
-"pol.scoreDetail" = "{score} 分（滿分 100）：最近的連線和測速成功 {rate}%，平均 {ms} 毫秒（{n} 次結果）";
 "pol.scoreDetailNone" = "還沒有結果";
 "pol.scoreDown" = "無法使用";
+"pol.scoreDownCheck" = "測速失敗";
+"pol.scoreDownFailures" = "連續 {n} 次失敗";
+"pol.scoreFew" = "剛開始統計";
 "pol.scoreUntested" = "未測";
 "pol.search" = "搜尋節點";
 "pol.searchGroup" = "在「{group}」中搜尋";
