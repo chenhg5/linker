@@ -986,6 +986,45 @@ async function interactions(browser, base, api, shots) {
       if (after !== before) throw new Error(`site rule not removed (${before} -> ${after})`);
     });
 
+    await step(page, problems, shots, "Sites page: no page-wide duration; Temporary 1 hour in a row's route menu, then +1 hour and End now on the row", async () => {
+      const host = "temp-ui.example";
+      await api("POST", "/v1/sites/route", { domain: host, via: "proxy" });
+      await go("sites");
+      // The duration is no longer a control at the top of the page.
+      if (await page.locator("main [data-duration]").count()) throw new Error("a duration control is on the page outside a route menu");
+      if (await page.locator('main [role=group][aria-label="Duration"], main [role=group][aria-label="How long"]').count())
+        throw new Error("a page-wide duration control is still there");
+      const row = page.locator("main div.px-5").filter({ has: page.locator(`button[aria-label="Remove ${host}"]`) });
+      await row.waitFor();
+      if (await row.locator("[data-temp-tag]").count()) throw new Error("time left shown before any temporary route");
+      await row.locator('button[aria-haspopup="menu"]').click();
+      const menu = page.locator("[role=menu]");
+      await menu.locator("[data-duration]").waitFor();
+      // For good by default; Temporary offers the durations and says what it means.
+      if ((await menu.locator('[data-duration] button[aria-pressed="true"]').textContent()) !== "Permanent") throw new Error("the menu does not start at Permanent");
+      await menu.locator("[data-duration] button", { hasText: "Temporary" }).click();
+      await menu.locator("[data-duration] button", { hasText: "1 hour" }).click();
+      if (!(await menu.textContent()).includes("goes the way it did before")) throw new Error("no explanation of Temporary");
+      await menu.getByRole("menuitem", { name: "Direct" }).click();
+      const rule = await until(async () => (await api("GET", "/v1/temporary")).rules.find((x) => x.subject === `site:${host}`), "temporary rule");
+      const end = Date.parse(rule.expires);
+      if (Math.abs(end - Date.now() - 3600e3) > 120e3) throw new Error(`does not end in an hour: ${rule.expires}`);
+      const tag = row.locator("[data-temp-tag]");
+      await tag.waitFor();
+      if (!/left/.test(await tag.textContent())) throw new Error(`time left not shown: ${await tag.textContent()}`);
+      await tag.click();
+      await page.getByRole("dialog").locator("button", { hasText: "+1 hour" }).click();
+      await until(async () => {
+        const r = (await api("GET", "/v1/temporary")).rules.find((x) => x.subject === `site:${host}`);
+        return r && Date.parse(r.expires) >= end + 3600e3 - 1000;
+      }, "extended by an hour");
+      await tag.click();
+      await page.getByRole("dialog").locator("button", { hasText: "End now" }).click();
+      await until(async () => !(await api("GET", "/v1/temporary")).rules.some((x) => x.subject === `site:${host}`), "ended");
+      await tag.waitFor({ state: "detached" });
+      await api("POST", "/v1/sites/route", { domain: host, via: "off" });
+    });
+
     await step(page, problems, shots, "Clash config: the import dialog previews what comes in and what it replaces", async () => {
       await go("locations");
       await page.click("main button:has-text('Add')");
