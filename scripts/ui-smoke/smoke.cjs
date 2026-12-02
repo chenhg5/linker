@@ -527,6 +527,80 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Requests: search, folded filters with removable tags, remembered; Route… opens the site choice", async () => {
+      // Requests through Linker's own port; the lines point at a closed
+      // port, so nothing leaves the machine, but each request is listed.
+      const listen = (await api("GET", "/v1/status")).listen;
+      const [host, port] = [listen.slice(0, listen.lastIndexOf(":")), Number(listen.slice(listen.lastIndexOf(":") + 1))];
+      const via = (site) =>
+        new Promise((done) => {
+          const req = http.request({ host, port, method: "GET", path: `http://${site}/`, headers: { host: site } }, (res) => (res.resume(), res.on("end", done)));
+          req.on("error", done);
+          req.setTimeout(3000, () => (req.destroy(), done()));
+          req.end();
+        });
+      for (const site of ["a.example.com", "b.example.com", "c.example.com", "one.test", "two.test", "three.test"]) await via(site);
+      await until(async () => (await api("GET", "/v1/requests?limit=100")).requests.filter((r) => /example\.com|\.test$/.test(r.host)).length >= 6, "requests listed");
+      await go("requests");
+      const shown = page.locator("main [data-shown]");
+      const filters = page.locator("main button[aria-expanded]", { hasText: /^Filters/ });
+      if ((await filters.getAttribute("aria-expanded")) !== "false") throw new Error("filters not folded at first");
+      await filters.click();
+      const rule = page.locator('main [role=group][aria-label="Rule"] button', { hasText: "example.com" });
+      await rule.first().click();
+      await until(async () => (await filters.innerText()).trim() === "Filters · 1", "filter count on the button");
+      await until(async () => /^3 of /.test(await shown.innerText()), "three example.com requests");
+      // Remembered, folded or open, and removable from its tag.
+      await go("requests");
+      await until(async () => /^3 of /.test(await shown.innerText()), "filter remembered after reload");
+      if ((await filters.getAttribute("aria-expanded")) !== "true") throw new Error("open filters not remembered");
+      await page.locator("main button[aria-label^='Remove filter']").click();
+      await until(async () => !/^3 of /.test(await shown.innerText()), "tag removes the filter");
+      await filters.click();
+      await page.locator("main input[aria-label^='Filter']").fill("two.test");
+      await until(async () => /^1 of /.test(await shown.innerText()), "search");
+      // Route… opens the details at "From now on, send … via", focused.
+      const row = page.locator("main [data-request]").first();
+      await row.hover();
+      await row.locator("button", { hasText: "Route…" }).click();
+      await until(async () => page.evaluate(() => !!document.activeElement?.closest("[data-route-site]")), "the site choice focused");
+      await page.keyboard.press("Escape");
+      await page.locator("main input[aria-label^='Filter']").fill("");
+      for (const width of [860, 1100]) {
+        await page.setViewportSize({ width, height: 800 });
+        await sleep(150);
+        const found = await overflow(page);
+        if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+      }
+    });
+
+    await step(page, problems, shots, "Policy groups: a big group has its own search and region filter; the current member is marked", async () => {
+      const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
+      const names = Array.from({ length: 30 }, (_, i) => `${i % 2 ? "🇯🇵 Osaka" : "🇺🇸 Dallas"} Q${String(i).padStart(2, "0")}`);
+      await api("POST", "/v1/nodes/import", { text: names.map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n") });
+      try {
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        await go("policies");
+        const card = page.locator('main [data-group="Proxy"]');
+        await card.waitFor();
+        if (!(await card.locator("[data-group-current]").innerText()).includes("Tokyo 01")) throw new Error("no current member in the header");
+        if ((await card.locator('[data-member="Tokyo 01"]').getAttribute("aria-current")) !== "true") throw new Error("the current member is not marked");
+        const members = card.locator("[data-member]");
+        const all = await members.count();
+        await card.locator('[role=group] button', { hasText: /^Japan/ }).click();
+        await until(async () => (await members.count()) < all && (await members.count()) >= 15, "region filter");
+        await card.locator("input[aria-label^='Search']").fill("Q01");
+        await until(async () => (await members.count()) === 1, "search within the group");
+        await go("policies");
+        await until(async () => (await card.locator("[data-member]").count()) === 1, "group filters remembered");
+        await card.locator("button", { hasText: "Clear filters" }).click();
+        await until(async () => (await card.locator("[data-member]").count()) === all, "cleared");
+      } finally {
+        await api("POST", "/v1/nodes/remove", { names });
+        await page.evaluate(() => Object.keys(localStorage).filter((k) => /^linker\.(pol|req)\./.test(k)).forEach((k) => localStorage.removeItem(k)));
+      }
+    });
+
     await step(page, problems, shots, "Lines: 600 lines filter fast, filters are remembered, the current line is shown and found", async () => {
       // Lines that point at a closed local port: nothing leaves the machine.
       const places = ["🇯🇵 Tokyo", "🇺🇸 Seattle", "🇭🇰 Hong Kong", "🇸🇬 Singapore"];
