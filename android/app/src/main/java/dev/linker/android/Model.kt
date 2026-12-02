@@ -193,3 +193,16 @@ fun looksLikeSubscription(text: String): Boolean {
     val t = text.trim()
     return !t.contains('\n') && (t.startsWith("https://") || t.startsWith("http://"))
 }
+
+/** The per-app VPN (the profile's android section): off, include or exclude, and the apps. */
+data class PerApp(val mode: String, val apps: List<String>) {
+    companion object {
+        val Off = PerApp("off", emptyList())
+
+        /** From GET /v1/settings, whose "android" is absent when not set. */
+        fun fromSettings(o: JSONObject): PerApp {
+            val a = o.optJSONObject("android") ?: return Off
+            return PerApp(a.optString("per_app").ifEmpty { "off" }, a.optJSONArray("apps").strings())
+        }
+    }
+}

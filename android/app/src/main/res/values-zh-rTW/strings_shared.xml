@@ -105,6 +105,7 @@
     <string name="cancel">取消</string>
     <string name="close">關閉</string>
     <string name="version">版本</string>
+    <string name="save">儲存</string>
     <plurals name="imp_done">
         <item quantity="other">已新增 %1$d 條線路</item>
     </plurals>

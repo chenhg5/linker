@@ -117,6 +117,7 @@ const KEYS = {
   "route.cancel": "cancel",
   "common.close": "close",
   "upd.title": "version",
+  "subEdit.save": "save",
 };
 
 // i18n key -> [Android plurals name, the count's placeholder]: texts with

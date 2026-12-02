@@ -37,6 +37,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import dev.linker.android.AppLabels
 import dev.linker.android.AppState
 import dev.linker.android.R
 import dev.linker.android.Subscription
@@ -58,7 +59,7 @@ private sealed interface Dialog {
  * and about. Desktop counterparts: Subscriptions.tsx and the import dialog.
  */
 @Composable
-fun SettingsScreen(state: AppState) {
+fun SettingsScreen(state: AppState, labels: AppLabels) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<Dialog?>(null) }
@@ -95,6 +96,8 @@ fun SettingsScreen(state: AppState) {
                 }
             }
         }
+
+        Section(stringResource(R.string.per_app_title), null) { PerAppSection(state, labels) }
 
         Section(stringResource(R.string.about_title), null) {
             Text("Linker ${state.status?.version.orEmpty()}", style = MaterialTheme.typography.bodyLarge)

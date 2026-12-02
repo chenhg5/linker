@@ -105,6 +105,7 @@
     <string name="cancel">Cancel</string>
     <string name="close">Close</string>
     <string name="version">Version</string>
+    <string name="save">Save</string>
     <plurals name="imp_done">
         <item quantity="one">Added %1$d line</item>
         <item quantity="other">Added %1$d lines</item>

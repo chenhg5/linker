@@ -63,6 +63,12 @@ class AppState(private val manager: Deferred<Manager>) {
 
     var subscriptions by mutableStateOf<List<Subscription>>(emptyList())
         private set
+    var perApp by mutableStateOf(PerApp.Off)
+        private set
+
+    suspend fun refreshPerApp() {
+        runCatching { api().perApp() }.onSuccess { perApp = it }
+    }
 
     suspend fun refreshSubscriptions() {
         runCatching { api().subscriptions() }.onSuccess { subscriptions = it }
@@ -75,6 +81,7 @@ class AppState(private val manager: Deferred<Manager>) {
         val r = runCatching { api().block() }.onFailure { error = it.message }.getOrNull()
         refresh()
         refreshSubscriptions()
+        refreshPerApp()
         busy = false
         return r
     }

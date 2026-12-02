@@ -217,6 +217,8 @@ GET/PUT `/v1/settings` also carries `dns_hosts` (name → list of IP addresses o
 
 GET/PUT `/v1/settings` additionally supports optional `tun_preserve_tailscale`.
 
+GET/PUT/PATCH `/v1/settings` also carry `android` (`{"per_app": "off" | "include" | "exclude", "apps": [package, …]}`), the profile's `android` section: Linker for Android's per-app VPN ([profile.md](profile.md#android-per-app-vpn)). GET leaves it out when it is not set; a PUT or PATCH without it keeps it; a PATCH replaces it as a whole, and `per_app` `off` with no apps removes it. It is checked like the profile (`include` needs an app; apps are package names). CLI: `linker settings set --android-per-app include --android-app org.telegram.messenger`.
+
 `POST /v1/dns/hosts/set` (`{"name", "addresses", "dry_run"?}`: IP addresses or one domain) and `POST /v1/dns/hosts/remove` (`{"name", "dry_run"?}`; `not_found` if absent) change one `dns_hosts` entry and leave the others, under the same lock as the settings, so concurrent edits of different names all stick. CLI `dns host-set` / `host-remove`, MCP `set_dns_host` / `remove_dns_host`.
 
 `PATCH /v1/settings` takes the same fields, each optional, and changes only those given (`dns_hosts` and `dns_policy` replace those lists whole): two clients changing different settings at the same time both keep their change. The CLI and MCP use it; PUT replaces every setting and stays for older clients.
