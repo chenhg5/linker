@@ -144,6 +144,44 @@
     <string name="pol_switch_better">%1$s scored clearly better than %2$s</string>
     <string name="pol_switch_down_check">%1$s was down: its health check failed</string>
     <string name="pol_switch_down">%1$s was down</string>
+    <string name="rules_title">Rules</string>
+    <string name="rules_everything_else">Everything else</string>
+    <string name="rules_unreadable">Unreadable</string>
+    <string name="rules_src_device">Devices</string>
+    <string name="rules_src_app">Apps</string>
+    <string name="rules_src_browser">Browser</string>
+    <string name="rules_src_site">Sites</string>
+    <string name="rules_src_category">Category</string>
+    <string name="rules_src_list">Rule list</string>
+    <string name="mod_title">Modules</string>
+    <string name="mod_hint">Sets of rules you turn on and off as a whole, such as a Surge .sgmodule. They apply before your own rules, top first.</string>
+    <string name="mod_none">No modules. Add one from an address or paste its text.</string>
+    <string name="mod_never_run">Linker never runs scripts or decrypts HTTPS.</string>
+    <string name="mod_pasted">pasted</string>
+    <string name="mod_update_available">Update</string>
+    <string name="mod_via">Rules naming a policy you don\'t have go</string>
+    <string name="mod_via_proxy">Like the home page</string>
+    <string name="mod_via_auto">Fastest</string>
+    <string name="mod_via_direct">Direct</string>
+    <string name="mod_show_rules">Show the rules of %1$s</string>
+    <string name="mod_skipped">Skipped</string>
+    <string name="mod_skip_line">[%1$s] line %2$s</string>
+    <string name="mod_reason_mitm">MITM needs a trusted root certificate; Linker does not decrypt HTTPS</string>
+    <string name="mod_reason_script">scripts are never run</string>
+    <string name="mod_reason_rewrite">rewriting needs MITM, which Linker does not do</string>
+    <string name="mod_reason_panel">panels run scripts, which are never run</string>
+    <string name="mod_reason_proxy">a module does not add lines; use a subscription</string>
+    <string name="mod_reason_proxy_group">a module does not add policy groups</string>
+    <string name="mod_reason_section">section is not supported</string>
+    <string name="mod_reason_general_dns">%1$s changes every lookup; set DNS in Settings instead</string>
+    <string name="mod_reason_general">%1$s is not taken from modules</string>
+    <string name="mod_reason_needs_mitm">needs MITM, which Linker does not do</string>
+    <string name="mod_reason_remote_list">names a remote rule list: subscribe to it as a rule list instead</string>
+    <string name="mod_reason_invalid_rule">unsupported or invalid rule</string>
+    <string name="mod_reason_final">a module cannot set the final rule</string>
+    <string name="mod_reason_host_value">invalid value</string>
+    <string name="mod_reason_host_mapping">unsupported mapping for %1$s</string>
+    <string name="mod_reason_dns_server">unsupported DNS server for %1$s</string>
     <plurals name="imp_done">
         <item quantity="one">Added %1$d line</item>
         <item quantity="other">Added %1$d lines</item>
@@ -180,4 +218,13 @@
         <item quantity="one">%2$s was down: %1$d connection failed</item>
         <item quantity="other">%2$s was down: %1$d connections in a row failed</item>
     </plurals>
+    <plurals name="mod_left_out">
+        <item quantity="one">%1$d rule not used now</item>
+        <item quantity="other">%1$d rules not used now</item>
+    </plurals>
+    <plurals name="mod_skip_lines">
+        <item quantity="one">[%2$s] %1$d line</item>
+        <item quantity="other">[%2$s] %1$d lines</item>
+    </plurals>
+    <string name="mod_counts" formatted="false">{rules, plural, one {# rule} other {# rules}} · {hosts, plural, one {# host} other {# hosts}} · {dns, plural, one {# DNS server} other {# DNS servers}}</string>
 </resources>
