@@ -5,6 +5,11 @@ enum Shared {
     static let appGroup = "group.dev.linker.ios"
     static let tunnelBundleID = "dev.linker.ios.tunnel"
 
+    /// In the Simulator the core runs in the app with a local proxy on this
+    /// port instead of the VPN. The Simulator shares the Mac's network, so
+    /// it stays clear of the desktop Linker's 7890.
+    static let simulatorProxyPort = 17890
+
     /// The App Group container: profile, subscriptions, the tunnel config
     /// (tunnel.json) and the control socket (l.sock) live here.
     ///

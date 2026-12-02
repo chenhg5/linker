@@ -18,12 +18,12 @@ final class LinkerClient {
 
     /// Opens Linker in the shared directory. In the Simulator, which runs no
     /// Network Extensions, the core runs in the app with a local proxy on
-    /// 127.0.0.1:7890 instead of the VPN.
+    /// 127.0.0.1 (Shared.simulatorProxyPort) instead of the VPN.
     static func open() throws -> LinkerClient {
         var error: NSError?
         let dir = Shared.directory.path
         #if targetEnvironment(simulator)
-        let manager = LinkerkitNewInProcessManager(dir, 7890, &error)
+        let manager = LinkerkitNewInProcessManager(dir, Int32(Shared.simulatorProxyPort), &error)
         #else
         let manager = LinkerkitNewManager(dir, VPNController(), &error)
         #endif
