@@ -119,8 +119,8 @@ The cost is one JVM and one Go runtime per process, about 20–30 MB more RSS. T
 ### Android-specific behaviour
 
 **Per-app VPN (Android only)**
-- Profile: `android.apps: {mode: off | include | exclude, packages: [...]}`. It compiles into the tun inbound's `include_package` or `exclude_package`, and Kotlin turns those into `addAllowedApplication` and `addDisallowedApplication`.
-- Linker's own package is always left out of the tunnel, as SFA does.
+- Profile: `android: {per_app: off | include | exclude, apps: [...]}` ([profile.md](profile.md#android-per-app-vpn)). It compiles into the tun inbound's `include_package` or `exclude_package`, and Kotlin turns those into `addAllowedApplication` and `addDisallowedApplication`.
+- The core's own sockets bypass the tunnel through `protect`, whatever the list says. (SFA adds its own package to the list so that its UI's requests go through the VPN; Linker's app talks to the core over the socket and does not need that.)
 - This is "which apps use the VPN at all". Apps outside the VPN never reach the core.
 
 **Per-app routes (shared with desktop)**

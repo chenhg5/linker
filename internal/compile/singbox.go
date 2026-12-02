@@ -80,9 +80,10 @@ const (
 	// process information.
 	PlatformIOS = "ios"
 	// PlatformAndroid compiles for Android's VpnService, which works the
-	// same way for now: the app hands the core the TUN interface. (Android
-	// can name the app behind a connection; PROCESS rules could map to
-	// package_name later.)
+	// same way: the app hands the core the TUN interface. Unlike iOS,
+	// Android names the app behind a connection, so PROCESS-NAME rules
+	// with a package name match (package_name), and the profile's
+	// per-app VPN limits which apps enter the tunnel.
 	PlatformAndroid = "android"
 )
 
@@ -356,6 +357,9 @@ func splitListen(addr string) (string, int, error) {
 // mobile: compiling for a phone's system VPN (Mobile).
 func (c *compiler) mobile() bool { return Mobile(c.opt.Platform) }
 
+// android: compiling for Android's VpnService.
+func (c *compiler) android() bool { return c.opt.Platform == PlatformAndroid }
+
 func (c *compiler) inbounds() ([]any, error) {
 	if c.mobile() {
 		return c.mobileInbounds(), nil
@@ -531,6 +535,16 @@ func (c *compiler) mobileInbounds() []any {
 	if c.r.TUNPreserveTailscale {
 		tun["route_exclude_address"] = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
 	}
+	if a := c.r.Android; c.android() && a != nil && len(a.Apps) > 0 {
+		// Per-app VPN: the app passes these to VpnService.Builder
+		// (addAllowedApplication / addDisallowedApplication).
+		switch a.PerApp {
+		case profile.PerAppInclude:
+			tun["include_package"] = append([]string(nil), a.Apps...)
+		case profile.PerAppExclude:
+			tun["exclude_package"] = append([]string(nil), a.Apps...)
+		}
+	}
 	for _, rule := range c.r.Rules {
 		if rule.Type == profile.RuleInboundUser {
 			c.warn("IN-USER rules never match on phones: there is no browser proxy port")
@@ -556,8 +570,9 @@ func (c *compiler) route() (obj, error) {
 		rules = append(rules, obj{"inbound": TagTUNIn, "process_name": []string{"tailscaled", "Tailscale", "io.tailscale.ipn.macsys.network-extension", "IPNExtension"}, "action": "route", "outbound": profile.PolicyDirect})
 		c.warn("Tailscale bypass: tailnet ranges and known Tailscale process names bypass enhanced-mode proxy rules; exit-node coexistence is not supported")
 	}
-	if r.TUN && !c.mobile() {
+	if r.TUN && (!c.mobile() || c.android()) {
 		// Every app's traffic arrives on the TUN interface: name the app.
+		// On Android the VpnService asks the system (connection owner).
 		route["find_process"] = true
 	}
 	// dns.hosts names with addresses: look them up (the DNS rules answer
@@ -668,6 +683,18 @@ func (c *compiler) route() (obj, error) {
 		case profile.RuleRuleSet:
 			m["rule_set"] = c.userRuleSet(rule.Value)
 		case profile.RuleProcessName, profile.RuleProcessPath:
+			if c.android() {
+				// Android knows the app (its package), not a program
+				// name or path.
+				if rule.Type == profile.RuleProcessName && profile.IsPackageName(rule.Value) {
+					m["package_name"] = rule.Value
+					findProcess = true
+					break
+				}
+				c.warnOnce("process-android", "On Android, PROCESS-NAME rules match an app's package name (like org.telegram.messenger); other PROCESS-NAME and PROCESS-PATH rules never match")
+				m["domain"] = neverDomain
+				break
+			}
 			if c.mobile() {
 				// A phone's VPN learns no process name or path for a
 				// connection: the condition is false, like an unknown one.

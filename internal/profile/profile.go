@@ -106,6 +106,8 @@ type Profile struct {
 	Via map[string]string `yaml:"via,omitempty" json:"via,omitempty"`
 	// NetworkPolicies switch mode or lines by network (see NetworkPolicy).
 	NetworkPolicies []NetworkPolicy `yaml:"network_policies,omitempty" json:"network_policies,omitempty"`
+	// Android holds Linker for Android's own settings (per-app VPN).
+	Android *Android `yaml:"android,omitempty" json:"android,omitempty"`
 }
 
 // DNS settings.
@@ -590,6 +592,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		r.Rules = append(r.Rules, rule)
 	}
 	errs = append(errs, validatePolicies(p.NetworkPolicies, r.Groups)...)
+	errs = append(errs, validateAndroid(p.Android)...)
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
