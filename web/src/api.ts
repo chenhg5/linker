@@ -33,10 +33,13 @@ export interface GroupState {
 
 export interface MemberScore {
   score: number; // 0–100
-  success_rate: number; // 0–1
-  latency_ms?: number;
+  success_rate: number; // 0–1, as it is (not the smoothed rate the score uses)
+  latency_ms?: number; // average of the results that worked; absent when none did
   samples: number; // 0: not tested yet
+  few?: boolean; // too few recent results for success_rate to mean much
   down?: boolean;
+  down_reason?: "failures" | "check" | string;
+  failures?: number; // real connection failures in a row
 }
 
 export interface GroupSwitch {
