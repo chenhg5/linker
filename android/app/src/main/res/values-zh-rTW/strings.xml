@@ -4,5 +4,4 @@
     <string name="vpn_permission_denied">Linker 需要設定 VPN 的權限才能連線。</string>
     <string name="start_failed">無法連線：%1$s</string>
     <string name="mode_direct_body">所有流量都不走線路，直接連線；VPN 保持開啟。</string>
-    <string name="lines_soon">完整的線路列表在下一個版本裡。</string>
 </resources>

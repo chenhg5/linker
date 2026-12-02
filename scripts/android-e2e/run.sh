@@ -29,6 +29,7 @@ pass=0
 fail=0
 ok() { echo "PASS $1"; pass=$((pass + 1)); }
 bad() { echo "FAIL $1"; fail=$((fail + 1)); }
+step() { echo "$(date +%T) .. $1"; }
 
 adb get-state > /dev/null 2>&1 || { echo "no emulator or device (adb get-state)"; exit 2; }
 [ -f "$APK" ] || { echo "no APK at $APK"; exit 2; }
@@ -43,7 +44,14 @@ SS_BIN="$(mktemp -d)/ssserver"
 (cd "$ROOT" && go build -tags "$TAGS" -o "$SS_BIN" ./scripts/android-e2e/ssserver) || { echo "build ssserver"; exit 2; }
 "$SS_BIN" "$HERE/ss-server.json" > "$T/ss.log" 2>&1 &
 SS_PID=$!
-trap 'kill $HTTP_PID $SS_PID 2>/dev/null' EXIT INT TERM
+# On any exit (a time limit included): stop the servers, keep the logs.
+cleanup() {
+	kill $HTTP_PID $SS_PID 2> /dev/null
+	adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"
+	adb exec-out screencap -p > "$T/screens/last.png" 2> /dev/null
+}
+trap cleanup EXIT
+trap 'exit 1' INT TERM
 sleep 2
 
 shot() { adb exec-out screencap -p > "$T/screens/$1.png"; }
@@ -76,8 +84,12 @@ mode: rule
 listen: 127.0.0.1:7890
 proxies:
   - {name: SS, type: shadowsocks, server: 10.0.2.2, port: 28388, method: aes-128-gcm, password: android-test}
+  # Two more lines for the Lines page; TEST-NET addresses, never reachable.
+  - {name: "🇯🇵 Tokyo 01", type: shadowsocks, server: 203.0.113.9, port: 8388, method: aes-128-gcm, password: android-test}
+  - {name: "🇺🇸 Los Angeles 02", type: shadowsocks, server: 203.0.113.10, port: 8388, method: aes-128-gcm, password: android-test}
 groups:
-  - {name: Proxy, type: select, proxies: [SS, DIRECT]}
+  - {name: Proxy, type: select, proxies: [SS, Auto, "🇯🇵 Tokyo 01", "🇺🇸 Los Angeles 02", DIRECT]}
+  - {name: Auto, type: url-test, proxies: [SS, "🇯🇵 Tokyo 01", "🇺🇸 Los Angeles 02"]}
 rules:
 $1
   - MATCH,DIRECT
@@ -89,27 +101,45 @@ YAML
 # app opened (screenshot SHOT before connecting), Connect tapped; true once
 # the app says it is connected.
 start_with() {
+	step "start with $1"
 	adb shell am force-stop $PKG
 	adb shell pm clear $PKG > /dev/null
 	adb shell appops set $PKG ACTIVATE_VPN allow
 	adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 	adb exec-in "run-as $PKG sh -c 'mkdir -p files/linker && cat > files/linker/profile.yaml'" < "$1"
-	adb shell am start -W -n $PKG/.MainActivity > /dev/null
-	i=0
-	until python3 "$HERE/ui.py" has Connect; do
-		i=$((i + 1)); [ $i -ge 30 ] && return 1; sleep 1
+	# Android removes the previous run's task a moment after force-stop; a
+	# launch in that window can be killed with it ("remove task"). Wait it
+	# out, and launch once more if the app does not come up.
+	sleep 3
+	for try in 1 2; do
+		step "launch ($try)"
+		timeout 30 adb shell am start -W -n $PKG/.MainActivity > /dev/null
+		step "wait for Connect"
+		i=0
+		until python3 "$HERE/ui.py" has Connect; do
+			i=$((i + 1)); [ $i -ge 15 ] && break; sleep 1
+		done
+		[ $i -lt 15 ] && break
+		[ $try -eq 2 ] && return 1
+		adb shell am force-stop $PKG; sleep 3
 	done
 	[ -n "${2:-}" ] && sleep 2 && shot "$2"
+	step "tap Connect"
 	i=0
 	until python3 "$HERE/ui.py" tap Connect; do
-		i=$((i + 1)); [ $i -ge 30 ] && return 1; sleep 1
+		i=$((i + 1)); [ $i -ge 10 ] && return 1; sleep 1
 	done
+	step "wait for Disconnect"
 	i=0
 	until python3 "$HERE/ui.py" has Disconnect; do
-		i=$((i + 1)); [ $i -ge 40 ] && return 1; sleep 1
+		i=$((i + 1)); [ $i -ge 30 ] && return 1; sleep 1
 	done
 	sleep 2
 }
+
+# A slow emulator can make system apps stop responding; their dialogs
+# would cover the app under test.
+adb shell settings put global hide_error_dialogs 1
 
 adb install -r -t "$APK" > "$T/install.log" 2>&1 && ok "install the APK" || { bad "install the APK"; cat "$T/install.log"; exit 1; }
 
@@ -118,6 +148,10 @@ adb install -r -t "$APK" > "$T/install.log" 2>&1 && ok "install the APK" || { ba
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "" > "$T/p1.yaml"
 if start_with "$T/p1.yaml" 0-home; then ok "connect"; else bad "connect"; fi
 shot 1-connected
+# Home scrolls: the speed cards below the line card come into view.
+adb shell input swipe 540 1700 540 700 300; sleep 1
+python3 "$HERE/ui.py" has Download && ok "Home scrolls to the speed cards" || bad "Home: speed cards not reachable"
+shot 1-connected-scrolled
 # tun_up: the VPN's interface (tun0, tun1, ...) exists. Only a running VPN
 # has one (VPN permission alone does not). tunl0, the kernel's IPIP device,
 # is always there and is not it.
@@ -127,6 +161,21 @@ tun_up && ok "the VPN's tun interface is up" || bad "no tun interface"
 adb shell dumpsys notification 2> /dev/null | grep -q "pkg=$PKG" && ok "the VPN's notification is shown" || bad "no notification"
 adb shell cmd statusbar expand-notifications; sleep 2; shot 2-notification
 adb shell cmd statusbar collapse
+
+# Lines: the list, a speed test, the current line marked.
+if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test speed"; then
+	sleep 8
+	shot 4-lines
+	python3 "$HERE/ui.py" has "Tokyo 01" && ok "Lines: lists the lines" || bad "Lines: lines missing"
+	# Pick a line: it becomes the current one. (Tokyo is unreachable, which
+	# does not matter: the next step disconnects.)
+	python3 "$HERE/ui.py" tap "Tokyo 01" && sleep 3
+	python3 "$HERE/ui.py" has Current && ok "Lines: picking a line makes it current" || bad "Lines: picking a line"
+	shot 4-lines-picked
+else
+	bad "Lines: page or Test speed button"
+fi
+python3 "$HERE/ui.py" tap Home; sleep 2
 
 # 2. Disconnect: nothing goes through any more.
 tun_gone() {

@@ -8,5 +8,4 @@
     <string name="start_failed">Could not connect: %1$s</string>
     <!-- Direct mode on a phone: the desktop text talks about the proxy port. -->
     <string name="mode_direct_body">Nothing goes through a line: apps connect directly while the VPN stays on.</string>
-    <string name="lines_soon">The full list of lines comes in the next build.</string>
 </resources>

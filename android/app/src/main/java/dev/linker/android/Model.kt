@@ -101,3 +101,16 @@ internal fun JSONArray?.strings(): List<String> =
 
 internal fun JSONArray?.objects(): List<JSONObject> =
     if (this == null) emptyList() else List(length()) { optJSONObject(it) }.filterNotNull()
+
+/** A node's measured exit (GET /v1/regions). */
+data class Exit(val country: String?, val city: String?)
+
+fun parseRegions(o: JSONObject): Map<String, Exit> =
+    o.keys().asSequence().associateWith { k ->
+        val x = o.getJSONObject(k)
+        Exit(x.optString("country").ifEmpty { null }, x.optString("city").ifEmpty { null })
+    }
+
+/** Where each node comes from (GET /v1/nodes): "profile" or "subscription:<name>". */
+fun parseSources(o: JSONObject): Map<String, String> =
+    o.optJSONArray("nodes").objects().associate { it.optString("name") to it.optString("source", "profile") }

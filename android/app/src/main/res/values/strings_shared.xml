@@ -31,4 +31,18 @@
     <string name="quality_slow">Connection is slow</string>
     <string name="quality_down">Not reachable</string>
     <string name="latency_ms">%1$s ms</string>
+    <string name="all">All</string>
+    <string name="lines_subtitle">Pick where your traffic goes out. Closer usually means faster.</string>
+    <string name="lines_test">Test speed</string>
+    <string name="lines_search">Search names, places or IPs</string>
+    <string name="lines_sort_default">As listed</string>
+    <string name="lines_sort_speed">By speed</string>
+    <string name="lines_manual">Added by hand</string>
+    <string name="lines_current">Current</string>
+    <string name="lines_auto_using">Auto is using</string>
+    <string name="lines_exit_now">Exit now</string>
+    <string name="lines_auto_body">Linker picks the fastest place and switches if it slows down</string>
+    <string name="lines_no_match">No lines match these filters.</string>
+    <string name="lines_not_tested">Not tested yet</string>
+    <string name="lines_clear">Clear filters</string>
 </resources>

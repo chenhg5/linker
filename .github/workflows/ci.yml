@@ -183,7 +183,7 @@ jobs:
   android-e2e:
     needs: android
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -206,9 +206,17 @@ jobs:
           api-level: 34
           target: google_apis
           arch: x86_64
+          # A phone's screen (1080x2400), so screenshots show real detail.
+          profile: pixel_6
+          # The full-size screen needs more than the defaults, or system apps
+          # stop responding and their dialogs cover the app.
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
-          script: APK=${{ runner.temp }}/apk/app-debug.apk ANDROID_E2E_DIR=${{ runner.temp }}/android-e2e sh scripts/android-e2e/run.sh
+          # A hung step must not use up the job: the logs and screenshots
+          # are uploaded either way.
+          script: APK=${{ runner.temp }}/apk/app-debug.apk ANDROID_E2E_DIR=${{ runner.temp }}/android-e2e timeout 1800 sh scripts/android-e2e/run.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:

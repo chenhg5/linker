@@ -37,6 +37,10 @@ class LinkerApi(private val manager: Manager) {
     suspend fun select(group: String, member: String) =
         call("POST", "/v1/groups/select", JSONObject().put("group", group).put("member", member))
 
+    suspend fun regions(): Map<String, Exit> = parseRegions(call("GET", "/v1/regions"))
+
+    suspend fun sources(): Map<String, String> = parseSources(call("GET", "/v1/nodes"))
+
     /** Tests latency of the named nodes (or a group's members). */
     suspend fun test(names: List<String>) =
         call("POST", "/v1/test", JSONObject().put("names", JSONArray(names)))

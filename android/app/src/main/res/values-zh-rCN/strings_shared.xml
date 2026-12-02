@@ -31,4 +31,18 @@
     <string name="quality_slow">网络较慢</string>
     <string name="quality_down">连不上</string>
     <string name="latency_ms">延迟 %1$s ms</string>
+    <string name="all">全部</string>
+    <string name="lines_subtitle">选择从哪里上网。一般离你越近越快。</string>
+    <string name="lines_test">测速</string>
+    <string name="lines_search">搜索名称、地区或 IP</string>
+    <string name="lines_sort_default">默认</string>
+    <string name="lines_sort_speed">按速度</string>
+    <string name="lines_manual">手动添加</string>
+    <string name="lines_current">当前</string>
+    <string name="lines_auto_using">自动正在用</string>
+    <string name="lines_exit_now">当前出口</string>
+    <string name="lines_auto_body">Linker 自动挑最快的地方，变慢了会自动换</string>
+    <string name="lines_no_match">没有符合筛选的线路。</string>
+    <string name="lines_not_tested">还没测速</string>
+    <string name="lines_clear">清除筛选</string>
 </resources>

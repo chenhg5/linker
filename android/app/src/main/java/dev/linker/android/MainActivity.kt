@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
@@ -30,12 +29,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import dev.linker.android.ui.HomeScreen
+import dev.linker.android.ui.LinesScreen
 import dev.linker.android.ui.LinkerTheme
 import kotlinx.coroutines.launch
 
@@ -46,7 +44,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val state = AppState(LinkerApi((application as LinkerApplication).manager))
+        val state = AppState((application as LinkerApplication).manager)
         setContent { LinkerTheme { App(state) } }
     }
 }
@@ -115,15 +113,17 @@ private fun App(state: AppState) {
                     onMode = { m -> scope.launch { state.act { setMode(m) } } },
                     onChangeLine = { tab = Tab.Lines },
                 )
-                Tab.Lines -> Placeholder(stringResource(R.string.lines_soon))
+                Tab.Lines -> LinesScreen(
+                    status = state.status,
+                    delays = state.delays,
+                    regions = state.regions,
+                    sources = state.sources,
+                    testing = state.testing,
+                    busy = state.busy,
+                    onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
+                    onTest = { names -> scope.launch { state.test(names) } },
+                )
             }
         }
-    }
-}
-
-@Composable
-private fun Placeholder(text: String) {
-    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }

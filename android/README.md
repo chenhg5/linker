@@ -39,6 +39,8 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `NetworkInfo.kt` | The physical network for the daemon, and a callback when it changes |
 | `ui/Theme.kt` | The desktop's colours (`web/src/index.css`), light and dark |
 | `ui/HomeScreen.kt` | Home: Connect, mode, the line and its latency, speed (`web/src/pages/Home.tsx`) |
+| `ui/LinesScreen.kt` | Lines: by country, search, region and source filters, speed sort and test, pick a line (`web/src/pages/Locations.tsx`) |
+| `Region.kt` | Where a node is: its measured exit, else a guess from its name (a port of `web/src/region.ts`) |
 
 ## Release signing
 
