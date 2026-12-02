@@ -86,6 +86,33 @@ type Config struct {
 	NoUpdates string
 	// UpdateAPI overrides update.DefaultAPI (tests).
 	UpdateAPI string
+	// Platform is "" on a desktop, or PlatformIOS / PlatformAndroid when
+	// the daemon runs inside a phone app (mobile/linkerkit). On a phone the
+	// core always runs in the system VPN (enhanced mode, whatever the
+	// profile says) and the desktop's system integration is off: no system
+	// proxy, no Linker Helper, no updates (the app store has them), no
+	// migration from other apps' folders (the sandbox has none) and no
+	// commands run.
+	Platform string
+	// ReadNetwork, if set, reads the current network for network
+	// policies and SUBNET rules instead of asking the OS tools (which
+	// phones do not have); the phone app supplies it.
+	ReadNetwork func(context.Context) (netinfo.Snapshot, error)
+}
+
+// Config.Platform inside the phone apps.
+const (
+	PlatformIOS     = compile.PlatformIOS
+	PlatformAndroid = compile.PlatformAndroid
+)
+
+// noSystemProxy is the SystemProxy of a platform that has none.
+type noSystemProxy struct{}
+
+func (noSystemProxy) Enable(string, int) error { return sysproxy.ErrUnsupported }
+func (noSystemProxy) Disable() error           { return nil }
+func (noSystemProxy) Get() (sysproxy.Status, error) {
+	return sysproxy.Status{}, sysproxy.ErrUnsupported
 }
 
 // state is persisted runtime state that is not part of the profile.
@@ -186,6 +213,8 @@ type Service struct {
 	netSnap  netinfo.Snapshot
 	netKnown bool
 	netRead  func(context.Context) (netinfo.Snapshot, error)
+	// platform is Config.Platform.
+	platform string
 	netOv    netOverlay
 	regions  regionCache
 	icons    *appicon.Cache
@@ -288,6 +317,23 @@ func New(cfg Config) (*Service, error) {
 	}
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
 		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
+	if s.mobile() {
+		if s.sys == nil {
+			s.sys = noSystemProxy{}
+		}
+		if s.noUpdates == "" {
+			s.noUpdates = "Linker on phones is updated by the app store"
+		}
+		if cfg.MigrationSources == nil {
+			cfg.MigrationSources = migration.New(migration.Options{Platform: cfg.Platform})
+		}
+		if s.netRead == nil {
+			s.netRead = func(context.Context) (netinfo.Snapshot, error) {
+				return netinfo.Snapshot{}, errors.New("the network is not known on this device")
+			}
+		}
+	}
 	s.migration.sources = cfg.MigrationSources
 	if s.migration.sources == nil {
 		s.migration.sources = migration.System()
@@ -432,14 +478,14 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if s.wantRemote(p) {
 		ctrl = s.ctrlTUN
 	}
-	res, err := compile.SingBox(r, compile.Options{Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !hasIPv6(), TUNDNS: tunDNSListen,
+	res, err := compile.SingBox(r, compile.Options{Platform: s.platform, Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && !hasIPv6(), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"),
 		// A Helper of another version may not know Linker's
 		// load-balance and fallback outbounds; url-test stands in until
 		// it is updated.
-		NoLinkerGroups: s.wantRemote(p) && hasLinkerGroups(r) && s.helperState() != "ready"})
+		NoLinkerGroups: !s.mobile() && s.wantRemote(p) && hasLinkerGroups(r) && s.helperState() != "ready"})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -548,6 +594,9 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 	return ch, nil
 }
 
+// mobile reports whether the daemon runs inside a phone app.
+func (s *Service) mobile() bool { return compile.Mobile(s.platform) }
+
 // switcher is a core that can run in the Linker Helper (core/dual).
 type switcher interface {
 	UseRemote(on bool) error
@@ -560,7 +609,7 @@ type switcher interface {
 func (s *Service) pickCore(p *profile.Profile) error {
 	sw, ok := s.core.(switcher)
 	if !ok {
-		if p.TUN {
+		if p.TUN && !s.mobile() {
 			return errorf(api.CodeUnsupported, "enhanced mode needs the desktop app or `linker daemon run` with the Linker Helper", "enhanced mode is not available here")
 		}
 		return nil
@@ -707,7 +756,7 @@ func (s *Service) Status() api.Status {
 	st := api.Status{
 		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
 		Running: s.core.Running(), Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
-		Features:      api.Features{NetworkAudit: netaudit.Supported},
+		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform},
 		NetworkPolicy: s.netOv.policy,
 		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}
@@ -849,6 +898,14 @@ func (s *Service) Shutdown() {
 	s.mu.Unlock()
 	s.sampleUsage(time.Now()) // count the last bytes before the core stops
 	s.usage.save()
+	if s.mobile() {
+		// The VPN outlives the phone app: the system VPN keeps running
+		// when the app is closed, so only the app's own files are saved.
+		s.mu.Lock()
+		s.saveState()
+		s.mu.Unlock()
+		return
+	}
 	if handoff {
 		// Quitting for an update: the core keeps running in the Linker
 		// Helper, and the system proxy keeps pointing at it.
