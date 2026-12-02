@@ -2,9 +2,19 @@ import SwiftUI
 
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage(OnboardingView.key) private var guide = ""
 
     var body: some View {
         NavigationStack {
+            if model.status != nil, OnboardingView.shows(state: guide, nodes: model.status?.nodes) {
+                OnboardingView()
+            } else {
+                home
+            }
+        }
+    }
+
+    private var home: some View {
             List {
                 Section {
                     // The whole row connects and disconnects, not only the
@@ -66,6 +76,5 @@ struct HomeView: View {
             }
             .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
             .navigationTitle("Linker")
-        }
     }
 }
