@@ -19,7 +19,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package tun-e2e ui-smoke ios-framework android-aar
+.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package tun-e2e ui-smoke ios-framework ios-project ios-build android-aar
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -48,6 +48,17 @@ ios-framework:
 # (android/app/libs/linkerkit.aar). See docs/android-plan.md.
 android-aar:
 	ANDROID_TAGS="$(ANDROID_TAGS)" LDFLAGS="$(LDFLAGS)" sh scripts/android-aar.sh
+
+# macOS with Xcode and XcodeGen: ios/Linker.xcodeproj from ios/project.yml.
+ios-project:
+	cd ios && xcodegen generate
+
+# The app and its Packet Tunnel for the simulator, unsigned (what CI
+# builds). Needs ios-framework first. See ios/README.md.
+ios-build: ios-project
+	cd ios && xcodebuild -project Linker.xcodeproj -scheme Linker -configuration Debug \
+		-sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+		-derivedDataPath build CODE_SIGNING_ALLOWED=NO build
 
 # Linux only: enhanced mode (TUN, Linker Helper, Fake IP) end to end in a
 # private network namespace. Needs root; uses sudo when not root.

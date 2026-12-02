@@ -177,9 +177,15 @@ func (w *netWatch) step(key string, now time.Time) bool {
 
 // WatchNetwork follows the network until ctx ends: it looks at the local
 // addresses every 5 seconds (cheap, no external tools) and reads the full
-// network (gateway, router, Wi-Fi) when netWatch.step says so.
+// network (gateway, router, Wi-Fi) when netWatch.step says so. On a phone
+// the app says when the network changed (NetworkChanged) instead: reading
+// the local addresses takes a netlink socket, which Android refuses apps.
 func (s *Service) WatchNetwork(ctx context.Context) {
 	s.refreshNetwork(ctx)
+	if s.mobile() {
+		s.watchNetworkByApp(ctx)
+		return
+	}
 	tick := time.NewTicker(5 * time.Second)
 	defer tick.Stop()
 	w := netWatch{last: localKey(), full: time.Now(), wall: time.Now().Round(0)}
@@ -192,6 +198,32 @@ func (s *Service) WatchNetwork(ctx context.Context) {
 				s.refreshNetwork(ctx)
 			}
 		}
+	}
+}
+
+// watchNetworkByApp reads the network when the app reports a change, and
+// every minute in case a report was missed.
+func (s *Service) watchNetworkByApp(ctx context.Context) {
+	tick := time.NewTicker(time.Minute)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-s.netChanged:
+		case <-tick.C:
+		}
+		s.refreshNetwork(ctx)
+	}
+}
+
+// NetworkChanged tells the daemon the network may have changed (the phone
+// apps call it from the system's network callbacks): it reads the network
+// again soon. It does not block.
+func (s *Service) NetworkChanged() {
+	select {
+	case s.netChanged <- struct{}{}:
+	default: // a read is already due
 	}
 }
 

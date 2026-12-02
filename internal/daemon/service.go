@@ -214,6 +214,8 @@ type Service struct {
 	netSnap  netinfo.Snapshot
 	netKnown bool
 	netRead  func(context.Context) (netinfo.Snapshot, error)
+	// netChanged carries NetworkChanged to WatchNetwork on phones.
+	netChanged chan struct{}
 	// platform is Config.Platform.
 	platform string
 	netOv    netOverlay
@@ -319,7 +321,9 @@ func New(cfg Config) (*Service, error) {
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
 		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
+	s.netChanged = make(chan struct{}, 1)
 	if s.mobile() {
+		s.usage.noLocals = true
 		if s.sys == nil {
 			s.sys = noSystemProxy{}
 		}

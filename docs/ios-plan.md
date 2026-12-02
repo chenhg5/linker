@@ -1,6 +1,6 @@
 # Linker for iOS: research and plan (LNK-58, phase 0)
 
-Status: approved 2026-12-02. Phase 1a (the Go side) is built: see §3.6. Phase 1b (Xcode project, a real tunnel on an iPhone) waits for the developer account and a device. Nothing App Store related is done until the owner decides on distribution and licensing.
+Status: approved 2026-12-02. Phase 1a (the Go side, shared with Android) is merged: see §3.6. The phase 1b skeleton is in `ios/` (ios/README.md). It is an XcodeGen project with the app and the Packet Tunnel; it builds for the simulator, unsigned, on macOS CI. In the simulator the core runs in the app (`NewInProcessManager`) with a local proxy. Running the tunnel on a device waits for the developer account and an iPhone. Nothing App Store related is done until the owner decides on distribution and licensing.
 
 The goal is a Linker iOS app that holds its own against Surge iOS. It reuses the Go code that already runs the desktop app: profiles, subscriptions, node parsing, the compiler and the embedded sing-box core. The UI and the system integration are new: SwiftUI plus a Network Extension.
 
@@ -96,6 +96,7 @@ There is one Go package, `mobile/linkerkit`, for iOS and Android (LNK-61). It mu
 func NewManager(dir string, host Host) (*Manager, error)          // dir: App Group container (iOS) / filesDir (Android)
 func (m *Manager) Call(method, path string, body []byte) (*Response, error) // the daemon HTTP API, in memory; not for streaming endpoints
 func (m *Manager) Close() error                                    // saves state; the VPN keeps running
+func (m *Manager) NetworkChanged()                                 // the app's network callback (NWPathMonitor / ConnectivityManager); Linker reads Host.NetworkJSON again. Phones never poll the interfaces (Android refuses apps netlink)
 
 // Host is implemented by the app (Swift / Kotlin).
 type Host interface {

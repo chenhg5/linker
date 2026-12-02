@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.8
+
+**Downloads.** `Linker_v0.3.8_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.8_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.8_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). The `linker_v0.3.8_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Lines page:** a search box and filters by subscription (or added by hand) and region, remembered on this device; a Current card shows the line in use, its latency and the path through nested groups, and the line is marked in the list; latency results stay when you leave the page and after a restart (results older than a day are greyed out).
+- **Requests and Policy groups pages:** the same search and filters, and the current member of each group is marked.
+- **Smart groups:** a new group type that uses the member that has worked best lately, from real connections and regular checks. It leaves a member at once when it stops answering, and otherwise moves only to one that is clearly better, so it does not flip between similar lines. The Policy groups page shows each member's score and the latest switch with its reason. Clash (mihomo Smart) and Surge smart groups import as this type.
+- **Security fix (macOS and Linux enhanced mode):** the Linker Helper now checks every file it is given (including lists of rule files) and copies it before use, so another local program cannot swap a file in between. The Helper is updated the next time you turn enhanced mode on (your system asks for your password).
+- **Fixes:** quitting waits for background work (subscription updates, latency tests) to stop; fallback groups notify with the group, the member that stopped answering and the one now in use; url-test groups with long intervals no longer go idle between tests.
+
+**中文**
+
+**下载。** `Linker_v0.3.8_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.8_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.8_linux_amd64.deb` / `_arm64.deb` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.8_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **线路页：** 有搜索框，可以按订阅（或手动添加）和地区筛选，筛选条件会记住；顶部「当前」卡片显示正在使用的线路、延迟和经过的嵌套策略组，列表里也会标出；测速结果离开页面或重启后都还在（超过一天的结果会变灰）。
+- **请求页和策略组页：** 同样的搜索和筛选，每个策略组标出当前成员。
+- **智能策略组：** 新的策略组类型，根据真实连接和定期测速，选用最近表现最好的成员。成员不可用时立即切走；否则只在新成员明显更好时才切换，避免在相近的线路之间来回跳。策略组页显示每个成员的分数和最近一次切换的原因。Clash（mihomo Smart）和 Surge 的 smart 组会导入成这个类型。
+- **安全修复（macOS 和 Linux 增强模式）：** Linker Helper 现在会检查收到的每个文件（包括规则文件列表），并在使用前先复制一份，其他本地程序无法在中途替换文件。下次打开增强模式时会更新 Helper（系统会要求输入密码）。
+- **其他修复：** 退出时会等后台任务（订阅更新、测速）停下；自动回退组的通知会写明策略组、不可用的成员和现在使用的成员；测速间隔较长的自动测速组不再在两次测速之间闲置。
+
 ## v0.3.7
 
 **Downloads.** `Linker_v0.3.7_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.7_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.7_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). The `linker_v0.3.7_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
