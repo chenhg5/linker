@@ -24,8 +24,10 @@ build:
 vet:
 	@test -z "$$(gofmt -l cmd internal mobile)" || (echo "gofmt needed:"; gofmt -l cmd internal mobile; exit 1)
 	go vet -tags "$(TAGS)" $(PKGS)
-	# The iOS framework's Go side compiles for iOS (linking needs Xcode).
+	# The phone apps' Go side compiles for iOS and Android (linking needs
+	# Xcode or the Android NDK).
 	CGO_ENABLED=0 GOOS=ios GOARCH=arm64 go build -tags "$(IOS_TAGS)" ./mobile/... ./internal/daemon
+	CGO_ENABLED=0 GOOS=android GOARCH=arm64 go build -tags "$(IOS_TAGS)" ./mobile/... ./internal/daemon
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go vet -tags "purego,$(TAGS)" ./cmd/linker-app
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet -tags "$(TAGS)" ./cmd/linker-app
 

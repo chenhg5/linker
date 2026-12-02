@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"runtime/debug"
 	"sync"
 	"time"
@@ -17,7 +18,8 @@ import (
 	"github.com/chenhg5/linker/internal/core/singbox"
 )
 
-// Files in the App Group container that the app and the Packet Tunnel share.
+// Files in the directory the app and its VPN share (the App Group
+// container on iOS, the app's files directory on Android).
 const (
 	// ConfigFile is the compiled core config the tunnel starts from. The
 	// app rewrites it whenever the profile or a line choice changes, so
@@ -32,11 +34,13 @@ const (
 	HomeDir = "linker"
 )
 
-// MemoryLimit is the Go runtime's soft limit in the Packet Tunnel, below
-// the extension's limit (about 50 MiB, which iOS enforces by killing it).
+// MemoryLimit is the Go runtime's soft limit in the iOS Packet Tunnel,
+// below the extension's limit (about 50 MiB, which iOS enforces by killing
+// it). Android has no such limit for a VpnService.
 const MemoryLimit = 45 << 20
 
-// Tunnel is the core running in the Packet Tunnel.
+// Tunnel is the core running in the VPN: the iOS Packet Tunnel or the
+// Android VpnService.
 type Tunnel struct {
 	dir  string
 	core *singbox.Core
@@ -46,14 +50,16 @@ type Tunnel struct {
 }
 
 // StartTunnel starts the core from dir's ConfigFile with p as its
-// platform, and serves the control socket in dir. dir is the App Group
-// container.
+// platform, and serves the control socket in dir (the directory NewManager
+// got).
 func StartTunnel(dir string, p Platform) (*Tunnel, error) {
 	if p == nil {
 		return nil, errors.New("linkerkit: no platform")
 	}
-	debug.SetMemoryLimit(MemoryLimit)
-	debug.SetGCPercent(50)
+	if runtime.GOOS == "ios" {
+		debug.SetMemoryLimit(MemoryLimit)
+		debug.SetGCPercent(50)
+	}
 	return startTunnel(dir, singbox.NewWithPlatform(newPlatform(p)))
 }
 
@@ -100,7 +106,8 @@ func (t *Tunnel) Reload() error {
 	return err
 }
 
-// Sleep is NEPacketTunnelProvider.sleep: give memory back while idle.
+// Sleep is NEPacketTunnelProvider.sleep (or the device going idle):
+// give memory back.
 func (t *Tunnel) Sleep() { debug.FreeOSMemory() }
 
 // Wake is NEPacketTunnelProvider.wake.
@@ -121,8 +128,8 @@ func (t *Tunnel) Close() error {
 }
 
 // tunnelCore is the core as the control socket offers it. Stopping it
-// alone would leave the tunnel up with nothing behind it, so the app ends
-// the tunnel instead (NETunnelProviderSession.stopTunnel). Start reloads.
+// alone would leave the VPN up with nothing behind it, so the app ends the
+// VPN instead (Host.StopVPN). Start reloads.
 type tunnelCore struct{ *singbox.Core }
 
 func (tunnelCore) Stop() error {

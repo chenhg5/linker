@@ -1,6 +1,7 @@
 package linkerkit
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/core/singbox"
+	"github.com/sagernet/sing-box/adapter"
 )
 
 // fakeHost plays the iOS app: StartVPN starts the Packet Tunnel's side in
@@ -235,5 +237,43 @@ func TestTunOptionsJSON(t *testing.T) {
 	want := `{"mtu":9000,"inet4_address":["172.19.0.1/30"],"auto_route":true,"dns_servers":["172.19.0.2"]}`
 	if string(b) != want {
 		t.Fatalf("got %s", b)
+	}
+}
+
+// fakePlatform answers like Android (protects sockets, names owners).
+type fakePlatform struct {
+	protected []int32
+}
+
+func (f *fakePlatform) OpenTun(string) (int32, error)                        { return -1, nil }
+func (f *fakePlatform) ProtectsSockets() bool                                { return true }
+func (f *fakePlatform) Protect(fd int32) error                               { f.protected = append(f.protected, fd); return nil }
+func (f *fakePlatform) StartDefaultInterfaceMonitor(InterfaceListener) error { return nil }
+func (f *fakePlatform) CloseDefaultInterfaceMonitor(InterfaceListener) error { return nil }
+func (f *fakePlatform) IncludeAllNetworks() bool                             { return false }
+func (f *fakePlatform) WiFiJSON() string                                     { return `{"ssid":"Home","bssid":"aa:bb"}` }
+func (f *fakePlatform) FindsConnectionOwners() bool                          { return true }
+func (f *fakePlatform) ConnectionOwnerJSON(proto int32, src string, sport int32, dst string, dport int32) (string, error) {
+	return `{"uid":10123,"package_names":["org.example.app"]}`, nil
+}
+
+func TestPlatformAdapter(t *testing.T) {
+	fp := &fakePlatform{}
+	w := newPlatform(fp)
+	if !w.UsePlatformAutoDetectInterfaceControl() {
+		t.Fatal("protect not used")
+	}
+	if err := w.AutoDetectInterfaceControl(7); err != nil || len(fp.protected) != 1 || fp.protected[0] != 7 {
+		t.Fatalf("protect: %v %v", err, fp.protected)
+	}
+	if !w.UsePlatformConnectionOwnerFinder() {
+		t.Fatal("owner finder not used")
+	}
+	o, err := w.FindConnectionOwner(&adapter.FindConnectionOwnerRequest{IpProtocol: 6, SourceAddress: "10.0.0.2", SourcePort: 40000, DestinationAddress: "1.1.1.1", DestinationPort: 443})
+	if err != nil || o.UserId != 10123 || len(o.AndroidPackageNames) != 1 || o.AndroidPackageNames[0] != "org.example.app" {
+		t.Fatalf("owner: %v %+v", err, o)
+	}
+	if ws := w.ReadWIFIState(context.Background()); ws.SSID != "Home" || ws.BSSID != "aa:bb" {
+		t.Fatalf("wifi: %+v", ws)
 	}
 }

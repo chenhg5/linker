@@ -17,36 +17,59 @@ import (
 	"github.com/sagernet/sing/common/x/list"
 )
 
-// Platform is what the Packet Tunnel (Swift) does for the core. Structured
-// values cross the boundary as JSON so the bound API stays small.
+// Platform is what the system VPN does for the core: the iOS Packet
+// Tunnel (Swift) or the Android VpnService (Kotlin). It is one interface
+// for both, with methods a platform does not need answering "no", because
+// gomobile cannot check a Swift or Kotlin object for a second interface.
+// Structured values cross the boundary as JSON so the bound API stays
+// small.
 type Platform interface {
-	// OpenTun applies the tunnel settings described by optionsJSON (a
-	// TunOptions) with setTunnelNetworkSettings and returns the utun file
-	// descriptor; UtunFileDescriptor finds it when the packet flow does not
-	// expose it.
+	// OpenTun creates the tunnel described by optionsJSON (a TunOptions)
+	// and returns its file descriptor. iOS: setTunnelNetworkSettings, then
+	// the utun fd (UtunFileDescriptor finds it when the packet flow does
+	// not expose it). Android: VpnService.Builder ... establish(), then
+	// detachFd().
 	OpenTun(optionsJSON string) (int32, error)
+	// ProtectsSockets reports whether the core's own sockets must be kept
+	// out of the tunnel with Protect: true on Android, false on iOS (the
+	// extension's sockets never enter its tunnel).
+	ProtectsSockets() bool
+	// Protect keeps the socket fd out of the tunnel
+	// (VpnService.protect). Only called when ProtectsSockets is true.
+	Protect(fd int32) error
 	// StartDefaultInterfaceMonitor reports the default (physical) network
-	// to l now and whenever it changes (NWPathMonitor), until
-	// CloseDefaultInterfaceMonitor.
+	// to l now and whenever it changes (NWPathMonitor; ConnectivityManager
+	// callbacks), until CloseDefaultInterfaceMonitor.
 	StartDefaultInterfaceMonitor(l InterfaceListener) error
 	CloseDefaultInterfaceMonitor(l InterfaceListener) error
-	// IncludeAllNetworks is NETunnelProviderProtocol.includeAllNetworks.
+	// IncludeAllNetworks is NETunnelProviderProtocol.includeAllNetworks
+	// (iOS); false on Android.
 	IncludeAllNetworks() bool
 	// WiFiJSON returns {"ssid": "...", "bssid": "..."} of the current
 	// Wi-Fi network, or "" when not on Wi-Fi or not allowed to know.
 	WiFiJSON() string
+	// FindsConnectionOwners reports whether ConnectionOwnerJSON works:
+	// true on Android 10+, false on iOS.
+	FindsConnectionOwners() bool
+	// ConnectionOwnerJSON names the app behind a connection (Android:
+	// ConnectivityManager.getConnectionOwnerUid, then the package names
+	// for that uid) as {"uid": 10123, "package_names": ["org.telegram.messenger"]}.
+	// ipProtocol is 6 (TCP) or 17 (UDP).
+	ConnectionOwnerJSON(ipProtocol int32, srcAddr string, srcPort int32, dstAddr string, dstPort int32) (string, error)
 }
 
-// InterfaceListener is told about the default network. The Swift side
-// calls it; Go implements it.
+// InterfaceListener is told about the default network. The Swift or
+// Kotlin side calls it; Go implements it.
 type InterfaceListener interface {
-	// UpdateDefaultInterface: name is the interface (en0, pdp_ip0), or ""
-	// when there is no network.
+	// UpdateDefaultInterface: name is the interface (en0, pdp_ip0, wlan0,
+	// rmnet0), or "" when there is no network.
 	UpdateDefaultInterface(name string, expensive, constrained bool)
 }
 
-// TunOptions is OpenTun's JSON: what NEPacketTunnelNetworkSettings needs.
-// Empty route lists with AutoRoute mean the default route.
+// TunOptions is OpenTun's JSON: what NEPacketTunnelNetworkSettings or
+// VpnService.Builder needs. Empty route lists with AutoRoute mean the
+// default route. The package lists are Android's per-app VPN
+// (addAllowedApplication, addDisallowedApplication); iOS never gets them.
 type TunOptions struct {
 	MTU           uint32   `json:"mtu"`
 	Inet4Address  []string `json:"inet4_address"`
@@ -57,6 +80,9 @@ type TunOptions struct {
 	Inet4Excludes []string `json:"inet4_route_excludes,omitempty"`
 	Inet6Excludes []string `json:"inet6_route_excludes,omitempty"`
 	DNSServers    []string `json:"dns_servers,omitempty"`
+	// IncludePackages and ExcludePackages: Android only.
+	IncludePackages []string `json:"include_packages,omitempty"`
+	ExcludePackages []string `json:"exclude_packages,omitempty"`
 }
 
 func prefixStrings(ps []netip.Prefix) []string {
@@ -69,14 +95,16 @@ func prefixStrings(ps []netip.Prefix) []string {
 
 func tunOptionsFor(o *tun.Options) (TunOptions, error) {
 	t := TunOptions{
-		MTU:           o.MTU,
-		Inet4Address:  prefixStrings(o.Inet4Address),
-		Inet6Address:  prefixStrings(o.Inet6Address),
-		AutoRoute:     o.AutoRoute,
-		Inet4Routes:   prefixStrings(o.Inet4RouteAddress),
-		Inet6Routes:   prefixStrings(o.Inet6RouteAddress),
-		Inet4Excludes: prefixStrings(o.Inet4RouteExcludeAddress),
-		Inet6Excludes: prefixStrings(o.Inet6RouteExcludeAddress),
+		MTU:             o.MTU,
+		Inet4Address:    prefixStrings(o.Inet4Address),
+		Inet6Address:    prefixStrings(o.Inet6Address),
+		AutoRoute:       o.AutoRoute,
+		Inet4Routes:     prefixStrings(o.Inet4RouteAddress),
+		Inet6Routes:     prefixStrings(o.Inet6RouteAddress),
+		Inet4Excludes:   prefixStrings(o.Inet4RouteExcludeAddress),
+		Inet6Excludes:   prefixStrings(o.Inet6RouteExcludeAddress),
+		IncludePackages: o.IncludePackage,
+		ExcludePackages: o.ExcludePackage,
 	}
 	dns, err := o.DNSServerAddress()
 	if err != nil {
@@ -89,8 +117,8 @@ func tunOptionsFor(o *tun.Options) (TunOptions, error) {
 }
 
 // platform adapts a Platform to sing-box. Its shape follows sing-box's
-// own Apple client (experimental/libbox, GPL-3.0-or-later), cut down to
-// what a Packet Tunnel on iOS needs.
+// own clients (experimental/libbox, GPL-3.0-or-later), cut down to what a
+// phone VPN needs.
 type platform struct {
 	p              Platform
 	networkManager adapter.NetworkManager
@@ -111,16 +139,15 @@ func (w *platform) Initialize(nm adapter.NetworkManager) error {
 	return nil
 }
 
-// The extension's own sockets never enter its tunnel on iOS: no binding
-// to the physical interface is needed.
-func (w *platform) UsePlatformAutoDetectInterfaceControl() bool { return false }
-func (w *platform) AutoDetectInterfaceControl(int) error        { return nil }
+// Android protects the core's sockets from its own VPN; iOS needs nothing.
+func (w *platform) UsePlatformAutoDetectInterfaceControl() bool { return w.p.ProtectsSockets() }
+func (w *platform) AutoDetectInterfaceControl(fd int) error     { return w.p.Protect(int32(fd)) }
 
 func (w *platform) UsePlatformInterface() bool { return true }
 
 func (w *platform) OpenInterface(o *tun.Options, _ option.TunPlatformOptions) (tun.Tun, error) {
-	if len(o.IncludeUID) > 0 || len(o.ExcludeUID) > 0 || len(o.IncludeAndroidUser) > 0 || len(o.IncludePackage) > 0 || len(o.ExcludePackage) > 0 {
-		return nil, E.New("iOS: per-user and per-package tunnel options are not supported")
+	if len(o.IncludeUID) > 0 || len(o.ExcludeUID) > 0 || len(o.IncludeAndroidUser) > 0 {
+		return nil, E.New("per-user tunnel options are not supported here")
 	}
 	to, err := tunOptionsFor(o)
 	if err != nil {
@@ -135,7 +162,7 @@ func (w *platform) OpenInterface(o *tun.Options, _ option.TunPlatformOptions) (t
 		return nil, err
 	}
 	if fd < 0 {
-		return nil, E.New("iOS: no tunnel file descriptor")
+		return nil, E.New("no tunnel file descriptor")
 	}
 	if o.Name, err = tunName(fd); err != nil {
 		return nil, E.Cause(err, "query tun name")
@@ -170,7 +197,9 @@ func (w *platform) CreateDefaultInterfaceMonitor(l logger.Logger) tun.DefaultInt
 	return &monitor{platform: w, logger: l}
 }
 
-// Go's own interface list works inside a Network Extension.
+// Go's own interface list works in a Network Extension and in a
+// VpnService (Android 11+ restricts netlink, but sing-box reads it with the
+// app's permissions).
 func (w *platform) UsePlatformNetworkInterfaces() bool { return false }
 func (w *platform) NetworkInterfaces() ([]adapter.NetworkInterface, error) {
 	return nil, errUnsupported
@@ -190,9 +219,21 @@ func (w *platform) ReadWIFIState(context.Context) adapter.WIFIState {
 	return adapter.WIFIState{SSID: s.SSID, BSSID: s.BSSID}
 }
 
-func (w *platform) UsePlatformConnectionOwnerFinder() bool { return false }
-func (w *platform) FindConnectionOwner(*adapter.FindConnectionOwnerRequest) (*adapter.ConnectionOwner, error) {
-	return nil, errUnsupported
+func (w *platform) UsePlatformConnectionOwnerFinder() bool { return w.p.FindsConnectionOwners() }
+
+func (w *platform) FindConnectionOwner(r *adapter.FindConnectionOwnerRequest) (*adapter.ConnectionOwner, error) {
+	j, err := w.p.ConnectionOwnerJSON(r.IpProtocol, r.SourceAddress, r.SourcePort, r.DestinationAddress, r.DestinationPort)
+	if err != nil {
+		return nil, err
+	}
+	var o struct {
+		UID          int32    `json:"uid"`
+		PackageNames []string `json:"package_names"`
+	}
+	if err := json.Unmarshal([]byte(j), &o); err != nil {
+		return nil, E.Cause(err, "connection owner")
+	}
+	return &adapter.ConnectionOwner{UserId: o.UID, AndroidPackageNames: o.PackageNames}, nil
 }
 func (w *platform) UsePlatformNotification() bool                             { return false }
 func (w *platform) SendNotification(*adapter.Notification) error              { return nil }
@@ -214,7 +255,7 @@ func (w *platform) CreateBridge(adapter.BridgeOptions) (adapter.BridgeSession, e
 	return nil, errUnsupported
 }
 
-var errUnsupported = errors.New("not supported on iOS")
+var errUnsupported = errors.New("not supported on this platform")
 
 // monitor is the default-interface monitor the Swift side feeds.
 type monitor struct {

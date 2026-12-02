@@ -181,7 +181,7 @@ func (c *compiler) policyServer(addr string, servers *[]any, have map[string]str
 	if err != nil {
 		return "", err
 	}
-	if c.r.TUN && s["type"] == "local" && !c.ios() {
+	if c.r.TUN && s["type"] == "local" && !c.mobile() {
 		s = obj{"type": "dhcp", "tag": tag} // see the direct server
 	}
 	have[addr] = tag

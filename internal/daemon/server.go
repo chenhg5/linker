@@ -620,11 +620,11 @@ type RunOptions struct {
 // ends: traffic samples, the request history, the network watch, speed
 // picks, subscription and rule set updates, alerts, temporary rules,
 // modules, fallback groups and the update check. Run starts them; an app
-// that serves the API in process (the iOS app) calls it itself.
+// that serves the API in process (the phone apps) calls it itself.
 func (s *Service) Background(ctx context.Context) {
 	go s.SampleTraffic(ctx)
-	if !s.ios() {
-		// iOS does not say which app a connection belongs to.
+	if !s.mobile() {
+		// Phone VPNs learn no process for a connection.
 		go s.TrackApps(ctx)
 	}
 	go s.TrackRequests(ctx)

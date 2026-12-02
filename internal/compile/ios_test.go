@@ -120,3 +120,18 @@ func TestIOSKeepsLocalDNS(t *testing.T) {
 		t.Fatalf("desktop %q, iOS %q", kind(desk), kind(ios))
 	}
 }
+
+// Android's VpnService compiles like the iOS Packet Tunnel for now.
+func TestAndroidCompilesLikeIOS(t *testing.T) {
+	y := base + "rules:\n  - PROCESS-NAME,Telegram,Proxy\n  - MATCH,Proxy\n"
+	ios := build(t, y, Options{Platform: PlatformIOS})
+	android := build(t, y, Options{Platform: PlatformAndroid})
+	a, _ := json.Marshal(ios)
+	b, _ := json.Marshal(android)
+	if string(a) != string(b) {
+		t.Fatalf("iOS:\n%s\nAndroid:\n%s", a, b)
+	}
+	if !Mobile(PlatformAndroid) || !Mobile(PlatformIOS) || Mobile("") {
+		t.Fatal("Mobile")
+	}
+}

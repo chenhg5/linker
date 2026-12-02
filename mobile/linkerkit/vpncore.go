@@ -15,15 +15,16 @@ import (
 	"github.com/chenhg5/linker/internal/core/singbox"
 )
 
-// Host is what the app (Swift) does for the daemon: turn the VPN on and
-// off through NETunnelProviderManager, and say which network the phone is
-// on. Structured values cross the boundary as JSON.
+// Host is what the app (Swift or Kotlin) does for the daemon: turn the VPN
+// on and off (iOS: NETunnelProviderManager; Android: VpnService.prepare,
+// then start the service), and say which network the phone is on.
+// Structured values cross the boundary as JSON.
 type Host interface {
-	// StartVPN starts the Packet Tunnel (installing the VPN configuration
-	// the first time, which shows the system's prompt). It may return
-	// before the tunnel is up; Linker waits for its control socket.
+	// StartVPN starts the VPN (the first time, the system asks the person
+	// to allow it). It may return before the VPN is up; Linker waits for
+	// its control socket.
 	StartVPN() error
-	// StopVPN stops the Packet Tunnel.
+	// StopVPN stops the VPN.
 	StopVPN() error
 	// NetworkJSON describes the current network for network policies and
 	// SUBNET rules, as internal/netinfo.Snapshot JSON: {"interface":
@@ -35,8 +36,8 @@ type Host interface {
 // startWait is how long Start waits for a tunnel it asked for to answer.
 const startWait = 20 * time.Second
 
-// vpnCore is the daemon's core inside the iOS app: the core itself runs
-// in the Packet Tunnel and is driven over its control socket. Starting
+// vpnCore is the daemon's core inside the phone app: the core itself runs
+// in the VPN (Tunnel) and is driven over its control socket. Starting
 // writes the config for the tunnel to start from, then reloads a running
 // tunnel or asks the app to start one; stopping stops the tunnel.
 type vpnCore struct {
@@ -106,7 +107,7 @@ func (v *vpnCore) Start(config []byte) error {
 		}
 		time.Sleep(200 * time.Millisecond)
 	}
-	return errors.New("the VPN did not start; check Settings > VPN")
+	return errors.New("the VPN did not start; check the system's VPN settings")
 }
 
 // Stop implements core.Core.

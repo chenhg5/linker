@@ -87,38 +87,51 @@ Two Linker-specific facts shape the design:
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 3.1 The gomobile boundary
+### 3.1 The gomobile boundary (shared with Android)
 
-There is one Go package, `mobile/linkerkit`. It must not live under `internal/`, because gobind's generated package has to import it. One xcframework, `Linkerkit.xcframework`, is linked by both the app and the extension. The exported surface is kept tiny, and structured values cross the boundary as JSON, so gomobile's type limits do not matter:
+There is one Go package, `mobile/linkerkit`, for iOS and Android (LNK-61). It must not live under `internal/`, because gobind's generated package has to import it. On iOS one xcframework, `Linkerkit.xcframework`, is linked by both the app and the extension; Android binds the same package into an AAR. The exported surface is kept tiny, and structured values cross the boundary as JSON, so gomobile's type limits do not matter.
 
 ```go
 // App side.
-func NewManager(dir string, host Host) (*Manager, error)          // dir: the App Group container
-func (m *Manager) Call(method, path string, body []byte) (*Response, error) // the daemon HTTP API, in memory
+func NewManager(dir string, host Host) (*Manager, error)          // dir: App Group container (iOS) / filesDir (Android)
+func (m *Manager) Call(method, path string, body []byte) (*Response, error) // the daemon HTTP API, in memory; not for streaming endpoints
 func (m *Manager) Close() error                                    // saves state; the VPN keeps running
 
-// Host is implemented in Swift (the app).
+// Host is implemented by the app (Swift / Kotlin).
 type Host interface {
-    StartVPN() error     // NETunnelProviderManager: install the configuration if needed, start
+    StartVPN() error     // iOS: NETunnelProviderManager; Android: VpnService.prepare, then start the service
     StopVPN() error
-    NetworkJSON() string // netinfo.Snapshot JSON for network policies and SUBNET rules
+    NetworkJSON() string // netinfo.Snapshot JSON for network policies and SUBNET rules; "" when unknown
 }
 
-// Extension side.
-func StartTunnel(dir string, p Platform) (*Tunnel, error) // reads tunnel.json, serves l.sock
+// VPN side.
+func StartTunnel(dir string, p Platform) (*Tunnel, error) // reads tunnel.json, serves l.sock in dir
 func (t *Tunnel) Reload() error
 func (t *Tunnel) Sleep(); func (t *Tunnel) Wake(); func (t *Tunnel) Close() error
-func UtunFileDescriptor() int32 // fallback when the packet flow does not expose the fd
+func UtunFileDescriptor() int32 // iOS fallback when the packet flow does not expose the fd; -1 elsewhere
 
-// Platform is implemented in Swift (the Packet Tunnel).
+// Platform is implemented by the VPN (Packet Tunnel / VpnService).
 type Platform interface {
-    OpenTun(optionsJSON string) (int32, error) // TunOptions JSON -> NEPacketTunnelNetworkSettings -> utun fd
-    StartDefaultInterfaceMonitor(l InterfaceListener) error // NWPathMonitor -> l.UpdateDefaultInterface(name, expensive, constrained)
+    OpenTun(optionsJSON string) (int32, error) // TunOptions JSON -> NEPacketTunnelNetworkSettings / VpnService.Builder -> fd
+    ProtectsSockets() bool                     // Android true, iOS false
+    Protect(fd int32) error                    // VpnService.protect
+    StartDefaultInterfaceMonitor(l InterfaceListener) error // -> l.UpdateDefaultInterface(name, expensive, constrained)
     CloseDefaultInterfaceMonitor(l InterfaceListener) error
-    IncludeAllNetworks() bool
-    WiFiJSON() string // {"ssid", "bssid"} or ""
+    IncludeAllNetworks() bool                  // iOS includeAllNetworks; Android false
+    WiFiJSON() string                          // {"ssid", "bssid"} or ""
+    FindsConnectionOwners() bool               // Android 10+ true, iOS false
+    ConnectionOwnerJSON(ipProtocol int32, srcAddr string, srcPort int32, dstAddr string, dstPort int32) (string, error) // {"uid", "package_names"}
 }
 ```
+
+**Contract for both platforms**
+
+- **One interface.** `Platform` is a single interface. Methods a platform does not need answer "no" or do nothing. gomobile hands Go a proxy for the declared interface only, so Go cannot type-assert a Swift or Kotlin object to a second, optional interface.
+- **`TunOptions` JSON fields.** `mtu`, `inet4_address`, `inet6_address`, `auto_route`, `inet4_routes`, `inet6_routes`, `inet4_route_excludes`, `inet6_route_excludes`, `dns_servers`, `include_packages`, `exclude_packages`. The two package lists are Android-only. Empty route lists with `auto_route` mean the default route. These field names are stable; `TestTunOptionsJSON` guards them.
+- **Shared directory.** `tunnel.json` is the compiled config, mode 0600. `l.sock` is the control socket (`internal/core/remote`), and its path must stay under about 104 bytes. `linker/` holds the daemon's home.
+- **Process model.** The VPN may run in the app's process or in its own process (an iOS extension; an Android `:vpn` process). Either way the app drives it only through `l.sock`.
+- **Platform values.** The daemon's `Config.Platform` and `compile.Options.Platform` are `ios` or `android`. Desktop integration is switched off by that capability (`compile.Mobile`), not by build tags, because `GOOS=android` also builds `_linux.go` files.
+- **Android compile output.** For now Android compiles exactly like iOS: a TUN-only config, with PROCESS rules never matching. The Android side adds what differs, such as `package_name` rules and per-app VPN, in `internal/compile` behind `PlatformAndroid`.
 
 ### 3.2 App ↔ Go: reuse the daemon API, in process
 
@@ -177,10 +190,10 @@ Apple does not publish the limit. Developer forums report about 50 MB since iOS 
 | Piece | Where | Notes |
 |---|---|---|
 | iOS compile target | `internal/compile` (`Options.Platform = "ios"`) | Only the TUN inbound (no `strict_route`, no mixed or browser port, no DNS listener); no Clash API or `find_process`; PROCESS-NAME and PROCESS-PATH compile to a never-true condition, with a warning; the `system` resolver stays `local` instead of becoming DHCP. `TestCheckDefaultAndRichProfiles` checks the rich profile in all three modes through the embedded sing-box |
-| Platform hook | `internal/core/singbox.NewWithPlatform` | The extension's platform interface goes into the box context, so the TUN inbound asks iOS for the interface |
-| Daemon on iOS | `internal/daemon` (`Config.Platform`, `Config.ReadNetwork`) | Enhanced mode always; no system proxy, Helper, update check, migration sources, network audit or app tracking; the network comes from the app; `Shutdown` leaves the VPN running; `features.platform` is `ios` in `/v1/status`. `Service.Background` starts the daemon's loops without the HTTP listener (`Run` uses it too) |
-| Framework package | `mobile/linkerkit` | `Manager` (daemon in process, `vpnCore` drives the tunnel and rewrites `tunnel.json`, including line choices), `Tunnel` (core and control socket), platform glue ported from sing-box's libbox |
-| Build | `make ios-framework` (`scripts/ios-framework.sh`) | macOS with Xcode. Adds `golang.org/x/mobile` for the build only (its current version raises `golang.org/x/net` and others) and restores `go.mod` afterwards. `make vet` also builds `mobile/...` and the daemon for `GOOS=ios` on every platform |
+| Platform hook | `internal/core/singbox.NewWithPlatform` | The VPN's platform interface goes into the box context, so the TUN inbound asks the system for the interface |
+| Daemon on phones | `internal/daemon` (`Config.Platform` `ios` / `android`, `Config.ReadNetwork`) | Enhanced mode always; no system proxy, Helper, update check, migration sources, network audit or app tracking; the network comes from the app; `Shutdown` leaves the VPN running; `features.platform` is `ios` or `android` in `/v1/status`. `Service.Background` starts the daemon's loops without the HTTP listener (`Run` uses it too) |
+| Framework package | `mobile/linkerkit` (iOS and Android) | `Manager` (daemon in process, `vpnCore` drives the tunnel and rewrites `tunnel.json`, including line choices), `Tunnel` (core and control socket), platform glue modelled on sing-box's libbox, with Android's socket protect, connection owners and per-app lists |
+| Build | `make ios-framework` (`scripts/ios-framework.sh`) | macOS with Xcode. Adds `golang.org/x/mobile` for the build only (its current version raises `golang.org/x/net` and others) and restores `go.mod` afterwards. `make vet` also builds `mobile/...` and the daemon for `GOOS=ios` and `GOOS=android` on every platform |
 
 Tests run on Linux: `mobile/linkerkit` starts the daemon, starts the tunnel through a fake host (with a local proxy port in place of the utun), sends traffic through it, switches a line (live and in `tunnel.json`), stops, and checks that closing the app keeps the VPN.
 

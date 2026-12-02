@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -14,10 +15,10 @@ import (
 	"github.com/chenhg5/linker/internal/netinfo"
 )
 
-// Manager is Linker inside the iOS app: the daemon (profile,
+// Manager is Linker inside the phone app: the daemon (profile,
 // subscriptions, rule sets, compiler, request history, ...) with its core
-// in the Packet Tunnel. The app calls the daemon's HTTP API in process
-// (Call); docs/api.md is the contract.
+// in the system VPN (iOS Packet Tunnel, Android VpnService). The app calls
+// the daemon's HTTP API in process (Call); docs/api.md is the contract.
 type Manager struct {
 	svc     *daemon.Service
 	handler http.Handler
@@ -30,17 +31,31 @@ type Response struct {
 	Body   []byte
 }
 
-// NewManager opens Linker in dir, the App Group container, and starts the
-// daemon's background work (subscription updates, request history, ...).
-// host may be nil in tests: the VPN can then not be started.
+// NewManager opens Linker in dir and starts the daemon's background work
+// (subscription updates, request history, ...). dir is the directory the
+// app and its VPN share: the App Group container on iOS, the app's files
+// directory on Android. host may be nil in tests: the VPN can then not be
+// started.
 func NewManager(dir string, host Host) (*Manager, error) {
+	return newManager(dir, host, platformName())
+}
+
+// platformName is the daemon platform of this build.
+func platformName() string {
+	if runtime.GOOS == "android" {
+		return daemon.PlatformAndroid
+	}
+	return daemon.PlatformIOS // iOS, and tests on other systems
+}
+
+func newManager(dir string, host Host, platform string) (*Manager, error) {
 	if dir == "" {
 		return nil, errors.New("linkerkit: no directory")
 	}
 	cfg := daemon.Config{
 		Home:     filepath.Join(dir, HomeDir),
 		Core:     newVPNCore(dir, host),
-		Platform: daemon.PlatformIOS,
+		Platform: platform,
 	}
 	if host != nil {
 		cfg.ReadNetwork = func(context.Context) (netinfo.Snapshot, error) {
