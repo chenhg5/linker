@@ -29,7 +29,6 @@ class LinkerHost(private val context: Context) : Host {
         context.startService(Intent(context, LinkerVpnService::class.java).setAction(LinkerVpnService.ACTION_STOP))
     }
 
-    // Network policies and SUBNET rules need the network snapshot; it comes
-    // with the network monitor in a later phase.
-    override fun networkJSON(): String = ""
+    // For network policies and SUBNET rules; the Wi-Fi name is not read yet.
+    override fun networkJSON(): String = NetworkInfo.snapshotJSON(context)
 }

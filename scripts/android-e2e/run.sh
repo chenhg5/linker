@@ -166,6 +166,10 @@ adb shell am force-stop $PKG
 # The Linker lines only: the profile is a test one, but keep logs small.
 adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"
 grep -q "inbound connection" "$T/ss.log" && ok "the node saw connections" || bad "the node saw no connection"
+# Android 11+ forbids apps netlink; the app's process (the daemon) must not
+# keep trying (the VPN process's lines say ":vpn").
+denied=$(grep "netlink_route_socket" "$T/logcat.txt" | grep "app=$PKG" | grep -vc "android:vpn")
+[ "$denied" -eq 0 ] && ok "the app process does not use netlink" || bad "the app process used netlink $denied times"
 
 echo "RESULT pass=$pass fail=$fail (logs and screenshots: $T)"
 [ $fail -eq 0 ]
