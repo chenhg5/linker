@@ -1,6 +1,7 @@
 package dev.linker.android
 
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -42,34 +43,63 @@ class LinkerVpnService : VpnService() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                stop()
+                stop(forget = true, warnLockdown = true)
                 return START_NOT_STICKY
             }
-            // ACTION_START, or the system starting an Always-on VPN
-            // (intent action android.net.VpnService).
-            else -> start()
+            ACTION_STATE -> {
+                // The app asks how the system runs the VPN (Settings).
+                if (tunnel != null) saveSystemState() else stopSelf()
+            }
+            // ACTION_START from the app; or, in the background: the boot
+            // receiver, the system starting an Always-on VPN (intent action
+            // android.net.VpnService), or a restart (no intent).
+            else -> start(background = intent?.action != ACTION_START || intent.getBooleanExtra(EXTRA_BACKGROUND, false))
         }
         return START_STICKY
     }
 
-    private fun start() {
-        Log.i(TAG, "start (running: ${tunnel != null})")
+    private fun start(background: Boolean) {
+        Log.i(TAG, "start (running: ${tunnel != null}, background: $background)")
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), foregroundType())
+        getSystemService(NotificationManager::class.java).cancel(NOTICE_ID)
         if (tunnel != null) {
-            tunnel?.reload()
+            // The app reloads a running VPN; a background start finds it
+            // already running (Always-on turned on, or after the boot
+            // receiver) and leaves its connections alone.
+            if (!background) tunnel?.reload()
+            saveSystemState()
+            return
+        }
+        if (!VpnState.hasConfig(this)) {
+            // Always-on VPN before Linker ever connected: nothing to start.
+            Log.w(TAG, "start: no config yet")
+            notice(R.string.vpn_notice_setup, connect = false)
+            stop(forget = false, warnLockdown = false)
             return
         }
         try {
             tunnel = Linkerkit.startTunnel(filesDir.absolutePath, CorePlatform())
+            VpnState.setWanted(this, true)
+            saveSystemState()
         } catch (e: Exception) {
             // Never log the config: it holds node secrets.
             Log.e(TAG, "start: ${e.message}")
-            stop()
+            // The app shows its own error; nobody sees one in the background.
+            if (background) notice(R.string.vpn_notice_failed, connect = true)
+            stop(forget = false, warnLockdown = false)
         }
     }
 
-    private fun stop() {
-        Log.i(TAG, "stop")
+    /**
+     * Stops the VPN. forget: the person turned it off (or another VPN took
+     * over), so it does not come back at startup. warnLockdown: with
+     * "Block connections without VPN" on, apps now have no internet; say so.
+     */
+    private fun stop(forget: Boolean, warnLockdown: Boolean) {
+        val lockdown = Build.VERSION.SDK_INT >= 29 && isLockdownEnabled
+        Log.i(TAG, "stop (lockdown: $lockdown)")
+        if (forget) VpnState.setWanted(this, false)
+        VpnState.setSystem(this, null)
         try {
             tunnel?.close()
         } catch (e: Exception) {
@@ -78,19 +108,51 @@ class LinkerVpnService : VpnService() {
         tunnel = null
         closeTun()
         stopForeground(STOP_FOREGROUND_REMOVE)
+        if (warnLockdown && lockdown) notice(R.string.vpn_notice_lockdown, connect = true)
         stopSelf()
     }
 
     override fun onRevoke() {
         // Another VPN took over, or the person turned Linker off in Settings.
-        stop()
+        stop(forget = true, warnLockdown = false)
     }
 
     override fun onDestroy() {
+        // Not forgetting: the phone shutting down or the system stopping
+        // the process is not the person turning the VPN off.
         tunnel?.let { runCatching { it.close() } }
         tunnel = null
+        VpnState.setSystem(this, null)
         closeTun()
         super.onDestroy()
+    }
+
+    /** Always-on and lockdown, for Settings (Android 10+ can say). */
+    private fun saveSystemState() {
+        VpnState.setSystem(this, if (Build.VERSION.SDK_INT >= 29) VpnState.System(isAlwaysOn, isLockdownEnabled) else null)
+    }
+
+    /** A notice when the VPN is off and the person may not know it. */
+    private fun notice(text: Int, connect: Boolean) {
+        val open = PendingIntent.getActivity(
+            this, 2, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE,
+        )
+        val b = Notification.Builder(this, LinkerApplication.CHANNEL_ALERTS)
+            .setSmallIcon(R.drawable.ic_linker)
+            .setContentTitle(getString(R.string.vpn_notice_title))
+            .setContentText(getString(text))
+            .setStyle(Notification.BigTextStyle().bigText(getString(text)))
+            .setContentIntent(open)
+            .setAutoCancel(true)
+        if (connect) {
+            val start = PendingIntent.getForegroundService(
+                this, 3,
+                Intent(this, LinkerVpnService::class.java).setAction(ACTION_START).putExtra(EXTRA_BACKGROUND, true),
+                PendingIntent.FLAG_IMMUTABLE,
+            )
+            b.addAction(Notification.Action.Builder(null, getString(R.string.connect), start).build())
+        }
+        getSystemService(NotificationManager::class.java).notify(NOTICE_ID, b.build())
     }
 
     private fun closeTun() {
@@ -248,7 +310,11 @@ class LinkerVpnService : VpnService() {
     companion object {
         const val ACTION_START = "dev.linker.android.START"
         const val ACTION_STOP = "dev.linker.android.STOP"
+        const val ACTION_STATE = "dev.linker.android.STATE"
+        /** A start nobody watches (boot, a notice's Connect): failures become a notice. */
+        const val EXTRA_BACKGROUND = "background"
         private const val NOTIFICATION_ID = 1
+        private const val NOTICE_ID = 2
         private const val TAG = "LinkerVpn"
 
         /** Calls add with each "address/bits" of a; true if there was any. */

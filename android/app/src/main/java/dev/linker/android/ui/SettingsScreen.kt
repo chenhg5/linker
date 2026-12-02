@@ -99,6 +99,8 @@ fun SettingsScreen(state: AppState, labels: AppLabels) {
 
         Section(stringResource(R.string.per_app_title), null) { PerAppSection(state, labels) }
 
+        Section(stringResource(R.string.auto_title), null) { AutoConnectSection(state) }
+
         Section(stringResource(R.string.about_title), null) {
             Text("Linker ${state.status?.version.orEmpty()}", style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.about_license), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

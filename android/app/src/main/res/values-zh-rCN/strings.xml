@@ -18,4 +18,18 @@
         <item quantity="other">选择 App（已选 %1$d 个）</item>
     </plurals>
     <string name="per_app_search">搜索 App</string>
+    <string name="channel_alerts">提醒</string>
+    <string name="auto_title">自动连接</string>
+    <string name="auto_start">开机自动连接</string>
+    <string name="auto_start_hint">如果 Linker 之前已连接，手机重启或 Linker 更新后自动重新连接。</string>
+    <string name="always_on_title">始终开启的 VPN</string>
+    <string name="always_on_body">Android 会让 Linker 保持连接：随手机启动，断开后自动重连。在系统的 VPN 设置里点 Linker 打开。</string>
+    <string name="always_on_on">始终开启的 VPN 已打开。</string>
+    <string name="always_on_off">始终开启的 VPN 已关闭。</string>
+    <string name="always_on_lockdown">始终开启的 VPN 已打开，并屏蔽未使用 VPN 的连接：Linker 断开时，App 无法上网。</string>
+    <string name="open_vpn_settings">打开 VPN 设置</string>
+    <string name="vpn_notice_title">Linker 未连接</string>
+    <string name="vpn_notice_failed">Linker 未能自动连接。点「连接」重试，或打开 Linker 查看原因。</string>
+    <string name="vpn_notice_setup">请先在 Linker 里连接一次，之后始终开启的 VPN 才能启动它。</string>
+    <string name="vpn_notice_lockdown">已开启「屏蔽未使用 VPN 的连接」，Linker 重新连接前 App 无法上网。</string>
 </resources>

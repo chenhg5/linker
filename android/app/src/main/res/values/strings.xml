@@ -23,4 +23,18 @@
         <item quantity="other">Choose apps (%1$d selected)</item>
     </plurals>
     <string name="per_app_search">Search apps</string>
+    <string name="channel_alerts">Alerts</string>
+    <string name="auto_title">Connect automatically</string>
+    <string name="auto_start">Connect at startup</string>
+    <string name="auto_start_hint">If Linker was connected, connect again after the phone restarts or Linker updates.</string>
+    <string name="always_on_title">Always-on VPN</string>
+    <string name="always_on_body">Android keeps Linker connected: it starts with the phone and reconnects if it stops. Turn it on in the system’s VPN settings, under Linker.</string>
+    <string name="always_on_on">Always-on VPN is on.</string>
+    <string name="always_on_off">Always-on VPN is off.</string>
+    <string name="always_on_lockdown">Always-on VPN is on and blocks connections without VPN: while Linker is disconnected, apps have no internet.</string>
+    <string name="open_vpn_settings">Open VPN settings</string>
+    <string name="vpn_notice_title">Linker is not connected</string>
+    <string name="vpn_notice_failed">Linker could not connect on its own. Tap Connect to try again, or open Linker to see why.</string>
+    <string name="vpn_notice_setup">Connect once in Linker first; after that, Always-on VPN can start it.</string>
+    <string name="vpn_notice_lockdown">“Block connections without VPN” is on, so apps have no internet until Linker connects again.</string>
 </resources>
