@@ -128,11 +128,58 @@ struct Status: Decodable {
 
 struct GroupState: Decodable, Identifiable {
     var name: String
-    var type: String
+    var type: String // select, url-test, fallback, load-balance, smart
+    var strategy: String?
     var members: [String]
     var selected: String
+    /// The member traffic actually uses after following nested groups.
     var now: String?
+    /// Fallback members that are down, with the reason.
+    var unhealthy: [String: String]?
+    /// A smart group's member scores.
+    var scores: [String: MemberScore]?
+    /// A smart group's latest move to another member.
+    var lastSwitch: GroupSwitch?
     var id: String { name }
+}
+
+struct MemberScore: Decodable {
+    var score: Int
+    var successRate: Double
+    var latencyMs: Int?
+    var samples: Int
+    var down: Bool?
+}
+
+struct GroupSwitch: Decodable {
+    var from: String
+    var to: String
+    var reason: String
+    var failover: Bool?
+    var at: String
+}
+
+/// GET /v1/nodes, the parts the app shows.
+struct NodeList: Decodable {
+    var nodes: [NodeBrief]
+}
+
+struct NodeBrief: Decodable {
+    var name: String
+    var type: String
+    var transport: Transport?
+    var tls: TLS?
+
+    struct Transport: Decodable { var type: String? }
+    struct TLS: Decodable { var reality: Ignored? }
+
+    /// "vless · grpc · reality", as the desktop's member subtitle.
+    var summary: String {
+        var parts = [type]
+        if let t = transport?.type, !t.isEmpty { parts.append(t) }
+        if tls?.reality != nil { parts.append("reality") }
+        return parts.joined(separator: " · ")
+    }
 }
 
 struct Traffic: Decodable {

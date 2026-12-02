@@ -13,6 +13,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var busy = false
     @Published var errorMessage: String?
     @Published private(set) var subscriptions: [SubscriptionInfo]?
+    /// Nodes by name, for the policy groups' member subtitles.
+    @Published private(set) var nodes: [String: NodeBrief] = [:]
     @Published private(set) var rules: [RuleInfo]?
     @Published private(set) var modules: [ModuleInfo]?
     /// A short confirmation, shown for a moment (ContentView).
@@ -132,6 +134,15 @@ final class AppModel: ObservableObject {
         perform { client in
             try client.post("/v1/groups/select", SelectRequest(group: group, member: member))
             return nil
+        }
+    }
+
+    func loadNodes() {
+        guard let client else { return }
+        Task {
+            if let list: NodeList = await background({ try client.get("/v1/nodes", as: NodeList.self) }) {
+                nodes = Dictionary(list.nodes.map { ($0.name, $0) }, uniquingKeysWith: { a, _ in a })
+            }
         }
     }
 
