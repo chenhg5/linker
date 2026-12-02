@@ -45,8 +45,8 @@ func CheckLocalKeys(keys []string) error {
 
 // ImportLocal returns imported with every setting of this computer taken
 // from current: mode, global, listen, allow LAN, enhanced mode, test URL,
-// browser listen, DNS, nicknames, network policies and the Android per-app
-// VPN. Lines, groups, rules, rule sets and chains come from imported;
+// browser listen, DNS, nicknames, network policies, the current
+// subscription (lines_from) and the Android per-app VPN. Lines, groups, rules, rule sets and chains come from imported;
 // subscriptions are the caller's.
 //
 // imported holds only what the config sets: an empty Mode or TestURL and
@@ -59,6 +59,7 @@ func ImportLocal(current, imported *Profile, override []string) (*Profile, []Loc
 	p.TUN, p.TUNPreserveTailscale, p.FakeIP = current.TUN, current.TUNPreserveTailscale, current.FakeIP
 	p.TestURL = current.TestURL
 	p.Nicknames, p.NetworkPolicies = current.Nicknames, current.NetworkPolicies
+	p.LinesFrom = current.LinesFrom
 	cur := current.Clone()
 	p.DNS, p.Android = cur.DNS, cur.Android
 

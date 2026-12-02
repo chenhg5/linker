@@ -123,6 +123,7 @@ error's `details` say what.
 | What | CLI | MCP |
 |---|---|---|
 | Switch a group's member (live) | `linker group select --group Proxy --member "Tokyo 02"` | `select_node` |
+| Use one subscription's lines only (main group and its auto group) | `linker sub use --name tapnow` (`manual`, `all`) | `use_subscription` |
 | Route a site, a kind of site, or everything else | `linker site route --domain openai.com --via auto` | `route_site` |
 | Route one app (all its processes) | `linker app route --name ChatGPT --via US` | `route_app` |
 | Route a LAN device | `linker device route --ip 192.168.1.20 --via direct` | `route_device` |

@@ -81,6 +81,18 @@ export interface Status {
   start_issue?: StartIssue; // why the last start failed, when there is a fix
   network_policy?: string; // the network policy in force (it may set mode)
   features?: { network_audit: boolean }; // optional parts this platform offers
+  // The current subscription: the source the main group takes lines from
+  // ("profile", "subscription:<name>"); absent for every line.
+  lines_from?: string;
+  sources?: LineSource[];
+}
+
+// LineSource is the lines added by hand (id "profile") or a subscription
+// (id "subscription:<name>").
+export interface LineSource {
+  id: string;
+  name?: string;
+  lines: number;
 }
 
 // Notification is something Linker tells people about (GET /v1/notifications).
@@ -797,6 +809,7 @@ export const api = {
   systemProxy: (enabled: boolean) => call<Change>("POST", "/v1/system-proxy", { enabled }),
   groups: () => call<GroupState[]>("GET", "/v1/groups"),
   select: (group: string, member: string) => call<Change>("POST", "/v1/groups/select", { group, member }),
+  linesFrom: (source: string) => call<Change>("POST", "/v1/lines/from", { source }),
   // The last latency per node or group from the daemon (ten minutes), so
   // tests made elsewhere (the menu bar, the CLI, an agent) show here too.
   // maxAge in seconds; 0 returns every result the daemon keeps (across restarts).
