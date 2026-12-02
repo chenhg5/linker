@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.7
+
+**Downloads.** `Linker_v0.3.7_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.7_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.7_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). The `linker_v0.3.7_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Fix (Mac):** the Apple-silicon and Intel zips (`_macos_arm64.zip`, `_macos_amd64.zip`) of v0.3.4 to v0.3.6 held an app that was signed but not notarized, so macOS blocked it on first open. Every Mac download is now notarized and stapled, and the release stops if Gatekeeper does not accept each one. The DMG, the universal zip and in-app updates were not affected.
+- **Modules:** sets of rules, hosts and DNS servers that you switch on and off as a whole, from a file or an https address, including the rule parts of Surge `.sgmodule` files (MITM, scripts and rewrites are skipped and listed). Adding or updating one shows what changes first. `linker module ...`.
+- **Data usage over time:** by app, by line and by device, for today (by hour), 7 or 30 days, with a ranking and a small chart for each.
+- **Traditional Chinese:** the app, the tray menu and notifications in 繁體中文 (Taiwan wording), chosen from the system language or in Settings. On Windows the tray and notifications now follow the system language too.
+- **Backups** include modules. Backups made by v0.3.7 or later cannot be read by older versions.
+- **Fixes:** each temporary rule that ends sends its own notification; Linux packages use a pinned AppImage runtime.
+
+**中文**
+
+**下载。** `Linker_v0.3.7_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.7_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.7_linux_amd64.deb` / `_arm64.deb` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.7_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **修复（Mac）：** v0.3.4 到 v0.3.6 的 Apple 芯片和 Intel 压缩包（`_macos_arm64.zip`、`_macos_amd64.zip`）里的 App 签了名但没有公证，第一次打开会被 macOS 拦下。现在所有 Mac 下载都经过公证并钉上票据，任何一个没通过 Gatekeeper 检查，发版就会中止。DMG、universal 压缩包和应用内更新不受影响。
+- **模块：** 一组可以整体开关的规则、hosts 和 DNS 服务器，可以从文件或 https 地址添加，也能导入 Surge `.sgmodule` 里的规则部分（MITM、脚本、重写等会跳过并列出）。添加或更新前会先显示改动。命令行 `linker module ...`。
+- **流量统计曲线：** 按 App、线路、设备查看今天（按小时）、7 天、30 天的用量，带排行和每一项的小曲线。
+- **繁體中文：** App、托盘菜单和系统通知都有繁體中文（台湾用语），按系统语言自动选择，也可以在设置里切换。Windows 上的托盘和通知现在也会跟随系统语言。
+- **配置备份**会包含模块。v0.3.7 及以后的备份，旧版本无法读取。
+- **其他修复：** 每条临时规则到期都会单独通知；Linux 包使用固定版本的 AppImage 运行时。
+
 ## v0.3.6
 
 **Downloads.** `Linker_v0.3.6_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.6_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. New: `Linker_v0.3.6_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer: it needs GTK 4 and WebKitGTK 6.0). The `linker_v0.3.6_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.

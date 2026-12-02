@@ -246,6 +246,9 @@ type Service struct {
 	spAt    time.Time
 	spCache *sysproxy.Status
 
+	// bg is the work the service started on its own (background.go).
+	bg background
+
 	restorePreviews map[string]restorePreview
 	restoring       bool // guarded by mu; selections are supplied by a confirmed restore
 	mu              sync.Mutex
@@ -886,6 +889,9 @@ func (s *Service) Stop() (api.Change, error) {
 
 // Shutdown is Stop without forgetting that the core should run next time.
 func (s *Service) Shutdown() {
+	// First the background work, so nothing writes into the home folder
+	// after Shutdown returns.
+	s.stopBackground()
 	s.mu.Lock()
 	running, proxy := s.st.Running, s.st.SystemProxy
 	handoff := s.st.HelperCore

@@ -221,11 +221,11 @@ func (s *Service) reloadIfCountriesMoved(before, after map[string]api.Region) {
 
 // locateInBackground runs after the core starts, so locations fill in by themselves.
 func (s *Service) locateInBackground() {
-	go func() {
-		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	s.goBackground(context.Background(), func(ctx context.Context) {
+		ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 		defer cancel()
 		_, _ = s.LocateNodes(ctx, nil, false)
-	}()
+	})
 }
 
 // resolve expands p with the measured exit countries, for country groups.

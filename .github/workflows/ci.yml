@@ -124,7 +124,7 @@ jobs:
       - name: Build isolated Windows helper acceptance payload
         run: |
           GOARCH=amd64 make windows-app VERSION=v1.2.3 FLAVOR=preview
-          mv bin/Linker.exe bin/Linker-Preview-amd64.exe
+          mv bin/Linker-Preview.exe bin/Linker-Preview-amd64.exe
           GOARCH=amd64 make windows-resource-check VERSION=v1.2.3 KIND=gui EXE=bin/Linker-Preview-amd64.exe
       - uses: actions/upload-artifact@v4
         with:

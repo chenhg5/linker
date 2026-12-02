@@ -74,7 +74,24 @@ The routing rules enhanced mode adds (`ip rule`) are in a range of the helper's 
 The helper runs as root, so it trusts nothing it is sent:
 
 - **Who may connect.** The socket belongs to the user who installed the helper (mode `0600`), and each connection's peer is checked by the kernel (`LOCAL_PEERCRED` on macOS, `SO_PEERCRED` on Linux): only that user and root are served.
-- **What it runs.** Every config is filtered before the core sees it. Logs never go to a file. The cache file lives in the helper's own folder. The controller listens on loopback only. Any file the config names (local rule sets, certificates, keys: `*_path` fields) must lie inside the owner's home folder after resolving symlinks. So the helper cannot be used to read or write other files as root.
+- **What it runs.** Every config is filtered before the core sees it. Logs never go to a file. The cache file lives in the helper's own folder. The controller listens on loopback only. The checked file inputs (local rule sets and `*_path` fields such as certificates and keys) are restricted to the installed user's home, as described below.
+
+On macOS and Linux, file inputs checked by the helper (local rule sets and
+`*_path` fields, including arrays) must be existing regular files owned by the
+installed user, with owner-read permission. Symlinks below home, hard links,
+missing files and special files are rejected. A symlinked home itself is
+resolved before anchoring the home directory.
+
+The helper opens each component with `openat` and `O_NOFOLLOW`, then copies
+from that file handle into a helper-owned 0700 directory with 0600 files. The
+core receives only those private copies, retained until it stops or is
+replaced. Editing an original certificate or local rule set requires applying
+the configuration again. Each preparation permits at most 64 unique files,
+32 MiB per file and 128 MiB total. Temporary Check inputs and failed reloads
+are removed; a crash may leave private `config-inputs-*` directories for
+administrator cleanup after the helper has stopped. Other sing-box filesystem
+features require a separate policy review; these checks are not a general
+filesystem sandbox. Windows core activation remains disabled.
 
 ## How it behaves
 
