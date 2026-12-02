@@ -38,6 +38,19 @@
     <string name="lines_sort_default">As listed</string>
     <string name="lines_sort_speed">By speed</string>
     <string name="sort">Sort</string>
+    <string name="loc_direct_now">No line is in use yet: you are connecting directly</string>
+    <string name="loc_direct_now_hint">Click a line below (or Fastest) to go through it.</string>
+    <string name="loc_filter_source">Source</string>
+    <string name="loc_more_regions">%1$s more</string>
+    <string name="loc_fewer">Fewer</string>
+    <string name="loc_locate_current">Show the current line: %1$s</string>
+    <string name="loc_view">View</string>
+    <string name="loc_view_list">List</string>
+    <string name="loc_view_cards">Cards</string>
+    <string name="loc_group">Group</string>
+    <string name="loc_no_group">None</string>
+    <string name="loc_by_place">By country</string>
+    <string name="loc_by_sub">By subscription</string>
     <string name="clear_search">Clear search</string>
     <string name="filters">Filters</string>
     <string name="lines_manual">Added by hand</string>
@@ -155,6 +168,10 @@
     <plurals name="sub_line">
         <item quantity="one">%1$d line · updated %2$s</item>
         <item quantity="other">%1$d lines · updated %2$s</item>
+    </plurals>
+    <plurals name="loc_test_n">
+        <item quantity="one">Test %1$d line</item>
+        <item quantity="other">Test %1$d lines</item>
     </plurals>
     <plurals name="pol_members">
         <item quantity="one">%1$d member</item>
