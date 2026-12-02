@@ -566,8 +566,8 @@ type Request struct {
 	// last hop of Chain).
 	Via    string `json:"via,omitempty"`
 	Active bool   `json:"active,omitempty"`
-	// Error is why the connection failed, when the core reports it.
-	Error string `json:"error,omitempty"`
+	// Why the connection failed, if it did, comes from core.Connection:
+	// error (the node and the kind of failure) and error_code (ReasonConn*).
 }
 
 // Values of Request.Via.
@@ -579,7 +579,7 @@ const (
 
 // RequestList is GET /v1/requests, newest first. Query parameters filter
 // it: app (name or path, substring), host (substring), via (direct, proxy
-// or reject), state (active or closed), q (any of host, app, rule, chain)
+// or reject), state (active, closed or failed), q (any of host, app, rule, chain)
 // and limit (default 200, at most 1000). Total counts matches before limit.
 type RequestList struct {
 	Requests []Request `json:"requests"`

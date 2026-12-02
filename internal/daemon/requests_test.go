@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"encoding/json"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,5 +116,41 @@ func TestRequestLogLimit(t *testing.T) {
 	}
 	if len(l.seen) != requestLimit {
 		t.Fatalf("seen has %d", len(l.seen))
+	}
+}
+
+// A failed connection keeps the core's reason in the request list, as
+// error and error_code; state=failed lists only those; a code clients do
+// not know reads as conn.failed.
+func TestRequestsFailures(t *testing.T) {
+	s, h := newHistService(t)
+	t0 := time.Unix(1000, 0)
+	h.closed = []core.Connection{
+		{ID: "a", Host: "openai.com", Chain: []string{"Proxy", "jp-1"}, Start: t0, Error: core.ConnFailureText("jp-1", core.ReasonConnRefused), ErrorCode: core.ReasonConnRefused},
+		{ID: "b", Host: "baidu.com", Chain: []string{"DIRECT"}, DestIP: "127.0.0.1", Start: t0.Add(time.Second)},
+		{ID: "c", Host: "x.test", Chain: []string{"Proxy", "us-1"}, Start: t0.Add(2 * time.Second), Error: "us-1: something new", ErrorCode: "conn.new"},
+	}
+	l := reqs(t, s, "state=failed")
+	if l.Total != 2 || l.Requests[0].ID != "c" || l.Requests[1].ID != "a" {
+		t.Fatalf("state=failed = %+v", l)
+	}
+	if r := l.Requests[1]; r.Error != "jp-1: connection refused" || r.ErrorCode != api.ReasonConnRefused {
+		t.Fatalf("failed request = %+v", r)
+	}
+	if r := l.Requests[0]; r.ErrorCode != api.ReasonConnFailed {
+		t.Fatalf("unknown code = %q", r.ErrorCode)
+	}
+	direct := reqs(t, s, "host=127.0.0.1")
+	if direct.Total != 1 || direct.Requests[0].ID != "b" {
+		t.Fatalf("by dest_ip = %+v", direct)
+	}
+	// The JSON carries error and error_code once each.
+	b, _ := json.Marshal(direct.Requests[0])
+	if !strings.Contains(string(b), `"dest_ip":"127.0.0.1"`) {
+		t.Fatalf("json = %s", b)
+	}
+	b, _ = json.Marshal(reqs(t, s, "state=failed").Requests[1])
+	if !strings.Contains(string(b), `"error":"jp-1: connection refused","error_code":"conn.refused"`) {
+		t.Fatalf("json = %s", b)
 	}
 }

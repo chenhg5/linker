@@ -63,6 +63,16 @@ export function delayFailure(d: { error?: string; error_code?: string } | undefi
   return { label: t("q.down"), cause, raw: d.error };
 }
 
+// connFailure is why a request failed, in the app's language: the kind
+// of failure (error_code) and, in node, the line that failed. raw is the
+// daemon's English text.
+export function connFailure(r: { error?: string; error_code?: string; chain?: string[] }, t: T): { text: string; node?: string; raw: string } | undefined {
+  if (!r.error) return undefined;
+  const text = (r.error_code && known(t, `reason.${r.error_code}`)) || r.error;
+  const node = r.chain?.length ? r.chain[r.chain.length - 1] : undefined;
+  return { text, node: node && r.error.startsWith(`${node}: `) ? node : undefined, raw: r.error };
+}
+
 // noteText is a notification's title and line in the app's language; the
 // Go side words system notifications with the same texts (internal/notify).
 export function noteText(n: { code: string; args?: Args; text: string }, t: T): { title: string; body: string } {
