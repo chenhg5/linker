@@ -458,19 +458,30 @@ adb shell dumpsys shortcut 2> /dev/null | sed -n "/Package: $PKG/,/Package: /p" 
 grep -q "id=mode-rule" "$T/shortcuts.txt" && ok "shortcuts: the mode shortcuts are published" || bad "shortcuts: no mode shortcuts"
 grep -q "id=toggle" "$T/shortcuts.txt" && ok "shortcuts: the Connect/Disconnect shortcut is published" || bad "shortcuts: no Connect/Disconnect shortcut"
 adb shell dumpsys appwidget 2> /dev/null | grep -q "LinkerWidgetReceiver" && ok "widget: offered to the launcher" || bad "widget: not offered"
-# Long-press Linker in All apps: its menu, then Disconnect from it.
-adb shell input keyevent KEYCODE_HOME; sleep 2
-adb shell input swipe 540 1900 540 300 300; sleep 3
-if python3 "$HERE/ui.py" hold Linker && sleep 2 && python3 "$HERE/ui.py" has Disconnect; then
+# Long-press Linker in All apps: its menu, then Disconnect from it. The
+# launcher can be slow to open All apps or the menu: wait for it, and try
+# twice.
+launcher_menu() {
+	for _ in 1 2; do
+		adb shell input keyevent KEYCODE_HOME; sleep 2
+		adb shell input swipe 540 1900 540 300 300; sleep 3
+		if python3 "$HERE/ui.py" hold Linker; then
+			for _ in 1 2 3 4 5; do
+				python3 "$HERE/ui.py" has "$1" && return 0
+				sleep 1
+			done
+		fi
+	done
+	return 1
+}
+if launcher_menu Disconnect; then
 	shot 12-shortcuts
 	python3 "$HERE/ui.py" has "Rule mode" && ok "shortcuts: the modes say \"mode\"" || bad "shortcuts: no Rule mode shortcut"
 	python3 "$HERE/ui.py" tap Disconnect
 	tun_gone && ok "shortcuts: Disconnect from the launcher turns the VPN off" || bad "shortcuts: Disconnect did not turn the VPN off"
 	# The widget, through the launcher's picker (best effort: launchers
 	# differ, so only notes and screenshots).
-	adb shell input keyevent KEYCODE_HOME; sleep 2
-	adb shell input swipe 540 1900 540 300 300; sleep 3
-	if python3 "$HERE/ui.py" hold Linker && sleep 2 && python3 "$HERE/ui.py" tap Widgets && sleep 3; then
+	if launcher_menu Widgets && python3 "$HERE/ui.py" tap Widgets && sleep 3; then
 		shot 12-widget-picker
 		# Tapping the widget's cell shows the launcher's Add button.
 		python3 "$HERE/ui.py" tap "2 × 2" "On or off, the line in use, and a switch." && sleep 2
