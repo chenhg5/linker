@@ -40,46 +40,40 @@ Everything that `mobile/linkerkit` gives iOS, Android uses unchanged:
 - **`vpnCore`**: the daemon's core is a `remote.Client` on a unix socket. Starting writes `tunnel.json` (mode 0600) and asks the host to start the VPN; `Select` bakes the choice into `tunnel.json`.
 - **`Tunnel`**: `StartTunnel(dir, platform)` runs `core/singbox` with a platform interface and serves `remote.Handler` on `l.sock`.
 - **The compiler's mobile output**: only a `tun` inbound, no local proxy ports, no `TUNDNS`, no Clash API.
-- **The daemon's mobile switch**: no system proxy, no Linker Helper, no updates, no migration and no `exec`. I checked that `mobile/...`, `internal/daemon`, `internal/compile` and `internal/core/...` on the `claude/ios-linkerkit` branch already build for `GOOS=android GOARCH=arm64` with the iOS tags. On Android, `_linux.go` files are compiled too, so the switch must also cover `sysproxy_linux.go`, `netinfo/current.go`, `update/install_linux.go` and `helper/install_linux.go`, the Linux files that run commands. The iOS switch already bypasses those paths at run time.
+- **The daemon's mobile switch** (`daemon.Config.Platform` = `"ios"` or `"android"`, checked with `s.mobile()`): no system proxy, no Linker Helper, no update check, no migration, no network audit, no `exec`, and Shutdown leaves the VPN running. The network snapshot comes from the app (`Host.NetworkJSON`). On Android the `_linux.go` files are compiled too; the switch bypasses the Linux files that run commands (`sysproxy_linux.go`, `netinfo/current.go`, `update/install_linux.go`, `helper/install_linux.go`). `make vet` builds `mobile/...` and the daemon for `GOOS=android`.
 
-### What Android adds to linkerkit
+The interface was agreed with cloud-667gaqsv (iOS) over myco and is implemented in PR #52 (`claude/ios-linkerkit`); `docs/ios-plan.md` §3.1 is the reference. Summary of what Android uses from it:
 
-The Android-only parts are small and sit beside the iOS ones:
+**One `Platform` interface for both systems.** gomobile hands Go a proxy for the declared interface only, so Go cannot type-assert a Kotlin object to a second, Android-only interface (the reason libbox has one big interface too). iOS answers "not supported" to the Android methods:
 
-```
-mobile/linkerkit/
-  platform.go            shared adapter to sing-box's adapter.PlatformInterface
-  platform_android.go    Android hooks: protect, connection owner, interface list, local DNS
-  tun_darwin.go          utun name (iOS)
-  tun_linux.go           TUNGETIFF name, dup (Android; also builds for Linux tests)
-```
+| Method | Android implementation |
+|---|---|
+| `OpenTun(optionsJSON) (int32, error)` | Build a `VpnService.Builder` from `TunOptions`, `establish()`, return `detachFd()`; Go reads the name with `TUNGETIFF` (`tun_linux.go`) and dups the fd |
+| `ProtectsSockets() bool`, `Protect(fd int32) error` | `true`; `VpnService.protect(fd)` for every socket the core opens |
+| `FindsConnectionOwners() bool`, `ConnectionOwnerJSON(proto, src, srcPort, dst, dstPort)` | `true`; `ConnectivityManager.getConnectionOwnerUid` and `PackageManager.getPackagesForUid`, as `{"uid": 10123, "package_names": [...]}` |
+| `StartDefaultInterfaceMonitor(l)`, `CloseDefaultInterfaceMonitor(l)` | `ConnectivityManager` network callback calling `l.UpdateDefaultInterface(name, expensive, constrained)`; also `Builder.setUnderlyingNetworks` |
+| `WiFiJSON()` | SSID and BSSID when location permission was given (v0.2), else `""` |
+| `IncludeAllNetworks()` | `false` |
 
-The `Platform` interface the native side implements stays the same for both. Android needs a few more methods, which I proposed to cloud-667gaqsv as an **optional interface** that Go detects with a type assertion, so the iOS side does not change:
+`TunOptions` (OpenTun's JSON) has `mtu`, `inet4_address`, `inet6_address`, `auto_route`, `inet4_routes`, `inet6_routes`, `inet4_route_excludes`, `inet6_route_excludes`, `dns_servers`, and for Android `include_packages` and `exclude_packages` (`addAllowedApplication`, `addDisallowedApplication`). The field names are fixed by a test (`TestTunOptionsJSON`).
 
-```go
-// AndroidPlatform is what an Android VpnService adds to Platform.
-type AndroidPlatform interface {
-    Platform
-    // Protect is VpnService.protect: the socket bypasses the tunnel.
-    Protect(fd int32) error
-    // ConnectionOwnerJSON finds the app behind a connection:
-    // {"uid": 10123, "packages": ["org.telegram.messenger"]}.
-    ConnectionOwnerJSON(proto int32, src string, srcPort int32, dst string, dstPort int32) (string, error)
-    // InterfacesJSON lists networks (ConnectivityManager), since apps may not read netlink.
-    InterfacesJSON() (string, error)
-    // LookupJSON resolves a name with DnsResolver on the underlying network.
-    LookupJSON(network, name string) (string, error)
-}
-```
+**Directory.** `dir` is the app's `filesDir`: `filesDir/l.sock` (well under the 104-byte socket path limit), `filesDir/tunnel.json`, `filesDir/linker/`. The 45 MiB Go memory limit is set only for iOS.
 
-`TunOptions` (OpenTun's JSON) gains `include_package`, `exclude_package` and an optional `http_proxy` with host, port and bypass list. On iOS these stay empty; iOS already refuses per-package options.
+### What Android adds
 
-Naming: `compile.Options.Platform` and `daemon.Config.Platform` take `"ios"` or `"android"`. Checks that apply to both (no proxy ports, no helper, no exec) become `mobile()` rather than `ios()`. Only the real differences stay per platform:
+Changes to shared parts (`Platform`, `Host`, `TunOptions`, file names) are announced to the iOS side on myco first. The Android-only work is:
 
-- process rules
-- protect
-- DNS
-- the 50 MiB memory limit, which Android does not have
+- **Compiler, `PlatformAndroid` branch.** Today Android compiles exactly like iOS (`TestAndroidCompilesLikeIOS`). I add:
+  - `include_package` or `exclude_package` on the tun inbound from the per-app VPN setting;
+  - `PROCESS-NAME` values that look like package names compiled to `package_name`, others to `process_name`, with `find_process` on (iOS drops process rules; Android can match them);
+  - then replace that test with Android-specific ones and extend `TestCheckDefaultAndRichProfiles` with an Android variant.
+- **`make android-aar`** with `scripts/android-aar.sh`, next to `ios-framework`. It uses the same pinned `MOBILE_VERSION` of gomobile: the script adds `golang.org/x/mobile` for the build and restores `go.mod` and `go.sum` afterwards, so the desktop builds' `x/` dependencies do not move. Command: `gomobile bind -target android/arm64,android/amd64 -androidapi 24`.
+- **Kotlin side** (`android/`): everything in §3.
+
+**To verify in phase 1b, on a real device** (each may need one more `Platform` method, agreed with iOS first):
+- Go's `net.Interfaces` under Android 11+'s netlink restrictions. If it fails, add `InterfacesJSON` from `ConnectivityManager`, as libbox does.
+- sing-box's `local` DNS server on Android, which has no `/etc/resolv.conf`. If it does not resolve, add a lookup method backed by `DnsResolver` on the underlying network (libbox's `LocalDNSTransport`), or compile Android's direct DNS to the network's DNS servers.
+- `Builder.setHttpProxy` (v0.2) would add an `http_proxy` field to `TunOptions`.
 
 ## 3. Architecture
 
@@ -134,7 +128,7 @@ The cost is one JVM and one Go runtime per process, about 20–30 MB more RSS. T
 - The connection owner finder fills in the package name. `GET /v1/apps` then lists Android apps with their labels and icons; Kotlin supplies the icons through `PackageManager`.
 
 **DNS**
-- The core's "system" resolver is `LookupJSON` (`DnsResolver` on the underlying network).
+- The core's "system" resolver must not loop through the tunnel and must work without `/etc/resolv.conf`; phase 1b checks sing-box's `local` server and adds a `DnsResolver`-backed lookup if needed (§2).
 - DNS inside the tunnel is hijacked as on the desktop.
 - `Builder.addDnsServer` points at the tun address.
 
@@ -231,16 +225,16 @@ The iOS and Android screens show the same things in the same order, so a person 
 ## 6. Code layout, build and release
 
 ```
-mobile/linkerkit/           shared Go (with iOS); + platform_android.go, tun_linux.go
-internal/compile            + Platform "android": tun inbound with include/exclude_package, package_name rules
-internal/daemon             mobile switch shared with iOS (Platform "android")
+mobile/linkerkit/           shared Go (with iOS, PR #52), including tun_linux.go
+internal/compile            + PlatformAndroid branch: include/exclude_package, package_name rules
+internal/daemon             mobile switch (shared with iOS, PR #52)
 android/
   settings.gradle.kts, build.gradle.kts, gradle/libs.versions.toml, gradlew
   app/                      Compose UI, LinkerVpnService, TileService, BootReceiver, LinkerHost
   app/libs/linkerkit.aar    built by make android-aar (git-ignored)
   scripts/strings-from-i18n.mjs
 Makefile                    android-aar, android-apk (debug), android-release
-scripts/android-aar.sh      gomobile bind -target android/arm64,android/amd64 -androidapi 24 -tags "$(ANDROID_TAGS)"
+scripts/android-aar.sh      gomobile bind -target android/arm64,android/amd64 -androidapi 24 (same MOBILE_VERSION as iOS)
 ```
 
 ### Versions and build
@@ -255,7 +249,7 @@ scripts/android-aar.sh      gomobile bind -target android/arm64,android/amd64 -a
 - Release APKs are split per ABI, plus one universal APK.
 
 **Go**
-- Upstream gomobile, pinned in the same `go.mod` tools entry iOS uses.
+- Upstream gomobile at the same pinned `MOBILE_VERSION` as `scripts/ios-framework.sh`, added only for the build so `go.mod` stays as the desktop needs it.
 - `ANDROID_TAGS` = the iOS tags without `with_low_memory`, plus `with_clash_api` if we use it in the VPN process (not planned).
 - The Go side is about 25–35 MB per ABI in the aar.
 
@@ -330,7 +324,7 @@ F-Droid is possible later: everything is GPL, but it needs a build without Googl
 | Phase | Work | Estimate |
 |---|---|---|
 | 0 | This plan; interface alignment with iOS | done after approval |
-| 1a | Shared with iOS 1a:<br>• Android hooks in `mobile/linkerkit` (`platform_android.go`, `tun_linux.go`)<br>• compiler `Platform "android"` with include/exclude_package and `package_name`<br>• daemon mobile switch for Android<br>• `make android-aar`<br>• Linux unit tests | 3–4 days, after iOS 1a lands |
+| 1a | On top of iOS 1a (PR #52, which already has the Android hooks, `tun_linux.go` and the daemon switch):<br>• compiler `PlatformAndroid` branch with include/exclude_package and `package_name`<br>• `make android-aar`<br>• Linux unit tests | 2–3 days |
 | 1b | Minimal Android project:<br>• one Activity with a Connect button, `LinkerVpnService` in `:vpn` that loads `tunnel.json` and proxies<br>• CI `android` job with the emulator smoke test<br>• real phone: handover and memory | 4–5 days |
 | 2 | v0.1 UI in Compose: Home, Lines, Requests, Settings, import (including QR), subscriptions, rules view, per-app VPN, tile, notification, boot; three languages | 3–4 weeks |
 | 3 | Signed release APKs in `release.yml`, beta on a few phones, vendor-ROM fixes | 1 week |
@@ -348,5 +342,5 @@ Phase 2 runs in parallel with iOS phase 2. Both UIs speak the same API, so a dae
 | gomobile and NDK versions with Go 1.26 | Build breaks | Pin gomobile (shared with iOS) and the NDK version; CI job |
 | Listing apps for per-app VPN needs `QUERY_ALL_PACKAGES` | Google Play reviews this permission | Declare it and justify it in the Play declaration (other VPN clients on Play do); not an issue for APK releases |
 | APK sideloading in China: "unknown source" warnings, browsers flagging APKs | Fewer installs | Signed APK, checksums in the release notes; Play later |
-| Conflicts with the iOS work in shared files | Merge pain | Optional `AndroidPlatform` interface; `mobile()` helper; I write only Android files in `mobile/linkerkit` and send small PRs after iOS 1a lands |
+| Conflicts with the iOS work in shared files | Merge pain | Interface agreed and in PR #52; iOS owns the shared linkerkit code, Android owns the compiler's Android branch, `android-aar` and `android/`; shared changes are announced on myco first; PRs reviewed by each other |
 | No emulator in the cloud container | Slower feedback for me | CI emulator job; device runs by the Windows laptop agent or the owner |
