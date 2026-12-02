@@ -232,26 +232,45 @@ private struct MemberRow: View {
         return Words.ui("pol.group")
     }
 
+    /// Why it is down first; no percentage from too few results; no
+    /// average time when nothing worked (as the desktop's Policy groups page).
     private func scoreDetail(_ sc: MemberScore?) -> String {
         guard let sc, sc.samples > 0 else { return Words.ui("pol.scoreDetailNone") }
-        return Words.ui("pol.scoreDetail", [
-            "score": String(sc.score), "rate": String(Int((sc.successRate * 100).rounded())),
-            "ms": String(sc.latencyMs ?? 0), "n": String(sc.samples),
-        ])
+        var lines: [String] = []
+        if sc.down == true, sc.downReason == "failures" {
+            lines.append(Words.ui("pol.detailDownFailures", ["n": String(sc.failures ?? 0)]))
+        } else if sc.down == true, sc.downReason == "check" {
+            lines.append(Words.ui("pol.detailDownCheck"))
+        }
+        lines.append(Words.ui("pol.detailScore", ["score": String(sc.score)]))
+        lines.append(sc.few == true
+            ? Words.ui("pol.detailFew")
+            : Words.ui("pol.detailRate", ["rate": String(Int((sc.successRate * 100).rounded()))]))
+        if let ms = sc.latencyMs, ms > 0 {
+            lines.append(Words.ui("pol.detailMs", ["ms": String(ms)]))
+        } else {
+            lines.append(Words.ui("pol.detailNoMs"))
+        }
+        return lines.joined(separator: " ")
     }
 }
 
-/// A smart group member's score: "score 87", "down" or "not tested".
+/// A smart group member's score: "score 87", why it is down, "just
+/// started" or "not tested".
 private struct ScoreBadge: View {
     let score: MemberScore?
 
     var body: some View {
         let down = score?.down == true
         let untested = score == nil || score?.samples == 0
-        let text = down ? Words.ui("pol.scoreDown")
-            : untested ? Words.ui("pol.scoreUntested")
+        let few = score?.few == true
+        let text = untested ? Words.ui("pol.scoreUntested")
+            : down && score?.downReason == "failures" ? Words.ui("pol.scoreDownFailures", ["n": String(score?.failures ?? 0)])
+            : down && score?.downReason == "check" ? Words.ui("pol.scoreDownCheck")
+            : down ? Words.ui("pol.scoreDown")
+            : few ? Words.ui("pol.scoreFew")
             : Words.ui("pol.score", ["n": String(score?.score ?? 0)])
-        let tone: Color = down ? .red : untested ? .secondary : .accentColor
+        let tone: Color = down ? .red : untested || few ? .secondary : .accentColor
         Text(text)
             .font(.caption2.weight(.medium).monospacedDigit())
             .padding(.horizontal, 5)

@@ -157,6 +157,14 @@
 "pol.backupUsing" = "Using {name} because the members before it are unavailable:";
 "pol.backupWhy" = "{name}: {reason}";
 "pol.builtin" = "built-in";
+"pol.detailDownCheck" = "Down: its latest health check failed.";
+"pol.detailDownFailures" = "Down: {n, plural, one {# connection} other {# connections in a row}} failed.";
+"pol.detailFew" = "Just started: too few recent results for a success rate.";
+"pol.detailMs" = "Average time (ms) when it worked: {ms}.";
+"pol.detailNoMs" = "Nothing has worked recently, so there is no average time.";
+"pol.detailRate" = "Recent connections and checks that worked: {rate}%.";
+"pol.detailResults" = "{n, plural, one {# result} other {# results}} kept.";
+"pol.detailScore" = "Score out of 100: {score}.";
 "pol.downCheck" = "health check failed ({err})";
 "pol.downFailures" = "{n, plural, one {# connection} other {# connections in a row}} failed ({err})";
 "pol.empty" = "No policy groups yet";
@@ -169,9 +177,11 @@
 "pol.onBackup" = "On backup";
 "pol.otherMembers" = "Groups and others";
 "pol.score" = "score {n}";
-"pol.scoreDetail" = "Score out of 100: {score}. Recent connections and checks that worked: {rate}%. Average time (ms): {ms}. {n, plural, one {# result} other {# results}} kept.";
 "pol.scoreDetailNone" = "No results yet";
 "pol.scoreDown" = "down";
+"pol.scoreDownCheck" = "check failed";
+"pol.scoreDownFailures" = "{n, plural, one {# failure} other {# failures in a row}}";
+"pol.scoreFew" = "just started";
 "pol.scoreUntested" = "not tested";
 "pol.search" = "Search nodes";
 "pol.searchGroup" = "Search {group}";
