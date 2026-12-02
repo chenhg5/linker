@@ -8,4 +8,9 @@
     <string name="start_failed">Could not connect: %1$s</string>
     <!-- Direct mode on a phone: the desktop text talks about the proxy port. -->
     <string name="mode_direct_body">Nothing goes through a line: apps connect directly while the VPN stays on.</string>
+    <string name="sub_remove">Remove</string>
+    <string name="sub_remove_confirm">Remove the subscription “%1$s” and its lines?</string>
+    <string name="about_title">About</string>
+    <string name="about_license">Linker is free software under the GNU GPL, version 3 or later. It includes sing-box (GPL-3.0-or-later) and other open-source parts.</string>
+    <string name="about_source">Source code</string>
 </resources>

@@ -37,6 +37,11 @@ adb get-state > /dev/null 2>&1 || { echo "no emulator or device (adb get-state)"
 # The web server and the Shadowsocks server on this machine.
 mkdir -p "$T/www"
 echo linker-ok > "$T/www/ok"
+# A subscription of two lines (TEST-NET addresses), base64 as providers serve it.
+printf '%s\n%s\n' \
+	"ss://$(printf 'aes-128-gcm:android-test' | base64 | tr -d '\n')@203.0.113.20:8388#SG%20Singapore%2001" \
+	"ss://$(printf 'aes-128-gcm:android-test' | base64 | tr -d '\n')@203.0.113.21:8388#KR%20Seoul%2002" |
+	base64 | tr -d '\n' > "$T/www/sub"
 (cd "$T/www" && exec python3 -m http.server 18080 --bind 127.0.0.1 > "$T/http.log" 2>&1) &
 HTTP_PID=$!
 # Built outside $T, which CI uploads.
@@ -207,6 +212,23 @@ tun_gone && ok "disconnect: the VPN's interface is gone" || bad "disconnect: the
 adb shell ip -o link 2> /dev/null | grep -E ": tun[0-9]+[:@]" > "$T/tun-after-disconnect.txt"
 [ -z "$(fetch)" ] && ok "after disconnect the address is unreachable (direct)" || bad "still proxied after disconnect"
 shot 3-disconnected
+
+# Settings: add a subscription as a person does (the VPN is off; the
+# emulator reaches this machine's web server as 10.0.2.2).
+if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "Add a subscription" && sleep 1; then
+	python3 "$HERE/ui.py" tap Name && adb shell input text Test
+	python3 "$HERE/ui.py" tap URL && adb shell input text "http://10.0.2.2:18080/sub"
+	python3 "$HERE/ui.py" tap "Add and update"
+	i=0
+	until python3 "$HERE/ui.py" has "2 lines · updated just now"; do
+		i=$((i + 1)); [ $i -ge 15 ] && break; sleep 1
+	done
+	[ $i -lt 15 ] && ok "Settings: the subscription is added and updated" || bad "Settings: subscription"
+	shot 7-settings
+else
+	bad "Settings: page or Add a subscription"
+fi
+python3 "$HERE/ui.py" tap Home; sleep 1
 
 # 3. Per-app VPN, exclude: the shell bypasses the VPN, so it goes direct.
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "android: {per_app: exclude, apps: [com.android.shell]}" > "$T/p3.yaml"

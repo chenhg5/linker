@@ -74,4 +74,44 @@
     <string name="conn_closed">连接被断开</string>
     <string name="conn_unreachable">网络不可达</string>
     <string name="conn_failed">连接失败</string>
+    <string name="nav_settings">设置</string>
+    <string name="sub_title">订阅</string>
+    <string name="sub_subtitle">服务商提供的线路列表，自动更新。</string>
+    <string name="sub_add">添加</string>
+    <string name="sub_update_all">全部更新</string>
+    <string name="sub_update_one">立即更新 %1$s</string>
+    <string name="sub_empty">还没有订阅</string>
+    <string name="sub_empty_body">填入服务商的订阅链接。Clash、base64 和普通链接列表都支持。</string>
+    <string name="sub_add_title">添加订阅</string>
+    <string name="sub_name">名称</string>
+    <string name="sub_name_placeholder">比如：我的机场</string>
+    <string name="sub_url">订阅链接</string>
+    <string name="sub_add_update">添加并更新</string>
+    <string name="sub_never">从未</string>
+    <string name="sub_just_now">刚刚</string>
+    <string name="sub_min">%1$s 分钟前</string>
+    <string name="sub_hour">%1$s 小时前</string>
+    <string name="sub_day">%1$s 天前</string>
+    <string name="sub_never_ok">还没有成功更新过。</string>
+    <string name="sub_added">已添加订阅「%1$s」</string>
+    <string name="imp_title">添加线路</string>
+    <string name="imp_body">粘贴服务商给你的链接（一般以 vless://、ss://、trojan:// 等开头），一次可以粘贴很多条，也可粘贴完整 Surge 或 Clash 配置，自动识别格式。</string>
+    <string name="imp_import">导入</string>
+    <string name="imp_looks_like_sub">这看起来是一个订阅地址</string>
+    <string name="imp_looks_like_sub_hint">订阅会自动更新线路。建议添加为订阅，而不是当成一条线路。</string>
+    <string name="imp_add_as_sub">添加为订阅</string>
+    <string name="paste_links">粘贴链接</string>
+    <string name="add_subscription">添加订阅</string>
+    <string name="cancel">取消</string>
+    <string name="close">关闭</string>
+    <string name="version">版本</string>
+    <plurals name="imp_done">
+        <item quantity="other">已添加 %1$d 条线路</item>
+    </plurals>
+    <plurals name="sub_nodes_result">
+        <item quantity="other">%2$s：%1$d 条线路</item>
+    </plurals>
+    <plurals name="sub_line">
+        <item quantity="other">%1$d 条线路 · %2$s更新</item>
+    </plurals>
 </resources>

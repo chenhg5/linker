@@ -15,6 +15,7 @@ data class Group(
 )
 
 data class Status(
+    val version: String = "",
     val running: Boolean,
     val mode: String, // rule | global | direct
     val nodes: Int,
@@ -49,6 +50,7 @@ data class Status(
 
     companion object {
         fun parse(o: JSONObject) = Status(
+            version = o.optString("version"),
             running = o.optBoolean("running"),
             mode = o.optString("mode", "rule"),
             nodes = o.optInt("nodes"),
@@ -165,4 +167,29 @@ fun parseRequests(o: JSONObject): List<Request> = o.optJSONArray("requests").obj
         error = it.optString("error").ifEmpty { null },
         errorCode = it.optString("error_code").ifEmpty { null },
     )
+}
+
+/** A subscription (GET /v1/subscriptions); the URL comes masked. */
+data class Subscription(
+    val name: String,
+    val nodes: Int,
+    val updatedAt: String?,
+    val lastError: String?,
+    val failures: Int,
+)
+
+fun parseSubscriptions(a: JSONArray): List<Subscription> = a.objects().map {
+    Subscription(
+        name = it.optString("name"),
+        nodes = it.optInt("nodes"),
+        updatedAt = it.optString("updated_at").ifEmpty { null },
+        lastError = it.optString("last_error").ifEmpty { null },
+        failures = it.optInt("failures"),
+    )
+}
+
+/** What "Paste links" holds: a subscription address rather than lines. */
+fun looksLikeSubscription(text: String): Boolean {
+    val t = text.trim()
+    return !t.contains('\n') && (t.startsWith("https://") || t.startsWith("http://"))
 }

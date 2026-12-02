@@ -74,4 +74,47 @@
     <string name="conn_closed">The connection was closed</string>
     <string name="conn_unreachable">Network unreachable</string>
     <string name="conn_failed">Connection failed</string>
+    <string name="nav_settings">Settings</string>
+    <string name="sub_title">Subscriptions</string>
+    <string name="sub_subtitle">Line lists from your providers, refreshed automatically.</string>
+    <string name="sub_add">Add</string>
+    <string name="sub_update_all">Update all</string>
+    <string name="sub_update_one">Update %1$s now</string>
+    <string name="sub_empty">No subscriptions</string>
+    <string name="sub_empty_body">Add your provider\'s subscription link. Clash, base64 and plain link lists all work.</string>
+    <string name="sub_add_title">Add subscription</string>
+    <string name="sub_name">Name</string>
+    <string name="sub_name_placeholder">e.g. My provider</string>
+    <string name="sub_url">URL</string>
+    <string name="sub_add_update">Add and update</string>
+    <string name="sub_never">never</string>
+    <string name="sub_just_now">just now</string>
+    <string name="sub_min">%1$s min ago</string>
+    <string name="sub_hour">%1$s h ago</string>
+    <string name="sub_day">%1$s d ago</string>
+    <string name="sub_never_ok">It has not updated successfully yet.</string>
+    <string name="sub_added">Added subscription “%1$s”</string>
+    <string name="imp_title">Add lines</string>
+    <string name="imp_body">Paste the links your provider gave you (they start with vless://, ss://, trojan:// …). Many at once is fine. Surge and Clash configurations are detected automatically.</string>
+    <string name="imp_import">Import</string>
+    <string name="imp_looks_like_sub">This looks like a subscription address</string>
+    <string name="imp_looks_like_sub_hint">A subscription keeps your lines up to date. Add it as a subscription instead of a single line.</string>
+    <string name="imp_add_as_sub">Add as subscription</string>
+    <string name="paste_links">Paste links</string>
+    <string name="add_subscription">Add a subscription</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="version">Version</string>
+    <plurals name="imp_done">
+        <item quantity="one">Added %1$d line</item>
+        <item quantity="other">Added %1$d lines</item>
+    </plurals>
+    <plurals name="sub_nodes_result">
+        <item quantity="one">%2$s: %1$d line</item>
+        <item quantity="other">%2$s: %1$d lines</item>
+    </plurals>
+    <plurals name="sub_line">
+        <item quantity="one">%1$d line · updated %2$s</item>
+        <item quantity="other">%1$d lines · updated %2$s</item>
+    </plurals>
 </resources>
