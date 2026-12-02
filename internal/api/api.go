@@ -246,7 +246,8 @@ type GroupRemove struct {
 }
 
 // Delays is GET /v1/delays: the last latency test of each node or group
-// (POST /v1/test), by name, for the last ten minutes; kept in memory only.
+// (POST /v1/test), by name. max_age (seconds, default 600) limits how old;
+// 0 returns all. Results are kept in delays.json across restarts.
 type Delays struct {
 	Delays map[string]NodeDelay `json:"delays"`
 }

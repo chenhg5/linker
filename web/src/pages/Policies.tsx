@@ -1,18 +1,24 @@
 import { changeText } from "../errors";
 import { useState } from "react";
-import { ArrowDownUp, Check, Download, Layers, Loader2, Plus, Search, Share2, Trash2, Zap } from "lucide-react";
-import { api, type GroupState } from "../api";
+import { ArrowDownUp, Download, Layers, Loader2, Plus, Search, Share2, Trash2, Zap } from "lucide-react";
+import { api, type GroupState, type NodeInfo } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
-import { DelayAge, Empty, Latency, PageHeader, usePoll, useToast } from "../components/ui";
+import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
+import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchField, useDebounced, useStored } from "../components/filters";
+import { Flag } from "../components/Flag";
+import { countryName, placeOf } from "../region";
 import { ImportDialog } from "../components/dialogs";
 import { ExportDialog, ShareDialog } from "../components/NodeExport";
+
+// Groups with more members than this get their own search and region filter.
+const MANY = 12;
 
 const groupLabel = (type: string) =>
   type === "url-test" ? "group.url-test" : type === "fallback" ? "group.fallback" : type === "load-balance" ? "group.load-balance" : "group.select";
 
 export default function Policies() {
-  const { status, refresh, delays, runTest, testing } = useApp();
+  const { status, refresh, delays, runTest } = useApp();
   const toast = useToast();
   const { t } = useT();
   const { data: nodes, reload } = usePoll(api.nodes, 10000);
@@ -103,7 +109,13 @@ export default function Policies() {
       <PageHeader title={t("pol.title")} subtitle={t("pol.subtitle")}>
         <div className="relative min-w-0">
           <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input className="field w-32 pl-7 lg:w-44" placeholder={t("pol.search")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("pol.search")} />
+          <input
+            className="field w-32 pl-7 lg:w-44"
+            placeholder={t("pol.search")}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            aria-label={t("pol.search")}
+          />
         </div>
         <button
           className={`btn-ghost shrink-0 whitespace-nowrap ${byLatency ? "border-accent text-accent" : ""}`}
@@ -123,74 +135,19 @@ export default function Policies() {
             {t("pol.emptyBody")}
           </Empty>
         )}
-        {groups.filter((g) => !needle || members(g).length > 0 || g.name.toLowerCase().includes(needle)).map((g) => (
-          <section key={g.name} className="card p-4">
-            <div className="mb-3 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2">
-                <h2 className="text-[14px] font-semibold">{g.name}</h2>
-                <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">
-                  {t(groupLabel(g.type))}
-                  {g.type === "load-balance" && ` · ${t(g.strategy === "consistent-hashing" ? "group.consistent-hashing" : "group.round-robin")}`}
-                </span>
-                <span className="text-[12px] text-muted">{t("pol.members", { n: g.members.length })}</span>
-                {g.type === "fallback" && g.selected && g.members.length > 0 && g.selected !== g.members[0] && (
-                  <span className="group/backup relative" tabIndex={0} aria-label={`${t("pol.onBackup")}: ${fallbackWhy(g)}`}>
-                    <span className="cursor-help rounded bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">{t("pol.onBackup")}</span>
-                    <span
-                      role="tooltip"
-                      className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 hidden w-72 whitespace-pre-line rounded-lg border border-line bg-panel px-3 py-2 text-[12px] leading-relaxed text-fg shadow-lg group-hover/backup:block group-focus/backup:block"
-                    >
-                      {fallbackWhy(g)}
-                    </span>
-                  </span>
-                )}
-              </div>
-              <button className="btn-ghost" onClick={() => testGroup(g)}>
-                <Zap size={13} /> {t("pol.test")}
-              </button>
-            </div>
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-              {members(g).map((m) => {
-                const n = nodeByName.get(m);
-                // A load balancer has no one choice: each connection picks.
-                const active = g.type !== "load-balance" && g.selected === m;
-                const d = delays[m];
-                return (
-                  <button
-                    key={m}
-                    onClick={() => select(g, m)}
-                    disabled={g.type !== "select"}
-                    className={`group relative flex min-w-0 items-center gap-2.5 rounded-lg border px-3 py-2 text-left transition-all active:scale-[0.99] disabled:cursor-default ${
-                      active ? "border-accent bg-accent/[0.07] ring-1 ring-accent" : "border-line hover:border-fg/20 hover:bg-fg/[0.02]"
-                    }`}
-                  >
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="truncate font-medium">{m}</span>
-                        {active && <Check size={13} className="shrink-0 text-accent" strokeWidth={3} />}
-                      </div>
-                      <div className="truncate text-[11px] text-muted">
-                        {n
-                          ? `${n.type}${n.transport ? ` · ${n.transport.type}` : ""}${n.tls?.reality ? " · reality" : ""}`
-                          : m === "DIRECT" || m === "REJECT"
-                            ? t("pol.builtin")
-                            : t("pol.group")}
-                      </div>
-                    </div>
-                    {testing.has(m) ? (
-                      <Loader2 size={12} className="animate-spin text-muted" />
-                    ) : (
-                      <span className="text-right">
-                        <Latency ms={d?.ms} error={d?.error} code={d?.error_code} detail />
-                        {(d?.ms || d?.error) && <DelayAge at={d.at} />}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        ))}
+        {groups
+          .filter((g) => !needle || members(g).length > 0 || g.name.toLowerCase().includes(needle))
+          .map((g) => (
+            <GroupCard
+              key={g.name}
+              g={g}
+              members={members(g)}
+              nodeByName={nodeByName}
+              fallbackWhy={fallbackWhy}
+              onSelect={(m) => select(g, m)}
+              onTest={() => testGroup(g)}
+            />
+          ))}
 
         {nodes && nodes.nodes.length > 0 && (
           <section className="card overflow-hidden">
@@ -213,7 +170,15 @@ export default function Policies() {
                     <td className="selectable px-2 py-2 font-mono text-[12px] text-muted max-[1000px]:hidden">
                       {n.server}:{n.port}
                     </td>
-                    <td className="whitespace-nowrap px-2 py-2 text-[12px] text-muted">{n.source === "profile" ? t("pol.src.profile") : n.source.startsWith("subscription:") ? t("pol.src.sub", { name: n.source.slice("subscription:".length) }) : n.source === "subscription" ? t("pol.src.subAny") : n.source}</td>
+                    <td className="whitespace-nowrap px-2 py-2 text-[12px] text-muted">
+                      {n.source === "profile"
+                        ? t("pol.src.profile")
+                        : n.source.startsWith("subscription:")
+                          ? t("pol.src.sub", { name: n.source.slice("subscription:".length) })
+                          : n.source === "subscription"
+                            ? t("pol.src.subAny")
+                            : n.source}
+                    </td>
                     <td className="px-2 py-1.5">
                       <select
                         className={`field h-7 max-w-[11rem] py-0 text-[12px] ${n.via ? "" : "text-muted"}`}
@@ -279,5 +244,144 @@ export default function Policies() {
         />
       )}
     </>
+  );
+}
+
+// GroupCard is one policy group: its current member (with the real exit
+// for nested groups), and its members; a group with many members gets its
+// own search and region filter, remembered per group.
+function GroupCard({
+  g,
+  members,
+  nodeByName,
+  fallbackWhy,
+  onSelect,
+  onTest,
+}: {
+  g: GroupState;
+  members: string[];
+  nodeByName: Map<string, NodeInfo>;
+  fallbackWhy: (g: GroupState) => string;
+  onSelect: (m: string) => void;
+  onTest: () => void;
+}) {
+  const { status, delays, testing, regions } = useApp();
+  const { t, lang } = useT();
+  const many = g.members.length > MANY;
+  const [q, setQ] = useStored(`linker.pol.q.${g.name}`, "");
+  const qd = useDebounced(q).trim().toLowerCase();
+  const [region, setRegion] = useStored(`linker.pol.region.${g.name}`, "all");
+  const isGroup = (m: string) => status?.groups?.some((x) => x.name === m);
+  const placeOfMember = (m: string) => (m === "DIRECT" || m === "REJECT" || isGroup(m) ? undefined : placeOf(m, lang, regions[m]?.country, regions[m]?.city));
+  const searched =
+    many && qd ? members.filter((m) => `${m} ${status?.nicknames?.[m] ?? ""} ${placeOfMember(m)?.place ?? ""}`.toLowerCase().includes(qd)) : members;
+  const regionCounts = count(searched, (m) => placeOfMember(m)?.code || "?");
+  const regionOptions = [...regionCounts.entries()]
+    .sort((a, b) => (a[0] === "?" ? 1 : 0) - (b[0] === "?" ? 1 : 0) || b[1] - a[1])
+    .map(([k, n]) => ({
+      key: k,
+      label:
+        k === "?" ? (
+          t("pol.otherMembers")
+        ) : (
+          <>
+            <Flag code={k} size={14} />
+            {countryName(k, lang)}
+          </>
+        ),
+      count: n,
+    }));
+  const regionOn = region !== "all" && regionCounts.has(region) ? region : "all";
+  const shown = many && regionOn !== "all" ? searched.filter((m) => (placeOfMember(m)?.code || "?") === regionOn) : searched;
+  // A load balancer has no one choice: each connection picks.
+  const current = g.type !== "load-balance" ? g.selected : undefined;
+  const exit = current && g.now && g.now !== current ? g.now : undefined;
+  return (
+    <section className="card p-4" data-group={g.name}>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
+          <h2 className="text-[14px] font-semibold">{g.name}</h2>
+          <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">
+            {t(groupLabel(g.type))}
+            {g.type === "load-balance" && ` · ${t(g.strategy === "consistent-hashing" ? "group.consistent-hashing" : "group.round-robin")}`}
+          </span>
+          <span className="text-[12px] text-muted">{t("pol.members", { n: g.members.length })}</span>
+          {g.type === "fallback" && g.selected && g.members.length > 0 && g.selected !== g.members[0] && (
+            <span className="group/backup relative" tabIndex={0} aria-label={`${t("pol.onBackup")}: ${fallbackWhy(g)}`}>
+              <span className="cursor-help rounded bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">{t("pol.onBackup")}</span>
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 hidden w-72 whitespace-pre-line rounded-lg border border-line bg-panel px-3 py-2 text-[12px] leading-relaxed text-fg shadow-lg group-hover/backup:block group-focus/backup:block"
+              >
+                {fallbackWhy(g)}
+              </span>
+            </span>
+          )}
+        </div>
+        <div className="flex items-center gap-3">
+          {current && (
+            <span className="flex min-w-0 items-center gap-2 text-[12px]" data-group-current>
+              <CurrentTag>{t("loc.current")}</CurrentTag>
+              <span className="truncate font-medium">{exit ? `${current} → ${exit}` : current}</span>
+              <DelayCell d={delays[exit ?? current]} className="text-[11.5px]" />
+            </span>
+          )}
+          <button className="btn-ghost shrink-0" onClick={onTest}>
+            <Zap size={13} /> {t("pol.test")}
+          </button>
+        </div>
+      </div>
+      {many && (
+        <div className="mb-3 space-y-2">
+          <SearchField value={q} onChange={setQ} placeholder={t("pol.searchGroup", { group: g.name })} />
+          {regionOptions.length > 1 && <FilterChips label={t("loc.filterRegion")} value={regionOn} onChange={setRegion} options={regionOptions} />}
+          {shown.length !== members.length && (
+            <FilterSummary
+              shown={shown.length}
+              total={members.length}
+              onClear={() => (setQ(""), setRegion("all"))}
+              text={t("pol.shown", { n: shown.length, total: members.length })}
+            />
+          )}
+        </div>
+      )}
+      <div
+        className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+        style={many ? { contentVisibility: "auto", containIntrinsicSize: `auto ${Math.ceil(shown.length / 3) * 56}px` } : undefined}
+      >
+        {shown.map((m) => {
+          const n = nodeByName.get(m);
+          const on = m === current;
+          return (
+            <button
+              key={m}
+              data-member={m}
+              aria-current={on || undefined}
+              onClick={() => onSelect(m)}
+              disabled={g.type !== "select"}
+              className={`group relative flex min-w-0 items-center gap-2.5 overflow-hidden rounded-lg border px-3 py-2 text-left transition-all active:scale-[0.99] disabled:cursor-default ${
+                on ? `border-accent ${currentTint}` : "border-line hover:border-fg/20 hover:bg-fg/[0.02]"
+              }`}
+            >
+              {on && currentBar}
+              <div className="min-w-0 flex-1">
+                <div className="flex min-w-0 items-center gap-1.5">
+                  <span className="truncate font-medium">{m}</span>
+                  {on && <CurrentTag>{t("loc.current")}</CurrentTag>}
+                </div>
+                <div className="truncate text-[11px] text-muted">
+                  {n
+                    ? `${n.type}${n.transport ? ` · ${n.transport.type}` : ""}${n.tls?.reality ? " · reality" : ""}`
+                    : m === "DIRECT" || m === "REJECT"
+                      ? t("pol.builtin")
+                      : t("pol.group")}
+                </div>
+              </div>
+              {testing.has(m) ? <Loader2 size={12} className="animate-spin text-muted" /> : <DelayCell d={delays[m]} className="text-[11px]" />}
+            </button>
+          );
+        })}
+      </div>
+    </section>
   );
 }

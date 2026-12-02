@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { LinkerError } from "../api";
-import { useT } from "../i18n";
+import { useT, type T } from "../i18n";
 import { delayFailure, errorText } from "../errors";
 
 export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
@@ -50,20 +50,35 @@ export function latencyTone(ms?: number, error?: string) {
 // Latency is a measured delay, or why the test failed ("Timed out", "Not
 // reachable · Connection refused"); detail shows the cause, otherwise it
 // is in the tooltip with the core's own message.
-export function Latency({ ms, error, code, detail }: { ms?: number; error?: string; code?: string; detail?: boolean }) {
+export function Latency({ ms, error, code, detail, stale }: { ms?: number; error?: string; code?: string; detail?: boolean; stale?: boolean }) {
   const { t } = useT();
   const f = delayFailure({ error, error_code: code }, t);
   if (f) {
     const tip = f.cause ? `${f.cause} — ${f.raw}` : f.raw;
     return (
-      <span className="whitespace-nowrap text-[11px] text-bad" title={tip}>
+      <span className={`whitespace-nowrap text-[11px] ${stale ? "text-muted/70" : "text-bad"}`} title={tip}>
         {f.label}
-        {detail && f.cause && <span className="text-bad/80"> · {f.cause}</span>}
+        {detail && f.cause && <span className={stale ? "" : "text-bad/80"}> · {f.cause}</span>}
       </span>
     );
   }
   if (ms === undefined) return <span className="font-mono text-[11px] text-muted/60">—</span>;
-  return <span className={`font-mono text-[11px] tabular-nums ${latencyTone(ms)}`}>{ms} ms</span>;
+  return <span className={`font-mono text-[11px] tabular-nums ${stale ? "text-muted/70" : latencyTone(ms)}`}>{ms} ms</span>;
+}
+
+// STALE_MS: a latency measured longer ago than this is shown greyed out,
+// still there but no longer taken as how the line is now.
+export const STALE_MS = 24 * 60 * 60 * 1000;
+export const delayStale = (at?: string) => !!at && Date.now() - Date.parse(at) > STALE_MS;
+
+// ago says how long ago an ISO time was: just now, minutes, hours or days.
+export function ago(at: string, t: T): string {
+  const min = Math.max(0, Math.floor((Date.now() - Date.parse(at)) / 60000));
+  if (min < 1) return t("delay.now");
+  if (min < 60) return t("delay.min", { n: min });
+  const h = Math.floor(min / 60);
+  if (h < 48) return t("delay.hour", { n: h });
+  return t("delay.day", { n: Math.floor(h / 24) });
 }
 
 // DelayAge: how long ago a latency was measured, in secondary text so it
@@ -71,8 +86,7 @@ export function Latency({ ms, error, code, detail }: { ms?: number; error?: stri
 export function DelayAge({ at }: { at?: string }) {
   const { t } = useT();
   if (!at) return null;
-  const min = Math.floor((Date.now() - Date.parse(at)) / 60000);
-  const text = min < 1 ? t("delay.now") : t("delay.min", { n: min });
+  const text = ago(at, t);
   return (
     <span className="block whitespace-nowrap text-[10px] leading-tight text-muted/70" title={new Date(at).toLocaleString()}>
       {text}
