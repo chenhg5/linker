@@ -362,7 +362,6 @@ export default function Locations() {
           <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium" title={nick ? label : name}>
             {nick || label}
           </span>
-          {tag && <CurrentTag>{tag}</CurrentTag>}
         </div>
         <div className="flex min-w-0 items-end gap-2">
           <div className="min-w-0 flex-1 text-[11.5px] text-muted">
@@ -370,7 +369,13 @@ export default function Locations() {
               {place}
               {by !== "sub" && ` · ${sourceLabel}`}
             </div>
-            {fail?.cause && <div className={`truncate ${stale ? "" : "text-bad"}`}>{fail.cause}</div>}
+            {/* The tag has a line of its own, so the name and place keep their width. */}
+            {(tag || fail?.cause) && (
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                {tag && <CurrentTag>{tag}</CurrentTag>}
+                {fail?.cause && <span className={`truncate ${stale ? "" : "text-bad"}`}>{fail.cause}</span>}
+              </div>
+            )}
           </div>
           {testing.has(name) ? <Loader2 size={13} className="mb-0.5 animate-spin text-muted" /> : <DelayCell d={d} className="shrink-0" />}
         </div>
