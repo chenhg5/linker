@@ -365,6 +365,9 @@
 "reason.sub.network.hint" = "检查网络和地址是否正确；有的服务商要先连上它的线路才能更新订阅。";
 "reason.sysproxy.na" = "这个系统不能自动设置系统代理";
 "reason.sysproxy.na.hint" = "请手动把 App 或浏览器的代理设为 Linker 的地址。";
+"reason.update.checksum" = "文件校验没通过";
+"reason.update.network" = "连不上下载服务器";
+"reason.update.server" = "下载服务器出错";
 "req.active" = "进行中";
 "req.age" = "时长";
 "req.all" = "全部";

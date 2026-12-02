@@ -636,6 +636,12 @@ export interface UpdateInfo {
   error?: string;
   downloaded?: boolean;
   can_install?: boolean;
+  // While a download runs: how far (bytes; total 0 when unknown).
+  downloading?: boolean;
+  progress?: { done: number; total: number };
+  // Why the last download failed, and its reason code (reason.update.*).
+  download_error?: string;
+  download_error_code?: string;
 }
 
 export interface AppInfo {
@@ -786,6 +792,8 @@ export const api = {
   setTUN: (enabled: boolean) => call<Change>("POST", "/v1/tun", { enabled }),
   update: (force = false) => call<UpdateInfo>("GET", force ? "/v1/update?force=1" : "/v1/update"),
   installUpdate: () => call<UpdateInfo>("POST", "/v1/update/install", {}),
+  downloadUpdate: () => call<UpdateInfo>("POST", "/v1/update/download", {}),
+  cancelUpdate: () => call<UpdateInfo>("POST", "/v1/update/cancel", {}),
   systemProxy: (enabled: boolean) => call<Change>("POST", "/v1/system-proxy", { enabled }),
   groups: () => call<GroupState[]>("GET", "/v1/groups"),
   select: (group: string, member: string) => call<Change>("POST", "/v1/groups/select", { group, member }),

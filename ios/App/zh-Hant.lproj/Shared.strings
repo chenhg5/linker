@@ -365,6 +365,9 @@
 "reason.sub.network.hint" = "檢查網路和網址是否正確；有的服務商要先連上它的線路才能更新訂閱。";
 "reason.sysproxy.na" = "這個系統不能自動設定系統代理";
 "reason.sysproxy.na.hint" = "請手動把 App 或瀏覽器的代理設為 Linker 的位址。";
+"reason.update.checksum" = "檔案驗證沒通過";
+"reason.update.network" = "連不上下載伺服器";
+"reason.update.server" = "下載伺服器出錯";
 "req.active" = "進行中";
 "req.age" = "時長";
 "req.all" = "全部";

@@ -159,6 +159,10 @@ const (
 	ReasonConnClosed      = "conn.closed"      // the connection was closed
 	ReasonConnUnreachable = "conn.unreachable" // no route to the server
 	ReasonConnFailed      = "conn.failed"      // another failure
+	// Update download failures (UpdateInfo.download_error_code).
+	ReasonUpdateNetwork  = "update.network"  // the download host could not be reached or the transfer broke off
+	ReasonUpdateServer   = "update.server"   // the server answered with an error
+	ReasonUpdateChecksum = "update.checksum" // the file did not match the release's SHA256SUMS
 )
 
 // Reasons lists every reason code with the names of its values.
@@ -170,4 +174,5 @@ var Reasons = map[string][]string{
 	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"}, ReasonModuleFetch: nil, ReasonModuleInvalid: nil,
 	ReasonDelayTimeout: nil, ReasonDelayRefused: nil, ReasonDelayDNS: nil, ReasonDelayTLS: nil, ReasonDelayClosed: nil, ReasonDelayFailed: nil,
 	ReasonConnTimeout: nil, ReasonConnRefused: nil, ReasonConnDNS: nil, ReasonConnTLS: nil, ReasonConnClosed: nil, ReasonConnUnreachable: nil, ReasonConnFailed: nil,
+	ReasonUpdateNetwork: nil, ReasonUpdateServer: nil, ReasonUpdateChecksum: nil,
 }
