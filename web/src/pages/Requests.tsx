@@ -1,11 +1,12 @@
 import { changeText } from "../errors";
-import { useEffect, useMemo, useState } from "react";
-import { ArrowRight, Radio, Split, X } from "lucide-react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Filter, Radio, Split, X } from "lucide-react";
 import { api, type Request } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { age, bytes, siteOf } from "../format";
-import { Empty, PageHeader, PageLoad, Segmented, usePoll, useToast } from "../components/ui";
+import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
+import { count, FilterChips, FilterSummary, SearchField, useDebounced, useStored } from "../components/filters";
 import { RouteDialog } from "../components/RouteDialog";
 import { RouteControl, useRouteChoices, type RouteSeg } from "./Apps";
 
@@ -43,8 +44,13 @@ function duration(r: Request) {
 
 const isIP = (h: string) => !h || /^[\d.]+$/.test(h) || h.includes(":");
 
-type State = "all" | "active" | "closed";
-type Via = "all" | "proxy" | "direct";
+const STATES = ["all", "active", "closed", "failed"];
+const STATE_LABEL = { active: "req.active", closed: "req.closed", failed: "req.failed" } as const;
+const stateOf = (r: Request): "active" | "closed" | "failed" => (r.error ? "failed" : r.active ? "active" : "closed");
+const lineOf = (r: Request) => r.chain[r.chain.length - 1] ?? "";
+// Rows are drawn in blocks; blocks off screen are not laid out
+// (content-visibility), so a thousand requests scroll smoothly.
+const BLOCK = 50;
 
 export default function Requests() {
   const { status } = useApp();
@@ -53,27 +59,58 @@ export default function Requests() {
   const running = !!status?.running;
   // The history outlives the core, so it is shown even when Linker is off.
   const { data, error, reload } = usePoll(() => api.requests({ limit: 1000 }), 1500);
-  const [q, setQ] = useState("");
-  const [state, setState] = useState<State>("all");
-  const [via, setVia] = useState<Via>("all");
-  const [app, setApp] = useState("");
+  // Search and filters, remembered on this device; the filter rows are
+  // folded unless opened (also remembered).
+  const [q, setQ] = useStored("linker.req.q", "");
+  const qd = useDebounced(q);
+  const [state, setState] = useStored("linker.req.state", "all", (v) => STATES.includes(v));
+  const [app, setApp] = useStored("linker.req.app", "all");
+  const [line, setLine] = useStored("linker.req.line", "all");
+  const [rule, setRule] = useStored("linker.req.rule", "all");
+  const [open, setOpen] = useStored("linker.req.filters", "0");
   const [sel, setSel] = useState<string>();
+  const [routeFirst, setRouteFirst] = useState(false);
   const [routing, setRouting] = useState<Request>();
 
-  const all = data?.requests ?? [];
-  const apps = useMemo(() => [...new Set(all.map((r) => r.app).filter(Boolean) as string[])].sort((a, b) => a.localeCompare(b)), [all]);
-  const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return all.filter((r) => {
-      if (state === "active" && !r.active) return false;
-      if (state === "closed" && r.active) return false;
-      if (via !== "all" && r.via !== via) return false;
-      if (app && r.app !== app) return false;
-      if (!needle) return true;
-      return [r.host, r.dest_ip, r.app, r.rule, ...r.chain].some((v) => v?.toLowerCase().includes(needle));
-    });
-  }, [all, q, state, via, app]);
+  const all = useMemo(() => data?.requests ?? [], [data]);
+  const needle = qd.trim().toLowerCase();
+  const bySearch = useMemo(
+    () => (needle ? all.filter((r) => [r.host, r.dest_ip, r.app, r.rule, ...r.chain].some((v) => v?.toLowerCase().includes(needle))) : all),
+    [all, needle],
+  );
+  const keep = (r: Request, skip: string) =>
+    (skip === "state" || state === "all" || stateOf(r) === state) &&
+    (skip === "app" || app === "all" || (r.app ?? "") === app) &&
+    (skip === "line" || line === "all" || lineOf(r) === line) &&
+    (skip === "rule" || rule === "all" || r.rule === rule);
+  // Each filter counts what the others leave; choices are listed by count.
+  const facet = (skip: string, key: (r: Request) => string) => {
+    const c = count(
+      bySearch.filter((r) => keep(r, skip)),
+      key,
+    );
+    return [...c.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  };
+  const stateCounts = new Map(facet("state", stateOf));
+  const apps = facet("app", (r) => r.app ?? "");
+  const lines = facet("line", lineOf);
+  const rules = facet("rule", (r) => r.rule);
+  const rows = useMemo(() => bySearch.filter((r) => keep(r, "")), [bySearch, state, app, line, rule]); // eslint-disable-line react-hooks/exhaustive-deps
+  const lineName = (n: string) => (n === "DIRECT" ? t("req.viaDirect") : n === "REJECT" ? t("sites.r.reject") : n || "—");
+  const active = [
+    state !== "all" && { key: "state", label: t(STATE_LABEL[state as keyof typeof STATE_LABEL]), clear: () => setState("all") },
+    app !== "all" && { key: "app", label: app || t("req.unknownApp"), clear: () => setApp("all") },
+    line !== "all" && { key: "line", label: lineName(line), clear: () => setLine("all") },
+    rule !== "all" && { key: "rule", label: rule, clear: () => setRule("all") },
+  ].filter(Boolean) as { key: string; label: string; clear: () => void }[];
+  const clear = () => (setQ(""), setState("all"), setApp("all"), setLine("all"), setRule("all"));
   const selected = all.find((r) => r.id === sel);
+  // Clicking a row shows its details; its "Route…" button opens them at
+  // "From now on, send this site via…".
+  const pick = useRef((id: string, route: boolean) => {
+    setRouteFirst(route);
+    setSel((cur) => (cur === id && !route ? undefined : id));
+  }).current;
 
   // Esc closes the detail panel.
   useEffect(() => {
@@ -100,35 +137,61 @@ export default function Requests() {
           {t("req.closeAll")}
         </button>
       </PageHeader>
-      <div className="flex shrink-0 flex-wrap items-center gap-2 px-10 pb-4">
-        <input className="field w-56" placeholder={t("req.filter")} value={q} onChange={(e) => setQ(e.target.value)} aria-label={t("req.filter")} />
-        <Segmented<State>
-          value={state}
-          onChange={setState}
-          options={[
-            { value: "all", label: t("req.all") },
-            { value: "active", label: t("req.active") },
-            { value: "closed", label: t("req.closed") },
-          ]}
-        />
-        <Segmented<Via>
-          value={via}
-          onChange={setVia}
-          options={[
-            { value: "all", label: t("req.anyRoute") },
-            { value: "proxy", label: t("req.viaProxy") },
-            { value: "direct", label: t("req.viaDirect") },
-          ]}
-        />
-        <select className="field w-40" value={app} onChange={(e) => setApp(e.target.value)} aria-label={t("req.app")}>
-          <option value="">{t("req.allApps")}</option>
-          {apps.map((a) => (
-            <option key={a} value={a}>
-              {a}
-            </option>
-          ))}
-        </select>
-        <span className="ml-auto text-[12px] tabular-nums text-muted">{t("req.count", { n: rows.length })}</span>
+      <div className="shrink-0 space-y-2 px-10 pb-4" data-filters>
+        <div className="flex items-center gap-2">
+          <SearchField className="min-w-0 flex-1" value={q} onChange={setQ} placeholder={t("req.filter")} />
+          <button
+            className={`btn-ghost h-9 shrink-0 whitespace-nowrap ${active.length ? "border-accent text-fg" : ""}`}
+            aria-expanded={open === "1"}
+            onClick={() => setOpen(open === "1" ? "0" : "1")}
+          >
+            <Filter size={13} />
+            {active.length ? t("req.filtersN", { n: active.length }) : t("req.filters")}
+          </button>
+        </div>
+        {active.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5" aria-label={t("req.filters")}>
+            {active.map((f) => (
+              <button
+                key={f.key}
+                className="flex h-6 max-w-[18rem] items-center gap-1 rounded-full bg-accent/[0.12] pl-2.5 pr-1.5 text-[12px] hover:bg-accent/20"
+                onClick={f.clear}
+                title={f.label}
+                aria-label={t("req.removeFilter", { name: f.label })}
+              >
+                <span className="truncate">{f.label}</span>
+                <X size={12} className="shrink-0 text-muted" />
+              </button>
+            ))}
+          </div>
+        )}
+        {open === "1" && (
+          <div className="card space-y-2 p-3">
+            <FilterChips
+              label={t("req.fState")}
+              value={state}
+              onChange={setState}
+              options={STATES.slice(1).map((k) => ({ key: k, label: t(STATE_LABEL[k as keyof typeof STATE_LABEL]), count: stateCounts.get(k) ?? 0 }))}
+            />
+            <FilterChips
+              label={t("req.fApp")}
+              value={app}
+              onChange={setApp}
+              options={apps.map(([k, n]) => ({ key: k, label: k || t("req.unknownApp"), count: n }))}
+            />
+            <FilterChips label={t("req.fLine")} value={line} onChange={setLine} options={lines.map(([k, n]) => ({ key: k, label: lineName(k), count: n }))} />
+            <FilterChips
+              label={t("req.fRule")}
+              value={rule}
+              onChange={setRule}
+              max={6}
+              options={rules.map(([k, n]) => ({ key: k, label: <span className="truncate font-mono text-[11.5px]">{k || "—"}</span>, title: k, count: n }))}
+            />
+          </div>
+        )}
+        <div className="flex justify-end">
+          <FilterSummary shown={rows.length} total={all.length} onClear={clear} text={t("req.shown", { n: rows.length, total: all.length })} />
+        </div>
       </div>
       <div className="relative flex min-h-0 flex-1 gap-4 px-10 pb-10">
         <div className="min-w-0 flex-1 overflow-y-auto">
@@ -140,8 +203,12 @@ export default function Requests() {
             </Empty>
           ) : (
             <div className="card overflow-hidden" role="list">
-              {rows.map((r) => (
-                <Row key={r.id} r={r} selected={r.id === sel} onClick={() => setSel(r.id === sel ? undefined : r.id)} />
+              {Array.from({ length: Math.ceil(rows.length / BLOCK) }, (_, b) => (
+                <div key={b} style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${Math.min(BLOCK, rows.length - b * BLOCK) * 49}px` }}>
+                  {rows.slice(b * BLOCK, (b + 1) * BLOCK).map((r) => (
+                    <Row key={r.id} r={r} selected={r.id === sel} onPick={pick} />
+                  ))}
+                </div>
               ))}
             </div>
           )}
@@ -149,6 +216,7 @@ export default function Requests() {
         {selected && (
           <Detail
             r={selected}
+            routeFirst={routeFirst}
             running={running}
             onClose={() => setSel(undefined)}
             onDisconnect={() => close(selected.id)}
@@ -161,42 +229,84 @@ export default function Requests() {
   );
 }
 
-function Row({ r, selected, onClick }: { r: Request; selected: boolean; onClick: () => void }) {
-  const { t } = useT();
-  const last = r.chain[r.chain.length - 1];
-  return (
-    <button
-      role="listitem"
-      onClick={onClick}
-      aria-current={selected || undefined}
-      className={`flex w-full items-center gap-3 border-b border-line/60 px-4 py-2 text-left last:border-0 ${
-        selected ? "bg-accent/[0.08]" : "hover:bg-fg/[0.02]"
-      }`}
-    >
-      <AppBadge app={r.app} />
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-[13px] font-medium">{r.host || r.dest_ip}</span>
-          {r.active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-good" title={t("req.active")} />}
-        </div>
-        <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
-          <span className="truncate">{r.app || t("req.unknownApp")}</span>
-          <span>·</span>
-          <span className={`shrink-0 rounded px-1 ${last === "DIRECT" ? "bg-fg/[0.07]" : last === "REJECT" ? "bg-bad/15 text-bad" : "bg-accent/15 text-accent"}`}>
-            {last ?? "—"}
-          </span>
-          <span className="truncate font-mono">{r.rule}</span>
+// Row is redrawn only when its request changed (bytes, state) or the
+// selection did: the list is polled every 1.5 seconds.
+const Row = memo(
+  function Row({ r, selected, onPick }: { r: Request; selected: boolean; onPick: (id: string, route: boolean) => void }) {
+    const { t } = useT();
+    const last = lineOf(r);
+    return (
+      <div
+        role="listitem"
+        aria-current={selected || undefined}
+        data-request={r.id}
+        className={`group flex w-full items-center border-b border-line/60 last:border-0 ${selected ? "bg-accent/[0.08]" : "hover:bg-fg/[0.02]"}`}
+      >
+        <button onClick={() => onPick(r.id, false)} className="flex min-w-0 flex-1 items-center gap-3 py-2 pl-4 text-left">
+          <AppBadge app={r.app} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="truncate text-[13px] font-medium">{r.host || r.dest_ip}</span>
+              {r.active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-good" title={t("req.active")} />}
+              {r.error && <span className="shrink-0 rounded bg-bad/15 px-1 text-[10.5px] text-bad">{t("req.failed")}</span>}
+            </div>
+            <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
+              <span className="truncate">{r.app || t("req.unknownApp")}</span>
+              <span>·</span>
+              <span
+                className={`shrink-0 rounded px-1 ${last === "DIRECT" ? "bg-fg/[0.07]" : last === "REJECT" ? "bg-bad/15 text-bad" : "bg-accent/15 text-accent"}`}
+              >
+                {last || "—"}
+              </span>
+              <span className="truncate font-mono">{r.rule}</span>
+            </div>
+          </div>
+          <div className="shrink-0 pr-2 text-right font-mono text-[11px] tabular-nums text-muted">
+            <div>{bytes(r.upload + r.download)}</div>
+            <div>{r.active ? age(r.start) : clock(r.start)}</div>
+          </div>
+        </button>
+        <div className="w-24 shrink-0 pr-3 text-right">
+          {!isIP(r.host) && (
+            <button
+              className="btn-ghost h-7 px-2 text-[12px] opacity-0 focus:opacity-100 group-hover:opacity-100"
+              onClick={() => onPick(r.id, true)}
+              title={t("req.siteFrom", { site: siteOf(r.host) })}
+            >
+              <Split size={12} /> {t("req.routeSite")}
+            </button>
+          )}
         </div>
       </div>
-      <div className="shrink-0 text-right font-mono text-[11px] tabular-nums text-muted">
-        <div>{bytes(r.upload + r.download)}</div>
-        <div>{r.active ? age(r.start) : clock(r.start)}</div>
-      </div>
-    </button>
-  );
-}
+    );
+  },
+  (a, b) =>
+    a.selected === b.selected &&
+    a.onPick === b.onPick &&
+    a.r.id === b.r.id &&
+    a.r.active === b.r.active &&
+    a.r.upload === b.r.upload &&
+    a.r.download === b.r.download &&
+    a.r.error === b.r.error &&
+    // Times shown move on while it is open.
+    !a.r.active,
+);
 
-function Detail({ r, running, onClose, onDisconnect, onMore }: { r: Request; running: boolean; onClose: () => void; onDisconnect: () => void; onMore: () => void }) {
+function Detail({
+  r,
+  routeFirst,
+  running,
+  onClose,
+  onDisconnect,
+  onMore,
+}: {
+  r: Request;
+  routeFirst: boolean;
+  running: boolean;
+  onClose: () => void;
+  onDisconnect: () => void;
+  onMore: () => void;
+}) {
   const { t } = useT();
   const toast = useToast();
   const { countries, lines } = useRouteChoices();
@@ -217,6 +327,13 @@ function Detail({ r, running, onClose, onDisconnect, onMore }: { r: Request; run
     }
   };
   const seg = (value: string, label: string): RouteSeg => ({ value, label });
+  // Opened from a row's "Route…": go straight to the choice.
+  const routeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!routeFirst || !routeRef.current) return;
+    routeRef.current.scrollIntoView({ block: "nearest" });
+    routeRef.current.querySelector<HTMLElement>("button:not([disabled]), select")?.focus();
+  }, [routeFirst, r.id]);
   const field = (label: string, value: React.ReactNode) => (
     <div className="flex gap-3 py-1.5 text-[12px]">
       <div className="w-20 shrink-0 text-muted">{label}</div>
@@ -245,27 +362,17 @@ function Detail({ r, running, onClose, onDisconnect, onMore }: { r: Request; run
         {r.chain.map((n, i) => (
           <span key={i} className="flex items-center gap-1">
             {i > 0 && <ArrowRight size={10} className="text-muted" />}
-            <span className={`rounded px-1.5 py-px text-[12px] ${i === r.chain.length - 1 ? (n === "DIRECT" ? "bg-fg/[0.07]" : "bg-accent/15 font-medium text-accent") : "text-muted"}`}>
+            <span
+              className={`rounded px-1.5 py-px text-[12px] ${i === r.chain.length - 1 ? (n === "DIRECT" ? "bg-fg/[0.07]" : "bg-accent/15 font-medium text-accent") : "text-muted"}`}
+            >
               {n}
             </span>
           </span>
         ))}
       </div>
 
-      <div className="mt-3 divide-y divide-line/60 border-y border-line/60">
-        {field(t("req.rule"), <span className="font-mono">{r.rule}</span>)}
-        {field(t("req.state"), r.active ? t("req.openFor", { d: duration(r) }) : t("req.closedAfter", { d: duration(r) }))}
-        {field(t("req.started"), clock(r.start))}
-        {r.end && field(t("req.ended"), clock(r.end))}
-        {field(t("req.traffic"), <span className="font-mono tabular-nums">↑ {bytes(r.upload)} · ↓ {bytes(r.download)}</span>)}
-        {field(t("req.target"), <span className="font-mono">{[r.dest_ip, r.dest_port].filter(Boolean).join(":") || "—"} · {r.network}</span>)}
-        {r.inbound && field(t("req.inbound"), <span className="font-mono">{r.inbound}</span>)}
-        {r.process && field(t("req.process"), <span className="font-mono text-[11px]">{r.process}</span>)}
-        {r.error && field(t("req.error"), <span className="text-bad">{r.error}</span>)}
-      </div>
-
       {!isIP(r.host) && (
-        <div className="mt-4">
+        <div className="mt-4 rounded-lg" ref={routeRef} data-route-site>
           <div className="text-[13px] font-medium">{t("req.siteFrom", { site })}</div>
           <div className="mb-2 mt-0.5 text-[11px] text-muted">{t("req.siteHint")}</div>
           <RouteControl
@@ -280,6 +387,27 @@ function Detail({ r, running, onClose, onDisconnect, onMore }: { r: Request; run
           />
         </div>
       )}
+      <div className="mt-3 divide-y divide-line/60 border-y border-line/60">
+        {field(t("req.rule"), <span className="font-mono">{r.rule}</span>)}
+        {field(t("req.state"), r.active ? t("req.openFor", { d: duration(r) }) : t("req.closedAfter", { d: duration(r) }))}
+        {field(t("req.started"), clock(r.start))}
+        {r.end && field(t("req.ended"), clock(r.end))}
+        {field(
+          t("req.traffic"),
+          <span className="font-mono tabular-nums">
+            ↑ {bytes(r.upload)} · ↓ {bytes(r.download)}
+          </span>,
+        )}
+        {field(
+          t("req.target"),
+          <span className="font-mono">
+            {[r.dest_ip, r.dest_port].filter(Boolean).join(":") || "—"} · {r.network}
+          </span>,
+        )}
+        {r.inbound && field(t("req.inbound"), <span className="font-mono">{r.inbound}</span>)}
+        {r.process && field(t("req.process"), <span className="font-mono text-[11px]">{r.process}</span>)}
+        {r.error && field(t("req.error"), <span className="text-bad">{r.error}</span>)}
+      </div>
 
       <div className="mt-4 flex flex-wrap gap-2">
         <button className="btn-ghost" onClick={onMore}>

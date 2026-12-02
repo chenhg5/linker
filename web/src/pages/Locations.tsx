@@ -1,12 +1,13 @@
 import { delayFailure } from "../errors";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Check, ChevronDown, ClipboardPaste, Crosshair, Layers, Loader2, Pencil, RefreshCw, Rss, Search, Sparkles, X } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, ClipboardPaste, Crosshair, Layers, Loader2, Pencil, RefreshCw, Rss, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, exitPath, mainGroup } from "../simple";
-import { ago, delayStale, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { delayStale, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchField, useDebounced, useStored } from "../components/filters";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
@@ -20,23 +21,6 @@ function Bars({ q, stale }: { q: Quality; stale?: boolean }) {
       ))}
     </span>
   );
-}
-
-// Choices on this page are remembered on this device.
-function stored<T extends string>(key: string, fallback: T, ok: (v: string) => boolean = () => true): T {
-  try {
-    const v = localStorage.getItem(key);
-    return v !== null && ok(v) ? (v as T) : fallback;
-  } catch {
-    return fallback;
-  }
-}
-function remember(key: string, v: string) {
-  try {
-    localStorage.setItem(key, v);
-  } catch {
-    /* fine without it */
-  }
 }
 
 type Row = {
@@ -75,39 +59,32 @@ export default function Locations() {
   const [draft, setDraft] = useState("");
 
   // Filters, grouping, sorting and folded groups.
-  const [src, setSrc] = useState<string>(() => stored("linker.loc.src", "all"));
-  const [region, setRegion] = useState<string>(() => stored("linker.loc.region", "all"));
-  const [q, setQ] = useState<string>(() => stored("linker.loc.q", ""));
-  const [qd, setQd] = useState(q);
-  const [by, setBy] = useState(() => stored<"place" | "sub" | "none">("linker.loc.by", "place", (v) => ["place", "sub", "none"].includes(v)));
-  const [sort, setSort] = useState(() => stored<"default" | "speed">("linker.loc.sort", "default", (v) => ["default", "speed"].includes(v)));
-  const [folded, setFolded] = useState<Set<string>>(() => {
+  const [src, pickSrc] = useStored("linker.loc.src", "all");
+  const [region, pickRegion] = useStored("linker.loc.region", "all");
+  const [q, setQ] = useStored("linker.loc.q", "");
+  const qd = useDebounced(q);
+  const [byS, setBy] = useStored("linker.loc.by", "place", (v) => ["place", "sub", "none"].includes(v));
+  const [sortS, setSort] = useStored("linker.loc.sort", "default", (v) => ["default", "speed"].includes(v));
+  const by = byS as "place" | "sub" | "none";
+  const sort = sortS as "default" | "speed";
+  const pickBy = (v: "place" | "sub" | "none") => setBy(v);
+  const pickSort = (v: "default" | "speed") => setSort(v);
+  const [foldedS, setFoldedS] = useStored("linker.loc.folded", "[]");
+  const folded = useMemo(() => {
     try {
-      return new Set(JSON.parse(stored("linker.loc.folded", "[]")) as string[]);
+      return new Set(JSON.parse(foldedS) as string[]);
     } catch {
-      return new Set();
+      return new Set<string>();
     }
-  });
-  const [allRegions, setAllRegions] = useState(false);
+  }, [foldedS]);
   const [flash, setFlash] = useState<string>();
-  useEffect(() => {
-    const id = setTimeout(() => setQd(q), 150);
-    remember("linker.loc.q", q);
-    return () => clearTimeout(id);
-  }, [q]);
-  const pickSrc = (v: string) => (setSrc(v), remember("linker.loc.src", v));
-  const pickRegion = (v: string) => (setRegion(v), remember("linker.loc.region", v));
-  const pickBy = (v: "place" | "sub" | "none") => (setBy(v), remember("linker.loc.by", v));
-  const pickSort = (v: "default" | "speed") => (setSort(v), remember("linker.loc.sort", v));
-  const fold = (key: string, on: boolean) =>
-    setFolded((f) => {
-      const next = new Set(f);
-      if (on) next.add(key);
-      else next.delete(key);
-      remember("linker.loc.folded", JSON.stringify([...next]));
-      return next;
-    });
-  const clear = () => (pickSrc("all"), pickRegion("all"), setQ(""), setQd(""));
+  const fold = (key: string, on: boolean) => {
+    const next = new Set(folded);
+    if (on) next.add(key);
+    else next.delete(key);
+    setFoldedS(JSON.stringify([...next]));
+  };
+  const clear = () => (pickSrc("all"), pickRegion("all"), setQ(""));
 
   // Every line once, with what the filters need.
   const sources = usePoll(api.nodes, 30000).data?.nodes;
@@ -250,7 +227,6 @@ export default function Locations() {
   const cur = current ? all.find((r) => r.name === current) : undefined;
   const curPlace = current ? (cur ?? { ...placeOf(current, lang, regions[current]?.country, regions[current]?.city), nick: nicks[current] }) : undefined;
   const curDelay = current ? delays[current] : undefined;
-  const curFail = delayFailure(curDelay, t);
 
   // A plain function, not a component: an inner component would remount on
   // every render and the nickname field would lose focus while typing.
@@ -271,10 +247,10 @@ export default function Locations() {
         onClick={() => editing !== name && choose(name)}
         onKeyDown={(e) => e.key === "Enter" && editing !== name && choose(name)}
         className={`group relative flex w-full cursor-pointer items-center gap-4 px-5 py-3.5 text-left transition-colors ${
-          flash === name ? "bg-accent/20" : tag ? "bg-accent/[0.08]" : "hover:bg-fg/[0.03]"
+          flash === name ? "bg-accent/20" : tag ? currentTint : "hover:bg-fg/[0.03]"
         }`}
       >
-        {tag && <span className="absolute inset-y-0 left-0 w-[3px] bg-accent" aria-hidden />}
+        {tag && currentBar}
         <Flag code={code} size={26} />
         <div className="min-w-0 flex-1">
           {editing === name ? (
@@ -300,7 +276,7 @@ export default function Locations() {
               <span className="truncate text-[14px] font-medium" title={nick ? label : undefined}>
                 {nick || label}
               </span>
-              {tag && <span className="shrink-0 rounded-full bg-accent px-2 py-px text-[11px] font-medium text-bg">{tag}</span>}
+              {tag && <CurrentTag>{tag}</CurrentTag>}
               <button
                 className="shrink-0 rounded p-0.5 text-muted opacity-0 transition-opacity hover:text-fg focus:opacity-100 group-hover:opacity-100"
                 aria-label={t("loc.nickname")}
@@ -324,41 +300,13 @@ export default function Locations() {
           </div>
         </div>
         {testing.has(name) ? <Loader2 size={14} className="animate-spin text-muted" /> : <Bars q={qu} stale={stale} />}
-        <span
-          className={`w-20 shrink-0 text-right text-[12px] tabular-nums ${stale ? "text-muted/60" : fail ? "text-bad" : "text-muted"}`}
-          title={
-            d?.at
-              ? `${new Date(d.at).toLocaleString()}${stale ? ` · ${t("loc.stale")}` : ""}${fail ? ` · ${fail.cause ? `${fail.cause} — ${fail.raw}` : fail.raw}` : ""}`
-              : undefined
-          }
-        >
-          {fail ? fail.label : d?.ms ? `${d.ms} ms` : ""}
-          {(d?.error || d?.ms) && d.at && <span className="block whitespace-nowrap text-[10px] leading-tight text-muted/70">{ago(d.at, t)}</span>}
-        </span>
+        <DelayCell d={d} className="w-20 shrink-0" />
         <span className={`flex h-5 w-5 items-center justify-center rounded-full ${selected === name ? "bg-accent text-bg" : ""}`}>
           {selected === name && <Check size={12} strokeWidth={3} />}
         </span>
       </div>
     );
   };
-
-  const chip = (on: boolean, label: ReactNode, n: number | undefined, onClick: () => void, key: string) => (
-    <button
-      key={key}
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={`flex h-7 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12.5px] transition-colors ${
-        on ? "border-accent bg-accent/[0.12] font-medium text-fg" : "border-line text-muted hover:border-fg/20 hover:text-fg"
-      }`}
-    >
-      {label}
-      {n !== undefined && <span className="tabular-nums text-[11.5px] opacity-70">{n}</span>}
-    </button>
-  );
-  const REGIONS_SHOWN = 8;
-  const regionList = allRegions ? regionOptions : regionOptions.slice(0, REGIONS_SHOWN);
-  if (!allRegions && regionOn !== "all" && !regionList.some(([k]) => k === regionOn)) regionList.push(regionOptions.find(([k]) => k === regionOn)!);
 
   return (
     <>
@@ -381,7 +329,7 @@ export default function Locations() {
         )}
         {current && curPlace && (
           <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 border-l-[3px] border-accent px-5 py-4" data-current-card>
-            <span className="shrink-0 rounded-full bg-accent px-2 py-px text-[11px] font-medium text-bg">{t("loc.current")}</span>
+            <CurrentTag>{t("loc.current")}</CurrentTag>
             <Flag code={curPlace.code} size={24} />
             <div className="min-w-0 flex-1">
               <div className="truncate text-[14px] font-semibold">
@@ -389,10 +337,7 @@ export default function Locations() {
               </div>
               {viaGroup && <div className="truncate text-[12px] text-muted">{t("loc.currentVia", { chain: [...path, current].join(" → ") })}</div>}
             </div>
-            <div className={`shrink-0 text-right text-[12.5px] tabular-nums ${delayStale(curDelay?.at) ? "text-muted/60" : curFail ? "text-bad" : "text-fg"}`}>
-              {curFail ? curFail.label : curDelay?.ms ? `${curDelay.ms} ms` : <span className="text-muted">{t("loc.notTested")}</span>}
-              {curDelay?.at && (curDelay.ms || curDelay.error) && <span className="block text-[11px] text-muted/70">{ago(curDelay.at, t)}</span>}
-            </div>
+            <DelayCell d={curDelay} className="shrink-0 text-[12.5px]" empty={<span className="text-muted">{t("loc.notTested")}</span>} />
             {cur && (
               <button className="btn-ghost h-8 shrink-0 px-2.5 text-[12.5px]" onClick={locate}>
                 <Crosshair size={13} /> {t("loc.locate")}
@@ -450,55 +395,31 @@ export default function Locations() {
         })}
         {members.length > 0 && (
           <div className="space-y-2.5" data-filters>
-            <div className="relative">
-              <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
-              <input
-                className="field h-9 w-full pl-9 pr-9 text-[13px]"
-                placeholder={t("loc.search")}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                onKeyDown={(e) => e.key === "Escape" && setQ("")}
-                aria-label={t("loc.search")}
-              />
-              {q && (
-                <button
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-1 text-muted hover:text-fg"
-                  onClick={() => setQ("")}
-                  aria-label={t("loc.clearSearch")}
-                >
-                  <X size={13} />
-                </button>
-              )}
-            </div>
+            <SearchField value={q} onChange={setQ} placeholder={t("loc.search")} />
             {srcOptions.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("loc.filterSource")}>
-                <span className="w-11 shrink-0 text-[12px] text-muted">{t("loc.filterSource")}</span>
-                {chip(srcOn === "all", t("loc.all"), undefined, () => pickSrc("all"), "all")}
-                {srcOptions.map(([k, label]) => chip(srcOn === k, label, srcCounts.get(k) ?? 0, () => pickSrc(srcOn === k ? "all" : k), k))}
-              </div>
+              <FilterChips
+                label={t("loc.filterSource")}
+                value={srcOn}
+                onChange={pickSrc}
+                options={srcOptions.map(([k, label]) => ({ key: k, label, count: srcCounts.get(k) ?? 0 }))}
+              />
             )}
             {regionOptions.length > 1 && (
-              <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label={t("loc.filterRegion")}>
-                <span className="w-11 shrink-0 text-[12px] text-muted">{t("loc.filterRegion")}</span>
-                {chip(regionOn === "all", t("loc.all"), undefined, () => pickRegion("all"), "all")}
-                {regionList.map(([k, label]) =>
-                  chip(
-                    regionOn === k,
+              <FilterChips
+                label={t("loc.filterRegion")}
+                value={regionOn}
+                onChange={pickRegion}
+                options={regionOptions.map(([k, label]) => ({
+                  key: k,
+                  label: (
                     <>
                       {k !== UNKNOWN && <Flag code={k} size={14} />}
                       {label}
-                    </>,
-                    regionCounts.get(k) ?? 0,
-                    () => pickRegion(regionOn === k ? "all" : k),
-                    k,
+                    </>
                   ),
-                )}
-                {regionOptions.length > REGIONS_SHOWN && (
-                  <button className="h-7 px-2 text-[12.5px] text-accent2 hover:underline" onClick={() => setAllRegions((v) => !v)}>
-                    {allRegions ? t("loc.fewer") : t("loc.moreRegions", { n: regionOptions.length - REGIONS_SHOWN })}
-                  </button>
-                )}
-              </div>
+                  count: regionCounts.get(k) ?? 0,
+                }))}
+              />
             )}
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
               <div className="flex items-center gap-2">
@@ -524,13 +445,8 @@ export default function Locations() {
                   onChange={pickSort}
                 />
               </div>
-              <div className="ml-auto flex items-center gap-3 text-[12px] text-muted" data-shown>
-                <span className="tabular-nums">{t("loc.shown", { n: rows.length, total: all.length })}</span>
-                {filtered && (
-                  <button className="text-accent2 hover:underline" onClick={clear}>
-                    {t("loc.clear")}
-                  </button>
-                )}
+              <div className="ml-auto">
+                <FilterSummary shown={rows.length} total={all.length} onClear={clear} text={t("loc.shown", { n: rows.length, total: all.length })} />
               </div>
             </div>
           </div>
@@ -598,10 +514,4 @@ export default function Locations() {
       )}
     </>
   );
-}
-
-function count<T>(list: T[], key: (x: T) => string): Map<string, number> {
-  const m = new Map<string, number>();
-  for (const x of list) m.set(key(x), (m.get(key(x)) ?? 0) + 1);
-  return m;
 }
