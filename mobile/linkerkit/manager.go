@@ -127,6 +127,12 @@ func (r *recorder) Write(b []byte) (int, error) {
 	return r.body.Write(b)
 }
 
+// NetworkChanged tells Linker the network may have changed: the app calls
+// it from the system's callbacks (iOS NWPathMonitor, Android
+// ConnectivityManager), and Linker reads Host.NetworkJSON again for
+// network policies and SUBNET rules. It does not block.
+func (m *Manager) NetworkChanged() { m.svc.NetworkChanged() }
+
 // Close stops the background work and saves state. The VPN keeps running.
 func (m *Manager) Close() error {
 	m.cancel()

@@ -107,7 +107,7 @@ func (s *Service) LAN() (api.LAN, error) {
 func (s *Service) Devices() (api.DeviceList, error) {
 	now := time.Now()
 	s.sampleUsage(now)
-	locals := localAddresses()
+	locals := s.usage.localAddrs()
 	byIP := map[string]*api.Device{}
 	ensure := func(ip string) *api.Device {
 		if byIP[ip] == nil {

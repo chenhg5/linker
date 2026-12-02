@@ -75,7 +75,7 @@ func (u *usageLog) series(now time.Time, by, rng string, top int, labels map[str
 		}
 		src = u.days
 	}
-	locals := localAddresses()
+	locals := u.localAddrs()
 	dim := func(d *usageDay) map[string]*[2]int64 {
 		switch by {
 		case "line":

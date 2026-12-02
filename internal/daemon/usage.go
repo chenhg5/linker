@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"net/netip"
 	"net/url"
 	"os"
 	"sort"
@@ -47,6 +48,18 @@ type usageLog struct {
 	days  map[string]*usageDay // by local date, 2006-01-02
 	hours map[string]*usageDay // by local hour, 2006-01-02T15 (last usageHourDays days)
 	dirty bool
+	// noLocals: this device is never anyone's proxy (a phone), so its own
+	// addresses need not be read to tell LAN devices apart. Reading them
+	// takes a netlink socket, which Android refuses apps.
+	noLocals bool
+}
+
+// localAddrs is localAddresses, or none when noLocals.
+func (u *usageLog) localAddrs() map[netip.Addr]bool {
+	if u.noLocals {
+		return nil
+	}
+	return localAddresses()
 }
 
 // usageDay is one day in stats.json.
@@ -203,7 +216,7 @@ func (s *Service) sampleUsage(now time.Time) {
 		u.last = map[string][2]int64{}
 	}
 	day, hour := now.Format(time.DateOnly), now.Format(usageHourLayout)
-	locals := localAddresses()
+	locals := u.localAddrs()
 	step := func(c core.Connection) {
 		prev := u.last[c.ID]
 		u.countAt(day, hour, usageApp(c), usageVia(c), c.Upload-prev[0], c.Download-prev[1], sourceDeviceIP(c, locals))

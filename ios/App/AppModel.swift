@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import SwiftUI
 
 /// The app's state: what the daemon reports, refreshed while the app is in
@@ -14,6 +15,8 @@ final class AppModel: ObservableObject {
 
     private var client: LinkerClient?
     private var timer: Timer?
+    /// Tells Linker when the network changes (it does not poll on phones).
+    private let pathMonitor = NWPathMonitor()
 
     /// The group a beginner's "line" choice controls: the first select
     /// group (web/src/simple.ts does the same).
@@ -27,7 +30,10 @@ final class AppModel: ObservableObject {
         guard client == nil else { return }
         Task {
             do {
-                client = try await Task.detached { try LinkerClient.open() }.value
+                let opened = try await Task.detached { try LinkerClient.open() }.value
+                client = opened
+                pathMonitor.pathUpdateHandler = { _ in opened.networkChanged() }
+                pathMonitor.start(queue: DispatchQueue(label: "dev.linker.ios.path"))
                 refresh()
             } catch {
                 errorMessage = error.localizedDescription

@@ -96,6 +96,7 @@ There is one Go package, `mobile/linkerkit`, for iOS and Android (LNK-61). It mu
 func NewManager(dir string, host Host) (*Manager, error)          // dir: App Group container (iOS) / filesDir (Android)
 func (m *Manager) Call(method, path string, body []byte) (*Response, error) // the daemon HTTP API, in memory; not for streaming endpoints
 func (m *Manager) Close() error                                    // saves state; the VPN keeps running
+func (m *Manager) NetworkChanged()                                 // the app's network callback (NWPathMonitor / ConnectivityManager); Linker reads Host.NetworkJSON again. Phones never poll the interfaces (Android refuses apps netlink)
 
 // Host is implemented by the app (Swift / Kotlin).
 type Host interface {

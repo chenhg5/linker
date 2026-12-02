@@ -59,6 +59,12 @@ final class LinkerClient {
         return try decoder.decode(T.self, from: data)
     }
 
+    /// The network may have changed: Linker reads it again (network
+    /// policies, SUBNET rules). Does not block.
+    func networkChanged() {
+        manager.networkChanged()
+    }
+
     func close() {
         try? manager.close()
     }
