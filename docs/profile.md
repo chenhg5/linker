@@ -46,7 +46,7 @@ subscriptions:
 rule_sets:
   - name: OpenAI
     url: https://example.com/OpenAI.list
-    format: list           # Linker downloads and converts it: Surge list, Clash rule-provider or sing-box rule set
+    format: list           # Linker downloads and converts it (to a binary .srs): Surge list, Clash rule-provider or sing-box rule set
     interval: 24h          # how often (default 24h)
   - name: ads
     url: https://example.com/ads.srs
