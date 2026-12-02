@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const PREFIXES = ["reason.", "chg.", "sub.", "plan.", "req."];
-const KEYS = ["q.timeout", "q.down", "subEdit.manual", "home.auto", "sites.r.reject", "loc.clear"];
+const PREFIXES = ["reason.", "chg.", "sub.", "plan.", "req.", "pol.", "group."];
+const KEYS = ["q.timeout", "q.down", "subEdit.manual", "home.auto", "sites.r.reject", "loc.clear", "loc.current"];
 
 // The three dictionaries and their .lproj folders.
 const DICTS = [

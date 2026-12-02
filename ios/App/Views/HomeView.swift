@@ -48,7 +48,7 @@ struct HomeView: View {
                 Section("Line") {
                     if let group = model.mainGroup {
                         NavigationLink {
-                            GroupView(group: group)
+                            GroupView(name: group.name)
                         } label: {
                             LabeledContent(group.name, value: group.now ?? group.selected)
                         }
