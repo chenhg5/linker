@@ -61,6 +61,24 @@ class AppState(private val manager: Deferred<Manager>) {
         testing = false
     }
 
+    var subscriptions by mutableStateOf<List<Subscription>>(emptyList())
+        private set
+
+    suspend fun refreshSubscriptions() {
+        runCatching { api().subscriptions() }.onSuccess { subscriptions = it }
+    }
+
+    /** Runs a change and returns its result, or null with the error shown. */
+    suspend fun <T> run(block: suspend LinkerApi.() -> T): T? {
+        busy = true
+        error = null
+        val r = runCatching { api().block() }.onFailure { error = it.message }.getOrNull()
+        refresh()
+        refreshSubscriptions()
+        busy = false
+        return r
+    }
+
     /** The request history with these filters ([] while it cannot be read). */
     suspend fun requests(state: String?, q: String?): List<Request> =
         runCatching { api().requests(state, q) }.getOrDefault(emptyList())

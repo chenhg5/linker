@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -36,12 +37,13 @@ import androidx.compose.ui.res.stringResource
 import dev.linker.android.ui.HomeScreen
 import dev.linker.android.ui.LinesScreen
 import dev.linker.android.ui.RequestsScreen
+import dev.linker.android.ui.SettingsScreen
 import dev.linker.android.ui.LinkerTheme
 import kotlinx.coroutines.launch
 
 /**
- * The app: Home, Lines and Requests in a bottom bar (Settings follows,
- * docs/android-plan.md §5).
+ * The app: Home, Lines, Requests and Settings in a bottom bar
+ * (docs/android-plan.md §5).
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -52,7 +54,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab { Home, Lines, Requests }
+private enum class Tab { Home, Lines, Requests, Settings }
 
 @Composable
 private fun App(state: AppState, labels: AppLabels) {
@@ -99,6 +101,11 @@ private fun App(state: AppState, labels: AppLabels) {
                     icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
                     label = { Text(stringResource(R.string.nav_requests)) },
                 )
+                NavigationBarItem(
+                    selected = tab == Tab.Settings, onClick = { tab = Tab.Settings },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_settings)) },
+                )
             }
         },
     ) { padding ->
@@ -132,6 +139,7 @@ private fun App(state: AppState, labels: AppLabels) {
                     onTest = { names -> scope.launch { state.test(names) } },
                 )
                 Tab.Requests -> RequestsScreen(state, labels)
+                Tab.Settings -> SettingsScreen(state)
             }
         }
     }

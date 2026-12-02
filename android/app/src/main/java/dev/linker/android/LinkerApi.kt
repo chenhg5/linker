@@ -55,6 +55,28 @@ class LinkerApi(private val manager: Manager) {
     suspend fun closeConnection(id: String?) =
         call("POST", "/v1/connections/close", if (id != null) JSONObject().put("id", id) else JSONObject().put("all", true))
 
+    suspend fun subscriptions(): List<Subscription> = withContext(Dispatchers.IO) {
+        // A JSON array, unlike the other answers.
+        val r = manager.call("GET", "/v1/subscriptions", null)
+        if (r.status !in 200..299) throw ApiException("HTTP ${r.status}", "")
+        parseSubscriptions(JSONArray(String(r.body)))
+    }
+
+    /** Adds a subscription and fetches it at once. */
+    suspend fun addSubscription(name: String, url: String) =
+        call("POST", "/v1/subscriptions/add", JSONObject().put("name", name).put("url", url).put("update", true))
+
+    /** Updates the named subscriptions, or all of them. */
+    suspend fun updateSubscriptions(names: List<String>? = null) =
+        call("POST", "/v1/subscriptions/update", JSONObject().apply { names?.let { put("names", JSONArray(it)) } })
+
+    suspend fun removeSubscription(name: String) =
+        call("POST", "/v1/subscriptions/remove", JSONObject().put("names", JSONArray(listOf(name))))
+
+    /** Imports share links, base64 or Clash YAML lines; returns how many were added. */
+    suspend fun importNodes(text: String): Int =
+        call("POST", "/v1/nodes/import", JSONObject().put("text", text)).optJSONArray("imported")?.length() ?: 0
+
     /** Tests latency of the named nodes (or a group's members). */
     suspend fun test(names: List<String>) =
         call("POST", "/v1/test", JSONObject().put("names", JSONArray(names)))
