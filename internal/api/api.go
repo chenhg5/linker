@@ -1066,6 +1066,21 @@ type UpdateInfo struct {
 	Downloaded bool `json:"downloaded,omitempty"`
 	// CanInstall: this Linker can install it itself (the desktop app).
 	CanInstall bool `json:"can_install,omitempty"`
+	// Downloading: a download is under way; Progress says how far.
+	Downloading bool            `json:"downloading,omitempty"`
+	Progress    *UpdateProgress `json:"progress,omitempty"`
+	// DownloadError is why the last download failed (English), and
+	// DownloadErrorCode its reason code (ReasonUpdate*). A cancelled
+	// download is not a failure.
+	DownloadError     string `json:"download_error,omitempty"`
+	DownloadErrorCode string `json:"download_error_code,omitempty"`
+}
+
+// UpdateProgress is how much of an update is downloaded, in bytes; Total
+// is 0 when the server does not say.
+type UpdateProgress struct {
+	Done  int64 `json:"done"`
+	Total int64 `json:"total"`
 }
 
 // LAN describes proxy sharing, independently of enhanced mode. Addresses

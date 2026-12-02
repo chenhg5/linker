@@ -181,7 +181,18 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	if python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" has "By speed"; then
 		ok "Lines: sorting is in the Filters menu"
 		shot 4-lines-menu
-		adb shell input keyevent KEYCODE_BACK; sleep 1
+		# Cards: the view is in the same menu; back to the list after.
+		if python3 "$HERE/ui.py" tap Cards && sleep 2; then
+			shot 4-lines-cards
+			python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" tap List && sleep 1
+			ok "Lines: cards view"
+		else
+			bad "Lines: no Cards view in the menu"
+			adb shell input keyevent KEYCODE_BACK; sleep 1
+		fi
+		# The locate button shows the line in use.
+		python3 "$HERE/ui.py" tap "Show the current line: SS" && ok "Lines: locate the current line" || bad "Lines: no locate button"
+		sleep 2
 	else
 		bad "Lines: Filters menu"
 	fi
@@ -440,6 +451,39 @@ if [ $i -lt 20 ]; then
 else
 	bad "guide: not shown with no lines"
 fi
+# 8. The launcher's shortcuts and the home screen widget (Linker is on
+#    from the guide).
+step "shortcuts and widget"
+adb shell dumpsys shortcut 2> /dev/null | sed -n "/Package: $PKG/,/Package: /p" > "$T/shortcuts.txt"
+grep -q "id=mode-rule" "$T/shortcuts.txt" && ok "shortcuts: the mode shortcuts are published" || bad "shortcuts: no mode shortcuts"
+grep -q "id=toggle" "$T/shortcuts.txt" && ok "shortcuts: the Connect/Disconnect shortcut is published" || bad "shortcuts: no Connect/Disconnect shortcut"
+adb shell dumpsys appwidget 2> /dev/null | grep -q "LinkerWidgetReceiver" && ok "widget: offered to the launcher" || bad "widget: not offered"
+# Long-press Linker in All apps: its menu, then Disconnect from it.
+adb shell input keyevent KEYCODE_HOME; sleep 2
+adb shell input swipe 540 1900 540 300 300; sleep 3
+if python3 "$HERE/ui.py" hold Linker && sleep 2 && python3 "$HERE/ui.py" has Disconnect; then
+	shot 12-shortcuts
+	python3 "$HERE/ui.py" tap Disconnect
+	tun_gone && ok "shortcuts: Disconnect from the launcher turns the VPN off" || bad "shortcuts: Disconnect did not turn the VPN off"
+	# The widget, through the launcher's picker (best effort: launchers
+	# differ, so only notes and screenshots).
+	adb shell input keyevent KEYCODE_HOME; sleep 2
+	adb shell input swipe 540 1900 540 300 300; sleep 3
+	if python3 "$HERE/ui.py" hold Linker && sleep 2 && python3 "$HERE/ui.py" tap Widgets && sleep 3; then
+		shot 12-widget-picker
+		# Tapping the widget's cell shows the launcher's Add button.
+		python3 "$HERE/ui.py" tap "2 × 2" "On or off, the line in use, and a switch." && sleep 2
+		python3 "$HERE/ui.py" tap "Add" "Add to home screen" && sleep 3
+		adb shell input keyevent KEYCODE_HOME; sleep 2
+		shot 12-widget
+		echo "NOTE widget: $(python3 "$HERE/ui.py" has "Not connected" && echo shown || echo "not found on the home screen")"
+	else
+		echo "NOTE widget: the launcher's widget picker was not reached"
+	fi
+else
+	bad "shortcuts: the launcher menu shows no Disconnect"
+fi
+adb shell input keyevent KEYCODE_HOME
 
 adb shell am force-stop $PKG
 # The Linker lines only: the profile is a test one, but keep logs small.

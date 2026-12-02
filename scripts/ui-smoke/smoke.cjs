@@ -835,6 +835,95 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Settings › Version: one row per update state; release notes in a dialog, in the page's language", async () => {
+      // The update API is answered here: Linker must not download a real
+      // release in a test.
+      const notes = "**Downloads.** `Linker_v9.0.0_macos.dmg` is the Mac app.\n\n- **Faster:** lines load quicker.\n- The `linker` CLI says more.\n\n**中文**\n\n**下载。** `Linker_v9.0.0_macos.dmg` 是 Mac 版。\n\n- **更快：** 线路加载更快。\n- `linker` 命令行说得更清楚。";
+      const rel = { current: "v0.3.8", latest: "v9.0.0", notes, url: "https://example.invalid/r", asset: "Linker_v9.0.0_macos.dmg", can_install: true, newer: true };
+      let cur = { ...rel, current: "v9.0.0", newer: false };
+      const posts = [];
+      const upd = (r) => {
+        if (r.request().method() === "POST") {
+          const what = new URL(r.request().url()).pathname;
+          posts.push(what);
+          if (what.endsWith("/download")) cur = { ...rel, downloading: true, progress: { done: 30, total: 100 } };
+          if (what.endsWith("/cancel")) cur = { ...rel };
+        }
+        return r.fulfill({ json: cur });
+      };
+      await page.route("**/v1/update**", upd);
+      const row = page.locator("main [data-update]");
+      const show = async (state, phase) => {
+        cur = state;
+        await page.goto(`${base}/#settings`);
+        await page.reload();
+        await until(async () => (await row.getAttribute("data-update")) === phase, `the ${phase} row`);
+      };
+      try {
+        await page.evaluate(() => localStorage.removeItem("linker-update-dismissed"));
+        await show(cur, "latest");
+        if (!(await row.innerText()).includes("Up to date")) throw new Error(`latest: ${await row.innerText()}`);
+        await row.getByRole("button", { name: "Check for updates" }).waitFor();
+
+        await show({ ...rel }, "newer");
+        if (!(await row.innerText()).includes("New version v9.0.0")) throw new Error(`newer: ${await row.innerText()}`);
+        // The notes open in a dialog, English part only, as Markdown.
+        const link = row.locator("[data-release-notes]");
+        await link.click();
+        const dlg = page.locator("[role=dialog][aria-modal=true]");
+        await dlg.getByText("What's new in v9.0.0", { exact: true }).waitFor();
+        const body = dlg.locator("[data-release-notes-body]");
+        if ((await body.locator("li").count()) !== 2 || (await body.locator("strong").first().innerText()) !== "Faster:" || (await body.locator("code").count()) !== 1)
+          throw new Error(`notes: ${await body.innerHTML()}`);
+        if (/Downloads|更快/.test(await body.innerText())) throw new Error(`notes kept another part: ${await body.innerText()}`);
+        await page.keyboard.press("Escape");
+        await dlg.waitFor({ state: "detached" });
+        // Update: progress with a percentage, and Cancel.
+        await row.getByRole("button", { name: "Update", exact: true }).click();
+        await until(async () => (await row.getAttribute("data-update")) === "downloading" && (await row.locator("[data-progress]").innerText()) === "30%", "download progress");
+        if (!posts.includes("/v1/update/download")) throw new Error(`posts: ${posts}`);
+        await row.getByRole("button", { name: "Cancel" }).click();
+        await until(async () => (await row.getAttribute("data-update")) === "newer", "cancelled");
+        if (!posts.includes("/v1/update/cancel")) throw new Error(`posts: ${posts}`);
+
+        await show({ ...rel, download_error: "download: timeout", download_error_code: "update.network" }, "failed");
+        if (!(await row.innerText()).includes("Couldn't reach the download server")) throw new Error(`failed: ${await row.innerText()}`);
+        await row.getByRole("button", { name: "Try again" }).waitFor();
+
+        await show({ ...rel, downloaded: true }, "downloaded");
+        await row.getByRole("button", { name: "Restart to update" }).waitFor();
+        // The sidebar card opens the same dialog, with the same next step.
+        await page.locator("[data-update-notice] button", { hasText: "What's new" }).click();
+        await dlg.getByRole("button", { name: "Restart to update" }).waitFor();
+        await page.keyboard.press("Escape");
+        // Chinese pages show the Chinese part.
+        await page.locator("main button", { hasText: /^简体中文$/ }).click();
+        await until(async () => (await page.locator("main h1").innerText()) === "设置", "Simplified Chinese");
+        await row.locator("[data-release-notes]").click();
+        await dlg.getByText("v9.0.0 更新内容", { exact: true }).waitFor();
+        const zh = await dlg.locator("[data-release-notes-body]").innerText();
+        if (!zh.includes("更快") || /Faster|下载。/.test(zh)) throw new Error(`zh notes: ${zh}`);
+        await page.keyboard.press("Escape");
+        await page.locator("main button", { hasText: /^English$/ }).click();
+        await until(async () => (await page.locator("main h1").innerText()) === "Settings", "back to English");
+        // An update notification opens Settings with the notes.
+        await page.goto(`${base}/#home`);
+        await page.reload();
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent("linker-go", { detail: "whats-new" })));
+        await dlg.getByText("What's new in v9.0.0", { exact: true }).waitFor();
+        await page.keyboard.press("Escape");
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+        }
+      } finally {
+        await page.unroute("**/v1/update**", upd);
+        await page.setViewportSize({ width: 1100, height: 800 });
+      }
+    });
+
     await step(page, problems, shots, "Settings: 繁體中文 switches the pages, font and <html lang>, and back", async () => {
       await go("settings");
       await page.locator("main button", { hasText: /^繁體中文$/ }).click();

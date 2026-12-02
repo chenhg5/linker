@@ -26,7 +26,7 @@ import { QuickLinkConfirm } from "./components/QuickLinkConfirm";
 import { useT } from "./i18n";
 import { PageBoundary } from "./components/PageBoundary";
 import { LogoMark } from "./components/LogoMark";
-import { UpdateNotice } from "./components/Update";
+import { ReleaseNotesDialog, UpdateNotice } from "./components/Update";
 import { speed } from "./format";
 import Home from "./pages/Home";
 import Locations from "./pages/Locations";
@@ -129,6 +129,13 @@ export default function App() {
   useEffect(() => {
     history.replaceState(null, "", `#${page}`);
     const go = (e: Event) => {
+      // "whats-new" (an update notification) opens the release notes over
+      // Settings.
+      if ((e as CustomEvent<string>).detail === "whats-new") {
+        setPage("settings");
+        window.dispatchEvent(new CustomEvent("linker-whats-new"));
+        return;
+      }
       const id = (e as CustomEvent<PageId>).detail;
       if (advanced.some((p) => p.id === id)) setShowAdvanced(true);
       setPage(id);
@@ -248,6 +255,7 @@ export default function App() {
             {offline ? <Offline /> : <Page />}
           </PageBoundary>
           {!offline && <QuickLinkConfirm />}
+          {!offline && <ReleaseNotesDialog />}
         </div>
       </main>
     </div>

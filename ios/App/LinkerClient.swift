@@ -145,6 +145,8 @@ struct Status: Decodable {
     var groups: [GroupState]?
     var lastError: String?
     var warnings: [String]?
+    /// Names people gave lines, by line.
+    var nicknames: [String: String]?
 }
 
 struct GroupState: Decodable, Identifiable {
@@ -196,6 +198,8 @@ struct NodeList: Decodable {
 struct NodeBrief: Decodable {
     var name: String
     var type: String
+    /// "profile" or "subscription:<name>".
+    var source: String?
     var transport: Transport?
     var tls: TLS?
 
@@ -277,6 +281,8 @@ struct Delay: Decodable {
     var name: String
     var ms: Int?
     var error: String?
+    /// When it was measured (ISO 8601); older than a day is shown greyed.
+    var at: String?
     /// What kind of failure error is (delay.timeout, ...).
     var errorCode: String?
 }
@@ -291,7 +297,32 @@ struct ModeRequest: Encodable {
 }
 
 struct TestRequest: Encodable {
-    var group: String
+    var group: String?
+    var names: [String]?
+}
+
+/// GET /v1/delays: the last test of each line, kept across restarts.
+struct DelayCache: Decodable {
+    var delays: [String: Cached]
+
+    struct Cached: Decodable {
+        var ms: Int?
+        var error: String?
+        var errorCode: String?
+        var at: String?
+    }
+}
+
+/// GET /v1/regions: where each line's real exit is.
+struct RegionInfo: Decodable {
+    var country: String?
+    var city: String?
+    var ip: String?
+}
+
+struct NicknameRequest: Encodable {
+    var name: String
+    var nickname: String
 }
 
 struct ImportRequest: Encodable {

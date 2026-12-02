@@ -41,7 +41,9 @@ import dev.linker.android.ui.OnboardingScreen
 import dev.linker.android.ui.RequestsScreen
 import dev.linker.android.ui.SettingsScreen
 import dev.linker.android.ui.LinkerTheme
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * The app: Home, Lines, Requests and Settings in a bottom bar
@@ -69,6 +71,10 @@ private fun App(state: AppState, labels: AppLabels) {
     val onboarding = remember { Onboarding(context.applicationContext) }
 
     LaunchedEffect(Unit) { state.poll() }
+    // The widget and the Connect/Disconnect shortcut follow what Home shows.
+    LaunchedEffect(state.status?.let { WidgetState.of(it) }) {
+        state.status?.let { s -> withContext(Dispatchers.IO) { WidgetState.save(context.applicationContext, s) } }
+    }
 
     // Android 13+ shows the VPN's notification (status, Disconnect) only
     // with this permission; the VPN works without it.
