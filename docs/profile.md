@@ -46,7 +46,7 @@ subscriptions:
 rule_sets:
   - name: OpenAI
     url: https://example.com/OpenAI.list
-    format: list           # Linker downloads and converts it: Surge list, Clash rule-provider or sing-box rule set
+    format: list           # Linker downloads and converts it (to a binary .srs): Surge list, Clash rule-provider or sing-box rule set
     interval: 24h          # how often (default 24h)
   - name: ads
     url: https://example.com/ads.srs
@@ -388,8 +388,26 @@ android:
 
 The Devices page shares the existing `listen` port with `allow_lan`, and writes
 ordinary exact-host `SRC-IP-CIDR` rules at the top of the list, before existing
-site, app, category and subnet rules. No gateway profile fields are added. See [LAN proxy devices](lan-devices.md)
+site, app, category and subnet rules. Devices use the proxy port; nothing is captured transparently (for that, run Linker on the router: see below). See [LAN proxy devices](lan-devices.md)
 for device setup, QR details and retained traffic semantics.
+
+## Router mode (gateway)
+
+On a Linux router (OpenWrt and others), `gateway` makes Linker a transparent proxy for the LAN: devices need no proxy setting, their traffic goes through the router and the rules decide where it goes. It needs Linux and `linker daemon run` as root; elsewhere the daemon refuses it (on a computer, use enhanced mode, `tun`, instead). It cannot be on together with `tun`.
+
+```yaml
+gateway:
+  enabled: true
+  interfaces: [br-lan]               # LAN interfaces to capture (default br-lan, OpenWrt's LAN bridge)
+  exclude_mac: ["aa:bb:cc:dd:ee:ff"] # devices that always connect directly
+  dns_listen: 127.0.0.1:1053         # where Linker answers DNS for the LAN (default)
+```
+
+- **Capture:** the core creates a TUN interface with `auto_route` and `auto_redirect`. `auto_redirect` writes its own nftables table beside the router's firewall (fw4 on OpenWrt) and removes it when the core stops. Only traffic arriving on `interfaces` is captured; the router's own traffic, the core's included, is not.
+- **DNS:** point the router's DNS server at `dns_listen` (on OpenWrt: dnsmasq forwarding to `127.0.0.1#1053`). LAN devices' DNS queries to other servers are captured too. Fake IP is on, as in enhanced mode (`fake_ip: false` turns it off). The router's own lookups for Linker use the DNS server the network hands out (DHCP), not the system resolver, which would loop back through dnsmasq.
+- **Devices:** connections and request history show each device's LAN address. `exclude_mac` devices match a rule ahead of all others that sends them `DIRECT`; they still pass through the core, so they appear in the request history.
+
+`scripts/gateway-e2e` tests it end to end in network namespaces (`make gateway-e2e`): a LAN device behind a "router" running Linker, TCP, UDP and DNS captured, Fake IP, `exclude_mac`, and a clean stop. Packaging for OpenWrt and a LAN web UI are separate steps; see [OpenWrt research](research-openwrt.md).
 
 ## Backup and restore
 

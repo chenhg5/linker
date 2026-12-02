@@ -481,6 +481,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		}
 		return nil, nil, nil, e
 	}
+	if p.GatewayOn() && !gatewayAllowed() {
+		return nil, nil, nil, errorf(api.CodeUnsupported, "gateway is for Linux routers (OpenWrt): run `linker daemon run` as root there; on a computer use enhanced mode (tun) instead", "gateway mode needs Linux and root")
+	}
 	sel := s.startSelections(r)
 	s.overlaySelections(r, sel)
 	s.wantSel = sel
