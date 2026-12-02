@@ -68,6 +68,17 @@ private fun ConnectScreen(api: LinkerApi) {
     }
     val context = androidx.compose.ui.platform.LocalContext.current
 
+    // Android 13+ shows the VPN's notification (status, Disconnect) only
+    // with this permission; the VPN works without it.
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     LaunchedEffect(Unit) {
         while (true) {
             if (!busy) running = api.running()

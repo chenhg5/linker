@@ -49,9 +49,11 @@ sleep 2
 shot() { adb exec-out screencap -p > "$T/screens/$1.png"; }
 
 # fetch: one HTTP request from adb shell (com.android.shell) to the TEST-NET
-# address; prints the body when it arrived.
+# address; prints the body when it arrived. stdin stays open a few seconds:
+# Android's nc quits when its input ends, before the answer arrives; the
+# server closing the connection ends it sooner.
 fetch() {
-	adb shell "printf 'GET /ok HTTP/1.0\r\nHost: t\r\n\r\n' | nc -w 6 203.0.113.5 18080" 2> /dev/null | tr -d '\r' | grep -x linker-ok
+	adb shell "(printf 'GET /ok HTTP/1.0\r\nHost: t\r\n\r\n'; sleep 4) | nc -w 6 203.0.113.5 18080" 2> /dev/null | tr -d '\r' | grep -x linker-ok
 }
 
 # profile NAME EXTRA_RULES ANDROID_SECTION: a profile with the node.
@@ -76,6 +78,7 @@ start_with() {
 	adb shell am force-stop $PKG
 	adb shell pm clear $PKG > /dev/null
 	adb shell appops set $PKG ACTIVATE_VPN allow
+	adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 	adb exec-in "run-as $PKG sh -c 'mkdir -p files/linker && cat > files/linker/profile.yaml'" < "$1"
 	adb shell am start -W -n $PKG/.MainActivity > /dev/null
 	i=0
@@ -100,6 +103,7 @@ shot 1-connected
 # does not make one).
 adb shell ip -o link 2> /dev/null | grep -q ": tun" && ok "the VPN's tun interface is up" || bad "no tun interface"
 [ -n "$(fetch)" ] && ok "IP-CIDR rule: request went through the tunnel and the node" || bad "IP-CIDR rule through the node"
+adb shell dumpsys notification 2> /dev/null | grep -q "pkg=$PKG" && ok "the VPN's notification is shown" || bad "no notification"
 adb shell cmd statusbar expand-notifications; sleep 2; shot 2-notification
 adb shell cmd statusbar collapse
 

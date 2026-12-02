@@ -14,6 +14,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.ParcelFileDescriptor
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import dev.linker.linkerkit.InterfaceListener
@@ -33,6 +34,9 @@ import java.net.InetSocketAddress
  */
 class LinkerVpnService : VpnService() {
     private var tunnel: Tunnel? = null
+    // The VPN interface. Go works on a duplicate of its descriptor; the VPN
+    // stays up until this one is closed too.
+    private var tunFd: ParcelFileDescriptor? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -70,6 +74,7 @@ class LinkerVpnService : VpnService() {
             Log.e(TAG, "stop: ${e.message}")
         }
         tunnel = null
+        closeTun()
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -82,7 +87,13 @@ class LinkerVpnService : VpnService() {
     override fun onDestroy() {
         tunnel?.let { runCatching { it.close() } }
         tunnel = null
+        closeTun()
         super.onDestroy()
+    }
+
+    private fun closeTun() {
+        tunFd?.let { runCatching { it.close() } }
+        tunFd = null
     }
 
     private fun foregroundType(): Int =
@@ -148,8 +159,11 @@ class LinkerVpnService : VpnService() {
             b.setBlocking(false)
             if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
             val pfd = b.establish() ?: throw IllegalStateException(getString(R.string.vpn_permission_denied))
-            // Go dups the descriptor and owns it from here.
-            return pfd.detachFd()
+            // Go dups the descriptor; this one is kept and closed on stop
+            // (a reload opens a new interface and replaces it).
+            closeTun()
+            tunFd = pfd
+            return pfd.fd
         }
 
         override fun protectsSockets(): Boolean = true
