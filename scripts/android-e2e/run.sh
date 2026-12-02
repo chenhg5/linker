@@ -283,8 +283,11 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 else
 	bad "Settings: page or Add a subscription"
 fi
-# Rules and modules, read only, from Settings.
-for _ in 1 2; do adb shell input swipe 540 1900 540 500 300; sleep 1; done
+# Rules and modules, read only, from Settings: scroll until the row shows.
+for _ in 1 2 3 4 5; do
+	python3 "$HERE/ui.py" has Rules && break
+	adb shell input swipe 540 1600 540 900 300; sleep 1
+done
 if python3 "$HERE/ui.py" tap Rules && sleep 3; then
 	python3 "$HERE/ui.py" has "Everything else" && ok "Settings: Rules lists the rules, the final one as Everything else" || bad "Settings: Rules page"
 	shot 10-rules
@@ -292,6 +295,10 @@ if python3 "$HERE/ui.py" tap Rules && sleep 3; then
 else
 	bad "Settings: no Rules entry"
 fi
+for _ in 1 2 3; do
+	python3 "$HERE/ui.py" has Modules && break
+	adb shell input swipe 540 1600 540 900 300; sleep 1
+done
 if python3 "$HERE/ui.py" tap Modules && sleep 3; then
 	python3 "$HERE/ui.py" has "No modules. Add one from an address or paste its text." && ok "Settings: Modules (none in the test profile)" || bad "Settings: Modules page"
 	shot 10-modules
@@ -418,6 +425,8 @@ if [ $i -lt 20 ]; then
 		i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1
 	done
 	[ $i -lt 20 ] && ok "guide: a subscription leads to step 2" || bad "guide: step 2 after adding a subscription"
+	sleep 3
+	python3 "$HERE/ui.py" has DIRECT && bad "guide: Linker chose DIRECT" || ok "guide: Linker chose a line"
 	shot 11-guide-2
 	python3 "$HERE/ui.py" tap "Turn on"
 	i=0

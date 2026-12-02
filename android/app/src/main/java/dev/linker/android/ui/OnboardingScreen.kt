@@ -40,7 +40,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -68,6 +68,13 @@ fun OnboardingScreen(
     var adding by remember { mutableStateOf<AddLines?>(null) }
     val step = Onboarding.step(status?.nodes ?: 0, status?.running == true)
     LaunchedEffect(Unit) { if (onboarding.state.isEmpty()) onboarding.set("active") }
+    // Step 2 shows the line Linker chose: with lines but none chosen yet
+    // (a new profile's main group is on DIRECT), choose Auto, else the first.
+    val pick = status?.let { firstPick(it) }
+    LaunchedEffect(step, pick) {
+        val g = status?.mainGroup
+        if (step == 2 && g != null && pick != null) state.act { select(g.name, pick) }
+    }
 
     Column(
         Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
@@ -119,6 +126,13 @@ fun OnboardingScreen(
     AddLinesDialogs(state, adding) { adding = it }
 }
 
+/** The line to choose when the main group has lines but is on DIRECT or nothing: Auto, else the first line. */
+internal fun firstPick(s: Status): String? {
+    val g = s.mainGroup ?: return null
+    if (g.selected.isNotEmpty() && g.selected != "DIRECT" && g.selected != "REJECT") return null
+    return s.autoMember ?: g.members.firstOrNull { it != "DIRECT" && it != "REJECT" }
+}
+
 /** The line in use: "Automatic (fastest)" for the auto group, else its name. */
 @Composable
 private fun chosenLine(status: Status?): String {
@@ -136,7 +150,9 @@ private fun chosenLine(status: Status?): String {
 private fun StepsRow(current: Int) {
     val words = listOf(R.string.onb_step1, R.string.onb_step2, R.string.onb_step3).map { stringResource(it) }
     Row(
-        Modifier.fillMaxWidth().semantics { contentDescription = "$current / 3: ${words[current - 1]}" },
+        // One element for screen readers ("2 / 3: Pick a line"), not three
+        // labels that read like buttons.
+        Modifier.fillMaxWidth().clearAndSetSemantics { contentDescription = "$current / 3: ${words[current - 1]}" },
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
