@@ -21,10 +21,6 @@
 
 "No requests yet" = "还没有请求";
 
-"Subscriptions" = "订阅";
-"Name" = "名称";
-"Subscription URL" = "订阅地址";
-"Add subscription" = "添加订阅";
 "Import nodes" = "导入节点";
 "Paste" = "粘贴";
 "Import" = "导入";
@@ -36,3 +32,6 @@
 
 "Something went wrong" = "出错了";
 "OK" = "好";
+
+"Remove" = "删除";
+"Cancel" = "取消";

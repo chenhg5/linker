@@ -15,6 +15,23 @@ struct ContentView: View {
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
+        .overlay(alignment: .top) {
+            if let notice = model.notice {
+                Text(notice)
+                    .font(.callout)
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.regularMaterial, in: Capsule())
+                    .padding(.top, 8)
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .task(id: notice) {
+                        try? await Task.sleep(for: .seconds(3))
+                        if model.notice == notice { model.notice = nil }
+                    }
+                    .onTapGesture { model.notice = nil }
+            }
+        }
+        .animation(.default, value: model.notice)
         .alert(
             "Something went wrong",
             isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } }),

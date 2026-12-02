@@ -1,8 +1,9 @@
 // Writes ios/App/<lang>.lproj/Shared.strings from the desktop app's
 // dictionaries (web/src/i18n.tsx), so the iOS app words what Linker reports
-// (reason codes, change summaries, latency failures) exactly as the desktop
-// does. Every key with a prefix in PREFIXES, plus KEYS, is copied. {name}
-// placeholders stay as they are; Words.swift fills them in.
+// (reason codes, change summaries, latency failures) and its subscription
+// and plan texts exactly as the desktop does. Every key with a prefix in
+// PREFIXES, plus KEYS, is copied. {name} placeholders and ICU plurals stay
+// as they are; Words.swift fills them in.
 //
 //   node ios/scripts/strings-from-i18n.mjs          write the files
 //   node ios/scripts/strings-from-i18n.mjs --check  fail if they are stale
@@ -12,8 +13,8 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const PREFIXES = ["reason.", "chg."];
-const KEYS = ["q.timeout", "q.down"];
+const PREFIXES = ["reason.", "chg.", "sub.", "plan."];
+const KEYS = ["q.timeout", "q.down", "subEdit.manual", "home.auto"];
 
 // The three dictionaries and their .lproj folders.
 const DICTS = [
@@ -24,16 +25,26 @@ const DICTS = [
 
 const src = readFileSync(join(root, "web/src/i18n.tsx"), "utf8");
 
+const wanted = (key) => KEYS.includes(key) || PREFIXES.some((p) => key.startsWith(p));
+
 function dict(start) {
   const i = src.indexOf(start);
   if (i < 0) throw new Error(`i18n.tsx: cannot find ${start}`);
   const out = {};
   // Entries are one per line: "key": "value",
   const re = /^\s*"([^"]+)":\s*"((?:[^"\\]|\\.)*)",?\s*$/;
+  const keyStart = /^\s*"([^"]+)":/;
   for (const line of src.slice(i + start.length).split("\n")) {
     if (/^};/.test(line)) break;
     const m = re.exec(line);
-    if (m) out[m[1]] = JSON.parse(`"${m[2]}"`);
+    if (m) {
+      out[m[1]] = JSON.parse(`"${m[2]}"`);
+      continue;
+    }
+    // A wanted key written another way (over several lines, or not as a
+    // plain string) would be dropped without a word: refuse instead.
+    const k = keyStart.exec(line);
+    if (k && wanted(k[1])) throw new Error(`i18n.tsx: ${k[1]} is not a one-line "key": "value" entry; this script reads only those`);
   }
   return out;
 }
@@ -43,7 +54,6 @@ function quote(s) {
   return '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n") + '"';
 }
 
-const wanted = (key) => KEYS.includes(key) || PREFIXES.some((p) => key.startsWith(p));
 
 const check = process.argv.includes("--check");
 const en = dict(DICTS[0].start);

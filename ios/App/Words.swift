@@ -9,12 +9,74 @@ import Foundation
 enum Words {
     private static let missing = "\u{0}"
 
-    /// The text for key with its {name} placeholders filled in, or nil when
-    /// no language has the key.
+    /// The text for key with its placeholders filled in, or nil when no
+    /// language has the key.
     static func text(_ key: String, _ args: [String: String] = [:]) -> String? {
         let s = Bundle.main.localizedString(forKey: key, value: missing, table: "Shared")
         guard s != missing else { return nil }
-        return args.reduce(s) { $0.replacingOccurrences(of: "{\($1.key)}", with: $1.value) }
+        return fill(s, args)
+    }
+
+    /// text, or the key itself (a missing text shows, rather than vanishes).
+    static func ui(_ key: String, _ args: [String: String] = [:]) -> String {
+        text(key, args) ?? key
+    }
+
+    /// Fills {name} placeholders and ICU plurals ({n, plural, one {# day}
+    /// other {# days}}) as the desktop's t() does. Unknown names stay.
+    static func fill(_ template: String, _ args: [String: String]) -> String {
+        let c = Array(template)
+        var out = ""
+        var i = 0
+        while i < c.count {
+            guard c[i] == "{", let close = matching(c, from: i) else {
+                out.append(c[i])
+                i += 1
+                continue
+            }
+            let inner = String(c[(i + 1) ..< close])
+            out += expand(inner, args) ?? "{\(inner)}"
+            i = close + 1
+        }
+        return out
+    }
+
+    private static func matching(_ c: [Character], from start: Int) -> Int? {
+        var depth = 0
+        for j in start ..< c.count {
+            if c[j] == "{" {
+                depth += 1
+            } else if c[j] == "}" {
+                depth -= 1
+                if depth == 0 { return j }
+            }
+        }
+        return nil
+    }
+
+    /// One placeholder's inside: "name", or "n, plural, one {...} other {...}".
+    private static func expand(_ inner: String, _ args: [String: String]) -> String? {
+        let parts = inner.split(separator: ",", maxSplits: 2).map { $0.trimmingCharacters(in: .whitespaces) }
+        guard let name = parts.first, let value = args[name] else { return nil }
+        if parts.count == 1 { return value }
+        guard parts.count == 3, parts[1] == "plural" else { return nil }
+        let c = Array(parts[2])
+        var options: [String: String] = [:]
+        var i = 0
+        while i < c.count {
+            while i < c.count, c[i] == " " { i += 1 }
+            var selector = ""
+            while i < c.count, c[i] != "{", c[i] != " " {
+                selector.append(c[i])
+                i += 1
+            }
+            while i < c.count, c[i] == " " { i += 1 }
+            guard i < c.count, c[i] == "{", let close = matching(c, from: i) else { break }
+            options[selector] = String(c[(i + 1) ..< close])
+            i = close + 1
+        }
+        let pick = options["=\(value)"] ?? (value == "1" ? options["one"] : nil) ?? options["other"] ?? value
+        return fill(pick.replacingOccurrences(of: "#", with: value), args)
     }
 
     /// A known problem (reason code) with its next step, when this app knows

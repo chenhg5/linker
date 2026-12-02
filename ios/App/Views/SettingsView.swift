@@ -3,26 +3,17 @@ import SwiftUI
 /// Settings: import nodes and subscriptions, and about.
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var subName = ""
-    @State private var subURL = ""
     @State private var importText = ""
 
     var body: some View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name", text: $subName)
-                    TextField("Subscription URL", text: $subURL)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    Button("Add subscription") {
-                        model.addSubscription(name: subName.isEmpty ? "Subscription" : subName, url: subURL)
-                        subURL = ""
+                    NavigationLink {
+                        SubscriptionsView()
+                    } label: {
+                        Label(Words.ui("sub.title"), systemImage: "dot.radiowaves.up.forward")
                     }
-                    .disabled(subURL.isEmpty || model.busy)
-                } header: {
-                    Text("Subscriptions")
                 }
 
                 Section {
