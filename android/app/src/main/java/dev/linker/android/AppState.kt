@@ -61,6 +61,10 @@ class AppState(private val manager: Deferred<Manager>) {
         testing = false
     }
 
+    /** The request history with these filters ([] while it cannot be read). */
+    suspend fun requests(state: String?, q: String?): List<Request> =
+        runCatching { api().requests(state, q) }.getOrDefault(emptyList())
+
     /** Refreshes every second until cancelled (the screen went away). */
     suspend fun poll() {
         while (true) {

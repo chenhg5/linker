@@ -239,36 +239,63 @@ private struct MemberRow: View {
         return Words.ui("pol.group")
     }
 
-    /// "100% · 77 ms": a smart member's score in short; the badge
-    /// shows the score and says when there are no results yet.
+    /// A smart member's state in one line, by the desktop's rules: why it
+    /// is down, "just started" when there are too few results for a rate,
+    /// else the success rate; then the average time when something worked.
+    /// The badge shows the score.
     private func scoreLine(_ sc: MemberScore?) -> String? {
         guard let sc, sc.samples > 0 else { return nil }
-        var parts = ["\(Int((sc.successRate * 100).rounded()))%"]
-        if let ms = sc.latencyMs { parts.append("\(ms) ms") }
+        var parts: [String] = []
+        if sc.down == true, sc.downReason == "failures" {
+            parts.append(Words.ui("pol.scoreDownFailures", ["n": String(sc.failures ?? 0)]))
+        } else if sc.down == true, sc.downReason == "check" {
+            parts.append(Words.ui("pol.scoreDownCheck"))
+        } else if sc.down == true {
+            parts.append(Words.ui("pol.scoreDown"))
+        } else if sc.few == true {
+            parts.append(Words.ui("pol.scoreFew"))
+        } else {
+            parts.append("\(Int((sc.successRate * 100).rounded()))%")
+        }
+        if let ms = sc.latencyMs, ms > 0 { parts.append("\(ms) ms") }
         return parts.joined(separator: " · ")
     }
 
-    /// The desktop's full sentence, read out by VoiceOver.
+    /// The desktop's full sentences, read out by VoiceOver: why it is down
+    /// first; no percentage from too few results; no average time when
+    /// nothing worked (as the desktop's Policy groups page).
     private func scoreDetail(_ sc: MemberScore?) -> String {
         guard let sc, sc.samples > 0 else { return Words.ui("pol.scoreDetailNone") }
-        return Words.ui("pol.scoreDetail", [
-            "score": String(sc.score), "rate": String(Int((sc.successRate * 100).rounded())),
-            "ms": String(sc.latencyMs ?? 0), "n": String(sc.samples),
-        ])
+        var lines: [String] = []
+        if sc.down == true, sc.downReason == "failures" {
+            lines.append(Words.ui("pol.detailDownFailures", ["n": String(sc.failures ?? 0)]))
+        } else if sc.down == true, sc.downReason == "check" {
+            lines.append(Words.ui("pol.detailDownCheck"))
+        }
+        lines.append(Words.ui("pol.detailScore", ["score": String(sc.score)]))
+        lines.append(sc.few == true
+            ? Words.ui("pol.detailFew")
+            : Words.ui("pol.detailRate", ["rate": String(Int((sc.successRate * 100).rounded()))]))
+        if let ms = sc.latencyMs, ms > 0 {
+            lines.append(Words.ui("pol.detailMs", ["ms": String(ms)]))
+        } else {
+            lines.append(Words.ui("pol.detailNoMs"))
+        }
+        return lines.joined(separator: " ")
     }
 }
 
-/// A smart group member's score: "score 87", "down" or "not tested".
+/// A smart group member's score: "score 87" (red when down, grey when
+/// there are too few results), or "not tested". The line under it says why.
 private struct ScoreBadge: View {
     let score: MemberScore?
 
     var body: some View {
         let down = score?.down == true
         let untested = score == nil || score?.samples == 0
-        let text = down ? Words.ui("pol.scoreDown")
-            : untested ? Words.ui("pol.scoreUntested")
-            : Words.ui("pol.score", ["n": String(score?.score ?? 0)])
-        let tone: Color = down ? .red : untested ? .secondary : .accentColor
+        let few = score?.few == true
+        let text = untested ? Words.ui("pol.scoreUntested") : Words.ui("pol.score", ["n": String(score?.score ?? 0)])
+        let tone: Color = down ? .red : untested || few ? .secondary : .accentColor
         Text(text)
             .font(.caption2.weight(.medium).monospacedDigit())
             .padding(.horizontal, 5)
