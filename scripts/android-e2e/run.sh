@@ -263,7 +263,11 @@ adb shell cmd statusbar click-tile $TILE
 i=0
 until tun_up; do i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1; done
 [ $i -lt 20 ] && ok "tile: connects" || bad "tile: did not connect"
-adb shell cmd statusbar expand-settings; sleep 3; shot 8-tile
+echo "sysui_qs_tiles: $(adb shell settings get secure sysui_qs_tiles)" >> "$T/vpn.txt"
+# The panel opens on the page last shown: swipe back to the first one.
+adb shell cmd statusbar expand-settings; sleep 3
+for _ in 1 2 3; do adb shell input swipe 150 600 950 600 200; sleep 1; done
+shot 8-tile
 python3 "$HERE/ui.py" has Linker && ok "tile: shown in Quick Settings" || bad "tile: not on the first page"
 adb shell cmd statusbar collapse; sleep 1
 
@@ -291,8 +295,11 @@ until tun_up && adb logcat -d -s LinkerBoot 2> /dev/null | grep -q "connecting";
 	i=$((i + 1)); [ $i -ge 30 ] && break; sleep 1
 done
 [ $i -lt 30 ] && ok "connect at startup: the VPN comes back after an update" || bad "connect at startup: VPN not back after an update"
-# Turned off by the person: it stays off.
-adb shell cmd statusbar click-tile $TILE
+# Turned off by the person: it stays off. After an update the system binds
+# the tile again only once Quick Settings shows it.
+adb shell cmd statusbar expand-settings; sleep 3
+adb shell cmd statusbar click-tile $TILE; sleep 2
+adb shell cmd statusbar collapse
 tun_gone && ok "tile: disconnects" || bad "tile: did not disconnect"
 reinstall; sleep 8
 adb logcat -d -s LinkerBoot 2> /dev/null | grep -q "was not connected" && ! tun_up \
