@@ -31,6 +31,11 @@ func (s *Service) goBackground(parent context.Context, f func(context.Context)) 
 	s.bg.init()
 	ctx, cancel := context.WithCancel(parent)
 	stop := context.AfterFunc(s.bg.ctx, cancel)
+	// AfterFunc runs cancel in its own goroutine, possibly after f has
+	// started: work started after Shutdown must see its context ended.
+	if s.bg.ctx.Err() != nil {
+		cancel()
+	}
 	s.bg.wg.Add(1)
 	go func() {
 		defer s.bg.wg.Done()
