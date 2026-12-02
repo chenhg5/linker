@@ -403,6 +403,13 @@ func (c *compiler) inbounds() ([]any, error) {
 		}
 		ins = append(ins, tun)
 	}
+	if c.r.GatewayOn() {
+		gw, err := c.gatewayInbounds()
+		if err != nil {
+			return nil, err
+		}
+		ins = append(ins, gw...)
+	}
 	if c.r.TUN && c.opt.TUNDNS != "" {
 		dh, dp, err := splitListen(c.opt.TUNDNS)
 		if err != nil {
@@ -560,10 +567,20 @@ func (c *compiler) route() (obj, error) {
 		obj{"action": "sniff"},
 		obj{"protocol": "dns", "action": "hijack-dns"},
 	}
-	if r.TUN && c.opt.TUNDNS != "" {
+	if (r.TUN && c.opt.TUNDNS != "") || r.GatewayOn() {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
+	if r.GatewayOn() && len(r.Gateway.ExcludeMAC) > 0 {
+		// Devices left alone connect directly, whatever the rules say.
+		// (The TUN's own exclude_mac_address only skips the TCP redirect;
+		// the routing rules still send those devices' packets in.)
+		rules = append(rules, obj{"source_mac_address": r.Gateway.ExcludeMAC, "action": "route", "outbound": profile.PolicyDirect})
+	}
 	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
+	if r.GatewayOn() {
+		// Know LAN devices by MAC address (the neighbour table).
+		route["find_neighbor"] = true
+	}
 	if r.TUN && r.TUNPreserveTailscale && !c.mobile() {
 		// This explicit bypass wins over app/domain rules, including global mode.
 		// Matching a name is not identity verification; document the exact scope.
@@ -846,7 +863,7 @@ func (c *compiler) dns() (obj, error) {
 		return nil, err
 	}
 	delete(ds, "domain_resolver") // the direct resolver cannot resolve itself
-	if r.TUN && ds["type"] == "local" && !c.mobile() {
+	if (r.TUN || r.GatewayOn()) && ds["type"] == "local" && !c.mobile() {
 		// In enhanced mode the system's resolver points into the TUN
 		// interface, that is, back at this core: asking it would loop.
 		// Ask the DNS server the network hands out (DHCP) instead, over
@@ -865,7 +882,7 @@ func (c *compiler) dns() (obj, error) {
 		if err != nil {
 			return nil, err
 		}
-		if r.TUN && rs["type"] == "local" && !c.mobile() {
+		if (r.TUN || r.GatewayOn()) && rs["type"] == "local" && !c.mobile() {
 			rs = obj{"type": "dhcp", "tag": TagDNSRemote} // see the direct server
 		}
 		if rs["type"] != "local" {
@@ -1424,4 +1441,32 @@ func matchDNSResponse(m obj) {
 	} else {
 		m["match_response"] = true
 	}
+}
+
+// gatewayInbounds capture a router's LAN (profile gateway): a TUN interface
+// with auto_route and auto_redirect, which writes its own nftables table
+// beside the router's firewall (fw4 on OpenWrt), limited to the LAN
+// interfaces so the router's own traffic, the core's included, is never
+// captured; and a DNS listener the router's DNS server forwards to.
+func (c *compiler) gatewayInbounds() ([]any, error) {
+	r := c.r
+	addrs := []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"}
+	if c.opt.TUNIPv4Only {
+		addrs = addrs[:1]
+	}
+	tun := obj{
+		"type": "tun", "tag": TagTUNIn,
+		"address":           addrs,
+		"auto_route":        true,
+		"auto_redirect":     true,
+		"include_interface": r.GatewayInterfaces(),
+		// The system stack: routers build without gVisor.
+		"stack": "system",
+	}
+	host, port, err := splitListen(r.GatewayDNS())
+	if err != nil {
+		return nil, fmt.Errorf("gateway dns_listen: %w", err)
+	}
+	dns := obj{"type": "direct", "tag": TagDNSIn, "listen": host, "listen_port": port}
+	return []any{tun, dns}, nil
 }

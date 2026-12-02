@@ -19,7 +19,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package tun-e2e ui-smoke ios-framework ios-project ios-build android-aar
+.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package tun-e2e gateway-e2e ui-smoke ios-framework ios-project ios-build android-aar
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -68,6 +68,12 @@ SUDO = $(shell [ "$$(id -u)" = 0 ] || echo sudo)
 
 tun-e2e: build
 	$(SUDO) env TUN_E2E_DIR="$(TUN_E2E_DIR)" unshare -n sh scripts/tun-e2e/run.sh
+
+# Router mode (profile gateway) end to end: a LAN device namespace behind a
+# "router" namespace running Linker (scripts/gateway-e2e). Linux, root.
+GATEWAY_E2E_DIR ?=
+gateway-e2e: build
+	$(SUDO) env GATEWAY_E2E_DIR="$(GATEWAY_E2E_DIR)" unshare -n sh scripts/gateway-e2e/run.sh
 
 # The built UI (internal/webui/dist) against a real daemon in Chromium:
 # every page in light and dark at 1100 and 860 px, plus key interactions.

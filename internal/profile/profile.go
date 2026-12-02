@@ -108,6 +108,8 @@ type Profile struct {
 	NetworkPolicies []NetworkPolicy `yaml:"network_policies,omitempty" json:"network_policies,omitempty"`
 	// Android holds Linker for Android's own settings (per-app VPN).
 	Android *Android `yaml:"android,omitempty" json:"android,omitempty"`
+	// Gateway turns a Linux router into a transparent proxy for its LAN.
+	Gateway *Gateway `yaml:"gateway,omitempty" json:"gateway,omitempty"`
 }
 
 // DNS settings.
@@ -244,7 +246,7 @@ type Group struct {
 
 // UsesFakeIP reports whether enhanced mode answers DNS with fake IPs.
 func (p *Profile) UsesFakeIP() bool {
-	return p.TUN && p.Mode != ModeDirect && (p.FakeIP == nil || *p.FakeIP)
+	return (p.TUN || p.GatewayOn()) && p.Mode != ModeDirect && (p.FakeIP == nil || *p.FakeIP)
 }
 
 // Default returns a minimal working profile with no proxies.
@@ -374,6 +376,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 	default:
 		errs = append(errs, fmt.Errorf("mode %q: want rule, global or direct", p.Mode))
 	}
+	errs = append(errs, p.checkGateway()...)
 	r := &Resolved{Profile: p}
 	names := map[string]string{PolicyDirect: "built-in", PolicyReject: "built-in"}
 	claim := func(name, what string) {

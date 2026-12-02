@@ -222,6 +222,11 @@ rules:
 			t.Fatalf("Android %s profile: %v\n%s", perApp, err, ab)
 		}
 	}
+	// A router's LAN capture (profile gateway).
+	gw := strings.Replace(rich, "mode: rule", "mode: rule\ngateway: {enabled: true, interfaces: [br-lan], exclude_mac: [\"aa:bb:cc:dd:ee:ff\"]}", 1)
+	if err := c.Check(compileProfile(t, gw, compile.Options{})); err != nil {
+		t.Fatalf("gateway: %v", err)
+	}
 	for _, mode := range []string{"global", "direct"} {
 		y := strings.Replace(rich, "mode: rule", "mode: "+mode, 1)
 		if err := c.Check(compileProfile(t, y, compile.Options{})); err != nil {

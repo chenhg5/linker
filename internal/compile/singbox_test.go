@@ -420,3 +420,59 @@ rules:
 		t.Fatalf("old helper: %v", o["LB"])
 	}
 }
+
+func TestGatewayInbounds(t *testing.T) {
+	m := build(t, base+`gateway: {enabled: true, interfaces: [br-lan, wlan0], exclude_mac: ["aa:bb:cc:dd:ee:ff"], dns_listen: "0.0.0.0:1053"}
+dns: {direct: [system], remote: ["https://1.1.1.1/dns-query"]}
+rules:
+  - MATCH,Proxy
+`, Options{})
+	var tun, dnsIn map[string]any
+	for _, in := range m["inbounds"].([]any) {
+		in := in.(map[string]any)
+		switch in["tag"] {
+		case TagTUNIn:
+			tun = in
+		case TagDNSIn:
+			dnsIn = in
+		}
+	}
+	if tun == nil || tun["auto_redirect"] != true || tun["stack"] != "system" || tun["strict_route"] != nil {
+		t.Fatalf("tun %v", tun)
+	}
+	if fmt.Sprint(tun["include_interface"]) != "[br-lan wlan0]" {
+		t.Fatalf("tun interfaces %v", tun)
+	}
+	if m["route"].(map[string]any)["find_neighbor"] != true {
+		t.Fatal("find_neighbor off")
+	}
+	if dnsIn == nil || dnsIn["listen"] != "0.0.0.0" || dnsIn["listen_port"] != float64(1053) {
+		t.Fatalf("dns inbound %v", dnsIn)
+	}
+	hijack, excluded := false, false
+	for _, r := range rules(m) {
+		if r["inbound"] == TagDNSIn && r["action"] == "hijack-dns" {
+			hijack = true
+		}
+		if fmt.Sprint(r["source_mac_address"]) == "[aa:bb:cc:dd:ee:ff]" && r["outbound"] == "DIRECT" {
+			excluded = true
+		}
+	}
+	if !excluded {
+		t.Fatal("exclude_mac is not a DIRECT rule")
+	}
+	if !hijack {
+		t.Fatal("no hijack-dns for the LAN DNS listener")
+	}
+	dns := m["dns"].(map[string]any)
+	servers := map[string]string{}
+	for _, s := range dns["servers"].([]any) {
+		s := s.(map[string]any)
+		servers[s["tag"].(string)] = s["type"].(string)
+	}
+	// The router's own resolver is dnsmasq, which forwards to Linker:
+	// asking "system" would loop.
+	if servers[TagDNSDirect] != "dhcp" || servers[TagDNSFake] != "fakeip" {
+		t.Fatalf("dns servers %v", servers)
+	}
+}
