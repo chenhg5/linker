@@ -321,3 +321,24 @@ func TestProxyInsteadOfTUN(t *testing.T) {
 		t.Fatal("no TUN accepted")
 	}
 }
+
+func TestParseDNSServers(t *testing.T) {
+	got, err := parseDNSServers(`["192.168.1.1", "fe80::1%wlan0", "not an address", "2001:db8::53"]`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var s []string
+	for _, a := range got {
+		s = append(s, a.String())
+	}
+	want := "192.168.1.1:53 [fe80::1%wlan0]:53 [2001:db8::53]:53"
+	if strings.Join(s, " ") != want {
+		t.Fatalf("got %v, want %s", s, want)
+	}
+	if none, err := parseDNSServers(""); err != nil || len(none) != 0 {
+		t.Fatalf("empty: %v %v", none, err)
+	}
+	if _, err := parseDNSServers("{"); err == nil {
+		t.Fatal("bad JSON accepted")
+	}
+}

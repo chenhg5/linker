@@ -269,6 +269,9 @@ class LinkerVpnService : VpnService() {
 
                 override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
                     name = lp.interfaceName ?: ""
+                    // The core's "local" DNS server asks these: Go cannot
+                    // read Android's resolvers itself.
+                    l.updateDNSServers(JSONArray(lp.dnsServers.mapNotNull { it.hostAddress }).toString())
                     l.updateDefaultInterface(name, metered, false)
                 }
 
@@ -279,6 +282,7 @@ class LinkerVpnService : VpnService() {
 
                 override fun onLost(network: Network) {
                     name = ""
+                    l.updateDNSServers("[]")
                     l.updateDefaultInterface("", false, false)
                 }
             }
