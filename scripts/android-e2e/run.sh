@@ -136,8 +136,12 @@ adb shell cmd statusbar collapse
 if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test speed"; then
 	sleep 8
 	shot 4-lines
-	python3 "$HERE/ui.py" has Current && ok "Lines: the current line is marked" || bad "Lines: no current line"
 	python3 "$HERE/ui.py" has "Tokyo 01" && ok "Lines: lists the lines" || bad "Lines: lines missing"
+	# Pick a line: it becomes the current one. (Tokyo is unreachable, which
+	# does not matter: the next step disconnects.)
+	python3 "$HERE/ui.py" tap "Tokyo 01" && sleep 3
+	python3 "$HERE/ui.py" has Current && ok "Lines: picking a line makes it current" || bad "Lines: picking a line"
+	shot 4-lines-picked
 else
 	bad "Lines: page or Test speed button"
 fi

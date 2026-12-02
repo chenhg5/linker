@@ -175,9 +175,11 @@ fun LinesScreen(
                 LineItem(
                     flag = "⚡",
                     title = stringResource(R.string.home_auto),
-                    subtitle = exit?.let { "${stringResource(R.string.lines_auto_using)} ${status.label(it)}" }
+                    // The Auto group's own pick, whether or not it is in use.
+                    subtitle = status.groups.firstOrNull { it.name == auto }?.let { it.now ?: it.selected.ifEmpty { null } }
+                        ?.let { "${stringResource(R.string.lines_auto_using)} ${status.label(it)}" }
                         ?: stringResource(R.string.lines_auto_body),
-                    delay = null,
+                    delay = delays[auto],
                     tag = if (group.selected == auto) stringResource(R.string.lines_current) else null,
                     enabled = !busy,
                     onClick = { onSelect(group.name, auto) },
