@@ -290,20 +290,38 @@ F-Droid is possible later: everything is GPL, but it needs a build without Googl
 
 ### What the owner must provide or decide
 
-1. **Signing key.**
-   - Who makes the release keystore: I can generate one, and the owner keeps the only copy outside the repository.
-   - Four repository secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
-   - Losing the key means users must uninstall to update. With Play App Signing, Google holds the app key.
+1. **Signing key: made and kept by the owner.** The key is never generated in an agent's container: a container keeps a copy, and the key or its password could end up in a log. The owner runs, on their own computer (JDK 17's `keytool`):
+
+   ```bash
+   keytool -genkeypair -v -keystore linker-release.jks -storetype PKCS12 \
+     -keyalg RSA -keysize 4096 -validity 10000 -alias linker \
+     -dname "CN=Linker"
+   # keytool asks for the keystore password; with PKCS12 the key password is the same.
+   base64 -w0 linker-release.jks > linker-release.jks.b64   # macOS: base64 -i linker-release.jks -o linker-release.jks.b64
+   ```
+
+   Then add four repository secrets (GitHub → Settings → Secrets and variables → Actions), and delete the `.b64` file:
+
+   | Secret | Value |
+   |---|---|
+   | `ANDROID_KEYSTORE_BASE64` | the contents of `linker-release.jks.b64` |
+   | `ANDROID_KEYSTORE_PASSWORD` | the keystore password |
+   | `ANDROID_KEY_ALIAS` | `linker` (the `-alias` above) |
+   | `ANDROID_KEY_PASSWORD` | the key password (the same as the keystore password for PKCS12) |
+
+   - Keep `linker-release.jks` and its password in two safe places (for example a password manager and an offline backup). Losing the key means users must uninstall to update; a leaked key lets others publish "updates".
+   - Only `release.yml` reads these secrets. It decodes the keystore into the runner's temporary directory, signs with `apksigner`, and deletes the file. Debug builds in CI and agents use Android's debug key and never see the release key.
+   - If the app goes to Google Play later, Play App Signing holds the app key, and this key becomes the upload key.
 2. **Application ID.** `dev.linker.android`, in line with `dev.linker.app` and `dev.linker.ios`. It cannot change after the first public release.
 3. **Distribution.** GitHub Releases only for v0.1 (my recommendation), or Google Play as well. If Play: who owns the Play Console account (a personal or an organization account), and the privacy policy.
 4. **A test phone.**
    - An Android phone with Android 10 or later, USB debugging on, and ideally one common Chinese-vendor ROM (Xiaomi HyperOS, ColorOS or HarmonyOS 4 with Android compatibility), because they handle background services in their own ways.
-   - The myco node `laptop-3tr6gdmh-android-codex` ("Android 客户端") is on the Windows laptop. If a phone is plugged into that laptop, or an emulator with hardware acceleration runs there, it can do the device runs. Otherwise the owner installs CI APKs by hand.
+   - For now the owner installs CI APKs on the phone by hand. No agent machine is used for device runs yet.
 
 ### Device test flow
 
 1. CI builds a debug APK for every push to `claude/android-*`. It is a workflow artifact, and a myco message links it.
-2. The device agent, or the owner, runs `adb install -r app-debug.apk` and opens Linker.
+2. The owner installs the APK (open the downloaded file on the phone, or `adb install -r app-debug.apk`) and opens Linker.
    - Import a test subscription; the owner pastes it on the phone, never in chat.
    - Connect and accept the system VPN dialog.
 3. A checklist, the same every time:
@@ -343,4 +361,4 @@ Phase 2 runs in parallel with iOS phase 2. Both UIs speak the same API, so a dae
 | Listing apps for per-app VPN needs `QUERY_ALL_PACKAGES` | Google Play reviews this permission | Declare it and justify it in the Play declaration (other VPN clients on Play do); not an issue for APK releases |
 | APK sideloading in China: "unknown source" warnings, browsers flagging APKs | Fewer installs | Signed APK, checksums in the release notes; Play later |
 | Conflicts with the iOS work in shared files | Merge pain | Interface agreed and in PR #52; iOS owns the shared linkerkit code, Android owns the compiler's Android branch, `android-aar` and `android/`; shared changes are announced on myco first; PRs reviewed by each other |
-| No emulator in the cloud container | Slower feedback for me | CI emulator job; device runs by the Windows laptop agent or the owner |
+| No emulator in the cloud container | Slower feedback for me | CI emulator job; device runs by the owner |
