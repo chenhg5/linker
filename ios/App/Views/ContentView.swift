@@ -29,12 +29,24 @@ struct ContentView: View {
 
 /// Bytes per second, e.g. "1.3 MB/s".
 func formatSpeed(_ bps: Int64) -> String {
-    ByteCountFormatter.string(fromByteCount: bps, countStyle: .binary) + "/s"
+    formatBytes(bps) + "/s"
 }
 
+/// Bytes, e.g. "1.3 MB"; "0 bytes" rather than the formatter's "Zero KB".
 func formatBytes(_ n: Int64) -> String {
-    ByteCountFormatter.string(fromByteCount: n, countStyle: .binary)
+    byteFormatter.string(fromByteCount: n)
 }
+
+private let byteFormatter: ByteCountFormatter = {
+    let f = ByteCountFormatter()
+    f.countStyle = .binary
+    f.allowsNonnumericFormatting = false
+    return f
+}()
+
+/// Room below scrolling content for the floating tab bar (iOS 26), so the
+/// last rows can be scrolled clear of it.
+let tabBarClearance: CGFloat = 72
 
 /// Latency colours as on the desktop: green, yellow, red.
 func latencyColor(_ ms: Int) -> Color {

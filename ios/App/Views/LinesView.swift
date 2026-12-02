@@ -23,6 +23,7 @@ struct LinesView: View {
                     }
                 }
             }
+            .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
             .navigationTitle("Lines")
             .toolbar {
                 if let group = model.mainGroup {

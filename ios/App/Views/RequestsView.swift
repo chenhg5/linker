@@ -34,6 +34,7 @@ struct RequestsView: View {
                     ContentUnavailableView("No requests yet", systemImage: "list.bullet.rectangle")
                 }
             }
+            .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
             .navigationTitle("Requests")
             .refreshable { await model.loadRequests() }
             .onAppear { model.loadRequests() }

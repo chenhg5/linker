@@ -7,18 +7,32 @@ struct HomeView: View {
         NavigationStack {
             List {
                 Section {
-                    Toggle(isOn: Binding(get: { model.running }, set: { _ in model.toggle() })) {
-                        VStack(alignment: .leading) {
-                            Text(model.running ? LocalizedStringKey("Connected") : LocalizedStringKey("Not connected"))
-                                .font(.headline)
-                            if let t = model.traffic, model.running {
-                                Text("↑ \(formatSpeed(t.upBps))  ↓ \(formatSpeed(t.downBps))")
-                                    .font(.caption.monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                    // The whole row connects and disconnects, not only the
+                    // switch: the switch just shows the state.
+                    Button {
+                        model.toggle()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(model.running ? LocalizedStringKey("Connected") : LocalizedStringKey("Not connected"))
+                                    .font(.headline)
+                                    .foregroundStyle(.primary)
+                                if let t = model.traffic, model.running {
+                                    Text("↑ \(formatSpeed(t.upBps))  ↓ \(formatSpeed(t.downBps))")
+                                        .font(.caption.monospacedDigit())
+                                        .foregroundStyle(.secondary)
+                                }
                             }
+                            Spacer()
+                            Toggle("", isOn: .constant(model.running))
+                                .labelsHidden()
+                                .allowsHitTesting(false)
                         }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
                     .disabled(model.busy || model.status == nil)
+                    .accessibilityAddTraits(model.running ? .isSelected : [])
                 }
 
                 Section("Mode") {
@@ -50,6 +64,7 @@ struct HomeView: View {
                     }
                 }
             }
+            .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
             .navigationTitle("Linker")
         }
     }
