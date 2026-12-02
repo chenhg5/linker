@@ -1,0 +1,56 @@
+#!/bin/sh
+# Installs the OpenWrt package in the official OpenWrt image, booted with
+# procd (/sbin/init) and no network, and checks the service end to end:
+#
+#   sh scripts/openwrt-package-test.sh dist/linker_<v>_openwrt_amd64.ipk
+#
+# Needs Docker. The package must be built with OPENWRT_DEPENDS=libc: the
+# container uses the host's kernel and has no kernel module packages.
+# Prints PASS/FAIL per check and "RESULT pass=N fail=M"; exits 1 on a FAIL.
+set -u
+IPK=${1:?usage: scripts/openwrt-package-test.sh <ipk>}
+IMAGE=${OPENWRT_IMAGE:-openwrt/rootfs:x86-64-24.10.4}
+NAME=linker-openwrt-test-$$
+[ -f "$IPK" ] || { echo "no package at $IPK" >&2; exit 2; }
+command -v docker > /dev/null || { echo "needs docker" >&2; exit 2; }
+DIR=$(cd "$(dirname "$IPK")" && pwd)
+trap 'docker rm -f "$NAME" > /dev/null 2>&1' EXIT
+docker run -d --name "$NAME" --privileged --network none -v "$DIR:/dist:ro" "$IMAGE" /sbin/init > /dev/null || exit 2
+sleep 6
+X() { docker exec "$NAME" sh -c "$1"; }
+pass=0; fail=0
+ok()  { echo "PASS $1"; pass=$((pass+1)); }
+bad() { echo "FAIL $1"; fail=$((fail+1)); }
+running() { X 'linker --home /etc/linker --json status 2>/dev/null' | grep -q '"running": true'; }
+
+X 'pidof procd > /dev/null' || { echo "procd did not start" >&2; exit 2; }
+X "opkg install /dist/$(basename "$IPK")" > /dev/null 2>&1 && ok "opkg install" || bad "opkg install"
+sleep 5
+X '/etc/init.d/linker enabled' && ok "service enabled at boot" || bad "not enabled"
+X '/etc/init.d/linker running' && ok "service running under procd" || bad "not running"
+X 'ls -ld /etc/linker | grep -q "^drwx------"' && ok "/etc/linker is private (700)" || bad "/etc/linker mode"
+X 'tr "\0" "\n" < /proc/$(pidof linker)/environ | grep -q "^GOMEMLIMIT=[0-9]*MiB$"' && ok "GOMEMLIMIT set from the RAM" || bad "no GOMEMLIMIT"
+# No network here: a profile that needs no downloads.
+X 'printf "mode: rule\nlisten: 127.0.0.1:7890\ndns: {direct: [system], remote: []}\nrules:\n  - MATCH,DIRECT\n" > /etc/linker/profile.yaml; /etc/init.d/linker restart'
+sleep 5
+running && ok "after restart the core runs" || bad "core not running after restart"
+X 'uci set linker.main.lan_dns=1; uci commit linker; /etc/init.d/linker restart'
+sleep 5
+X 'grep -q "^server=127.0.0.1#1053$" /tmp/dnsmasq*.d/linker.conf' && ok "lan_dns: dnsmasq forwards to Linker" || bad "no dnsmasq drop-in"
+X '/etc/init.d/dnsmasq running' && ok "dnsmasq still runs" || bad "dnsmasq stopped"
+X 'kill -9 $(pidof linker)'
+sleep 8
+running && ok "kill -9: procd restarts the daemon and the core runs again" || bad "core not back after kill -9"
+X '/etc/init.d/linker stop'
+sleep 2
+X 'pidof linker > /dev/null' && bad "daemon still running after stop" || ok "stop: no daemon left"
+X 'ls /tmp/dnsmasq*.d/linker.conf > /dev/null 2>&1' && bad "dnsmasq drop-in left after stop" || ok "stop: dnsmasq forwarding removed"
+X '/etc/init.d/linker start'
+sleep 5
+running && ok "start again: the core runs" || bad "core not running after start"
+X 'opkg remove linker' > /dev/null 2>&1
+X '[ ! -e /usr/bin/linker ] && [ ! -e /etc/init.d/linker ] && ! ls /etc/rc.d | grep -q linker' && ok "opkg remove: files and boot links gone" || bad "files left after remove"
+X 'pidof linker > /dev/null' && bad "daemon still running after remove" || ok "opkg remove: daemon stopped"
+
+echo "RESULT pass=$pass fail=$fail"
+[ "$fail" = 0 ] || exit 1

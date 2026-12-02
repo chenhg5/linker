@@ -275,8 +275,33 @@ jobs:
           name: linux-app-${{ matrix.arch }}
           path: dist/*
 
+  # OpenWrt routers: an ipk per CPU (arm64, armv7, amd64), checked by
+  # installing the amd64 one in the official OpenWrt image.
+  openwrt:
+    if: ${{ !inputs.verify_only }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build packages
+        run: |
+          make openwrt VERSION=${{ env.VERSION }}
+          ls -l dist
+      - name: Install and run in OpenWrt 24.10
+        run: |
+          mkdir -p check
+          OPENWRT_DEPENDS=libc sh scripts/openwrt-package.sh ${{ env.VERSION }}-check amd64 bin/openwrt/linker-amd64
+          mv dist/linker_${{ env.VERSION }}-check_openwrt_amd64.ipk check/
+          sh scripts/openwrt-package-test.sh check/linker_${{ env.VERSION }}-check_openwrt_amd64.ipk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: openwrt
+          path: dist/*.ipk
+
   publish:
-    needs: [test, cli, mac-app, windows-app, linux-app]
+    needs: [test, cli, mac-app, windows-app, linux-app, openwrt]
     if: ${{ !inputs.verify_only }}
     runs-on: ubuntu-latest
     permissions:

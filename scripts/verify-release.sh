@@ -72,7 +72,7 @@ case "$OS" in
   # Every Mac zip, whatever this Mac is: Gatekeeper and the ticket can be
   # checked for another architecture's app too.
   darwin) FILES="$FILES Linker_${VERSION}_macos.dmg Linker_${VERSION}_macos_universal.zip Linker_${VERSION}_macos_arm64.zip Linker_${VERSION}_macos_amd64.zip" ;;
-  linux) FILES="$FILES Linker_${VERSION}_linux_${ARCH}.deb Linker_${VERSION}_linux_${ARCH}.AppImage" ;;
+  linux) FILES="$FILES Linker_${VERSION}_linux_${ARCH}.deb Linker_${VERSION}_linux_${ARCH}.AppImage linker_${VERSION}_openwrt_${ARCH}.ipk" ;;
   windows) FILES="$FILES Linker_${VERSION}_windows_${ARCH}.exe" ;;
 esac
 
@@ -239,6 +239,23 @@ case "$OS" in
         version_of "$WORK/squashfs-root/usr/bin/linker" "AppImage CLI"
       else
         result fail "AppImage" "--appimage-extract failed"
+      fi
+    fi
+    ipk="linker_${VERSION}_openwrt_${ARCH}.ipk"
+    if have "$ipk"; then
+      mkdir -p "$WORK/ipk/control" "$WORK/ipk/data"
+      if tar -xzf "$DIR/$ipk" -C "$WORK/ipk" ./debian-binary ./control.tar.gz ./data.tar.gz 2>/dev/null &&
+        tar -xzf "$WORK/ipk/control.tar.gz" -C "$WORK/ipk/control" && tar -xzf "$WORK/ipk/data.tar.gz" -C "$WORK/ipk/data"; then
+        v=$(sed -n 's/^Version: //p' "$WORK/ipk/control/control")
+        if [ "$v" = "$PLAIN" ]; then result ok "ipk version" "$v"; else result fail "ipk version" "'$v', want $PLAIN"; fi
+        if [ -x "$WORK/ipk/data/etc/init.d/linker" ] && [ -f "$WORK/ipk/data/etc/config/linker" ] && grep -qx /etc/config/linker "$WORK/ipk/control/conffiles"; then
+          result ok "ipk contents" "procd init script, UCI config kept as conffile"
+        else
+          result fail "ipk contents" "init script, /etc/config/linker or conffiles missing"
+        fi
+        version_of "$WORK/ipk/data/usr/bin/linker" "ipk CLI"
+      else
+        result fail "ipk" "not an OpenWrt package (debian-binary, control.tar.gz, data.tar.gz)"
       fi
     fi
     ;;

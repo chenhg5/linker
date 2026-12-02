@@ -48,6 +48,7 @@ Get packages and `SHA256SUMS` from **[the latest release](https://github.com/che
 | **Windows · ARM64** | `Linker_<version>_windows_arm64.exe` | Use this build on ARM Windows devices; WebView2 is required. |
 | **Linux · x64 / ARM64 (Debian, Ubuntu)** | `Linker_<version>_linux_<arch>.deb` | `sudo apt install ./Linker_<version>_linux_<arch>.deb`. Includes the `linker` CLI; updates come as new packages. |
 | **Linux · x64 / ARM64 (any distribution)** | `Linker_<version>_linux_<arch>.AppImage` | `chmod +x` it and run it; it updates itself. Use the CLI archive for `linker` on your `PATH`. |
+| **OpenWrt routers · arm64 / armv7 / x86-64** | `linker_<version>_openwrt_<arch>.ipk` | `opkg install` it on the router: it proxies the whole LAN. See [Linker on OpenWrt](docs/openwrt.md). |
 | **CLI · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` archives | Extract the binary and put it on your `PATH`. |
 
 The Linux app needs GTK 4 and WebKitGTK 6.0: Ubuntu 24.04, Debian 13, Fedora 39 or newer (`apt install libwebkitgtk-6.0-4`, `dnf install webkitgtk6.0`; the .deb pulls them in). On older systems, such as Ubuntu 22.04, use the CLI with `linker daemon run`; enhanced mode works there too. The system proxy is set on GNOME-family desktops and KDE Plasma; the tray icon shows where the desktop supports tray icons (KDE, Xfce, Cinnamon, Ubuntu's GNOME; plain GNOME needs the AppIndicator extension), and without one, closing the window quits Linker.

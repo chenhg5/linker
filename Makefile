@@ -19,7 +19,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package tun-e2e ui-smoke ios-framework ios-project ios-build android-aar
+.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package openwrt tun-e2e ui-smoke ios-framework ios-project ios-build android-aar
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -136,6 +136,21 @@ app:
 		codesign --force --sign - $(APP); \
 	fi
 	codesign --verify --strict $(APP) && echo "built $(APP)"
+
+# OpenWrt routers: bin/openwrt/linker-<arch> (static, no gVisor: routers
+# use the system stack) and dist/linker_<version>_openwrt_<arch>.ipk for
+# each of OPENWRT_TARGETS. See packaging/openwrt and docs/profile.md
+# ("Router mode").
+OPENWRT_TAGS ?= with_quic,with_utls,with_clash_api,with_dhcp
+OPENWRT_TARGETS ?= arm64 armv7 amd64
+openwrt:
+	@mkdir -p bin/openwrt
+	@set -e; for a in $(OPENWRT_TARGETS); do \
+		case $$a in armv7) env="GOARCH=arm GOARM=7";; mipsle|mips) env="GOARCH=$$a GOMIPS=softfloat";; *) env="GOARCH=$$a";; esac; \
+		echo "build openwrt $$a"; \
+		env $$env GOOS=linux CGO_ENABLED=0 go build -tags "$(OPENWRT_TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/openwrt/linker-$$a ./cmd/linker; \
+		sh scripts/openwrt-package.sh "$(VERSION)" $$a bin/openwrt/linker-$$a; \
+	done
 
 # Linux only: bin/linux/linker-app (Wails v3, cgo + GTK 4 + WebKitGTK 6.0;
 # apt install libgtk-4-dev libwebkitgtk-6.0-dev) and the CLI beside it, as
