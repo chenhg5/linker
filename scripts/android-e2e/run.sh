@@ -66,14 +66,14 @@ shot() { adb exec-out screencap -p > "$T/screens/$1.png"; }
 # Android's nc quits when its input ends, before the answer arrives; the
 # server closing the connection ends it sooner.
 fetch() {
-	adb shell "(printf 'GET /ok HTTP/1.0\r\nHost: t\r\n\r\n'; sleep 4) | nc -w 6 203.0.113.5 18080" 2> /dev/null | tr -d '\r' | grep -x linker-ok
+	adb shell "(printf 'GET /ok HTTP/1.0\r\nHost: 203.0.113.5\r\n\r\n'; sleep 4) | nc -w 6 203.0.113.5 18080" 2> /dev/null | tr -d '\r' | grep -x linker-ok
 }
 
 # fetch_app: the same request as Linker's own app (run-as gives its uid), a
 # second app for the exclude and PROCESS-NAME checks. Linker is always in
 # its own VPN, whatever the per-app list says.
 fetch_app() {
-	adb shell "run-as $PKG sh -c \"(printf 'GET /ok HTTP/1.0\\r\\nHost: t\\r\\n\\r\\n'; sleep 4) | nc -w 6 203.0.113.5 18080\"" 2> /dev/null | tr -d '\r' | grep -x linker-ok
+	adb shell "run-as $PKG sh -c \"(printf 'GET /ok HTTP/1.0\\r\\nHost: 203.0.113.5\\r\\n\\r\\n'; sleep 4) | nc -w 6 203.0.113.5 18080\"" 2> /dev/null | tr -d '\r' | grep -x linker-ok
 }
 
 # vpn_uids NAME: which apps (uids) the system routes into the VPN, for the log.
@@ -184,7 +184,9 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 		shot 6-requests
 		# The emulator's own background traffic fills the list: find ours
 		# with the search box, as a person would.
-		python3 "$HERE/ui.py" tap "Filter by host, app or line" && adb shell input text "203.0.113.5" && sleep 3
+		python3 "$HERE/ui.py" tap "Filter by host, app or line" && adb shell input text "203.0.113.5"
+		# Search closes the keyboard, which would cover the bottom bar.
+		adb shell input keyevent KEYCODE_ENTER; sleep 3
 		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: search finds the request" || bad "Requests: request missing"
 		python3 "$HERE/ui.py" tap Failed && sleep 3
 		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: the failed request is under Failed" || bad "Requests: no failed request"
