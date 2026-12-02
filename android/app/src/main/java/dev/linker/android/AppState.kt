@@ -104,6 +104,12 @@ class AppState(private val manager: Deferred<Manager>) {
     suspend fun requests(state: String?, q: String?): List<Request> =
         runCatching { api().requests(state, q) }.getOrDefault(emptyList())
 
+    /** The rules, or null while they cannot be read. */
+    suspend fun rules(): List<Rule>? = runCatching { api().rules() }.getOrNull()
+
+    /** The modules, or null while they cannot be read. */
+    suspend fun modules(): List<Module>? = runCatching { api().modules() }.getOrNull()
+
     /** Refreshes every second until cancelled (the screen went away). */
     suspend fun poll() {
         while (true) {
