@@ -96,7 +96,7 @@ struct GroupView: View {
                 Text(Words.ui("pol.empty"))
             }
         }
-        .searchable(text: $query, prompt: Words.ui("pol.searchGroup", ["group": name]))
+        .quietSearch(text: $query, prompt: Words.ui("pol.searchGroup", ["group": name]))
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(name)
         .toolbar {
