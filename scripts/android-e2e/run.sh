@@ -377,6 +377,45 @@ profile "  - PROCESS-NAME,org.example.other,Proxy" "" > "$T/p6.yaml"
 start_with "$T/p6.yaml" && ok "connect (PROCESS-NAME another app)" || bad "connect (other app)"
 [ -z "$(fetch)" ] && ok "PROCESS-NAME rule for another app does not match" || bad "PROCESS-NAME matched the wrong app"
 
+# 7. The first-run guide: fresh app data, no lines. Add a subscription
+#    through it, turn on, done.
+step "first-run guide"
+adb shell am force-stop $PKG
+adb shell pm clear $PKG > /dev/null
+adb shell appops set $PKG ACTIVATE_VPN allow
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+sleep 3
+timeout 30 adb shell am start -W -n $PKG/.MainActivity > /dev/null
+i=0
+until python3 "$HERE/ui.py" has "Get started in three steps"; do
+	i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1
+done
+if [ $i -lt 20 ]; then
+	ok "guide: shown to someone with no lines"
+	shot 11-guide-1
+	python3 "$HERE/ui.py" tap "Add a subscription" && sleep 1
+	python3 "$HERE/ui.py" tap Name && adb shell input text Guide
+	python3 "$HERE/ui.py" tap URL && adb shell input text "http://10.0.2.2:18080/sub"
+	python3 "$HERE/ui.py" tap "Add and update"
+	i=0
+	until python3 "$HERE/ui.py" has "Linker chose"; do
+		i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1
+	done
+	[ $i -lt 20 ] && ok "guide: a subscription leads to step 2" || bad "guide: step 2 after adding a subscription"
+	shot 11-guide-2
+	python3 "$HERE/ui.py" tap "Turn on"
+	i=0
+	until python3 "$HERE/ui.py" has "Linker is on"; do
+		i=$((i + 1)); [ $i -ge 30 ] && break; sleep 1
+	done
+	[ $i -lt 30 ] && ok "guide: Turn on connects" || bad "guide: Turn on"
+	shot 11-guide-3
+	python3 "$HERE/ui.py" tap Done && sleep 2
+	python3 "$HERE/ui.py" has Disconnect && ok "guide: Done leaves Home connected" || bad "guide: Done"
+else
+	bad "guide: not shown with no lines"
+fi
+
 adb shell am force-stop $PKG
 # The Linker lines only: the profile is a test one, but keep logs small.
 adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"

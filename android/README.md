@@ -39,6 +39,9 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `NetworkInfo.kt` | The physical network for the daemon, and a callback when it changes |
 | `ui/Theme.kt` | The desktop's colours (`web/src/index.css`), light and dark |
 | `ui/HomeScreen.kt` | Home: Connect, mode, the line and its latency, speed (`web/src/pages/Home.tsx`) |
+| `ui/OnboardingScreen.kt` | The first-run guide on Home: add lines, pick a line and turn on, done (`web/src/components/Onboarding.tsx`); Settings opens it again |
+| `ui/AddLines.kt` | Adding lines from Settings and the guide: subscription, pasted links or config, what was copied |
+| `Onboarding.kt` | Whether the guide shows, and its step |
 | `ui/Toolbar.kt` | The one-row toolbar pieces (desktop LNK-65): a search icon that opens a focused field, and a Filters menu for sorting and less used filters |
 | `ui/PolicyScreen.kt` | Policy groups under the lines, and a group's page: kind, member in use, why a fallback is on its backup, a smart group's scores and last switch, test and pick (`web/src/pages/Policies.tsx`) |
 | `Policy.kt` | The policy group rules apart from the words (current member, down reasons, score state, search and sort) |

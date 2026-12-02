@@ -49,8 +49,6 @@ import java.time.OffsetDateTime
 private const val SOURCE_URL = "https://github.com/chenhg5/linker"
 
 private sealed interface Dialog {
-    data class AddSub(val url: String = "") : Dialog
-    data object Paste : Dialog
     data class Remove(val name: String) : Dialog
 }
 
@@ -59,10 +57,11 @@ private sealed interface Dialog {
  * and about. Desktop counterparts: Subscriptions.tsx and the import dialog.
  */
 @Composable
-fun SettingsScreen(state: AppState, labels: AppLabels) {
+fun SettingsScreen(state: AppState, labels: AppLabels, onOpenGuide: () -> Unit = {}) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var dialog by remember { mutableStateOf<Dialog?>(null) }
+    var adding by remember { mutableStateOf<AddLines?>(null) }
     val toast = { text: String -> Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
 
     LaunchedEffect(Unit) { state.refreshSubscriptions() }
@@ -75,8 +74,8 @@ fun SettingsScreen(state: AppState, labels: AppLabels) {
 
         Section(stringResource(R.string.sub_title), stringResource(R.string.sub_subtitle)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { dialog = Dialog.AddSub() }, enabled = !state.busy) { Text(stringResource(R.string.add_subscription)) }
-                OutlinedButton(onClick = { dialog = Dialog.Paste }, enabled = !state.busy) { Text(stringResource(R.string.paste_links)) }
+                OutlinedButton(onClick = { adding = AddLines.Sub() }, enabled = !state.busy) { Text(stringResource(R.string.add_subscription)) }
+                OutlinedButton(onClick = { adding = AddLines.Paste }, enabled = !state.busy) { Text(stringResource(R.string.paste_links)) }
             }
             val subs = state.subscriptions
             if (subs.isEmpty()) {
@@ -101,6 +100,10 @@ fun SettingsScreen(state: AppState, labels: AppLabels) {
 
         Section(stringResource(R.string.auto_title), null) { AutoConnectSection(state) }
 
+        Section(stringResource(R.string.onb_reopen), stringResource(R.string.onb_reopen_hint)) {
+            OutlinedButton(onClick = onOpenGuide) { Text(stringResource(R.string.onb_reopen_button)) }
+        }
+
         Section(stringResource(R.string.about_title), null) {
             Text("Linker ${state.status?.version.orEmpty()}", style = MaterialTheme.typography.bodyLarge)
             Text(stringResource(R.string.about_license), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -112,23 +115,8 @@ fun SettingsScreen(state: AppState, labels: AppLabels) {
         state.error?.let { Text(stringResource(R.string.start_failed, it), color = MaterialTheme.colorScheme.error) }
     }
 
-    val addedMsg = stringResource(R.string.sub_added, "%s")
+    AddLinesDialogs(state, adding) { adding = it }
     when (val d = dialog) {
-        is Dialog.AddSub -> AddSubscriptionDialog(d.url, onDismiss = { dialog = null }) { name, url ->
-            dialog = null
-            scope.launch { if (state.run { addSubscription(name, url) } != null) toast(addedMsg.replace("%s", name)) }
-        }
-        Dialog.Paste -> PasteDialog(
-            onDismiss = { dialog = null },
-            onAsSubscription = { url -> dialog = Dialog.AddSub(url) },
-        ) { text ->
-            dialog = null
-            scope.launch {
-                state.run { importNodes(text) }?.let { n ->
-                    toast(context.resources.getQuantityString(R.plurals.imp_done, n, n))
-                }
-            }
-        }
         is Dialog.Remove -> AlertDialog(
             onDismissRequest = { dialog = null },
             text = { Text(stringResource(R.string.sub_remove_confirm, d.name)) },
@@ -187,59 +175,3 @@ private fun SubscriptionRow(s: Subscription, onUpdate: () -> Unit, onRemove: () 
     }
 }
 
-@Composable
-private fun AddSubscriptionDialog(url0: String, onDismiss: () -> Unit, onAdd: (String, String) -> Unit) {
-    var name by remember { mutableStateOf("") }
-    var url by remember { mutableStateOf(url0) }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.sub_add_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(name, { name = it }, label = { Text(stringResource(R.string.sub_name)) },
-                    placeholder = { Text(stringResource(R.string.sub_name_placeholder)) }, singleLine = true)
-                // The address is a secret: never logged, masked by the daemon afterwards.
-                OutlinedTextField(url, { url = it }, label = { Text(stringResource(R.string.sub_url)) }, singleLine = true)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onAdd(name.trim(), url.trim()) }, enabled = name.isNotBlank() && looksLikeSubscription(url)) {
-                Text(stringResource(R.string.sub_add_update))
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
-
-@Composable
-private fun PasteDialog(onDismiss: () -> Unit, onAsSubscription: (String) -> Unit, onImport: (String) -> Unit) {
-    val context = LocalContext.current
-    var text by remember {
-        // Start from the clipboard when it holds text, as people usually copy first.
-        val clip = context.getSystemService(ClipboardManager::class.java)?.primaryClip
-        mutableStateOf(clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString().orEmpty())
-    }
-    val isSub = looksLikeSubscription(text)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.imp_title)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.imp_body), style = MaterialTheme.typography.bodySmall)
-                OutlinedTextField(text, { text = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp))
-                if (isSub) {
-                    Text(stringResource(R.string.imp_looks_like_sub), style = MaterialTheme.typography.titleSmall)
-                    Text(stringResource(R.string.imp_looks_like_sub_hint), style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        },
-        confirmButton = {
-            if (isSub) {
-                TextButton(onClick = { onAsSubscription(text.trim()) }) { Text(stringResource(R.string.imp_add_as_sub)) }
-            } else {
-                TextButton(onClick = { onImport(text) }, enabled = text.isNotBlank()) { Text(stringResource(R.string.imp_import)) }
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } },
-    )
-}
