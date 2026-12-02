@@ -116,7 +116,17 @@ func viaOf(chain []string) string {
 	return api.ViaProxy
 }
 
+// connReasons are the failure codes clients know; a core's other code
+// reads as conn.failed, so the app always has a text for it.
+var connReasons = map[string]bool{
+	api.ReasonConnTimeout: true, api.ReasonConnRefused: true, api.ReasonConnDNS: true, api.ReasonConnTLS: true,
+	api.ReasonConnClosed: true, api.ReasonConnUnreachable: true, api.ReasonConnFailed: true,
+}
+
 func toRequest(c core.Connection, active bool) api.Request {
+	if c.ErrorCode != "" && !connReasons[c.ErrorCode] {
+		c.ErrorCode = api.ReasonConnFailed
+	}
 	r := api.Request{Connection: c, Via: viaOf(c.Chain), Active: active}
 	if c.Process != "" {
 		r.App = displayName(c.Process)
@@ -142,9 +152,9 @@ func parseRequestFilter(v url.Values) (requestFilter, error) {
 		return f, errorf(api.CodeBadRequest, "use direct, proxy or reject", "unknown via %q", f.via)
 	}
 	switch f.state {
-	case "", "active", "closed":
+	case "", "active", "closed", "failed":
 	default:
-		return f, errorf(api.CodeBadRequest, "use active or closed", "unknown state %q", f.state)
+		return f, errorf(api.CodeBadRequest, "use active, closed or failed", "unknown state %q", f.state)
 	}
 	if l := v.Get("limit"); l != "" {
 		n, err := strconv.Atoi(l)
@@ -160,7 +170,7 @@ func (f requestFilter) match(r api.Request) bool {
 	switch {
 	case f.via != "" && r.Via != f.via:
 		return false
-	case f.state == "active" && !r.Active, f.state == "closed" && r.Active:
+	case f.state == "active" && !r.Active, f.state == "closed" && r.Active, f.state == "failed" && r.Error == "":
 		return false
 	case f.host != "" && !strings.Contains(strings.ToLower(r.Host), f.host) && !strings.Contains(r.DestIP, f.host):
 		return false

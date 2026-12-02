@@ -874,7 +874,7 @@ func init() {
 				{Name: "app", Kind: KindString, Usage: "only this app (name or path, substring)"},
 				{Name: "host", Kind: KindString, Usage: "only hosts containing this"},
 				{Name: "via", Kind: KindString, Usage: "direct, proxy or reject"},
-				{Name: "state", Kind: KindString, Usage: "active or closed"},
+				{Name: "state", Kind: KindString, Usage: "active, closed or failed"},
 				{Name: "q", Kind: KindString, Usage: "search host, app, rule and route"},
 				{Name: "limit", Kind: KindInt, Default: "50", Usage: "at most this many (up to 1000)"},
 			},
@@ -893,10 +893,15 @@ func init() {
 				l := v.(api.RequestList)
 				for _, r := range l.Requests {
 					state := "    "
-					if r.Active {
+					if r.Error != "" {
+						state = "fail"
+					} else if r.Active {
 						state = "open"
 					}
 					fmt.Fprintf(w, "%s %s %-32s %-16s %-28s ↑%-8s ↓%s\n", r.Start.Local().Format("15:04:05"), state, r.Host, r.App, strings.Join(r.Chain, " → "), bytes(r.Upload), bytes(r.Download))
+					if r.Error != "" {
+						fmt.Fprintf(w, "         %s\n", r.Error)
+					}
 				}
 				if l.Total > len(l.Requests) {
 					fmt.Fprintf(w, "(%d of %d; --limit for more)\n", len(l.Requests), l.Total)

@@ -35,6 +35,7 @@ type Core struct {
 	// does not fetch and decode every connection over the clash API.
 	totals *trafficcontrol.Manager
 	closed *closedLog // numbers totals' closed connections (ClosedConnections)
+	notes  *connNotes // failure reasons and direct destinations (noteTracker)
 	ctx    context.Context
 	// platform, when set, is the host's platform interface (the iOS
 	// Packet Tunnel): it opens the TUN interface and watches the default
@@ -125,12 +126,15 @@ func (c *Core) Start(config []byte) error {
 	}
 	totals := trafficcontrol.NewManager()
 	b.Router().AppendTracker(totals)
+	// After totals: notes why connections failed and where direct ones went.
+	notes := newConnNotes()
+	b.Router().AppendTracker(&noteTracker{notes: notes})
 	if err := b.Start(); err != nil {
 		_ = b.Close()
 		cancel()
 		return fmt.Errorf("sing-box start: %w", err)
 	}
-	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx = b, cancel, controllerFrom(opts), totals, newClosedLog(), ctx
+	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx, c.notes = b, cancel, controllerFrom(opts), totals, newClosedLog(), ctx, notes
 	return nil
 }
 

@@ -281,7 +281,10 @@ export interface Request extends Connection {
   app?: string;
   via?: "direct" | "proxy" | "reject";
   active?: boolean;
+  // Why the connection failed: the node and the kind of failure in
+  // English, and the kind as a code (reason.conn.*).
   error?: string;
+  error_code?: string;
 }
 
 // Usage is GET /v1/stats: data used per day (last N days) and per month,

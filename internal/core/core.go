@@ -111,6 +111,41 @@ type Connection struct {
 	Download   int64     `json:"download"`
 	Start      time.Time `json:"start"`
 	End        time.Time `json:"end,omitzero"` // set once the connection closed
+	// Error says why the connection failed, when it did: the node that
+	// failed and the kind of failure (ConnFailureText), never an address
+	// or a secret. ErrorCode is the kind (ReasonConn*).
+	Error     string `json:"error,omitempty"`
+	ErrorCode string `json:"error_code,omitempty"`
+}
+
+// Kinds of connection failure (Connection.ErrorCode), as reason codes the
+// app translates.
+const (
+	ReasonConnTimeout     = "conn.timeout"     // no answer in time
+	ReasonConnRefused     = "conn.refused"     // the server refused the connection
+	ReasonConnDNS         = "conn.dns"         // a name could not be resolved
+	ReasonConnTLS         = "conn.tls"         // the TLS handshake failed
+	ReasonConnClosed      = "conn.closed"      // the server closed or reset the connection
+	ReasonConnUnreachable = "conn.unreachable" // no route to the server
+	ReasonConnFailed      = "conn.failed"      // another failure
+)
+
+var connFailureWords = map[string]string{
+	ReasonConnTimeout: "timed out", ReasonConnRefused: "connection refused", ReasonConnDNS: "name not resolved",
+	ReasonConnTLS: "TLS handshake failed", ReasonConnClosed: "connection closed", ReasonConnUnreachable: "network unreachable",
+	ReasonConnFailed: "connection failed",
+}
+
+// ConnFailureText is Connection.Error: "jp-01: connection refused".
+func ConnFailureText(node, reason string) string {
+	w, ok := connFailureWords[reason]
+	if !ok {
+		w = connFailureWords[ReasonConnFailed]
+	}
+	if node == "" {
+		return w
+	}
+	return node + ": " + w
 }
 
 // URLTestHistory is implemented by cores that keep the results of their

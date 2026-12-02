@@ -150,6 +150,15 @@ const (
 	ReasonDelayTLS     = "delay.tls"     // the TLS handshake failed
 	ReasonDelayClosed  = "delay.closed"  // the server closed the connection
 	ReasonDelayFailed  = "delay.failed"  // another failure; error has the details
+	// Connection failures (Request.error_code), as the core reports them
+	// (core.ReasonConn*).
+	ReasonConnTimeout     = "conn.timeout"     // no answer in time
+	ReasonConnRefused     = "conn.refused"     // the server refused the connection
+	ReasonConnDNS         = "conn.dns"         // a name could not be resolved
+	ReasonConnTLS         = "conn.tls"         // the TLS handshake failed
+	ReasonConnClosed      = "conn.closed"      // the connection was closed
+	ReasonConnUnreachable = "conn.unreachable" // no route to the server
+	ReasonConnFailed      = "conn.failed"      // another failure
 )
 
 // Reasons lists every reason code with the names of its values.
@@ -160,4 +169,5 @@ var Reasons = map[string][]string{
 	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},
 	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"}, ReasonModuleFetch: nil, ReasonModuleInvalid: nil,
 	ReasonDelayTimeout: nil, ReasonDelayRefused: nil, ReasonDelayDNS: nil, ReasonDelayTLS: nil, ReasonDelayClosed: nil, ReasonDelayFailed: nil,
+	ReasonConnTimeout: nil, ReasonConnRefused: nil, ReasonConnDNS: nil, ReasonConnTLS: nil, ReasonConnClosed: nil, ReasonConnUnreachable: nil, ReasonConnFailed: nil,
 }
