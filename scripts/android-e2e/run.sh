@@ -251,6 +251,18 @@ else
 fi
 python3 "$HERE/ui.py" tap Home; sleep 1
 
+# The Quick Settings tile connects and disconnects (the VPN is off here).
+TILE=$PKG/.LinkerTileService
+adb shell cmd statusbar add-tile $TILE; sleep 2
+adb shell cmd statusbar click-tile $TILE
+i=0
+until tun_up; do i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1; done
+[ $i -lt 20 ] && ok "tile: connects" || bad "tile: did not connect"
+adb shell cmd statusbar expand-settings; sleep 3; shot 8-tile
+adb shell cmd statusbar collapse; sleep 1
+adb shell cmd statusbar click-tile $TILE
+tun_gone && ok "tile: disconnects" || bad "tile: did not disconnect"
+
 # 3. Per-app VPN, exclude: the shell bypasses the VPN, so it goes direct.
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "android: {per_app: exclude, apps: [com.android.shell]}" > "$T/p3.yaml"
 start_with "$T/p3.yaml" && ok "connect (exclude com.android.shell)" || bad "connect (exclude)"
