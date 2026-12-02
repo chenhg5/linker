@@ -214,6 +214,20 @@ rules:
 			t.Fatalf("Tailscale bypass %s: %v", mode, err)
 		}
 	}
+	// iOS: the Packet Tunnel's TUN inbound only, local DNS kept, process
+	// rules as never-true conditions; all three modes.
+	for _, mode := range []string{"rule", "global", "direct"} {
+		y := strings.Replace(rich, "mode: rule", "mode: "+mode+"\ntun_preserve_tailscale: true", 1)
+		y = strings.Replace(y, `direct: ["223.5.5.5"]`, `direct: [system]`, 1)
+		ib := compileProfile(t, y, compile.Options{Platform: compile.PlatformIOS, Network: network, Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"),
+			RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
+		if strings.Contains(string(ib), `"type": "mixed"`) || strings.Contains(string(ib), "process_name") || !strings.Contains(string(ib), `"type": "tun"`) {
+			t.Fatalf("iOS %s profile:\n%s", mode, ib)
+		}
+		if err := c.Check(ib); err != nil {
+			t.Fatalf("iOS %s profile: %v\n%s", mode, err, ib)
+		}
+	}
 	for _, mode := range []string{"global", "direct"} {
 		y := strings.Replace(rich, "mode: rule", "mode: "+mode, 1)
 		if err := c.Check(compileProfile(t, y, compile.Options{})); err != nil {

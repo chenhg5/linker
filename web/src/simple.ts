@@ -17,3 +17,19 @@ export function autoMember(status?: Status): string | undefined {
   const g = mainGroup(status);
   return g?.members.find((m) => status?.groups?.some((x) => x.name === m && x.type === "url-test"));
 }
+
+// exitPath follows the main group through nested groups: the groups passed
+// and the node traffic leaves from ("Proxy → Auto → jp-01").
+export function exitPath(status?: Status): { path: string[]; exit?: string } {
+  const g = mainGroup(status);
+  if (!g) return { path: [] };
+  const groups = new Map((status?.groups ?? []).map((x) => [x.name, x]));
+  const path = [g.name];
+  let cur = g.selected;
+  for (let i = 0; i < 8 && groups.has(cur); i++) {
+    path.push(cur);
+    const x = groups.get(cur)!;
+    cur = x.selected || x.now || "";
+  }
+  return { path, exit: g.now || cur || undefined };
+}

@@ -439,7 +439,7 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Select(req)
 	})
-	h("GET /v1/delays", func(r *http.Request) (any, error) { return s.Delays(), nil })
+	h("GET /v1/delays", func(r *http.Request) (any, error) { return s.DelaysQuery(r.URL.Query()) })
 	h("POST /v1/test", func(r *http.Request) (any, error) {
 		var req api.TestRequest
 		if err := decode(r, &req); err != nil {
@@ -616,6 +616,36 @@ type RunOptions struct {
 	Ready chan<- struct{}
 }
 
+// Background starts the loops a running daemon keeps going until ctx
+// ends: traffic samples, the request history, the network watch, speed
+// picks, subscription and rule set updates, alerts, temporary rules,
+// modules, fallback groups and the update check. Run starts them; an app
+// that serves the API in process (the phone apps) calls it itself.
+// Shutdown stops them and waits.
+func (s *Service) Background(ctx context.Context) {
+	loops := []func(context.Context){s.SampleTraffic, s.TrackRequests, s.WatchNetwork,
+		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback}
+	if !s.mobile() {
+		// Phone VPNs learn no process for a connection.
+		loops = append(loops, s.TrackApps)
+	}
+	for _, loop := range loops {
+		s.goBackground(ctx, loop)
+	}
+	s.goBackground(ctx, func(ctx context.Context) {
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-t.C:
+				s.AutoUpdate(ctx)
+			}
+		}
+	})
+}
+
 // NewToken returns a random API token.
 func NewToken() string {
 	tok := make([]byte, 24)
@@ -653,28 +683,9 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 		log.Printf("linkerd: resume core: %v", err)
 	}
 	srv := &http.Server{Handler: Handler(s, ep.Token), ReadHeaderTimeout: 10 * time.Second}
-	go s.SampleTraffic(ctx)
-	go s.TrackApps(ctx)
-	go s.TrackRequests(ctx)
-	go s.WatchNetwork(ctx)
-	go s.PickBySpeedLoop(ctx)
-	go s.UpdateLoop(ctx)
-	go s.WatchAlerts(ctx)
-	go s.TempLoop(ctx)
-	go s.ModuleLoop(ctx)
-	go s.WatchFallback(ctx)
-	go func() {
-		t := time.NewTicker(time.Minute)
-		defer t.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-t.C:
-				s.AutoUpdate(ctx)
-			}
-		}
-	}()
+	// The loops stop when ctx ends or the service shuts down, and Shutdown
+	// waits for them.
+	s.Background(ctx)
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	log.Printf("linkerd: API on http://%s (token in %s)", ep.Addr, EndpointPath(s.home))

@@ -164,7 +164,7 @@ Linker 不实现协议，只负责：
 | M0（1–2 周） | 仓库骨架（GPL-3.0、macOS + Windows CI）；linkerd 起停 sing-box；导入 vless / vmess / ss / trojan / hy2 链接和订阅；规则模式；系统代理；CLI 基础命令 |
 | M1（3–4 周） | TUN 增强模式 + 按 App 分流；URLTest 自动最快；Wails UI（概览 / 策略 / 请求 / App）；MCP server |
 | M2 | Smart 组；浏览器扩展；流量统计；临时规则 TTL；Windows 打磨 |
-| M3 | 签名、公证、自动更新；Linux；移动端评估（iOS 方案见 [ios-plan.md](ios-plan.md)） |
+| M3 | 签名、公证、自动更新；Linux；移动端评估（iOS 方案见 [ios-plan.md](ios-plan.md)，Android 方案见 [android-plan.md](android-plan.md)） |
 
 ## 8. 待决定
 

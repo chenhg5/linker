@@ -104,6 +104,10 @@ type Features struct {
 	// NetworkAudit: the tunnel audit (GET /v1/network/audit) inspects this
 	// system (macOS for now).
 	NetworkAudit bool `json:"network_audit"`
+	// Platform is "ios" or "android" when the daemon runs inside a phone
+	// app (the core runs in the system VPN; there is no system proxy,
+	// Linker Helper, LAN port or update check), and empty on a desktop.
+	Platform string `json:"platform,omitempty"`
 }
 
 // Change is the result of a state-changing request.
@@ -242,7 +246,8 @@ type GroupRemove struct {
 }
 
 // Delays is GET /v1/delays: the last latency test of each node or group
-// (POST /v1/test), by name, for the last ten minutes; kept in memory only.
+// (POST /v1/test), by name. max_age (seconds, default 600) limits how old;
+// 0 returns all. Results are kept in delays.json across restarts.
 type Delays struct {
 	Delays map[string]NodeDelay `json:"delays"`
 }

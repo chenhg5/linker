@@ -1,6 +1,6 @@
 # Linker for iOS: research and plan (LNK-58, phase 0)
 
-Status: proposal, 2026-12-01. Nothing here is built yet. Phase 1 starts once the plan is approved.
+Status: approved 2026-12-02. Phase 1a (the Go side) is built: see §3.6. Phase 1b (Xcode project, a real tunnel on an iPhone) waits for the developer account and a device. Nothing App Store related is done until the owner decides on distribution and licensing.
 
 The goal is a Linker iOS app that holds its own against Surge iOS. It reuses the Go code that already runs the desktop app: profiles, subscriptions, node parsing, the compiler and the embedded sing-box core. The UI and the system integration are new: SwiftUI plus a Network Extension.
 
@@ -87,28 +87,51 @@ Two Linker-specific facts shape the design:
 └─────────────────────────────────────────────────────────────────────────┘
 ```
 
-### 3.1 The gomobile boundary
+### 3.1 The gomobile boundary (shared with Android)
 
-There is one Go package, `mobile/linkerkit`. It must not live under `internal/`, because gobind's generated package has to import it. One xcframework, `LinkerKit.xcframework`, is linked by both the app and the extension. The exported surface is kept tiny so that gomobile's type limits do not matter:
+There is one Go package, `mobile/linkerkit`, for iOS and Android (LNK-61). It must not live under `internal/`, because gobind's generated package has to import it. On iOS one xcframework, `Linkerkit.xcframework`, is linked by both the app and the extension; Android binds the same package into an AAR. The exported surface is kept tiny, and structured values cross the boundary as JSON, so gomobile's type limits do not matter.
 
 ```go
 // App side.
-func NewManager(home, groupDir string, log Logger) (*Manager, error)
-func (m *Manager) Call(method, path string, body []byte) (*Response, error) // the daemon HTTP API, in memory
-func (m *Manager) Close() error
+func NewManager(dir string, host Host) (*Manager, error)          // dir: App Group container (iOS) / filesDir (Android)
+func (m *Manager) Call(method, path string, body []byte) (*Response, error) // the daemon HTTP API, in memory; not for streaming endpoints
+func (m *Manager) Close() error                                    // saves state; the VPN keeps running
 
-// Extension side.
-func StartTunnel(groupDir string, p Platform) (*Tunnel, error) // reads tunnel.json, serves l.sock
+// Host is implemented by the app (Swift / Kotlin).
+type Host interface {
+    StartVPN() error     // iOS: NETunnelProviderManager; Android: VpnService.prepare, then start the service
+    StopVPN() error
+    NetworkJSON() string // netinfo.Snapshot JSON for network policies and SUBNET rules; "" when unknown
+}
+
+// VPN side.
+func StartTunnel(dir string, p Platform) (*Tunnel, error) // reads tunnel.json, serves l.sock in dir
 func (t *Tunnel) Reload() error
-func (t *Tunnel) Pause(); func (t *Tunnel) Wake(); func (t *Tunnel) Close() error
+func (t *Tunnel) Sleep(); func (t *Tunnel) Wake(); func (t *Tunnel) Close() error
+func UtunFileDescriptor() int32 // iOS fallback when the packet flow does not expose the fd; -1 elsewhere
 
-// Platform is implemented in Swift.
+// Platform is implemented by the VPN (Packet Tunnel / VpnService).
 type Platform interface {
-    OpenTun(options *TunOptions) (int32, error) // Swift applies NEPacketTunnelNetworkSettings, returns the fd
-    StartDefaultInterfaceMonitor(l InterfaceListener) error
-    // ...the minimum sing-box's adapter.PlatformInterface needs on iOS
+    OpenTun(optionsJSON string) (int32, error) // TunOptions JSON -> NEPacketTunnelNetworkSettings / VpnService.Builder -> fd
+    ProtectsSockets() bool                     // Android true, iOS false
+    Protect(fd int32) error                    // VpnService.protect
+    StartDefaultInterfaceMonitor(l InterfaceListener) error // -> l.UpdateDefaultInterface(name, expensive, constrained)
+    CloseDefaultInterfaceMonitor(l InterfaceListener) error
+    IncludeAllNetworks() bool                  // iOS includeAllNetworks; Android false
+    WiFiJSON() string                          // {"ssid", "bssid"} or ""
+    FindsConnectionOwners() bool               // Android 10+ true, iOS false
+    ConnectionOwnerJSON(ipProtocol int32, srcAddr string, srcPort int32, dstAddr string, dstPort int32) (string, error) // {"uid", "package_names"}
 }
 ```
+
+**Contract for both platforms**
+
+- **One interface.** `Platform` is a single interface. Methods a platform does not need answer "no" or do nothing. gomobile hands Go a proxy for the declared interface only, so Go cannot type-assert a Swift or Kotlin object to a second, optional interface.
+- **`TunOptions` JSON fields.** `mtu`, `inet4_address`, `inet6_address`, `auto_route`, `inet4_routes`, `inet6_routes`, `inet4_route_excludes`, `inet6_route_excludes`, `dns_servers`, `include_packages`, `exclude_packages`. The two package lists are Android-only. Empty route lists with `auto_route` mean the default route. These field names are stable; `TestTunOptionsJSON` guards them.
+- **Shared directory.** `tunnel.json` is the compiled config, mode 0600. `l.sock` is the control socket (`internal/core/remote`), and its path must stay under about 104 bytes. `linker/` holds the daemon's home.
+- **Process model.** The VPN may run in the app's process or in its own process (an iOS extension; an Android `:vpn` process). Either way the app drives it only through `l.sock`.
+- **Platform values.** The daemon's `Config.Platform` and `compile.Options.Platform` are `ios` or `android`. Desktop integration is switched off by that capability (`compile.Mobile`), not by build tags, because `GOOS=android` also builds `_linux.go` files.
+- **Android compile output.** For now Android compiles exactly like iOS: a TUN-only config, with PROCESS rules never matching. The Android side adds what differs, such as `package_name` rules and per-app VPN, in `internal/compile` behind `PlatformAndroid`.
 
 ### 3.2 App ↔ Go: reuse the daemon API, in process
 
@@ -161,6 +184,20 @@ Apple does not publish the limit. Developer forums report about 50 MB since iOS 
 **Measure it**
 - Phase 1 measures resident memory with Instruments on a device in three cases: idle, 1 000 concurrent connections, and a 5k-rule profile.
 - The targets are under 25 MiB idle and under 40 MiB under load. If we miss them, we revisit the stack choice and the tags (WireGuard, QUIC).
+
+### 3.6 What phase 1a built
+
+| Piece | Where | Notes |
+|---|---|---|
+| iOS compile target | `internal/compile` (`Options.Platform = "ios"`) | Only the TUN inbound (no `strict_route`, no mixed or browser port, no DNS listener); no Clash API or `find_process`; PROCESS-NAME and PROCESS-PATH compile to a never-true condition, with a warning; the `system` resolver stays `local` instead of becoming DHCP. `TestCheckDefaultAndRichProfiles` checks the rich profile in all three modes through the embedded sing-box |
+| Platform hook | `internal/core/singbox.NewWithPlatform` | The VPN's platform interface goes into the box context, so the TUN inbound asks the system for the interface |
+| Daemon on phones | `internal/daemon` (`Config.Platform` `ios` / `android`, `Config.ReadNetwork`) | Enhanced mode always; no system proxy, Helper, update check, migration sources, network audit or app tracking; the network comes from the app; `Shutdown` leaves the VPN running; `features.platform` is `ios` or `android` in `/v1/status`. `Service.Background` starts the daemon's loops without the HTTP listener (`Run` uses it too) |
+| Framework package | `mobile/linkerkit` (iOS and Android) | `Manager` (daemon in process, `vpnCore` drives the tunnel and rewrites `tunnel.json`, including line choices), `Tunnel` (core and control socket), platform glue modelled on sing-box's libbox, with Android's socket protect, connection owners and per-app lists |
+| Build | `make ios-framework` (`scripts/ios-framework.sh`) | macOS with Xcode. Adds `golang.org/x/mobile` for the build only (its current version raises `golang.org/x/net` and others) and restores `go.mod` afterwards. `make vet` also builds `mobile/...` and the daemon for `GOOS=ios` and `GOOS=android` on every platform |
+
+Tests run on Linux: `mobile/linkerkit` starts the daemon, starts the tunnel through a fake host (with a local proxy port in place of the utun), sends traffic through it, switches a line (live and in `tunnel.json`), stops, and checks that closing the app keeps the VPN.
+
+Still to verify on a device in 1b: the utun fd and tunnel settings from `OpenTun`, the `local` DNS transport inside the extension, and memory.
 
 ## 4. Scope
 
@@ -254,8 +291,8 @@ Makefile                   ios-framework (gomobile bind), ios-build (xcodebuild,
 ### Build
 
 **Go framework**
-- `make ios-framework` runs `gomobile bind -target ios,iossimulator -iosversion 17.0 -tags "$(TAGS),with_low_memory" -o ios/Frameworks/LinkerKit.xcframework ./mobile/linkerkit`.
-- Upstream gomobile is enough for iOS alone. Pin it in `go.mod` tools. Move to the SagerNet fork only if we need its per-platform tags or tvOS.
+- `make ios-framework` runs `gomobile bind -target ios,iossimulator -iosversion 17.0 -tags "$(IOS_TAGS)" -o ios/Frameworks/Linkerkit.xcframework ./mobile/linkerkit`. `IOS_TAGS` drops `with_clash_api` and `with_dhcp` and adds `with_low_memory`.
+- Upstream gomobile is enough for iOS alone. It is pinned in `scripts/ios-framework.sh` and added to the module only during the build, not in `go.mod`. Move to the SagerNet fork only if we need its per-platform tags or tvOS.
 
 **Minimum iOS version**
 - iOS 17. Control Center controls need iOS 18 and are guarded with `if #available`.
@@ -300,7 +337,7 @@ The Packet Tunnel cannot be tested in the iOS Simulator: Network Extension provi
 | Phase | Work | Estimate |
 |---|---|---|
 | 0 | This plan | done |
-| 1a | `mobile/linkerkit` with Manager and Tunnel; the compiler's iOS output; daemon gating; `make ios-framework`; Linux tests | 4–5 days |
+| 1a | `mobile/linkerkit` with Manager and Tunnel; the compiler's iOS output; daemon gating; `make ios-framework`; Linux tests | done |
 | 1b | Minimal Xcode project (XcodeGen): an app with one Connect button and a Packet Tunnel that loads `tunnel.json` and proxies. Simulator: the core in process with a local proxy, to prove config and proxying. iPhone: the real tunnel, and memory measured | 4–6 days, plus account setup |
 | 2 | v0.1 UI: Home, Lines, Requests, Settings, import, subscriptions, rules view; zh/en | 3–4 weeks |
 | 3 | TestFlight pipeline; beta fixes | 1 week |

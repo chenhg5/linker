@@ -91,7 +91,7 @@ func Serve(ctx context.Context, o Options) error {
 	if err := finishNetwork(o.Dir); err != nil {
 		log.Printf("linker helper: network recovery audit: %v", err)
 	}
-	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, flush: o.flush, beforeConfig: o.beforeConfig}
+	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, ownerUID: o.OwnerUID, flush: o.flush, beforeConfig: o.beforeConfig}
 	srv := &http.Server{Handler: remote.Handler(fc), ReadHeaderTimeout: 10 * time.Second}
 	serveCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -117,6 +117,8 @@ func Serve(ctx context.Context, o Options) error {
 type filtered struct {
 	core.Core
 	home, dir    string
+	ownerUID     int
+	inputs       []func() error
 	mu           sync.Mutex
 	flush        func()
 	beforeConfig func([]byte) error
@@ -131,16 +133,19 @@ func (f *filtered) flushCache() {
 }
 
 func (f *filtered) Check(config []byte) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
 	if f.beforeConfig != nil {
 		if err := f.beforeConfig(config); err != nil {
 			return err
 		}
 	}
-	b, err := Sanitize(config, f.home, f.dir)
+	p, err := prepareConfig(config, f.home, f.dir, f.ownerUID)
 	if err != nil {
 		return err
 	}
-	return f.Core.Check(b)
+	defer p.close()
+	return f.Core.Check(p.data)
 }
 
 func (f *filtered) Start(config []byte) error {
@@ -151,10 +156,12 @@ func (f *filtered) Start(config []byte) error {
 			return err
 		}
 	}
-	b, err := Sanitize(config, f.home, f.dir)
+	p, err := prepareConfig(config, f.home, f.dir, f.ownerUID)
 	if err != nil {
 		return err
 	}
+	defer p.close()
+	b := p.data
 	if err := f.Core.Check(b); err != nil {
 		return err
 	}
@@ -173,17 +180,30 @@ func (f *filtered) Start(config []byte) error {
 		if f.Core.Running() {
 			return err
 		} // a failed validation may leave the previous core intact
+		inputsErr := f.releaseInputs()
 		recoveryErr := restoreDNS(f.dir)
 		journalErr := finishNetwork(f.dir)
 		f.flushCache()
-		return errors.Join(err, recoveryErr, journalErr)
+		return errors.Join(err, inputsErr, recoveryErr, journalErr)
+	}
+	// Start replaced the previous core: retain only its successor's inputs.
+	if err := f.releaseInputs(); err != nil {
+		log.Printf("linker helper: input cleanup: %v", err)
+	}
+	if p.release != nil {
+		f.inputs = append(f.inputs, p.release)
+		p.release = nil
 	}
 	if addr := tunDNS(b); addr != "" {
 		if err := pointDNSAt(f.dir, addr); err != nil {
 			stopErr := f.Core.Stop()
+			var inputsErr error
+			if !f.Core.Running() {
+				inputsErr = f.releaseInputs()
+			}
 			restoreErr := restoreDNS(f.dir)
 			f.flushCache()
-			return errors.Join(err, stopErr, restoreErr, finishNetwork(f.dir))
+			return errors.Join(err, stopErr, inputsErr, restoreErr, finishNetwork(f.dir))
 		}
 	} else {
 		if err := errors.Join(restoreDNS(f.dir), finishNetwork(f.dir)); err != nil {
@@ -205,9 +225,27 @@ func (f *filtered) Start(config []byte) error {
 func (f *filtered) Stop() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	err := errors.Join(f.Core.Stop(), restoreDNS(f.dir), finishNetwork(f.dir))
+	err := f.Core.Stop()
+	if !f.Core.Running() {
+		err = errors.Join(err, f.releaseInputs())
+	}
+	err = errors.Join(err, restoreDNS(f.dir), finishNetwork(f.dir))
 	f.flushCache()
 	return err
+}
+
+// Failed removals remain queued for a later Stop/reload rather than orphaned.
+func (f *filtered) releaseInputs() error {
+	var pending []func() error
+	var result error
+	for _, release := range f.inputs {
+		if err := release(); err != nil {
+			pending = append(pending, release)
+			result = errors.Join(result, err)
+		}
+	}
+	f.inputs = pending
+	return result
 }
 
 // tunDNS is where the system's DNS should point while config runs: the
@@ -283,40 +321,41 @@ func (f *filtered) Download(ctx context.Context, outbound, url string, max int64
 	return 0, 0, errors.New("core cannot measure downloads")
 }
 
-// Sanitize rewrites a sing-box config so running it as root cannot touch
-// files outside home (the owner's) or dir (the helper's). See the package
-// comment.
+// Sanitize filters config fields and validates referenced inputs. The running
+// helper additionally snapshots those inputs with prepareConfig so the core
+// never reopens a caller-controlled source path after validation.
 func Sanitize(config []byte, home, dir string) ([]byte, error) {
+	return sanitizeConfig(config, dir, func(p string) (string, error) {
+		return validateInputPath(p, home)
+	})
+}
+
+func sanitizeConfig(config []byte, dir string, input func(string) (string, error)) ([]byte, error) {
 	var cfg map[string]any
 	if err := json.Unmarshal(config, &cfg); err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
-	// Compare real paths on both sides: a home reached through a symlink
-	// (/tmp is /private/tmp on macOS; short names on Windows) is still home.
-	realHome, err := filepath.EvalSymlinks(home)
-	if err != nil {
-		realHome = home
-	}
-	realHome = filepath.Clean(realHome)
-	inside := func(p string) error {
-		if p == "" {
-			return nil
-		}
-		if !filepath.IsAbs(p) {
-			return fmt.Errorf("file %q: the Linker Helper only reads absolute paths in your home folder", p)
-		}
-		real, err := filepath.EvalSymlinks(p)
-		if err != nil {
-			if !os.IsNotExist(err) {
-				return fmt.Errorf("file %q: %v", p, err)
+	paths := func(value any) (any, error) {
+		switch v := value.(type) {
+		case string:
+			return input(v)
+		case []any:
+			out := make([]any, len(v))
+			for i, item := range v {
+				path, ok := item.(string)
+				if !ok {
+					return nil, errors.New("file path array must contain only strings")
+				}
+				p, err := input(path)
+				if err != nil {
+					return nil, err
+				}
+				out[i] = p
 			}
-			real = filepath.Clean(p)
+			return out, nil
+		default:
+			return nil, errors.New("file path must be a string or an array of strings")
 		}
-		rel, err := filepath.Rel(realHome, real)
-		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-			return fmt.Errorf("file %q is outside your home folder; the Linker Helper will not read it", p)
-		}
-		return nil
 	}
 
 	// Logs go to the helper's standard output, never to a file.
@@ -363,9 +402,16 @@ func Sanitize(config []byte, home, dir string) ([]byte, error) {
 		sets, _ := route["rule_set"].([]any)
 		for _, s := range sets {
 			if m, ok := s.(map[string]any); ok && m["type"] == "local" {
-				p, _ := m["path"].(string)
-				if err := inside(p); err != nil {
-					return nil, err
+				if value, ok := m["path"]; ok {
+					p, ok := value.(string)
+					if !ok {
+						return nil, errors.New("local rule-set path must be a string")
+					}
+					path, err := input(p)
+					if err != nil {
+						return nil, err
+					}
+					m["path"] = path
 				}
 			}
 		}
@@ -379,11 +425,11 @@ func Sanitize(config []byte, home, dir string) ([]byte, error) {
 				// process_path and process_path_regex match an app's path in
 				// route rules; nothing is read from them.
 				if strings.HasSuffix(k, "_path") && k != "process_path" {
-					if s, ok := val.(string); ok {
-						if err := inside(s); err != nil {
-							return err
-						}
+					p, err := paths(val)
+					if err != nil {
+						return err
 					}
+					x[k] = p
 				}
 				if err := walk(val); err != nil {
 					return err

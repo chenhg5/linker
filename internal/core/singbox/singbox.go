@@ -36,12 +36,21 @@ type Core struct {
 	totals *trafficcontrol.Manager
 	closed *closedLog // numbers totals' closed connections (ClosedConnections)
 	ctx    context.Context
+	// platform, when set, is the host's platform interface (the iOS
+	// Packet Tunnel): it opens the TUN interface and watches the default
+	// network for the core.
+	platform adapter.PlatformInterface
 }
 
 var _ core.Core = (*Core)(nil)
 
 // New returns a stopped core.
 func New() *Core { return &Core{} }
+
+// NewWithPlatform returns a stopped core whose TUN interface and network
+// monitoring come from p, as on iOS, where only the Network Extension
+// may create the interface.
+func NewWithPlatform(p adapter.PlatformInterface) *Core { return &Core{platform: p} }
 
 // Name implements core.Core.
 func (c *Core) Name() string { return "sing-box" }
@@ -87,7 +96,11 @@ func (c *Core) Check(config []byte) error {
 
 // Start implements core.Core.
 func (c *Core) Start(config []byte) error {
-	ctx, cancel := context.WithCancel(boxContext(context.Background()))
+	base := boxContext(context.Background())
+	if c.platform != nil {
+		base = service.ContextWith[adapter.PlatformInterface](base, c.platform)
+	}
+	ctx, cancel := context.WithCancel(base)
 	opts, err := parse(ctx, config)
 	if err != nil {
 		cancel()

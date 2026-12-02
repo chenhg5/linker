@@ -441,20 +441,27 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "node", Verb: "delays", Summary: "the last latency measured for each node or group in the last ten minutes (node test, the window or the menu bar); does not measure",
-			Run: get[api.Delays]("/v1/delays"),
+			Noun: "node", Verb: "delays", Summary: "the last latency measured for each node or group (node test, the window or the menu bar), with when; does not measure",
+			Flags: []FlagSpec{
+				{Name: "max-age", Kind: KindInt, Default: "600", Usage: "only measurements this many seconds old or newer; 0 for every one kept (Linker keeps the last per node across restarts)"},
+			},
+			Example: "linker node delays --max-age 0",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Delays](ctx, e, http.MethodGet, "/v1/delays?max_age="+strconv.Itoa(e.Int("max-age")), nil)
+			},
 			Human: func(w io.Writer, v any) {
 				d := v.(api.Delays).Delays
 				for _, n := range slices.Sorted(maps.Keys(d)) {
 					x := d[n]
+					ago := humanAgo(time.Since(x.At))
 					if x.Error != "" {
-						fmt.Fprintf(w, "%-32s %s\n", n, x.Error)
+						fmt.Fprintf(w, "%-32s %-12s %s\n", n, ago, x.Error)
 					} else {
-						fmt.Fprintf(w, "%-32s %d ms\n", n, x.MS)
+						fmt.Fprintf(w, "%-32s %-12s %d ms\n", n, ago, x.MS)
 					}
 				}
 				if len(d) == 0 {
-					fmt.Fprintln(w, "nothing measured in the last ten minutes: linker node test")
+					fmt.Fprintln(w, "nothing measured in that time: linker node test, or --max-age 0 for older results")
 				}
 			},
 		},
