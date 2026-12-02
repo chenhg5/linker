@@ -571,7 +571,7 @@ async function interactions(browser, base, api, shots) {
       await filters.focus();
       await page.keyboard.press("Enter");
       await until(async () => (await filters.getAttribute("aria-expanded")) === "true", "popover opened by Enter");
-      if (!(await page.evaluate(() => !!document.activeElement?.closest("main [role=dialog]")))) throw new Error("focus did not move into the popover");
+      await until(async () => page.evaluate(() => !!document.activeElement?.closest("main [role=dialog]")), "focus moved into the popover");
       const rule = page.locator('main [role=dialog] [role=group][aria-label="Rule"] button', { hasText: "example.com" });
       await rule.first().click();
       await until(async () => (await filters.innerText()).trim() === "Filters · 1", "filter count on the button");
@@ -599,7 +599,7 @@ async function interactions(browser, base, api, shots) {
       await page.locator("main [data-search]").focus();
       await page.keyboard.press("Escape");
       await until(async () => (await page.locator("main [data-search]").count()) === 0 && (await shown.count()) === 0, "Esc clears and folds the search");
-      if (!(await page.evaluate(() => document.activeElement?.hasAttribute("data-search-toggle")))) throw new Error("focus not back on the search icon");
+      await until(async () => page.evaluate(() => document.activeElement?.hasAttribute("data-search-toggle")), "focus back on the search icon");
       for (const width of [860, 1100]) {
         await page.setViewportSize({ width, height: 800 });
         await sleep(150);
