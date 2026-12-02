@@ -155,12 +155,43 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Share links, a base64 list or a Clash/Surge config pasted as text.
-    func importText(_ text: String) {
+    /// Share links, a base64 list or a Clash/Surge config pasted as text;
+    /// says how many lines came in and which one Linker chose, as the
+    /// desktop's import dialog does.
+    func importText(_ text: String, done: @escaping @MainActor () -> Void = {}) {
         perform { client in
-            try client.post("/v1/nodes/import", ImportRequest(text: text))
-            return nil
+            let result = try client.post("/v1/nodes/import", ImportRequest(text: text), as: ImportResult.self)
+            return { model in
+                let n = String(result.imported.count)
+                if let sel = result.selected {
+                    model.notice = Words.ui("imp.doneSelected", ["n": n, "line": model.lineName(sel.member)])
+                } else {
+                    model.notice = Words.ui("imp.done", ["n": n])
+                }
+                done()
+            }
         }
+    }
+
+    /// What the person copied: a subscription address becomes a
+    /// subscription, anything else is imported as lines.
+    func addFromClipboard(_ text: String) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty {
+            errorMessage = String(localized: "The clipboard has no text.")
+        } else if let url = Self.subscriptionURL(trimmed) {
+            addSubscription(name: "", url: url) {}
+        } else {
+            importText(trimmed)
+        }
+    }
+
+    /// A member as a beginner reads it: a url-test group is "Auto".
+    func lineName(_ member: String) -> String {
+        if status?.groups?.contains(where: { $0.name == member && $0.type == "url-test" }) == true {
+            return Words.ui("home.auto")
+        }
+        return member
     }
 
     // MARK: Subscriptions (web/src/pages/Subscriptions.tsx)
@@ -180,16 +211,13 @@ final class AppModel: ObservableObject {
         let named = name.trimmingCharacters(in: .whitespaces)
         let n = named.isEmpty ? Self.subscriptionName(trimmed) ?? Words.ui("sub.defaultName") : named
         let group = mainGroup?.name ?? "Proxy"
-        let auto = Words.ui("home.auto")
-        let groups = status?.groups ?? []
         perform { client in
             let ch = try client.post("/v1/subscriptions/add", SubscriptionAdd(name: n, url: trimmed, group: group, interval: "12h", update: true))
             let list = try client.get("/v1/subscriptions", as: [SubscriptionInfo].self)
             return { model in
                 model.subscriptions = list
                 if let sel = ch.selected {
-                    let line = groups.contains { $0.name == sel.member && $0.type == "url-test" } ? auto : sel.member
-                    model.notice = Words.ui("sub.addedSelected", ["name": n, "line": line])
+                    model.notice = Words.ui("sub.addedSelected", ["name": n, "line": model.lineName(sel.member)])
                 } else {
                     model.notice = Words.ui("sub.addedToast", ["name": n])
                 }
@@ -232,6 +260,16 @@ final class AppModel: ObservableObject {
                 model.notice = ch.text
             }
         }
+    }
+
+    /// text when it is one http(s) address without a password in it: a
+    /// subscription, not a line (web/src/components/dialogs.tsx).
+    static func subscriptionURL(_ text: String) -> String? {
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard s.range(of: #"^https?://\S+$"#, options: [.regularExpression, .caseInsensitive]) != nil,
+              s.range(of: #"^https?://[^/@\s]+:[^/@\s]+@"#, options: [.regularExpression, .caseInsensitive]) == nil
+        else { return nil }
+        return s
     }
 
     /// The host of a subscription URL, without www.: its default name.
