@@ -30,7 +30,7 @@ import java.net.InetSocketAddress
  * config the daemon saved (tunnel.json), so Always-on VPN can start it
  * without the app.
  */
-class LinkerVpnService : VpnService(), Platform {
+class LinkerVpnService : VpnService() {
     private var tunnel: Tunnel? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
@@ -54,7 +54,7 @@ class LinkerVpnService : VpnService(), Platform {
             return
         }
         try {
-            tunnel = Linkerkit.startTunnel(filesDir.absolutePath, this)
+            tunnel = Linkerkit.startTunnel(filesDir.absolutePath, CorePlatform())
         } catch (e: Exception) {
             // Never log the config: it holds node secrets.
             Log.e(TAG, "start: ${e.message}")
@@ -103,116 +103,120 @@ class LinkerVpnService : VpnService(), Platform {
             .build()
     }
 
-    // --- Platform (mobile/linkerkit): what the core asks of Android. ---
-
-    override fun openTun(optionsJSON: String): Int {
-        val o = JSONObject(optionsJSON)
-        val b = Builder().setSession(getString(R.string.app_name))
-        o.optInt("mtu").takeIf { it > 0 }?.let { b.setMtu(it) }
-        val has6 = addPrefixes(o.optJSONArray("inet6_address")) { a, n -> b.addAddress(a, n) }
-        addPrefixes(o.optJSONArray("inet4_address")) { a, n -> b.addAddress(a, n) }
-        if (o.optBoolean("auto_route")) {
-            // No routes listed means the default route.
-            if (!addPrefixes(o.optJSONArray("inet4_routes")) { a, n -> b.addRoute(a, n) }) b.addRoute("0.0.0.0", 0)
-            if (has6 && !addPrefixes(o.optJSONArray("inet6_routes")) { a, n -> b.addRoute(a, n) }) b.addRoute("::", 0)
-            if (Build.VERSION.SDK_INT >= 33) {
-                for (key in listOf("inet4_route_excludes", "inet6_route_excludes")) {
-                    addPrefixes(o.optJSONArray(key)) { a, n ->
-                        b.excludeRoute(android.net.IpPrefix(InetAddress.getByName(a), n))
+    /**
+     * What the core asks of Android (mobile/linkerkit Platform). A separate
+     * class: Platform.protect and VpnService.protect differ in return type.
+     */
+    private inner class CorePlatform : Platform {
+        override fun openTun(optionsJSON: String): Int {
+            val o = JSONObject(optionsJSON)
+            val b = Builder().setSession(getString(R.string.app_name))
+            o.optInt("mtu").takeIf { it > 0 }?.let { b.setMtu(it) }
+            val has6 = addPrefixes(o.optJSONArray("inet6_address")) { a, n -> b.addAddress(a, n) }
+            addPrefixes(o.optJSONArray("inet4_address")) { a, n -> b.addAddress(a, n) }
+            if (o.optBoolean("auto_route")) {
+                // No routes listed means the default route.
+                if (!addPrefixes(o.optJSONArray("inet4_routes")) { a, n -> b.addRoute(a, n) }) b.addRoute("0.0.0.0", 0)
+                if (has6 && !addPrefixes(o.optJSONArray("inet6_routes")) { a, n -> b.addRoute(a, n) }) b.addRoute("::", 0)
+                if (Build.VERSION.SDK_INT >= 33) {
+                    for (key in listOf("inet4_route_excludes", "inet6_route_excludes")) {
+                        addPrefixes(o.optJSONArray(key)) { a, n ->
+                            b.excludeRoute(android.net.IpPrefix(InetAddress.getByName(a), n))
+                        }
                     }
                 }
             }
-        }
-        strings(o.optJSONArray("dns_servers")).forEach { b.addDnsServer(it) }
-        val include = strings(o.optJSONArray("include_packages"))
-        val exclude = strings(o.optJSONArray("exclude_packages"))
-        for (p in include) {
-            try {
-                b.addAllowedApplication(p)
-            } catch (_: PackageManager.NameNotFoundException) {
-                // Not installed (any more): nothing to include.
-            }
-        }
-        if (include.isEmpty()) {
-            for (p in exclude) {
+            strings(o.optJSONArray("dns_servers")).forEach { b.addDnsServer(it) }
+            val include = strings(o.optJSONArray("include_packages"))
+            val exclude = strings(o.optJSONArray("exclude_packages"))
+            for (p in include) {
                 try {
-                    b.addDisallowedApplication(p)
+                    b.addAllowedApplication(p)
                 } catch (_: PackageManager.NameNotFoundException) {
+                    // Not installed (any more): nothing to include.
                 }
             }
-        }
-        b.setBlocking(false)
-        if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
-        val pfd = b.establish() ?: throw IllegalStateException(getString(R.string.vpn_permission_denied))
-        // Go dups the descriptor and owns it from here.
-        return pfd.detachFd()
-    }
-
-    override fun protectsSockets(): Boolean = true
-
-    override fun protect(fd: Int) {
-        if (!super.protect(fd)) throw IllegalStateException("protect($fd) failed")
-    }
-
-    override fun findsConnectionOwners(): Boolean = Build.VERSION.SDK_INT >= 29
-
-    override fun connectionOwnerJSON(ipProtocol: Int, srcAddr: String, srcPort: Int, dstAddr: String, dstPort: Int): String {
-        if (Build.VERSION.SDK_INT < 29) throw UnsupportedOperationException("needs Android 10")
-        val cm = getSystemService(ConnectivityManager::class.java)
-        val uid = cm.getConnectionOwnerUid(
-            ipProtocol,
-            InetSocketAddress(InetAddress.getByName(srcAddr), srcPort),
-            InetSocketAddress(InetAddress.getByName(dstAddr), dstPort),
-        )
-        if (uid < 0) throw IllegalStateException("no owner")
-        val names = packageManager.getPackagesForUid(uid)?.toList() ?: emptyList()
-        return JSONObject().put("uid", uid).put("package_names", JSONArray(names)).toString()
-    }
-
-    override fun startDefaultInterfaceMonitor(l: InterfaceListener) {
-        val cm = getSystemService(ConnectivityManager::class.java)
-        val cb = object : ConnectivityManager.NetworkCallback() {
-            private var name = ""
-            private var metered = false
-
-            override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
-                name = lp.interfaceName ?: ""
-                l.updateDefaultInterface(name, metered, false)
+            if (include.isEmpty()) {
+                for (p in exclude) {
+                    try {
+                        b.addDisallowedApplication(p)
+                    } catch (_: PackageManager.NameNotFoundException) {
+                    }
+                }
             }
-
-            override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
-                metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-                if (name != "") l.updateDefaultInterface(name, metered, false)
-            }
-
-            override fun onLost(network: Network) {
-                name = ""
-                l.updateDefaultInterface("", false, false)
-            }
+            b.setBlocking(false)
+            if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
+            val pfd = b.establish() ?: throw IllegalStateException(getString(R.string.vpn_permission_denied))
+            // Go dups the descriptor and owns it from here.
+            return pfd.detachFd()
         }
-        // The best physical network. Not registerDefaultNetworkCallback:
-        // this app's own default network is its VPN once it is up.
-        val request = NetworkRequest.Builder()
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
-            .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
-            .build()
-        if (Build.VERSION.SDK_INT >= 31) {
-            cm.registerBestMatchingNetworkCallback(request, cb, Handler(Looper.getMainLooper()))
-        } else {
-            cm.requestNetwork(request, cb)
+
+        override fun protectsSockets(): Boolean = true
+
+        override fun protect(fd: Int) {
+            if (!this@LinkerVpnService.protect(fd)) throw IllegalStateException("protect($fd) failed")
         }
-        networkCallback = cb
+
+        override fun findsConnectionOwners(): Boolean = Build.VERSION.SDK_INT >= 29
+
+        override fun connectionOwnerJSON(ipProtocol: Int, srcAddr: String, srcPort: Int, dstAddr: String, dstPort: Int): String {
+            if (Build.VERSION.SDK_INT < 29) throw UnsupportedOperationException("needs Android 10")
+            val cm = getSystemService(ConnectivityManager::class.java)
+            val uid = cm.getConnectionOwnerUid(
+                ipProtocol,
+                InetSocketAddress(InetAddress.getByName(srcAddr), srcPort),
+                InetSocketAddress(InetAddress.getByName(dstAddr), dstPort),
+            )
+            if (uid < 0) throw IllegalStateException("no owner")
+            val names = packageManager.getPackagesForUid(uid)?.toList() ?: emptyList()
+            return JSONObject().put("uid", uid).put("package_names", JSONArray(names)).toString()
+        }
+
+        override fun startDefaultInterfaceMonitor(l: InterfaceListener) {
+            val cm = getSystemService(ConnectivityManager::class.java)
+            val cb = object : ConnectivityManager.NetworkCallback() {
+                private var name = ""
+                private var metered = false
+
+                override fun onLinkPropertiesChanged(network: Network, lp: LinkProperties) {
+                    name = lp.interfaceName ?: ""
+                    l.updateDefaultInterface(name, metered, false)
+                }
+
+                override fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {
+                    metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                    if (name != "") l.updateDefaultInterface(name, metered, false)
+                }
+
+                override fun onLost(network: Network) {
+                    name = ""
+                    l.updateDefaultInterface("", false, false)
+                }
+            }
+            // The best physical network. Not registerDefaultNetworkCallback:
+            // this app's own default network is its VPN once it is up.
+            val request = NetworkRequest.Builder()
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                .addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+                .build()
+            if (Build.VERSION.SDK_INT >= 31) {
+                cm.registerBestMatchingNetworkCallback(request, cb, Handler(Looper.getMainLooper()))
+            } else {
+                cm.requestNetwork(request, cb)
+            }
+            networkCallback = cb
+        }
+
+        override fun closeDefaultInterfaceMonitor(l: InterfaceListener) {
+            networkCallback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
+            networkCallback = null
+        }
+
+        // Wi-Fi names need location permission on Android: v0.2, opt-in.
+        override fun wiFiJSON(): String = ""
+
+        override fun includeAllNetworks(): Boolean = false
     }
-
-    override fun closeDefaultInterfaceMonitor(l: InterfaceListener) {
-        networkCallback?.let { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(it) }
-        networkCallback = null
-    }
-
-    // Wi-Fi names need location permission on Android: v0.2, opt-in.
-    override fun wiFiJSON(): String = ""
-
-    override fun includeAllNetworks(): Boolean = false
 
     companion object {
         const val ACTION_START = "dev.linker.android.START"
