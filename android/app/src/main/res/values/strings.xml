@@ -16,8 +16,8 @@
     <string name="per_app_title">Per-app VPN</string>
     <string name="per_app_body">Choose which apps use the VPN. Apps outside it use your network directly, whatever the rules say.</string>
     <string name="per_app_all">All apps</string>
-    <string name="per_app_include">Only selected</string>
-    <string name="per_app_exclude">All but selected</string>
+    <string name="per_app_include">Only these</string>
+    <string name="per_app_exclude">All except</string>
     <plurals name="per_app_choose">
         <item quantity="one">Choose apps (%1$d selected)</item>
         <item quantity="other">Choose apps (%1$d selected)</item>

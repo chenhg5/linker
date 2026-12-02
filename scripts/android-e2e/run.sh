@@ -237,9 +237,9 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 	done
 	[ $i -lt 15 ] && ok "Settings: the subscription is added and updated" || bad "Settings: subscription"
 	shot 7-settings
-	# Per-app VPN: "Only selected" with nothing chosen opens the picker;
+	# Per-app VPN: "Only these" with nothing chosen opens the picker;
 	# choose Chrome and save.
-	if python3 "$HERE/ui.py" tap "Only selected" && sleep 2 && python3 "$HERE/ui.py" tap Chrome && python3 "$HERE/ui.py" tap Save; then
+	if python3 "$HERE/ui.py" tap "Only these" && sleep 2 && python3 "$HERE/ui.py" tap Chrome && python3 "$HERE/ui.py" tap Save; then
 		sleep 3
 		python3 "$HERE/ui.py" has "Choose apps (1 selected)" && ok "Settings: per-app VPN with one app" || bad "Settings: per-app choice not saved"
 		shot 7-per-app
