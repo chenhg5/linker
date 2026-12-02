@@ -7,15 +7,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/chenhg5/linker/internal/testutil"
 	"io"
-	"net"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -40,26 +39,7 @@ func (f *fakeProxy) Enable(h string, p int) error {
 func (f *fakeProxy) Disable() error                { f.st = sysproxy.Status{}; return nil }
 func (f *fakeProxy) Get() (sysproxy.Status, error) { return f.st, nil }
 
-func freePort(t *testing.T) int {
-	t.Helper()
-	// Shadowsocks listens on TCP and UDP on the same port, and Windows
-	// reserves some UDP ports that look free over TCP: check both.
-	for i := 0; i < 50; i++ {
-		l, err := net.Listen("tcp", "127.0.0.1:0")
-		if err != nil {
-			t.Fatal(err)
-		}
-		port := l.Addr().(*net.TCPAddr).Port
-		u, err := net.ListenPacket("udp", net.JoinHostPort("127.0.0.1", strconv.Itoa(port)))
-		l.Close()
-		if err == nil {
-			u.Close()
-			return port
-		}
-	}
-	t.Fatal("no port free for both TCP and UDP")
-	return 0
-}
+func freePort(t *testing.T) int { return testutil.FreePort(t) }
 
 type harness struct {
 	t     *testing.T
