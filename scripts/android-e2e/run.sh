@@ -107,11 +107,21 @@ start_with() {
 	adb shell appops set $PKG ACTIVATE_VPN allow
 	adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 	adb exec-in "run-as $PKG sh -c 'mkdir -p files/linker && cat > files/linker/profile.yaml'" < "$1"
-	timeout 60 adb shell am start -W -n $PKG/.MainActivity > /dev/null
-	step "wait for Connect"
-	i=0
-	until python3 "$HERE/ui.py" has Connect; do
-		i=$((i + 1)); [ $i -ge 20 ] && return 1; sleep 1
+	# Android removes the previous run's task a moment after force-stop; a
+	# launch in that window can be killed with it ("remove task"). Wait it
+	# out, and launch once more if the app does not come up.
+	sleep 3
+	for try in 1 2; do
+		step "launch ($try)"
+		timeout 30 adb shell am start -W -n $PKG/.MainActivity > /dev/null
+		step "wait for Connect"
+		i=0
+		until python3 "$HERE/ui.py" has Connect; do
+			i=$((i + 1)); [ $i -ge 15 ] && break; sleep 1
+		done
+		[ $i -lt 15 ] && break
+		[ $try -eq 2 ] && return 1
+		adb shell am force-stop $PKG; sleep 3
 	done
 	[ -n "${2:-}" ] && sleep 2 && shot "$2"
 	step "tap Connect"
