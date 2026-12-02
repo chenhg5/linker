@@ -1,10 +1,13 @@
 package singbox
 
 import (
+	"encoding/json"
 	"math"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/chenhg5/linker/internal/core"
 )
 
 var smartT0 = time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
@@ -21,28 +24,41 @@ func TestSmartScoreFormula(t *testing.T) {
 		h.add(smartResult{at: smartT0, ok: true, ms: 100})
 	}
 	s := h.score(smartT0)
-	if !near(s.Score, 100*500.0/600) || s.Success != 1 || s.Latency != 100 {
+	if !near(s.Score, 100*500.0/600) || s.Success != 1 || s.Smoothed != 1 || s.Latency != 100 || s.Few() {
 		t.Fatalf("all good: %+v", s)
 	}
-	// One failure: S = (4+1)/(5+1).
+	// One failure: the score uses S = (4+1)/(5+1); the success rate
+	// reported is 4/5 as it is. The failure does not touch the latency.
 	h.add(smartResult{at: smartT0})
 	s = h.score(smartT0)
-	if want := 5.0 / 6; math.Abs(s.Success-want) > 1e-9 || s.Down {
+	if want := 5.0 / 6; math.Abs(s.Smoothed-want) > 1e-9 || s.Down {
 		t.Fatalf("one failure: %+v", s)
+	}
+	if s.Success != 0.8 || s.Latency != 100 {
+		t.Fatalf("one failure, as reported: success %v latency %v", s.Success, s.Latency)
 	}
 	if want := 100 * (5.0 / 6) * (5.0 / 6) * 500 / 600; !near(s.Score, want) {
 		t.Fatalf("score %v, want %v", s.Score, want)
 	}
-	// Ten minutes later the same results all weigh half: S = (2+1)/(2.5+1).
+	// Ten minutes later the same results all weigh half: S = (2+1)/(2.5+1),
+	// and 2.5 is too little weight for a rate to mean much.
 	s = h.score(smartT0.Add(smartHalfLife))
-	if want := 3.0 / 3.5; math.Abs(s.Success-want) > 1e-9 {
-		t.Fatalf("decay: success %v, want %v", s.Success, want)
+	if want := 3.0 / 3.5; math.Abs(s.Smoothed-want) > 1e-9 || s.Success != 0.8 || !s.Few() {
+		t.Fatalf("decay: %+v, want smoothed %v", s, want)
 	}
-	// Nothing got through: latency is taken as smartNoLatency.
+	// Nothing got through (one failed check): the score assumes
+	// smartNoLatency, but no latency and no made-up success are reported.
 	var bad smartHistory
 	bad.add(smartResult{at: smartT0, test: true})
-	if s := bad.score(smartT0); s.Latency != smartNoLatency || !s.Down || s.Why != "health check failed" {
+	s = bad.score(smartT0)
+	if s.Latency != 0 || s.Success != 0 || !s.Few() || !s.Down || s.DownCode != smartDownCheck || s.Why != "health check failed" {
 		t.Fatalf("only a failed test: %+v", s)
+	}
+	if want := 100 * 0.25 * 500 / (500 + smartNoLatency); !near(s.Score, want) {
+		t.Fatalf("score %v, want %v", s.Score, want)
+	}
+	if d := s.describe("Test-HK"); d != "Test-HK 2 (few results)" {
+		t.Fatalf("describe: %q", d)
 	}
 }
 
@@ -60,19 +76,22 @@ func TestSmartDown(t *testing.T) {
 	var h smartHistory
 	h.add(smartResult{at: smartT0})
 	h.add(smartResult{at: smartT0})
-	if d, _ := h.down(); d {
+	if d, _, _ := h.down(); d {
 		t.Fatal("down after 2 failures")
 	}
 	h.add(smartResult{at: smartT0})
-	if d, why := h.down(); !d || why != "3 connection failures in a row" {
-		t.Fatalf("3 failures: %v %q", d, why)
+	if d, code, why := h.down(); !d || code != smartDownFailures || why != "3 connection failures in a row" {
+		t.Fatalf("3 failures: %v %q %q", d, code, why)
+	}
+	if s := h.score(smartT0); s.Failures != 3 || s.DownCode != smartDownFailures {
+		t.Fatalf("score: %+v", s)
 	}
 	h.add(smartResult{at: smartT0, ok: true, ms: 50})
-	if d, _ := h.down(); d {
+	if d, _, _ := h.down(); d {
 		t.Fatal("still down after a success")
 	}
 	h.add(smartResult{at: smartT0, test: true})
-	if d, _ := h.down(); !d {
+	if d, code, _ := h.down(); !d || code != smartDownCheck {
 		t.Fatal("not down after a failed check")
 	}
 }
@@ -248,5 +267,32 @@ func TestSmartWaitsForTheCurrentMembersFirstResult(t *testing.T) {
 	scores[0] = smartScore{Down: true, Why: "health check failed"}
 	if next, move := smartDecide(0, scores, smartT0, smartT0); next != 1 || move != smartFailover {
 		t.Fatalf("got %d %v", next, move)
+	}
+}
+
+// TestSmartScoresReported: what GET /v1/groups shows for a member. One
+// failed check (the iOS Test-HK case) is down for that reason, with too
+// few results for a rate and no latency, not "51%, 5000 ms".
+func TestSmartScoresReported(t *testing.T) {
+	s := &smart{tags: []string{"Test-HK", "JP", "US"}, hist: make([]smartHistory, 3), now: func() time.Time { return smartT0 }}
+	s.hist[0].add(smartResult{at: smartT0, test: true})
+	for range 5 {
+		s.hist[1].add(smartResult{at: smartT0, ok: true, ms: 120})
+	}
+	s.hist[1].add(smartResult{at: smartT0})
+	scores, _ := s.Scores()
+	hk, jp, us := scores["Test-HK"], scores["JP"], scores["US"]
+	if hk != (core.MemberScore{Score: 2, SuccessRate: 0, Samples: 1, Few: true, Down: true, DownReason: "check"}) {
+		t.Fatalf("Test-HK: %+v", hk)
+	}
+	if b, _ := json.Marshal(hk); strings.Contains(string(b), "latency_ms") {
+		t.Fatalf("Test-HK has a latency: %s", b)
+	}
+	// 5 of 6 worked: 0.83 as it is (the score's smoothed rate is 6/7).
+	if jp.SuccessRate != 0.83 || jp.LatencyMS != 120 || jp.Few || jp.Down || jp.Failures != 1 || jp.Samples != 6 {
+		t.Fatalf("JP: %+v", jp)
+	}
+	if us != (core.MemberScore{}) {
+		t.Fatalf("US (not tested): %+v", us)
 	}
 }
