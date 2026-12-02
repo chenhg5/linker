@@ -270,6 +270,7 @@
 "pol.switchDownFailures" = "{from} 無法使用：連續 {n} 次連線失敗";
 "pol.test" = "測速";
 "pol.title" = "策略群組";
+"pol.using" = "正在使用：{name}";
 "pol.via" = "經由";
 "pol.viaCleared" = "{name} 現在直接連線";
 "pol.viaDirect" = "直連";
