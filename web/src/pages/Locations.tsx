@@ -393,7 +393,7 @@ export default function Locations() {
           <ClipboardPaste size={13} /> {t("loc.add")}
         </button>
       </PageHeader>
-      <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto px-10 pb-10">
+      <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10">
         {selected === "DIRECT" && members.length > 0 && (
           <div className="card flex items-center gap-3 border-l-[3px] border-accent p-4 text-[13px]" role="status">
             <div className="min-w-0 flex-1">

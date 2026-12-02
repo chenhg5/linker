@@ -771,6 +771,70 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "popovers stay inside the window and never widen the page (Lines, Requests, Policy groups; 1100 and 860)", async () => {
+      // Eight regions, so every chip row has a "More" at its right end.
+      const places = ["🇯🇵 Tokyo", "🇺🇸 Seattle", "🇭🇰 Hong Kong", "🇸🇬 Singapore", "🇩🇪 Frankfurt", "🇬🇧 London", "🇰🇷 Seoul", "🇹🇼 Taipei"];
+      const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
+      const names = Array.from({ length: 24 }, (_, i) => `${places[i % places.length]} W${String(i).padStart(2, "0")}`);
+      await api("POST", "/v1/nodes/import", { text: names.map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n") });
+      // inside: the page and the main area do not scroll sideways and the
+      // open panel lies within the window.
+      const inside = () =>
+        page.evaluate(() => {
+          const out = [];
+          const de = document.documentElement;
+          if (de.scrollWidth > de.clientWidth + 1) out.push(`page ${de.scrollWidth} > ${de.clientWidth}`);
+          for (const el of document.querySelectorAll("main, main *")) {
+            const cs = getComputedStyle(el);
+            if (["auto", "scroll"].includes(cs.overflowY) && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 200 && !el.closest("[role=dialog], [aria-hidden]"))
+              out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 3).join(".")} ${el.scrollWidth} > ${el.clientWidth}`);
+          }
+          for (const d of document.querySelectorAll("main [role=dialog]")) {
+            const r = d.getBoundingClientRect();
+            if (r.left < 0 || r.right > de.clientWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1) out.push(`panel at ${Math.round(r.left)}..${Math.round(r.right)} x ${Math.round(r.top)}..${Math.round(r.bottom)}`);
+          }
+          return out;
+        });
+      const check = async (where, open) => {
+        await open();
+        await page.locator("main [role=dialog]").first().waitFor();
+        await sleep(100);
+        const found = await inside();
+        await page.keyboard.press("Escape");
+        if (found.length) throw new Error(`${where}: ${found.join("; ")}`);
+      };
+      try {
+        for (const width of [1100, 860]) {
+          await page.setViewportSize({ width, height: 800 });
+          await go("locations");
+          await page.locator("main [data-line]").first().waitFor();
+          await check(`Lines More ${width}`, () => page.locator("main [data-more]").first().click());
+          await check(`Lines Filters ${width}`, () => page.locator("main [data-filters-button]").click());
+          await go("requests");
+          await check(`Requests Filters ${width}`, () => page.locator("main [data-filters-button]").click());
+          await go("policies");
+          const card = page.locator('main [data-group="Proxy"]');
+          await card.waitFor();
+          await check(`Policy group More ${width}`, () => card.locator("[data-more]").click());
+          // The group's More is at the right edge of the window.
+          const right = await card.locator("[data-more]").evaluate((el) => document.documentElement.clientWidth - el.getBoundingClientRect().right);
+          if (right > 320) throw new Error(`the group's More is not near the right edge (${Math.round(right)}px from it)`);
+        }
+        // The group header says what is used in a quiet line, no pill; the
+        // member's card carries the tag.
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        await go("policies");
+        const head = page.locator('main [data-group="Proxy"] [data-group-current]');
+        await until(async () => /^Using: Tokyo 01/.test(await head.innerText()), "the group's using line");
+        if (await head.locator("span.rounded-full").count()) throw new Error("a pill in the group header");
+        const member = page.locator('main [data-group="Proxy"] [data-member="Tokyo 01"]');
+        if (!(await member.innerText()).includes("Current")) throw new Error("the current member has no tag");
+      } finally {
+        await page.setViewportSize({ width: 1100, height: 800 });
+        await api("POST", "/v1/nodes/remove", { names });
+      }
+    });
+
     await step(page, problems, shots, "Settings: 繁體中文 switches the pages, font and <html lang>, and back", async () => {
       await go("settings");
       await page.locator("main button", { hasText: /^繁體中文$/ }).click();

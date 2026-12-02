@@ -169,7 +169,7 @@ export default function Requests() {
         <FilterSummary active={state !== "all" || active.length > 0 || needle !== ""} onClear={clear} text={t("req.shown", { n: rows.length, total: all.length })} />
       </div>
       <div className="relative flex min-h-0 flex-1 gap-4 px-10 pb-10">
-        <div className="min-w-0 flex-1 overflow-y-auto">
+        <div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
           {!data ? (
             <PageLoad error={error} onRetry={reload} />
           ) : rows.length === 0 ? (

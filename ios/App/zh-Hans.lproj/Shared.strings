@@ -197,6 +197,7 @@
 "pol.switchDownFailures" = "{from} 不可用：连续 {n} 次连接失败";
 "pol.test" = "测速";
 "pol.title" = "策略组";
+"pol.using" = "正在使用：{name}";
 "pol.via" = "经由";
 "pol.viaCleared" = "{name} 现在直接连接";
 "pol.viaDirect" = "直连";

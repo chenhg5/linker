@@ -173,7 +173,7 @@ function FitChips({
   }, [keys, options.length]);
   const shown = head.slice(0, fits);
   const rest = options.filter((o) => !shown.includes(o));
-  const more = usePopover();
+  const more = usePopover("start");
   return (
     <div ref={boxRef} className="relative flex min-w-0 flex-1 items-center gap-1.5" role="group" aria-label={label}>
       <div aria-hidden className="pointer-events-none invisible absolute inset-0 overflow-hidden">
@@ -210,13 +210,7 @@ function FitChips({
             {t("loc.moreRegions", { n: rest.length })}
           </button>
           {more.open && (
-            <div
-              ref={more.panelRef}
-              role="dialog"
-              aria-label={label}
-              onKeyDown={more.onKeyDown}
-              className={`${popoverClass} left-0 right-auto w-[min(26rem,calc(100vw-2rem))]`}
-            >
+            <div ref={more.panelRef} role="dialog" aria-label={label} onKeyDown={more.onKeyDown} className={`${popoverClass} w-[26rem]`} style={more.pos}>
               <div className="flex flex-wrap gap-1.5">
                 {rest.map((o) => (
                   <Chip
@@ -306,13 +300,23 @@ export function DelayCell({ d, className = "", empty, inline }: { d?: Delay; cla
   );
 }
 
-// The popovers (Filters, More): below their button, closed by Esc (focus
-// back on the button), a click outside or Tab past the end; opening moves
-// focus to the first control inside.
-export const popoverClass = "card absolute right-0 top-full z-30 mt-2 max-h-[70vh] overflow-y-auto p-3 shadow-lg";
+// The popovers (Filters, More): below their button, kept inside the
+// window (placed against the viewport, so they never widen the page;
+// above the button when there is no room below), following the button
+// when the page scrolls; closed by Esc (focus back on the button), a click
+// outside, Tab past the end or the button leaving the window; opening
+// moves focus to the first control inside.
+export const popoverClass = "card fixed z-40 overflow-y-auto p-3 shadow-lg";
 
-export function usePopover() {
+const EDGE = 8;
+// Where a panel waits while it is measured: off screen rather than
+// invisible, since visibility would also be animated by controls inside
+// that transition all properties, and keep them from taking focus.
+const OFFSTAGE: React.CSSProperties = { top: 0, left: -10000 };
+
+export function usePopover(align: "start" | "end" = "end") {
   const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState<React.CSSProperties>(OFFSTAGE);
   const wrapRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -320,15 +324,59 @@ export function usePopover() {
     setOpen(false);
     if (refocus) buttonRef.current?.focus();
   }, []);
+  // place puts the panel by its button, inside the window; false when the
+  // button is out of sight.
+  const place = useCallback((): boolean => {
+    const b = buttonRef.current?.getBoundingClientRect();
+    const panel = panelRef.current;
+    if (!b || !panel) return false;
+    const vw = document.documentElement.clientWidth;
+    const vh = window.innerHeight;
+    if (b.bottom < 0 || b.top > vh) return false;
+    const w = Math.min(panel.offsetWidth, vw - 2 * EDGE);
+    const left = Math.max(EDGE, Math.min(align === "end" ? b.right - w : b.left, vw - w - EDGE));
+    const below = vh - b.bottom - EDGE - 8;
+    const above = b.top - EDGE - 8;
+    const up = panel.scrollHeight > below && above > below;
+    setPos({ left, width: w, maxHeight: Math.max(120, up ? above : below), ...(up ? { bottom: vh - b.top + 8 } : { top: b.bottom + 8 }) });
+    return true;
+  }, [align]);
+  useLayoutEffect(() => {
+    if (!open) setPos(OFFSTAGE);
+    else place();
+  }, [open, place]);
+  // Focus moves in once the panel is placed, a frame later so the browser
+  // has shown it.
+  const placed = open && pos !== OFFSTAGE;
+  useEffect(() => {
+    if (!placed) return;
+    const id = requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>("button:not([disabled]), input, select")?.focus());
+    return () => cancelAnimationFrame(id);
+  }, [placed]);
   useEffect(() => {
     if (!open) return;
-    panelRef.current?.querySelector<HTMLElement>("button:not([disabled]), input, select")?.focus();
     const outside = (e: MouseEvent) => !wrapRef.current?.contains(e.target as Node) && setOpen(false);
+    // Scrolling or resizing moves the panel with its button; once the
+    // button is out of sight the panel closes.
+    let frame = 0;
+    const away = (e: Event) => {
+      if (panelRef.current?.contains(e.target as Node)) return;
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => !place() && setOpen(false));
+    };
     document.addEventListener("mousedown", outside);
-    return () => document.removeEventListener("mousedown", outside);
-  }, [open]);
+    window.addEventListener("scroll", away, true);
+    window.addEventListener("resize", away);
+    return () => {
+      document.removeEventListener("mousedown", outside);
+      window.removeEventListener("scroll", away, true);
+      window.removeEventListener("resize", away);
+      cancelAnimationFrame(frame);
+    };
+  }, [open, place]);
   return {
     open,
+    pos,
     wrapRef,
     buttonRef,
     panelRef,
@@ -371,7 +419,8 @@ export function FilterPopover({ count: n, children }: { count: number; children:
           role="dialog"
           aria-label={t("req.filters")}
           onKeyDown={p.onKeyDown}
-          className={`${popoverClass} w-[min(30rem,calc(100vw-2rem))] space-y-3`}
+          className={`${popoverClass} w-[30rem] space-y-3`}
+          style={p.pos}
         >
           {children}
         </div>

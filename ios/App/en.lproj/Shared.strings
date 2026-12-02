@@ -197,6 +197,7 @@
 "pol.switchDownFailures" = "{from} was down: {n, plural, one {# connection} other {# connections in a row}} failed";
 "pol.test" = "Test speed";
 "pol.title" = "Policy groups";
+"pol.using" = "Using: {name}";
 "pol.via" = "Via";
 "pol.viaCleared" = "{name} now connects directly";
 "pol.viaDirect" = "Direct";
