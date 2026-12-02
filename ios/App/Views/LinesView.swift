@@ -27,7 +27,7 @@ struct LinesView: View {
             .navigationTitle("Lines")
             .toolbar {
                 if let group = model.mainGroup {
-                    Button("Test") { model.test(group: group.name) }
+                    Button(Words.ui("pol.test")) { model.test(group: group.name) }
                         .disabled(model.busy)
                 }
             }
@@ -171,15 +171,20 @@ private struct GroupMembers: View {
         let current = group.type == "load-balance" ? nil : group.selected
         Section {
             ForEach(members, id: \.self) { m in
-                Button {
-                    if group.type == "select", m != group.selected {
-                        model.select(group: group.name, member: m)
+                // Only a select group is picked by hand. Other groups'
+                // rows are plain (not disabled, which would grey them out).
+                if group.type == "select" {
+                    Button {
+                        if m != group.selected {
+                            model.select(group: group.name, member: m)
+                        }
+                    } label: {
+                        MemberRow(group: group, member: m, current: m == current)
                     }
-                } label: {
+                    .buttonStyle(.plain)
+                } else {
                     MemberRow(group: group, member: m, current: m == current)
                 }
-                .buttonStyle(.plain)
-                .disabled(group.type != "select")
             }
         } header: {
             Text(group.name)
@@ -215,14 +220,16 @@ private struct MemberRow: View {
                     }
                 }
                 Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                if let scores = group.scores {
-                    Text(scoreDetail(scores[member])).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                if let scores = group.scores, let line = scoreLine(scores[member]) {
+                    Text(line).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             Spacer()
             DelayLabel(delay: model.delays[member])
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(group.scores.map { scoreDetail($0[member]) } ?? "")
     }
 
     /// "vless · grpc · reality", "built-in" or "group".
@@ -232,8 +239,31 @@ private struct MemberRow: View {
         return Words.ui("pol.group")
     }
 
-    /// Why it is down first; no percentage from too few results; no
-    /// average time when nothing worked (as the desktop's Policy groups page).
+    /// A smart member's state in one line, by the desktop's rules: why it
+    /// is down, "just started" when there are too few results for a rate,
+    /// else the success rate; then the average time when something worked.
+    /// The badge shows the score.
+    private func scoreLine(_ sc: MemberScore?) -> String? {
+        guard let sc, sc.samples > 0 else { return nil }
+        var parts: [String] = []
+        if sc.down == true, sc.downReason == "failures" {
+            parts.append(Words.ui("pol.scoreDownFailures", ["n": String(sc.failures ?? 0)]))
+        } else if sc.down == true, sc.downReason == "check" {
+            parts.append(Words.ui("pol.scoreDownCheck"))
+        } else if sc.down == true {
+            parts.append(Words.ui("pol.scoreDown"))
+        } else if sc.few == true {
+            parts.append(Words.ui("pol.scoreFew"))
+        } else {
+            parts.append("\(Int((sc.successRate * 100).rounded()))%")
+        }
+        if let ms = sc.latencyMs, ms > 0 { parts.append("\(ms) ms") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The desktop's full sentences, read out by VoiceOver: why it is down
+    /// first; no percentage from too few results; no average time when
+    /// nothing worked (as the desktop's Policy groups page).
     private func scoreDetail(_ sc: MemberScore?) -> String {
         guard let sc, sc.samples > 0 else { return Words.ui("pol.scoreDetailNone") }
         var lines: [String] = []
@@ -255,8 +285,8 @@ private struct MemberRow: View {
     }
 }
 
-/// A smart group member's score: "score 87", why it is down, "just
-/// started" or "not tested".
+/// A smart group member's score: "score 87" (red when down, grey when
+/// there are too few results), or "not tested". The line under it says why.
 private struct ScoreBadge: View {
     let score: MemberScore?
 
@@ -264,12 +294,7 @@ private struct ScoreBadge: View {
         let down = score?.down == true
         let untested = score == nil || score?.samples == 0
         let few = score?.few == true
-        let text = untested ? Words.ui("pol.scoreUntested")
-            : down && score?.downReason == "failures" ? Words.ui("pol.scoreDownFailures", ["n": String(score?.failures ?? 0)])
-            : down && score?.downReason == "check" ? Words.ui("pol.scoreDownCheck")
-            : down ? Words.ui("pol.scoreDown")
-            : few ? Words.ui("pol.scoreFew")
-            : Words.ui("pol.score", ["n": String(score?.score ?? 0)])
+        let text = untested ? Words.ui("pol.scoreUntested") : Words.ui("pol.score", ["n": String(score?.score ?? 0)])
         let tone: Color = down ? .red : untested || few ? .secondary : .accentColor
         Text(text)
             .font(.caption2.weight(.medium).monospacedDigit())

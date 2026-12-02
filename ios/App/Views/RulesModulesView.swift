@@ -43,11 +43,14 @@ private struct RuleRow: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("\(index)").font(.caption2.monospacedDigit()).foregroundStyle(.secondary).frame(minWidth: 20, alignment: .trailing)
             VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 6) {
+                // The tag stays on the first line, whole; a long rule wraps.
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
                     Text(what).font(.callout).lineLimit(2)
                     if let tag = sourceTag {
                         Text(tag)
                             .font(.caption2)
+                            .lineLimit(1)
+                            .fixedSize()
                             .padding(.horizontal, 4)
                             .overlay(RoundedRectangle(cornerRadius: 3).stroke(Color.secondary.opacity(0.4)))
                             .foregroundStyle(.secondary)
