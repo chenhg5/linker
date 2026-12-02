@@ -103,6 +103,13 @@ struct Change: Decodable {
     var summaryCode: String?
     var summaryArgs: [String: String]?
     var warnings: [String]?
+    /// Set when the change picked a line on its own.
+    var selected: Selection?
+
+    struct Selection: Decodable {
+        var group: String
+        var member: String
+    }
 
     /// What the change did, in the person's language when the code is known.
     var text: String {
@@ -184,7 +191,61 @@ struct SubscriptionAdd: Encodable {
     var name: String
     var url: String
     var group: String
+    var interval: String
     var update: Bool
 }
+
+/// One entry of GET /v1/subscriptions. The URL comes masked
+/// (scheme://host/…): the app never needs the secret part.
+struct SubscriptionInfo: Decodable, Identifiable {
+    var name: String
+    var url: String
+    var interval: String?
+    var filter: String?
+    var exclude: String?
+    var rename: [Ignored]?
+    var flag: Bool?
+    var nodes: Int
+    var updatedAt: String?
+    var lastError: String?
+    var lastErrorCode: String?
+    var lastErrorArgs: [String: String]?
+    var failures: Int?
+    var usage: SubscriptionUsage?
+
+    var id: String { name }
+
+    /// Filtered, renamed or flagged by the person.
+    var customized: Bool {
+        !(filter ?? "").isEmpty || !(exclude ?? "").isEmpty || !(rename ?? []).isEmpty || flag == true
+    }
+}
+
+/// The plan as the provider reports it.
+struct SubscriptionUsage: Decodable {
+    var used: Int64
+    var total: Int64
+    var remaining: Int64
+    var expire: String?
+    var daysLeft: Int?
+    var alert: String?
+}
+
+/// One result of POST /v1/subscriptions/update.
+struct SubscriptionUpdateResult: Decodable {
+    var name: String
+    var nodes: Int
+    var error: String?
+    var errorCode: String?
+    var errorArgs: [String: String]?
+}
+
+/// Names to act on; nil means all.
+struct NamesRequest: Encodable {
+    var names: [String]?
+}
+
+/// A JSON value the app does not read.
+struct Ignored: Decodable {}
 
 struct Empty: Encodable {}

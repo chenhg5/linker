@@ -12,6 +12,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var delays: [String: Delay] = [:]
     @Published private(set) var busy = false
     @Published var errorMessage: String?
+    @Published private(set) var subscriptions: [SubscriptionInfo]?
+    /// A short confirmation, shown for a moment (ContentView).
+    @Published var notice: String?
 
     private var client: LinkerClient?
     private var timer: Timer?
@@ -113,11 +116,78 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func addSubscription(name: String, url: String) {
+    // MARK: Subscriptions (web/src/pages/Subscriptions.tsx)
+
+    func loadSubscriptions() {
         perform { client in
-            try client.post("/v1/subscriptions/add", SubscriptionAdd(name: name, url: url, group: "Proxy", update: true))
-            return nil
+            let list = try client.get("/v1/subscriptions", as: [SubscriptionInfo].self)
+            return { model in model.subscriptions = list }
         }
+    }
+
+    /// Adds and fetches a subscription. Its lines join the main group, it
+    /// updates every 12 hours, and it is named after its host by default:
+    /// as on the desktop.
+    func addSubscription(name: String, url: String, done: @escaping @MainActor () -> Void) {
+        let trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        let named = name.trimmingCharacters(in: .whitespaces)
+        let n = named.isEmpty ? Self.subscriptionName(trimmed) ?? Words.ui("sub.defaultName") : named
+        let group = mainGroup?.name ?? "Proxy"
+        let auto = Words.ui("home.auto")
+        let groups = status?.groups ?? []
+        perform { client in
+            let ch = try client.post("/v1/subscriptions/add", SubscriptionAdd(name: n, url: trimmed, group: group, interval: "12h", update: true))
+            let list = try client.get("/v1/subscriptions", as: [SubscriptionInfo].self)
+            return { model in
+                model.subscriptions = list
+                if let sel = ch.selected {
+                    let line = groups.contains { $0.name == sel.member && $0.type == "url-test" } ? auto : sel.member
+                    model.notice = Words.ui("sub.addedSelected", ["name": n, "line": line])
+                } else {
+                    model.notice = Words.ui("sub.addedToast", ["name": n])
+                }
+                done()
+            }
+        }
+    }
+
+    /// Updates the named subscriptions, or all; says how each went.
+    func updateSubscriptions(_ name: String? = nil) {
+        perform { client in
+            let results = try client.post("/v1/subscriptions/update", NamesRequest(names: name.map { [$0] }), as: [SubscriptionUpdateResult].self)
+            let list = try client.get("/v1/subscriptions", as: [SubscriptionInfo].self)
+            return { model in
+                model.subscriptions = list
+                let lines = results.map { r -> String in
+                    if let error = r.error, !error.isEmpty {
+                        return "\(r.name): " + (Words.reason(r.errorCode, r.errorArgs)?.text ?? error)
+                    }
+                    return Words.ui("sub.nodesResult", ["name": r.name, "n": String(r.nodes)])
+                }
+                if results.contains(where: { !($0.error ?? "").isEmpty }) {
+                    model.errorMessage = lines.joined(separator: "\n")
+                } else {
+                    model.notice = lines.joined(separator: "\n")
+                }
+            }
+        }
+    }
+
+    func removeSubscription(_ name: String) {
+        perform { client in
+            let ch = try client.post("/v1/subscriptions/remove", NamesRequest(names: [name]))
+            let list = try client.get("/v1/subscriptions", as: [SubscriptionInfo].self)
+            return { model in
+                model.subscriptions = list
+                model.notice = ch.text
+            }
+        }
+    }
+
+    /// The host of a subscription URL, without www.: its default name.
+    static func subscriptionName(_ url: String) -> String? {
+        guard let host = URL(string: url)?.host, !host.isEmpty else { return nil }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
     }
 
     // MARK: Plumbing
