@@ -284,3 +284,65 @@ struct NamesRequest: Encodable {
 struct Ignored: Decodable {}
 
 struct Empty: Encodable {}
+
+/// GET /v1/rules: the rules in the order they are checked.
+struct RuleList: Decodable {
+    var rules: [RuleInfo]
+}
+
+struct RuleInfo: Decodable {
+    var type: String
+    var value: String?
+    var policy: String
+    var line: String
+    var conditions: [Ignored]?
+    /// Where it comes from: manual, final, module, device, temporary, ...
+    var source: String?
+    var error: String?
+}
+
+/// GET /v1/modules.
+struct ModuleList: Decodable {
+    var modules: [ModuleInfo]
+}
+
+struct ModuleInfo: Decodable {
+    var name: String
+    var description: String?
+    /// The module's address (masked) when remote.
+    var source: String
+    var remote: Bool
+    var enabled: Bool
+    var via: String
+    var rules: [String]
+    var hosts: Int
+    var dnsPolicy: Int
+    var skipped: [ModuleSkip]?
+    var leftOut: [String]?
+    var lastError: String?
+    var update: Ignored?
+}
+
+/// A part of a module Linker did not take, and why.
+struct ModuleSkip: Decodable {
+    var section: String
+    var line: Int?
+    var lines: Int?
+    var code: String
+    var key: String?
+    var reason: String?
+
+    /// "[Script] line 12: …", as the desktop's skipText.
+    var text: String {
+        let where_: String
+        if let line, line > 0 {
+            where_ = Words.ui("mod.skip.line", ["section": section, "line": String(line)])
+        } else if let lines, lines > 0 {
+            where_ = Words.ui("mod.skip.lines", ["section": section, "n": String(lines)])
+        } else {
+            where_ = "[\(section)]"
+        }
+        let why = Words.text("mod.reason.\(code)", ["key": key ?? ""]) ?? reason ?? code
+        return "\(where_): \(why)"
+    }
+}

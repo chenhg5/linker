@@ -14,6 +14,16 @@ struct SettingsView: View {
                     } label: {
                         Label(Words.ui("sub.title"), systemImage: "dot.radiowaves.up.forward")
                     }
+                    NavigationLink {
+                        RulesView()
+                    } label: {
+                        Label(Words.ui("rules.title"), systemImage: "list.number")
+                    }
+                    NavigationLink {
+                        ModulesView()
+                    } label: {
+                        Label(Words.ui("mod.title"), systemImage: "puzzlepiece.extension")
+                    }
                 }
 
                 Section {
