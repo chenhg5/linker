@@ -1304,8 +1304,17 @@ func init() {
 					fmt.Fprintf(w, "Linker %s does not update itself: %s\n", u.Current, u.Disabled)
 				case u.Error != "":
 					fmt.Fprintf(w, "could not check: %s\n", u.Error)
+				case u.Downloading && u.Progress != nil && u.Progress.Total > 0:
+					fmt.Fprintf(w, "downloading Linker %s: %d%%\n", u.Latest, u.Progress.Done*100/u.Progress.Total)
+				case u.Downloading:
+					fmt.Fprintf(w, "downloading Linker %s\n", u.Latest)
+				case u.Newer && u.Downloaded:
+					fmt.Fprintf(w, "Linker %s is downloaded; `linker update install` installs it and restarts (this is %s)\n", u.Latest, u.Current)
 				case u.Newer:
 					fmt.Fprintf(w, "Linker %s is out (this is %s): %s\n", u.Latest, u.Current, u.URL)
+					if u.DownloadError != "" {
+						fmt.Fprintf(w, "the last download failed: %s\n", u.DownloadError)
+					}
 				default:
 					fmt.Fprintf(w, "Linker %s is up to date (latest %s)\n", u.Current, u.Latest)
 				}
@@ -1316,6 +1325,13 @@ func init() {
 			Summary: "download the latest release, verify it, and let the app install it and restart (desktop app only)",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[api.UpdateInfo](ctx, e, http.MethodPost, "/v1/update/install", struct{}{})
+			},
+		},
+		{
+			Noun: "update", Verb: "cancel",
+			Summary: "stop the update download under way (its partial file is removed)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.UpdateInfo](ctx, e, http.MethodPost, "/v1/update/cancel", struct{}{})
 			},
 		},
 		{

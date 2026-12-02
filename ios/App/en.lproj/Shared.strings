@@ -324,6 +324,9 @@
 "reason.sub.network.hint" = "Check your network and the address. Some providers block updates until you are connected through one of their lines.";
 "reason.sysproxy.na" = "This system cannot set the system proxy automatically";
 "reason.sysproxy.na.hint" = "Set your apps or browser to use Linker's address yourself.";
+"reason.update.checksum" = "The file failed its integrity check";
+"reason.update.network" = "Couldn't reach the download server";
+"reason.update.server" = "The download server returned an error";
 "req.active" = "Open";
 "req.age" = "Age";
 "req.all" = "All";
