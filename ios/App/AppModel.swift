@@ -16,6 +16,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var subscriptions: [SubscriptionInfo]?
     /// Nodes by name, for the policy groups' member subtitles.
     @Published private(set) var nodes: [String: NodeBrief] = [:]
+    /// Where each line's real exit is, as Linker measured it.
+    @Published private(set) var regions: [String: RegionInfo] = [:]
     @Published private(set) var rules: [RuleInfo]?
     @Published private(set) var modules: [ModuleInfo]?
     /// A short confirmation, shown for a moment (ContentView).
@@ -161,11 +163,68 @@ final class AppModel: ObservableObject {
     }
 
     func test(group: String) {
+        runTest(TestRequest(group: group))
+    }
+
+    /// Tests these lines (the ones the Lines page shows).
+    func test(names: [String]) {
+        guard !names.isEmpty else { return }
+        runTest(TestRequest(names: names))
+    }
+
+    private func runTest(_ request: TestRequest) {
         perform { client in
-            let result = try client.post("/v1/test", TestRequest(group: group), as: TestResult.self)
+            let result = try client.post("/v1/test", request, as: TestResult.self)
+            let now = ISO8601DateFormatter().string(from: .now)
             return { model in
-                for d in result.results { model.delays[d.name] = d }
+                for var d in result.results {
+                    d.at = d.at ?? now
+                    model.delays[d.name] = d
+                }
             }
+        }
+    }
+
+    /// The last test of every line, kept across restarts; results already
+    /// here (from tests this session) stay.
+    func loadDelays() {
+        guard let client else { return }
+        Task {
+            if let cache: DelayCache = await background({ try client.get("/v1/delays?max_age=0", as: DelayCache.self) }) {
+                for (name, c) in cache.delays where delays[name] == nil {
+                    delays[name] = Delay(name: name, ms: c.ms, error: c.error, at: c.at, errorCode: c.errorCode)
+                }
+            }
+        }
+    }
+
+    func loadRegions() {
+        guard let client else { return }
+        Task {
+            if let r: [String: RegionInfo] = await background({ try client.get("/v1/regions", as: [String: RegionInfo].self) }) {
+                regions = r
+            }
+        }
+    }
+
+    /// Chooses a line in the main group: "Now using Japan".
+    func choose(_ member: String) {
+        guard let group = mainGroup, group.selected != member else { return }
+        let auto = Words.ui("home.auto")
+        let place = status?.groups?.contains(where: { $0.name == member && $0.type == "url-test" }) == true
+            ? auto
+            : placeOf(member, country: regions[member]?.country, city: regions[member]?.city).place
+        perform { client in
+            try client.post("/v1/groups/select", SelectRequest(group: group.name, member: member))
+            return { model in model.notice = Words.ui("loc.switched", ["place": place]) }
+        }
+    }
+
+    /// Names a line; an empty name removes the nickname.
+    func setNickname(_ name: String, _ nickname: String) {
+        perform { client in
+            let ch = try client.post("/v1/nodes/nickname", NicknameRequest(name: name, nickname: nickname))
+            return { model in model.notice = ch.text }
         }
     }
 
