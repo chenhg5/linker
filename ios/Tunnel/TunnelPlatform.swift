@@ -140,8 +140,11 @@ final class TunnelPlatform: NSObject, LinkerkitPlatformProtocol {
 
     /// iOS does not say which app a connection belongs to.
     func findsConnectionOwners() -> Bool { false }
-    func connectionOwnerJSON(_ ipProtocol: Int32, srcAddr: String?, srcPort: Int32, dstAddr: String?, dstPort: Int32) throws -> String {
-        throw TunnelError("not supported on iOS")
+    /// gomobile returns a non-optional string here, so Swift sees the
+    /// error as a pointer rather than `throws`.
+    func connectionOwnerJSON(_ ipProtocol: Int32, srcAddr: String?, srcPort: Int32, dstAddr: String?, dstPort: Int32, error: NSErrorPointer) -> String {
+        error?.pointee = TunnelError("not supported on iOS") as NSError
+        return ""
     }
 }
 
