@@ -292,6 +292,9 @@ func TestFilteredInputLifetimeAndFailedReload(t *testing.T) {
 }
 
 func TestPrepareInputsRejectsWritableStorageAndCleansPartialCopies(t *testing.T) {
+	if _, err := privateInputDirectory("."); err == nil {
+		t.Fatal("accepted relative helper input storage")
+	}
 	home, dir := t.TempDir(), privateDir(t)
 	source := writeInput(t, home, "ca.pem", "authorized")
 	if err := os.Chmod(dir, 0777); err != nil {

@@ -167,6 +167,9 @@ func validateInputPath(path, home string) (string, error) {
 }
 
 func privateInputDirectory(dir string) (string, error) {
+	if !filepath.IsAbs(dir) {
+		return "", errors.New("helper input storage must be absolute")
+	}
 	real, err := filepath.EvalSymlinks(dir)
 	if err != nil {
 		return "", err
