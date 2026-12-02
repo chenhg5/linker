@@ -1,11 +1,11 @@
 import { changeText } from "../errors";
 import { useState } from "react";
-import { ArrowDownUp, Download, Layers, Loader2, Plus, Search, Share2, Trash2, Zap } from "lucide-react";
+import { ArrowDownUp, Download, Layers, Loader2, Plus, Share2, Trash2, Zap } from "lucide-react";
 import { api, type GroupState, type NodeInfo } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
-import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchField, useDebounced, useStored } from "../components/filters";
+import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
 import { Flag } from "../components/Flag";
 import { countryName, placeOf } from "../region";
 import { ImportDialog } from "../components/dialogs";
@@ -115,16 +115,7 @@ export default function Policies() {
   return (
     <>
       <PageHeader title={t("pol.title")} subtitle={t("pol.subtitle")}>
-        <div className="relative min-w-0">
-          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            className="field w-32 pl-7 lg:w-44"
-            placeholder={t("pol.search")}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label={t("pol.search")}
-          />
-        </div>
+        <SearchToggle hotkey value={q} onChange={setQ} placeholder={t("pol.search")} />
         <button
           className={`btn-ghost shrink-0 whitespace-nowrap ${byLatency ? "border-accent text-accent" : ""}`}
           onClick={() => setByLatency((v) => !v)}
@@ -368,16 +359,19 @@ function GroupCard({
       )}
       {many && (
         <div className="mb-3 space-y-2">
-          <SearchField value={q} onChange={setQ} placeholder={t("pol.searchGroup", { group: g.name })} />
-          {regionOptions.length > 1 && <FilterChips label={t("loc.filterRegion")} value={regionOn} onChange={setRegion} options={regionOptions} />}
-          {shown.length !== members.length && (
-            <FilterSummary
-              shown={shown.length}
-              total={members.length}
-              onClear={() => (setQ(""), setRegion("all"))}
-              text={t("pol.shown", { n: shown.length, total: members.length })}
-            />
-          )}
+          <div className="flex items-center gap-2">
+            {regionOptions.length > 1 ? (
+              <FilterChips fit max={5} label={t("loc.filterRegion")} value={regionOn} onChange={setRegion} options={regionOptions} />
+            ) : (
+              <div className="flex-1" />
+            )}
+            <SearchToggle value={q} onChange={setQ} placeholder={t("pol.searchGroup", { group: g.name })} />
+          </div>
+          <FilterSummary
+            active={qd !== "" || regionOn !== "all"}
+            onClear={() => (setQ(""), setRegion("all"))}
+            text={t("pol.shown", { n: shown.length, total: members.length })}
+          />
         </div>
       )}
       <div

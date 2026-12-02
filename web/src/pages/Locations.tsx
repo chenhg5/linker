@@ -7,7 +7,7 @@ import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, exitPath, mainGroup } from "../simple";
 import { delayStale, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
-import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchField, useDebounced, useStored } from "../components/filters";
+import { ActiveFilters, count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterPopover, FilterSection, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
@@ -328,19 +328,19 @@ export default function Locations() {
           </div>
         )}
         {current && curPlace && (
-          <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 border-l-[3px] border-accent px-5 py-4" data-current-card>
+          <div className="card flex items-center gap-3 border-l-[3px] border-accent px-4 py-2.5" data-current-card>
             <CurrentTag>{t("loc.current")}</CurrentTag>
-            <Flag code={curPlace.code} size={24} />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[14px] font-semibold">
+            <Flag code={curPlace.code} size={20} />
+            <div className="flex min-w-0 flex-1 items-baseline gap-2">
+              <span className="truncate text-[13.5px] font-semibold">
                 {curPlace.place} · {curPlace.nick || curPlace.label}
-              </div>
-              {viaGroup && <div className="truncate text-[12px] text-muted">{t("loc.currentVia", { chain: [...path, current].join(" → ") })}</div>}
+              </span>
+              {viaGroup && <span className="hidden truncate text-[12px] text-muted md:inline">{t("loc.currentVia", { chain: [...path, current].join(" → ") })}</span>}
             </div>
-            <DelayCell d={curDelay} className="shrink-0 text-[12.5px]" empty={<span className="text-muted">{t("loc.notTested")}</span>} />
+            <DelayCell d={curDelay} inline className="shrink-0 text-[12.5px]" empty={<span className="text-muted">{t("loc.notTested")}</span>} />
             {cur && (
-              <button className="btn-ghost h-8 shrink-0 px-2.5 text-[12.5px]" onClick={locate}>
-                <Crosshair size={13} /> {t("loc.locate")}
+              <button className="btn-ghost h-7 shrink-0 px-2 text-[12px]" onClick={locate} title={t("loc.locate")} aria-label={t("loc.locate")}>
+                <Crosshair size={13} /> <span className="hidden lg:inline">{t("loc.locate")}</span>
               </button>
             )}
           </div>
@@ -394,61 +394,69 @@ export default function Locations() {
           );
         })}
         {members.length > 0 && (
-          <div className="space-y-2.5" data-filters>
-            <SearchField value={q} onChange={setQ} placeholder={t("loc.search")} />
-            {srcOptions.length > 1 && (
-              <FilterChips
-                label={t("loc.filterSource")}
-                value={srcOn}
-                onChange={pickSrc}
-                options={srcOptions.map(([k, label]) => ({ key: k, label, count: srcCounts.get(k) ?? 0 }))}
-              />
-            )}
-            {regionOptions.length > 1 && (
-              <FilterChips
-                label={t("loc.filterRegion")}
-                value={regionOn}
-                onChange={pickRegion}
-                options={regionOptions.map(([k, label]) => ({
-                  key: k,
-                  label: (
-                    <>
-                      {k !== UNKNOWN && <Flag code={k} size={14} />}
-                      {label}
-                    </>
-                  ),
-                  count: regionCounts.get(k) ?? 0,
-                }))}
-              />
-            )}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
-              <div className="flex items-center gap-2">
-                <span className="text-[12px] text-muted">{t("loc.group")}</span>
-                <Segmented
-                  value={by}
-                  options={[
-                    { value: "place" as const, label: t("loc.byPlace") },
-                    { value: "sub" as const, label: t("loc.bySub") },
-                    { value: "none" as const, label: t("loc.noGroup") },
-                  ]}
-                  onChange={pickBy}
+          <div className="space-y-2" data-filters>
+            <div className="flex items-center gap-2">
+              {regionOptions.length > 1 ? (
+                <FilterChips
+                  fit
+                  max={5}
+                  label={t("loc.filterRegion")}
+                  value={regionOn}
+                  onChange={pickRegion}
+                  options={regionOptions.map(([k, label]) => ({
+                    key: k,
+                    label: (
+                      <>
+                        {k !== UNKNOWN && <Flag code={k} size={14} />}
+                        {label}
+                      </>
+                    ),
+                    title: label,
+                    count: regionCounts.get(k) ?? 0,
+                  }))}
                 />
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[12px] text-muted">{t("loc.sort")}</span>
-                <Segmented
-                  value={sort}
-                  options={[
-                    { value: "default" as const, label: t("loc.sortDefault") },
-                    { value: "speed" as const, label: t("loc.sortSpeed") },
-                  ]}
-                  onChange={pickSort}
-                />
-              </div>
-              <div className="ml-auto">
-                <FilterSummary shown={rows.length} total={all.length} onClear={clear} text={t("loc.shown", { n: rows.length, total: all.length })} />
-              </div>
+              ) : (
+                <div className="flex-1" />
+              )}
+              <SearchToggle hotkey value={q} onChange={setQ} placeholder={t("loc.search")} />
+              <FilterPopover count={srcOn !== "all" ? 1 : 0}>
+                {srcOptions.length > 1 && (
+                  <FilterSection label={t("loc.filterSource")}>
+                    <FilterChips
+                      compact
+                      max={12}
+                      label={t("loc.filterSource")}
+                      value={srcOn}
+                      onChange={pickSrc}
+                      options={srcOptions.map(([k, label]) => ({ key: k, label, count: srcCounts.get(k) ?? 0 }))}
+                    />
+                  </FilterSection>
+                )}
+                <FilterSection label={t("loc.group")}>
+                  <Segmented
+                    value={by}
+                    options={[
+                      { value: "place" as const, label: t("loc.byPlace") },
+                      { value: "sub" as const, label: t("loc.bySub") },
+                      { value: "none" as const, label: t("loc.noGroup") },
+                    ]}
+                    onChange={pickBy}
+                  />
+                </FilterSection>
+                <FilterSection label={t("loc.sort")}>
+                  <Segmented
+                    value={sort}
+                    options={[
+                      { value: "default" as const, label: t("loc.sortDefault") },
+                      { value: "speed" as const, label: t("loc.sortSpeed") },
+                    ]}
+                    onChange={pickSort}
+                  />
+                </FilterSection>
+              </FilterPopover>
             </div>
+            <ActiveFilters items={srcOn !== "all" ? [{ key: "src", label: srcOptions.find(([k]) => k === srcOn)?.[1] ?? srcOn, clear: () => pickSrc("all") }] : []} />
+            <FilterSummary active={filtered || needle !== ""} onClear={clear} text={t("loc.shown", { n: rows.length, total: all.length })} />
           </div>
         )}
         {members.length > 0 && rows.length === 0 && (

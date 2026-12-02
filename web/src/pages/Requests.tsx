@@ -1,12 +1,12 @@
 import { changeText, connFailure } from "../errors";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Filter, Radio, Split, X } from "lucide-react";
+import { ArrowRight, Radio, Split, X } from "lucide-react";
 import { api, type Request } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { age, bytes, siteOf } from "../format";
 import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
-import { count, FilterChips, FilterSummary, SearchField, useDebounced, useStored } from "../components/filters";
+import { ActiveFilters, count, FilterChips, FilterPopover, FilterSection, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
 import { RouteDialog } from "../components/RouteDialog";
 import { RouteControl, useRouteChoices, type RouteSeg } from "./Apps";
 
@@ -59,15 +59,14 @@ export default function Requests() {
   const running = !!status?.running;
   // The history outlives the core, so it is shown even when Linker is off.
   const { data, error, reload } = usePoll(() => api.requests({ limit: 1000 }), 1500);
-  // Search and filters, remembered on this device; the filter rows are
-  // folded unless opened (also remembered).
+  // Search and filters, remembered on this device. State is always shown;
+  // app, line and rule are in the Filters popover.
   const [q, setQ] = useStored("linker.req.q", "");
   const qd = useDebounced(q);
   const [state, setState] = useStored("linker.req.state", "all", (v) => STATES.includes(v));
   const [app, setApp] = useStored("linker.req.app", "all");
   const [line, setLine] = useStored("linker.req.line", "all");
   const [rule, setRule] = useStored("linker.req.rule", "all");
-  const [open, setOpen] = useStored("linker.req.filters", "0");
   const [sel, setSel] = useState<string>();
   const [routeFirst, setRouteFirst] = useState(false);
   const [routing, setRouting] = useState<Request>();
@@ -98,7 +97,6 @@ export default function Requests() {
   const rows = useMemo(() => bySearch.filter((r) => keep(r, "")), [bySearch, state, app, line, rule]); // eslint-disable-line react-hooks/exhaustive-deps
   const lineName = (n: string) => (n === "DIRECT" ? t("req.viaDirect") : n === "REJECT" ? t("sites.r.reject") : n || "—");
   const active = [
-    state !== "all" && { key: "state", label: t(STATE_LABEL[state as keyof typeof STATE_LABEL]), clear: () => setState("all") },
     app !== "all" && { key: "app", label: app || t("req.unknownApp"), clear: () => setApp("all") },
     line !== "all" && { key: "line", label: lineName(line), clear: () => setLine("all") },
     rule !== "all" && { key: "rule", label: rule, clear: () => setRule("all") },
@@ -139,59 +137,36 @@ export default function Requests() {
       </PageHeader>
       <div className="shrink-0 space-y-2 px-10 pb-4" data-filters>
         <div className="flex items-center gap-2">
-          <SearchField className="min-w-0 flex-1" value={q} onChange={setQ} placeholder={t("req.filter")} />
-          <button
-            className={`btn-ghost h-9 shrink-0 whitespace-nowrap ${active.length ? "border-accent text-fg" : ""}`}
-            aria-expanded={open === "1"}
-            onClick={() => setOpen(open === "1" ? "0" : "1")}
-          >
-            <Filter size={13} />
-            {active.length ? t("req.filtersN", { n: active.length }) : t("req.filters")}
-          </button>
+          <FilterChips
+            fit
+            max={3}
+            label={t("req.fState")}
+            value={state}
+            onChange={setState}
+            options={STATES.slice(1).map((k) => ({ key: k, label: t(STATE_LABEL[k as keyof typeof STATE_LABEL]), count: stateCounts.get(k) ?? 0 }))}
+          />
+          <SearchToggle hotkey value={q} onChange={setQ} placeholder={t("req.filter")} />
+          <FilterPopover count={active.length}>
+            <FilterSection label={t("req.fApp")}>
+              <FilterChips compact label={t("req.fApp")} value={app} onChange={setApp} options={apps.map(([k, n]) => ({ key: k, label: k || t("req.unknownApp"), count: n }))} />
+            </FilterSection>
+            <FilterSection label={t("req.fLine")}>
+              <FilterChips compact label={t("req.fLine")} value={line} onChange={setLine} options={lines.map(([k, n]) => ({ key: k, label: lineName(k), count: n }))} />
+            </FilterSection>
+            <FilterSection label={t("req.fRule")}>
+              <FilterChips
+                compact
+                label={t("req.fRule")}
+                value={rule}
+                onChange={setRule}
+                max={6}
+                options={rules.map(([k, n]) => ({ key: k, label: <span className="truncate font-mono text-[11.5px]">{k || "—"}</span>, title: k, count: n }))}
+              />
+            </FilterSection>
+          </FilterPopover>
         </div>
-        {active.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5" aria-label={t("req.filters")}>
-            {active.map((f) => (
-              <button
-                key={f.key}
-                className="flex h-6 max-w-[18rem] items-center gap-1 rounded-full bg-accent/[0.12] pl-2.5 pr-1.5 text-[12px] hover:bg-accent/20"
-                onClick={f.clear}
-                title={f.label}
-                aria-label={t("req.removeFilter", { name: f.label })}
-              >
-                <span className="truncate">{f.label}</span>
-                <X size={12} className="shrink-0 text-muted" />
-              </button>
-            ))}
-          </div>
-        )}
-        {open === "1" && (
-          <div className="card space-y-2 p-3">
-            <FilterChips
-              label={t("req.fState")}
-              value={state}
-              onChange={setState}
-              options={STATES.slice(1).map((k) => ({ key: k, label: t(STATE_LABEL[k as keyof typeof STATE_LABEL]), count: stateCounts.get(k) ?? 0 }))}
-            />
-            <FilterChips
-              label={t("req.fApp")}
-              value={app}
-              onChange={setApp}
-              options={apps.map(([k, n]) => ({ key: k, label: k || t("req.unknownApp"), count: n }))}
-            />
-            <FilterChips label={t("req.fLine")} value={line} onChange={setLine} options={lines.map(([k, n]) => ({ key: k, label: lineName(k), count: n }))} />
-            <FilterChips
-              label={t("req.fRule")}
-              value={rule}
-              onChange={setRule}
-              max={6}
-              options={rules.map(([k, n]) => ({ key: k, label: <span className="truncate font-mono text-[11.5px]">{k || "—"}</span>, title: k, count: n }))}
-            />
-          </div>
-        )}
-        <div className="flex justify-end">
-          <FilterSummary shown={rows.length} total={all.length} onClear={clear} text={t("req.shown", { n: rows.length, total: all.length })} />
-        </div>
+        <ActiveFilters items={active} />
+        <FilterSummary active={state !== "all" || active.length > 0 || needle !== ""} onClear={clear} text={t("req.shown", { n: rows.length, total: all.length })} />
       </div>
       <div className="relative flex min-h-0 flex-1 gap-4 px-10 pb-10">
         <div className="min-w-0 flex-1 overflow-y-auto">
