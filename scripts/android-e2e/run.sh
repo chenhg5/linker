@@ -181,7 +181,18 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	if python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" has "By speed"; then
 		ok "Lines: sorting is in the Filters menu"
 		shot 4-lines-menu
-		adb shell input keyevent KEYCODE_BACK; sleep 1
+		# Cards: the view is in the same menu; back to the list after.
+		if python3 "$HERE/ui.py" tap Cards && sleep 2; then
+			shot 4-lines-cards
+			python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" tap List && sleep 1
+			ok "Lines: cards view"
+		else
+			bad "Lines: no Cards view in the menu"
+			adb shell input keyevent KEYCODE_BACK; sleep 1
+		fi
+		# The locate button shows the line in use.
+		python3 "$HERE/ui.py" tap "Show the current line: SS" && ok "Lines: locate the current line" || bad "Lines: no locate button"
+		sleep 2
 	else
 		bad "Lines: Filters menu"
 	fi

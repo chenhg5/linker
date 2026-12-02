@@ -44,7 +44,8 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `ui/Toolbar.kt` | The one-row toolbar pieces (desktop LNK-65): a search icon that opens a focused field, and a Filters menu for sorting and less used filters |
 | `ui/PolicyScreen.kt` | Policy groups under the lines, and a group's page: kind, member in use, why a fallback is on its backup, a smart group's scores and last switch, test and pick (`web/src/pages/Policies.tsx`) |
 | `Policy.kt` | The policy group rules apart from the words (current member, down reasons, score state, search and sort) |
-| `ui/LinesScreen.kt` | Lines: by country, search, region and source filters, speed sort and test, pick a line (`web/src/pages/Locations.tsx`) |
+| `ui/LinesScreen.kt` | Lines, as the desktop's v0.3.9 page (`web/src/pages/Locations.tsx`): one row of region chips, search, a Filters menu (source, grouping, sort, list or cards, remembered), the line in use marked and located, test the lines shown, pick a line |
+| `Lines.kt` | How the Lines page filters, groups and sorts lines, and which region chips it shows |
 | `ui/RequestsScreen.kt` | Requests: open and recent connections, app, rule, line, traffic, why one failed; close (`web/src/pages/Requests.tsx`) |
 | `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links, about (`web/src/pages/Subscriptions.tsx`, the import dialog) |
 | `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all except them, and the app picker |
