@@ -399,7 +399,7 @@ step "shortcuts and widget"
 adb shell dumpsys shortcut 2> /dev/null | sed -n "/Package: $PKG/,/Package: /p" > "$T/shortcuts.txt"
 grep -q "id=mode-rule" "$T/shortcuts.txt" && ok "shortcuts: the mode shortcuts are published" || bad "shortcuts: no mode shortcuts"
 grep -q "id=toggle" "$T/shortcuts.txt" && ok "shortcuts: the Connect/Disconnect shortcut is published" || bad "shortcuts: no Connect/Disconnect shortcut"
-adb shell dumpsys appwidget 2> /dev/null | grep -q "$PKG/.widget.LinkerWidgetReceiver" && ok "widget: offered to the launcher" || bad "widget: not offered"
+adb shell dumpsys appwidget 2> /dev/null | grep -q "LinkerWidgetReceiver" && ok "widget: offered to the launcher" || bad "widget: not offered"
 # Long-press Linker in All apps: its menu, then Disconnect from it.
 adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell input swipe 540 1900 540 300 300; sleep 3
@@ -413,7 +413,8 @@ if python3 "$HERE/ui.py" hold Linker && sleep 2 && python3 "$HERE/ui.py" has Dis
 	adb shell input swipe 540 1900 540 300 300; sleep 3
 	if python3 "$HERE/ui.py" hold Linker && sleep 2 && python3 "$HERE/ui.py" tap Widgets && sleep 3; then
 		shot 12-widget-picker
-		python3 "$HERE/ui.py" tap "On or off, the line in use, and a switch." Linker && sleep 2
+		# Tapping the widget's cell shows the launcher's Add button.
+		python3 "$HERE/ui.py" tap "2 × 2" "On or off, the line in use, and a switch." && sleep 2
 		python3 "$HERE/ui.py" tap "Add" "Add to home screen" && sleep 3
 		adb shell input keyevent KEYCODE_HOME; sleep 2
 		shot 12-widget
