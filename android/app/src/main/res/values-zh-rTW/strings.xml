@@ -32,4 +32,5 @@
     <string name="vpn_notice_failed">Linker 無法自動連線。點「連線」重試，或開啟 Linker 查看原因。</string>
     <string name="vpn_notice_setup">請先在 Linker 中連線一次，之後永久連線的 VPN 才能啟動它。</string>
     <string name="vpn_notice_lockdown">已開啟「封鎖未使用 VPN 的連線」，Linker 重新連線前 App 無法上網。</string>
+    <string name="widget_description">是否已連線、目前線路，以及一個開關。</string>
 </resources>

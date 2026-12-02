@@ -37,4 +37,5 @@
     <string name="vpn_notice_failed">Linker could not connect on its own. Tap Connect to try again, or open Linker to see why.</string>
     <string name="vpn_notice_setup">Connect once in Linker first; after that, Always-on VPN can start it.</string>
     <string name="vpn_notice_lockdown">“Block connections without VPN” is on, so apps have no internet until Linker connects again.</string>
+    <string name="widget_description">On or off, the line in use, and a switch.</string>
 </resources>

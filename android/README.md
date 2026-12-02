@@ -47,6 +47,9 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links, about (`web/src/pages/Subscriptions.tsx`, the import dialog) |
 | `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all except them, and the app picker |
 | `ui/AutoConnectSection.kt` | Connect automatically in Settings: connect at startup, Always-on VPN and lockdown state, the system's VPN settings |
+| `QuickActions.kt` | Connect, disconnect and switch the mode without the app's screen (shortcuts, widget); what the widget shows (`widget.json`) |
+| `ShortcutActivity.kt` | The launcher's shortcuts: Connect/Disconnect (labelled by the VPN's state) and the three modes |
+| `widget/LinkerWidget.kt` | The home screen widget (Glance): on or off, the line, a switch |
 | `LinkerTileService.kt` | The Quick Settings tile: connect and disconnect, with the line in use |
 | `BootReceiver.kt` | Connect at startup: after a restart or an update, connect again if Linker was connected |
 | `VpnState.kt` | What the VPN process tells the app: whether the person wants the VPN on, Always-on and lockdown |
