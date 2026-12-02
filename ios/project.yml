@@ -34,6 +34,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "1,2"
     dependencies:
       - target: LinkerTunnel
+      - target: LinkerWidgets
       - framework: Frameworks/Linkerkit.xcframework
         embed: false
       - sdk: NetworkExtension.framework
@@ -62,9 +63,30 @@ targets:
       # library does not link them by itself.
       - sdk: UIKit.framework
       - sdk: libresolv.tbd
+  # The home screen widget and, on iOS 18, the Control Center control. It
+  # runs no Linker: it reads widget.json (the app writes it) and turns the
+  # Packet Tunnel on and off through NetworkExtension.
+  LinkerWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: Widgets
+      - path: Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.linker.ios.widgets
+        PRODUCT_NAME: LinkerWidgets
+        INFOPLIST_FILE: Widgets/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Widgets/LinkerWidgets.entitlements
+        TARGETED_DEVICE_FAMILY: "1,2"
+    dependencies:
+      - sdk: NetworkExtension.framework
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
 schemes:
   Linker:
     build:
       targets:
         Linker: all
         LinkerTunnel: all
+        LinkerWidgets: all

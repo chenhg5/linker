@@ -12,6 +12,7 @@ Status: phase 1b skeleton. It builds for the simulator. The real tunnel has not 
 project.yml      XcodeGen spec (Linker.xcodeproj is generated, not committed)
 App/             the app: SwiftUI screens, AppModel, LinkerClient (the API), VPNController (starts the tunnel)
 Tunnel/          the Packet Tunnel: PacketTunnelProvider, TunnelPlatform (tunnel settings, utun fd, default network)
+Widgets/         the home screen widget and Control Center control (WidgetKit)
 Shared/          code both targets use (App Group paths)
 Frameworks/      Linkerkit.xcframework (built, not committed)
 ```
@@ -37,7 +38,7 @@ curl -x http://127.0.0.1:17890 https://example.com
 
 ### Device
 
-Running on a device needs an Apple Developer account with these capabilities on both bundle IDs (`dev.linker.ios` and `dev.linker.ios.tunnel`):
+Running on a device needs an Apple Developer account with these capabilities on the bundle IDs (`dev.linker.ios`, `dev.linker.ios.tunnel`; the App Group also on `dev.linker.ios.widgets`):
 
 - Network Extension: Packet Tunnel
 - App Groups: `group.dev.linker.ios`
@@ -53,6 +54,12 @@ With no lines yet, Home shows the getting-started guide, as the desktop does: ad
 The app offers Shortcuts actions (App Intents, `App/Intents.swift`): **Turn On Linker**, **Turn Off Linker**, **Turn Linker On or Off**, **Set Linker Mode** (rule, global, direct) and **Choose Linker Line** (a member of a group picked by hand). They match the desktop's `linker://` links ([docs/links.md](../docs/links.md)) plus on and off, run without opening the app, and answer with what changed in the desktop's words. Turn on, turn off, set mode and choose line are also ready-made in Spotlight and Siri ("Turn on Linker").
 
 The app's screens and its actions share one Linker in the app process (`LinkerClient.shared()`).
+
+## Widget and Control Center
+
+`Widgets/` is a WidgetKit extension: a home screen widget (small and medium) that shows whether Linker is on, its line and mode, with a switch, and on iOS 18 a Control Center control that turns Linker on and off. The extension runs no Linker. It reads `widget.json` in the App Group directory, which the app writes when the state changes, and it asks NetworkExtension for the VPN's own state and starts or stops the Packet Tunnel directly (the tunnel starts from `tunnel.json`). Linker must have been turned on once in the app first, where iOS asks to allow the VPN.
+
+In the Simulator there is no VPN, so the switch only explains that. An unsigned build (`make ios-build`) has no App Group, so the widget cannot see what the app wrote either. To show real state in the Simulator, build with ad-hoc signing so the entitlements are kept.
 
 ## Words
 

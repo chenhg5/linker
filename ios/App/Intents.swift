@@ -6,9 +6,17 @@ import Foundation
 // (docs/links.md: mode, select) plus on and off, and run without opening
 // the app. Each says what changed in the desktop's words.
 
-/// Runs an API call off the main thread on the app's one Linker.
+/// Runs an API call off the main thread on the app's one Linker, then
+/// tells the widgets what changed (the app may not be open to do it).
 private func linker<T>(_ work: @escaping (LinkerClient) throws -> T) async throws -> T {
-    try await Task.detached { try work(try LinkerClient.shared()) }.value
+    try await Task.detached {
+        let client = try LinkerClient.shared()
+        let result = try work(client)
+        if let status = try? client.get("/v1/status", as: Status.self) {
+            WidgetState(status: status).publish()
+        }
+        return result
+    }.value
 }
 
 struct TurnOnIntent: AppIntent {

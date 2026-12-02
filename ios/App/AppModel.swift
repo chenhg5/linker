@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import SwiftUI
+import WidgetKit
 
 /// The app's state: what the daemon reports, refreshed while the app is in
 /// the foreground, and the actions the screens take.
@@ -68,8 +69,21 @@ final class AppModel: ObservableObject {
             if let result {
                 status = result.0
                 traffic = result.1
+                publishWidgetState()
             }
         }
+    }
+
+    private var widgetState: WidgetState?
+
+    /// Tells the widgets and the Control Center control what changed: on or
+    /// off, the line Home shows, the mode.
+    private func publishWidgetState() {
+        guard let status else { return }
+        let state = WidgetState(status: status)
+        guard state != widgetState else { return }
+        widgetState = state
+        state.publish()
     }
 
     /// The open and recent closed requests (the last 1000, as on the
@@ -188,6 +202,10 @@ final class AppModel: ObservableObject {
 
     /// A member as a beginner reads it: a url-test group is "Auto".
     func lineName(_ member: String) -> String {
+        Self.lineName(member, in: status)
+    }
+
+    nonisolated static func lineName(_ member: String, in status: Status?) -> String {
         if status?.groups?.contains(where: { $0.name == member && $0.type == "url-test" }) == true {
             return Words.ui("home.auto")
         }
@@ -302,5 +320,23 @@ final class AppModel: ObservableObject {
 
     private func background<T>(_ work: @escaping () throws -> T) async -> T? {
         try? await Task.detached { try work() }.value
+    }
+}
+
+extension WidgetState {
+    /// What the widgets show for this status: on or off, the line Home
+    /// shows (the first select group's), the mode.
+    init(status: Status) {
+        let main = status.groups?.first { $0.type == "select" }
+        self.init(on: status.running, line: main.map { AppModel.lineName($0.now ?? $0.selected, in: status) }, mode: status.mode)
+    }
+
+    /// Writes widget.json and has the widgets and controls read it again.
+    func publish() {
+        write()
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
     }
 }
