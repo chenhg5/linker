@@ -43,6 +43,20 @@ const KEYS = {
   "q.slow": "quality_slow",
   "q.down": "quality_down",
   "net.ms": "latency_ms",
+  "home.all": "all",
+  "loc.subtitle": "lines_subtitle",
+  "loc.test": "lines_test",
+  "loc.search": "lines_search",
+  "loc.sortDefault": "lines_sort_default",
+  "loc.sortSpeed": "lines_sort_speed",
+  "loc.manual": "lines_manual",
+  "loc.current": "lines_current",
+  "loc.autoUsing": "lines_auto_using",
+  "loc.exitNow": "lines_exit_now",
+  "loc.autoBody": "lines_auto_body",
+  "loc.noMatch": "lines_no_match",
+  "loc.notTested": "lines_not_tested",
+  "loc.clear": "lines_clear",
 };
 
 // The three dictionaries and their resource folders.

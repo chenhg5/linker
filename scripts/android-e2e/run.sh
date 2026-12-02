@@ -76,8 +76,12 @@ mode: rule
 listen: 127.0.0.1:7890
 proxies:
   - {name: SS, type: shadowsocks, server: 10.0.2.2, port: 28388, method: aes-128-gcm, password: android-test}
+  # Two more lines for the Lines page; TEST-NET addresses, never reachable.
+  - {name: "🇯🇵 Tokyo 01", type: shadowsocks, server: 203.0.113.9, port: 8388, method: aes-128-gcm, password: android-test}
+  - {name: "🇺🇸 Los Angeles 02", type: shadowsocks, server: 203.0.113.10, port: 8388, method: aes-128-gcm, password: android-test}
 groups:
-  - {name: Proxy, type: select, proxies: [SS, DIRECT]}
+  - {name: Proxy, type: select, proxies: [SS, Auto, "🇯🇵 Tokyo 01", "🇺🇸 Los Angeles 02", DIRECT]}
+  - {name: Auto, type: url-test, proxies: [SS, "🇯🇵 Tokyo 01", "🇺🇸 Los Angeles 02"]}
 rules:
 $1
   - MATCH,DIRECT
@@ -127,6 +131,17 @@ tun_up && ok "the VPN's tun interface is up" || bad "no tun interface"
 adb shell dumpsys notification 2> /dev/null | grep -q "pkg=$PKG" && ok "the VPN's notification is shown" || bad "no notification"
 adb shell cmd statusbar expand-notifications; sleep 2; shot 2-notification
 adb shell cmd statusbar collapse
+
+# Lines: the list, a speed test, the current line marked.
+if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test speed"; then
+	sleep 8
+	shot 4-lines
+	python3 "$HERE/ui.py" has Current && ok "Lines: the current line is marked" || bad "Lines: no current line"
+	python3 "$HERE/ui.py" has "Tokyo 01" && ok "Lines: lists the lines" || bad "Lines: lines missing"
+else
+	bad "Lines: page or Test speed button"
+fi
+python3 "$HERE/ui.py" tap Home; sleep 2
 
 # 2. Disconnect: nothing goes through any more.
 tun_gone() {

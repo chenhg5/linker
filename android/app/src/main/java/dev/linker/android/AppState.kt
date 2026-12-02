@@ -18,6 +18,14 @@ class AppState(val api: LinkerApi) {
         private set
     var busy by mutableStateOf(false)
         private set
+    /** Where nodes measured out (GET /v1/regions) and where they come from. */
+    var regions by mutableStateOf<Map<String, Exit>>(emptyMap())
+        private set
+    var sources by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
+    var testing by mutableStateOf(false)
+        private set
+    private var slowAt = 0L
     var error by mutableStateOf<String?>(null)
 
     suspend fun refresh() {
@@ -28,6 +36,22 @@ class AppState(val api: LinkerApi) {
             traffic = null
         }
         runCatching { api.delays() }.onSuccess { delays = it }
+        // These change only with the profile or a location check.
+        val now = System.currentTimeMillis()
+        if (now - slowAt > 30_000) {
+            slowAt = now
+            runCatching { api.regions() }.onSuccess { regions = it }
+            runCatching { api.sources() }.onSuccess { sources = it }
+        }
+    }
+
+    /** Tests the latency of these nodes; the results arrive with the delays. */
+    suspend fun test(names: List<String>) {
+        if (testing || names.isEmpty()) return
+        testing = true
+        runCatching { api.test(names) }.onFailure { error = it.message }
+        runCatching { api.delays() }.onSuccess { delays = it }
+        testing = false
     }
 
     /** Refreshes every second until cancelled (the screen went away). */
