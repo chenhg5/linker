@@ -8,6 +8,7 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -28,6 +29,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +65,12 @@ fun SettingsScreen(state: AppState, labels: AppLabels, onOpenGuide: () -> Unit =
     var dialog by remember { mutableStateOf<Dialog?>(null) }
     var adding by remember { mutableStateOf<AddLines?>(null) }
     val toast = { text: String -> Toast.makeText(context, text, Toast.LENGTH_SHORT).show() }
+    // A read-only subpage: rules or modules.
+    var page by rememberSaveable { mutableStateOf<String?>(null) }
+    when (page) {
+        "rules" -> return RulesScreen(state) { page = null }
+        "modules" -> return ModulesScreen(state) { page = null }
+    }
 
     LaunchedEffect(Unit) { state.refreshSubscriptions() }
 
@@ -98,6 +106,13 @@ fun SettingsScreen(state: AppState, labels: AppLabels, onOpenGuide: () -> Unit =
 
         Section(stringResource(R.string.per_app_title), null) { PerAppSection(state, labels) }
 
+        // Rules and modules, read only: edited on the desktop.
+        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer), modifier = Modifier.fillMaxWidth()) {
+            NavRow(stringResource(R.string.rules_title)) { page = "rules" }
+            HorizontalDivider()
+            NavRow(stringResource(R.string.mod_title)) { page = "modules" }
+        }
+
         Section(stringResource(R.string.auto_title), null) { AutoConnectSection(state) }
 
         Section(stringResource(R.string.onb_reopen), stringResource(R.string.onb_reopen_hint)) {
@@ -128,6 +143,15 @@ fun SettingsScreen(state: AppState, labels: AppLabels, onOpenGuide: () -> Unit =
             dismissButton = { TextButton(onClick = { dialog = null }) { Text(stringResource(R.string.cancel)) } },
         )
         null -> {}
+    }
+}
+
+/** A row that opens a subpage. */
+@Composable
+private fun NavRow(title: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+        Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

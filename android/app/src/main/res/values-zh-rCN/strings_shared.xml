@@ -160,6 +160,44 @@
     <string name="pol_switch_better">%1$s 的分数明显高于 %2$s</string>
     <string name="pol_switch_down_check">%1$s 不可用：测速失败</string>
     <string name="pol_switch_down">%1$s 不可用</string>
+    <string name="rules_title">规则</string>
+    <string name="rules_everything_else">其他所有流量</string>
+    <string name="rules_unreadable">无法读取</string>
+    <string name="rules_src_device">设备</string>
+    <string name="rules_src_app">应用</string>
+    <string name="rules_src_browser">浏览器</string>
+    <string name="rules_src_site">网站</string>
+    <string name="rules_src_category">分类</string>
+    <string name="rules_src_list">规则列表</string>
+    <string name="mod_title">模块</string>
+    <string name="mod_hint">整体开关的一组规则，比如 Surge 的 .sgmodule。排在你自己的规则前面，上面的先生效。</string>
+    <string name="mod_none">还没有模块。可以从地址添加，或粘贴模块内容。</string>
+    <string name="mod_never_run">Linker 不会运行脚本，也不解密 HTTPS。</string>
+    <string name="mod_pasted">粘贴</string>
+    <string name="mod_update_available">有更新</string>
+    <string name="mod_via">规则里不认识的策略走</string>
+    <string name="mod_via_proxy">跟首页</string>
+    <string name="mod_via_auto">最快</string>
+    <string name="mod_via_direct">直连</string>
+    <string name="mod_show_rules">展开「%1$s」的规则</string>
+    <string name="mod_skipped">已跳过</string>
+    <string name="mod_skip_line">[%1$s] 第 %2$s 行</string>
+    <string name="mod_reason_mitm">MITM 要安装信任的根证书；Linker 不解密 HTTPS</string>
+    <string name="mod_reason_script">脚本一律不运行</string>
+    <string name="mod_reason_rewrite">改写需要 MITM，Linker 不做</string>
+    <string name="mod_reason_panel">面板要运行脚本，脚本一律不运行</string>
+    <string name="mod_reason_proxy">模块不添加线路，请用订阅</string>
+    <string name="mod_reason_proxy_group">模块不添加策略组</string>
+    <string name="mod_reason_section">不支持这个段落</string>
+    <string name="mod_reason_general_dns">%1$s 会改变所有域名的解析，请在设置里改 DNS</string>
+    <string name="mod_reason_general">不从模块读取 %1$s</string>
+    <string name="mod_reason_needs_mitm">需要 MITM，Linker 不做</string>
+    <string name="mod_reason_remote_list">引用了远程规则列表：请单独订阅这个列表</string>
+    <string name="mod_reason_invalid_rule">规则不支持或写法有误</string>
+    <string name="mod_reason_final">模块不能设置最终规则</string>
+    <string name="mod_reason_host_value">写法有误</string>
+    <string name="mod_reason_host_mapping">不支持 %1$s 的映射</string>
+    <string name="mod_reason_dns_server">不支持 %1$s 的 DNS 服务器</string>
     <plurals name="imp_done">
         <item quantity="other">已添加 %1$d 条线路</item>
     </plurals>
@@ -187,4 +225,11 @@
     <plurals name="pol_switch_down_failures">
         <item quantity="other">%2$s 不可用：连续 %1$d 次连接失败</item>
     </plurals>
+    <plurals name="mod_left_out">
+        <item quantity="other">%1$d 条规则暂未使用</item>
+    </plurals>
+    <plurals name="mod_skip_lines">
+        <item quantity="other">[%2$s] %1$d 行</item>
+    </plurals>
+    <string name="mod_counts" formatted="false">{rules} 条规则 · {hosts} 条 hosts · {dns} 个 DNS 服务器</string>
 </resources>

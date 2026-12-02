@@ -160,6 +160,44 @@
     <string name="pol_switch_better">%1$s 的分數明顯高於 %2$s</string>
     <string name="pol_switch_down_check">%1$s 無法使用：測速失敗</string>
     <string name="pol_switch_down">%1$s 無法使用</string>
+    <string name="rules_title">規則</string>
+    <string name="rules_everything_else">其他所有流量</string>
+    <string name="rules_unreadable">無法讀取</string>
+    <string name="rules_src_device">裝置</string>
+    <string name="rules_src_app">應用程式</string>
+    <string name="rules_src_browser">瀏覽器</string>
+    <string name="rules_src_site">網站</string>
+    <string name="rules_src_category">分類</string>
+    <string name="rules_src_list">規則列表</string>
+    <string name="mod_title">模組</string>
+    <string name="mod_hint">整體開關的一組規則，比如 Surge 的 .sgmodule。排在你自己的規則前面，上面的先生效。</string>
+    <string name="mod_none">還沒有模組。可以從網址新增，或貼上模組內容。</string>
+    <string name="mod_never_run">Linker 不會執行指令碼，也不解密 HTTPS。</string>
+    <string name="mod_pasted">貼上</string>
+    <string name="mod_update_available">有更新</string>
+    <string name="mod_via">規則裡不認識的策略走</string>
+    <string name="mod_via_proxy">跟首頁</string>
+    <string name="mod_via_auto">最快</string>
+    <string name="mod_via_direct">直連</string>
+    <string name="mod_show_rules">展開「%1$s」的規則</string>
+    <string name="mod_skipped">已跳過</string>
+    <string name="mod_skip_line">[%1$s] 第 %2$s 行</string>
+    <string name="mod_reason_mitm">MITM 要安裝信任的根憑證；Linker 不解密 HTTPS</string>
+    <string name="mod_reason_script">指令碼一律不執行</string>
+    <string name="mod_reason_rewrite">改寫需要 MITM，Linker 不做</string>
+    <string name="mod_reason_panel">面板要執行指令碼，指令碼一律不執行</string>
+    <string name="mod_reason_proxy">模組不新增線路，請用訂閱</string>
+    <string name="mod_reason_proxy_group">模組不新增策略群組</string>
+    <string name="mod_reason_section">不支援這個段落</string>
+    <string name="mod_reason_general_dns">%1$s 會改變所有網域的解析，請在設定裡改 DNS</string>
+    <string name="mod_reason_general">不從模組讀取 %1$s</string>
+    <string name="mod_reason_needs_mitm">需要 MITM，Linker 不做</string>
+    <string name="mod_reason_remote_list">引用了遠端規則列表：請單獨訂閱這個列表</string>
+    <string name="mod_reason_invalid_rule">規則不支援或寫法有誤</string>
+    <string name="mod_reason_final">模組不能設定最終規則</string>
+    <string name="mod_reason_host_value">寫法有誤</string>
+    <string name="mod_reason_host_mapping">不支援 %1$s 的對應</string>
+    <string name="mod_reason_dns_server">不支援 %1$s 的 DNS 伺服器</string>
     <plurals name="imp_done">
         <item quantity="other">已新增 %1$d 條線路</item>
     </plurals>
@@ -187,4 +225,11 @@
     <plurals name="pol_switch_down_failures">
         <item quantity="other">%2$s 無法使用：連續 %1$d 次連線失敗</item>
     </plurals>
+    <plurals name="mod_left_out">
+        <item quantity="other">%1$d 條規則暫未使用</item>
+    </plurals>
+    <plurals name="mod_skip_lines">
+        <item quantity="other">[%2$s] %1$d 行</item>
+    </plurals>
+    <string name="mod_counts" formatted="false">{rules} 條規則 · {hosts} 條 hosts · {dns} 個 DNS 伺服器</string>
 </resources>

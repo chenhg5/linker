@@ -283,6 +283,22 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 else
 	bad "Settings: page or Add a subscription"
 fi
+# Rules and modules, read only, from Settings.
+for _ in 1 2; do adb shell input swipe 540 1900 540 500 300; sleep 1; done
+if python3 "$HERE/ui.py" tap Rules && sleep 3; then
+	python3 "$HERE/ui.py" has "Everything else" && ok "Settings: Rules lists the rules, the final one as Everything else" || bad "Settings: Rules page"
+	shot 10-rules
+	adb shell input keyevent KEYCODE_BACK; sleep 2
+else
+	bad "Settings: no Rules entry"
+fi
+if python3 "$HERE/ui.py" tap Modules && sleep 3; then
+	python3 "$HERE/ui.py" has "No modules. Add one from an address or paste its text." && ok "Settings: Modules (none in the test profile)" || bad "Settings: Modules page"
+	shot 10-modules
+	adb shell input keyevent KEYCODE_BACK; sleep 2
+else
+	bad "Settings: no Modules entry"
+fi
 python3 "$HERE/ui.py" tap Home; sleep 1
 
 # The Quick Settings tile connects and disconnects (the VPN is off here).
