@@ -410,7 +410,13 @@ func revision(p *profile.Profile) string {
 	return hex.EncodeToString(h[:6])
 }
 
+// saveState writes the state to the home directory. A Service without a
+// home (as some tests make) keeps its state in memory only: a relative
+// path would write into whatever directory the process runs in.
 func (s *Service) saveState() {
+	if s.home == "" {
+		return
+	}
 	b, _ := json.MarshalIndent(s.st, "", "  ")
 	_ = os.WriteFile(s.statePath(), b, 0o600)
 }

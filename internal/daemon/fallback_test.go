@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -32,7 +33,7 @@ func TestFallbackSwitchEvents(t *testing.T) {
 }
 
 func TestSmartSwitchEvents(t *testing.T) {
-	s := &Service{}
+	s := &Service{home: t.TempDir()}
 	if _, err := s.SetNotifications(api.NotificationSettings{Settings: map[string]bool{api.NoteSmart: true}}); err != nil {
 		t.Fatal(err)
 	}
@@ -62,5 +63,23 @@ func TestSmartSwitchEvents(t *testing.T) {
 	// group.smart is notified when its kind is on; failover stays off.
 	if n := s.Notifications(0); len(n.Recent) != 1 || n.Recent[0].Code != api.EvGroupSmart || n.Recent[0].Page != "locations" {
 		t.Fatalf("notifications: %+v", n.Recent)
+	}
+}
+
+// TestNoHomeWritesNothing: a Service without a home (as tests make) must
+// not write its state into the working directory.
+func TestNoHomeWritesNothing(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	s := &Service{}
+	if _, err := s.SetNotifications(api.NotificationSettings{Settings: map[string]bool{api.NoteSmart: true}}); err != nil {
+		t.Fatal(err)
+	}
+	s.saveState()
+	if es, _ := os.ReadDir(dir); len(es) != 0 {
+		t.Fatalf("wrote into the working directory: %v", es)
+	}
+	if n := s.Notifications(0); !n.Settings[api.NoteSmart] {
+		t.Fatal("setting not kept in memory")
 	}
 }
