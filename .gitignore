@@ -9,3 +9,5 @@ bin/
 /ios/Frameworks/
 /android/app/libs/*.aar
 /android/app/libs/*-sources.jar
+/ios/Linker.xcodeproj/
+/ios/build/

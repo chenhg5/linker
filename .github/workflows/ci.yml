@@ -214,6 +214,22 @@ jobs:
           name: Linker-macos-arm64
           path: bin/Linker.app
 
+  # The iOS app: Linkerkit.xcframework with gomobile, then the app and its
+  # Packet Tunnel for the simulator, unsigned (docs/ios-plan.md).
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build Linkerkit.xcframework
+        run: make ios-framework
+      - name: Build Linker for iOS (simulator, unsigned)
+        run: make ios-build
+
   # The Linux desktop app: build it, package the .deb and the AppImage,
   # install the .deb and start the app on a virtual display.
   linux-app:
