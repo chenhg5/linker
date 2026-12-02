@@ -155,7 +155,11 @@ fun ModulesScreen(state: AppState, onBack: () -> Unit) {
         val all = modules
         when {
             all == null -> item { Loading() }
-            all.isEmpty() -> item { Hint(stringResource(R.string.mod_none)) }
+            // The desktop's "add one from an address" happens on the computer.
+            all.isEmpty() -> {
+                item { Hint(stringResource(R.string.mod_none)) }
+                item { Hint(stringResource(R.string.read_only_here)) }
+            }
             else -> {
                 items(all, key = { it.name }) { m ->
                     ModuleRow(m) { open = m.name }
