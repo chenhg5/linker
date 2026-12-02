@@ -56,6 +56,18 @@ fetch() {
 	adb shell "(printf 'GET /ok HTTP/1.0\r\nHost: t\r\n\r\n'; sleep 4) | nc -w 6 203.0.113.5 18080" 2> /dev/null | tr -d '\r' | grep -x linker-ok
 }
 
+# fetch_app: the same request as Linker's own app (run-as gives its uid), a
+# second app for the per-app and PROCESS-NAME checks.
+fetch_app() {
+	adb shell "run-as $PKG sh -c \"(printf 'GET /ok HTTP/1.0\\r\\nHost: t\\r\\n\\r\\n'; sleep 4) | nc -w 6 203.0.113.5 18080\"" 2> /dev/null | tr -d '\r' | grep -x linker-ok
+}
+
+# vpn_uids NAME: which apps (uids) the system routes into the VPN, for the log.
+vpn_uids() {
+	echo "== $1" >> "$T/vpn.txt"
+	adb shell dumpsys connectivity 2> /dev/null | grep -o "VpnTransportInfo.*UnderlyingNetworks[^]]*]" | head -n 1 >> "$T/vpn.txt"
+}
+
 # profile NAME EXTRA_RULES ANDROID_SECTION: a profile with the node.
 profile() {
 	cat <<YAML
@@ -108,30 +120,41 @@ adb shell cmd statusbar expand-notifications; sleep 2; shot 2-notification
 adb shell cmd statusbar collapse
 
 # 2. Disconnect: nothing goes through any more.
-if python3 "$HERE/ui.py" tap Disconnect && sleep 4 && python3 "$HERE/ui.py" has Connect &&
-	! adb shell ip -o link 2> /dev/null | grep -q ": tun"; then
-	ok "disconnect (the tun interface is gone)"
+tun_gone() {
+	i=0
+	while adb shell ip -o link 2> /dev/null | grep -q ": tun"; do
+		i=$((i + 1)); [ $i -ge 15 ] && return 1; sleep 1
+	done
+}
+if python3 "$HERE/ui.py" tap Disconnect && sleep 2 && python3 "$HERE/ui.py" has Connect; then
+	ok "disconnect: the app says not connected"
 else
-	bad "disconnect"
+	bad "disconnect: the app"
 fi
+tun_gone && ok "disconnect: the tun interface is gone" || bad "disconnect: the tun interface stays"
 [ -z "$(fetch)" ] && ok "after disconnect the address is unreachable (direct)" || bad "still proxied after disconnect"
 shot 3-disconnected
 
 # 3. Per-app VPN, exclude: the shell bypasses the VPN, so it goes direct.
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "android: {per_app: exclude, apps: [com.android.shell]}" > "$T/p3.yaml"
 start_with "$T/p3.yaml" && ok "connect (exclude com.android.shell)" || bad "connect (exclude)"
+vpn_uids exclude
 [ -z "$(fetch)" ] && ok "per-app exclude: the shell goes around the VPN" || bad "per-app exclude ignored"
+[ -n "$(fetch_app)" ] && ok "per-app exclude: other apps still go through the VPN" || bad "per-app exclude: other apps lost the VPN"
 
 # 4. Per-app VPN, include: only the shell uses the VPN.
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "android: {per_app: include, apps: [com.android.shell]}" > "$T/p4.yaml"
 start_with "$T/p4.yaml" && ok "connect (include com.android.shell)" || bad "connect (include)"
+vpn_uids include
 [ -n "$(fetch)" ] && ok "per-app include: the shell goes through the VPN and the node" || bad "per-app include"
+[ -z "$(fetch_app)" ] && ok "per-app include: apps not listed go around the VPN" || bad "per-app include: an app not listed used the VPN"
 
 # 5. PROCESS-NAME with a package name: the shell's requests take the node
 #    because of the app, not the address.
 profile "  - PROCESS-NAME,com.android.shell,Proxy" "" > "$T/p5.yaml"
 start_with "$T/p5.yaml" && ok "connect (PROCESS-NAME com.android.shell)" || bad "connect (PROCESS-NAME)"
 [ -n "$(fetch)" ] && ok "PROCESS-NAME package rule matches the shell" || bad "PROCESS-NAME package rule did not match"
+[ -z "$(fetch_app)" ] && ok "PROCESS-NAME rule leaves other apps to the other rules (direct)" || bad "PROCESS-NAME rule matched another app"
 shot 5-process-name
 
 # 6. The same rule for another app does not match: direct.
@@ -141,7 +164,7 @@ start_with "$T/p6.yaml" && ok "connect (PROCESS-NAME another app)" || bad "conne
 
 adb shell am force-stop $PKG
 # The Linker lines only: the profile is a test one, but keep logs small.
-adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime" > "$T/logcat.txt"
+adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"
 grep -q "inbound connection" "$T/ss.log" && ok "the node saw connections" || bad "the node saw no connection"
 
 echo "RESULT pass=$pass fail=$fail (logs and screenshots: $T)"

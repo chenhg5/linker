@@ -53,6 +53,7 @@ class LinkerVpnService : VpnService() {
     }
 
     private fun start() {
+        Log.i(TAG, "start (running: ${tunnel != null})")
         ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), foregroundType())
         if (tunnel != null) {
             tunnel?.reload()
@@ -68,6 +69,7 @@ class LinkerVpnService : VpnService() {
     }
 
     private fun stop() {
+        Log.i(TAG, "stop")
         try {
             tunnel?.close()
         } catch (e: Exception) {
@@ -141,21 +143,32 @@ class LinkerVpnService : VpnService() {
             strings(o.optJSONArray("dns_servers")).forEach { b.addDnsServer(it) }
             val include = strings(o.optJSONArray("include_packages"))
             val exclude = strings(o.optJSONArray("exclude_packages"))
+            var included = 0
             for (p in include) {
                 try {
                     b.addAllowedApplication(p)
+                    included++
                 } catch (_: PackageManager.NameNotFoundException) {
-                    // Not installed (any more): nothing to include.
+                    // Not installed (any more), or not visible to Linker.
+                    Log.w(TAG, "per-app VPN: no app $p")
                 }
+            }
+            if (include.isNotEmpty() && included == 0) {
+                // None of the listed apps exist: with no allowed app, Android
+                // would send every app through the VPN, the opposite of the
+                // list. Keep the VPN to Linker itself instead.
+                b.addAllowedApplication(packageName)
             }
             if (include.isEmpty()) {
                 for (p in exclude) {
                     try {
                         b.addDisallowedApplication(p)
                     } catch (_: PackageManager.NameNotFoundException) {
+                        Log.w(TAG, "per-app VPN: no app $p")
                     }
                 }
             }
+            Log.i(TAG, "tun: mtu ${o.optInt("mtu")}, include ${include.size} app(s), exclude ${if (include.isEmpty()) exclude.size else 0} app(s)")
             b.setBlocking(false)
             if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
             val pfd = b.establish() ?: throw IllegalStateException(getString(R.string.vpn_permission_denied))
