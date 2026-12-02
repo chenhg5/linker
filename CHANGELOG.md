@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.10
+
+**Downloads.** `Linker_v0.3.10_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.10_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.10_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). The `linker_v0.3.10_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Updates, clearer:** the version in Settings is one line with one button that follows the state: check for updates, update, a download bar you can cancel, restart to update, or why it failed with a retry. Updating downloads first and waits for you to restart, since restarting briefly drops the connection. "What's new" opens a dialog with the release notes in your language, from Settings, the sidebar card or the notification.
+- **Temporary routes, where you choose:** the "duration" switch at the top of the Sites page is gone. When you choose a line for a site or a category, the menu offers "Always" or "Temporary" (1 hour, 4 hours, until tonight); a temporary route shows the time left on its row, with "+1 hour" and "End now".
+- **Fixes:** menus and filters take keyboard focus as soon as they open.
+
+**中文**
+
+**下载。** `Linker_v0.3.10_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.10_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.10_linux_amd64.deb` / `_arm64.deb` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.10_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **更新更清楚：** 设置里的版本收成一行，右边一个按钮随状态变化：检查更新、更新、可取消的下载进度、重启以更新，或失败原因加重试。点「更新」只下载，等你自己选时机重启（重启会短暂断网）。「更新内容」改成弹框，只显示你界面语言的更新说明，设置页、侧边栏卡片和系统通知都能打开。
+- **临时线路在选线路时设置：** 网站页顶部的「时长」开关去掉了。给网站或类别选线路时，菜单里可以选「一直」或「临时」（1 小时、4 小时、到今晚）；临时线路在那一行显示剩余时间，可以「+1 小时」或「立即结束」。
+- **修复：** 菜单和筛选弹层打开后立刻获得键盘焦点。
+
 ## v0.3.9
 
 **Downloads.** `Linker_v0.3.9_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.9_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.9_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). The `linker_v0.3.9_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
