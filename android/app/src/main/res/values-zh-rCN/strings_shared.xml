@@ -37,6 +37,9 @@
     <string name="lines_search">搜索名称、地区或 IP</string>
     <string name="lines_sort_default">默认</string>
     <string name="lines_sort_speed">按速度</string>
+    <string name="sort">排序</string>
+    <string name="clear_search">清除搜索</string>
+    <string name="filters">筛选</string>
     <string name="lines_manual">手动添加</string>
     <string name="lines_current">当前</string>
     <string name="lines_auto_using">自动正在用</string>

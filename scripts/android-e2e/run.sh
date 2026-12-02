@@ -177,6 +177,14 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	sleep 8
 	shot 4-lines
 	python3 "$HERE/ui.py" has "Tokyo 01" && ok "Lines: lists the lines" || bad "Lines: lines missing"
+	# Sorting sits in the Filters menu, not in a row of its own (LNK-65).
+	if python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" has "By speed"; then
+		ok "Lines: sorting is in the Filters menu"
+		shot 4-lines-menu
+		adb shell input keyevent KEYCODE_BACK; sleep 1
+	else
+		bad "Lines: Filters menu"
+	fi
 	# Pick a line: it becomes the current one. (Tokyo is unreachable, which
 	# does not matter: the next step disconnects.)
 	python3 "$HERE/ui.py" tap "Tokyo 01" && sleep 3
@@ -209,7 +217,7 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	if python3 "$HERE/ui.py" tap Requests && sleep 3; then
 		shot 6-requests
 		# The emulator's own background traffic fills the list: find ours
-		# with the search box, as a person would.
+		# with search, as a person would (the icon opens a focused field).
 		python3 "$HERE/ui.py" tap "Filter by host, app or line" && adb shell input text "203.0.113.5"
 		# Search closes the keyboard, which would cover the bottom bar.
 		adb shell input keyevent KEYCODE_ENTER; sleep 3
