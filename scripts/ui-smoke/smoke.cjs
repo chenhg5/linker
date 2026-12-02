@@ -552,9 +552,10 @@ async function interactions(browser, base, api, shots) {
       }
       await go("requests");
       const shown = page.locator("main [data-shown]");
-      const filters = page.locator("main button[aria-expanded]", { hasText: /^Filters/ });
-      if ((await filters.getAttribute("aria-expanded")) !== "false") throw new Error("filters not folded at first");
-      await filters.click();
+      const filters = page.locator("main [data-filters-button]");
+      // One row: state chips, a search icon, Filters; no counts until filtered.
+      if ((await filters.getAttribute("aria-expanded")) !== "false") throw new Error("the filters popover is open at first");
+      if ((await page.locator("main [data-search]").count()) || (await shown.count())) throw new Error("search field or summary shown before filtering");
       const failedChip = page.locator('main [role=group][aria-label="State"] button', { hasText: "Failed" });
       if (Number(await failedChip.locator("span").last().innerText()) < 6) throw new Error(`Failed count: ${await failedChip.innerText()}`);
       await failedChip.click();
@@ -565,18 +566,29 @@ async function interactions(browser, base, api, shots) {
       if (!/(Tokyo 01|US West) · Connection refused/.test(whyText) || /127\.0\.0\.1/.test(whyText)) throw new Error(`failure details: ${whyText}`);
       await page.keyboard.press("Escape");
       await failedChip.click();
-      const rule = page.locator('main [role=group][aria-label="Rule"] button', { hasText: "example.com" });
+      // The popover by keyboard: Enter opens it with focus inside, Esc
+      // closes it and gives focus back to the button.
+      await filters.focus();
+      await page.keyboard.press("Enter");
+      await until(async () => (await filters.getAttribute("aria-expanded")) === "true", "popover opened by Enter");
+      if (!(await page.evaluate(() => !!document.activeElement?.closest("main [role=dialog]")))) throw new Error("focus did not move into the popover");
+      const rule = page.locator('main [role=dialog] [role=group][aria-label="Rule"] button', { hasText: "example.com" });
       await rule.first().click();
       await until(async () => (await filters.innerText()).trim() === "Filters · 1", "filter count on the button");
       await until(async () => /^3 of /.test(await shown.innerText()), "three example.com requests");
-      // Remembered, folded or open, and removable from its tag.
+      await page.keyboard.press("Escape");
+      await until(async () => (await filters.getAttribute("aria-expanded")) === "false", "Esc closes the popover");
+      if (!(await page.evaluate(() => document.activeElement?.hasAttribute("data-filters-button")))) throw new Error("focus not back on Filters after Esc");
+      // Remembered, and removable from its tag.
       await go("requests");
       await until(async () => /^3 of /.test(await shown.innerText()), "filter remembered after reload");
-      if ((await filters.getAttribute("aria-expanded")) !== "true") throw new Error("open filters not remembered");
       await page.locator("main button[aria-label^='Remove filter']").click();
-      await until(async () => !/^3 of /.test(await shown.innerText()), "tag removes the filter");
-      await filters.click();
-      await page.locator("main input[aria-label^='Filter']").fill("two.test");
+      await until(async () => (await shown.count()) === 0, "tag removes the filter; no summary without filters");
+      // Search: "/" opens it, Esc clears and folds it back.
+      await page.locator("main h1").click();
+      await page.keyboard.press("/");
+      await until(async () => page.evaluate(() => document.activeElement?.hasAttribute("data-search")), "/ opens the search");
+      await page.keyboard.type("two.test");
       await until(async () => /^1 of /.test(await shown.innerText()), "search");
       // Route… opens the details at "From now on, send … via", focused.
       const row = page.locator("main [data-request]").first();
@@ -584,7 +596,10 @@ async function interactions(browser, base, api, shots) {
       await row.locator("button", { hasText: "Route…" }).click();
       await until(async () => page.evaluate(() => !!document.activeElement?.closest("[data-route-site]")), "the site choice focused");
       await page.keyboard.press("Escape");
-      await page.locator("main input[aria-label^='Filter']").fill("");
+      await page.locator("main [data-search]").focus();
+      await page.keyboard.press("Escape");
+      await until(async () => (await page.locator("main [data-search]").count()) === 0 && (await shown.count()) === 0, "Esc clears and folds the search");
+      if (!(await page.evaluate(() => document.activeElement?.hasAttribute("data-search-toggle")))) throw new Error("focus not back on the search icon");
       for (const width of [860, 1100]) {
         await page.setViewportSize({ width, height: 800 });
         await sleep(150);
@@ -606,14 +621,22 @@ async function interactions(browser, base, api, shots) {
         if ((await card.locator('[data-member="Tokyo 01"]').getAttribute("aria-current")) !== "true") throw new Error("the current member is not marked");
         const members = card.locator("[data-member]");
         const all = await members.count();
+        if (await card.locator("[data-shown]").count()) throw new Error("a summary before filtering");
         await card.locator('[role=group] button', { hasText: /^Japan/ }).click();
         await until(async () => (await members.count()) < all && (await members.count()) >= 15, "region filter");
-        await card.locator("input[aria-label^='Search']").fill("Q01");
+        await card.locator("[data-search-toggle]").click();
+        await card.locator("[data-search]").fill("Q01");
         await until(async () => (await members.count()) === 1, "search within the group");
         await go("policies");
         await until(async () => (await card.locator("[data-member]").count()) === 1, "group filters remembered");
+        if (!(await card.locator("[data-search]").count())) throw new Error("a remembered search is folded");
         await card.locator("button", { hasText: "Clear filters" }).click();
         await until(async () => (await card.locator("[data-member]").count()) === all, "cleared");
+        // The page's own search opens with Cmd/Ctrl+F.
+        await page.locator("main h1").click();
+        await page.keyboard.press("Control+f");
+        await until(async () => page.evaluate(() => document.activeElement?.hasAttribute("data-search") && document.activeElement.getAttribute("aria-label") === "Search nodes"), "Ctrl+F opens the page search");
+        await page.keyboard.press("Escape");
       } finally {
         await api("POST", "/v1/nodes/remove", { names });
         await page.evaluate(() => Object.keys(localStorage).filter((k) => /^linker\.(pol|req)\./.test(k)).forEach((k) => localStorage.removeItem(k)));
@@ -622,9 +645,9 @@ async function interactions(browser, base, api, shots) {
 
     await step(page, problems, shots, "Lines: 600 lines filter fast, filters are remembered, the current line is shown and found", async () => {
       // Lines that point at a closed local port: nothing leaves the machine.
-      const places = ["🇯🇵 Tokyo", "🇺🇸 Seattle", "🇭🇰 Hong Kong", "🇸🇬 Singapore"];
+      const places = ["🇯🇵 Tokyo", "🇺🇸 Seattle", "🇭🇰 Hong Kong", "🇸🇬 Singapore", "🇩🇪 Frankfurt", "🇬🇧 London", "🇰🇷 Seoul", "🇹🇼 Taipei"];
       const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
-      const names = Array.from({ length: 600 }, (_, i) => `${places[i % 4]} P${String(i).padStart(3, "0")}`);
+      const names = Array.from({ length: 600 }, (_, i) => `${places[i % places.length]} P${String(i).padStart(3, "0")}`);
       const text = names.map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n");
       await api("POST", "/v1/nodes/import", { text });
       try {
@@ -632,7 +655,8 @@ async function interactions(browser, base, api, shots) {
         await go("locations");
         const shown = page.locator("main [data-shown]");
         await until(async () => (await page.locator("main [data-line]").count()) >= 600, "600 lines listed");
-        if (!(await page.locator("main [data-current-card]").innerText()).includes("Tokyo 01")) throw new Error("no current line card");
+        if (await page.locator("main [data-current-card]").count()) throw new Error("the current line card is back");
+        if (!(await page.locator("main [data-locate]").getAttribute("title")).includes("Tokyo 01")) throw new Error("the locate button does not name the current line");
         if ((await page.locator('main [data-line="Tokyo 01"]').getAttribute("aria-current")) !== "true") throw new Error("the current line is not marked");
         const timed = async (what, act, done, ms) => {
           const t0 = Date.now();
@@ -642,21 +666,67 @@ async function interactions(browser, base, api, shots) {
           if (took > ms) throw new Error(`${what} took ${took} ms (limit ${ms})`);
           return took;
         };
-        const total = (await shown.innerText()).match(/of (\d+)/)?.[1];
-        const search = await timed("search", () => page.locator("main input[aria-label^='Search']").fill("P123"), async () => /^1 of /.test(await shown.innerText()), 700);
-        await page.locator("main input[aria-label^='Search']").fill("");
-        await until(async () => (await shown.innerText()).startsWith(`${total} of`), "search cleared");
+        // One row: region chips, a search icon, Filters; no summary yet.
+        if ((await shown.count()) || (await page.locator("main [data-search]").count())) throw new Error("search field or summary shown before filtering");
+        const total = String(await page.locator("main [data-line]").count());
+        await page.locator("main h1").click();
+        const search = await timed(
+          "search",
+          async () => {
+            await page.keyboard.press("/");
+            await until(async () => page.evaluate(() => document.activeElement?.hasAttribute("data-search")), "/ opens the search", 1000);
+            await page.keyboard.type("P123");
+          },
+          async () => /^1 of /.test(await shown.innerText().catch(() => "")),
+          900,
+        );
+        if ((await shown.innerText()).match(/of (\d+)/)?.[1] !== total) throw new Error(`summary: ${await shown.innerText()}, ${total} lines`);
+        // Regions the search leaves empty give their place up: no "0" chips.
+        const counts = await page.locator('main [role=group][aria-label="Region"] > button').allInnerTexts();
+        if (counts.some((c) => /\s0$/.test(c.trim()))) throw new Error(`empty regions still shown: ${counts.join(", ")}`);
+        await page.keyboard.press("Escape");
+        await until(async () => (await shown.count()) === 0 && (await page.locator("main [data-search]").count()) === 0, "search cleared and folded");
+        await page.keyboard.press("Control+f");
+        await until(async () => page.evaluate(() => document.activeElement?.hasAttribute("data-search")), "Ctrl+F opens the search");
+        await page.keyboard.press("Escape");
+        // Filters popover: Tab walks through it and out (closing it); Esc
+        // closes it with focus back on the button; grouping and sorting
+        // are not counted as filters.
+        const filters = page.locator("main [data-filters-button]");
+        await filters.click();
+        await until(async () => page.evaluate(() => !!document.activeElement?.closest("main [role=dialog]")), "focus in the popover");
+        for (let i = 0; i < 12 && (await filters.getAttribute("aria-expanded")) === "true"; i++) await page.keyboard.press("Tab");
+        if ((await filters.getAttribute("aria-expanded")) !== "false") throw new Error("Tab out of the popover does not close it");
+        await filters.click();
+        await page.locator("main [role=dialog] button", { hasText: "By speed" }).click();
+        if ((await filters.innerText()).trim() !== "Filters") throw new Error(`sorting counted as a filter: ${await filters.innerText()}`);
+        await page.locator("main [role=dialog] button", { hasText: "As listed" }).click();
+        await page.keyboard.press("Escape");
+        if (!(await page.evaluate(() => document.activeElement?.hasAttribute("data-filters-button")))) throw new Error("focus not back on Filters after Esc");
+        // More: the regions past the first five, in a popover; Esc gives
+        // focus back.
+        const more = page.locator("main [data-more]");
+        await more.click();
+        const taipei = page.locator("main [role=dialog] button", { hasText: /^Taiwan/ });
+        await taipei.waitFor();
+        await page.keyboard.press("Escape");
+        if (!(await page.evaluate(() => document.activeElement?.hasAttribute("data-more")))) throw new Error("focus not back on More after Esc");
+        await more.click();
+        await taipei.click();
+        await until(async () => (await shown.innerText()).startsWith("75 of"), "a region from More");
+        await page.locator("main button", { hasText: "Clear filters" }).click();
+        await until(async () => (await shown.count()) === 0, "cleared");
         const japan = page.locator("main [role=group] button", { hasText: /^Japan/ });
-        const chip = await timed("region filter", () => japan.click(), async () => (await shown.innerText()).startsWith("151 of"), 500);
+        const chip = await timed("region filter", () => japan.click(), async () => (await shown.innerText().catch(() => "")).startsWith("76 of"), 500);
         // Remembered on this device.
         await go("locations");
-        await until(async () => (await shown.innerText()).startsWith("151 of"), "filter remembered after reload");
+        await until(async () => (await shown.innerText()).startsWith("76 of"), "filter remembered after reload");
         if ((await japan.getAttribute("aria-pressed")) !== "true") throw new Error("the Japan chip is not pressed after reload");
         // Show in list: the filter keeps Tokyo 01; with US only it must clear it.
         await page.locator("main [role=group] button", { hasText: /^United States/ }).click();
-        await until(async () => (await shown.innerText()).startsWith("151 of"), "US filter");
-        await page.locator("main button", { hasText: "Show in list" }).click();
-        await until(async () => (await shown.innerText()).startsWith(`${total} of`), "locate clears the filter");
+        await until(async () => (await shown.innerText()).startsWith("76 of"), "US filter");
+        await page.locator("main [data-locate]").click();
+        await until(async () => (await shown.count()) === 0, "locate clears the filter");
         await until(
           async () => page.locator('main [data-line="Tokyo 01"]').evaluate((el) => {
             const r = el.getBoundingClientRect();
@@ -664,6 +734,30 @@ async function interactions(browser, base, api, shots) {
           }),
           "the current line scrolled into view",
         );
+        // Cards: the choice is remembered; the current line is marked; a
+        // click switches lines; locate works there too.
+        const cards = page.locator('main [role=group][aria-label="View"] button[aria-label="Cards"]');
+        await cards.click();
+        await page.locator("main [data-cards]").first().waitFor();
+        await go("locations");
+        await page.locator("main [data-cards]").first().waitFor();
+        if ((await cards.getAttribute("aria-pressed")) !== "true") throw new Error("card view not remembered");
+        if ((await page.locator('main [data-cards] [data-line="Tokyo 01"]').getAttribute("aria-current")) !== "true") throw new Error("the current card is not marked");
+        await page.locator('main [data-cards] [data-line="US West"]').click();
+        await until(async () => (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy")?.selected === "US West", "a card click switches lines");
+        // Opening the page scrolls to the current line, even far down.
+        const far = names[names.length - 1];
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: far });
+        await go("locations");
+        await until(
+          async () => page.locator(`main [data-line="${far}"]`).evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= innerHeight;
+          }),
+          "the current line shown on opening the page",
+        );
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        // (The width checks below run in the card view.)
         for (const width of [860, 1100]) {
           await page.setViewportSize({ width, height: 800 });
           await sleep(150);
@@ -674,6 +768,70 @@ async function interactions(browser, base, api, shots) {
       } finally {
         await api("POST", "/v1/nodes/remove", { names });
         await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("linker.loc.")).forEach((k) => localStorage.removeItem(k)));
+      }
+    });
+
+    await step(page, problems, shots, "popovers stay inside the window and never widen the page (Lines, Requests, Policy groups; 1100 and 860)", async () => {
+      // Eight regions, so every chip row has a "More" at its right end.
+      const places = ["🇯🇵 Tokyo", "🇺🇸 Seattle", "🇭🇰 Hong Kong", "🇸🇬 Singapore", "🇩🇪 Frankfurt", "🇬🇧 London", "🇰🇷 Seoul", "🇹🇼 Taipei"];
+      const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
+      const names = Array.from({ length: 24 }, (_, i) => `${places[i % places.length]} W${String(i).padStart(2, "0")}`);
+      await api("POST", "/v1/nodes/import", { text: names.map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n") });
+      // inside: the page and the main area do not scroll sideways and the
+      // open panel lies within the window.
+      const inside = () =>
+        page.evaluate(() => {
+          const out = [];
+          const de = document.documentElement;
+          if (de.scrollWidth > de.clientWidth + 1) out.push(`page ${de.scrollWidth} > ${de.clientWidth}`);
+          for (const el of document.querySelectorAll("main, main *")) {
+            const cs = getComputedStyle(el);
+            if (["auto", "scroll"].includes(cs.overflowY) && el.scrollWidth > el.clientWidth + 1 && el.clientWidth > 200 && !el.closest("[role=dialog], [aria-hidden]"))
+              out.push(`${el.tagName.toLowerCase()}.${String(el.className).split(" ").slice(0, 3).join(".")} ${el.scrollWidth} > ${el.clientWidth}`);
+          }
+          for (const d of document.querySelectorAll("main [role=dialog]")) {
+            const r = d.getBoundingClientRect();
+            if (r.left < 0 || r.right > de.clientWidth + 1 || r.top < 0 || r.bottom > innerHeight + 1) out.push(`panel at ${Math.round(r.left)}..${Math.round(r.right)} x ${Math.round(r.top)}..${Math.round(r.bottom)}`);
+          }
+          return out;
+        });
+      const check = async (where, open) => {
+        await open();
+        await page.locator("main [role=dialog]").first().waitFor();
+        await sleep(100);
+        const found = await inside();
+        await page.keyboard.press("Escape");
+        if (found.length) throw new Error(`${where}: ${found.join("; ")}`);
+      };
+      try {
+        for (const width of [1100, 860]) {
+          await page.setViewportSize({ width, height: 800 });
+          await go("locations");
+          await page.locator("main [data-line]").first().waitFor();
+          await check(`Lines More ${width}`, () => page.locator("main [data-more]").first().click());
+          await check(`Lines Filters ${width}`, () => page.locator("main [data-filters-button]").click());
+          await go("requests");
+          await check(`Requests Filters ${width}`, () => page.locator("main [data-filters-button]").click());
+          await go("policies");
+          const card = page.locator('main [data-group="Proxy"]');
+          await card.waitFor();
+          await check(`Policy group More ${width}`, () => card.locator("[data-more]").click());
+          // The group's More is at the right edge of the window.
+          const right = await card.locator("[data-more]").evaluate((el) => document.documentElement.clientWidth - el.getBoundingClientRect().right);
+          if (right > 320) throw new Error(`the group's More is not near the right edge (${Math.round(right)}px from it)`);
+        }
+        // The group header says what is used in a quiet line, no pill; the
+        // member's card carries the tag.
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        await go("policies");
+        const head = page.locator('main [data-group="Proxy"] [data-group-current]');
+        await until(async () => /^Using: Tokyo 01/.test(await head.innerText()), "the group's using line");
+        if (await head.locator("span.rounded-full").count()) throw new Error("a pill in the group header");
+        const member = page.locator('main [data-group="Proxy"] [data-member="Tokyo 01"]');
+        if (!(await member.innerText()).includes("Current")) throw new Error("the current member has no tag");
+      } finally {
+        await page.setViewportSize({ width: 1100, height: 800 });
+        await api("POST", "/v1/nodes/remove", { names });
       }
     });
 

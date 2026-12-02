@@ -1,11 +1,11 @@
 import { changeText } from "../errors";
 import { useState } from "react";
-import { ArrowDownUp, Download, Layers, Loader2, Plus, Search, Share2, Trash2, Zap } from "lucide-react";
+import { ArrowDownUp, Download, Layers, Loader2, Plus, Share2, Trash2, Zap } from "lucide-react";
 import { api, type GroupState, type NodeInfo } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
-import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchField, useDebounced, useStored } from "../components/filters";
+import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
 import { Flag } from "../components/Flag";
 import { countryName, placeOf } from "../region";
 import { ImportDialog } from "../components/dialogs";
@@ -115,16 +115,7 @@ export default function Policies() {
   return (
     <>
       <PageHeader title={t("pol.title")} subtitle={t("pol.subtitle")}>
-        <div className="relative min-w-0">
-          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-muted" />
-          <input
-            className="field w-32 pl-7 lg:w-44"
-            placeholder={t("pol.search")}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            aria-label={t("pol.search")}
-          />
-        </div>
+        <SearchToggle hotkey value={q} onChange={setQ} placeholder={t("pol.search")} />
         <button
           className={`btn-ghost shrink-0 whitespace-nowrap ${byLatency ? "border-accent text-accent" : ""}`}
           onClick={() => setByLatency((v) => !v)}
@@ -137,7 +128,7 @@ export default function Policies() {
           <Plus size={14} /> {t("pol.import")}
         </button>
       </PageHeader>
-      <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
+      <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-10 pb-10">
         {groups.length === 0 && (
           <Empty icon={<Layers size={28} />} title={t("pol.empty")}>
             {t("pol.emptyBody")}
@@ -340,38 +331,38 @@ function GroupCard({
   };
   return (
     <section className="card p-4" data-group={g.name}>
-      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <h2 className="text-[14px] font-semibold">{g.name}</h2>
-          <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">
-            {t(groupLabel(g.type))}
-            {g.type === "load-balance" && ` · ${t(g.strategy === "consistent-hashing" ? "group.consistent-hashing" : "group.round-robin")}`}
-          </span>
-          <span className="text-[12px] text-muted">{t("pol.members", { n: g.members.length })}</span>
-          {g.type === "fallback" && g.selected && g.members.length > 0 && g.selected !== g.members[0] && (
-            <span className="group/backup relative" tabIndex={0} aria-label={`${t("pol.onBackup")}: ${fallbackWhy(g)}`}>
-              <span className="cursor-help rounded bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">{t("pol.onBackup")}</span>
-              <span
-                role="tooltip"
-                className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 hidden w-72 whitespace-pre-line rounded-lg border border-line bg-panel px-3 py-2 text-[12px] leading-relaxed text-fg shadow-lg group-hover/backup:block group-focus/backup:block"
-              >
-                {fallbackWhy(g)}
+      <div className="mb-3 flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <h2 className="text-[14px] font-semibold">{g.name}</h2>
+            <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">
+              {t(groupLabel(g.type))}
+              {g.type === "load-balance" && ` · ${t(g.strategy === "consistent-hashing" ? "group.consistent-hashing" : "group.round-robin")}`}
+            </span>
+            <span className="text-[12px] text-muted">{t("pol.members", { n: g.members.length })}</span>
+            {g.type === "fallback" && g.selected && g.members.length > 0 && g.selected !== g.members[0] && (
+              <span className="group/backup relative" tabIndex={0} aria-label={`${t("pol.onBackup")}: ${fallbackWhy(g)}`}>
+                <span className="cursor-help rounded bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">{t("pol.onBackup")}</span>
+                <span
+                  role="tooltip"
+                  className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 hidden w-72 whitespace-pre-line rounded-lg border border-line bg-panel px-3 py-2 text-[12px] leading-relaxed text-fg shadow-lg group-hover/backup:block group-focus/backup:block"
+                >
+                  {fallbackWhy(g)}
+                </span>
               </span>
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-3">
+            )}
+          </div>
           {current && (
-            <span className="flex min-w-0 items-center gap-2 text-[12px]" data-group-current>
-              <CurrentTag>{t("loc.current")}</CurrentTag>
-              <span className="truncate font-medium">{exit ? `${current} → ${exit}` : current}</span>
-              <DelayCell d={delays[exit ?? current]} className="text-[11.5px]" />
-            </span>
+            // What the group uses now, as a quiet line; the member itself is
+            // marked in the grid.
+            <p className="mt-1 truncate text-[12px] text-muted" title={exit ? `${current} → ${exit}` : current} data-group-current>
+              {t("pol.using", { name: exit ? `${current} → ${exit}` : current })}
+            </p>
           )}
-          <button className="btn-ghost shrink-0" onClick={onTest}>
-            <Zap size={13} /> {t("pol.test")}
-          </button>
         </div>
+        <button className="btn-ghost shrink-0" onClick={onTest}>
+          <Zap size={13} /> {t("pol.test")}
+        </button>
       </div>
       {g.last_switch && (
         <p className="-mt-1.5 mb-3 truncate text-[12px] text-muted" title={g.last_switch.reason} data-group-switch>
@@ -386,16 +377,19 @@ function GroupCard({
       )}
       {many && (
         <div className="mb-3 space-y-2">
-          <SearchField value={q} onChange={setQ} placeholder={t("pol.searchGroup", { group: g.name })} />
-          {regionOptions.length > 1 && <FilterChips label={t("loc.filterRegion")} value={regionOn} onChange={setRegion} options={regionOptions} />}
-          {shown.length !== members.length && (
-            <FilterSummary
-              shown={shown.length}
-              total={members.length}
-              onClear={() => (setQ(""), setRegion("all"))}
-              text={t("pol.shown", { n: shown.length, total: members.length })}
-            />
-          )}
+          <div className="flex items-center gap-2">
+            {regionOptions.length > 1 ? (
+              <FilterChips fit max={5} label={t("loc.filterRegion")} value={regionOn} onChange={setRegion} options={regionOptions} />
+            ) : (
+              <div className="flex-1" />
+            )}
+            <SearchToggle value={q} onChange={setQ} placeholder={t("pol.searchGroup", { group: g.name })} />
+          </div>
+          <FilterSummary
+            active={qd !== "" || regionOn !== "all"}
+            onClear={() => (setQ(""), setRegion("all"))}
+            text={t("pol.shown", { n: shown.length, total: members.length })}
+          />
         </div>
       )}
       <div
@@ -415,14 +409,15 @@ function GroupCard({
               disabled={g.type !== "select"}
               title={g.scores ? scoreDetail(m) : undefined}
               className={`group relative flex min-w-0 items-center gap-2.5 overflow-hidden rounded-lg border px-3 py-2 text-left transition-all active:scale-[0.99] disabled:cursor-default ${
-                on ? `border-accent ${currentTint}` : "border-line hover:border-fg/20 hover:bg-fg/[0.02]"
+                on ? `border-accent shadow-[0_0_0_0.5px_rgb(var(--accent))] ${currentTint}` : "border-line hover:border-fg/20 hover:bg-fg/[0.02]"
               }`}
             >
               {on && currentBar}
               <div className="min-w-0 flex-1">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate font-medium">{m}</span>
-                  {on && <CurrentTag>{t("loc.current")}</CurrentTag>}
+                  <span className="truncate font-medium" title={m}>
+                    {m}
+                  </span>
                   {g.scores && (
                     <span
                       className={`ml-auto shrink-0 rounded px-1.5 py-px text-[10px] font-medium tabular-nums ${
@@ -434,12 +429,16 @@ function GroupCard({
                     </span>
                   )}
                 </div>
-                <div className="truncate text-[11px] text-muted">
+                {/* The tag is on this line, so the name keeps its width. */}
+                <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
+                  {on && <CurrentTag>{t("loc.current")}</CurrentTag>}
+                  <span className="truncate">
                   {n
                     ? `${n.type}${n.transport ? ` · ${n.transport.type}` : ""}${n.tls?.reality ? " · reality" : ""}`
                     : m === "DIRECT" || m === "REJECT"
                       ? t("pol.builtin")
                       : t("pol.group")}
+                  </span>
                 </div>
               </div>
               {testing.has(m) ? <Loader2 size={12} className="animate-spin text-muted" /> : <DelayCell d={delays[m]} className="text-[11px]" />}

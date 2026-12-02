@@ -1,13 +1,27 @@
 import { delayFailure } from "../errors";
-import { useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ClipboardPaste, Crosshair, Layers, Loader2, Pencil, RefreshCw, Rss, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, ClipboardPaste, Crosshair, LayoutGrid, Layers, List, Loader2, Pencil, RefreshCw, Rss, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, exitPath, mainGroup } from "../simple";
 import { delayStale, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
-import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchField, useDebounced, useStored } from "../components/filters";
+import {
+  ActiveFilters,
+  count,
+  CurrentTag,
+  currentBar,
+  currentTint,
+  DelayCell,
+  FilterChips,
+  FilterPopover,
+  FilterSection,
+  FilterSummary,
+  SearchToggle,
+  useDebounced,
+  useStored,
+} from "../components/filters";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
@@ -69,6 +83,8 @@ export default function Locations() {
   const sort = sortS as "default" | "speed";
   const pickBy = (v: "place" | "sub" | "none") => setBy(v);
   const pickSort = (v: "default" | "speed") => setSort(v);
+  const [viewS, setView] = useStored("linker.loc.view", "list", (v) => ["list", "card"].includes(v));
+  const view = viewS as "list" | "card";
   const [foldedS, setFoldedS] = useStored("linker.loc.folded", "[]");
   const folded = useMemo(() => {
     try {
@@ -209,24 +225,38 @@ export default function Locations() {
   // Show the current line: clear filters that hide it, open its group,
   // scroll to it and highlight it for a moment.
   const listRef = useRef<HTMLDivElement>(null);
-  const locate = () => {
+  // auto is the first look at the page: scroll only, without clearing
+  // filters or the highlight.
+  const locate = (auto = false) => {
     if (!current) return;
     const r = all.find((x) => x.name === current);
     if (!r) return;
-    if (!rows.some((x) => x.name === current)) clear();
+    if (!rows.some((x) => x.name === current)) {
+      if (auto) return;
+      clear();
+    }
     const key = by === "sub" ? r.source : by === "place" ? r.region : "";
     if (folded.has(`${by}:${key}`)) fold(`${by}:${key}`, false);
-    setFlash(current);
+    if (!auto) setFlash(current);
     setTimeout(() => {
-      listRef.current?.querySelector(`[data-line="${CSS.escape(current)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      listRef.current?.querySelector(`[data-line="${CSS.escape(current)}"]`)?.scrollIntoView({ block: "center", behavior: auto ? "auto" : "smooth" });
     }, 60);
-    setTimeout(() => setFlash(undefined), 1800);
+    if (!auto) setTimeout(() => setFlash(undefined), 1800);
   };
+  // Opening the page shows the current line, once its list is there.
+  const shownOnce = useRef(false);
+  useEffect(() => {
+    if (shownOnce.current || !current || !all.some((r) => r.name === current)) return;
+    shownOnce.current = true;
+    locate(true);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const testNames = rows.map((r) => r.name);
   const cur = current ? all.find((r) => r.name === current) : undefined;
   const curPlace = current ? (cur ?? { ...placeOf(current, lang, regions[current]?.country, regions[current]?.city), nick: nicks[current] }) : undefined;
-  const curDelay = current ? delays[current] : undefined;
+  const curLabel = curPlace
+    ? `${curPlace.place} · ${curPlace.nick || curPlace.label}${viaGroup ? ` (${t("loc.currentVia", { chain: [...path, current!].join(" → ") })})` : ""}`
+    : "";
 
   // A plain function, not a component: an inner component would remount on
   // every render and the nickname field would lose focus while typing.
@@ -308,6 +338,51 @@ export default function Locations() {
     );
   };
 
+  // card is a line in the card view: the same facts as a row, in a tile.
+  const card = ({ name, nick, code, place, label, sourceLabel }: Row) => {
+    const d = delays[name];
+    const fail = delayFailure(d, t);
+    const stale = delayStale(d?.at);
+    const tag = tagFor(name);
+    return (
+      <div
+        key={name}
+        data-line={name}
+        role="button"
+        tabIndex={0}
+        aria-current={tag ? "true" : undefined}
+        onClick={() => choose(name)}
+        onKeyDown={(e) => e.key === "Enter" && choose(name)}
+        className={`card relative flex cursor-pointer flex-col gap-1.5 px-3.5 py-3 text-left transition-all ${
+          flash === name ? "bg-accent/20" : tag ? `${currentTint} shadow-[0_0_0_1.5px_rgb(var(--accent))]` : "hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.4)]"
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <Flag code={code} size={18} />
+          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium" title={nick ? label : name}>
+            {nick || label}
+          </span>
+        </div>
+        <div className="flex min-w-0 items-end gap-2">
+          <div className="min-w-0 flex-1 text-[11.5px] text-muted">
+            <div className="truncate">
+              {place}
+              {by !== "sub" && ` · ${sourceLabel}`}
+            </div>
+            {/* The tag has a line of its own, so the name and place keep their width. */}
+            {(tag || fail?.cause) && (
+              <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
+                {tag && <CurrentTag>{tag}</CurrentTag>}
+                {fail?.cause && <span className={`truncate ${stale ? "" : "text-bad"}`}>{fail.cause}</span>}
+              </div>
+            )}
+          </div>
+          {testing.has(name) ? <Loader2 size={13} className="mb-0.5 animate-spin text-muted" /> : <DelayCell d={d} className="shrink-0" />}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <>
       <PageHeader title={t("loc.title")} subtitle={t("loc.subtitle")}>
@@ -318,31 +393,13 @@ export default function Locations() {
           <ClipboardPaste size={13} /> {t("loc.add")}
         </button>
       </PageHeader>
-      <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto px-10 pb-10">
+      <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10">
         {selected === "DIRECT" && members.length > 0 && (
           <div className="card flex items-center gap-3 border-l-[3px] border-accent p-4 text-[13px]" role="status">
             <div className="min-w-0 flex-1">
               <div className="font-medium">{t("loc.directNow")}</div>
               <div className="mt-0.5 text-[12px] text-muted">{t("loc.directNowHint")}</div>
             </div>
-          </div>
-        )}
-        {current && curPlace && (
-          <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 border-l-[3px] border-accent px-5 py-4" data-current-card>
-            <CurrentTag>{t("loc.current")}</CurrentTag>
-            <Flag code={curPlace.code} size={24} />
-            <div className="min-w-0 flex-1">
-              <div className="truncate text-[14px] font-semibold">
-                {curPlace.place} · {curPlace.nick || curPlace.label}
-              </div>
-              {viaGroup && <div className="truncate text-[12px] text-muted">{t("loc.currentVia", { chain: [...path, current].join(" → ") })}</div>}
-            </div>
-            <DelayCell d={curDelay} className="shrink-0 text-[12.5px]" empty={<span className="text-muted">{t("loc.notTested")}</span>} />
-            {cur && (
-              <button className="btn-ghost h-8 shrink-0 px-2.5 text-[12.5px]" onClick={locate}>
-                <Crosshair size={13} /> {t("loc.locate")}
-              </button>
-            )}
           </div>
         )}
         {auto && (
@@ -394,61 +451,105 @@ export default function Locations() {
           );
         })}
         {members.length > 0 && (
-          <div className="space-y-2.5" data-filters>
-            <SearchField value={q} onChange={setQ} placeholder={t("loc.search")} />
-            {srcOptions.length > 1 && (
-              <FilterChips
-                label={t("loc.filterSource")}
-                value={srcOn}
-                onChange={pickSrc}
-                options={srcOptions.map(([k, label]) => ({ key: k, label, count: srcCounts.get(k) ?? 0 }))}
-              />
-            )}
-            {regionOptions.length > 1 && (
-              <FilterChips
-                label={t("loc.filterRegion")}
-                value={regionOn}
-                onChange={pickRegion}
-                options={regionOptions.map(([k, label]) => ({
-                  key: k,
-                  label: (
-                    <>
-                      {k !== UNKNOWN && <Flag code={k} size={14} />}
-                      {label}
-                    </>
-                  ),
-                  count: regionCounts.get(k) ?? 0,
-                }))}
-              />
-            )}
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 pt-1">
-              <div className="flex items-center gap-2">
-                <span className="text-[12px] text-muted">{t("loc.group")}</span>
-                <Segmented
-                  value={by}
-                  options={[
-                    { value: "place" as const, label: t("loc.byPlace") },
-                    { value: "sub" as const, label: t("loc.bySub") },
-                    { value: "none" as const, label: t("loc.noGroup") },
-                  ]}
-                  onChange={pickBy}
+          <div className="space-y-2" data-filters>
+            <div className="flex items-center gap-2">
+              {regionOptions.length > 1 ? (
+                <FilterChips
+                  fit
+                  max={5}
+                  label={t("loc.filterRegion")}
+                  value={regionOn}
+                  onChange={pickRegion}
+                  // A region other filters leave empty gives its place to one with lines.
+                  options={regionOptions
+                    .filter(([k]) => (regionCounts.get(k) ?? 0) > 0 || k === regionOn)
+                    .map(([k, label]) => ({
+                      key: k,
+                      label: (
+                        <>
+                          {k !== UNKNOWN && <Flag code={k} size={14} />}
+                          {label}
+                        </>
+                      ),
+                      title: label,
+                      count: regionCounts.get(k) ?? 0,
+                    }))}
                 />
-              </div>
-              <div className="flex items-center gap-2">
-                <span className="text-[12px] text-muted">{t("loc.sort")}</span>
-                <Segmented
-                  value={sort}
-                  options={[
-                    { value: "default" as const, label: t("loc.sortDefault") },
-                    { value: "speed" as const, label: t("loc.sortSpeed") },
-                  ]}
-                  onChange={pickSort}
-                />
-              </div>
-              <div className="ml-auto">
-                <FilterSummary shown={rows.length} total={all.length} onClear={clear} text={t("loc.shown", { n: rows.length, total: all.length })} />
+              ) : (
+                <div className="flex-1" />
+              )}
+              <SearchToggle hotkey value={q} onChange={setQ} placeholder={t("loc.search")} />
+              <FilterPopover count={srcOn !== "all" ? 1 : 0}>
+                {srcOptions.length > 1 && (
+                  <FilterSection label={t("loc.filterSource")}>
+                    <FilterChips
+                      compact
+                      max={12}
+                      label={t("loc.filterSource")}
+                      value={srcOn}
+                      onChange={pickSrc}
+                      options={srcOptions.map(([k, label]) => ({ key: k, label, count: srcCounts.get(k) ?? 0 }))}
+                    />
+                  </FilterSection>
+                )}
+                <FilterSection label={t("loc.group")}>
+                  <Segmented
+                    value={by}
+                    options={[
+                      { value: "place" as const, label: t("loc.byPlace") },
+                      { value: "sub" as const, label: t("loc.bySub") },
+                      { value: "none" as const, label: t("loc.noGroup") },
+                    ]}
+                    onChange={pickBy}
+                  />
+                </FilterSection>
+                <FilterSection label={t("loc.sort")}>
+                  <Segmented
+                    value={sort}
+                    options={[
+                      { value: "default" as const, label: t("loc.sortDefault") },
+                      { value: "speed" as const, label: t("loc.sortSpeed") },
+                    ]}
+                    onChange={pickSort}
+                  />
+                </FilterSection>
+              </FilterPopover>
+              {cur && (
+                <button
+                  className="btn-ghost h-8 w-8 shrink-0 justify-center px-0"
+                  onClick={() => locate()}
+                  title={t("loc.locateCurrent", { name: curLabel })}
+                  aria-label={t("loc.locateCurrent", { name: curLabel })}
+                  data-locate
+                >
+                  <Crosshair size={14} />
+                </button>
+              )}
+              <div className="inline-flex shrink-0 rounded-lg bg-fg/[0.06] p-0.5" role="group" aria-label={t("loc.view")}>
+                {(
+                  [
+                    ["list", List, t("loc.viewList")],
+                    ["card", LayoutGrid, t("loc.viewCards")],
+                  ] as const
+                ).map(([v, Icon, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={view === v}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => setView(v)}
+                    className={`flex h-7 w-8 items-center justify-center rounded-md transition-all ${view === v ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`}
+                  >
+                    <Icon size={14} />
+                  </button>
+                ))}
               </div>
             </div>
+            <ActiveFilters
+              items={srcOn !== "all" ? [{ key: "src", label: srcOptions.find(([k]) => k === srcOn)?.[1] ?? srcOn, clear: () => pickSrc("all") }] : []}
+            />
+            <FilterSummary active={filtered || needle !== ""} onClear={clear} text={t("loc.shown", { n: rows.length, total: all.length })} />
           </div>
         )}
         {members.length > 0 && rows.length === 0 && (
@@ -465,7 +566,13 @@ export default function Locations() {
           return (
             // content-visibility: sections off screen are not laid out, so
             // hundreds of lines scroll and filter smoothly.
-            <section key={id} style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${closed ? 28 : 40 + s.rows.length * 64}px` }}>
+            <section
+              key={id}
+              style={{
+                contentVisibility: "auto",
+                containIntrinsicSize: `auto ${closed ? 28 : 40 + (view === "card" ? Math.ceil(s.rows.length / 3) * 86 : s.rows.length * 64)}px`,
+              }}
+            >
               {key && (
                 <h2 className="mb-2">
                   <button
@@ -480,7 +587,14 @@ export default function Locations() {
                   </button>
                 </h2>
               )}
-              {!closed && <div className="card divide-y divide-line/70 overflow-hidden">{s.rows.map((r) => row(r))}</div>}
+              {!closed &&
+                (view === "card" ? (
+                  <div className="grid gap-2.5 p-px [grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))]" data-cards>
+                    {s.rows.map((r) => card(r))}
+                  </div>
+                ) : (
+                  <div className="card divide-y divide-line/70 overflow-hidden">{s.rows.map((r) => row(r))}</div>
+                ))}
             </section>
           );
         })}
