@@ -172,6 +172,20 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	python3 "$HERE/ui.py" tap "Tokyo 01" && sleep 3
 	python3 "$HERE/ui.py" has Current && ok "Lines: picking a line makes it current" || bad "Lines: picking a line"
 	shot 4-lines-picked
+	# Requests: Tokyo is unreachable, so a request through it fails and the
+	# Failed filter shows it with its reason.
+	fetch > /dev/null
+	if python3 "$HERE/ui.py" tap Requests && sleep 3; then
+		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: lists the request" || bad "Requests: request missing"
+		shot 6-requests
+		python3 "$HERE/ui.py" tap Failed && sleep 3
+		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: the failed request is under Failed" || bad "Requests: no failed request"
+		shot 6-requests-failed
+		python3 "$HERE/ui.py" tap "203.0.113.5:18080" && sleep 2 && shot 6-request-details
+		adb shell input keyevent KEYCODE_BACK; sleep 1
+	else
+		bad "Requests: page"
+	fi
 else
 	bad "Lines: page or Test speed button"
 fi
