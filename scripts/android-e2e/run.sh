@@ -95,6 +95,11 @@ proxies:
 groups:
   - {name: Proxy, type: select, proxies: [SS, Auto, "🇯🇵 Tokyo 01", "🇺🇸 Los Angeles 02", DIRECT]}
   - {name: Auto, type: url-test, proxies: [SS, "🇯🇵 Tokyo 01", "🇺🇸 Los Angeles 02"]}
+  # For the policy group pages: Tokyo fails its check (it is never
+  # reachable), so the fallback group is on its backup; the check URL is
+  # the test server, which only SS reaches.
+  - {name: Backup, type: fallback, proxies: ["🇯🇵 Tokyo 01", SS], url: "http://203.0.113.5:18080/ok", interval: 30s, timeout: 2000}
+  - {name: Smart, type: smart, proxies: [SS, "🇯🇵 Tokyo 01"], url: "http://203.0.113.5:18080/ok", interval: 30s, timeout: 2000}
 rules:
 $1
   - MATCH,DIRECT
@@ -177,6 +182,27 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	python3 "$HERE/ui.py" tap "Tokyo 01" && sleep 3
 	python3 "$HERE/ui.py" has Current && ok "Lines: picking a line makes it current" || bad "Lines: picking a line"
 	shot 4-lines-picked
+	# Policy groups, under the lines: a fallback group on its backup, and a
+	# smart group with its member scores.
+	open_group() {
+		for _ in 1 2 3; do adb shell input swipe 540 1900 540 400 300; sleep 1; done
+		python3 "$HERE/ui.py" tap "$1" && sleep 3
+	}
+	if open_group Backup; then
+		python3 "$HERE/ui.py" has "On backup" && ok "Policy groups: the fallback group says it is on its backup" || bad "Policy groups: On backup missing"
+		shot 4-policy-fallback
+		adb shell input keyevent KEYCODE_BACK; sleep 2
+	else
+		bad "Policy groups: no Backup group under the lines"
+	fi
+	if open_group Smart; then
+		python3 "$HERE/ui.py" tap "Test speed"; sleep 6
+		python3 "$HERE/ui.py" has "2 members · smart" && ok "Policy groups: the smart group's page" || bad "Policy groups: smart group page"
+		shot 4-policy-smart
+		adb shell input keyevent KEYCODE_BACK; sleep 2
+	else
+		bad "Policy groups: no Smart group under the lines"
+	fi
 	# Requests: Tokyo is unreachable, so a request through it fails and the
 	# Failed filter shows it with its reason.
 	fetch > /dev/null

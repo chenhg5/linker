@@ -106,6 +106,41 @@
     <string name="close">關閉</string>
     <string name="version">版本</string>
     <string name="save">儲存</string>
+    <string name="pol_title">策略群組</string>
+    <string name="pol_test">測速</string>
+    <string name="pol_empty">還沒有策略群組</string>
+    <string name="pol_builtin">內建</string>
+    <string name="pol_group">策略群組</string>
+    <string name="pol_search_group">在「%1$s」中搜尋</string>
+    <string name="pol_sort">按延遲排序</string>
+    <string name="group_select">手動</string>
+    <string name="group_url_test">自動</string>
+    <string name="group_fallback">故障轉移</string>
+    <string name="group_smart">智慧</string>
+    <string name="group_load_balance">負載平衡</string>
+    <string name="group_round_robin">輪詢</string>
+    <string name="group_consistent_hashing">同站同節點</string>
+    <string name="pol_on_backup">備用中</string>
+    <string name="pol_backup_using">正在用 %1$s，排在前面的成員不可用：</string>
+    <string name="pol_backup_why">%1$s：%2$s</string>
+    <string name="pol_backup_unknown">不可用（正在重新檢查）</string>
+    <string name="pol_down_check">健康檢查失敗（%1$s）</string>
+    <string name="pol_score">%1$s 分</string>
+    <string name="pol_score_down">無法使用</string>
+    <string name="pol_score_few">剛開始統計</string>
+    <string name="pol_score_down_check">測速失敗</string>
+    <string name="pol_score_untested">未測</string>
+    <string name="pol_score_detail_none">還沒有結果</string>
+    <string name="pol_detail_down_check">無法使用：最近一次測速失敗。</string>
+    <string name="pol_detail_score">%1$s 分（滿分 100）。</string>
+    <string name="pol_detail_few">剛開始統計：最近的結果太少，還算不出成功率。</string>
+    <string name="pol_detail_rate">最近的連線和測速成功 %1$s%%。</string>
+    <string name="pol_detail_ms">成功時平均 %1$s 毫秒。</string>
+    <string name="pol_detail_no_ms">最近沒有成功的結果，沒有平均耗時。</string>
+    <string name="pol_last_switch">%1$s：%2$s → %3$s</string>
+    <string name="pol_switch_better">%1$s 的分數明顯高於 %2$s</string>
+    <string name="pol_switch_down_check">%1$s 無法使用：測速失敗</string>
+    <string name="pol_switch_down">%1$s 無法使用</string>
     <plurals name="imp_done">
         <item quantity="other">已新增 %1$d 條線路</item>
     </plurals>
@@ -114,5 +149,23 @@
     </plurals>
     <plurals name="sub_line">
         <item quantity="other">%1$d 條線路 · %2$s更新</item>
+    </plurals>
+    <plurals name="pol_members">
+        <item quantity="other">%1$d 個成員</item>
+    </plurals>
+    <plurals name="pol_shown">
+        <item quantity="other">顯示 %2$s / %1$d 個</item>
+    </plurals>
+    <plurals name="pol_down_failures">
+        <item quantity="other">連續 %1$d 次連線失敗（%2$s）</item>
+    </plurals>
+    <plurals name="pol_score_down_failures">
+        <item quantity="other">連續 %1$d 次失敗</item>
+    </plurals>
+    <plurals name="pol_detail_down_failures">
+        <item quantity="other">無法使用：連續 %1$d 次連線失敗。</item>
+    </plurals>
+    <plurals name="pol_switch_down_failures">
+        <item quantity="other">%2$s 無法使用：連續 %1$d 次連線失敗</item>
     </plurals>
 </resources>

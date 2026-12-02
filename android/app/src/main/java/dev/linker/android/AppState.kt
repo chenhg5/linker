@@ -28,6 +28,9 @@ class AppState(private val manager: Deferred<Manager>) {
         private set
     var sources by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+    /** Each node's kind, "vless · grpc · reality" (policy groups). */
+    var nodeKinds by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
     var testing by mutableStateOf(false)
         private set
     private var slowAt = 0L
@@ -47,16 +50,27 @@ class AppState(private val manager: Deferred<Manager>) {
         if (now - slowAt > 30_000) {
             slowAt = now
             runCatching { api.regions() }.onSuccess { regions = it }
-            runCatching { api.sources() }.onSuccess { sources = it }
+            runCatching { api.nodes() }.onSuccess {
+                sources = parseSources(it)
+                nodeKinds = parseNodeKinds(it)
+            }
         }
     }
 
     /** Tests the latency of these nodes; the results arrive with the delays. */
     suspend fun test(names: List<String>) {
-        if (testing || names.isEmpty()) return
+        if (names.isEmpty()) return
+        testWith { test(names) }
+    }
+
+    /** Tests the latency of a group's members. */
+    suspend fun testGroup(group: String) = testWith { testGroup(group) }
+
+    private suspend fun testWith(block: suspend LinkerApi.() -> Unit) {
+        if (testing) return
         testing = true
         val api = api()
-        runCatching { api.test(names) }.onFailure { error = it.message }
+        runCatching { api.block() }.onFailure { error = it.message }
         runCatching { api.delays() }.onSuccess { delays = it }
         testing = false
     }

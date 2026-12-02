@@ -106,6 +106,41 @@
     <string name="close">Close</string>
     <string name="version">Version</string>
     <string name="save">Save</string>
+    <string name="pol_title">Policy groups</string>
+    <string name="pol_test">Test speed</string>
+    <string name="pol_empty">No policy groups yet</string>
+    <string name="pol_builtin">built-in</string>
+    <string name="pol_group">group</string>
+    <string name="pol_search_group">Search %1$s</string>
+    <string name="pol_sort">Fastest first</string>
+    <string name="group_select">manual</string>
+    <string name="group_url_test">auto</string>
+    <string name="group_fallback">fallback</string>
+    <string name="group_smart">smart</string>
+    <string name="group_load_balance">load balance</string>
+    <string name="group_round_robin">round-robin</string>
+    <string name="group_consistent_hashing">same site, same node</string>
+    <string name="pol_on_backup">On backup</string>
+    <string name="pol_backup_using">Using %1$s because the members before it are unavailable:</string>
+    <string name="pol_backup_why">%1$s: %2$s</string>
+    <string name="pol_backup_unknown">down (checking again)</string>
+    <string name="pol_down_check">health check failed (%1$s)</string>
+    <string name="pol_score">score %1$s</string>
+    <string name="pol_score_down">down</string>
+    <string name="pol_score_few">just started</string>
+    <string name="pol_score_down_check">check failed</string>
+    <string name="pol_score_untested">not tested</string>
+    <string name="pol_score_detail_none">No results yet</string>
+    <string name="pol_detail_down_check">Down: its latest health check failed.</string>
+    <string name="pol_detail_score">Score out of 100: %1$s.</string>
+    <string name="pol_detail_few">Just started: too few recent results for a success rate.</string>
+    <string name="pol_detail_rate">Recent connections and checks that worked: %1$s%%.</string>
+    <string name="pol_detail_ms">Average time (ms) when it worked: %1$s.</string>
+    <string name="pol_detail_no_ms">Nothing has worked recently, so there is no average time.</string>
+    <string name="pol_last_switch">%1$s: %2$s → %3$s</string>
+    <string name="pol_switch_better">%1$s scored clearly better than %2$s</string>
+    <string name="pol_switch_down_check">%1$s was down: its health check failed</string>
+    <string name="pol_switch_down">%1$s was down</string>
     <plurals name="imp_done">
         <item quantity="one">Added %1$d line</item>
         <item quantity="other">Added %1$d lines</item>
@@ -117,5 +152,29 @@
     <plurals name="sub_line">
         <item quantity="one">%1$d line · updated %2$s</item>
         <item quantity="other">%1$d lines · updated %2$s</item>
+    </plurals>
+    <plurals name="pol_members">
+        <item quantity="one">%1$d member</item>
+        <item quantity="other">%1$d members</item>
+    </plurals>
+    <plurals name="pol_shown">
+        <item quantity="one">%2$s of %1$d member</item>
+        <item quantity="other">%2$s of %1$d members</item>
+    </plurals>
+    <plurals name="pol_down_failures">
+        <item quantity="one">%1$d connection failed (%2$s)</item>
+        <item quantity="other">%1$d connections in a row failed (%2$s)</item>
+    </plurals>
+    <plurals name="pol_score_down_failures">
+        <item quantity="one">%1$d failure</item>
+        <item quantity="other">%1$d failures in a row</item>
+    </plurals>
+    <plurals name="pol_detail_down_failures">
+        <item quantity="one">Down: %1$d connection failed.</item>
+        <item quantity="other">Down: %1$d connections in a row failed.</item>
+    </plurals>
+    <plurals name="pol_switch_down_failures">
+        <item quantity="one">%2$s was down: %1$d connection failed</item>
+        <item quantity="other">%2$s was down: %1$d connections in a row failed</item>
     </plurals>
 </resources>
