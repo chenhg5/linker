@@ -69,14 +69,18 @@ struct SetLinkerOnIntent: SetValueIntent {
     }
 
     func perform() async throws -> some IntentResult {
+        // Read the state again whatever happens: a widget shows no error,
+        // so a switch that could not turn Linker on snaps back to off.
+        defer {
+            WidgetCenter.shared.reloadAllTimelines()
+            if #available(iOSApplicationExtension 18.0, *) {
+                ControlCenter.shared.reloadAllControls()
+            }
+        }
         try await TunnelSwitch.set(value)
         if var saved = WidgetState.read() {
             saved.on = value
             saved.write()
-        }
-        WidgetCenter.shared.reloadAllTimelines()
-        if #available(iOSApplicationExtension 18.0, *) {
-            ControlCenter.shared.reloadAllControls()
         }
         return .result()
     }
