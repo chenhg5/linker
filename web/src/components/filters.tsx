@@ -345,13 +345,12 @@ export function usePopover(align: "start" | "end" = "end") {
     if (!open) setPos(OFFSTAGE);
     else place();
   }, [open, place]);
-  // Focus moves in once the panel is placed, a frame later so the browser
-  // has shown it.
+  // Focus moves in as soon as the panel is placed: in the same layout pass,
+  // before the browser paints, so a key pressed right after opening already
+  // lands inside.
   const placed = open && pos !== OFFSTAGE;
-  useEffect(() => {
-    if (!placed) return;
-    const id = requestAnimationFrame(() => panelRef.current?.querySelector<HTMLElement>("button:not([disabled]), input, select")?.focus());
-    return () => cancelAnimationFrame(id);
+  useLayoutEffect(() => {
+    if (placed) panelRef.current?.querySelector<HTMLElement>("button:not([disabled]), input, select")?.focus();
   }, [placed]);
   useEffect(() => {
     if (!open) return;

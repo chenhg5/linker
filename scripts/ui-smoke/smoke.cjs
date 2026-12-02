@@ -571,7 +571,7 @@ async function interactions(browser, base, api, shots) {
       await filters.focus();
       await page.keyboard.press("Enter");
       await until(async () => (await filters.getAttribute("aria-expanded")) === "true", "popover opened by Enter");
-      await until(async () => page.evaluate(() => !!document.activeElement?.closest("main [role=dialog]")), "focus moved into the popover");
+      await until(async () => page.evaluate(() => !!document.activeElement?.closest("main [role=dialog]")), "focus moves into the popover");
       const rule = page.locator('main [role=dialog] [role=group][aria-label="Rule"] button', { hasText: "example.com" });
       await rule.first().click();
       await until(async () => (await filters.innerText()).trim() === "Filters · 1", "filter count on the button");
