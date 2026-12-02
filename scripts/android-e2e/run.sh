@@ -122,6 +122,10 @@ adb install -r -t "$APK" > "$T/install.log" 2>&1 && ok "install the APK" || { ba
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "" > "$T/p1.yaml"
 if start_with "$T/p1.yaml" 0-home; then ok "connect"; else bad "connect"; fi
 shot 1-connected
+# Home scrolls: the speed cards below the line card come into view.
+adb shell input swipe 540 1700 540 700 300; sleep 1
+python3 "$HERE/ui.py" has Download && ok "Home scrolls to the speed cards" || bad "Home: speed cards not reachable"
+shot 1-connected-scrolled
 # tun_up: the VPN's interface (tun0, tun1, ...) exists. Only a running VPN
 # has one (VPN permission alone does not). tunl0, the kernel's IPIP device,
 # is always there and is not it.
