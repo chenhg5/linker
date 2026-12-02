@@ -96,14 +96,20 @@ adb install -r -t "$APK" > "$T/install.log" 2>&1 && ok "install the APK" || { ba
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "" > "$T/p1.yaml"
 if start_with "$T/p1.yaml"; then ok "connect"; else bad "connect"; fi
 shot 1-connected
-adb shell dumpsys connectivity | grep -q "VPN" && ok "the system has a VPN network" || bad "no VPN network"
+# A tun interface exists only while the VPN runs (VPN permission alone
+# does not make one).
+adb shell ip -o link 2> /dev/null | grep -q ": tun" && ok "the VPN's tun interface is up" || bad "no tun interface"
 [ -n "$(fetch)" ] && ok "IP-CIDR rule: request went through the tunnel and the node" || bad "IP-CIDR rule through the node"
 adb shell cmd statusbar expand-notifications; sleep 2; shot 2-notification
 adb shell cmd statusbar collapse
 
 # 2. Disconnect: nothing goes through any more.
-python3 "$HERE/ui.py" tap Disconnect; sleep 4
-python3 "$HERE/ui.py" has Connect && ok "disconnect" || bad "disconnect"
+if python3 "$HERE/ui.py" tap Disconnect && sleep 4 && python3 "$HERE/ui.py" has Connect &&
+	! adb shell ip -o link 2> /dev/null | grep -q ": tun"; then
+	ok "disconnect (the tun interface is gone)"
+else
+	bad "disconnect"
+fi
 [ -z "$(fetch)" ] && ok "after disconnect the address is unreachable (direct)" || bad "still proxied after disconnect"
 shot 3-disconnected
 
