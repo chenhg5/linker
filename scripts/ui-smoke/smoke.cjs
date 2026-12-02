@@ -527,6 +527,63 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Lines: 600 lines filter fast, filters are remembered, the current line is shown and found", async () => {
+      // Lines that point at a closed local port: nothing leaves the machine.
+      const places = ["🇯🇵 Tokyo", "🇺🇸 Seattle", "🇭🇰 Hong Kong", "🇸🇬 Singapore"];
+      const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
+      const names = Array.from({ length: 600 }, (_, i) => `${places[i % 4]} P${String(i).padStart(3, "0")}`);
+      const text = names.map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n");
+      await api("POST", "/v1/nodes/import", { text });
+      try {
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        await go("locations");
+        const shown = page.locator("main [data-shown]");
+        await until(async () => (await page.locator("main [data-line]").count()) >= 600, "600 lines listed");
+        if (!(await page.locator("main [data-current-card]").innerText()).includes("Tokyo 01")) throw new Error("no current line card");
+        if ((await page.locator('main [data-line="Tokyo 01"]').getAttribute("aria-current")) !== "true") throw new Error("the current line is not marked");
+        const timed = async (what, act, done, ms) => {
+          const t0 = Date.now();
+          await act();
+          await until(done, what, 3000);
+          const took = Date.now() - t0;
+          if (took > ms) throw new Error(`${what} took ${took} ms (limit ${ms})`);
+          return took;
+        };
+        const total = (await shown.innerText()).match(/of (\d+)/)?.[1];
+        const search = await timed("search", () => page.locator("main input[aria-label^='Search']").fill("P123"), async () => /^1 of /.test(await shown.innerText()), 700);
+        await page.locator("main input[aria-label^='Search']").fill("");
+        await until(async () => (await shown.innerText()).startsWith(`${total} of`), "search cleared");
+        const japan = page.locator("main [role=group] button", { hasText: /^Japan/ });
+        const chip = await timed("region filter", () => japan.click(), async () => (await shown.innerText()).startsWith("151 of"), 500);
+        // Remembered on this device.
+        await go("locations");
+        await until(async () => (await shown.innerText()).startsWith("151 of"), "filter remembered after reload");
+        if ((await japan.getAttribute("aria-pressed")) !== "true") throw new Error("the Japan chip is not pressed after reload");
+        // Show in list: the filter keeps Tokyo 01; with US only it must clear it.
+        await page.locator("main [role=group] button", { hasText: /^United States/ }).click();
+        await until(async () => (await shown.innerText()).startsWith("151 of"), "US filter");
+        await page.locator("main button", { hasText: "Show in list" }).click();
+        await until(async () => (await shown.innerText()).startsWith(`${total} of`), "locate clears the filter");
+        await until(
+          async () => page.locator('main [data-line="Tokyo 01"]').evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= innerHeight;
+          }),
+          "the current line scrolled into view",
+        );
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+        }
+        console.log(`  lines: search ${search} ms, region filter ${chip} ms with ${total} lines`);
+      } finally {
+        await api("POST", "/v1/nodes/remove", { names });
+        await page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith("linker.loc.")).forEach((k) => localStorage.removeItem(k)));
+      }
+    });
+
     await step(page, problems, shots, "Settings: 繁體中文 switches the pages, font and <html lang>, and back", async () => {
       await go("settings");
       await page.locator("main button", { hasText: /^繁體中文$/ }).click();
