@@ -54,7 +54,8 @@ var (
 // Notification is something Linker tells people about: made from a coded
 // event when its category is on, at most once an hour for the same thing.
 // Text is English; apps translate code and args (Events). Page is the
-// app page that shows more: subscriptions, locations, settings, home.
+// app page that shows more: subscriptions, locations, settings, home, or
+// whats-new (Settings with the release notes open).
 // Texts carry names only, never addresses or secrets.
 type Notification struct {
 	ID       int64             `json:"id"`

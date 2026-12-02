@@ -50,6 +50,19 @@ const KEYS = {
   "loc.sortDefault": "lines_sort_default",
   "loc.sortSpeed": "lines_sort_speed",
   "loc.sort": "sort",
+  "loc.directNow": "loc_direct_now",
+  "loc.directNowHint": "loc_direct_now_hint",
+  "loc.filterSource": "loc_filter_source",
+  "loc.moreRegions": "loc_more_regions",
+  "loc.fewer": "loc_fewer",
+  "loc.locateCurrent": "loc_locate_current",
+  "loc.view": "loc_view",
+  "loc.viewList": "loc_view_list",
+  "loc.viewCards": "loc_view_cards",
+  "loc.group": "loc_group",
+  "loc.noGroup": "loc_no_group",
+  "loc.byPlace": "loc_by_place",
+  "loc.bySub": "loc_by_sub",
   "loc.clearSearch": "clear_search",
   "req.filters": "filters",
   "loc.manual": "lines_manual",
@@ -156,6 +169,44 @@ const KEYS = {
   "pol.switchBetter": "pol_switch_better",
   "pol.switchDownCheck": "pol_switch_down_check",
   "pol.switchDown": "pol_switch_down",
+  "rules.title": "rules_title",
+  "rules.everythingElse": "rules_everything_else",
+  "rules.unreadable": "rules_unreadable",
+  "rules.src.device": "rules_src_device",
+  "rules.src.app": "rules_src_app",
+  "rules.src.browser": "rules_src_browser",
+  "rules.src.site": "rules_src_site",
+  "rules.src.category": "rules_src_category",
+  "rules.src.list": "rules_src_list",
+  "mod.title": "mod_title",
+  "mod.hint": "mod_hint",
+  "mod.none": "mod_none",
+  "mod.neverRun": "mod_never_run",
+  "mod.pasted": "mod_pasted",
+  "mod.updateAvailable": "mod_update_available",
+  "mod.via": "mod_via",
+  "mod.via.proxy": "mod_via_proxy",
+  "mod.via.auto": "mod_via_auto",
+  "mod.via.direct": "mod_via_direct",
+  "mod.showRules": "mod_show_rules",
+  "mod.skipped": "mod_skipped",
+  "mod.skip.line": "mod_skip_line",
+  "mod.reason.mitm": "mod_reason_mitm",
+  "mod.reason.script": "mod_reason_script",
+  "mod.reason.rewrite": "mod_reason_rewrite",
+  "mod.reason.panel": "mod_reason_panel",
+  "mod.reason.proxy": "mod_reason_proxy",
+  "mod.reason.proxy_group": "mod_reason_proxy_group",
+  "mod.reason.section": "mod_reason_section",
+  "mod.reason.general_dns": "mod_reason_general_dns",
+  "mod.reason.general": "mod_reason_general",
+  "mod.reason.needs_mitm": "mod_reason_needs_mitm",
+  "mod.reason.remote_list": "mod_reason_remote_list",
+  "mod.reason.invalid_rule": "mod_reason_invalid_rule",
+  "mod.reason.final": "mod_reason_final",
+  "mod.reason.host_value": "mod_reason_host_value",
+  "mod.reason.host_mapping": "mod_reason_host_mapping",
+  "mod.reason.dns_server": "mod_reason_dns_server",
 };
 
 // i18n key -> [Android plurals name, the count's placeholder]: texts with
@@ -165,12 +216,22 @@ const PLURALS = {
   "imp.done": ["imp_done", "n"],
   "sub.nodesResult": ["sub_nodes_result", "n"],
   "sub.line": ["sub_line", "nodes"],
+  "loc.testN": ["loc_test_n", "n"],
   "pol.members": ["pol_members", "n"],
   "pol.shown": ["pol_shown", "total"],
   "pol.downFailures": ["pol_down_failures", "n"],
   "pol.scoreDownFailures": ["pol_score_down_failures", "n"],
   "pol.detailDownFailures": ["pol_detail_down_failures", "n"],
   "pol.switchDownFailures": ["pol_switch_down_failures", "n"],
+  "mod.leftOut": ["mod_left_out", "n"],
+  "mod.skip.lines": ["mod_skip_lines", "n"],
+};
+
+// i18n key -> Android resource name, kept as an ICU message as it is: texts
+// with more than one plural part, which <plurals> cannot hold. The app
+// formats them with android.icu.text.MessageFormat and named arguments.
+const ICU = {
+  "mod.counts": "mod_counts",
 };
 
 // The three dictionaries and their resource folders.
@@ -260,6 +321,10 @@ for (const d of DICTS) {
       xml += `        <item quantity="${q}">${escape(text)}</item>\n`;
     }
     xml += "    </plurals>\n";
+  }
+  for (const [key, res] of Object.entries(ICU)) {
+    if (!(key in words)) throw new Error(`i18n.tsx (${d.name}): no ${key}`);
+    xml += `    <string name="${res}" formatted="false">${escape(words[key])}</string>\n`;
   }
   xml += "</resources>\n";
   const file = join(root, "android/app/src/main/res", d.dir, "strings_shared.xml");

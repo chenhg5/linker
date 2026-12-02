@@ -25,7 +25,7 @@ var rules = map[string]rule{
 	api.EvSubLow:          {api.NoteSubscription, "subscriptions"},
 	api.EvGroupFailover:   {api.NoteFailover, "locations"},
 	api.EvGroupSmart:      {api.NoteSmart, "locations"},
-	api.EvUpdateAvailable: {api.NoteUpdate, "settings"},
+	api.EvUpdateAvailable: {api.NoteUpdate, "whats-new"}, // Settings, with the release notes open
 	api.EvTUNFailed:       {api.NoteEnhanced, "home"},
 	api.EvHelperLost:      {api.NoteEnhanced, "home"},
 	api.EvNetPolicy:       {api.NoteNetwork, "settings"},

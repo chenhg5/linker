@@ -88,6 +88,12 @@ class LinkerApi(private val manager: Manager) {
     suspend fun test(names: List<String>) =
         call("POST", "/v1/test", JSONObject().put("names", JSONArray(names)))
 
+    /** The rules in match order (read only). */
+    suspend fun rules(): List<Rule> = parseRules(call("GET", "/v1/rules"))
+
+    /** The modules in the order they apply (read only; addresses masked). */
+    suspend fun modules(): List<Module> = parseModules(call("GET", "/v1/modules"))
+
     /** Tests latency of every member of a group. */
     suspend fun testGroup(group: String) =
         call("POST", "/v1/test", JSONObject().put("group", group))
