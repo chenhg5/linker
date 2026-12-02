@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/netip"
 	"testing"
+	"time"
 
 	"github.com/miekg/dns"
 	"github.com/sagernet/sing-box/log"
@@ -54,11 +55,38 @@ func TestLocalDNSAsksTheNetworksServers(t *testing.T) {
 }
 
 func TestLocalDNSWithoutServers(t *testing.T) {
+	defer func(d time.Duration) { localDNSWait = d }(localDNSWait)
+	localDNSWait = 200 * time.Millisecond
 	tr, _ := newLocalDNS(context.Background(), log.NewNOPFactory().NewLogger("dns"), "local", option.LocalDNSServerOptions{}, fixedDNS{})
 	q := new(dns.Msg)
 	q.SetQuestion("example.com.", dns.TypeA)
 	if _, err := tr.Exchange(context.Background(), q); err != errNoLocalDNS {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+// lateDNS knows its servers only after a while, as when the app reports
+// the network after the core started.
+type lateDNS struct {
+	at     time.Time
+	server netip.AddrPort
+}
+
+func (l lateDNS) AnswersLocalDNS() bool { return true }
+func (l lateDNS) LocalDNSServers() []netip.AddrPort {
+	if time.Now().Before(l.at) {
+		return nil
+	}
+	return []netip.AddrPort{l.server}
+}
+
+func TestLocalDNSWaitsForTheServers(t *testing.T) {
+	tr, _ := newLocalDNS(context.Background(), log.NewNOPFactory().NewLogger("dns"), "local", option.LocalDNSServerOptions{},
+		lateDNS{at: time.Now().Add(300 * time.Millisecond), server: serveDNS(t)})
+	q := new(dns.Msg)
+	q.SetQuestion("example.com.", dns.TypeA)
+	if _, err := tr.Exchange(context.Background(), q); err != nil {
+		t.Fatal(err)
 	}
 }
 

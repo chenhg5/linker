@@ -38,6 +38,11 @@ var errNoLocalDNS = errors.New("local dns: the network's DNS servers are not kno
 // localDNSTimeout bounds one exchange with one server.
 const localDNSTimeout = 5 * time.Second
 
+// localDNSWait is how long a lookup waits for the network's DNS servers
+// when none are known yet: the core's first lookups (rule sets) can come
+// before the app has reported the network.
+var localDNSWait = 3 * time.Second
+
 type localDNS struct {
 	sbdns.TransportAdapter
 	ctx     context.Context
@@ -78,9 +83,9 @@ func (l *localDNS) dial(ctx context.Context, network string, server netip.AddrPo
 // Exchange asks the network's DNS servers in turn: over UDP, and again
 // over TCP when the answer was cut short.
 func (l *localDNS) Exchange(ctx context.Context, msg *dns.Msg) (*dns.Msg, error) {
-	servers := l.servers.LocalDNSServers()
-	if len(servers) == 0 {
-		return nil, errNoLocalDNS
+	servers, err := l.waitServers(ctx)
+	if err != nil {
+		return nil, err
 	}
 	var last error
 	for _, s := range servers {
@@ -94,6 +99,25 @@ func (l *localDNS) Exchange(ctx context.Context, msg *dns.Msg) (*dns.Msg, error)
 		last = err
 	}
 	return nil, last
+}
+
+// waitServers returns the network's DNS servers, waiting a little for
+// them when none are known yet.
+func (l *localDNS) waitServers(ctx context.Context) ([]netip.AddrPort, error) {
+	deadline := time.Now().Add(localDNSWait)
+	for {
+		if s := l.servers.LocalDNSServers(); len(s) > 0 {
+			return s, nil
+		}
+		if time.Now().After(deadline) {
+			return nil, errNoLocalDNS
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(100 * time.Millisecond):
+		}
+	}
 }
 
 func (l *localDNS) exchange(ctx context.Context, network string, server netip.AddrPort, msg *dns.Msg) (*dns.Msg, error) {
