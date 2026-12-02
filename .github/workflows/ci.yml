@@ -177,6 +177,45 @@ jobs:
           path: android/app/build/reports
           if-no-files-found: ignore
 
+  # The Android app end to end on an emulator (scripts/android-e2e): the
+  # VPN connects, traffic goes through the node, per-app VPN and
+  # PROCESS-NAME package rules work. Screenshots are uploaded.
+  android-e2e:
+    needs: android
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@v4
+        with:
+          name: Linker-android-debug
+          path: ${{ runner.temp }}/apk
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Build the test server
+        run: go build -tags "with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp" -o /dev/null ./scripts/android-e2e/ssserver
+      - name: End to end on an emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
+          script: APK=${{ runner.temp }}/apk/app-debug.apk ANDROID_E2E_DIR=${{ runner.temp }}/android-e2e sh scripts/android-e2e/run.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-e2e
+          path: ${{ runner.temp }}/android-e2e
+          if-no-files-found: ignore
+
   tun-e2e:
     # Enhanced mode end to end: real TUN, Linker Helper and Fake IP inside a
     # private network namespace (scripts/tun-e2e). Linux only.
