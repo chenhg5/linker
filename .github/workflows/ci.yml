@@ -135,6 +135,48 @@ jobs:
             scripts/windows-helper/check-access.ps1
             docs/windows-helper-transport.md
 
+  # The Android app (docs/android-plan.md): the Go side as an aar, the
+  # strings shared with the desktop app, then the APK with lint and unit
+  # tests. The debug APK is uploaded for testing on a phone.
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK platform and NDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.1" "ndk;27.3.13750724"
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/27.3.13750724" >> "$GITHUB_ENV"
+      - name: Shared strings are up to date
+        run: node android/scripts/strings-from-i18n.mjs --check
+      - name: Build linkerkit.aar
+        run: make android-aar
+      - name: Build, lint and test the app
+        working-directory: android
+        run: ./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Linker-android-debug
+          path: android/app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: android-reports
+          path: android/app/build/reports
+          if-no-files-found: ignore
+
   tun-e2e:
     # Enhanced mode end to end: real TUN, Linker Helper and Fake IP inside a
     # private network namespace (scripts/tun-e2e). Linux only.

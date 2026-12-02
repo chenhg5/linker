@@ -216,8 +216,8 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `IP-ASN` | AS number, e.g. `13335` or `AS13335` | automatically downloads MetaCubeX ASN source rule sets; resolves domains unless `no-resolve`; see below |
 | `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets |
 | `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets |
-| `PROCESS-NAME` (`PROCESS`) | executable name, e.g. `Telegram`, `chrome.exe` | needs TUN (M1) to see every app; with the system proxy only apps that use it are seen |
-| `PROCESS-PATH` | full path | |
+| `PROCESS-NAME` (`PROCESS`) | executable name, e.g. `Telegram`, `chrome.exe`; on Android the app's package name, e.g. `org.telegram.messenger` | needs TUN (M1) to see every app; with the system proxy only apps that use it are seen. On Android only package names match; on iOS it never matches (the system does not say which app a connection belongs to) |
+| `PROCESS-PATH` | full path | desktop only: never matches on phones |
 | `DST-PORT` | `443` or `8000-9000` | |
 | `SRC-PORT` | `50000` or `50000-51000` | client source port; independent of the destination port |
 | `PROTOCOL` | `HTTP`, `HTTPS`, `TCP`, `UDP`, `QUIC` | TCP/UDP match the transport; HTTP/HTTPS/QUIC use sniffing. HTTPS matches TLS traffic, including non-HTTP TLS |
@@ -369,6 +369,20 @@ A policy sets `mode`, `select` or both. What it sets is applied on top of your o
 
 Linker looks at the network every few seconds, and again right after the computer wakes from sleep; `linker network show` shows what it sees and which policy applies, and the event log (`linker event list`) records each switch.
 
+## Android: per-app VPN
+
+Linker for Android can limit which apps use the VPN at all. Desktop Linker and the iOS app ignore this section.
+
+```yaml
+android:
+  per_app: include        # off (default): every app; include: only these apps; exclude: every app but these
+  apps:
+    - org.telegram.messenger
+    - com.android.chrome
+```
+
+`apps` are package names (`adb shell pm list packages`, or the app's Play Store address `?id=`). An app outside the VPN never reaches Linker, so no rule, mode or line applies to it: it uses the phone's network directly. To send an app through a particular line instead, keep it in the VPN and add a `PROCESS-NAME` rule with its package name. `include` needs at least one app. Apps that are not installed are skipped.
+
 ## LAN devices
 
 The Devices page shares the existing `listen` port with `allow_lan`, and writes
@@ -428,7 +442,7 @@ routing configuration only: nodes, groups, rules, rule sets and chains. Settings
 that belong to this computer are kept: mode, the global policy, listen and
 browser listen addresses, LAN access, enhanced mode (`tun`, `fake_ip`,
 `tun_preserve_tailscale`), `test_url`, DNS (remote, direct, hosts and policy),
-nicknames and network policies. Subscriptions are kept too.
+nicknames, network policies and the Android per-app VPN (`android`). Subscriptions are kept too.
 
 When the imported configuration sets one of these to something else, the result
 lists it under `settings` (`key`, `current`, `imported`, `overridden`), and the
