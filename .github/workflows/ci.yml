@@ -247,6 +247,30 @@ jobs:
             ${{ runner.temp }}/tun-e2e/reqs.json
           if-no-files-found: ignore
 
+  gateway-e2e:
+    # Router mode end to end: a LAN device behind a "router" namespace whose
+    # traffic Linker captures with TUN and auto_redirect (scripts/gateway-e2e).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Router mode end to end
+        run: make gateway-e2e GATEWAY_E2E_DIR="$RUNNER_TEMP/gateway-e2e"
+      - name: Make logs readable
+        if: failure()
+        run: sudo chmod -R a+rX "$RUNNER_TEMP/gateway-e2e" || true
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: gateway-e2e-logs
+          path: |
+            ${{ runner.temp }}/gateway-e2e/*.log
+            ${{ runner.temp }}/gateway-e2e/*.json
+            ${{ runner.temp }}/gateway-e2e/*.txt
+          if-no-files-found: ignore
+
   mac-app:
     runs-on: macos-latest
     steps:

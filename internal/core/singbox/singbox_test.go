@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -220,6 +221,16 @@ rules:
 		}
 		if err := c.Check(ab); err != nil {
 			t.Fatalf("Android %s profile: %v\n%s", perApp, err, ab)
+		}
+	}
+	// A router's LAN capture (profile gateway). sing-box accepts
+	// auto_redirect on Linux only, and gateway is for Linux routers (the
+	// daemon refuses it elsewhere); internal/compile checks its JSON on
+	// every platform.
+	if runtime.GOOS == "linux" {
+		gw := strings.Replace(rich, "mode: rule", "mode: rule\ngateway: {enabled: true, interfaces: [br-lan], exclude_mac: [\"aa:bb:cc:dd:ee:ff\"]}", 1)
+		if err := c.Check(compileProfile(t, gw, compile.Options{})); err != nil {
+			t.Fatalf("gateway: %v", err)
 		}
 	}
 	for _, mode := range []string{"global", "direct"} {
