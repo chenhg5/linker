@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.linker.android.ui.HomeScreen
+import dev.linker.android.ui.GroupScreen
 import dev.linker.android.ui.LinesScreen
 import dev.linker.android.ui.RequestsScreen
 import dev.linker.android.ui.SettingsScreen
@@ -61,6 +62,8 @@ private fun App(state: AppState, labels: AppLabels) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    // A policy group's page, opened from the Lines tab.
+    var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
     val denied = stringResource(R.string.vpn_permission_denied)
 
     LaunchedEffect(Unit) { state.poll() }
@@ -128,16 +131,30 @@ private fun App(state: AppState, labels: AppLabels) {
                     onMode = { m -> scope.launch { state.act { setMode(m) } } },
                     onChangeLine = { tab = Tab.Lines },
                 )
-                Tab.Lines -> LinesScreen(
-                    status = state.status,
-                    delays = state.delays,
-                    regions = state.regions,
-                    sources = state.sources,
-                    testing = state.testing,
-                    busy = state.busy,
-                    onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
-                    onTest = { names -> scope.launch { state.test(names) } },
-                )
+                Tab.Lines -> {
+                    val open = openGroup
+                    if (open != null) GroupScreen(
+                        name = open,
+                        status = state.status,
+                        delays = state.delays,
+                        nodeKinds = state.nodeKinds,
+                        testing = state.testing,
+                        busy = state.busy,
+                        onBack = { openGroup = null },
+                        onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
+                        onTest = { g -> scope.launch { state.testGroup(g) } },
+                    ) else LinesScreen(
+                        status = state.status,
+                        delays = state.delays,
+                        regions = state.regions,
+                        sources = state.sources,
+                        testing = state.testing,
+                        busy = state.busy,
+                        onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
+                        onTest = { names -> scope.launch { state.test(names) } },
+                        onOpenGroup = { openGroup = it },
+                    )
+                }
                 Tab.Requests -> RequestsScreen(state, labels)
                 Tab.Settings -> SettingsScreen(state, labels)
             }

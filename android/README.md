@@ -39,6 +39,8 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `NetworkInfo.kt` | The physical network for the daemon, and a callback when it changes |
 | `ui/Theme.kt` | The desktop's colours (`web/src/index.css`), light and dark |
 | `ui/HomeScreen.kt` | Home: Connect, mode, the line and its latency, speed (`web/src/pages/Home.tsx`) |
+| `ui/PolicyScreen.kt` | Policy groups under the lines, and a group's page: kind, member in use, why a fallback is on its backup, a smart group's scores and last switch, test and pick (`web/src/pages/Policies.tsx`) |
+| `Policy.kt` | The policy group rules apart from the words (current member, down reasons, score state, search and sort) |
 | `ui/LinesScreen.kt` | Lines: by country, search, region and source filters, speed sort and test, pick a line (`web/src/pages/Locations.tsx`) |
 | `ui/RequestsScreen.kt` | Requests: open and recent connections, app, rule, line, traffic, why one failed; close (`web/src/pages/Requests.tsx`) |
 | `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links, about (`web/src/pages/Subscriptions.tsx`, the import dialog) |

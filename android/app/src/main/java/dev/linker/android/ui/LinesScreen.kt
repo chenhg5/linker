@@ -104,6 +104,7 @@ fun LinesScreen(
     busy: Boolean,
     onSelect: (group: String, member: String) -> Unit,
     onTest: (List<String>) -> Unit,
+    onOpenGroup: (String) -> Unit = {},
 ) {
     val lang = remember { linkerLang() }
     val manual = stringResource(R.string.lines_manual)
@@ -227,6 +228,8 @@ fun LinesScreen(
                 )
             }
         }
+        // Advanced: every other policy group, as the desktop's Policies page.
+        if (status != null) policyGroupItems(status, onOpenGroup)
     }
 }
 
@@ -263,7 +266,7 @@ private fun LineItem(flag: String, title: String, subtitle: String, delay: Delay
 
 /** A line's latency at the end of its row, in the desktop's colours. */
 @Composable
-private fun DelayText(d: Delay?) {
+internal fun DelayText(d: Delay?) {
     val tones = LocalTones.current
     when {
         d == null -> Text(stringResource(R.string.lines_not_tested), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
