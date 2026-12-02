@@ -463,6 +463,7 @@ adb shell input keyevent KEYCODE_HOME; sleep 2
 adb shell input swipe 540 1900 540 300 300; sleep 3
 if python3 "$HERE/ui.py" hold Linker && sleep 2 && python3 "$HERE/ui.py" has Disconnect; then
 	shot 12-shortcuts
+	python3 "$HERE/ui.py" has "Rule mode" && ok "shortcuts: the modes say \"mode\"" || bad "shortcuts: no Rule mode shortcut"
 	python3 "$HERE/ui.py" tap Disconnect
 	tun_gone && ok "shortcuts: Disconnect from the launcher turns the VPN off" || bad "shortcuts: Disconnect did not turn the VPN off"
 	# The widget, through the launcher's picker (best effort: launchers

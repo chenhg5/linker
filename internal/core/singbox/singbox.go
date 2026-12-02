@@ -100,7 +100,8 @@ func (c *Core) Check(config []byte) error {
 // network itself, through a netlink socket that Android does not allow apps
 // to open, so even checking a config would fail there.
 func (c *Core) baseContext() context.Context {
-	ctx := boxContext(context.Background())
+	local, _ := c.platform.(LocalDNS)
+	ctx := boxContext(context.Background(), local)
 	if c.platform != nil {
 		ctx = service.ContextWith[adapter.PlatformInterface](ctx, c.platform)
 	}
