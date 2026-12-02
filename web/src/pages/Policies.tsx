@@ -4,7 +4,7 @@ import { ArrowDownUp, Check, Download, Layers, Loader2, Plus, Search, Share2, Tr
 import { api, type GroupState } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
-import { DelayAge, Empty, Latency, PageHeader, usePoll, useToast } from "../components/ui";
+import { DelayAge, delayStale, Empty, Latency, PageHeader, usePoll, useToast } from "../components/ui";
 import { ImportDialog } from "../components/dialogs";
 import { ExportDialog, ShareDialog } from "../components/NodeExport";
 
@@ -181,7 +181,7 @@ export default function Policies() {
                       <Loader2 size={12} className="animate-spin text-muted" />
                     ) : (
                       <span className="text-right">
-                        <Latency ms={d?.ms} error={d?.error} code={d?.error_code} detail />
+                        <Latency ms={d?.ms} error={d?.error} code={d?.error_code} detail stale={delayStale(d?.at)} />
                         {(d?.ms || d?.error) && <DelayAge at={d.at} />}
                       </span>
                     )}

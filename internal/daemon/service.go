@@ -311,6 +311,7 @@ func New(cfg Config) (*Service, error) {
 	s.icons = appicon.NewCache(filepath.Join(cfg.Home, "icons"))
 	s.speed.load(filepath.Join(cfg.Home, "speeds.json"))
 	s.usage.load(filepath.Join(cfg.Home, "stats.json"))
+	s.delays.load(filepath.Join(cfg.Home, "delays.json"))
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -1386,7 +1387,14 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 		}
 		return a.MS < b.MS
 	})
-	s.delays.record(delays, time.Now())
+	known := map[string]bool{"DIRECT": true, "REJECT": true}
+	for _, n := range r.Nodes {
+		known[n.Name] = true
+	}
+	for _, g := range r.Groups {
+		known[g.Name] = true
+	}
+	s.delays.record(delays, time.Now(), known)
 	return api.TestResult{URL: testURL, Results: delays}, nil
 }
 

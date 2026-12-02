@@ -53,18 +53,16 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  // The daemon keeps the last latency per node for ten minutes: tests made
-  // in the menu bar, the CLI or by an agent, and ours before a page switch.
-  // Merge them in, keeping whichever measurement is newer, and drop what is
-  // older than ten minutes.
+  // The daemon keeps the last latency per node, across restarts: tests made
+  // in the menu bar, the CLI or by an agent, and ours. Merge them in,
+  // keeping whichever measurement is newer. Old ones stay: pages show their
+  // age, and only the Test button measures again.
   const lastLoad = useRef(0);
   const loadCached = useCallback(async () => {
     lastLoad.current = Date.now();
-    const { delays: cached } = await api.delays();
+    const { delays: cached } = await api.delays(0);
     setDelays((d) => {
-      const next: Record<string, Delay> = {};
-      const cutoff = Date.now() - 10 * 60 * 1000;
-      for (const [n, v] of Object.entries(d)) if (v.at && Date.parse(v.at) >= cutoff) next[n] = v;
+      const next: Record<string, Delay> = { ...d };
       for (const [n, v] of Object.entries(cached)) {
         const mine = next[n];
         if (!mine?.at || Date.parse(v.at) > Date.parse(mine.at)) next[n] = { name: n, ...v };
