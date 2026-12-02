@@ -294,8 +294,11 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 else
 	bad "Settings: page or Add a subscription"
 fi
-# Rules and modules, read only, from Settings.
-for _ in 1 2; do adb shell input swipe 540 1900 540 500 300; sleep 1; done
+# Rules and modules, read only, from Settings: scroll until the row shows.
+for _ in 1 2 3 4 5; do
+	python3 "$HERE/ui.py" has Rules && break
+	adb shell input swipe 540 1600 540 900 300; sleep 1
+done
 if python3 "$HERE/ui.py" tap Rules && sleep 3; then
 	python3 "$HERE/ui.py" has "Everything else" && ok "Settings: Rules lists the rules, the final one as Everything else" || bad "Settings: Rules page"
 	shot 10-rules
@@ -303,6 +306,10 @@ if python3 "$HERE/ui.py" tap Rules && sleep 3; then
 else
 	bad "Settings: no Rules entry"
 fi
+for _ in 1 2 3; do
+	python3 "$HERE/ui.py" has Modules && break
+	adb shell input swipe 540 1600 540 900 300; sleep 1
+done
 if python3 "$HERE/ui.py" tap Modules && sleep 3; then
 	python3 "$HERE/ui.py" has "No modules. Add one from an address or paste its text." && ok "Settings: Modules (none in the test profile)" || bad "Settings: Modules page"
 	shot 10-modules
@@ -404,8 +411,48 @@ profile "  - PROCESS-NAME,org.example.other,Proxy" "" > "$T/p6.yaml"
 start_with "$T/p6.yaml" && ok "connect (PROCESS-NAME another app)" || bad "connect (other app)"
 [ -z "$(fetch)" ] && ok "PROCESS-NAME rule for another app does not match" || bad "PROCESS-NAME matched the wrong app"
 
+# 7. The first-run guide: fresh app data, no lines. Add a subscription
+#    through it, turn on, done.
+step "first-run guide"
+adb shell am force-stop $PKG
+adb shell pm clear $PKG > /dev/null
+adb shell appops set $PKG ACTIVATE_VPN allow
+adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+sleep 3
+timeout 30 adb shell am start -W -n $PKG/.MainActivity > /dev/null
+i=0
+until python3 "$HERE/ui.py" has "Get started in three steps"; do
+	i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1
+done
+if [ $i -lt 20 ]; then
+	ok "guide: shown to someone with no lines"
+	shot 11-guide-1
+	python3 "$HERE/ui.py" tap "Add a subscription" && sleep 1
+	python3 "$HERE/ui.py" tap Name && adb shell input text Guide
+	python3 "$HERE/ui.py" tap URL && adb shell input text "http://10.0.2.2:18080/sub"
+	python3 "$HERE/ui.py" tap "Add and update"
+	i=0
+	until python3 "$HERE/ui.py" has "Linker chose"; do
+		i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1
+	done
+	[ $i -lt 20 ] && ok "guide: a subscription leads to step 2" || bad "guide: step 2 after adding a subscription"
+	sleep 3
+	python3 "$HERE/ui.py" has DIRECT && bad "guide: Linker chose DIRECT" || ok "guide: Linker chose a line"
+	shot 11-guide-2
+	python3 "$HERE/ui.py" tap "Turn on"
+	i=0
+	until python3 "$HERE/ui.py" has "Linker is on"; do
+		i=$((i + 1)); [ $i -ge 30 ] && break; sleep 1
+	done
+	[ $i -lt 30 ] && ok "guide: Turn on connects" || bad "guide: Turn on"
+	shot 11-guide-3
+	python3 "$HERE/ui.py" tap Done && sleep 2
+	python3 "$HERE/ui.py" has Disconnect && ok "guide: Done leaves Home connected" || bad "guide: Done"
+else
+	bad "guide: not shown with no lines"
+fi
 # 8. The launcher's shortcuts and the home screen widget (Linker is on
-#    from the last step).
+#    from the guide).
 step "shortcuts and widget"
 adb shell dumpsys shortcut 2> /dev/null | sed -n "/Package: $PKG/,/Package: /p" > "$T/shortcuts.txt"
 grep -q "id=mode-rule" "$T/shortcuts.txt" && ok "shortcuts: the mode shortcuts are published" || bad "shortcuts: no mode shortcuts"

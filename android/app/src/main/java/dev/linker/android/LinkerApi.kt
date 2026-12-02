@@ -64,8 +64,16 @@ class LinkerApi(private val manager: Manager) {
     }
 
     /** Adds a subscription and fetches it at once. */
-    suspend fun addSubscription(name: String, url: String) =
-        call("POST", "/v1/subscriptions/add", JSONObject().put("name", name).put("url", url).put("update", true))
+    /**
+     * Adds and fetches a subscription. Its lines join [group] (the main
+     * one), and it updates every 12 hours, as on the desktop and iOS; the
+     * daemon picks one of its lines when the group had none.
+     */
+    suspend fun addSubscription(name: String, url: String, group: String) =
+        call(
+            "POST", "/v1/subscriptions/add",
+            JSONObject().put("name", name).put("url", url).put("group", group).put("interval", "12h").put("update", true),
+        )
 
     /** Updates the named subscriptions, or all of them. */
     suspend fun updateSubscriptions(names: List<String>? = null) =
