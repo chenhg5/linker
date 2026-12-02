@@ -1,7 +1,7 @@
 // Writes ios/App/<lang>.lproj/Shared.strings from the desktop app's
 // dictionaries (web/src/i18n.tsx), so the iOS app words what Linker reports
 // (reason codes, change summaries, latency failures) and its subscription
-// and plan texts exactly as the desktop does. Every key with a prefix in
+// and plan texts and Requests page exactly as the desktop does. Every key with a prefix in
 // PREFIXES, plus KEYS, is copied. {name} placeholders and ICU plurals stay
 // as they are; Words.swift fills them in.
 //
@@ -13,8 +13,8 @@ import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 
-const PREFIXES = ["reason.", "chg.", "sub.", "plan."];
-const KEYS = ["q.timeout", "q.down", "subEdit.manual", "home.auto"];
+const PREFIXES = ["reason.", "chg.", "sub.", "plan.", "req."];
+const KEYS = ["q.timeout", "q.down", "subEdit.manual", "home.auto", "sites.r.reject", "loc.clear"];
 
 // The three dictionaries and their .lproj folders.
 const DICTS = [

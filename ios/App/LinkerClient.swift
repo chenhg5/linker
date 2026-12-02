@@ -156,6 +156,41 @@ struct RequestEntry: Decodable, Identifiable {
     var via: String?
     var active: Bool?
     var error: String?
+    var destIp: String?
+    var destPort: String?
+    var network: String?
+    var inbound: String?
+    var start: String?
+    var end: String?
+
+    /// active, closed or failed (the desktop's stateOf).
+    var state: String {
+        if let error, !error.isEmpty { return "failed" }
+        return active == true ? "active" : "closed"
+    }
+
+    /// The line it left from: the last hop of the chain.
+    var line: String { chain?.last ?? "" }
+
+    /// How long it was (or has been) open: "850 ms", "12 s", "3 min 4 s".
+    var duration: String {
+        let parse = { (s: String?) -> Date? in
+            guard let s else { return nil }
+            let f = ISO8601DateFormatter()
+            f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+            return f.date(from: s) ?? ISO8601DateFormatter().date(from: s)
+        }
+        guard let from = parse(start) else { return "—" }
+        let s = max(0, (parse(end) ?? Date()).timeIntervalSince(from))
+        if s < 1 { return "\(Int((s * 1000).rounded())) ms" }
+        if s < 60 { return s < 10 ? String(format: "%.1f s", s) : "\(Int(s)) s" }
+        if s < 3600 { return "\(Int(s) / 60) min \(Int(s) % 60) s" }
+        return "\(Int(s) / 3600) h \(Int(s) % 3600 / 60) min"
+    }
+}
+
+struct CloseRequest: Encodable {
+    var id: String
 }
 
 struct TestResult: Decodable {

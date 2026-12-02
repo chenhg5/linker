@@ -68,10 +68,25 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// The open and recent closed requests (the last 1000, as on the
+    /// desktop). Polled by the Requests page, so it does not mark the app
+    /// busy or report errors.
     func loadRequests() {
+        guard let client else { return }
+        Task {
+            if let list: RequestList = await background({ try client.get("/v1/requests?limit=1000", as: RequestList.self) }) {
+                requests = list.requests
+            }
+        }
+    }
+
+    func closeConnection(_ id: String) {
         perform { client in
-            let list = try client.get("/v1/requests?limit=200", as: RequestList.self)
-            return { model in model.requests = list.requests }
+            let ch = try client.post("/v1/connections/close", CloseRequest(id: id))
+            return { model in
+                model.notice = ch.text
+                model.loadRequests()
+            }
         }
     }
 
