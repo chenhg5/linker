@@ -1,6 +1,10 @@
 # sing-box features compiled into Linker. QUIC protocols (Hysteria2, TUIC)
 # need with_quic, uTLS/REALITY need with_utls, TUN needs with_gvisor.
 TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp
+# The iOS Packet Tunnel: no Clash API (stats are counted in process) and no
+# DHCP DNS (iOS keeps the system resolver), plus sing-box's low-memory
+# buffers for the extension's ~50 MiB limit (docs/ios-plan.md).
+IOS_TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_low_memory
 SINGBOX_VERSION := $(shell go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Info.plist wants a plain number: v0.1.0 -> 0.1.0, anything else -> 0.0.0.
@@ -12,14 +16,16 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package tun-e2e ui-smoke
+.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package tun-e2e ui-smoke ios-framework
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
 
 vet:
-	@test -z "$$(gofmt -l cmd internal)" || (echo "gofmt needed:"; gofmt -l cmd internal; exit 1)
+	@test -z "$$(gofmt -l cmd internal mobile)" || (echo "gofmt needed:"; gofmt -l cmd internal mobile; exit 1)
 	go vet -tags "$(TAGS)" $(PKGS)
+	# The iOS framework's Go side compiles for iOS (linking needs Xcode).
+	CGO_ENABLED=0 GOOS=ios GOARCH=arm64 go build -tags "$(IOS_TAGS)" ./mobile/... ./internal/daemon
 	CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go vet -tags "purego,$(TAGS)" ./cmd/linker-app
 	CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go vet -tags "$(TAGS)" ./cmd/linker-app
 
@@ -27,6 +33,11 @@ test:
 	go test -race -tags "$(TAGS)" $(PKGS)
 
 check: vet test
+
+# macOS with Xcode: the Go side of the iOS app as an xcframework
+# (ios/Frameworks/Linkerkit.xcframework). See docs/ios-plan.md.
+ios-framework:
+	IOS_TAGS="$(IOS_TAGS)" LDFLAGS="$(LDFLAGS)" sh scripts/ios-framework.sh
 
 # Linux only: enhanced mode (TUN, Linker Helper, Fake IP) end to end in a
 # private network namespace. Needs root; uses sudo when not root.

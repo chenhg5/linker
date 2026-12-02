@@ -68,8 +68,20 @@ const (
 	StrategyConsistentHashing = profile.StrategyConsistentHashing
 )
 
+// Platforms Options.Platform takes. The empty string is a desktop.
+const (
+	// PlatformIOS compiles for the iOS Packet Tunnel: the system hands the
+	// core a TUN interface (through the platform interface the extension
+	// registers), there are no local proxy listeners, and there is no
+	// process information.
+	PlatformIOS = "ios"
+)
+
 // Options tune compilation with runtime state the profile does not hold.
 type Options struct {
+	// Platform is "" for a desktop, or PlatformIOS. On iOS every config is
+	// an enhanced-mode one, whatever the profile's tun setting says.
+	Platform string
 	// Network is the same physical-network snapshot used by network policies.
 	Network *netinfo.Snapshot
 	// Selected maps select-group name to the member the user picked.
@@ -117,6 +129,17 @@ type obj = map[string]any
 // SingBox compiles r for sing-box 1.14.
 func SingBox(r *profile.Resolved, opt Options) (*Result, error) {
 	res := &Result{}
+	if opt.Platform == PlatformIOS {
+		// Copies (Resolved embeds *Profile): callers keep using r.
+		pc := *r.Profile
+		pc.TUN = true
+		cp := *r
+		cp.Profile = &pc
+		r = &cp
+		// Linker's own DNS listener and the core's stats API are desktop
+		// features; the extension counts traffic in process.
+		opt.TUNDNS, opt.Controller, opt.Secret = "", "", ""
+	}
 	c := &compiler{r: r, opt: opt, res: res}
 	return c.run()
 }
@@ -128,6 +151,7 @@ type compiler struct {
 	// ruleSets are the route rule sets that route and DNS rules use.
 	ruleSets []any
 	haveSet  map[string]bool
+	warned   map[string]bool
 }
 
 func (c *compiler) addRemoteSet(tag, u, format string) {
@@ -188,6 +212,21 @@ func (c *compiler) userRuleSet(name string) string {
 		break
 	}
 	return tag
+}
+
+// neverDomain is a domain no request has: a condition that is never true.
+const neverDomain = "linker.invalid"
+
+// warnOnce adds a warning the first time key comes up.
+func (c *compiler) warnOnce(key, format string, a ...any) {
+	if c.warned[key] {
+		return
+	}
+	if c.warned == nil {
+		c.warned = map[string]bool{}
+	}
+	c.warned[key] = true
+	c.warn(format, a...)
 }
 
 func (c *compiler) warn(format string, a ...any) {
@@ -300,7 +339,12 @@ func splitListen(addr string) (string, int, error) {
 	return host, port, nil
 }
 
+func (c *compiler) ios() bool { return c.opt.Platform == PlatformIOS }
+
 func (c *compiler) inbounds() ([]any, error) {
+	if c.ios() {
+		return c.iosInbounds(), nil
+	}
 	host, port, err := splitListen(c.r.Listen)
 	if err != nil {
 		return nil, err
@@ -435,6 +479,34 @@ func policyAction(policy string) obj {
 	return obj{"action": "route", "outbound": policy}
 }
 
+// iosInbounds is the Packet Tunnel's only inbound. The extension's
+// platform interface opens the interface: auto_route becomes the tunnel's
+// included routes and the excluded addresses its excluded routes. There is
+// no strict_route (iOS does the routing) and no local proxy port: other
+// apps on the phone cannot reach the extension's loopback anyway.
+func (c *compiler) iosInbounds() []any {
+	addrs := []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"}
+	if c.opt.TUNIPv4Only {
+		addrs = addrs[:1]
+	}
+	tun := obj{
+		"type": "tun", "tag": TagTUNIn,
+		"address":    addrs,
+		"auto_route": true,
+		"stack":      "mixed",
+	}
+	if c.r.TUNPreserveTailscale {
+		tun["route_exclude_address"] = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
+	}
+	for _, rule := range c.r.Rules {
+		if rule.Type == profile.RuleInboundUser {
+			c.warn("IN-USER rules never match on iOS: there is no browser proxy port")
+			break
+		}
+	}
+	return []any{tun}
+}
+
 func (c *compiler) route() (obj, error) {
 	r := c.r
 	rules := []any{
@@ -445,13 +517,13 @@ func (c *compiler) route() (obj, error) {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
 	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
-	if r.TUN && r.TUNPreserveTailscale {
+	if r.TUN && r.TUNPreserveTailscale && !c.ios() {
 		// This explicit bypass wins over app/domain rules, including global mode.
 		// Matching a name is not identity verification; document the exact scope.
 		rules = append(rules, obj{"inbound": TagTUNIn, "process_name": []string{"tailscaled", "Tailscale", "io.tailscale.ipn.macsys.network-extension", "IPNExtension"}, "action": "route", "outbound": profile.PolicyDirect})
 		c.warn("Tailscale bypass: tailnet ranges and known Tailscale process names bypass enhanced-mode proxy rules; exit-node coexistence is not supported")
 	}
-	if r.TUN {
+	if r.TUN && !c.ios() {
 		// Every app's traffic arrives on the TUN interface: name the app.
 		route["find_process"] = true
 	}
@@ -562,11 +634,19 @@ func (c *compiler) route() (obj, error) {
 			m["rule_set"] = c.geoSite(rule.Value)
 		case profile.RuleRuleSet:
 			m["rule_set"] = c.userRuleSet(rule.Value)
-		case profile.RuleProcessName:
-			m["process_name"] = rule.Value
-			findProcess = true
-		case profile.RuleProcessPath:
-			m["process_path"] = rule.Value
+		case profile.RuleProcessName, profile.RuleProcessPath:
+			if c.ios() {
+				// iOS tells a Packet Tunnel nothing about the app behind a
+				// connection: the condition is false, like an unknown one.
+				c.warnOnce("process", "PROCESS-NAME and PROCESS-PATH rules never match on iOS: the system does not say which app a connection belongs to")
+				m["domain"] = neverDomain
+				break
+			}
+			if rule.Type == profile.RuleProcessName {
+				m["process_name"] = rule.Value
+			} else {
+				m["process_path"] = rule.Value
+			}
 			findProcess = true
 		case profile.RuleDstPort, profile.RuleSrcPort:
 			key := "port"
@@ -706,11 +786,12 @@ func (c *compiler) dns() (obj, error) {
 		return nil, err
 	}
 	delete(ds, "domain_resolver") // the direct resolver cannot resolve itself
-	if r.TUN && ds["type"] == "local" {
+	if r.TUN && ds["type"] == "local" && !c.ios() {
 		// In enhanced mode the system's resolver points into the TUN
 		// interface, that is, back at this core: asking it would loop.
 		// Ask the DNS server the network hands out (DHCP) instead, over
-		// the real interface.
+		// the real interface. On iOS the extension's own lookups never
+		// enter its tunnel, so the system resolver is safe there.
 		ds = obj{"type": "dhcp", "tag": TagDNSDirect}
 	}
 	servers := []any{ds}
@@ -723,7 +804,7 @@ func (c *compiler) dns() (obj, error) {
 		if err != nil {
 			return nil, err
 		}
-		if r.TUN && rs["type"] == "local" {
+		if r.TUN && rs["type"] == "local" && !c.ios() {
 			rs = obj{"type": "dhcp", "tag": TagDNSRemote} // see the direct server
 		}
 		if rs["type"] != "local" {

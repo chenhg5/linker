@@ -104,6 +104,10 @@ type Features struct {
 	// NetworkAudit: the tunnel audit (GET /v1/network/audit) inspects this
 	// system (macOS for now).
 	NetworkAudit bool `json:"network_audit"`
+	// Platform is "ios" when the daemon runs inside the iOS app (the core
+	// runs in the Packet Tunnel; there is no system proxy, Linker Helper,
+	// LAN port or update check), and empty on a desktop.
+	Platform string `json:"platform,omitempty"`
 }
 
 // Change is the result of a state-changing request.
