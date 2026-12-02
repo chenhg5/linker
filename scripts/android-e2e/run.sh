@@ -298,9 +298,14 @@ i=0
 until tun_up; do i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1; done
 [ $i -lt 20 ] && ok "tile: connects" || bad "tile: did not connect"
 echo "sysui_qs_tiles: $(adb shell settings get secure sysui_qs_tiles)" >> "$T/vpn.txt"
-# The panel opens on the page last shown: swipe back to the first one.
+# The panel opens on the page last shown: swipe back to the first one
+# (where the tile now is) until it shows. A swipe during the page
+# animation can be lost, so count tries, not pages.
 adb shell cmd statusbar expand-settings; sleep 3
-for _ in 1 2 3; do adb shell input swipe 150 600 950 600 200; sleep 1; done
+for _ in 1 2 3 4 5 6; do
+	python3 "$HERE/ui.py" has Linker && break
+	adb shell input swipe 150 700 1000 700 400; sleep 2
+done
 shot 8-tile
 python3 "$HERE/ui.py" has Linker && ok "tile: shown in Quick Settings" || bad "tile: not on the first page"
 adb shell cmd statusbar collapse; sleep 1
