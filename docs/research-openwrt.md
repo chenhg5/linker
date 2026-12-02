@@ -46,6 +46,8 @@ Step by step, the large peak comes from rule lists, not from the proxy:
 
 Linker converts a `list` rule set to a sing-box **source (JSON)** file (2.5 MB here) and the core parses it at start; both the conversion and the JSON parse hold the whole list several times over.
 
+**Update (phase 1):** lists are now converted to binary `.srs` (449 KB here). Starting or reloading the core with it allocates 8 MB instead of about 300 MB, so the 209 MB peak at core start is gone. Converting a large list still peaks at about 80 MB of live heap, because sing-box's domain index builder keeps a node per character while it runs; it happens only when a list is added or updated. Measured again in the same image: peak 127 MB, then 59 MB steady (103 MB peak with `GOMEMLIMIT=40MiB`).
+
 **Verdict:**
 - **256 MB+:** fine today, including large rule lists (with `GOMEMLIMIT` set by the init script).
 - **128 MB:** OpenWrt itself leaves about 60–80 MB free. Fine with node subscriptions and small lists; **not safe with geosite-sized lists** until phase 1 fixes the peak. The fixes: write rule sets as binary `.srs` (sing-box's own compiled format, loaded without a JSON parse), convert in a streaming way instead of building the whole list in memory, and set `GOMEMLIMIT` by default on routers. sing-box's `route_address_set` (section 3) can also move CN IP lists into nftables sets, out of the Go heap.
