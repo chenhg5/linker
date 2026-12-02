@@ -35,14 +35,34 @@ def find(root, texts):
     return None
 
 
+def tap(node):
+    x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
+    subprocess.run(["adb", "shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2)], check=True)
+
+
+def screen():
+    """The screen, after dismissing a system "isn't responding" dialog (a
+    slow emulator's launcher, not the app under test) with Wait."""
+    root = dump()
+    for _ in range(3):
+        if root is None or not any((n.get("text") or "").endswith("isn't responding") for n in root.iter("node")):
+            return root
+        wait = find(root, ["Wait"])
+        if wait is None:
+            return root
+        print("ui.py: dismissed an \"isn't responding\" dialog", file=sys.stderr)
+        tap(wait)
+        root = dump()
+    return root
+
+
 def main():
     cmd, texts = sys.argv[1], sys.argv[2:]
-    node = find(dump(), texts)
+    node = find(screen(), texts)
     if node is None:
         sys.exit(1)
     if cmd == "tap":
-        x1, y1, x2, y2 = map(int, re.findall(r"\d+", node.get("bounds")))
-        subprocess.run(["adb", "shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2)], check=True)
+        tap(node)
 
 
 if __name__ == "__main__":

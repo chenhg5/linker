@@ -306,10 +306,28 @@ function GroupCard({
     if (/is down \(health check failed\)/.test(sw.reason)) return t("pol.switchDownCheck", { from: sw.from });
     return t("pol.switchDown", { from: sw.from });
   };
+  // A member's score, said plainly: why it is down first; no percentage
+  // from too few results; no average time when nothing worked.
   const scoreDetail = (m: string) => {
     const sc = g.scores?.[m];
     if (!sc || sc.samples === 0) return t("pol.scoreDetailNone");
-    return t("pol.scoreDetail", { score: sc.score, rate: Math.round(sc.success_rate * 100), ms: sc.latency_ms ?? 0, n: sc.samples });
+    const lines: string[] = [];
+    if (sc.down && sc.down_reason === "failures") lines.push(t("pol.detailDownFailures", { n: sc.failures ?? 0 }));
+    else if (sc.down && sc.down_reason === "check") lines.push(t("pol.detailDownCheck"));
+    lines.push(t("pol.detailScore", { score: sc.score }));
+    lines.push(sc.few ? t("pol.detailFew") : t("pol.detailRate", { rate: Math.round(sc.success_rate * 100) }));
+    lines.push(sc.latency_ms ? t("pol.detailMs", { ms: sc.latency_ms }) : t("pol.detailNoMs"));
+    lines.push(t("pol.detailResults", { n: sc.samples }));
+    return lines.join("\n");
+  };
+  const scoreBadge = (m: string) => {
+    const sc = g.scores?.[m];
+    if (!sc || sc.samples === 0) return t("pol.scoreUntested");
+    if (sc.down && sc.down_reason === "failures") return t("pol.scoreDownFailures", { n: sc.failures ?? 0 });
+    if (sc.down && sc.down_reason === "check") return t("pol.scoreDownCheck");
+    if (sc.down) return t("pol.scoreDown");
+    if (sc.few) return t("pol.scoreFew");
+    return t("pol.score", { n: sc.score });
   };
   return (
     <section className="card p-4" data-group={g.name}>
@@ -402,10 +420,11 @@ function GroupCard({
                   {g.scores && (
                     <span
                       className={`ml-auto shrink-0 rounded px-1.5 py-px text-[10px] font-medium tabular-nums ${
-                        sc?.down ? "bg-bad/15 text-bad" : !sc || sc.samples === 0 ? "bg-fg/5 text-muted" : "bg-accent/10 text-accent"
+                        sc?.down ? "bg-bad/15 text-bad" : !sc || sc.samples === 0 || sc.few ? "bg-fg/5 text-muted" : "bg-accent/10 text-accent"
                       }`}
+                      data-score
                     >
-                      {sc?.down ? t("pol.scoreDown") : !sc || sc.samples === 0 ? t("pol.scoreUntested") : t("pol.score", { n: sc.score })}
+                      {scoreBadge(m)}
                     </span>
                   )}
                 </div>

@@ -37,6 +37,11 @@ adb get-state > /dev/null 2>&1 || { echo "no emulator or device (adb get-state)"
 # The web server and the Shadowsocks server on this machine.
 mkdir -p "$T/www"
 echo linker-ok > "$T/www/ok"
+# A subscription of two lines (TEST-NET addresses), base64 as providers serve it.
+printf '%s\n%s\n' \
+	"ss://$(printf 'aes-128-gcm:android-test' | base64 | tr -d '\n')@203.0.113.20:8388#SG%20Singapore%2001" \
+	"ss://$(printf 'aes-128-gcm:android-test' | base64 | tr -d '\n')@203.0.113.21:8388#KR%20Seoul%2002" |
+	base64 | tr -d '\n' > "$T/www/sub"
 (cd "$T/www" && exec python3 -m http.server 18080 --bind 127.0.0.1 > "$T/http.log" 2>&1) &
 HTTP_PID=$!
 # Built outside $T, which CI uploads.
@@ -61,14 +66,14 @@ shot() { adb exec-out screencap -p > "$T/screens/$1.png"; }
 # Android's nc quits when its input ends, before the answer arrives; the
 # server closing the connection ends it sooner.
 fetch() {
-	adb shell "(printf 'GET /ok HTTP/1.0\r\nHost: t\r\n\r\n'; sleep 4) | nc -w 6 203.0.113.5 18080" 2> /dev/null | tr -d '\r' | grep -x linker-ok
+	adb shell "(printf 'GET /ok HTTP/1.0\r\nHost: 203.0.113.5\r\n\r\n'; sleep 4) | nc -w 6 203.0.113.5 18080" 2> /dev/null | tr -d '\r' | grep -x linker-ok
 }
 
 # fetch_app: the same request as Linker's own app (run-as gives its uid), a
 # second app for the exclude and PROCESS-NAME checks. Linker is always in
 # its own VPN, whatever the per-app list says.
 fetch_app() {
-	adb shell "run-as $PKG sh -c \"(printf 'GET /ok HTTP/1.0\\r\\nHost: t\\r\\n\\r\\n'; sleep 4) | nc -w 6 203.0.113.5 18080\"" 2> /dev/null | tr -d '\r' | grep -x linker-ok
+	adb shell "run-as $PKG sh -c \"(printf 'GET /ok HTTP/1.0\\r\\nHost: 203.0.113.5\\r\\n\\r\\n'; sleep 4) | nc -w 6 203.0.113.5 18080\"" 2> /dev/null | tr -d '\r' | grep -x linker-ok
 }
 
 # vpn_uids NAME: which apps (uids) the system routes into the VPN, for the log.
@@ -90,6 +95,11 @@ proxies:
 groups:
   - {name: Proxy, type: select, proxies: [SS, Auto, "🇯🇵 Tokyo 01", "🇺🇸 Los Angeles 02", DIRECT]}
   - {name: Auto, type: url-test, proxies: [SS, "🇯🇵 Tokyo 01", "🇺🇸 Los Angeles 02"]}
+  # For the policy group pages: Tokyo fails its check (it is never
+  # reachable), so the fallback group is on its backup; the check URL is
+  # the test server, which only SS reaches.
+  - {name: Backup, type: fallback, proxies: ["🇯🇵 Tokyo 01", SS], url: "http://203.0.113.5:18080/ok", interval: 30s, timeout: 2000}
+  - {name: Smart, type: smart, proxies: [SS, "🇯🇵 Tokyo 01"], url: "http://203.0.113.5:18080/ok", interval: 30s, timeout: 2000}
 rules:
 $1
   - MATCH,DIRECT
@@ -172,6 +182,53 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	python3 "$HERE/ui.py" tap "Tokyo 01" && sleep 3
 	python3 "$HERE/ui.py" has Current && ok "Lines: picking a line makes it current" || bad "Lines: picking a line"
 	shot 4-lines-picked
+	# Policy groups, under the lines: a fallback group on its backup, and a
+	# smart group with its member scores.
+	open_group() {
+		for _ in 1 2 3; do adb shell input swipe 540 1900 540 400 300; sleep 1; done
+		python3 "$HERE/ui.py" tap "$1" && sleep 3
+	}
+	if open_group Backup; then
+		python3 "$HERE/ui.py" has "On backup" && ok "Policy groups: the fallback group says it is on its backup" || bad "Policy groups: On backup missing"
+		shot 4-policy-fallback
+		adb shell input keyevent KEYCODE_BACK; sleep 2
+	else
+		bad "Policy groups: no Backup group under the lines"
+	fi
+	if open_group Smart; then
+		python3 "$HERE/ui.py" tap "Test speed"; sleep 6
+		python3 "$HERE/ui.py" has "2 members · smart" && ok "Policy groups: the smart group's page" || bad "Policy groups: smart group page"
+		shot 4-policy-smart
+		adb shell input keyevent KEYCODE_BACK; sleep 2
+	else
+		bad "Policy groups: no Smart group under the lines"
+	fi
+	# Requests: Tokyo is unreachable, so a request through it fails and the
+	# Failed filter shows it with its reason.
+	fetch > /dev/null
+	if python3 "$HERE/ui.py" tap Requests && sleep 3; then
+		shot 6-requests
+		# The emulator's own background traffic fills the list: find ours
+		# with the search box, as a person would.
+		python3 "$HERE/ui.py" tap "Filter by host, app or line" && adb shell input text "203.0.113.5"
+		# Search closes the keyboard, which would cover the bottom bar.
+		adb shell input keyevent KEYCODE_ENTER; sleep 3
+		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: search finds the request" || bad "Requests: request missing"
+		python3 "$HERE/ui.py" tap Failed && sleep 3
+		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: the failed request is under Failed" || bad "Requests: no failed request"
+		shot 6-requests-failed
+		# Close the details sheet with Back only if it opened: Back on the
+		# list would leave the app.
+		if python3 "$HERE/ui.py" tap "203.0.113.5:18080" && sleep 2 && python3 "$HERE/ui.py" has "Request details"; then
+			ok "Requests: details open"
+			shot 6-request-details
+			adb shell input keyevent KEYCODE_BACK; sleep 1
+		else
+			bad "Requests: details"
+		fi
+	else
+		bad "Requests: page"
+	fi
 else
 	bad "Lines: page or Test speed button"
 fi
@@ -193,6 +250,44 @@ tun_gone && ok "disconnect: the VPN's interface is gone" || bad "disconnect: the
 adb shell ip -o link 2> /dev/null | grep -E ": tun[0-9]+[:@]" > "$T/tun-after-disconnect.txt"
 [ -z "$(fetch)" ] && ok "after disconnect the address is unreachable (direct)" || bad "still proxied after disconnect"
 shot 3-disconnected
+
+# Settings: add a subscription as a person does (the VPN is off; the
+# emulator reaches this machine's web server as 10.0.2.2).
+if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "Add a subscription" && sleep 1; then
+	python3 "$HERE/ui.py" tap Name && adb shell input text Test
+	python3 "$HERE/ui.py" tap URL && adb shell input text "http://10.0.2.2:18080/sub"
+	python3 "$HERE/ui.py" tap "Add and update"
+	i=0
+	until python3 "$HERE/ui.py" has "2 lines · updated just now"; do
+		i=$((i + 1)); [ $i -ge 15 ] && break; sleep 1
+	done
+	[ $i -lt 15 ] && ok "Settings: the subscription is added and updated" || bad "Settings: subscription"
+	shot 7-settings
+	# Per-app VPN: "Only these" with nothing chosen opens the picker;
+	# choose Chrome and save.
+	if python3 "$HERE/ui.py" tap "Only these" && sleep 2 && python3 "$HERE/ui.py" tap Chrome && python3 "$HERE/ui.py" tap Save; then
+		sleep 3
+		python3 "$HERE/ui.py" has "Choose apps (1 selected)" && ok "Settings: per-app VPN with one app" || bad "Settings: per-app choice not saved"
+		shot 7-per-app
+	else
+		bad "Settings: per-app picker"
+	fi
+else
+	bad "Settings: page or Add a subscription"
+fi
+python3 "$HERE/ui.py" tap Home; sleep 1
+
+# The Quick Settings tile connects and disconnects (the VPN is off here).
+TILE=$PKG/.LinkerTileService
+adb shell cmd statusbar add-tile $TILE; sleep 2
+adb shell cmd statusbar click-tile $TILE
+i=0
+until tun_up; do i=$((i + 1)); [ $i -ge 20 ] && break; sleep 1; done
+[ $i -lt 20 ] && ok "tile: connects" || bad "tile: did not connect"
+adb shell cmd statusbar expand-settings; sleep 3; shot 8-tile
+adb shell cmd statusbar collapse; sleep 1
+adb shell cmd statusbar click-tile $TILE
+tun_gone && ok "tile: disconnects" || bad "tile: did not disconnect"
 
 # 3. Per-app VPN, exclude: the shell bypasses the VPN, so it goes direct.
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "android: {per_app: exclude, apps: [com.android.shell]}" > "$T/p3.yaml"

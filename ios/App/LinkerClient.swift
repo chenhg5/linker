@@ -145,10 +145,18 @@ struct GroupState: Decodable, Identifiable {
 
 struct MemberScore: Decodable {
     var score: Int
+    /// The share of recent results that worked, as it is (not smoothed).
     var successRate: Double
+    /// The average time of the results that worked; nil when none did.
     var latencyMs: Int?
     var samples: Int
+    /// Too few recent results for successRate to mean much.
+    var few: Bool?
     var down: Bool?
+    /// Why it is down: "failures" or "check".
+    var downReason: String?
+    /// Real connection failures in a row.
+    var failures: Int?
 }
 
 struct GroupSwitch: Decodable {

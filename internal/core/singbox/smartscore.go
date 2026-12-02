@@ -19,8 +19,12 @@ const (
 	// smartLatencyRef is the latency (ms) that halves the speed part of a
 	// score: 100 × S² × ref / (ref + L).
 	smartLatencyRef = 500.0
-	// smartNoLatency is the latency assumed when nothing got through.
+	// smartNoLatency is the latency the score assumes when nothing got
+	// through. It is never reported as a latency.
 	smartNoLatency = 5000.0
+	// smartFewResults: with less weight of results than this (about three
+	// recent ones), a success rate says little; it is reported as few.
+	smartFewResults = 3.0
 	// smartCooldown: after a switch, the group only moves to a better
 	// member once this much time has passed (a member that is down is
 	// left at once).
@@ -66,36 +70,53 @@ func (h *smartHistory) add(r smartResult) {
 	}
 }
 
-// down says whether the member is unusable now, and why.
-func (h *smartHistory) down() (bool, string) {
+// Why a member is down, as a code.
+const (
+	smartDownFailures = "failures" // smartMaxFailures or more real connections in a row failed
+	smartDownCheck    = "check"    // the latest health check failed
+)
+
+// down says whether the member is unusable now, and why: a code and the
+// English text.
+func (h *smartHistory) down() (bool, string, string) {
 	switch {
 	case h.failures >= smartMaxFailures:
-		return true, fmt.Sprintf("%d connection failures in a row", h.failures)
+		return true, smartDownFailures, fmt.Sprintf("%d connection failures in a row", h.failures)
 	case h.testFailed:
-		return true, "health check failed"
+		return true, smartDownCheck, "health check failed"
 	}
-	return false, ""
+	return false, "", ""
 }
 
 // smartScore is a member's score and what it is made of. It carries only
 // numbers, never addresses.
 type smartScore struct {
-	Known   bool    // there are results to score
-	Score   float64 // 0–100, higher is better
-	Success float64 // weighted success rate, 0–1
-	Latency float64 // weighted latency of successes, ms
-	Samples int     // results kept
-	Down    bool
-	Why     string // why it is down
+	Known    bool    // there are results to score
+	Score    float64 // 0–100, higher is better
+	Smoothed float64 // the success rate the score uses, 0–1
+	Success  float64 // weighted success rate as it is, 0–1
+	Latency  float64 // weighted latency of successes, ms; 0 when none got through
+	Weight   float64 // the weight of the results, about how many recent ones
+	Samples  int     // results kept
+	Down     bool
+	DownCode string // why it is down: smartDownFailures or smartDownCheck
+	Failures int    // real connection failures in a row
+	Why      string // why it is down, in English
 }
 
+// Few says there are too few recent results for a success rate to mean
+// much.
+func (s smartScore) Few() bool { return s.Weight < smartFewResults }
+
 // score scores a member at now. Each result weighs 0.5^(age/half-life).
-// Success rate S = (Σw·ok + 1) / (Σw + 1): one pretend success, so a
-// single early failure does not sink a member. Latency L is the weighted
-// mean of successful results. Score = 100 × S² × ref / (ref + L).
+// The score's success rate S = (Σw·ok + 1) / (Σw + 1) has one pretend
+// success, so a single early failure does not sink a member; the success
+// rate reported is Σw·ok / Σw as it is. Latency L is the weighted mean of
+// successful results (failures never count; with none, the score assumes
+// smartNoLatency). Score = 100 × S² × ref / (ref + L).
 func (h *smartHistory) score(now time.Time) smartScore {
-	s := smartScore{Samples: len(h.results)}
-	s.Down, s.Why = h.down()
+	s := smartScore{Samples: len(h.results), Failures: h.failures}
+	s.Down, s.DownCode, s.Why = h.down()
 	if len(h.results) == 0 {
 		return s
 	}
@@ -110,12 +131,15 @@ func (h *smartHistory) score(now time.Time) smartScore {
 		}
 	}
 	s.Known = true
-	s.Success = (wOK + 1) / (wAll + 1)
-	s.Latency = smartNoLatency
+	s.Weight = wAll
+	s.Smoothed = (wOK + 1) / (wAll + 1)
+	s.Success = wOK / wAll
+	latency := smartNoLatency
 	if wOK > 0 {
 		s.Latency = wMS / wOK
+		latency = s.Latency
 	}
-	s.Score = 100 * s.Success * s.Success * smartLatencyRef / (smartLatencyRef + s.Latency)
+	s.Score = 100 * s.Smoothed * s.Smoothed * smartLatencyRef / (smartLatencyRef + latency)
 	return s
 }
 
@@ -185,8 +209,15 @@ func smartDecide(cur int, scores []smartScore, now, last time.Time) (int, smartM
 // describe is a member's score for a switch reason: names and numbers
 // only.
 func (s smartScore) describe(name string) string {
-	if !s.Known {
+	switch {
+	case !s.Known:
 		return name + " (not tested yet)"
+	case s.Few() && s.Latency > 0:
+		return fmt.Sprintf("%s %.0f (few results, %.0f ms)", name, s.Score, s.Latency)
+	case s.Few():
+		return fmt.Sprintf("%s %.0f (few results)", name, s.Score)
+	case s.Latency == 0:
+		return fmt.Sprintf("%s %.0f (%.0f%% success)", name, s.Score, 100*s.Success)
 	}
 	return fmt.Sprintf("%s %.0f (%.0f%% success, %.0f ms)", name, s.Score, 100*s.Success, s.Latency)
 }

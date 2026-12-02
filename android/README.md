@@ -20,7 +20,7 @@ cd android && ./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.
 `make android-aar` builds arm64 (phones) and x86_64 (emulators). Set
 `ANDROID_TARGETS=android/arm64` to build only for phones, which is faster.
 
-Words shared with the desktop app come from `web/src/i18n.tsx`. After
+Words shared with the desktop app come from `web/src/i18n.tsx` (`{name}` placeholders become `%1$s`; ICU plurals listed in the script become `<plurals>`). After
 changing them there, or adding a key to `scripts/strings-from-i18n.mjs`, run
 `node android/scripts/strings-from-i18n.mjs`; CI checks the generated files
 are current. Android-only texts are in `res/values*/strings.xml`.
@@ -39,7 +39,14 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `NetworkInfo.kt` | The physical network for the daemon, and a callback when it changes |
 | `ui/Theme.kt` | The desktop's colours (`web/src/index.css`), light and dark |
 | `ui/HomeScreen.kt` | Home: Connect, mode, the line and its latency, speed (`web/src/pages/Home.tsx`) |
+| `ui/PolicyScreen.kt` | Policy groups under the lines, and a group's page: kind, member in use, why a fallback is on its backup, a smart group's scores and last switch, test and pick (`web/src/pages/Policies.tsx`) |
+| `Policy.kt` | The policy group rules apart from the words (current member, down reasons, score state, search and sort) |
 | `ui/LinesScreen.kt` | Lines: by country, search, region and source filters, speed sort and test, pick a line (`web/src/pages/Locations.tsx`) |
+| `ui/RequestsScreen.kt` | Requests: open and recent connections, app, rule, line, traffic, why one failed; close (`web/src/pages/Requests.tsx`) |
+| `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links, about (`web/src/pages/Subscriptions.tsx`, the import dialog) |
+| `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all but them, and the app picker |
+| `LinkerTileService.kt` | The Quick Settings tile: connect and disconnect, with the line in use |
+| `AppLabels.kt` | Names and icons of the apps behind connections |
 | `Region.kt` | Where a node is: its measured exit, else a guess from its name (a port of `web/src/region.ts`) |
 
 ## Release signing

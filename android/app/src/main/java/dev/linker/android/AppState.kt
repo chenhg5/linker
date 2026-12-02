@@ -28,6 +28,9 @@ class AppState(private val manager: Deferred<Manager>) {
         private set
     var sources by mutableStateOf<Map<String, String>>(emptyMap())
         private set
+    /** Each node's kind, "vless · grpc · reality" (policy groups). */
+    var nodeKinds by mutableStateOf<Map<String, String>>(emptyMap())
+        private set
     var testing by mutableStateOf(false)
         private set
     private var slowAt = 0L
@@ -47,19 +50,59 @@ class AppState(private val manager: Deferred<Manager>) {
         if (now - slowAt > 30_000) {
             slowAt = now
             runCatching { api.regions() }.onSuccess { regions = it }
-            runCatching { api.sources() }.onSuccess { sources = it }
+            runCatching { api.nodes() }.onSuccess {
+                sources = parseSources(it)
+                nodeKinds = parseNodeKinds(it)
+            }
         }
     }
 
     /** Tests the latency of these nodes; the results arrive with the delays. */
     suspend fun test(names: List<String>) {
-        if (testing || names.isEmpty()) return
+        if (names.isEmpty()) return
+        testWith { test(names) }
+    }
+
+    /** Tests the latency of a group's members. */
+    suspend fun testGroup(group: String) = testWith { testGroup(group) }
+
+    private suspend fun testWith(block: suspend LinkerApi.() -> Unit) {
+        if (testing) return
         testing = true
         val api = api()
-        runCatching { api.test(names) }.onFailure { error = it.message }
+        runCatching { api.block() }.onFailure { error = it.message }
         runCatching { api.delays() }.onSuccess { delays = it }
         testing = false
     }
+
+    var subscriptions by mutableStateOf<List<Subscription>>(emptyList())
+        private set
+    var perApp by mutableStateOf(PerApp.Off)
+        private set
+
+    suspend fun refreshPerApp() {
+        runCatching { api().perApp() }.onSuccess { perApp = it }
+    }
+
+    suspend fun refreshSubscriptions() {
+        runCatching { api().subscriptions() }.onSuccess { subscriptions = it }
+    }
+
+    /** Runs a change and returns its result, or null with the error shown. */
+    suspend fun <T> run(block: suspend LinkerApi.() -> T): T? {
+        busy = true
+        error = null
+        val r = runCatching { api().block() }.onFailure { error = it.message }.getOrNull()
+        refresh()
+        refreshSubscriptions()
+        refreshPerApp()
+        busy = false
+        return r
+    }
+
+    /** The request history with these filters ([] while it cannot be read). */
+    suspend fun requests(state: String?, q: String?): List<Request> =
+        runCatching { api().requests(state, q) }.getOrDefault(emptyList())
 
     /** Refreshes every second until cancelled (the screen went away). */
     suspend fun poll() {

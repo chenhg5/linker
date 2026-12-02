@@ -19,8 +19,10 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,29 +35,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.linker.android.ui.HomeScreen
+import dev.linker.android.ui.GroupScreen
 import dev.linker.android.ui.LinesScreen
+import dev.linker.android.ui.RequestsScreen
+import dev.linker.android.ui.SettingsScreen
 import dev.linker.android.ui.LinkerTheme
 import kotlinx.coroutines.launch
 
 /**
- * The app: Home and Lines in a bottom bar (Requests and Settings follow,
- * docs/android-plan.md §5).
+ * The app: Home, Lines, Requests and Settings in a bottom bar
+ * (docs/android-plan.md §5).
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val state = AppState((application as LinkerApplication).manager)
-        setContent { LinkerTheme { App(state) } }
+        val labels = AppLabels(this)
+        setContent { LinkerTheme { App(state, labels) } }
     }
 }
 
-private enum class Tab { Home, Lines }
+private enum class Tab { Home, Lines, Requests, Settings }
 
 @Composable
-private fun App(state: AppState) {
+private fun App(state: AppState, labels: AppLabels) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    // A policy group's page, opened from the Lines tab.
+    var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
     val denied = stringResource(R.string.vpn_permission_denied)
 
     LaunchedEffect(Unit) { state.poll() }
@@ -91,6 +99,16 @@ private fun App(state: AppState) {
                     icon = { Icon(Icons.Filled.Menu, contentDescription = null) },
                     label = { Text(stringResource(R.string.nav_lines)) },
                 )
+                NavigationBarItem(
+                    selected = tab == Tab.Requests, onClick = { tab = Tab.Requests },
+                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_requests)) },
+                )
+                NavigationBarItem(
+                    selected = tab == Tab.Settings, onClick = { tab = Tab.Settings },
+                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_settings)) },
+                )
             }
         },
     ) { padding ->
@@ -113,16 +131,32 @@ private fun App(state: AppState) {
                     onMode = { m -> scope.launch { state.act { setMode(m) } } },
                     onChangeLine = { tab = Tab.Lines },
                 )
-                Tab.Lines -> LinesScreen(
-                    status = state.status,
-                    delays = state.delays,
-                    regions = state.regions,
-                    sources = state.sources,
-                    testing = state.testing,
-                    busy = state.busy,
-                    onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
-                    onTest = { names -> scope.launch { state.test(names) } },
-                )
+                Tab.Lines -> {
+                    val open = openGroup
+                    if (open != null) GroupScreen(
+                        name = open,
+                        status = state.status,
+                        delays = state.delays,
+                        nodeKinds = state.nodeKinds,
+                        testing = state.testing,
+                        busy = state.busy,
+                        onBack = { openGroup = null },
+                        onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
+                        onTest = { g -> scope.launch { state.testGroup(g) } },
+                    ) else LinesScreen(
+                        status = state.status,
+                        delays = state.delays,
+                        regions = state.regions,
+                        sources = state.sources,
+                        testing = state.testing,
+                        busy = state.busy,
+                        onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
+                        onTest = { names -> scope.launch { state.test(names) } },
+                        onOpenGroup = { openGroup = it },
+                    )
+                }
+                Tab.Requests -> RequestsScreen(state, labels)
+                Tab.Settings -> SettingsScreen(state, labels)
             }
         }
     }

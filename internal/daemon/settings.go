@@ -28,6 +28,11 @@ func (s *Service) Settings() api.Settings {
 	for k, v := range p.DNS.Hosts {
 		out.DNSHosts[k] = append(profile.HostValue{}, v...)
 	}
+	if p.Android != nil {
+		a := *p.Android
+		a.Apps = append([]string{}, a.Apps...)
+		out.Android = &a
+	}
 	speed := !s.st.HideMenuBarSpeed
 	trusted := append([]string{}, s.st.QuickLinksTrusted...)
 	s.mu.Unlock()
@@ -74,6 +79,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	req := s.Settings()
 	req.LaunchAtLogin, req.MenuBarSpeed, req.QuickLinksTrusted, req.DNSHosts, req.DNSPolicy = p.LaunchAtLogin, p.MenuBarSpeed, p.QuickLinksTrusted, nil, nil
 	req.DryRun = p.DryRun
+	req.Android = p.Android
 	if p.TUNPreserveTailscale != nil {
 		req.TUNPreserveTailscale = p.TUNPreserveTailscale
 	}
@@ -188,6 +194,15 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 			p.DNS.Policy = nil
 		}
 	}
+	if req.Android != nil {
+		a := *req.Android
+		a.Apps = clean(a.Apps)
+		if (a.PerApp == "" || a.PerApp == profile.PerAppOff) && len(a.Apps) == 0 {
+			p.Android = nil
+		} else {
+			p.Android = &a
+		}
+	}
 	p.DNS.Normalize()
 	var (
 		ch  api.Change
@@ -195,7 +210,7 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	)
 	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
-		sameYAML(p.DNS, s.prof.DNS) {
+		sameYAML(p.DNS, s.prof.DNS) && sameYAML(p.Android, s.prof.Android) {
 		ch = sum(api.SumSettingsUnchanged, "settings unchanged").change(api.Change{DryRun: req.DryRun, Revision: s.rev})
 	} else {
 		ch, err = s.apply(p, req.DryRun, sum(api.SumSettingsSaved, "settings saved"))

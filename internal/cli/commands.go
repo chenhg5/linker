@@ -495,6 +495,8 @@ func init() {
 				{Name: "tailscale-bypass", Kind: KindString, Usage: "true or false: opt-in tailnet/process bypass in enhanced mode"},
 				{Name: "launch-at-login", Kind: KindString, Usage: "true or false (only when the Linker app runs)"},
 				{Name: "menu-bar-speed", Kind: KindString, Usage: "true or false: speed next to the menu-bar icon (only when the Linker app runs)"},
+				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)"},
+				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
 			},
 			Example: "linker settings set --listen 127.0.0.1:7899",
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -514,6 +516,24 @@ func init() {
 				}
 				if v := e.Strs("dns-direct"); len(v) > 0 {
 					req.DNSDirect = &v
+				}
+				if e.Has("android-per-app") || len(e.Strs("android-app")) > 0 {
+					// The section is replaced as a whole: keep what is not given.
+					cur, err := get[api.Settings]("/v1/settings")(ctx, e)
+					if err != nil {
+						return nil, err
+					}
+					a := profile.Android{}
+					if c := cur.(api.Settings).Android; c != nil {
+						a = *c
+					}
+					if e.Has("android-per-app") {
+						a.PerApp = e.Str("android-per-app")
+					}
+					if v := e.Strs("android-app"); len(v) > 0 {
+						a.Apps = v
+					}
+					req.Android = &a
 				}
 				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "menu-bar-speed": &req.MenuBarSpeed} {
 					if v := e.Str(flag); v != "" {
@@ -1827,14 +1847,7 @@ func humanGroups(w io.Writer, v any) {
 			members = nil
 			for _, m := range g.Members {
 				sc, ok := g.Scores[m]
-				switch {
-				case !ok || sc.Samples == 0:
-					members = append(members, m+" (not tested)")
-				case sc.Down:
-					members = append(members, fmt.Sprintf("%s %d, down", m, sc.Score))
-				default:
-					members = append(members, fmt.Sprintf("%s %d (%.0f%%, %d ms)", m, sc.Score, 100*sc.SuccessRate, sc.LatencyMS))
-				}
+				members = append(members, m+" "+humanScore(sc, ok))
 			}
 		}
 		fmt.Fprintf(w, "%s (%s) → %s\n    %s\n", g.Name, g.Type, g.Selected, strings.Join(members, " · "))
@@ -1842,6 +1855,32 @@ func humanGroups(w io.Writer, v any) {
 			fmt.Fprintf(w, "    last switch %s: %s → %s, %s\n", sw.At.Local().Format("15:04"), sw.From, sw.To, sw.Reason)
 		}
 	}
+}
+
+// humanScore is a smart group member's score: why it is down first;
+// "just started" rather than a rate from too few results; no latency
+// when nothing got through.
+func humanScore(sc core.MemberScore, ok bool) string {
+	switch {
+	case !ok || sc.Samples == 0:
+		return "(not tested)"
+	case sc.Down && sc.DownReason == "failures":
+		return fmt.Sprintf("%d, down: %d connection failures in a row", sc.Score, sc.Failures)
+	case sc.Down && sc.DownReason == "check":
+		return fmt.Sprintf("%d, down: health check failed", sc.Score)
+	case sc.Down:
+		return fmt.Sprintf("%d, down", sc.Score)
+	}
+	var parts []string
+	if sc.Few {
+		parts = append(parts, "just started")
+	} else {
+		parts = append(parts, fmt.Sprintf("%.0f%%", 100*sc.SuccessRate))
+	}
+	if sc.LatencyMS > 0 {
+		parts = append(parts, fmt.Sprintf("%d ms", sc.LatencyMS))
+	}
+	return fmt.Sprintf("%d (%s)", sc.Score, strings.Join(parts, ", "))
 }
 
 func humanTest(w io.Writer, v any) {

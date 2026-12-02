@@ -56,11 +56,23 @@ type GroupState struct {
 // MemberScore is how a smart group rates a member, from recent real
 // connections and health checks.
 type MemberScore struct {
-	Score       int     `json:"score"`        // 0–100, higher is better
-	SuccessRate float64 `json:"success_rate"` // 0–1, recent results weigh more
-	LatencyMS   int     `json:"latency_ms,omitempty"`
-	Samples     int     `json:"samples"` // results kept; 0: not tested yet
-	Down        bool    `json:"down,omitempty"`
+	Score int `json:"score"` // 0–100, higher is better
+	// SuccessRate is the share of recent results that worked, 0–1, newer
+	// ones weighing more; as it is, not the smoothed rate the score uses.
+	SuccessRate float64 `json:"success_rate"`
+	// LatencyMS is the average time of the results that worked; absent
+	// when none did.
+	LatencyMS int `json:"latency_ms,omitempty"`
+	Samples   int `json:"samples"` // results kept; 0: not tested yet
+	// Few: too few recent results (less than about 3) for SuccessRate to
+	// mean much; show "just started" rather than a percentage.
+	Few  bool `json:"few,omitempty"`
+	Down bool `json:"down,omitempty"`
+	// DownReason says why a member is down: "failures" (Failures real
+	// connections in a row failed) or "check" (its latest health check
+	// failed).
+	DownReason string `json:"down_reason,omitempty"`
+	Failures   int    `json:"failures,omitempty"` // real connection failures in a row
 }
 
 // GroupSwitch is a smart group's move from one member to another and why.
