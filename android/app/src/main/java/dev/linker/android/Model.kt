@@ -114,3 +114,55 @@ fun parseRegions(o: JSONObject): Map<String, Exit> =
 /** Where each node comes from (GET /v1/nodes): "profile" or "subscription:<name>". */
 fun parseSources(o: JSONObject): Map<String, String> =
     o.optJSONArray("nodes").objects().associate { it.optString("name") to it.optString("source", "profile") }
+
+/** One entry of the request history (GET /v1/requests). */
+data class Request(
+    val id: String,
+    val host: String,
+    val destIp: String?,
+    val destPort: String?,
+    val network: String,
+    val process: String?,
+    val app: String?,
+    val rule: String,
+    val chain: List<String>,
+    val via: String?, // direct | proxy | reject
+    val upload: Long,
+    val download: Long,
+    val start: String,
+    val end: String?,
+    val active: Boolean,
+    val error: String?,
+    val errorCode: String?,
+) {
+    /** host:port, as people read an address. */
+    val target: String get() = if (destPort.isNullOrEmpty()) host else "$host:$destPort"
+
+    /** The line it went out on: the end of the chain, or null when direct. */
+    val line: String? get() = chain.lastOrNull()?.takeIf { it != "DIRECT" && via != "direct" }
+
+    /** The Android package it came from, when Linker knows it. */
+    val pkg: String? get() = listOfNotNull(process, app).firstOrNull { it.contains('.') && !it.contains('/') }
+}
+
+fun parseRequests(o: JSONObject): List<Request> = o.optJSONArray("requests").objects().map {
+    Request(
+        id = it.optString("id"),
+        host = it.optString("host").ifEmpty { it.optString("dest_ip") },
+        destIp = it.optString("dest_ip").ifEmpty { null },
+        destPort = it.optString("dest_port").ifEmpty { null },
+        network = it.optString("network"),
+        process = it.optString("process").ifEmpty { null },
+        app = it.optString("app").ifEmpty { null },
+        rule = it.optString("rule"),
+        chain = it.optJSONArray("chain").strings(),
+        via = it.optString("via").ifEmpty { null },
+        upload = it.optLong("upload"),
+        download = it.optLong("download"),
+        start = it.optString("start"),
+        end = it.optString("end").ifEmpty { null },
+        active = it.optBoolean("active"),
+        error = it.optString("error").ifEmpty { null },
+        errorCode = it.optString("error_code").ifEmpty { null },
+    )
+}

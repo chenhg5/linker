@@ -41,6 +41,20 @@ class LinkerApi(private val manager: Manager) {
 
     suspend fun sources(): Map<String, String> = parseSources(call("GET", "/v1/nodes"))
 
+    /** The request history, newest first; state is active, closed or failed. */
+    suspend fun requests(state: String? = null, q: String? = null, limit: Int = 200): List<Request> {
+        val params = buildList {
+            state?.let { add("state=$it") }
+            q?.takeIf { it.isNotBlank() }?.let { add("q=" + java.net.URLEncoder.encode(it, "UTF-8")) }
+            add("limit=$limit")
+        }
+        return parseRequests(call("GET", "/v1/requests?" + params.joinToString("&")))
+    }
+
+    /** Closes one connection, or every connection when id is null. */
+    suspend fun closeConnection(id: String?) =
+        call("POST", "/v1/connections/close", if (id != null) JSONObject().put("id", id) else JSONObject().put("all", true))
+
     /** Tests latency of the named nodes (or a group's members). */
     suspend fun test(names: List<String>) =
         call("POST", "/v1/test", JSONObject().put("names", JSONArray(names)))

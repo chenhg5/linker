@@ -32,6 +32,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -153,8 +157,12 @@ fun LinesScreen(
                         else Text(stringResource(R.string.lines_test))
                     }
                 }
+                val focus = LocalFocusManager.current
                 OutlinedTextField(
                     value = query, onValueChange = { query = it }, singleLine = true,
+                    // Search filters as people type; the key closes the keyboard.
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                     placeholder = { Text(stringResource(R.string.lines_search)) },
                     modifier = Modifier.fillMaxWidth(),
                 )

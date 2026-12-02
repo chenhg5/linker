@@ -19,6 +19,7 @@ import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.runtime.Composable
@@ -34,25 +35,27 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import dev.linker.android.ui.HomeScreen
 import dev.linker.android.ui.LinesScreen
+import dev.linker.android.ui.RequestsScreen
 import dev.linker.android.ui.LinkerTheme
 import kotlinx.coroutines.launch
 
 /**
- * The app: Home and Lines in a bottom bar (Requests and Settings follow,
+ * The app: Home, Lines and Requests in a bottom bar (Settings follows,
  * docs/android-plan.md §5).
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val state = AppState((application as LinkerApplication).manager)
-        setContent { LinkerTheme { App(state) } }
+        val labels = AppLabels(this)
+        setContent { LinkerTheme { App(state, labels) } }
     }
 }
 
-private enum class Tab { Home, Lines }
+private enum class Tab { Home, Lines, Requests }
 
 @Composable
-private fun App(state: AppState) {
+private fun App(state: AppState, labels: AppLabels) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
@@ -91,6 +94,11 @@ private fun App(state: AppState) {
                     icon = { Icon(Icons.Filled.Menu, contentDescription = null) },
                     label = { Text(stringResource(R.string.nav_lines)) },
                 )
+                NavigationBarItem(
+                    selected = tab == Tab.Requests, onClick = { tab = Tab.Requests },
+                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_requests)) },
+                )
             }
         },
     ) { padding ->
@@ -123,6 +131,7 @@ private fun App(state: AppState) {
                     onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
                     onTest = { names -> scope.launch { state.test(names) } },
                 )
+                Tab.Requests -> RequestsScreen(state, labels)
             }
         }
     }
