@@ -15,7 +15,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
-import android.os.Process
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import dev.linker.linkerkit.InterfaceListener
@@ -92,10 +91,6 @@ class LinkerVpnService : VpnService() {
         tunnel = null
         closeTun()
         super.onDestroy()
-        // This process exists only for the VPN: end it, so the interface,
-        // the core and the Go runtime's memory are all released (the system
-        // starts it again for the next connect, Always-on included).
-        Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 500)
     }
 
     private fun closeTun() {

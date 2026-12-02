@@ -112,9 +112,10 @@ adb install -r -t "$APK" > "$T/install.log" 2>&1 && ok "install the APK" || { ba
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "" > "$T/p1.yaml"
 if start_with "$T/p1.yaml"; then ok "connect"; else bad "connect"; fi
 shot 1-connected
-# A tun interface exists only while the VPN runs (VPN permission alone
-# does not make one).
-adb shell ip -o link 2> /dev/null | grep -q ": tun" && ok "the VPN's tun interface is up" || bad "no tun interface"
+# tun_up: a tun interface is up. Only a running VPN has one (VPN permission
+# alone does not); after the VPN ends, Android may keep the interface, down.
+tun_up() { adb shell ip -o link show up 2> /dev/null | grep -q ": tun"; }
+tun_up && ok "the VPN's tun interface is up" || bad "no tun interface"
 [ -n "$(fetch)" ] && ok "IP-CIDR rule: request went through the tunnel and the node" || bad "IP-CIDR rule through the node"
 adb shell dumpsys notification 2> /dev/null | grep -q "pkg=$PKG" && ok "the VPN's notification is shown" || bad "no notification"
 adb shell cmd statusbar expand-notifications; sleep 2; shot 2-notification
@@ -123,7 +124,7 @@ adb shell cmd statusbar collapse
 # 2. Disconnect: nothing goes through any more.
 tun_gone() {
 	i=0
-	while adb shell ip -o link 2> /dev/null | grep -q ": tun"; do
+	while tun_up; do
 		i=$((i + 1)); [ $i -ge 15 ] && return 1; sleep 1
 	done
 }
@@ -132,7 +133,8 @@ if python3 "$HERE/ui.py" tap Disconnect && sleep 2 && python3 "$HERE/ui.py" has 
 else
 	bad "disconnect: the app"
 fi
-tun_gone && ok "disconnect: the tun interface is gone" || bad "disconnect: the tun interface stays"
+tun_gone && ok "disconnect: no tun interface is up" || bad "disconnect: the tun interface stays up"
+adb shell ip -o link 2> /dev/null | grep ": tun" > "$T/tun-after-disconnect.txt"
 [ -z "$(fetch)" ] && ok "after disconnect the address is unreachable (direct)" || bad "still proxied after disconnect"
 shot 3-disconnected
 
