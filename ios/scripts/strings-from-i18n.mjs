@@ -25,16 +25,26 @@ const DICTS = [
 
 const src = readFileSync(join(root, "web/src/i18n.tsx"), "utf8");
 
+const wanted = (key) => KEYS.includes(key) || PREFIXES.some((p) => key.startsWith(p));
+
 function dict(start) {
   const i = src.indexOf(start);
   if (i < 0) throw new Error(`i18n.tsx: cannot find ${start}`);
   const out = {};
   // Entries are one per line: "key": "value",
   const re = /^\s*"([^"]+)":\s*"((?:[^"\\]|\\.)*)",?\s*$/;
+  const keyStart = /^\s*"([^"]+)":/;
   for (const line of src.slice(i + start.length).split("\n")) {
     if (/^};/.test(line)) break;
     const m = re.exec(line);
-    if (m) out[m[1]] = JSON.parse(`"${m[2]}"`);
+    if (m) {
+      out[m[1]] = JSON.parse(`"${m[2]}"`);
+      continue;
+    }
+    // A wanted key written another way (over several lines, or not as a
+    // plain string) would be dropped without a word: refuse instead.
+    const k = keyStart.exec(line);
+    if (k && wanted(k[1])) throw new Error(`i18n.tsx: ${k[1]} is not a one-line "key": "value" entry; this script reads only those`);
   }
   return out;
 }
@@ -44,7 +54,6 @@ function quote(s) {
   return '"' + s.replace(/\\/g, "\\\\").replace(/"/g, '\\"').replace(/\n/g, "\\n") + '"';
 }
 
-const wanted = (key) => KEYS.includes(key) || PREFIXES.some((p) => key.startsWith(p));
 
 const check = process.argv.includes("--check");
 const en = dict(DICTS[0].start);
