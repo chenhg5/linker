@@ -11,3 +11,4 @@ bin/
 /android/app/libs/*-sources.jar
 /ios/Linker.xcodeproj/
 /ios/build/
+__pycache__/
