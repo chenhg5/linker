@@ -44,7 +44,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val state = AppState(LinkerApi((application as LinkerApplication).manager))
+        val state = AppState((application as LinkerApplication).manager)
         setContent { LinkerTheme { App(state) } }
     }
 }

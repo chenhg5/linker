@@ -3,13 +3,18 @@ package dev.linker.android
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import dev.linker.linkerkit.Manager
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.delay
 
 /**
  * What the screens show, refreshed from the daemon while the app is visible
  * (the daemon pushes nothing; polling stops with the screen).
  */
-class AppState(val api: LinkerApi) {
+class AppState(private val manager: Deferred<Manager>) {
+    /** The daemon's API, once the daemon has started. */
+    private suspend fun api(): LinkerApi = LinkerApi(manager.await())
+
     var status by mutableStateOf<Status?>(null)
         private set
     var traffic by mutableStateOf<Traffic?>(null)
@@ -29,6 +34,7 @@ class AppState(val api: LinkerApi) {
     var error by mutableStateOf<String?>(null)
 
     suspend fun refresh() {
+        val api = api()
         runCatching { api.status() }.onSuccess { status = it }
         if (status?.running == true) {
             runCatching { api.traffic() }.onSuccess { traffic = it }
@@ -49,6 +55,7 @@ class AppState(val api: LinkerApi) {
     suspend fun test(names: List<String>) {
         if (testing || names.isEmpty()) return
         testing = true
+        val api = api()
         runCatching { api.test(names) }.onFailure { error = it.message }
         runCatching { api.delays() }.onSuccess { delays = it }
         testing = false
@@ -66,7 +73,7 @@ class AppState(val api: LinkerApi) {
     suspend fun act(block: suspend LinkerApi.() -> Unit) {
         busy = true
         error = null
-        runCatching { api.block() }.onFailure { error = it.message }
+        runCatching { api().block() }.onFailure { error = it.message }
         refresh()
         busy = false
     }
