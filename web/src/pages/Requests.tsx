@@ -1,4 +1,4 @@
-import { changeText } from "../errors";
+import { changeText, connFailure } from "../errors";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Filter, Radio, Split, X } from "lucide-react";
 import { api, type Request } from "../api";
@@ -248,7 +248,11 @@ const Row = memo(
             <div className="flex items-center gap-2">
               <span className="truncate text-[13px] font-medium">{r.host || r.dest_ip}</span>
               {r.active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-good" title={t("req.active")} />}
-              {r.error && <span className="shrink-0 rounded bg-bad/15 px-1 text-[10.5px] text-bad">{t("req.failed")}</span>}
+              {r.error && (
+                <span className="shrink-0 rounded bg-bad/15 px-1 text-[10.5px] text-bad" title={connFailure(r, t)?.text}>
+                  {t("req.failed")}
+                </span>
+              )}
             </div>
             <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
               <span className="truncate">{r.app || t("req.unknownApp")}</span>
@@ -288,6 +292,7 @@ const Row = memo(
     a.r.upload === b.r.upload &&
     a.r.download === b.r.download &&
     a.r.error === b.r.error &&
+    a.r.error_code === b.r.error_code &&
     // Times shown move on while it is open.
     !a.r.active,
 );
@@ -334,6 +339,7 @@ function Detail({
     routeRef.current.scrollIntoView({ block: "nearest" });
     routeRef.current.querySelector<HTMLElement>("button:not([disabled]), select")?.focus();
   }, [routeFirst, r.id]);
+  const fail = connFailure(r, t);
   const field = (label: string, value: React.ReactNode) => (
     <div className="flex gap-3 py-1.5 text-[12px]">
       <div className="w-20 shrink-0 text-muted">{label}</div>
@@ -406,7 +412,13 @@ function Detail({
         )}
         {r.inbound && field(t("req.inbound"), <span className="font-mono">{r.inbound}</span>)}
         {r.process && field(t("req.process"), <span className="font-mono text-[11px]">{r.process}</span>)}
-        {r.error && field(t("req.error"), <span className="text-bad">{r.error}</span>)}
+        {fail &&
+          field(
+            t("req.error"),
+            <span className="text-bad" title={fail.raw} data-error-code={r.error_code}>
+              {fail.node ? `${fail.node} · ${fail.text}` : fail.text}
+            </span>,
+          )}
       </div>
 
       <div className="mt-4 flex flex-wrap gap-2">

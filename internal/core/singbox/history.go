@@ -43,7 +43,7 @@ func newClosedLog() *closedLog {
 
 // sync numbers the tracker's closed connections that are new since the
 // last call. list is the tracker's closed list, oldest first.
-func (l *closedLog) sync(list []*trafficcontrol.TrackerMetadata) {
+func (l *closedLog) sync(list []*trafficcontrol.TrackerMetadata, notes *connNotes) {
 	start := 0
 	if l.hasLast {
 		// The tracker only appends and drops from the front, so what is
@@ -58,7 +58,9 @@ func (l *closedLog) sync(list []*trafficcontrol.TrackerMetadata) {
 	}
 	for _, m := range list[start:] {
 		l.seq++
-		l.items = append(l.items, closedItem{seq: l.seq, conn: fromTracker(m)})
+		conn := fromTracker(m)
+		notes.apply(&conn, m.ID)
+		l.items = append(l.items, closedItem{seq: l.seq, conn: conn})
 		l.last, l.hasLast = m.ID, true
 	}
 	if n := len(l.items) - closedLimit; n > 0 {
@@ -83,7 +85,7 @@ func (l *closedLog) since(cursor uint64) ([]core.Connection, uint64) {
 // ClosedConnections implements core.History.
 func (c *Core) ClosedConnections(since uint64) ([]core.Connection, uint64, error) {
 	c.mu.Lock()
-	m, l := c.totals, c.closed
+	m, l, notes := c.totals, c.closed, c.notes
 	c.mu.Unlock()
 	if m == nil || l == nil {
 		return nil, since, core.ErrNotRunning
@@ -91,7 +93,7 @@ func (c *Core) ClosedConnections(since uint64) ([]core.Connection, uint64, error
 	list := m.ClosedConnections()
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.sync(list)
+	l.sync(list, notes)
 	out, next := l.since(since)
 	return out, next, nil
 }

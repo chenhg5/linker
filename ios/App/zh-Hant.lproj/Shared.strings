@@ -194,6 +194,13 @@
 "pol.viaSet" = "{name} 現在經由 {via}";
 "q.down" = "連不上";
 "q.timeout" = "逾時";
+"reason.conn.closed" = "連線被中斷";
+"reason.conn.dns" = "網域解析失敗";
+"reason.conn.failed" = "連線失敗";
+"reason.conn.refused" = "拒絕連線";
+"reason.conn.timeout" = "沒有及時回應";
+"reason.conn.tls" = "TLS 握手失敗";
+"reason.conn.unreachable" = "網路無法連線";
 "reason.core.not_running" = "Linker 未開啟";
 "reason.core.not_running.hint" = "請先開啟 Linker。";
 "reason.core.port_busy" = "{addr} 被別的程式佔用了";

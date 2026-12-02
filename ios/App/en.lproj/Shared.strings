@@ -194,6 +194,13 @@
 "pol.viaSet" = "{name} now connects via {via}";
 "q.down" = "Not reachable";
 "q.timeout" = "Timed out";
+"reason.conn.closed" = "The connection was closed";
+"reason.conn.dns" = "Could not find the server (DNS)";
+"reason.conn.failed" = "Connection failed";
+"reason.conn.refused" = "Connection refused";
+"reason.conn.timeout" = "No answer in time";
+"reason.conn.tls" = "TLS handshake failed";
+"reason.conn.unreachable" = "Network unreachable";
 "reason.core.not_running" = "Linker is off";
 "reason.core.not_running.hint" = "Turn Linker on first.";
 "reason.core.port_busy" = "Another program is already using {addr}";

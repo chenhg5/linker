@@ -27,7 +27,7 @@ func tracked(host string, up int64) *trafficcontrol.TrackerMetadata {
 
 func hosts(t *testing.T, l *closedLog, list []*trafficcontrol.TrackerMetadata, since uint64) ([]string, uint64) {
 	t.Helper()
-	l.sync(list)
+	l.sync(list, nil)
 	conns, next := l.since(since)
 	var out []string
 	for _, c := range conns {
@@ -64,7 +64,7 @@ func TestClosedLogCursor(t *testing.T) {
 
 func TestClosedLogConversion(t *testing.T) {
 	l := newClosedLog()
-	l.sync([]*trafficcontrol.TrackerMetadata{tracked("x.com", 10)})
+	l.sync([]*trafficcontrol.TrackerMetadata{tracked("x.com", 10)}, nil)
 	conns, _ := l.since(0)
 	c := conns[0]
 	if c.SourceIP != "192.0.2.50" || c.SourcePort != "50000" || c.SourceName != "TV.local" {
@@ -87,7 +87,7 @@ func TestClosedLogLimit(t *testing.T) {
 	for range closedLimit + 5 {
 		list = append(list, tracked("h", 1))
 	}
-	l.sync(list)
+	l.sync(list, nil)
 	if conns, _ := l.since(0); len(conns) != closedLimit {
 		t.Fatalf("kept %d, want %d", len(conns), closedLimit)
 	}

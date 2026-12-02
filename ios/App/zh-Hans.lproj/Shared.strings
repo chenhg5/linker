@@ -194,6 +194,13 @@
 "pol.viaSet" = "{name} 现在经由 {via}";
 "q.down" = "连不上";
 "q.timeout" = "超时";
+"reason.conn.closed" = "连接被断开";
+"reason.conn.dns" = "域名解析失败";
+"reason.conn.failed" = "连接失败";
+"reason.conn.refused" = "拒绝连接";
+"reason.conn.timeout" = "没有及时回应";
+"reason.conn.tls" = "TLS 握手失败";
+"reason.conn.unreachable" = "网络不可达";
 "reason.core.not_running" = "Linker 未开启";
 "reason.core.not_running.hint" = "请先开启 Linker。";
 "reason.core.port_busy" = "{addr} 被别的程序占用了";

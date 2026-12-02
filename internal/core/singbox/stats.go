@@ -119,13 +119,15 @@ func (c *Core) Totals() (int64, int64, error) {
 // Connections implements core.Stats.
 func (c *Core) Connections() ([]core.Connection, error) {
 	c.mu.Lock()
-	m := c.totals
+	m, notes := c.totals, c.notes
 	c.mu.Unlock()
 	if m != nil {
 		list := m.Connections()
 		out := make([]core.Connection, 0, len(list))
 		for _, md := range list {
-			out = append(out, trackerConnection(md, false))
+			conn := trackerConnection(md, false)
+			notes.apply(&conn, md.ID)
+			out = append(out, conn)
 		}
 		return out, nil
 	}

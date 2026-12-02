@@ -541,11 +541,30 @@ async function interactions(browser, base, api, shots) {
         });
       for (const site of ["a.example.com", "b.example.com", "c.example.com", "one.test", "two.test", "three.test"]) await via(site);
       await until(async () => (await api("GET", "/v1/requests?limit=100")).requests.filter((r) => /example\.com|\.test$/.test(r.host)).length >= 6, "requests listed");
+      // The lines' port is closed: each request failed, and says so with a
+      // reason code and the line, never an address.
+      await until(
+        async () => (await api("GET", "/v1/requests?state=failed&limit=100")).requests.filter((r) => /example\.com|\.test$/.test(r.host) && r.error_code === "conn.refused").length >= 6,
+        "failures recorded",
+      );
+      for (const r of (await api("GET", "/v1/requests?state=failed&limit=100")).requests) {
+        if (/127\.0\.0\.1|:\d+|ui-smoke/.test(r.error)) throw new Error(`the failure shows an address or secret: ${r.error}`);
+      }
       await go("requests");
       const shown = page.locator("main [data-shown]");
       const filters = page.locator("main button[aria-expanded]", { hasText: /^Filters/ });
       if ((await filters.getAttribute("aria-expanded")) !== "false") throw new Error("filters not folded at first");
       await filters.click();
+      const failedChip = page.locator('main [role=group][aria-label="State"] button', { hasText: "Failed" });
+      if (Number(await failedChip.locator("span").last().innerText()) < 6) throw new Error(`Failed count: ${await failedChip.innerText()}`);
+      await failedChip.click();
+      await page.locator("main [data-request]").first().locator("button").first().click();
+      const why = page.locator('main [data-error-code="conn.refused"]');
+      await why.waitFor();
+      const whyText = await why.innerText();
+      if (!/(Tokyo 01|US West) · Connection refused/.test(whyText) || /127\.0\.0\.1/.test(whyText)) throw new Error(`failure details: ${whyText}`);
+      await page.keyboard.press("Escape");
+      await failedChip.click();
       const rule = page.locator('main [role=group][aria-label="Rule"] button', { hasText: "example.com" });
       await rule.first().click();
       await until(async () => (await filters.innerText()).trim() === "Filters · 1", "filter count on the button");
