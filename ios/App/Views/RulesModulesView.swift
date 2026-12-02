@@ -27,7 +27,7 @@ struct RulesView: View {
                 }
             }
         }
-        .searchable(text: $query)
+        .quietSearch(text: $query, prompt: String(localized: "Search rules"))
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("rules.title"))
         .refreshable { await model.loadRules() }
