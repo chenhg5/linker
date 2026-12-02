@@ -1,0 +1,166 @@
+import Foundation
+import Linkerkit
+
+/// The daemon's HTTP API (docs/api.md), served in process by Linkerkit.
+/// Calls block: use them off the main thread.
+final class LinkerClient {
+    private let manager: LinkerkitManager
+    private let decoder: JSONDecoder = {
+        let d = JSONDecoder()
+        d.keyDecodingStrategy = .convertFromSnakeCase
+        return d
+    }()
+    private let encoder: JSONEncoder = {
+        let e = JSONEncoder()
+        e.keyEncodingStrategy = .convertToSnakeCase
+        return e
+    }()
+
+    /// Opens Linker in the shared directory. In the Simulator, which runs no
+    /// Network Extensions, the core runs in the app with a local proxy on
+    /// 127.0.0.1:7890 instead of the VPN.
+    static func open() throws -> LinkerClient {
+        var error: NSError?
+        let dir = Shared.directory.path
+        #if targetEnvironment(simulator)
+        let manager = LinkerkitNewInProcessManager(dir, 7890, &error)
+        #else
+        let manager = LinkerkitNewManager(dir, VPNController(), &error)
+        #endif
+        if let error { throw error }
+        guard let manager else { throw APIError(error: "internal", message: "Linker did not open") }
+        return LinkerClient(manager: manager)
+    }
+
+    init(manager: LinkerkitManager) {
+        self.manager = manager
+    }
+
+    func get<T: Decodable>(_ path: String, as type: T.Type = T.self) throws -> T {
+        try call("GET", path, body: nil, as: type)
+    }
+
+    @discardableResult
+    func post(_ path: String, _ body: some Encodable) throws -> Change {
+        try post(path, body, as: Change.self)
+    }
+
+    func post<T: Decodable>(_ path: String, _ body: some Encodable, as type: T.Type) throws -> T {
+        try call("POST", path, body: try encoder.encode(body), as: type)
+    }
+
+    private func call<T: Decodable>(_ method: String, _ path: String, body: Data?, as type: T.Type) throws -> T {
+        let response = try manager.call(method, path: path, body: body)
+        let data = response.body ?? Data()
+        guard (200 ..< 300).contains(response.status) else {
+            if let e = try? decoder.decode(APIError.self, from: data) { throw e }
+            throw APIError(error: "http", message: "HTTP \(response.status)")
+        }
+        return try decoder.decode(T.self, from: data)
+    }
+
+    func close() {
+        try? manager.close()
+    }
+}
+
+// MARK: API types (the parts the app uses)
+
+struct APIError: LocalizedError, Decodable {
+    var error: String
+    var message: String
+    var suggestion: String?
+
+    init(error: String, message: String, suggestion: String? = nil) {
+        self.error = error
+        self.message = message
+        self.suggestion = suggestion
+    }
+
+    var errorDescription: String? {
+        if let suggestion, !suggestion.isEmpty { return "\(message)\n\(suggestion)" }
+        return message
+    }
+}
+
+struct Change: Decodable {
+    var summary: String?
+    var warnings: [String]?
+}
+
+struct Status: Decodable {
+    var running: Bool
+    var mode: String
+    var nodes: Int?
+    var groups: [GroupState]?
+    var lastError: String?
+    var warnings: [String]?
+}
+
+struct GroupState: Decodable, Identifiable {
+    var name: String
+    var type: String
+    var members: [String]
+    var selected: String
+    var now: String?
+    var id: String { name }
+}
+
+struct Traffic: Decodable {
+    var running: Bool
+    var upBps: Int64
+    var downBps: Int64
+    var connections: Int
+}
+
+struct RequestList: Decodable {
+    var requests: [RequestEntry]
+}
+
+struct RequestEntry: Decodable, Identifiable {
+    var id: String
+    var host: String
+    var rule: String
+    var chain: [String]?
+    var upload: Int64
+    var download: Int64
+    var via: String?
+    var active: Bool?
+    var error: String?
+}
+
+struct TestResult: Decodable {
+    var results: [Delay]
+}
+
+struct Delay: Decodable {
+    var name: String
+    var ms: Int?
+    var error: String?
+}
+
+struct SelectRequest: Encodable {
+    var group: String
+    var member: String
+}
+
+struct ModeRequest: Encodable {
+    var mode: String
+}
+
+struct TestRequest: Encodable {
+    var group: String
+}
+
+struct ImportRequest: Encodable {
+    var text: String
+}
+
+struct SubscriptionAdd: Encodable {
+    var name: String
+    var url: String
+    var group: String
+    var update: Bool
+}
+
+struct Empty: Encodable {}

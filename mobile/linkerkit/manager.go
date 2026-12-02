@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/daemon"
 	"github.com/chenhg5/linker/internal/netinfo"
 )
@@ -49,12 +50,16 @@ func platformName() string {
 }
 
 func newManager(dir string, host Host, platform string) (*Manager, error) {
+	return newManagerWithCore(dir, host, platform, newVPNCore(dir, host))
+}
+
+func newManagerWithCore(dir string, host Host, platform string, c core.Core) (*Manager, error) {
 	if dir == "" {
 		return nil, errors.New("linkerkit: no directory")
 	}
 	cfg := daemon.Config{
 		Home:     filepath.Join(dir, HomeDir),
-		Core:     newVPNCore(dir, host),
+		Core:     c,
 		Platform: platform,
 	}
 	if host != nil {

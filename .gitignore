@@ -7,3 +7,5 @@ bin/
 /cmd/linker/rsrc_windows_*.syso
 /dist/
 /ios/Frameworks/
+/ios/Linker.xcodeproj/
+/ios/build/

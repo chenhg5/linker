@@ -277,3 +277,47 @@ func TestPlatformAdapter(t *testing.T) {
 		t.Fatalf("wifi: %+v", ws)
 	}
 }
+
+// The simulator's in-process core: the same daemon, with a local proxy
+// where the VPN would be.
+func TestInProcessManager(t *testing.T) {
+	dir := t.TempDir()
+	port := freePort(t)
+	m, err := NewInProcessManager(dir, int32(port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = m.Close(); _, _ = m.Call("POST", "/v1/core/stop", []byte("{}")) })
+	prof := call(t, m, "GET", "/v1/profile", nil)
+	call(t, m, "PUT", "/v1/profile", map[string]any{"yaml": testProfile, "revision": prof["revision"]})
+	call(t, m, "POST", "/v1/core/start", map[string]any{})
+	if st := call(t, m, "GET", "/v1/status", nil); st["running"] != true {
+		t.Fatalf("not running: %v", st)
+	}
+	web := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { io.WriteString(w, "hi") }))
+	t.Cleanup(web.Close)
+	proxyURL, _ := url.Parse(fmt.Sprintf("http://127.0.0.1:%d", port))
+	client := &http.Client{Transport: &http.Transport{Proxy: http.ProxyURL(proxyURL)}, Timeout: 5 * time.Second}
+	resp, err := client.Get(web.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if string(b) != "hi" {
+		t.Fatalf("body %q", b)
+	}
+	if _, err := NewInProcessManager(dir, 0); err == nil {
+		t.Fatal("port 0 accepted")
+	}
+}
+
+func TestProxyInsteadOfTUN(t *testing.T) {
+	out, err := proxyInsteadOfTUN([]byte(`{"inbounds":[{"type":"tun","tag":"tun-in","auto_route":true}]}`), 7890)
+	if err != nil || !strings.Contains(string(out), `"type":"mixed"`) || !strings.Contains(string(out), `"tag":"tun-in"`) || strings.Contains(string(out), "auto_route") {
+		t.Fatalf("%v %s", err, out)
+	}
+	if _, err := proxyInsteadOfTUN([]byte(`{"inbounds":[]}`), 7890); err == nil {
+		t.Fatal("no TUN accepted")
+	}
+}
