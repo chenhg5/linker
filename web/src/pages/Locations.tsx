@@ -1,6 +1,6 @@
 import { delayFailure } from "../errors";
-import { useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ClipboardPaste, Crosshair, Layers, Loader2, Pencil, RefreshCw, Rss, Sparkles } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, ChevronDown, ClipboardPaste, Crosshair, LayoutGrid, Layers, List, Loader2, Pencil, RefreshCw, Rss, Sparkles } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
@@ -83,6 +83,8 @@ export default function Locations() {
   const sort = sortS as "default" | "speed";
   const pickBy = (v: "place" | "sub" | "none") => setBy(v);
   const pickSort = (v: "default" | "speed") => setSort(v);
+  const [viewS, setView] = useStored("linker.loc.view", "list", (v) => ["list", "card"].includes(v));
+  const view = viewS as "list" | "card";
   const [foldedS, setFoldedS] = useStored("linker.loc.folded", "[]");
   const folded = useMemo(() => {
     try {
@@ -223,24 +225,38 @@ export default function Locations() {
   // Show the current line: clear filters that hide it, open its group,
   // scroll to it and highlight it for a moment.
   const listRef = useRef<HTMLDivElement>(null);
-  const locate = () => {
+  // auto is the first look at the page: scroll only, without clearing
+  // filters or the highlight.
+  const locate = (auto = false) => {
     if (!current) return;
     const r = all.find((x) => x.name === current);
     if (!r) return;
-    if (!rows.some((x) => x.name === current)) clear();
+    if (!rows.some((x) => x.name === current)) {
+      if (auto) return;
+      clear();
+    }
     const key = by === "sub" ? r.source : by === "place" ? r.region : "";
     if (folded.has(`${by}:${key}`)) fold(`${by}:${key}`, false);
-    setFlash(current);
+    if (!auto) setFlash(current);
     setTimeout(() => {
-      listRef.current?.querySelector(`[data-line="${CSS.escape(current)}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" });
+      listRef.current?.querySelector(`[data-line="${CSS.escape(current)}"]`)?.scrollIntoView({ block: "center", behavior: auto ? "auto" : "smooth" });
     }, 60);
-    setTimeout(() => setFlash(undefined), 1800);
+    if (!auto) setTimeout(() => setFlash(undefined), 1800);
   };
+  // Opening the page shows the current line, once its list is there.
+  const shownOnce = useRef(false);
+  useEffect(() => {
+    if (shownOnce.current || !current || !all.some((r) => r.name === current)) return;
+    shownOnce.current = true;
+    locate(true);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const testNames = rows.map((r) => r.name);
   const cur = current ? all.find((r) => r.name === current) : undefined;
   const curPlace = current ? (cur ?? { ...placeOf(current, lang, regions[current]?.country, regions[current]?.city), nick: nicks[current] }) : undefined;
-  const curDelay = current ? delays[current] : undefined;
+  const curLabel = curPlace
+    ? `${curPlace.place} · ${curPlace.nick || curPlace.label}${viaGroup ? ` (${t("loc.currentVia", { chain: [...path, current!].join(" → ") })})` : ""}`
+    : "";
 
   // A plain function, not a component: an inner component would remount on
   // every render and the nickname field would lose focus while typing.
@@ -322,6 +338,46 @@ export default function Locations() {
     );
   };
 
+  // card is a line in the card view: the same facts as a row, in a tile.
+  const card = ({ name, nick, code, place, label, sourceLabel }: Row) => {
+    const d = delays[name];
+    const fail = delayFailure(d, t);
+    const stale = delayStale(d?.at);
+    const tag = tagFor(name);
+    return (
+      <div
+        key={name}
+        data-line={name}
+        role="button"
+        tabIndex={0}
+        aria-current={tag ? "true" : undefined}
+        onClick={() => choose(name)}
+        onKeyDown={(e) => e.key === "Enter" && choose(name)}
+        className={`card relative flex cursor-pointer flex-col gap-1.5 px-3.5 py-3 text-left transition-all ${
+          flash === name ? "bg-accent/20" : tag ? `${currentTint} shadow-[0_0_0_1.5px_rgb(var(--accent))]` : "hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.4)]"
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2">
+          <Flag code={code} size={18} />
+          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium" title={nick ? label : name}>
+            {nick || label}
+          </span>
+          {tag && <CurrentTag>{tag}</CurrentTag>}
+        </div>
+        <div className="flex min-w-0 items-end gap-2">
+          <div className="min-w-0 flex-1 text-[11.5px] text-muted">
+            <div className="truncate">
+              {place}
+              {by !== "sub" && ` · ${sourceLabel}`}
+            </div>
+            {fail?.cause && <div className={`truncate ${stale ? "" : "text-bad"}`}>{fail.cause}</div>}
+          </div>
+          {testing.has(name) ? <Loader2 size={13} className="mb-0.5 animate-spin text-muted" /> : <DelayCell d={d} className="shrink-0" />}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <>
       <PageHeader title={t("loc.title")} subtitle={t("loc.subtitle")}>
@@ -339,26 +395,6 @@ export default function Locations() {
               <div className="font-medium">{t("loc.directNow")}</div>
               <div className="mt-0.5 text-[12px] text-muted">{t("loc.directNowHint")}</div>
             </div>
-          </div>
-        )}
-        {current && curPlace && (
-          <div className="card flex items-center gap-3 border-l-[3px] border-accent px-4 py-2.5" data-current-card>
-            <CurrentTag>{t("loc.current")}</CurrentTag>
-            <Flag code={curPlace.code} size={20} />
-            <div className="flex min-w-0 flex-1 items-baseline gap-2">
-              <span className="truncate text-[13.5px] font-semibold">
-                {curPlace.place} · {curPlace.nick || curPlace.label}
-              </span>
-              {viaGroup && (
-                <span className="hidden truncate text-[12px] text-muted md:inline">{t("loc.currentVia", { chain: [...path, current].join(" → ") })}</span>
-              )}
-            </div>
-            <DelayCell d={curDelay} inline className="shrink-0 text-[12.5px]" empty={<span className="text-muted">{t("loc.notTested")}</span>} />
-            {cur && (
-              <button className="btn-ghost h-7 shrink-0 px-2 text-[12px]" onClick={locate} title={t("loc.locate")} aria-label={t("loc.locate")}>
-                <Crosshair size={13} /> <span className="hidden lg:inline">{t("loc.locate")}</span>
-              </button>
-            )}
           </div>
         )}
         {auto && (
@@ -473,6 +509,37 @@ export default function Locations() {
                   />
                 </FilterSection>
               </FilterPopover>
+              {cur && (
+                <button
+                  className="btn-ghost h-8 w-8 shrink-0 justify-center px-0"
+                  onClick={() => locate()}
+                  title={t("loc.locateCurrent", { name: curLabel })}
+                  aria-label={t("loc.locateCurrent", { name: curLabel })}
+                  data-locate
+                >
+                  <Crosshair size={14} />
+                </button>
+              )}
+              <div className="inline-flex shrink-0 rounded-lg bg-fg/[0.06] p-0.5" role="group" aria-label={t("loc.view")}>
+                {(
+                  [
+                    ["list", List, t("loc.viewList")],
+                    ["card", LayoutGrid, t("loc.viewCards")],
+                  ] as const
+                ).map(([v, Icon, label]) => (
+                  <button
+                    key={v}
+                    type="button"
+                    aria-pressed={view === v}
+                    aria-label={label}
+                    title={label}
+                    onClick={() => setView(v)}
+                    className={`flex h-7 w-8 items-center justify-center rounded-md transition-all ${view === v ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`}
+                  >
+                    <Icon size={14} />
+                  </button>
+                ))}
+              </div>
             </div>
             <ActiveFilters
               items={srcOn !== "all" ? [{ key: "src", label: srcOptions.find(([k]) => k === srcOn)?.[1] ?? srcOn, clear: () => pickSrc("all") }] : []}
@@ -494,7 +561,13 @@ export default function Locations() {
           return (
             // content-visibility: sections off screen are not laid out, so
             // hundreds of lines scroll and filter smoothly.
-            <section key={id} style={{ contentVisibility: "auto", containIntrinsicSize: `auto ${closed ? 28 : 40 + s.rows.length * 64}px` }}>
+            <section
+              key={id}
+              style={{
+                contentVisibility: "auto",
+                containIntrinsicSize: `auto ${closed ? 28 : 40 + (view === "card" ? Math.ceil(s.rows.length / 3) * 86 : s.rows.length * 64)}px`,
+              }}
+            >
               {key && (
                 <h2 className="mb-2">
                   <button
@@ -509,7 +582,14 @@ export default function Locations() {
                   </button>
                 </h2>
               )}
-              {!closed && <div className="card divide-y divide-line/70 overflow-hidden">{s.rows.map((r) => row(r))}</div>}
+              {!closed &&
+                (view === "card" ? (
+                  <div className="grid gap-2.5 p-px [grid-template-columns:repeat(auto-fill,minmax(12rem,1fr))]" data-cards>
+                    {s.rows.map((r) => card(r))}
+                  </div>
+                ) : (
+                  <div className="card divide-y divide-line/70 overflow-hidden">{s.rows.map((r) => row(r))}</div>
+                ))}
             </section>
           );
         })}

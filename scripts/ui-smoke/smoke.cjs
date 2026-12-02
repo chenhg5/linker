@@ -655,7 +655,8 @@ async function interactions(browser, base, api, shots) {
         await go("locations");
         const shown = page.locator("main [data-shown]");
         await until(async () => (await page.locator("main [data-line]").count()) >= 600, "600 lines listed");
-        if (!(await page.locator("main [data-current-card]").innerText()).includes("Tokyo 01")) throw new Error("no current line card");
+        if (await page.locator("main [data-current-card]").count()) throw new Error("the current line card is back");
+        if (!(await page.locator("main [data-locate]").getAttribute("title")).includes("Tokyo 01")) throw new Error("the locate button does not name the current line");
         if ((await page.locator('main [data-line="Tokyo 01"]').getAttribute("aria-current")) !== "true") throw new Error("the current line is not marked");
         const timed = async (what, act, done, ms) => {
           const t0 = Date.now();
@@ -724,7 +725,7 @@ async function interactions(browser, base, api, shots) {
         // Show in list: the filter keeps Tokyo 01; with US only it must clear it.
         await page.locator("main [role=group] button", { hasText: /^United States/ }).click();
         await until(async () => (await shown.innerText()).startsWith("76 of"), "US filter");
-        await page.locator("main button[aria-label='Show in list']").click();
+        await page.locator("main [data-locate]").click();
         await until(async () => (await shown.count()) === 0, "locate clears the filter");
         await until(
           async () => page.locator('main [data-line="Tokyo 01"]').evaluate((el) => {
@@ -733,6 +734,30 @@ async function interactions(browser, base, api, shots) {
           }),
           "the current line scrolled into view",
         );
+        // Cards: the choice is remembered; the current line is marked; a
+        // click switches lines; locate works there too.
+        const cards = page.locator('main [role=group][aria-label="View"] button[aria-label="Cards"]');
+        await cards.click();
+        await page.locator("main [data-cards]").first().waitFor();
+        await go("locations");
+        await page.locator("main [data-cards]").first().waitFor();
+        if ((await cards.getAttribute("aria-pressed")) !== "true") throw new Error("card view not remembered");
+        if ((await page.locator('main [data-cards] [data-line="Tokyo 01"]').getAttribute("aria-current")) !== "true") throw new Error("the current card is not marked");
+        await page.locator('main [data-cards] [data-line="US West"]').click();
+        await until(async () => (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy")?.selected === "US West", "a card click switches lines");
+        // Opening the page scrolls to the current line, even far down.
+        const far = names[names.length - 1];
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: far });
+        await go("locations");
+        await until(
+          async () => page.locator(`main [data-line="${far}"]`).evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return r.top >= 0 && r.bottom <= innerHeight;
+          }),
+          "the current line shown on opening the page",
+        );
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        // (The width checks below run in the card view.)
         for (const width of [860, 1100]) {
           await page.setViewportSize({ width, height: 800 });
           await sleep(150);
