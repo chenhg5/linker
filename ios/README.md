@@ -63,7 +63,7 @@ The app's screens and its actions share one Linker in the app process (`LinkerCl
 
 `Widgets/` is a WidgetKit extension: a home screen widget (small and medium) that shows whether Linker is on, its line and mode, with a switch, and on iOS 18 a Control Center control that turns Linker on and off. The extension runs no Linker. It reads `widget.json` in the App Group directory, which the app writes when the state changes, and it asks NetworkExtension for the VPN's own state and starts or stops the Packet Tunnel directly (the tunnel starts from `tunnel.json`). Linker must have been turned on once in the app first, where iOS asks to allow the VPN.
 
-In the Simulator there is no VPN, so the switch only explains that. An unsigned build (`make ios-build`) has no App Group, so the widget cannot see what the app wrote either. To show real state in the Simulator, build with ad-hoc signing so the entitlements are kept.
+In the Simulator there is no VPN, so the switch snaps back (a widget shows no errors; the Control Center control and Shortcuts say why). An unsigned build (`make ios-build`) has no App Group, so the widget cannot see what the app wrote either. To show real state in the Simulator, build with ad-hoc signing so the entitlements are kept.
 
 ## Words
 

@@ -96,7 +96,27 @@ struct SetModeIntent: AppIntent {
 struct LineEntity: AppEntity {
     var group: String
     var member: String
-    var id: String { group + "\n" + member }
+    /// "Proxy/Japan%2001": both names percent-encoded, so the id is plain
+    /// text that Shortcuts can store and hand back.
+    let id: String
+
+    init(group: String, member: String) {
+        self.group = group
+        self.member = member
+        id = Self.encode(group) + "/" + Self.encode(member)
+    }
+
+    /// Back from a stored id, without asking Linker.
+    init?(id: String) {
+        let parts = id.split(separator: "/", omittingEmptySubsequences: false)
+        guard parts.count == 2, let g = parts[0].removingPercentEncoding, let m = parts[1].removingPercentEncoding,
+              !g.isEmpty, !m.isEmpty else { return nil }
+        self.init(group: g, member: m)
+    }
+
+    private static func encode(_ s: String) -> String {
+        s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
+    }
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "Line"
     static var defaultQuery = LineQuery()
@@ -107,8 +127,10 @@ struct LineEntity: AppEntity {
 }
 
 struct LineQuery: EntityStringQuery {
+    /// The lines a shortcut stored: read from their ids, so a line that is
+    /// gone still runs and Linker says why.
     func entities(for identifiers: [LineEntity.ID]) async throws -> [LineEntity] {
-        try await all().filter { identifiers.contains($0.id) }
+        identifiers.compactMap(LineEntity.init(id:))
     }
 
     func entities(matching string: String) async throws -> [LineEntity] {
