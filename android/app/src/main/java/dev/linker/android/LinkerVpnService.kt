@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.Process
 import android.util.Log
 import androidx.core.app.ServiceCompat
 import dev.linker.linkerkit.InterfaceListener
@@ -91,6 +92,10 @@ class LinkerVpnService : VpnService() {
         tunnel = null
         closeTun()
         super.onDestroy()
+        // This process exists only for the VPN: end it, so the interface,
+        // the core and the Go runtime's memory are all released (the system
+        // starts it again for the next connect, Always-on included).
+        Handler(Looper.getMainLooper()).postDelayed({ Process.killProcess(Process.myPid()) }, 500)
     }
 
     private fun closeTun() {
@@ -141,8 +146,13 @@ class LinkerVpnService : VpnService() {
                 }
             }
             strings(o.optJSONArray("dns_servers")).forEach { b.addDnsServer(it) }
-            val include = strings(o.optJSONArray("include_packages"))
-            val exclude = strings(o.optJSONArray("exclude_packages"))
+            // Linker itself is always in its VPN: the core's TCP stack answers
+            // through the tun interface, so with Linker outside it no TCP
+            // connection would work. Its own outbound sockets still go around
+            // the VPN (protect). sing-box's Android client does the same.
+            var include = strings(o.optJSONArray("include_packages"))
+            if (include.isNotEmpty()) include = (include + packageName).distinct()
+            val exclude = strings(o.optJSONArray("exclude_packages")) - packageName
             var included = 0
             for (p in include) {
                 try {
@@ -153,12 +163,6 @@ class LinkerVpnService : VpnService() {
                     Log.w(TAG, "per-app VPN: no app $p")
                 }
             }
-            if (include.isNotEmpty() && included == 0) {
-                // None of the listed apps exist: with no allowed app, Android
-                // would send every app through the VPN, the opposite of the
-                // list. Keep the VPN to Linker itself instead.
-                b.addAllowedApplication(packageName)
-            }
             if (include.isEmpty()) {
                 for (p in exclude) {
                     try {
@@ -168,7 +172,7 @@ class LinkerVpnService : VpnService() {
                     }
                 }
             }
-            Log.i(TAG, "tun: mtu ${o.optInt("mtu")}, include ${include.size} app(s), exclude ${if (include.isEmpty()) exclude.size else 0} app(s)")
+            Log.i(TAG, "tun: mtu ${o.optInt("mtu")}, include $included app(s), exclude ${if (include.isEmpty()) exclude.size else 0} app(s)")
             b.setBlocking(false)
             if (Build.VERSION.SDK_INT >= 29) b.setMetered(false)
             val pfd = b.establish() ?: throw IllegalStateException(getString(R.string.vpn_permission_denied))

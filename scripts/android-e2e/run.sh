@@ -57,7 +57,8 @@ fetch() {
 }
 
 # fetch_app: the same request as Linker's own app (run-as gives its uid), a
-# second app for the per-app and PROCESS-NAME checks.
+# second app for the exclude and PROCESS-NAME checks. Linker is always in
+# its own VPN, whatever the per-app list says.
 fetch_app() {
 	adb shell "run-as $PKG sh -c \"(printf 'GET /ok HTTP/1.0\\r\\nHost: t\\r\\n\\r\\n'; sleep 4) | nc -w 6 203.0.113.5 18080\"" 2> /dev/null | tr -d '\r' | grep -x linker-ok
 }
@@ -147,7 +148,13 @@ profile "  - IP-CIDR,203.0.113.0/24,Proxy" "android: {per_app: include, apps: [c
 start_with "$T/p4.yaml" && ok "connect (include com.android.shell)" || bad "connect (include)"
 vpn_uids include
 [ -n "$(fetch)" ] && ok "per-app include: the shell goes through the VPN and the node" || bad "per-app include"
-[ -z "$(fetch_app)" ] && ok "per-app include: apps not listed go around the VPN" || bad "per-app include: an app not listed used the VPN"
+# Linker itself is always in its VPN (its TCP stack answers through it),
+# so the other side is the system's list: the shell and Linker, not all apps.
+uids=$(tail -n 1 "$T/vpn.txt")
+case "$uids" in
+*"Uids: <{0-"*|"") bad "per-app include: the system routes every app into the VPN ($uids)" ;;
+*) ok "per-app include: only listed apps (and Linker) are in the VPN" ;;
+esac
 
 # 5. PROCESS-NAME with a package name: the shell's requests take the node
 #    because of the app, not the address.
