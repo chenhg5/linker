@@ -176,13 +176,23 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	# Failed filter shows it with its reason.
 	fetch > /dev/null
 	if python3 "$HERE/ui.py" tap Requests && sleep 3; then
-		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: lists the request" || bad "Requests: request missing"
 		shot 6-requests
+		# The emulator's own background traffic fills the list: find ours
+		# with the search box, as a person would.
+		python3 "$HERE/ui.py" tap "Filter by host, app or line" && adb shell input text "203.0.113.5" && sleep 3
+		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: search finds the request" || bad "Requests: request missing"
 		python3 "$HERE/ui.py" tap Failed && sleep 3
 		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: the failed request is under Failed" || bad "Requests: no failed request"
 		shot 6-requests-failed
-		python3 "$HERE/ui.py" tap "203.0.113.5:18080" && sleep 2 && shot 6-request-details
-		adb shell input keyevent KEYCODE_BACK; sleep 1
+		# Close the details sheet with Back only if it opened: Back on the
+		# list would leave the app.
+		if python3 "$HERE/ui.py" tap "203.0.113.5:18080" && sleep 2 && python3 "$HERE/ui.py" has "Request details"; then
+			ok "Requests: details open"
+			shot 6-request-details
+			adb shell input keyevent KEYCODE_BACK; sleep 1
+		else
+			bad "Requests: details"
+		fi
 	else
 		bad "Requests: page"
 	fi
