@@ -27,7 +27,7 @@ struct LinesView: View {
             .navigationTitle("Lines")
             .toolbar {
                 if let group = model.mainGroup {
-                    Button("Test") { model.test(group: group.name) }
+                    Button(Words.ui("pol.test")) { model.test(group: group.name) }
                         .disabled(model.busy)
                 }
             }
@@ -171,15 +171,20 @@ private struct GroupMembers: View {
         let current = group.type == "load-balance" ? nil : group.selected
         Section {
             ForEach(members, id: \.self) { m in
-                Button {
-                    if group.type == "select", m != group.selected {
-                        model.select(group: group.name, member: m)
+                // Only a select group is picked by hand. Other groups'
+                // rows are plain (not disabled, which would grey them out).
+                if group.type == "select" {
+                    Button {
+                        if m != group.selected {
+                            model.select(group: group.name, member: m)
+                        }
+                    } label: {
+                        MemberRow(group: group, member: m, current: m == current)
                     }
-                } label: {
+                    .buttonStyle(.plain)
+                } else {
                     MemberRow(group: group, member: m, current: m == current)
                 }
-                .buttonStyle(.plain)
-                .disabled(group.type != "select")
             }
         } header: {
             Text(group.name)
@@ -215,14 +220,16 @@ private struct MemberRow: View {
                     }
                 }
                 Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                if let scores = group.scores {
-                    Text(scoreDetail(scores[member])).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                if let scores = group.scores, let line = scoreLine(scores[member]) {
+                    Text(line).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             Spacer()
             DelayLabel(delay: model.delays[member])
         }
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(group.scores.map { scoreDetail($0[member]) } ?? "")
     }
 
     /// "vless · grpc · reality", "built-in" or "group".
@@ -232,6 +239,16 @@ private struct MemberRow: View {
         return Words.ui("pol.group")
     }
 
+    /// "100% · 77 ms": a smart member's score in short; the badge
+    /// shows the score and says when there are no results yet.
+    private func scoreLine(_ sc: MemberScore?) -> String? {
+        guard let sc, sc.samples > 0 else { return nil }
+        var parts = ["\(Int((sc.successRate * 100).rounded()))%"]
+        if let ms = sc.latencyMs { parts.append("\(ms) ms") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// The desktop's full sentence, read out by VoiceOver.
     private func scoreDetail(_ sc: MemberScore?) -> String {
         guard let sc, sc.samples > 0 else { return Words.ui("pol.scoreDetailNone") }
         return Words.ui("pol.scoreDetail", [
