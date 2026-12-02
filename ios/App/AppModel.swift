@@ -37,7 +37,7 @@ final class AppModel: ObservableObject {
         guard client == nil else { return }
         Task {
             do {
-                let opened = try await Task.detached { try LinkerClient.open() }.value
+                let opened = try await Task.detached { try LinkerClient.shared() }.value
                 client = opened
                 pathMonitor.pathUpdateHandler = { _ in opened.networkChanged() }
                 pathMonitor.start(queue: DispatchQueue(label: "dev.linker.ios.path"))

@@ -16,10 +16,25 @@ final class LinkerClient {
         return e
     }()
 
+    private static let lock = NSLock()
+    private static var opened: LinkerClient?
+
+    /// The process's one Linker, opened on first use. The app's screens and
+    /// its Shortcuts actions share it: two would be two daemons on the
+    /// same files.
+    static func shared() throws -> LinkerClient {
+        lock.lock()
+        defer { lock.unlock() }
+        if let opened { return opened }
+        let client = try open()
+        opened = client
+        return client
+    }
+
     /// Opens Linker in the shared directory. In the Simulator, which runs no
     /// Network Extensions, the core runs in the app with a local proxy on
     /// 127.0.0.1 (Shared.simulatorProxyPort) instead of the VPN.
-    static func open() throws -> LinkerClient {
+    private static func open() throws -> LinkerClient {
         var error: NSError?
         let dir = Shared.directory.path
         #if targetEnvironment(simulator)
