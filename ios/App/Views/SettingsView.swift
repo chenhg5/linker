@@ -56,6 +56,7 @@ struct SettingsView: View {
                     Link("Source code (GPL-3.0)", destination: URL(string: "https://github.com/chenhg5/linker")!)
                 }
             }
+            .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
             .navigationTitle("Settings")
         }
     }
