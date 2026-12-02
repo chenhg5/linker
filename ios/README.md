@@ -27,12 +27,12 @@ open ios/Linker.xcodeproj
 
 ### Simulator
 
-The iOS Simulator does not run Network Extensions. In the simulator the app runs the core in its own process (`LinkerkitNewInProcessManager`), with an HTTP and SOCKS proxy on `127.0.0.1:7890` where the VPN would be.
+The iOS Simulator does not run Network Extensions. In the simulator the app runs the core in its own process (`LinkerkitNewInProcessManager`), with an HTTP and SOCKS proxy on `127.0.0.1:17890` where the VPN would be.
 
 The screens work the same as on a device. To send traffic through Linker from the Mac, run:
 
 ```bash
-curl -x http://127.0.0.1:7890 https://example.com
+curl -x http://127.0.0.1:17890 https://example.com
 ```
 
 ### Device

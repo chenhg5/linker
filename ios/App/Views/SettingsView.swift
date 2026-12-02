@@ -51,7 +51,7 @@ struct SettingsView: View {
                 Section("About") {
                     LabeledContent("Nodes", value: "\(model.status?.nodes ?? 0)")
                     #if targetEnvironment(simulator)
-                    LabeledContent("Simulator", value: "proxy on 127.0.0.1:7890")
+                    LabeledContent("Simulator", value: "proxy on 127.0.0.1:\(Shared.simulatorProxyPort)")
                     #endif
                     Link("Source code (GPL-3.0)", destination: URL(string: "https://github.com/chenhg5/linker")!)
                 }
