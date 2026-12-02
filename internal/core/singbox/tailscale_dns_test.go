@@ -1,0 +1,307 @@
+package singbox
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/netip"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/miekg/dns"
+	box "github.com/sagernet/sing-box"
+	"github.com/sagernet/sing-box/adapter"
+	boxdns "github.com/sagernet/sing-box/dns"
+	"github.com/sagernet/sing-box/log"
+	"github.com/sagernet/sing/service"
+
+	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/netaudit"
+)
+
+func TestTailscaleDNSInterfaceValidation(t *testing.T) {
+	base := net.Interface{Name: "utun7", Index: 7, Flags: net.FlagUp}
+	tail := []netip.Prefix{netip.MustParsePrefix("100.80.0.1/32")}
+	for _, tc := range []struct {
+		name      string
+		iface     net.Interface
+		addresses []netip.Prefix
+		resolvers []netaudit.Resolver
+		ok        bool
+	}{
+		{"tailnet", base, tail, nil, true},
+		{"ipv6", base, []netip.Prefix{netip.MustParsePrefix("fd7a:115c:a1e0::1/128")}, nil, true},
+		{"physical", net.Interface{Name: "en14", Index: 14, Flags: net.FlagUp}, tail, nil, false},
+		{"down", net.Interface{Name: "utun7", Index: 7}, tail, nil, false},
+		{"other-vpn", base, []netip.Prefix{netip.MustParsePrefix("10.0.0.1/24")}, nil, false},
+		{"linker", base, append(append([]netip.Prefix{}, tail...), netip.MustParsePrefix("172.19.0.1/30")), nil, false},
+		{"scoped", base, tail, []netaudit.Resolver{{Servers: []string{"100.100.100.100"}, Interface: "utun7"}}, true},
+		{"conflict", base, tail, []netaudit.Resolver{{Servers: []string{"100.100.100.100"}, Interface: "utun8"}}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			err := validateTailscaleDNSInterface(tc.iface.Name, tc.iface, tc.addresses, tc.resolvers)
+			if (err == nil) != tc.ok {
+				t.Fatalf("validation = %v", err)
+			}
+		})
+	}
+	if err := validateTailscaleDNSInterface("utun8", base, tail, nil); err == nil {
+		t.Fatal("route/interface mismatch accepted")
+	}
+}
+
+func testTailscaleDNS(t *testing.T) *tailscaleDNS {
+	t.Helper()
+	tr, err := newTailscaleDNS(context.Background(), nil, "ts", tailscaleDNSOptions{
+		Server: "100.100.100.100", Network: "udp",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := tr.(*tailscaleDNS)
+	t.Cleanup(func() { _ = ts.Close() })
+	return ts
+}
+
+// Use real local UDP/TCP sockets to test wire behavior without a tailnet.
+func TestTailscaleDNSUDPAndTCPRetry(t *testing.T) {
+	udp, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tcp, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var calls atomic.Int32
+	var truncateTCP atomic.Bool
+	handler := dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		r := new(dns.Msg)
+		r.SetReply(q)
+		if _, ok := w.RemoteAddr().(*net.UDPAddr); ok || truncateTCP.Load() {
+			r.Truncated = true
+		} else {
+			rr, _ := dns.NewRR(q.Question[0].Name + " 60 IN A 100.80.0.9")
+			r.Answer = append(r.Answer, rr)
+		}
+		_ = w.WriteMsg(r)
+	})
+	u, c := &dns.Server{PacketConn: udp, Handler: handler}, &dns.Server{Listener: tcp, Handler: handler}
+	go func() { _ = u.ActivateAndServe() }()
+	go func() { _ = c.ActivateAndServe() }()
+	t.Cleanup(func() { _ = u.Shutdown(); _ = c.Shutdown() })
+	ts := testTailscaleDNS(t)
+	ts.dial = func(ctx context.Context, network, address string) (net.Conn, error) {
+		calls.Add(1)
+		if address != "100.100.100.100:53" {
+			t.Errorf("unexpected destination %s", address)
+		}
+		target := udp.LocalAddr().String()
+		if network == "tcp" {
+			target = tcp.Addr().String()
+		}
+		return (&net.Dialer{}).DialContext(ctx, network, target)
+	}
+	q := new(dns.Msg)
+	q.SetQuestion("peer.tail.test.", dns.TypeA)
+	r, err := ts.Exchange(context.Background(), q)
+	if err != nil || r == nil || len(r.Answer) != 1 || calls.Load() != 2 {
+		t.Fatalf("retry: response=%v error=%v dials=%d", r, err, calls.Load())
+	}
+	ts.network = "tcp"
+	if _, err := ts.Exchange(context.Background(), q); err != nil || calls.Load() != 3 {
+		t.Fatalf("TCP query: %v, dials=%d", err, calls.Load())
+	}
+	truncateTCP.Store(true)
+	for _, network := range []string{"udp", "tcp"} {
+		ts.network = network
+		before := calls.Load()
+		r, err := ts.Exchange(context.Background(), q)
+		wantCalls := int32(1)
+		if network == "udp" {
+			wantCalls = 2
+		}
+		if err == nil || r != nil || calls.Load()-before != wantCalls {
+			t.Fatalf("%s final truncation: response=%v err=%v dials=%d", network, r, err, calls.Load()-before)
+		}
+	}
+}
+
+func TestTailscaleDNSFailureAndReset(t *testing.T) {
+	ts := testTailscaleDNS(t)
+	var calls atomic.Int32
+	ts.dial = func(context.Context, string, string) (net.Conn, error) {
+		calls.Add(1)
+		return nil, errors.New("interface unavailable")
+	}
+	q := new(dns.Msg)
+	q.SetQuestion("peer.tail.test.", dns.TypeA)
+	if _, err := ts.Exchange(context.Background(), q); err == nil || calls.Load() != 1 {
+		t.Fatal("discovery failure must not retry another path")
+	}
+	started := make(chan struct{})
+	ts.dial = func(ctx context.Context, _, _ string) (net.Conn, error) {
+		close(started)
+		<-ctx.Done()
+		return nil, ctx.Err()
+	}
+	done := make(chan error, 1)
+	go func() { _, err := ts.Exchange(context.Background(), q); done <- err }()
+	<-started
+	ts.Reset()
+	select {
+	case err := <-done:
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("reset: %v", err)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("reset did not cancel an active query")
+	}
+	_ = ts.Close()
+	if _, err := ts.Exchange(context.Background(), q); !errors.Is(err, net.ErrClosed) {
+		t.Fatalf("closed transport accepted query: %v", err)
+	}
+}
+
+func TestTailscaleDNSInvalidResponseAndReadCancellation(t *testing.T) {
+	for _, mismatch := range []bool{true, false} {
+		t.Run(fmt.Sprint(mismatch), func(t *testing.T) {
+			ts := testTailscaleDNS(t)
+			ts.network = "tcp"
+			queryRead := make(chan struct{})
+			serverDone := make(chan struct{})
+			ts.dial = func(context.Context, string, string) (net.Conn, error) {
+				client, server := net.Pipe()
+				go func() {
+					defer close(serverDone)
+					defer server.Close()
+					dc := &dns.Conn{Conn: server}
+					q, err := dc.ReadMsg()
+					if err != nil {
+						return
+					}
+					close(queryRead)
+					if mismatch {
+						r := new(dns.Msg)
+						r.SetReply(q)
+						r.Question[0].Name = "wrong.tail.test."
+						_ = dc.WriteMsg(r)
+					} else {
+						_, _ = dc.ReadMsg() // released when the client is closed
+					}
+				}()
+				return client, nil
+			}
+			q := new(dns.Msg)
+			q.SetQuestion("peer.tail.test.", dns.TypeA)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			done := make(chan error, 1)
+			go func() { _, err := ts.Exchange(ctx, q); done <- err }()
+			<-queryRead
+			if !mismatch {
+				cancel()
+			}
+			select {
+			case err := <-done:
+				if err == nil {
+					t.Fatal("invalid response or canceled read succeeded")
+				}
+			case <-time.After(time.Second):
+				t.Fatal("DNS read did not terminate")
+			}
+			<-serverDone
+		})
+	}
+}
+
+func TestCheckExternalTailscaleDNS(t *testing.T) {
+	cfg := compileProfile(t, `
+mode: rule
+listen: 127.0.0.1:17890
+dns:
+  direct: [1.1.1.1]
+  policy:
+    - {match: tail.test, server: tcp://100.100.100.100:5353}
+tun_preserve_tailscale: true
+groups:
+  - {name: Proxy, type: select, proxies: [DIRECT]}
+rules:
+  - MATCH,Proxy
+`, compile.Options{})
+	if err := New().Check(cfg); err != nil {
+		t.Fatalf("embedded-core config check: %v", err)
+	}
+}
+
+func TestTailscaleDNSPolicyCacheAndNoFallback(t *testing.T) {
+	target := dnsStub(t, "100.80.0.9")
+	cfg := compileProfile(t, fmt.Sprintf(`
+mode: rule
+listen: 127.0.0.1:%d
+dns:
+  direct: [udp://127.0.0.1:1]
+  policy:
+    - {match: tail.test, server: udp://100.100.100.100}
+tun_preserve_tailscale: true
+groups:
+  - {name: Proxy, type: select, proxies: [DIRECT]}
+rules:
+  - MATCH,Proxy
+`, freePort(t)), compile.Options{})
+	ctx, cancel := context.WithCancel(boxContext(context.Background(), nil))
+	defer cancel()
+	registry := service.FromContext[adapter.DNSTransportRegistry](ctx).(*boxdns.TransportRegistry)
+	var calls atomic.Int32
+	var disconnected atomic.Bool
+	boxdns.RegisterTransport[tailscaleDNSOptions](registry, compile.TypeTailscaleDNS,
+		func(ctx context.Context, logger log.ContextLogger, tag string, o tailscaleDNSOptions) (adapter.DNSTransport, error) {
+			tr, err := newTailscaleDNS(ctx, logger, tag, o)
+			if err != nil {
+				return nil, err
+			}
+			ts := tr.(*tailscaleDNS)
+			ts.dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+				calls.Add(1)
+				if disconnected.Load() {
+					return nil, errors.New("Tailscale disconnected")
+				}
+				return (&net.Dialer{}).DialContext(ctx, network, target)
+			}
+			return ts, nil
+		})
+	opts, err := parse(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := box.New(box.Options{Options: opts, Context: ctx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	router := service.FromContext[adapter.DNSRouter](ctx)
+	q := new(dns.Msg)
+	q.SetQuestion("peer.tail.test.", dns.TypeA)
+	for i := 0; i < 2; i++ {
+		r, err := router.Exchange(ctx, q.Copy(), adapter.DNSQueryOptions{})
+		if err != nil || len(r.Answer) != 1 {
+			t.Fatalf("query %d: %v, %v", i, r, err)
+		}
+	}
+	if calls.Load() != 2 {
+		t.Fatalf("cached answer bypassed interface discovery: %d dials", calls.Load())
+	}
+	disconnected.Store(true)
+	r, err := router.Exchange(ctx, q.Copy(), adapter.DNSQueryOptions{})
+	if err == nil && r.Rcode != dns.RcodeServerFailure {
+		t.Fatalf("disconnected tailnet returned a cached or fallback answer: %v", r)
+	}
+	if calls.Load() != 3 {
+		t.Fatalf("unexpected retry or missing discovery: %d dials", calls.Load())
+	}
+}

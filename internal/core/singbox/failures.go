@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ import (
 	"github.com/sagernet/sing/common"
 	N "github.com/sagernet/sing/common/network"
 
+	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 )
 
@@ -108,11 +110,7 @@ func (t *noteTracker) RoutedPacketConnection(_ context.Context, conn N.PacketCon
 	if !ok {
 		return conn
 	}
-	if isDirect(md) && len(md.DestinationAddresses) > 0 {
-		ip := md.DestinationAddresses[0].String()
-		t.notes.update(id, func(v *connNote) { v.destIP = ip })
-	}
-	return &notePacketConn{PacketConn: conn, notes: t.notes, id: id, node: lastHop(md)}
+	return &notePacketConn{PacketConn: conn, notes: t.notes, id: id, node: lastHop(md), direct: isDirect(md)}
 }
 
 // TUN flows that are forwarded without a connection have nothing to note.
@@ -137,7 +135,11 @@ func lastHop(md adapter.InboundContext) string {
 }
 
 func isDirect(md adapter.InboundContext) bool {
-	return len(md.OutboundChain) > 0 && md.OutboundChain[len(md.OutboundChain)-1].Type() == C.TypeDirect
+	if len(md.OutboundChain) == 0 {
+		return false
+	}
+	typ := md.OutboundChain[len(md.OutboundChain)-1].Type()
+	return typ == C.TypeDirect || typ == compile.TypeTailscaleDirect
 }
 
 type noteConn struct {
@@ -170,9 +172,10 @@ func (c *noteConn) WriterReplaceable() bool { return true }
 
 type notePacketConn struct {
 	N.PacketConn
-	notes *connNotes
-	id    uuid.UUID
-	node  string
+	notes  *connNotes
+	id     uuid.UUID
+	node   string
+	direct bool
 }
 
 func (c *notePacketConn) HandshakeFailure(err error) error {
@@ -182,6 +185,19 @@ func (c *notePacketConn) HandshakeFailure(err error) error {
 }
 
 func (c *notePacketConn) PacketConnHandshakeSuccess(conn net.PacketConn) error {
+	if c.direct && conn != nil {
+		var ip netip.Addr
+		if selected, ok := common.Cast[interface{ DestinationAddr() netip.Addr }](conn); ok {
+			ip = selected.DestinationAddr().Unmap()
+		} else if remote, ok := common.Cast[interface{ RemoteAddr() net.Addr }](conn); ok {
+			if a, ok := remote.RemoteAddr().(*net.UDPAddr); ok && a != nil {
+				ip = a.AddrPort().Addr().Unmap()
+			}
+		}
+		if ip.IsValid() {
+			c.notes.update(c.id, func(v *connNote) { v.destIP = ip.String() })
+		}
+	}
 	return N.ReportPacketConnHandshakeSuccess(c.PacketConn, conn)
 }
 

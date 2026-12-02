@@ -37,7 +37,9 @@ func boxContext(ctx context.Context, localDNS LocalDNS) context.Context {
 	outbound.Register[loadBalanceOptions](outbounds, compile.TypeLoadBalance, newLoadBalance)
 	outbound.Register[fallbackOptions](outbounds, compile.TypeFallback, newFallback)
 	outbound.Register[smartOptions](outbounds, compile.TypeSmart, newSmart)
+	outbound.Register[tailscaleDirectOptions](outbounds, compile.TypeTailscaleDirect, newTailscaleDirect)
 	dnsTransports := include.DNSTransportRegistry()
+	sbdns.RegisterTransport[tailscaleDNSOptions](dnsTransports, compile.TypeTailscaleDNS, newTailscaleDNS)
 	if localDNS != nil && localDNS.AnswersLocalDNS() {
 		sbdns.RegisterTransport[option.LocalDNSServerOptions](dnsTransports, C.DNSTypeLocal,
 			func(ctx context.Context, logger log.ContextLogger, tag string, options option.LocalDNSServerOptions) (adapter.DNSTransport, error) {

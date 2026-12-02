@@ -338,7 +338,19 @@ nicknames:
   "台湾HiNet[M][Trojan][测试][倍率:0.5]": 台湾家宽
 ```
 
-`tun_preserve_tailscale: true` opts in to tailnet-range and known-process bypass only while `tun: true`. It defaults to false, applies in Global mode too, and does not support Tailscale exit-node coexistence. See [network audit](network-audit.md).
+`tun_preserve_tailscale: true` opts in to TUN address exclusions and known-process
+bypass while `tun: true`. It defaults to false, applies in Global mode too, and
+does not support Tailscale exit-node coexistence. See [network audit](network-audit.md).
+
+On macOS this setting additionally binds explicit UDP/TCP Quad100 DNS servers
+(`100.100.100.100`) to a dynamically verified external Tailscale interface,
+including in normal proxy mode. Use existing `dns.policy` entries to select the
+tailnet domains. An unavailable or ambiguous interface fails the lookup without
+a public/default-interface retry. The application and Helper must both support
+the transport. Rules already selecting DIRECT also get a narrower bound TCP/UDP
+route for tailnet addresses on macOS, in normal and enhanced mode; preceding REJECT/proxy
+rules retain their priority. See [network audit](network-audit.md) for caching
+and platform limits. This does not enable an embedded Tailscale client.
 
 ## Network policies
 

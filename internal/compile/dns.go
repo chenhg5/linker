@@ -15,6 +15,49 @@ const hostsTTL = 60
 // TagDNSPolicy prefixes the servers dns.policy entries name.
 const TagDNSPolicy = "dns-policy-"
 
+// Keep existing rule priority: only a rule already choosing DIRECT gets this
+// narrower route. In particular, preceding REJECT/proxy rules still win.
+func (c *compiler) tailnetDirectRule(cond obj) obj {
+	if c.tailnetDirectTag == "" {
+		return nil
+	}
+	m := obj{"ip_cidr": []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}, "network": []string{"tcp", "udp"}}
+	var entries []profile.HostEntry
+	for _, group := range aliasGroups(c.r.Hosts) {
+		entries = append(entries, group.entries...)
+	}
+	if len(entries) > 0 {
+		exclude := hostMatcher(entries...)
+		exclude["invert"] = true
+		m = obj{"type": "logical", "mode": "and", "rules": []any{exclude, m}}
+	}
+	if cond != nil {
+		m = obj{"type": "logical", "mode": "and", "rules": []any{clone(cond), m}}
+	}
+	m["action"], m["outbound"] = "route", c.tailnetDirectTag
+	return m
+}
+
+// tailnetDirectResolves applies DNS policy first, then the ordinary DIRECT
+// resolver for remaining unresolved names. The second rule must not overwrite
+// policy/hosts answers or resolve an address that an earlier rule supplied.
+func (c *compiler) tailnetDirectResolves(names, cond obj) []obj {
+	unresolved := obj{"ip_cidr": []string{"0.0.0.0/0", "::/0"}, "invert": true}
+	match := unresolved
+	if cond != nil {
+		match = obj{"type": "logical", "mode": "and", "rules": []any{clone(cond), unresolved}}
+	}
+	var rules []obj
+	if policy := policyResolve(names, clone(match).(obj)); policy != nil {
+		rules = append(rules, policy)
+	}
+	fallback := obj{"type": "logical", "mode": "and", "rules": []any{
+		clone(match), obj{"network": []string{"tcp", "udp"}},
+	}}
+	fallback["action"], fallback["server"] = "resolve", TagDNSDirect
+	return append(rules, fallback)
+}
+
 // hostMatcher is a DNS or route rule condition for hosts entries.
 func hostMatcher(entries ...profile.HostEntry) obj {
 	var exact, suffix []string
@@ -177,7 +220,7 @@ func (c *compiler) policyServer(addr string, servers *[]any, have map[string]str
 		return tag, nil
 	}
 	tag := fmt.Sprintf("%s%d", TagDNSPolicy, len(have)+1)
-	s, err := dnsServer(tag, addr)
+	s, err := c.dnsServer(tag, addr)
 	if err != nil {
 		return "", err
 	}
@@ -200,6 +243,15 @@ func (c *compiler) policyDNSRules(servers *[]any, final string) ([]any, error) {
 		}
 		kind, v := pol.SplitMatch()
 		r := obj{"server": tag}
+		for _, server := range *servers {
+			s := server.(obj)
+			if s["tag"] == tag && s["type"] == TypeTailscaleDNS {
+				// Always reach the transport to validate the live interface;
+				// an old cached answer must not bypass that check.
+				r["disable_cache"] = true
+				r["disable_optimistic_cache"] = true
+			}
+		}
 		switch kind {
 		case profile.DNSMatchRuleSet:
 			r["rule_set"] = c.userRuleSet(v)
