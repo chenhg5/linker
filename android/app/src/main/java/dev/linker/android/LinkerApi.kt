@@ -3,17 +3,17 @@ package dev.linker.android
 import dev.linker.linkerkit.Manager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import org.json.JSONObject
 
 /**
  * The daemon's HTTP API (docs/api.md), called in process through
- * Manager.call: no port, nothing other apps can reach. Phase 2 grows this
- * into a typed client for internal/api.
+ * Manager.call: no port, nothing other apps can reach.
  */
 class LinkerApi(private val manager: Manager) {
-    private suspend fun call(method: String, path: String, body: String? = null): JSONObject =
+    private suspend fun call(method: String, path: String, body: JSONObject? = null): JSONObject =
         withContext(Dispatchers.IO) {
-            val r = manager.call(method, path, body?.toByteArray())
+            val r = manager.call(method, path, body?.toString()?.toByteArray())
             val json = if (r.body.isEmpty()) JSONObject() else JSONObject(String(r.body))
             if (r.status !in 200..299) {
                 // Errors are {"code", "message", "suggestion", "retryable"}.
@@ -22,11 +22,24 @@ class LinkerApi(private val manager: Manager) {
             json
         }
 
-    suspend fun running(): Boolean = runCatching { call("GET", "/v1/status").optBoolean("running") }.getOrDefault(false)
+    suspend fun status(): Status = Status.parse(call("GET", "/v1/status"))
 
-    suspend fun start(): Result<JSONObject> = runCatching { call("POST", "/v1/core/start", "{}") }
+    suspend fun traffic(): Traffic = Traffic.parse(call("GET", "/v1/traffic"))
 
-    suspend fun stop(): Result<JSONObject> = runCatching { call("POST", "/v1/core/stop") }
+    suspend fun delays(): Map<String, Delay> = parseDelays(call("GET", "/v1/delays"))
+
+    suspend fun start() = call("POST", "/v1/core/start", JSONObject())
+
+    suspend fun stop() = call("POST", "/v1/core/stop")
+
+    suspend fun setMode(mode: String) = call("POST", "/v1/mode", JSONObject().put("mode", mode))
+
+    suspend fun select(group: String, member: String) =
+        call("POST", "/v1/groups/select", JSONObject().put("group", group).put("member", member))
+
+    /** Tests latency of the named nodes (or a group's members). */
+    suspend fun test(names: List<String>) =
+        call("POST", "/v1/test", JSONObject().put("names", JSONArray(names)))
 }
 
 class ApiException(message: String, val code: String) : Exception(message)
