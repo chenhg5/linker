@@ -7,3 +7,5 @@ bin/
 /cmd/linker/rsrc_windows_*.syso
 /dist/
 /ios/Frameworks/
+/android/app/libs/*.aar
+/android/app/libs/*-sources.jar

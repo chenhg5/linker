@@ -226,6 +226,21 @@ rules:
 			t.Fatalf("iOS %s profile: %v\n%s", mode, err, ib)
 		}
 	}
+	// Android: like iOS, plus package_name rules, find_process and the
+	// per-app VPN's package lists on the TUN inbound.
+	for _, perApp := range []string{"include", "exclude"} {
+		y := strings.Replace(rich, "mode: rule", "mode: rule\nandroid: {per_app: "+perApp+", apps: [org.telegram.messenger, com.android.chrome]}", 1)
+		y = strings.Replace(y, "rules:\n", "rules:\n  - PROCESS-NAME,org.telegram.messenger,Proxy\n", 1)
+		y = strings.Replace(y, `direct: ["223.5.5.5"]`, `direct: [system]`, 1)
+		ab := compileProfile(t, y, compile.Options{Platform: compile.PlatformAndroid, Network: network, CacheFile: filepath.Join(t.TempDir(), "cache.db"),
+			RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
+		if !strings.Contains(string(ab), `"package_name"`) || !strings.Contains(string(ab), `"`+perApp+`_package"`) || strings.Contains(string(ab), `"type": "mixed"`) {
+			t.Fatalf("Android %s profile:\n%s", perApp, ab)
+		}
+		if err := c.Check(ab); err != nil {
+			t.Fatalf("Android %s profile: %v\n%s", perApp, err, ab)
+		}
+	}
 	for _, mode := range []string{"global", "direct"} {
 		y := strings.Replace(rich, "mode: rule", "mode: "+mode, 1)
 		if err := c.Check(compileProfile(t, y, compile.Options{})); err != nil {
