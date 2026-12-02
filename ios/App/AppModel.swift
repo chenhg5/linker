@@ -38,7 +38,7 @@ final class AppModel: ObservableObject {
         guard client == nil else { return }
         Task {
             do {
-                let opened = try await Task.detached { try LinkerClient.open() }.value
+                let opened = try await Task.detached { try LinkerClient.shared() }.value
                 client = opened
                 pathMonitor.pathUpdateHandler = { _ in opened.networkChanged() }
                 pathMonitor.start(queue: DispatchQueue(label: "dev.linker.ios.path"))
@@ -80,15 +80,10 @@ final class AppModel: ObservableObject {
     /// off, the line Home shows, the mode.
     private func publishWidgetState() {
         guard let status else { return }
-        let line = mainGroup.map { lineName($0.now ?? $0.selected) }
-        let state = WidgetState(on: status.running, line: line, mode: status.mode)
+        let state = WidgetState(status: status)
         guard state != widgetState else { return }
         widgetState = state
-        state.write()
-        WidgetCenter.shared.reloadAllTimelines()
-        if #available(iOS 18.0, *) {
-            ControlCenter.shared.reloadAllControls()
-        }
+        state.publish()
     }
 
     /// The open and recent closed requests (the last 1000, as on the
@@ -207,6 +202,10 @@ final class AppModel: ObservableObject {
 
     /// A member as a beginner reads it: a url-test group is "Auto".
     func lineName(_ member: String) -> String {
+        Self.lineName(member, in: status)
+    }
+
+    nonisolated static func lineName(_ member: String, in status: Status?) -> String {
         if status?.groups?.contains(where: { $0.name == member && $0.type == "url-test" }) == true {
             return Words.ui("home.auto")
         }
@@ -321,5 +320,23 @@ final class AppModel: ObservableObject {
 
     private func background<T>(_ work: @escaping () throws -> T) async -> T? {
         try? await Task.detached { try work() }.value
+    }
+}
+
+extension WidgetState {
+    /// What the widgets show for this status: on or off, the line Home
+    /// shows (the first select group's), the mode.
+    init(status: Status) {
+        let main = status.groups?.first { $0.type == "select" }
+        self.init(on: status.running, line: main.map { AppModel.lineName($0.now ?? $0.selected, in: status) }, mode: status.mode)
+    }
+
+    /// Writes widget.json and has the widgets and controls read it again.
+    func publish() {
+        write()
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
+        }
     }
 }

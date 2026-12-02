@@ -49,6 +49,12 @@ Set the team, either in Xcode or with `xcodebuild DEVELOPMENT_TEAM=...`, and bui
 
 With no lines yet, Home shows the getting-started guide, as the desktop does: add lines (a subscription, pasted links or a config, or whatever was copied), pick a line, turn on. A phone tests speed only while Linker is on (that is the VPN), so the guide picks a line without a test; the Lines page tests once Linker is on. Skip leaves it; Settings > Getting started guide opens it again. People who already have lines never see it unasked.
 
+## Shortcuts
+
+The app offers Shortcuts actions (App Intents, `App/Intents.swift`): **Turn On Linker**, **Turn Off Linker**, **Turn Linker On or Off**, **Set Linker Mode** (rule, global, direct) and **Choose Linker Line** (a member of a group picked by hand). They match the desktop's `linker://` links ([docs/links.md](../docs/links.md)) plus on and off, run without opening the app, and answer with what changed in the desktop's words. Turn on, turn off, set mode and choose line are also ready-made in Spotlight and Siri ("Turn on Linker").
+
+The app's screens and its actions share one Linker in the app process (`LinkerClient.shared()`).
+
 ## Widget and Control Center
 
 `Widgets/` is a WidgetKit extension: a home screen widget (small and medium) that shows whether Linker is on, its line and mode, with a switch, and on iOS 18 a Control Center control that turns Linker on and off. The extension runs no Linker. It reads `widget.json` in the App Group directory, which the app writes when the state changes, and it asks NetworkExtension for the VPN's own state and starts or stops the Packet Tunnel directly (the tunnel starts from `tunnel.json`). Linker must have been turned on once in the app first, where iOS asks to allow the VPN.
