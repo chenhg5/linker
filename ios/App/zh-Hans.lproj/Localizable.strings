@@ -37,6 +37,8 @@
 "Read only here. Edit rules in Linker on your computer." = "这里只能查看。请在电脑上的 Linker 里修改规则。";
 "On" = "开";
 "Off" = "关";
+"Search" = "搜索";
+"Search rules" = "搜索规则";
 "Add what you copied" = "从剪贴板添加";
 "A subscription address, share links or a config you copied." = "复制好的订阅地址、分享链接或配置。";
 "iOS asks once to allow Linker's VPN configuration." = "第一次开启时，iOS 会请你允许 Linker 添加 VPN 配置。";

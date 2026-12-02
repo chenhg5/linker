@@ -1276,12 +1276,17 @@ async function languageAndKeys(browser, base, api, shots) {
       // Settings lists what runs without asking and can ask again.
       const puts = [];
       const settings = async (r) => {
-        if (r.request().method() === "GET") {
-          const res = await r.fetch();
-          return r.fulfill({ response: res, json: { ...(await res.json()), quick_links_trusted: ["mode"] } });
+        try {
+          if (r.request().method() === "GET") {
+            const res = await r.fetch();
+            return await r.fulfill({ response: res, json: { ...(await res.json()), quick_links_trusted: ["mode"] } });
+          }
+          puts.push(r.request().postDataJSON());
+          return await r.fulfill({ json: { applied: true, summary: "settings saved", summary_code: "settings.saved", revision: "x" } });
+        } catch {
+          // The reload below can cancel a request still being answered;
+          // the page asks again.
         }
-        puts.push(r.request().postDataJSON());
-        return r.fulfill({ json: { applied: true, summary: "settings saved", summary_code: "settings.saved", revision: "x" } });
       };
       await page.route("**/v1/settings", settings);
       await page.goto(`${base}/#settings`);
