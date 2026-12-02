@@ -175,7 +175,10 @@ final class AppModel: ObservableObject {
                 model.subscriptions = list
                 let lines = results.map { r -> String in
                     if let error = r.error, !error.isEmpty {
-                        return "\(r.name): " + (Words.reason(r.errorCode, r.errorArgs)?.text ?? error)
+                        // The reason and its next step, as a failed add shows them.
+                        guard let known = Words.reason(r.errorCode, r.errorArgs) else { return "\(r.name): \(error)" }
+                        let hint = known.hint.map { $0.isEmpty ? "" : "\n\($0)" } ?? ""
+                        return "\(r.name): \(known.text)\(hint)"
                     }
                     return Words.ui("sub.nodesResult", ["name": r.name, "n": String(r.nodes)])
                 }

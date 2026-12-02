@@ -15,15 +15,17 @@ struct ContentView: View {
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
-        .overlay(alignment: .top) {
+        // Above the tab bar, clear of every page's navigation bar buttons.
+        .overlay(alignment: .bottom) {
             if let notice = model.notice {
                 Text(notice)
                     .font(.callout)
                     .padding(.horizontal, 16)
                     .padding(.vertical, 10)
                     .background(.regularMaterial, in: Capsule())
-                    .padding(.top, 8)
-                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, tabBarClearance + 8)
+                    .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: notice) {
                         try? await Task.sleep(for: .seconds(3))
                         if model.notice == notice { model.notice = nil }

@@ -200,7 +200,8 @@ struct AddSubscriptionView: View {
                     if model.busy {
                         ProgressView()
                     } else {
-                        Button(Words.ui("sub.addUpdate")) {
+                        // "Add" (it also updates): a longer label squeezes the title.
+                        Button(Words.ui("sub.add")) {
                             model.addSubscription(name: name, url: url) { dismiss() }
                         }
                         .disabled(!url.lowercased().hasPrefix("http"))
