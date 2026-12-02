@@ -98,6 +98,12 @@ struct APIError: LocalizedError, Decodable {
     }
 }
 
+/// POST /v1/nodes/import.
+struct ImportResult: Decodable {
+    var imported: [String]
+    var selected: Change.Selection?
+}
+
 struct Change: Decodable {
     var summary: String?
     var summaryCode: String?

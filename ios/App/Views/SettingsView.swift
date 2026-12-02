@@ -4,6 +4,7 @@ import SwiftUI
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var importText = ""
+    @AppStorage(OnboardingView.key) private var guide = ""
 
     var body: some View {
         NavigationStack {
@@ -47,6 +48,15 @@ struct SettingsView: View {
                     Text("Import nodes")
                 } footer: {
                     Text("Share links (vless://, vmess://, ss://, trojan://, hy2://, tuic://), a base64 list, or a Clash or Surge config.")
+                }
+
+                Section {
+                    Button(Words.ui("onb.reopenButton")) { guide = "active" }
+                        .disabled(guide == "active")
+                } header: {
+                    Text(Words.ui("onb.reopen"))
+                } footer: {
+                    Text(Words.ui("onb.reopenHint"))
                 }
 
                 Section("About") {

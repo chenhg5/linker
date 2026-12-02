@@ -39,7 +39,8 @@ class LinkerApi(private val manager: Manager) {
 
     suspend fun regions(): Map<String, Exit> = parseRegions(call("GET", "/v1/regions"))
 
-    suspend fun sources(): Map<String, String> = parseSources(call("GET", "/v1/nodes"))
+    /** GET /v1/nodes, for where nodes come from and their kinds (parseSources, parseNodeKinds). */
+    suspend fun nodes(): JSONObject = call("GET", "/v1/nodes")
 
     /** The request history, newest first; state is active, closed or failed. */
     suspend fun requests(state: String? = null, q: String? = null, limit: Int = 200): List<Request> {
@@ -86,6 +87,10 @@ class LinkerApi(private val manager: Manager) {
     /** Tests latency of the named nodes (or a group's members). */
     suspend fun test(names: List<String>) =
         call("POST", "/v1/test", JSONObject().put("names", JSONArray(names)))
+
+    /** Tests latency of every member of a group. */
+    suspend fun testGroup(group: String) =
+        call("POST", "/v1/test", JSONObject().put("group", group))
 }
 
 class ApiException(message: String, val code: String) : Exception(message)
