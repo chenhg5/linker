@@ -17,10 +17,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -32,10 +28,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -112,6 +104,7 @@ fun LinesScreen(
     var region by rememberSaveable { mutableStateOf("all") }
     var source by rememberSaveable { mutableStateOf("all") }
     var bySpeed by rememberSaveable { mutableStateOf(false) }
+    var searching by rememberSaveable { mutableStateOf(false) }
 
     val group = status?.mainGroup
     val all = if (status != null) lineRows(status, regions, sources, lang, manual) else emptyList()
@@ -153,30 +146,34 @@ fun LinesScreen(
                         Text(stringResource(R.string.nav_lines), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                         Text(stringResource(R.string.lines_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
+                    SearchButton(stringResource(R.string.lines_search)) { searching = true }
+                    // Sorting and the source filter: occasional, so in a menu.
+                    val sortSection = MenuSection(
+                        stringResource(R.string.sort),
+                        listOf(
+                            MenuChoice(stringResource(R.string.lines_sort_default), !bySpeed) { bySpeed = false },
+                            MenuChoice(stringResource(R.string.lines_sort_speed), bySpeed) { bySpeed = true },
+                        ),
+                    )
+                    val sourceSection = if (sourceOptions.size > 1) {
+                        MenuSection(
+                            null,
+                            listOf(MenuChoice(stringResource(R.string.all), sourceOn == "all") { source = "all" }) +
+                                sourceOptions.map { (key, label, n) -> MenuChoice("$label $n", sourceOn == key) { source = key } },
+                        )
+                    } else {
+                        null
+                    }
+                    FilterMenu(listOfNotNull(sortSection, sourceSection), filtered = sourceOn != "all")
                     OutlinedButton(onClick = { onTest(rows.map { it.name }) }, enabled = !testing && rows.isNotEmpty()) {
                         if (testing) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
                         else Text(stringResource(R.string.lines_test))
                     }
                 }
-                val focus = LocalFocusManager.current
-                OutlinedTextField(
-                    value = query, onValueChange = { query = it }, singleLine = true,
-                    // Search filters as people type; the key closes the keyboard.
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
-                    placeholder = { Text(stringResource(R.string.lines_search)) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (regionOptions.size > 1) Chips(regionOptions, regionOn) { region = it }
-                if (sourceOptions.size > 1) Chips(sourceOptions, sourceOn) { source = it }
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    listOf(false to R.string.lines_sort_default, true to R.string.lines_sort_speed).forEachIndexed { i, (speed, label) ->
-                        SegmentedButton(
-                            selected = bySpeed == speed, onClick = { bySpeed = speed },
-                            shape = SegmentedButtonDefaults.itemShape(i, 2),
-                        ) { Text(stringResource(label)) }
-                    }
+                if (searching || query.isNotEmpty()) {
+                    SearchField(query, { query = it }, stringResource(R.string.lines_search), onClose = { query = ""; searching = false })
                 }
+                if (regionOptions.size > 1) Chips(regionOptions, regionOn) { region = it }
             }
         }
         if (group != null && auto != null) {
