@@ -60,7 +60,9 @@ fun AddLinesDialogs(state: AppState, open: AddLines?, onOpen: (AddLines?) -> Uni
 
 private fun addSubscription(context: Context, scope: CoroutineScope, state: AppState, name: String, url: String) {
     scope.launch {
-        if (state.run { addSubscription(name, url) } != null) {
+        // Its lines join the main group (a new profile's "Proxy").
+        val group = state.status?.mainGroup?.name ?: "Proxy"
+        if (state.run { addSubscription(name, url, group) } != null) {
             Toast.makeText(context, context.getString(R.string.sub_added, name), Toast.LENGTH_SHORT).show()
         }
     }
