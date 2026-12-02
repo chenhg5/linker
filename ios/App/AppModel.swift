@@ -1,6 +1,7 @@
 import Foundation
 import Network
 import SwiftUI
+import WidgetKit
 
 /// The app's state: what the daemon reports, refreshed while the app is in
 /// the foreground, and the actions the screens take.
@@ -68,7 +69,25 @@ final class AppModel: ObservableObject {
             if let result {
                 status = result.0
                 traffic = result.1
+                publishWidgetState()
             }
+        }
+    }
+
+    private var widgetState: WidgetState?
+
+    /// Tells the widgets and the Control Center control what changed: on or
+    /// off, the line Home shows, the mode.
+    private func publishWidgetState() {
+        guard let status else { return }
+        let line = mainGroup.map { lineName($0.now ?? $0.selected) }
+        let state = WidgetState(on: status.running, line: line, mode: status.mode)
+        guard state != widgetState else { return }
+        widgetState = state
+        state.write()
+        WidgetCenter.shared.reloadAllTimelines()
+        if #available(iOS 18.0, *) {
+            ControlCenter.shared.reloadAllControls()
         }
     }
 
