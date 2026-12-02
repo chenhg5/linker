@@ -80,6 +80,7 @@ class LinkerVpnService : VpnService() {
         try {
             tunnel = Linkerkit.startTunnel(filesDir.absolutePath, CorePlatform())
             VpnState.setWanted(this, true)
+            WidgetState.setRunning(this, true)
             saveSystemState()
         } catch (e: Exception) {
             // Never log the config: it holds node secrets.
@@ -107,6 +108,7 @@ class LinkerVpnService : VpnService() {
         }
         tunnel = null
         closeTun()
+        WidgetState.setRunning(this, false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         if (warnLockdown && lockdown) notice(R.string.vpn_notice_lockdown, connect = true)
         stopSelf()
