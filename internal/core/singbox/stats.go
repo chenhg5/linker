@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/gofrs/uuid/v5"
 	"github.com/sagernet/sing-box/option"
 
 	"github.com/chenhg5/linker/internal/core"
@@ -156,6 +157,24 @@ func (c *Core) Connections() ([]core.Connection, error) {
 
 // CloseConnection implements core.Stats.
 func (c *Core) CloseConnection(id string) error {
+	c.mu.Lock()
+	m := c.totals
+	c.mu.Unlock()
+	if m != nil {
+		// In process, like Connections: phone configs have no stats API.
+		if id == "" {
+			m.CloseAllConnections()
+			return nil
+		}
+		u, err := uuid.FromString(id)
+		if err != nil {
+			return fmt.Errorf("no connection %q", id)
+		}
+		if t := m.Connection(u); t != nil {
+			return t.Close()
+		}
+		return nil // already closed
+	}
 	k, err := c.ctl()
 	if err != nil {
 		return err
