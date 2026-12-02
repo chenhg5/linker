@@ -13,6 +13,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var busy = false
     @Published var errorMessage: String?
     @Published private(set) var subscriptions: [SubscriptionInfo]?
+    @Published private(set) var rules: [RuleInfo]?
+    @Published private(set) var modules: [ModuleInfo]?
     /// A short confirmation, shown for a moment (ContentView).
     @Published var notice: String?
 
@@ -76,6 +78,25 @@ final class AppModel: ObservableObject {
         Task {
             if let list: RequestList = await background({ try client.get("/v1/requests?limit=1000", as: RequestList.self) }) {
                 requests = list.requests
+            }
+        }
+    }
+
+    /// Read-only views of the rules and modules (edited on the desktop).
+    func loadRules() {
+        guard let client else { return }
+        Task {
+            if let list: RuleList = await background({ try client.get("/v1/rules", as: RuleList.self) }) {
+                rules = list.rules
+            }
+        }
+    }
+
+    func loadModules() {
+        guard let client else { return }
+        Task {
+            if let list: ModuleList = await background({ try client.get("/v1/modules", as: ModuleList.self) }) {
+                modules = list.modules
             }
         }
     }

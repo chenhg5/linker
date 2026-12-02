@@ -35,3 +35,6 @@
 
 "Remove" = "删除";
 "Cancel" = "取消";
+"Read only here. Edit rules in Linker on your computer." = "这里只能查看。请在电脑上的 Linker 里修改规则。";
+"On" = "开";
+"Off" = "关";
