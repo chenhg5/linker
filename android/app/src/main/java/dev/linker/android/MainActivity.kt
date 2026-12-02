@@ -1,117 +1,129 @@
 package dev.linker.android
 
+import android.Manifest
+import android.app.Activity
+import android.content.pm.PackageManager
 import android.net.VpnService
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
+import dev.linker.android.ui.HomeScreen
+import dev.linker.android.ui.LinkerTheme
 import kotlinx.coroutines.launch
 
 /**
- * Phase 1 screen: one Connect switch. The v0.1 UI (Home, Lines, Requests,
- * Settings) replaces it in phase 2 (docs/android-plan.md §5).
+ * The app: Home and Lines in a bottom bar (Requests and Settings follow,
+ * docs/android-plan.md §5).
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val api = LinkerApi((application as LinkerApplication).manager)
-        setContent {
-            MaterialTheme(colorScheme = if (isSystemInDarkTheme()) darkColorScheme() else lightColorScheme()) {
-                Surface(Modifier.fillMaxSize()) { ConnectScreen(api) }
+        val state = AppState(LinkerApi((application as LinkerApplication).manager))
+        setContent { LinkerTheme { App(state) } }
+    }
+}
+
+private enum class Tab { Home, Lines }
+
+@Composable
+private fun App(state: AppState) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var tab by rememberSaveable { mutableStateOf(Tab.Home) }
+    val denied = stringResource(R.string.vpn_permission_denied)
+
+    LaunchedEffect(Unit) { state.poll() }
+
+    // Android 13+ shows the VPN's notification (status, Disconnect) only
+    // with this permission; the VPN works without it.
+    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    LaunchedEffect(Unit) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notifications.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    fun connect() = scope.launch { state.act { start() } }
+
+    // The system's VPN dialog, shown the first time (VpnService.prepare).
+    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (it.resultCode == Activity.RESULT_OK) connect() else state.error = denied
+    }
+
+    Scaffold(
+        bottomBar = {
+            NavigationBar {
+                NavigationBarItem(
+                    selected = tab == Tab.Home, onClick = { tab = Tab.Home },
+                    icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_home)) },
+                )
+                NavigationBarItem(
+                    selected = tab == Tab.Lines, onClick = { tab = Tab.Lines },
+                    icon = { Icon(Icons.Filled.Menu, contentDescription = null) },
+                    label = { Text(stringResource(R.string.nav_lines)) },
+                )
+            }
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
+            when (tab) {
+                Tab.Home -> HomeScreen(
+                    status = state.status,
+                    traffic = state.traffic,
+                    delays = state.delays,
+                    busy = state.busy,
+                    error = state.error,
+                    onToggle = {
+                        if (state.status?.running == true) {
+                            scope.launch { state.act { stop() } }
+                        } else {
+                            val ask = VpnService.prepare(context)
+                            if (ask != null) consent.launch(ask) else connect()
+                        }
+                    },
+                    onMode = { m -> scope.launch { state.act { setMode(m) } } },
+                    onChangeLine = { tab = Tab.Lines },
+                )
+                Tab.Lines -> Placeholder(stringResource(R.string.lines_soon))
             }
         }
     }
 }
 
 @Composable
-private fun ConnectScreen(api: LinkerApi) {
-    val scope = rememberCoroutineScope()
-    var running by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf<String?>(null) }
-    val denied = stringResource(R.string.vpn_permission_denied)
-
-    fun connect() = scope.launch {
-        busy = true
-        error = api.start().exceptionOrNull()?.message
-        running = api.running()
-        busy = false
-    }
-
-    // The system's VPN dialog, shown the first time (VpnService.prepare).
-    val consent = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        if (it.resultCode == android.app.Activity.RESULT_OK) connect() else error = denied
-    }
-    val context = androidx.compose.ui.platform.LocalContext.current
-
-    // Android 13+ shows the VPN's notification (status, Disconnect) only
-    // with this permission; the VPN works without it.
-    val notifications = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
-    LaunchedEffect(Unit) {
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            notifications.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        while (true) {
-            if (!busy) running = api.running()
-            delay(1000)
-        }
-    }
-
-    Column(
-        Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Text(
-            stringResource(if (running) R.string.connected else R.string.not_connected),
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        if (!running) Text(stringResource(R.string.tap_to_connect))
-        Button(enabled = !busy, onClick = {
-            error = null
-            if (running) {
-                scope.launch {
-                    busy = true
-                    error = api.stop().exceptionOrNull()?.message
-                    running = api.running()
-                    busy = false
-                }
-            } else {
-                val ask = VpnService.prepare(context)
-                if (ask != null) consent.launch(ask) else connect()
-            }
-        }) {
-            Text(stringResource(if (running) R.string.disconnect else R.string.connect))
-        }
-        error?.let { Text(stringResource(R.string.start_failed, it), color = MaterialTheme.colorScheme.error) }
+private fun Placeholder(text: String) {
+    Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
+        Text(text, style = MaterialTheme.typography.bodyLarge)
     }
 }

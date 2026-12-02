@@ -85,8 +85,9 @@ $2
 YAML
 }
 
-# start_with PROFILE_FILE: fresh app data, the profile, VPN allowed, app
-# opened, Connect tapped; true once the app says it is connected.
+# start_with PROFILE_FILE [SHOT]: fresh app data, the profile, VPN allowed,
+# app opened (screenshot SHOT before connecting), Connect tapped; true once
+# the app says it is connected.
 start_with() {
 	adb shell am force-stop $PKG
 	adb shell pm clear $PKG > /dev/null
@@ -94,6 +95,11 @@ start_with() {
 	adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
 	adb exec-in "run-as $PKG sh -c 'mkdir -p files/linker && cat > files/linker/profile.yaml'" < "$1"
 	adb shell am start -W -n $PKG/.MainActivity > /dev/null
+	i=0
+	until python3 "$HERE/ui.py" has Connect; do
+		i=$((i + 1)); [ $i -ge 30 ] && return 1; sleep 1
+	done
+	[ -n "${2:-}" ] && sleep 2 && shot "$2"
 	i=0
 	until python3 "$HERE/ui.py" tap Connect; do
 		i=$((i + 1)); [ $i -ge 30 ] && return 1; sleep 1
@@ -110,7 +116,7 @@ adb install -r -t "$APK" > "$T/install.log" 2>&1 && ok "install the APK" || { ba
 # 1. Every app through the VPN; the IP rule sends the TEST-NET address
 #    through the node.
 profile "  - IP-CIDR,203.0.113.0/24,Proxy" "" > "$T/p1.yaml"
-if start_with "$T/p1.yaml"; then ok "connect"; else bad "connect"; fi
+if start_with "$T/p1.yaml" 0-home; then ok "connect"; else bad "connect"; fi
 shot 1-connected
 # tun_up: the VPN's interface (tun0, tun1, ...) exists. Only a running VPN
 # has one (VPN permission alone does not). tunl0, the kernel's IPIP device,
