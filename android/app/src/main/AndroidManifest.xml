@@ -9,6 +9,17 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SYSTEM_EXEMPTED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Per-app VPN names other apps (VpnService.Builder.addAllowedApplication,
+         the app picker). Android 11+ hides apps unless declared: apps people
+         open (a launcher entry) are enough for per-app settings, and avoid
+         QUERY_ALL_PACKAGES, which Google Play restricts (docs/android-plan.md). -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
     <application
         android:name=".LinkerApplication"
         android:allowBackup="false"

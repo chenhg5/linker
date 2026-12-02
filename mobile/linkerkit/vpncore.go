@@ -53,7 +53,7 @@ type vpnCore struct {
 var _ core.Core = (*vpnCore)(nil)
 
 func newVPNCore(dir string, host Host) *vpnCore {
-	return &vpnCore{Client: remote.Dial(filepath.Join(dir, SocketFile)), dir: dir, host: host, check: singbox.New()}
+	return &vpnCore{Client: remote.Dial(filepath.Join(dir, SocketFile)), dir: dir, host: host, check: singbox.NewWithPlatform(newPlatform(checkOnly{}))}
 }
 
 func (v *vpnCore) Name() string    { return v.check.Name() }
@@ -177,4 +177,24 @@ func writeFile(path string, b []byte) error {
 		return err
 	}
 	return os.Rename(tmp, path)
+}
+
+// checkOnly is the platform of the app's config checker, a core that is
+// never started. With a platform, sing-box leaves the network to it instead
+// of watching it itself (Android forbids apps the netlink socket that takes);
+// nothing here is called while only checking.
+type checkOnly struct{}
+
+func (checkOnly) OpenTun(string) (int32, error) {
+	return -1, errors.New("the config checker opens no tunnel")
+}
+func (checkOnly) ProtectsSockets() bool                                { return false }
+func (checkOnly) Protect(int32) error                                  { return nil }
+func (checkOnly) StartDefaultInterfaceMonitor(InterfaceListener) error { return nil }
+func (checkOnly) CloseDefaultInterfaceMonitor(InterfaceListener) error { return nil }
+func (checkOnly) IncludeAllNetworks() bool                             { return false }
+func (checkOnly) WiFiJSON() string                                     { return "" }
+func (checkOnly) FindsConnectionOwners() bool                          { return false }
+func (checkOnly) ConnectionOwnerJSON(int32, string, int32, string, int32) (string, error) {
+	return "", errors.New("the config checker finds no connection owners")
 }

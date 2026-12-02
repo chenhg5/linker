@@ -13,7 +13,11 @@ import dev.linker.linkerkit.Manager
  */
 class LinkerApplication : Application() {
     val manager: Manager by lazy {
-        Linkerkit.newManager(filesDir.absolutePath, LinkerHost(this))
+        Linkerkit.newManager(filesDir.absolutePath, LinkerHost(this)).also { m ->
+            // Linker reads the network again when it changes (it no longer
+            // polls the interfaces, which Android does not let apps list).
+            NetworkInfo.watch(this) { m.networkChanged() }
+        }
     }
 
     override fun onCreate() {

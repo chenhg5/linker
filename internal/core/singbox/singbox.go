@@ -69,7 +69,7 @@ func parse(ctx context.Context, config []byte) (option.Options, error) {
 // Check implements core.Core: it parses the config and builds (but does
 // not start) a box, which catches unknown fields and bad references.
 func (c *Core) Check(config []byte) error {
-	ctx, cancel := context.WithCancel(boxContext(context.Background()))
+	ctx, cancel := context.WithCancel(c.baseContext())
 	defer cancel()
 	opts, err := parse(ctx, config)
 	if err != nil {
@@ -94,13 +94,21 @@ func (c *Core) Check(config []byte) error {
 	return err
 }
 
+// baseContext is the box context, with the platform interface when the
+// core has one. Check uses it too: without a platform, sing-box watches the
+// network itself, through a netlink socket that Android does not allow apps
+// to open, so even checking a config would fail there.
+func (c *Core) baseContext() context.Context {
+	ctx := boxContext(context.Background())
+	if c.platform != nil {
+		ctx = service.ContextWith[adapter.PlatformInterface](ctx, c.platform)
+	}
+	return ctx
+}
+
 // Start implements core.Core.
 func (c *Core) Start(config []byte) error {
-	base := boxContext(context.Background())
-	if c.platform != nil {
-		base = service.ContextWith[adapter.PlatformInterface](base, c.platform)
-	}
-	ctx, cancel := context.WithCancel(base)
+	ctx, cancel := context.WithCancel(c.baseContext())
 	opts, err := parse(ctx, config)
 	if err != nil {
 		cancel()

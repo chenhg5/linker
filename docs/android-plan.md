@@ -120,7 +120,7 @@ The cost is one JVM and one Go runtime per process, about 20–30 MB more RSS. T
 
 **Per-app VPN (Android only)**
 - Profile: `android: {per_app: off | include | exclude, apps: [...]}` ([profile.md](profile.md#android-per-app-vpn)). It compiles into the tun inbound's `include_package` or `exclude_package`, and Kotlin turns those into `addAllowedApplication` and `addDisallowedApplication`.
-- The core's own sockets bypass the tunnel through `protect`, whatever the list says. (SFA adds its own package to the list so that its UI's requests go through the VPN; Linker's app talks to the core over the socket and does not need that.)
+- Linker itself is always in its VPN, whatever the list says: the core's TCP stack answers apps through the tun interface, so with Linker outside the VPN no TCP connection works (found by the emulator test; SFA does the same). The core's own outbound sockets go around the VPN through `protect`.
 - This is "which apps use the VPN at all". Apps outside the VPN never reach the core.
 
 **Per-app routes (shared with desktop)**
@@ -358,7 +358,7 @@ Phase 2 runs in parallel with iOS phase 2. Both UIs speak the same API, so a dae
 | Routing loops (a socket not protected, DNS through the tunnel) | No connectivity, or high CPU | `protect` in `AutoDetectInterfaceControl` for every outbound socket; platform DNS on the underlying network; emulator smoke test in CI catches regressions |
 | Two Go runtimes (app and VPN process) | About 25 MB more memory | Acceptable on Android; can fall back to one process with the same code |
 | gomobile and NDK versions with Go 1.26 | Build breaks | Pin gomobile (shared with iOS) and the NDK version; CI job |
-| Listing apps for per-app VPN needs `QUERY_ALL_PACKAGES` | Google Play reviews this permission | Declare it and justify it in the Play declaration (other VPN clients on Play do); not an issue for APK releases |
+| Per-app VPN must see other apps (Android 11+ package visibility) | Apps Linker cannot see cannot be put on the list | Decided: a `<queries>` entry for launchable apps (MAIN/LAUNCHER), which covers the apps people pick. `QUERY_ALL_PACKAGES` would also show apps without a launcher entry (services, system components), but Google Play restricts it and may refuse it; if the APK release wants it, it goes in a separate `apk` build flavor, never the Play build. Debug builds also see `com.android.shell` for the emulator test |
 | APK sideloading in China: "unknown source" warnings, browsers flagging APKs | Fewer installs | Signed APK, checksums in the release notes; Play later |
 | Conflicts with the iOS work in shared files | Merge pain | Interface agreed and in PR #52; iOS owns the shared linkerkit code, Android owns the compiler's Android branch, `android-aar` and `android/`; shared changes are announced on myco first; PRs reviewed by each other |
 | No emulator in the cloud container | Slower feedback for me | CI emulator job; device runs by the owner |

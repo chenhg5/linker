@@ -1,0 +1,185 @@
+#!/bin/sh
+# Linker for Android end to end, on a running emulator (adb devices shows it).
+# Installs the debug APK, connects the VPN and checks where the emulator's
+# traffic goes: through the Shadowsocks node, direct, or by app.
+#
+# Only loopback and reserved addresses are used. The "remote server" is a
+# Shadowsocks inbound on this machine (127.0.0.1:28388, the emulator's
+# 10.0.2.2) whose outbound always dials 127.0.0.1, where a web server
+# answers on 18080. So http://203.0.113.5:18080 (TEST-NET-3, routed
+# nowhere) answers only through the node: a reply proves the request went
+# through Linker's tunnel; a direct request cannot connect.
+#
+# The requests come from `adb shell`, whose app is com.android.shell; that
+# is what the per-app and PROCESS-NAME checks name.
+#
+#   APK=app-debug.apk sh scripts/android-e2e/run.sh
+#
+# ANDROID_E2E_DIR keeps logs and screenshots (default: a new mktemp -d).
+set -u
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$HERE/../.." && pwd)"
+APK="${APK:-$ROOT/android/app/build/outputs/apk/debug/app-debug.apk}"
+T="${ANDROID_E2E_DIR:-$(mktemp -d)}"
+mkdir -p "$T/screens"
+PKG=dev.linker.android
+TAGS="${TAGS:-with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp}"
+pass=0
+fail=0
+ok() { echo "PASS $1"; pass=$((pass + 1)); }
+bad() { echo "FAIL $1"; fail=$((fail + 1)); }
+
+adb get-state > /dev/null 2>&1 || { echo "no emulator or device (adb get-state)"; exit 2; }
+[ -f "$APK" ] || { echo "no APK at $APK"; exit 2; }
+
+# The web server and the Shadowsocks server on this machine.
+mkdir -p "$T/www"
+echo linker-ok > "$T/www/ok"
+(cd "$T/www" && exec python3 -m http.server 18080 --bind 127.0.0.1 > "$T/http.log" 2>&1) &
+HTTP_PID=$!
+# Built outside $T, which CI uploads.
+SS_BIN="$(mktemp -d)/ssserver"
+(cd "$ROOT" && go build -tags "$TAGS" -o "$SS_BIN" ./scripts/android-e2e/ssserver) || { echo "build ssserver"; exit 2; }
+"$SS_BIN" "$HERE/ss-server.json" > "$T/ss.log" 2>&1 &
+SS_PID=$!
+trap 'kill $HTTP_PID $SS_PID 2>/dev/null' EXIT INT TERM
+sleep 2
+
+shot() { adb exec-out screencap -p > "$T/screens/$1.png"; }
+
+# fetch: one HTTP request from adb shell (com.android.shell) to the TEST-NET
+# address; prints the body when it arrived. stdin stays open a few seconds:
+# Android's nc quits when its input ends, before the answer arrives; the
+# server closing the connection ends it sooner.
+fetch() {
+	adb shell "(printf 'GET /ok HTTP/1.0\r\nHost: t\r\n\r\n'; sleep 4) | nc -w 6 203.0.113.5 18080" 2> /dev/null | tr -d '\r' | grep -x linker-ok
+}
+
+# fetch_app: the same request as Linker's own app (run-as gives its uid), a
+# second app for the exclude and PROCESS-NAME checks. Linker is always in
+# its own VPN, whatever the per-app list says.
+fetch_app() {
+	adb shell "run-as $PKG sh -c \"(printf 'GET /ok HTTP/1.0\\r\\nHost: t\\r\\n\\r\\n'; sleep 4) | nc -w 6 203.0.113.5 18080\"" 2> /dev/null | tr -d '\r' | grep -x linker-ok
+}
+
+# vpn_uids NAME: which apps (uids) the system routes into the VPN, for the log.
+vpn_uids() {
+	echo "== $1" >> "$T/vpn.txt"
+	adb shell dumpsys connectivity 2> /dev/null | grep -o "VpnTransportInfo.*UnderlyingNetworks[^]]*]" | head -n 1 >> "$T/vpn.txt"
+}
+
+# profile NAME EXTRA_RULES ANDROID_SECTION: a profile with the node.
+profile() {
+	cat <<YAML
+mode: rule
+listen: 127.0.0.1:7890
+proxies:
+  - {name: SS, type: shadowsocks, server: 10.0.2.2, port: 28388, method: aes-128-gcm, password: android-test}
+groups:
+  - {name: Proxy, type: select, proxies: [SS, DIRECT]}
+rules:
+$1
+  - MATCH,DIRECT
+$2
+YAML
+}
+
+# start_with PROFILE_FILE: fresh app data, the profile, VPN allowed, app
+# opened, Connect tapped; true once the app says it is connected.
+start_with() {
+	adb shell am force-stop $PKG
+	adb shell pm clear $PKG > /dev/null
+	adb shell appops set $PKG ACTIVATE_VPN allow
+	adb shell pm grant $PKG android.permission.POST_NOTIFICATIONS
+	adb exec-in "run-as $PKG sh -c 'mkdir -p files/linker && cat > files/linker/profile.yaml'" < "$1"
+	adb shell am start -W -n $PKG/.MainActivity > /dev/null
+	i=0
+	until python3 "$HERE/ui.py" tap Connect; do
+		i=$((i + 1)); [ $i -ge 30 ] && return 1; sleep 1
+	done
+	i=0
+	until python3 "$HERE/ui.py" has Disconnect; do
+		i=$((i + 1)); [ $i -ge 40 ] && return 1; sleep 1
+	done
+	sleep 2
+}
+
+adb install -r -t "$APK" > "$T/install.log" 2>&1 && ok "install the APK" || { bad "install the APK"; cat "$T/install.log"; exit 1; }
+
+# 1. Every app through the VPN; the IP rule sends the TEST-NET address
+#    through the node.
+profile "  - IP-CIDR,203.0.113.0/24,Proxy" "" > "$T/p1.yaml"
+if start_with "$T/p1.yaml"; then ok "connect"; else bad "connect"; fi
+shot 1-connected
+# tun_up: the VPN's interface (tun0, tun1, ...) exists. Only a running VPN
+# has one (VPN permission alone does not). tunl0, the kernel's IPIP device,
+# is always there and is not it.
+tun_up() { adb shell ip -o link 2> /dev/null | grep -qE ": tun[0-9]+[:@]"; }
+tun_up && ok "the VPN's tun interface is up" || bad "no tun interface"
+[ -n "$(fetch)" ] && ok "IP-CIDR rule: request went through the tunnel and the node" || bad "IP-CIDR rule through the node"
+adb shell dumpsys notification 2> /dev/null | grep -q "pkg=$PKG" && ok "the VPN's notification is shown" || bad "no notification"
+adb shell cmd statusbar expand-notifications; sleep 2; shot 2-notification
+adb shell cmd statusbar collapse
+
+# 2. Disconnect: nothing goes through any more.
+tun_gone() {
+	i=0
+	while tun_up; do
+		i=$((i + 1)); [ $i -ge 15 ] && return 1; sleep 1
+	done
+}
+if python3 "$HERE/ui.py" tap Disconnect && sleep 2 && python3 "$HERE/ui.py" has Connect; then
+	ok "disconnect: the app says not connected"
+else
+	bad "disconnect: the app"
+fi
+tun_gone && ok "disconnect: the VPN's interface is gone" || bad "disconnect: the VPN's interface stays"
+adb shell ip -o link 2> /dev/null | grep -E ": tun[0-9]+[:@]" > "$T/tun-after-disconnect.txt"
+[ -z "$(fetch)" ] && ok "after disconnect the address is unreachable (direct)" || bad "still proxied after disconnect"
+shot 3-disconnected
+
+# 3. Per-app VPN, exclude: the shell bypasses the VPN, so it goes direct.
+profile "  - IP-CIDR,203.0.113.0/24,Proxy" "android: {per_app: exclude, apps: [com.android.shell]}" > "$T/p3.yaml"
+start_with "$T/p3.yaml" && ok "connect (exclude com.android.shell)" || bad "connect (exclude)"
+vpn_uids exclude
+[ -z "$(fetch)" ] && ok "per-app exclude: the shell goes around the VPN" || bad "per-app exclude ignored"
+[ -n "$(fetch_app)" ] && ok "per-app exclude: other apps still go through the VPN" || bad "per-app exclude: other apps lost the VPN"
+
+# 4. Per-app VPN, include: only the shell uses the VPN.
+profile "  - IP-CIDR,203.0.113.0/24,Proxy" "android: {per_app: include, apps: [com.android.shell]}" > "$T/p4.yaml"
+start_with "$T/p4.yaml" && ok "connect (include com.android.shell)" || bad "connect (include)"
+vpn_uids include
+[ -n "$(fetch)" ] && ok "per-app include: the shell goes through the VPN and the node" || bad "per-app include"
+# Linker itself is always in its VPN (its TCP stack answers through it),
+# so the other side is the system's list: the shell and Linker, not all apps.
+uids=$(tail -n 1 "$T/vpn.txt")
+case "$uids" in
+*"Uids: <{0-"*|"") bad "per-app include: the system routes every app into the VPN ($uids)" ;;
+*) ok "per-app include: only listed apps (and Linker) are in the VPN" ;;
+esac
+
+# 5. PROCESS-NAME with a package name: the shell's requests take the node
+#    because of the app, not the address.
+profile "  - PROCESS-NAME,com.android.shell,Proxy" "" > "$T/p5.yaml"
+start_with "$T/p5.yaml" && ok "connect (PROCESS-NAME com.android.shell)" || bad "connect (PROCESS-NAME)"
+[ -n "$(fetch)" ] && ok "PROCESS-NAME package rule matches the shell" || bad "PROCESS-NAME package rule did not match"
+[ -z "$(fetch_app)" ] && ok "PROCESS-NAME rule leaves other apps to the other rules (direct)" || bad "PROCESS-NAME rule matched another app"
+shot 5-process-name
+
+# 6. The same rule for another app does not match: direct.
+profile "  - PROCESS-NAME,org.example.other,Proxy" "" > "$T/p6.yaml"
+start_with "$T/p6.yaml" && ok "connect (PROCESS-NAME another app)" || bad "connect (other app)"
+[ -z "$(fetch)" ] && ok "PROCESS-NAME rule for another app does not match" || bad "PROCESS-NAME matched the wrong app"
+
+adb shell am force-stop $PKG
+# The Linker lines only: the profile is a test one, but keep logs small.
+adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"
+grep -q "inbound connection" "$T/ss.log" && ok "the node saw connections" || bad "the node saw no connection"
+# Android 11+ forbids apps netlink; the app's process (the daemon) must not
+# keep trying (the VPN process's lines say ":vpn").
+denied=$(grep "netlink_route_socket" "$T/logcat.txt" | grep "app=$PKG" | grep -vc "android:vpn")
+[ "$denied" -eq 0 ] && ok "the app process does not use netlink" || bad "the app process used netlink $denied times"
+
+echo "RESULT pass=$pass fail=$fail (logs and screenshots: $T)"
+[ $fail -eq 0 ]
