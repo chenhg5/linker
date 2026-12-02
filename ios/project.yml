@@ -37,6 +37,9 @@ targets:
       - framework: Frameworks/Linkerkit.xcframework
         embed: false
       - sdk: NetworkExtension.framework
+      # The Go library refers to UIKit (UIDevice) and libresolv; a static
+      # library does not link them by itself.
+      - sdk: UIKit.framework
       - sdk: libresolv.tbd
   LinkerTunnel:
     type: app-extension
@@ -55,6 +58,9 @@ targets:
       - framework: Frameworks/Linkerkit.xcframework
         embed: false
       - sdk: NetworkExtension.framework
+      # The Go library refers to UIKit (UIDevice) and libresolv; a static
+      # library does not link them by itself.
+      - sdk: UIKit.framework
       - sdk: libresolv.tbd
 schemes:
   Linker:
