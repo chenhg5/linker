@@ -230,6 +230,7 @@ func init() {
 					if err := c.Ping(pctx); err == nil {
 						out["answering"] = true
 						out["core_running"] = c.Running()
+						out["version"], _ = c.LinkerVersionContext(pctx)
 					} else {
 						out["error"] = err.Error()
 					}

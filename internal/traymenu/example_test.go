@@ -1,11 +1,15 @@
 package traymenu
 
-import "fmt"
+import (
+	"fmt"
+
+	"github.com/chenhg5/linker/internal/i18n"
+)
 
 // The menu while Linker runs in rule mode, Chinese, on a Mac.
 func ExampleBuild() {
 	i := in(status())
-	i.Zh = true
+	i.Lang = i18n.Zh
 	m := Build(i)
 	fmt.Println("title:", m.Title)
 	fmt.Print(Dump(m))

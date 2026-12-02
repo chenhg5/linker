@@ -11,9 +11,11 @@
 # Signing: with LINKER_SIGN_IDENTITY set to a "Developer ID Application"
 # identity in the keychain, the apps and the DMG are signed with it (hardened
 # runtime); with LINKER_NOTARY_PROFILE also set (a notarytool keychain
-# profile, see `xcrun notarytool store-credentials`), Apple notarizes the
-# universal app and the DMG and the tickets are stapled, so they open
-# without a warning. LINKER_NOTARY_KEYCHAIN names the keychain holding that
+# profile, see `xcrun notarytool store-credentials`), Apple notarizes all
+# three apps (one submission) and the DMG, the tickets are stapled, and
+# Gatekeeper must accept each app before it is zipped: every zip and the
+# DMG open without a warning. A notarization or assessment that fails
+# fails the script. LINKER_NOTARY_KEYCHAIN names the keychain holding that
 # profile (default: the login keychain). Without an identity everything is
 # signed ad hoc: the first open needs right-click > Open.
 set -eu
@@ -24,6 +26,8 @@ KC=${LINKER_NOTARY_KEYCHAIN:+--keychain $LINKER_NOTARY_KEYCHAIN}
 cd "$(dirname "$0")/.."
 rm -rf dist && mkdir -p dist
 base="Linker_${VERSION}_macos"
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
 
 sign() { # sign <path> [extra codesign flags]
   p=$1; shift
@@ -63,12 +67,12 @@ notarize() {
   exit 1
 }
 
-# One app per architecture (make app signs each), zipped as they are.
+# One app per architecture (make app signs each). They are zipped only
+# after notarization, below.
 for arch in arm64 amd64; do
   GOARCH=$arch make app VERSION="$VERSION" >/dev/null
   test "$(lipo -archs bin/Linker.app/Contents/MacOS/linker-app)" = "$(echo $arch | sed s/amd64/x86_64/)"
   rm -rf "dist/$arch.app" && ditto bin/Linker.app "dist/$arch.app"
-  ditto -c -k --keepParent bin/Linker.app "dist/${base}_$arch.zip"
 done
 
 # The universal app: the arm64 bundle with both executables lipo'd together.
@@ -76,28 +80,51 @@ ditto dist/arm64.app dist/Linker.app
 for f in Contents/MacOS/linker-app Contents/Resources/linker; do
   lipo -create "dist/arm64.app/$f" "dist/amd64.app/$f" -output "dist/Linker.app/$f"
 done
-rm -rf dist/arm64.app dist/amd64.app
 lipo -archs dist/Linker.app/Contents/MacOS/linker-app
 sign dist/Linker.app/Contents/Resources/linker
 sign dist/Linker.app
-codesign --verify --strict --deep dist/Linker.app
+mv dist/Linker.app dist/universal.app
+for a in universal arm64 amd64; do
+  codesign --verify --strict --deep "dist/$a.app"
+done
 
 if [ -n "$ID" ] && [ -n "$PROFILE" ]; then
-  echo "==> notarizing the app"
-  ditto -c -k --keepParent dist/Linker.app dist/notarize.zip
+  # All three apps in one submission: Apple issues a ticket for each.
+  echo "==> notarizing the apps"
+  for a in universal arm64 amd64; do
+    mkdir -p "$work/notarize/$a" && ditto "dist/$a.app" "$work/notarize/$a/Linker.app"
+  done
+  ditto -c -k --keepParent "$work/notarize" dist/notarize.zip
   notarize dist/notarize.zip
-  xcrun stapler staple dist/Linker.app
-  rm dist/notarize.zip
+  rm -rf dist/notarize.zip "$work/notarize"
+  for a in universal arm64 amd64; do
+    xcrun stapler staple "dist/$a.app"
+    xcrun stapler validate "dist/$a.app"
+    # Gatekeeper's verdict on the app as it will be zipped, without the
+    # origin line (the identity's name).
+    out=$(spctl --assess -vv --type exec "dist/$a.app" 2>&1) ||
+      { echo "$out" | grep -v '^origin=' >&2; echo "Gatekeeper rejects the $a app" >&2; exit 1; }
+    case "$out" in
+      *"source=Notarized Developer ID"*) echo "$a app: notarized and stapled" ;;
+      *) echo "$out" | grep -v '^origin=' >&2; echo "the $a app is not notarized" >&2; exit 1 ;;
+    esac
+  done
 fi
-ditto -c -k --keepParent dist/Linker.app "dist/${base}_universal.zip"
+
+# The zips, each holding Linker.app as it was checked above.
+for a in universal arm64 amd64; do
+  rm -rf "$work/zip" && mkdir -p "$work/zip"
+  ditto "dist/$a.app" "$work/zip/Linker.app"
+  ditto -c -k --keepParent "$work/zip/Linker.app" "dist/${base}_$a.zip"
+done
+rm -rf "$work/zip" dist/arm64.app dist/amd64.app
+mv dist/universal.app dist/Linker.app
 
 echo "==> making the DMG"
 # A window with the app on the left and Applications on the right (dmgbuild
 # writes the layout without a Finder, so it works on CI); without dmgbuild
 # (no network for pip) a plain DMG with the same two items.
 dmg="dist/${base}.dmg"
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
 if python3 -m venv "$work/venv" >/dev/null 2>&1 &&
   "$work/venv/bin/pip" install --quiet --disable-pip-version-check "dmgbuild>=1.6,<2" >/dev/null 2>&1 &&
   "$work/venv/bin/python" -m dmgbuild -s scripts/mac-dmg-settings.py -D app=dist/Linker.app Linker "$dmg"; then

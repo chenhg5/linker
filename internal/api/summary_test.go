@@ -1,30 +1,29 @@
 package api
 
 import (
-	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
-	"strconv"
-	"strings"
 	"testing"
+
+	"github.com/chenhg5/linker/internal/i18n/webdict"
 )
 
 // TestCodesTranslated: the app (web/src/i18n.tsx) has every summary and
-// reason code in English and Chinese, and a translation uses only the
-// values its code has.
+// reason code in English, Simplified and Traditional Chinese, and a
+// translation uses only the values its code has.
 func TestCodesTranslated(t *testing.T) {
-	src, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "i18n.tsx"))
+	all, err := webdict.Load(filepath.Join("..", ".."))
 	if err != nil {
 		t.Fatal(err)
 	}
-	s := string(src)
-	en, zh := strings.Index(s, "const en = {"), strings.Index(s, "const zh: Record<Key, string> = {")
-	end := strings.Index(s, "const dicts")
-	if en < 0 || zh < en || end < zh {
-		t.Fatal("cannot find the en and zh dictionaries in i18n.tsx")
+	dicts := map[string]map[string]string{}
+	for l, d := range all {
+		if len(d) < 100 {
+			t.Fatalf("%s: read only %d entries", l, len(d))
+		}
+		dicts[string(l)] = d
 	}
-	dicts := map[string]map[string]string{"en": entries(t, s[en:zh]), "zh": entries(t, s[zh:end])}
 	placeholder := regexp.MustCompile(`\{(\w+)\}`)
 	check := func(prefix string, table map[string][]string, extra ...string) {
 		for code, args := range table {
@@ -61,21 +60,4 @@ func TestCodesTranslated(t *testing.T) {
 			}
 		}
 	}
-}
-
-// entries reads `"key": "text",` lines of one dictionary.
-func entries(t *testing.T, block string) map[string]string {
-	t.Helper()
-	m := map[string]string{}
-	for _, x := range regexp.MustCompile(`(?m)^\s*"([^"]+)":\s*("(?:[^"\\]|\\.)*")`).FindAllStringSubmatch(block, -1) {
-		v, err := strconv.Unquote(x[2])
-		if err != nil {
-			v = x[2] // a JS-only escape; the placeholders are still readable
-		}
-		m[x[1]] = v
-	}
-	if len(m) < 100 {
-		t.Fatalf("read only %d entries", len(m))
-	}
-	return m
 }

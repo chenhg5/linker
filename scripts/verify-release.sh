@@ -69,7 +69,9 @@ CLI="linker_${VERSION}_${OS}_${ARCH}.tar.gz"
 [ "$OS" = windows ] && CLI="linker_${VERSION}_${OS}_${ARCH}.zip"
 FILES="SHA256SUMS $CLI"
 case "$OS" in
-  darwin) FILES="$FILES Linker_${VERSION}_macos.dmg Linker_${VERSION}_macos_${ARCH}.zip" ;;
+  # Every Mac zip, whatever this Mac is: Gatekeeper and the ticket can be
+  # checked for another architecture's app too.
+  darwin) FILES="$FILES Linker_${VERSION}_macos.dmg Linker_${VERSION}_macos_universal.zip Linker_${VERSION}_macos_arm64.zip Linker_${VERSION}_macos_amd64.zip" ;;
   linux) FILES="$FILES Linker_${VERSION}_linux_${ARCH}.deb Linker_${VERSION}_linux_${ARCH}.AppImage" ;;
   windows) FILES="$FILES Linker_${VERSION}_windows_${ARCH}.exe" ;;
 esac
@@ -146,13 +148,27 @@ if have "$CLI"; then
   fi
 fi
 
-# check_app APP LABEL: a Linker.app's version, and with a Developer ID
-# build its notarization.
+# check_app APP LABEL [ARCHS]: a Linker.app's version and, with ARCHS (as
+# lipo prints them, e.g. "x86_64" or "x86_64 arm64"), its architectures;
+# with a Developer ID build its notarization. An app this Mac cannot run
+# is not run: its CLI's architecture is checked instead.
 check_app() {
-  local app=$1 label=$2 v out
+  local app=$1 label=$2 want=${3:-} v out got host
   v=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$app/Contents/Info.plist" 2>/dev/null)
   if [ "$v" = "$PLAIN" ]; then result ok "$label version" "CFBundleShortVersionString $v"; else result fail "$label version" "CFBundleShortVersionString '$v', want $PLAIN"; fi
-  version_of "$app/Contents/Resources/linker" "$label bundled CLI"
+  if [ -n "$want" ]; then
+    got=$(lipo -archs "$app/Contents/MacOS/linker-app" 2>/dev/null)
+    if [ "$(printf '%s\n' $got | sort | tr '\n' ' ')" = "$(printf '%s\n' $want | sort | tr '\n' ' ')" ]; then
+      result ok "$label architecture" "$got"
+    else
+      result fail "$label architecture" "'$got', want $want"
+    fi
+  fi
+  host=$(echo "$ARCH" | sed s/amd64/x86_64/)
+  case " $(lipo -archs "$app/Contents/Resources/linker" 2>/dev/null) " in
+    *" $host "*) version_of "$app/Contents/Resources/linker" "$label bundled CLI" ;;
+    *) result ok "$label bundled CLI" "$(lipo -archs "$app/Contents/Resources/linker" 2>/dev/null) (not run on this $ARCH Mac)" ;;
+  esac
   if [ "$SIGNED" != true ]; then
     result warn "$label notarization" "skipped: built without signing secrets (ad hoc)"
     return
@@ -188,11 +204,14 @@ case "$OS" in
         result fail "DMG" "hdiutil attach failed"
       fi
     fi
-    zip="Linker_${VERSION}_macos_${ARCH}.zip"
-    if have "$zip"; then
-      unzip_to "$DIR/$zip" "$WORK/zip"
-      if [ -d "$WORK/zip/Linker.app" ]; then check_app "$WORK/zip/Linker.app" "$ARCH zip Linker.app"; else result fail "$zip" "no Linker.app"; fi
-    fi
+    for z in universal:"x86_64 arm64" arm64:arm64 amd64:x86_64; do
+      a=${z%%:*}
+      zip="Linker_${VERSION}_macos_$a.zip"
+      if have "$zip"; then
+        unzip_to "$DIR/$zip" "$WORK/zip-$a"
+        if [ -d "$WORK/zip-$a/Linker.app" ]; then check_app "$WORK/zip-$a/Linker.app" "$a zip Linker.app" "${z#*:}"; else result fail "$zip" "no Linker.app"; fi
+      fi
+    done
     ;;
   linux)
     deb="Linker_${VERSION}_linux_${ARCH}.deb"

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/i18n"
 )
 
 func ev(code string, args map[string]string, at time.Time) api.Event {
@@ -106,16 +107,24 @@ func TestTexts(t *testing.T) {
 			}
 		}
 		n := api.Notification{Code: code, Args: vals}
-		for _, zh := range []bool{false, true} {
-			title, body := Text(n, zh)
+		for _, lang := range []i18n.Lang{i18n.En, i18n.Zh, i18n.ZhTW} {
+			title, body := Text(n, lang)
 			if title == "" || body == "" || strings.Contains(title+body, "{") {
-				t.Errorf("%q zh=%v: %q / %q", code, zh, title, body)
+				t.Errorf("%q %s: %q / %q", code, lang, title, body)
 			}
 		}
 	}
-	title, _ := Text(api.Notification{Code: api.EvSubLow, Args: map[string]string{"name": "air"}}, true)
-	if title != "订阅流量快用完" {
+	low := api.Notification{Code: api.EvSubLow, Args: map[string]string{"name": "air"}}
+	if title, _ := Text(low, i18n.Zh); title != "订阅流量快用完" {
 		t.Fatalf("zh title %q", title)
+	}
+	if title, _ := Text(low, i18n.ZhTW); title != "訂閱流量快用完" {
+		t.Fatalf("zh-TW title %q", title)
+	}
+	for code, tx := range Texts() {
+		if bad := i18n.SimplifiedIn(tx[2][0] + tx[2][1]); bad != "" {
+			t.Errorf("%s zh-TW: Simplified %q", code, bad)
+		}
 	}
 }
 

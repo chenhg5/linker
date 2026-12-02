@@ -10,6 +10,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/i18n"
 	"github.com/chenhg5/linker/internal/traymenu"
 )
 
@@ -26,7 +27,7 @@ type tray struct {
 	menu *application.Menu
 	icon *application.SystemTray
 	show func(page string)
-	zh   bool
+	lang i18n.Lang
 
 	mu    sync.Mutex // guards the fields below (refresh runs on a ticker and after clicks)
 	key   string
@@ -36,7 +37,7 @@ type tray struct {
 }
 
 func newTray(app *application.App, svc *daemon.Service, show func(page string)) *tray {
-	t := &tray{app: app, svc: svc, menu: app.NewMenu(), show: show, zh: prefersChinese()}
+	t := &tray{app: app, svc: svc, menu: app.NewMenu(), show: show, lang: systemLang()}
 	t.icon = app.SystemTray.New()
 	if runtime.GOOS == "darwin" {
 		t.icon.SetTemplateIcon(trayIcon) // a menu bar glyph that follows light and dark
@@ -60,7 +61,7 @@ func newTray(app *application.App, svc *daemon.Service, show func(page string)) 
 func (t *tray) model() traymenu.Model {
 	st := t.svc.Status()
 	in := traymenu.Input{Status: st, Delays: t.svc.Delays().Delays, ShowSpeed: t.svc.MenuBarSpeed(),
-		GOOS: runtime.GOOS, Zh: t.zh, Name: appName()}
+		GOOS: runtime.GOOS, Lang: t.lang, Name: appName()}
 	if st.Running {
 		in.Traffic = t.svc.Traffic()
 	}

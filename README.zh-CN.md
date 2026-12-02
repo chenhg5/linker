@@ -22,7 +22,7 @@
 
 Linker 让桌面操作和 Agent 自动化共用同一个代理引擎。你可以查看流量走向，为应用和网站选择线路，通过可读的 YAML 配置、JSON 命令行或本地 API 检查结果。项目基于 [sing-box](https://sing-box.sagernet.org/) 内核，设计参考 Surge。
 
-**桌面 App：** macOS、Windows。**命令行：** macOS、Windows、Linux。下文介绍 `main` 分支的能力，各版本实际包含的功能请查看[更新记录](CHANGELOG.md)。
+**桌面 App：** macOS、Windows，界面有简体中文、繁體中文和 English（跟随系统，或在设置里选）。**命令行：** macOS、Windows、Linux。下文介绍 `main` 分支的能力，各版本实际包含的功能请查看[更新记录](CHANGELOG.md)。
 
 ## Linker 能做什么
 
@@ -143,6 +143,7 @@ stdout 不是终端时，CLI 输出 JSON；错误包含代码、说明、建议�
 | [HTTP API](docs/api.md) | 本地自动化接口约定。 |
 | [增强模式](docs/enhanced-mode.md) | TUN、特权 helper 及其边界。 |
 | [隧道与路由体检（macOS）](docs/network-audit.md) | 只读路由与 DNS 检查、改动记录及恢复边界。 |
+| [术语对照](docs/terminology.md) | 界面用词的简体、繁体与英文对照。 |
 | [浏览器扩展](browser-extension/README.md) | 安装、配置和验证启动器。 |
 | [架构设计](docs/research-architecture.md) | 设计与工程背景。 |
 | [更新记录](CHANGELOG.md) | 发布内容与兼容性说明。 |

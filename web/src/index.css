@@ -92,6 +92,12 @@ body {
   cursor: default;
 }
 
+/* Traditional Chinese uses Traditional fonts, so shared characters take
+   their Taiwan shapes (<html lang> follows the app's language). */
+html:lang(zh-TW) body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable", "Segoe UI", "PingFang TC", "Microsoft JhengHei", sans-serif;
+}
+
 input,
 textarea,
 select,

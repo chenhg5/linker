@@ -22,7 +22,7 @@
 
 Linker brings desktop controls and agent automation to the same proxy engine. See where traffic goes, choose routes for apps and sites, and inspect the result through a readable YAML profile, a JSON CLI or a local API. It is built on the [sing-box](https://sing-box.sagernet.org/) core, in the spirit of Surge.
 
-**Desktop:** macOS, Windows and Linux. **Command line:** macOS, Windows and Linux. The features below describe `main`; check the [release notes](CHANGELOG.md) for what ships in each version.
+**Desktop:** macOS, Windows and Linux, in English, Simplified Chinese or Traditional Chinese (following the system, or chosen in Settings). **Command line:** macOS, Windows and Linux. The features below describe `main`; check the [release notes](CHANGELOG.md) for what ships in each version.
 
 ## Why Linker
 
@@ -150,6 +150,7 @@ This is **best-effort session guarding, not a zero-leak firewall**. Manually ope
 | [Enhanced mode](docs/enhanced-mode.md) | TUN, the privileged helper and its boundaries. |
 | [linker:// links](docs/links.md) | Switch modes, choose lines and open pages from Shortcuts, AppleScript, Raycast, Alfred or a script. |
 | [Tunnel and route audit (macOS)](docs/network-audit.md) | Read-only routing/DNS observations, change records and recovery limits. |
+| [Terminology](docs/terminology.md) | The words the app uses, in English, Simplified and Traditional Chinese. |
 | [Browser extension](browser-extension/README.md) | Install, configure and test the launcher. |
 | [Architecture](docs/research-architecture.md) | Design and engineering background. |
 | [Changelog](CHANGELOG.md) | Release contents and compatibility notes. |

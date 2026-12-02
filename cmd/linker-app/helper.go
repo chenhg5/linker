@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"github.com/chenhg5/linker/internal/helper"
+	"github.com/chenhg5/linker/internal/i18n"
 )
 
 // helperLabel is the Linker Helper this app uses: the preview has its own,
@@ -43,10 +44,10 @@ func installHelper() error {
 		return errors.New("the app bundle has no linker CLI to install the helper from")
 	}
 	cmd := fmt.Sprintf("%s helper install --label %s --owner-uid %d", shellQuote(cli), shellQuote(helperLabel()), os.Getuid())
-	prompt := "Linker needs your password once to install its helper for enhanced mode."
-	if prefersChinese() {
-		prompt = "Linker 需要你的密码来安装增强模式的助手（只需一次）。"
-	}
+	prompt := i18n.Pick(systemLang(),
+		"Linker needs your password once to install its helper for enhanced mode.",
+		"Linker 需要你的密码来安装增强模式的助手（只需一次）。",
+		"Linker 需要你的密碼來安裝增強模式的輔助程式（只需要一次）。")
 	script := fmt.Sprintf("do shell script %s with prompt %s with administrator privileges", appleString(cmd), appleString(prompt))
 	out, err := exec.Command("/usr/bin/osascript", "-e", script).CombinedOutput()
 	if err != nil {

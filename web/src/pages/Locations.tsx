@@ -26,7 +26,6 @@ export default function Locations() {
   const { status, refresh, delays, runTest, testing, regions } = useApp();
   const { t, lang } = useT();
   const toast = useToast();
-  const zh = lang === "zh";
   const [q, setQ] = useState("");
   const [dialog, setDialog] = useState<"import" | "sub">();
   const [subURL, setSubURL] = useState("");
@@ -38,7 +37,7 @@ export default function Locations() {
   const [editing, setEditing] = useState<string>();
   const [draft, setDraft] = useState("");
   const rows = members
-    .map((m) => ({ name: m, nick: nicks[m], ...placeOf(m, zh, regions[m]?.country, regions[m]?.city) }))
+    .map((m) => ({ name: m, nick: nicks[m], ...placeOf(m, lang, regions[m]?.country, regions[m]?.city) }))
     .filter((r) => !q.trim() || `${r.place} ${r.label} ${r.nick ?? ""} ${regions[r.name]?.ip ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()));
 
   // The field starts with the name people see, so they can edit it; saving
@@ -97,7 +96,7 @@ export default function Locations() {
     try {
       await api.select(group.name, m);
       refresh();
-      toast.ok(t("loc.switched", { place: m === auto ? t("home.auto") : placeOf(m, zh, regions[m]?.country, regions[m]?.city).place }));
+      toast.ok(t("loc.switched", { place: m === auto ? t("home.auto") : placeOf(m, lang, regions[m]?.country, regions[m]?.city).place }));
     } catch (e) {
       toast.fail(e);
     }

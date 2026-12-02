@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { api, type PendingLink } from "../api";
 import { useApp } from "../state";
-import { useT } from "../i18n";
+import { dateLocale, useT } from "../i18n";
 import { changeText } from "../errors";
 import { countryName } from "../region";
 import { lineName } from "./dialogs";
@@ -56,13 +56,13 @@ export function QuickLinkConfirm() {
           : via.startsWith("node:")
             ? lineName(status, via.slice(5), t("home.auto"))
             : /^[A-Z]{2}$/.test(via)
-              ? countryName(via, lang === "zh")
+              ? countryName(via, lang)
               : via;
   // The end, as a time today, or with "tomorrow".
   const ends = (until?: string) => {
     if (!until) return "";
     const d = new Date(until);
-    const time = d.toLocaleTimeString(lang === "zh" ? "zh-CN" : "en", { hour: "2-digit", minute: "2-digit" });
+    const time = d.toLocaleTimeString(dateLocale(lang), { hour: "2-digit", minute: "2-digit" });
     return d.toDateString() === new Date().toDateString() ? time : t("link.tomorrow", { time });
   };
   const what =

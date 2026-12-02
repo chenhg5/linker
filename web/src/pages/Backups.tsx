@@ -14,7 +14,7 @@ import {
   type RestorePreview,
 } from "../api";
 import { useApp } from "../state";
-import { useT } from "../i18n";
+import { dateLocale, useT } from "../i18n";
 import { bytes } from "../format";
 import { PageHeader, usePoll, useToast } from "../components/ui";
 import { MigrationDialog } from "../components/MigrationDialog";
@@ -123,7 +123,7 @@ export default function Backups() {
     return value || "—";
   };
   const time = (iso: string) =>
-    new Date(iso).toLocaleString(lang === "zh" ? "zh-CN" : "en-US");
+    new Date(iso).toLocaleString(dateLocale(lang));
   const run = async (f: () => Promise<void>) => {
     setBusy(true);
     try {

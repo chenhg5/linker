@@ -1,28 +1,30 @@
 package profile
 
 import (
-	"os"
 	"path/filepath"
-	"strings"
 	"testing"
+
+	"github.com/chenhg5/linker/internal/i18n"
+	"github.com/chenhg5/linker/internal/i18n/webdict"
 )
 
 // The app translates every reason a module part is skipped: each code has
-// mod.reason.<code> in English and Chinese (web/src/i18n.tsx), with the
-// same English text.
+// mod.reason.<code> in every language (web/src/i18n.tsx), with the same
+// English text.
 func TestSkipReasonsTranslated(t *testing.T) {
-	b, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "i18n.tsx"))
+	dicts, err := webdict.Load(filepath.Join("..", ".."))
 	if err != nil {
 		t.Skip("web sources not present")
 	}
-	src := string(b)
 	for code, en := range SkipReasons {
-		key := `"mod.reason.` + code + `": `
-		if n := strings.Count(src, key); n != 2 {
-			t.Errorf("%s: %d entries, want en and zh", key, n)
+		key := "mod.reason." + code
+		for _, l := range webdict.Langs {
+			if dicts[l][key] == "" {
+				t.Errorf("%s: no %s", l, key)
+			}
 		}
-		if !strings.Contains(src, key+`"`+en+`"`) {
-			t.Errorf("%s: the English text differs from %q", key, en)
+		if dicts[i18n.En][key] != en {
+			t.Errorf("%s: the English text %q differs from %q", key, dicts[i18n.En][key], en)
 		}
 	}
 }

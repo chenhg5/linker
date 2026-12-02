@@ -3,7 +3,7 @@ import { Check, ChevronDown, Copy, MonitorSmartphone, RefreshCw } from "lucide-r
 import { QRCodeSVG } from "qrcode.react";
 import { api, type Device } from "../api";
 import { useApp } from "../state";
-import { useT } from "../i18n";
+import { dateLocale, useT } from "../i18n";
 import { bytes } from "../format";
 import { PageHeader, Switch, usePoll, useToast } from "../components/ui";
 import { RouteControl, useRouteChoices } from "./Apps";
@@ -56,7 +56,7 @@ export default function Devices() {
       setTimeout(() => setCopied(false), 1800);
     } catch { toast.fail(t("devices.copyFailed")); }
   };
-  const seen = (iso?: string) => iso ? new Date(iso).toLocaleString(lang === "zh" ? "zh-CN" : "en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : t("devices.notRecent");
+  const seen = (iso?: string) => iso ? new Date(iso).toLocaleString(dateLocale(lang), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : t("devices.notRecent");
   const hint = !lan?.allow_lan && lan?.listen && !lan.listen.startsWith("127.") && !lan.listen.startsWith("[::1]:") && !lan.listen.startsWith("localhost:");
 
   return <>
