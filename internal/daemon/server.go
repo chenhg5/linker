@@ -653,17 +653,13 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 		log.Printf("linkerd: resume core: %v", err)
 	}
 	srv := &http.Server{Handler: Handler(s, ep.Token), ReadHeaderTimeout: 10 * time.Second}
-	go s.SampleTraffic(ctx)
-	go s.TrackApps(ctx)
-	go s.TrackRequests(ctx)
-	go s.WatchNetwork(ctx)
-	go s.PickBySpeedLoop(ctx)
-	go s.UpdateLoop(ctx)
-	go s.WatchAlerts(ctx)
-	go s.TempLoop(ctx)
-	go s.ModuleLoop(ctx)
-	go s.WatchFallback(ctx)
-	go func() {
+	// The loops stop when ctx ends or the service shuts down, and Shutdown
+	// waits for them.
+	for _, loop := range []func(context.Context){s.SampleTraffic, s.TrackApps, s.TrackRequests, s.WatchNetwork,
+		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback} {
+		s.goBackground(ctx, loop)
+	}
+	s.goBackground(ctx, func(ctx context.Context) {
 		t := time.NewTicker(time.Minute)
 		defer t.Stop()
 		for {
@@ -674,7 +670,7 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 				s.AutoUpdate(ctx)
 			}
 		}
-	}()
+	})
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	log.Printf("linkerd: API on http://%s (token in %s)", ep.Addr, EndpointPath(s.home))
