@@ -73,7 +73,7 @@ fun PerAppSection(state: AppState, labels: AppLabels) {
                     enabled = !state.busy,
                     onClick = {
                         if (p.mode == m) return@SegmentedButton
-                        // "Only selected" needs at least one app: choose them first.
+                        // "Only these" needs at least one app: choose them first.
                         if (m == "include" && p.apps.isEmpty()) {
                             choosing = true
                         } else {
@@ -81,7 +81,10 @@ fun PerAppSection(state: AppState, labels: AppLabels) {
                         }
                     },
                     shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                ) { Text(stringResource(label), maxLines = 1) }
+                    // No check mark: the selected segment is already filled, and
+                    // three labels need the whole width on a phone.
+                    icon = {},
+                ) { Text(stringResource(label), maxLines = 1, overflow = TextOverflow.Ellipsis) }
             }
         }
         OutlinedButton(onClick = { choosing = true }, enabled = !state.busy) {

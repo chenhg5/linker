@@ -43,6 +43,7 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `ui/RequestsScreen.kt` | Requests: open and recent connections, app, rule, line, traffic, why one failed; close (`web/src/pages/Requests.tsx`) |
 | `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links, about (`web/src/pages/Subscriptions.tsx`, the import dialog) |
 | `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all but them, and the app picker |
+| `LinkerTileService.kt` | The Quick Settings tile: connect and disconnect, with the line in use |
 | `AppLabels.kt` | Names and icons of the apps behind connections |
 | `Region.kt` | Where a node is: its measured exit, else a guess from its name (a port of `web/src/region.ts`) |
 

@@ -12,8 +12,8 @@
     <string name="per_app_title">按應用程式 VPN</string>
     <string name="per_app_body">選擇哪些 App 使用 VPN。不使用 VPN 的 App 直接走你的網路，不受規則影響。</string>
     <string name="per_app_all">所有 App</string>
-    <string name="per_app_include">只有選取的</string>
-    <string name="per_app_exclude">除了選取的</string>
+    <string name="per_app_include">僅這些</string>
+    <string name="per_app_exclude">除這些外</string>
     <plurals name="per_app_choose">
         <item quantity="other">選擇 App（已選 %1$d 個）</item>
     </plurals>
