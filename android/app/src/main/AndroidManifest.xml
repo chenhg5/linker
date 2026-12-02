@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -27,8 +28,11 @@
 
         <!-- The VPN runs in its own process: only the core and its control
              socket (docs/android-plan.md §3). The app's process runs the
-             daemon and drives it over filesDir/l.sock. -->
+             daemon and drives it over filesDir/l.sock. A VPN service may use
+             the systemExempted type without the exact-alarm permissions lint
+             asks for (Android's foreground service type rules for VPN apps). -->
         <service
+            tools:ignore="ForegroundServicePermission"
             android:name=".LinkerVpnService"
             android:exported="false"
             android:foregroundServiceType="systemExempted"

@@ -15,6 +15,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.core.app.ServiceCompat
 import dev.linker.linkerkit.InterfaceListener
 import dev.linker.linkerkit.Linkerkit
 import dev.linker.linkerkit.Platform
@@ -48,7 +49,7 @@ class LinkerVpnService : VpnService() {
     }
 
     private fun start() {
-        startForeground(NOTIFICATION_ID, notification(), foregroundType())
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification(), foregroundType())
         if (tunnel != null) {
             tunnel?.reload()
             return
