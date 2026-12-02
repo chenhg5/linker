@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.9
+
+**Downloads.** `Linker_v0.3.9_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.9_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.9_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). The `linker_v0.3.9_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Lines page, simpler:** one row of controls instead of five. The most-used regions stay as chips; source, grouping and sort are in a Filter menu (with a count when one is on); search is an icon (or press `/` or `⌘F`/`Ctrl+F`). The bar showing the current line at the top is gone: the line in use is marked in the list, a button finds it, and the page scrolls to it when it opens.
+- **Card view:** show lines as a list or as cards; Linker remembers which.
+- **Requests and Policy groups pages** use the same quieter toolbar; the Requests page keeps its status filters (all, active, ended, failed) in view.
+- **Why a connection failed:** the Requests page now says why a connection failed (refused, timed out, DNS, TLS, unreachable, closed), with the line it used, and its Failed filter counts them. Direct connections show the address they reached.
+- **Smart groups:** the success rate shown is the real one; a member with only a few results says "just started", one that is down says why, and no average time is shown when nothing worked.
+
+**中文**
+
+**下载。** `Linker_v0.3.9_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.9_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.9_linux_amd64.deb` / `_arm64.deb` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.9_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **线路页更简洁：** 五行控件收成一行。常用地区留作快捷筛选；来源、分组、排序放进「筛选」菜单（有条件生效时显示数量）；搜索收成图标（也可以按 `/` 或 `⌘F`/`Ctrl+F`）。顶部的当前线路条去掉了：正在用的线路在列表里标出，有按钮可以定位，打开页面时会自动滚到它。
+- **卡片视图：** 线路可以按列表或卡片显示，会记住你的选择。
+- **请求页和策略组页**用同样简洁的工具栏；请求页的状态筛选（全部、进行中、已结束、失败）保持常驻。
+- **连接失败的原因：** 请求页会写明连接为什么失败（拒绝、超时、DNS、TLS、不可达、被断开）以及用的哪条线路，「失败」筛选也有了计数。直连会显示实际连到的地址。
+- **智能策略组：** 显示的成功率是真实的；结果太少的成员显示「刚开始统计」，不可用的成员写明原因，一次都没成功时不显示平均耗时。
+
 ## v0.3.8
 
 **Downloads.** `Linker_v0.3.8_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.8_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.8_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). The `linker_v0.3.8_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
