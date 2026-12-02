@@ -10,10 +10,16 @@ import xml.etree.ElementTree as ET
 
 
 def dump():
-    subprocess.run(["adb", "shell", "uiautomator", "dump", "/sdcard/ui.xml"],
-                   capture_output=True, timeout=30)
-    out = subprocess.run(["adb", "exec-out", "cat", "/sdcard/ui.xml"],
-                         capture_output=True, timeout=30).stdout
+    # uiautomator waits for the screen to go idle; give up after a while
+    # rather than hang the run (the caller retries).
+    try:
+        subprocess.run(["adb", "shell", "uiautomator", "dump", "--compressed", "/sdcard/ui.xml"],
+                       capture_output=True, timeout=15)
+        out = subprocess.run(["adb", "exec-out", "cat", "/sdcard/ui.xml"],
+                             capture_output=True, timeout=15).stdout
+    except subprocess.TimeoutExpired:
+        print("ui.py: uiautomator dump timed out", file=sys.stderr)
+        return None
     try:
         return ET.fromstring(out)
     except ET.ParseError:
