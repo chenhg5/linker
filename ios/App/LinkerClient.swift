@@ -76,6 +76,9 @@ struct APIError: LocalizedError, Decodable {
     var error: String
     var message: String
     var suggestion: String?
+    /// Which known problem this is, for the person's language (Words).
+    var reasonCode: String?
+    var reasonArgs: [String: String]?
 
     init(error: String, message: String, suggestion: String? = nil) {
         self.error = error
@@ -83,7 +86,13 @@ struct APIError: LocalizedError, Decodable {
         self.suggestion = suggestion
     }
 
+    /// The problem in the person's language when the code is known, else
+    /// the daemon's message; then the next step.
     var errorDescription: String? {
+        if let known = Words.reason(reasonCode, reasonArgs) {
+            if let hint = known.hint, !hint.isEmpty { return "\(known.text)\n\(hint)" }
+            return known.text
+        }
         if let suggestion, !suggestion.isEmpty { return "\(message)\n\(suggestion)" }
         return message
     }
@@ -91,7 +100,14 @@ struct APIError: LocalizedError, Decodable {
 
 struct Change: Decodable {
     var summary: String?
+    var summaryCode: String?
+    var summaryArgs: [String: String]?
     var warnings: [String]?
+
+    /// What the change did, in the person's language when the code is known.
+    var text: String {
+        Words.change(summaryCode, summaryArgs) ?? summary ?? ""
+    }
 }
 
 struct Status: Decodable {
@@ -143,6 +159,8 @@ struct Delay: Decodable {
     var name: String
     var ms: Int?
     var error: String?
+    /// What kind of failure error is (delay.timeout, ...).
+    var errorCode: String?
 }
 
 struct SelectRequest: Encodable {

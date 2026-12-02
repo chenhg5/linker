@@ -223,6 +223,8 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Shared texts match the desktop's
+        run: node ios/scripts/strings-from-i18n.mjs --check
       - name: Install XcodeGen
         run: brew install xcodegen
       - name: Build Linkerkit.xcframework

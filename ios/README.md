@@ -44,6 +44,14 @@ Running on a device needs an Apple Developer account with these capabilities on 
 
 Set the team, either in Xcode or with `xcodebuild DEVELOPMENT_TEAM=...`, and build with automatic signing. The first Connect asks the person to allow the VPN configuration.
 
+## Words
+
+`App/<lang>.lproj/Localizable.strings` holds the app's own texts.
+
+`App/<lang>.lproj/Shared.strings` holds the texts for what Linker reports by code: problems (`reason.*`), changes (`chg.*`) and latency failures. They are copied from the desktop app's `web/src/i18n.tsx`, so both apps say the same thing. `Words.swift` fills in the `{name}` placeholders.
+
+After changing those words on the desktop, run `node ios/scripts/strings-from-i18n.mjs`. CI checks that the files are current.
+
 ## How the parts talk
 
 - **App to daemon.** The app calls the daemon's HTTP API in process (`LinkerkitManager.call`), as JSON (docs/api.md).

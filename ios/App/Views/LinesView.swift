@@ -76,7 +76,9 @@ private struct MemberList: View {
                             if let ms = d.ms {
                                 Text("\(ms) ms").font(.caption.monospacedDigit()).foregroundStyle(latencyColor(ms))
                             } else {
-                                Text("Timeout").font(.caption).foregroundStyle(.red)
+                                Text(Words.delayFailure(d)?.label ?? String(localized: "Timeout"))
+                                    .font(.caption)
+                                    .foregroundStyle(.red)
                             }
                         }
                         if member == group.selected {
