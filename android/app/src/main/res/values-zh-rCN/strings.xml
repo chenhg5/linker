@@ -9,4 +9,13 @@
     <string name="about_title">关于</string>
     <string name="about_license">Linker 是自由软件，按 GNU GPL 第 3 版或更新版本授权。其中包含 sing-box（GPL-3.0-or-later）和其他开源组件。</string>
     <string name="about_source">源代码</string>
+    <string name="per_app_title">按应用 VPN</string>
+    <string name="per_app_body">选择哪些 App 使用 VPN。不使用 VPN 的 App 直接走你的网络，不受规则影响。</string>
+    <string name="per_app_all">全部 App</string>
+    <string name="per_app_include">只有选中的</string>
+    <string name="per_app_exclude">除了选中的</string>
+    <plurals name="per_app_choose">
+        <item quantity="other">选择 App（已选 %1$d 个）</item>
+    </plurals>
+    <string name="per_app_search">搜索 App</string>
 </resources>

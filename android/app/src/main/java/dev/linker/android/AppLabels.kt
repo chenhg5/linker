@@ -30,6 +30,17 @@ class AppLabels(context: Context) {
         }
     }
 
+    /** Apps people open (a launcher entry), but Linker: what the per-app list offers. */
+    fun launchable(self: String): List<Pair<String, String>> {
+        val intent = android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(intent, 0)
+            .map { it.activityInfo.packageName }
+            .distinct()
+            .filter { it != self }
+            .map { it to (label(it) ?: it) }
+            .sortedBy { it.second.lowercase() }
+    }
+
     fun icon(pkg: String, sizePx: Int): ImageBitmap? {
         icons[pkg]?.let { return it }
         if (pkg in missing) return null

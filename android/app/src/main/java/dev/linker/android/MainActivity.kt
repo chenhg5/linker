@@ -139,7 +139,7 @@ private fun App(state: AppState, labels: AppLabels) {
                     onTest = { names -> scope.launch { state.test(names) } },
                 )
                 Tab.Requests -> RequestsScreen(state, labels)
-                Tab.Settings -> SettingsScreen(state)
+                Tab.Settings -> SettingsScreen(state, labels)
             }
         }
     }

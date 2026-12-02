@@ -701,7 +701,11 @@ type Settings struct {
 	// run without asking. App only, like MenuBarSpeed: nil when unchanged
 	// (PUT) or outside the app (GET).
 	QuickLinksTrusted *[]string `json:"quick_links_trusted,omitempty"`
-	DryRun            bool      `json:"dry_run,omitempty"`
+	// Android is the profile's android section (Linker for Android's
+	// per-app VPN). GET leaves it out when it is not set; a PUT without it
+	// keeps it.
+	Android *profile.Android `json:"android,omitempty"`
+	DryRun  bool             `json:"dry_run,omitempty"`
 }
 
 // SettingsPatch is PATCH /v1/settings: only the fields given change, so
@@ -721,7 +725,10 @@ type SettingsPatch struct {
 	LaunchAtLogin        *bool                         `json:"launch_at_login,omitempty"`
 	MenuBarSpeed         *bool                         `json:"menu_bar_speed,omitempty"`
 	QuickLinksTrusted    *[]string                     `json:"quick_links_trusted,omitempty"`
-	DryRun               bool                          `json:"dry_run,omitempty"`
+	// Android replaces the android section as a whole; per_app "off" with
+	// no apps removes it.
+	Android *profile.Android `json:"android,omitempty"`
+	DryRun  bool             `json:"dry_run,omitempty"`
 }
 
 // DNSHostSet is POST /v1/dns/hosts/set: map one name (router.lan,

@@ -13,4 +13,14 @@
     <string name="about_title">About</string>
     <string name="about_license">Linker is free software under the GNU GPL, version 3 or later. It includes sing-box (GPL-3.0-or-later) and other open-source parts.</string>
     <string name="about_source">Source code</string>
+    <string name="per_app_title">Per-app VPN</string>
+    <string name="per_app_body">Choose which apps use the VPN. Apps outside it use your network directly, whatever the rules say.</string>
+    <string name="per_app_all">All apps</string>
+    <string name="per_app_include">Only selected</string>
+    <string name="per_app_exclude">All but selected</string>
+    <plurals name="per_app_choose">
+        <item quantity="one">Choose apps (%1$d selected)</item>
+        <item quantity="other">Choose apps (%1$d selected)</item>
+    </plurals>
+    <string name="per_app_search">Search apps</string>
 </resources>

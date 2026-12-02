@@ -495,6 +495,8 @@ func init() {
 				{Name: "tailscale-bypass", Kind: KindString, Usage: "true or false: opt-in tailnet/process bypass in enhanced mode"},
 				{Name: "launch-at-login", Kind: KindString, Usage: "true or false (only when the Linker app runs)"},
 				{Name: "menu-bar-speed", Kind: KindString, Usage: "true or false: speed next to the menu-bar icon (only when the Linker app runs)"},
+				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)"},
+				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
 			},
 			Example: "linker settings set --listen 127.0.0.1:7899",
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -514,6 +516,24 @@ func init() {
 				}
 				if v := e.Strs("dns-direct"); len(v) > 0 {
 					req.DNSDirect = &v
+				}
+				if e.Has("android-per-app") || len(e.Strs("android-app")) > 0 {
+					// The section is replaced as a whole: keep what is not given.
+					cur, err := get[api.Settings]("/v1/settings")(ctx, e)
+					if err != nil {
+						return nil, err
+					}
+					a := profile.Android{}
+					if c := cur.(api.Settings).Android; c != nil {
+						a = *c
+					}
+					if e.Has("android-per-app") {
+						a.PerApp = e.Str("android-per-app")
+					}
+					if v := e.Strs("android-app"); len(v) > 0 {
+						a.Apps = v
+					}
+					req.Android = &a
 				}
 				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "menu-bar-speed": &req.MenuBarSpeed} {
 					if v := e.Str(flag); v != "" {

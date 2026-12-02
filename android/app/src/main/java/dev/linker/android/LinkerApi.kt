@@ -77,6 +77,12 @@ class LinkerApi(private val manager: Manager) {
     suspend fun importNodes(text: String): Int =
         call("POST", "/v1/nodes/import", JSONObject().put("text", text)).optJSONArray("imported")?.length() ?: 0
 
+    suspend fun perApp(): PerApp = PerApp.fromSettings(call("GET", "/v1/settings"))
+
+    /** Replaces the per-app VPN (PATCH /v1/settings changes only it). */
+    suspend fun setPerApp(p: PerApp) =
+        call("PATCH", "/v1/settings", JSONObject().put("android", JSONObject().put("per_app", p.mode).put("apps", JSONArray(p.apps))))
+
     /** Tests latency of the named nodes (or a group's members). */
     suspend fun test(names: List<String>) =
         call("POST", "/v1/test", JSONObject().put("names", JSONArray(names)))
