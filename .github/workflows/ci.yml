@@ -208,6 +208,10 @@ jobs:
           arch: x86_64
           # A phone's screen (1080x2400), so screenshots show real detail.
           profile: pixel_6
+          # The full-size screen needs more than the defaults, or system apps
+          # stop responding and their dialogs cover the app.
+          cores: 4
+          ram-size: 4096M
           disable-animations: true
           emulator-options: -no-window -no-snapshot -noaudio -no-boot-anim -gpu swiftshader_indirect
           # A hung step must not use up the job: the logs and screenshots

@@ -127,6 +127,10 @@ start_with() {
 	sleep 2
 }
 
+# A slow emulator can make system apps stop responding; their dialogs
+# would cover the app under test.
+adb shell settings put global hide_error_dialogs 1
+
 adb install -r -t "$APK" > "$T/install.log" 2>&1 && ok "install the APK" || { bad "install the APK"; cat "$T/install.log"; exit 1; }
 
 # 1. Every app through the VPN; the IP rule sends the TEST-NET address
