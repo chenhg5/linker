@@ -7,7 +7,21 @@ import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, exitPath, mainGroup } from "../simple";
 import { delayStale, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
-import { ActiveFilters, count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterPopover, FilterSection, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
+import {
+  ActiveFilters,
+  count,
+  CurrentTag,
+  currentBar,
+  currentTint,
+  DelayCell,
+  FilterChips,
+  FilterPopover,
+  FilterSection,
+  FilterSummary,
+  SearchToggle,
+  useDebounced,
+  useStored,
+} from "../components/filters";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
@@ -335,7 +349,9 @@ export default function Locations() {
               <span className="truncate text-[13.5px] font-semibold">
                 {curPlace.place} · {curPlace.nick || curPlace.label}
               </span>
-              {viaGroup && <span className="hidden truncate text-[12px] text-muted md:inline">{t("loc.currentVia", { chain: [...path, current].join(" → ") })}</span>}
+              {viaGroup && (
+                <span className="hidden truncate text-[12px] text-muted md:inline">{t("loc.currentVia", { chain: [...path, current].join(" → ") })}</span>
+              )}
             </div>
             <DelayCell d={curDelay} inline className="shrink-0 text-[12.5px]" empty={<span className="text-muted">{t("loc.notTested")}</span>} />
             {cur && (
@@ -403,17 +419,20 @@ export default function Locations() {
                   label={t("loc.filterRegion")}
                   value={regionOn}
                   onChange={pickRegion}
-                  options={regionOptions.map(([k, label]) => ({
-                    key: k,
-                    label: (
-                      <>
-                        {k !== UNKNOWN && <Flag code={k} size={14} />}
-                        {label}
-                      </>
-                    ),
-                    title: label,
-                    count: regionCounts.get(k) ?? 0,
-                  }))}
+                  // A region other filters leave empty gives its place to one with lines.
+                  options={regionOptions
+                    .filter(([k]) => (regionCounts.get(k) ?? 0) > 0 || k === regionOn)
+                    .map(([k, label]) => ({
+                      key: k,
+                      label: (
+                        <>
+                          {k !== UNKNOWN && <Flag code={k} size={14} />}
+                          {label}
+                        </>
+                      ),
+                      title: label,
+                      count: regionCounts.get(k) ?? 0,
+                    }))}
                 />
               ) : (
                 <div className="flex-1" />
@@ -455,7 +474,9 @@ export default function Locations() {
                 </FilterSection>
               </FilterPopover>
             </div>
-            <ActiveFilters items={srcOn !== "all" ? [{ key: "src", label: srcOptions.find(([k]) => k === srcOn)?.[1] ?? srcOn, clear: () => pickSrc("all") }] : []} />
+            <ActiveFilters
+              items={srcOn !== "all" ? [{ key: "src", label: srcOptions.find(([k]) => k === srcOn)?.[1] ?? srcOn, clear: () => pickSrc("all") }] : []}
+            />
             <FilterSummary active={filtered || needle !== ""} onClear={clear} text={t("loc.shown", { n: rows.length, total: all.length })} />
           </div>
         )}

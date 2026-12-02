@@ -680,6 +680,9 @@ async function interactions(browser, base, api, shots) {
           900,
         );
         if ((await shown.innerText()).match(/of (\d+)/)?.[1] !== total) throw new Error(`summary: ${await shown.innerText()}, ${total} lines`);
+        // Regions the search leaves empty give their place up: no "0" chips.
+        const counts = await page.locator('main [role=group][aria-label="Region"] > button').allInnerTexts();
+        if (counts.some((c) => /\s0$/.test(c.trim()))) throw new Error(`empty regions still shown: ${counts.join(", ")}`);
         await page.keyboard.press("Escape");
         await until(async () => (await shown.count()) === 0 && (await page.locator("main [data-search]").count()) === 0, "search cleared and folded");
         await page.keyboard.press("Control+f");
