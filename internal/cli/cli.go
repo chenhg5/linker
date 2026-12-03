@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"sort"
 	"strings"
 
@@ -63,6 +64,9 @@ type FlagSpec struct {
 	Usage    string   `json:"usage"`
 	Required bool     `json:"required,omitempty"`
 	Default  string   `json:"default,omitempty"`
+	// Enum lists the only values the flag takes (each value, for a
+	// repeatable flag). The CLI refuses others before calling the daemon.
+	Enum []string `json:"enum,omitempty"`
 }
 
 // Command is one `noun verb` command.
@@ -142,8 +146,9 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	help := global.Bool("help", false, "show help")
 	global.BoolVar(help, "h", false, "show help")
 	if err := global.Parse(args); err != nil {
-		fmt.Fprintln(stderr, err)
-		return ExitUsage
+		jsonOut := !isTerminal(stdout) || slices.Contains(args, "--json") || slices.Contains(args, "-json")
+		return fail(stderr, jsonOut, &api.Error{Code: api.CodeBadRequest, Message: err.Error(),
+			Suggestion: "global flags are --home, --json and --help, before the command; run `linker --help`"})
 	}
 	rest := global.Args()
 	jsonOut := *asJSON || !isTerminal(stdout)
@@ -208,6 +213,9 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			return fail(stderr, jsonOut, &api.Error{Code: api.CodeBadRequest, Message: "--" + f.Name + " is required",
 				Suggestion: "run `linker " + cmd.name() + " --help`"})
 		}
+	}
+	if err := checkEnums(cmd, env); err != nil {
+		return fail(stderr, jsonOut, err)
 	}
 	if *home != "" {
 		env.Home = *home
@@ -305,6 +313,32 @@ func isTerminal(w io.Writer) bool {
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
+// checkEnums refuses a value outside a flag's Enum as a usage error that
+// names the allowed values, before anything reaches the daemon.
+func checkEnums(cmd *Command, env *Env) error {
+	for _, f := range cmd.Flags {
+		if len(f.Enum) == 0 || !env.set[f.Name] {
+			continue
+		}
+		var vals []string
+		switch f.Kind {
+		case KindString:
+			vals = []string{env.Str(f.Name)}
+		case KindStrings:
+			for _, v := range env.Strs(f.Name) {
+				vals = append(vals, strings.Split(v, ",")...)
+			}
+		}
+		for _, v := range vals {
+			if v = strings.TrimSpace(v); v != "" && !slices.Contains(f.Enum, v) {
+				return &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf("--%s %q: want %s", f.Name, v, strings.Join(f.Enum, ", ")),
+					Suggestion: fmt.Sprintf("--%s takes %s", f.Name, strings.Join(f.Enum, "|"))}
+			}
+		}
+	}
+	return nil
+}
+
 func printHelp(w io.Writer, c *Command) {
 	if c != nil {
 		fmt.Fprintf(w, "linker %s — %s\n\nFlags:\n", c.name(), c.Summary)
@@ -314,8 +348,14 @@ func printHelp(w io.Writer, c *Command) {
 				req = " (required)"
 			}
 			kind := string(f.Kind)
+			if len(f.Enum) > 0 {
+				kind = strings.Join(f.Enum, "|")
+			}
 			if f.Kind == KindStrings {
-				kind = "string, repeatable"
+				kind += ", repeatable"
+				if len(f.Enum) == 0 {
+					kind = "string, repeatable"
+				}
 			}
 			fmt.Fprintf(w, "  --%s <%s>%s\n      %s\n", f.Name, kind, req, f.Usage)
 		}

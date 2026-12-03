@@ -1178,6 +1178,9 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 
 // SetMode switches rule / global / direct.
 func (s *Service) SetMode(req api.ModeRequest) (api.Change, error) {
+	if !slices.Contains([]string{profile.ModeRule, profile.ModeGlobal, profile.ModeDirect}, req.Mode) {
+		return api.Change{}, errorf(api.CodeBadRequest, "mode is rule, global or direct", "mode %q: want rule, global or direct", req.Mode)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.prof.Clone()
