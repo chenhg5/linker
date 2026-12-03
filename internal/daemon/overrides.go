@@ -10,6 +10,7 @@ import (
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
+	"gopkg.in/yaml.v3"
 )
 
 // OverrideNoDiff is the warning that a change has no diff because the
@@ -287,18 +288,37 @@ func noOverride(name string) error {
 
 // SetOverride adds an override, or replaces the one with the same name in
 // place. Secrets shown as placeholders keep their saved values.
-func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
+func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideSetResult, error) {
+	in := req.Override
+	fromYAML := strings.TrimSpace(req.YAML) != ""
+	if fromYAML {
+		if len(req.YAML) > maxCVRBytes {
+			return api.OverrideSetResult{}, errorf(api.CodeInvalid, "split it into smaller overrides", "%s: the override is %d bytes, at most %d", profile.OverrideTooLarge, len(req.YAML), maxCVRBytes)
+		}
+		in = profile.Override{}
+		dec := yaml.NewDecoder(strings.NewReader(req.YAML))
+		dec.KnownFields(true) // a misspelt key is an error, not an empty override
+		if err := dec.Decode(&in); err != nil {
+			return api.OverrideSetResult{}, errorf(api.CodeBadRequest, "give one override: name, scope, enabled, nodes, groups, rules", "override YAML: %v", err)
+		}
+	}
 	// A copy: the saved profile must not share slices or maps with the
 	// caller's value, which secrets are merged into.
-	o := overrideCopy(req.Override)
+	o := overrideCopy(in)
 	o.Name = strings.TrimSpace(o.Name)
 	if o.Name == "" {
-		return api.OverrideChange{}, errorf(api.CodeBadRequest, "give the override a name", "an override needs a name")
+		return api.OverrideSetResult{}, errorf(api.CodeBadRequest, "give the override a name", "an override needs a name")
 	}
 	if o.Scope == "" {
 		o.Scope = profile.OverrideScopeAll
 	}
-	return s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", o.Name), req.DryRun, func(p *profile.Profile) error {
+	var read *profile.Override
+	if fromYAML {
+		c := overrideCopy(o)
+		maskOverride(&c)
+		read = &c
+	}
+	ch, err := s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", o.Name), req.DryRun, func(p *profile.Profile) error {
 		kept, err := mergeOverrideSecrets(&o, p.Overrides)
 		if err != nil {
 			return err
@@ -311,6 +331,10 @@ func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
 		s.pinHeaders(p, kept)
 		return nil
 	})
+	if err != nil {
+		return api.OverrideSetResult{}, err
+	}
+	return api.OverrideSetResult{OverrideChange: ch, Override: read}, nil
 }
 
 // RemoveOverride removes an override.

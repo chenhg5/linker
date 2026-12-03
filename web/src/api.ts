@@ -854,7 +854,130 @@ export const api = {
   profile: (secrets = false) => call<{ yaml: string; revision: string; secrets_hidden?: boolean }>("GET", `/v1/profile${secrets ? "?secrets=true" : ""}`),
   putProfile: (yaml: string, revision: string, dryRun = false) =>
     call<Change>("PUT", "/v1/profile", { yaml, revision, dry_run: dryRun }),
+  // Overrides (docs/profile.md, "Overrides"). Listed without secrets (***);
+  // saving the placeholders back keeps the saved values. Every change
+  // answers with its diff; dry_run only previews it.
+  overrides: () => call<OverrideList>("GET", "/v1/overrides"),
+  setOverride: (override: Override, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/set", { override, dry_run }),
+  // The override as YAML, read and checked by the daemon; the result has it as read.
+  setOverrideYAML: (yaml: string, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/set", { yaml, dry_run }),
+  enableOverride: (name: string, enabled: boolean, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/enable", { name, enabled, dry_run }),
+  moveOverride: (name: string, to: number, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/move", { name, to, dry_run }),
+  removeOverride: (name: string, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/remove", { name, dry_run }),
+  importCVR: (req: { yaml: string; kind?: CVRKind; name?: string; scope?: string; dry_run?: boolean }) => call<OverrideCVRResult>("POST", "/v1/overrides/import-cvr", req),
 };
+
+// Override is one set of the person's own changes kept apart from what
+// subscriptions and imports bring (internal/profile/overrides.go).
+export interface Override {
+  name: string;
+  scope: string; // "all" or "subscription:<name>"
+  enabled?: boolean; // absent: on
+  nodes?: OverrideNodes;
+  groups?: OverrideGroups;
+  rules?: OverrideRules;
+}
+
+export interface OverrideNodes {
+  remove?: string[]; // regular expressions on node names
+  patch?: NodePatch[];
+  add?: ProxyEntry[];
+  via?: Record<string, string>; // chains for the nodes add adds
+}
+
+export interface NodePatch {
+  match: string;
+  set?: Record<string, unknown>;
+  via?: string;
+  servers?: string[]; // set by Linker: where transport.headers values go
+}
+
+// ProxyEntry is a share link ({uri, name?}) or a node's fields.
+export interface ProxyEntry {
+  uri?: string;
+  name?: string;
+  type?: string;
+  server?: string;
+  port?: number;
+  [field: string]: unknown;
+}
+
+export interface GroupDef {
+  name: string;
+  type: string;
+  proxies?: string[];
+  use?: string[];
+  filter?: string;
+  [field: string]: unknown;
+}
+
+export interface MemberOps {
+  prepend?: string[];
+  append?: string[];
+  delete?: string[];
+}
+
+export interface OverrideGroups {
+  prepend?: GroupDef[];
+  append?: GroupDef[];
+  delete?: string[];
+  members?: Record<string, MemberOps>;
+}
+
+export interface OverrideRules {
+  prepend?: string[];
+  append?: string[];
+  delete?: string[];
+}
+
+export interface OverrideWarning {
+  override: string;
+  code: string; // override.no_match, scope_missing, field_unsupported, insecure, name_taken, header_skipped, via_plaintext, no_diff
+  text: string; // English
+  node?: string;
+}
+
+export interface OverrideInfo extends Override {
+  active: boolean; // on, and its subscription exists
+  warnings?: OverrideWarning[];
+}
+
+export interface OverrideList {
+  overrides: OverrideInfo[];
+  patch_fields: string[];
+}
+
+export interface OverrideDiff {
+  nodes: { added?: string[]; removed?: string[]; changed?: { name: string; field: string; from?: string; to?: string }[] };
+  groups: { added?: string[]; removed?: string[]; members?: { group: string; added?: string[]; removed?: string[]; order_from?: string[]; order_to?: string[] }[] };
+  rules: { added?: { line: string; at: number }[]; removed?: string[]; moved?: { line: string; from: number; to: number }[] };
+  insecure?: string[]; // nodes whose certificate checks the change turns off
+  warnings?: OverrideWarning[];
+}
+
+export interface OverrideChange extends Change {
+  changed?: boolean;
+  diff: OverrideDiff;
+  override?: Override; // set from YAML: the override as read (secrets ***)
+}
+
+export type CVRKind = "" | "rules" | "proxies" | "groups" | "merge";
+
+export interface OverrideCVRResult extends OverrideChange {
+  override: Override;
+  rule_sets?: { name: string }[];
+  skipped?: { item: string; reason: string }[];
+}
+
+// KeptOverride is an override a Clash or Surge import keeps; switched_off:
+// it no longer fits the imported routing, so the import turned it off.
+export interface KeptOverride {
+  name: string;
+  scope: string;
+  enabled: boolean;
+  switched_off?: boolean;
+  warnings?: string[];
+}
 
 export interface ProfileBackup {
  id: string;
@@ -899,6 +1022,7 @@ export interface ProfileImportResult extends Change {
   // Settings of this computer the config sets differently: kept unless
   // named in the request's override. dns.hosts and dns.policy are counts.
   settings?: ImportSetting[];
+  overrides?: KeptOverride[]; // the profile's overrides, kept and applied to the imported routing
 }
 
 export interface ImportSetting {

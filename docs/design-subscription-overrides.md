@@ -76,6 +76,8 @@ Open question for review: CVR applies a profile's overrides only while that prof
 | `groups` | `prepend`, `append`, `delete`, `members` (`prepend`, `append`, `delete` per group) | whole group names; members by whole name |
 | `rules` | `prepend`, `append`, `delete` | whole rule lines after normalising (case of the type, spaces, `no-resolve` position), as the Rules page already does |
 
+`nodes.via` (added node name → node or group) chains the nodes the override's own `add` brings, since patches run before `add` and never see added nodes.
+
 Fields `patch.set` may change are the node model's (`internal/node`) non-secret tuning fields, named as in `proxies:`: `tls.sni`, `tls.insecure`, `tls.alpn`, `tls.fingerprint`, `transport.host`, `transport.path`, `transport.headers`, `up_mbps`, `down_mbps`, `ports`, `hop_interval`, `congestion`, `udp_relay_mode`, `zero_rtt`, `heartbeat`, and AnyTLS's idle-session settings. A field the node's protocol does not use is skipped for that node with a warning (`override.field_unsupported`), not an error. Fields Clash users often want and the node model has no place for yet (`udp`, `tfo`, `mptcp`, `ip-version`, multiplexing) are out of scope until the node model and compiler learn them; the override then gains them with no format change.
 
 ### What it cannot do

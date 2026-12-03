@@ -442,3 +442,29 @@ func TestOverrideChangeItems(t *testing.T) {
 		t.Fatalf("changes %+v", ch.Changes)
 	}
 }
+
+// The app's YAML editor sends the override as text: the server reads it
+// (strictly), answers with it as read, secrets masked, and saves it like
+// the same override given as fields.
+func TestOverrideSetYAML(t *testing.T) {
+	s, _, _ := newTempService(t)
+	ch, err := s.SetOverride(api.OverrideSet{YAML: addedOverride, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ch.Override == nil || ch.Override.Name != "Added" || len(ch.Override.Nodes.Add) != 1 || strings.Join(ch.Diff.Nodes.Added, ",") != "TLS node" {
+		t.Fatalf("result %+v", ch)
+	}
+	noOverrideSecrets(t, "YAML dry run", ch)
+	if _, err := s.SetOverride(api.OverrideSet{YAML: "name: Bad\nrulez: {prepend: [x]}\n", DryRun: true}); err == nil || !strings.Contains(err.Error(), "rulez") {
+		t.Fatalf("a misspelt key was read: %v", err)
+	}
+	// Without YAML the result carries no override.
+	plain, err := s.SetOverride(api.OverrideSet{Override: parseOverride(t, addedOverride)})
+	if err != nil || plain.Override != nil {
+		t.Fatalf("%+v %v", plain, err)
+	}
+	if l := s.Overrides(false); len(l.Overrides) != 1 || l.Overrides[0].Name != "Added" {
+		t.Fatalf("list %+v", l)
+	}
+}
