@@ -37,6 +37,11 @@
 "chg.nodes.imported" = "Imported {count, plural, one {# line} other {# lines}}";
 "chg.nodes.located" = "Line regions updated";
 "chg.nodes.removed" = "Removed {count, plural, one {# line} other {# lines}}";
+"chg.override.disabled" = "Override {name} switched off";
+"chg.override.enabled" = "Override {name} switched on";
+"chg.override.moved" = "Override {name} moved to position {to}";
+"chg.override.removed" = "Override {name} removed";
+"chg.override.set" = "Override {name} saved";
 "chg.profile.clash" = "Configuration replaced from the Clash config";
 "chg.profile.replaced" = "Configuration replaced";
 "chg.profile.surge" = "Surge config imported";

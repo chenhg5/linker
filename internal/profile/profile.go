@@ -370,6 +370,10 @@ type Resolved struct {
 	OverrideWarnings []OverrideWarning
 	// OverrideOwner says which rules and groups overrides added.
 	OverrideOwner OverrideOwner
+	// HeaderReach is, by HeaderKey, the servers (ServerKey) of the nodes
+	// each patch with transport.headers matches, whether or not they got
+	// the headers.
+	HeaderReach map[string][]string
 }
 
 // limitLines keeps, in the main group and the automatic (url-test) groups
@@ -779,6 +783,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		return nil, errors.Join(errs...)
 	}
 	r.OverrideWarnings = warns
+	r.HeaderReach = nodeOps.headerReach()
 	return r, nil
 }
 
