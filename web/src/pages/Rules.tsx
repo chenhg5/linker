@@ -8,6 +8,7 @@ import { PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { RuleEditor } from "../components/RuleEditor";
 import { TemporaryRules } from "../components/TemporaryRules";
 import { Modules } from "../components/Modules";
+import { RuleSets } from "../components/RuleSets";
 import { EditOverride, OverrideMark } from "../components/Overrides";
 
 // Rule types read as quiet pills; a small dot tells the families apart.
@@ -384,6 +385,7 @@ export default function Rules() {
           </div>
         )}
         <p className="mt-3 text-[12px] text-muted">{t("rules.footHint")}</p>
+        <RuleSets onChanged={reload} />
       </div>
       {override && <EditOverride name={override} onClose={() => setOverride(undefined)} onSaved={() => (reload(), refresh())} />}
       {editing && types && (
