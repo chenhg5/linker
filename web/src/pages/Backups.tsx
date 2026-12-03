@@ -449,6 +449,11 @@ export default function Backups() {
             <p className="mt-1 text-[12px] leading-relaxed text-muted">
               {t("backup.localHint")}
             </p>
+            {!!data?.unreadable?.length && (
+              <p className="mt-2 rounded-lg bg-warn/10 px-3 py-2 text-[12px] text-warn" role="status" data-backup-unreadable>
+                {t("backup.unreadable", { n: data.unreadable.length })}
+              </p>
+            )}
           </div>
           {error ? (
             <div className="card p-5" role="alert">

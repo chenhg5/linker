@@ -126,7 +126,7 @@ func TestStoreSkipsUnreadableFiles(t *testing.T) {
 	if err != nil || len(list) != 2 || len(unreadable) != 1 || unreadable[0] != bad {
 		t.Fatalf("scan: %d listed, unreadable %v, %v", len(list), unreadable, err)
 	}
-	if s.Count() != 3 {
+	if s.Count() != 2 { // the unreadable file is not counted
 		t.Fatalf("count %d", s.Count())
 	}
 	if _, err := os.Stat(filepath.Join(s.Dir, bad+".json")); err != nil {

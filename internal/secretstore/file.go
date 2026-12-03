@@ -77,23 +77,29 @@ func (f *fileStore) key(create bool) ([]byte, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	// O_EXCL: if another process made the key meanwhile, use that one.
-	out, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if os.IsExist(err) {
-		return f.key(false)
+	// Written whole to a temporary file, then linked into place: another
+	// process never reads half a key, and if it made one meanwhile, the
+	// link fails and that key is used.
+	tmp, err := os.CreateTemp(f.dir, "key.*.tmp")
+	if err != nil {
+		return nil, err
+	}
+	name := tmp.Name()
+	defer os.Remove(name)
+	_, err = tmp.Write(b)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
 	}
 	if err != nil {
 		return nil, err
 	}
-	_, err = out.Write(b)
-	if err == nil {
-		err = out.Sync()
-	}
-	if cerr := out.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		os.Remove(p)
+	if err := os.Link(name, p); err != nil {
+		if os.IsExist(err) {
+			return f.key(false)
+		}
 		return nil, err
 	}
 	return b, syncDir(f.dir)
