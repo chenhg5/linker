@@ -16,6 +16,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -56,6 +57,9 @@ const (
 	KindBool    FlagKind = "bool"
 	KindInt     FlagKind = "int"
 	KindStrings FlagKind = "strings" // repeatable
+	// KindOnOff turns a setting on or off, and leaving it out keeps it:
+	// --name (on), --name=false, --name false, --no-name (off).
+	KindOnOff FlagKind = "on-off"
 )
 
 // FlagSpec describes one flag.
@@ -203,6 +207,10 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 			m := &multi{}
 			fs.Var(m, f.Name, f.Usage)
 			env.vals[f.Name] = m
+		case KindOnOff:
+			v := new(string)
+			fs.Var(onOff{v}, f.Name, f.Usage)
+			env.vals[f.Name] = v
 		}
 	}
 	if cmd.DryRun {
@@ -210,7 +218,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	cmdHelp := fs.Bool("help", false, "show help")
 	fs.BoolVar(cmdHelp, "h", false, "show help")
-	if err := fs.Parse(flagArgs); err != nil {
+	if err := fs.Parse(onOffArgs(cmd, flagArgs)); err != nil {
 		return fail(stderr, jsonOut, &api.Error{Code: api.CodeBadRequest, Message: err.Error(), Suggestion: "run `linker " + cmd.name() + " --help`"})
 	}
 	env.set = map[string]bool{}
@@ -394,6 +402,65 @@ func isTerminal(w io.Writer) bool {
 	return err == nil && st.Mode()&os.ModeCharDevice != 0
 }
 
+// onOff is a KindOnOff flag's value: "true", "false", or "" when not given.
+type onOff struct{ v *string }
+
+func (o onOff) String() string {
+	if o.v == nil {
+		return ""
+	}
+	return *o.v
+}
+func (o onOff) IsBoolFlag() bool { return true }
+func (o onOff) Set(s string) error {
+	b, err := strconv.ParseBool(s)
+	if err != nil {
+		return fmt.Errorf("want true or false")
+	}
+	*o.v = strconv.FormatBool(b)
+	return nil
+}
+
+// onOffArgs reads the forms on-off flags take: "--name false" (a value
+// after a space, as these flags always took) becomes --name=false, and
+// --no-name becomes --name=false.
+func onOffArgs(cmd *Command, args []string) []string {
+	onoff := map[string]bool{}
+	for _, f := range cmd.Flags {
+		if f.Kind == KindOnOff {
+			onoff[f.Name] = true
+		}
+	}
+	if len(onoff) == 0 {
+		return args
+	}
+	out := make([]string, 0, len(args))
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		if a == "--" {
+			return append(out, args[i:]...)
+		}
+		name := strings.TrimLeft(a, "-")
+		if !strings.HasPrefix(a, "-") || strings.Contains(name, "=") {
+			out = append(out, a)
+			continue
+		}
+		if n, ok := strings.CutPrefix(name, "no-"); ok && onoff[n] {
+			out = append(out, "--"+n+"=false")
+			continue
+		}
+		if onoff[name] && i+1 < len(args) {
+			if _, err := strconv.ParseBool(args[i+1]); err == nil {
+				out = append(out, "--"+name+"="+args[i+1])
+				i++
+				continue
+			}
+		}
+		out = append(out, a)
+	}
+	return out
+}
+
 // checkEnums refuses a value outside a flag's Enum as a usage error that
 // names the allowed values, before anything reaches the daemon.
 func checkEnums(cmd *Command, env *Env) error {
@@ -431,6 +498,10 @@ func printHelp(w io.Writer, c *Command) {
 			kind := string(f.Kind)
 			if len(f.Enum) > 0 {
 				kind = strings.Join(f.Enum, "|")
+			}
+			if f.Kind == KindOnOff {
+				fmt.Fprintf(w, "  --%s[=true|false], --no-%s%s\n      %s\n", f.Name, f.Name, req, f.Usage)
+				continue
 			}
 			if f.Kind == KindStrings {
 				kind += ", repeatable"

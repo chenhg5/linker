@@ -140,9 +140,18 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		if s.appExe == "" {
 			return api.Change{}, errorf(api.CodeUnsupported, "linker:// links are handled by the Linker app", "not running inside the Linker app")
 		}
+		s.mu.Lock()
+		trusted := slices.Clone(s.st.QuickLinksTrusted)
+		s.mu.Unlock()
 		for _, k := range *req.QuickLinksTrusted {
 			if !slices.Contains(quickaction.TrustableKinds, k) {
 				return api.Change{}, errorf(api.CodeBadRequest, "quick_links_trusted takes "+strings.Join(quickaction.TrustableKinds, ", "), "unknown kind of link %q", k)
+			}
+			// Trust is given only by the person, in the app's confirmation
+			// of a link: settings can take it back, never grant it, so no
+			// program can make links run without asking.
+			if !slices.Contains(trusted, k) {
+				return api.Change{}, errorf(api.CodeBadRequest, "trust is given in the app, when a link asks; settings can only take it back", "%q links are not trusted now", k)
 			}
 		}
 		if !req.DryRun {

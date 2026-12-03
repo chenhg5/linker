@@ -29,7 +29,7 @@ func TestSkillCommandsExist(t *testing.T) {
 			}
 			found := false
 			for _, fs := range c.Flags {
-				found = found || fs.Name == f[1]
+				found = found || fs.Name == f[1] || fs.Kind == KindOnOff && "no-"+fs.Name == f[1]
 			}
 			if !found {
 				t.Errorf("%s: no flag --%s", m[0], f[1])

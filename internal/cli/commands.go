@@ -580,13 +580,15 @@ func init() {
 			Noun: "settings", Verb: "set", Summary: "change everyday settings (unset flags keep their value)", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "listen", Kind: KindString, Usage: "local HTTP+SOCKS proxy, e.g. 127.0.0.1:7890"},
-				{Name: "allow-lan", Kind: KindString, Usage: "true or false: let other devices use the proxy"},
+				{Name: "browser-listen", Kind: KindString, Usage: "the browser extension's local address, e.g. 127.0.0.1:7891 (empty: none)"},
+				{Name: "quick-links-trusted", Kind: KindStrings, Usage: "the kinds of linker:// link that still run without asking: a subset of the trusted ones, or none (trust itself is given in the app, when a link asks)", Enum: []string{"mode", "select", "route", "none"}},
+				{Name: "allow-lan", Kind: KindOnOff, Usage: "let other devices use the proxy"},
 				{Name: "test-url", Kind: KindString, Usage: "latency test URL"},
 				{Name: "dns-remote", Kind: KindStrings, Usage: "resolver for proxied traffic (repeatable)"},
 				{Name: "dns-direct", Kind: KindStrings, Usage: "resolver for direct traffic (repeatable; system = OS resolver)"},
-				{Name: "tailscale-bypass", Kind: KindString, Usage: "true or false: opt-in tailnet/process bypass in enhanced mode"},
-				{Name: "launch-at-login", Kind: KindString, Usage: "true or false (only when the Linker app runs)"},
-				{Name: "menu-bar-speed", Kind: KindString, Usage: "true or false: speed next to the menu-bar icon (only when the Linker app runs)"},
+				{Name: "tailscale-bypass", Kind: KindOnOff, Usage: "opt-in tailnet/process bypass in enhanced mode"},
+				{Name: "launch-at-login", Kind: KindOnOff, Usage: "start Linker when you log in (only when the Linker app runs)"},
+				{Name: "menu-bar-speed", Kind: KindOnOff, Usage: "speed next to the menu-bar icon (only when the Linker app runs)"},
 				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)", Enum: []string{"off", "include", "exclude"}},
 				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
 			},
@@ -602,6 +604,21 @@ func init() {
 				if e.Has("test-url") {
 					v := e.Str("test-url")
 					req.TestURL = &v
+				}
+				if e.Has("browser-listen") {
+					v := e.Str("browser-listen")
+					req.BrowserListen = &v
+				}
+				if v := e.Strs("quick-links-trusted"); len(v) > 0 {
+					kinds := []string{}
+					for _, k := range v {
+						for _, k := range strings.Split(k, ",") {
+							if k = strings.TrimSpace(k); k != "" && k != "none" {
+								kinds = append(kinds, k)
+							}
+						}
+					}
+					req.QuickLinksTrusted = &kinds
 				}
 				if v := e.Strs("dns-remote"); len(v) > 0 {
 					req.DNSRemote = &v
@@ -813,16 +830,16 @@ func init() {
 		{
 			Noun: "notification", Verb: "set", Summary: "turn kinds of notifications on or off (unset flags keep their value)", DryRun: true,
 			Flags: []FlagSpec{
-				{Name: "subscription", Kind: KindString, Usage: "true or false: a plan expiring, expired or running out of data"},
-				{Name: "enhanced", Kind: KindString, Usage: "true or false: enhanced mode failed, or the Linker Helper stopped"},
-				{Name: "update", Kind: KindString, Usage: "true or false: a newer Linker is out"},
-				{Name: "failover", Kind: KindString, Usage: "true or false: an automatic group left a line that stopped answering"},
-				{Name: "network", Kind: KindString, Usage: "true or false: a network policy took effect"},
-				{Name: "temporary", Kind: KindString, Usage: "true or false: a temporary rule ended"},
-				{Name: "modules", Kind: KindString, Usage: "true or false: a module has a newer version to look at"},
-				{Name: "smart", Kind: KindString, Usage: "true or false: a smart group moved to a member that scores better"},
+				{Name: "subscription", Kind: KindOnOff, Usage: "a plan expiring, expired or running out of data"},
+				{Name: "enhanced", Kind: KindOnOff, Usage: "enhanced mode failed, or the Linker Helper stopped"},
+				{Name: "update", Kind: KindOnOff, Usage: "a newer Linker is out"},
+				{Name: "failover", Kind: KindOnOff, Usage: "an automatic group left a line that stopped answering"},
+				{Name: "network", Kind: KindOnOff, Usage: "a network policy took effect"},
+				{Name: "temporary", Kind: KindOnOff, Usage: "a temporary rule ended"},
+				{Name: "modules", Kind: KindOnOff, Usage: "a module has a newer version to look at"},
+				{Name: "smart", Kind: KindOnOff, Usage: "a smart group moved to a member that scores better"},
 			},
-			Example: "linker notification set --failover true",
+			Example: "linker notification set --failover --no-temporary",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req := api.NotificationSettings{Settings: map[string]bool{}, DryRun: dry(e)}
 				for _, c := range api.NoteCategories {
