@@ -34,7 +34,7 @@ targets:
     region:
       # Netflix's small "page not found" answer names the country it serves
       # (requestCountry), about 30 KB in.
-      - {request: {url: "https://www.netflix.com/title/99999999", max_body: 131072}, from: body, pattern: "\"requestCountry\":\\{[^}]{0,300}?\"id\":\"([A-Z]{2})\""}
+      - {request: {url: "https://www.netflix.com/title/99999999", max_body: 131072}, from: body, pattern: "\"requestCountry\":\\{[^}]*?\"id\":\"([A-Z]{2})\""}
 
   - id: disney-plus
     name: Disney+

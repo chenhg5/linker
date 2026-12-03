@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"regexp/syntax"
 	"strings"
 	"sync"
 
@@ -34,6 +35,9 @@ const (
 	MaxRules       = 16 // per step
 	MaxLookups     = 3  // region lookups per service
 	MaxPattern     = 512
+	MaxRepeat      = 100  // {n,m} bounds
+	MaxProgram     = 120  // compiled instructions per expression (built-in ones: at most 42)
+	MaxListProgram = 2000 // compiled instructions across a list (built-in: about 860)
 	MaxRegionList  = 300
 	MaxHeaderValue = 512
 	MaxStatuses    = 16
@@ -188,7 +192,54 @@ func Parse(b []byte) (*List, error) {
 	if err := l.validate(); err != nil {
 		return nil, err
 	}
+	// Matching costs about page size × program size, so the whole list
+	// has a budget too: a hostile list cannot keep the daemon busy for
+	// long, however its expressions are spread.
+	if n := l.programSize(); n > MaxListProgram {
+		return nil, fmt.Errorf("the list's expressions are too large to run (%d steps, at most %d)", n, MaxListProgram)
+	}
 	return &l, nil
+}
+
+// programSize adds up the compiled size of every expression in l.
+func (l *List) programSize() int {
+	n := 0
+	add := func(p string) { n += progSize(p) }
+	for _, t := range l.Targets {
+		for _, st := range t.Steps {
+			for _, r := range st.Rules {
+				add(r.Body)
+				add(r.Location)
+				add(r.FinalURL)
+				if r.Header != nil {
+					add(r.Header.Pattern)
+				}
+				if r.Region != nil {
+					add(r.Region.Pattern)
+				}
+			}
+		}
+		for _, lk := range t.Region {
+			add(lk.Pattern)
+		}
+	}
+	return n
+}
+
+// progSize is the compiled size of an expression that already compiled.
+func progSize(p string) int {
+	if p == "" {
+		return 0
+	}
+	tree, err := syntax.Parse(p, syntax.Perl)
+	if err != nil {
+		return 0
+	}
+	prog, err := syntax.Compile(tree.Simplify())
+	if err != nil {
+		return 0
+	}
+	return len(prog.Inst)
 }
 
 func firstLine(s string) string {
@@ -365,11 +416,40 @@ func pattern(p string) (*regexp.Regexp, error) {
 	if len(p) > MaxPattern {
 		return nil, fmt.Errorf("an expression of at most %d bytes", MaxPattern)
 	}
+	// Size the compiled program, not only the text: a short expression
+	// like `[a-z]{999}` repeated expands to a program that takes minutes
+	// on a 1 MB page (matching costs about input × program size).
+	tree, err := syntax.Parse(p, syntax.Perl)
+	if err != nil {
+		return nil, fmt.Errorf("invalid expression: %s", firstLine(err.Error()))
+	}
+	if n := maxRepeat(tree); n > MaxRepeat {
+		return nil, fmt.Errorf("an expression repeating at most %d times, not %d", MaxRepeat, n)
+	}
+	prog, err := syntax.Compile(tree.Simplify())
+	if err != nil {
+		return nil, fmt.Errorf("invalid expression: %s", firstLine(err.Error()))
+	}
+	if len(prog.Inst) > MaxProgram {
+		return nil, fmt.Errorf("an expression too large to run (%d steps, at most %d)", len(prog.Inst), MaxProgram)
+	}
 	re, err := regexp.Compile(p)
 	if err != nil {
 		return nil, fmt.Errorf("invalid expression: %s", firstLine(err.Error()))
 	}
 	return re, nil
+}
+
+// maxRepeat is the largest {n,m} bound in an expression.
+func maxRepeat(re *syntax.Regexp) int {
+	n := 0
+	if re.Op == syntax.OpRepeat {
+		n = max(re.Min, re.Max)
+	}
+	for _, sub := range re.Sub {
+		n = max(n, maxRepeat(sub))
+	}
+	return n
 }
 
 func captureRe(from, name, p string) (*regexp.Regexp, error) {

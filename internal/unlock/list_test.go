@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 const okTarget = `  - id: svc
@@ -40,28 +41,32 @@ func TestLoaderLimits(t *testing.T) {
           - {status: [200], next: true}
 `, 9)
 	cases := map[string]string{
-		"other version":           strings.Replace(list(okTarget), "version: 1", "version: 2", 1),
-		"no version":              strings.Replace(list(okTarget), "version: 1\n", "", 1),
-		"unknown key":             list(okTarget + "    color: red\n"),
-		"unknown rule key":        rule("{status: [200], result: available, cookie: x}"),
-		"two documents":           list(okTarget) + "---\nversion: 1\n",
-		"empty":                   "",
-		"no services":             "version: 1\ntargets: []\n",
-		"POST":                    req(`{method: POST, url: "https://www.svc.com/a"}`),
-		"http":                    req(`{url: "http://www.svc.com/a"}`),
-		"port":                    req(`{url: "https://www.svc.com:8443/a"}`),
-		"IP address":              req(`{url: "https://1.2.3.4/a"}`),
-		"IPv6 address":            req(`{url: "https://[2001:db8::1]/a"}`),
-		"localhost":               req(`{url: "https://localhost/a"}`),
-		"private name":            req(`{url: "https://router.lan/a"}`),
-		"link-local name":         req(`{url: "https://printer.local/a"}`),
-		"single label":            req(`{url: "https://intranet/a"}`),
-		"cookie header":           req(`{url: "https://www.svc.com/a", header: {Cookie: "a=b"}}`),
-		"authorization header":    req(`{url: "https://www.svc.com/a", header: {Authorization: "Bearer x"}}`),
-		"header with newline":     req(`{url: "https://www.svc.com/a", header: {Referer: "a\nX-Evil: 1"}}`),
-		"body over 1 MB":          req(`{url: "https://www.svc.com/a", max_body: 1048577}`),
-		"bad expression":          rule(`{body: "(", result: available}`),
-		"long expression":         rule(`{body: "` + strings.Repeat("a", MaxPattern+1) + `", result: available}`),
+		"other version":        strings.Replace(list(okTarget), "version: 1", "version: 2", 1),
+		"no version":           strings.Replace(list(okTarget), "version: 1\n", "", 1),
+		"unknown key":          list(okTarget + "    color: red\n"),
+		"unknown rule key":     rule("{status: [200], result: available, cookie: x}"),
+		"two documents":        list(okTarget) + "---\nversion: 1\n",
+		"empty":                "",
+		"no services":          "version: 1\ntargets: []\n",
+		"POST":                 req(`{method: POST, url: "https://www.svc.com/a"}`),
+		"http":                 req(`{url: "http://www.svc.com/a"}`),
+		"port":                 req(`{url: "https://www.svc.com:8443/a"}`),
+		"IP address":           req(`{url: "https://1.2.3.4/a"}`),
+		"IPv6 address":         req(`{url: "https://[2001:db8::1]/a"}`),
+		"localhost":            req(`{url: "https://localhost/a"}`),
+		"private name":         req(`{url: "https://router.lan/a"}`),
+		"link-local name":      req(`{url: "https://printer.local/a"}`),
+		"single label":         req(`{url: "https://intranet/a"}`),
+		"cookie header":        req(`{url: "https://www.svc.com/a", header: {Cookie: "a=b"}}`),
+		"authorization header": req(`{url: "https://www.svc.com/a", header: {Authorization: "Bearer x"}}`),
+		"header with newline":  req(`{url: "https://www.svc.com/a", header: {Referer: "a\nX-Evil: 1"}}`),
+		"body over 1 MB":       req(`{url: "https://www.svc.com/a", max_body: 1048577}`),
+		"bad expression":       rule(`{body: "(", result: available}`),
+		"long expression":      rule(`{body: "` + strings.Repeat("a", MaxPattern+1) + `", result: available}`),
+		// Short text, huge program: minutes on a 1 MB page.
+		"big repeat":              rule(`{body: "` + strings.Repeat("[a-z]{999}", 45) + `X", result: available}`),
+		"nested repeats":          rule(`{body: "(([a-z]{99}){99}){99}", result: available}`),
+		"large program":           rule(`{body: "` + strings.Repeat("[a-z]{60}", 3) + `", result: available}`),
 		"no condition":            rule(`{result: available}`),
 		"result and next":         rule(`{status: [200], result: available, next: true}`),
 		"neither result nor next": rule(`{status: [200]}`),
@@ -104,5 +109,55 @@ func TestNormRegion(t *testing.T) {
 			t.Errorf("%s and %s both map to %s", prev, a3, a2)
 		}
 		seen[a2] = a3
+	}
+}
+
+// The largest expression a list may hold still runs over a full 1 MB
+// page in well under a second or two.
+func TestLargestAllowedExpressionIsCheap(t *testing.T) {
+	// Grow the expression until the next step would be refused.
+	var p string
+	for n := 1; ; n++ {
+		q := strings.Repeat("[a-z]{9}", n) + "X"
+		if _, err := pattern(q); err != nil {
+			break
+		}
+		p = q
+	}
+	re, err := pattern(p)
+	if err != nil || re == nil {
+		t.Fatalf("%q: %v", p, err)
+	}
+	page := []byte(strings.Repeat("abcdefghij", 1<<17)) // 1.3 MB, no match
+	start := time.Now()
+	re.Find(page)
+	// About a second without the race detector; generous here so -race
+	// does not make it flaky. A 500-step program took 5.6 s.
+	if took := time.Since(start); took > 30*time.Second {
+		t.Fatalf("%d-byte expression took %v on 1 MB", len(p), took)
+	} else {
+		t.Logf("%d-byte expression: %v on 1 MB", len(p), took)
+	}
+}
+
+// Many expressions each within the limit still add up to a refused list.
+func TestListProgramBudget(t *testing.T) {
+	var b strings.Builder
+	b.WriteString("version: 1\ntargets:\n")
+	for i := 0; i < 10; i++ {
+		fmt.Fprintf(&b, "  - id: s%d\n    name: S%d\n    category: other\n    steps:\n      - request: {url: \"https://www.svc%d.com/\"}\n        rules:\n", i, i, i)
+		for j := 0; j < 16; j++ { // 10 services × 16 rules × about 23 steps
+			fmt.Fprintf(&b, "          - {body: \"%s%d\", result: available}\n", strings.Repeat("[a-z]", 20), j)
+		}
+	}
+	if _, err := Parse([]byte(b.String())); err == nil || !strings.Contains(err.Error(), "too large") {
+		t.Fatalf("over budget: %v", err)
+	}
+	bl, err := Builtin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := bl.programSize(); n > MaxListProgram/2 {
+		t.Fatalf("built-in list uses %d of %d", n, MaxListProgram)
 	}
 }
