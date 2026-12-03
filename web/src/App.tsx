@@ -16,6 +16,7 @@ import {
   Radio,
   BarChart3,
   Rss,
+  ScrollText,
   Signpost,
   Settings as Gear,
   Loader2,
@@ -37,6 +38,7 @@ import NetworkAudit from "./pages/NetworkAudit";
 import Overview from "./pages/Overview";
 import Policies from "./pages/Policies";
 import Requests from "./pages/Requests";
+import Logs from "./pages/Logs";
 import Stats from "./pages/Stats";
 import Rules from "./pages/Rules";
 import Subscriptions from "./pages/Subscriptions";
@@ -61,6 +63,7 @@ const advanced = [
   { id: "stats", label: "nav.stats", icon: BarChart3, el: Stats },
   { id: "rules", label: "nav.rules", icon: ListOrdered, el: Rules },
   { id: "subscriptions", label: "nav.subscriptions", icon: Rss, el: Subscriptions },
+  { id: "logs", label: "nav.logs", icon: ScrollText, el: Logs },
   { id: "overview", label: "nav.diagnostics", icon: Activity, el: Overview },
   { id: "backups", label: "backup.title", icon: Archive, el: Backups },
   { id: "profile", label: "nav.profile", icon: FileCode2, el: Profile },
@@ -72,7 +75,7 @@ const pages = [...main, ...advanced];
 // three short sections rather than one long column.
 const advancedGroups = [
   { label: "nav.groupRouting", ids: ["policies", "rules", "subscriptions"] },
-  { label: "nav.groupMonitor", ids: ["requests", "stats", "overview", "audit"] },
+  { label: "nav.groupMonitor", ids: ["requests", "stats", "logs", "overview", "audit"] },
   { label: "nav.groupConfig", ids: ["backups", "profile"] },
 ] as const;
 
