@@ -529,7 +529,7 @@ export default function Locations() {
                     />
                   </FilterSection>
                 )}
-                {worksOptions.length > 0 && (
+                {worksOptions.some(([k]) => (worksCounts.get(k) ?? 0) > 0 || k === worksOn) && (
                   <FilterSection label={t("unl.worksWith")}>
                     <FilterChips
                       compact
@@ -537,7 +537,10 @@ export default function Locations() {
                       label={t("unl.worksWith")}
                       value={worksOn}
                       onChange={pickWorks}
-                      options={worksOptions.map(([k, label]) => ({ key: k, label, count: worksCounts.get(k) ?? 0 }))}
+                      // A service no line left here works with gives its place to one with lines.
+                      options={worksOptions
+                        .filter(([k]) => (worksCounts.get(k) ?? 0) > 0 || k === worksOn)
+                        .map(([k, label]) => ({ key: k, label, count: worksCounts.get(k) ?? 0 }))}
                     />
                   </FilterSection>
                 )}

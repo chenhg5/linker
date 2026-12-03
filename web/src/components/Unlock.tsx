@@ -4,7 +4,7 @@ import { api, LinkerError, type UnlockResult, type UnlockState, type UnlockTarge
 import { countryName } from "../region";
 import { useT, type Key, type Lang, type T } from "../i18n";
 import { ago, useToast } from "./ui";
-import { markClass } from "./Overrides";
+import { markShape } from "./Overrides";
 
 // Service checks on the Lines page (docs/service-checks.md): each line's
 // last results as quiet tags, a check of the lines shown, and the
@@ -20,7 +20,7 @@ const privacyURL = "https://github.com/chenhg5/linker/blob/main/docs/privacy.md#
 const NOTED = "linker.unl.noted";
 
 // works says whether a result means the service can be used: available, or
-// partial (Netflix: only its own titles).
+// partial (works with limits; for Netflix: only its own titles).
 export const works = (r?: UnlockResult) => r?.status === "available" || r?.status === "partial";
 
 const rank: Record<string, number> = { available: 0, partial: 1, blocked: 2, unknown: 3, error: 4 };
@@ -46,25 +46,29 @@ function tagOf(target: UnlockTarget, r: UnlockResult, t: T, lang: Lang): { text:
       what = place ? t("unl.st.availableIn", { place }) : t("unl.st.available");
       tone = "text-fg/80";
       break;
-    case "partial":
-      text = t("unl.tag.partial", { name: region ? `${name} ${region}` : name });
-      what = place ? t("unl.st.partialIn", { place }) : t("unl.st.partial");
+    case "partial": {
+      // Netflix's partial is its own titles; another service's (from a
+      // downloaded list) is said in general words.
+      const nf = target.id === "netflix";
+      text = t(nf ? "unl.tag.partial" : "unl.tag.limited", { name: region ? `${name} ${region}` : name });
+      what = place ? t(nf ? "unl.st.partialIn" : "unl.st.limitedIn", { place }) : t(nf ? "unl.st.partial" : "unl.st.limited");
       tone = "text-fg/80";
       break;
+    }
     case "blocked":
       text = t("unl.tag.blocked", { name });
       what = t("unl.st.blocked");
-      tone = "line-through opacity-60";
+      tone = "line-through decoration-fg/40";
       break;
     case "error":
       text = t("unl.tag.error", { name });
       what = t("unl.st.error", { kind: (r.error && known(t, `unl.err.${r.error}`)) || r.error || "" });
-      tone = "border-dashed opacity-60";
+      tone = "border-dashed";
       break;
     default:
       text = t("unl.tag.unknown", { name });
       what = t("unl.st.unknown");
-      tone = "border-dashed opacity-60";
+      tone = "border-dashed";
   }
   const at = Date.parse(r.checked_at);
   const when = Number.isNaN(at) ? "" : `${ago(r.checked_at, t)} (${new Date(at).toLocaleString()})`;
@@ -87,7 +91,15 @@ export function ServiceTags({ results, targets }: { results?: Record<string, Unl
       {tags.map(({ tg, r }) => {
         const tag = tagOf(tg, r, t, lang);
         return (
-          <span key={tg.id} className={`${markClass} max-w-full ${tag.tone}`} title={tag.title} data-unlock-tag={tg.id} data-unlock-status={r.status}>
+          <span
+            key={tg.id}
+            role="img"
+            aria-label={tag.title}
+            className={`${markShape} max-w-full border-fg/15 ${tag.tone}`}
+            title={tag.title}
+            data-unlock-tag={tg.id}
+            data-unlock-status={r.status}
+          >
             <span className="truncate">{tag.text}</span>
           </span>
         );
@@ -123,8 +135,8 @@ interface Run {
 const pair = (line: string, svc: string) => `${line}\n${svc}`;
 
 // useUnlock holds the service checks' state for the Lines page: the last
-// results (read every 30 s, every 1.5 s while a check runs, so tags fill
-// in as answers come), and starting and stopping a check.
+// results (read every 30 s, every 3 s while a check runs, so tags fill
+// in as answers come; each read resolves the profile, so not faster), and starting and stopping a check.
 export function useUnlock(on: boolean, coreRunning: boolean) {
   const { t } = useT();
   const toast = useToast();
@@ -153,7 +165,7 @@ export function useUnlock(on: boolean, coreRunning: boolean) {
   useEffect(() => {
     if (!on) return;
     load();
-    const id = setInterval(() => document.visibilityState !== "hidden" && load(), running ? 1500 : 30000);
+    const id = setInterval(() => document.visibilityState !== "hidden" && load(), running ? 3000 : 30000);
     return () => clearInterval(id);
   }, [on, running, load]);
   useEffect(() => {

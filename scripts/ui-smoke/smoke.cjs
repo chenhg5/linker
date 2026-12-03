@@ -156,12 +156,13 @@ rules:
   // Service check results kept from an earlier check (unlock.json), so the
   // Lines page has tags without asking any service: Tokyo 01 works with
   // Netflix in Japan and ChatGPT, Claude refuses it; US West has Netflix's
-  // own titles only, Claude, and Gemini gave no answer.
+  // own titles only, YouTube Premium with limits, Claude, and Gemini gave
+  // no answer.
   {
     const at = new Date(Date.now() - 60 * 60 * 1000).toISOString();
     const results = {
       "Tokyo 01": { netflix: { status: "available", region: "JP", checked_at: at }, chatgpt: { status: "available", region: "JP", checked_at: at }, claude: { status: "blocked", checked_at: at } },
-      "US West": { netflix: { status: "partial", region: "US", checked_at: at }, claude: { status: "available", region: "US", checked_at: at }, gemini: { status: "error", error: "timeout", checked_at: at } },
+      "US West": { netflix: { status: "partial", region: "US", checked_at: at }, claude: { status: "available", region: "US", checked_at: at }, "youtube-premium": { status: "partial", checked_at: at }, gemini: { status: "error", error: "timeout", checked_at: at } },
     };
     fs.writeFileSync(path.join(home, "unlock.json"), JSON.stringify({ results }), { mode: 0o600 });
   }
@@ -861,6 +862,7 @@ async function interactions(browser, base, api, shots) {
           ["Tokyo 01", "chatgpt", "ChatGPT JP", "available"],
           ["Tokyo 01", "claude", "Claude ✗", "blocked"],
           ["US West", "netflix", "Netflix US · own titles", "partial"],
+          ["US West", "youtube-premium", "YouTube Premium · limited", "partial"],
           ["US West", "gemini", "Gemini !", "error"],
         ];
         for (const [line, svc, text, status] of want) {
@@ -874,6 +876,8 @@ async function interactions(browser, base, api, shots) {
         const title = await tag("US West", "gemini").getAttribute("title");
         if (!/^Gemini: no answer \(timed out\)\nChecked /.test(title || "")) throw new Error(`error title: ${title}`);
         if (/127\.0\.0\.1/.test(title)) throw new Error("an address in a tag's title");
+        // Screen readers hear what the hover says.
+        if ((await tag("US West", "gemini").getAttribute("aria-label")) !== title) throw new Error("a tag's aria-label is not its title");
         await page.locator('main [data-line="Smoke unchecked"]').waitFor();
         if (await page.locator('main [data-line="Smoke unchecked"] [data-unlock-tags]').count()) throw new Error("a line never checked has tags");
 
