@@ -77,8 +77,9 @@ delete:
 	if strings.Join(n.Remove, ",") != `^Old \(HK\) 1$,^Other$` {
 		t.Fatalf("remove %q", n.Remove)
 	}
-	if len(n.Patch) != 1 || n.Patch[0].Match != "^Chained$" || n.Patch[0].Via != "Lax" {
-		t.Fatalf("patch %+v", n.Patch)
+	// The chain is set on the added node itself: patches never see adds.
+	if len(n.Patch) != 0 || len(n.Via) != 1 || n.Via["Chained"] != "Lax" {
+		t.Fatalf("patch %+v via %v", n.Patch, n.Via)
 	}
 	m := imp.Override.Groups.Members["Proxy"]
 	if strings.Join(m.Prepend, ",") != "Lax" || strings.Join(m.Append, ",") != "Chained" {
@@ -242,6 +243,53 @@ func TestCVRKinds(t *testing.T) {
 		}
 		if got != c.want {
 			t.Errorf("%s: made %+v, want %s", c.name, o, c.want)
+		}
+	}
+}
+
+// What a file brings that cannot work is skipped with the reason, never a
+// failed import.
+func TestCVRSkipsWhatCannotWork(t *testing.T) {
+	body := `
+append:
+  - {name: ToDirect, type: socks5, server: a.example, port: 1, dialer-proxy: DIRECT}
+  - {name: ToNowhere, type: socks5, server: b.example, port: 1, dialer-proxy: Nowhere}
+  - {name: ToExisting, type: socks5, server: c.example, port: 1, dialer-proxy: HK}
+  - {name: HK, type: socks5, server: d.example, port: 1}
+`
+	imp, err := CVRToOverride([]byte(body), CVROptions{Name: "x", Scope: "all", Main: "Proxy", Known: cvrKnown("HK", "Proxy")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := imp.Override.Nodes
+	if len(n.Add) != 3 || len(n.Via) != 1 || n.Via["ToExisting"] != "HK" {
+		t.Fatalf("nodes %+v", n)
+	}
+	if m := imp.Override.Groups.Members["Proxy"]; strings.Join(m.Append, ",") != "ToDirect,ToNowhere,ToExisting" {
+		t.Fatalf("members %+v", m)
+	}
+	got := skippedItems(imp)
+	for _, want := range []string{"proxy ToDirect", "proxy ToNowhere", "proxy HK"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("skipped %q lacks %q", got, want)
+		}
+	}
+	p := &Profile{Groups: []Group{{Name: "Proxy", Type: GroupSelect}}, Overrides: []Override{imp.Override}}
+	if errs := p.CheckOverrides(); len(errs) > 0 {
+		t.Fatal(errs)
+	}
+
+	imp, err = CVRToOverride([]byte("append: [{name: Proxy, type: select, proxies: [DIRECT]}, {name: New, type: select, proxies: [DIRECT]}]"), CVROptions{Name: "x", Scope: "all", Main: "Proxy", Known: cvrKnown("Proxy")})
+	if err != nil || len(imp.Override.Groups.Append) != 1 || !strings.Contains(skippedItems(imp), "group Proxy") {
+		t.Fatalf("existing group: %+v %v", imp, err)
+	}
+	imp, err = CVRToOverride([]byte("prepend-rules: DOMAIN,a.example,DIRECT\nappend-rules: [\"DOMAIN,b.example,DIRECT\"]\n"), CVROptions{Name: "x", Scope: "all"})
+	if err != nil || !strings.Contains(skippedItems(imp), "prepend-rules") {
+		t.Fatalf("not a list: %+v %v", imp, err)
+	}
+	for _, js := range []string{"async function main(c) { return c }", "var x = 1", "module.exports = (c) => c", "'use strict'\nfunction main(c) {}"} {
+		if _, err := CVRToOverride([]byte(js), CVROptions{Name: "x", Scope: "all"}); err == nil || !strings.Contains(err.Error(), "scripts") {
+			t.Errorf("%q: %v", js, err)
 		}
 	}
 }

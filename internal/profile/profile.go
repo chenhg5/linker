@@ -539,6 +539,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				what, src = "subscription "+source, LinesFromSubscription+source
 			}
 			claim(n.Name, what+" (override "+a.override+")")
+			if v := a.via[n.Name]; v != "" {
+				patchVia[n.Name] = v
+			}
 			r.Nodes = append(r.Nodes, n)
 			r.Sources[n.Name] = src
 			added = append(added, n.Name)

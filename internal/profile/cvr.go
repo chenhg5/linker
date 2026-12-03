@@ -142,7 +142,12 @@ func looksLikeScript(body []byte) bool {
 		if len(l) == 0 || bytes.HasPrefix(l, []byte("//")) || bytes.HasPrefix(l, []byte("#")) {
 			continue
 		}
-		return bytes.HasPrefix(l, []byte("function ")) || bytes.HasPrefix(l, []byte("const ")) || bytes.HasPrefix(l, []byte("let ")) || bytes.HasPrefix(l, []byte("/*"))
+		for _, p := range []string{"function ", "async ", "const ", "let ", "var ", "module.exports", "export ", "/*", "'use strict'", "\"use strict\""} {
+			if bytes.HasPrefix(l, []byte(p)) {
+				return true
+			}
+		}
+		return false
 	}
 	return false
 }
@@ -189,7 +194,8 @@ type cvrConv struct {
 	sets     []RuleSet
 	pending  map[string]map[string]any // rule-providers of a Merge file, by name
 	skipped  []ImportWarning
-	rules    [3][]any // prepend, append, delete: checked once every name is known
+	rules    [3][]any    // prepend, append, delete: checked once every name is known
+	dialers  [][2]string // added node, dialer-proxy: checked once every name is known
 }
 
 func (c *cvrConv) skip(item, format string, a ...any) {
@@ -283,11 +289,15 @@ func (c *cvrConv) proxies(items []any, first bool) {
 			c.skip("proxy "+n.Name, "duplicate name")
 			continue
 		}
+		if c.opt.Known != nil && c.opt.Known(n.Name) {
+			c.skip("proxy "+n.Name, "a node or group by this name is already in the profile")
+			continue
+		}
 		c.added[n.Name] = true
 		c.nodes().Add = append(c.nodes().Add, ProxyEntry{Node: *n})
 		names = append(names, n.Name)
 		if d, _ := m["dialer-proxy"].(string); d != "" {
-			c.nodes().Patch = append(c.nodes().Patch, NodePatch{Match: "^" + regexp.QuoteMeta(n.Name) + "$", Via: normalizePolicy(d)})
+			c.dialers = append(c.dialers, [2]string{n.Name, normalizePolicy(d)})
 		}
 	}
 	if len(names) == 0 {
@@ -330,6 +340,10 @@ func (c *cvrConv) groups(items []any, first bool) {
 		}
 		if c.added[g.Name] {
 			c.skip("group "+g.Name, "duplicate name")
+			continue
+		}
+		if c.opt.Known != nil && c.opt.Known(g.Name) {
+			c.skip("group "+g.Name, "a group or node by this name is already in the profile; change that one's members instead")
 			continue
 		}
 		c.added[g.Name] = true
@@ -378,7 +392,11 @@ func (c *cvrConv) merge(top map[string]any) {
 	}
 	// Proxies and groups first, so rules and groups may name them.
 	seq := func(kind, key string) []any {
-		return anyList(top[key+"-"+map[string]string{CVRRules: "rules", CVRProxies: "proxies", CVRGroups: "proxy-groups"}[kind]])
+		k := key + "-" + map[string]string{CVRRules: "rules", CVRProxies: "proxies", CVRGroups: "proxy-groups"}[kind]
+		if v, ok := top[k]; ok && v != nil && anyList(v) == nil {
+			c.skip(k, "not a list")
+		}
+		return anyList(top[k])
 	}
 	c.proxies(seq(CVRProxies, "prepend"), true)
 	c.proxies(seq(CVRProxies, "append"), false)
@@ -426,8 +444,22 @@ func (c *cvrConv) ruleSet(name string) error {
 	return nil
 }
 
-// finish converts the rules once every name the file adds is known.
+// finish converts the rules and chains once every name the file adds is
+// known.
 func (c *cvrConv) finish() {
+	for _, d := range c.dialers {
+		switch name, via := d[0], d[1]; {
+		case via == PolicyDirect || via == PolicyReject:
+			c.skip("proxy "+name, "dialer-proxy %s is not a proxy; dropped", via)
+		case via == name || !c.known(via):
+			c.skip("proxy "+name, "dialer-proxy %q is not in this profile; dropped", via)
+		default:
+			if c.nodes().Via == nil {
+				c.nodes().Via = map[string]string{}
+			}
+			c.nodes().Via[name] = via
+		}
+	}
 	for i, items := range c.rules {
 		for _, it := range items {
 			line, ok := it.(string)

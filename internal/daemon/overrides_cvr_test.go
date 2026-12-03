@@ -44,7 +44,10 @@ dns: {enable: true}
 	if len(pre.RuleSets) != 1 || pre.Override.Name != "From CVR" || pre.Override.Nodes.Add[0].Password != secretPlaceholder {
 		t.Fatalf("result %+v", pre)
 	}
-	if main != "" && strings.Join(pre.Override.Groups.Members[main].Prepend, ",") != "Lax" {
+	if main == "" {
+		t.Fatal("fixture has no main group")
+	}
+	if strings.Join(pre.Override.Groups.Members[main].Prepend, ",") != "Lax" {
 		t.Fatalf("main group members %+v", pre.Override.Groups)
 	}
 	var skipped []string
@@ -86,5 +89,59 @@ dns: {enable: true}
 		if name == "big" && !strings.Contains(e.Message, profile.OverrideTooLarge) {
 			t.Fatalf("big: %v", e)
 		}
+	}
+}
+
+// dialer-proxy becomes a chain the resolved profile has; a scoped import
+// counts its nodes as the subscription's; an existing group's name and a
+// long name are handled, not failures of the whole file.
+func TestImportCVRChainsAndScope(t *testing.T) {
+	s, _, _ := newTempService(t)
+	proxies := `
+append:
+  - {name: Hop, type: socks5, server: h.example.com, port: 1080}
+  - {name: Far, type: socks5, server: f.example.com, port: 1080, dialer-proxy: Hop}
+  - {name: Bad, type: socks5, server: b.example.com, port: 1080, dialer-proxy: DIRECT}
+`
+	if _, err := s.ImportCVR(api.OverrideImportCVR{YAML: proxies, Name: "Chains"}); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	r, _, _, err := s.overrideState(s.prof)
+	s.mu.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Chains["Far"] != "Hop" || r.Chains["Bad"] != "" {
+		t.Fatalf("chains %v", r.Chains)
+	}
+	// Imported again: its own groups and nodes are not "already there".
+	groups := "append: [{name: Extra, type: select, proxies: [Hop, DIRECT]}]"
+	for range 2 {
+		res, err := s.ImportCVR(api.OverrideImportCVR{YAML: groups, Name: "Groups"})
+		if err != nil || len(res.Skipped) != 0 {
+			t.Fatalf("groups: %+v %v", res, err)
+		}
+	}
+	// A group the profile already has is skipped.
+	res, err := s.ImportCVR(api.OverrideImportCVR{YAML: "append: [{name: Extra, type: select, proxies: [DIRECT]}, {name: Other, type: select, proxies: [DIRECT]}]", Name: "More", DryRun: true})
+	if err != nil || len(res.Override.Groups.Append) != 1 || len(res.Skipped) != 1 {
+		t.Fatalf("existing group: %+v %v", res, err)
+	}
+	// A subscription scope.
+	res, err = s.ImportCVR(api.OverrideImportCVR{YAML: "append: [{name: Sub node, type: socks5, server: s.example.com, port: 1080}]", Name: "Scoped", Scope: "subscription:air", DryRun: true})
+	if err != nil || res.Override.Scope != "subscription:air" {
+		t.Fatalf("scope: %+v %v", res, err)
+	}
+	var warned bool
+	for _, w := range res.Diff.Warnings {
+		warned = warned || w.Code == profile.OverrideScopeMissing
+	}
+	if !warned {
+		t.Fatalf("no scope_missing warning for a subscription that does not exist: %+v", res.Diff.Warnings)
+	}
+	// An override name over 64 bytes is a clear error.
+	if _, err := s.ImportCVR(api.OverrideImportCVR{YAML: groups, Name: strings.Repeat("n", 65)}); err == nil || !strings.Contains(err.Error(), "64") {
+		t.Fatalf("long name: %v", err)
 	}
 }

@@ -33,6 +33,9 @@ type OverrideNodes struct {
 	Remove []string     `yaml:"remove,omitempty" json:"remove,omitempty"`
 	Patch  []NodePatch  `yaml:"patch,omitempty" json:"patch,omitempty"`
 	Add    []ProxyEntry `yaml:"add,omitempty" json:"add,omitempty"`
+	// Via chains the nodes Add adds (by name) through another node or
+	// group, as the profile's via does; patches never see added nodes.
+	Via map[string]string `yaml:"via,omitempty" json:"via,omitempty"`
 }
 
 // NodePatch sets non-secret fields of the nodes whose names match Match,
@@ -142,7 +145,7 @@ func (o Override) Subscription() string {
 func (o Override) operations() int {
 	n := 0
 	if o.Nodes != nil {
-		n += len(o.Nodes.Remove) + len(o.Nodes.Patch) + len(o.Nodes.Add)
+		n += len(o.Nodes.Remove) + len(o.Nodes.Patch) + len(o.Nodes.Add) + len(o.Nodes.Via)
 		for _, p := range o.Nodes.Patch {
 			n += len(p.Set)
 		}
@@ -435,6 +438,20 @@ func (p *Profile) checkOverrides() []error {
 				}
 				if pt.Via == PolicyDirect || pt.Via == PolicyReject {
 					bad(o.Name, OverrideInvalid, "nodes.patch[%d].via: %s is not a proxy", i, pt.Via)
+				}
+			}
+			added := map[string]bool{}
+			for _, e := range ns.Add {
+				if n, err := e.Resolve(); err == nil {
+					added[n.Name] = true
+				}
+			}
+			for _, name := range slices.Sorted(maps.Keys(ns.Via)) {
+				switch v := ns.Via[name]; {
+				case !added[name]:
+					bad(o.Name, OverrideInvalid, "nodes.via %q: not a node this override adds", name)
+				case v == "" || v == PolicyDirect || v == PolicyReject:
+					bad(o.Name, OverrideInvalid, "nodes.via %q: %q is not a proxy", name, v)
 				}
 			}
 		}
@@ -809,10 +826,12 @@ func (no *nodeOverrides) unmatched() {
 func (no *nodeOverrides) adds(source string) []struct {
 	override string
 	entry    ProxyEntry
+	via      map[string]string
 } {
 	var out []struct {
 		override string
 		entry    ProxyEntry
+		via      map[string]string
 	}
 	for _, o := range no.active {
 		if o.Nodes == nil {
@@ -825,7 +844,8 @@ func (no *nodeOverrides) adds(source string) []struct {
 			out = append(out, struct {
 				override string
 				entry    ProxyEntry
-			}{o.Name, e})
+				via      map[string]string
+			}{o.Name, e, o.Nodes.Via})
 		}
 	}
 	return out

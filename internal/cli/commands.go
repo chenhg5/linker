@@ -19,6 +19,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/backup"
@@ -1513,6 +1514,10 @@ func init() {
 				name := e.Str("name")
 				if f := e.Str("file"); name == "" && f != "-" {
 					name = strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))
+					for len(name) > 64 { // names are at most 64 bytes; cut at a character
+						_, size := utf8.DecodeLastRuneInString(name)
+						name = name[:len(name)-size]
+					}
 				}
 				return do[api.OverrideCVRResult](ctx, e, http.MethodPost, "/v1/overrides/import-cvr", api.OverrideImportCVR{YAML: text, Kind: e.Str("kind"), Name: name, Scope: e.Str("scope"), DryRun: dry(e)})
 			},
