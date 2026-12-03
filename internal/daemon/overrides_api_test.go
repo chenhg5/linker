@@ -545,3 +545,39 @@ func TestOverrideChangeNamesItsRecoveryPoint(t *testing.T) {
 		t.Fatalf("undo after a later change: %v", err)
 	}
 }
+
+// A change applied with the revision its dry run reported goes through
+// only while the profile is still at that revision.
+func TestOverrideExpectRevision(t *testing.T) {
+	s, _, _ := newTempService(t)
+	o := parseOverride(t, `{name: Previewed, rules: {prepend: ["DOMAIN,p.example,DIRECT"]}}`)
+	pre, err := s.SetOverride(api.OverrideSet{Override: o, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Something else changes the profile between the preview and the save.
+	if _, err := s.SetOverride(api.OverrideSet{Override: parseOverride(t, `{name: Other, rules: {prepend: ["DOMAIN,o.example,DIRECT"]}}`)}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.SetOverride(api.OverrideSet{Override: o, ExpectRevision: pre.Revision})
+	var e *api.Error
+	if !errors.As(err, &e) || e.Code != api.CodeConflict {
+		t.Fatalf("saved after the profile changed: %v", err)
+	}
+	// Previewed again: saved.
+	pre, _ = s.SetOverride(api.OverrideSet{Override: o, DryRun: true})
+	if _, err := s.SetOverride(api.OverrideSet{Override: o, ExpectRevision: pre.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	// Enable and remove take it too; without it nothing changes for old clients.
+	en, _ := s.EnableOverride(api.OverrideEnable{Name: "Previewed", DryRun: true})
+	if _, err := s.EnableOverride(api.OverrideEnable{Name: "Previewed", ExpectRevision: "stale"}); !errors.As(err, &e) || e.Code != api.CodeConflict {
+		t.Fatalf("enable with a stale revision: %v", err)
+	}
+	if _, err := s.EnableOverride(api.OverrideEnable{Name: "Previewed", ExpectRevision: en.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RemoveOverride(api.OverrideName{Name: "Previewed"}); err != nil {
+		t.Fatal(err)
+	}
+}

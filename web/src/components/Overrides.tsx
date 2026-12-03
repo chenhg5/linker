@@ -791,9 +791,12 @@ export function OverrideEditor({
   const key = JSON.stringify(request());
   const fresh = preview?.key === key ? preview.res : undefined;
 
+  // Saving sends the revision the preview was of: if the profile changed
+  // since, the daemon refuses and the person previews again.
   const send = (dry: boolean) => {
     const r = request();
-    return r.yaml !== undefined ? api.setOverrideYAML(r.yaml, dry) : api.setOverride(r.override!, dry);
+    const expect = dry ? undefined : fresh?.revision;
+    return r.yaml !== undefined ? api.setOverrideYAML(r.yaml, dry, expect) : api.setOverride(r.override!, dry, expect);
   };
 
   const switchTab = async (next: Tab) => {
@@ -985,7 +988,7 @@ export function CVRImport({ scope, onClose, onSaved }: { scope: string; onClose:
   const run = async (dry: boolean) => {
     setBusy(true);
     try {
-      const res = await api.importCVR({ ...req, dry_run: dry });
+      const res = await api.importCVR({ ...req, dry_run: dry, expect_revision: dry ? undefined : fresh?.revision });
       if (dry) setPreview({ key, res });
       else {
         refresh();
@@ -1154,7 +1157,7 @@ export function OverridesDialog({
     }
     setBusy(undefined);
     if (securityChange(res.diff)) setEnabling({ name: o.name, res });
-    else act(o.name, () => api.enableOverride(o.name, true));
+    else act(o.name, () => api.enableOverride(o.name, true, false, res.revision));
   };
   const askRemove = async (o: OverrideInfo) => {
     setBusy(o.name);
@@ -1256,7 +1259,7 @@ export function OverridesDialog({
                     disabled={!!busy}
                     onClick={() => {
                       setEnabling(undefined);
-                      act(o.name, () => api.enableOverride(o.name, true));
+                      act(o.name, () => api.enableOverride(o.name, true, false, enabling.res.revision));
                     }}
                   >
                     {t("ovr.enableConfirm")}
@@ -1277,7 +1280,7 @@ export function OverridesDialog({
                     disabled={!!busy}
                     onClick={() => {
                       setRemoving(undefined);
-                      act(o.name, () => api.removeOverride(o.name));
+                      act(o.name, () => api.removeOverride(o.name, false, removing.res.revision));
                     }}
                   >
                     {t("ovr.deleteConfirm")}
