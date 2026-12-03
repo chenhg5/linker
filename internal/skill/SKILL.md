@@ -150,7 +150,8 @@ error's `details` say what.
 | Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
 | Is the Linker Helper (enhanced mode) installed and answering; install or remove it (needs sudo; only when the user asks) | `linker helper status` / `helper install` / `helper uninstall` | `status` (`helper`) |
 | System proxy | `linker sysproxy enable` / `sysproxy disable` | `set_system_proxy` |
-| Settings (only the ones given change) | `linker settings set --test-url ...` | `set_settings` |
+| Settings (only the ones given change; on/off ones take `--allow-lan` / `--no-allow-lan`) | `linker settings set --test-url ... --no-allow-lan` | `set_settings` |
+| Stop trusting a kind of linker:// link (trust itself is only given in the app, when a link asks) | `linker settings set --quick-links-trusted none` | `set_settings` (`quick_links_trusted`) |
 | Turn kinds of notifications on or off | `linker notification set --failover true` | `set_notifications` |
 | Route something only for a while (undone by itself) | `linker site route --domain chatgpt.com --via US --for 2h` (also `rule add --ttl`, `app route --for`) | `route_site` / `add_rule` / `route_app` with `for` |
 | Modules: list, add (preview, then apply), check for update, on/off, settings, remove | `linker module list` / `module add --url U` + `module apply --preview ID` / `module update --name N` / `module enable\|disable --name N` / `module set` / `module remove --name N` | `list_modules` / `preview_module` + `apply_module` / `check_module_update` / `set_module_enabled` / `set_module` / `remove_module` |

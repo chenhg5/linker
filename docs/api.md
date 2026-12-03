@@ -267,11 +267,11 @@ GET/PUT/PATCH `/v1/settings` also carry `android` (`{"per_app": "off" | "include
 
 `PATCH /v1/settings` takes the same fields, each optional, and changes only those given (`dns_hosts` and `dns_policy` replace those lists whole): two clients changing different settings at the same time both keep their change. The CLI and MCP use it; PUT replaces every setting and stays for older clients.
 
-In the desktop app, GET/PUT `/v1/settings` also carries `menu_bar_speed`: whether the menu-bar icon shows the download and upload speed (macOS; on Windows the tray tooltip shows it either way). It is an app preference kept in `state.json`, not in the profile; outside the app GET leaves it out and a PUT with it is refused (`unsupported`). Likewise `quick_links_trusted`: the kinds of `linker://` link (`mode`, `select`, `route`) that run without asking ([linker:// links](links.md)); an empty list makes every link ask again, and other kinds are refused (`bad_request`).
+In the desktop app, GET/PUT `/v1/settings` also carries `menu_bar_speed`: whether the menu-bar icon shows the download and upload speed (macOS; on Windows the tray tooltip shows it either way). It is an app preference kept in `state.json`, not in the profile; outside the app GET leaves it out and a PUT with it is refused (`unsupported`). Likewise `quick_links_trusted`: the kinds of `linker://` link (`mode`, `select`, `route`) that run without asking ([linker:// links](links.md)); an empty list makes every link ask again, and other kinds are refused (`bad_request`). Settings can only take trust back: a kind that is not trusted now is refused (`bad_request`), because trust is given only by the person, in the app, when a link asks. CLI `linker settings set --quick-links-trusted <kinds|none>`, MCP `set_settings` `quick_links_trusted`. `browser_listen` is also `linker settings set --browser-listen` and MCP `set_settings` `browser_listen`.
 Absent on PUT preserves the setting. It is off by default and, only in enhanced
 mode, bypasses tailnet ranges and known Tailscale process names before ordinary
-proxy rules, including Global mode. CLI: `linker settings set --tailscale-bypass
-true|false [--dry-run]`. See [network-audit.md](network-audit.md) for exact scope,
+proxy rules, including Global mode. CLI: `linker settings set --tailscale-bypass` (or `--no-tailscale-bypass`;
+`--tailscale-bypass true|false` works too) `[--dry-run]`. See [network-audit.md](network-audit.md) for exact scope,
 recovery semantics, privacy and integration-test limitations.
 
 ## LAN proxy devices

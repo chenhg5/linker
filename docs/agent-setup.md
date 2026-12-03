@@ -83,6 +83,8 @@ fastest node", "send this app through that node", "show live connections".
   field is removed or changes meaning; flags with fixed values list them in `enum`;
   the CLI refuses other values with exit 2 before asking the daemon); errors carry a
   `suggestion` to follow. Usage errors, including a mistyped global flag, are JSON on stderr too.
+- On/off settings (`settings set`, `notification set`) take `--name` to turn on and `--no-name`
+  to turn off; `--name true|false` still works. Flags left out keep their value.
 - Help at every level: `linker --help`, `linker <noun> --help` (or `linker help <noun>`) lists a
   noun's verbs, `linker <noun> <verb> --help` (or `linker help <noun> <verb>`) gives flags and an
   example; `linker --version` prints the version.
