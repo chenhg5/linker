@@ -3,7 +3,7 @@ import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowRight, Radio, Split, X } from "lucide-react";
 import { api, type Request } from "../api";
 import { useApp } from "../state";
-import { useT } from "../i18n";
+import { useT, type T } from "../i18n";
 import { age, bytes, siteOf } from "../format";
 import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { ActiveFilters, count, FilterChips, FilterPopover, FilterSection, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
@@ -25,6 +25,25 @@ function AppBadge({ app, size = 20 }: { app?: string; size?: number }) {
       style={{ width: size, height: size, background: `hsl(${hue(app)} 22% 46%)` }}
     >
       {app[0].toUpperCase()}
+    </span>
+  );
+}
+
+// layerText names where the matched rule comes from (an override, a
+// module, a temporary rule); nothing for your own rules.
+function layerText(layer: string | undefined, t: T): string | undefined {
+  if (!layer) return undefined;
+  if (layer.startsWith("override:")) return t("layer.override", { name: layer.slice("override:".length) });
+  if (layer.startsWith("module:")) return t("layer.module", { name: layer.slice("module:".length) });
+  return t("layer.temporary");
+}
+
+function LayerTag({ layer, t }: { layer?: string; t: T }) {
+  const text = layerText(layer, t);
+  if (!text) return null;
+  return (
+    <span className="inline-flex min-w-0 max-w-[12rem] shrink-0 items-center rounded border border-line px-1 py-px text-[10px] font-medium leading-none text-muted" title={text} data-layer={layer}>
+      <span className="truncate">{text}</span>
     </span>
   );
 }
@@ -237,6 +256,7 @@ const Row = memo(
               >
                 {last || "—"}
               </span>
+              <LayerTag layer={r.layer} t={t} />
               <span className="truncate font-mono">{r.rule}</span>
             </div>
           </div>
@@ -268,6 +288,7 @@ const Row = memo(
     a.r.download === b.r.download &&
     a.r.error === b.r.error &&
     a.r.error_code === b.r.error_code &&
+    a.r.layer === b.r.layer &&
     // Times shown move on while it is open.
     !a.r.active,
 );
@@ -369,7 +390,13 @@ function Detail({
         </div>
       )}
       <div className="mt-3 divide-y divide-line/60 border-y border-line/60">
-        {field(t("req.rule"), <span className="font-mono">{r.rule}</span>)}
+        {field(
+          t("req.rule"),
+          <span className="inline-flex flex-wrap items-center gap-1.5">
+            <span className="font-mono">{r.rule}</span>
+            <LayerTag layer={r.layer} t={t} />
+          </span>,
+        )}
         {field(t("req.state"), r.active ? t("req.openFor", { d: duration(r) }) : t("req.closedAfter", { d: duration(r) }))}
         {field(t("req.started"), clock(r.start))}
         {r.end && field(t("req.ended"), clock(r.end))}

@@ -21,10 +21,21 @@ type OverrideInfo struct {
 }
 
 // OverrideSet is POST /v1/overrides/set: add an override, or replace the
-// one with the same name (in place).
+// one with the same name (in place). YAML, when given, is the override as
+// written in the profile (YAML or JSON), read instead of Override: the
+// app's YAML editor sends it, so the server reads and checks it.
 type OverrideSet struct {
 	Override profile.Override `json:"override"`
+	YAML     string           `json:"yaml,omitempty"`
 	DryRun   bool             `json:"dry_run,omitempty"`
+}
+
+// OverrideSetResult is the result of POST /v1/overrides/set: the change
+// and its diff, and, when the request gave YAML, the override as read
+// (secrets masked), so an editor can show it field by field.
+type OverrideSetResult struct {
+	OverrideChange
+	Override *profile.Override `json:"override,omitempty"`
 }
 
 // OverrideName names an override: POST /v1/overrides/remove.

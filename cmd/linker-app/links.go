@@ -59,6 +59,9 @@ func singleInstance(home string, links *linkHandler) *application.SingleInstance
 type linkHandler struct {
 	scheme string
 	broker quickaction.Broker
+	// clash: whether clash:// links (providers' one-click import) are
+	// taken too; only their install-config action is.
+	clash *clashLinks
 
 	mu      sync.Mutex
 	svc     *daemon.Service
@@ -67,7 +70,8 @@ type linkHandler struct {
 }
 
 func (h *linkHandler) isLink(arg string) bool {
-	return strings.HasPrefix(strings.ToLower(arg), h.scheme+":")
+	l := strings.ToLower(arg)
+	return strings.HasPrefix(l, h.scheme+":") || (strings.HasPrefix(l, "clash:") && h.clash.on())
 }
 
 // ready is called once the daemon and the window exist.
@@ -102,7 +106,20 @@ func (h *linkHandler) handle(raw string) {
 		return
 	}
 	h.mu.Unlock()
-	a, outcome, err := quickaction.Decide(raw, h.scheme, svc.QuickLinkTrusted)
+	var (
+		a       quickaction.Action
+		outcome quickaction.Outcome
+		err     error
+	)
+	if _, clash := quickaction.FromClash(raw, h.scheme); clash {
+		if !h.clash.on() {
+			h.show("") // the takeover is off: only bring the window up
+			return
+		}
+		a, outcome, err = quickaction.DecideClash(raw, h.scheme)
+	} else {
+		a, outcome, err = quickaction.Decide(raw, h.scheme, svc.QuickLinkTrusted)
+	}
 	switch outcome {
 	case quickaction.ShowWindow:
 		// The reason, never the link itself: it came from elsewhere.

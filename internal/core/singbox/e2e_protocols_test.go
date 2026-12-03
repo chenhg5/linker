@@ -158,7 +158,7 @@ func TestEndToEndProtocols(t *testing.T) {
 				if err == nil {
 					break
 				}
-				if try < 3 && strings.Contains(err.Error(), "address already in use") {
+				if try < 3 && portBusy(err) {
 					continue
 				}
 				t.Fatalf("server: %v\n%s", err, scfg)

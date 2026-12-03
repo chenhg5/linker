@@ -47,7 +47,7 @@ func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
 		back.TUN = false
 		if _, rerr := s.apply(back, false, sum(api.SumTUNFallback, "enhanced mode could not start; back to normal mode")); rerr == nil && wasRunning && !s.core.Running() {
 			if _, _, cfg, berr := s.build(back); berr == nil && s.pickCore(back) == nil {
-				_ = s.core.Start(cfg)
+				_ = s.startCore(cfg)
 				s.reselect()
 			}
 		}
