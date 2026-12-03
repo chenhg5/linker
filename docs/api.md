@@ -61,6 +61,14 @@ as asked (setting the mode it has, adding a rule that is already there, choosing
 group already uses, stopping a stopped core); the revision then stays the same. With `dry_run` it
 says whether applying would change something. Clients older than this field ignore it.
 
+A change to the profile also lists what it touches, item by item (a dry run: what it would), as
+`changes`: `[{"action", "kind", "name"}]`. `action` is `add`, `remove`, `update` or `move` (the
+order of the rules); `kind` is `node`, `subscription`, `group`, `rule_list`, `rule`,
+`network_policy`, `nickname`, `via`, `dns_host`, `dns_policy` or `setting` (its `name` is then the
+profile key: `mode`, `listen`, `dns.remote`, ...). Names only, never values, so nothing secret
+shows. At most the first 100 are listed; `changes_more` counts the rest. Changes outside the
+profile (choosing a line, temporary rules, modules, starting) carry none.
+
 CLI `rule remove`, `group remove`, `node remove`, `sub remove`, `module remove` and `rulelist
 remove` take `--if-exists`, and the MCP remove tools `if_exists`: a `not_found` answer then becomes
 a Change with `changed: false` (exit 0), so they can be run again safely.
