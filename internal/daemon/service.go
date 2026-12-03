@@ -234,6 +234,7 @@ type Service struct {
 	// layers is what the last build laid over the profile (layers.go);
 	// layerSkipped notes layers left out, so it is said once.
 	layers       layerView
+	ovr          overrideView
 	layerSkipped map[string]bool
 	// mods is each module's content (read once), modView how the last
 	// build used it, modPreviews modules waiting to be added (modules.go).
@@ -495,8 +496,23 @@ func actFirst(e *api.Error) *api.Error {
 // build resolves, compiles and checks p, with the network policy's
 // overlay (mode, lines) on top.
 func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result, []byte, error) {
+	// Overrides' groups and rules are applied before the layers, so the
+	// applied copy no longer carries them: check them here.
+	if errs := p.CheckOverrides(); len(errs) > 0 {
+		return nil, nil, nil, errorf(api.CodeInvalid, "fix the overrides; `linker profile check` shows every problem", "%v", errors.Join(errs...))
+	}
 	p = s.withOverlay(p)
+	if c := s.ovr.owner.Clashes; len(c) > 0 {
+		var errs []error
+		for _, w := range c {
+			errs = append(errs, &profile.OverrideError{Override: w.Override, Code: w.Code, Msg: w.Text})
+		}
+		return nil, nil, nil, errorf(api.CodeInvalid, "rename the group or delete the existing one in the same override", "%v", errors.Join(errs...))
+	}
 	r, err := s.resolve(p)
+	if err == nil {
+		r.OverrideWarnings = append(slices.Clone(s.ovr.warnings), r.OverrideWarnings...)
+	}
 	if err != nil {
 		e := errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
 		if errors.Is(err, profile.ErrCycle) {
@@ -526,6 +542,19 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		NoLinkerGroups: !s.mobile() && s.wantRemote(p) && hasLinkerGroups(r) && s.helperState() != "ready"})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
+	}
+	// Override warnings (operations matching nothing now, fields a node
+	// does not use, certificate checks turned off) and keys this version
+	// does not know are shown with the compile warnings.
+	for _, w := range r.OverrideWarnings {
+		text := fmt.Sprintf("override %q: %s", w.Override, w.Text)
+		if w.Node != "" {
+			text = fmt.Sprintf("override %q, node %q: %s", w.Override, w.Node, w.Text)
+		}
+		res.Warnings = append(res.Warnings, text)
+	}
+	for _, k := range slices.Sorted(maps.Keys(p.Extra)) {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("unknown profile key %q: ignored (a typo, or a setting of a newer Linker; it is kept when the profile is saved)", k))
 	}
 	cfg := res.JSON()
 	if err := s.core.Check(cfg); err != nil {
@@ -1204,6 +1233,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 			}
 		}
 	}
+	off := s.fitOverrides(p)
 	before := s.prof
 	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumProfileClash, "profile replaced from Clash config"), "before Clash import")
 	if err != nil {
@@ -1225,7 +1255,98 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	for _, g := range p.Groups {
 		res.GroupNames = append(res.GroupNames, g.Name)
 	}
+	res.Overrides = s.keptOverrides(p, off)
 	return res, nil
+}
+
+// fitOverrides switches off, in p, the overrides that no longer fit its
+// routing after an import, so the import is not refused for an override
+// the person may not remember: a rule naming a group the configuration
+// does not have, a group name it now uses. Each is tried on top of the
+// ones before it, in order. It returns why each was switched off. When the
+// imported routing fails without any override, nothing is switched off:
+// that error is the configuration's. Callers hold s.mu.
+func (s *Service) fitOverrides(p *profile.Profile) map[string]string {
+	fits := func(q *profile.Profile) error {
+		if errs := q.CheckOverrides(); len(errs) > 0 {
+			return errors.Join(errs...)
+		}
+		applied, owner, _ := q.WithOverrideRoutes()
+		if len(owner.Clashes) > 0 {
+			return errors.New(owner.Clashes[0].Text)
+		}
+		_, err := s.resolve(applied)
+		return err
+	}
+	var on []int
+	for i, o := range p.Overrides {
+		if o.On() {
+			on = append(on, i)
+		}
+	}
+	if len(on) == 0 || fits(p) == nil {
+		return nil
+	}
+	f := false
+	trial := p.Clone()
+	for _, i := range on {
+		trial.Overrides[i].Enabled = &f
+	}
+	if fits(trial) != nil {
+		return nil
+	}
+	off := map[string]string{}
+	t := true
+	for _, i := range on {
+		trial.Overrides[i].Enabled = &t
+		if err := fits(trial); err != nil {
+			trial.Overrides[i].Enabled = &f
+			p.Overrides[i].Enabled = &f
+			off[p.Overrides[i].Name] = strings.TrimSpace(err.Error())
+		}
+	}
+	return off
+}
+
+// keptOverrides lists p's overrides, which an import keeps, each with the
+// warnings resolving p gives it (operations that no longer match the
+// imported routing) and, for those fitOverrides switched off, why.
+// Callers hold s.mu.
+func (s *Service) keptOverrides(p *profile.Profile, off map[string]string) []api.KeptOverride {
+	if len(p.Overrides) == 0 {
+		return nil
+	}
+	applied, owner, warns := p.WithOverrideRoutes()
+	for _, c := range owner.Clashes {
+		warns = append(warns, c)
+	}
+	// The import was applied (or previewed) with p, so p resolves; an
+	// error here would have refused the import before.
+	if r, err := s.resolve(applied); err == nil {
+		warns = append(warns, r.OverrideWarnings...)
+	}
+	var out []api.KeptOverride
+	for _, o := range p.Overrides {
+		k := api.KeptOverride{Name: o.Name, Scope: o.Scope, Enabled: o.On()}
+		if why, ok := off[o.Name]; ok {
+			k.SwitchedOff = true
+			k.Warnings = append(k.Warnings, "switched off: it no longer fits the imported routing: "+why)
+		}
+		for _, w := range warns {
+			if w.Override != o.Name {
+				continue
+			}
+			text := w.Text
+			if w.Node != "" {
+				text = fmt.Sprintf("node %q: %s", w.Node, w.Text)
+			}
+			if !slices.Contains(k.Warnings, text) {
+				k.Warnings = append(k.Warnings, text)
+			}
+		}
+		out = append(out, k)
+	}
+	return out
 }
 
 // SetMode switches rule / global / direct.
@@ -1253,24 +1374,13 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 	if err != nil {
 		return api.NodeList{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	inProfile := map[string]bool{}
-	for _, e := range s.prof.Proxies {
-		if n, err := e.Resolve(); err == nil {
-			inProfile[n.Name] = true
-		}
-	}
 	out := api.NodeList{Nodes: []api.NodeInfo{}}
 	for _, n := range r.Nodes {
+		// The resolver knows where each node came from, also a node an
+		// override added or one renamed <subscription>/<name>.
 		src := "profile"
-		if !inProfile[n.Name] {
-			src = "subscription"
-			for _, sub := range s.prof.Subscriptions {
-				for _, sn := range s.subNodes(sub.Name) {
-					if sn.Name == n.Name || sub.Name+"/"+sn.Name == n.Name {
-						src = "subscription:" + sub.Name
-					}
-				}
-			}
+		if from := r.Sources[n.Name]; from != profile.LinesFromProfile && from != "" {
+			src = from
 		}
 		if !secrets {
 			n = n.Redacted()
@@ -1722,10 +1832,10 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 	if err != nil {
 		return nil, errorf(api.CodeBadRequest, "", "%v", err)
 	}
-	// Rule indexes are the person's rules; a temporary rule's line says
-	// which layer it is instead.
+	// Rule indexes are the person's rules; a temporary rule's, a module's
+	// or an override's line says which layer it is instead.
 	if ex.RuleIndex != nil {
-		id, i := s.layers.layerOf(*ex.RuleIndex)
+		id, i := s.layers.layerOf(*ex.RuleIndex, s.ovr.owner)
 		if id != "" {
 			ex.RuleIndex, ex.Layer = nil, id
 		} else {
