@@ -72,12 +72,19 @@ export function QuickLinkConfirm() {
         ? t("link.wantSelect", { group: a.group ?? "", member: status?.nicknames?.[a.member ?? ""] ?? a.member ?? "" })
         : a.kind === "route"
           ? t("link.wantRoute", { site: a.site ?? "", via: viaName(a.via), until: ends(a.until) })
-          : t("link.wantOther");
+          : a.kind === "install-config"
+            ? a.existing
+              ? t("link.wantInstallExisting", { name: a.existing })
+              : t("link.wantInstall", { name: a.sub_name ?? "", host: (a.sub_host ?? "").replace(/^https?:\/\//, "").replace(/\/…$/, "") })
+            : t("link.wantOther");
   const answer = async (allow: boolean) => {
     setBusy(true);
     try {
       const r = await api.answerLink(pending.id, allow, allow && remember);
-      if (allow && r.change) toast.ok(changeText(r.change, t));
+      // An added subscription says which line it chose, as the Subscriptions page does.
+      if (allow && r.change?.selected && a.kind === "install-config")
+        toast.ok(t("sub.addedSelected", { name: r.change.summary_args?.name ?? a.sub_name ?? "", line: lineName(status, r.change.selected.member, t("home.auto")) }));
+      else if (allow && r.change) toast.ok(changeText(r.change, t));
       refresh();
     } catch (e) {
       toast.fail(e);
@@ -103,13 +110,18 @@ export function QuickLinkConfirm() {
     >
       <p className="text-[12.5px] text-muted">{t("link.from")}</p>
       <p className="mt-1.5 text-[14px] font-medium">{what}</p>
+      {a.kind === "install-config" && a.insecure && (
+        <p className="mt-3 rounded-xl bg-warn/10 p-3 text-[12px] leading-relaxed text-warn" role="status">
+          {t("link.insecure")}
+        </p>
+      )}
       {(a.kind === "mode" || a.kind === "select" || a.kind === "route") && (
         <label className="mt-4 flex items-center gap-2 text-[12.5px]">
           <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
           {t(a.kind === "mode" ? "link.rememberMode" : a.kind === "route" ? "link.rememberRoute" : "link.rememberSelect")}
         </label>
       )}
-      <p className="mt-3 text-[11.5px] text-muted">{t("link.hint")}</p>
+      <p className="mt-3 text-[11.5px] text-muted">{t(a.kind === "install-config" ? "link.installHint" : "link.hint")}</p>
     </Modal>
   );
 }
