@@ -973,6 +973,22 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "gateway", Verb: "on", Summary: "router mode: capture every device on the LAN interfaces (Linux router, daemon as root)", DryRun: true,
+			Flags:   []FlagSpec{{Name: "interface", Kind: KindStrings, Usage: "LAN interface to capture; repeatable (default: the profile's, else br-lan)"}},
+			Example: "linker gateway on --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/gateway", api.GatewaySet{Enabled: true, Interfaces: e.Strs("interface"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "gateway", Verb: "off", Summary: "turn router mode off: LAN devices are no longer captured", DryRun: true,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/gateway", api.GatewaySet{Enabled: false, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "stats", Verb: "series", Summary: "data used over time by app, line or device: today by hour, 7 or 30 days by day, largest first with a curve each",
 			Flags: []FlagSpec{
 				{Name: "by", Kind: KindString, Default: "app", Usage: "app, line or device"},

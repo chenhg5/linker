@@ -16,6 +16,8 @@ const (
 	SumCoreStoppedProxy   = "core.stopped_proxy"   // the system proxy was turned off too
 	SumDeviceFollow       = "device.follow"        // ip
 	SumDeviceRoute        = "device.route"         // ip, via
+	SumGatewayOn          = "gateway.on"           // interfaces
+	SumGatewayOff         = "gateway.off"          //
 	SumGroupSelected      = "group.selected"       // group, member
 	SumGroupSet           = "group.set"            // name
 	SumGroupRemoved       = "group.removed"        // name
@@ -95,6 +97,7 @@ var Summaries = map[string][]string{
 	SumConnClosed: {"id"}, SumConnClosedAll: nil,
 	SumCoreStarted: {"listen"}, SumCoreStartedProxy: {"listen"}, SumCoreStopped: nil, SumCoreStoppedProxy: nil,
 	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"},
+	SumGatewayOn: {"interfaces"}, SumGatewayOff: nil,
 	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"},
 	SumModeSet:      {"mode"},
 	SumNetPolicySet: {"name"}, SumNetPolicyRemoved: {"name"},

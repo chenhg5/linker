@@ -385,6 +385,8 @@ export interface LAN {
   listen: string;
   port: number;
   addresses: { ip: string; interface: string }[];
+  // Router mode (a Linux router running Linker as root).
+  gateway?: { supported: boolean; enabled: boolean; interfaces: string[]; dns_listen: string; lan_dns: boolean };
 }
 export interface Device {
   ip: string;
@@ -396,6 +398,7 @@ export interface Device {
   recent: Request[];
   route: string;
   policy?: string;
+  mac?: string; // from the router's DHCP leases
 }
 export interface RequestQuery {
   app?: string;
@@ -727,6 +730,7 @@ export const api = {
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
   lan: () => call<LAN>("GET", "/v1/lan"),
   routeDevice: (ip: string, via: string) => call<Change>("POST", "/v1/devices/route", { ip, via }),
+  setGateway: (enabled: boolean) => call<Change>("POST", "/v1/gateway", { enabled }),
   networkAudit: (targets: string[] = [], redact = true) => {
     const q = new URLSearchParams({redact: String(redact)});
     targets.forEach(t => q.append("target", t));

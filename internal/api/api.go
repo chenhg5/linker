@@ -1091,6 +1091,29 @@ type LAN struct {
 	Listen    string       `json:"listen"`
 	Port      int          `json:"port"`
 	Addresses []LANAddress `json:"addresses"`
+	// Gateway is router mode (profile gateway), present where it can run
+	// (Linux as root: a router) or where the profile turns it on.
+	Gateway *GatewayStatus `json:"gateway,omitempty"`
+}
+
+// GatewayStatus is router mode: Linker captures the traffic of every
+// device on Interfaces.
+type GatewayStatus struct {
+	Supported  bool     `json:"supported"`
+	Enabled    bool     `json:"enabled"`
+	Interfaces []string `json:"interfaces"`
+	DNSListen  string   `json:"dns_listen"`
+	// LANDNS: the LAN's DNS server forwards to Linker (OpenWrt: option
+	// lan_dns in /etc/config/linker).
+	LANDNS bool `json:"lan_dns"`
+}
+
+// GatewaySet is POST /v1/gateway: turn router mode on or off. On keeps
+// the profile's interfaces (default br-lan) unless Interfaces is given.
+type GatewaySet struct {
+	Enabled    bool     `json:"enabled"`
+	Interfaces []string `json:"interfaces,omitempty"`
+	DryRun     bool     `json:"dry_run,omitempty"`
 }
 type LANAddress struct {
 	IP        string `json:"ip"`
@@ -1112,6 +1135,9 @@ type Device struct {
 	Recent   []Request `json:"recent"` // at most five; same window as /v1/requests
 	Route    string    `json:"route"`
 	Policy   string    `json:"policy,omitempty"`
+	// MAC comes from the router's DHCP leases (OpenWrt), which also
+	// give Name when the core knows none.
+	MAC string `json:"mac,omitempty"`
 }
 
 // DeviceRoute replaces the exact host's SRC-IP-CIDR rules. Follow removes
