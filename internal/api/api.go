@@ -145,6 +145,20 @@ type Selection struct {
 // StartRequest is POST /v1/core/start.
 type StartRequest struct {
 	SystemProxy bool `json:"system_proxy,omitempty"`
+	// DryRun builds and checks the config without starting.
+	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// StopRequest is POST /v1/core/stop (an empty body stops).
+type StopRequest struct {
+	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// SpeedRequest is POST /v1/speed.
+type SpeedRequest struct {
+	// DryRun measures and says which line each group would take, without
+	// moving any.
+	DryRun bool `json:"dry_run,omitempty"`
 }
 
 // Profile is GET /v1/profile and the body of PUT /v1/profile.
@@ -224,6 +238,7 @@ type NamesRequest struct {
 type SelectRequest struct {
 	Group  string `json:"group"`
 	Member string `json:"member"`
+	DryRun bool   `json:"dry_run,omitempty"`
 }
 
 // TestRequest is POST /v1/test. Empty Names tests every node.
@@ -682,8 +697,9 @@ type NetworkPolicyRequest struct {
 
 // CloseRequest is POST /v1/connections/close.
 type CloseRequest struct {
-	ID  string `json:"id,omitempty"`
-	All bool   `json:"all,omitempty"`
+	ID     string `json:"id,omitempty"`
+	All    bool   `json:"all,omitempty"`
+	DryRun bool   `json:"dry_run,omitempty"`
 }
 
 // Settings is GET/PUT /v1/settings: the everyday options, so a person
@@ -897,6 +913,8 @@ type Speed struct {
 type SpeedPick struct {
 	Groups map[string]string `json:"groups"`
 	Speeds map[string]Speed  `json:"speeds"`
+	// DryRun: groups are the lines each group would take; none moved.
+	DryRun bool `json:"dry_run,omitempty"`
 }
 
 // Nickname is POST /v1/nodes/nickname. An empty Nickname removes it.

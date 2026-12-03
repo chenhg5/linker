@@ -814,6 +814,15 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, err
 	}
+	if req.DryRun {
+		// The config builds and the core accepts it: starting would go on
+		// to listen and (with system_proxy) set the OS proxy.
+		sm := sum(api.SumCoreStarted, "core started on %s", "listen", s.prof.Listen)
+		if req.SystemProxy {
+			sm = sum(api.SumCoreStartedProxy, "core started on %s; system proxy on", "listen", s.prof.Listen)
+		}
+		return sm.change(api.Change{DryRun: true, Revision: s.rev, Warnings: res.Warnings}), nil
+	}
 	if err := s.pickCore(s.prof); err != nil {
 		return api.Change{}, err
 	}
@@ -879,6 +888,17 @@ func (s *Service) currentStartIssue() *api.StartIssue {
 		return nil
 	}
 	return i
+}
+
+// StopPreview says what Stop would do, changing nothing.
+func (s *Service) StopPreview() api.Change {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	sm := sum(api.SumCoreStopped, "core stopped")
+	if s.st.SystemProxy {
+		sm = sum(api.SumCoreStoppedProxy, "core stopped; system proxy off")
+	}
+	return sm.change(api.Change{DryRun: true, Revision: s.rev})
 }
 
 // Stop stops the core and restores the system proxy if Linker set it.
@@ -1397,6 +1417,9 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 	}
 	if !contains(g.Members, req.Member) {
 		return api.Change{}, errorf(api.CodeNotFound, "members: "+strings.Join(g.Members, ", "), "group %q has no member %q", req.Group, req.Member)
+	}
+	if req.DryRun {
+		return sum(api.SumGroupSelected, "%s -> %s", "group", req.Group, "member", req.Member).change(api.Change{DryRun: true, Revision: s.rev}), nil
 	}
 	if s.core.Running() {
 		if err := s.core.Select(req.Group, req.Member); err != nil {

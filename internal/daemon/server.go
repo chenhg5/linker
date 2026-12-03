@@ -99,7 +99,16 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Start(req)
 	})
-	h("POST /v1/core/stop", func(r *http.Request) (any, error) { return s.Stop() })
+	h("POST /v1/core/stop", func(r *http.Request) (any, error) {
+		var req api.StopRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		if req.DryRun {
+			return s.StopPreview(), nil
+		}
+		return s.Stop()
+	})
 	h("POST /v1/profile/backup", func(r *http.Request) (any, error) {
 		var req api.BackupExportRequest
 		if err := decode(r, &req); err != nil {
@@ -358,7 +367,16 @@ func routes(s *Service) http.Handler {
 		return s.UpdateRuleLists(r.Context(), req.Names)
 	})
 	h("GET /v1/speed", func(r *http.Request) (any, error) { return s.Speeds(), nil })
-	h("POST /v1/speed", func(r *http.Request) (any, error) { return s.PickBySpeed(r.Context()) })
+	h("POST /v1/speed", func(r *http.Request) (any, error) {
+		var req api.SpeedRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		if req.DryRun {
+			return s.PreviewSpeedPicks(r.Context())
+		}
+		return s.PickBySpeed(r.Context())
+	})
 	h("POST /v1/diagnose", func(r *http.Request) (any, error) { return s.Diagnose(r.Context()) })
 	h("POST /v1/nodes/nickname", func(r *http.Request) (any, error) {
 		var req api.Nickname
