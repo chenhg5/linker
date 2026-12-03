@@ -9,7 +9,8 @@ Linker routes this computer's traffic through proxy nodes by rules. Everything t
 you can do too, two ways:
 
 - **CLI**: `linker <noun> <verb>` talks to the running Linker app (or `linker daemon run`).
-  Output is JSON when piped. `linker schema` lists every command, flag and exit code.
+  Output is JSON when piped. `linker schema` lists every command, flag and exit code; `linker schema --brief` is a
+  small index, and `linker schema --command "node test"` one command's flags and allowed values.
 - **MCP**: `linker mcp` serves the same operations as tools over stdio (`linker skill install`
   and the app's AI page set it up). Tool names are given below next to each command.
 
