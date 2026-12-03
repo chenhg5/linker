@@ -327,3 +327,19 @@ func TestCutLineDropsPartialSecret(t *testing.T) {
 		t.Fatalf("%+v", l.Logs)
 	}
 }
+
+// Each daemon's log has its own boot, and a cursor past the end (from an
+// earlier daemon) reads every line.
+func TestLogsBootAndStaleCursor(t *testing.T) {
+	s, sink := logService(t)
+	sink(core.LogLine{Time: time.Now(), Level: "warn", Text: "one"})
+	sink(core.LogLine{Time: time.Now(), Level: "warn", Text: "two"})
+	l := s.Logs(api.LogQuery{Since: 99})
+	if len(l.Logs) != 2 || l.Boot == "" || l.Next != 2 {
+		t.Fatalf("stale cursor: %+v", l)
+	}
+	other, _ := logService(t)
+	if other.Logs(api.LogQuery{}).Boot == l.Boot {
+		t.Fatal("two daemons share a boot")
+	}
+}

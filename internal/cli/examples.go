@@ -58,7 +58,7 @@ var helpGroups = []struct {
 	Title string
 	Nouns []string
 }{
-	{"See what is happening", []string{"status", "traffic", "conn", "request", "event", "stats", "app", "device", "network", "net"}},
+	{"See what is happening", []string{"status", "traffic", "conn", "request", "event", "stats", "app", "device", "network", "net", "log", "diag"}},
 	{"Lines and groups", []string{"node", "group", "sub", "override"}},
 	{"Where traffic goes", []string{"mode", "site", "rule", "rulelist", "route", "temp", "module", "netpolicy", "dns"}},
 	{"Turn things on and off", []string{"core", "tun", "sysproxy", "gateway", "settings", "notification", "update"}},

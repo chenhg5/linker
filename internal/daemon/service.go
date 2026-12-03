@@ -272,8 +272,10 @@ type Service struct {
 	st              state
 	subs            map[string]*subCache
 	lastErr         string
-	startIssue      *api.StartIssue
-	warnings        []string
+	// lastDiagnosis is the last Diagnose result, for Diagnostics.
+	lastDiagnosis *api.Diagnosis
+	startIssue    *api.StartIssue
+	warnings      []string
 }
 
 // privateAddr returns a free loopback address for the core's stats API.

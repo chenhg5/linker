@@ -28,7 +28,7 @@ Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以
 
 | | 功能 |
 | --- | --- |
-| **看清網路** | 查看即時流量與應用程式連線，進行網路健檢，解釋請求符合哪條規則、使用哪個節點。 |
+| **看清網路** | 查看即時流量與應用程式連線，進行網路健檢，解釋請求符合哪條規則、使用哪個節點；在「日誌」頁查看核心和 Linker 的日誌（金鑰已隱藏）。 |
 | **決定流量去向** | 讓應用程式和網站使用固定節點、指定國家、自動最快線路、直連或封鎖；支援規則、全域、直連模式。 |
 | **依實測結果選線路** | 測量節點實際出口的國家與城市；自動選路參考真實下載速度，而非只看延遲。 |
 | **使用自己的設定** | 匯入分享連結、訂閱與 Clash/mihomo 設定，管理規則訂閱和可讀的 YAML 設定檔。 |
@@ -114,7 +114,7 @@ claude mcp add linker -- linker mcp
 | **探索命令** | `linker schema` 以 JSON 列出命令、參數與結束代碼。 |
 | **解釋分流** | `linker route explain --host example.com` 顯示符合的規則與線路。 |
 | **編輯規則** | `linker rule check --rule ...` 只驗證不儲存；`linker rule set --index N --rule ...` 原地修改一條；`linker rule types` 列出規則類型與可用策略。 |
-| **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的請求記錄）、`linker stats show`（按天、按月統計流量，可按 App 或線路看）、`linker network show`（目前網路與生效的網路策略）、`linker event list`。 |
+| **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的請求記錄）、`linker stats show`（按天、按月統計流量，可按 App 或線路看）、`linker network show`（目前網路與生效的網路策略）、`linker event list`，以及 `linker log list` / `linker log tail`（核心和 Linker 的日誌，金鑰已隱藏）。`linker diag export` 匯出一份不含金鑰、可以傳給支援人員的診斷報告。 |
 | **檢查實際出口** | `linker node locate` 測量出口國家與城市。 |
 | **預覽修改** | 修改類命令支援 `--dry-run`；設定編輯支援版本檢查。 |
 | **本機 API** | 詳見 [HTTP API 參考](docs/api.md)，憑證應僅保留在本機。 |

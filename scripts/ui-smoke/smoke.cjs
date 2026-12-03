@@ -48,7 +48,7 @@ const WEB = process.env.UI_SMOKE_WEB === "1";
 const WEB_PASSWORD = "ui-smoke-password"; // a fixture, not a secret
 
 // Pages in sidebar order (web/src/App.tsx).
-const PAGES = ["home", "locations", "apps", "devices", "sites", "agents", "settings", "policies", "requests", "stats", "rules", "subscriptions", "overview", "backups", "profile", "audit"];
+const PAGES = ["home", "locations", "apps", "devices", "sites", "agents", "settings", "policies", "requests", "stats", "logs", "rules", "subscriptions", "overview", "backups", "profile", "audit"];
 const WIDTHS = [1100, 860];
 const THEMES = ["light", "dark"];
 
@@ -704,6 +704,69 @@ async function interactions(browser, base, api, shots) {
       await page.keyboard.press("Escape");
       await until(async () => (await page.locator("main [data-search]").count()) === 0 && (await shown.count()) === 0, "Esc clears and folds the search");
       await until(async () => page.evaluate(() => document.activeElement?.hasAttribute("data-search-toggle")), "focus back on the search icon");
+      for (const width of [860, 1100]) {
+        await page.setViewportSize({ width, height: 800 });
+        await sleep(150);
+        const found = await overflow(page);
+        if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+      }
+    });
+
+    await step(page, problems, shots, "Logs: level filter, search, pause counts new lines, copy, export report; secrets masked", async () => {
+      const listen = (await api("GET", "/v1/status")).listen;
+      const [host, port] = [listen.slice(0, listen.lastIndexOf(":")), Number(listen.slice(listen.lastIndexOf(":") + 1))];
+      const via = (site) =>
+        new Promise((done) => {
+          const req = http.request({ host, port, method: "GET", path: `http://${site}/`, headers: { host: site } }, (res) => (res.resume(), res.on("end", done)));
+          req.on("error", done);
+          req.setTimeout(3000, () => (req.destroy(), done()));
+          req.end();
+        });
+      await via("logs-one.test");
+      await until(async () => (await api("GET", "/v1/logs?source=core&level=error&limit=50")).logs.length > 0, "core errors logged");
+      // The fixture's node password never reaches the log.
+      const raw = JSON.stringify(await api("GET", "/v1/logs?limit=2000"));
+      if (raw.includes("ui-smoke-password") || /password: ui-smoke\b/.test(raw)) throw new Error("a password is in the log");
+      await go("logs");
+      const rows = page.locator("main [data-logs] [data-log-level]");
+      await until(async () => (await rows.count()) > 0, "log lines shown");
+      const shown = page.locator("main [data-shown]");
+      // Errors only.
+      const errors = page.locator('main [role=group][aria-label="Level"] button', { hasText: "Errors" });
+      await errors.click();
+      await until(async () => /^\d+ of /.test(await shown.innerText()), "level filter summary");
+      const levels = await rows.evaluateAll((els) => [...new Set(els.map((e) => e.getAttribute("data-log-level")))]);
+      if (levels.some((l) => l !== "error")) throw new Error(`levels under Errors: ${levels}`);
+      // Pause: new lines are counted, not shown.
+      const before = await rows.count();
+      await page.locator("main [data-logs-pause]").click();
+      await via("logs-two.test");
+      await until(async () => /\(\d+ new line/.test(await page.locator("main [data-logs-pause]").innerText()), "new lines counted while paused");
+      if ((await rows.count()) !== before) throw new Error("the list changed while paused");
+      await page.locator("main [data-logs-pause]").click();
+      await until(async () => (await rows.count()) > before, "resume shows the new lines");
+      // Search narrows to the second site.
+      await page.locator("main h1").click();
+      await page.keyboard.press("/");
+      await until(async () => page.evaluate(() => document.activeElement?.hasAttribute("data-search")), "/ opens the search");
+      await page.keyboard.type("logs-two.test");
+      await until(async () => (await rows.count()) > 0 && (await rows.allInnerTexts()).every((x) => x.includes("logs-two.test")), "search");
+      await page.locator("main [data-logs-copy]").click();
+      await until(async () => (await page.locator("text=/\\d+ lines? copied/").count()) > 0, "copy says how many lines");
+      const text = await page.locator("main").innerText();
+      if (text.includes("ui-smoke-password")) throw new Error("a password is on the Logs page");
+      // Export report: a zip with diagnostics.json and logs.txt, no password.
+      const [download] = await Promise.all([page.waitForEvent("download"), page.locator("main [data-logs-export]").click()]);
+      if (!/^linker-diagnostics-\d{8}-\d{6}\.zip$/.test(download.suggestedFilename())) throw new Error(`report name: ${download.suggestedFilename()}`);
+      const zip = fs.readFileSync(await download.path());
+      if (zip.subarray(0, 2).toString() !== "PK" || !zip.includes("diagnostics.json") || !zip.includes("logs.txt")) throw new Error("the report is not the expected zip");
+      const report = await api("GET", "/v1/diagnostics");
+      const reportText = JSON.stringify(report);
+      if (/password: ui-smoke\b|"ui-smoke"|ui-smoke-password|aes-128-gcm:/.test(reportText) || reportText.includes(cred)) throw new Error("a secret is in the report");
+      if (!report.profile.nodes.some((n) => n.name === "Tokyo 01")) throw new Error("the report lists no nodes");
+      await page.locator("main [data-search]").focus();
+      await page.keyboard.press("Escape");
+      await errors.click();
       for (const width of [860, 1100]) {
         await page.setViewportSize({ width, height: 800 });
         await sleep(150);

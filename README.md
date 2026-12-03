@@ -28,7 +28,7 @@ Linker brings desktop controls and agent automation to the same proxy engine. Se
 
 | | What you can do |
 | --- | --- |
-| **See your network** | View live traffic and app connections, check network health, and explain which rule and node a request uses. |
+| **See your network** | View live traffic and app connections, check network health, explain which rule and node a request uses, and read the core's and Linker's log (secrets masked) on the Logs page. |
 | **Choose how traffic travels** | Route apps and sites through a specific node, a country, the fastest line, DIRECT or REJECT. Use Rule, Global or Direct mode. |
 | **Use measured results** | Identify a node's actual exit country and city; choose automatic routes by real download speed rather than latency alone. |
 | **Bring your own configuration** | Import share links, subscriptions and Clash/mihomo configurations. Manage rule subscriptions and readable YAML profiles. |
@@ -122,7 +122,7 @@ Other MCP clients can run `linker mcp` as a stdio server. The [agent setup guide
 | **Share nodes** | `linker node share --name "HK 01"` prints a share link; `linker node export --format clash\|singbox\|links` exports nodes. Secrets are placeholders unless `--secrets`. |
 | **Explain DNS** | `linker dns query --name example.com` shows which DNS server answers, what it answers and whether it is a fake IP. |
 | **Edit rules** | `linker rule check --rule ...` validates a rule without saving it; `linker rule set --index N --rule ...` edits one in place; `linker rule types` lists types and policies. |
-| **Inspect traffic** | `linker traffic show`, `linker conn list`, `linker request list` (history of recent connections), `linker stats show` (data used per day and month, by app and line), `linker network show` (the network you are on and its policy) and `linker event list`. |
+| **Inspect traffic** | `linker traffic show`, `linker conn list`, `linker request list` (history of recent connections), `linker stats show` (data used per day and month, by app and line), `linker network show` (the network you are on and its policy) `linker event list`, and `linker log list` / `linker log tail` (the proxy core's and Linker's log, secrets masked). `linker diag export` saves a report for support with no secrets in it. |
 | **Check exits** | `linker node locate` measures exit country and city. |
 | **Preview changes** | State-changing commands support `--dry-run`; profile edits support revision checks. |
 | **Local API** | See the [HTTP API reference](docs/api.md). Keep its credentials local. |
