@@ -78,24 +78,31 @@ func (f *fileStore) key(create bool) ([]byte, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	// O_EXCL: if another process made the key meanwhile, use that one.
-	out, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
-	if os.IsExist(err) {
-		return f.key(false)
-	}
+	// Written whole to a temporary file, then linked into place: another
+	// process never reads half a key, and if it made one meanwhile, the
+	// link fails and that key is used.
+	tmp, err := os.CreateTemp(f.dir, "key.*.tmp")
 	if err != nil {
 		return nil, err
 	}
-	_, err = out.Write(b)
+	name := tmp.Name()
+	defer os.Remove(name)
+	_, err = tmp.Write(b)
 	if err == nil {
-		err = out.Sync()
+		err = tmp.Sync()
 	}
-	if cerr := out.Close(); err == nil {
+	if cerr := tmp.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
-		os.Remove(p)
 		return nil, err
+	}
+	if err := os.Link(name, p); err != nil {
+		if os.IsExist(err) {
+			return f.key(false)
+		}
+		// No hard links here (some file systems): create it exclusively.
+		return f.createKeyExcl(p, b)
 	}
 	return b, syncDir(f.dir)
 }
@@ -204,4 +211,28 @@ func writeFile(path string, b []byte) error {
 		return err
 	}
 	return syncDir(dir)
+}
+
+// createKeyExcl writes the key with O_EXCL where it can't be linked into
+// place; if another process made one meanwhile, that one is used.
+func (f *fileStore) createKeyExcl(p string, b []byte) ([]byte, error) {
+	out, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if os.IsExist(err) {
+		return f.key(false)
+	}
+	if err != nil {
+		return nil, err
+	}
+	_, err = out.Write(b)
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(p)
+		return nil, err
+	}
+	return b, syncDir(f.dir)
 }

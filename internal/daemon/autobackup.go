@@ -111,12 +111,21 @@ func (s *Service) autoBackupSupported() bool { return !s.mobile() && s.home != "
 
 // AutoBackup answers GET /v1/backups/schedule.
 func (s *Service) AutoBackup() api.AutoBackup {
+	count := s.autoBackupCount() // reads the files: outside s.mu
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.autoBackupViewLocked(s.st.AutoBackup)
+	return s.autoBackupViewLocked(s.st.AutoBackup, count)
 }
 
-func (s *Service) autoBackupViewLocked(a autoBackupState) api.AutoBackup {
+// autoBackupCount is how many readable scheduled backups there are.
+func (s *Service) autoBackupCount() int {
+	if !s.autoBackupSupported() {
+		return 0
+	}
+	return s.autoBackupStore(0).Count()
+}
+
+func (s *Service) autoBackupViewLocked(a autoBackupState, count int) api.AutoBackup {
 	if !s.autoBackupSupported() {
 		return api.AutoBackup{}
 	}
@@ -138,7 +147,7 @@ func (s *Service) autoBackupViewLocked(a autoBackupState) api.AutoBackup {
 		}
 		out.NextRun = &next
 	}
-	out.Backups = s.autoBackupStore(keep).Count()
+	out.Backups = count
 	return out
 }
 
@@ -155,6 +164,13 @@ func (s *Service) SetAutoBackup(p api.AutoBackupPatch) (api.AutoBackup, error) {
 	if p.Keep != nil && (*p.Keep < 1 || *p.Keep > api.AutoBackupMaxKeep) {
 		return api.AutoBackup{}, errorf(api.CodeBadRequest, "keep 1 to 100 backups", "keep %d", *p.Keep)
 	}
+	if p.Keep != nil && !p.DryRun {
+		// Pruning after a lower keep count waits for a backup in progress
+		// (whose own prune could otherwise race it).
+		s.autoBackupRun.Lock()
+		defer s.autoBackupRun.Unlock()
+	}
+	count := s.autoBackupCount()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	a := s.st.AutoBackup
@@ -172,7 +188,7 @@ func (s *Service) SetAutoBackup(p api.AutoBackupPatch) (api.AutoBackup, error) {
 		a.OnlyWhenChanged = &v
 	}
 	if p.DryRun {
-		return s.autoBackupViewLocked(a), nil
+		return s.autoBackupViewLocked(a, count), nil
 	}
 	lowered := p.Keep != nil && *p.Keep < s.autoBackupKeepLocked()
 	s.st.AutoBackup = a
@@ -180,10 +196,11 @@ func (s *Service) SetAutoBackup(p api.AutoBackupPatch) (api.AutoBackup, error) {
 	if lowered {
 		_, _, keep, _ := a.settings()
 		if err := s.autoBackupStore(keep).Prune(); err != nil {
-			return s.autoBackupViewLocked(a), errorf(api.CodeInternal, "check the backups folder", "%v", err)
+			return s.autoBackupViewLocked(a, count), errorf(api.CodeInternal, "check the backups folder", "%v", err)
 		}
+		count = min(count, keep)
 	}
-	return s.autoBackupViewLocked(a), nil
+	return s.autoBackupViewLocked(a, count), nil
 }
 
 func (s *Service) autoBackupKeepLocked() int {

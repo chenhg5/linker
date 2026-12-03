@@ -146,12 +146,16 @@ the configuration changed.
   next success clears the count, and a later run of failures is told again.
 - **Back up now** (`linker autobackup run`) saves one at once and leaves the
   schedule alone: the next scheduled backup is still due when it was, and a
-  failure is shown to whoever asked, not counted.
+  failure is shown to whoever asked, not counted. A success does clear a run
+  of scheduled failures (`last_error`, `failures`): it shows backups work
+  again.
 - A backup file that can't be read (damaged, or not Linker's) is left out of
-  the list and reported by ID (`unreadable` in `GET /v1/profile/backups`), never
-  removed; it does not stop the others from being listed or the oldest from
-  being removed. When the oldest can't be removed, the backup still counts as
-  saved and `last_error` carries the warning.
+  the list and reported by ID (`unreadable` in `GET /v1/profile/backups`),
+  never removed, and not counted (`backups` in the schedule counts readable
+  ones); it does not stop the others from being listed or the oldest from
+  being removed. The Backups page says how many there are. When the oldest
+  can't be removed, the backup still counts as saved and `last_error` carries
+  the warning.
 - The schedule is this computer's (`state.json`): it is not in the profile,
   in backups or in exports.
 

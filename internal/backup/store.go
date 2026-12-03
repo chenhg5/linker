@@ -148,7 +148,7 @@ func (s Store) prune(keepID string) error {
 			kept++
 			continue
 		}
-		if err = os.Remove(filepath.Join(s.Dir, old.ID+".json")); err != nil {
+		if err = os.Remove(filepath.Join(s.Dir, old.ID+".json")); err != nil && !os.IsNotExist(err) {
 			return errors.New("recovery point saved but could not prune old backups")
 		}
 		removed = true
@@ -192,16 +192,11 @@ func (s Store) List() ([]Info, error) {
 	return out, err
 }
 
-// Count is how many backups the folder holds, without reading them.
+// Count is how many readable backups the folder holds (unreadable files
+// are not counted, as List leaves them out).
 func (s Store) Count() int {
-	entries, _ := os.ReadDir(s.Dir)
-	n := 0
-	for _, e := range entries {
-		if backupName(e.Name()) {
-			n++
-		}
-	}
-	return n
+	list, _ := s.List()
+	return len(list)
 }
 
 func backupName(name string) bool {
