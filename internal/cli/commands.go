@@ -13,11 +13,13 @@ import (
 	"net/url"
 	"os"
 	"os/user"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/backup"
@@ -235,6 +237,9 @@ func humanChange(w io.Writer, v any) {
 		fmt.Fprint(w, " (core reloaded)")
 	}
 	fmt.Fprintln(w)
+	if ch.BackupID != "" {
+		fmt.Fprintf(w, "  recovery point %s saved first (undo: linker profile restore --backup %s)\n", ch.BackupID, ch.BackupID)
+	}
 	marks := map[string]string{"add": "+", "remove": "-", "update": "~", "move": "↕"}
 	for _, c := range ch.Changes {
 		fmt.Fprintf(w, "  %s %s %s\n", marks[c.Action], strings.ReplaceAll(c.Kind, "_", " "), c.Name)
@@ -670,6 +675,7 @@ func init() {
 				{Name: "dns-remote", Kind: KindStrings, Usage: "resolver for proxied traffic (repeatable)"},
 				{Name: "dns-direct", Kind: KindStrings, Usage: "resolver for direct traffic (repeatable; system = OS resolver)"},
 				{Name: "tailscale-bypass", Kind: KindOnOff, Usage: "opt-in tailnet/process bypass in enhanced mode"},
+				{Name: "log-level", Kind: KindString, Usage: "the least important log lines kept (trace, debug, info, warn, error); takes effect at once, connections stay up", Enum: []string{"trace", "debug", "info", "warn", "error"}},
 				{Name: "launch-at-login", Kind: KindOnOff, Usage: "start Linker when you log in (only when the Linker app runs)"},
 				{Name: "menu-bar-speed", Kind: KindOnOff, Usage: "speed next to the menu-bar icon (only when the Linker app runs)"},
 				{Name: "launch-silently", Kind: KindOnOff, Usage: "opened at login, start in the tray (menu bar) without the window (only when the Linker app runs)"},
@@ -693,6 +699,10 @@ func init() {
 				if e.Has("browser-listen") {
 					v := e.Str("browser-listen")
 					req.BrowserListen = &v
+				}
+				if e.Has("log-level") {
+					v := e.Str("log-level")
+					req.LogLevel = &v
 				}
 				if v := e.Strs("quick-links-trusted"); len(v) > 0 {
 					kinds := []string{}
@@ -754,6 +764,33 @@ func init() {
 					fmt.Fprintf(w, "%s  %-7s %s\n", ev.Time.Local().Format("15:04:05"), ev.Kind, ev.Text)
 				}
 			},
+		},
+		{
+			Noun: "log", Verb: "list",
+			Summary: "the latest log lines from the proxy core and Linker, oldest first; secrets are masked",
+			Flags: append(append([]FlagSpec{}, logFlags...),
+				FlagSpec{Name: "limit", Kind: KindInt, Default: "200", Usage: "how many of the latest (at most 2000)"}),
+			Examples: []string{"linker log list --level warn", "linker log list --source core --q tokyo --limit 50"},
+			Run:      listLogs,
+			Human:    humanLogs,
+		},
+		{
+			Noun: "log", Verb: "tail",
+			Summary: "print the latest log lines, then new ones as they come, until Ctrl-C (JSON: one object per line)",
+			Flags: append(append([]FlagSpec{}, logFlags...),
+				FlagSpec{Name: "lines", Kind: KindInt, Default: "20", Usage: "how many of the latest to print first"}),
+			Examples: []string{"linker log tail --level error", "linker log tail --source linker --lines 0"},
+			Run:      tailLogs,
+		},
+		{
+			Noun: "diag", Verb: "export", DryRun: true,
+			Summary: "save a report for support: version, system, settings and profile summary (names and counts), recent logs, events and errors; secrets are left out",
+			Flags: []FlagSpec{
+				{Name: "output", Kind: KindString, Usage: "file to write: .zip (diagnostics.json and logs.txt) or .json, mode 0600 (Windows: the folder's permissions); an existing file is replaced; - prints the JSON (default: linker-diagnostics-<time>.zip here)"},
+			},
+			Examples: []string{"linker diag export", "linker diag export --output report.json", "linker diag export --output -"},
+			Run:      exportDiagnostics,
+			Human:    humanDiag,
 		},
 		{
 			Noun: "temp", Verb: "list", Summary: "temporary rules in force (made with --for, --ttl or --until), the soonest to end first",
@@ -1495,6 +1532,42 @@ func init() {
 				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/move", api.OverrideMove{Name: e.Str("name"), To: e.Int("to"), DryRun: dry(e)})
 			},
 			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "import-cvr", DryRun: true,
+			Summary: "turn a Clash Verge Rev override file (rules, proxies or proxy-groups sequence file, or a Merge file) into one override; lists what it skips and why. Saves a recovery point first; preview with --dry-run",
+			Flags: []FlagSpec{
+				{Name: "file", Kind: KindString, Required: true, Usage: "the CVR file ('-' for stdin)"},
+				{Name: "kind", Kind: KindString, Usage: "rules, proxies, groups or merge (default: told from the file)"},
+				{Name: "name", Kind: KindString, Usage: "override name (default: the file name; an override with this name is replaced)"},
+				{Name: "scope", Kind: KindString, Usage: "all (default) or subscription:<name>"},
+			},
+			Example: `linker override import-cvr --file Rules.yaml --kind rules --dry-run`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				text, err := readInput(e, "file", "")
+				if err != nil {
+					return nil, err
+				}
+				name := e.Str("name")
+				if f := e.Str("file"); name == "" && f != "-" {
+					name = strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))
+					for len(name) > 64 { // names are at most 64 bytes; cut at a character
+						_, size := utf8.DecodeLastRuneInString(name)
+						name = name[:len(name)-size]
+					}
+				}
+				return do[api.OverrideCVRResult](ctx, e, http.MethodPost, "/v1/overrides/import-cvr", api.OverrideImportCVR{YAML: text, Kind: e.Str("kind"), Name: name, Scope: e.Str("scope"), DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.OverrideCVRResult)
+				humanOverrideChange(w, r.OverrideChange)
+				for _, rs := range r.RuleSets {
+					fmt.Fprintf(w, "  + rule list %s\n", rs.Name)
+				}
+				for _, sk := range r.Skipped {
+					fmt.Fprintf(w, "  skipped %s: %s\n", sk.Item, sk.Reason)
+				}
+			},
 		},
 		{
 			Noun: "group", Verb: "select", Summary: "pick the member a select group uses (live, persisted)", DryRun: true,
@@ -2406,13 +2479,17 @@ type exportWritten struct {
 // secrets).
 func writeFileMode(path string, data []byte, mode os.FileMode) error {
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
-		return err
+	err := os.WriteFile(tmp, data, mode)
+	if err == nil {
+		err = os.Chmod(tmp, mode)
 	}
-	if err := os.Chmod(tmp, mode); err != nil {
-		return err
+	if err == nil {
+		err = os.Rename(tmp, path)
 	}
-	return os.Rename(tmp, path)
+	if err != nil {
+		_ = os.Remove(tmp) // no half-written file left behind
+	}
+	return err
 }
 
 // dnsView is `dns show`.

@@ -29,9 +29,8 @@ func TestEndToEndSmart(t *testing.T) {
 		_, _ = io.WriteString(w, "ok")
 	}))
 	defer backend.Close()
-	portA, portB := freePort(t), freePort(t)
-	serverA := startServer(t, portA, "sm-secret")
-	startServer(t, portB, "sm-secret")
+	portA, serverA := serverOnFreePort(t, "sm-secret")
+	portB, _ := serverOnFreePort(t, "sm-secret")
 	mixed := freePort(t)
 	// A long interval: after the first check, only real connections tell
 	// the group that A stopped working.

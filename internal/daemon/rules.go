@@ -75,6 +75,37 @@ func (s *Service) Rules() api.RuleList {
 		}
 		out.Rules = append(out.Rules, api.RuleInfo{Rule: r, Source: ruleSource(r, cats)})
 	}
+	// Where overrides' rules go, and which of the person's they delete.
+	// Overrides that do not check out add nothing (the profile does not
+	// build either, and the overrides list says why).
+	if len(s.prof.CheckOverrides()) > 0 {
+		return out
+	}
+	applied, owner, _ := s.prof.WithOverrideRoutes()
+	for i, name := range owner.Removed {
+		if i >= 0 && i < len(out.Rules) {
+			out.Rules[i].RemovedBy = name
+		}
+	}
+	for i, o := range owner.Origin {
+		if o >= 0 {
+			continue
+		}
+		before := len(out.Rules)
+		for _, next := range owner.Origin[i+1:] {
+			if next >= 0 {
+				before = next
+				break
+			}
+		}
+		line := applied.Rules[i]
+		r, err := profile.ParseRule(line)
+		info := api.OverrideRule{Rule: r, Override: owner.Rules[i], Before: before}
+		if err != nil {
+			info.Rule, info.Error = profile.Rule{Type: r.Type, Line: line}, err.Error()
+		}
+		out.Overrides = append(out.Overrides, info)
+	}
 	return out
 }
 

@@ -21,10 +21,21 @@ type OverrideInfo struct {
 }
 
 // OverrideSet is POST /v1/overrides/set: add an override, or replace the
-// one with the same name (in place).
+// one with the same name (in place). YAML, when given, is the override as
+// written in the profile (YAML or JSON), read instead of Override: the
+// app's YAML editor sends it, so the server reads and checks it.
 type OverrideSet struct {
 	Override profile.Override `json:"override"`
+	YAML     string           `json:"yaml,omitempty"`
 	DryRun   bool             `json:"dry_run,omitempty"`
+}
+
+// OverrideSetResult is the result of POST /v1/overrides/set: the change
+// and its diff, and, when the request gave YAML, the override as read
+// (secrets masked), so an editor can show it field by field.
+type OverrideSetResult struct {
+	OverrideChange
+	Override *profile.Override `json:"override,omitempty"`
 }
 
 // OverrideName names an override: POST /v1/overrides/remove.
@@ -122,4 +133,29 @@ type RuleMoved struct {
 type RuleAt struct {
 	Line string `json:"line"`
 	At   int    `json:"at"`
+}
+
+// OverrideImportCVR is POST /v1/overrides/import-cvr: turn a Clash Verge
+// Rev override file (a rules, proxies or proxy-groups sequence file, or a
+// Merge file) into one override, saved with OverrideSet's rules (an
+// override with the same name is replaced). Kind is rules, proxies,
+// groups or merge; empty tells it from the file. Name defaults to "cvr".
+type OverrideImportCVR struct {
+	YAML   string `json:"yaml"`
+	Kind   string `json:"kind,omitempty"`
+	Name   string `json:"name,omitempty"`
+	Scope  string `json:"scope,omitempty"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// OverrideCVRResult is the result of a CVR import: the change and its
+// diff, the override made (secrets masked), the rule sets added for the
+// rules it adds, and every part of the file not imported, with the
+// reason. Diff.Insecure lists nodes that skip certificate checks
+// (skip-cert-verify).
+type OverrideCVRResult struct {
+	OverrideChange
+	Override profile.Override        `json:"override"`
+	RuleSets []profile.RuleSet       `json:"rule_sets,omitempty"`
+	Skipped  []profile.ImportWarning `json:"skipped,omitempty"`
 }

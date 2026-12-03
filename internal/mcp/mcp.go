@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -63,10 +64,16 @@ func get(path string) func(context.Context, Caller, map[string]any) (any, error)
 }
 
 // query sends the tool arguments as GET query parameters.
-func query(path string) func(context.Context, Caller, map[string]any) (any, error) {
+// query forwards the arguments as the query string: only keys, when it
+// is given some (so an argument the tool does not declare, such as
+// follow on /v1/logs, cannot change what the call does).
+func query(path string, keys ...string) func(context.Context, Caller, map[string]any) (any, error) {
 	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
 		q := url.Values{}
 		for k, v := range args {
+			if len(keys) > 0 && !slices.Contains(keys, k) {
+				continue
+			}
 			switch v := v.(type) {
 			case string:
 				if v != "" {
@@ -265,12 +272,12 @@ var tools = []tool{
 		Annotations: destructive, call: ifExists(post("/v1/groups/remove"))},
 	{Name: "list_overrides", Description: "Overrides: the person's own changes to subscription nodes (remove, patch non-secret fields such as tls.sni, add), groups and rules, kept through subscription updates and Clash/Surge imports. Each with scope (all or subscription:<name>), on/off, active, and warnings (operations matching nothing, certificate checks turned off). Secrets of added nodes and header values are *** unless secrets=true; set secrets only when the user explicitly asks to see passwords, keys or header values.",
 		InputSchema: schema(map[string]any{"secrets": boolean("include passwords, UUIDs, keys and header values; only when the user explicitly asks to see secrets")}), Annotations: readOnly, call: query("/v1/overrides")},
-	{Name: "set_override", Description: "Add an override, or replace the one with this name. Call it with dry_run=true first and show the person the diff (nodes added/removed/changed, groups, rules, insecure: nodes whose certificate checks it turns off), then again without. override: {name, scope: all | subscription:<name>, enabled?, nodes?: {remove: [regex], patch: [{match: regex, set: {field: value}, via?}], add: [proxy entries]}, groups?: {prepend, append, delete, members: {group: {prepend, append, delete}}}, rules?: {prepend, append, delete}}. Patch fields: list_overrides gives patch_fields; secrets and the server cannot be patched. Overrides cannot replace the main group or the final MATCH rule. Saves a recovery point first.",
+	{Name: "set_override", Description: "Add an override, or replace the one with this name. Call it with dry_run=true first and show the person the diff (nodes added/removed/changed, groups, rules), then again without. Before saving, tell the person plainly about two things the preview flags: insecure (nodes whose certificate checks it turns off: anyone on the path can pose as the server) and warnings with code override.via_plaintext (a node sent via another one whose username and password then travel unencrypted through it). override: {name, scope: all | subscription:<name>, enabled?, nodes?: {remove: [regex], patch: [{match: regex, set: {field: value}, via?}], add: [proxy entries], via?: {added node: node or group}}, groups?: {prepend, append, delete, members: {group: {prepend, append, delete}}}, rules?: {prepend, append, delete}}. Patch fields: list_overrides gives patch_fields; secrets and the server cannot be patched. Overrides cannot replace the main group or the final MATCH rule. Saves a recovery point first.",
 		InputSchema: schema(map[string]any{
 			"override": map[string]any{"type": "object", "description": "the override (see the description)"},
 			"dry_run":  boolean("preview the diff without saving"),
 		}, "override"), Annotations: changes, call: post("/v1/overrides/set")},
-	{Name: "preview_override", Description: "What set_override would change (set_override with dry_run=true): the diff of nodes, groups and rules, and warnings. Nothing is saved.",
+	{Name: "preview_override", Description: "What set_override would change (set_override with dry_run=true): the diff of nodes, groups and rules, and warnings. Nothing is saved. Tell the person about insecure nodes (certificate checks off) and override.via_plaintext warnings (credentials sent unencrypted through another node) before they save.",
 		InputSchema: schema(map[string]any{"override": map[string]any{"type": "object", "description": "the override, as for set_override"}}, "override"), Annotations: readOnly,
 		call: func(ctx context.Context, c Caller, args map[string]any) (any, error) {
 			args["dry_run"] = true
@@ -282,6 +289,14 @@ var tools = []tool{
 	{Name: "move_override", Description: "Move an override to position to (0 is first; overrides apply in order, so a later one sees what earlier ones did, and earlier rules come first). Call it with dry_run=true first: the diff lists rules that change position (moved, with from and to). Saves a recovery point first.",
 		InputSchema: schema(map[string]any{"name": str("override name"), "to": map[string]any{"type": "integer", "description": "new position, 0 is first"}, "dry_run": boolean("validate only")}, "name", "to"),
 		Annotations: changes, call: post("/v1/overrides/move")},
+	{Name: "import_cvr_override", Description: "Turn a Clash Verge Rev override file into one override: a sequence file for rules, proxies or proxy-groups (prepend, append, delete) or a Merge file (prepend-rules, append-proxies, ... and the rule-providers the added rules use). Settings of this computer (dns, ports, mode, tun), whole-list replacements and Scripts are skipped, each with the reason. Call it with dry_run=true first and show the person the diff, skipped parts and insecure nodes (skip-cert-verify turns certificate checks off), then again without. An override with the same name is replaced. Saves a recovery point first.",
+		InputSchema: schema(map[string]any{
+			"yaml":    str("the CVR file's text"),
+			"kind":    str("rules, proxies, groups or merge; empty tells it from the file"),
+			"name":    str("override name (default cvr)"),
+			"scope":   str("all (default) or subscription:<name>"),
+			"dry_run": boolean("preview only"),
+		}, "yaml"), Annotations: changes, call: post("/v1/overrides/import-cvr")},
 	{Name: "remove_override", Description: "Remove an override. Saves a recovery point first.",
 		InputSchema: schema(map[string]any{"name": str("override name"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "name"),
 		Annotations: destructive, call: ifExists(post("/v1/overrides/remove"))},
@@ -417,6 +432,15 @@ var tools = []tool{
 		}, "settings"), Annotations: changes, call: patch("/v1/notifications")},
 	{Name: "list_events", Description: "Recent routing decisions with reasons (speed picks with measured speeds, line switches, app route changes, reloads, moved connections). Use to explain why an app went through a line.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/events?limit=100")},
+	{Name: "get_logs", Description: "The latest log lines from the proxy core (and the Linker Helper in enhanced mode) and from Linker itself, oldest first, with secrets masked. Use to see why a connection, a subscription update or a start failed. level: that level and above (trace, debug, info, warn, error); source: core or linker; q: only lines with this text; since: the next of an earlier answer, for new lines only. The answer's level is what Linker keeps now (settings log_level).",
+		InputSchema: schema(map[string]any{
+			"level":  map[string]any{"type": "string", "enum": []string{"trace", "debug", "info", "warn", "error"}, "description": "this level and above"},
+			"source": map[string]any{"type": "string", "enum": []string{"core", "linker"}, "description": "core (proxy core) or linker"},
+			"q":      str("only lines containing this text (any case)"),
+			"since":  map[string]any{"type": "integer", "description": "only lines after this id (the next of an earlier answer)"},
+			"limit":  map[string]any{"type": "integer", "description": "how many of the latest (default 200, at most 2000)"},
+		}),
+		Annotations: readOnly, call: query("/v1/logs", "level", "source", "q", "since", "limit")},
 	{Name: "pick_fastest", Description: "Measure real download speed (about 1 MB each) through the quickest nodes and move the automatic groups (Auto, Auto <country>) to the fastest. Lowest latency is often not the fastest line. dry_run measures and says where each group would go, moving none.",
 		InputSchema: schema(map[string]any{"dry_run": boolean("measure only; move no group")}), Annotations: changes, call: post("/v1/speed")},
 	{Name: "route_app", Description: "Choose how one app's traffic goes. via: follow (home page choice and rules), auto (fastest node), a country code like US (fastest node exiting there), node:<name> (exactly that node), proxy (home page location) or direct. Covers all of the app's processes (e.g. ChatGPT Helper). With for or until it is temporary: undone by itself (list_temporary_rules).",

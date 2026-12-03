@@ -280,6 +280,8 @@ func TestOverrideErrors(t *testing.T) {
 		"same name":       {`[{name: A, scope: all}, {name: A, scope: all}]`, OverrideInvalid},
 		"delete main":     {`[{name: A, scope: all, groups: {delete: [Proxy], append: [{name: Proxy, type: select, proxies: [DIRECT]}]}}]`, OverrideMainGroup},
 		"via direct":      {`[{name: A, scope: all, nodes: {patch: [{match: ".", via: DIRECT}]}}]`, OverrideInvalid},
+		"add via unknown": {`[{name: A, scope: all, nodes: {via: {Ghost: Relay}}}]`, OverrideInvalid},
+		"add via reject":  {`[{name: A, scope: all, nodes: {add: [{name: N, type: socks, server: n.example, port: 1}], via: {N: REJECT}}}]`, OverrideInvalid},
 	}
 	for name, c := range cases {
 		_, err := resolveWith(t, "overrides: "+c.yaml+"\n")
@@ -452,5 +454,116 @@ func TestImportLocalKeepsOverrides(t *testing.T) {
 	got.Overrides[0].Name = "changed"
 	if cur.Overrides[0].Name != "A" {
 		t.Fatal("the import shares the current profile's overrides")
+	}
+}
+
+// A patch that sends a node with credentials sent in the clear (SOCKS,
+// HTTP without TLS) via another node says so; others do not.
+func TestOverrideViaPlaintextWarning(t *testing.T) {
+	p, err := Parse([]byte(`
+proxies:
+  - {name: Socks, type: socks, server: s.example.com, port: 1080, username: u, password: sp}
+  - {name: Web, type: http, server: h.example.com, port: 8080, username: u, password: hp}
+  - {name: WebTLS, type: http, server: t.example.com, port: 443, username: u, password: tp, tls: {enabled: true}}
+  - {name: Open, type: socks, server: o.example.com, port: 1080}
+  - {name: Relay, type: trojan, server: relay.example.com, port: 443, password: r}
+groups:
+  - {name: Proxy, type: select, proxies: [Socks, Web, WebTLS, Open, Relay]}
+rules: ["MATCH,Proxy"]
+overrides:
+  - {name: A, scope: all, nodes: {patch: [{match: "^(Socks|Web|WebTLS|Open)$", via: Relay}]}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Resolve(overrideSubs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warned []string
+	for _, w := range r.OverrideWarnings {
+		if w.Code == OverrideViaPlaintext {
+			warned = append(warned, w.Node)
+			if !strings.Contains(w.Text, "Relay") || strings.Contains(w.Text, "sp") && strings.Contains(w.Text, "hp") {
+				t.Fatalf("text %q", w.Text)
+			}
+		}
+	}
+	if strings.Join(warned, ",") != "Socks,Web" {
+		t.Fatalf("warned %v", warned)
+	}
+}
+
+// NodeMarks say which overrides added a node and which changed it, with
+// the fields they changed.
+func TestOverrideNodeMarks(t *testing.T) {
+	r := mustResolve(t, `
+overrides:
+  - name: Air fixes
+    scope: subscription:air
+    nodes:
+      patch:
+        - {match: "HK|JP", set: {tls.sni: cdn.example.com}}
+        - {match: "^JP", set: {tls.sni: cdn.example.com, tls.insecure: true}, via: Mine}
+        - {match: "hy2", set: {congestion: bbr}}
+        - {match: "^HK", set: {tls.sni: cdn.example.com}}
+      add:
+        - {name: Air backup, type: trojan, server: b.air.example, port: 443, password: secret-b, tls: {enabled: true}}
+  - name: Everywhere
+    scope: all
+    nodes:
+      patch:
+        - {match: "^JP", set: {tls.fingerprint: chrome}}
+        - {match: "^Mine$", set: {tls.sni: mine.example.com}}
+      add:
+        - {name: Extra, type: trojan, server: e.example.com, port: 443, password: secret-e}
+`)
+	mark := func(name string) string {
+		m, ok := r.NodeMarks[name]
+		if !ok {
+			return "-"
+		}
+		var parts []string
+		for _, c := range m.Changed {
+			parts = append(parts, c.Override+"="+strings.Join(c.Fields, ","))
+		}
+		return m.Added + "|" + strings.Join(parts, ";")
+	}
+	for name, want := range map[string]string{
+		// One entry per override, fields once each; "via" when it sends
+		// the node via another.
+		"JP 01": "|Air fixes=tls.insecure,tls.sni,via;Everywhere=tls.fingerprint",
+		// A second patch setting the value it already has changes nothing.
+		"HK 01": "|Air fixes=tls.sni",
+		// congestion is TUIC's: skipped, so nothing changed.
+		"US hy2":     "-",
+		"Air backup": "Air fixes|",
+		"Extra":      "Everywhere|",
+		// Setting the SNI the node already has is no change.
+		"Mine":  "-",
+		"SG 01": "-",
+	} {
+		if got := mark(name); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
+
+// Removed says which override deleted each of the profile's own rules.
+func TestOverrideRemovedRules(t *testing.T) {
+	p, _ := Parse([]byte(overrideBase + `
+overrides:
+  - name: A
+    scope: all
+    rules:
+      delete: ["DOMAIN-SUFFIX,ads.example,REJECT"]
+  - name: B
+    scope: all
+    rules:
+      delete: ["domain-suffix, ads.example, REJECT", "DOMAIN-SUFFIX,old.example,Old"]
+`))
+	_, owner, _ := p.WithOverrideRoutes()
+	if fmt.Sprint(owner.Removed) != "map[1:A 2:B]" {
+		t.Fatalf("removed %v", owner.Removed)
 	}
 }

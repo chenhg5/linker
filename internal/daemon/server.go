@@ -411,6 +411,27 @@ func routes(s *Service) http.Handler {
 		w.Header().Set("Cache-Control", "private, max-age=86400")
 		_, _ = w.Write(b)
 	})
+	// GET /v1/diagnostics: a report for support with no secret in it;
+	// format=zip packs it as diagnostics.json and logs.txt.
+	mux.HandleFunc("GET /v1/diagnostics", func(w http.ResponseWriter, r *http.Request) {
+		d := s.Diagnostics()
+		switch r.URL.Query().Get("format") {
+		case "", "json":
+			writeJSON(w, http.StatusOK, d)
+		case "zip":
+			b, err := DiagnosticsZip(d)
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			w.Header().Set("Content-Type", "application/zip")
+			w.Header().Set("Content-Disposition", `attachment; filename="`+DiagnosticsFilename(d.GeneratedAt)+`.zip"`)
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(b)
+		default:
+			writeError(w, errorf(api.CodeBadRequest, "format is json or zip", "unknown format %q", r.URL.Query().Get("format")))
+		}
+	})
 	// GET /v1/logs: the latest lines; with follow=true, new lines as
 	// newline-delimited JSON until the client goes away.
 	mux.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, r *http.Request) {
@@ -539,6 +560,13 @@ func routes(s *Service) http.Handler {
 			return nil, err
 		}
 		return s.MoveOverride(req)
+	})
+	h("POST /v1/overrides/import-cvr", func(r *http.Request) (any, error) {
+		var req api.OverrideImportCVR
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ImportCVR(req)
 	})
 	h("POST /v1/groups/select", func(r *http.Request) (any, error) {
 		var req api.SelectRequest

@@ -47,7 +47,7 @@ sessions how to use Linker safely. The current session can read it with `linker 
 For clients that prefer tools over a shell. The MCP tools cover everything the app does
 (status and traffic, request history and data usage, routes for sites, apps and LAN devices,
 rules, policy groups and chains, latency and speed tests, network policies, subscriptions,
-settings, recovery points and restores); the skill (`linker skill install`) maps typical tasks to
+settings, logs, recovery points and restores); the skill (`linker skill install`) maps typical tasks to
 both the CLI commands and the tools:
 
 ```bash
@@ -90,6 +90,9 @@ fastest node", "send this app through that node", "show live connections".
   `on` / `off`, `check` without changing anything. Other names are aliases, listed under
   `aliases` in `linker schema` (`subscription use` for `sub use`, `profile backups` for
   `profile list-backups`).
+- When something fails, read the log before guessing: `linker log list --level warn` (MCP
+  `get_logs`); `linker log tail` follows it. Lines are masked as they come in, so they can be
+  quoted back to the person. `linker diag export` makes a report safe to send to support.
 - Help at every level: `linker --help`, `linker <noun> --help` (or `linker help <noun>`) lists a
   noun's verbs, `linker <noun> <verb> --help` (or `linker help <noun> <verb>`) gives flags and an
   example; `linker --version` prints the version.

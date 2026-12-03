@@ -3,6 +3,7 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
+	"gopkg.in/yaml.v3"
 )
 
 // OverrideNoDiff is the warning that a change has no diff because the
@@ -78,9 +80,10 @@ func toStringMap(v any) map[string]string {
 // an error, and so is an added node that now goes to another server. It
 // returns the patches (HeaderKey) whose header values it put back, for
 // pinHeaders.
-func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]string, error) {
+func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) (keptSecrets, error) {
+	var kept keptSecrets
 	if o.Nodes == nil {
-		return nil, nil
+		return kept, nil
 	}
 	var saved *profile.Override
 	for i := range cur {
@@ -92,10 +95,11 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]string
 	if saved != nil && saved.Nodes != nil {
 		savedAdd = saved.Nodes.Add
 	}
-	if err := mergeEntrySecrets(o.Nodes.Add, savedAdd); err != nil {
-		return nil, err
+	nodes, err := mergeEntrySecrets(o.Nodes.Add, savedAdd)
+	if err != nil {
+		return kept, err
 	}
-	var kept []string
+	kept.nodes = nodes
 	for i, pt := range o.Nodes.Patch {
 		h, ok := pt.Set[headersKey]
 		if !ok {
@@ -124,7 +128,7 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]string
 			if v == secretPlaceholder {
 				ov, ok := old[k]
 				if !ok {
-					return nil, placeholderErr(o.Name, "header "+k+" of the patch for "+pt.Match+" has no saved value; give the value")
+					return kept, placeholderErr(o.Name, "header "+k+" of the patch for "+pt.Match+" has no saved value; give the value")
 				}
 				v = ov
 			}
@@ -133,9 +137,59 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]string
 		set := maps.Clone(pt.Set)
 		set[headersKey] = out
 		o.Nodes.Patch[i].Set = set
-		kept = append(kept, profile.HeaderKey(o.Name, pt.Match))
+		kept.headers = append(kept.headers, profile.HeaderKey(o.Name, pt.Match))
 	}
 	return kept, nil
+}
+
+// keptSecrets is what a save put back from placeholders: the nodes whose
+// secrets it kept (by name) and the header patches (HeaderKey).
+type keptSecrets struct{ nodes, headers []string }
+
+func (k *keptSecrets) add(o keptSecrets) {
+	k.nodes = append(k.nodes, o.nodes...)
+	k.headers = append(k.headers, o.headers...)
+}
+
+// keepSecrets finishes a save that kept secrets from placeholders: header
+// patches are pinned (pinHeaders), and a node whose secret was kept must
+// still reach its server the same way. Sending it via another node or
+// group, or turning off its certificate checks, would let whoever runs
+// that node or sits on the path read the secret, so either needs the
+// secret given again. Callers hold s.mu.
+func (s *Service) keepSecrets(p *profile.Profile, kept keptSecrets) error {
+	s.pinHeaders(p, kept.headers)
+	if len(kept.nodes) == 0 {
+		return nil
+	}
+	before, _, _, err := s.overrideState(s.prof)
+	if err != nil {
+		return nil // nothing to compare with; the secret stays where it was saved
+	}
+	after, _, _, err := s.overrideState(p)
+	if err != nil {
+		return nil // the change fails on its own
+	}
+	insecure := func(r *profile.Resolved) map[string]bool {
+		out := map[string]bool{}
+		for _, n := range r.Nodes {
+			out[n.Name] = n.TLS != nil && n.TLS.Insecure
+		}
+		return out
+	}
+	bi, ai := insecure(before), insecure(after)
+	for _, name := range kept.nodes {
+		if _, ok := ai[name]; !ok {
+			continue
+		}
+		if after.Chains[name] != before.Chains[name] {
+			return placeholderErr(name, "the node now connects via another node or group; give its password or key again")
+		}
+		if ai[name] && !bi[name] {
+			return placeholderErr(name, "certificate checks are now off for the node; give its password or key again")
+		}
+	}
+	return nil
 }
 
 // pinHeaders sets, for every patch of p with transport.headers, the
@@ -287,18 +341,49 @@ func noOverride(name string) error {
 
 // SetOverride adds an override, or replaces the one with the same name in
 // place. Secrets shown as placeholders keep their saved values.
-func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
+func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideSetResult, error) {
+	in := req.Override
+	fromYAML := strings.TrimSpace(req.YAML) != ""
+	if fromYAML {
+		if len(req.YAML) > maxCVRBytes {
+			return api.OverrideSetResult{}, errorf(api.CodeInvalid, "split it into smaller overrides", "%s: the override is %d bytes, at most %d", profile.OverrideTooLarge, len(req.YAML), maxCVRBytes)
+		}
+		in = profile.Override{}
+		dec := yaml.NewDecoder(strings.NewReader(req.YAML))
+		dec.KnownFields(true) // a misspelt key is an error, not an empty override
+		if err := dec.Decode(&in); err != nil {
+			return api.OverrideSetResult{}, errorf(api.CodeBadRequest, "give one override: name, scope, enabled, nodes, groups, rules", "override YAML: %v", err)
+		}
+		var more any
+		if err := dec.Decode(&more); err != io.EOF {
+			return api.OverrideSetResult{}, errorf(api.CodeBadRequest, "give one override; remove the --- and what follows", "override YAML has more than one document")
+		}
+	}
 	// A copy: the saved profile must not share slices or maps with the
 	// caller's value, which secrets are merged into.
-	o := overrideCopy(req.Override)
+	o := overrideCopy(in)
 	o.Name = strings.TrimSpace(o.Name)
 	if o.Name == "" {
-		return api.OverrideChange{}, errorf(api.CodeBadRequest, "give the override a name", "an override needs a name")
+		return api.OverrideSetResult{}, errorf(api.CodeBadRequest, "give the override a name", "an override needs a name")
 	}
 	if o.Scope == "" {
 		o.Scope = profile.OverrideScopeAll
 	}
-	return s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", o.Name), req.DryRun, func(p *profile.Profile) error {
+	// The override as read from the YAML, for the editor's other tabs: it
+	// only echoes what the caller sent (before saved secrets are merged
+	// in), so it is not masked, and a secret typed in the YAML is not
+	// turned into a placeholder. Servers are Linker's own; not echoed.
+	var read *profile.Override
+	if fromYAML {
+		c := overrideCopy(o)
+		if c.Nodes != nil {
+			for i := range c.Nodes.Patch {
+				c.Nodes.Patch[i].Servers = nil
+			}
+		}
+		read = &c
+	}
+	ch, err := s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", o.Name), req.DryRun, func(p *profile.Profile) error {
 		kept, err := mergeOverrideSecrets(&o, p.Overrides)
 		if err != nil {
 			return err
@@ -308,9 +393,12 @@ func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
 		} else {
 			p.Overrides = append(p.Overrides, o)
 		}
-		s.pinHeaders(p, kept)
-		return nil
+		return s.keepSecrets(p, kept)
 	})
+	if err != nil {
+		return api.OverrideSetResult{}, err
+	}
+	return api.OverrideSetResult{OverrideChange: ch, Override: read}, nil
 }
 
 // RemoveOverride removes an override.
@@ -566,3 +654,76 @@ func flatNode(n node.Node) map[string]string {
 	walk("", m)
 	return out
 }
+
+// ImportCVR turns a Clash Verge Rev override file into one override (and
+// the rule sets the rules it adds need) and saves it like SetOverride.
+func (s *Service) ImportCVR(req api.OverrideImportCVR) (api.OverrideCVRResult, error) {
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = "cvr"
+	}
+	scope := req.Scope
+	if scope == "" {
+		scope = profile.OverrideScopeAll
+	}
+	if len(req.YAML) > maxCVRBytes {
+		return api.OverrideCVRResult{}, errorf(api.CodeInvalid, "split the file into smaller ones", "%s: the file is %d bytes, at most %d", profile.OverrideTooLarge, len(req.YAML), maxCVRBytes)
+	}
+	if len(name) > 64 {
+		return api.OverrideCVRResult{}, errorf(api.CodeBadRequest, "give a shorter name (--name)", "override name of %d bytes, at most 64", len(name))
+	}
+	var imp *profile.CVRImport
+	ch, err := s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", name), req.DryRun, func(p *profile.Profile) error {
+		// What the profile has without the override this one replaces:
+		// re-importing a file must not clash with its own last import.
+		at := overrideIndex(p, name)
+		if at >= 0 {
+			p.Overrides = slices.Delete(p.Overrides, at, at+1)
+		} else {
+			at = len(p.Overrides)
+		}
+		opt := profile.CVROptions{Kind: strings.ToLower(strings.TrimSpace(req.Kind)), Name: name, Scope: scope, Main: p.MainGroup()}
+		for _, rs := range p.RuleSets {
+			opt.RuleSets = append(opt.RuleSets, rs.Name)
+		}
+		known := map[string]bool{}
+		if r, _, _, err := s.overrideState(p); err == nil {
+			for _, n := range r.Nodes {
+				known[n.Name] = true
+			}
+			for _, g := range r.Groups {
+				known[g.Name] = true
+			}
+		}
+		opt.Known = func(n string) bool { return known[n] }
+		var err error
+		if imp, err = profile.CVRToOverride([]byte(req.YAML), opt); err != nil {
+			return errorf(api.CodeBadRequest, "export the override file from Clash Verge Rev as it is (a Script cannot be imported)", "%v", err)
+		}
+		o := imp.Override
+		if o.Nodes == nil && o.Groups == nil && o.Rules == nil {
+			var why []string
+			for _, w := range imp.Skipped {
+				why = append(why, w.Item+": "+w.Reason)
+			}
+			return errorf(api.CodeBadRequest, "Linker imports the rules, proxies and proxy groups a CVR file adds or deletes", "nothing in the file can be imported (%s)", strings.Join(why, "; "))
+		}
+		for _, rs := range imp.RuleSets {
+			if !slices.ContainsFunc(p.RuleSets, func(x profile.RuleSet) bool { return x.Name == rs.Name }) {
+				p.RuleSets = append(p.RuleSets, rs)
+			}
+		}
+		p.Overrides = slices.Insert(p.Overrides, at, o) // in place of the one it replaces
+		return nil
+	})
+	if err != nil {
+		return api.OverrideCVRResult{}, err
+	}
+	o := imp.Override
+	shown := overrideCopy(o)
+	maskOverride(&shown)
+	return api.OverrideCVRResult{OverrideChange: ch, Override: shown, RuleSets: imp.RuleSets, Skipped: imp.Skipped}, nil
+}
+
+// maxCVRBytes bounds a CVR file.
+const maxCVRBytes = 1 << 20

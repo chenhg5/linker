@@ -1,3 +1,4 @@
+import { AlertTriangle } from "lucide-react";
 import type { ImportSetting, ProfileImportResult } from "../api";
 import { useT } from "../i18n";
 
@@ -53,6 +54,28 @@ export function ProfileImportPreview({ result, override, onOverride }: { result:
               </li>
             );
           })}
+        </ul>
+      </div>
+    )}
+    {!!result.overrides?.length && (
+      <div className="mt-2 border-t border-line/60 pt-2" data-kept-overrides>
+        <div className="font-medium">{t("ovr.kept", { n: result.overrides.length })}</div>
+        <ul className="mt-1 space-y-1">
+          {result.overrides.map((o) => (
+            <li key={o.name} className="min-w-0">
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">{o.name}</span>
+                <span className="shrink-0 text-muted">· {o.scope === "all" ? t("ovr.scopeAll") : o.scope.replace(/^subscription:/, "")}</span>
+                {!o.enabled && !o.switched_off && <span className="shrink-0 text-muted">· {t("ovr.off")}</span>}
+              </div>
+              {o.switched_off && (
+                <div className="flex items-start gap-1 text-warn">
+                  <AlertTriangle size={12} className="mt-0.5 shrink-0" />
+                  <span className="min-w-0 break-words">{t("ovr.switchedOff")}{o.warnings?.length ? ` ${o.warnings.join("; ")}` : ""}</span>
+                </div>
+              )}
+            </li>
+          ))}
         </ul>
       </div>
     )}

@@ -137,6 +137,22 @@ func TestInstallRejectsInvisible(t *testing.T) {
 	}
 }
 
+// clash:// links (the takeover in Settings) may only add a subscription.
+func TestDecideClash(t *testing.T) {
+	a, outcome, err := DecideClash("clash://install-config?url=https%3A%2F%2Fsub.example.com%2Fs&name=Air", "linker")
+	if err != nil || outcome != AskFirst || a.Kind != KindInstall || a.SubName != "Air" || a.SubURL != "https://sub.example.com/s" {
+		t.Fatalf("install: %+v %v %v", a, outcome, err)
+	}
+	if _, outcome, _ := DecideClash("CLASH://install-config?url=https%3A%2F%2Fa.example%2Fs", "linker-preview"); outcome != AskFirst {
+		t.Fatal("upper-case scheme refused")
+	}
+	for _, link := range []string{"clash://mode/global", "clash://open?page=rules", "clash://select?group=A&member=B", "clash://install-config", "linker://install-config?url=https%3A%2F%2Fa.example%2Fs", "clash:"} {
+		if a, outcome, err := DecideClash(link, "linker"); err == nil || outcome != ShowWindow {
+			t.Errorf("%s: accepted as %+v", link, a)
+		}
+	}
+}
+
 // Two answers with the same id: only one runs.
 func TestTakeOnce(t *testing.T) {
 	var b Broker

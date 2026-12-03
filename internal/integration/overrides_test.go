@@ -61,3 +61,23 @@ rules:
 		t.Fatalf("unknown key: exit %d\n%s%s", code, out, errOut)
 	}
 }
+
+func TestImportCVRThroughCLI(t *testing.T) {
+	h := newHarness(t)
+	file := filepath.Join(h.home, "My Rules.yaml")
+	if err := os.WriteFile(file, []byte("prepend:\n  - DOMAIN-SUFFIX,cvr.example,DIRECT\n  - MATCH,DIRECT\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	code, out, _ := h.run("override", "import-cvr", "--file", file, "--dry-run")
+	if code != 10 || !strings.Contains(out, "cvr.example") || !strings.Contains(out, "MATCH") {
+		t.Fatalf("dry run: exit %d\n%s", code, out)
+	}
+	var r api.OverrideCVRResult
+	h.ok(&r, "override", "import-cvr", "--file", file)
+	if r.Override.Name != "My Rules" || len(r.Diff.Rules.Added) != 1 || len(r.Skipped) != 1 {
+		t.Fatalf("import: %+v", r)
+	}
+	if code, _, _ := h.run("override", "import-cvr", "--file", file, "--kind", "merge"); code != 2 {
+		t.Fatalf("wrong kind: exit %d", code)
+	}
+}

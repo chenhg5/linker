@@ -106,6 +106,24 @@ export default function Settings() {
   useEffect(() => {
     api.appInfo().then((v) => setWeb(!!v?.web));
   }, []);
+  // clash:// links: the desktop app answers; elsewhere the row is hidden.
+  const [clash, setClashState] = useState<{ supported: boolean; on: boolean } | null>(null);
+  const [clashBusy, setClashBusy] = useState(false);
+  useEffect(() => {
+    api.appInfo().then((v) => (v?.app ? api.clashLinks().then(setClashState) : undefined));
+  }, []);
+  const setClash = async (on: boolean) => {
+    setClashBusy(true);
+    try {
+      setClashState(await api.setClashLinks(on));
+    } catch (e) {
+      toast.fail(e);
+      // Show what the system has now (macOS may confirm a takeover later).
+      api.clashLinks().then((v) => v && setClashState(v));
+    } finally {
+      setClashBusy(false);
+    }
+  };
   const load = () =>
     api.settings().then(
       (v) => (setS(v), setLoadError(undefined)),
@@ -259,6 +277,11 @@ export default function Settings() {
           {s.menu_bar_speed !== undefined && (
             <Row title={t("set.menuSpeed")} hint={t("set.menuSpeed.hint")}>
               <Switch label={t("set.menuSpeed")} on={s.menu_bar_speed} disabled={busy} onChange={(v) => save({ menu_bar_speed: v })} />
+            </Row>
+          )}
+          {clash?.supported && (
+            <Row title={t("link.clash")} hint={t("link.clashHint")}>
+              <Switch label={t("link.clash")} on={clash.on} disabled={clashBusy} onChange={setClash} />
             </Row>
           )}
           {s.quick_links_trusted !== undefined && (

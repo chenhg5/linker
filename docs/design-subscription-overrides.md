@@ -76,6 +76,8 @@ Open question for review: CVR applies a profile's overrides only while that prof
 | `groups` | `prepend`, `append`, `delete`, `members` (`prepend`, `append`, `delete` per group) | whole group names; members by whole name |
 | `rules` | `prepend`, `append`, `delete` | whole rule lines after normalising (case of the type, spaces, `no-resolve` position), as the Rules page already does |
 
+`nodes.via` (added node name → node or group) chains the nodes the override's own `add` brings, since patches run before `add` and never see added nodes.
+
 Fields `patch.set` may change are the node model's (`internal/node`) non-secret tuning fields, named as in `proxies:`: `tls.sni`, `tls.insecure`, `tls.alpn`, `tls.fingerprint`, `transport.host`, `transport.path`, `transport.headers`, `up_mbps`, `down_mbps`, `ports`, `hop_interval`, `congestion`, `udp_relay_mode`, `zero_rtt`, `heartbeat`, and AnyTLS's idle-session settings. A field the node's protocol does not use is skipped for that node with a warning (`override.field_unsupported`), not an error. Fields Clash users often want and the node model has no place for yet (`udp`, `tfo`, `mptcp`, `ip-version`, multiplexing) are out of scope until the node model and compiler learn them; the override then gains them with no format change.
 
 ### What it cannot do
@@ -218,6 +220,18 @@ The import always previews first (`dry_run`), creates one override named after t
 - Backups and restore carry overrides (they are in the profile); restore preview lists them.
 - Existing subscription `filter`/`exclude`/`rename`/`flag` stay where they are. They are the naming step that overrides match against; moving them would break every existing profile for no gain.
 - iOS/Android: read-only list at first (they share the profile), editing later.
+
+### Secrets shown as `***` (decided in review of #145 and #147)
+
+`***` placeholders guard against secrets leaking by accident (a listing pasted into a chat, an agent that echoes what it read). They do not guard against a malicious caller: whoever holds the local API token can read every secret with `secrets=true`. So:
+
+- A save that keeps a secret from `***` must leave the node reaching its server the same way. If the protocol, server, port, SNI, transport host, `via` or `tls.insecure` change, the save is refused (`profile.secret_placeholder`) until the secret is given again.
+- A patch's `transport.headers` values are pinned to the servers they were given for (`servers`). Nodes that match later get the other patch fields, but not the headers (`override.header_skipped`).
+- A new patch that sets `via` or `tls.insecure` on an existing node is allowed: it is the feature. It is made visible instead of refused:
+  - `insecure` in the diff and warnings;
+  - `override.via_plaintext` when the node's credentials would cross the `via` node unencrypted (SOCKS, or HTTP without TLS, with a username or password).
+
+  The MCP tools tell agents to tell the person about both before saving.
 
 ## 9. Implementation steps (after review)
 

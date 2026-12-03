@@ -374,6 +374,32 @@ type Resolved struct {
 	// each patch with transport.headers matches, whether or not they got
 	// the headers.
 	HeaderReach map[string][]string
+	// NodeMarks are, by final node name, the overrides that added or
+	// changed each node; nodes no override touched are not in it.
+	NodeMarks map[string]NodeMark
+}
+
+// markChanged records the overrides that changed node name.
+func (r *Resolved) markChanged(name string, changed []NodeChange) {
+	if len(changed) == 0 {
+		return
+	}
+	if r.NodeMarks == nil {
+		r.NodeMarks = map[string]NodeMark{}
+	}
+	m := r.NodeMarks[name]
+	m.Changed = append(m.Changed, changed...)
+	r.NodeMarks[name] = m
+}
+
+// markAdded records that override added node name.
+func (r *Resolved) markAdded(name, override string) {
+	if r.NodeMarks == nil {
+		r.NodeMarks = map[string]NodeMark{}
+	}
+	m := r.NodeMarks[name]
+	m.Added = override
+	r.NodeMarks[name] = m
 }
 
 // limitLines keeps, in the main group and the automatic (url-test) groups
@@ -506,13 +532,14 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			errs = append(errs, fmt.Errorf("proxies[%d]: %w", i, err))
 			continue
 		}
-		keep, v := nodeOps.apply(&n, "")
+		keep, v, changed := nodeOps.apply(&n, "")
 		if !keep {
 			continue
 		}
 		if v != "" {
 			patchVia[n.Name] = v
 		}
+		r.markChanged(n.Name, changed)
 		claim(n.Name, "proxy")
 		r.Nodes = append(r.Nodes, n)
 		r.Sources[n.Name] = LinesFromProfile
@@ -539,8 +566,12 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				what, src = "subscription "+source, LinesFromSubscription+source
 			}
 			claim(n.Name, what+" (override "+a.override+")")
+			if v := a.via[n.Name]; v != "" {
+				patchVia[n.Name] = v
+			}
 			r.Nodes = append(r.Nodes, n)
 			r.Sources[n.Name] = src
+			r.markAdded(n.Name, a.override)
 			added = append(added, n.Name)
 		}
 		return added
@@ -567,7 +598,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				continue
 			}
 			n.Name = v.Name
-			keep, via := nodeOps.apply(&n, s.Name)
+			keep, via, changed := nodeOps.apply(&n, s.Name)
 			if !keep {
 				continue
 			}
@@ -582,6 +613,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			if via != "" {
 				patchVia[n.Name] = via // under the final, possibly namespaced, name
 			}
+			r.markChanged(n.Name, changed)
 			r.Nodes = append(r.Nodes, n)
 			r.Sources[n.Name] = LinesFromSubscription + s.Name
 			subNodes[s.Name] = append(subNodes[s.Name], n.Name)

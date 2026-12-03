@@ -34,6 +34,13 @@ type Core interface {
 	Test(ctx context.Context, names []string, url string, timeout time.Duration) ([]Delay, error)
 }
 
+// RuleChecker is a Core that, while it checks a config, says how it
+// names the config's route rules: for each, in order, the text it gives
+// in Connection.Rule when a connection matched that rule.
+type RuleChecker interface {
+	CheckRules(config []byte) ([]string, error)
+}
+
 // GroupState is the live state of one policy group.
 type GroupState struct {
 	Name string `json:"name"`

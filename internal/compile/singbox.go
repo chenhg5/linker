@@ -131,6 +131,12 @@ type Options struct {
 type Result struct {
 	Config   map[string]any `json:"config"`
 	Warnings []string       `json:"warnings,omitempty"`
+	// RuleOrigin is, for each of the config's route rules, the index in
+	// the resolved profile's rules of the rule it routes for, -1 for the
+	// rules Linker adds itself (sniffing, DNS, lookups before a rule).
+	// The daemon uses it to tell which rule (and layer) a connection the
+	// core reports matched.
+	RuleOrigin []int `json:"-"`
 }
 
 // JSON returns the config as indented JSON.
@@ -163,6 +169,9 @@ type compiler struct {
 	r   *profile.Resolved
 	opt Options
 	res *Result
+	// ruleOrigin maps route rule indexes to the profile rule they
+	// route for (Result.RuleOrigin).
+	ruleOrigin map[int]int
 	// ruleSets are the route rule sets that route and DNS rules use.
 	ruleSets []any
 	haveSet  map[string]bool
@@ -298,6 +307,18 @@ func (c *compiler) run() (*Result, error) {
 	route, err := c.route()
 	if err != nil {
 		return nil, err
+	}
+	if rules, _ := route["rules"].([]any); len(rules) > 0 {
+		origin := make([]int, len(rules))
+		for i := range origin {
+			origin[i] = -1
+		}
+		for i, o := range c.ruleOrigin {
+			if i < len(origin) {
+				origin[i] = o
+			}
+		}
+		c.res.RuleOrigin = origin
 	}
 	dns, err := c.dns()
 	if err != nil {
@@ -754,7 +775,8 @@ func (c *compiler) route() (obj, error) {
 		}
 		return m, nil
 	}
-	for _, rule := range r.Rules {
+	c.ruleOrigin = map[int]int{}
+	for ri, rule := range r.Rules {
 		if rule.Type == profile.RuleMatch {
 			final = rule.Policy
 			continue
@@ -776,11 +798,15 @@ func (c *compiler) route() (obj, error) {
 		}
 		if len(aliases) > 0 {
 			cond, _ := matcher(rule) // a fresh copy for the alias rules
-			rules = append(rules, withAliases(aliases, cond, policyAction(rule.Policy))...)
+			for _, a := range withAliases(aliases, cond, policyAction(rule.Policy)) {
+				c.ruleOrigin[len(rules)] = ri
+				rules = append(rules, a)
+			}
 		}
 		for k, v := range policyAction(rule.Policy) {
 			m[k] = v
 		}
+		c.ruleOrigin[len(rules)] = ri
 		rules = append(rules, m)
 	}
 	if final == profile.PolicyDirect {
