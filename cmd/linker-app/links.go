@@ -116,6 +116,11 @@ func (h *linkHandler) handle(raw string) {
 			h.show("")
 		}
 	case quickaction.AskFirst:
+		if a.Kind == quickaction.KindInstall {
+			// The dialog says when this adds nothing new: the address is
+			// subscribed already, and allowing updates that subscription.
+			a.Existing = svc.SubscriptionWithURL(a.SubURL)
+		}
 		h.broker.Offer(a)
 		h.show("")
 	}

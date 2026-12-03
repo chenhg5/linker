@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"fmt"
-	"net/netip"
 	"slices"
 	"strings"
 
@@ -16,13 +15,7 @@ import (
 // there.
 
 // isDeviceRule reports whether r is a device rule.
-func isDeviceRule(r profile.Rule) bool {
-	if r.Type != profile.RuleSrcIPCIDR {
-		return false
-	}
-	p, err := netip.ParsePrefix(r.Value)
-	return err == nil && p.Bits() == p.Addr().BitLen()
-}
+func isDeviceRule(r profile.Rule) bool { return profile.IsDeviceRule(r) }
 
 func isDeviceLine(line string) bool {
 	r, err := profile.ParseRule(line)

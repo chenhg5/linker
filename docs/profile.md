@@ -302,6 +302,40 @@ lines_from: subscription:airport
 
 Switch it on the Lines page (Subscription), in the menu bar or tray menu, or with `linker sub use --name airport` (`manual` for the lines added by hand, `all` for every line). When the main group's line is not one of the source's, it moves to the source's fastest line (the first when none was tested). Removing that subscription goes back to every line; importing a Clash or Surge configuration keeps the current choice. It is part of the profile, so backups carry it.
 
+## Overrides
+
+`overrides` keeps your own changes apart from what subscriptions and imported configurations bring, so they survive subscription updates and a Clash or Surge import (design: [design-subscription-overrides.md](design-subscription-overrides.md)). Each override has a `name`, a `scope` (`all`, or `subscription:<name>`), `enabled` (on unless `false`) and any of:
+
+```yaml
+overrides:
+  - name: Airport fixes
+    scope: subscription:airport
+    nodes:
+      remove: ["^Expire", "Traffic"]          # regular expressions on the final names
+      patch:
+        - {match: "HK|JP", set: {tls.sni: cdn.example.com}}
+        - {match: "^US", via: Home relay}     # chain, as via: does
+      add:                                    # count as this subscription's lines
+        - uri: "trojan://...#Airport backup"
+    groups:
+      prepend: [{name: Games, type: url-test, use: [airport], filter: JP}]
+      append:  [{name: Streaming, type: select, proxies: [US 01, US 02]}]
+      delete:  [Old region]
+      members: {Proxy: {prepend: [Streaming], delete: [DIRECT]}}
+    rules:
+      prepend: ["DOMAIN-SUFFIX,corp.example,DIRECT"]
+      append:  ["GEOIP,JP,Games"]
+      delete:  ["GEOSITE,category-ads-all,REJECT"]
+```
+
+- **Nodes**: in scope are the subscription's nodes after its `filter`, `exclude`, `rename` and `flag` (with `scope: all`, every subscription's and your own). `remove`, then `patch`, then `add`. A patch may set only non-secret tuning fields: `tls.sni`, `tls.insecure`, `tls.alpn`, `tls.fingerprint`, `transport.host`, `transport.path`, `transport.headers`, `up_mbps`, `down_mbps`, `ports`, `hop_interval` (Hysteria), `congestion`, `udp_relay_mode`, `zero_rtt`, `heartbeat` (TUIC) and AnyTLS's idle-session settings; a field a node's protocol does not use is skipped for that node. Passwords, keys, the server and the protocol cannot be changed. `tls.insecure: true` turns off certificate checks and is always reported. Added nodes never take a subscription node's name: when a subscription starts shipping a node by that name, the added one is left out with a warning, and the profile keeps working. Those added for a subscription count as its lines (groups that `use` it, `lines_from`).
+- **Groups**: `delete`, then `members`, then `prepend` (before your groups) and `append` (after them). Overrides cannot take over the main group (the first `select` group): a prepended group may not be a `select` group, and the main group cannot be deleted (or so replaced); its members can be changed. An added group may not reuse a name.
+- **Rules**: `prepend` goes after device, temporary and module rules and before your own; `delete` removes your rules (whole lines, compared after normalising case and spaces); `append` goes before the final `MATCH`, which overrides cannot change.
+- In order: the first override in the list applies first. An override for a subscription that does not exist waits until it does. Operations that match nothing are kept (a later update or import may bring what they name) and reported. `linker profile check` lists these warnings, and `linker route explain` reports a rule an override added as layer `override:<name>`.
+- Limits: 50 overrides, 1000 operations in one override, 512 bytes per regular expression.
+
+Like nodes, a node added by an override has its secrets hidden in the profile shown without secrets. Profiles from now on keep top-level keys a Linker version does not know, so an older Linker that saves the profile no longer drops `overrides`; an older one still ignores them when routing.
+
 ## Proxy chains
 
 `via` makes a node connect through another node or group (Surge `underlying-proxy`, Clash `dialer-proxy`): Linker connects to the `via` policy, and through it to the node's server. It is set by node name, so it works for subscription nodes too and survives subscription updates; an entry for a node that is gone (for example, dropped from a subscription) is kept and does nothing until the node comes back.
@@ -471,7 +505,7 @@ routing configuration only: nodes, groups, rules, rule sets and chains. Settings
 that belong to this computer are kept: mode, the global policy, listen and
 browser listen addresses, LAN access, enhanced mode (`tun`, `fake_ip`,
 `tun_preserve_tailscale`), `test_url`, DNS (remote, direct, hosts and policy),
-nicknames, network policies, the current subscription (`lines_from`) and the Android per-app VPN (`android`). Subscriptions are kept too.
+nicknames, network policies, the current subscription (`lines_from`) and the Android per-app VPN (`android`). Subscriptions are kept too, and so are [overrides](#overrides): they are applied to the imported routing, and the preview lists each with what of it no longer matches (a rule it deletes that the configuration does not have, say). An override that no longer fits at all (a rule naming a group the configuration does not have, a group name it now uses) does not stop the import: it is switched off (`enabled: false`, its operations kept) and the preview says why; fix it and switch it on again.
 
 When the imported configuration sets one of these to something else, the result
 lists it under `settings` (`key`, `current`, `imported`, `overridden`), and the
