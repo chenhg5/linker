@@ -74,7 +74,7 @@ func run() error {
 	// exits inside application.New, before anything below reads the daemon
 	// file, binds a port or touches the system proxy. Requests wait for
 	// the daemon's handler, set once it runs.
-	links := &linkHandler{scheme: linkScheme()}
+	links := &linkHandler{scheme: linkScheme(), clash: newClashLinks(home)}
 	var handler atomic.Pointer[http.Handler]
 	assets := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h := handler.Load(); h != nil {
