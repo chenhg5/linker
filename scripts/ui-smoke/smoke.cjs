@@ -23,6 +23,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const http = require("node:http");
+// A password of its own per fixture line: Linker skips a line that is
+// already there under another name (the same server, port and password).
+const lineCred = (name) => Buffer.from(`aes-128-gcm:ui-smoke-${name}`).toString("base64url");
 const net = require("node:net");
 const { spawn } = require("node:child_process");
 
@@ -708,9 +711,8 @@ async function interactions(browser, base, api, shots) {
     });
 
     await step(page, problems, shots, "Policy groups: a big group has its own search and region filter; the current member is marked", async () => {
-      const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
       const names = Array.from({ length: 30 }, (_, i) => `${i % 2 ? "🇯🇵 Osaka" : "🇺🇸 Dallas"} Q${String(i).padStart(2, "0")}`);
-      await api("POST", "/v1/nodes/import", { text: names.map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n") });
+      await api("POST", "/v1/nodes/import", { text: names.map((n) => `ss://${lineCred(n)}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n") });
       try {
         await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
         await go("policies");
@@ -745,9 +747,8 @@ async function interactions(browser, base, api, shots) {
     await step(page, problems, shots, "Lines: 600 lines filter fast, filters are remembered, the current line is shown and found", async () => {
       // Lines that point at a closed local port: nothing leaves the machine.
       const places = ["🇯🇵 Tokyo", "🇺🇸 Seattle", "🇭🇰 Hong Kong", "🇸🇬 Singapore", "🇩🇪 Frankfurt", "🇬🇧 London", "🇰🇷 Seoul", "🇹🇼 Taipei"];
-      const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
       const names = Array.from({ length: 600 }, (_, i) => `${places[i % places.length]} P${String(i).padStart(3, "0")}`);
-      const text = names.map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n");
+      const text = names.map((n) => `ss://${lineCred(n)}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n");
       await api("POST", "/v1/nodes/import", { text });
       try {
         await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
@@ -873,9 +874,8 @@ async function interactions(browser, base, api, shots) {
     await step(page, problems, shots, "popovers stay inside the window and never widen the page (Lines, Requests, Policy groups; 1100 and 860)", async () => {
       // Eight regions, so every chip row has a "More" at its right end.
       const places = ["🇯🇵 Tokyo", "🇺🇸 Seattle", "🇭🇰 Hong Kong", "🇸🇬 Singapore", "🇩🇪 Frankfurt", "🇬🇧 London", "🇰🇷 Seoul", "🇹🇼 Taipei"];
-      const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
       const names = Array.from({ length: 24 }, (_, i) => `${places[i % places.length]} W${String(i).padStart(2, "0")}`);
-      await api("POST", "/v1/nodes/import", { text: names.map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n") });
+      await api("POST", "/v1/nodes/import", { text: names.map((n) => `ss://${lineCred(n)}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n") });
       // inside: the page and the main area do not scroll sideways and the
       // open panel lies within the window.
       const inside = () =>
@@ -936,8 +936,7 @@ async function interactions(browser, base, api, shots) {
 
     await step(page, problems, shots, "Lines: the current subscription limits the lines in use, by keyboard; the way back; removing it goes back to every line", async () => {
       // A subscription served from here: two lines on a closed port.
-      const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
-      const body = ["🇯🇵 Sub JP 1", "🇯🇵 Sub JP 2"].map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n");
+      const body = ["🇯🇵 Sub JP 1", "🇯🇵 Sub JP 2"].map((n) => `ss://${lineCred(n)}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n");
       const srv = http.createServer((_, res) => res.end(body));
       await new Promise((r) => srv.listen(0, "127.0.0.1", r));
       const subURL = `http://127.0.0.1:${srv.address().port}/sub`;
