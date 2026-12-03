@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.3.12
+
+**Downloads.** `Linker_v0.3.12_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.12_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.12_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.12_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.12_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+This release makes Linker easier for AI agents to drive.
+
+- **More for AI tools:** the MCP server can now switch router mode, read and check the profile, import a Clash config and cancel an update download, so everything the app does can also be done by an agent.
+- **Small answers from big lists:** `linker node list` takes `--source` (`manual` or a subscription name), `--q` (part of a name) and `--limit`, and says how many lines matched; `linker status --brief` leaves out each group's member list. The AI tools take the same options, so an agent no longer reads thousands of lines to find one.
+- **Clearer command-line mistakes:** a wrong value for a flag with fixed choices (such as `--mode turbo`) is refused at once with the allowed values and exit code 2, and `linker schema` lists those values. A mistyped global flag is reported as JSON too. Scripts that checked for exit code 5 after a bad `--mode` should check for 2.
+- **Help everywhere:** `linker <noun> --help` and `linker help <noun> [verb]` list a group's commands, a noun with no verb says which verbs it has, and `linker --version` prints the version.
+- **Router fixes:** the router's web sign-in limits how many tries run at once, and the Devices page no longer fails on unusual DHCP entries.
+
+**中文**
+
+**下载。** `Linker_v0.3.12_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.12_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.12_linux_amd64.deb` / `_arm64.deb` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.12_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.12_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+这一版让 AI agent 用 Linker 更顺手。
+
+- **AI 工具能做的更多：** MCP 新增切换路由器模式、读取和检查配置、导入 Clash 配置、取消更新下载，App 里能做的事 agent 也都能做。
+- **大列表也能只取一小段：** `linker node list` 支持 `--source`（`manual` 或订阅名）、`--q`（名称包含）和 `--limit`，并告诉你一共匹配了多少条；`linker status --brief` 不再列出每个策略组的全部成员。AI 工具支持同样的参数，agent 不用为了找一条线路读完几千条。
+- **命令行出错更清楚：** 有固定取值的参数填错（比如 `--mode turbo`）会马上拒绝，列出可选值，退出码为 2；`linker schema` 里也列出这些取值。全局参数写错同样以 JSON 报错。以前在 `--mode` 填错时判断退出码 5 的脚本，请改为判断 2。
+- **到处都有帮助：** `linker <名词> --help` 和 `linker help <名词> [动词]` 列出一组命令；只写名词不写动词时会提示有哪些动词；`linker --version` 显示版本。
+- **路由器版修复：** 网页登录限制同时进行的尝试次数；设备页遇到不常见的 DHCP 记录不再出错。
+
 ## v0.3.11
 
 **Downloads.** `Linker_v0.3.11_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.11_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.11_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). New: `linker_v0.3.11_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.11_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
