@@ -17,6 +17,8 @@ function Binding({ action, view, busy, save }: { action: (typeof actions)[number
     if (!error) setDraft(key.trim());
   };
   const problem = error || view.errors[action];
+  const actionProblem = view.action_errors?.[action];
+  const notices = view.warnings?.[action] ?? [];
   const label = t(`hotkey.${action}`);
   return (
     <div className="border-b border-line/60 px-5 py-3 last:border-0" data-hotkey={action}>
@@ -38,6 +40,11 @@ function Binding({ action, view, busy, save }: { action: (typeof actions)[number
         </div>
       </div>
       {problem && <div id={`hotkey-error-${action}`} className="mt-2 max-w-full break-words text-[12px] text-bad" role="alert">{t("hotkey.failed")} {problem}</div>}
+      {actionProblem && <div className="mt-2 max-w-full break-words text-[12px] text-bad" role="alert">{t("hotkey.actionFailed")} {actionProblem}</div>}
+      {notices.length > 0 && <div className="mt-2 max-w-full break-words text-[12px] text-warn" role="status">
+        {t("hotkey.notice")}
+        <ul className="mt-1 space-y-1">{notices.map((notice, i) => <li key={i}>{notice}</li>)}</ul>
+      </div>}
       {!problem && value && view.active[action] && <div className="mt-1 text-[12px] text-muted">{t("hotkey.active")}</div>}
     </div>
   );

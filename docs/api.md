@@ -216,7 +216,7 @@ the others; older daemons answer 404.
 | Method and path | Body | Result |
 | --- | --- | --- |
 | `GET /v1/app` | | `{"app": true, "restart": true, "hotkeys": true}` (`hotkeys` is false on unsupported desktop sessions) |
-| `GET /v1/app/hotkeys` | | `{supported, ready, bindings, active, errors}`; maps are keyed by action; failures are per action |
+| `GET /v1/app/hotkeys` | | `{supported, ready, bindings, active, errors, action_errors?, warnings?}`; maps are keyed by action. `errors` describes registration/configuration failures, `action_errors` describes failed actions whose keys may still be active, and `warnings` contains non-failure notices |
 | `PATCH /v1/app/hotkeys` | `{"action": "window", "key": "Cmd+Shift+L"}` | The updated shortcut view. Empty `key` clears one binding; omitted `key` is rejected. A failed registration/save returns 409 and keeps the previous binding. Actions: `mode_rule`, `mode_global`, `mode_direct`, `system_proxy`, `tun`, `window`. Preferences live in `state.json`, outside profiles and backups; see [global shortcuts](hotkeys.md). |
 | `GET /v1/app/action` | | The `linker://` link waiting to be allowed: `{"id", "action": {"kind", "mode"?, "group"?, "member"?, "site"?, "via"?, "for"?, "until"?}, "expires"}`, or 204 when none (see [linker:// links](links.md)) |
 | `POST /v1/app/action/{id}` | `{"allow", "remember"}` | `{"done", "change"?}`: runs the action when allowed; with `remember` that kind of link (`mode`, `select` or `route`) runs without asking from now on; a route becomes a temporary rule ending at `until`. 409 when the link expired or was answered |

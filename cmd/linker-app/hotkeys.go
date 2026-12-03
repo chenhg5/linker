@@ -1,7 +1,6 @@
 package main
 
 import (
-	"fmt"
 	"net/http"
 	"os"
 	"runtime"
@@ -14,7 +13,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-func newHotkeys(app *application.App, svc *daemon.Service, window *application.WebviewWindow, show func(string)) *hotkey.Manager {
+func newHotkeys(app *application.App, svc *daemon.Service, window *application.WebviewWindow, show func(string), refreshTray func()) *hotkey.Manager {
 	var backend hotkey.Backend
 	// Wails' Wayland backend reports registration errors asynchronously and
 	// cannot confirm which keys the compositor actually bound. Hide this UI
@@ -25,7 +24,12 @@ func newHotkeys(app *application.App, svc *daemon.Service, window *application.W
 	if supported {
 		backend = app.GlobalShortcut
 	}
-	m := hotkey.New(backend, runtime.GOOS, svc.GlobalHotkeys(), svc.SaveGlobalHotkeys, func(action string) error {
+	m := hotkey.New(backend, runtime.GOOS, svc.GlobalHotkeys(), svc.SaveGlobalHotkeys, func(action string) (hotkey.Result, error) {
+		if action != "window" {
+			// State-changing actions update checkmarks at once. The window
+			// action must not wait for a busy core just to read the tray model.
+			defer refreshTray()
+		}
 		var err error
 		var change api.Change
 		switch action {
@@ -45,15 +49,12 @@ func newHotkeys(app *application.App, svc *daemon.Service, window *application.W
 				}
 			})
 		}
-		if err == nil && len(change.Warnings) > 0 {
-			err = fmt.Errorf("%s", strings.Join(change.Warnings, "; "))
-		}
 		if err != nil {
 			application.InvokeAsync(func() {
-				app.Dialog.Error().SetTitle(appName()).SetMessage(err.Error()).Show()
+				app.Dialog.Error().SetTitle(appName()).SetMessage("Shortcut action failed: " + err.Error()).Show()
 			})
 		}
-		return err
+		return hotkey.Result{Warnings: change.Warnings}, err
 	})
 	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
 		go m.Start()

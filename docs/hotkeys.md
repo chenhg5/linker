@@ -22,7 +22,9 @@ startup, it remains saved but inactive with a reason; change it, clear it, or
 click Apply to retry after releasing it in the other app. Some OS shortcuts
 are reserved and may not be delivered even when the OS accepts registration.
 Actions that fail (for example, enhanced mode without a working Helper) show
-the existing action error dialog and retain a reason in Settings.
+an action error dialog and retain a separate action-failure reason in Settings;
+the binding remains active. Successful actions' warnings appear as notices in
+Settings and never become error dialogs.
 
 Mode and proxy actions use the same operations as the tray and settings UI.
 They do not bypass validation, change a stopped core into a running core, or

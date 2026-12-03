@@ -740,6 +740,8 @@ export type Hotkeys = {
   bindings: Record<string, string>;
   active: Record<string, string>;
   errors: Record<string, string>;
+  action_errors?: Record<string, string>;
+  warnings?: Record<string, string[]>;
 };
 
 export const api = {

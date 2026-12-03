@@ -198,7 +198,8 @@ func run() error {
 	}
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show("") })
 
-	shortcuts := newHotkeys(app, svc, window, show)
+	menuTray := newTray(app, svc, show)
+	shortcuts := newHotkeys(app, svc, window, show, menuTray.refresh)
 	stopShortcuts = shortcuts.Stop
 	api := daemon.InProcessHandler(svc)
 	ui := webui.Handler()
@@ -212,7 +213,6 @@ func run() error {
 	handler.Store(&withApp)
 
 	links.ready(svc, show)
-	newTray(app, svc, show)
 	appNotifier = newNotifier(ns, svc, window, show)
 	return app.Run()
 }

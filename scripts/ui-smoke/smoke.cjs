@@ -540,6 +540,8 @@ async function sweep(browser, base, theme, width, shots) {
           }
           delete view.bindings[action];
           delete view.active[action];
+          if (view.action_errors) delete view.action_errors[action];
+          if (view.warnings) delete view.warnings[action];
           if (key) view.bindings[action] = view.active[action] = key;
         }
         await route.fulfill({ json: view });
@@ -561,6 +563,19 @@ async function sweep(browser, base, theme, width, shots) {
       await rule.getByRole("button", { name: "Apply", exact: true }).click();
       await rule.getByRole("alert").waitFor();
       if (!/already assigned/.test(await rule.innerText()) || view.bindings.mode_rule || view.bindings.window !== "Ctrl+Alt+L") throw new Error("conflict changed a saved binding");
+      // Incoming native action feedback must not look like registration failure.
+      view.bindings.system_proxy = view.active.system_proxy = "Ctrl+Alt+P";
+      view.bindings.tun = view.active.tun = "Ctrl+Alt+T";
+      view.warnings = { system_proxy: ["The core is not running; start it first."] };
+      view.action_errors = { tun: "Helper unavailable" };
+      const proxy = section.locator('[data-hotkey="system_proxy"]');
+      const tun = section.locator('[data-hotkey="tun"]');
+      await proxy.getByRole("status").waitFor();
+      await tun.getByRole("alert").waitFor();
+      if (await proxy.getByRole("alert").count() || !/Action notice/.test(await proxy.innerText())) throw new Error("warning shown as an error");
+      if (!/The shortcut ran, but the action failed/.test(await tun.innerText()) || /Could not register or save/.test(await tun.innerText())) throw new Error("action failure labeled as registration failure");
+      if (await tun.locator("input").getAttribute("aria-invalid") === "true") throw new Error("action failure invalidated the bound key");
+      await tun.getByText("Active", { exact: true }).waitFor();
       // The deliberately refused PATCH may produce a browser console line.
       await sleep(200);
       problems.length = 0;

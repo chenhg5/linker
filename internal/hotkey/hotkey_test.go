@@ -56,7 +56,7 @@ func TestEditFailurePreservesBindingAndClearReleases(t *testing.T) {
 		}
 		saved = maps.Clone(v)
 		return nil
-	}, func(string) error { runs++; return nil })
+	}, func(string) (Result, error) { runs++; return Result{}, nil })
 	m.Start()
 	if len(b.keys) != 0 || len(m.View().Bindings) != 0 {
 		t.Fatal("defaults registered a shortcut")
@@ -102,7 +102,7 @@ func TestEditFailurePreservesBindingAndClearReleases(t *testing.T) {
 
 func TestStartupFailuresStayVisibleAndCanBeRetried(t *testing.T) {
 	b := &fakeBackend{keys: map[string]func(){}, fail: "Ctrl+K"}
-	m := New(b, "windows", map[string]string{"window": "Ctrl+K", "tun": "Shift+L"}, func(map[string]string) error { return nil }, func(string) error { return errors.New("helper unavailable") })
+	m := New(b, "windows", map[string]string{"window": "Ctrl+K", "tun": "Shift+L"}, func(map[string]string) error { return nil }, func(string) (Result, error) { return Result{}, errors.New("helper unavailable") })
 	m.Start()
 	m.Start() // Does not register twice.
 	v := m.View()
@@ -118,11 +118,91 @@ func TestStartupFailuresStayVisibleAndCanBeRetried(t *testing.T) {
 		t.Fatal("retry failed", err)
 	}
 	b.keys["Ctrl+K"]()
-	if !strings.Contains(m.View().Errors["window"], "helper unavailable") {
+	if !strings.Contains(m.View().ActionErrors["window"], "helper unavailable") || m.View().Errors["window"] != "" {
 		t.Fatal("action failure was not exposed")
 	}
 	if err := m.Set("tun", ""); err != nil || m.View().Errors["tun"] != "" {
 		t.Fatal("cannot clear a corrupt saved preference")
+	}
+}
+
+func TestUnknownSavedActionsDoNotReserveKeys(t *testing.T) {
+	b := &fakeBackend{keys: map[string]func(){}}
+	var saved map[string]string
+	m := New(b, "darwin", map[string]string{"future_action": "Cmd+L"}, func(v map[string]string) error {
+		saved = maps.Clone(v)
+		return nil
+	}, func(string) (Result, error) { return Result{}, nil })
+	m.Start()
+	if len(b.keys) != 0 {
+		t.Fatal("registered an unknown action")
+	}
+	if err := m.Set("window", "Cmd+L"); err != nil {
+		t.Fatal("unknown preference reserved a key", err)
+	}
+	if saved["future_action"] != "Cmd+L" || saved["window"] != "Super+L" {
+		t.Fatal("lost forward-compatible preferences", saved)
+	}
+}
+
+func TestWarningsAndActionFailuresDoNotInvalidateRegistration(t *testing.T) {
+	b := &fakeBackend{keys: map[string]func(){}}
+	result := Result{Warnings: []string{"the core is not running"}}
+	var actionErr error
+	m := New(b, "darwin", nil, func(map[string]string) error { return nil }, func(string) (Result, error) {
+		return result, actionErr
+	})
+	m.Start()
+	if err := m.Set("system_proxy", "Ctrl+P"); err != nil {
+		t.Fatal(err)
+	}
+	callback := b.keys["Ctrl+P"]
+	callback()
+	v := m.View()
+	if len(v.Errors) != 0 || len(v.ActionErrors) != 0 || v.Active["system_proxy"] != "Ctrl+P" || len(v.Warnings["system_proxy"]) != 1 {
+		t.Fatal("warning was treated as a failed action/registration", v)
+	}
+	v.Warnings["system_proxy"][0] = "changed view"
+	result.Warnings[0] = "changed return value"
+	if m.View().Warnings["system_proxy"][0] != "the core is not running" {
+		t.Fatal("warning slices were not copied")
+	}
+	result, actionErr = Result{}, errors.New("action unavailable")
+	m.last["system_proxy"] = m.last["system_proxy"].Add(-10e9)
+	callback()
+	v = m.View()
+	if v.Errors["system_proxy"] != "" || v.ActionErrors["system_proxy"] != "action unavailable" || v.Active["system_proxy"] != "Ctrl+P" || len(v.Warnings) != 0 {
+		t.Fatal("action failure invalidated the key or kept a stale warning", v)
+	}
+	m.view.Errors["system_proxy"] = "could not release a previous key"
+	actionErr = nil
+	m.last["system_proxy"] = m.last["system_proxy"].Add(-10e9)
+	callback()
+	if len(m.View().ActionErrors) != 0 || m.View().Errors["system_proxy"] == "" {
+		t.Fatal("successful action cleared a registration issue or kept an action failure")
+	}
+	if err := m.Set("system_proxy", ""); err != nil || len(m.View().ActionErrors) != 0 || len(m.View().Warnings) != 0 || len(m.View().Errors) != 0 {
+		t.Fatal("clear kept old feedback", err)
+	}
+}
+
+func TestDifferentActionsDoNotShareDebounce(t *testing.T) {
+	b := &fakeBackend{keys: map[string]func(){}}
+	var ran []string
+	m := New(b, "darwin", nil, func(map[string]string) error { return nil }, func(action string) (Result, error) {
+		ran = append(ran, action)
+		return Result{}, nil
+	})
+	m.Start()
+	for action, key := range map[string]string{"mode_rule": "Ctrl+R", "mode_global": "Ctrl+G"} {
+		if err := m.Set(action, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b.keys["Ctrl+R"]()
+	b.keys["Ctrl+G"]()
+	if len(ran) != 2 || ran[0] != "mode_rule" || ran[1] != "mode_global" {
+		t.Fatal("different actions shared debounce", ran)
 	}
 }
 
@@ -134,15 +214,15 @@ func TestUnavailableDoesNotRegister(t *testing.T) {
 	}
 }
 
-func TestDispatchDoesNotRepeatActionAndStopsBeforeShutdown(t *testing.T) {
+func TestDispatchDoesNotRepeatActionAndRejectsNewWorkAfterStop(t *testing.T) {
 	b := &fakeBackend{keys: map[string]func(){}}
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var runs atomic.Int32
-	m := New(b, "darwin", nil, func(map[string]string) error { return nil }, func(string) error {
+	m := New(b, "darwin", nil, func(map[string]string) error { return nil }, func(string) (Result, error) {
 		runs.Add(1)
 		close(entered)
 		<-release
-		return nil
+		return Result{}, nil
 	})
 	m.Start()
 	if err := m.Set("window", "Cmd+L"); err != nil {
@@ -169,14 +249,14 @@ func TestWindowRemainsAvailableDuringSlowCoreAction(t *testing.T) {
 	b := &fakeBackend{keys: map[string]func(){}}
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var windows atomic.Int32
-	m := New(b, "darwin", nil, func(map[string]string) error { return nil }, func(action string) error {
+	m := New(b, "darwin", nil, func(map[string]string) error { return nil }, func(action string) (Result, error) {
 		if action == "tun" {
 			close(entered)
 			<-release
 		} else {
 			windows.Add(1)
 		}
-		return nil
+		return Result{}, nil
 	})
 	m.Start()
 	for action, key := range map[string]string{"tun": "Cmd+T", "window": "Cmd+L"} {

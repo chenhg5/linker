@@ -23,11 +23,18 @@ type Backend interface {
 
 // View separates the saved preference from the shortcuts currently active.
 type View struct {
-	Supported bool              `json:"supported"`
-	Ready     bool              `json:"ready"`
-	Bindings  map[string]string `json:"bindings"`
-	Active    map[string]string `json:"active"`
-	Errors    map[string]string `json:"errors"`
+	Supported    bool                `json:"supported"`
+	Ready        bool                `json:"ready"`
+	Bindings     map[string]string   `json:"bindings"`
+	Active       map[string]string   `json:"active"`
+	Errors       map[string]string   `json:"errors"` // Registration/configuration errors only.
+	ActionErrors map[string]string   `json:"action_errors,omitempty"`
+	Warnings     map[string][]string `json:"warnings,omitempty"`
+}
+
+// Result keeps successful actions' notices separate from action failures.
+type Result struct {
+	Warnings []string
 }
 
 // Normalize accepts an intentionally small, portable subset of Wails accelerators.
@@ -96,17 +103,18 @@ type Manager struct {
 	backend  Backend
 	platform string
 	save     func(map[string]string) error
-	run      func(string) error
+	run      func(string) (Result, error)
 	view     View
 	running  map[string]bool
 	last     map[string]time.Time
 	closed   atomic.Bool
 }
 
-func New(backend Backend, platform string, saved map[string]string, save func(map[string]string) error, run func(string) error) *Manager {
+func New(backend Backend, platform string, saved map[string]string, save func(map[string]string) error, run func(string) (Result, error)) *Manager {
 	return &Manager{backend: backend, platform: platform, save: save, run: run,
 		running: map[string]bool{}, last: map[string]time.Time{},
-		view: View{Supported: backend != nil, Bindings: maps.Clone(saved), Active: map[string]string{}, Errors: map[string]string{}}}
+		view: View{Supported: backend != nil, Bindings: maps.Clone(saved), Active: map[string]string{}, Errors: map[string]string{},
+			ActionErrors: map[string]string{}, Warnings: map[string][]string{}}}
 }
 
 // Supported is immutable and stays responsive while a preference write waits
@@ -118,6 +126,10 @@ func (m *Manager) View() View {
 	defer m.mu.Unlock()
 	v := m.view
 	v.Bindings, v.Active, v.Errors = maps.Clone(v.Bindings), maps.Clone(v.Active), maps.Clone(v.Errors)
+	v.ActionErrors, v.Warnings = maps.Clone(v.ActionErrors), maps.Clone(v.Warnings)
+	for action, warnings := range v.Warnings {
+		v.Warnings[action] = slices.Clone(warnings)
+	}
 	if v.Bindings == nil {
 		v.Bindings = map[string]string{}
 	}
@@ -163,6 +175,9 @@ func (m *Manager) Set(action, raw string) error {
 		return err
 	}
 	for other, raw := range m.view.Bindings {
+		if !slices.Contains(Actions, other) {
+			continue // Preserve a newer version's preferences without reserving its keys.
+		}
 		normal, _ := Normalize(raw, m.platform)
 		if other != action && combo != "" && normal == combo {
 			return fmt.Errorf("shortcut already assigned to %s", other)
@@ -191,6 +206,8 @@ func (m *Manager) Set(action, raw string) error {
 	m.view.Bindings = next
 	delete(m.view.Active, action)
 	delete(m.view.Errors, action)
+	delete(m.view.ActionErrors, action)
+	delete(m.view.Warnings, action)
 	if combo != "" {
 		m.view.Active[action] = combo
 	}
@@ -203,8 +220,8 @@ func (m *Manager) Set(action, raw string) error {
 	return nil
 }
 
-// Stop disables dispatch before the daemon shuts down. The native application
-// releases registrations as part of its own shutdown, on the UI thread.
+// Stop rejects new dispatch; it does not wait for already running actions.
+// The native application releases registrations during its own shutdown.
 func (m *Manager) Stop() { m.closed.Store(true) }
 
 func (m *Manager) callback(action, combo string) func() {
@@ -216,14 +233,19 @@ func (m *Manager) callback(action, combo string) func() {
 		}
 		m.running[action], m.last[action] = true, time.Now()
 		m.mu.Unlock()
-		err := m.run(action)
+		result, err := m.run(action)
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		m.running[action] = false
 		if err != nil {
-			m.view.Errors[action] = "action failed: " + err.Error()
+			m.view.ActionErrors[action] = err.Error()
 		} else {
-			delete(m.view.Errors, action)
+			delete(m.view.ActionErrors, action)
+		}
+		if len(result.Warnings) != 0 {
+			m.view.Warnings[action] = slices.Clone(result.Warnings)
+		} else {
+			delete(m.view.Warnings, action)
 		}
 	}
 }
