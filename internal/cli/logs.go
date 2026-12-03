@@ -51,9 +51,14 @@ var tailPoll = time.Second
 // tailLogs prints the latest --lines lines, then new ones as they come
 // (one JSON object per line when output is JSON), until interrupted.
 func tailLogs(ctx context.Context, e *Env) (any, error) {
+	// --lines 0 prints no earlier line: one is asked for, for the cursor.
+	n := e.Int("lines")
 	var first api.LogList
-	if err := call(ctx, e, "GET", logPath(e, 0, e.Int("lines")), nil, &first); err != nil {
+	if err := call(ctx, e, "GET", logPath(e, 0, max(n, 1)), nil, &first); err != nil {
 		return nil, err
+	}
+	if n <= 0 {
+		first.Logs = nil
 	}
 	enc := json.NewEncoder(e.Stdout)
 	write := func(lines []api.LogEntry) {

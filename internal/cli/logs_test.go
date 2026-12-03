@@ -82,6 +82,40 @@ func TestLogTail(t *testing.T) {
 	}
 }
 
+// --lines 0 prints only new lines.
+func TestLogTailNoEarlierLines(t *testing.T) {
+	var queries []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		queries = append(queries, r.URL.RawQuery)
+		mu.Unlock()
+		out := api.LogList{Logs: []api.LogEntry{}, Next: 7}
+		if r.URL.Query().Get("since") == "" {
+			out.Logs = append(out.Logs, api.LogEntry{ID: 7, Text: "old"})
+		}
+		_ = json.NewEncoder(w).Encode(out)
+	}))
+	defer srv.Close()
+	old := tailPoll
+	tailPoll = 10 * time.Millisecond
+	defer func() { tailPoll = old }()
+	var buf syncBuffer
+	level, source, q, n := "", "", "", 0
+	e := &Env{Stdout: &buf, JSON: true, client: client.NewWith(strings.TrimPrefix(srv.URL, "http://"), "t"),
+		vals: map[string]any{"level": &level, "source": &source, "q": &q, "lines": &n}}
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	if _, err := tailLogs(ctx, e); err != nil {
+		t.Fatal(err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if buf.String() != "" || len(queries) < 2 || !strings.Contains(queries[0], "limit=1") || !strings.Contains(queries[1], "since=7") {
+		t.Fatalf("printed %q, queries %v", buf.String(), queries)
+	}
+}
+
 type syncBuffer struct {
 	mu sync.Mutex
 	b  strings.Builder

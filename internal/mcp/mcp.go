@@ -13,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -63,10 +64,16 @@ func get(path string) func(context.Context, Caller, map[string]any) (any, error)
 }
 
 // query sends the tool arguments as GET query parameters.
-func query(path string) func(context.Context, Caller, map[string]any) (any, error) {
+// query forwards the arguments as the query string: only keys, when it
+// is given some (so an argument the tool does not declare, such as
+// follow on /v1/logs, cannot change what the call does).
+func query(path string, keys ...string) func(context.Context, Caller, map[string]any) (any, error) {
 	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
 		q := url.Values{}
 		for k, v := range args {
+			if len(keys) > 0 && !slices.Contains(keys, k) {
+				continue
+			}
 			switch v := v.(type) {
 			case string:
 				if v != "" {
@@ -401,7 +408,7 @@ var tools = []tool{
 			"since":  map[string]any{"type": "integer", "description": "only lines after this id (the next of an earlier answer)"},
 			"limit":  map[string]any{"type": "integer", "description": "how many of the latest (default 200, at most 2000)"},
 		}),
-		Annotations: readOnly, call: query("/v1/logs")},
+		Annotations: readOnly, call: query("/v1/logs", "level", "source", "q", "since", "limit")},
 	{Name: "pick_fastest", Description: "Measure real download speed (about 1 MB each) through the quickest nodes and move the automatic groups (Auto, Auto <country>) to the fastest. Lowest latency is often not the fastest line. dry_run measures and says where each group would go, moving none.",
 		InputSchema: schema(map[string]any{"dry_run": boolean("measure only; move no group")}), Annotations: changes, call: post("/v1/speed")},
 	{Name: "route_app", Description: "Choose how one app's traffic goes. via: follow (home page choice and rules), auto (fastest node), a country code like US (fastest node exiting there), node:<name> (exactly that node), proxy (home page location) or direct. Covers all of the app's processes (e.g. ChatGPT Helper). With for or until it is temporary: undone by itself (list_temporary_rules).",
