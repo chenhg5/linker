@@ -130,15 +130,19 @@ func wholeMasked(uri, name string) string {
 // was read without secrets, still has placeholders: by node name for node
 // fields and links, by subscription name for URLs. A placeholder that has
 // no original (a new or renamed node or subscription, a link changed while
-// masked) is an error: it must never be saved as a password.
-func mergeSecrets(p, cur *profile.Profile) error {
+// masked) is an error: it must never be saved as a password. It returns
+// the header values override patches keep, for checkHeaderReach.
+func mergeSecrets(p, cur *profile.Profile) ([]keptHeader, error) {
 	if err := mergeEntrySecrets(p.Proxies, cur.Proxies); err != nil {
-		return err
+		return nil, err
 	}
+	var kept []keptHeader
 	for i := range p.Overrides {
-		if err := mergeOverrideSecrets(&p.Overrides[i], cur.Overrides); err != nil {
-			return err
+		k, err := mergeOverrideSecrets(&p.Overrides[i], cur.Overrides)
+		if err != nil {
+			return nil, err
 		}
+		kept = append(kept, k...)
 	}
 	subs := map[string]string{}
 	for _, s := range cur.Subscriptions {
@@ -152,9 +156,9 @@ func mergeSecrets(p, cur *profile.Profile) error {
 			p.Subscriptions[i].URL = orig
 			continue
 		}
-		return placeholderErr(s.Name, "a new or renamed subscription needs its full address")
+		return nil, placeholderErr(s.Name, "a new or renamed subscription needs its full address")
 	}
-	return nil
+	return kept, nil
 }
 
 // mergeEntrySecrets puts the saved secrets back into entries (by node
@@ -187,7 +191,30 @@ func mergeEntrySecrets(entries, cur []profile.ProxyEntry) error {
 		if err != nil {
 			return placeholderErr(name, "show secrets and edit with them")
 		}
+		// A saved secret goes only where it went before: changing the
+		// protocol, server, port, SNI or host needs the secret again.
+		if !sameDestination(e.Node, on) {
+			return placeholderErr(name, "the node now goes to another server; give its password or key again")
+		}
 		n := &entries[i].Node
+		if t := n.Transport; t != nil && hasHeaderPlaceholder(t.Headers) {
+			tc := *t
+			tc.Headers = map[string]string{}
+			for k, v := range t.Headers {
+				if v == secretPlaceholder {
+					ov, ok := "", false
+					if on.Transport != nil {
+						ov, ok = on.Transport.Headers[k]
+					}
+					if !ok {
+						return placeholderErr(name, "header "+k+" has no saved value; give the value")
+					}
+					v = ov
+				}
+				tc.Headers[k] = v
+			}
+			n.Transport = &tc
+		}
 		keep := func(dst *string, src string) bool {
 			if *dst == secretPlaceholder {
 				if src == "" {
@@ -251,8 +278,39 @@ func entryName(e profile.ProxyEntry) string {
 	return ""
 }
 
-// hasPlaceholder: one of n's secret fields is the placeholder.
+// sameDestination says whether a and b connect to the same place the
+// same way: protocol, server, port, TLS server name and transport host.
+func sameDestination(a, b node.Node) bool {
+	sni := func(n node.Node) string {
+		if n.TLS == nil {
+			return ""
+		}
+		return n.TLS.SNI
+	}
+	host := func(n node.Node) string {
+		if n.Transport == nil {
+			return ""
+		}
+		return n.Transport.Host
+	}
+	return a.Type == b.Type && strings.EqualFold(a.Server, b.Server) && a.Port == b.Port && sni(a) == sni(b) && host(a) == host(b)
+}
+
+func hasHeaderPlaceholder(h map[string]string) bool {
+	for _, v := range h {
+		if v == secretPlaceholder {
+			return true
+		}
+	}
+	return false
+}
+
+// hasPlaceholder: one of n's secret fields (or a transport header) is
+// the placeholder.
 func hasPlaceholder(n node.Node) bool {
+	if n.Transport != nil && hasHeaderPlaceholder(n.Transport.Headers) {
+		return true
+	}
 	for _, s := range []string{n.UUID, n.Password, n.ObfsPassword, n.PrivateKey, n.PrivateKeyPassphrase} {
 		if s == secretPlaceholder {
 			return true

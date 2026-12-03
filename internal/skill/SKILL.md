@@ -126,7 +126,7 @@ nodes, or keep rules and groups across a Clash/Surge import: an override, not a 
 `linker override list` / `list_overrides` shows them with warnings; `linker override set --file o.yaml --dry-run`
 / `preview_override` (or `set_override` with `dry_run`) shows the diff first: nodes, groups, rules,
 and `insecure` nodes whose certificate checks it turns off (say so to the person). Then
-`set_override` without `dry_run`; `linker override enable` / `linker override disable` / `enable_override`, `linker override move --name X --to 0` (order matters), `linker override remove` /
+`set_override` without `dry_run`; `linker override enable` / `linker override disable` / `enable_override`, `linker override move --name X --to 0` / `move_override` (order matters; the diff lists moved rules), `linker override remove` /
 `remove_override`. Overrides cannot change secrets, the server, the main group or the final MATCH.
 
 ## Change things (preview with --dry-run first)

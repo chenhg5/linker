@@ -90,18 +90,32 @@ type GroupDiff struct {
 	Members []GroupMembers `json:"members,omitempty"`
 }
 
-// GroupMembers is a group's members added and removed.
+// GroupMembers is a group's members added and removed (every member,
+// for a group the change adds). When the members it keeps change order
+// (a select group starts on its first member), OrderFrom and OrderTo are
+// the whole member list before and after.
 type GroupMembers struct {
-	Group   string   `json:"group"`
-	Added   []string `json:"added,omitempty"`
-	Removed []string `json:"removed,omitempty"`
+	Group     string   `json:"group"`
+	Added     []string `json:"added,omitempty"`
+	Removed   []string `json:"removed,omitempty"`
+	OrderFrom []string `json:"order_from,omitempty"`
+	OrderTo   []string `json:"order_to,omitempty"`
 }
 
-// RuleDiff: rules added (with their position in the resulting list) and
-// removed.
+// RuleDiff: rules added (with their position in the resulting list),
+// removed, and moved: rules kept whose order relative to the others
+// changed (the fewest such rules), with their positions before and after.
 type RuleDiff struct {
-	Added   []RuleAt `json:"added,omitempty"`
-	Removed []string `json:"removed,omitempty"`
+	Added   []RuleAt    `json:"added,omitempty"`
+	Removed []string    `json:"removed,omitempty"`
+	Moved   []RuleMoved `json:"moved,omitempty"`
+}
+
+// RuleMoved is a rule that moved from one index to another.
+type RuleMoved struct {
+	Line string `json:"line"`
+	From int    `json:"from"`
+	To   int    `json:"to"`
 }
 
 // RuleAt is a rule and its index.

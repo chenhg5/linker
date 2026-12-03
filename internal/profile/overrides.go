@@ -260,7 +260,7 @@ func checkPatchValue(key string, v any) error {
 		_, ok = asString(v)
 	}
 	if !ok {
-		return fmt.Errorf("%s: wrong type of value %v", key, v)
+		return fmt.Errorf("%s: wrong type of value (%T)", key, v)
 	}
 	return nil
 }

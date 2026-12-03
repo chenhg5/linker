@@ -52,4 +52,12 @@ rules:
 	if code, _, _ := h.run("override", "remove", "--name", "Mine"); code != 3 {
 		t.Fatalf("removing a missing override: exit %d", code)
 	}
+	// A misspelt key is an error, not an empty override.
+	bad := filepath.Join(h.home, "bad.yaml")
+	if err := os.WriteFile(bad, []byte("name: Typo\nrule:\n  prepend: [\"DOMAIN,x.example,DIRECT\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errOut := h.run("override", "set", "--file", bad, "--dry-run"); code != 2 || !strings.Contains(out+errOut, "rule") {
+		t.Fatalf("unknown key: exit %d\n%s%s", code, out, errOut)
+	}
 }

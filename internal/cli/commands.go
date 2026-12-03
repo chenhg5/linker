@@ -201,13 +201,21 @@ func humanOverrideChange(w io.Writer, v any) {
 		fmt.Fprintf(w, "  - group %s\n", g)
 	}
 	for _, g := range d.Groups.Members {
-		fmt.Fprintf(w, "  ~ group %s: +%v -%v\n", g.Group, g.Added, g.Removed)
+		if len(g.Added)+len(g.Removed) > 0 {
+			fmt.Fprintf(w, "  ~ group %s: +%v -%v\n", g.Group, g.Added, g.Removed)
+		}
+		if g.OrderTo != nil {
+			fmt.Fprintf(w, "  ↕ group %s order: %v -> %v\n", g.Group, g.OrderFrom, g.OrderTo)
+		}
 	}
 	for _, r := range d.Rules.Added {
 		fmt.Fprintf(w, "  + rule %d: %s\n", r.At, r.Line)
 	}
 	for _, r := range d.Rules.Removed {
 		fmt.Fprintf(w, "  - rule %s\n", r)
+	}
+	for _, r := range d.Rules.Moved {
+		fmt.Fprintf(w, "  ↕ rule %d -> %d: %s\n", r.From, r.To, r.Line)
 	}
 	for _, wn := range d.Warnings {
 		fmt.Fprintf(w, "  ! override %q: %s\n", wn.Override, wn.Text)
@@ -1417,7 +1425,9 @@ func init() {
 					if err != nil {
 						return nil, err
 					}
-					if err := yaml.Unmarshal([]byte(text), &o); err != nil {
+					dec := yaml.NewDecoder(strings.NewReader(text))
+					dec.KnownFields(true) // a misspelt key is an error, not an empty override
+					if err := dec.Decode(&o); err != nil {
 						return nil, &api.Error{Code: api.CodeBadRequest, Message: "override file: " + err.Error(), Suggestion: "give one override: name, scope, nodes, groups, rules"}
 					}
 				}

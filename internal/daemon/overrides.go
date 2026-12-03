@@ -12,6 +12,10 @@ import (
 	"github.com/chenhg5/linker/internal/profile"
 )
 
+// OverrideNoDiff is the warning that a change has no diff because the
+// profile as saved does not resolve.
+const OverrideNoDiff = "override.no_diff"
+
 // headersKey is the patch field whose values may hold credentials (an
 // Authorization header, a token): masked like secrets.
 const headersKey = "transport.headers"
@@ -71,10 +75,11 @@ func toStringMap(v any) map[string]string {
 // secrets) has placeholders: in the nodes it adds (by node name) and in
 // transport.headers values (by patch match and header name), from the
 // saved override of the same name. A placeholder with nothing to keep is
-// an error.
-func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) error {
+// an error, and so is an added node that now goes to another server. It
+// returns the header values it put back, for checkHeaderReach.
+func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]keptHeader, error) {
 	if o.Nodes == nil {
-		return nil
+		return nil, nil
 	}
 	var saved *profile.Override
 	for i := range cur {
@@ -87,8 +92,9 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) error {
 		savedAdd = saved.Nodes.Add
 	}
 	if err := mergeEntrySecrets(o.Nodes.Add, savedAdd); err != nil {
-		return err
+		return nil, err
 	}
+	var kept []keptHeader
 	for i, pt := range o.Nodes.Patch {
 		h, ok := pt.Set[headersKey]
 		if !ok {
@@ -117,9 +123,10 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) error {
 			if v == secretPlaceholder {
 				ov, ok := old[k]
 				if !ok {
-					return placeholderErr(o.Name, "header "+k+" of the patch for "+pt.Match+" has no saved value; give the value")
+					return nil, placeholderErr(o.Name, "header "+k+" of the patch for "+pt.Match+" has no saved value; give the value")
 				}
 				v = ov
+				kept = append(kept, keptHeader{override: o.Name, key: k, value: v})
 			}
 			out[k] = v
 		}
@@ -127,7 +134,62 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) error {
 		set[headersKey] = out
 		o.Nodes.Patch[i].Set = set
 	}
+	return kept, nil
+}
+
+// keptHeader is a saved transport header value a patch keeps.
+type keptHeader struct{ override, key, value string }
+
+// checkHeaderReach refuses saved header values that a change would send
+// to a node they did not go to before (another server): the patch's
+// scope or match changed, or the profile around it did. Callers hold
+// s.mu.
+func (s *Service) checkHeaderReach(kept []keptHeader, next *profile.Profile) error {
+	if len(kept) == 0 {
+		return nil
+	}
+	reach := func(p *profile.Profile) map[string]map[string]bool {
+		out := map[string]map[string]bool{}
+		r, _, _, err := s.overrideState(p)
+		if err != nil {
+			return out
+		}
+		for _, n := range r.Nodes {
+			if n.Transport == nil {
+				continue
+			}
+			for _, kh := range kept {
+				if v, ok := n.Transport.Headers[kh.key]; ok && v == kh.value {
+					if out[kh.key] == nil {
+						out[kh.key] = map[string]bool{}
+					}
+					out[kh.key][destination(n)] = true
+				}
+			}
+		}
+		return out
+	}
+	before := reach(s.prof)
+	r, _, _, err := s.overrideState(next)
+	if err != nil {
+		return nil // the change fails on its own
+	}
+	for _, n := range r.Nodes {
+		if n.Transport == nil {
+			continue
+		}
+		for _, kh := range kept {
+			if v, ok := n.Transport.Headers[kh.key]; ok && v == kh.value && !before[kh.key][destination(n)] {
+				return placeholderErr(kh.override, "header "+kh.key+" would now also go to "+n.Name+", another server; give the value again")
+			}
+		}
+	}
 	return nil
+}
+
+// destination is where n connects, for checkHeaderReach.
+func destination(n node.Node) string {
+	return strings.ToLower(n.Server) + ":" + fmt.Sprint(n.Port)
 }
 
 // overrideCopy is a deep copy of an override.
@@ -184,11 +246,15 @@ func (s *Service) changeOverrides(sm summary, dry bool, fn func(p *profile.Profi
 	if err := fn(p); err != nil {
 		return api.OverrideChange{}, err
 	}
-	before, beforeRules, _, _ := s.overrideState(s.prof)
+	before, beforeRules, _, berr := s.overrideState(s.prof)
 	after, afterRules, warns, err := s.overrideState(p)
 	var diff api.OverrideDiff
-	if err == nil && before != nil {
+	switch {
+	case err == nil && berr == nil:
 		diff = overrideDiff(before, after, beforeRules, afterRules)
+	case err == nil:
+		// Nothing to compare with: say so rather than show an empty diff.
+		warns = append(warns, profile.OverrideWarning{Code: OverrideNoDiff, Text: "the profile as saved does not resolve, so the change cannot be compared with it: " + berr.Error()})
 	}
 	diff.Warnings = warns
 	ch, err := s.applyConfig(p, dry, sm, sm.text)
@@ -209,7 +275,9 @@ func noOverride(name string) error {
 // SetOverride adds an override, or replaces the one with the same name in
 // place. Secrets shown as placeholders keep their saved values.
 func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
-	o := req.Override
+	// A copy: the saved profile must not share slices or maps with the
+	// caller's value, which secrets are merged into.
+	o := overrideCopy(req.Override)
 	o.Name = strings.TrimSpace(o.Name)
 	if o.Name == "" {
 		return api.OverrideChange{}, errorf(api.CodeBadRequest, "give the override a name", "an override needs a name")
@@ -218,7 +286,8 @@ func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
 		o.Scope = profile.OverrideScopeAll
 	}
 	return s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", o.Name), req.DryRun, func(p *profile.Profile) error {
-		if err := mergeOverrideSecrets(&o, p.Overrides); err != nil {
+		kept, err := mergeOverrideSecrets(&o, p.Overrides)
+		if err != nil {
 			return err
 		}
 		if i := overrideIndex(p, o.Name); i >= 0 {
@@ -226,7 +295,7 @@ func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
 		} else {
 			p.Overrides = append(p.Overrides, o)
 		}
-		return nil
+		return s.checkHeaderReach(kept, p)
 	})
 }
 
@@ -328,21 +397,24 @@ func overrideDiff(before, after *profile.Resolved, beforeRules, afterRules []str
 		om, ok := oldG[g.Name]
 		if !ok {
 			d.Groups.Added = append(d.Groups.Added, g.Name)
+			if len(g.Members) > 0 {
+				d.Groups.Members = append(d.Groups.Members, api.GroupMembers{Group: g.Name, Added: g.Members})
+			}
 			continue
 		}
-		var add, rem []string
-		for _, m := range g.Members {
-			if !slices.Contains(om, m) {
-				add = append(add, m)
-			}
+		pairs, add, rem := matchLists(om, g.Members, func(s string) string { return s })
+		gm := api.GroupMembers{Group: g.Name}
+		for _, j := range add {
+			gm.Added = append(gm.Added, g.Members[j])
 		}
-		for _, m := range om {
-			if !slices.Contains(g.Members, m) {
-				rem = append(rem, m)
-			}
+		for _, i := range rem {
+			gm.Removed = append(gm.Removed, om[i])
 		}
-		if len(add) > 0 || len(rem) > 0 {
-			d.Groups.Members = append(d.Groups.Members, api.GroupMembers{Group: g.Name, Added: add, Removed: rem})
+		if len(moved(pairs)) > 0 {
+			gm.OrderFrom, gm.OrderTo = om, g.Members
+		}
+		if len(gm.Added) > 0 || len(gm.Removed) > 0 || gm.OrderTo != nil {
+			d.Groups.Members = append(d.Groups.Members, gm)
 		}
 	}
 	for _, g := range before.Groups {
@@ -351,32 +423,80 @@ func overrideDiff(before, after *profile.Resolved, beforeRules, afterRules []str
 		}
 	}
 
-	// Rules, as a multiset of normalised lines.
-	left := map[string]int{}
-	for _, l := range beforeRules {
-		left[profile.RuleKey(l)]++
+	// Rules, matched by normalised line.
+	pairs, add, rem := matchLists(beforeRules, afterRules, profile.RuleKey)
+	for _, j := range add {
+		d.Rules.Added = append(d.Rules.Added, api.RuleAt{Line: afterRules[j], At: j})
 	}
-	for i, l := range afterRules {
-		k := profile.RuleKey(l)
-		if left[k] > 0 {
-			left[k]--
-			continue
-		}
-		d.Rules.Added = append(d.Rules.Added, api.RuleAt{Line: l, At: i})
+	for _, i := range rem {
+		d.Rules.Removed = append(d.Rules.Removed, beforeRules[i])
 	}
-	right := map[string]int{}
-	for _, l := range afterRules {
-		right[profile.RuleKey(l)]++
-	}
-	for _, l := range beforeRules {
-		k := profile.RuleKey(l)
-		if right[k] > 0 {
-			right[k]--
-			continue
-		}
-		d.Rules.Removed = append(d.Rules.Removed, l)
+	for _, pr := range moved(pairs) {
+		d.Rules.Moved = append(d.Rules.Moved, api.RuleMoved{Line: afterRules[pr[1]], From: pr[0], To: pr[1]})
 	}
 	return d
+}
+
+// matchLists pairs the items of a and b with the same key (the n-th of a
+// key in a with the n-th in b), in a's order, and lists the indexes of b
+// with no pair (added) and of a (removed).
+func matchLists(a, b []string, key func(string) string) (pairs [][2]int, added, removed []int) {
+	at := map[string][]int{}
+	for j, l := range b {
+		at[key(l)] = append(at[key(l)], j)
+	}
+	used := make([]bool, len(b))
+	for i, l := range a {
+		k := key(l)
+		if js := at[k]; len(js) > 0 {
+			pairs = append(pairs, [2]int{i, js[0]})
+			used[js[0]] = true
+			at[k] = js[1:]
+			continue
+		}
+		removed = append(removed, i)
+	}
+	for j := range b {
+		if !used[j] {
+			added = append(added, j)
+		}
+	}
+	return pairs, added, removed
+}
+
+// moved are the pairs (in a's order) outside a longest run whose b
+// indexes increase: the fewest items that changed order.
+func moved(pairs [][2]int) [][2]int {
+	n := len(pairs)
+	if n < 2 {
+		return nil
+	}
+	// Longest increasing subsequence of the b indexes, O(n log n).
+	tails, prev := []int{}, make([]int, n)
+	for i := range pairs {
+		v := pairs[i][1]
+		k, _ := slices.BinarySearchFunc(tails, v, func(t, v int) int { return pairs[t][1] - v })
+		prev[i] = -1
+		if k > 0 {
+			prev[i] = tails[k-1]
+		}
+		if k == len(tails) {
+			tails = append(tails, i)
+		} else {
+			tails[k] = i
+		}
+	}
+	keep := make([]bool, n)
+	for i := tails[len(tails)-1]; i >= 0; i = prev[i] {
+		keep[i] = true
+	}
+	var out [][2]int
+	for i, p := range pairs {
+		if !keep[i] {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func unionKeys(a, b map[string]string) map[string]bool {
