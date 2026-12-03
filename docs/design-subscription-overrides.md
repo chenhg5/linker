@@ -219,6 +219,18 @@ The import always previews first (`dry_run`), creates one override named after t
 - Existing subscription `filter`/`exclude`/`rename`/`flag` stay where they are. They are the naming step that overrides match against; moving them would break every existing profile for no gain.
 - iOS/Android: read-only list at first (they share the profile), editing later.
 
+### Secrets shown as `***` (decided in review of #145 and #147)
+
+`***` placeholders guard against secrets leaking by accident (a listing pasted into a chat, an agent that echoes what it read). They do not guard against a malicious caller: whoever holds the local API token can read every secret with `secrets=true`. So:
+
+- A save that keeps a secret from `***` must leave the node reaching its server the same way. If the protocol, server, port, SNI, transport host, `via` or `tls.insecure` change, the save is refused (`profile.secret_placeholder`) until the secret is given again.
+- A patch's `transport.headers` values are pinned to the servers they were given for (`servers`). Nodes that match later get the other patch fields, but not the headers (`override.header_skipped`).
+- A new patch that sets `via` or `tls.insecure` on an existing node is allowed: it is the feature. It is made visible instead of refused:
+  - `insecure` in the diff and warnings;
+  - `override.via_plaintext` when the node's credentials would cross the `via` node unencrypted (SOCKS, or HTTP without TLS, with a username or password).
+
+  The MCP tools tell agents to tell the person about both before saving.
+
 ## 9. Implementation steps (after review)
 
 1. Profile model, validation and resolve order (`internal/profile`), with tests; `profile check` and `PUT /v1/profile` support. No UI.
