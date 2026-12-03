@@ -241,7 +241,7 @@ overrides:
 	// Advanced enhanced-mode options and IPv6 off, through the real core,
 	// for each stack.
 	for _, stack := range []string{"system", "gvisor", "mixed"} {
-		y := strings.Replace(tun, "mode: rule", "mode: rule\nipv6: false\ntun_stack: "+stack+"\ntun_mtu: 1500\ntun_strict_route: false", 1)
+		y := strings.Replace(tun, "mode: rule", "mode: rule\nipv6: false\ntun_stack: "+stack+"\ntun_mtu: 1500\ntun_strict_route: false\n"+`fake_ip_filter: ["+.corp.example", "time.apple.com", "*.printers.example", "geosite:apple", "rule-set:openai"]`, 1)
 		ab := compileProfile(t, y, compile.Options{Network: network, TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
 		if !strings.Contains(string(ab), `"ip_version": 6`) || !strings.Contains(string(ab), `"stack": "`+stack+`"`) || !strings.Contains(string(ab), `"mtu": 1500`) {
 			t.Fatalf("advanced tun profile (%s):\n%s", stack, ab)

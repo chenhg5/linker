@@ -179,7 +179,8 @@ func yamlPairs(n *yaml.Node) [][2]any {
 	return out
 }
 
-// importClashDNS carries over hosts and dns.nameserver-policy.
+// importClashDNS carries over hosts, dns.nameserver-policy and
+// dns.fake-ip-filter.
 func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 	var warns []ImportWarning
 	for _, kv := range yamlPairs(&c.Hosts) {
@@ -237,6 +238,19 @@ func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 				continue
 			}
 			p.DNS.Policy = append(p.DNS.Policy, pol)
+		}
+	}
+	for _, e := range c.DNS.FakeIPFilter {
+		f, ok := ParseFakeIPFilter(e)
+		switch {
+		case !ok:
+			warns = append(warns, ImportWarning{Item: "fake-ip-filter " + e, Reason: "only example.com, +.example.com, *.example.com, geosite: and rule-set: are supported"})
+		case f.Kind == FakeIPFilterRuleSet && !ruleSets[f.Value]:
+			warns = append(warns, ImportWarning{Item: "fake-ip-filter " + e, Reason: fmt.Sprintf("rule-provider %q not imported", f.Value)})
+		case len(p.FakeIPFilter) >= MaxFakeIPFilter:
+			warns = append(warns, ImportWarning{Item: "fake-ip-filter " + e, Reason: fmt.Sprintf("only the first %d entries are kept", MaxFakeIPFilter)})
+		default:
+			p.FakeIPFilter = append(p.FakeIPFilter, strings.TrimSpace(e))
 		}
 	}
 	return warns

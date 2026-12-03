@@ -239,3 +239,51 @@ func TestIPv6AndTUNSettings(t *testing.T) {
 		t.Fatalf("defaults not absent: %v %q %d %v", p.IPv6, p.TUNStack, p.TUNMTU, p.TUNStrictRoute)
 	}
 }
+
+// The Fake IP filter: set and replaced whole by PATCH, kept by a PUT that
+// leaves it out, refused with a reason for a bad entry, an unknown rule
+// list or too many entries.
+func TestFakeIPFilterSettings(t *testing.T) {
+	s, _ := portsService(t)
+	list := []string{"+.corp.example", "time.apple.com"}
+	if _, err := s.PatchSettings(api.SettingsPatch{FakeIPFilter: &list}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *s.Settings().FakeIPFilter; strings.Join(got, ",") != "+.corp.example,time.apple.com" {
+		t.Fatalf("saved %v", got)
+	}
+	old := s.Settings()
+	old.FakeIPFilter = nil
+	if _, err := s.SetSettings(old); err != nil {
+		t.Fatal(err)
+	}
+	if len(s.prof.FakeIPFilter) != 2 {
+		t.Fatal("a PUT without it cleared it")
+	}
+	many := make([]string, 501)
+	for i := range many {
+		many[i] = "n" + strconv.Itoa(i) + ".example.com"
+	}
+	for _, c := range []struct {
+		list []string
+		code string
+		arg  string
+	}{
+		{[]string{"exa mple"}, api.ReasonFakeIPFilterEntry, "exa mple"},
+		{[]string{"rule-set:nope"}, api.ReasonFakeIPFilterRuleSet, "nope"},
+		{many, api.ReasonFakeIPFilterTooMany, "501"},
+	} {
+		_, err := s.PatchSettings(api.SettingsPatch{FakeIPFilter: &c.list})
+		var ae *api.Error
+		if !errors.As(err, &ae) || ae.Code != api.CodeInvalid || ae.ReasonCode != c.code {
+			t.Fatalf("%s: %v", c.code, err)
+		}
+		if !strings.Contains(strings.Join([]string{ae.ReasonArgs["entry"], ae.ReasonArgs["name"], ae.ReasonArgs["count"]}, " "), c.arg) {
+			t.Fatalf("%s args %v", c.code, ae.ReasonArgs)
+		}
+	}
+	empty := []string{}
+	if _, err := s.PatchSettings(api.SettingsPatch{FakeIPFilter: &empty}); err != nil || len(s.prof.FakeIPFilter) != 0 {
+		t.Fatalf("clear: %v %v", err, s.prof.FakeIPFilter)
+	}
+}

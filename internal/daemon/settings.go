@@ -25,8 +25,8 @@ func (s *Service) Settings() api.Settings {
 		Listen:               p.Listen, AllowLAN: p.AllowLAN, BrowserListen: p.BrowserListen, TestURL: p.TestURL,
 		SOCKSListen: ptrTo(p.SOCKSListen), HTTPListen: ptrTo(p.HTTPListen),
 		IPv6: ptrTo(!p.IPv6Off()), TUNStack: ptrTo(cmp.Or(p.TUNStack, profile.TUNStackMixed)), TUNMTU: ptrTo(p.TUNMTU),
-		TUNStrictRoute: ptrTo(p.TUNStrictRoute == nil || *p.TUNStrictRoute),
-		DNSRemote:      append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
+		TUNStrictRoute: ptrTo(p.TUNStrictRoute == nil || *p.TUNStrictRoute), FakeIPFilter: ptrTo(append([]string{}, p.FakeIPFilter...)),
+		DNSRemote: append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
 		DNSHosts: map[string]profile.HostValue{}, DNSPolicy: append([]profile.DNSPolicy{}, p.DNS.Policy...),
 		LogLevel: s.logLevel(),
 	}
@@ -182,6 +182,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 		req.HTTPListen = p.HTTPListen
 	}
 	req.IPv6, req.TUNStack, req.TUNMTU, req.TUNStrictRoute = p.IPv6, p.TUNStack, p.TUNMTU, p.TUNStrictRoute
+	req.FakeIPFilter = p.FakeIPFilter
 	if p.TestURL != nil {
 		req.TestURL = *p.TestURL
 	}
@@ -352,6 +353,9 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 			p.TUNStrictRoute = ptrTo(false)
 		}
 	}
+	if req.FakeIPFilter != nil {
+		p.FakeIPFilter = clean(*req.FakeIPFilter)
+	}
 	if ne := p.CheckNetwork(); ne != nil {
 		s.mu.Unlock()
 		e := errorf(api.CodeInvalid, "", "%v", ne)
@@ -360,6 +364,15 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 			reason(e, api.ReasonTUNStack, "value", ne.Args["value"])
 		case "tun_mtu":
 			reason(e, api.ReasonTUNMTU, "value", ne.Args["value"], "min", profile.MinTUNMTU, "max", profile.MaxTUNMTU)
+		case "fake_ip_filter":
+			switch {
+			case ne.Args["count"] != "":
+				reason(e, api.ReasonFakeIPFilterTooMany, "count", ne.Args["count"], "max", profile.MaxFakeIPFilter)
+			case ne.Args["name"] != "":
+				reason(e, api.ReasonFakeIPFilterRuleSet, "entry", ne.Args["entry"], "name", ne.Args["name"])
+			default:
+				reason(e, api.ReasonFakeIPFilterEntry, "entry", ne.Args["entry"])
+			}
 		}
 		return api.Change{}, e
 	}
@@ -411,7 +424,7 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	)
 	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
 		p.SOCKSListen == s.prof.SOCKSListen && p.HTTPListen == s.prof.HTTPListen &&
-		sameYAML(p.IPv6, s.prof.IPv6) && p.TUNStack == s.prof.TUNStack && p.TUNMTU == s.prof.TUNMTU && sameYAML(p.TUNStrictRoute, s.prof.TUNStrictRoute) &&
+		sameYAML(p.IPv6, s.prof.IPv6) && slices.Equal(p.FakeIPFilter, s.prof.FakeIPFilter) && p.TUNStack == s.prof.TUNStack && p.TUNMTU == s.prof.TUNMTU && sameYAML(p.TUNStrictRoute, s.prof.TUNStrictRoute) &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
 		sameYAML(p.DNS, s.prof.DNS) && sameYAML(p.Android, s.prof.Android) {
 		ch = unchanged(sum(api.SumSettingsUnchanged, "settings unchanged").change(api.Change{DryRun: req.DryRun, Revision: s.rev}))

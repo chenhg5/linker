@@ -184,6 +184,11 @@ const (
 	ReasonListenNotLocal = "settings.listen_not_local" // setting, addr: an extra port off loopback while LAN access is off
 	ReasonTUNStack       = "settings.tun_stack"        // value: not system, gvisor or mixed
 	ReasonTUNMTU         = "settings.tun_mtu"          // value, min, max: out of range
+	// fake_ip_filter refused: too many entries, one Linker cannot read, or
+	// a rule-set: the profile does not have.
+	ReasonFakeIPFilterTooMany = "settings.fake_ip_filter_too_many" // count, max
+	ReasonFakeIPFilterEntry   = "settings.fake_ip_filter_entry"    // entry
+	ReasonFakeIPFilterRuleSet = "settings.fake_ip_filter_rule_set" // entry, name
 )
 
 // Reasons lists every reason code with the names of its values.
@@ -198,4 +203,5 @@ var Reasons = map[string][]string{
 	ReasonUpdateNetwork: nil, ReasonUpdateServer: nil, ReasonUpdateChecksum: nil,
 	ReasonListenInvalid: {"setting", "addr"}, ReasonListenConflict: {"setting", "other", "port"}, ReasonListenNotLocal: {"setting", "addr"},
 	ReasonTUNStack: {"value"}, ReasonTUNMTU: {"value", "min", "max"},
+	ReasonFakeIPFilterTooMany: {"count", "max"}, ReasonFakeIPFilterEntry: {"entry"}, ReasonFakeIPFilterRuleSet: {"entry", "name"},
 }
