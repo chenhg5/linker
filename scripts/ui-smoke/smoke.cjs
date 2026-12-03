@@ -751,9 +751,10 @@ async function interactions(browser, base, api, shots) {
           if (req.method === "MKCOL") return res.writeHead(dav.dirs.has(dir) ? 405 : (dav.dirs.add(dir), 201)).end();
           if (req.method === "PUT") return dav.files.set(p, Buffer.concat(chunks)), res.writeHead(201).end();
           if (req.method === "DELETE") return res.writeHead(dav.files.delete(p) ? 204 : 404).end();
+          if (req.method === "GET") return dav.files.has(p) ? res.writeHead(200).end(dav.files.get(p)) : res.writeHead(404).end();
           if (req.method === "PROPFIND") {
             const items = [...dav.files.keys()].filter((f) => f.startsWith(dir) && !f.slice(dir.length).includes("/"));
-            const body = `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>${dir}</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>${items.map((f) => `<D:response><D:href>${f}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>${dav.files.get(f).length}</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`).join("")}</D:multistatus>`;
+            const body = `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>${dir}</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>${items.map((f) => `<D:response><D:href>${f}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>${dav.files.get(f).length}</D:getcontentlength><D:getlastmodified>${new Date().toUTCString()}</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`).join("")}</D:multistatus>`;
             return res.writeHead(207, { "Content-Type": "application/xml" }).end(body);
           }
           res.writeHead(405).end();
@@ -784,6 +785,12 @@ async function interactions(browser, base, api, shots) {
         }
         const logs = JSON.stringify(await api("GET", "/v1/logs?limit=2000"));
         if (logs.includes("dav-smoke-pw")) throw new Error("the WebDAV password is in the log");
+        // Restore from WebDAV: the folder's backups, one previewed.
+        await card.locator("[data-webdav-list]").click();
+        const row = card.locator("[data-webdav-file]").first();
+        await row.waitFor();
+        await row.getByRole("button").last().click();
+        await until(async () => (await page.locator("text=/WebDAV · /").count()) > 0, "the WebDAV backup previewed");
         for (const width of [860, 1100]) {
           await page.setViewportSize({ width, height: 800 });
           await sleep(150);
@@ -794,6 +801,40 @@ async function interactions(browser, base, api, shots) {
       } finally {
         await api("PATCH", "/v1/backups/webdav", { enabled: false, url: "", clear_password: true });
         davServer.close();
+      }
+    });
+
+    await step(page, problems, shots, "Restore without credentials: the line is kept, marked and refused; adding its link again fills it in", async () => {
+      const name = "Restore Check";
+      const link = `ss://${cred}@127.0.0.1:25001#${encodeURIComponent(name)}`;
+      await api("POST", "/v1/nodes/import", { text: link });
+      // A public backup, then the line is gone here: restoring it brings
+      // the line back without its password.
+      const exp = await api("POST", "/v1/profile/backup", { include_secrets: false });
+      await api("POST", "/v1/nodes/remove", { names: [name] });
+      const preview = await api("POST", "/v1/profile/restore/preview", { data: exp.data });
+      if (!preview.can_apply || !(preview.warning_details || []).some((w) => w.code === "missing_credentials" && w.params?.name === name)) throw new Error(`preview: ${JSON.stringify(preview.warning_details)}`);
+      await api("POST", "/v1/profile/restore", { preview_id: preview.preview_id });
+      const nodes = (await api("GET", "/v1/nodes")).nodes;
+      if (!nodes.some((n) => n.name === name && n.missing_credentials)) throw new Error("not marked");
+      const compiled = await api("GET", "/v1/profile/compiled");
+      const out = compiled.outbounds.find((o) => o.tag === name);
+      if (!out || out.type !== "block" || out.server) throw new Error(`outbound: ${JSON.stringify(out)}`);
+      try {
+        await go("locations");
+        const badge = page.locator(`main [data-missing-credentials="${name}"]`);
+        await until(async () => (await badge.count()) > 0, "marked on the Lines page");
+        if (ALL_SHOTS) await page.locator(`main [data-line="${name}"]`).first().screenshot({ path: path.join(shots, "missing-credentials-line.png") });
+        await badge.first().click();
+        const dialog = page.getByRole("dialog");
+        await dialog.locator("textarea").fill(link);
+        await dialog.getByRole("button", { name: "Import" }).click();
+        await until(async () => !(await api("GET", "/v1/nodes")).nodes.some((n) => n.name === name && n.missing_credentials), "filled in");
+        await until(async () => (await badge.count()) === 0, "the mark is gone");
+        const again = (await api("GET", "/v1/profile/compiled")).outbounds.find((o) => o.tag === name);
+        if (!again || again.type !== "shadowsocks") throw new Error(`after filling: ${JSON.stringify(again && again.type)}`);
+      } finally {
+        await api("POST", "/v1/nodes/remove", { names: [name] }).catch(() => {});
       }
     });
 

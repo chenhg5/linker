@@ -96,6 +96,22 @@ type Node struct {
 
 	// UDPOverTCP enables UoT for shadowsocks.
 	UDPOverTCP bool `yaml:"udp_over_tcp,omitempty" json:"udp_over_tcp,omitempty"`
+
+	// MissingCredentials marks a node restored from a backup without its
+	// password, UUID or key, with none on this computer to put back. It
+	// is kept (groups and rules stay as they were) but connects nowhere:
+	// it compiles to an outbound that refuses every connection, and no
+	// placeholder is ever sent to its server. Giving the credentials
+	// (HasCredentials) clears it.
+	MissingCredentials bool `yaml:"missing_credentials,omitempty" json:"missing_credentials,omitempty"`
+}
+
+// HasCredentials reports whether the node has what its protocol needs
+// to log in (a password, UUID or key), whatever MissingCredentials says.
+func (n Node) HasCredentials() bool {
+	m := n
+	m.MissingCredentials = false
+	return m.Validate() == nil
 }
 
 // Transport is the V2Ray-style transport carried under the protocol.
@@ -176,6 +192,10 @@ func (n *Node) Validate() error {
 	}
 	if n.Port <= 0 || n.Port > 65535 {
 		return fmt.Errorf("node %q: port %d out of range", n.Name, n.Port)
+	}
+	if n.MissingCredentials {
+		// It connects nowhere until its credentials are given.
+		return nil
 	}
 	switch n.Type {
 	case TypeShadowsocks:
@@ -344,4 +364,24 @@ func (n Node) Redacted() Node {
 		n.ShadowTLS = &st
 	}
 	return n
+}
+
+// SameDestination says whether a and b connect to the same place: the
+// same protocol, server, port, TLS server name and transport host. A
+// saved secret goes only to the same destination (a changed one needs
+// the secret given again).
+func SameDestination(a, b Node) bool {
+	sni := func(n Node) string {
+		if n.TLS == nil {
+			return ""
+		}
+		return n.TLS.SNI
+	}
+	host := func(n Node) string {
+		if n.Transport == nil {
+			return ""
+		}
+		return n.Transport.Host
+	}
+	return a.Type == b.Type && strings.EqualFold(a.Server, b.Server) && a.Port == b.Port && sni(a) == sni(b) && host(a) == host(b)
 }

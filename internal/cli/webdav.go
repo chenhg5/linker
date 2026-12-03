@@ -166,6 +166,50 @@ func webdavCommands() []*Command {
 			Run: setWebDAV, Human: humanWebDAV,
 		},
 		{
+			Noun: "webdav", Verb: "list", Summary: "the Linker backups in the WebDAV folder, from every device, newest first",
+			Run: get[api.WebDAVFiles]("/v1/backups/webdav/files"),
+			Human: func(w io.Writer, v any) {
+				files := v.(api.WebDAVFiles).Files
+				if len(files) == 0 {
+					fmt.Fprintln(w, "no Linker backups in the folder")
+				}
+				for _, f := range files {
+					kind := "public"
+					if f.Encrypted {
+						kind = "encrypted, with credentials"
+					}
+					mine := ""
+					if f.ThisDevice {
+						mine = " (this computer)"
+					}
+					fmt.Fprintf(w, "%s  %s%s  %s, %d bytes\n  %s\n", f.CreatedAt.Local().Format("2006-01-02 15:04"), f.Device, mine, kind, f.Size, f.Name)
+				}
+			},
+		},
+		{
+			Noun: "webdav", Verb: "restore",
+			Summary: "preview restoring a backup from the WebDAV folder; apply the reviewed preview with `linker profile restore --apply --preview <id>`",
+			Flags: []FlagSpec{
+				{Name: "file", Kind: KindString, Required: true, Usage: "the file's name from `linker webdav list`"},
+				{Name: "passphrase", Kind: KindString, Usage: "- reads the passphrase of an encrypted backup from stdin (default: the saved one)"},
+				{Name: "passphrase-file", Kind: KindString, Usage: "read the passphrase from this file's first line"},
+			},
+			Example: "linker webdav restore --file linker-macbook-20261203-100000.linker-backup.json",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var stdinUsed bool
+				pass, err := secretInput(e, "passphrase", &stdinUsed)
+				if err != nil {
+					return nil, err
+				}
+				req := api.RestorePreviewRequest{WebDAVFile: e.Str("file")}
+				if pass != nil {
+					req.Passphrase = *pass
+				}
+				return do[api.RestorePreview](ctx, e, http.MethodPost, "/v1/profile/restore/preview", req)
+			},
+			Human: humanRestoreBackup,
+		},
+		{
 			Noun: "webdav", Verb: "test", Summary: "check the WebDAV folder: make or find it, write a probe file, list and remove it",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[api.WebDAVTest](ctx, e, http.MethodPost, "/v1/backups/webdav/test", struct{}{})

@@ -476,6 +476,20 @@ file. No new profile fields are needed. Exports omit credentials and URLs
 unless explicitly included. Restoring keeps current system-proxy and
 enhanced-mode activation and excludes update handoff state.
 
+A node restored from a backup without its credentials, with none on this
+computer for a node of the same name and destination, carries
+`missing_credentials: true`. It stays in its groups and rules but connects
+nowhere: it is compiled to an outbound that refuses every connection, so no
+placeholder ever reaches its server, and node exports leave it out (skip code
+`missing-credentials`). Importing its share link again (same name and
+destination) fills it in place and clears the mark; so does giving its
+password, UUID or key in the profile.
+
+```yaml
+proxies:
+  - {name: Tokyo, type: trojan, server: jp.example.com, port: 443, missing_credentials: true}
+```
+
 ## Import Surge configurations
 
 `linker profile import-surge --file profile.conf --dry-run` previews a Surge

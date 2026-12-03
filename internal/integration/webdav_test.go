@@ -39,6 +39,19 @@ func TestWebDAVCommands(t *testing.T) {
 	if up.Encrypted || !strings.HasPrefix(up.File, "linker-ci-") || len(srv.Files()) != 1 {
 		t.Fatalf("upload: %+v %v", up, srv.Files())
 	}
+	var files api.WebDAVFiles
+	h.ok(&files, "webdav", "list")
+	if len(files.Files) != 1 || files.Files[0].Name != up.File || !files.Files[0].ThisDevice {
+		t.Fatalf("list: %+v", files)
+	}
+	var preview api.RestorePreview
+	h.ok(&preview, "webdav", "restore", "--file", up.File)
+	if !preview.CanApply || preview.PreviewID == "" {
+		t.Fatalf("restore preview: %+v", preview)
+	}
+	if code, _, errs := h.run("webdav", "restore", "--file", "../state.json"); code != cli.ExitUsage || !strings.Contains(errs, "not a Linker backup") {
+		t.Fatalf("bad name: exit %d %s", code, errs)
+	}
 	// Two secrets cannot both come from stdin.
 	if code, _, errs := h.runIn("a\nb\n", "webdav", "set", "--password", "-", "--passphrase", "-"); code != cli.ExitUsage || !strings.Contains(errs, "one secret") {
 		t.Fatalf("two from stdin: exit %d %s", code, errs)

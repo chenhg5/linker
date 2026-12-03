@@ -93,3 +93,19 @@ const (
 	WebDAVDefaultKeep = 30
 	WebDAVMaxKeep     = 100
 )
+
+// WebDAVFiles is GET /v1/backups/webdav/files: the Linker backups in the
+// folder, newest first, from every device.
+type WebDAVFiles struct {
+	Files []WebDAVFile `json:"files"`
+}
+
+// WebDAVFile is one backup in the folder.
+type WebDAVFile struct {
+	Name       string    `json:"name"`
+	Device     string    `json:"device"`
+	CreatedAt  time.Time `json:"created_at"` // from the name
+	Size       int64     `json:"size"`
+	Encrypted  bool      `json:"encrypted"` // with credentials, needs the passphrase
+	ThisDevice bool      `json:"this_device"`
+}

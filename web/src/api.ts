@@ -138,6 +138,7 @@ export interface NodeInfo {
   port: number;
   source: string;
   via?: string;
+  missing_credentials?: boolean; // restored without its password or key: refuses connections until given
   tls?: { enabled: boolean; sni?: string; reality?: unknown };
   transport?: { type: string };
 }
@@ -760,13 +761,14 @@ export const api = {
   exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
   webdav: () => call<WebDAVSettings>("GET", "/v1/backups/webdav"),
   setWebDAV: (p: WebDAVPatch) => call<WebDAVSettings>("PATCH", "/v1/backups/webdav", p),
+  webdavFiles: () => call<{ files: WebDAVFile[] }>("GET", "/v1/backups/webdav/files"),
   testWebDAV: () => call<{ ok: boolean; files: number }>("POST", "/v1/backups/webdav/test", {}),
   uploadWebDAV: () => call<WebDAVUpload>("POST", "/v1/backups/webdav/upload", {}),
   autoBackup: () => call<AutoBackup>("GET", "/v1/backups/schedule"),
   setAutoBackup: (p: AutoBackupPatch) => call<AutoBackup>("PATCH", "/v1/backups/schedule", p),
   runAutoBackup: () => call<{ saved: boolean; backup?: ProfileBackup }>("POST", "/v1/backups/run", {}),
   listBackups: () => call<{backups: ProfileBackup[]}>("GET", "/v1/profile/backups"),
-  previewRestore: (req: {data?: string; backup_id?: string}) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
+  previewRestore: (req: RestoreSource) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
   restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; warning_details: BackupMessage[]; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
   lan: () => call<LAN>("GET", "/v1/lan"),
@@ -956,6 +958,11 @@ export interface WebDAVPatch {
   via_proxy?: boolean;
   device?: string;
 }
+// A backup to preview: a file's text, a recovery point or scheduled
+// backup, or a file in the WebDAV folder (passphrase: for an encrypted
+// one, when none is saved).
+export interface RestoreSource { data?: string; backup_id?: string; webdav_file?: string; passphrase?: string }
+export interface WebDAVFile { name: string; device: string; created_at: string; size: number; encrypted: boolean; this_device: boolean }
 export interface WebDAVUpload { file: string; size: number; encrypted: boolean; removed: string[] }
 export type AutoBackupPatch = Partial<Pick<AutoBackup, "enabled" | "interval" | "keep" | "only_when_changed">> & { dry_run?: boolean };
 export interface BackupMessage { code: string; params?: Record<string, string> }

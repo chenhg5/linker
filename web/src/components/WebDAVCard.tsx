@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { CloudUpload, Loader2, PlugZap, TriangleAlert } from "lucide-react";
-import { api, type WebDAVPatch } from "../api";
+import { CloudDownload, CloudUpload, Loader2, PlugZap, TriangleAlert } from "lucide-react";
+import { api, type RestoreSource, type WebDAVFile, type WebDAVPatch } from "../api";
 import { dateLocale, useT } from "../i18n";
 import { Switch, usePoll, useToast } from "./ui";
 
@@ -11,7 +11,7 @@ const isHTTP = (url: string) => /^http:\/\//i.test(url.trim());
 // WebDAVCard sets up uploading backups to a WebDAV folder. The password
 // and passphrase are write-only: the fields stay empty and say whether
 // one is saved.
-export function WebDAVCard() {
+export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, label: string) => void }) {
   const { t, lang } = useT();
   const toast = useToast();
   const { data, error, reload } = usePoll(api.webdav, 15000);
@@ -21,6 +21,10 @@ export function WebDAVCard() {
   const [password, setPassword] = useState("");
   const [passphrase, setPassphrase] = useState("");
   const [loaded, setLoaded] = useState(false);
+  // Restore: the folder's backups, and the passphrase typed for one.
+  const [files, setFiles] = useState<WebDAVFile[]>();
+  const [listing, setListing] = useState(false);
+  const [openPass, setOpenPass] = useState<Record<string, string>>({});
   useEffect(() => {
     if (data && !loaded) {
       setURL(data.url ?? "");
@@ -80,6 +84,21 @@ export function WebDAVCard() {
     } finally {
       setBusy("");
     }
+  };
+
+  const list = async () => {
+    setListing(true);
+    try {
+      setFiles((await api.webdavFiles()).files);
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setListing(false);
+    }
+  };
+  const restore = (f: WebDAVFile) => {
+    const pass = openPass[f.name];
+    onRestore({ webdav_file: f.name, ...(pass ? { passphrase: pass } : {}) }, `WebDAV · ${f.device} · ${when(f.created_at)}`);
   };
 
   const configured = !!d.url;
@@ -177,6 +196,48 @@ export function WebDAVCard() {
           </button>
         </span>
       </div>
+      {configured && (
+        <div className="border-t border-line pt-3" data-webdav-restore>
+          <button className="btn-ghost" disabled={listing || dirty} onClick={list} data-webdav-list>
+            {listing ? <Loader2 size={13} className="animate-spin" /> : <CloudDownload size={13} />}
+            {t("webdav.restoreFrom")}
+          </button>
+          {files && files.length === 0 && <p className="mt-2 text-[12px] text-muted">{t("webdav.noFiles")}</p>}
+          {files && files.length > 0 && (
+            <div className="mt-3 divide-y divide-line rounded-lg border border-line">
+              {files.map((f) => (
+                <div key={f.name} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-[12px]" data-webdav-file={f.name}>
+                  <span className="min-w-0">
+                    <span className="font-medium">{when(f.created_at)}</span>
+                    <span className="text-muted">
+                      {" · "}
+                      {f.this_device ? t("webdav.thisDevice") : f.device}
+                      {" · "}
+                      {f.encrypted ? t("webdav.kindEncrypted") : t("webdav.kindPublic")}
+                    </span>
+                  </span>
+                  <span className="flex items-center gap-2">
+                    {f.encrypted && !d.passphrase_set && (
+                      <input
+                        className="field h-7 w-40 text-[12px]"
+                        type="password"
+                        placeholder={t("webdav.passphrase")}
+                        aria-label={t("webdav.passphrase")}
+                        value={openPass[f.name] ?? ""}
+                        onChange={(e) => setOpenPass({ ...openPass, [f.name]: e.target.value })}
+                        autoComplete="off"
+                      />
+                    )}
+                    <button className="btn-ghost h-7 px-2" disabled={f.encrypted && !d.passphrase_set && !openPass[f.name]} onClick={() => restore(f)}>
+                      {t("webdav.preview")}
+                    </button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
       {d.secret_store.note && <p className="text-[11.5px] text-muted">{d.secret_store.note}</p>}
       {d.last_error && (
         <p className="rounded-lg bg-bad/10 px-3 py-2 text-[12px] text-bad" role="alert">

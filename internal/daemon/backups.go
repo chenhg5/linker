@@ -166,6 +166,16 @@ func (s *Service) PreviewRestore(req api.RestorePreviewRequest) (api.RestorePrev
 }
 
 func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePreviewRequest) (out api.RestorePreview, retErr error) {
+	if req.WebDAVFile != "" {
+		if req.Data != "" || req.BackupID != "" {
+			return api.RestorePreview{}, errorf(api.CodeBadRequest, "provide data, backup_id or webdav_file, one of them", "one backup source is required")
+		}
+		data, err := s.webdavBackupData(ctx, req.WebDAVFile, req.Passphrase)
+		if err != nil {
+			return api.RestorePreview{}, err
+		}
+		req = api.RestorePreviewRequest{Data: data}
+	}
 	defer func() {
 		out.IssueDetails = backupMessages(out.Issues)
 		out.WarningDetails = backupMessages(out.Warnings)
@@ -203,6 +213,9 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	}
 	p.TUN = s.prof.TUN
 	out.Changes = append(backup.Diff(s.prof, p, s.personalSelectionsLocked(), d.Selected), backup.ModuleDiff(s.backupModulesLocked(), prep.Modules)...)
+	for _, name := range prep.MissingCredentials {
+		out.Warnings = append(out.Warnings, nodeNoCredentials+name)
+	}
 	for _, name := range prep.ModulesNoAddr {
 		out.Warnings = append(out.Warnings, moduleNoAddress+name)
 	}

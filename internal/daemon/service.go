@@ -614,6 +614,7 @@ func (s *Service) apply(p *profile.Profile, dry bool, sm summary) (api.Change, e
 }
 
 func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupReason string) (api.Change, error) {
+	clearRestoredMarks(p)
 	// The new profile may bring other network policies: build with the
 	// overlay it gives, and keep that only if the change is applied.
 	prevOv := s.netOv
@@ -1449,6 +1450,17 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 	res := api.ImportResult{Format: parsed.Format, Skipped: parsed.Skipped, Imported: []string{}}
 	var fresh []node.Node
 	for _, n := range parsed.Nodes {
+		// A node restored without credentials is filled in by the same
+		// node (name and destination) with them: its place in groups and
+		// rules stays.
+		if i := slices.IndexFunc(p.Proxies, func(e profile.ProxyEntry) bool {
+			return e.URI == "" && e.Node.MissingCredentials && e.Node.Name == n.Name && node.SameDestination(e.Node, n)
+		}); i >= 0 && n.HasCredentials() {
+			n.MissingCredentials = false
+			p.Proxies[i] = profile.ProxyEntry{Node: n}
+			res.Filled = append(res.Filled, n.Name)
+			continue
+		}
 		k := nodeKey(n)
 		if name, ok := have[k]; ok {
 			res.Skipped = append(res.Skipped, node.SkippedItem{Item: n.Name, Reason: fmt.Sprintf("already in the profile as %q", name)})
@@ -1462,7 +1474,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		p.Proxies = append(p.Proxies, profile.ProxyEntry{Node: n})
 		res.Imported = append(res.Imported, n.Name)
 	}
-	if len(nodes) == 0 {
+	if len(nodes) == 0 && len(res.Filled) == 0 {
 		if len(parsed.Nodes) > 0 {
 			// Every node is there already: nothing to do, not an error.
 			res.Change = unchanged(sum(api.SumNodesImported, "imported %d node(s)", "count", 0).change(api.Change{DryRun: req.DryRun, Applied: !req.DryRun, Revision: s.rev}))
@@ -1478,7 +1490,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		}
 	}
 	before := s.prof
-	ch, err := s.apply(p, req.DryRun, sum(api.SumNodesImported, "imported %d node(s)", "count", len(nodes)))
+	ch, err := s.apply(p, req.DryRun, sum(api.SumNodesImported, "imported %d node(s)", "count", len(nodes)+len(res.Filled)))
 	if err == nil && ch.Applied {
 		if sel := s.autoPick(before, "lines imported"); sel != nil {
 			ch.Selected = sel
@@ -2171,5 +2183,15 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 	}
 	if lists := s.dueRuleLists(); len(lists) > 0 {
 		_, _ = s.UpdateRuleLists(ctx, lists)
+	}
+}
+
+// clearRestoredMarks drops node.MissingCredentials from nodes that have
+// their credentials again (given by hand after a restore).
+func clearRestoredMarks(p *profile.Profile) {
+	for i := range p.Proxies {
+		if n := &p.Proxies[i].Node; n.MissingCredentials && n.HasCredentials() {
+			n.MissingCredentials = false
+		}
 	}
 }

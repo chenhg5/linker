@@ -480,3 +480,82 @@ func (s *Service) webdavAfterBackup(ctx context.Context, saved bool) (*api.WebDA
 	}
 	return &up, nil
 }
+
+// backupFile matches any Linker backup in the folder: device and time.
+var backupFile = regexp.MustCompile(`^linker-([a-z0-9-]+)-(\d{8}-\d{6})\.linker-backup\.(json|enc)$`)
+
+// WebDAVFiles answers GET /v1/backups/webdav/files.
+func (s *Service) WebDAVFiles(ctx context.Context) (api.WebDAVFiles, error) {
+	s.mu.Lock()
+	w := s.st.WebDAV
+	c, err := s.webdavClientLocked(w)
+	s.mu.Unlock()
+	if err != nil {
+		return api.WebDAVFiles{}, err
+	}
+	files, err := c.List(ctx)
+	if err != nil {
+		return api.WebDAVFiles{}, webdavError(err)
+	}
+	out := api.WebDAVFiles{Files: []api.WebDAVFile{}}
+	for _, f := range files {
+		m := backupFile.FindStringSubmatch(f.Name)
+		if m == nil {
+			continue
+		}
+		at, err := time.Parse("20060102-150405", m[2])
+		if err != nil {
+			continue
+		}
+		out.Files = append(out.Files, api.WebDAVFile{Name: f.Name, Device: m[1], CreatedAt: at.UTC(), Size: f.Size, Encrypted: m[3] == "enc", ThisDevice: m[1] == w.device()})
+	}
+	slices.SortStableFunc(out.Files, func(a, b api.WebDAVFile) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return out, nil
+}
+
+// webdavBackupData downloads a backup from the folder and opens it with
+// passphrase (or the saved one). A wrong passphrase and a damaged file
+// are different errors (unauthorized, invalid).
+func (s *Service) webdavBackupData(ctx context.Context, name, passphrase string) (string, error) {
+	if !backupFile.MatchString(name) {
+		return "", errorf(api.CodeBadRequest, "choose a file from GET /v1/backups/webdav/files", "not a Linker backup: %q", name)
+	}
+	s.mu.Lock()
+	w := s.st.WebDAV
+	c, err := s.webdavClientLocked(w)
+	if err == nil && passphrase == "" && strings.HasSuffix(name, ".enc") && w.PassphraseSet {
+		var ok bool
+		passphrase, ok, err = s.secretsStore().Get(secretPassphrase)
+		if err == nil && !ok {
+			passphrase = ""
+		}
+	}
+	if passphrase != "" {
+		s.rememberSecretLocked(passphrase)
+	}
+	s.mu.Unlock()
+	if err != nil {
+		return "", err
+	}
+	b, err := c.Get(ctx, name)
+	if err != nil {
+		return "", webdavError(err)
+	}
+	if !backup.IsEncrypted(b) {
+		if strings.HasSuffix(name, ".enc") {
+			return "", errorf(api.CodeInvalid, "choose another backup", "the encrypted backup is damaged")
+		}
+		return string(b), nil
+	}
+	if passphrase == "" {
+		return "", errorf(api.CodeUnauthorized, "give the passphrase it was encrypted with", "this backup is encrypted")
+	}
+	plain, err := backup.Decrypt(b, passphrase)
+	switch {
+	case errors.Is(err, backup.ErrPassphrase):
+		return "", errorf(api.CodeUnauthorized, "give the passphrase it was encrypted with", "wrong passphrase")
+	case err != nil:
+		return "", errorf(api.CodeInvalid, "choose another backup", "the encrypted backup is damaged")
+	}
+	return string(plain), nil
+}

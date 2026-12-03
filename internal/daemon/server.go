@@ -314,6 +314,7 @@ func routes(s *Service) http.Handler {
 		}
 		return s.SetWebDAV(req)
 	})
+	h("GET /v1/backups/webdav/files", func(r *http.Request) (any, error) { return s.WebDAVFiles(r.Context()) })
 	h("POST /v1/backups/webdav/test", func(r *http.Request) (any, error) { return s.TestWebDAV(r.Context()) })
 	h("POST /v1/backups/webdav/upload", func(r *http.Request) (any, error) {
 		var req api.WebDAVUploadRequest
