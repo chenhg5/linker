@@ -265,3 +265,20 @@ func TestWebDAVDeviceDryRunAndErrorText(t *testing.T) {
 		}
 	}
 }
+
+// A dry-run upload that fails records nothing.
+func TestWebDAVDryRunFailureNotRecorded(t *testing.T) {
+	s, srv := webdavService(t)
+	if _, err := s.SetWebDAV(api.WebDAVPatch{URL: ptr(srv.URL + "/dav"), Username: ptr("alice"), Password: ptr(davPassword)}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.home, "secrets", "key"), []byte("bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.UploadWebDAV(context.Background(), api.WebDAVUploadRequest{DryRun: true}); err == nil {
+		t.Fatal("dry run with an unreadable password")
+	}
+	if w := s.WebDAV(); w.Failures != 0 || w.LastError != "" {
+		t.Fatalf("a dry run was recorded: %+v", w)
+	}
+}
