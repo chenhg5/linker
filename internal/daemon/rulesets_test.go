@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/ruleset"
@@ -296,6 +297,9 @@ func TestStoreRuleListConcurrent(t *testing.T) {
 				bad = fmt.Errorf("read a partial copy (%d bytes)", len(b))
 				return
 			}
+			// Like the core, which reads it once a change is seen (Windows
+			// cannot replace a file while it is open: the rename retries).
+			time.Sleep(time.Millisecond)
 		}
 	}()
 	var wg sync.WaitGroup

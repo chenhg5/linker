@@ -557,7 +557,7 @@ func writeFileSynced(f string, data []byte) error {
 		err = os.Chmod(name, 0o600)
 	}
 	if err == nil {
-		err = os.Rename(name, f)
+		err = replaceFile(name, f)
 	}
 	if err != nil {
 		_ = os.Remove(name)
