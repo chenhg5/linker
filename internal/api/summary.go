@@ -64,6 +64,11 @@ const (
 	SumSubChanged         = "sub.changed"          // name
 	SumSubChangedRenamed  = "sub.changed_renamed"  // name, count
 	SumSubsRemoved        = "sub.removed"          // names
+	SumLinesAll           = "lines.all"            // every line again
+	SumLinesManual        = "lines.manual"         // only the lines added by hand
+	SumLinesManualMoved   = "lines.manual_moved"   // node: ... and the main group moved to it
+	SumLinesSub           = "lines.sub"            // name: only the lines of this subscription
+	SumLinesSubMoved      = "lines.sub_moved"      // name, node
 	SumSubsUpdated        = "sub.updated"          //
 	SumSysProxyOn         = "sysproxy.on"          // addr
 	SumSysProxyOff        = "sysproxy.off"         //
@@ -118,6 +123,7 @@ var Summaries = map[string][]string{
 	SumSubAdded: {"name"}, SumSubAddedNodes: {"name", "count"},
 	SumSubChanged: {"name"}, SumSubChangedRenamed: {"name", "count"},
 	SumSubsRemoved: {"names"}, SumSubsUpdated: nil,
+	SumLinesAll: nil, SumLinesManual: nil, SumLinesManualMoved: {"node"}, SumLinesSub: {"name"}, SumLinesSubMoved: {"name", "node"},
 	SumSysProxyOn: {"addr"}, SumSysProxyOff: nil,
 	SumTUNOn: nil, SumTUNOff: nil, SumTUNFallback: nil,
 	SumRuleAddedTemp: {"rule"},

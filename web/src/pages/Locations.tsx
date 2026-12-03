@@ -24,6 +24,7 @@ import {
 } from "../components/filters";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
+import { LinesFromNote, LinesFromSwitch } from "../components/LinesFrom";
 
 function Bars({ q, stale }: { q: Quality; stale?: boolean }) {
   const n = { great: 3, ok: 2, slow: 1, down: 0, unknown: 0 }[q];
@@ -386,6 +387,7 @@ export default function Locations() {
   return (
     <>
       <PageHeader title={t("loc.title")} subtitle={t("loc.subtitle")}>
+        <LinesFromSwitch />
         <button className="btn-ghost" disabled={!status?.running || testNames.length === 0} onClick={() => runTest(testNames).catch(toast.fail)}>
           <RefreshCw size={13} /> {filtered ? t("loc.testN", { n: testNames.length }) : t("loc.test")}
         </button>
@@ -394,6 +396,7 @@ export default function Locations() {
         </button>
       </PageHeader>
       <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10">
+        <LinesFromNote />
         {selected === "DIRECT" && members.length > 0 && (
           <div className="card flex items-center gap-3 border-l-[3px] border-accent p-4 text-[13px]" role="status">
             <div className="min-w-0 flex-1">

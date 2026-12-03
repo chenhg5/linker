@@ -297,6 +297,13 @@ func routes(s *Service) http.Handler {
 	})
 	h("POST /v1/update/download", func(r *http.Request) (any, error) { return s.DownloadUpdate(r.Context()) })
 	h("POST /v1/update/install", func(r *http.Request) (any, error) { return s.InstallUpdate(r.Context()) })
+	h("POST /v1/lines/from", func(r *http.Request) (any, error) {
+		var req api.LinesFromRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetLinesFrom(req)
+	})
 	h("POST /v1/update/cancel", func(r *http.Request) (any, error) { return s.CancelUpdateDownload(r.Context()), nil })
 	h("POST /v1/tun", func(r *http.Request) (any, error) {
 		var req api.TUNRequest

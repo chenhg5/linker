@@ -65,6 +65,11 @@ type Profile struct {
 	Mode string `yaml:"mode" json:"mode"`
 	// Global is the policy used in global mode (default: first group, else first proxy).
 	Global string `yaml:"global,omitempty" json:"global,omitempty"`
+	// LinesFrom limits the main group and its automatic group to the lines
+	// of one source: LinesFromProfile (the lines added by hand) or
+	// "subscription:<name>". Empty: every line. Other groups, rules and
+	// modules are not affected.
+	LinesFrom string `yaml:"lines_from,omitempty" json:"lines_from,omitempty"`
 	// Listen is the local HTTP+SOCKS5 (mixed) proxy address.
 	Listen string `yaml:"listen" json:"listen"`
 	// AllowLAN lets other devices use the local proxy.
@@ -345,10 +350,74 @@ type Resolved struct {
 	Nodes  []node.Node
 	Groups []ResolvedGroup
 	Rules  []Rule
+	// Sources is where each node comes from: LinesFromProfile or
+	// "subscription:<name>".
+	Sources map[string]string
 	// Chains is Profile.Via for the nodes that exist now, checked.
 	Chains map[string]string
 	// Hosts are the dns.hosts entries in precedence order.
 	Hosts []HostEntry
+}
+
+// limitLines keeps, in the main group and the automatic (url-test) groups
+// in it, only the lines of Profile.LinesFrom: nested groups, DIRECT and
+// REJECT stay. A source that does not exist (a subscription removed by
+// hand in the YAML) limits nothing. An automatic group left without lines
+// rejects rather than sends traffic out directly.
+func (r *Resolved) limitLines(subNames map[string]bool) {
+	from := r.LinesFrom
+	if from == "" || (from != LinesFromProfile && !subNames[strings.TrimPrefix(from, LinesFromSubscription)]) {
+		return
+	}
+	main := r.MainGroup()
+	limit := map[string]bool{main: true}
+	isGroup := map[string]string{}
+	for _, g := range r.Groups {
+		isGroup[g.Name] = g.Type
+	}
+	for _, g := range r.Groups {
+		if g.Name == main {
+			for _, m := range g.Members {
+				if isGroup[m] == GroupURLTest {
+					limit[m] = true
+				}
+			}
+		}
+	}
+	for i := range r.Groups {
+		g := &r.Groups[i]
+		if !limit[g.Name] {
+			continue
+		}
+		var kept []string
+		for _, m := range g.Members {
+			if src, node := r.Sources[m]; !node || src == from {
+				kept = append(kept, m)
+			}
+		}
+		if len(kept) == 0 {
+			kept = []string{PolicyReject}
+			g.Type = GroupSelect
+		}
+		g.Members = kept
+	}
+}
+
+// Values of Profile.LinesFrom (and of a line's source).
+const (
+	LinesFromProfile      = "profile"
+	LinesFromSubscription = "subscription:" // + the subscription's name
+)
+
+// MainGroup is the main group: the first select group (what the home
+// page, the Lines page and the tray pick from).
+func (p *Profile) MainGroup() string {
+	for _, g := range p.Groups {
+		if g.Type == GroupSelect {
+			return g.Name
+		}
+	}
+	return ""
 }
 
 // ResolvedGroup is a group whose members are concrete names.
@@ -377,7 +446,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		errs = append(errs, fmt.Errorf("mode %q: want rule, global or direct", p.Mode))
 	}
 	errs = append(errs, p.checkGateway()...)
-	r := &Resolved{Profile: p}
+	r := &Resolved{Profile: p, Sources: map[string]string{}}
 	names := map[string]string{PolicyDirect: "built-in", PolicyReject: "built-in"}
 	claim := func(name, what string) {
 		if prev, ok := names[name]; ok {
@@ -394,6 +463,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		claim(n.Name, "proxy")
 		r.Nodes = append(r.Nodes, n)
+		r.Sources[n.Name] = LinesFromProfile
 	}
 	subNodes := map[string][]string{}
 	subNames := map[string]bool{}
@@ -426,6 +496,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			}
 			claim(n.Name, "subscription "+s.Name)
 			r.Nodes = append(r.Nodes, n)
+			r.Sources[n.Name] = LinesFromSubscription + s.Name
 			subNodes[s.Name] = append(subNodes[s.Name], n.Name)
 		}
 	}
@@ -509,6 +580,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		r.Groups = append(r.Groups, rg)
 	}
+	r.limitLines(subNames)
 	nodeNames := map[string]bool{}
 	for _, n := range r.Nodes {
 		nodeNames[n.Name] = true

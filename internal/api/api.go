@@ -53,17 +53,23 @@ func (e *Error) Error() string { return e.Message }
 
 // Status is GET /v1/status.
 type Status struct {
-	Version     string            `json:"version"`
-	Core        string            `json:"core"`
-	CoreVersion string            `json:"core_version"`
-	Running     bool              `json:"running"`
-	Mode        string            `json:"mode"`
-	Listen      string            `json:"listen"`
-	SystemProxy *sysproxy.Status  `json:"system_proxy,omitempty"`
-	Home        string            `json:"home"`
-	Revision    string            `json:"revision"`
-	Nodes       int               `json:"nodes"`
-	Groups      []core.GroupState `json:"groups,omitempty"`
+	Version     string           `json:"version"`
+	Core        string           `json:"core"`
+	CoreVersion string           `json:"core_version"`
+	Running     bool             `json:"running"`
+	Mode        string           `json:"mode"`
+	Listen      string           `json:"listen"`
+	SystemProxy *sysproxy.Status `json:"system_proxy,omitempty"`
+	Home        string           `json:"home"`
+	Revision    string           `json:"revision"`
+	Nodes       int              `json:"nodes"`
+	// LinesFrom is the current subscription: the source the main group and
+	// its automatic group take lines from ("profile" for the lines added
+	// by hand, "subscription:<name>"), empty for every line. Sources lists
+	// the sources to choose from.
+	LinesFrom string            `json:"lines_from,omitempty"`
+	Sources   []LineSource      `json:"sources,omitempty"`
+	Groups    []core.GroupState `json:"groups,omitempty"`
 	// Nicknames are display names for nodes, by node name.
 	Nicknames map[string]string `json:"nicknames,omitempty"`
 	// Via is the profile's proxy chains: by node name, the node or group
@@ -1074,6 +1080,22 @@ type UpdateInfo struct {
 	// download is not a failure.
 	DownloadError     string `json:"download_error,omitempty"`
 	DownloadErrorCode string `json:"download_error_code,omitempty"`
+}
+
+// LineSource is a source of lines: the lines added by hand (id "profile")
+// or a subscription (id "subscription:<name>", Name its name).
+type LineSource struct {
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
+	Lines int    `json:"lines"`
+}
+
+// LinesFromRequest is POST /v1/lines/from: use only the lines of Source
+// ("profile", "subscription:<name>") in the main group and its automatic
+// group; empty (or "all") for every line.
+type LinesFromRequest struct {
+	Source string `json:"source"`
+	DryRun bool   `json:"dry_run,omitempty"`
 }
 
 // UpdateProgress is how much of an update is downloaded, in bytes; Total

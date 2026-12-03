@@ -15,6 +15,11 @@
 "chg.group.removed" = "已删除策略组 {name}";
 "chg.group.selected" = "{group} 已切换到 {member}";
 "chg.group.set" = "已保存策略组 {name}";
+"chg.lines.all" = "已改回使用全部线路";
+"chg.lines.manual" = "只用手动添加的线路";
+"chg.lines.manual_moved" = "只用手动添加的线路，已切到 {node}";
+"chg.lines.sub" = "只用 {name} 的线路";
+"chg.lines.sub_moved" = "只用 {name} 的线路，已切到 {node}";
 "chg.mode.set" = "模式已改为 {mode}";
 "chg.module.added" = "已添加模块「{name}」（{rules} 条规则）";
 "chg.module.disabled" = "已停用模块「{name}」";
@@ -137,6 +142,12 @@
 "loc.groupChoice" = "策略组";
 "loc.groupUsing" = "正在用 {name}";
 "loc.guessed" = "按名称推断";
+"loc.linesAll" = "全部";
+"loc.linesBack" = "改回全部";
+"loc.linesFrom" = "订阅：{name}";
+"loc.linesNote" = "选线路和「自动（选最快的）」只在这些线路里选；规则和其他策略组不受影响。";
+"loc.linesOnly" = "只用 {name} 的线路";
+"loc.linesTitle" = "用哪些线路";
 "loc.locate" = "在列表中定位";
 "loc.locateCurrent" = "定位当前线路：{name}";
 "loc.manual" = "手动添加";

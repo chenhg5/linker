@@ -785,6 +785,10 @@ func (s *Service) Status() api.Status {
 	}
 	if r, err := s.resolve(s.prof); err == nil {
 		st.Nodes = len(r.Nodes)
+		st.Sources = lineSources(s.prof, r)
+		if slices.ContainsFunc(st.Sources, func(x api.LineSource) bool { return x.ID == s.prof.LinesFrom }) {
+			st.LinesFrom = s.prof.LinesFrom
+		}
 	}
 	st.SystemProxy = s.systemProxyStatus()
 	st.Groups, _ = s.groupsLocked()
@@ -1761,6 +1765,9 @@ func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
 		return api.Change{}, errorf(api.CodeNotFound, "", "no subscription named %s", strings.Join(req.Names, ", "))
 	}
 	p.Subscriptions = kept
+	if drop[strings.TrimPrefix(p.LinesFrom, profile.LinesFromSubscription)] && strings.HasPrefix(p.LinesFrom, profile.LinesFromSubscription) {
+		p.LinesFrom = "" // the current subscription is gone: every line again
+	}
 	for i := range p.Groups {
 		var use []string
 		for _, u := range p.Groups[i].Use {
