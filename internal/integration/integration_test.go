@@ -375,7 +375,8 @@ func TestCLIAgainstDaemon(t *testing.T) {
 	if code, _, _ := h.run("rule", "add", "--rule", "IP-ASN,invalid,DIRECT"); code != cli.ExitUsage {
 		t.Fatalf("bad rule exit %d", code)
 	}
-	if code, _, _ := h.run("mode", "set", "--mode", "tunnel"); code != cli.ExitInvalid {
+	// A value outside the flag's enum is a usage error, refused by the CLI.
+	if code, _, _ := h.run("mode", "set", "--mode", "tunnel"); code != cli.ExitUsage {
 		t.Fatalf("bad mode exit %d", code)
 	}
 	if code, _, _ := h.run("profile", "set", "--file", "-", "--revision", "stale"); code != cli.ExitInvalid {

@@ -75,4 +75,6 @@ fastest node", "send this app through that node", "show live connections".
 - Preview changes with `--dry-run`; state-changing commands support it (exit code 10 = ok).
 - Do not stop Linker, turn off the system proxy, close connections or delete nodes and
   subscriptions unless the person asked: it cuts their network.
-- `linker schema` describes every command as JSON; errors carry a `suggestion` to follow.
+- `linker schema` describes every command as JSON (flags with fixed values list them in `enum`;
+  the CLI refuses other values with exit 2 before asking the daemon); errors carry a
+  `suggestion` to follow. Usage errors, including a mistyped global flag, are JSON on stderr too.

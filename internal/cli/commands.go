@@ -247,7 +247,7 @@ func init() {
 		{
 			Noun: "skill", Verb: "install", Local: true, DryRun: true,
 			Summary: "install the Linker skill for Claude Code and Codex (~/.claude/skills, ~/.codex/skills)",
-			Flags:   []FlagSpec{{Name: "agent", Kind: KindStrings, Usage: "claude, codex or all (default: all agents found on this computer)"}},
+			Flags:   []FlagSpec{{Name: "agent", Kind: KindStrings, Usage: "claude, codex or all (default: all agents found on this computer)", Enum: []string{"claude", "codex", "all"}}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				home, err := os.UserHomeDir()
 				if err != nil {
@@ -325,7 +325,7 @@ func init() {
 		},
 		{
 			Noun: "mode", Verb: "set", Summary: "switch outbound mode", DryRun: true,
-			Flags:   []FlagSpec{{Name: "mode", Kind: KindString, Required: true, Usage: "rule, global or direct"}},
+			Flags:   []FlagSpec{{Name: "mode", Kind: KindString, Required: true, Usage: "rule, global or direct", Enum: modes}},
 			Example: "linker mode set --mode global",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/mode", api.ModeRequest{Mode: e.Str("mode"), DryRun: dry(e)})
@@ -391,7 +391,7 @@ func init() {
 		{
 			Noun: "node", Verb: "export", Summary: "export nodes as Clash YAML, sing-box outbounds or a base64 link list (secrets are placeholders unless --secrets)",
 			Flags: []FlagSpec{
-				{Name: "format", Kind: KindString, Required: true, Usage: "clash, singbox or links"},
+				{Name: "format", Kind: KindString, Required: true, Usage: "clash, singbox or links", Enum: []string{"clash", "singbox", "links"}},
 				{Name: "name", Kind: KindStrings, Usage: "node to export (repeatable; default: every node)"},
 				{Name: "secrets", Kind: KindBool, Usage: "include passwords, UUIDs and keys"},
 				{Name: "output", Kind: KindString, Usage: "write the export to this file (mode 0600 with --secrets) instead of printing it"},
@@ -535,7 +535,7 @@ func init() {
 				{Name: "tailscale-bypass", Kind: KindString, Usage: "true or false: opt-in tailnet/process bypass in enhanced mode"},
 				{Name: "launch-at-login", Kind: KindString, Usage: "true or false (only when the Linker app runs)"},
 				{Name: "menu-bar-speed", Kind: KindString, Usage: "true or false: speed next to the menu-bar icon (only when the Linker app runs)"},
-				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)"},
+				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)", Enum: []string{"off", "include", "exclude"}},
 				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
 			},
 			Example: "linker settings set --listen 127.0.0.1:7899",
@@ -933,8 +933,8 @@ func init() {
 			Flags: []FlagSpec{
 				{Name: "app", Kind: KindString, Usage: "only this app (name or path, substring)"},
 				{Name: "host", Kind: KindString, Usage: "only hosts containing this"},
-				{Name: "via", Kind: KindString, Usage: "direct, proxy or reject"},
-				{Name: "state", Kind: KindString, Usage: "active, closed or failed"},
+				{Name: "via", Kind: KindString, Usage: "direct, proxy or reject", Enum: []string{"direct", "proxy", "reject"}},
+				{Name: "state", Kind: KindString, Usage: "active, closed or failed", Enum: []string{"active", "closed", "failed"}},
 				{Name: "q", Kind: KindString, Usage: "search host, app, rule and route"},
 				{Name: "limit", Kind: KindInt, Default: "50", Usage: "at most this many (up to 1000)"},
 			},
@@ -1018,8 +1018,8 @@ func init() {
 		{
 			Noun: "stats", Verb: "series", Summary: "data used over time by app, line or device: today by hour, 7 or 30 days by day, largest first with a curve each",
 			Flags: []FlagSpec{
-				{Name: "by", Kind: KindString, Default: "app", Usage: "app, line or device"},
-				{Name: "range", Kind: KindString, Default: "7d", Usage: "today, 7d or 30d"},
+				{Name: "by", Kind: KindString, Default: "app", Usage: "app, line or device", Enum: []string{"app", "line", "device"}},
+				{Name: "range", Kind: KindString, Default: "7d", Usage: "today, 7d or 30d", Enum: []string{"today", "7d", "30d"}},
 				{Name: "top", Kind: KindInt, Default: "10", Usage: "items before the rest are one \"Other\" (1 to 50)"},
 			},
 			Example: "linker stats series --by device --range today",
@@ -1115,8 +1115,8 @@ func init() {
 				{Name: "gateway", Kind: KindStrings, Usage: "gateway IP, e.g. 192.168.1.1"},
 				{Name: "cidr", Kind: KindStrings, Usage: "this computer's address is in this range, e.g. 10.20.0.0/16"},
 				{Name: "ssid", Kind: KindStrings, Usage: "Wi-Fi name (* and ? wildcards); macOS 14+ needs Location permission to read it"},
-				{Name: "type", Kind: KindStrings, Usage: "wifi, ethernet or other"},
-				{Name: "mode", Kind: KindString, Usage: "rule, global or direct"},
+				{Name: "type", Kind: KindStrings, Usage: "wifi, ethernet or other", Enum: []string{"wifi", "ethernet", "other"}},
+				{Name: "mode", Kind: KindString, Usage: "rule, global or direct", Enum: modes},
 				{Name: "select", Kind: KindStrings, Usage: "Group=Member, e.g. Proxy=hk-03"},
 			},
 			Example: "linker netpolicy set --name Home --here --mode direct",
@@ -1180,13 +1180,13 @@ func init() {
 			Summary: "add a policy group or replace the one with this name: select, url-test (fastest), fallback, load-balance or smart (best recent results); saves a recovery point first",
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindString, Required: true, Usage: "group name"},
-				{Name: "type", Kind: KindString, Required: true, Usage: "select, url-test, fallback, load-balance or smart"},
+				{Name: "type", Kind: KindString, Required: true, Usage: "select, url-test, fallback, load-balance or smart", Enum: []string{"select", "url-test", "fallback", "load-balance", "smart"}},
 				{Name: "proxies", Kind: KindStrings, Usage: "members: nodes, groups, DIRECT or REJECT (repeat or comma-separate)"},
 				{Name: "use", Kind: KindStrings, Usage: "add every node of these subscriptions"},
 				{Name: "filter", Kind: KindString, Usage: "with --use: keep only nodes whose name matches this regex"},
 				{Name: "include-all", Kind: KindBool, Usage: "add every node"},
 				{Name: "country", Kind: KindString, Usage: "add every node that exits in this country (ISO code, as measured)"},
-				{Name: "strategy", Kind: KindString, Usage: "load-balance: round-robin (default) or consistent-hashing"},
+				{Name: "strategy", Kind: KindString, Usage: "load-balance: round-robin (default) or consistent-hashing", Enum: []string{"round-robin", "consistent-hashing"}},
 				{Name: "url", Kind: KindString, Usage: "url-test, fallback, load-balance, smart: health check URL"},
 				{Name: "interval", Kind: KindString, Usage: "health check interval, e.g. 5m"},
 				{Name: "timeout", Kind: KindInt, Usage: "fallback, smart: milliseconds one health check may take (default 5000)"},
@@ -1611,7 +1611,7 @@ func init() {
 				{Name: "port", Kind: KindInt, Usage: "destination port"},
 				{Name: "src-port", Kind: KindInt, Usage: "client source port"},
 				{Name: "protocol", Kind: KindString, Usage: "sniffed HTTP, HTTPS (TLS) or QUIC"},
-				{Name: "network", Kind: KindString, Usage: "tcp or udp"},
+				{Name: "network", Kind: KindString, Usage: "tcp or udp", Enum: []string{"tcp", "udp"}},
 				{Name: "process", Kind: KindString, Usage: "process name or path"},
 				{Name: "user", Kind: KindString, Usage: "browser-profile proxy username"},
 				{Name: "ip", Kind: KindStrings, Usage: "resolved IP of host (instead of --resolve)"},
@@ -1774,7 +1774,7 @@ func init() {
 		},
 		{
 			Noun: "profile", Verb: "migrate", Summary: "import a detected configuration ID, saving a recovery point first", DryRun: true,
-			Flags: []FlagSpec{{Name: "from", Kind: KindString, Required: true, Usage: "configuration ID from profile detect; paths are not accepted"}, {Name: "preview", Kind: KindString, Usage: "optional preview ID from an earlier dry run; verifies the source has not changed"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts or dns.policy (repeatable or comma-separated; listed in the result's settings)"}},
+			Flags: []FlagSpec{{Name: "from", Kind: KindString, Required: true, Usage: "configuration ID from profile detect; paths are not accepted"}, {Name: "preview", Kind: KindString, Usage: "optional preview ID from an earlier dry run; verifies the source has not changed"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts or dns.policy (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
 			Run:   migrateProfile, Human: humanMigratedProfile,
 		},
 		{
@@ -1816,7 +1816,7 @@ func init() {
 		{
 			Noun: "profile", Verb: "import-surge", DryRun: true,
 			Summary: "replace proxies, groups and rules with a converted Surge config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them",
-			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts or dns.policy (repeatable or comma-separated; listed in the result's settings)"}},
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts or dns.policy (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				text, err := readInput(e, "file", "")
 				if err != nil {
@@ -1837,7 +1837,7 @@ func init() {
 		{
 			Noun: "profile", Verb: "import-clash", DryRun: true,
 			Summary: "replace proxies, groups and rules with a converted Clash/mihomo config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them",
-			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts or dns.policy (repeatable or comma-separated; listed in the result's settings)"}},
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts or dns.policy (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				text, err := readInput(e, "file", "")
 				if err != nil {
@@ -1924,6 +1924,9 @@ func humanStatus(w io.Writer, v any) {
 		fmt.Fprintln(w, "last error:", s.LastError)
 	}
 }
+
+// modes are the outbound modes (profile mode, netpolicy mode).
+var modes = []string{"rule", "global", "direct"}
 
 func humanNodes(w io.Writer, v any) {
 	list := v.(api.NodeList)
