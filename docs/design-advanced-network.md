@@ -1,0 +1,159 @@
+# Design: advanced network settings (LNK-83)
+
+Status: proposal, for review before any code.
+
+Linker's everyday settings stay as they are. A collapsed **Advanced network**
+section in Settings adds what Clash Verge Rev users look for:
+
+- separate SOCKS and HTTP ports
+- an IPv6 switch
+- the enhanced-mode (TUN) stack, MTU and strict route
+- a Fake IP filter list
+
+**Compatibility.** Every new field is optional. When a field is absent the
+compiled config is byte-for-byte what it is today, and a test pins this. A
+profile written by an older Linker therefore behaves the same after an
+upgrade. Every new field is a top-level profile key, so an older Linker
+reading a newer profile ignores them and keeps them when it saves
+(`Profile.Extra`). This is why the Fake IP filter sits beside `fake_ip`
+rather than under `dns:`, whose unknown keys an older Linker would drop.
+
+## Fields
+
+| Setting | Profile field | Default (absent) | Compiled to (sing-box) |
+| --- | --- | --- | --- |
+| SOCKS port | `socks_listen: 127.0.0.1:7892` | off | an extra inbound `{type: socks, tag: socks-in, listen, listen_port}` |
+| HTTP port | `http_listen: 127.0.0.1:7893` | off | an extra inbound `{type: http, tag: http-in, listen, listen_port}` |
+| IPv6 | `ipv6: false` | on, as today | `dns.strategy: ipv4_only` (today `prefer_ipv4`); the TUN gets an IPv4 address only; the fake IP server gets no `inet6_range` |
+| TUN stack | `tun_stack: system \| gvisor \| mixed` | `mixed`, as today | `inbounds[tun].stack` |
+| TUN MTU | `tun_mtu: 1500` (1280–9000) | not set (sing-box's 9000), as today | `inbounds[tun].mtu` |
+| Strict route | `tun_strict_route: false` | on, as today | `inbounds[tun].strict_route` |
+| Fake IP filter | `fake_ip_filter: ["+.example.com", "time.apple.com", "geosite:apple", "rule-set:lan-names"]` | empty | DNS rules that send those names to the direct resolver (real answers), placed with today's built-in local-name rule, ahead of the fake IP rule |
+
+Notes per item:
+
+- **SOCKS/HTTP ports.**
+  - `listen` (mixed, HTTP and SOCKS on one port) stays the main port. The
+    system proxy keeps pointing at it, so a new port never changes what
+    the system proxy uses.
+  - **Allow LAN** applies to the new ports as well (they listen on `::`).
+  - Routing is unchanged: sniffing and the rules apply to every inbound, as
+    they do to the browser port.
+  - Each address is checked like `listen`: an IP host and a port. None of
+    `listen`, `browser_listen`, `socks_listen` and `http_listen` may collide.
+- **IPv6 off** is an explicit `false`. Absent or `true` keeps today's
+  behaviour: on when the system has IPv6, and the TUN is IPv4-only on a
+  Linux system without IPv6 (`hasIPv6`).
+- **TUN stack.** `gvisor` needs the `with_gvisor` build tag. Linker, the
+  Helper and every release are built with it. `system` is what routers
+  (gateway) already use.
+- **MTU** is validated to the range 1280–9000; anything outside is refused.
+- **Strict route.** Turning it off is a debugging aid; it can let DNS leak
+  past the TUN. The UI and CLI say so.
+- **Fake IP filter.** Entries use Clash's syntax, so imports map one to one:
+  - `+.example.com` or `.example.com`: the domain and its subdomains
+  - `*.example.com`: one label below it (`domain_regex`)
+  - `example.com`: the name only
+  - `geosite:x`
+  - `rule-set:name`, a list the profile already has
+
+  Up to 500 entries; anything else is refused naming the entry. The
+  built-in local names (`lan`, `local`, `localdomain`, `home.arpa`,
+  `ts.net`) stay on regardless. **Clash import**: `dns.fake-ip-filter`
+  becomes `dns.fake_ip_filter`, and a pattern Linker can't express is
+  skipped with a warning.
+
+## When each applies
+
+| Setting | Restart | Helper | Phones |
+| --- | --- | --- | --- |
+| SOCKS/HTTP ports | reload of the core (as for `listen`) | no | not shown, not compiled (a phone has no local ports) |
+| IPv6 | reload | in enhanced mode, through the Helper as today (the Helper runs the core) | compiled (the profile is shared) but not shown in the phone apps in this task |
+| TUN stack / MTU / strict route | reload; applies only with enhanced mode on (the controls say so) | yes: enhanced mode is the Helper's; no new Helper rights or protocol | not shown, not compiled (the system VPN sets these) |
+| Fake IP filter | reload | in enhanced mode, as today | compiled when Fake IP is on (the phones use it); not shown |
+
+"Reload" means the existing path a profile change takes (`applyConfig`):
+validate, compile, check with the embedded sing-box, then hot reload or
+restart the core. Nothing here needs a new mechanism. The gateway (router)
+TUN keeps its own fixed settings.
+
+## Ports in use, and the system proxy
+
+- **Busy port.** `portIssue` learns the new settings. A start failing on a
+  busy `socks_listen` or `http_listen` gives `start_issue`:
+  - `reason: port_in_use`
+  - `setting: socks_listen | http_listen`
+  - `free_listen`: a nearby free port
+
+  The app offers it as for `listen`. `freeNear` skips every Linker port.
+- **Main port changed.** The system proxy follows a changed `listen` as it
+  does today: it is set again when it is on. A test covers this.
+- **New ports.** They never touch the system proxy.
+
+## API, CLI, MCP
+
+`GET /v1/settings` gains these fields:
+
+- `socks_listen`, `http_listen`
+- `ipv6`
+- `tun_stack`, `tun_mtu`, `tun_strict_route`
+- `fake_ip_filter`
+
+`PATCH /v1/settings` takes the same fields, with `dry_run`.
+
+**Old clients:** a `PUT /v1/settings` that leaves these fields out keeps
+them, as it does for `dns_hosts` and `dns_policy`. An old app saving
+settings therefore never resets them. An empty string, `0` or `[]` clears
+one.
+
+CLI: `linker settings set` gains these flags; all take `--dry-run`, and
+unset flags keep their value:
+
+- `--socks-listen`, `--http-listen`
+- `--ipv6 on|off`
+- `--tun-stack`, `--tun-mtu`, `--tun-strict-route on|off`
+- `--fake-ip-filter` (repeatable; `--fake-ip-filter ''` clears)
+
+The new fields are declared in `commands.go`, so they show up in
+`linker schema`. MCP's settings tools take the same keys. Documentation:
+`docs/api.md`, `docs/profile.md`, SKILL.md.
+
+## Tests
+
+- **Compiler:**
+  - An absent field compiles exactly as today (golden comparison of the
+    default and rich profiles).
+  - Each field compiles to its sing-box key.
+  - Validation errors are refused.
+  - The fake IP filter rules come in the right order (extend
+    `TestDNSRuleOrder`).
+- **`TestCheckDefaultAndRichProfiles`:**
+  - The rich profile gains `socks_listen`, `http_listen`, `ipv6: false`,
+    `tun_stack: gvisor`, `tun_mtu`, `tun_strict_route: false` and a fake IP
+    filter with each pattern kind.
+  - These run through the embedded sing-box.
+- **Daemon:**
+  - A busy port gives `start_issue` with the right setting and a free port.
+  - A changed `listen` updates the system proxy; a fake system proxy is
+    used, never the real one.
+  - PUT without the new fields keeps them.
+  - Dry run changes nothing.
+- **Integration (CLI, API, MCP):** temporary homes and test ports only.
+  Nothing touches Linker.app, port 10808 or the real system proxy.
+- **ui-smoke:**
+  - The advanced section opens, saves a SOCKS port and shows a busy port's
+    error.
+  - Screenshots in light and dark at 1100 and 860.
+
+## PRs
+
+1. **Ports**:
+   - `socks_listen`, `http_listen` and the start issue for them
+   - API, CLI and MCP, docs
+   - the Settings **Advanced network** section with the two ports
+2. **IPv6 and TUN**:
+   - `ipv6`, `tun_stack`, `tun_mtu`, `tun_strict_route`
+   - their API, CLI and MCP fields, and their controls in the section
+3. **Fake IP filter**:
+   - `fake_ip_filter`, Clash import
+   - API, CLI and MCP, and an editor in the section (one entry per line)
