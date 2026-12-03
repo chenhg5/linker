@@ -4,8 +4,13 @@ import (
 	"archive/zip"
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
+	"net"
 	"runtime"
+	"slices"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -30,7 +35,12 @@ func (s *Service) Diagnostics() api.Diagnostics {
 	s.logState.mu.Lock()
 	rep := s.logState.secret
 	s.logState.mu.Unlock()
-	clean := func(text string) string { return redactLog(text, rep) }
+	s.mu.Lock()
+	servers := s.serverMaskLocked()
+	s.mu.Unlock()
+	// The report is made to be shared: besides the log's masking, node
+	// addresses become server#N.
+	clean := func(text string) string { return servers.Replace(redactLog(text, rep)) }
 
 	d := api.Diagnostics{
 		GeneratedAt: time.Now().UTC(), Version: version.Version, Core: st.Core, CoreVersion: st.CoreVersion,
@@ -47,10 +57,7 @@ func (s *Service) Diagnostics() api.Diagnostics {
 	dnsURL := func(list []string) []string {
 		out := []string{}
 		for _, v := range list {
-			if strings.Contains(v, "://") {
-				v = maskLogURL(v)
-			}
-			out = append(out, clean(v))
+			out = append(out, clean(maskDNSServer(v)))
 		}
 		return out
 	}
@@ -108,7 +115,58 @@ func (s *Service) Diagnostics() api.Diagnostics {
 		d.Events = append(d.Events, e)
 	}
 	d.Logs = s.Logs(api.LogQuery{Limit: diagLogLines}).Logs
+	for i := range d.Logs {
+		d.Logs[i].Text = servers.Replace(d.Logs[i].Text)
+	}
 	return d
+}
+
+// serverMaskLocked replaces every node's server address (host:port, then
+// the host alone) with server#N, numbered in profile order and then
+// subscription order. Callers hold s.mu.
+func (s *Service) serverMaskLocked() *strings.Replacer {
+	var hosts []string
+	ports := map[string][]int{}
+	addServer := func(host string, port int) {
+		if len(host) < 4 {
+			return
+		}
+		if _, ok := ports[host]; !ok {
+			hosts = append(hosts, host)
+		}
+		ports[host] = append(ports[host], port)
+	}
+	for _, e := range s.prof.Proxies {
+		if n, err := e.Resolve(); err == nil {
+			addServer(n.Server, n.Port)
+		}
+	}
+	for _, sub := range s.prof.Subscriptions {
+		for _, n := range s.loadSub(sub.Name).Nodes {
+			addServer(n.Server, n.Port)
+		}
+	}
+	name := map[string]string{}
+	for i, h := range hosts {
+		name[h] = fmt.Sprintf("server#%d", i+1)
+	}
+	// Longer hosts first, so one host inside another is not replaced in
+	// part; host:port before the host alone (the replacer tries pairs in
+	// order).
+	byLen := slices.Clone(hosts)
+	sort.SliceStable(byLen, func(i, j int) bool { return len(byLen[i]) > len(byLen[j]) })
+	var pairs []string
+	for _, h := range byLen {
+		for _, p := range ports[h] {
+			if p > 0 {
+				pairs = append(pairs, net.JoinHostPort(h, strconv.Itoa(p)), name[h], h+":"+strconv.Itoa(p), name[h])
+			}
+		}
+	}
+	for _, h := range byLen {
+		pairs = append(pairs, h, name[h])
+	}
+	return strings.NewReplacer(pairs...)
 }
 
 func cleanArgs(args map[string]string, clean func(string) string) map[string]string {

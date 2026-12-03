@@ -13,6 +13,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/profile"
 )
 
 // The diagnostics report carries the profile's shape and the latest logs
@@ -26,10 +27,13 @@ func TestDiagnosticsHaveNoSecrets(t *testing.T) {
 		moduleTok  = "module-token-zz99yy88"
 		webSecret  = "lan-web-password-31337"
 		eventToken = "event-token-qq11ww22"
+		ruleTok    = "ruleset-key-77gg88hh"
+		nextDNSID  = "a1b2c3"
 	)
 	s, sink := logService(t)
 	s.mu.Lock()
-	s.prof.DNS.Remote = []string{"https://dns.example.net/" + dohPath, "1.1.1.1"}
+	s.prof.DNS.Remote = []string{"https://dns.example.net/" + dohPath, "1.1.1.1", "tls://" + nextDNSID + ".dns.nextdns.io"}
+	s.prof.RuleSets = append(s.prof.RuleSets, profile.RuleSet{Name: "ads-list", URL: "https://lists.example.org/ads.txt?key=" + ruleTok})
 	s.prof.TestURL = "https://probe.example.com/generate_204?key=" + testToken
 	s.st.Modules = append(s.st.Modules, moduleMeta{Name: "ads", URL: "https://rules.example.com/ads.sgmodule?token=" + moduleTok, Enabled: true})
 	s.updateLogSecrets()
@@ -41,6 +45,8 @@ func TestDiagnosticsHaveNoSecrets(t *testing.T) {
 	sink(core.LogLine{Time: time.Now(), Level: "error", Text: "outbound/shadowsocks[hk]: password " + secretPassword + " rejected by 203.0.113.5"})
 	sink(core.LogLine{Time: time.Now(), Level: "info", Text: "vless://" + secretUUID + "@203.0.113.7:443 handshake failed"})
 	sink(core.LogLine{Time: time.Now(), Level: "warn", Text: "module fetch https://rules.example.com/ads.sgmodule?token=" + moduleTok + " failed"})
+	sink(core.LogLine{Time: time.Now(), Level: "warn", Text: "rule-set ads-list: key " + ruleTok + " expired; dns/quic: h3://" + nextDNSID + ".dns.nextdns.io timeout"})
+	sink(core.LogLine{Time: time.Now(), Level: "warn", Text: "outbound/trojan[air-1]: dial tcp 203.0.113.9:443: i/o timeout"})
 	s.events.add("subscription", `update "air" failed: Get "https://sub.example.com/`+secretPath+`/api?token=`+secretToken+`"`, "sub.failed",
 		map[string]string{"url": "https://other.example.com/?k=" + eventToken, "name": "air"})
 
@@ -69,12 +75,13 @@ func TestDiagnosticsHaveNoSecrets(t *testing.T) {
 		r.Close()
 		files[f.Name] = string(b)
 	}
-	if len(files) != 2 || files["diagnostics.json"] == "" || !strings.Contains(files["logs.txt"], "ERROR [core] outbound/shadowsocks[hk]") {
+	if len(files) != 2 || files["diagnostics.json"] == "" || !strings.Contains(files["logs.txt"], "ERROR [core] outbound/shadowsocks[hk]: password *** rejected by server#1") ||
+		!strings.Contains(files["logs.txt"], "dial tcp server#3: i/o timeout") {
 		t.Fatalf("zip files: %v", files)
 	}
 
 	secrets := []string{secretPassword, secretUUID, secretToken, secretSubPass, secretPath, dohPath, testToken, moduleTok, webSecret, eventToken,
-		"203.0.113.9" /* a subscription node's server */, "sub.example.com/" + secretPath, "aes-128-gcm"}
+		ruleTok, nextDNSID, "203.0.113.5", "203.0.113.7", "203.0.113.9" /* node servers */, "sub.example.com/" + secretPath, "aes-128-gcm"}
 	for name, out := range map[string]string{"json": jsonOut, "diagnostics.json": files["diagnostics.json"], "logs.txt": files["logs.txt"]} {
 		for _, secret := range secrets {
 			if strings.Contains(out, secret) {
@@ -100,10 +107,11 @@ func TestDiagnosticsHaveNoSecrets(t *testing.T) {
 		len(d.Profile.Modules) != 1 || !d.Profile.Modules[0].Remote || d.Profile.Rules != 1 {
 		t.Errorf("profile: %+v", d.Profile)
 	}
-	if !d.Settings.WebPassword || d.Settings.Listen != "127.0.0.1:7890" || d.Settings.DNSRemote[1] != "1.1.1.1" || d.Settings.LogLevel != DefaultLogLevel {
+	if !d.Settings.WebPassword || d.Settings.Listen != "127.0.0.1:7890" || d.Settings.DNSRemote[1] != "1.1.1.1" || d.Settings.DNSRemote[2] != "tls://***.dns.nextdns.io" ||
+		d.Settings.LogLevel != DefaultLogLevel {
 		t.Errorf("settings: %+v", d.Settings)
 	}
-	if d.Version == "" || d.OS == "" || len(d.Logs) != 3 || len(d.Events) == 0 || d.LastDiagnosis == nil || d.LastDiagnosis.Verdict != "line" {
+	if d.Version == "" || d.OS == "" || len(d.Logs) != 5 || len(d.Events) == 0 || d.LastDiagnosis == nil || d.LastDiagnosis.Verdict != "line" {
 		t.Errorf("report: version %q os %q, %d logs, %d events, diagnosis %+v", d.Version, d.OS, len(d.Logs), len(d.Events), d.LastDiagnosis)
 	}
 	// What is not secret stays readable.

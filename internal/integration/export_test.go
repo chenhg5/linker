@@ -111,6 +111,12 @@ func TestNodeShareAndExport(t *testing.T) {
 	if strings.Contains(string(b), ssSecret) || strings.Contains(string(b), subSecret) {
 		t.Fatalf("a node password is in the report:\n%s", b)
 	}
+	if code, _, errs := h.run("diag", "export", "--output", filepath.Join(dir, "report.txt")); code != cli.ExitUsage || !strings.Contains(errs, ".zip or a .json") {
+		t.Fatalf(".txt: exit %d %s", code, errs)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "report.txt")); err == nil {
+		t.Fatal("a .txt report was written")
+	}
 	var stdout api.Diagnostics
 	h.ok(&stdout, "diag", "export", "--output", "-")
 	if stdout.Version == "" || len(stdout.Profile.Nodes) != 3 {

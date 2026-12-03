@@ -839,6 +839,8 @@ export const api = {
     const res = await fetch("/v1/diagnostics?format=zip");
     if (!res.ok) {
       const e = (await res.json().catch(() => undefined)) as ApiError | undefined;
+      // The LAN web UI: the session ended, so sign in again (as call does).
+      if (res.status === 401 && e?.reason_code === "web.signed_out") location.assign("/login");
       throw new LinkerError(e?.error ? e : { error: "internal", message: `HTTP ${res.status}`, retryable: res.status >= 500 });
     }
     const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "linker-diagnostics.zip";

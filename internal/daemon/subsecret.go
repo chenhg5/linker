@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"errors"
+	"net"
 	"net/url"
 	"regexp"
 	"sort"
@@ -111,4 +112,70 @@ func subRetryAfter(failures int, interval time.Duration) time.Duration {
 		d *= 2
 	}
 	return min(d, interval)
+}
+
+// tokenURLParts is urlSecretParts for a URL that may or may not carry a
+// token (a rule list, the test URL, a DNS server): nothing when it has no
+// query, user info or long path segment, so a plain address stays
+// readable in the log.
+func tokenURLParts(raw string) []string {
+	u, err := url.Parse(raw)
+	if raw == "" || err != nil || u.Host == "" {
+		return nil
+	}
+	token := u.RawQuery != "" || u.User != nil
+	for _, seg := range strings.Split(u.Path, "/") {
+		token = token || len(seg) >= 12
+	}
+	if !token {
+		return nil
+	}
+	return urlSecretParts(raw)
+}
+
+// commonDNSLabels are first labels of resolver hosts that name the
+// service, not an account.
+var commonDNSLabels = map[string]bool{"dns": true, "doh": true, "dot": true, "one": true, "public": true, "family": true, "security": true,
+	"adblock": true, "unfiltered": true, "common": true, "base": true, "dns64": true, "cloudflare-dns": true}
+
+// dnsAccountID is the account ID some resolvers put in their host's first
+// label (NextDNS tls://abc123.dns.nextdns.io): for an encrypted DNS URL
+// with a host of three or more labels whose first is not a common name.
+func dnsAccountID(raw string) []string {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return nil
+	}
+	switch u.Scheme {
+	case "tls", "quic", "h3", "https":
+	default:
+		return nil
+	}
+	host := u.Hostname()
+	labels := strings.Split(host, ".")
+	if len(labels) < 3 || net.ParseIP(host) != nil || commonDNSLabels[strings.ToLower(labels[0])] || len(labels[0]) < 4 {
+		return nil
+	}
+	return []string{labels[0]}
+}
+
+// maskDNSServer shows a DNS server without what could identify an
+// account: an account ID label in the host, and any path or query.
+func maskDNSServer(raw string) string {
+	if !strings.Contains(raw, "://") {
+		return raw
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return "…"
+	}
+	host := u.Host
+	if id := dnsAccountID(raw); len(id) > 0 {
+		host = "***" + strings.TrimPrefix(host, id[0])
+	}
+	out := u.Scheme + "://" + host
+	if (u.Path != "" && u.Path != "/") || u.RawQuery != "" || u.User != nil {
+		out += "/…"
+	}
+	return out
 }

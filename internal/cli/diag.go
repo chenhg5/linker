@@ -26,7 +26,8 @@ type diagWritten struct {
 
 // exportDiagnostics fetches the report and writes it as a zip
 // (diagnostics.json and logs.txt) or, for a .json name, as JSON; with
-// --output - the JSON goes to stdout. Files are written with mode 0600.
+// --output - the JSON goes to stdout. Files are written with mode 0600
+// (on Windows, where modes do not apply, with the folder's permissions).
 func exportDiagnostics(ctx context.Context, e *Env) (any, error) {
 	out := e.Str("output")
 	if out != "" && out != "-" {
@@ -46,6 +47,12 @@ func exportDiagnostics(ctx context.Context, e *Env) (any, error) {
 	}
 	format := "zip"
 	var data []byte
+	switch ext := strings.ToLower(filepath.Ext(out)); ext {
+	case ".zip", ".json":
+	default:
+		return nil, &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf("--output %q: the report is a .zip or a .json file", out),
+			Suggestion: "name the file report.zip or report.json, or use --output - for JSON on stdout"}
+	}
 	if strings.EqualFold(filepath.Ext(out), ".json") {
 		format = "json"
 		b, err := json.MarshalIndent(d, "", "  ")

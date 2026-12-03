@@ -687,7 +687,7 @@ func init() {
 			Noun: "diag", Verb: "export", DryRun: true,
 			Summary: "save a report for support: version, system, settings and profile summary (names and counts), recent logs, events and errors; secrets are left out",
 			Flags: []FlagSpec{
-				{Name: "output", Kind: KindString, Usage: "file to write: .zip (diagnostics.json and logs.txt) or .json; - prints the JSON (default: linker-diagnostics-<time>.zip here)"},
+				{Name: "output", Kind: KindString, Usage: "file to write: .zip (diagnostics.json and logs.txt) or .json, mode 0600 (Windows: the folder's permissions); an existing file is replaced; - prints the JSON (default: linker-diagnostics-<time>.zip here)"},
 			},
 			Examples: []string{"linker diag export", "linker diag export --output report.json", "linker diag export --output -"},
 			Run:      exportDiagnostics,
@@ -2244,13 +2244,17 @@ type exportWritten struct {
 // secrets).
 func writeFileMode(path string, data []byte, mode os.FileMode) error {
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
-		return err
+	err := os.WriteFile(tmp, data, mode)
+	if err == nil {
+		err = os.Chmod(tmp, mode)
 	}
-	if err := os.Chmod(tmp, mode); err != nil {
-		return err
+	if err == nil {
+		err = os.Rename(tmp, path)
 	}
-	return os.Rename(tmp, path)
+	if err != nil {
+		_ = os.Remove(tmp) // no half-written file left behind
+	}
+	return err
 }
 
 // dnsView is `dns show`.
