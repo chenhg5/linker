@@ -31,6 +31,7 @@ type unlockCore struct {
 }
 
 func (c unlockCore) Running() bool                    { return *c.on }
+func (c unlockCore) Stop() error                      { *c.on = false; return nil }
 func (unlockCore) Groups() ([]core.GroupState, error) { return nil, nil }
 func (c unlockCore) Probe(ctx context.Context, line string, req core.ProbeRequest) (core.ProbeResponse, error) {
 	return c.p.Probe(ctx, line, req)
@@ -543,5 +544,66 @@ func TestUnlockUpdateList(t *testing.T) {
 	e3 := newUnlockService(t, home, abc(), Config{})
 	if st, _ := e3.s.Unlock(); st.Targets[5].ID != "gemini" || st.List.Source != "builtin" {
 		t.Fatalf("a damaged list: %+v", st.List)
+	}
+}
+
+// Shutdown stops a running check and waits for it: nothing is written
+// into the home folder afterwards, and the lines it had not finished are
+// not kept as failed (the core stops with the daemon).
+func TestUnlockStopsWithShutdown(t *testing.T) {
+	home := t.TempDir()
+	e := newUnlockService(t, home, map[string]ut.Routes{"a": ut.Merge(ut.ChatGPTAvailable("US"), ut.Hang("claude.ai"))}, Config{})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := e.s.CheckUnlock(ctx, api.UnlockCheckRequest{Targets: []string{"chatgpt", "claude"}}); code(err) != api.CodeUnavailable {
+		t.Fatalf("the caller left: %v", err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if st, _ := e.s.Unlock(); st.Running && st.Results["a"]["chatgpt"].Status == "available" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the check never got going")
+		}
+	}
+	e.s.Shutdown()
+	file := filepath.Join(home, "unlock.json")
+	before, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(300 * time.Millisecond)
+	after, _ := os.ReadFile(file)
+	if string(after) != string(before) {
+		t.Fatal("unlock.json written after Shutdown")
+	}
+	if strings.Contains(string(after), "claude") {
+		t.Fatalf("the unfinished check was kept: %s", after)
+	}
+	if !strings.Contains(string(after), "chatgpt") {
+		t.Fatalf("the finished check was lost: %s", after)
+	}
+}
+
+// Stopping the core stops a running check: its unfinished lines are not
+// cached as failed.
+func TestUnlockStopsWithTheCore(t *testing.T) {
+	e := newUnlockService(t, t.TempDir(), map[string]ut.Routes{"a": ut.Merge(ut.ChatGPTAvailable("US"), ut.Hang("claude.ai"))}, Config{})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	_, _ = e.s.CheckUnlock(ctx, api.UnlockCheckRequest{Targets: []string{"chatgpt", "claude"}})
+	if _, err := e.s.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(10 * time.Millisecond) {
+		if st, _ := e.s.Unlock(); !st.Running {
+			if st.Results["a"]["claude"].Status != "" {
+				t.Fatalf("kept after the core stopped: %+v", st.Results["a"]["claude"])
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the check did not stop with the core")
+		}
 	}
 }

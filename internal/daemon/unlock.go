@@ -116,6 +116,15 @@ func (s *Service) Unlock() (api.UnlockState, error) {
 
 // CancelUnlock is POST /v1/unlock/cancel: it stops the check under way.
 // What it has not checked yet is canceled and not kept.
+// stopUnlockRun stops a running service check, if any.
+func (s *Service) stopUnlockRun() {
+	s.unlock.mu.Lock()
+	defer s.unlock.mu.Unlock()
+	if s.unlock.cancel != nil {
+		s.unlock.cancel()
+	}
+}
+
 func (s *Service) CancelUnlock() (api.UnlockCancel, error) {
 	if err := s.unlockSupported(); err != nil {
 		return api.UnlockCancel{}, err
@@ -205,24 +214,31 @@ func (s *Service) CheckUnlock(ctx context.Context, req api.UnlockCheckRequest) (
 	if limit <= 0 {
 		limit = unlockRunLimit
 	}
+	// The run outlives the request but not the daemon: it is tracked
+	// background work, so Shutdown stops it and waits for it before
+	// returning, and nothing is written into the home folder afterwards.
 	runCtx, cancel := context.WithTimeout(context.Background(), limit)
 	s.unlock.mu.Lock()
 	s.unlock.cancel = cancel
 	s.unlock.mu.Unlock()
 	done := make(chan api.UnlockCheck, 1)
-	go func() {
+	s.goBackground(runCtx, func(bctx context.Context) {
 		res := out
-		res.RateLimited = e.Run(runCtx, checks, func(c unlock.Check, r api.UnlockResult) {
-			if r.Error != api.UnlockCanceled {
-				r.CheckedAt = s.now().UTC() // the service's clock (the engine paces on its own)
-				cache.Put(c.Line, c.Target.ID, r)
+		res.RateLimited = e.Run(bctx, checks, func(c unlock.Check, r api.UnlockResult) {
+			// Once the run is stopped (cancel, its time limit, Shutdown,
+			// the core stopping), an answer that comes back is not about
+			// the service: keep nothing from it.
+			if r.Error == api.UnlockCanceled || bctx.Err() != nil {
+				return
 			}
+			r.CheckedAt = s.now().UTC() // the service's clock (the engine paces on its own)
+			cache.Put(c.Line, c.Target.ID, r)
 		})
 		res.Checked = len(checks)
 		cache.Sync(fps)
 		_ = cache.Save(nil)
 		res.Results = unlockResults(cache, lines, targets)
-		res.Canceled = runCtx.Err() != nil
+		res.Canceled = bctx.Err() != nil
 		// Done before the answer goes out, so a caller that has it can
 		// start the next check at once.
 		s.unlock.mu.Lock()
@@ -231,7 +247,7 @@ func (s *Service) CheckUnlock(ctx context.Context, req api.UnlockCheckRequest) (
 		cancel()
 		s.unlock.running.Unlock()
 		done <- res
-	}()
+	})
 	select {
 	case res := <-done:
 		return res, nil

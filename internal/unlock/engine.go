@@ -58,11 +58,14 @@ var errRateLimited = errors.New("rate limited")
 // run is the state of one Run: the pacing and the services that asked to
 // slow down.
 type run struct {
-	e       *Engine
-	global  chan struct{}
-	mu      sync.Mutex
-	targets map[string]*pace
-	limited map[string]bool
+	e      *Engine
+	global chan struct{}
+	// matching bounds how many answers are read at once (expressions over
+	// bodies of up to 1 MB), as global bounds requests.
+	matching chan struct{}
+	mu       sync.Mutex
+	targets  map[string]*pace
+	limited  map[string]bool
 }
 
 type pace struct {
@@ -76,7 +79,7 @@ type pace struct {
 // down, in list order of first appearance. Cancelling ctx ends the run:
 // checks not yet done report error canceled.
 func (e *Engine) Run(ctx context.Context, checks []Check, done func(Check, api.UnlockResult)) []string {
-	r := &run{e: e, global: make(chan struct{}, e.concurrency()), targets: map[string]*pace{}, limited: map[string]bool{}}
+	r := &run{e: e, global: make(chan struct{}, e.concurrency()), matching: make(chan struct{}, e.concurrency()), targets: map[string]*pace{}, limited: map[string]bool{}}
 	var wg sync.WaitGroup
 	for _, c := range checks {
 		wg.Add(1)
@@ -203,6 +206,17 @@ func (r *run) slot(ctx context.Context, p *pace) error {
 	}
 }
 
+// matchSlot waits for one of the run's matching slots; release gives it
+// back.
+func (r *run) matchSlot(ctx context.Context) (release func(), err error) {
+	select {
+	case r.matching <- struct{}{}:
+		return func() { <-r.matching }, nil
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 // probe makes one request to t's service through line, within the
 // run's limits: at most PerTarget at once to the service, spaced out,
 // and at most Concurrency at once overall.
@@ -262,7 +276,16 @@ func (r *run) check(ctx context.Context, c Check) api.UnlockResult {
 		if err != nil {
 			return failed(ctx, err)
 		}
+		release, err := r.matchSlot(ctx)
+		if err != nil {
+			return failed(ctx, err)
+		}
 		rule, err := match(ctx, step.Rules, resp)
+		var region string
+		if err == nil && rule != nil && rule.Region != nil {
+			region = capture(rule.Region.re, rule.Region.From, rule.Region.Name, resp)
+		}
+		release()
 		if err != nil {
 			return failed(ctx, err)
 		}
@@ -276,11 +299,7 @@ func (r *run) check(ctx context.Context, c Check) api.UnlockResult {
 			r.limit(t.ID)
 			return failed(ctx, errRateLimited)
 		}
-		res := api.UnlockResult{Status: rule.Result}
-		if rule.Region != nil {
-			res.Region = capture(rule.Region.re, rule.Region.From, rule.Region.Name, resp)
-		}
-		return r.finish(ctx, c, res)
+		return r.finish(ctx, c, api.UnlockResult{Status: rule.Result, Region: region})
 	}
 	return api.UnlockResult{Status: api.UnlockUnknown}
 }
@@ -310,7 +329,12 @@ func (r *run) finish(ctx context.Context, c Check, res api.UnlockResult) api.Unl
 			}
 			continue
 		}
+		release, err := r.matchSlot(ctx)
+		if err != nil {
+			return failed(ctx, err)
+		}
 		res.Region = capture(lk.re, lk.From, lk.Name, resp)
+		release()
 	}
 	if len(t.SupportedRegions) == 0 && len(t.BlockedRegions) == 0 {
 		return res

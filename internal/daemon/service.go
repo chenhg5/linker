@@ -988,6 +988,9 @@ func (s *Service) StopPreview() api.Change {
 
 // Stop stops the core and restores the system proxy if Linker set it.
 func (s *Service) Stop() (api.Change, error) {
+	// A service check needs the core: stop it first, so its lines do not
+	// come back as failed (and cached so) because the core went away.
+	s.stopUnlockRun()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ch := sum(api.SumCoreStopped, "core stopped").change(api.Change{Applied: true, Revision: s.rev})
