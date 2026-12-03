@@ -269,7 +269,13 @@ type Service struct {
 	// extraSecrets are secrets known only at run time (the WebDAV password
 	// and passphrase once used), masked in the log too.
 	extraSecrets []string
-	alerts       alertWatch
+	// autoBackupRun keeps scheduled backups one at a time;
+	// autoBackupFrom is when the loop's start delay is over;
+	// autoBackupTimes, in tests, replaces the start delay and the tick.
+	autoBackupRun   sync.Mutex
+	autoBackupFrom  time.Time
+	autoBackupTimes func() (delay, tick time.Duration)
+	alerts          alertWatch
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string

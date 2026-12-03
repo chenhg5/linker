@@ -3,6 +3,7 @@ package backup
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -114,10 +115,14 @@ func (s Store) Save(d *Document, reason string) (Info, error) {
 	}
 	info := Info{ID: id, CreatedAt: d.CreatedAt, Reason: reason, IncludesSecrets: d.IncludesSecrets, Size: int64(len(b)), Kind: s.Kind}
 	if err := s.prune(id); err != nil {
-		return info, err
+		return info, fmt.Errorf("%w: %v", ErrNotPruned, err)
 	}
 	return info, nil
 }
+
+// ErrNotPruned is Save's error when the backup was saved but older ones
+// could not be removed: the Info is good, the error a warning.
+var ErrNotPruned = errors.New("backup saved, but older backups could not be removed")
 
 // Prune removes all but the newest Keep backups (after the keep count
 // was lowered).
@@ -180,23 +185,50 @@ func (s Store) read(id string) (stored, int64, error) {
 	return v, st.Size(), err
 }
 func (s Store) Read(id string) (*Document, error) { v, _, err := s.read(id); return v.Document, err }
+
+// List is Scan without the unreadable files.
 func (s Store) List() ([]Info, error) {
+	out, _, err := s.Scan()
+	return out, err
+}
+
+// Count is how many backups the folder holds, without reading them.
+func (s Store) Count() int {
+	entries, _ := os.ReadDir(s.Dir)
+	n := 0
+	for _, e := range entries {
+		if backupName(e.Name()) {
+			n++
+		}
+	}
+	return n
+}
+
+func backupName(name string) bool {
+	return len(name) == 37 && filepath.Ext(name) == ".json" && validID.MatchString(name[:32])
+}
+
+// Scan lists the backups, newest first, and the IDs of the files that
+// could not be read (damaged, too large, not a regular file): one bad
+// file neither hides the others nor stops retention.
+func (s Store) Scan() (list []Info, unreadable []string, err error) {
 	out := []Info{}
 	entries, err := os.ReadDir(s.Dir)
 	if os.IsNotExist(err) {
-		return out, nil
+		return out, nil, nil
 	}
 	if err != nil {
-		return nil, errors.New("cannot list backups")
+		return nil, nil, errors.New("cannot list backups")
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if len(name) != 37 || filepath.Ext(name) != ".json" || !validID.MatchString(name[:32]) {
+		if !backupName(name) {
 			continue
 		}
 		v, size, err := s.read(name[:32])
 		if err != nil {
-			return nil, err
+			unreadable = append(unreadable, name[:32])
+			continue
 		}
 		out = append(out, Info{ID: name[:32], CreatedAt: v.Document.CreatedAt, Reason: v.Reason, IncludesSecrets: v.Document.IncludesSecrets, Size: size, Kind: s.Kind})
 	}
@@ -206,7 +238,7 @@ func (s Store) List() ([]Info, error) {
 		}
 		return out[i].CreatedAt.After(out[j].CreatedAt)
 	})
-	return out, nil
+	return out, unreadable, nil
 }
 
 func encodeStored(s stored) ([]byte, error) { return json.MarshalIndent(s, "", "  ") }

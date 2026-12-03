@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { CalendarClock, Loader2, Save } from "lucide-react";
 import { api, type AutoBackup, type AutoBackupPatch } from "../api";
 import { dateLocale, useT, type Key } from "../i18n";
@@ -13,7 +13,10 @@ export function AutoBackupCard({ onSaved }: { onSaved: () => void }) {
   const toast = useToast();
   const { data, error, reload } = usePoll(api.autoBackup, 15000);
   const [busy, setBusy] = useState(false);
+  // view is the answer to the last change, shown until the next poll
+  // brings fresh data (last/next run and failures keep updating).
   const [view, setView] = useState<AutoBackup>();
+  useEffect(() => setView(undefined), [data]);
   const a = view ?? data;
   if (error || !a || !a.supported) return null;
   const when = (iso?: string) =>

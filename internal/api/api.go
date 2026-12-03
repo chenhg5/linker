@@ -1314,6 +1314,9 @@ type Checkpoint struct {
 
 type BackupList struct {
 	Backups []backup.Info `json:"backups"`
+	// Unreadable are the IDs of backup files that could not be read
+	// (damaged or not Linker's): left out of Backups, never removed.
+	Unreadable []string `json:"unreadable,omitempty"`
 }
 type RestorePreviewRequest struct {
 	Data     string `json:"data,omitempty"`
