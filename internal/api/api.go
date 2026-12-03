@@ -750,6 +750,13 @@ type Settings struct {
 	// run without asking. App only, like MenuBarSpeed: nil when unchanged
 	// (PUT) or outside the app (GET).
 	QuickLinksTrusted *[]string `json:"quick_links_trusted,omitempty"`
+	// LaunchSilently: opened at login, the app starts in the tray (menu
+	// bar) without its window (default true). LightweightWindow: closing
+	// the window frees it (its web view), leaving the tray and the core;
+	// opening it builds it again (default false). App only, like
+	// MenuBarSpeed: nil when unchanged (PUT) or outside the app (GET).
+	LaunchSilently    *bool `json:"launch_silently,omitempty"`
+	LightweightWindow *bool `json:"lightweight_window,omitempty"`
 	// Android is the profile's android section (Linker for Android's
 	// per-app VPN). GET leaves it out when it is not set; a PUT without it
 	// keeps it.
@@ -774,6 +781,8 @@ type SettingsPatch struct {
 	LaunchAtLogin        *bool                         `json:"launch_at_login,omitempty"`
 	MenuBarSpeed         *bool                         `json:"menu_bar_speed,omitempty"`
 	QuickLinksTrusted    *[]string                     `json:"quick_links_trusted,omitempty"`
+	LaunchSilently       *bool                         `json:"launch_silently,omitempty"`
+	LightweightWindow    *bool                         `json:"lightweight_window,omitempty"`
 	// Android replaces the android section as a whole; per_app "off" with
 	// no apps removes it.
 	Android *profile.Android `json:"android,omitempty"`

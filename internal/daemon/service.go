@@ -133,6 +133,11 @@ type state struct {
 	// HideMenuBarSpeed: the app's menu-bar icon shows no speed (an app
 	// preference, so not in the profile).
 	HideMenuBarSpeed bool `json:"hide_menu_bar_speed,omitempty"`
+	// ShowAtLogin: opened at login, the app shows its window (by default
+	// it starts silently in the tray). LightweightWindow: closing the
+	// window frees it. App preferences, so not in the profile.
+	ShowAtLogin       bool `json:"show_at_login,omitempty"`
+	LightweightWindow bool `json:"lightweight_window,omitempty"`
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`

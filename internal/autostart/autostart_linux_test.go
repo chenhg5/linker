@@ -14,7 +14,7 @@ func TestXDGAutostart(t *testing.T) {
 	if on, err := Enabled(); err != nil || on {
 		t.Fatalf("before: %v %v", on, err)
 	}
-	if err := Set(true, `/opt/My "Apps"/linker-app`); err != nil {
+	if err := Set(true, `/opt/My "Apps"/linker-app`, false); err != nil {
 		t.Fatal(err)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "autostart", Label+".desktop"))
@@ -28,14 +28,14 @@ func TestXDGAutostart(t *testing.T) {
 		t.Fatal("not enabled")
 	}
 	t.Setenv("APPIMAGE", "/home/me/Linker 100%.AppImage")
-	if err := Set(true, "/tmp/.mount_x/usr/bin/linker-app"); err != nil {
+	if err := Set(true, "/tmp/.mount_x/usr/bin/linker-app", true); err != nil {
 		t.Fatal(err)
 	}
 	b, _ = os.ReadFile(filepath.Join(dir, "autostart", Label+".desktop"))
-	if !strings.Contains(string(b), `Exec="/home/me/Linker 100%%.AppImage"`) {
-		t.Fatalf("AppImage entry:\n%s", b)
+	if !strings.Contains(string(b), `Exec="/home/me/Linker 100%%.AppImage" --hidden`+"\n") {
+		t.Fatalf("AppImage entry, silent:\n%s", b)
 	}
-	if err := Set(false, ""); err != nil {
+	if err := Set(false, "", false); err != nil {
 		t.Fatal(err)
 	}
 	if on, _ := Enabled(); on {

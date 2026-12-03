@@ -435,6 +435,8 @@ export interface Settings {
   launch_at_login?: boolean;
   launch_at_login_supported: boolean;
   menu_bar_speed?: boolean; // only in the app: speed next to the menu-bar icon
+  launch_silently?: boolean; // only in the app: opened at login, start in the tray without the window
+  lightweight_window?: boolean; // only in the app: closing the window frees it
   quick_links_trusted?: string[]; // only in the app: linker:// kinds that run without asking
 }
 

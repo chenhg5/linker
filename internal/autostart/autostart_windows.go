@@ -21,7 +21,7 @@ func enabled() (bool, error) {
 	return err == nil, err
 }
 
-func set(on bool, exe string) error {
+func set(on bool, exe string, hidden bool) error {
 	k, err := registry.OpenKey(registry.CURRENT_USER, runKey, registry.SET_VALUE)
 	if err != nil {
 		return err
@@ -33,5 +33,9 @@ func set(on bool, exe string) error {
 		}
 		return nil
 	}
-	return k.SetStringValue(Label, `"`+exe+`"`)
+	cmd := `"` + exe + `"`
+	if hidden {
+		cmd += " " + HiddenArg
+	}
+	return k.SetStringValue(Label, cmd)
 }

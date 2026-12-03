@@ -35,10 +35,12 @@ func (s *Service) Settings() api.Settings {
 	}
 	speed := !s.st.HideMenuBarSpeed
 	trusted := append([]string{}, s.st.QuickLinksTrusted...)
+	silent, light := !s.st.ShowAtLogin, s.st.LightweightWindow
 	s.mu.Unlock()
 	if s.appExe != "" {
 		out.MenuBarSpeed = &speed
 		out.QuickLinksTrusted = &trusted
+		out.LaunchSilently, out.LightweightWindow = &silent, &light
 		if on, err := autostart.Enabled(); err == nil {
 			out.LaunchAtLogin = &on
 			out.LaunchAtLoginSupported = true
@@ -78,6 +80,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	defer s.settingsMu.Unlock()
 	req := s.Settings()
 	req.LaunchAtLogin, req.MenuBarSpeed, req.QuickLinksTrusted, req.DNSHosts, req.DNSPolicy = p.LaunchAtLogin, p.MenuBarSpeed, p.QuickLinksTrusted, nil, nil
+	req.LaunchSilently, req.LightweightWindow = p.LaunchSilently, p.LightweightWindow
 	req.DryRun = p.DryRun
 	req.Android = p.Android
 	if p.TUNPreserveTailscale != nil {
@@ -136,6 +139,9 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	if req.MenuBarSpeed != nil && s.appExe == "" {
 		return api.Change{}, errorf(api.CodeUnsupported, "the menu bar is the Linker app's", "not running inside the Linker app")
 	}
+	if (req.LaunchSilently != nil || req.LightweightWindow != nil) && s.appExe == "" {
+		return api.Change{}, errorf(api.CodeUnsupported, "these are the Linker app's window settings", "not running inside the Linker app")
+	}
 	if req.QuickLinksTrusted != nil {
 		if s.appExe == "" {
 			return api.Change{}, errorf(api.CodeUnsupported, "linker:// links are handled by the Linker app", "not running inside the Linker app")
@@ -166,6 +172,26 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		s.st.HideMenuBarSpeed = !*req.MenuBarSpeed
 		s.saveState()
 		s.mu.Unlock()
+	}
+	if (req.LaunchSilently != nil || req.LightweightWindow != nil) && !req.DryRun {
+		s.mu.Lock()
+		changed := req.LaunchSilently != nil && s.st.ShowAtLogin == *req.LaunchSilently
+		if req.LaunchSilently != nil {
+			s.st.ShowAtLogin = !*req.LaunchSilently
+		}
+		if req.LightweightWindow != nil {
+			s.st.LightweightWindow = *req.LightweightWindow
+		}
+		s.saveState()
+		s.mu.Unlock()
+		// The login entry carries the choice: write it again if it is on
+		// and the choice changed (unless this request also turns launch at
+		// login on or off, below).
+		if changed && req.LaunchAtLogin == nil {
+			if err := s.RefreshLoginItem(); err != nil {
+				return api.Change{}, errorf(api.CodeInternal, "", "launch at login: %v", err)
+			}
+		}
 	}
 	s.mu.Lock()
 	p := s.prof.Clone()
@@ -238,7 +264,7 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		s.mu.Unlock()
 	}
 	if req.LaunchAtLogin != nil && !req.DryRun {
-		if err := autostart.Set(*req.LaunchAtLogin, s.appExe); err != nil {
+		if err := autostart.Set(*req.LaunchAtLogin, s.appExe, s.LaunchSilently()); err != nil {
 			return ch, errorf(api.CodeInternal, "", "launch at login: %v", err)
 		}
 		ch.Applied = true
@@ -266,6 +292,35 @@ func clean(xs []string) []string {
 		}
 	}
 	return out
+}
+
+// LaunchSilently reports whether the app, opened at login, starts in the
+// tray without its window.
+func (s *Service) LaunchSilently() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.st.ShowAtLogin
+}
+
+// LightweightWindow reports whether closing the app's window frees it.
+func (s *Service) LightweightWindow() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.st.LightweightWindow
+}
+
+// RefreshLoginItem writes the login entry again when launch at login is
+// on, so it starts this app (an update may have moved it) the way the
+// settings say. The app calls it when it starts.
+func (s *Service) RefreshLoginItem() error {
+	if s.appExe == "" {
+		return nil
+	}
+	on, err := autostart.Enabled()
+	if err != nil || !on {
+		return err
+	}
+	return autostart.Set(true, s.appExe, s.LaunchSilently())
 }
 
 // MenuBarSpeed reports whether the menu-bar icon shows the speed.
