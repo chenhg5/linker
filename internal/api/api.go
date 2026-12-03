@@ -320,6 +320,14 @@ type SubscriptionAdd struct {
 	DryRun bool `json:"dry_run,omitempty"`
 }
 
+// SubscriptionInstall is a subscription from a one-click import link
+// (linker://install-config; not an HTTP route: the app runs it after the
+// person allows it). URL carries the provider's token.
+type SubscriptionInstall struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
 // SubscriptionInfo is one entry of GET /v1/subscriptions.
 // Its url is masked (scheme://host/…) unless ?secrets=true: it carries
 // the provider's token.
