@@ -14,7 +14,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -409,6 +411,38 @@ func routes(s *Service) http.Handler {
 		w.Header().Set("Cache-Control", "private, max-age=86400")
 		_, _ = w.Write(b)
 	})
+	// GET /v1/logs: the latest lines; with follow=true, new lines as
+	// newline-delimited JSON until the client goes away.
+	mux.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, r *http.Request) {
+		q, err := logQuery(r)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if r.URL.Query().Get("follow") != "true" {
+			writeJSON(w, http.StatusOK, s.Logs(q))
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		fl, _ := w.(http.Flusher)
+		if fl != nil {
+			fl.Flush()
+		}
+		enc := json.NewEncoder(w)
+		_ = s.FollowLogs(r.Context(), q, func(lines []api.LogEntry) error {
+			for _, l := range lines {
+				if err := enc.Encode(l); err != nil {
+					return err
+				}
+			}
+			if fl != nil {
+				fl.Flush()
+			}
+			return nil
+		})
+	})
 	h("GET /v1/settings", func(r *http.Request) (any, error) { return s.Settings(), nil })
 	h("PATCH /v1/settings", func(r *http.Request) (any, error) {
 		var req api.SettingsPatch
@@ -752,4 +786,31 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	_ = srv.Shutdown(sctx)
 	s.Shutdown()
 	return nil
+}
+
+// logQuery reads GET /v1/logs's parameters.
+func logQuery(r *http.Request) (api.LogQuery, error) {
+	v := r.URL.Query()
+	q := api.LogQuery{Level: v.Get("level"), Source: v.Get("source"), Q: v.Get("q")}
+	if s := v.Get("since"); s != "" {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil || n < 0 {
+			return q, errorf(api.CodeBadRequest, "since is the next value of an earlier answer", "since %q", s)
+		}
+		q.Since = n
+	}
+	if s := v.Get("limit"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 0 {
+			return q, errorf(api.CodeBadRequest, "limit is a whole number", "limit %q", s)
+		}
+		q.Limit = n
+	}
+	if q.Level != "" && !slices.Contains(LogLevels, q.Level) {
+		return q, errorf(api.CodeBadRequest, "level is "+strings.Join(LogLevels, ", "), "level %q", q.Level)
+	}
+	if q.Source != "" && q.Source != "core" && q.Source != "linker" {
+		return q, errorf(api.CodeBadRequest, "source is core or linker", "source %q", q.Source)
+	}
+	return q, nil
 }

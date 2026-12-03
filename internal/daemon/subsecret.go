@@ -35,35 +35,7 @@ func MaskURL(raw string) string {
 func scrubURLs(s string, known ...string) string {
 	var parts []string
 	for _, raw := range known {
-		if raw == "" {
-			continue
-		}
-		parts = append(parts, raw)
-		u, err := url.Parse(raw)
-		if err != nil {
-			continue
-		}
-		if u.RawQuery != "" {
-			parts = append(parts, u.RawQuery)
-		}
-		for _, vs := range u.Query() {
-			for _, v := range vs {
-				if len(v) >= 6 {
-					parts = append(parts, v, url.QueryEscape(v))
-				}
-			}
-		}
-		if len(u.Path) > 1 {
-			parts = append(parts, u.Path, u.EscapedPath())
-		}
-		for _, seg := range strings.Split(u.Path, "/") {
-			if len(seg) >= 12 {
-				parts = append(parts, seg)
-			}
-		}
-		if u.User != nil {
-			parts = append(parts, u.User.String())
-		}
+		parts = append(parts, urlSecretParts(raw)...)
 	}
 	// Longest first, so a whole URL goes before its pieces.
 	sort.Slice(parts, func(i, j int) bool { return len(parts[i]) > len(parts[j]) })
@@ -72,6 +44,42 @@ func scrubURLs(s string, known ...string) string {
 		s = strings.ReplaceAll(s, p, "…")
 	}
 	return s
+}
+
+// urlSecretParts are the pieces of a secret URL to mask wherever they
+// show up: the whole URL, its path and query, each query value or path
+// segment long enough to be a token, and its user info.
+func urlSecretParts(raw string) []string {
+	if raw == "" {
+		return nil
+	}
+	parts := []string{raw}
+	u, err := url.Parse(raw)
+	if err != nil {
+		return parts
+	}
+	if u.RawQuery != "" {
+		parts = append(parts, u.RawQuery)
+	}
+	for _, vs := range u.Query() {
+		for _, v := range vs {
+			if len(v) >= 6 {
+				parts = append(parts, v, url.QueryEscape(v))
+			}
+		}
+	}
+	if len(u.Path) > 1 {
+		parts = append(parts, u.Path, u.EscapedPath())
+	}
+	for _, seg := range strings.Split(u.Path, "/") {
+		if len(seg) >= 12 {
+			parts = append(parts, seg)
+		}
+	}
+	if u.User != nil {
+		parts = append(parts, u.User.String())
+	}
+	return parts
 }
 
 // subError is the message to show for a failed subscription fetch: the

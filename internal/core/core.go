@@ -98,6 +98,20 @@ type Delay struct {
 	ErrorCode string `json:"error_code,omitempty"`
 }
 
+// LogLine is one line of a core's log: its level (trace, debug, info,
+// warn, error, fatal or panic) and text without colors or timestamp.
+type LogLine struct {
+	Time  time.Time `json:"time"`
+	Level string    `json:"level"`
+	Text  string    `json:"text"`
+}
+
+// LogSource is implemented by cores that hand their log lines, every
+// level, to a sink (nil stops it). Filtering by level is the caller's.
+type LogSource interface {
+	SetLogSink(func(LogLine))
+}
+
 // Stats is implemented by cores that can report traffic and connections.
 type Stats interface {
 	// Totals returns bytes sent and received since the core started.

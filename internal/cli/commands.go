@@ -204,6 +204,7 @@ func init() {
 					return nil, err
 				}
 				log.SetOutput(os.Stderr)
+				daemon.CaptureLog(s)
 				return nil, daemon.Run(ctx, s, daemon.RunOptions{Addr: e.Str("addr"), WebAddr: e.Str("web-addr")})
 			},
 		},

@@ -90,3 +90,45 @@ func TestClosedConnectionsOldHelper(t *testing.T) {
 		t.Fatalf("got %+v, %d, %v", conns, next, err)
 	}
 }
+
+// logCore hands lines to its sink when told to.
+type logCore struct {
+	histCore
+	sink *func(core.LogLine)
+}
+
+func (c logCore) SetLogSink(fn func(core.LogLine)) { *c.sink = fn }
+
+// The helper serves its core's log lines after a cursor.
+func TestLogs(t *testing.T) {
+	var sink func(core.LogLine)
+	c := serve(t, Handler(logCore{sink: &sink}))
+	if sink == nil {
+		t.Fatal("Handler did not take the core's log")
+	}
+	sink(core.LogLine{Level: "info", Text: "one"})
+	sink(core.LogLine{Level: "warn", Text: "two"})
+	lines, next, err := c.Logs(context.Background(), 0)
+	if err != nil || next != 2 || len(lines) != 2 || lines[1].Text != "two" || lines[1].ID != 2 {
+		t.Fatalf("%+v %d %v", lines, next, err)
+	}
+	sink(core.LogLine{Level: "info", Text: "three"})
+	if lines, next, err = c.Logs(context.Background(), next); err != nil || next != 3 || len(lines) != 1 || lines[0].Text != "three" {
+		t.Fatalf("after: %+v %d %v", lines, next, err)
+	}
+}
+
+func TestLogRingRestart(t *testing.T) {
+	r := core.NewLogRing(3)
+	for _, s := range []string{"a", "b", "c", "d"} {
+		r.Add(core.LogLine{Text: s})
+	}
+	lines, next := r.Since(0)
+	if len(lines) != 3 || lines[0].Text != "b" || next != 4 {
+		t.Fatalf("%+v %d", lines, next)
+	}
+	// A cursor from before a restart (beyond the ring) reads everything.
+	if lines, _ := r.Since(99); len(lines) != 3 {
+		t.Fatalf("restart: %+v", lines)
+	}
+}

@@ -32,6 +32,8 @@ type Core struct {
 	mu       sync.Mutex
 	remote   bool
 	switched time.Time // when UseRemote last changed cores
+	sink     func(core.LogLine)
+	polling  bool // pollLogs runs
 }
 
 // New returns a Core that starts in normal (local) mode.

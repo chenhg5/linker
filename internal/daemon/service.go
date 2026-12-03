@@ -136,6 +136,8 @@ type state struct {
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
+	// LogLevel is the log setting (log_level); empty: DefaultLogLevel.
+	LogLevel string `json:"log_level,omitempty"`
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`
@@ -172,6 +174,8 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
+	logs     *logRing // the latest log lines (logs.go)
+	logState logState
 	// fallbackNow is the member each fallback group used at the last look
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex
@@ -322,7 +326,7 @@ func New(cfg Config) (*Service, error) {
 		return nil, errors.New("daemon: no core")
 	}
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
-		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing()}
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
 	s.netChanged = make(chan struct{}, 1)
 	if s.mobile() {
@@ -409,6 +413,11 @@ func New(cfg Config) (*Service, error) {
 	for _, sub := range p.Subscriptions {
 		s.loadSub(sub.Name)
 	}
+	s.applyLogLevel()
+	s.updateLogSecrets()
+	if ls, ok := cfg.Core.(core.LogSource); ok {
+		ls.SetLogSink(s.coreLogSink)
+	}
 	return s, nil
 }
 
@@ -462,6 +471,7 @@ func (s *Service) saveSub(name string, c *subCache) error {
 	if err := os.MkdirAll(filepath.Dir(s.subPath(name)), 0o700); err != nil {
 		return err
 	}
+	s.updateLogSecrets()
 	return os.WriteFile(s.subPath(name), b, 0o600)
 }
 
@@ -593,6 +603,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
 	}
 	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
+	s.updateLogSecrets()
 	s.gatewayOn.Store(p.GatewayOn())
 	ch.Applied = true
 	if s.core.Running() {

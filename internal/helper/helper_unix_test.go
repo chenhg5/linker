@@ -64,3 +64,36 @@ func TestSanitizeSymlinkedHome(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// /logs answers the owner (and root) only, like every other helper call:
+// the core's lines can name sites and lines.
+func TestLogsRefuseOtherUsers(t *testing.T) {
+	if runtime.GOOS != "linux" || os.Getuid() != 0 {
+		t.Skip("needs root on Linux to connect as another user")
+	}
+	sock, _ := serve(t, 4242)
+	if err := os.Chmod(sock, 0o666); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(filepath.Dir(sock), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	py := `import socket,sys
+s=socket.socket(socket.AF_UNIX,socket.SOCK_STREAM); s.connect(sys.argv[1])
+s.sendall(b"POST /logs HTTP/1.1\r\nHost: h\r\nContent-Length: 2\r\n\r\n{}")
+s.settimeout(3)
+try:
+    d=s.recv(100)
+except Exception:
+    d=b""
+sys.exit(0 if d.startswith(b"HTTP/1.1 200") else 3)`
+	cmd := exec.Command("python3", "-c", py, sock)
+	cmd.SysProcAttr = &syscall.SysProcAttr{Credential: &syscall.Credential{Uid: 65534, Gid: 65534}}
+	if err := cmd.Run(); err == nil {
+		t.Fatal("uid 65534 read the logs of a helper owned by uid 4242")
+	}
+	// The owner's side (root here) reads them.
+	if _, _, err := remote.Dial(sock).Logs(context.Background(), 0); err != nil {
+		t.Fatalf("root: %v", err)
+	}
+}

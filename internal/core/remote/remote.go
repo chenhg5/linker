@@ -52,7 +52,12 @@ type (
 		// version reinstalls it.
 		Linker string
 	}
-	errResp struct{ Error string }
+	errResp  struct{ Error string }
+	logsReq  struct{ Since int64 }
+	logsResp struct {
+		Lines []core.NumberedLine
+		Next  int64
+	}
 )
 
 // Handler serves c. Config checks (what the core may be told to run) are
@@ -149,6 +154,20 @@ func Handler(c core.Core) http.Handler {
 		}
 		conns, next, err := hs.ClosedConnections(q.Since)
 		return closedResp{Conns: conns, Next: next}, err
+	})
+	// Read-only, like /closed: the core's log lines after a cursor. The
+	// helper's socket answers its owner (and root) only.
+	logs := core.NewLogRing(2000)
+	if ls, ok := c.(core.LogSource); ok {
+		ls.SetLogSink(logs.Add)
+	}
+	h("/logs", func(r *http.Request) (any, error) {
+		var q logsReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		lines, next := logs.Since(q.Since)
+		return logsResp{Lines: lines, Next: next}, nil
 	})
 	h("/close", func(r *http.Request) (any, error) {
 		var q closeReq
@@ -275,6 +294,14 @@ func (c *Client) LinkerVersionContext(ctx context.Context) (string, error) {
 }
 
 // Ping reports whether the helper answers.
+// Logs returns the helper core's log lines after since and the cursor
+// for the next call. A helper of an earlier version has none: an error.
+func (c *Client) Logs(ctx context.Context, since int64) ([]core.NumberedLine, int64, error) {
+	var r logsResp
+	err := c.call(ctx, "/logs", logsReq{Since: since}, &r)
+	return r.Lines, r.Next, err
+}
+
 func (c *Client) Ping(ctx context.Context) error { return c.call(ctx, "/info", nil, nil) }
 
 func (c *Client) info() infoResp {
