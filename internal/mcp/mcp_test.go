@@ -227,3 +227,73 @@ func TestProfileMigrationTools(t *testing.T) {
 		t.Fatal("wrong migration routes")
 	}
 }
+
+func TestProfileRouterAndUpdateTools(t *testing.T) {
+	type sent struct {
+		call string
+		body map[string]any
+	}
+	var got []sent
+	call := func(_ context.Context, method, path string, in, out any) error {
+		body, _ := in.(map[string]any)
+		got = append(got, sent{method + " " + path, body})
+		*(out.(*json.RawMessage)) = json.RawMessage(`{"ok":true}`)
+		return nil
+	}
+	res := run(t, call,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_profile","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"check_profile","arguments":{"yaml":"mode: rule\n"}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"import_clash_profile","arguments":{"yaml":"proxies: []\n","dry_run":true,"override":["mode"]}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"cancel_update","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"set_router_mode","arguments":{"enabled":true,"interfaces":["br-lan"],"dry_run":true}}}`,
+	)
+	want := []string{"GET /v1/profile", "POST /v1/profile/check", "POST /v1/profile/import-clash", "POST /v1/update/cancel", "POST /v1/gateway"}
+	if len(got) != len(want) {
+		t.Fatal(got)
+	}
+	for i, w := range want {
+		if got[i].call != w {
+			t.Fatalf("call %d: %s, want %s", i, got[i].call, w)
+		}
+	}
+	// get_profile never asks for secrets.
+	if got[0].call != "GET /v1/profile" {
+		t.Fatal(got[0])
+	}
+	if got[1].body["yaml"] != "mode: rule\n" {
+		t.Fatal(got[1].body)
+	}
+	if b := got[2].body; b["yaml"] != "proxies: []\n" || b["dry_run"] != true || len(b["override"].([]any)) != 1 {
+		t.Fatal(b)
+	}
+	if b := got[4].body; b["enabled"] != true || b["dry_run"] != true || b["interfaces"].([]any)[0] != "br-lan" {
+		t.Fatal(b)
+	}
+	for _, r := range res {
+		if r["result"].(map[string]any)["isError"] != false {
+			t.Fatal(r)
+		}
+	}
+}
+
+func TestNewToolAnnotations(t *testing.T) {
+	want := map[string]bool{"get_profile": true, "check_profile": true, "import_clash_profile": false, "cancel_update": false, "set_router_mode": false}
+	for _, tl := range tools {
+		ro, ok := want[tl.Name]
+		if !ok {
+			continue
+		}
+		delete(want, tl.Name)
+		if got, _ := tl.Annotations["readOnlyHint"].(bool); got != ro {
+			t.Errorf("%s readOnlyHint = %v, want %v", tl.Name, got, ro)
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("missing tools: %v", want)
+	}
+	for _, tl := range tools {
+		if tl.Name == "set_router_mode" && tl.Annotations["destructiveHint"] != true {
+			t.Error("set_router_mode changes every LAN device's route: mark it destructive")
+		}
+	}
+}
