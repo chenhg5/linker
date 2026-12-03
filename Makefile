@@ -166,8 +166,9 @@ openwrt:
 
 # Linux only: bin/linux/linker-app (Wails v3, cgo + GTK 4 + WebKitGTK 6.0;
 # apt install libgtk-4-dev libwebkitgtk-6.0-dev) and the CLI beside it, as
-# the packages ship them. `make linux-package` then makes the .deb (and the
-# AppImage with APPIMAGETOOL set) in dist/; see scripts/linux-package.sh.
+# the packages ship them. `make linux-package` then makes the .deb (the .rpm
+# with rpmbuild installed, the AppImage with APPIMAGETOOL set) in dist/; see
+# scripts/linux-package.sh.
 linux-app:
 	@test "$$(uname)" = Linux || { echo "make linux-app needs Linux"; exit 1; }
 	mkdir -p bin/linux
