@@ -268,7 +268,9 @@ func (c *compiler) run() (*Result, error) {
 		for _, w := range nc.Warnings {
 			c.warn("node %q: %s", n.Name, w)
 		}
-		if v := r.Chains[n.Name]; v != "" {
+		if v := r.Chains[n.Name]; v != "" && !n.MissingCredentials {
+			// (A node without credentials is a block outbound, which has
+			// no detour: it goes nowhere, through nothing.)
 			// Proxy chain: the node's own connection goes out via v. For a
 			// node behind ShadowTLS that is the ShadowTLS layer, which dials
 			// the server; for WireGuard, the endpoint.

@@ -1485,8 +1485,8 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		// rules stays.
 		if i := slices.IndexFunc(p.Proxies, func(e profile.ProxyEntry) bool {
 			return e.URI == "" && e.Node.MissingCredentials && e.Node.Name == n.Name && node.SameDestination(e.Node, n)
-		}); i >= 0 && n.HasCredentials() {
-			n.MissingCredentials = false
+		}); i >= 0 && (len(p.Proxies[i].Node.MissingFields) == 0 || n.Supplies(p.Proxies[i].Node.MissingFields)) {
+			n.MissingCredentials, n.MissingFields = false, nil
 			p.Proxies[i] = profile.ProxyEntry{Node: n}
 			res.Filled = append(res.Filled, n.Name)
 			continue
@@ -2220,8 +2220,8 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 // their credentials again (given by hand after a restore).
 func clearRestoredMarks(p *profile.Profile) {
 	for i := range p.Proxies {
-		if n := &p.Proxies[i].Node; n.MissingCredentials && n.HasCredentials() {
-			n.MissingCredentials = false
+		if n := &p.Proxies[i].Node; n.MissingCredentials && n.Supplies(n.MissingFields) {
+			n.MissingCredentials, n.MissingFields = false, nil
 		}
 	}
 }

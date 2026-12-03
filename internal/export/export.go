@@ -186,8 +186,16 @@ func Export(items []Item, format string, secrets bool) (*Result, error) {
 	return res, nil
 }
 
+// ErrMissingCredentials: the node was restored without its credentials
+// and has no link until they are given.
+var ErrMissingCredentials = errors.New("this node was restored without its password, UUID or key; give them first (import its link again)")
+
 // Share returns one node's share link (placeholders unless secrets).
 func Share(n node.Node, secrets bool) (string, []string, error) {
+	if n.MissingCredentials {
+		// A link with empty credentials would look usable and isn't.
+		return "", nil, ErrMissingCredentials
+	}
 	if !secrets {
 		n = n.WithPlaceholders()
 	}

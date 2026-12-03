@@ -318,6 +318,7 @@ func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []
 			if len(o.Required) > 0 {
 				// Kept, groups and rules with it, but connecting nowhere.
 				e.Node.MissingCredentials = true
+				e.Node.MissingFields = slices.Clone(o.Required)
 				missing = append(missing, n.Name)
 			}
 			continue

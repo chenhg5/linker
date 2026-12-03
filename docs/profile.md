@@ -476,22 +476,32 @@ gateway:
 
 [Configuration backups](backups.md) preserve this profile, including
 `network_policies`, with personal select-group choices in a versioned JSON
-file. No new profile fields are needed. Exports omit credentials and URLs
+file. Exports omit credentials and URLs
 unless explicitly included. Restoring keeps current system-proxy and
 enhanced-mode activation and excludes update handoff state.
 
 A node restored from a backup without its credentials, with none on this
 computer for a node of the same name and destination, carries
-`missing_credentials: true`. It stays in its groups and rules but connects
+`missing_credentials: true` and, in `missing_fields`, the names of the
+credential fields left out (`password`, `uuid`, `username`,
+`wireguard.private_key`, …). It stays in its groups and rules but connects
 nowhere: it is compiled to an outbound that refuses every connection, so no
 placeholder ever reaches its server, and node exports leave it out (skip code
 `missing-credentials`). Importing its share link again (same name and
-destination) fills it in place and clears the mark; so does giving its
-password, UUID or key in the profile.
+destination) with those fields fills it in place and clears the mark; so does
+giving every field in `missing_fields` in the profile. The mark is not cleared
+merely because the node would work without them: socks, http and hysteria
+nodes log in without credentials too, and must not connect unauthenticated
+by accident. A single share link (`linker node share`) is refused for a
+marked node, as exports leave it out.
+
+An older Linker does not know the mark: it drops `missing_credentials`, and
+a marked trojan, shadowsocks or vmess node then fails to load. Give the
+credentials before going back to an older version.
 
 ```yaml
 proxies:
-  - {name: Tokyo, type: trojan, server: jp.example.com, port: 443, missing_credentials: true}
+  - {name: Tokyo, type: trojan, server: jp.example.com, port: 443, missing_credentials: true, missing_fields: [password]}
 ```
 
 ## Import Surge configurations

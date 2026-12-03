@@ -177,3 +177,70 @@ func outboundType(t *testing.T, cfg []byte, tag string) string {
 	}
 	return ""
 }
+
+// socks, http and hysteria log in without credentials too: restored
+// without theirs they stay marked (blocked) after the restore is applied,
+// and the mark goes only when the missing fields are given again.
+func TestRestoreKeepsMarksForOptionalCredentials(t *testing.T) {
+	src, _ := newBackupService(t)
+	links := "socks5://sockuser:sockpass@198.51.100.1:1080#Sock\nhttp://httpuser:httppass@198.51.100.2:8080#Web"
+	if _, err := src.ImportNodes(api.ImportRequest{Text: links}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := src.ImportNodes(api.ImportRequest{Text: "proxies:\n  - {name: Hy, type: hysteria, server: 198.51.100.3, port: 443, auth-str: hypass, up: 10, down: 50}\n"}); err != nil {
+		t.Fatal(err)
+	}
+	pub, err := src.ExportBackup(api.BackupExportRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dst, _ := newBackupService(t)
+	v, err := dst.PreviewRestore(api.RestorePreviewRequest{Data: pub.Data})
+	if err != nil || !v.CanApply {
+		t.Fatalf("preview: %+v %v", v, err)
+	}
+	if _, err := dst.RestoreBackup(api.RestoreRequest{PreviewID: v.PreviewID}); err != nil {
+		t.Fatal(err)
+	}
+	marked := func() map[string]bool {
+		out := map[string]bool{}
+		nodes, _ := dst.Nodes(false)
+		for _, n := range nodes.Nodes {
+			out[n.Name] = n.MissingCredentials
+		}
+		return out
+	}
+	m := marked()
+	for _, name := range []string{"Sock", "Web", "Hy"} {
+		if !m[name] {
+			t.Fatalf("%s lost its mark on apply: %v", name, m)
+		}
+	}
+	cfg, err := dst.Compiled()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"Sock", "Web", "Hy"} {
+		if typ := outboundType(t, cfg, name); typ != "block" {
+			t.Fatalf("%s is a %q outbound", name, typ)
+		}
+	}
+	// The socks link without its user and password does not fill it.
+	if res, err := dst.ImportNodes(api.ImportRequest{Text: "socks5://198.51.100.1:1080#Sock"}); err != nil || len(res.Filled) != 0 {
+		t.Fatalf("filled without credentials: %+v %v", res, err)
+	}
+	if !marked()["Sock"] {
+		t.Fatal("mark cleared without credentials")
+	}
+	// With them it is filled, and works again.
+	if res, err := dst.ImportNodes(api.ImportRequest{Text: "socks5://sockuser:sockpass@198.51.100.1:1080#Sock"}); err != nil || len(res.Filled) != 1 {
+		t.Fatalf("fill: %+v %v", res, err)
+	}
+	if marked()["Sock"] {
+		t.Fatal("still marked")
+	}
+	cfg, _ = dst.Compiled()
+	if typ := outboundType(t, cfg, "Sock"); typ != "socks" {
+		t.Fatalf("Sock is a %q outbound", typ)
+	}
+}

@@ -8,6 +8,8 @@ package node
 import (
 	"errors"
 	"fmt"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -101,17 +103,75 @@ type Node struct {
 	// password, UUID or key, with none on this computer to put back. It
 	// is kept (groups and rules stay as they were) but connects nowhere:
 	// it compiles to an outbound that refuses every connection, and no
-	// placeholder is ever sent to its server. Giving the credentials
-	// (HasCredentials) clears it.
-	MissingCredentials bool `yaml:"missing_credentials,omitempty" json:"missing_credentials,omitempty"`
+	// placeholder is ever sent to its server. MissingFields names what
+	// was left out (CredentialFields names); the mark is cleared once
+	// every one of them is given again (Supplies), never merely because
+	// the node would validate: socks, http and hysteria log in without
+	// credentials too.
+	MissingCredentials bool     `yaml:"missing_credentials,omitempty" json:"missing_credentials,omitempty"`
+	MissingFields      []string `yaml:"missing_fields,omitempty" json:"missing_fields,omitempty"`
 }
 
-// HasCredentials reports whether the node has what its protocol needs
-// to log in (a password, UUID or key), whatever MissingCredentials says.
-func (n Node) HasCredentials() bool {
-	m := n
-	m.MissingCredentials = false
-	return m.Validate() == nil
+// CredentialFields names the credential fields n has set: the fields a
+// backup without credentials leaves out.
+func (n Node) CredentialFields() []string {
+	out := []string{}
+	for k, v := range map[string]string{"password": n.Password, "uuid": n.UUID, "username": n.Username, "obfs_password": n.ObfsPassword, "plugin_opts": n.PluginOp,
+		"private_key": n.PrivateKey, "private_key_passphrase": n.PrivateKeyPassphrase} {
+		if v != "" {
+			out = append(out, k)
+		}
+	}
+	if t := n.Transport; t != nil {
+		if len(t.Headers) > 0 {
+			out = append(out, "transport.headers")
+		}
+		if t.Path != "" {
+			out = append(out, "transport.path")
+		}
+		if t.ServiceName != "" {
+			out = append(out, "transport.service_name")
+		}
+	}
+	if n.TLS != nil && n.TLS.Reality != nil {
+		if n.TLS.Reality.PublicKey != "" {
+			out = append(out, "tls.reality.public_key")
+		}
+		if n.TLS.Reality.ShortID != "" {
+			out = append(out, "tls.reality.short_id")
+		}
+	}
+	if w := n.WireGuard; w != nil {
+		if w.PrivateKey != "" {
+			out = append(out, "wireguard.private_key")
+		}
+		for i, p := range w.Peers {
+			if p.PreSharedKey != "" {
+				out = append(out, fmt.Sprintf("wireguard.peers.%d.pre_shared_key", i))
+			}
+		}
+	}
+	if n.ShadowTLS != nil && n.ShadowTLS.Password != "" {
+		out = append(out, "shadow_tls.password")
+	}
+	sort.Strings(out)
+	return out
+}
+
+// Supplies reports whether n has every one of the credential fields
+// missing (a marked node's MissingFields). Nothing named: false, so a
+// mark without a list is cleared only by giving the node again.
+func (n Node) Supplies(missing []string) bool {
+	if len(missing) == 0 {
+		return false
+	}
+	have := n.CredentialFields()
+	for _, f := range missing {
+		if !slices.Contains(have, f) {
+			return false
+		}
+	}
+	return true
 }
 
 // Transport is the V2Ray-style transport carried under the protocol.
@@ -193,21 +253,21 @@ func (n *Node) Validate() error {
 	if n.Port <= 0 || n.Port > 65535 {
 		return fmt.Errorf("node %q: port %d out of range", n.Name, n.Port)
 	}
-	if n.MissingCredentials {
-		// It connects nowhere until its credentials are given.
-		return nil
-	}
+	// need: the credential checks apply. A node restored without its
+	// credentials skips only those (it connects nowhere until they are
+	// given); everything else is checked as usual.
+	need := !n.MissingCredentials
 	switch n.Type {
 	case TypeShadowsocks:
-		if n.Method == "" || n.Password == "" {
+		if n.Method == "" || (need && n.Password == "") {
 			return fmt.Errorf("node %q: shadowsocks needs method and password", n.Name)
 		}
 	case TypeVMess, TypeVLESS:
-		if n.UUID == "" {
+		if need && n.UUID == "" {
 			return fmt.Errorf("node %q: %s needs a uuid", n.Name, n.Type)
 		}
 	case TypeTrojan, TypeHysteria2, TypeAnyTLS:
-		if n.Password == "" {
+		if need && n.Password == "" {
 			return fmt.Errorf("node %q: %s needs a password", n.Name, n.Type)
 		}
 	case TypeHysteria:
@@ -215,11 +275,11 @@ func (n *Node) Validate() error {
 			return fmt.Errorf("node %q: hysteria needs up and down bandwidth (Mbps)", n.Name)
 		}
 	case TypeTUIC:
-		if n.UUID == "" {
+		if need && n.UUID == "" {
 			return fmt.Errorf("node %q: tuic needs a uuid", n.Name)
 		}
 	case TypeSnell:
-		if n.Password == "" {
+		if need && n.Password == "" {
 			return fmt.Errorf("node %q: snell needs a psk", n.Name)
 		}
 		switch n.Version {
@@ -236,18 +296,18 @@ func (n *Node) Validate() error {
 			return fmt.Errorf("node %q: snell v6 has no obfs", n.Name)
 		}
 	case TypeSSH:
-		if n.Username == "" {
+		if need && n.Username == "" {
 			return fmt.Errorf("node %q: ssh needs a username", n.Name)
 		}
 	case TypeWireGuard:
-		if err := n.WireGuard.validate(); err != nil {
+		if err := n.WireGuard.validate(need); err != nil {
 			return fmt.Errorf("node %q: %w", n.Name, err)
 		}
 	case TypeSOCKS, TypeHTTP:
 	default:
 		return fmt.Errorf("node %q: unsupported type %q", n.Name, n.Type)
 	}
-	if n.TLS != nil && n.TLS.Reality != nil && n.TLS.Reality.PublicKey == "" {
+	if need && n.TLS != nil && n.TLS.Reality != nil && n.TLS.Reality.PublicKey == "" {
 		return fmt.Errorf("node %q: reality needs a public key", n.Name)
 	}
 	for _, p := range n.Ports {
@@ -262,15 +322,17 @@ func (n *Node) Validate() error {
 		if st.Version != 2 && st.Version != 3 {
 			return fmt.Errorf("node %q: shadow_tls version %d, want 2 or 3", n.Name, st.Version)
 		}
-		if st.Password == "" || st.SNI == "" {
+		if (need && st.Password == "") || st.SNI == "" {
 			return fmt.Errorf("node %q: shadow_tls needs a password and an sni", n.Name)
 		}
 	}
 	return nil
 }
 
-func (w *WireGuard) validate() error {
-	if w == nil || w.PrivateKey == "" {
+// validate checks the WireGuard settings; the private key only with
+// needKey.
+func (w *WireGuard) validate(needKey bool) error {
+	if w == nil || (needKey && w.PrivateKey == "") {
 		return errors.New("wireguard needs a private key")
 	}
 	if len(w.LocalAddress) == 0 {
