@@ -4,10 +4,16 @@ package main
 
 import "errors"
 
-func clashHandlerSupported() bool { return false }
+// clashSystem: this build cannot change the clash:// handler.
+type clashSystem struct{}
 
-func clashHandlerTakeOver() (string, error) {
-	return "", errors.New("this build cannot open clash:// links")
+func (clashSystem) Supported() bool          { return false }
+func (clashSystem) ID() string               { return "" }
+func (clashSystem) Current() (string, error) { return "", nil }
+func (clashSystem) Snapshot() (string, error) {
+	return "", nil
 }
-
-func clashHandlerRestore(string) error { return nil }
+func (clashSystem) TakeOver() error {
+	return errors.New("this build cannot open clash:// links")
+}
+func (clashSystem) Restore(string) error { return nil }

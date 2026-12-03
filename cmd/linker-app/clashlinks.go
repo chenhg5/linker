@@ -1,84 +1,36 @@
 package main
 
 import (
-	"encoding/json"
-	"errors"
+	"log"
 	"net/http"
-	"os"
 	"path/filepath"
-	"sync"
+
+	"github.com/chenhg5/linker/internal/clashlink"
 )
 
-// clashLinks: whether clash:// links open Linker. Providers' "one-click
-// import" buttons use clash://install-config; Linker takes only that
-// action from them, the same as linker://install-config. It is off by
-// default and never claimed at install time, so another client already set
-// up keeps its links: turning it on makes Linker the system's handler, and
-// turning it off puts back the one that was there (clashlinks_*.go).
-type clashLinks struct {
-	path string
-
-	mu sync.Mutex
-	st clashState
-}
-
-// clashState is kept in the app's data folder (clash-links.json).
-type clashState struct {
-	On bool `json:"on"`
-	// Previous is the handler before Linker took over (an identifier per
-	// system: a bundle id, a .desktop file, a registry command), to put back.
-	Previous string `json:"previous,omitempty"`
-}
+// clashLinks is the Settings switch "Open clash:// links": providers'
+// one-click import buttons open clash://install-config, which Linker then
+// reads as linker://install-config (only that action). The rules (nothing
+// claimed until it is on, the previous handler put back, the state read
+// from the system) are internal/clashlink's; clashSystem is this system's
+// registration (clashlinks_*.go). Not in Linker Preview.
+type clashLinks struct{ m *clashlink.Manager }
 
 func newClashLinks(home string) *clashLinks {
-	c := &clashLinks{path: filepath.Join(home, "clash-links.json")}
-	if b, err := os.ReadFile(c.path); err == nil {
-		_ = json.Unmarshal(b, &c.st)
+	if isPreview() {
+		return &clashLinks{}
 	}
-	return c
+	m := clashlink.Open(filepath.Join(home, "clash-links.json"), clashSystem{})
+	m.Log = log.Printf
+	return &clashLinks{m: m}
 }
 
-// supported: this system and build can take over clash:// (not the
-// preview app: links are the release app's).
-func (c *clashLinks) supported() bool { return c != nil && !isPreview() && clashHandlerSupported() }
+func (c *clashLinks) supported() bool { return c != nil && c.m != nil && c.m.Supported() }
+func (c *clashLinks) on() bool        { return c.supported() && c.m.On() }
 
-func (c *clashLinks) on() bool {
-	if !c.supported() {
-		return false
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.st.On
-}
-
-// set turns the takeover on or off.
-func (c *clashLinks) set(on bool) error {
-	if !c.supported() {
-		return errors.New("this system or build cannot open clash:// links")
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if on == c.st.On {
-		return nil
-	}
-	if on {
-		prev, err := clashHandlerTakeOver()
-		if err != nil {
-			return err
-		}
-		c.st = clashState{On: true, Previous: prev}
-	} else {
-		if err := clashHandlerRestore(c.st.Previous); err != nil {
-			return err
-		}
-		c.st = clashState{}
-	}
-	b, _ := json.Marshal(c.st)
-	return os.WriteFile(c.path, b, 0o600)
-}
-
-// routes: GET /v1/app/clash-links is {"supported", "on"}; PUT with {"on"}
-// turns it on or off.
+// routes: GET /v1/app/clash-links is {"supported", "on"} as the system
+// has it now; PUT with {"on"} turns it on or off. The desktop app only
+// (no CLI or MCP: it changes this computer's link handlers).
 func (c *clashLinks) routes(w http.ResponseWriter, r *http.Request) bool {
 	if r.URL.Path != "/v1/app/clash-links" {
 		return false
@@ -93,8 +45,12 @@ func (c *clashLinks) routes(w http.ResponseWriter, r *http.Request) bool {
 			writeAppJSON(w, http.StatusBadRequest, map[string]any{"error": "bad_request", "message": err.Error()})
 			return true
 		}
-		if err := c.set(req.On); err != nil {
-			writeAppJSON(w, http.StatusConflict, map[string]any{"error": "unavailable", "message": err.Error(), "retryable": false})
+		if !c.supported() {
+			writeAppJSON(w, http.StatusConflict, map[string]any{"error": "unavailable", "message": "this system or build cannot open clash:// links", "retryable": false})
+			return true
+		}
+		if err := c.m.Set(req.On); err != nil {
+			writeAppJSON(w, http.StatusConflict, map[string]any{"error": "unavailable", "message": err.Error(), "retryable": false, "on": c.on()})
 			return true
 		}
 	default:

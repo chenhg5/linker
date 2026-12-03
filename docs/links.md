@@ -57,27 +57,53 @@ did. So:
 ### clash:// links
 
 Providers' "one-click import" buttons open `clash://install-config?url=…`.
-**Settings → Open clash:// links** (off by default, desktop app only) makes
+**Settings → Open clash:// links** (off by default) makes
 Linker take them: they work exactly like `linker://install-config` (the
 same checks, always asking first), and every other `clash://` action only
 brings the window up. Linker never claims `clash://` when it is installed,
-so a client already set up keeps its links until you turn this on; turning it
-off gives them back to the app that had them.
+so a client already set up keeps its links until you turn this on.
 
-- **Windows**: `HKEY_CURRENT_USER\Software\Classes\clash` points at Linker
-  while it is on; the command registered there before is put back when it is
-  turned off (a machine-wide handler comes back by itself).
-- **Linux**: `xdg-mime default dev.linker.app.desktop x-scheme-handler/clash`;
-  the previous default is put back. The `.desktop` file does not list
-  `clash`, so Linker is not offered for these links while it is off. Not
-  available when the `.desktop` file is not installed (an AppImage not
-  integrated with the desktop).
-- **macOS**: Linker asks Launch Services to make it the handler and puts the
-  previous app back when it is turned off. `Info.plist` does not declare
-  `clash`. If no app had the links before, macOS keeps Linker as their
-  handler after it is turned off; Linker then only brings its window up for
-  them.
+- **Desktop app only.** It changes this computer's link handlers, so it is
+  in the app's Settings (`GET`/`PUT /v1/app/clash-links` on the app's own
+  backend) and not in the CLI, MCP or the daemon API.
+- **The switch shows the system, not a saved flag.** When you start Linker
+  or open Settings, it asks the system who handles `clash://` now. If you
+  later choose another client for these links, the switch turns off by
+  itself and Linker forgets what it saved.
+- **Turning it off** puts back the handler from before, but only while
+  Linker is still the handler: a newer choice is never overwritten. If the
+  previous app cannot be put back (it was uninstalled, or there was none on
+  macOS), Linker stays registered but treats the links as off and only
+  brings its window up for them.
+- **Windows**: the whole `HKEY_CURRENT_USER\Software\Classes\clash` key is
+  saved, then pointed at Linker, and the saved key is put back when it is
+  turned off (with no per-user key before, the key is removed and a
+  machine-wide handler applies again). If the app moved, the key is
+  updated at the next start. When an app was chosen for `clash` in
+  **Settings → Apps → Default apps** (a `UserChoice` under
+  `…\Shell\Associations\UrlAssociations\clash`), Windows uses that one
+  and apps cannot change it: Linker says so instead of turning on; choose
+  Linker there.
+- **Linux**: while it is on, Linker writes
+  `~/.local/share/applications/dev.linker.app-clash.desktop` (hidden,
+  declaring `x-scheme-handler/clash`, pointing at this executable or
+  AppImage) and runs `xdg-mime default` with it. The packaged
+  `dev.linker.app.desktop` does not list `clash`, so Linker is not offered
+  for these links while it is off. Turning it off makes the previous default
+  the default again, removes only Linker's entry from the `clash` lines of
+  `~/.config/mimeapps.list` and `~/.local/share/applications/mimeapps.list`
+  (other apps stay), and deletes that file. Needs `xdg-mime`.
+- **macOS**: Linker asks Launch Services to make it the handler (macOS may
+  confirm this a moment later) and puts the previous app back when it is
+  turned off. `Info.plist` does not declare `clash`.
 - Linker Preview does not offer it.
+- **Before uninstalling**, turn it off so the previous client gets its links
+  back. If Linker was removed with it on: on Windows delete
+  `HKEY_CURRENT_USER\Software\Classes\clash` (or reinstall your client); on
+  Linux delete `dev.linker.app-clash.desktop` and run `xdg-mime default
+  <client>.desktop x-scheme-handler/clash`; on macOS open a `clash://` link
+  once with your client, or reinstall it. Linker's saved state is
+  `clash-links.json` in its data folder.
 
 The CLI daemon (`linker daemon run`) does not open links; use the CLI there
 (`linker mode set --mode global`).

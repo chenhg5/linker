@@ -118,6 +118,8 @@ export default function Settings() {
       setClashState(await api.setClashLinks(on));
     } catch (e) {
       toast.fail(e);
+      // Show what the system has now (macOS may confirm a takeover later).
+      api.clashLinks().then((v) => v && setClashState(v));
     } finally {
       setClashBusy(false);
     }
