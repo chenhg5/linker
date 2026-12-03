@@ -1531,6 +1531,7 @@ async function languageAndKeys(browser, base, api, shots) {
       await page.route("**/v1/app", app);
       await page.route("**/v1/app/action", action);
       await page.route("**/v1/app/action/*", answer);
+      await page.route("**/v1/app/clash-links", (r) => r.fulfill({ json: { supported: false, on: false } }));
       await page.goto(`${base}/#home`);
       await page.reload();
       const dlg = page.getByRole("dialog", { name: "Allow this link?" });
@@ -1598,7 +1599,39 @@ async function languageAndKeys(browser, base, api, shots) {
       await page.unroute("**/v1/app/action/*", answer);
       await page.unroute("**/v1/app/action", action);
       await page.unroute("**/v1/app", app);
+      await page.unroute("**/v1/app/clash-links");
     });
+    await step(page, problems, shots, "Settings: the clash:// takeover switch (desktop app only) asks the app to turn it on", async () => {
+      let state = { supported: true, on: false };
+      const puts = [];
+      await page.route("**/v1/app", (r) => r.fulfill({ json: { app: true, restart: true } }));
+      await page.route("**/v1/app/action", (r) => r.fulfill({ status: 204, body: "" }));
+      await page.route("**/v1/app/clash-links", (r) => {
+        if (r.request().method() === "PUT") {
+          puts.push(r.request().postDataJSON());
+          state = { ...state, on: r.request().postDataJSON().on };
+        }
+        return r.fulfill({ json: state });
+      });
+      await page.goto(`${base}/#settings`);
+      await page.reload();
+      const sw = page.getByRole("switch", { name: "Open clash:// links" });
+      await sw.waitFor({ timeout: 8000 });
+      if ((await sw.getAttribute("aria-checked")) !== "false") throw new Error("the takeover starts on");
+      await sw.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shots, "settings-clash-links.png") });
+      await sw.click();
+      await until(async () => (await sw.getAttribute("aria-checked")) === "true", "switch on");
+      if (JSON.stringify(puts) !== JSON.stringify([{ on: true }])) throw new Error(`puts ${JSON.stringify(puts)}`);
+      await page.unroute("**/v1/app/clash-links");
+      await page.unroute("**/v1/app/action");
+      await page.unroute("**/v1/app");
+      // Outside the desktop app the row is not there (and nothing asks for it).
+      await page.reload();
+      await page.getByRole("switch").first().waitFor();
+      if (await page.getByRole("switch", { name: "Open clash:// links" }).count()) throw new Error("the switch shows without the app");
+    });
+
     await step(page, problems, shots, "dialogs: focus moves in, Tab stays inside, Esc closes and gives focus back", async () => {
       await page.goto(`${base}/#locations`);
       await page.reload();

@@ -54,6 +54,31 @@ did. So:
   `x-scheme-handler/linker`. Opening a link while Linker runs hands it to the
   running app; this needs a D-Bus session (any desktop session has one).
 
+### clash:// links
+
+Providers' "one-click import" buttons open `clash://install-config?url=…`.
+**Settings → Open clash:// links** (off by default, desktop app only) makes
+Linker take them: they work exactly like `linker://install-config` (the
+same checks, always asking first), and every other `clash://` action only
+brings the window up. Linker never claims `clash://` when it is installed,
+so a client already set up keeps its links until you turn this on; turning it
+off gives them back to the app that had them.
+
+- **Windows**: `HKEY_CURRENT_USER\Software\Classes\clash` points at Linker
+  while it is on; the command registered there before is put back when it is
+  turned off (a machine-wide handler comes back by itself).
+- **Linux**: `xdg-mime default dev.linker.app.desktop x-scheme-handler/clash`;
+  the previous default is put back. The `.desktop` file does not list
+  `clash`, so Linker is not offered for these links while it is off. Not
+  available when the `.desktop` file is not installed (an AppImage not
+  integrated with the desktop).
+- **macOS**: Linker asks Launch Services to make it the handler and puts the
+  previous app back when it is turned off. `Info.plist` does not declare
+  `clash`. If no app had the links before, macOS keeps Linker as their
+  handler after it is turned off; Linker then only brings its window up for
+  them.
+- Linker Preview does not offer it.
+
 The CLI daemon (`linker daemon run`) does not open links; use the CLI there
 (`linker mode set --mode global`).
 

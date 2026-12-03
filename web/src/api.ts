@@ -753,6 +753,10 @@ export const api = {
   // web: the LAN web UI of `linker daemon run --web-addr` (a router).
   appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; web?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
   webLogout: () => call<{ signed_in: boolean }>("POST", "/v1/web/logout"),
+  // The desktop app only (null elsewhere): whether clash:// links (providers'
+  // one-click import) open Linker; docs/links.md.
+  clashLinks: () => call<{ supported: boolean; on: boolean }>("GET", "/v1/app/clash-links", undefined, 3000).catch(() => null),
+  setClashLinks: (on: boolean) => call<{ supported: boolean; on: boolean }>("PUT", "/v1/app/clash-links", { on }),
   // Notifications (docs/api.md): switches by kind, and the recent ones after since.
   notifications: (since = 0) => call<Notifications>("GET", `/v1/notifications?since=${since}`),
   setNotifications: (settings: Record<string, boolean>) => call<Notifications>("PATCH", "/v1/notifications", { settings }),

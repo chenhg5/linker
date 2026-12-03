@@ -309,6 +309,31 @@ func notPrintable(r rune) bool {
 	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || !unicode.IsPrint(r)
 }
 
+// FromClash reads a clash:// link (providers' one-click import buttons) as
+// the same link for scheme: clash://install-config?url=… becomes
+// linker://install-config?url=…. ok says raw was a clash:// link; from those
+// only install-config is taken (DecideClash).
+func FromClash(raw, scheme string) (string, bool) {
+	if len(raw) < len("clash:") || !strings.EqualFold(raw[:len("clash:")], "clash:") {
+		return raw, false
+	}
+	return scheme + raw[len("clash"):], true
+}
+
+// DecideClash is Decide for a clash:// link: only a subscription import is
+// taken; anything else only brings the window up.
+func DecideClash(raw, scheme string) (Action, Outcome, error) {
+	link, ok := FromClash(raw, scheme)
+	if !ok {
+		return Action{}, ShowWindow, errors.New("not a clash:// link")
+	}
+	a, outcome, err := Decide(link, scheme, nil)
+	if err == nil && a.Kind != KindInstall {
+		return Action{}, ShowWindow, errors.New("clash:// links may only add a subscription")
+	}
+	return a, outcome, err
+}
+
 // values checks that q has every required key and no others besides the
 // optional ones, each once, and returns them.
 func values(q url.Values, required, optional []string) (map[string]string, error) {
