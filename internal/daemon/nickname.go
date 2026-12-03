@@ -25,6 +25,7 @@ func (s *Service) SetNickname(req api.Nickname) (api.Change, error) {
 		return api.Change{}, reason(errorf(api.CodeNotFound, "node names: linker node list", "no node %q", req.Name), api.ReasonNodeNotFound, "name", req.Name)
 	}
 	p := s.prof.Clone()
+	prev := p.Nicknames[req.Name]
 	if nick == "" || nick == req.Name {
 		delete(p.Nicknames, req.Name)
 	} else {
@@ -38,6 +39,7 @@ func (s *Service) SetNickname(req api.Nickname) (api.Change, error) {
 		sm = sum(api.SumNicknameCleared, "%q is shown by its name", "name", req.Name)
 	}
 	ch := sm.change(api.Change{DryRun: req.DryRun, Revision: s.rev})
+	ch.Changed = prev != p.Nicknames[req.Name]
 	if req.DryRun {
 		return ch, nil
 	}

@@ -122,7 +122,11 @@ type Change struct {
 	Applied  bool   `json:"applied"`
 	Revision string `json:"revision"`
 	Reloaded bool   `json:"reloaded"`
-	Summary  string `json:"summary"`
+	// Changed is false when there was nothing to do: the profile, the
+	// choice or the state already was so (the revision stays the same).
+	// A dry run says whether applying it would change something.
+	Changed bool   `json:"changed"`
+	Summary string `json:"summary"`
 	// SummaryCode and SummaryArgs say the same as Summary for apps that
 	// translate (codes and value names: Summaries). Clients that do not
 	// know a code show Summary.

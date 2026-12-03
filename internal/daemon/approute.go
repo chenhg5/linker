@@ -82,6 +82,7 @@ func (s *Service) RouteApp(req api.AppRoute) (api.Change, error) {
 		if r, err := s.resolve(s.prof); err == nil {
 			if g, ok := r.Group(appGroup); ok && slices.Contains(g.Members, policy) {
 				ch := sm.change(api.Change{DryRun: req.DryRun, Revision: s.rev})
+				ch.Changed = s.st.Selected[appGroup] != policy
 				if req.DryRun {
 					return ch, nil
 				}
