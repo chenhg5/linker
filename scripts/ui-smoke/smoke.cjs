@@ -530,6 +530,7 @@ async function sweep(browser, base, theme, width, shots) {
       let supported = true;
       let view = { supported: true, ready: true, bindings: {}, active: {}, errors: {} };
       await page.route("**/v1/app", (route) => route.fulfill({ json: { app: true, restart: false, hotkeys: supported } }));
+      await page.route("**/v1/app/action", (route) => route.fulfill({ status: 204, body: "" }));
       await page.route("**/v1/app/hotkeys", async (route) => {
         if (route.request().method() === "PATCH") {
           const { action, key } = route.request().postDataJSON();
@@ -576,8 +577,8 @@ async function sweep(browser, base, theme, width, shots) {
       await page.reload();
       await page.waitForLoadState("networkidle");
       if (await section.count()) throw new Error("unsupported platform exposed shortcut settings");
-      await page.unroute("**/v1/app/hotkeys");
-      await page.unroute("**/v1/app");
+      // Keep the app fixture until this context closes: QuickLinkConfirm
+      // continues polling while the desktop page is mounted.
     });
   } finally {
     await ctx.close();
