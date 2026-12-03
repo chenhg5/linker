@@ -186,6 +186,8 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |
 | Save a backup file of the configuration | `linker profile backup` | `export_profile_backup` |
 | Scheduled backups on this computer (on/off, interval, how many kept; restore them like recovery points) | `linker autobackup show` / `autobackup set --enabled --interval 24h --keep 7 --dry-run` / `autobackup run` | `get_auto_backup` / `set_auto_backup` / `run_auto_backup` |
+| Upload backups to a WebDAV folder (public by default; credentials only encrypted with a passphrase). Passwords go on stdin, never on the command line; agents do not set them | `linker webdav show` / `webdav set --url https://… --username me --password - --enabled` / `webdav test` / `webdav upload --dry-run` | `get_webdav` / `set_webdav` (no passwords) / `test_webdav` / `upload_webdav_backup` |
+| Restore from a WebDAV backup (preview first; apply only what the person approved) | `linker webdav list` / `webdav restore --file <name>` then `linker profile restore --apply --preview <id>` | `list_webdav_backups` / `preview_profile_restore` (`webdav_file`) then `restore_profile` |
 | Install an update (only when the user asks) | `linker update install` (or `update download` first, which installs nothing) | `install_update {confirm: true}` |
 | Stop the update download under way | `linker update cancel` | `cancel_update` |
 

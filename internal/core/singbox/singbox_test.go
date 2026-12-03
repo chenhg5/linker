@@ -80,6 +80,8 @@ dns:
     - {match: cn, server: direct}
 proxies:
   - uri: "ss://` + "YWVzLTEyOC1nY206cHc" + `@1.2.3.4:8388#SS"
+  - {name: Restored, type: trojan, server: restored.example.com, port: 443, missing_credentials: true, missing_fields: [password]}
+  - {name: Restored SOCKS, type: socks, server: 10.0.0.3, port: 1080, missing_credentials: true, missing_fields: [password, username]}
   - uri: "vless://b831381d-6324-4d53-ad4f-8cda48b30811@us.example.com:443?flow=xtls-rprx-vision&security=reality&sni=www.apple.com&fp=chrome&pbk=0WOx43KCPMbdN4RKzO7dRrfqT0Q3ZCnZ3vOv3fGyO0A&sid=6ba85179&type=tcp#VLESS"
   - uri: "vless://b831381d-6324-4d53-ad4f-8cda48b30811@g.example.com:443?security=tls&type=grpc&serviceName=gun#GRPC"
   - uri: "trojan://pw@t.example.com:443?type=ws&path=%2Fws%3Fed%3D2048&host=t.example.com#TROJAN"
@@ -110,6 +112,7 @@ groups:
 via:
   SOCKS: TROJAN
   HTTP: Sticky
+  Restored: SS # a block outbound takes no detour
 rules:
   - DOMAIN-SUFFIX,example.net,Spread
   - DOMAIN-SUFFIX,example.edu,HTTP

@@ -248,6 +248,7 @@ func (s *Service) updateLogSecrets() {
 		}
 	}
 	// Longest first; very short values would mask ordinary words.
+	parts = append(parts, s.extraSecrets...)
 	parts = slices.DeleteFunc(parts, func(p string) bool { return len(p) < 4 })
 	sort.Slice(parts, func(i, j int) bool { return len(parts[i]) > len(parts[j]) })
 	parts = slices.Compact(parts)

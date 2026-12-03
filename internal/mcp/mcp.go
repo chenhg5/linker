@@ -169,6 +169,37 @@ func patch(path string) func(context.Context, Caller, map[string]any) (any, erro
 	}
 }
 
+// patchKeys is patch forwarding only keys: an argument the tool does not
+// declare (a password, say) never reaches the API.
+func patchKeys(path string, keys ...string) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		in := map[string]any{}
+		for _, k := range keys {
+			if v, ok := args[k]; ok {
+				in[k] = v
+			}
+		}
+		var out json.RawMessage
+		err := c(ctx, http.MethodPatch, path, in, &out)
+		return out, err
+	}
+}
+
+// postKeys is post forwarding only keys (no passphrase from an agent).
+func postKeys(path string, keys ...string) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		in := map[string]any{}
+		for _, k := range keys {
+			if v, ok := args[k]; ok {
+				in[k] = v
+			}
+		}
+		var out json.RawMessage
+		err := c(ctx, http.MethodPost, path, in, &out)
+		return out, err
+	}
+}
+
 // installUpdate replaces the running app, so it needs confirm=true: agents
 // call it only when the person asked for the update.
 func installUpdate(ctx context.Context, c Caller, args map[string]any) (any, error) {
@@ -209,7 +240,7 @@ func post(path string) func(context.Context, Caller, map[string]any) (any, error
 var tools = []tool{
 	{Name: "export_profile_backup", Description: "Export a versioned configuration document. Credentials and all URLs are omitted by default. include_secrets explicitly includes sensitive unencrypted credentials and URLs; handle the result as a private file. backup_id optionally exports a local recovery point.", InputSchema: schema(map[string]any{"include_secrets": boolean("explicitly include credentials and URLs; sensitive unencrypted file"), "backup_id": str("optional recovery point ID")}), Annotations: readOnly, call: post("/v1/profile/backup")},
 	{Name: "list_profile_backups", Description: "List metadata for the ten retained local full recovery points, without their credentials.", InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/profile/backups")},
-	{Name: "preview_profile_restore", Description: "Preview a configuration backup without applying it. Supply data or backup_id. Returns redacted changes, missing dependencies and an expiring preview_id. Missing credentials block apply; re-export with credentials to resolve them.", InputSchema: schema(map[string]any{"data": str("backup document JSON as text"), "backup_id": str("local recovery point ID")}), Annotations: readOnly, call: post("/v1/profile/restore/preview")},
+	{Name: "preview_profile_restore", Description: "Preview a configuration backup without applying it. Supply data, backup_id (a recovery point or scheduled backup) or webdav_file (from list_webdav_backups; an encrypted one opens with the saved passphrase only). Returns redacted changes, missing dependencies and an expiring preview_id.", InputSchema: schema(map[string]any{"data": str("backup document JSON as text"), "backup_id": str("local recovery point ID"), "webdav_file": str("a backup's name in the WebDAV folder")}), Annotations: readOnly, call: postKeys("/v1/profile/restore/preview", "data", "backup_id", "webdav_file")},
 	{Name: "restore_profile", Description: "Apply a previously reviewed preview_id if configuration and personal group choices have not changed. Writes a full local 0600 recovery point first. Preserves system-proxy/enhanced-mode activation and helper handoff state. dry_run validates without applying.", InputSchema: schema(map[string]any{"preview_id": str("ID from preview_profile_restore"), "dry_run": boolean("validate only")}, "preview_id"), Annotations: destructive, call: post("/v1/profile/restore")},
 	{Name: "status", Description: "Linker status: running or not, mode, local proxy address, system proxy, policy groups and what each currently uses. With many lines pass brief=true: groups then leave out their member lists (member_count says how many; list_groups or list_nodes has them).",
 		InputSchema: schema(map[string]any{"brief": boolean("leave out each group's member list")}), Annotations: readOnly, call: query("/v1/status")},
@@ -447,6 +478,25 @@ var tools = []tool{
 		}, "settings"), Annotations: changes, call: patch("/v1/notifications")},
 	{Name: "list_events", Description: "Recent routing decisions with reasons (speed picks with measured speeds, line switches, app route changes, reloads, moved connections). Use to explain why an app went through a line.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/events?limit=100")},
+	{Name: "get_webdav", Description: "Where backups are uploaded (a WebDAV folder): on or off, address, user, whether a password and passphrase are set (never their values), public or encrypted with credentials, how many are kept, the last upload or failure.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/backups/webdav")},
+	{Name: "set_webdav", Description: "Change where and how backups are uploaded; only the given fields change. Passwords and passphrases cannot be set here: the person sets them in the app or with linker webdav set --password -. A new server forgets the saved password. url must be https (http only on this computer or the local network). include_secrets needs a passphrase already set.",
+		InputSchema: schema(map[string]any{
+			"enabled":         boolean("upload after each scheduled backup"),
+			"url":             str("the folder's address"),
+			"username":        str("the WebDAV user"),
+			"include_secrets": boolean("upload credentials too, encrypted with the saved passphrase"),
+			"keep":            map[string]any{"type": "integer", "description": "how many of this device's backups to keep on the server, 1 to 100"},
+			"via_proxy":       boolean("upload through Linker's proxy (Linker must be on)"),
+			"device":          str("this computer's name in the file names"),
+			"dry_run":         boolean("show the setting as it would be; change nothing"),
+		}), Annotations: changes, call: patchKeys("/v1/backups/webdav", "enabled", "url", "username", "include_secrets", "keep", "via_proxy", "device", "dry_run")},
+	{Name: "list_webdav_backups", Description: "The Linker backups in the WebDAV folder, from every device, newest first: name, device, time, size, whether encrypted. Preview one with preview_profile_restore (webdav_file).",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/backups/webdav/files")},
+	{Name: "test_webdav", Description: "Check the WebDAV folder: make or find it, write a probe file, list and remove it.",
+		InputSchema: schema(map[string]any{"dry_run": boolean("check the setting and password only; contact no server")}), Annotations: changes, call: post("/v1/backups/webdav/test")},
+	{Name: "upload_webdav_backup", Description: "Upload a backup of the current configuration to the WebDAV folder now (public, or encrypted with credentials as set), then remove this device's oldest past the keep count.",
+		InputSchema: schema(map[string]any{"dry_run": boolean("say what would be uploaded; upload nothing")}), Annotations: changes, call: post("/v1/backups/webdav/upload")},
 	{Name: "get_auto_backup", Description: "The schedule of automatic configuration backups on this computer: on or off, interval, how many are kept, the last and next run and the last failure. The backups list with list_profile_backups (kind auto) and restore like recovery points.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/backups/schedule")},
 	{Name: "set_auto_backup", Description: "Change the automatic backup schedule; only the given fields change. interval: 6h, 12h, 24h or 7d; keep: 1 to 100 (older scheduled backups are removed); only_when_changed skips a backup when nothing changed since the last.",
@@ -518,7 +568,7 @@ var tools = []tool{
 			err := c(ctx, http.MethodPost, path, body, &out)
 			return out, err
 		}},
-	{Name: "list_nodes", Description: "Nodes (proxy servers) with type, server and source (profile or subscription:<name>); secrets are masked. Names here are what select_node, route_site (node:<name>) and set_node_via take. Subscriptions can bring thousands: narrow with source, q and limit; total counts the matches and truncated says limit left some out.",
+	{Name: "list_nodes", Description: "Nodes (proxy servers) with type, server and source (profile or subscription:<name>); secrets are masked. Names here are what select_node, route_site (node:<name>) and set_node_via take. Subscriptions can bring thousands: narrow with source, q and limit; total counts the matches and truncated says limit left some out. missing_credentials marks a node restored from a backup without its password or key: it refuses connections until the person imports its share link again.",
 		InputSchema: schema(map[string]any{
 			"source": str("only nodes from here: profile (added by hand) or subscription:<name>"),
 			"q":      str("only nodes whose name contains this (any case), e.g. JP"),

@@ -80,7 +80,9 @@ export interface Status {
   helper_setup?: { command: string; mode: "install" | "run" };
   start_issue?: StartIssue; // why the last start failed, when there is a fix
   network_policy?: string; // the network policy in force (it may set mode)
-  features?: { network_audit: boolean; auto_backup?: boolean }; // optional parts this platform offers
+  // Optional parts this platform offers: unlock (service checks) is false
+  // in the phone apps and absent from Linkers that do not have it.
+  features?: { network_audit: boolean; platform?: string; auto_backup?: boolean; unlock?: boolean };
   // The current subscription: the source the main group takes lines from
   // ("profile", "subscription:<name>"); absent for every line.
   lines_from?: string;
@@ -140,6 +142,7 @@ export interface NodeInfo {
   port: number;
   source: string;
   via?: string;
+  missing_credentials?: boolean; // restored without its password or key: refuses connections until given
   tls?: { enabled: boolean; sni?: string; reality?: unknown };
   transport?: { type: string };
   // Overrides that added or changed the node (field names only).
@@ -745,6 +748,43 @@ export interface Region {
   error?: string;
 }
 
+// Service checks (docs/api.md, GET /v1/unlock): which services work
+// through which line. A result never carries an address.
+export type UnlockStatus = "available" | "partial" | "blocked" | "unknown" | "error";
+export interface UnlockResult {
+  status: UnlockStatus | string;
+  region?: string; // ISO 3166 code, when the service says which
+  checked_at: string;
+  error?: "rate_limited" | "timeout" | "failed" | "canceled" | string;
+}
+export interface UnlockTarget {
+  id: string;
+  name: string;
+  category: "streaming" | "ai" | "other" | string;
+}
+export interface UnlockState {
+  targets: UnlockTarget[];
+  list: { source: string; updated?: string };
+  results: Record<string, Record<string, UnlockResult>>; // line -> service -> result
+  running?: boolean;
+}
+export interface UnlockCheckRequest {
+  nodes?: string[];
+  group?: string;
+  targets?: string[];
+  force?: boolean;
+  dry_run?: boolean;
+}
+export interface UnlockCheck {
+  results: Record<string, Record<string, UnlockResult>>;
+  checked: number;
+  skipped?: Record<string, string[]>;
+  rate_limited?: string[];
+  canceled?: boolean;
+  dry_run?: boolean;
+  pending?: Record<string, string[]>; // dry run: what would be asked
+}
+
 // timeoutMs, when set, gives up on a request that gets no answer (a stuck
 // daemon), failing with a TypeError like a network error.
 async function call<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
@@ -798,11 +838,16 @@ export interface NetworkAuditReport {
 
 export const api = {
   exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
+  webdav: () => call<WebDAVSettings>("GET", "/v1/backups/webdav"),
+  setWebDAV: (p: WebDAVPatch) => call<WebDAVSettings>("PATCH", "/v1/backups/webdav", p),
+  webdavFiles: () => call<{ files: WebDAVFile[] }>("GET", "/v1/backups/webdav/files"),
+  testWebDAV: () => call<{ ok: boolean; files: number }>("POST", "/v1/backups/webdav/test", {}),
+  uploadWebDAV: () => call<WebDAVUpload>("POST", "/v1/backups/webdav/upload", {}),
   autoBackup: () => call<AutoBackup>("GET", "/v1/backups/schedule"),
   setAutoBackup: (p: AutoBackupPatch) => call<AutoBackup>("PATCH", "/v1/backups/schedule", p),
   runAutoBackup: () => call<{ saved: boolean; backup?: ProfileBackup }>("POST", "/v1/backups/run", {}),
-  listBackups: () => call<{backups: ProfileBackup[]}>("GET", "/v1/profile/backups"),
-  previewRestore: (req: {data?: string; backup_id?: string; expect_revision?: string}) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
+  listBackups: () => call<{backups: ProfileBackup[]; unreadable?: string[]}>("GET", "/v1/profile/backups"),
+  previewRestore: (req: RestoreSource) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
   restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; warning_details: BackupMessage[]; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
   lan: () => call<LAN>("GET", "/v1/lan"),
@@ -915,6 +960,11 @@ export const api = {
   test: (req: { names?: string[]; group?: string; timeout_ms?: number }) =>
     call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),
   nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),
+  // Service checks: the last results (asks nothing), a check (runs until
+  // done; GET /v1/unlock shows its results as they come), and stop.
+  unlock: () => call<UnlockState>("GET", "/v1/unlock", undefined, 10000),
+  checkUnlock: (req: UnlockCheckRequest) => call<UnlockCheck>("POST", "/v1/unlock/check", req),
+  cancelUnlock: () => call<{ canceled: boolean }>("POST", "/v1/unlock/cancel", {}),
   importSurge: (conf: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run, override}),
 	 detectProfiles: () => call<{profiles:MigrationCandidate[]}>("GET", "/v1/profile/detect"),
 	 migrateProfile: (id:string,dry_run:boolean,preview_id?:string,override?:string[]) => call<ProfileMigrationResult>("POST","/v1/profile/migrate",{id,dry_run,preview_id,override}),
@@ -1093,6 +1143,43 @@ export interface AutoBackup {
   failures?: number;
   backups: number;
 }
+export interface WebDAVSettings {
+  supported: boolean;
+  enabled: boolean;
+  url?: string;
+  username?: string;
+  plain_http?: boolean;
+  password_set: boolean;
+  include_secrets: boolean;
+  passphrase_set: boolean;
+  keep: number;
+  via_proxy: boolean;
+  device: string;
+  secret_store: { kind: "keychain" | "dpapi" | "file" | string; note?: string; note_code?: "root" | "no_tool" | "no_keychain" | string };
+  last_upload?: string;
+  last_file?: string;
+  last_error?: string;
+  failures?: number;
+}
+export interface WebDAVPatch {
+  enabled?: boolean;
+  url?: string;
+  username?: string;
+  password?: string;
+  clear_password?: boolean;
+  include_secrets?: boolean;
+  passphrase?: string;
+  clear_passphrase?: boolean;
+  keep?: number;
+  via_proxy?: boolean;
+  device?: string;
+}
+// A backup to preview: a file's text, a recovery point or scheduled
+// backup, or a file in the WebDAV folder (passphrase: for an encrypted
+// one, when none is saved).
+export interface RestoreSource { data?: string; backup_id?: string; expect_revision?: string; webdav_file?: string; passphrase?: string }
+export interface WebDAVFile { name: string; device: string; created_at: string; size: number; encrypted: boolean; this_device: boolean }
+export interface WebDAVUpload { file: string; size: number; encrypted: boolean; removed: string[] }
 export type AutoBackupPatch = Partial<Pick<AutoBackup, "enabled" | "interval" | "keep" | "only_when_changed">> & { dry_run?: boolean };
 export interface BackupMessage { code: string; params?: Record<string, string> }
 export interface BackupDifference {
