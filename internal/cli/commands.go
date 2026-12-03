@@ -450,6 +450,11 @@ func init() {
 				if e.Bool("secrets") {
 					path += "?secrets=true"
 				}
+				if out := e.Str("output"); out != "" {
+					if err := checkOutputPath(out); err != nil {
+						return nil, err
+					}
+				}
 				var res export.Result
 				if err := call(ctx, e, http.MethodPost, path, api.NodesExport{Format: e.Str("format"), Names: e.Strs("name")}, &res); err != nil {
 					return nil, err
@@ -949,6 +954,24 @@ func init() {
 					return get[api.SpeedPick]("/v1/speed")(ctx, e)
 				}
 				return do[api.SpeedPick](ctx, e, http.MethodPost, "/v1/speed", api.SpeedRequest{DryRun: dry(e)})
+			},
+		},
+		{
+			Noun: "node", Verb: "regions", Summary: "where each node's traffic exits, as measured earlier (node locate); reads the cache, measures nothing",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "only these nodes (repeatable)"}},
+			Example: `linker node regions --name "JP 01"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var all map[string]api.Region
+				if err := call(ctx, e, http.MethodGet, "/v1/regions", nil, &all); err != nil || len(e.Strs("name")) == 0 {
+					return all, err
+				}
+				out := map[string]api.Region{}
+				for _, n := range e.Strs("name") {
+					if r, ok := all[n]; ok {
+						out[n] = r
+					}
+				}
+				return out, nil
 			},
 		},
 		{
@@ -1475,6 +1498,13 @@ func init() {
 				default:
 					fmt.Fprintf(w, "Linker %s is up to date (latest %s)\n", u.Current, u.Latest)
 				}
+			},
+		},
+		{
+			Noun: "update", Verb: "download",
+			Summary: "download and verify the latest release without installing it (the app installs it on its next update install or restart)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.UpdateInfo](ctx, e, http.MethodPost, "/v1/update/download", struct{}{})
 			},
 		},
 		{

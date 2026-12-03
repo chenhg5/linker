@@ -38,7 +38,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Sites: categories, own sites, rule lists, everything else | `linker site list` | `list_sites` |
 | Apps seen recently and their routes | `linker app list` | `list_apps` |
 | Last latency per node (no new test) | `linker node delays` | `get_delays` |
-| Exit country/city per node | `linker node locate [--force]` | `list_regions` (cached), `locate_nodes` (measures) |
+| Exit country/city per node | `linker node regions` (cached) / `node locate [--force]` (measures) | `list_regions` (cached), `locate_nodes` (measures) |
 | Why traffic went where it did | `linker event list` | `list_events` |
 | Notifications Linker showed (plan expiring, enhanced mode failing, updates, ...) | `linker notification list` | `list_notifications` |
 | "It's slow": Wi-Fi or the node? | `linker net check` | `check_network` |
@@ -162,7 +162,7 @@ error's `details` say what.
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |
 | Save a backup file of the configuration | `linker profile backup` | `export_profile_backup` |
-| Install an update (only when the user asks) | `linker update install` | `install_update {confirm: true}` |
+| Install an update (only when the user asks) | `linker update install` (or `update download` first, which installs nothing) | `install_update {confirm: true}` |
 | Stop the update download under way | `linker update cancel` | `cancel_update` |
 
 Rule format: `TYPE,VALUE,POLICY`. `linker rule types` / `rule_types` lists the types (DOMAIN,
