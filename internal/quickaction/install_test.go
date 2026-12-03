@@ -108,3 +108,50 @@ func TestInstallAlwaysAsks(t *testing.T) {
 		t.Fatalf("calls %v", f.calls)
 	}
 }
+
+// Look-alike hosts show as punycode, so аpple.com (Cyrillic а) does not
+// read as apple.com in the dialog.
+func TestInstallHostPunycode(t *testing.T) {
+	a, err := Parse("linker://install-config?url=https%3A%2F%2F%D0%B0pple.com%2Fs&name=x", "linker")
+	if err != nil || a.SubHost != "https://xn--pple-43d.com/…" {
+		t.Fatalf("host %q, %v", a.SubHost, err)
+	}
+	a, err = Parse("linker://install-config?url=https%3A%2F%2FSub.Example.com%3A8443%2Fs&name=x", "linker")
+	if err != nil || a.SubHost != "https://sub.example.com:8443/…" {
+		t.Fatalf("host with port %q, %v", a.SubHost, err)
+	}
+}
+
+// Format characters (U+202E reverses the text after it, U+200B is
+// invisible) and other unprintable ones are refused in names and addresses.
+func TestInstallRejectsInvisible(t *testing.T) {
+	for _, link := range []string{
+		"linker://install-config?url=https%3A%2F%2Fa.example%2Fs&name=%E2%80%AEevil",
+		"linker://install-config?url=https%3A%2F%2Fa.example%2Fs&name=a%E2%80%8Bb",
+		"linker://install-config?url=https%3A%2F%2Fa.example%2Fs%E2%80%AE",
+		"linker://install-config?url=https%3A%2F%2Fa.example%2Fs&name=a%E3%80%80b", // ideographic space: not printable per Go
+	} {
+		if a, err := Parse(link, "linker"); err == nil {
+			t.Errorf("%s: accepted as %+v", link, a)
+		}
+	}
+}
+
+// Two answers with the same id: only one runs.
+func TestTakeOnce(t *testing.T) {
+	var b Broker
+	p := b.Offer(Action{Kind: KindMode, Mode: "global"})
+	got := make(chan bool, 8)
+	for i := 0; i < 8; i++ {
+		go func() { _, ok := b.Take(p.ID); got <- ok }()
+	}
+	n := 0
+	for i := 0; i < 8; i++ {
+		if <-got {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("taken %d times", n)
+	}
+}

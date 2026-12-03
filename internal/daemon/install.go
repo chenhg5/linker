@@ -12,6 +12,9 @@ import (
 // installTimeout bounds reading the subscription a one-click import adds.
 const installTimeout = 90 * time.Second
 
+// installInterval is how often an imported subscription is read again.
+const installInterval = "12h"
+
 // SubscriptionWithURL is the name of the subscription at raw, or "".
 func (s *Service) SubscriptionWithURL(raw string) string {
 	s.mu.Lock()
@@ -53,7 +56,8 @@ func (s *Service) InstallSubscription(req api.SubscriptionInstall) (api.Change, 
 	name := uniqueSubName(s.prof, req.Name)
 	group := mainGroupOf(s.prof)
 	s.mu.Unlock()
-	return s.AddSubscription(ctx, api.SubscriptionAdd{Subscription: profile.Subscription{Name: name, URL: req.URL}, Group: group, Update: true})
+	// 12h, as the Subscriptions page adds one.
+	return s.AddSubscription(ctx, api.SubscriptionAdd{Subscription: profile.Subscription{Name: name, URL: req.URL, Interval: installInterval}, Group: group, Update: true})
 }
 
 // uniqueSubName is name, or name 2, name 3, ... when taken.

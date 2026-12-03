@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/chenhg5/linker/internal/api"
 )
@@ -34,6 +35,11 @@ func TestInstallSubscription(t *testing.T) {
 	s.mu.Unlock()
 	if !slices.Contains(use, "Air") {
 		t.Fatalf("not in the main group: %v", use)
+	}
+	if subs := s.Subscriptions(false); subs[0].Interval == "" {
+		t.Fatal("no interval")
+	} else if d, err := time.ParseDuration(subs[0].Interval); err != nil || d != 12*time.Hour {
+		t.Fatalf("interval %q, want 12h", subs[0].Interval)
 	}
 
 	// The same address: updated, not added twice.

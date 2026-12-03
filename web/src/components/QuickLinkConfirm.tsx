@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Loader2 } from "lucide-react";
 import { api, type PendingLink } from "../api";
 import { useApp } from "../state";
 import { dateLocale, useT } from "../i18n";
@@ -41,6 +42,16 @@ export function QuickLinkConfirm() {
     };
   }, [inApp, poll]);
   useEffect(() => setRemember(false), [pending?.id]);
+  // A newer link replaces the pending one under the cursor: Allow waits a
+  // second after the dialog changes, so a click meant for the old one does
+  // not approve the new one.
+  const [armed, setArmed] = useState(false);
+  useEffect(() => {
+    setArmed(false);
+    if (!pending?.id) return;
+    const id = setTimeout(() => setArmed(true), 1000);
+    return () => clearTimeout(id);
+  }, [pending?.id]);
 
   if (!pending) return null;
   const a = pending.action;
@@ -102,8 +113,14 @@ export function QuickLinkConfirm() {
           <button className="btn-ghost" disabled={busy} onClick={() => answer(false)}>
             {t("link.cancel")}
           </button>
-          <button className="btn-primary" disabled={busy} onClick={() => answer(true)}>
-            {t("link.allow")}
+          <button className="btn-primary" disabled={busy || !armed} onClick={() => answer(true)}>
+            {busy && a.kind === "install-config" ? (
+              <>
+                <Loader2 size={13} className="animate-spin" /> {t("link.reading")}
+              </>
+            ) : (
+              t("link.allow")
+            )}
           </button>
         </>
       }

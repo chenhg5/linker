@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 	"slices"
@@ -19,6 +20,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/net/idna"
 
 	"github.com/chenhg5/linker/internal/api"
 )
@@ -243,8 +246,8 @@ func parseInstall(rawQuery, fragment string) (Action, error) {
 		}
 		sub += sep + strings.Join(extra, "&")
 	}
-	if strings.IndexFunc(sub, unicode.IsControl) >= 0 {
-		return Action{}, errors.New("subscription address has control characters")
+	if strings.IndexFunc(sub, notPrintable) >= 0 {
+		return Action{}, errors.New("subscription address has control or invisible characters")
 	}
 	sub = strings.TrimSpace(sub)
 	if sub == "" {
@@ -284,11 +287,26 @@ func parseInstall(rawQuery, fragment string) (Action, error) {
 	if utf8.RuneCountInString(name) > MaxSubName {
 		return Action{}, fmt.Errorf("subscription name longer than %d characters", MaxSubName)
 	}
-	if strings.IndexFunc(name, unicode.IsControl) >= 0 {
-		return Action{}, errors.New("subscription name has control characters")
+	if strings.IndexFunc(name, notPrintable) >= 0 {
+		return Action{}, errors.New("subscription name has control or invisible characters")
 	}
-	return Action{Kind: KindInstall, SubName: name, SubHost: strings.ToLower(u.Scheme) + "://" + u.Host + "/…", SubURL: sub,
+	// The dialog shows the host as punycode: a look-alike such as аpple.com
+	// (Cyrillic а) shows as xn--pple-43d.com, not as apple.com.
+	host, err := idna.ToASCII(strings.ToLower(u.Hostname()))
+	if err != nil || host == "" {
+		return Action{}, errors.New("subscription address has an invalid host name")
+	}
+	if p := u.Port(); p != "" {
+		host = net.JoinHostPort(host, p)
+	}
+	return Action{Kind: KindInstall, SubName: name, SubHost: strings.ToLower(u.Scheme) + "://" + host + "/…", SubURL: sub,
 		Insecure: strings.EqualFold(u.Scheme, "http")}, nil
+}
+
+// notPrintable: control and format characters (U+202E, which reverses
+// the text after it, U+200B, ...), and any other character not printable.
+func notPrintable(r rune) bool {
+	return unicode.IsControl(r) || unicode.Is(unicode.Cf, r) || !unicode.IsPrint(r)
 }
 
 // values checks that q has every required key and no others besides the
@@ -454,12 +472,13 @@ func (b *Broker) Current() (Pending, bool) {
 // Take removes the pending action with id and returns it, if it is still
 // pending: each one is answered once.
 func (b *Broker) Take(id string) (Action, bool) {
-	p, ok := b.Current()
-	if !ok || p.ID != id {
+	// One critical section: two answers with the same id cannot both get it.
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if b.pending == nil || b.now().After(b.pending.Expires) || b.pending.ID != id {
 		return Action{}, false
 	}
-	b.mu.Lock()
+	a := b.pending.Action
 	b.pending = nil
-	b.mu.Unlock()
-	return p.Action, true
+	return a, true
 }
