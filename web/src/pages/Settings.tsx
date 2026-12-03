@@ -12,7 +12,7 @@ import { accents, getAccent, getTheme, setAccent, setTheme, type Accent, type Th
 
 // Field edits a text setting and saves it when the field loses focus or on
 // Enter; Escape puts the saved value back. A failed save reverts too.
-function Field({ value, onCommit, label, width = "w-48" }: { value: string; onCommit: (v: string) => Promise<boolean>; label: string; width?: string }) {
+function Field({ value, onCommit, label, width = "w-48", placeholder }: { value: string; onCommit: (v: string) => Promise<boolean>; label: string; width?: string; placeholder?: string }) {
   const [draft, setDraft] = useState(value);
   useEffect(() => setDraft(value), [value]);
   const commit = async () => {
@@ -33,6 +33,7 @@ function Field({ value, onCommit, label, width = "w-48" }: { value: string; onCo
         }
       }}
       aria-label={label}
+      placeholder={placeholder}
       spellCheck={false}
     />
   );
@@ -377,10 +378,10 @@ export default function Settings() {
           <summary className="label cursor-pointer select-none px-5 py-2.5">{t("set.advanced")}</summary>
           <p className="border-t border-line px-5 py-2.5 text-[12px] text-muted">{t("set.advanced.hint")}</p>
           <Row title={t("set.socks")} hint={t("set.socks.hint")}>
-            <Field value={s.socks_listen ?? ""} label={t("set.socks")} onCommit={(v) => save({ socks_listen: v })} />
+            <Field value={s.socks_listen ?? ""} label={t("set.socks")} placeholder="127.0.0.1:7892" onCommit={(v) => save({ socks_listen: v })} />
           </Row>
           <Row title={t("set.http")} hint={t("set.http.hint")}>
-            <Field value={s.http_listen ?? ""} label={t("set.http")} onCommit={(v) => save({ http_listen: v })} />
+            <Field value={s.http_listen ?? ""} label={t("set.http")} placeholder="127.0.0.1:7893" onCommit={(v) => save({ http_listen: v })} />
           </Row>
         </details>
       </div>

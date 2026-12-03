@@ -496,7 +496,11 @@ func TestExtraProxyPorts(t *testing.T) {
 	if h == nil || h["type"] != "http" || h["listen_port"] != float64(7893) {
 		t.Fatalf("http %v", h)
 	}
-	m = build(t, base+"allow_lan: true\nsocks_listen: 127.0.0.1:7892\nrules: [\"MATCH,Proxy\"]\n", Options{})
+	m = build(t, base+"http_listen: \":7893\"\nrules: [\"MATCH,Proxy\"]\n", Options{})
+	if in := inbound(m, TagHTTPIn); in["listen"] != "127.0.0.1" {
+		t.Fatalf("empty host: %v", in)
+	}
+	m = build(t, base+"allow_lan: true\nsocks_listen: 0.0.0.0:7892\nrules: [\"MATCH,Proxy\"]\n", Options{})
 	if in := inbound(m, TagSOCKSIn); in["listen"] != "::" {
 		t.Fatalf("allow_lan: %v", in)
 	}
@@ -509,6 +513,8 @@ func TestExtraProxyPorts(t *testing.T) {
 		"listen: 127.0.0.1:7890\nsocks_listen: 0.0.0.0:7890\n",
 		"socks_listen: 127.0.0.1:7892\nhttp_listen: 127.0.0.1:7892\n",
 		"http_listen: 7893\n",
+		"socks_listen: 0.0.0.0:7892\n",
+		"http_listen: 192.168.1.5:7893\n",
 		"socks_listen: 127.0.0.1:7892\nbrowser_listen: 127.0.0.1:7892\nrules: [\"IN-USER,work,Proxy\", \"MATCH,Proxy\"]\n",
 	} {
 		p, err := profile.Parse([]byte(base + y))

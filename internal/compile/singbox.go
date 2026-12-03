@@ -416,8 +416,14 @@ func (c *compiler) inbounds() ([]any, error) {
 			return nil, fmt.Errorf("%s %s collides with %s", x.setting, x.addr, other)
 		}
 		taken[p] = x.setting
+		if h == "" {
+			h = "127.0.0.1"
+		}
 		if c.r.AllowLAN {
 			h = "::"
+		} else if ip := net.ParseIP(h); ip == nil || !ip.IsLoopback() {
+			// LAN access off: an extra port stays on this computer.
+			return nil, fmt.Errorf("%s %s: with allow_lan off it must be a loopback address such as 127.0.0.1", x.setting, x.addr)
 		}
 		ins = append(ins, obj{"type": x.typ, "tag": x.tag, "listen": h, "listen_port": p})
 	}

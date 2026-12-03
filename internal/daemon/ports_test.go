@@ -82,6 +82,42 @@ func TestExtraPortsSettings(t *testing.T) {
 			t.Errorf("%+v: %v", c.p, err)
 		}
 	}
+	// An empty host is the loopback address; a name is refused; with LAN
+	// access off, an address off this computer is refused.
+	if _, err := s.PatchSettings(api.SettingsPatch{HTTPListen: ptrTo(":17894")}); err != nil {
+		t.Fatal(err)
+	}
+	if got := *s.Settings().HTTPListen; got != "127.0.0.1:17894" {
+		t.Fatalf("empty host: %q", got)
+	}
+	for _, c := range []struct {
+		p    api.SettingsPatch
+		code string
+	}{
+		{api.SettingsPatch{HTTPListen: ptrTo("localhost:17895")}, api.ReasonListenInvalid},
+		{api.SettingsPatch{HTTPListen: ptrTo("0.0.0.0:17895")}, api.ReasonListenNotLocal},
+		{api.SettingsPatch{SOCKSListen: ptrTo("192.168.1.5:17895")}, api.ReasonListenNotLocal},
+	} {
+		_, err := s.PatchSettings(c.p)
+		var ae *api.Error
+		if !errors.As(err, &ae) || ae.ReasonCode != c.code {
+			t.Errorf("%+v: %v", c.p, err)
+		}
+	}
+	// With LAN access on, any address is accepted (it listens on every
+	// interface anyway); turning LAN access off then is refused while one
+	// is off loopback.
+	on := true
+	if _, err := s.PatchSettings(api.SettingsPatch{AllowLAN: &on, HTTPListen: ptrTo("0.0.0.0:17895")}); err != nil {
+		t.Fatal(err)
+	}
+	off := false
+	if _, err := s.PatchSettings(api.SettingsPatch{AllowLAN: &off}); err == nil {
+		t.Fatal("LAN access turned off with 0.0.0.0 still set")
+	}
+	if _, err := s.PatchSettings(api.SettingsPatch{AllowLAN: &off, HTTPListen: ptrTo("127.0.0.1:17893")}); err != nil {
+		t.Fatal(err)
+	}
 	// The main port moves: the system proxy follows it.
 	if _, err := s.PatchSettings(api.SettingsPatch{Listen: ptrTo("127.0.0.1:17899")}); err != nil {
 		t.Fatal(err)
