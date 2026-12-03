@@ -493,3 +493,77 @@ overrides:
 		t.Fatalf("warned %v", warned)
 	}
 }
+
+// NodeMarks say which overrides added a node and which changed it, with
+// the fields they changed.
+func TestOverrideNodeMarks(t *testing.T) {
+	r := mustResolve(t, `
+overrides:
+  - name: Air fixes
+    scope: subscription:air
+    nodes:
+      patch:
+        - {match: "HK|JP", set: {tls.sni: cdn.example.com}}
+        - {match: "^JP", set: {tls.sni: cdn.example.com, tls.insecure: true}, via: Mine}
+        - {match: "hy2", set: {congestion: bbr}}
+        - {match: "^HK", set: {tls.sni: cdn.example.com}}
+      add:
+        - {name: Air backup, type: trojan, server: b.air.example, port: 443, password: secret-b, tls: {enabled: true}}
+  - name: Everywhere
+    scope: all
+    nodes:
+      patch:
+        - {match: "^JP", set: {tls.fingerprint: chrome}}
+        - {match: "^Mine$", set: {tls.sni: mine.example.com}}
+      add:
+        - {name: Extra, type: trojan, server: e.example.com, port: 443, password: secret-e}
+`)
+	mark := func(name string) string {
+		m, ok := r.NodeMarks[name]
+		if !ok {
+			return "-"
+		}
+		var parts []string
+		for _, c := range m.Changed {
+			parts = append(parts, c.Override+"="+strings.Join(c.Fields, ","))
+		}
+		return m.Added + "|" + strings.Join(parts, ";")
+	}
+	for name, want := range map[string]string{
+		// One entry per override, fields once each; "via" when it sends
+		// the node via another.
+		"JP 01": "|Air fixes=tls.insecure,tls.sni,via;Everywhere=tls.fingerprint",
+		// A second patch setting the value it already has changes nothing.
+		"HK 01": "|Air fixes=tls.sni",
+		// congestion is TUIC's: skipped, so nothing changed.
+		"US hy2":     "-",
+		"Air backup": "Air fixes|",
+		"Extra":      "Everywhere|",
+		// Setting the SNI the node already has is no change.
+		"Mine":  "-",
+		"SG 01": "-",
+	} {
+		if got := mark(name); got != want {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+}
+
+// Removed says which override deleted each of the profile's own rules.
+func TestOverrideRemovedRules(t *testing.T) {
+	p, _ := Parse([]byte(overrideBase + `
+overrides:
+  - name: A
+    scope: all
+    rules:
+      delete: ["DOMAIN-SUFFIX,ads.example,REJECT"]
+  - name: B
+    scope: all
+    rules:
+      delete: ["domain-suffix, ads.example, REJECT", "DOMAIN-SUFFIX,old.example,Old"]
+`))
+	_, owner, _ := p.WithOverrideRoutes()
+	if fmt.Sprint(owner.Removed) != "map[1:A 2:B]" {
+		t.Fatalf("removed %v", owner.Removed)
+	}
+}

@@ -233,8 +233,12 @@ type Service struct {
 	notes    noteStore
 	// layers is what the last build laid over the profile (layers.go);
 	// layerSkipped notes layers left out, so it is said once.
-	layers       layerView
-	ovr          overrideView
+	layers layerView
+	ovr    overrideView
+	// builtRules are the rule layers of the latest build (ruleLayers);
+	// runRules those of the config the core runs (startCore).
+	builtRules   map[string]string
+	runRules     atomic.Pointer[map[string]string]
 	layerSkipped map[string]bool
 	// mods is each module's content (read once), modView how the last
 	// build used it, modPreviews modules waiting to be added (modules.go).
@@ -559,9 +563,19 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		res.Warnings = append(res.Warnings, fmt.Sprintf("unknown profile key %q: ignored (a typo, or a setting of a newer Linker; it is kept when the profile is saved)", k))
 	}
 	cfg := res.JSON()
-	if err := s.core.Check(cfg); err != nil {
+	var names []string
+	if rc, ok := s.core.(core.RuleChecker); ok {
+		names, err = rc.CheckRules(cfg)
+	} else {
+		err = s.core.Check(cfg)
+	}
+	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "this build may lack a protocol (see build tags) or the config uses an unsupported option", "%v", err)
 	}
+	s.builtRules = ruleLayers(names, res.RuleOrigin, func(i int) string {
+		id, _ := s.layers.layerOf(i, s.ovr.owner)
+		return id
+	})
 	return r, res, cfg, nil
 }
 
@@ -658,7 +672,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		if err := s.pickCore(p); err != nil {
 			return ch, err
 		}
-		if err := s.core.Start(cfg); err != nil {
+		if err := s.startCore(cfg); err != nil {
 			s.lastErr = err.Error()
 			return ch, actFirst(errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err))
 		}
@@ -768,13 +782,13 @@ func (s *Service) handOffToHelper() {
 			err = sw.UseRemote(true)
 		}
 		if err == nil {
-			err = s.core.Start(cfg)
+			err = s.startCore(cfg)
 		}
 		if err != nil {
 			s.event("update", "could not hand the core to the Linker Helper (%v); the proxy pauses during the update", err)
 			// Back inside Linker, as before.
 			if sw.Remoted() && sw.UseRemote(false) == nil {
-				_ = s.core.Start(cfg)
+				_ = s.startCore(cfg)
 			}
 			return
 		}
@@ -885,7 +899,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	if err := s.pickCore(s.prof); err != nil {
 		return api.Change{}, err
 	}
-	if err := s.core.Start(cfg); err != nil {
+	if err := s.startCore(cfg); err != nil {
 		s.lastErr = err.Error()
 		s.startIssue = nil
 		hint := "check that remote rule sets can be downloaded"
@@ -1399,7 +1413,8 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 		if !secrets {
 			n = n.Redacted()
 		}
-		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src, Via: r.Chains[n.Name]})
+		mark := r.NodeMarks[n.Name]
+		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src, Via: r.Chains[n.Name], AddedBy: mark.Added, ChangedBy: mark.Changed})
 	}
 	return out, nil
 }

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"maps"
 	"net/netip"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -556,6 +557,9 @@ type OverrideOwner struct {
 	// Origin maps each resulting rule to its index in the profile's own
 	// rules, -1 for a rule an override added.
 	Origin []int
+	// Removed maps the index of each of the profile's own rules an
+	// override deleted to that override (the first that deleted it).
+	Removed map[int]string
 }
 
 // WithOverrideRoutes returns a copy of p with the active overrides' group
@@ -565,7 +569,7 @@ type OverrideOwner struct {
 // temporary and module rules) call it first, so those come before the
 // overrides' rules. It does not change p.
 func (p *Profile) WithOverrideRoutes() (*Profile, OverrideOwner, []OverrideWarning) {
-	owner := OverrideOwner{Rules: map[int]string{}, Groups: map[string]string{}}
+	owner := OverrideOwner{Rules: map[int]string{}, Groups: map[string]string{}, Removed: map[int]string{}}
 	var warns []OverrideWarning
 	if !p.hasRouteOverrides() {
 		return p, owner, nil
@@ -651,6 +655,8 @@ func (p *Profile) WithOverrideRoutes() (*Profile, OverrideOwner, []OverrideWarni
 				if RuleKey(l) != k {
 					keptRules = append(keptRules, l)
 					keptOrigin = append(keptOrigin, origin[i])
+				} else {
+					owner.Removed[origin[i]] = o.Name
 				}
 			}
 			cp.Rules, origin = keptRules, keptOrigin
@@ -737,11 +743,28 @@ func newNodeOverrides(active []Override, warn func(OverrideWarning)) *nodeOverri
 	return no
 }
 
+// NodeChange is an override that changed a node: the fields its patches
+// changed (names only, never values), "via" when one sent it via another
+// node or group.
+type NodeChange struct {
+	Override string   `json:"override"`
+	Fields   []string `json:"fields"`
+}
+
+// NodeMark says which overrides added or changed a node.
+type NodeMark struct {
+	// Added is the override that added the node, "" for none.
+	Added string
+	// Changed are the overrides whose patches changed it, in order.
+	Changed []NodeChange
+}
+
 // apply runs the remove and patch operations of the overrides in scope
 // for a node of source ("" for the profile's own nodes, else the
-// subscription's name). It reports whether the node stays, and the via a
-// patch gives it (the caller records it under the node's final name).
-func (no *nodeOverrides) apply(n *node.Node, source string) (keep bool, via string) {
+// subscription's name). It reports whether the node stays, the via a
+// patch gives it and the overrides that changed it (the caller records
+// both under the node's final name).
+func (no *nodeOverrides) apply(n *node.Node, source string) (keep bool, via string, changed []NodeChange) {
 	for _, o := range no.active {
 		if o.Nodes == nil || (o.Scope != OverrideScopeAll && o.Subscription() != source) {
 			continue
@@ -749,7 +772,7 @@ func (no *nodeOverrides) apply(n *node.Node, source string) (keep bool, via stri
 		for i, re := range no.removes[o.Name] {
 			if re.MatchString(n.Name) {
 				no.matched[o.Name+"\x00r"+o.Nodes.Remove[i]] = true
-				return false, ""
+				return false, "", nil
 			}
 		}
 		for i, re := range no.patches[o.Name] {
@@ -772,9 +795,19 @@ func (no *nodeOverrides) apply(n *node.Node, source string) (keep bool, via stri
 						Text: "transport.headers: saved for other servers, so not sent to this node; give the values again to include it"})
 				}
 			}
-			for _, k := range applyPatch(n, set) {
-				no.warn(OverrideWarning{Override: o.Name, Code: OverrideFieldUnsupported, Node: n.Name,
-					Text: fmt.Sprintf("%s: not used by %s nodes; skipped", k, n.Type)})
+			// Field by field, to tell what a patch changed from what it
+			// set to the value the node already had.
+			var fields []string
+			for _, k := range slices.Sorted(maps.Keys(set)) {
+				before := *n
+				if skipped := applyPatch(n, map[string]any{k: set[k]}); len(skipped) > 0 {
+					no.warn(OverrideWarning{Override: o.Name, Code: OverrideFieldUnsupported, Node: n.Name,
+						Text: fmt.Sprintf("%s: not used by %s nodes; skipped", k, n.Type)})
+					continue
+				}
+				if !reflect.DeepEqual(before, *n) {
+					fields = append(fields, k)
+				}
 			}
 			if b, ok := asBool(pt.Set["tls.insecure"]); ok && b && n.TLS != nil {
 				no.warn(OverrideWarning{Override: o.Name, Code: OverrideInsecure, Node: n.Name,
@@ -782,14 +815,35 @@ func (no *nodeOverrides) apply(n *node.Node, source string) (keep bool, via stri
 			}
 			if pt.Via != "" {
 				via = pt.Via
+				fields = append(fields, "via")
 				if plaintextCredentials(*n) {
 					no.warn(OverrideWarning{Override: o.Name, Code: OverrideViaPlaintext, Node: n.Name,
 						Text: fmt.Sprintf("its credentials go through %s unencrypted: whoever runs %s can read them", pt.Via, pt.Via)})
 				}
 			}
+			if len(fields) > 0 {
+				changed = addChange(changed, o.Name, fields)
+			}
 		}
 	}
-	return true, via
+	return true, via, changed
+}
+
+// addChange adds fields to override's entry in changed (one entry per
+// override, fields sorted and once each).
+func addChange(changed []NodeChange, override string, fields []string) []NodeChange {
+	i := slices.IndexFunc(changed, func(c NodeChange) bool { return c.Override == override })
+	if i < 0 {
+		changed = append(changed, NodeChange{Override: override})
+		i = len(changed) - 1
+	}
+	for _, f := range fields {
+		if !slices.Contains(changed[i].Fields, f) {
+			changed[i].Fields = append(changed[i].Fields, f)
+		}
+	}
+	slices.Sort(changed[i].Fields)
+	return changed
 }
 
 // headerReach is, for each header patch that matched, the servers of the

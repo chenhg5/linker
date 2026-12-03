@@ -336,7 +336,7 @@ func (s *Service) reloadLocked(summary string, capture bool) error {
 	if err := s.pickCore(s.prof); err != nil {
 		return err
 	}
-	if err := s.core.Start(cfg); err != nil {
+	if err := s.startCore(cfg); err != nil {
 		s.lastErr = err.Error()
 		return err
 	}
