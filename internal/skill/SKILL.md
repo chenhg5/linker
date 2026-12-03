@@ -40,6 +40,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Last latency per node (no new test) | `linker node delays` | `get_delays` |
 | Exit country/city per node | `linker node regions` (cached) / `node locate [--force]` (measures) | `list_regions` (cached), `locate_nodes` (measures) |
 | Why traffic went where it did | `linker event list` | `list_events` |
+| A report for support (version, system, settings and profile summary, recent logs and errors; no secrets) | `linker diag export [--output report.zip\|report.json\|-]` | — (CLI or `GET /v1/diagnostics`) |
 | Notifications Linker showed (plan expiring, enhanced mode failing, updates, ...) | `linker notification list` | `list_notifications` |
 | "It's slow": Wi-Fi or the node? | `linker net check` | `check_network` |
 | What could take traffic over (VPNs, DNS, proxies) | `linker net audit` | `audit_network` |

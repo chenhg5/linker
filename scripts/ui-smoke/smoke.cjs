@@ -712,7 +712,7 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
-    await step(page, problems, shots, "Logs: level filter, search, pause counts new lines, copy; secrets masked", async () => {
+    await step(page, problems, shots, "Logs: level filter, search, pause counts new lines, copy, export report; secrets masked", async () => {
       const listen = (await api("GET", "/v1/status")).listen;
       const [host, port] = [listen.slice(0, listen.lastIndexOf(":")), Number(listen.slice(listen.lastIndexOf(":") + 1))];
       const via = (site) =>
@@ -755,6 +755,15 @@ async function interactions(browser, base, api, shots) {
       await until(async () => (await page.locator("text=/\\d+ lines? copied/").count()) > 0, "copy says how many lines");
       const text = await page.locator("main").innerText();
       if (text.includes("ui-smoke-password")) throw new Error("a password is on the Logs page");
+      // Export report: a zip with diagnostics.json and logs.txt, no password.
+      const [download] = await Promise.all([page.waitForEvent("download"), page.locator("main [data-logs-export]").click()]);
+      if (!/^linker-diagnostics-\d{8}-\d{6}\.zip$/.test(download.suggestedFilename())) throw new Error(`report name: ${download.suggestedFilename()}`);
+      const zip = fs.readFileSync(await download.path());
+      if (zip.subarray(0, 2).toString() !== "PK" || !zip.includes("diagnostics.json") || !zip.includes("logs.txt")) throw new Error("the report is not the expected zip");
+      const report = await api("GET", "/v1/diagnostics");
+      const reportText = JSON.stringify(report);
+      if (/password: ui-smoke\b|"ui-smoke"|ui-smoke-password|aes-128-gcm:/.test(reportText) || reportText.includes(cred)) throw new Error("a secret is in the report");
+      if (!report.profile.nodes.some((n) => n.name === "Tokyo 01")) throw new Error("the report lists no nodes");
       await page.locator("main [data-search]").focus();
       await page.keyboard.press("Escape");
       await errors.click();

@@ -228,6 +228,19 @@ func (s *Service) updateLogSecrets() {
 		for _, sub := range s.prof.Subscriptions {
 			parts = append(parts, urlSecretParts(sub.URL)...)
 		}
+		// Rule lists, the test URL and DNS servers can carry a token too
+		// (in any scheme: tls://, quic://, h3:// are not masked as URLs).
+		for _, rs := range s.prof.RuleSets {
+			parts = append(parts, tokenURLParts(rs.URL)...)
+		}
+		parts = append(parts, tokenURLParts(s.prof.TestURL)...)
+		for _, d := range slices.Concat(s.prof.DNS.Remote, s.prof.DNS.Direct) {
+			parts = append(parts, tokenURLParts(d)...)
+			parts = append(parts, dnsAccountID(d)...)
+		}
+	}
+	for _, m := range s.st.Modules {
+		parts = append(parts, urlSecretParts(m.URL)...)
 	}
 	for _, c := range s.subs {
 		for _, n := range c.Nodes {
