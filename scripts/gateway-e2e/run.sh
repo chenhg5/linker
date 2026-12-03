@@ -133,6 +133,17 @@ DEV curl -s -m 4 -b "$T/jar" $W/v1/status | grep -Eq '"running": ?true' && ok "w
 [ "$(DEV curl -s -m 4 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(sed -n 's/.*"token": "\(.*\)".*/\1/p' "$T/home/daemon.json")" $W/v1/status)" = 401 ] && ok "web: the loopback API token does not work there" || bad "web: bearer token accepted on the LAN"
 [ "$(DEV curl -s -m 4 -o /dev/null -w '%{http_code}' http://192.168.77.1:19310/v1/status)" = 000 ] && ok "web: the token API stays on loopback, out of the LAN's reach" || bad "token API reachable from the LAN"
 
+# Router mode off and on again from the web page (the Devices page's switch).
+J='Content-Type: application/json'
+DEV curl -s -m 8 -b "$T/jar" -H "$J" -X POST -d '{"enabled":false}' $W/v1/gateway | grep -q '"summary_code":"gateway.off"' && ok "web: router mode turned off from the LAN device" || bad "web: router mode off"
+sleep 2
+[ "$(get 203.0.113.5)" != 200 ] && ok "router mode off: the LAN device is no longer captured" || bad "still captured with router mode off"
+DEV curl -s -m 8 -b "$T/jar" $W/v1/lan | grep -q '"enabled":false' && ok "web: /v1/lan shows router mode off" || bad "web: /v1/lan state"
+DEV curl -s -m 8 -b "$T/jar" -H "$J" -X POST -d '{"enabled":true}' $W/v1/gateway | grep -q '"summary_code":"gateway.on"' && ok "web: router mode turned on again" || bad "web: router mode on"
+sleep 2
+[ "$(get 203.0.113.5)" = 200 ] && ok "router mode on: captured again" || bad "not captured after turning router mode on"
+DEV curl -s -m 8 -b "$T/jar" $W/v1/devices | grep -q '"ip":"192.168.77.2"' && ok "Devices lists the LAN device (TUN traffic counts in router mode)" || bad "LAN device missing from Devices"
+
 # A device left alone by MAC address.
 profile ", exclude_mac: [\"$DEVMAC\"]"
 L profile set --file "$T/profile.yaml" | grep -q '"applied": true' || bad "profile set (exclude_mac)"

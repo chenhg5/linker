@@ -33,11 +33,13 @@ func clientIP(raw string) (netip.Addr, bool) {
 	return ip, err == nil && ip.IsGlobalUnicast() && !ip.IsLoopback() && ip.Zone() == ""
 }
 
-// Only proxy inbounds count as shared devices in phase one. Local TUN
-// traffic must not appear as a device, even when its source is not loopback.
-func sourceDeviceIP(c core.Connection, locals map[netip.Addr]bool) string {
+// Proxy inbounds count as shared devices. Local TUN traffic must not appear
+// as a device, even when its source is not loopback (containers, VMs) --
+// except in router mode (profile gateway), where the TUN inbound is how
+// every LAN device arrives.
+func sourceDeviceIP(c core.Connection, locals map[netip.Addr]bool, gateway bool) string {
 	kind, _, _ := strings.Cut(strings.ToLower(c.Inbound), "/")
-	if kind != "mixed" && kind != "http" && kind != "socks" {
+	if kind != "mixed" && kind != "http" && kind != "socks" && !(gateway && kind == "tun") {
 		return ""
 	}
 	ip, ok := clientIP(c.SourceIP)
@@ -51,7 +53,7 @@ func sourceDeviceIP(c core.Connection, locals map[netip.Addr]bool) string {
 // alter DNS/routes, or expose the controller/browser proxy to the LAN.
 func (s *Service) LAN() (api.LAN, error) {
 	s.mu.Lock()
-	out := api.LAN{AllowLAN: s.prof.AllowLAN, Listen: s.prof.Listen, Running: s.core.Running(), Addresses: []api.LANAddress{}}
+	out := api.LAN{AllowLAN: s.prof.AllowLAN, Listen: s.prof.Listen, Running: s.core.Running(), Addresses: []api.LANAddress{}, Gateway: s.gatewayStatus(s.prof)}
 	s.mu.Unlock()
 	_, port, _ := net.SplitHostPort(out.Listen)
 	out.Port, _ = strconv.Atoi(port)
@@ -149,7 +151,7 @@ func (s *Service) Devices() (api.DeviceList, error) {
 		requests[c.ID] = toRequest(c, false)
 	}
 	for _, r := range requests {
-		ip := sourceDeviceIP(r.Connection, locals)
+		ip := sourceDeviceIP(r.Connection, locals, s.gatewayOn.Load())
 		if ip == "" {
 			continue
 		}
@@ -170,6 +172,16 @@ func (s *Service) Devices() (api.DeviceList, error) {
 		}
 		d.Recent = append(d.Recent, r)
 	}
+	// The router's DHCP leases name devices and give their MAC; in router
+	// mode every leased device is listed, idle or not.
+	leases := readLeases(dhcpLeases)
+	if s.gatewayOn.Load() {
+		for ip := range leases {
+			if !locals[ip] {
+				ensure(ip.String())
+			}
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Configured device rules remain editable when the client is idle.
@@ -187,6 +199,12 @@ func (s *Service) Devices() (api.DeviceList, error) {
 	}
 	out := api.DeviceList{Devices: []api.Device{}, Days: usageDays}
 	for _, d := range byIP {
+		if l, ok := leases[netip.MustParseAddr(d.IP)]; ok {
+			d.MAC = l.mac
+			if d.Name == "" {
+				d.Name = l.name
+			}
+		}
 		for _, line := range s.prof.Rules {
 			r, err := profile.ParseRule(line)
 			if err == nil && exactSourceRule(r, d.IP) {

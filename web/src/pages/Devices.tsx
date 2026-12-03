@@ -57,13 +57,38 @@ export default function Devices() {
     } catch { toast.fail(t("devices.copyFailed")); }
   };
   const seen = (iso?: string) => iso ? new Date(iso).toLocaleString(dateLocale(lang), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : t("devices.notRecent");
+  const gw = lan?.gateway?.supported || lan?.gateway?.enabled ? lan.gateway : undefined; // a router
+  const ifaces = gw?.interfaces.join(", ") ?? "";
+  const setGateway = async (on: boolean) => {
+    setBusy("gateway");
+    try {
+      const ch = await api.setGateway(on);
+      ch.warnings?.forEach(w => toast.fail(w));
+      reload(); refresh();
+    } catch (e) { toast.fail(e); } finally { setBusy(undefined); }
+  };
   const hint = !lan?.allow_lan && lan?.listen && !lan.listen.startsWith("127.") && !lan.listen.startsWith("[::1]:") && !lan.listen.startsWith("localhost:");
 
   return <>
-    <PageHeader title={t("devices.title")} subtitle={t("devices.subtitle")}><button className="btn-ghost" onClick={reload} aria-label={t("audit.rescan")}><RefreshCw size={15} /></button></PageHeader>
+    <PageHeader title={t("devices.title")} subtitle={t(gw ? "devices.r.subtitle" : "devices.subtitle")}><button className="btn-ghost" onClick={reload} aria-label={t("audit.rescan")}><RefreshCw size={15} /></button></PageHeader>
     <div className="flex-1 space-y-6 overflow-y-auto px-10 pb-10">
       {error ? <div className="card space-y-2 p-5" role="alert"><p>{t("devices.loadError")}</p><button className="btn-ghost" onClick={reload}>{t("page.retry")}</button></div> : !data ? <p className="text-muted">{t("devices.loading")}</p> : null}
-      {lan && !error && <section className="card overflow-hidden">
+      {gw && !error && <section className="card overflow-hidden">
+        <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
+          <h2 className="font-semibold">{t("devices.r.title")}</h2>
+          <Switch label={t("devices.r.title")} on={gw.enabled} disabled={!!busy || !gw.supported} onChange={setGateway} />
+        </div>
+        <div className="space-y-3 px-5 py-4">
+          <p className={gw.enabled ? "" : "text-muted"}>{t(gw.enabled ? "devices.r.on" : "devices.r.off", { ifaces })}</p>
+          {gw.enabled && !lan?.running && <p className="rounded-xl bg-warn/10 px-3 py-2 text-[12px] text-warn" role="status">{t("devices.r.stopped")}</p>}
+          {gw.enabled && !gw.lan_dns && <div className="rounded-xl bg-warn/10 px-3 py-2 text-[12px] text-warn" role="status">
+            <p>{t("devices.r.dns")}</p>
+            <code className="selectable mt-1.5 block break-all font-mono text-[11px] text-fg">uci set linker.main.lan_dns=1; uci commit linker; /etc/init.d/linker restart</code>
+          </div>}
+          {!gw.enabled && <button className="btn-primary" disabled={!!busy || !gw.supported} onClick={() => setGateway(true)}>{t("devices.r.enable")}</button>}
+        </div>
+      </section>}
+      {lan && !gw && !error && <section className="card overflow-hidden">
         <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
           <h2 className="font-semibold">{t("devices.connect")}</h2>
           <Switch label={t("set.lan")} on={lan.allow_lan} disabled={!!busy} onChange={enable} />
@@ -96,14 +121,14 @@ export default function Devices() {
         </div>}
       </section>}
       {data && <section className="space-y-3">
-        <div className="px-1"><h2 className="font-semibold">{t("devices.clients")} <span className="ml-1 text-muted">{data.clients.devices.length}</span></h2><p className="mt-1 text-[12px] leading-relaxed text-muted">{t("devices.scope")}</p></div>
+        <div className="px-1"><h2 className="font-semibold">{t(gw ? "devices.r.clients" : "devices.clients")} <span className="ml-1 text-muted">{data.clients.devices.length}</span></h2><p className="mt-1 text-[12px] leading-relaxed text-muted">{t(gw ? "devices.r.scope" : "devices.scope")}</p></div>
         {status?.running && status.mode !== "rule" && <p className="px-1 text-[12px] text-warn">{t("devices.mode")}</p>}
-        {!data.clients.devices.length ? <div className="card flex items-start gap-3 p-5"><MonitorSmartphone size={22} className="shrink-0 text-muted" /><div><p className="font-medium">{t("devices.empty")}</p><p className="mt-1 text-[12px] text-muted">{t("devices.emptyHint")}</p></div></div> : <div className="card divide-y divide-line overflow-hidden">
+        {!data.clients.devices.length ? <div className="card flex items-start gap-3 p-5"><MonitorSmartphone size={22} className="shrink-0 text-muted" /><div><p className="font-medium">{t(gw ? "devices.r.empty" : "devices.empty")}</p><p className="mt-1 text-[12px] text-muted">{t(gw ? "devices.r.emptyHint" : "devices.emptyHint")}</p></div></div> : <div className="card divide-y divide-line overflow-hidden">
           {data.clients.devices.map(d => <div key={d.ip} className="px-5 py-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[28%] bg-fg/[0.06] text-muted"><MonitorSmartphone size={18} /></span>
-                <div className="min-w-0"><p className="break-all font-medium">{d.name || d.ip}</p>{d.name && <p className="select-text font-mono text-[12px] text-muted">{d.ip}</p>}<p className="mt-0.5 text-[11px] text-muted">{d.active ? t("devices.active", { n: d.active }) : t("devices.idle")}</p></div>
+                <div className="min-w-0"><p className="break-all font-medium">{d.name || d.ip}</p>{(d.name || d.mac) && <p className="select-text font-mono text-[12px] text-muted">{d.name ? d.ip : ""}{d.name && d.mac ? " · " : ""}{d.mac}</p>}<p className="mt-0.5 text-[11px] text-muted">{d.active ? t("devices.active", { n: d.active }) : t("devices.idle")}</p></div>
               </div>
               <div className="shrink-0 text-right"><div className="text-[12px] tabular-nums">↑ {bytes(d.up)} <span className="ml-2">↓ {bytes(d.down)}</span></div><p className="mt-1 text-[10px] text-muted">{t("devices.retained")}</p></div>
             </div>

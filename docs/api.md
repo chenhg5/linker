@@ -73,7 +73,7 @@ uses a line.
 {"applied": true, "summary": "rule \"DOMAIN,a.com,DIRECT\" added at 0", "summary_code": "rule.added", "summary_args": {"rule": "DOMAIN,a.com,DIRECT", "pos": "0"}}
 ```
 
-Summary codes (values): `app.follow` (app), `app.route` (app, via), `conn.closed` (id), `conn.closed_all`, `core.started` (listen), `core.started_proxy` (listen; the system proxy was turned on too), `core.stopped`, `core.stopped_proxy` (the system proxy was turned off too), `device.follow` (ip), `device.route` (ip, via), `group.selected` (group, member), `group.set` (name), `group.removed` (name), `mode.set` (mode), `netpolicy.set` (name), `netpolicy.removed` (name), `nodes.imported` (count), `nodes.removed` (count), `nodes.located`, `node.nickname` (name, nickname), `node.nickname_clear` (name), `node.via` (name, via), `node.via_direct` (name), `profile.replaced`, `profile.valid`, `profile.clash`, `profile.surge`, `restore.valid`, `restore.unchanged`, `restore.done`, `rule.added` (rule, pos), `rule.added_replacing` (rule, pos, replaced), `rule.moved` (rule, to), `rule.removed` (rule), `rule.replaced` (index, old, rule), `rule.unchanged` (index), `rulelist.added` (name, rules, kind, via), `rulelist.added_kind` (name, kind, via), `rulelist.removed` (names), `rulelist.updated`, `settings.saved`, `settings.login_on` (saved; opens at login), `settings.login_off` (saved; does not open at login), `settings.unchanged`, `site.category` (category, via), `site.category_clear` (category), `site.domain` (domain, via), `site.domain_clear` (domain), `site.list` (list, via), `site.list_off` (list), `site.final` (via), `sub.added` (name), `sub.added_nodes` (name, count), `sub.changed` (name), `sub.changed_renamed` (name, count), `sub.removed` (names), `sub.updated`, `lines.all`, `lines.manual`, `lines.manual_moved` (node), `lines.sub` (name), `lines.sub_moved` (name, node), `sysproxy.on` (addr), `sysproxy.off`, `tun.on`, `tun.off`, `tun.fallback`.
+Summary codes (values): `app.follow` (app), `app.route` (app, via), `conn.closed` (id), `conn.closed_all`, `core.started` (listen), `core.started_proxy` (listen; the system proxy was turned on too), `core.stopped`, `core.stopped_proxy` (the system proxy was turned off too), `device.follow` (ip), `device.route` (ip, via), `gateway.on` (interfaces), `gateway.off`, `group.selected` (group, member), `group.set` (name), `group.removed` (name), `mode.set` (mode), `netpolicy.set` (name), `netpolicy.removed` (name), `nodes.imported` (count), `nodes.removed` (count), `nodes.located`, `node.nickname` (name, nickname), `node.nickname_clear` (name), `node.via` (name, via), `node.via_direct` (name), `profile.replaced`, `profile.valid`, `profile.clash`, `profile.surge`, `restore.valid`, `restore.unchanged`, `restore.done`, `rule.added` (rule, pos), `rule.added_replacing` (rule, pos, replaced), `rule.moved` (rule, to), `rule.removed` (rule), `rule.replaced` (index, old, rule), `rule.unchanged` (index), `rulelist.added` (name, rules, kind, via), `rulelist.added_kind` (name, kind, via), `rulelist.removed` (names), `rulelist.updated`, `settings.saved`, `settings.login_on` (saved; opens at login), `settings.login_off` (saved; does not open at login), `settings.unchanged`, `site.category` (category, via), `site.category_clear` (category), `site.domain` (domain, via), `site.domain_clear` (domain), `site.list` (list, via), `site.list_off` (list), `site.final` (via), `sub.added` (name), `sub.added_nodes` (name, count), `sub.changed` (name), `sub.changed_renamed` (name, count), `sub.removed` (names), `sub.updated`, `lines.all`, `lines.manual`, `lines.manual_moved` (node), `lines.sub` (name), `lines.sub_moved` (name, node), `sysproxy.on` (addr), `sysproxy.off`, `tun.on`, `tun.off`, `tun.fallback`.
 
 Errors that are a known problem carry `reason_code` and `reason_args`; `error`
 stays the broad category that sets the HTTP status and exit code. The same
@@ -262,7 +262,19 @@ recovery semantics, privacy and integration-test limitations.
 - `GET /v1/lan` → `{allow_lan,running,listen,port,addresses:[{ip,interface}]}`.
   `listen` is the effective mixed-proxy listener, not the control API. Addresses
   are local interface candidates; discovery does not probe the network.
-- `GET /v1/devices` → `{days:90,devices:[{ip,name?,up,down,active,last_seen?,recent,route,policy?}]}`.
+- `GET /v1/lan` also has `gateway` (router mode) where it can run (Linux as root:
+  a router) or where the profile turns it on:
+  `{supported,enabled,interfaces,dns_listen,lan_dns}`. `lan_dns` says the LAN's
+  DNS server forwards to Linker (OpenWrt `option lan_dns`).
+- `POST /v1/gateway` accepts `{enabled,interfaces?,dry_run?}` and turns router
+  mode (profile `gateway`) on or off; on keeps the profile's interfaces (default
+  `br-lan`) unless `interfaces` is given. Returns the usual Change
+  (`gateway.on` / `gateway.off`). On a computer turning it on answers
+  `unsupported`; with enhanced mode on, `invalid`.
+- `GET /v1/devices` → `{days:90,devices:[{ip,name?,up,down,active,last_seen?,recent,route,policy?,mac?}]}`.
+  On a router, the DHCP leases (dnsmasq, `/tmp/dhcp.leases`) give `mac` and,
+  when the core knows no name, `name`; in router mode every leased device is
+  listed, and LAN traffic through the TUN inbound counts as device traffic.
   `recent` contains up to five ordinary Request objects. Traffic aggregates the
   existing 90-day usage device dimension; recent/last-seen share the closed
   request window. A device retained only in usage has no `last_seen`.
@@ -280,7 +292,8 @@ monthly entries in `/v1/stats` add `devices`, an array of the same
 Device bytes are a subset of total traffic, not an additional amount to sum
 into totals. Existing clients and old stats files remain compatible.
 
-CLI: `device setup`, `device list`, `device route --ip … --via … [--dry-run]`.
+CLI: `device setup`, `device list`, `device route --ip … --via … [--dry-run]`,
+`gateway on [--interface …] [--dry-run]`, `gateway off [--dry-run]`.
 MCP: `get_lan_setup`, `list_devices`, `route_device` (same JSON fields).
 All API routes use the existing local authentication contract. No new service
 is exposed on the LAN by these endpoints.

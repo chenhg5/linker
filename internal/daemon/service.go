@@ -185,12 +185,15 @@ type Service struct {
 	installHelper func() error
 	helperSetup   api.HelperSetup
 	installUpdate func(path string) error
-	noUpdates     string
-	updateAPI     string
-	update        updateState
-	core          core.Core
-	sys           SystemProxy
-	http          *http.Client
+	// gatewayOn mirrors prof.GatewayOn() for readers that do not hold mu
+	// (usage sampling): LAN devices then arrive through the TUN inbound.
+	gatewayOn atomic.Bool
+	noUpdates string
+	updateAPI string
+	update    updateState
+	core      core.Core
+	sys       SystemProxy
+	http      *http.Client
 
 	// ctrl and secret address the core's private stats API.
 	ctrl, secret string
@@ -397,6 +400,7 @@ func New(cfg Config) (*Service, error) {
 		}
 	}
 	s.prof = p
+	s.gatewayOn.Store(p.GatewayOn())
 	s.rev = revision(p)
 	if b, err := os.ReadFile(s.statePath()); err == nil {
 		_ = json.Unmarshal(b, &s.st)
@@ -576,6 +580,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
 	}
 	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
+	s.gatewayOn.Store(p.GatewayOn())
 	ch.Applied = true
 	if s.core.Running() {
 		// Capture the person's picks while the overlay in force until now

@@ -10,6 +10,8 @@
 "chg.core.stopped_proxy" = "Linker 已关闭，系统代理已恢复";
 "chg.device.follow" = "设备 {ip} 跟随其余规则";
 "chg.device.route" = "设备 {ip} 改走 {via}（新连接生效）";
+"chg.gateway.off" = "路由器模式已关：不再接管局域网设备";
+"chg.gateway.on" = "路由器模式已开：{interfaces} 上所有设备的流量由 Linker 接管";
 "chg.group.removed" = "已删除策略组 {name}";
 "chg.group.selected" = "{group} 已切换到 {member}";
 "chg.group.set" = "已保存策略组 {name}";

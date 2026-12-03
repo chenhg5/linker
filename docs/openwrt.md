@@ -50,7 +50,7 @@ linker sub add --name my-subscription --url "https://..." --group Proxy
 linker status
 ```
 
-Then turn on router mode in `/etc/linker/profile.yaml` (`linker profile get` / `linker profile set`, see [Router mode](profile.md#router-mode-gateway)):
+Then turn on router mode: on the web page's **Devices** page (Router mode), with `linker gateway on`, or in `/etc/linker/profile.yaml` (`linker profile get` / `linker profile set`, see [Router mode](profile.md#router-mode-gateway)):
 
 ```yaml
 gateway:
@@ -66,7 +66,7 @@ uci commit linker
 /etc/init.d/linker restart
 ```
 
-From then on, every device on `br-lan` goes through Linker's rules. `linker request list` shows each device's requests by its LAN address.
+From then on, every device on `br-lan` goes through Linker's rules. The **Devices** page lists the LAN's devices, named from the router's DHCP leases with their MAC addresses, with their traffic and recent requests, and lets you pick how each one connects (follow the rules, the Home page's line, a country, direct or blocked). A choice goes by IP address, so give a device a fixed address (LuCI: Network, DHCP and DNS, Static Leases) to keep it. The page warns when router mode is on but the LAN's DNS does not go to Linker yet. On the console: `linker device list`, `linker device route --ip … --via …`, `linker request list`.
 
 ## Settings (/etc/config/linker)
 

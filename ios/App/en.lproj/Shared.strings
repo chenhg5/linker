@@ -10,6 +10,8 @@
 "chg.core.stopped_proxy" = "Linker is off, and the system proxy is restored";
 "chg.device.follow" = "Device {ip} follows the other rules";
 "chg.device.route" = "Device {ip} now goes through {via} (new connections)";
+"chg.gateway.off" = "Router mode off: LAN devices are no longer taken";
+"chg.gateway.on" = "Router mode on: Linker takes the traffic of every device on {interfaces}";
 "chg.group.removed" = "Policy group {name} removed";
 "chg.group.selected" = "{group} now uses {member}";
 "chg.group.set" = "Policy group {name} saved";
