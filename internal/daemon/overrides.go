@@ -306,9 +306,12 @@ func (s *Service) Overrides(secrets bool) api.OverrideList {
 
 // changeOverrides changes the profile's overrides with fn, as a profile
 // change with a recovery point, and says what it does.
-func (s *Service) changeOverrides(sm summary, dry bool, fn func(p *profile.Profile) error) (api.OverrideChange, error) {
+func (s *Service) changeOverrides(sm summary, dry bool, expect string, fn func(p *profile.Profile) error) (api.OverrideChange, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if expect != "" && expect != s.rev {
+		return api.OverrideChange{}, reason(actFirst(errorf(api.CodeConflict, "preview the change again", "the profile changed since the preview (revision is %s, the preview was of %s)", s.rev, expect)), api.ReasonProfileConflict)
+	}
 	p := s.prof.Clone()
 	if err := fn(p); err != nil {
 		return api.OverrideChange{}, err
@@ -383,7 +386,7 @@ func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideSetResult, error
 		}
 		read = &c
 	}
-	ch, err := s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", o.Name), req.DryRun, func(p *profile.Profile) error {
+	ch, err := s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", o.Name), req.DryRun, req.ExpectRevision, func(p *profile.Profile) error {
 		kept, err := mergeOverrideSecrets(&o, p.Overrides)
 		if err != nil {
 			return err
@@ -403,7 +406,7 @@ func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideSetResult, error
 
 // RemoveOverride removes an override.
 func (s *Service) RemoveOverride(req api.OverrideName) (api.OverrideChange, error) {
-	return s.changeOverrides(sum(api.SumOverrideRemoved, "override %s removed", "name", req.Name), req.DryRun, func(p *profile.Profile) error {
+	return s.changeOverrides(sum(api.SumOverrideRemoved, "override %s removed", "name", req.Name), req.DryRun, req.ExpectRevision, func(p *profile.Profile) error {
 		i := overrideIndex(p, req.Name)
 		if i < 0 {
 			return noOverride(req.Name)
@@ -419,7 +422,7 @@ func (s *Service) EnableOverride(req api.OverrideEnable) (api.OverrideChange, er
 	if req.Enabled {
 		sm = sum(api.SumOverrideEnabled, "override %s switched on", "name", req.Name)
 	}
-	return s.changeOverrides(sm, req.DryRun, func(p *profile.Profile) error {
+	return s.changeOverrides(sm, req.DryRun, req.ExpectRevision, func(p *profile.Profile) error {
 		i := overrideIndex(p, req.Name)
 		if i < 0 {
 			return noOverride(req.Name)
@@ -437,7 +440,7 @@ func (s *Service) EnableOverride(req api.OverrideEnable) (api.OverrideChange, er
 // MoveOverride puts an override at another position (overrides apply in
 // order).
 func (s *Service) MoveOverride(req api.OverrideMove) (api.OverrideChange, error) {
-	return s.changeOverrides(sum(api.SumOverrideMoved, "override %s moved to %d", "name", req.Name, "to", req.To), req.DryRun, func(p *profile.Profile) error {
+	return s.changeOverrides(sum(api.SumOverrideMoved, "override %s moved to %d", "name", req.Name, "to", req.To), req.DryRun, req.ExpectRevision, func(p *profile.Profile) error {
 		i := overrideIndex(p, req.Name)
 		if i < 0 {
 			return noOverride(req.Name)
@@ -673,7 +676,7 @@ func (s *Service) ImportCVR(req api.OverrideImportCVR) (api.OverrideCVRResult, e
 		return api.OverrideCVRResult{}, errorf(api.CodeBadRequest, "give a shorter name (--name)", "override name of %d bytes, at most 64", len(name))
 	}
 	var imp *profile.CVRImport
-	ch, err := s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", name), req.DryRun, func(p *profile.Profile) error {
+	ch, err := s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", name), req.DryRun, req.ExpectRevision, func(p *profile.Profile) error {
 		// What the profile has without the override this one replaces:
 		// re-importing a file must not clash with its own last import.
 		at := overrideIndex(p, name)
