@@ -26,9 +26,14 @@ func blob(b []byte) *windows.DataBlob {
 	return &windows.DataBlob{Size: uint32(len(b)), Data: &b[0]}
 }
 
+// take copies DPAPI's output and wipes and frees its buffer, so a
+// decrypted secret doesn't linger in freed memory.
 func take(out windows.DataBlob) []byte {
-	defer windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
-	return append([]byte(nil), unsafe.Slice(out.Data, out.Size)...)
+	buf := unsafe.Slice(out.Data, out.Size)
+	b := append([]byte(nil), buf...)
+	clear(buf)
+	windows.LocalFree(windows.Handle(unsafe.Pointer(out.Data)))
+	return b
 }
 
 func (d *dpapiStore) Set(name, value string) error {

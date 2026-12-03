@@ -9,6 +9,8 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sync"
+	"time"
 )
 
 // fileStore encrypts each secret with AES-256-GCM under a random key kept
@@ -34,18 +36,39 @@ func (f *fileStore) ready() error {
 	return os.Chmod(f.dir, 0o700)
 }
 
-// key reads the store's key, making one when create is set.
+// Errors Get reports about the key, so a caller can tell "set it again"
+// apart from a disk that can't be read.
+var (
+	ErrKeyMissing = errors.New("secret store: the key is missing; set the secret again")
+	ErrKeyDamaged = errors.New("secret store: the key file is damaged; set the secret again")
+	ErrDamaged    = errors.New("secret store: a secret file is damaged; set it again")
+)
+
+// fileMu serialises writes to every file store in the process: two Sets
+// must not each make a key, or one secret ends up under a key that lost.
+var fileMu sync.Mutex
+
+// key reads the store's key. With create set, a missing key is made and a
+// damaged one is moved aside (key.damaged-<time>) and replaced, so a bad
+// file never blocks setting secrets again. The caller holds fileMu when
+// create is set.
 func (f *fileStore) key(create bool) ([]byte, error) {
 	p := filepath.Join(f.dir, "key")
 	b, err := os.ReadFile(p)
-	if err == nil {
-		if len(b) != 32 {
-			return nil, errors.New("secret key file is damaged")
-		}
+	switch {
+	case err == nil && len(b) == 32:
 		return b, nil
-	}
-	if !os.IsNotExist(err) || !create {
+	case err == nil && !create:
+		return nil, ErrKeyDamaged
+	case err == nil:
+		aside := fmt.Sprintf("%s.damaged-%d", p, time.Now().UnixNano())
+		if err := os.Rename(p, aside); err != nil {
+			return nil, err
+		}
+	case !os.IsNotExist(err):
 		return nil, err
+	case !create:
+		return nil, ErrKeyMissing
 	}
 	if err := f.ready(); err != nil {
 		return nil, err
@@ -54,10 +77,26 @@ func (f *fileStore) key(create bool) ([]byte, error) {
 	if _, err := rand.Read(b); err != nil {
 		return nil, err
 	}
-	if err := writeFile(p, b); err != nil {
+	// O_EXCL: if another process made the key meanwhile, use that one.
+	out, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if os.IsExist(err) {
+		return f.key(false)
+	}
+	if err != nil {
 		return nil, err
 	}
-	return b, nil
+	_, err = out.Write(b)
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(p)
+		return nil, err
+	}
+	return b, syncDir(f.dir)
 }
 
 func gcm(key []byte) (cipher.AEAD, error) {
@@ -72,6 +111,8 @@ func (f *fileStore) Set(name, value string) error {
 	if err := check(name, value); err != nil {
 		return err
 	}
+	fileMu.Lock()
+	defer fileMu.Unlock()
 	key, err := f.key(true)
 	if err != nil {
 		return fmt.Errorf("secret store: %w", err)
@@ -103,18 +144,21 @@ func (f *fileStore) Get(name string) (string, bool, error) {
 	}
 	key, err := f.key(false)
 	if err != nil {
-		return "", false, errors.New("secret store: the key is missing; set the secret again")
+		if errors.Is(err, ErrKeyMissing) || errors.Is(err, ErrKeyDamaged) {
+			return "", false, err
+		}
+		return "", false, fmt.Errorf("secret store: can't read the key: %w", err)
 	}
 	aead, err := gcm(key)
 	if err != nil {
 		return "", false, err
 	}
 	if len(b) < aead.NonceSize() {
-		return "", false, errors.New("secret store: a secret file is damaged; set it again")
+		return "", false, ErrDamaged
 	}
 	plain, err := aead.Open(nil, b[:aead.NonceSize()], b[aead.NonceSize():], []byte(name))
 	if err != nil {
-		return "", false, errors.New("secret store: a secret file is damaged; set it again")
+		return "", false, ErrDamaged
 	}
 	return string(plain), true, nil
 }
@@ -123,26 +167,40 @@ func (f *fileStore) Delete(name string) error {
 	if err := check(name, ""); err != nil {
 		return err
 	}
+	fileMu.Lock()
+	defer fileMu.Unlock()
 	if err := os.Remove(f.path(name)); err != nil && !os.IsNotExist(err) {
 		return err
 	}
 	return nil
 }
 
-// writeFile writes b with mode 0600 through a temporary file, so a crash
-// never leaves half a secret.
+// writeFile writes b with mode 0600 through a temporary file of its own
+// and syncs file and folder around the rename, so a crash or a write at
+// the same time never leaves half a secret.
 func writeFile(path string, b []byte) error {
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	dir := filepath.Dir(path)
+	tmp, err := os.CreateTemp(dir, filepath.Base(path)+".*.tmp")
+	if err != nil {
 		return err
 	}
-	if err := os.Chmod(tmp, 0o600); err != nil {
-		os.Remove(tmp)
+	name := tmp.Name()
+	err = tmp.Chmod(0o600)
+	if err == nil {
+		_, err = tmp.Write(b)
+	}
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Rename(name, path)
+	}
+	if err != nil {
+		os.Remove(name)
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	return nil
+	return syncDir(dir)
 }
