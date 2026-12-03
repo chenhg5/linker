@@ -231,6 +231,21 @@ func routes(s *Service) http.Handler {
 		}
 		return s.LocateNodes(r.Context(), req.Names, req.Force)
 	})
+	h("GET /v1/unlock", func(r *http.Request) (any, error) { return s.Unlock() })
+	h("POST /v1/unlock/check", func(r *http.Request) (any, error) {
+		var req api.UnlockCheckRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.CheckUnlock(r.Context(), req)
+	})
+	h("POST /v1/unlock/update", func(r *http.Request) (any, error) {
+		var req api.UnlockUpdateRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.UpdateUnlockList(r.Context(), req)
+	})
 	h("GET /v1/apps", func(r *http.Request) (any, error) { return s.Apps(), nil })
 	h("GET /v1/events", func(r *http.Request) (any, error) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))

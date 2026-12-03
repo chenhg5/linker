@@ -114,6 +114,9 @@ type Features struct {
 	// app (the core runs in the system VPN; there is no system proxy,
 	// Linker Helper, LAN port or update check), and empty on a desktop.
 	Platform string `json:"platform,omitempty"`
+	// Unlock: service checks (/v1/unlock) work here. False inside the
+	// phone apps, where those endpoints answer unsupported.
+	Unlock bool `json:"unlock"`
 }
 
 // Change is the result of a state-changing request.

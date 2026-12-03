@@ -466,14 +466,24 @@ func (s *Service) ruleSetFiles(p *profile.Profile) map[string]compile.LocalRuleS
 // downloadAny fetches u directly, then through Linker's own proxy.
 func (s *Service) downloadAny(ctx context.Context, u string) ([]byte, error) {
 	body, err := s.download(ctx, u, s.http)
-	if err != nil && s.core.Running() {
-		if host, port, perr := s.listenHostPort(); perr == nil {
-			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
-			via := &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
-			body, err = s.download(ctx, u, via)
-		}
+	if via := s.viaLinker(); err != nil && via != nil {
+		body, err = s.download(ctx, u, via)
 	}
 	return body, err
+}
+
+// viaLinker is a client through Linker's own proxy while the core runs
+// (nil otherwise): the second try of a download that failed directly.
+func (s *Service) viaLinker() *http.Client {
+	if !s.core.Running() {
+		return nil
+	}
+	host, port, err := s.listenHostPort()
+	if err != nil {
+		return nil
+	}
+	pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
+	return &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
 }
 
 // storeRuleList writes a converted list; it reports whether the file changed.

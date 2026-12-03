@@ -124,6 +124,7 @@ Other MCP clients can run `linker mcp` as a stdio server. The [agent setup guide
 | **Edit rules** | `linker rule check --rule ...` validates a rule without saving it; `linker rule set --index N --rule ...` edits one in place; `linker rule types` lists types and policies. |
 | **Inspect traffic** | `linker traffic show`, `linker conn list`, `linker request list` (history of recent connections), `linker stats show` (data used per day and month, by app and line), `linker network show` (the network you are on and its policy) `linker event list`, and `linker log list` / `linker log tail` (the proxy core's and Linker's log, secrets masked). `linker diag export` saves a report for support with no secrets in it. |
 | **Check exits** | `linker node locate` measures exit country and city. |
+| **Check services** | `linker node unlock --node "JP 01"` asks Netflix, Disney+, YouTube Premium, ChatGPT, Claude and Gemini through a line whether they work there, and in which region; see [Service checks](docs/service-checks.md). |
 | **Preview changes** | State-changing commands support `--dry-run`; profile edits support revision checks. |
 | **Local API** | See the [HTTP API reference](docs/api.md). Keep its credentials local. |
 
@@ -147,6 +148,7 @@ This is **best-effort session guarding, not a zero-leak firewall**. Manually ope
 | --- | --- |
 | [Agent setup](docs/agent-setup.md) | Connect a local agent to Linker. |
 | [Profile reference](docs/profile.md) | Nodes, groups, routing rules and imports. |
+| [Service checks](docs/service-checks.md) | Which lines work with Netflix, ChatGPT and other services, and in which region. |
 | [Modules](docs/modules.md) | Rule sets you turn on and off as a whole, including Surge `.sgmodule` files. |
 | [HTTP API](docs/api.md) | Local automation contract. |
 | [Enhanced mode](docs/enhanced-mode.md) | TUN, the privileged helper and its boundaries. |

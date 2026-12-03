@@ -118,7 +118,37 @@ func (s *Service) Diagnostics() api.Diagnostics {
 	for i := range d.Logs {
 		d.Logs[i].Text = servers.Replace(d.Logs[i].Text)
 	}
+	d.Unlock = s.diagUnlock()
 	return d
+}
+
+// diagUnlock counts the service checks: no line, region or per-line
+// result goes into a report.
+func (s *Service) diagUnlock() *api.DiagUnlock {
+	if s.unlockSupported() != nil {
+		return nil
+	}
+	l, _, info := s.unlockList()
+	u := &api.DiagUnlock{List: "builtin", Services: len(l.Targets)}
+	if info.Source != "builtin" {
+		u.List = "downloaded"
+	}
+	for _, m := range s.unlock.cache.Results() {
+		u.Lines++
+		for _, r := range m {
+			u.Results++
+			if r.Status == api.UnlockError {
+				u.Errors++
+			}
+			if r.Error == api.UnlockRateLimited {
+				u.RateLimited++
+			}
+			if r.CheckedAt.After(u.LastCheck) {
+				u.LastCheck = r.CheckedAt
+			}
+		}
+	}
+	return u
 }
 
 // serverMaskLocked replaces every node's server address (host:port, then
