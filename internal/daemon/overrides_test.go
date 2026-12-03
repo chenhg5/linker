@@ -176,3 +176,91 @@ overrides:
 		}
 	}
 }
+
+// A Clash or Surge import replaces nodes, groups and rules but keeps the
+// overrides, applies them to the imported routing and says what of them no
+// longer matches.
+func TestImportsKeepOverrides(t *testing.T) {
+	s, _, _ := newTempService(t)
+	if err := putOverrides(t, s, `overrides:
+  - name: Mine
+    scope: all
+    rules:
+      prepend: ["DOMAIN-SUFFIX,mine.example,DIRECT"]
+      delete: ["DOMAIN-SUFFIX,example.org,DIRECT"]
+future_key: {kept: true}
+`); err != nil {
+		t.Fatal(err)
+	}
+	clash := `proxies:
+  - {name: A, type: ss, server: 127.0.0.1, port: 1, cipher: aes-128-gcm, password: fixture-only}
+proxy-groups:
+  - {name: Main, type: select, proxies: [A, DIRECT]}
+rules:
+  - DOMAIN-SUFFIX,imported.example,DIRECT
+  - MATCH,Main
+`
+	pre, err := s.ImportClash(api.ClashImport{YAML: clash, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(pre.Overrides) != 1 || pre.Overrides[0].Name != "Mine" || !pre.Overrides[0].Enabled ||
+		!strings.Contains(strings.Join(pre.Overrides[0].Warnings, "\n"), "rules.delete: no rule") {
+		t.Fatalf("preview overrides: %+v", pre.Overrides)
+	}
+	if _, err := s.ImportClash(api.ClashImport{YAML: clash}); err != nil {
+		t.Fatal(err)
+	}
+	got := s.GetProfile(true).YAML
+	if !strings.Contains(got, "name: Mine") || !strings.Contains(got, "future_key:") || !strings.Contains(got, "imported.example") {
+		t.Fatalf("after Clash import:\n%s", got)
+	}
+	r := builtRules(t, s)
+	if len(r) != 3 || !strings.Contains(r[0], "mine.example") || !strings.Contains(r[1], "imported.example") {
+		t.Fatalf("built rules after import: %q", r)
+	}
+
+	surge := `[Proxy]
+B = ss, 127.0.0.1, 1, encrypt-method=aes-128-gcm, password=fixture-only
+
+[Proxy Group]
+Main = select, B, DIRECT
+
+[Rule]
+DOMAIN-SUFFIX,surge.example,DIRECT
+FINAL,Main
+`
+	res, err := s.ImportSurge(api.SurgeImport{Conf: surge})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.Overrides) != 1 || res.Overrides[0].Name != "Mine" {
+		t.Fatalf("Surge import overrides: %+v", res.Overrides)
+	}
+	if got := s.GetProfile(true).YAML; !strings.Contains(got, "name: Mine") || !strings.Contains(got, "future_key:") {
+		t.Fatalf("after Surge import:\n%s", got)
+	}
+}
+
+// GET /v1/nodes says where a node an override added comes from.
+func TestOverrideAddedNodeSource(t *testing.T) {
+	s, _, _ := newTempService(t)
+	if err := putOverrides(t, s, `overrides:
+  - {name: Mine, scope: all, nodes: {add: [{name: Extra, type: socks, server: 10.0.0.9, port: 1080}]}}
+`); err != nil {
+		t.Fatal(err)
+	}
+	nodes, err := s.Nodes(false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range nodes.Nodes {
+		if n.Name == "Extra" {
+			if n.Source != "profile" {
+				t.Fatalf("source %q", n.Source)
+			}
+			return
+		}
+	}
+	t.Fatalf("no Extra in %+v", nodes.Nodes)
+}

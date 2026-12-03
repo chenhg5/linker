@@ -152,6 +152,28 @@ rules:
   - GEOIP,cn,DIRECT
   - GEOIP,private,DIRECT
   - MATCH,Proxy
+overrides:
+  - name: Every override kind
+    scope: all
+    nodes:
+      remove: ["^NOTHING$"]
+      patch:
+        - {match: "^HTTP$", set: {tls.sni: other.example.com, tls.alpn: [h2], tls.insecure: true}}
+        - {match: "^TROJAN$", set: {transport.host: cdn.example.com, transport.path: /alt, tls.fingerprint: chrome}}
+        - {match: "^HY2$", set: {up_mbps: 20, down_mbps: 100}}
+        - {match: "^TUIC$", set: {congestion: cubic, udp_relay_mode: quic, heartbeat: 10s}}
+        - {match: "^VMESS$", via: SOCKS}
+      add:
+        - {name: Added, type: trojan, server: added.example.com, port: 443, password: pw, tls: {enabled: true}}
+    groups:
+      prepend: [{name: Override first, type: url-test, proxies: [Added, SS]}]
+      append: [{name: Override last, type: select, proxies: [Added, Override first]}]
+      members:
+        Proxy: {append: [Override last], delete: [REJECT]}
+    rules:
+      prepend: ["DOMAIN-SUFFIX,override.example,Override last"]
+      append: ["DOMAIN-SUFFIX,late.example,Override first"]
+      delete: ["DOMAIN,example.org,DIRECT"]
 `
 	rich = strings.Replace(rich, "proxies:\n", "proxies:\n"+protocolProxies(t), 1)
 	rich = strings.Replace(rich, "  - {name: Proxy, type: select, proxies: [Auto, SS, VLESS, DIRECT, REJECT]}",
@@ -177,6 +199,12 @@ rules:
 		RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
 	if err := c.Check(b); err != nil {
 		t.Fatalf("rich profile: %v\n%s", err, b)
+	}
+	// The overrides reached the core's configuration.
+	for _, want := range []string{`"added.example.com"`, `"Override first"`, `"Override last"`, `"override.example"`, `"late.example"`, `"cdn.example.com"`} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("rich profile: override result %s missing", want)
+		}
 	}
 	// Enhanced mode: the TUN inbound, and DHCP for the "system" resolver.
 	tun := strings.Replace(rich, "mode: rule", "mode: rule\ntun: true", 1)

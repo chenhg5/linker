@@ -1243,7 +1243,42 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	for _, g := range p.Groups {
 		res.GroupNames = append(res.GroupNames, g.Name)
 	}
+	res.Overrides = s.keptOverrides(p)
 	return res, nil
+}
+
+// keptOverrides lists p's overrides, which an import keeps, each with the
+// warnings resolving p gives it: operations that no longer match the
+// imported routing. Callers hold s.mu.
+func (s *Service) keptOverrides(p *profile.Profile) []api.KeptOverride {
+	if len(p.Overrides) == 0 {
+		return nil
+	}
+	applied, owner, warns := p.WithOverrideRoutes()
+	for _, c := range owner.Clashes {
+		warns = append(warns, c)
+	}
+	if r, err := s.resolve(applied); err == nil {
+		warns = append(warns, r.OverrideWarnings...)
+	}
+	var out []api.KeptOverride
+	for _, o := range p.Overrides {
+		k := api.KeptOverride{Name: o.Name, Scope: o.Scope, Enabled: o.On()}
+		for _, w := range warns {
+			if w.Override != o.Name {
+				continue
+			}
+			text := w.Text
+			if w.Node != "" {
+				text = fmt.Sprintf("node %q: %s", w.Node, w.Text)
+			}
+			if !slices.Contains(k.Warnings, text) {
+				k.Warnings = append(k.Warnings, text)
+			}
+		}
+		out = append(out, k)
+	}
+	return out
 }
 
 // SetMode switches rule / global / direct.
@@ -1271,24 +1306,13 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 	if err != nil {
 		return api.NodeList{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	inProfile := map[string]bool{}
-	for _, e := range s.prof.Proxies {
-		if n, err := e.Resolve(); err == nil {
-			inProfile[n.Name] = true
-		}
-	}
 	out := api.NodeList{Nodes: []api.NodeInfo{}}
 	for _, n := range r.Nodes {
+		// The resolver knows where each node came from, also a node an
+		// override added or one renamed <subscription>/<name>.
 		src := "profile"
-		if !inProfile[n.Name] {
-			src = "subscription"
-			for _, sub := range s.prof.Subscriptions {
-				for _, sn := range s.subNodes(sub.Name) {
-					if sn.Name == n.Name || sub.Name+"/"+sn.Name == n.Name {
-						src = "subscription:" + sub.Name
-					}
-				}
-			}
+		if from := r.Sources[n.Name]; from != profile.LinesFromProfile && from != "" {
+			src = from
 		}
 		if !secrets {
 			n = n.Redacted()
