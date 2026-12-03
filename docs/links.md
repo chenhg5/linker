@@ -9,6 +9,7 @@ switch the mode, choose a line or show a page with one click.
 | `linker://select?group=Proxy&member=Japan%2001` | Chooses a line in a policy group (names are URL-encoded) |
 | `linker://open` or `linker://open?page=rules` | Shows the window, on a page: `home`, `locations`, `apps`, `devices`, `sites`, `agents`, `settings`, `policies`, `requests`, `stats`, `rules`, `subscriptions`, `overview`, `backups`, `profile`, `audit` |
 | `linker://route?site=example.com&via=US&for=1h` | Sends a site through a line for a while, without changing your rules: a [temporary rule](profile.md) that ends by itself. `for` is `1h`, `4h` or `tonight` (until 23:59 local time); `via` is `proxy` (the line chosen on Home), `auto` (the fastest), `direct`, a country code such as `US`, or `node:<line>`. Links cannot remove rules or block sites (`off` and `reject` are not accepted) |
+| `linker://install-config?url=<subscription address>&name=<name>` | Adds a subscription: the "one-click import" button of a provider's website (the same form as `clash://install-config`). The address should be URL-encoded; an unencoded one works too (its own `?…&…` parameters after `url` stay part of it). `name` is optional: without it, the address's `#name` or `name=`, else its host. An address you already added is updated instead; a name in use gets a number; it is read every 12 hours. `http` addresses are accepted with a warning that they are not encrypted. The dialog shows the domain as punycode (`xn--…`) when it has non-Latin letters, so a look-alike domain does not pass for a familiar one. An unencoded address cannot carry its own `url=` or `name=` parameter: those are read as the link's (as in Clash Verge Rev) |
 
 ## Safety
 
@@ -17,7 +18,8 @@ did. So:
 
 - **Only the actions above.** A link with another action, a parameter missing,
   repeated or unknown, or a value too long or malformed does nothing but bring
-  the window up. Nothing from the link is written to logs.
+  the window up. A link may be up to 4096 characters (a subscription address
+  in it up to 2048), each other value up to 200. Nothing from the link is written to logs.
 - **Changes ask first.** Before a link switches the mode, chooses a line or
   routes a site, the window shows what it wants ("A link from another program
   or web page wants to: Send chat.openai.com through United States until
@@ -30,6 +32,16 @@ did. So:
   line choices (any group and line, not just the one in that link), or
   temporary routes. **Settings → Links that run
   without asking** lists them, and **Ask again** undoes it.
+- **Adding a subscription always asks**, with no **Don't ask again**. The
+  dialog shows the subscription's name and the provider's domain, never the
+  whole address: it carries the provider's token. The address stays in the
+  app (it is not shown in the window, logs or events) and is read only once
+  you allow it. Only `http` and `https` addresses up to 2048 characters are
+  accepted, without a user name or password in them; names and addresses
+  with control or invisible characters (such as U+202E, which reverses the
+  text after it) are refused. **Allow** waits a second after the dialog
+  changes, so a newer link that replaces the pending one is not approved by
+  a click meant for the old one.
 - `linker://open` changes nothing and never asks.
 
 ## Where it works
@@ -38,7 +50,7 @@ did. So:
   uses `linker-preview://` so links never reach the wrong app.
 - **Windows**: the app registers `linker://` for the current user each time it
   starts (`HKEY_CURRENT_USER\Software\Classes\linker`). Linker Preview does not.
-- **Linux**: the `.deb` and AppImage desktop entries register
+- **Linux**: the `.deb`, `.rpm` and AppImage desktop entries register
   `x-scheme-handler/linker`. Opening a link while Linker runs hands it to the
   running app; this needs a D-Bus session (any desktop session has one).
 

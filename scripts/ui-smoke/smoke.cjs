@@ -1619,6 +1619,22 @@ async function languageAndKeys(browser, base, api, shots) {
       await dlg.getByRole("button", { name: "Allow", exact: true }).click();
       await dlg.waitFor({ state: "detached" });
       if (JSON.stringify(answers[2]) !== JSON.stringify({ id: "smoke3", allow: true, remember: true })) throw new Error(`route: ${JSON.stringify(answers[2])}`);
+      // A one-click subscription import: the name and the domain, a warning
+      // for http, and no "don't ask again".
+      pending = { id: "smoke4", expires: new Date(Date.now() + 60000).toISOString(), action: { kind: "install-config", sub_name: "Air Cloud", sub_host: "http://sub.example.com/…", insecure: true } };
+      await dlg.getByText("Add the subscription \u201cAir Cloud\u201d from sub.example.com", { exact: true }).waitFor({ timeout: 8000 });
+      await dlg.getByText(/is not encrypted \(http\)/).waitFor();
+      if (await dlg.getByRole("checkbox").count()) throw new Error("a subscription import offers \"don't ask again\"");
+      await page.screenshot({ path: path.join(shots, "link-confirm-install.png") });
+      await dlg.getByRole("button", { name: "Cancel", exact: true }).click();
+      await dlg.waitFor({ state: "detached" });
+      if (JSON.stringify(answers[3]) !== JSON.stringify({ id: "smoke4", allow: false, remember: false })) throw new Error(`install: ${JSON.stringify(answers[3])}`);
+      pending = { id: "smoke5", expires: new Date(Date.now() + 60000).toISOString(), action: { kind: "install-config", sub_name: "Air", sub_host: "https://sub.example.com/…", existing: "Air" } };
+      await dlg.getByText("Update your subscription \u201cAir\u201d: you added this address already", { exact: true }).waitFor({ timeout: 8000 });
+      if (await dlg.getByText(/not encrypted/).count()) throw new Error("an https import shows the http warning");
+      await dlg.getByRole("button", { name: "Allow", exact: true }).click();
+      await dlg.waitFor({ state: "detached" });
+      if (JSON.stringify(answers[4]) !== JSON.stringify({ id: "smoke5", allow: true, remember: false })) throw new Error(`install existing: ${JSON.stringify(answers[4])}`);
       // Settings lists what runs without asking and can ask again.
       const puts = [];
       const settings = async (r) => {

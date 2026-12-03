@@ -100,7 +100,7 @@ func TestLayOverOrder(t *testing.T) {
 		id  string
 		idx int
 	}{{"", 0}, {"b", -1}, {"a", -1}, {"a", -1}, {"", 1}, {"", 2}} {
-		if id, idx := v.layerOf(i); id != want.id || idx != want.idx {
+		if id, idx := v.layerOf(i, profile.OverrideOwner{}); id != want.id || idx != want.idx {
 			t.Fatalf("layerOf(%d) = %q %d", i, id, idx)
 		}
 	}

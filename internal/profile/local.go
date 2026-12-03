@@ -62,6 +62,9 @@ func ImportLocal(current, imported *Profile, override []string) (*Profile, []Loc
 	p.LinesFrom = current.LinesFrom
 	cur := current.Clone()
 	p.DNS, p.Android = cur.DNS, cur.Android
+	// The person's overrides are applied to whatever routing comes in, and
+	// keys a newer Linker wrote are not lost.
+	p.Overrides, p.Extra = cur.Overrides, cur.Extra
 
 	var out []LocalSetting
 	add := func(key, cur, imp string, take func()) {

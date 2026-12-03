@@ -72,7 +72,7 @@ case "$OS" in
   # Every Mac zip, whatever this Mac is: Gatekeeper and the ticket can be
   # checked for another architecture's app too.
   darwin) FILES="$FILES Linker_${VERSION}_macos.dmg Linker_${VERSION}_macos_universal.zip Linker_${VERSION}_macos_arm64.zip Linker_${VERSION}_macos_amd64.zip" ;;
-  linux) FILES="$FILES Linker_${VERSION}_linux_${ARCH}.deb Linker_${VERSION}_linux_${ARCH}.AppImage linker_${VERSION}_openwrt_${ARCH}.ipk" ;;
+  linux) FILES="$FILES Linker_${VERSION}_linux_${ARCH}.deb Linker_${VERSION}_linux_${ARCH}.rpm Linker_${VERSION}_linux_${ARCH}.AppImage linker_${VERSION}_openwrt_${ARCH}.ipk" ;;
   windows) FILES="$FILES Linker_${VERSION}_windows_${ARCH}.exe" ;;
 esac
 
@@ -226,6 +226,33 @@ case "$OS" in
       a=$(dpkg-deb -f "$DIR/$deb" Architecture 2>/dev/null)
       if [ "$a" = "$ARCH" ]; then result ok "deb architecture" "$a"; else result fail "deb architecture" "'$a', want $ARCH"; fi
       mkdir -p "$WORK/deb" && dpkg-deb -x "$DIR/$deb" "$WORK/deb" && version_of "$WORK/deb/usr/lib/linker/linker" "deb CLI"
+    fi
+    rpmf="Linker_${VERSION}_linux_${ARCH}.rpm"
+    if have "$rpmf"; then
+      if command -v rpm > /dev/null; then
+        v=$(rpm -qp --qf '%{VERSION}' "$DIR/$rpmf" 2>/dev/null)
+        if [ "$v" = "$PLAIN" ]; then result ok "rpm version" "$v"; else result fail "rpm version" "'$v', want $PLAIN"; fi
+        reqs=$(rpm -qpR "$DIR/$rpmf" 2>/dev/null | tr '\n' ' ')
+        case "$reqs" in
+          *gtk4*webkitgtk6.0* | *webkitgtk6.0*gtk4*) result ok "rpm dependencies" "gtk4, webkitgtk6.0" ;;
+          *) result fail "rpm dependencies" "lacks gtk4 or webkitgtk6.0: $reqs" ;;
+        esac
+        a=$(rpm -qp --qf '%{ARCH}' "$DIR/$rpmf" 2>/dev/null)
+        case "$ARCH:$a" in amd64:x86_64 | arm64:aarch64) result ok "rpm architecture" "$a" ;; *) result fail "rpm architecture" "'$a' for $ARCH" ;; esac
+      else
+        result warn "rpm metadata" "rpm not installed here (apt install rpm)"
+      fi
+      # Installed for real: dnf in a Fedora container, the app started.
+      if command -v docker > /dev/null && docker info > /dev/null 2>&1; then
+        if out=$(sh "$(dirname "$0")/rpm-install-test.sh" "$DIR/$rpmf" "$VERSION" 2>&1); then
+          result ok "rpm in Fedora" "$(echo "$out" | grep -c '^PASS') checks: dnf install, CLI version, the app starts, dnf remove"
+        else
+          result fail "rpm in Fedora" "$(echo "$out" | grep '^FAIL' | tr '\n' ';')"
+          echo "$out" | tail -n 40
+        fi
+      else
+        result warn "rpm in Fedora" "no Docker here: not installed"
+      fi
     fi
     img="Linker_${VERSION}_linux_${ARCH}.AppImage"
     if have "$img"; then
