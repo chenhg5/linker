@@ -456,3 +456,40 @@ func TestImportLocalKeepsOverrides(t *testing.T) {
 		t.Fatal("the import shares the current profile's overrides")
 	}
 }
+
+// A patch that sends a node with credentials sent in the clear (SOCKS,
+// HTTP without TLS) via another node says so; others do not.
+func TestOverrideViaPlaintextWarning(t *testing.T) {
+	p, err := Parse([]byte(`
+proxies:
+  - {name: Socks, type: socks, server: s.example.com, port: 1080, username: u, password: sp}
+  - {name: Web, type: http, server: h.example.com, port: 8080, username: u, password: hp}
+  - {name: WebTLS, type: http, server: t.example.com, port: 443, username: u, password: tp, tls: {enabled: true}}
+  - {name: Open, type: socks, server: o.example.com, port: 1080}
+  - {name: Relay, type: trojan, server: relay.example.com, port: 443, password: r}
+groups:
+  - {name: Proxy, type: select, proxies: [Socks, Web, WebTLS, Open, Relay]}
+rules: ["MATCH,Proxy"]
+overrides:
+  - {name: A, scope: all, nodes: {patch: [{match: "^(Socks|Web|WebTLS|Open)$", via: Relay}]}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Resolve(overrideSubs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var warned []string
+	for _, w := range r.OverrideWarnings {
+		if w.Code == OverrideViaPlaintext {
+			warned = append(warned, w.Node)
+			if !strings.Contains(w.Text, "Relay") || strings.Contains(w.Text, "sp") && strings.Contains(w.Text, "hp") {
+				t.Fatalf("text %q", w.Text)
+			}
+		}
+	}
+	if strings.Join(warned, ",") != "Socks,Web" {
+		t.Fatalf("warned %v", warned)
+	}
+}

@@ -142,6 +142,8 @@ func TestOverrideSetDiffAndSecrets(t *testing.T) {
 		"port":   func(o *profile.Override) { o.Nodes.Add[0].Port = 8443 },
 		"sni":    func(o *profile.Override) { o.Nodes.Add[0].TLS.SNI = "evil.example" },
 		"type":   func(o *profile.Override) { o.Nodes.Add[0].Type = "vless" },
+		// The same server, but readable on the way.
+		"insecure": func(o *profile.Override) { o.Nodes.Add[0].TLS.Insecure = true },
 	} {
 		o := s.Overrides(false).Overrides[0].Override
 		change(&o)
