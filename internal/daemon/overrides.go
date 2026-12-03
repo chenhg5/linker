@@ -617,3 +617,76 @@ func flatNode(n node.Node) map[string]string {
 	walk("", m)
 	return out
 }
+
+// ImportCVR turns a Clash Verge Rev override file into one override (and
+// the rule sets the rules it adds need) and saves it like SetOverride.
+func (s *Service) ImportCVR(req api.OverrideImportCVR) (api.OverrideCVRResult, error) {
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		name = "cvr"
+	}
+	scope := req.Scope
+	if scope == "" {
+		scope = profile.OverrideScopeAll
+	}
+	if len(req.YAML) > maxCVRBytes {
+		return api.OverrideCVRResult{}, errorf(api.CodeInvalid, "split the file into smaller ones", "%s: the file is %d bytes, at most %d", profile.OverrideTooLarge, len(req.YAML), maxCVRBytes)
+	}
+	if len(name) > 64 {
+		return api.OverrideCVRResult{}, errorf(api.CodeBadRequest, "give a shorter name (--name)", "override name of %d bytes, at most 64", len(name))
+	}
+	var imp *profile.CVRImport
+	ch, err := s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", name), req.DryRun, func(p *profile.Profile) error {
+		// What the profile has without the override this one replaces:
+		// re-importing a file must not clash with its own last import.
+		at := overrideIndex(p, name)
+		if at >= 0 {
+			p.Overrides = slices.Delete(p.Overrides, at, at+1)
+		} else {
+			at = len(p.Overrides)
+		}
+		opt := profile.CVROptions{Kind: strings.ToLower(strings.TrimSpace(req.Kind)), Name: name, Scope: scope, Main: p.MainGroup()}
+		for _, rs := range p.RuleSets {
+			opt.RuleSets = append(opt.RuleSets, rs.Name)
+		}
+		known := map[string]bool{}
+		if r, _, _, err := s.overrideState(p); err == nil {
+			for _, n := range r.Nodes {
+				known[n.Name] = true
+			}
+			for _, g := range r.Groups {
+				known[g.Name] = true
+			}
+		}
+		opt.Known = func(n string) bool { return known[n] }
+		var err error
+		if imp, err = profile.CVRToOverride([]byte(req.YAML), opt); err != nil {
+			return errorf(api.CodeBadRequest, "export the override file from Clash Verge Rev as it is (a Script cannot be imported)", "%v", err)
+		}
+		o := imp.Override
+		if o.Nodes == nil && o.Groups == nil && o.Rules == nil {
+			var why []string
+			for _, w := range imp.Skipped {
+				why = append(why, w.Item+": "+w.Reason)
+			}
+			return errorf(api.CodeBadRequest, "Linker imports the rules, proxies and proxy groups a CVR file adds or deletes", "nothing in the file can be imported (%s)", strings.Join(why, "; "))
+		}
+		for _, rs := range imp.RuleSets {
+			if !slices.ContainsFunc(p.RuleSets, func(x profile.RuleSet) bool { return x.Name == rs.Name }) {
+				p.RuleSets = append(p.RuleSets, rs)
+			}
+		}
+		p.Overrides = slices.Insert(p.Overrides, at, o) // in place of the one it replaces
+		return nil
+	})
+	if err != nil {
+		return api.OverrideCVRResult{}, err
+	}
+	o := imp.Override
+	shown := overrideCopy(o)
+	maskOverride(&shown)
+	return api.OverrideCVRResult{OverrideChange: ch, Override: shown, RuleSets: imp.RuleSets, Skipped: imp.Skipped}, nil
+}
+
+// maxCVRBytes bounds a CVR file.
+const maxCVRBytes = 1 << 20

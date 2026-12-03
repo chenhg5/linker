@@ -13,11 +13,13 @@ import (
 	"net/url"
 	"os"
 	"os/user"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/backup"
@@ -1493,6 +1495,42 @@ func init() {
 				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/move", api.OverrideMove{Name: e.Str("name"), To: e.Int("to"), DryRun: dry(e)})
 			},
 			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "import-cvr", DryRun: true,
+			Summary: "turn a Clash Verge Rev override file (rules, proxies or proxy-groups sequence file, or a Merge file) into one override; lists what it skips and why. Saves a recovery point first; preview with --dry-run",
+			Flags: []FlagSpec{
+				{Name: "file", Kind: KindString, Required: true, Usage: "the CVR file ('-' for stdin)"},
+				{Name: "kind", Kind: KindString, Usage: "rules, proxies, groups or merge (default: told from the file)"},
+				{Name: "name", Kind: KindString, Usage: "override name (default: the file name; an override with this name is replaced)"},
+				{Name: "scope", Kind: KindString, Usage: "all (default) or subscription:<name>"},
+			},
+			Example: `linker override import-cvr --file Rules.yaml --kind rules --dry-run`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				text, err := readInput(e, "file", "")
+				if err != nil {
+					return nil, err
+				}
+				name := e.Str("name")
+				if f := e.Str("file"); name == "" && f != "-" {
+					name = strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))
+					for len(name) > 64 { // names are at most 64 bytes; cut at a character
+						_, size := utf8.DecodeLastRuneInString(name)
+						name = name[:len(name)-size]
+					}
+				}
+				return do[api.OverrideCVRResult](ctx, e, http.MethodPost, "/v1/overrides/import-cvr", api.OverrideImportCVR{YAML: text, Kind: e.Str("kind"), Name: name, Scope: e.Str("scope"), DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.OverrideCVRResult)
+				humanOverrideChange(w, r.OverrideChange)
+				for _, rs := range r.RuleSets {
+					fmt.Fprintf(w, "  + rule list %s\n", rs.Name)
+				}
+				for _, sk := range r.Skipped {
+					fmt.Fprintf(w, "  skipped %s: %s\n", sk.Item, sk.Reason)
+				}
+			},
 		},
 		{
 			Noun: "group", Verb: "select", Summary: "pick the member a select group uses (live, persisted)", DryRun: true,

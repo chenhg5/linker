@@ -280,6 +280,8 @@ func TestOverrideErrors(t *testing.T) {
 		"same name":       {`[{name: A, scope: all}, {name: A, scope: all}]`, OverrideInvalid},
 		"delete main":     {`[{name: A, scope: all, groups: {delete: [Proxy], append: [{name: Proxy, type: select, proxies: [DIRECT]}]}}]`, OverrideMainGroup},
 		"via direct":      {`[{name: A, scope: all, nodes: {patch: [{match: ".", via: DIRECT}]}}]`, OverrideInvalid},
+		"add via unknown": {`[{name: A, scope: all, nodes: {via: {Ghost: Relay}}}]`, OverrideInvalid},
+		"add via reject":  {`[{name: A, scope: all, nodes: {add: [{name: N, type: socks, server: n.example, port: 1}], via: {N: REJECT}}}]`, OverrideInvalid},
 	}
 	for name, c := range cases {
 		_, err := resolveWith(t, "overrides: "+c.yaml+"\n")
