@@ -334,3 +334,25 @@ func TestNewToolAnnotations(t *testing.T) {
 		}
 	}
 }
+
+func TestRemoveToolsIfExists(t *testing.T) {
+	var bodies []map[string]any
+	call := func(_ context.Context, method, path string, in, out any) error {
+		bodies = append(bodies, in.(map[string]any))
+		return &api.Error{Code: api.CodeNotFound, Message: "no group \"G\""}
+	}
+	res := run(t, call,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"remove_group","arguments":{"name":"G","if_exists":true}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"remove_group","arguments":{"name":"G"}}}`,
+	)
+	if _, sent := bodies[0]["if_exists"]; sent {
+		t.Fatal("if_exists went to the daemon")
+	}
+	first := res[0]["result"].(map[string]any)
+	if first["isError"] != false || !strings.Contains(first["content"].([]any)[0].(map[string]any)["text"].(string), `"changed":false`) {
+		t.Fatal(first)
+	}
+	if res[1]["result"].(map[string]any)["isError"] != true {
+		t.Fatal(res[1])
+	}
+}

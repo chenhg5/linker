@@ -166,6 +166,8 @@ DIRECT or REJECT. A rule for the same type and value replaces the old one.
 - Explain a route (`route explain`) before changing rules, and confirm after.
 - Use `--dry-run` (`dry_run: true`) for anything you are unsure about; most changes also save a
   recovery point you can return to.
+- Changes answer `changed: false` when there was nothing to do, so repeating one is safe;
+  importing the same nodes again adds nothing, and removes take `--if-exists` (`if_exists`).
 - Do not stop Linker, close connections, turn off the system proxy or remove nodes, groups and
   subscriptions unless the user asked: it cuts their network.
 - Install updates only when the user asked for it.
