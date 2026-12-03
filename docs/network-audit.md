@@ -69,6 +69,56 @@ this first version. The audit does not have privileged access to Tailscale's
 private configuration and cannot conclusively detect its exit-node selection;
 check that setting explicitly. It reports routing clues and running processes.
 
+On macOS, the same preserve setting also protects explicit UDP/TCP DNS servers
+at `100.100.100.100` (Quad100), including when enhanced mode is off. Each exchange
+uses a fresh socket bound to a tunnel interface validated against the current
+route, tailnet addresses and available scoped resolver information. TCP retry
+after a truncated UDP answer repeats discovery. A missing or conflicting path
+fails instead of using a physical interface or public resolver. This is
+conservative network-topology validation, not authenticated interface ownership.
+
+No new setting is needed. Existing DNS policies still choose which domains use
+Quad100; loopback or `system` policies are not silently rewritten. Quad100
+policies bypass the core's answer cache so reconnection is checked on every
+query. If Quad100 is configured as a primary direct/remote resolver, DNS caching
+is disabled for that configuration, because explicit outbound lookups can skip
+DNS rules. Other DNS caches are unchanged when Quad100 is only a policy server.
+Application and OS caches are outside this transport's control.
+
+This transport belongs to Linker's embedded core. Update the Helper along with
+the application; an older Helper cannot run it and must not be substituted with
+an ordinary unbound DNS transport. The initial implementation supports macOS;
+on other desktop platforms protected Quad100 exchanges report unsupported rather
+than silently sending private queries through a physical interface. Mobile
+configuration is unchanged. An external Tailscale client must remain connected.
+
+On macOS, the same underlying interface-selection issue can affect DIRECT TCP/UDP
+connections to tailnet devices. With the preserve option, rules already
+choosing DIRECT get a narrower tailnet-address route through a verified bound
+outbound. Preceding REJECT/proxy rules keep their priority. Normal public and
+corporate DIRECT connections and ICMP keep their existing behavior. Global mode
+retains its existing private-address bypass. The bound outbound checks that the
+device's route uses the same verified interface as Quad100; it does not use an
+arbitrary VPN/physical route. UDP sockets restrict writes to the validated
+destination address and discard replies from other source addresses, while
+allowing replies from different ports on the same peer. Static DIRECT domain
+rules resolve using the existing DNS policy before narrowing; earlier proxy
+and reject rules retain priority. Domain aliases are rewritten first and are
+not captured by a route based on the original name's address. Global mode
+narrows only its existing private-address DIRECT rule: IPv4 CGNAT addresses
+do not gain a new Global bypass. Windows, Linux and mobile retain their existing
+DIRECT routes. Groups dynamically selecting DIRECT remain unchanged.
+For a resolved static DIRECT rule with mixed tailnet and ordinary addresses,
+each tailnet candidate uses verified binding; ordinary candidates retain the
+existing DIRECT dialer and fallback order. A failed tailnet candidate never
+retries that same address through the ordinary dialer. Address-dependent
+`no-resolve` conditions do not acquire a new policy lookup.
+
+An explicit loopback remote DNS server is contacted locally without the
+implicit proxy detour used for public remote resolvers. This covers IPv4
+loopback, IPv6 loopback and IPv4-mapped loopback literals. Hostnames are not
+resolved by the compiler to infer loopback status.
+
 ## Recorded changes and DNS recovery
 
 The updated Helper stores private, atomic records in its own data directory:

@@ -337,6 +337,15 @@ func (f *filtered) Download(ctx context.Context, outbound, url string, max int64
 	return 0, 0, errors.New("core cannot measure downloads")
 }
 
+func (f *filtered) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSResponse, error) {
+	if d, ok := f.Core.(core.DNSResolver); ok {
+		return d.QueryDNS(ctx, name, qtype)
+	}
+	return nil, errors.New("core cannot answer DNS queries")
+}
+
+var _ core.DNSResolver = (*filtered)(nil)
+
 // Sanitize filters config fields and validates referenced inputs. The running
 // helper additionally snapshots those inputs with prepareConfig so the core
 // never reopens a caller-controlled source path after validation.

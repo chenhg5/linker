@@ -43,6 +43,60 @@ func dnsKind(r map[string]any) string {
 
 func toString(v any) string { s, _ := v.(string); return s }
 
+func TestRemoteDNSLoopbackStaysLocal(t *testing.T) {
+	for _, scheme := range []string{"udp", "tcp", "https"} {
+		for _, address := range []struct {
+			host     string
+			loopback bool
+		}{
+			{"127.0.0.1", true},
+			{"127.2.3.4", true},
+			{"127.255.255.255", true},
+			{"[::1]", true},
+			{"[::ffff:127.2.3.4]", true},
+			{"126.255.255.255", false},
+			{"128.0.0.0", false},
+			{"1.1.1.1", false},
+			{"[2606:4700:4700::1111]", false},
+			{"dns.example", false},
+			{"localhost", false}, // compilation must not perform DNS lookups
+		} {
+			for _, mode := range []string{"rule", "global"} {
+				for _, final := range []string{"Proxy", "DIRECT", "REJECT"} {
+					server := scheme + "://" + address.host + ":10535"
+					if scheme == "https" {
+						server += "/dns-query"
+					}
+					t.Run(mode+"/"+final+"/"+server, func(t *testing.T) {
+						cfg := build(t, base+fmt.Sprintf("mode: %s\nglobal: %s\nrules: ['MATCH,%s']\ndns: {remote: ['%s']}\n", mode, final, final, server), Options{})
+						remote := cfg["dns"].(map[string]any)["servers"].([]any)[1].(map[string]any)
+						want := ""
+						if !address.loopback && final == "Proxy" {
+							want = final
+						}
+						if got := toString(remote["detour"]); got != want {
+							t.Fatalf("detour %q, want %q: %v", got, want, remote)
+						}
+						if remote["type"] != scheme || remote["server_port"] != float64(10535) {
+							t.Fatalf("server transport changed: %v", remote)
+						}
+						if address.host == "dns.example" && remote["domain_resolver"] != TagDNSDirect {
+							t.Fatalf("hostname lost its domain resolver: %v", remote)
+						}
+					})
+				}
+			}
+		}
+	}
+	for _, server := range []string{"127.2.3.4", "[::1]"} {
+		cfg := build(t, base+"dns: {remote: ['"+server+"']}\nrules: ['MATCH,Proxy']\n", Options{})
+		remote := cfg["dns"].(map[string]any)["servers"].([]any)[1].(map[string]any)
+		if remote["type"] != "udp" || remote["detour"] != nil {
+			t.Fatalf("bare loopback server: %v", remote)
+		}
+	}
+}
+
 const dnsProfile = `
 dns:
   remote: [https://1.1.1.1/dns-query]

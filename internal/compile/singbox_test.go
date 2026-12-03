@@ -340,7 +340,7 @@ func TestTailscaleBypassIsExplicitAndTUNScoped(t *testing.T) {
 	for _, extra := range []string{"tun: true\n", "tun_preserve_tailscale: true\n"} {
 		m := build(t, base+extra, Options{})
 		b, _ := json.Marshal(m)
-		if strings.Contains(string(b), "100.64.0.0/10") || strings.Contains(string(b), "IPNExtension") {
+		if strings.Contains(string(b), "route_exclude_address") || strings.Contains(string(b), "IPNExtension") {
 			t.Fatal("bypass escaped explicit enhanced-mode opt-in")
 		}
 	}

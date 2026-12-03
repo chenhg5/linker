@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"runtime"
 	"strconv"
 	"strings"
 
@@ -63,6 +64,16 @@ const TypeFallback = "linker-fallback"
 // recent real connections and health checks.
 const TypeSmart = "linker-smart"
 
+// TypeTailscaleDNS queries an external Tailscale client's Quad100 resolver
+// through a verified interface. Only Linker's embedded core implements it.
+const TypeTailscaleDNS = "linker-tailscale-dns"
+
+const TypeTailscaleDirect = "linker-tailscale-direct"
+
+// TagTailscaleDirect is the allocation base; user objects may require a suffix.
+// Consumers must identify this outbound by its type rather than by this tag.
+const TagTailscaleDirect = "tailscale-direct"
+
 // urlTestIdleTimeout is sing-box's default idle_timeout for url-test groups.
 const urlTestIdleTimeout = 30 * time.Minute
 
@@ -72,8 +83,11 @@ const (
 	StrategyConsistentHashing = profile.StrategyConsistentHashing
 )
 
-// Platforms Options.Platform takes. The empty string is a desktop.
+// Platforms Options.Platform takes. The empty string uses the host platform.
 const (
+	PlatformDarwin  = "darwin"
+	PlatformWindows = "windows"
+	PlatformLinux   = "linux"
 	// PlatformIOS compiles for the iOS Packet Tunnel: the system hands the
 	// core a TUN interface (through the platform interface the extension
 	// registers), there are no local proxy listeners, and there is no
@@ -93,9 +107,9 @@ func Mobile(platform string) bool { return platform == PlatformIOS || platform =
 
 // Options tune compilation with runtime state the profile does not hold.
 type Options struct {
-	// Platform is "" for a desktop, PlatformIOS or PlatformAndroid. On a
-	// phone every config is an enhanced-mode one, whatever the profile's
-	// tun setting says.
+	// Platform defaults to runtime.GOOS. Explicit desktop and phone labels
+	// allow callers and tests to select capabilities independently of the host.
+	// On a phone every config is enhanced-mode, whatever the tun setting says.
 	Platform string
 	// Network is the same physical-network snapshot used by network policies.
 	Network *netinfo.Snapshot
@@ -150,6 +164,9 @@ type obj = map[string]any
 // SingBox compiles r for sing-box 1.14.
 func SingBox(r *profile.Resolved, opt Options) (*Result, error) {
 	res := &Result{}
+	if opt.Platform == "" {
+		opt.Platform = runtime.GOOS
+	}
 	if Mobile(opt.Platform) {
 		// Copies (Resolved embeds *Profile): callers keep using r.
 		pc := *r.Profile
@@ -176,6 +193,9 @@ type compiler struct {
 	ruleSets []any
 	haveSet  map[string]bool
 	warned   map[string]bool
+	// tailnetDirectTag is allocated from the actual outbound/endpoint tags.
+	// Empty means this configuration has no bound tailnet outbound.
+	tailnetDirectTag string
 }
 
 func (c *compiler) addRemoteSet(tag, u, format string) {
@@ -296,6 +316,20 @@ func (c *compiler) run() (*Result, error) {
 		outbounds = append(outbounds, c.group(g))
 	}
 	outbounds = append(outbounds, obj{"type": "direct", "tag": profile.PolicyDirect})
+	if r.TUNPreserveTailscale && c.platform() == PlatformDarwin {
+		used := map[string]bool{}
+		for _, objects := range [][]any{outbounds, endpoints} {
+			for _, object := range objects {
+				used[object.(obj)["tag"].(string)] = true
+			}
+		}
+		tag := TagTailscaleDirect
+		for suffix := 1; used[tag]; suffix++ {
+			tag = fmt.Sprintf("%s-%d", TagTailscaleDirect, suffix)
+		}
+		c.tailnetDirectTag = tag
+		outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": tag})
+	}
 	if usesReject {
 		outbounds = append(outbounds, obj{"type": "block", "tag": profile.PolicyReject})
 	}
@@ -377,6 +411,13 @@ func splitListen(addr string) (string, int, error) {
 
 // mobile: compiling for a phone's system VPN (Mobile).
 func (c *compiler) mobile() bool { return Mobile(c.opt.Platform) }
+
+func (c *compiler) platform() string {
+	if c.opt.Platform != "" {
+		return c.opt.Platform
+	}
+	return runtime.GOOS
+}
 
 // android: compiling for Android's VpnService.
 func (c *compiler) android() bool { return c.opt.Platform == PlatformAndroid }
@@ -633,20 +674,58 @@ func (c *compiler) route() (obj, error) {
 	if len(aliases) > maxAliasTargets {
 		c.warn("dns.hosts: %d alias targets; every routing rule gets one copy per target, so the core has %d times as many rules (map names to addresses, or fewer targets, to keep it small)", len(aliases), len(aliases)+1)
 	}
+	// Alias routing is terminal and must keep its original target before
+	// resolving or narrowing the original name. Only static DIRECT policies
+	// enter this path; preceding proxy/reject rules remain terminal.
+	addDirect := func(cond obj, resolve bool) {
+		if c.tailnetDirectTag != "" {
+			rules = append(rules, withAliases(aliases, cond, policyAction(profile.PolicyDirect))...)
+			if resolve {
+				for _, lookup := range c.tailnetDirectResolves(names, cond) {
+					add(lookup)
+				}
+			}
+			add(c.tailnetDirectRule(cond))
+		} else {
+			if resolve {
+				add(policyResolve(names, cond))
+			}
+			rules = append(rules, withAliases(aliases, cond, policyAction(profile.PolicyDirect))...)
+		}
+		if cond == nil {
+			return // the route's final handles the catch-all DIRECT policy
+		}
+		action := clone(cond).(obj)
+		for k, v := range policyAction(profile.PolicyDirect) {
+			action[k] = v
+		}
+		rules = append(rules, action)
+	}
 	switch r.Mode {
 	case profile.ModeDirect:
-		add(policyResolve(names, nil))
-		rules = append(rules, withAliases(aliases, nil, policyAction(profile.PolicyDirect))...)
+		addDirect(nil, true)
 		route["final"] = profile.PolicyDirect
 		route["rules"] = rules
 		return route, nil
 	case profile.ModeGlobal:
+		// Only refine the existing private-address bypass. In particular,
+		// IPv4 CGNAT is not private under sing-box's ip_is_private matcher.
+		if c.tailnetDirectTag != "" {
+			rules = append(rules, withAliases(aliases, obj{"ip_is_private": true}, policyAction(profile.PolicyDirect))...)
+		}
+		add(c.tailnetDirectRule(obj{"ip_is_private": true}))
 		rules = append(rules, obj{"ip_is_private": true, "action": "route", "outbound": profile.PolicyDirect})
 		if r.GlobalPolicy() == profile.PolicyDirect {
-			add(policyResolve(names, nil))
+			addDirect(nil, true)
+		} else {
+			rules = append(rules, withAliases(aliases, nil, policyAction(r.GlobalPolicy()))...)
 		}
-		rules = append(rules, withAliases(aliases, nil, policyAction(r.GlobalPolicy()))...)
 		route["final"] = r.GlobalPolicy()
+		if r.GlobalPolicy() == profile.PolicyReject {
+			// REJECT is a rule action, not necessarily a registered outbound.
+			rules = append(rules, obj{"action": "reject"})
+			route["final"] = profile.PolicyDirect
+		}
 		route["rules"] = rules
 		return route, nil
 	}
@@ -793,8 +872,17 @@ func (c *compiler) route() (obj, error) {
 			rules = append(rules, obj{"action": "resolve"})
 			resolved = true
 		}
-		if rule.Policy == profile.PolicyDirect && names != nil {
-			add(policyResolve(clone(names).(obj), clone(m).(obj)))
+		if rule.Policy == profile.PolicyDirect {
+			// An explicit no-resolve IP condition may be inverted. Resolving
+			// after it matched could turn it false and select a later policy.
+			resolve := true
+			rule.Walk(func(part profile.Rule) {
+				if isIPRule(part) && part.NoResolve {
+					resolve = false
+				}
+			})
+			addDirect(m, resolve)
+			continue
 		}
 		if len(aliases) > 0 {
 			cond, _ := matcher(rule) // a fresh copy for the alias rules
@@ -810,9 +898,10 @@ func (c *compiler) route() (obj, error) {
 		rules = append(rules, m)
 	}
 	if final == profile.PolicyDirect {
-		add(policyResolve(names, nil))
+		addDirect(nil, true)
+	} else {
+		rules = append(rules, withAliases(aliases, nil, policyAction(final))...)
 	}
-	rules = append(rules, withAliases(aliases, nil, policyAction(final))...)
 	if final == profile.PolicyReject {
 		rules = append(rules, obj{"action": "reject"})
 		final = profile.PolicyDirect
@@ -875,6 +964,19 @@ func dnsServer(tag, addr string) (obj, error) {
 	return s, nil
 }
 
+func (c *compiler) dnsServer(tag, addr string) (obj, error) {
+	s, err := dnsServer(tag, addr)
+	if err != nil {
+		return nil, err
+	}
+	if c.r.TUNPreserveTailscale && !c.mobile() && s["server"] == "100.100.100.100" &&
+		(s["type"] == "udp" || s["type"] == "tcp") {
+		s["network"] = s["type"]
+		s["type"] = TypeTailscaleDNS
+	}
+	return s, nil
+}
+
 func (c *compiler) dns() (obj, error) {
 	r := c.r
 	direct := "system"
@@ -884,7 +986,7 @@ func (c *compiler) dns() (obj, error) {
 	if len(r.DNS.Direct) > 1 {
 		c.warn("dns.direct: only the first server is used for now")
 	}
-	ds, err := dnsServer(TagDNSDirect, direct)
+	ds, err := c.dnsServer(TagDNSDirect, direct)
 	if err != nil {
 		return nil, err
 	}
@@ -904,14 +1006,18 @@ func (c *compiler) dns() (obj, error) {
 		if len(r.DNS.Remote) > 1 {
 			c.warn("dns.remote: only the first server is used for now")
 		}
-		rs, err := dnsServer(TagDNSRemote, r.DNS.Remote[0])
+		rs, err := c.dnsServer(TagDNSRemote, r.DNS.Remote[0])
 		if err != nil {
 			return nil, err
 		}
 		if (r.TUN || r.GatewayOn()) && rs["type"] == "local" && !c.mobile() {
 			rs = obj{"type": "dhcp", "tag": TagDNSRemote} // see the direct server
 		}
-		if rs["type"] != "local" {
+		// Loopback resolvers belong to this machine. A proxy detour would
+		// address the proxy's loopback rather than the local DNS service.
+		server, _ := rs["server"].(string)
+		serverIP, _ := netip.ParseAddr(server)
+		if rs["type"] != "local" && rs["type"] != TypeTailscaleDNS && !serverIP.Unmap().IsLoopback() {
 			// Remote DNS goes through the same policy as unmatched traffic.
 			detour := r.GlobalPolicy()
 			if r.Mode == profile.ModeRule {
@@ -999,6 +1105,14 @@ func (c *compiler) dns() (obj, error) {
 		rules = append(rules, obj{"query_type": []string{"A", "AAAA"}, "server": TagDNSFake, "rewrite_ttl": fakeIPTTL})
 	}
 	dns := obj{"servers": servers, "final": final, "strategy": "prefer_ipv4"}
+	for _, server := range servers {
+		s := server.(obj)
+		if s["type"] == TypeTailscaleDNS && (s["tag"] == TagDNSDirect || s["tag"] == TagDNSRemote) {
+			// Primary resolvers can also be called explicitly by outbounds,
+			// bypassing DNS rules. Do not let cached answers bypass discovery.
+			dns["disable_cache"] = true
+		}
+	}
 	if len(rules) > 0 {
 		dns["rules"] = rules
 	}

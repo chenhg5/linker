@@ -317,6 +317,18 @@ proxy rules, including Global mode. CLI: `linker settings set --tailscale-bypass
 `--tailscale-bypass true|false` works too) `[--dry-run]`. See [network-audit.md](network-audit.md) for exact scope,
 recovery semantics, privacy and integration-test limitations.
 
+On macOS, `tun_preserve_tailscale` also protects explicitly configured UDP/TCP
+Quad100 DNS servers through dynamic interface binding, even outside enhanced
+mode. The settings shape is unchanged; existing DNS policy entries determine
+the query scope. Rules already selecting DIRECT also receive a narrower bound
+TCP/UDP route for tailnet addresses in normal and enhanced mode, preserving
+preceding REJECT/proxy rules. The matching Helper is required for enhanced mode.
+Live `POST /v1/dns/query` forwards to that active Helper core in enhanced mode;
+an unavailable DNS capability returns `live_error` without using another resolver.
+Requests through the internal bound DIRECT outbound are reported as `via:
+direct`, with a terminal `DIRECT` chain entry. Classification uses the actual
+outbound type, so a user node named `tailscale-direct` retains its proxy identity.
+
 ## LAN proxy devices
 
 - `GET /v1/lan` → `{allow_lan,running,listen,port,addresses:[{ip,interface}]}`.
