@@ -1165,9 +1165,11 @@ func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	if err := mergeSecrets(p, s.prof); err != nil {
+	kept, err := mergeSecrets(p, s.prof)
+	if err != nil {
 		return api.Change{}, err
 	}
+	s.pinHeaders(p, kept)
 	return s.applyConfig(p, req.DryRun, sum(api.SumProfileReplaced, "profile replaced"), "before profile replacement")
 }
 
@@ -1181,9 +1183,11 @@ func (s *Service) CheckProfile(yamlText string) (api.Change, error) {
 		if p, err = profile.Parse([]byte(yamlText)); err != nil {
 			return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 		}
-		if err := mergeSecrets(p, s.prof); err != nil {
+		kept, err := mergeSecrets(p, s.prof)
+		if err != nil {
 			return api.Change{}, err
 		}
+		s.pinHeaders(p, kept)
 	}
 	_, res, _, err := s.build(p)
 	if err != nil {
