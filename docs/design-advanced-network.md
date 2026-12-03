@@ -60,7 +60,7 @@ Notes per item:
   Up to 500 entries; anything else is refused naming the entry. The
   built-in local names (`lan`, `local`, `localdomain`, `home.arpa`,
   `ts.net`) stay on regardless. **Clash import**: `dns.fake-ip-filter`
-  becomes `dns.fake_ip_filter`, and a pattern Linker can't express is
+  becomes `fake_ip_filter`, and a pattern Linker can't express is
   skipped with a warning.
 
 ## When each applies
