@@ -116,7 +116,7 @@ Other MCP clients can run `linker mcp` as a stdio server. The [agent setup guide
 
 | Interface | Entry point |
 | --- | --- |
-| **Discover commands** | `linker schema` lists commands, flags and exit codes as JSON; `linker <noun> --help` lists a noun's verbs. |
+| **Discover commands** | `linker schema` lists commands, flags and exit codes as JSON (`--brief` for an index, `--command "node test"` for one); `linker <noun> --help` lists a noun's verbs. |
 | **Explain routing** | `linker route explain --host example.com` shows the matching rule and route. |
 | **Share nodes** | `linker node share --name "HK 01"` prints a share link; `linker node export --format clash\|singbox\|links` exports nodes. Secrets are placeholders unless `--secrets`. |
 | **Explain DNS** | `linker dns query --name example.com` shows which DNS server answers, what it answers and whether it is a fake IP. |

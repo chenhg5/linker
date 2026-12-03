@@ -78,7 +78,9 @@ fastest node", "send this app through that node", "show live connections".
 - Addresses that carry a token (subscriptions, modules, rule lists) can stay out of the command
   line, where `ps` and shell history see them: `--url -` reads the address from stdin and
   `--url-file` from a file's first line.
-- `linker schema` describes every command as JSON (flags with fixed values list them in `enum`;
+- `linker schema` describes every command as JSON (`--brief`: names and summaries only;
+  `--command "<noun> <verb>"` or `--noun <noun>`: part of it; `schema_version` changes only when a
+  field is removed or changes meaning; flags with fixed values list them in `enum`;
   the CLI refuses other values with exit 2 before asking the daemon); errors carry a
   `suggestion` to follow. Usage errors, including a mistyped global flag, are JSON on stderr too.
 - Help at every level: `linker --help`, `linker <noun> --help` (or `linker help <noun>`) lists a

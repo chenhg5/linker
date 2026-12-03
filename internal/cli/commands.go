@@ -1531,7 +1531,7 @@ func init() {
 			Noun: "site", Verb: "route", DryRun: true,
 			Summary: "set how a category, a site, a rule list or everything else goes (one of --category, --domain, --list, --final)",
 			Flags: []FlagSpec{
-				{Name: "category", Kind: KindString, Usage: "ai, google, streaming, social, telegram, github, microsoft, apple, games, ads or cn"},
+				{Name: "category", Kind: KindString, Usage: "ai, google, streaming, social, telegram, github, microsoft, apple, games, ads or cn", Enum: siteCategories()},
 				{Name: "domain", Kind: KindString, Usage: "a site such as openai.com (its subdomains too), or a pasted URL"},
 				{Name: "exact", Kind: KindBool, Usage: "with --domain: only this exact name, not subdomains"},
 				{Name: "list", Kind: KindString, Usage: "a rule list name from `linker site list`"},
@@ -1940,21 +1940,80 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "schema", Summary: "describe every command, flag and exit code as JSON", Local: true,
-			Run: func(ctx context.Context, e *Env) (any, error) {
-				return map[string]any{
-					"commands": commands,
-					"exit_codes": map[string]int{
-						"ok": ExitOK, "internal": ExitInternal, "usage": ExitUsage, "not_found": ExitNotFound,
-						"auth": ExitAuth, "invalid_or_conflict": ExitInvalid, "unavailable": ExitUnavailable,
-						"unsupported": ExitUnsupported, "dry_run_ok": ExitDryRun,
-					},
-					"rule_types": profile.RuleTypes,
-				}, nil
+			Noun: "schema", Summary: "describe every command, flag and exit code as JSON (--command or --noun for part of it, --brief for names and summaries only)", Local: true,
+			Flags: []FlagSpec{
+				{Name: "command", Kind: KindString, Usage: "only this command, e.g. \"node test\""},
+				{Name: "noun", Kind: KindString, Usage: "only this noun's commands, e.g. node"},
+				{Name: "brief", Kind: KindBool, Usage: "names and summaries only: a small index to pick a command from"},
 			},
+			Example: `linker schema --brief; linker schema --command "node test"`,
+			Run:     schemaRun,
 		},
 	}
 	addIfExists()
+}
+
+// SchemaVersion is the version of linker schema's shape. It changes only
+// when a field is removed or changes meaning; new fields keep it.
+const SchemaVersion = 1
+
+func schemaRun(ctx context.Context, e *Env) (any, error) {
+	cmds := commands
+	if c := strings.TrimSpace(e.Str("command")); c != "" {
+		cmd, rest := find(strings.Fields(c))
+		if cmd == nil || len(rest) > 0 {
+			return nil, &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no command %q", c), Suggestion: "`linker schema --brief` lists the commands"}
+		}
+		cmds = []*Command{cmd}
+	} else if n := strings.TrimSpace(e.Str("noun")); n != "" {
+		cmds = nounCommands(n)
+		for _, c := range commands {
+			if c.Verb == "" && c.Noun == n {
+				cmds = append(cmds, c)
+			}
+		}
+		if len(cmds) == 0 {
+			return nil, &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no noun %q", n), Suggestion: "`linker schema --brief` lists the commands"}
+		}
+	}
+	out := map[string]any{
+		"schema_version": SchemaVersion,
+		"exit_codes": map[string]int{
+			"ok": ExitOK, "internal": ExitInternal, "usage": ExitUsage, "not_found": ExitNotFound,
+			"auth": ExitAuth, "invalid_or_conflict": ExitInvalid, "unavailable": ExitUnavailable,
+			"unsupported": ExitUnsupported, "dry_run_ok": ExitDryRun,
+		},
+	}
+	if e.Bool("brief") {
+		type brief struct {
+			Noun    string `json:"noun"`
+			Verb    string `json:"verb,omitempty"`
+			Summary string `json:"summary"`
+			DryRun  bool   `json:"dry_run,omitempty"`
+		}
+		var list []brief
+		for _, c := range cmds {
+			list = append(list, brief{c.Noun, c.Verb, c.Summary, c.DryRun})
+		}
+		out["commands"] = list
+		return out, nil
+	}
+	out["commands"] = cmds
+	// Rule types are what rule commands take; leave them out of a part
+	// that has none.
+	if len(cmds) == len(commands) || slices.ContainsFunc(cmds, func(c *Command) bool { return c.Noun == "rule" }) {
+		out["rule_types"] = profile.RuleTypes
+	}
+	return out, nil
+}
+
+// siteCategories are the ids site route --category takes.
+func siteCategories() []string {
+	var out []string
+	for _, c := range daemon.SiteCategories {
+		out = append(out, c.ID)
+	}
+	return out
 }
 
 func bytes(n int64) string {
