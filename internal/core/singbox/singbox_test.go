@@ -2,6 +2,7 @@ package singbox
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"github.com/chenhg5/linker/internal/testutil"
 	"io"
@@ -204,15 +205,29 @@ overrides:
 	if err := os.WriteFile(listPath, list.Data, 0o600); err != nil {
 		t.Fatal(err)
 	}
+	// Linker's copies of GeoIP / GeoSite data (.srs) replace the core's
+	// own download of them.
+	geoBin, err := ruleset.CompileBinary(ruleset.Set{Rules: []ruleset.SetRule{{Port: []uint16{1}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	geoPath := filepath.Join(t.TempDir(), "geosite-cn.srs")
+	if err := os.WriteFile(geoPath, geoBin, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	asnPath := filepath.Join(t.TempDir(), "asn.json")
 	if err := os.WriteFile(asnPath, []byte(`{"version":2,"rules":[{"ip_cidr":["1.1.1.0/24","2606:4700::/32"]}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	network := &netinfo.Snapshot{Interface: "en0", Type: "wifi", SSID: "Office-Test", Gateway: netip.MustParseAddr("192.168.1.1"), Addrs: []netip.Prefix{netip.MustParsePrefix("192.168.1.22/24")}}
 	b := compileProfile(t, rich, compile.Options{Network: network, Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s",
-		RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
+		RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"},
+			profile.GeoRuleSetName("geosite-cn"): {Path: geoPath, Format: "binary"}}})
 	if err := c.Check(b); err != nil {
 		t.Fatalf("rich profile: %v\n%s", err, b)
+	}
+	if geoJSON, _ := json.Marshal(geoPath); !strings.Contains(string(b), `"path": `+string(geoJSON)) {
+		t.Fatalf("rich profile: the GeoSite copy is not used:\n%s", b)
 	}
 	// The overrides reached the core's configuration.
 	for _, want := range []string{`"added.example.com"`, `"Override first"`, `"Override last"`, `"override.example"`, `"late.example"`, `"cdn.example.com"`,

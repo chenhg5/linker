@@ -4,9 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/url"
 	"os"
-	"path"
 	"path/filepath"
 	"slices"
 	"sort"
@@ -132,6 +130,11 @@ func (s *Service) loaded(t ruleSetTarget) string {
 	if _, ok := s.compiledFiles[t.key]; ok {
 		return "local"
 	}
+	if s.compiledFiles == nil { // not built yet: a copy is used once it is
+		if _, ok := s.ruleSetFiles(s.prof)[t.key]; ok {
+			return "local"
+		}
+	}
 	if t.kind == "geoip" || t.kind == "geosite" || (t.kind == "list" && t.format != "" && t.format != profile.RuleSetList) {
 		return "core"
 	}
@@ -151,7 +154,7 @@ func (s *Service) RuleSets() api.RuleSetList {
 	for i, t := range targets {
 		m := s.ruleListMeta(t.key)
 		info := api.RuleSetInfo{Name: t.name, Kind: t.kind, Source: sourceURL(t.url), Loaded: loaded[i], Format: m.Format,
-			UpdatedAt: m.UpdatedAt, TriedAt: m.TriedAt, Error: m.Error, Interval: shortDuration(t.every())}
+			UpdatedAt: m.UpdatedAt, TriedAt: m.TriedAt, Error: scrubURLs(m.Error, t.url), Interval: shortDuration(t.every())}
 		if m.Rules > 0 {
 			info.Rules = m.Rules
 		}
@@ -201,7 +204,7 @@ func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, expli
 		var first []string
 		for _, t := range todo {
 			out.Results = append(out.Results, api.RuleSetUpdateItem{Name: t.name})
-			if s.compiledFiles != nil && s.loaded(t) != "local" {
+			if s.compiledFiles != nil && s.core.Running() && s.loaded(t) != "local" {
 				first = append(first, t.name)
 			}
 		}
@@ -212,6 +215,8 @@ func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, expli
 		}
 		return out, nil
 	}
+	s.updMu.Lock()
+	defer s.updMu.Unlock()
 	for _, t := range todo {
 		item := api.RuleSetUpdateItem{Name: t.name}
 		l, err := s.fetchRuleSet(ctx, t)
@@ -238,7 +243,8 @@ func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, expli
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cur := s.ruleSetFiles(s.prof)
-	if s.compiledFiles == nil || sameFiles(s.compiledFiles, cur) {
+	// A core that is not running loads the copies when it starts.
+	if s.compiledFiles == nil || !s.core.Running() || sameFiles(s.compiledFiles, cur) {
 		return out, nil
 	}
 	var first []string
@@ -322,29 +328,6 @@ func shortDuration(d time.Duration) string {
 	return out
 }
 
-// sourceURL is a rule set's address with whatever may be a token masked:
-// scheme://host/***/file; no user, port kept, no query.
-func sourceURL(raw string) string {
-	u, err := url.Parse(raw)
-	if err != nil || u.Host == "" {
-		return "***"
-	}
-	out := u.Scheme + "://" + u.Host
-	p := strings.Trim(u.Path, "/")
-	if p != "" {
-		// The file name is kept when it looks like one; a bare segment
-		// may be the token itself.
-		file := path.Base(p)
-		if !strings.Contains(file, ".") {
-			file = "***"
-		}
-		if strings.Contains(p, "/") {
-			out += "/***"
-		}
-		out += "/" + file
-	}
-	if u.RawQuery != "" {
-		out += "?***"
-	}
-	return out
-}
+// sourceURL is where a rule set comes from, without anything that may be
+// a token: scheme://host/… (a path, even a file name, can be one).
+func sourceURL(raw string) string { return MaskURL(raw) }

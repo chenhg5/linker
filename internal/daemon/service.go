@@ -283,8 +283,15 @@ type Service struct {
 	// compiledFiles are the rule list files the last build used.
 	compiledFiles map[string]compile.LocalRuleSet
 	// geoUsed are the geo rule sets the last build used (rulesets.go).
-	geoMu    sync.Mutex
-	geoUsed  []compile.GeoSet
+	geoMu   sync.Mutex
+	geoUsed []compile.GeoSet
+	// builtGeo are the geo sets of the latest build: a preview's are not
+	// recorded, only those of a build the core loads.
+	builtGeo []compile.GeoSet
+	// updMu lets one rule set or rule list update run at a time.
+	updMu sync.Mutex
+	// storeMu guards writing a rule set copy and its metadata.
+	storeMu  sync.Mutex
 	traceURL atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
@@ -583,7 +590,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
-	s.noteGeoSets(res.GeoSets)
+	s.builtGeo = res.GeoSets // recorded when this build is loaded (startCore)
 	// Override warnings (operations matching nothing now, fields a node
 	// does not use, certificate checks turned off) and keys this version
 	// does not know are shown with the compile warnings.
