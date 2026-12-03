@@ -29,6 +29,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: dev.linker.ios
         PRODUCT_NAME: Linker
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Linker.entitlements
         TARGETED_DEVICE_FAMILY: "1,2"
