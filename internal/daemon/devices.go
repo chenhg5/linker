@@ -199,7 +199,8 @@ func (s *Service) Devices() (api.DeviceList, error) {
 	}
 	out := api.DeviceList{Devices: []api.Device{}, Days: usageDays}
 	for _, d := range byIP {
-		if l, ok := leases[netip.MustParseAddr(d.IP)]; ok {
+		ip, err := netip.ParseAddr(d.IP)
+		if l, ok := leases[ip]; err == nil && ok {
 			d.MAC = l.mac
 			if d.Name == "" {
 				d.Name = l.name

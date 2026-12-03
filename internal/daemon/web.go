@@ -98,6 +98,7 @@ type webSession struct {
 type webFails struct {
 	n     int
 	until time.Time // no tries before this
+	busy  bool      // a try from this address is being compared
 }
 
 type webServer struct {
@@ -232,16 +233,34 @@ func (w *webServer) login(rw http.ResponseWriter, r *http.Request) {
 	}
 	ip := webClientIP(r)
 	now := w.now()
+	// Check the waits and take a try in one step, before comparing: tries
+	// sent at the same time cannot all pass the check while the first is
+	// still in bcrypt. One comparison at a time per address; each takes a
+	// global try, given back when the password is right.
 	w.mu.Lock()
 	if now.Sub(w.window) > time.Minute {
 		w.window, w.global = now, 0
 	}
 	f := w.fails[ip]
 	var wait time.Duration
-	if f != nil && now.Before(f.until) {
+	switch {
+	case f != nil && now.Before(f.until):
 		wait = f.until.Sub(now)
-	} else if w.global >= webGlobalTries {
+	case f != nil && f.busy:
+		wait = time.Second
+	case w.global >= webGlobalTries:
 		wait = w.window.Add(time.Minute).Sub(now)
+	}
+	if wait <= 0 {
+		if f == nil {
+			if len(w.fails) > 1024 { // forget old addresses rather than grow
+				w.fails = map[string]*webFails{}
+			}
+			f = &webFails{}
+			w.fails[ip] = f
+		}
+		f.busy = true
+		w.global++
 	}
 	w.mu.Unlock()
 	if wait > 0 {
@@ -254,27 +273,24 @@ func (w *webServer) login(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	hash := readWebPassword(w.s.home)
-	if len(hash) == 0 {
-		writeError(rw, &api.Error{Code: api.CodeUnauthorized, Message: "no password is set", Suggestion: "on the router's console run: linker web password", ReasonCode: "web.no_password"})
-		return
-	}
-	if bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) != nil {
-		w.mu.Lock()
-		f := w.fails[ip]
-		if f == nil {
-			if len(w.fails) > 1024 { // forget old addresses rather than grow
-				w.fails = map[string]*webFails{}
-			}
-			f = &webFails{}
-			w.fails[ip] = f
-		}
+	ok := len(hash) > 0 && bcrypt.CompareHashAndPassword(hash, []byte(req.Password)) == nil
+	w.mu.Lock()
+	f.busy = false
+	if !ok && len(hash) > 0 {
 		f.n++
-		w.global++
 		if f.n >= webFreeTries {
 			d := time.Second << min(f.n-webFreeTries+1, 9)
 			f.until = now.Add(min(d, webMaxWait))
 		}
-		w.mu.Unlock()
+	} else if w.global > 0 {
+		w.global-- // a right password, or none set: not a wrong try
+	}
+	w.mu.Unlock()
+	if len(hash) == 0 {
+		writeError(rw, &api.Error{Code: api.CodeUnauthorized, Message: "no password is set", Suggestion: "on the router's console run: linker web password", ReasonCode: "web.no_password"})
+		return
+	}
+	if !ok {
 		log.Printf("linkerd: web: wrong password from %s", ip)
 		writeError(rw, &api.Error{Code: api.CodeUnauthorized, Message: "wrong password", ReasonCode: "web.wrong_password"})
 		return

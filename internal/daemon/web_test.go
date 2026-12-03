@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"encoding/json"
+	"fmt"
 	"net"
 	"net/http"
 	"net/http/cookiejar"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -259,4 +261,42 @@ func TestWebListenAddr(t *testing.T) {
 		return
 	}
 	t.Skip("no loopback interface")
+}
+
+// Wrong passwords sent at the same time from one address cannot all slip
+// past the check while the first is still being compared.
+func TestWebConcurrentTries(t *testing.T) {
+	w, srv, _ := webTestServer(t)
+	if err := SetWebPassword(w.s.home, "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	const n = 40
+	codes := make(chan string, n)
+	var wg sync.WaitGroup
+	for i := 0; i < n; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, m := webDo(t, webClient(t), "POST", srv.URL+"/v1/web/login", `{"password":"nope"}`)
+			codes <- fmt.Sprint(m["reason_code"])
+		}()
+	}
+	wg.Wait()
+	close(codes)
+	compared := 0
+	for c := range codes {
+		if c == "web.wrong_password" {
+			compared++
+		} else if c != "web.wait" {
+			t.Fatalf("unexpected answer %q", c)
+		}
+	}
+	if compared == 0 || compared > webFreeTries {
+		t.Fatalf("%d of %d concurrent wrong passwords were compared; want 1 to %d", compared, n, webFreeTries)
+	}
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if f := w.fails["127.0.0.1"]; f == nil || f.busy || f.n != compared {
+		t.Fatalf("fails %+v, compared %d", f, compared)
+	}
 }
