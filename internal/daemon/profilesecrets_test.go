@@ -19,6 +19,9 @@ const (
 	secSSURI = "SsUriPw-3m8"
 	secVMess = "5a6b7c8d-9e0f-4a1b-8c2d-3e4f5a6b7c8d"
 	secToken = "SubTok3n-ABCDEF123456"
+	secHdr   = "HdrTok3n-QWERTY7890"
+	secKey   = "SshKey-PRIVATE-5j7"
+	secWG    = "WgPsk-ZXCVB-4h2"
 )
 
 func secretsProfile() string {
@@ -30,10 +33,13 @@ func secretsProfile() string {
   - uri: "trojan://` + secPW + `@10.0.0.3:443?sni=example.com#tr1"
   - uri: "ss://` + ssUser + `@10.0.0.4:8388#ssu"
   - uri: "vmess://` + vmess + `"
+  - {name: vw, type: vless, server: 10.0.0.6, port: 443, uuid: ` + secUUID + `, transport: {type: ws, path: /ws, headers: {Host: h.example.com, Authorization: "Bearer ` + secHdr + `"}}}
+  - {name: sk, type: ssh, server: 10.0.0.7, port: 22, username: admin, private_key: ` + secKey + `}
+  - {name: wg, type: wireguard, server: 10.0.0.8, port: 51820, wireguard: {private_key: ` + secKey + `wg, local_address: [10.9.0.2/32], peers: [{public_key: cGVlcg==, pre_shared_key: ` + secWG + `}]}}
 subscriptions:
   - {name: air, url: "https://sub.example.com/api/v1/client/subscribe?token=` + secToken + `"}
 groups:
-  - {name: Proxy, type: select, proxies: [ss1, vl1, tr1, ssu, vm, DIRECT]}
+  - {name: Proxy, type: select, proxies: [ss1, vl1, tr1, ssu, vm, vw, sk, wg, DIRECT]}
 rules:
   - MATCH,Proxy
 `
@@ -53,7 +59,7 @@ func newSecretsService(t *testing.T) *Service {
 	return s
 }
 
-var allSecrets = []string{secPW, secSS, secUUID, secSSURI, secVMess, secToken}
+var allSecrets = []string{secPW, secSS, secUUID, secSSURI, secVMess, secToken, secHdr, secKey, secWG}
 
 func noSecrets(t *testing.T, where, s string) {
 	t.Helper()
