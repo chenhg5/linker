@@ -1,0 +1,188 @@
+import { useEffect, useState } from "react";
+import { CloudUpload, Loader2, PlugZap, TriangleAlert } from "lucide-react";
+import { api, type WebDAVPatch } from "../api";
+import { dateLocale, useT } from "../i18n";
+import { Switch, usePoll, useToast } from "./ui";
+
+// isHTTP: an http address, so the plain-text warning shows while
+// typing (the daemon decides which http addresses it accepts).
+const isHTTP = (url: string) => /^http:\/\//i.test(url.trim());
+
+// WebDAVCard sets up uploading backups to a WebDAV folder. The password
+// and passphrase are write-only: the fields stay empty and say whether
+// one is saved.
+export function WebDAVCard() {
+  const { t, lang } = useT();
+  const toast = useToast();
+  const { data, error, reload } = usePoll(api.webdav, 15000);
+  const [busy, setBusy] = useState<"" | "save" | "test" | "upload">("");
+  const [url, setURL] = useState("");
+  const [user, setUser] = useState("");
+  const [password, setPassword] = useState("");
+  const [passphrase, setPassphrase] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  useEffect(() => {
+    if (data && !loaded) {
+      setURL(data.url ?? "");
+      setUser(data.username ?? "");
+      setLoaded(true);
+    }
+  }, [data, loaded]);
+  if (error || !data || !data.supported) return null;
+  const d = data;
+  const when = (iso?: string) =>
+    iso ? new Date(iso).toLocaleString(dateLocale(lang), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
+  const dirty = url.trim() !== (d.url ?? "") || user.trim() !== (d.username ?? "") || password !== "" || passphrase !== "";
+
+  const apply = async (p: WebDAVPatch, what: "save" | "" = "") => {
+    setBusy(what || "save");
+    try {
+      const next = await api.setWebDAV(p);
+      setPassword("");
+      setPassphrase("");
+      setURL(next.url ?? "");
+      setUser(next.username ?? "");
+      reload();
+      if (what === "save") toast.ok(t("webdav.saved"));
+      return next;
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const save = () => {
+    const p: WebDAVPatch = { url: url.trim(), username: user.trim() };
+    if (password) p.password = password;
+    if (passphrase) p.passphrase = passphrase;
+    return apply(p, "save");
+  };
+  const test = async () => {
+    setBusy("test");
+    try {
+      const r = await api.testWebDAV();
+      toast.ok(t("webdav.testOK", { n: r.files }));
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setBusy("");
+    }
+  };
+  const upload = async () => {
+    setBusy("upload");
+    try {
+      const r = await api.uploadWebDAV();
+      toast.ok(t("webdav.uploaded", { file: r.file }));
+      reload();
+    } catch (e) {
+      toast.fail(e);
+      reload();
+    } finally {
+      setBusy("");
+    }
+  };
+
+  const configured = !!d.url;
+  return (
+    <section className="card space-y-4 p-5" data-webdav>
+      <div className="flex items-start gap-3">
+        <CloudUpload size={19} className="mt-0.5 shrink-0 text-muted" />
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold">{t("webdav.title")}</h2>
+          <p className="mt-1 text-[12px] leading-relaxed text-muted">{t("webdav.hint")}</p>
+        </div>
+        <Switch label={t("webdav.title")} on={d.enabled} disabled={!!busy || !configured} onChange={(v) => apply({ enabled: v })} />
+      </div>
+      <div className="grid gap-3 text-[12.5px] sm:grid-cols-2">
+        <label className="space-y-1 sm:col-span-2">
+          <span className="text-muted">{t("webdav.url")}</span>
+          <input className="field w-full" value={url} placeholder="https://dav.example.com/linker" onChange={(e) => setURL(e.target.value)} spellCheck={false} autoComplete="off" data-webdav-url />
+        </label>
+        <label className="space-y-1">
+          <span className="text-muted">{t("webdav.user")}</span>
+          <input className="field w-full" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="off" data-webdav-user />
+        </label>
+        <label className="space-y-1">
+          <span className="text-muted">{t("webdav.password")}</span>
+          <input
+            className="field w-full"
+            type="password"
+            value={password}
+            placeholder={d.password_set ? t("webdav.saved.placeholder") : ""}
+            onChange={(e) => setPassword(e.target.value)}
+            autoComplete="new-password"
+            data-webdav-password
+          />
+        </label>
+      </div>
+      {isHTTP(url) && (
+        <p className="flex items-start gap-2 rounded-lg bg-warn/10 px-3 py-2 text-[12px] text-warn" role="alert" data-webdav-http>
+          <TriangleAlert size={14} className="mt-0.5 shrink-0" />
+          {t("webdav.plainHTTP")}
+        </p>
+      )}
+      <div className="space-y-2">
+        <label className="flex cursor-pointer items-start gap-2.5 text-[12px]">
+          <input type="checkbox" className="mt-0.5" checked={d.include_secrets} disabled={!!busy || (!d.passphrase_set && !passphrase)} onChange={(e) => apply({ include_secrets: e.target.checked, ...(passphrase ? { passphrase } : {}) })} data-webdav-secrets />
+          <span>
+            <span className="font-medium">{t("webdav.includeSecrets")}</span>
+            <span className="block text-muted">{t("webdav.includeSecretsHint")}</span>
+          </span>
+        </label>
+        <input
+          className="field ml-6 w-[calc(100%-1.5rem)] max-w-sm text-[12.5px]"
+          type="password"
+          value={passphrase}
+          placeholder={d.passphrase_set ? t("webdav.saved.placeholder") : t("webdav.passphrase")}
+          onChange={(e) => setPassphrase(e.target.value)}
+          autoComplete="new-password"
+          aria-label={t("webdav.passphrase")}
+          data-webdav-passphrase
+        />
+      </div>
+      <div className="grid gap-3 text-[12.5px] sm:grid-cols-2">
+        <label className="flex items-center justify-between gap-3">
+          <span className="text-muted">{t("webdav.keep")}</span>
+          <select className="field h-8 w-40 py-0" value={d.keep} disabled={!!busy} onChange={(e) => apply({ keep: Number(e.target.value) })}>
+            {[...new Set([10, 30, 60, 100, d.keep])]
+              .sort((a, b) => a - b)
+              .map((n) => (
+                <option key={n} value={n}>
+                  {t("autobackup.keepN", { n })}
+                </option>
+              ))}
+          </select>
+        </label>
+        <label className="flex cursor-pointer items-center gap-2.5 text-[12px]">
+          <input type="checkbox" checked={d.via_proxy} disabled={!!busy} onChange={(e) => apply({ via_proxy: e.target.checked })} />
+          <span>{t("webdav.viaProxy")}</span>
+        </label>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3 text-[12px] text-muted">
+        <span>
+          {t("webdav.last", { when: when(d.last_upload) })} · {t("webdav.device", { name: d.device })} · {t(`webdav.store.${d.secret_store.kind === "keychain" ? "keychain" : d.secret_store.kind === "dpapi" ? "dpapi" : "file"}`)}
+        </span>
+        <span className="flex flex-wrap gap-2">
+          <button className="btn-ghost" disabled={!!busy || !configured || dirty} onClick={test} data-webdav-test>
+            {busy === "test" ? <Loader2 size={13} className="animate-spin" /> : <PlugZap size={13} />}
+            {t("webdav.test")}
+          </button>
+          <button className="btn-ghost" disabled={!!busy || !configured || dirty} onClick={upload} data-webdav-upload>
+            {busy === "upload" ? <Loader2 size={13} className="animate-spin" /> : <CloudUpload size={13} />}
+            {t("webdav.upload")}
+          </button>
+          <button className="btn-primary" disabled={!!busy || !dirty} onClick={save} data-webdav-save>
+            {busy === "save" && <Loader2 size={13} className="animate-spin" />}
+            {t("webdav.save")}
+          </button>
+        </span>
+      </div>
+      {d.secret_store.note && <p className="text-[11.5px] text-muted">{d.secret_store.note}</p>}
+      {d.last_error && (
+        <p className="rounded-lg bg-bad/10 px-3 py-2 text-[12px] text-bad" role="alert">
+          {t("webdav.failed", { n: d.failures ?? 1 })} {d.last_error}
+        </p>
+      )}
+    </section>
+  );
+}

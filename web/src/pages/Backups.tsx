@@ -19,6 +19,7 @@ import { bytes } from "../format";
 import { PageHeader, usePoll, useToast } from "../components/ui";
 import { MigrationDialog } from "../components/MigrationDialog";
 import { AutoBackupCard } from "../components/AutoBackupCard";
+import { WebDAVCard } from "../components/WebDAVCard";
 
 export default function Backups() {
   const { refresh } = useApp();
@@ -230,6 +231,7 @@ export default function Backups() {
       </PageHeader>
       <div className="flex-1 space-y-5 overflow-y-auto px-10 pb-10">
         <AutoBackupCard onSaved={reload} />
+        <WebDAVCard />
         <section className="card space-y-4 p-5">
           <div className="flex items-start gap-3">
             <Archive size={19} className="mt-0.5 shrink-0 text-muted" />

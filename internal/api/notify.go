@@ -7,19 +7,20 @@ import "time"
 // without a code are only in the log. Notifications are made from coded
 // events.
 const (
-	EvSubExpired      = "sub.expired"       // name, date: the plan expired
-	EvSubExhausted    = "sub.exhausted"     // name: no data left
-	EvSubExpiring     = "sub.expiring"      // name, date: expires within 7 days
-	EvSubLow          = "sub.low"           // name: 90% of the data used
-	EvGroupFailover   = "group.failover"    // group, from, to: an automatic group left a line that stopped answering
-	EvGroupSmart      = "group.smart"       // group, from, to, reason: a smart group moved to a member that scores better
-	EvUpdateAvailable = "update.available"  // version, current: a newer Linker is out
-	EvTUNFailed       = "tun.failed"        // error: enhanced mode could not start; back to normal mode
-	EvHelperLost      = "helper.lost"       // the Linker Helper stopped answering while enhanced mode is on
-	EvNetPolicy       = "netpolicy.applied" // name: a network policy took effect on the network Linker is on
-	EvTempExpired     = "temp.expired"      // subject: a temporary rule ended
-	EvModuleUpdate    = "module.update"     // name: a newer version of a remote module waits to be applied
-	EvBackupFailed    = "backup.failed"     // count: scheduled backups failed this many times in a row (said once, until one works)
+	EvSubExpired      = "sub.expired"          // name, date: the plan expired
+	EvSubExhausted    = "sub.exhausted"        // name: no data left
+	EvSubExpiring     = "sub.expiring"         // name, date: expires within 7 days
+	EvSubLow          = "sub.low"              // name: 90% of the data used
+	EvGroupFailover   = "group.failover"       // group, from, to: an automatic group left a line that stopped answering
+	EvGroupSmart      = "group.smart"          // group, from, to, reason: a smart group moved to a member that scores better
+	EvUpdateAvailable = "update.available"     // version, current: a newer Linker is out
+	EvTUNFailed       = "tun.failed"           // error: enhanced mode could not start; back to normal mode
+	EvHelperLost      = "helper.lost"          // the Linker Helper stopped answering while enhanced mode is on
+	EvNetPolicy       = "netpolicy.applied"    // name: a network policy took effect on the network Linker is on
+	EvTempExpired     = "temp.expired"         // subject: a temporary rule ended
+	EvModuleUpdate    = "module.update"        // name: a newer version of a remote module waits to be applied
+	EvBackupFailed    = "backup.failed"        // count: scheduled backups failed this many times in a row (said once, until one works)
+	EvUploadFailed    = "backup.upload_failed" // count: WebDAV uploads failed this many times in a row (said once, until one works)
 )
 
 // Events lists every event code with the names of its values.
@@ -31,7 +32,7 @@ var Events = map[string][]string{
 	EvTUNFailed:       {"error"}, EvHelperLost: nil,
 	EvNetPolicy:   {"name"},
 	EvTempExpired: {"subject"}, EvModuleUpdate: {"name"},
-	EvBackupFailed: {"count"},
+	EvBackupFailed: {"count"}, EvUploadFailed: {"count"},
 }
 
 // Notification categories: each can be turned on or off.
@@ -44,7 +45,7 @@ const (
 	NoteTemporary    = "temporary"    // a temporary rule ended
 	NoteModules      = "modules"      // a module has a newer version to look at
 	NoteSmart        = "smart"        // a smart group moved to a member that scores better
-	NoteBackup       = "backup"       // scheduled backups keep failing
+	NoteBackup       = "backup"       // scheduled backups or their WebDAV uploads keep failing
 )
 
 // NoteCategories are the categories in display order, and NoteDefaults

@@ -36,6 +36,7 @@ import (
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
+	"github.com/chenhg5/linker/internal/secretstore"
 	"github.com/chenhg5/linker/internal/sysproxy"
 	"github.com/chenhg5/linker/internal/update"
 	"github.com/chenhg5/linker/internal/version"
@@ -57,6 +58,10 @@ func (osProxy) Get() (sysproxy.Status, error) { return sysproxy.Get() }
 
 // Config configures a Service.
 type Config struct {
+	// Secrets keeps the WebDAV password and backup passphrase; nil: the
+	// platform's (secretstore.Open), or the file store with
+	// LINKER_SECRETS=file. Tests pass a file store.
+	Secrets secretstore.Store
 	// MigrationSources overrides the source locations for isolated tests.
 	// It is independent of Home, which holds Linker's own configuration.
 	MigrationSources *migration.Detector
@@ -140,6 +145,9 @@ type state struct {
 	LogLevel string `json:"log_level,omitempty"`
 	// AutoBackup is the backup schedule and what it last did.
 	AutoBackup autoBackupState `json:"auto_backup,omitzero"`
+	// WebDAV is where backups are uploaded (the password is in the
+	// secret store, not here).
+	WebDAV webdavState `json:"webdav,omitzero"`
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`
@@ -244,8 +252,15 @@ type Service struct {
 	modView     map[string]modView
 	modPreviews map[string]*modPreview
 	// clock is time.Now, or a test's clock.
-	clock  func() time.Time
-	alerts alertWatch
+	clock func() time.Time
+	// secrets keeps the WebDAV password and backup passphrase
+	// (secretsStore opens it on first use).
+	secrets     secretstore.Store
+	secretsOnce sync.Once
+	// extraSecrets are secrets known only at run time (the WebDAV password
+	// and passphrase once used), masked in the log too.
+	extraSecrets []string
+	alerts       alertWatch
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string
@@ -331,7 +346,8 @@ func New(cfg Config) (*Service, error) {
 		return nil, errors.New("daemon: no core")
 	}
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
-		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing()}
+		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing(),
+		secrets: cfg.Secrets}
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
 	s.netChanged = make(chan struct{}, 1)
 	if s.mobile() {

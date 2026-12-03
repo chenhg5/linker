@@ -155,6 +155,67 @@ API: `GET /v1/backups/schedule` →
 `supported: false` and the others `unsupported`. `GET /v1/status` says
 `features.auto_backup`.
 
+## WebDAV sync
+
+Backups can also go to a WebDAV folder (a NAS, Nextcloud, a hosted
+WebDAV): **Backups → WebDAV**, `linker webdav set`, or MCP `set_webdav`.
+
+- **Address**: `https://…` only. Plain `http://` is accepted only on this
+  computer or the local network (a private address or a `.local`, `.lan`,
+  `.home.arpa` or `.internal` name), and the app and CLI warn that the
+  password then crosses the network in the clear (Basic authentication).
+  No user or password in the address: the user name is a field of its own.
+- **Password**: write-only. It is kept in the system keychain on macOS, with
+  Windows data protection on Windows, and elsewhere in an AES-encrypted file
+  under `<home>/secrets` (0600) whose key is in a file next to it: that keeps
+  it out of backups, diagnostics and casual reading, not away from someone
+  who can read files as the same user. A daemon running as root on macOS
+  (a system service) has no login keychain and uses the encrypted file; the
+  setting's `secret_store` says which and why. The API, CLI and MCP only
+  ever say whether it is set; it is never in `state.json`, the log or a
+  diagnostics report. Changing the server (scheme, host or port) forgets it
+  unless a new one comes with the change, so a password only goes to the
+  server it was given for. The CLI reads it from stdin (`--password -`) or a
+  file (`--password-file`), never from the command line; MCP cannot set it.
+- **What is uploaded**: by default the public export (node credentials and
+  subscription, module and rule-list addresses left out, as with **Download
+  backup**), as `linker-<device>-<YYYYMMDD-HHMMSS>.linker-backup.json`. With
+  **Include credentials** the full configuration is uploaded, always
+  encrypted with a passphrase (at least 8 characters, kept like the
+  password) as `….linker-backup.enc`: scrypt (N 32768, r 8, p 1) and
+  AES-256-GCM, the header (format, version, KDF parameters, salt and a key
+  check) sealed as additional data, so changing it makes the file not open;
+  a wrong passphrase and a damaged file give different errors.
+- **When**: after each scheduled backup that saved something, and again at
+  the next interval after a failed upload; **Upload now** at any time;
+  **Back up now** uploads too when WebDAV is on. Uploads go directly, or with
+  **Through Linker** via Linker's own proxy port (Linker must be on), for a
+  server that needs it.
+- **Keep**: the newest *N* of this device's files (default 30, 1 to 100) stay;
+  older ones of this device are removed. Files of other devices
+  (`linker-<other device>-…`) and anything else in the folder are never
+  touched. The device name defaults to this computer's name.
+- **Failures**: recorded each time; after three in a row Linker says so once
+  (category `backup`, code `backup.upload_failed`) until an upload works.
+
+```sh
+echo "$DAV_PASSWORD" | linker webdav set --url https://dav.example.com/linker --username me --password - --enabled
+linker webdav test
+linker webdav set --include-secrets --passphrase-file ~/.linker-passphrase
+linker webdav upload --dry-run
+linker webdav show
+```
+
+API: `GET /v1/backups/webdav` →
+`{supported,enabled,url,username,plain_http?,password_set,include_secrets,passphrase_set,keep,via_proxy,device,secret_store:{kind,note?},last_upload?,last_file?,last_error?,failures?}`;
+`PATCH /v1/backups/webdav` with any of
+`{enabled,url,username,password,clear_password,include_secrets,passphrase,clear_passphrase,keep,via_proxy,device,dry_run}`
+(the secrets are write-only); `POST /v1/backups/webdav/test` → `{ok,files}`;
+`POST /v1/backups/webdav/upload` `{dry_run?}` →
+`{dry_run,file,size,encrypted,removed}`. `POST /v1/backups/run` answers with
+`upload` or `upload_error` when WebDAV is on. A diagnostics report names the
+WebDAV server by host only.
+
 ## Format and API
 
 The version-1 JSON envelope has `format: "linker-backup"`, `version`, creation

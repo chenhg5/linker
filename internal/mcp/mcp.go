@@ -169,6 +169,22 @@ func patch(path string) func(context.Context, Caller, map[string]any) (any, erro
 	}
 }
 
+// patchKeys is patch forwarding only keys: an argument the tool does not
+// declare (a password, say) never reaches the API.
+func patchKeys(path string, keys ...string) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		in := map[string]any{}
+		for _, k := range keys {
+			if v, ok := args[k]; ok {
+				in[k] = v
+			}
+		}
+		var out json.RawMessage
+		err := c(ctx, http.MethodPatch, path, in, &out)
+		return out, err
+	}
+}
+
 // installUpdate replaces the running app, so it needs confirm=true: agents
 // call it only when the person asked for the update.
 func installUpdate(ctx context.Context, c Caller, args map[string]any) (any, error) {
@@ -430,6 +446,23 @@ var tools = []tool{
 		}, "settings"), Annotations: changes, call: patch("/v1/notifications")},
 	{Name: "list_events", Description: "Recent routing decisions with reasons (speed picks with measured speeds, line switches, app route changes, reloads, moved connections). Use to explain why an app went through a line.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/events?limit=100")},
+	{Name: "get_webdav", Description: "Where backups are uploaded (a WebDAV folder): on or off, address, user, whether a password and passphrase are set (never their values), public or encrypted with credentials, how many are kept, the last upload or failure.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/backups/webdav")},
+	{Name: "set_webdav", Description: "Change where and how backups are uploaded; only the given fields change. Passwords and passphrases cannot be set here: the person sets them in the app or with linker webdav set --password -. A new server forgets the saved password. url must be https (http only on this computer or the local network). include_secrets needs a passphrase already set.",
+		InputSchema: schema(map[string]any{
+			"enabled":         boolean("upload after each scheduled backup"),
+			"url":             str("the folder's address"),
+			"username":        str("the WebDAV user"),
+			"include_secrets": boolean("upload credentials too, encrypted with the saved passphrase"),
+			"keep":            map[string]any{"type": "integer", "description": "how many of this device's backups to keep on the server, 1 to 100"},
+			"via_proxy":       boolean("upload through Linker's proxy (Linker must be on)"),
+			"device":          str("this computer's name in the file names"),
+			"dry_run":         boolean("show the setting as it would be; change nothing"),
+		}), Annotations: changes, call: patchKeys("/v1/backups/webdav", "enabled", "url", "username", "include_secrets", "keep", "via_proxy", "device", "dry_run")},
+	{Name: "test_webdav", Description: "Check the WebDAV folder: make or find it, write a probe file, list and remove it.",
+		InputSchema: schema(map[string]any{}), Annotations: changes, call: post("/v1/backups/webdav/test")},
+	{Name: "upload_webdav_backup", Description: "Upload a backup of the current configuration to the WebDAV folder now (public, or encrypted with credentials as set), then remove this device's oldest past the keep count.",
+		InputSchema: schema(map[string]any{"dry_run": boolean("say what would be uploaded; upload nothing")}), Annotations: changes, call: post("/v1/backups/webdav/upload")},
 	{Name: "get_auto_backup", Description: "The schedule of automatic configuration backups on this computer: on or off, interval, how many are kept, the last and next run and the last failure. The backups list with list_profile_backups (kind auto) and restore like recovery points.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/backups/schedule")},
 	{Name: "set_auto_backup", Description: "Change the automatic backup schedule; only the given fields change. interval: 6h, 12h, 24h or 7d; keep: 1 to 100 (older scheduled backups are removed); only_when_changed skips a backup when nothing changed since the last.",
