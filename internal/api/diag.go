@@ -60,6 +60,8 @@ type DiagUnlock struct {
 type DiagSettings struct {
 	Listen        string   `json:"listen"`
 	BrowserListen string   `json:"browser_listen,omitempty"`
+	SOCKSListen   string   `json:"socks_listen,omitempty"`
+	HTTPListen    string   `json:"http_listen,omitempty"`
 	AllowLAN      bool     `json:"allow_lan"`
 	WebPassword   bool     `json:"web_password"` // a LAN web UI password is set
 	TestURL       string   `json:"test_url,omitempty"`

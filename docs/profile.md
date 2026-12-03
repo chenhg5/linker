@@ -14,6 +14,8 @@ allow_lan: false           # share the HTTP/SOCKS5 port with LAN clients; see do
 tun: false               # enhanced mode: a virtual network interface takes every app's traffic (needs the Linker Helper, see docs/enhanced-mode.md)
 # fake_ip: false         # enhanced mode answers DNS with fake IPs (on by default) so lines resolve names themselves
 browser_listen: 127.0.0.1:7891   # authenticated proxy for IN-USER rules
+socks_listen: 127.0.0.1:7892     # optional: an extra SOCKS5-only port (absent: none)
+http_listen: 127.0.0.1:7893      # optional: an extra HTTP-only port (absent: none)
 test_url: https://www.gstatic.com/generate_204
 
 dns:

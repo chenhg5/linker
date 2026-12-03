@@ -363,6 +363,8 @@ var tools = []tool{
 			"launch_silently":     boolean("app only: opened at login, start in the tray without the window"),
 			"lightweight_window":  boolean("app only: closing the window frees it (only the tray and the core stay)"),
 			"browser_listen":      str("the browser extension's local address, e.g. 127.0.0.1:7891; empty for none"),
+			"socks_listen":        str("an extra SOCKS5-only port, e.g. 127.0.0.1:7892; empty turns it off (with allow_lan, open to the LAN without a password)"),
+			"http_listen":         str("an extra HTTP-only port, e.g. 127.0.0.1:7893; empty turns it off (with allow_lan, open to the LAN without a password)"),
 			"quick_links_trusted": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"mode", "select", "route"}}, "description": "app only: the kinds of linker:// link that keep running without asking; only a subset of those trusted now (taking trust back), never more"},
 			"dry_run":             boolean("validate only"),
 		}), Annotations: changes, call: patch("/v1/settings")},

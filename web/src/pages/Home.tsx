@@ -57,12 +57,13 @@ export default function Home() {
   const place = node && !direct ? placeOf(node, lang, regions[node]?.country, regions[node]?.city) : undefined;
   // A busy port with a free one next to it: one click moves Linker there.
   const issue = status.start_issue;
-  const freeListen = !status.running && issue?.reason === "port_in_use" && issue.setting === "listen" ? issue.free_listen : undefined;
+  const movable = issue?.setting === "listen" || issue?.setting === "socks_listen" || issue?.setting === "http_listen";
+  const freeListen = !status.running && issue?.reason === "port_in_use" && movable ? issue.free_listen : undefined;
   const useFreePort = async () => {
-    if (!freeListen) return;
+    if (!freeListen || !issue) return;
     setBusy(true);
     try {
-      await api.patchSettings({ listen: freeListen });
+      await api.patchSettings({ [issue.setting]: freeListen });
       await api.start(true);
       toast.ok(t("home.movedPort", { addr: freeListen }));
     } catch (e) {

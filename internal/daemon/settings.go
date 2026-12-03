@@ -22,6 +22,7 @@ func (s *Service) Settings() api.Settings {
 	out := api.Settings{
 		TUNPreserveTailscale: &p.TUNPreserveTailscale,
 		Listen:               p.Listen, AllowLAN: p.AllowLAN, BrowserListen: p.BrowserListen, TestURL: p.TestURL,
+		SOCKSListen: ptrTo(p.SOCKSListen), HTTPListen: ptrTo(p.HTTPListen),
 		DNSRemote: append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
 		DNSHosts: map[string]profile.HostValue{}, DNSPolicy: append([]profile.DNSPolicy{}, p.DNS.Policy...),
 		LogLevel: s.logLevel(),
@@ -48,6 +49,77 @@ func (s *Service) Settings() api.Settings {
 		}
 	}
 	return out
+}
+
+func ptrTo[T any](v T) *T { return &v }
+
+func deref(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
+}
+
+// listenSettings are Linker's local ports, by setting name.
+func listenSettings(p *profile.Profile) [][2]string {
+	return [][2]string{{"listen", p.Listen}, {"browser_listen", p.BrowserListen}, {"socks_listen", p.SOCKSListen}, {"http_listen", p.HTTPListen}}
+}
+
+// checkPortsApart refuses two of Linker's ports on one port number
+// (whatever the hosts: 0.0.0.0 and 127.0.0.1 would still collide).
+func checkPortsApart(p *profile.Profile) error {
+	seen := map[string]string{}
+	for _, l := range listenSettings(p) {
+		if l[1] == "" {
+			continue
+		}
+		_, port, err := net.SplitHostPort(l[1])
+		if err != nil {
+			continue
+		}
+		if other, ok := seen[port]; ok && !(other == "listen" && l[0] == "browser_listen") {
+			// (listen and browser_listen may differ by host only, as
+			// before: the core refuses that pair itself when it clashes.)
+			return reason(errorf(api.CodeBadRequest, "choose another port for "+l[0], "%s %s uses the same port as %s", l[0], l[1], other),
+				api.ReasonListenConflict, "setting", l[0], "other", other, "port", port)
+		}
+		seen[port] = l[0]
+	}
+	return nil
+}
+
+// loopbackDefault trims an extra port's address and gives an empty host
+// (":7892") the loopback address.
+func loopbackDefault(addr string) string {
+	addr = strings.TrimSpace(addr)
+	if strings.HasPrefix(addr, ":") {
+		return "127.0.0.1" + addr
+	}
+	return addr
+}
+
+// checkExtraPortsLocal: with LAN access off, the extra ports listen on
+// loopback only. Another address (0.0.0.0, a LAN address) would open a
+// proxy to the network without a password while the switch says it is
+// closed.
+func checkExtraPortsLocal(p *profile.Profile) error {
+	if p.AllowLAN {
+		return nil
+	}
+	for _, l := range [][2]string{{"socks_listen", p.SOCKSListen}, {"http_listen", p.HTTPListen}} {
+		if l[1] == "" {
+			continue
+		}
+		h, _, err := net.SplitHostPort(l[1])
+		if err != nil {
+			continue
+		}
+		if ip := net.ParseIP(h); ip == nil || !ip.IsLoopback() {
+			return reason(errorf(api.CodeBadRequest, "use 127.0.0.1, or turn on access for devices on your network", "%s %s is not on this computer only while access for devices on your network is off", l[0], l[1]),
+				api.ReasonListenNotLocal, "setting", l[0], "addr", l[1])
+		}
+	}
+	return nil
 }
 
 func checkListen(field, addr string) error {
@@ -100,6 +172,12 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	if p.BrowserListen != nil {
 		req.BrowserListen = *p.BrowserListen
 	}
+	if p.SOCKSListen != nil {
+		req.SOCKSListen = p.SOCKSListen
+	}
+	if p.HTTPListen != nil {
+		req.HTTPListen = p.HTTPListen
+	}
 	if p.TestURL != nil {
 		req.TestURL = *p.TestURL
 	}
@@ -126,12 +204,20 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 
 func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	var loginWarning string
-	for field, v := range map[string]string{"listen": req.Listen, "browser_listen": req.BrowserListen} {
+	for field, v := range map[string]string{"listen": req.Listen, "browser_listen": req.BrowserListen, "socks_listen": deref(req.SOCKSListen), "http_listen": deref(req.HTTPListen)} {
 		if v == "" {
 			continue
 		}
-		if err := checkListen(field, v); err != nil {
-			return api.Change{}, errorf(api.CodeBadRequest, "", "%v", err)
+		err := checkListen(field, v)
+		if err == nil && (field == "socks_listen" || field == "http_listen") {
+			// The extra ports take an IP address (an empty host is
+			// 127.0.0.1): a name would reach the core as is.
+			if h, _, _ := net.SplitHostPort(strings.TrimSpace(v)); h == "localhost" {
+				err = fmt.Errorf("%s %q: host must be an IP address, e.g. 127.0.0.1", field, v)
+			}
+		}
+		if err != nil {
+			return api.Change{}, reason(errorf(api.CodeBadRequest, "", "%v", err), api.ReasonListenInvalid, "setting", field, "addr", v)
 		}
 	}
 	if req.TestURL != "" {
@@ -229,10 +315,24 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	if req.BrowserListen != "" {
 		p.BrowserListen = req.BrowserListen
 	}
+	if req.SOCKSListen != nil {
+		p.SOCKSListen = loopbackDefault(*req.SOCKSListen)
+	}
+	if req.HTTPListen != nil {
+		p.HTTPListen = loopbackDefault(*req.HTTPListen)
+	}
+	if err := checkPortsApart(p); err != nil {
+		s.mu.Unlock()
+		return api.Change{}, err
+	}
 	if req.TestURL != "" {
 		p.TestURL = req.TestURL
 	}
 	p.AllowLAN = req.AllowLAN
+	if err := checkExtraPortsLocal(p); err != nil {
+		s.mu.Unlock()
+		return api.Change{}, err
+	}
 	if req.TUNPreserveTailscale != nil {
 		p.TUNPreserveTailscale = *req.TUNPreserveTailscale
 	}
@@ -272,6 +372,7 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		err error
 	)
 	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
+		p.SOCKSListen == s.prof.SOCKSListen && p.HTTPListen == s.prof.HTTPListen &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
 		sameYAML(p.DNS, s.prof.DNS) && sameYAML(p.Android, s.prof.Android) {
 		ch = unchanged(sum(api.SumSettingsUnchanged, "settings unchanged").change(api.Change{DryRun: req.DryRun, Revision: s.rev}))
