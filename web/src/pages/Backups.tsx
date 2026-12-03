@@ -200,6 +200,14 @@ export default function Backups() {
     scheduled: t("backup.reason.scheduled"),
     "saved on request": t("backup.reason.request"),
   };
+  // An override change keeps a point named by what it does (its English
+  // summary): shown as that change, in the page's language.
+  const overrideReason = (reason: string) => {
+    const m = /^override (.+) (saved|removed|switched on|switched off|moved to (\d+))$/.exec(reason);
+    if (!m) return "";
+    const code = { saved: "set", removed: "removed", "switched on": "enabled", "switched off": "disabled" }[m[2]] ?? "moved";
+    return t("backup.reason.override", { change: t(`chg.override.${code}` as "chg.override.set", { name: m[1], to: m[3] ?? "" }) });
+  };
   const sections: Record<string, string> = {
     nodes: t("backup.s.nodes"),
     subscriptions: t("backup.s.subs"),
@@ -474,7 +482,7 @@ export default function Backups() {
                       )}
                     </p>
                     <p className="mt-1 break-all text-[11px] text-muted">
-                      {reasons[point.reason] || point.reason} ·{" "}
+                      {reasons[point.reason] || overrideReason(point.reason) || point.reason} ·{" "}
                       {bytes(point.size)}
                     </p>
                   </div>
