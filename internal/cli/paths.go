@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -24,19 +25,36 @@ func checkOutputPath(path string) error {
 	if err != nil {
 		return nil
 	}
-	dir := filepath.Dir(abs)
-	if real, err := filepath.EvalSymlinks(dir); err == nil {
-		dir = real
-	}
-	if real, err := filepath.EvalSymlinks(home); err == nil {
-		home = real
+	dir, home := resolved(filepath.Dir(abs)), resolved(home)
+	if runtime.GOOS == "windows" {
+		dir, home = strings.ToLower(dir), strings.ToLower(home)
 	}
 	for _, d := range credentialDirs {
 		root := filepath.Join(home, d)
+		if runtime.GOOS == "windows" {
+			root = strings.ToLower(root)
+		}
 		if dir == root || strings.HasPrefix(dir, root+string(filepath.Separator)) {
 			return &api.Error{Code: api.CodeBadRequest, Message: "will not write into " + filepath.Join("~", d),
 				Suggestion: "that folder holds keys and tokens; write the file somewhere else"}
 		}
 	}
 	return nil
+}
+
+// resolved follows symbolic links (and, on Windows, short 8.3 names) in
+// the longest part of p that exists, keeping the rest as written.
+func resolved(p string) string {
+	rest := ""
+	for cur := p; ; {
+		if real, err := filepath.EvalSymlinks(cur); err == nil {
+			return filepath.Join(real, rest)
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return p
+		}
+		rest = filepath.Join(filepath.Base(cur), rest)
+		cur = parent
+	}
 }
