@@ -481,7 +481,7 @@ export default function Backups() {
                     <p className="flex items-center gap-2 text-[13px] font-medium">
                       {time(point.created_at)}
                       {point.kind === "auto" && (
-                        <span className="rounded bg-accent/15 px-1.5 text-[10.5px] font-normal text-accent" data-backup-kind="auto">
+                        <span className="rounded bg-accent/15 px-1.5 text-[10.5px] font-normal text-accent2" data-backup-kind="auto">
                           {t("backup.kindAuto")}
                         </span>
                       )}

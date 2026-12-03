@@ -20,7 +20,7 @@ const BLOCK = 100;
 const tone: Record<string, string> = {
   error: "bg-bad/15 text-bad",
   warn: "bg-warn/15 text-warn",
-  info: "bg-accent/15 text-accent",
+  info: "bg-accent/15 text-accent2",
   debug: "bg-fg/[0.07] text-muted",
   trace: "bg-fg/[0.07] text-muted",
 };

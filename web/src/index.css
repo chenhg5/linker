@@ -15,8 +15,13 @@
   --good: 92 150 112;
   --warn: 190 146 80;
   --bad: 192 98 88;
-  --accent: 116 140 164; /* mist blue (default): low saturation */
-  --accent2: 86 108 132;
+  /* Light accents are dark enough for WCAG AA (4.5:1) both ways: light
+     text on an accent button and accent text on the panel or the page.
+     --accent2 is darker still, for text on accent tints (bg-accent/15).
+     internal/webui/contrast_test.go checks every pair; docs/appearance.md
+     has the table. */
+  --accent: 95 115 134; /* mist blue (default): low saturation */
+  --accent2: 78 94 110;
   color-scheme: light;
 }
 
@@ -56,11 +61,12 @@
   color-scheme: dark;
 }
 
-/* Accent colours: low saturation, light and fresh. Light mode uses a
-   mid tone (white text reads on it), dark mode a lighter one. */
-:root[data-accent="sage"] { --accent: 118 148 126; --accent2: 88 118 98; }
-:root[data-accent="mint"] { --accent: 104 148 144; --accent2: 76 118 114; }
-:root[data-accent="clay"] { --accent: 182 138 116; --accent2: 150 106 86; }
+/* Accent colours: low saturation. Light mode uses a deep tone (light text
+   reads on it and it reads as text on white, both at 4.5:1 or more), dark
+   mode a lighter one. */
+:root[data-accent="sage"] { --accent: 94 118 101; --accent2: 77 97 83; }
+:root[data-accent="mint"] { --accent: 84 120 117; --accent2: 69 98 96; }
+:root[data-accent="clay"] { --accent: 138 105 88; --accent2: 113 86 72; }
 :root[data-accent="mono"] { --accent: var(--fg); --accent2: var(--fg); }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"])[data-accent="sage"] { --accent: 150 182 158; --accent2: 176 204 182; }
@@ -125,9 +131,10 @@ select,
 }
 
 /* One visible focus ring for keyboard users in every webview (WebKit and
-   WebView2 draw different defaults, and some draw none on buttons). */
+   WebView2 draw different defaults, and some draw none on buttons). At
+   0.85 it keeps 3:1 against the panel and the page with every accent. */
 :focus-visible {
-  outline: 2px solid rgb(var(--accent) / 0.7);
+  outline: 2px solid rgb(var(--accent) / 0.85);
   outline-offset: 2px;
 }
 /* Fields that draw their own focus ring do not need a second one. */

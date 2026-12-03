@@ -107,7 +107,7 @@ export default function Subscriptions() {
         ))}
         {data?.map((s) => (
           <div key={s.name} className="card flex items-center gap-4 p-4">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent2">
               <Rss size={18} />
             </div>
             <div className="min-w-0 flex-1">

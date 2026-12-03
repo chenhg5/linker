@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Accent colours with more contrast:** in light mode the accent colours (mist, sage, mint and clay) are a little darker, so text on accent buttons and accent-coloured text and links reach WCAG AA contrast (4.5:1), and the keyboard focus ring stands out more. The default is still mist; dark mode and mono look as before. See [Appearance](docs/appearance.md).
+- **One accent colour for the app and the web page:** Linker now keeps the accent colour itself (Settings, **Accent colour**), so the desktop app and the LAN web UI use the same one, and a change shows in every open window within a couple of seconds. A colour picked earlier in a browser is handed to Linker the first time, unless Linker already has one. Also `linker settings set --accent sage` and the AI tool `set_settings`.
 - **Silent start at login:** opened at login, the desktop app now starts in the menu bar or tray without its window (Settings, **Start silently at login**, on by default). If you already had **Open at login** on, Linker starts hidden from your next login; turn the new switch off to see the window as before. On a Linux desktop without tray icons the window still shows.
 - **Which lines work with which services:** `linker node unlock` asks Netflix (full library or only its own titles), Disney+, YouTube Premium, ChatGPT, Claude and Gemini through your lines whether they work there, and in which region; `linker unlock list` shows the last results, and the AI tools `get_unlock` and `check_unlock` do the same. Checks run only when asked, spaced out so services do not block your lines, and results are reused for 6 hours. The list of services updates without a new Linker (`linker unlock update`); `--dry-run` previews a check and `linker unlock cancel` stops one. Desktop only; the Lines page shows the results in a later version. See [Service checks](docs/service-checks.md).
 - **Free the window when closed:** with this switch on (Settings, off by default), closing the window gives back the memory its page uses, about 300 MB; the tray icon and the proxy keep running, and the window is built again when you open it.
@@ -9,6 +11,8 @@
 
 **中文**
 
+- **主题色对比度更高：** 浅色模式下的主题色（雾蓝、鼠尾草绿、薄荷青、陶土）稍微加深，主题色按钮上的文字、主题色的文字和链接都达到 WCAG AA 对比度（4.5:1），键盘焦点框也更明显。默认仍是雾蓝；深色模式和“只要黑白”不变。
+- **App 和网页共用一个主题色：** 主题色现在由 Linker 保存（设置 → **主题色**），桌面 App 和局域网网页用同一个，改了之后所有打开的窗口两秒左右就跟着变。以前在浏览器里选过的颜色，第一次会交给 Linker，除非 Linker 已经有了。也可以用 `linker settings set --accent sage` 和 AI 工具 `set_settings`。
 - **登录时静默启动：** 登录时打开的桌面 App 现在只出现在菜单栏或托盘里，不弹出窗口（设置 → **登录时静默启动**，默认开）。原来开了 **开机启动** 的，下次登录起 Linker 会在后台启动；想像以前一样弹出窗口，关掉这个新开关即可。没有托盘图标的 Linux 桌面上仍会显示窗口。
 - **哪些线路能用哪些服务：** `linker node unlock` 通过你的线路去问 Netflix（完整片库还是只有自制剧）、Disney+、YouTube Premium、ChatGPT、Claude 和 Gemini 能不能用、在哪个地区；`linker unlock list` 显示上次的结果，AI 工具 `get_unlock` 和 `check_unlock` 也一样。只在你要求时检测，请求会错开，避免线路被服务封掉，结果 6 小时内复用。服务列表无需更新 Linker 就能更新（`linker unlock update`）。仅桌面版；线路页显示结果在之后的版本。
 - **关闭窗口时释放内存：** 打开这个开关（设置里，默认关）后，关闭窗口会释放页面占用的内存（约 300 MB），只留托盘图标和代理在运行，再打开时重新建立窗口。

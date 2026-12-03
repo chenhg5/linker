@@ -87,6 +87,11 @@ export interface Status {
   // ("profile", "subscription:<name>"); absent for every line.
   lines_from?: string;
   sources?: LineSource[];
+  // The UI's accent colour, kept by Linker for the app and the LAN web UI
+  // alike; accent_chosen is false while it is the default nobody picked.
+  // Absent from Linkers older than the setting.
+  accent?: string;
+  accent_chosen?: boolean;
 }
 
 // LineSource is the lines added by hand (id "profile") or a subscription
@@ -480,6 +485,8 @@ export interface Settings {
   launch_silently?: boolean; // only in the app: opened at login, start in the tray without the window
   lightweight_window?: boolean; // only in the app: closing the window frees it
   quick_links_trusted?: string[]; // only in the app: linker:// kinds that run without asking
+  accent?: string; // the UI's accent colour (mist, sage, mint, clay, mono)
+  accent_chosen?: boolean;
 }
 
 export interface NodeShare {

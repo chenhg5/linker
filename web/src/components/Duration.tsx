@@ -121,7 +121,7 @@ export function TempTag({ rule, onChanged }: { rule: TempRule; onChanged: () => 
     <div className="relative shrink-0" ref={p.wrapRef} onBlur={p.onBlur}>
       <button
         ref={p.buttonRef}
-        className="flex h-6 items-center gap-1 whitespace-nowrap rounded-md bg-accent/10 px-2 text-[11.5px] font-medium text-accent hover:bg-accent/15"
+        className="flex h-6 items-center gap-1 whitespace-nowrap rounded-md bg-accent/10 px-2 text-[11.5px] font-medium text-accent2 hover:bg-accent/15"
         aria-expanded={p.open}
         aria-haspopup="dialog"
         title={t("temp.ends", { when: whenText(rule.expires) })}
