@@ -93,7 +93,7 @@ func TestEditFailurePreservesBindingAndClearReleases(t *testing.T) {
 	if err := m.Set("window", ""); err != nil || len(b.keys) != 0 || len(saved) != 0 {
 		t.Fatal("clear did not release and persist", err)
 	}
-	m.last = m.last.Add(-10e9)
+	m.last["window"] = m.last["window"].Add(-10e9)
 	callback()
 	if runs != 1 {
 		t.Fatal("a queued callback fired after clear")
@@ -134,7 +134,7 @@ func TestUnavailableDoesNotRegister(t *testing.T) {
 	}
 }
 
-func TestDispatchDoesNotOverlapAndStopsBeforeShutdown(t *testing.T) {
+func TestDispatchDoesNotRepeatActionAndStopsBeforeShutdown(t *testing.T) {
 	b := &fakeBackend{keys: map[string]func(){}}
 	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
 	var runs atomic.Int32
@@ -158,9 +158,38 @@ func TestDispatchDoesNotOverlapAndStopsBeforeShutdown(t *testing.T) {
 	m.Stop()
 	close(release)
 	<-done
-	m.last = m.last.Add(-10e9)
+	m.last["window"] = m.last["window"].Add(-10e9)
 	callback()
 	if runs.Load() != 1 || m.Set("window", "Cmd+K") == nil {
 		t.Fatal("accepted shortcut work during shutdown")
+	}
+}
+
+func TestWindowRemainsAvailableDuringSlowCoreAction(t *testing.T) {
+	b := &fakeBackend{keys: map[string]func(){}}
+	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var windows atomic.Int32
+	m := New(b, "darwin", nil, func(map[string]string) error { return nil }, func(action string) error {
+		if action == "tun" {
+			close(entered)
+			<-release
+		} else {
+			windows.Add(1)
+		}
+		return nil
+	})
+	m.Start()
+	for action, key := range map[string]string{"tun": "Cmd+T", "window": "Cmd+L"} {
+		if err := m.Set(action, key); err != nil {
+			t.Fatal(err)
+		}
+	}
+	go func() { b.keys["Super+T"](); close(done) }()
+	<-entered
+	b.keys["Super+L"]()
+	close(release)
+	<-done
+	if windows.Load() != 1 {
+		t.Fatal("slow enhanced-mode action disabled the window shortcut")
 	}
 }

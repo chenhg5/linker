@@ -98,13 +98,14 @@ type Manager struct {
 	save     func(map[string]string) error
 	run      func(string) error
 	view     View
-	running  bool
-	last     time.Time
+	running  map[string]bool
+	last     map[string]time.Time
 	closed   atomic.Bool
 }
 
 func New(backend Backend, platform string, saved map[string]string, save func(map[string]string) error, run func(string) error) *Manager {
 	return &Manager{backend: backend, platform: platform, save: save, run: run,
+		running: map[string]bool{}, last: map[string]time.Time{},
 		view: View{Supported: backend != nil, Bindings: maps.Clone(saved), Active: map[string]string{}, Errors: map[string]string{}}}
 }
 
@@ -209,16 +210,16 @@ func (m *Manager) Stop() { m.closed.Store(true) }
 func (m *Manager) callback(action, combo string) func() {
 	return func() {
 		m.mu.Lock()
-		if m.closed.Load() || m.view.Active[action] != combo || m.running || time.Since(m.last) < 400*time.Millisecond {
+		if m.closed.Load() || m.view.Active[action] != combo || m.running[action] || time.Since(m.last[action]) < 400*time.Millisecond {
 			m.mu.Unlock()
 			return
 		}
-		m.running, m.last = true, time.Now()
+		m.running[action], m.last[action] = true, time.Now()
 		m.mu.Unlock()
 		err := m.run(action)
 		m.mu.Lock()
 		defer m.mu.Unlock()
-		m.running = false
+		m.running[action] = false
 		if err != nil {
 			m.view.Errors[action] = "action failed: " + err.Error()
 		} else {
