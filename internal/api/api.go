@@ -1392,4 +1392,7 @@ type LogList struct {
 	Logs  []LogEntry `json:"logs"`
 	Next  int64      `json:"next"`
 	Level string     `json:"level"`
+	// Boot is new each time the daemon starts: lines are numbered from 1
+	// again, so a reader with a different boot starts over from since=0.
+	Boot string `json:"boot"`
 }

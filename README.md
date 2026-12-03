@@ -28,7 +28,7 @@ Linker brings desktop controls and agent automation to the same proxy engine. Se
 
 | | What you can do |
 | --- | --- |
-| **See your network** | View live traffic and app connections, check network health, and explain which rule and node a request uses. |
+| **See your network** | View live traffic and app connections, check network health, explain which rule and node a request uses, and read the core's and Linker's log (secrets masked) on the Logs page. |
 | **Choose how traffic travels** | Route apps and sites through a specific node, a country, the fastest line, DIRECT or REJECT. Use Rule, Global or Direct mode. |
 | **Use measured results** | Identify a node's actual exit country and city; choose automatic routes by real download speed rather than latency alone. |
 | **Bring your own configuration** | Import share links, subscriptions and Clash/mihomo configurations. Manage rule subscriptions and readable YAML profiles. |

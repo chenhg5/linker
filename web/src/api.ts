@@ -412,6 +412,27 @@ export interface Device {
   policy?: string;
   mac?: string; // from the router's DHCP leases
 }
+// One line of Linker's own or the core's log, already masked.
+export interface LogEntry {
+  id: number;
+  time: string;
+  level: "trace" | "debug" | "info" | "warn" | "error";
+  source: "core" | "linker";
+  text: string;
+}
+export interface LogQuery {
+  since?: number;
+  level?: string;
+  source?: string;
+  q?: string;
+  limit?: number;
+}
+export interface LogList {
+  logs: LogEntry[];
+  next: number;
+  level: string; // what is being kept
+  boot?: string; // new when the daemon restarted: read again from since=0
+}
 export interface RequestQuery {
   app?: string;
   host?: string;
@@ -433,6 +454,7 @@ export interface Settings {
   dns_hosts?: Record<string, string[]>;
   dns_policy?: DNSPolicy[];
   launch_at_login?: boolean;
+  log_level?: string; // trace, debug, info, warn, error: what the log keeps
   launch_at_login_supported: boolean;
   menu_bar_speed?: boolean; // only in the app: speed next to the menu-bar icon
   quick_links_trusted?: string[]; // only in the app: linker:// kinds that run without asking
@@ -804,6 +826,12 @@ export const api = {
     for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") p.set(k, String(v));
     const qs = p.toString();
     return call<{ requests: Request[]; total: number }>("GET", "/v1/requests" + (qs ? "?" + qs : ""));
+  },
+  logs: (q: LogQuery = {}) => {
+    const p = new URLSearchParams();
+    for (const [k, v] of Object.entries(q)) if (v !== undefined && v !== "") p.set(k, String(v));
+    const qs = p.toString();
+    return call<LogList>("GET", "/v1/logs" + (qs ? "?" + qs : ""));
   },
   closeConnection: (id?: string) => call<Change>("POST", "/v1/connections/close", id ? { id } : { all: true }),
   start: (systemProxy: boolean) => call<Change>("POST", "/v1/core/start", { system_proxy: systemProxy }),
