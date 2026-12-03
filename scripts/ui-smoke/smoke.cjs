@@ -153,6 +153,20 @@ rules:
     fs.writeFileSync(path.join(home, "stats.json"), JSON.stringify({ version: 2, days: { [date(yesterday)]: bucket(3), [date(now)]: bucket(2) }, hours }), { mode: 0o600 });
   }
 
+  // Service check results kept from an earlier check (unlock.json), so the
+  // Lines page has tags without asking any service: Tokyo 01 works with
+  // Netflix in Japan and ChatGPT, Claude refuses it; US West has Netflix's
+  // own titles only, YouTube Premium with limits, Claude, and Gemini gave
+  // no answer.
+  {
+    const at = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const results = {
+      "Tokyo 01": { netflix: { status: "available", region: "JP", checked_at: at }, chatgpt: { status: "available", region: "JP", checked_at: at }, claude: { status: "blocked", checked_at: at } },
+      "US West": { netflix: { status: "partial", region: "US", checked_at: at }, claude: { status: "available", region: "US", checked_at: at }, "youtube-premium": { status: "partial", checked_at: at }, gemini: { status: "error", error: "timeout", checked_at: at } },
+    };
+    fs.writeFileSync(path.join(home, "unlock.json"), JSON.stringify({ results }), { mode: 0o600 });
+  }
+
   const daemonLog = fs.openSync(path.join(OUT, "daemon.log"), "w");
   // A foreign application's configuration lives in a separate fake OS home.
   // Only the daemon receives this HOME; Playwright keeps its browser cache.
@@ -176,7 +190,7 @@ rules:
   const daemonArgs = ["--home", home, "daemon", "run", "--addr", `127.0.0.1:${apiPort}`];
   if (WEB) daemonArgs.push("--web-addr", `127.0.0.1:${webPort}`);
   const daemon = spawn(BIN, daemonArgs, {
-    env: { ...process.env, HOME: sourceHome, USERPROFILE: sourceHome, APPDATA: sourceData, XDG_CONFIG_HOME: path.join(sourceHome, ".config"), LINKER_HOME: "", LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest` },
+    env: { ...process.env, HOME: sourceHome, USERPROFILE: sourceHome, APPDATA: sourceData, XDG_CONFIG_HOME: path.join(sourceHome, ".config"), LINKER_HOME: "", LINKER_SECRETS: "file" /* never a real keychain */, LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest` },
     stdio: ["ignore", daemonLog, daemonLog],
   });
   let daemonExit;
@@ -737,6 +751,107 @@ async function interactions(browser, base, api, shots) {
       await api("PATCH", "/v1/backups/schedule", { enabled: false });
     });
 
+    await step(page, problems, shots, "Backups: WebDAV set up with a write-only password, plain-http warning, test, upload without credentials", async () => {
+      // A WebDAV server in this process: Basic auth, MKCOL, PUT, PROPFIND, DELETE.
+      const dav = { files: new Map(), dirs: new Set(["/"]), auth: [] };
+      const davServer = http.createServer((req, res) => {
+        const chunks = [];
+        req.on("data", (c) => chunks.push(c));
+        req.on("end", () => {
+          dav.auth.push(req.headers.authorization || "");
+          if (req.headers.authorization !== "Basic " + Buffer.from("smoke:dav-smoke-pw").toString("base64")) return res.writeHead(401).end();
+          const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+          const dir = p.replace(/\/?$/, "/");
+          if (req.method === "MKCOL") return res.writeHead(dav.dirs.has(dir) ? 405 : (dav.dirs.add(dir), 201)).end();
+          if (req.method === "PUT") return dav.files.set(p, Buffer.concat(chunks)), res.writeHead(201).end();
+          if (req.method === "DELETE") return res.writeHead(dav.files.delete(p) ? 204 : 404).end();
+          if (req.method === "GET") return dav.files.has(p) ? res.writeHead(200).end(dav.files.get(p)) : res.writeHead(404).end();
+          if (req.method === "PROPFIND") {
+            const items = [...dav.files.keys()].filter((f) => f.startsWith(dir) && !f.slice(dir.length).includes("/"));
+            const body = `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>${dir}</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>${items.map((f) => `<D:response><D:href>${f}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>${dav.files.get(f).length}</D:getcontentlength><D:getlastmodified>${new Date().toUTCString()}</D:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`).join("")}</D:multistatus>`;
+            return res.writeHead(207, { "Content-Type": "application/xml" }).end(body);
+          }
+          res.writeHead(405).end();
+        });
+      });
+      await new Promise((r) => davServer.listen(0, "127.0.0.1", r));
+      try {
+        const davURL = `http://127.0.0.1:${davServer.address().port}/linker`;
+        await go("backups");
+        const card = page.locator("main [data-webdav]");
+        await card.waitFor();
+        await card.locator("[data-webdav-url]").fill(davURL);
+        await card.locator("[data-webdav-http]").waitFor(); // plain http: the warning shows
+        await card.locator("[data-webdav-user]").fill("smoke");
+        await card.locator("[data-webdav-password]").fill("dav-smoke-pw");
+        await card.locator("[data-webdav-save]").click();
+        await until(async () => (await api("GET", "/v1/backups/webdav")).password_set === true, "password saved");
+        const view = JSON.stringify(await api("GET", "/v1/backups/webdav"));
+        if (view.includes("dav-smoke-pw")) throw new Error("the API returned the password");
+        await until(async () => (await card.locator("[data-webdav-password]").inputValue()) === "", "the password field is emptied");
+        await card.locator("[data-webdav-test]").click();
+        await until(async () => (await page.locator("text=WebDAV works").count()) > 0, "test passes");
+        await card.locator("[data-webdav-upload]").click();
+        await until(async () => [...dav.files.keys()].some((f) => /^\/linker\/linker-[a-z0-9-]+-\d{8}-\d{6}\.linker-backup\.json$/.test(f)), "a backup uploaded");
+        for (const [name, body] of dav.files) {
+          const text = body.toString();
+          if (text.includes(cred) || /"password":\s*"ui-smoke"/.test(text)) throw new Error(`${name} holds a node credential`);
+        }
+        const logs = JSON.stringify(await api("GET", "/v1/logs?limit=2000"));
+        if (logs.includes("dav-smoke-pw")) throw new Error("the WebDAV password is in the log");
+        // Restore from WebDAV: the folder's backups, one previewed.
+        await card.locator("[data-webdav-list]").click();
+        const row = card.locator("[data-webdav-file]").first();
+        await row.waitFor();
+        await row.getByRole("button").last().click();
+        await until(async () => (await page.locator("text=/WebDAV · /").count()) > 0, "the WebDAV backup previewed");
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+          if (ALL_SHOTS) await card.screenshot({ path: path.join(shots, `webdav-${width}.png`) });
+        }
+      } finally {
+        await api("PATCH", "/v1/backups/webdav", { enabled: false, url: "", clear_password: true });
+        davServer.close();
+      }
+    });
+
+    await step(page, problems, shots, "Restore without credentials: the line is kept, marked and refused; adding its link again fills it in", async () => {
+      const name = "Restore Check";
+      const link = `ss://${cred}@127.0.0.1:25001#${encodeURIComponent(name)}`;
+      await api("POST", "/v1/nodes/import", { text: link });
+      // A public backup, then the line is gone here: restoring it brings
+      // the line back without its password.
+      const exp = await api("POST", "/v1/profile/backup", { include_secrets: false });
+      await api("POST", "/v1/nodes/remove", { names: [name] });
+      const preview = await api("POST", "/v1/profile/restore/preview", { data: exp.data });
+      if (!preview.can_apply || !(preview.warning_details || []).some((w) => w.code === "missing_credentials" && w.params?.name === name)) throw new Error(`preview: ${JSON.stringify(preview.warning_details)}`);
+      await api("POST", "/v1/profile/restore", { preview_id: preview.preview_id });
+      const nodes = (await api("GET", "/v1/nodes")).nodes;
+      if (!nodes.some((n) => n.name === name && n.missing_credentials)) throw new Error("not marked");
+      const compiled = await api("GET", "/v1/profile/compiled");
+      const out = compiled.outbounds.find((o) => o.tag === name);
+      if (!out || out.type !== "block" || out.server) throw new Error(`outbound: ${JSON.stringify(out)}`);
+      try {
+        await go("locations");
+        const badge = page.locator(`main [data-missing-credentials="${name}"]`);
+        await until(async () => (await badge.count()) > 0, "marked on the Lines page");
+        if (ALL_SHOTS) await page.locator(`main [data-line="${name}"]`).first().screenshot({ path: path.join(shots, "missing-credentials-line.png") });
+        await badge.first().click();
+        const dialog = page.getByRole("dialog");
+        await dialog.locator("textarea").fill(link);
+        await dialog.getByRole("button", { name: "Import" }).click();
+        await until(async () => !(await api("GET", "/v1/nodes")).nodes.some((n) => n.name === name && n.missing_credentials), "filled in");
+        await until(async () => (await badge.count()) === 0, "the mark is gone");
+        const again = (await api("GET", "/v1/profile/compiled")).outbounds.find((o) => o.tag === name);
+        if (!again || again.type !== "shadowsocks") throw new Error(`after filling: ${JSON.stringify(again && again.type)}`);
+      } finally {
+        await api("POST", "/v1/nodes/remove", { names: [name] }).catch(() => {});
+      }
+    });
+
     await step(page, problems, shots, "Logs: level filter, search, pause counts new lines, copy, export report; secrets masked", async () => {
       const listen = (await api("GET", "/v1/status")).listen;
       const [host, port] = [listen.slice(0, listen.lastIndexOf(":")), Number(listen.slice(listen.lastIndexOf(":") + 1))];
@@ -831,6 +946,92 @@ async function interactions(browser, base, api, shots) {
       } finally {
         await api("POST", "/v1/nodes/remove", { names });
         await page.evaluate(() => Object.keys(localStorage).filter((k) => /^linker\.(pol|req)\./.test(k)).forEach((k) => localStorage.removeItem(k)));
+      }
+    });
+
+    await step(page, problems, shots, "Lines: service tags, Check services with its first-use note, Works with filter", async () => {
+      // A line never checked, at a closed local port: a check through it
+      // fails at once, and nothing leaves the machine.
+      await api("POST", "/v1/nodes/import", { text: lines(["Smoke unchecked"], 23900) });
+      try {
+        await page.evaluate(() => ["linker.unl.noted", "linker.loc.works", "linker.loc.src", "linker.loc.region", "linker.loc.q"].forEach((k) => localStorage.removeItem(k)));
+        await go("locations");
+        const tag = (line, svc) => page.locator(`main [data-line="${line}"] [data-unlock-tag="${svc}"]`);
+        await tag("Tokyo 01", "netflix").waitFor();
+        const want = [
+          ["Tokyo 01", "netflix", "Netflix JP", "available"],
+          ["Tokyo 01", "chatgpt", "ChatGPT JP", "available"],
+          ["Tokyo 01", "claude", "Claude ✗", "blocked"],
+          ["US West", "netflix", "Netflix US · own titles", "partial"],
+          ["US West", "youtube-premium", "YouTube Premium · limited", "partial"],
+          ["US West", "gemini", "Gemini !", "error"],
+        ];
+        for (const [line, svc, text, status] of want) {
+          const el = tag(line, svc);
+          if ((await el.innerText()).trim() !== text) throw new Error(`${line} ${svc} tag: ${await el.innerText()}`);
+          if ((await el.getAttribute("data-unlock-status")) !== status) throw new Error(`${line} ${svc} status`);
+        }
+        // Works first: the blocked one after them.
+        const order = await page.locator('main [data-line="Tokyo 01"] [data-unlock-tag]').evaluateAll((els) => els.map((e) => e.getAttribute("data-unlock-tag")));
+        if (order.join() !== "netflix,chatgpt,claude") throw new Error(`tag order ${order.join()}`);
+        const title = await tag("US West", "gemini").getAttribute("title");
+        if (!/^Gemini: no answer \(timed out\)\nChecked /.test(title || "")) throw new Error(`error title: ${title}`);
+        if (/127\.0\.0\.1/.test(title)) throw new Error("an address in a tag's title");
+        // Screen readers hear what the hover says.
+        if ((await tag("US West", "gemini").getAttribute("aria-label")) !== title) throw new Error("a tag's aria-label is not its title");
+        await page.locator('main [data-line="Smoke unchecked"]').waitFor();
+        if (await page.locator('main [data-line="Smoke unchecked"] [data-unlock-tags]').count()) throw new Error("a line never checked has tags");
+
+        // Works with: available and own titles stay; refused and unchecked go.
+        const shownLines = async () => (await page.locator("main [data-line]").evaluateAll((els) => els.map((e) => e.getAttribute("data-line")))).sort().join();
+        await page.locator("main [data-filters-button]").click();
+        const works = page.locator('[role=dialog] [role=group][aria-label="Works with"]');
+        await works.waitFor();
+        await works.locator("button", { hasText: /^Netflix/ }).click();
+        await until(async () => (await shownLines()) === "Tokyo 01,US West", "Works with Netflix keeps available and own titles");
+        await works.locator("button", { hasText: /^Claude/ }).click();
+        await until(async () => (await shownLines()) === "US West", "Works with Claude leaves out the refused line");
+        if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "lines-works-with.png") });
+        await page.keyboard.press("Escape");
+        const chip = page.locator("main button", { hasText: "Works with Claude" });
+        await chip.waitFor();
+        await chip.click();
+        await until(async () => (await shownLines()) === "Smoke unchecked,Tokyo 01,US West", "Works with cleared");
+
+        // Check services: the first time, a note under the toolbar; the
+        // check can be stopped.
+        const check = page.locator("main [data-unlock-check]");
+        if ((await check.innerText()).trim() !== "Check services") throw new Error(`button: ${await check.innerText()}`);
+        if (await page.locator("main [data-unlock-note]").count()) throw new Error("the note shows before the first check");
+        await check.click();
+        const note = page.locator("main [data-unlock-note]");
+        await note.waitFor();
+        if (!(await note.innerText()).includes("through the lines shown")) throw new Error(`note: ${await note.innerText()}`);
+        if (!((await note.locator("a").getAttribute("href")) || "").includes("privacy.md#service-checks")) throw new Error("the note does not link the privacy policy");
+        await until(async () => (await page.locator("main [data-unlock-running], main [data-unlock-stop]").count()) > 0 || (await api("GET", "/v1/unlock")).results["Smoke unchecked"], "the check starts");
+        if (await page.locator("main [data-unlock-stop]").count()) {
+          await page.locator("main [data-unlock-stop]").click().catch(() => {});
+        }
+        await until(async () => !(await api("GET", "/v1/unlock")).running && (await page.locator("main [data-unlock-check]").count()) > 0, "the check ends", 20000);
+        if (await page.locator("main [data-unlock-tag]").filter({ hasText: /127\.0\.0\.1/ }).count()) throw new Error("an address in a tag");
+        // Once on this device: not again after a reload.
+        await go("locations");
+        await page.locator("main [data-unlock-check]").click();
+        await sleep(600);
+        if (await page.locator("main [data-unlock-note]").count()) throw new Error("the first-use note shows again");
+        if (await page.locator("main [data-unlock-stop]").count()) await page.locator("main [data-unlock-stop]").click().catch(() => {});
+        await until(async () => !(await api("GET", "/v1/unlock")).running, "the second check ends", 20000);
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`Lines ${width}px: ${found.join("; ")}`);
+        }
+        await page.setViewportSize({ width: 1100, height: 800 });
+      } finally {
+        await api("POST", "/v1/unlock/cancel", {}).catch(() => {});
+        await api("POST", "/v1/nodes/remove", { names: ["Smoke unchecked"] });
+        await page.evaluate(() => ["linker.loc.works"].forEach((k) => localStorage.removeItem(k)));
       }
     });
 

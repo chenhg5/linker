@@ -12,6 +12,7 @@ import {
   type BackupDifference,
   type BackupMessage,
   type RestorePreview,
+  type RestoreSource,
 } from "../api";
 import { useApp } from "../state";
 import { dateLocale, useT } from "../i18n";
@@ -19,6 +20,7 @@ import { bytes } from "../format";
 import { PageHeader, usePoll, useToast } from "../components/ui";
 import { MigrationDialog } from "../components/MigrationDialog";
 import { AutoBackupCard } from "../components/AutoBackupCard";
+import { WebDAVCard } from "../components/WebDAVCard";
 
 export default function Backups() {
   const { refresh } = useApp();
@@ -32,10 +34,7 @@ export default function Backups() {
   const [source, setSource] = useState("");
   const [notice, setNotice] = useState("");
   const [migration, setMigration] = useState(false);
-  const [request, setRequest] = useState<{
-    data?: string;
-    backup_id?: string;
-  }>();
+  const [request, setRequest] = useState<RestoreSource>();
   const label = (name: string): string =>
     ({
       mode: t("backup.label.mode"),
@@ -98,6 +97,8 @@ export default function Backups() {
         return t("backup.msg.proxy_failed", { name });
       case "module_no_address":
         return t("backup.msg.module_no_address", { name });
+      case "missing_credentials":
+        return t("backup.msg.missing_credentials", { name });
       case "module_files_failed":
         return t("backup.msg.module_files_failed", { name });
       // The page already explains these conditions beside the controls.
@@ -149,7 +150,7 @@ export default function Backups() {
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
-  const inspect = (req: { data?: string; backup_id?: string }, label: string) =>
+  const inspect = (req: RestoreSource, label: string) =>
     run(async () => {
       setPreview(undefined);
       setNotice("");
@@ -238,6 +239,7 @@ export default function Backups() {
       </PageHeader>
       <div className="flex-1 space-y-5 overflow-y-auto px-10 pb-10">
         <AutoBackupCard onSaved={reload} />
+        <WebDAVCard onRestore={inspect} />
         <section className="card space-y-4 p-5">
           <div className="flex items-start gap-3">
             <Archive size={19} className="mt-0.5 shrink-0 text-muted" />
@@ -449,6 +451,11 @@ export default function Backups() {
             <p className="mt-1 text-[12px] leading-relaxed text-muted">
               {t("backup.localHint")}
             </p>
+            {!!data?.unreadable?.length && (
+              <p className="mt-2 rounded-lg bg-warn/10 px-3 py-2 text-[12px] text-warn" role="status" data-backup-unreadable>
+                {t("backup.unreadable", { n: data.unreadable.length })}
+              </p>
+            )}
           </div>
           {error ? (
             <div className="card p-5" role="alert">

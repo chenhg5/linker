@@ -158,49 +158,10 @@ func publicFor(d *Document, n node.Node, o Omission) func(node.Node) node.Node {
 	return nil
 }
 
-func required(n node.Node) []string {
-	out := []string{}
-	for k, v := range map[string]string{"password": n.Password, "uuid": n.UUID, "username": n.Username, "obfs_password": n.ObfsPassword, "plugin_opts": n.PluginOp,
-		"private_key": n.PrivateKey, "private_key_passphrase": n.PrivateKeyPassphrase} {
-		if v != "" {
-			out = append(out, k)
-		}
-	}
-	if w := n.WireGuard; w != nil {
-		if w.PrivateKey != "" {
-			out = append(out, "wireguard.private_key")
-		}
-		for i, p := range w.Peers {
-			if p.PreSharedKey != "" {
-				out = append(out, fmt.Sprintf("wireguard.peers.%d.pre_shared_key", i))
-			}
-		}
-	}
-	if n.ShadowTLS != nil && n.ShadowTLS.Password != "" {
-		out = append(out, "shadow_tls.password")
-	}
-	if n.Transport != nil {
-		if len(n.Transport.Headers) > 0 {
-			out = append(out, "transport.headers")
-		}
-		if n.Transport.Path != "" {
-			out = append(out, "transport.path")
-		}
-		if n.Transport.ServiceName != "" {
-			out = append(out, "transport.service_name")
-		}
-	}
-	if n.TLS != nil && n.TLS.Reality != nil {
-		if n.TLS.Reality.PublicKey != "" {
-			out = append(out, "tls.reality.public_key")
-		}
-		if n.TLS.Reality.ShortID != "" {
-			out = append(out, "tls.reality.short_id")
-		}
-	}
-	sort.Strings(out)
-	return out
-}
+// required names n's credential fields (node.CredentialFields): what a
+// backup without credentials leaves out.
+func required(n node.Node) []string { return n.CredentialFields() }
+
 func nodeSecrets(dst *node.Node, src node.Node) {
 	dst.Password = src.Password
 	dst.UUID = src.UUID
@@ -334,12 +295,16 @@ type Prepared struct {
 	Modules       []Module
 	Issues        []string
 	ModulesNoAddr []string
+	// MissingCredentials are the nodes restored without their credentials
+	// (none in the file, none here for the same name and destination):
+	// marked node.MissingCredentials, they connect nowhere until given.
+	MissingCredentials []string
 }
 
 // Prepare fills only omitted credentials from identical current identities.
 // A public file cannot smuggle supplied credentials past its omission manifest.
 func Prepare(d *Document, current *profile.Profile, currentMods []Module) (*Prepared, error) {
-	p, issues, err := prepareProfile(d, current)
+	p, issues, missing, err := prepareProfile(d, current)
 	if err != nil {
 		return nil, err
 	}
@@ -351,67 +316,70 @@ func Prepare(d *Document, current *profile.Profile, currentMods []Module) (*Prep
 	if err != nil {
 		return nil, err
 	}
-	return &Prepared{Profile: p, Modules: mods, Issues: issues, ModulesNoAddr: lost}, nil
+	return &Prepared{Profile: p, Modules: mods, Issues: issues, ModulesNoAddr: lost, MissingCredentials: missing}, nil
 }
 
-func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []string, error) {
+func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []string, []string, error) {
 	// Clone without applying profile defaults to intentionally blank URLs.
 	b, _ := json.Marshal(d.Profile)
 	var p profile.Profile
 	if err := json.Unmarshal(b, &p); err != nil {
-		return nil, nil, errors.New("invalid profile in backup")
+		return nil, nil, nil, errors.New("invalid profile in backup")
 	}
 	if d.IncludesSecrets {
 		if len(d.Omitted) != 0 {
-			return nil, nil, errors.New("full backup cannot contain omissions")
+			return nil, nil, nil, errors.New("full backup cannot contain omissions")
 		}
-		return &p, nil, nil
+		return &p, nil, nil, nil
 	}
 	cur, err := normalize(current)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	omissions := map[string]Omission{}
 	for _, o := range d.Omitted {
 		key := o.Kind + ":" + o.Name
 		if _, ok := omissions[key]; ok {
-			return nil, nil, errors.New("duplicate omission")
+			return nil, nil, nil, errors.New("duplicate omission")
 		}
 		omissions[key] = o
 	}
 	issues := []string{}
+	var missing []string
 	for i := range p.Proxies {
 		e := &p.Proxies[i]
 		n := e.Node
 		o, ok := omissions["node:"+n.Name]
 		if !ok || e.URI != "" {
-			return nil, nil, errors.New("invalid public node or omission metadata")
+			return nil, nil, nil, errors.New("invalid public node or omission metadata")
 		}
-		pub := publicFor(d, n, o)
-		if pub == nil {
-			return nil, nil, errors.New("invalid public node or omission metadata")
+		if publicFor(d, n, o) == nil {
+			return nil, nil, nil, errors.New("invalid public node or omission metadata")
 		}
+		// This computer's secret is kept for a node of the same name that
+		// goes to the same destination (protocol, server, port, SNI, host),
+		// the rule saved secrets follow everywhere: other public fields may
+		// differ, a secret never goes to another server.
 		idx := slices.IndexFunc(cur.Proxies, func(c profile.ProxyEntry) bool {
-			return c.Name == n.Name && digest(d.Salt, pub(c.Node)) == o.Identity
+			return c.Name == n.Name && node.SameDestination(c.Node, n)
 		})
-		if idx < 0 {
+		if idx < 0 || !slices.Equal(intersection(o.Required, required(cur.Proxies[idx].Node)), o.Required) {
 			if len(o.Required) > 0 {
-				issues = append(issues, "node: "+n.Name)
+				// Kept, groups and rules with it, but connecting nowhere.
+				e.Node.MissingCredentials = true
+				e.Node.MissingFields = slices.Clone(o.Required)
+				missing = append(missing, n.Name)
 			}
 			continue
 		}
 		original := cur.Proxies[idx].Node
-		if !slices.Equal(intersection(o.Required, required(original)), o.Required) {
-			issues = append(issues, "node: "+n.Name)
-			continue
-		}
 		nodeSecrets(&e.Node, original)
 	}
 	for i := range p.Subscriptions {
 		s := &p.Subscriptions[i]
 		o, ok := omissions["subscription:"+s.Name]
 		if !ok || s.URL != "" {
-			return nil, nil, errors.New("invalid public subscription metadata")
+			return nil, nil, nil, errors.New("invalid public subscription metadata")
 		}
 		idx := slices.IndexFunc(cur.Subscriptions, func(c profile.Subscription) bool { return c.Name == s.Name && digest(d.Salt, c.URL) == o.Identity })
 		if idx < 0 {
@@ -424,7 +392,7 @@ func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []
 		s := &p.RuleSets[i]
 		o, ok := omissions["rule_set:"+s.Name]
 		if !ok || s.URL != "" {
-			return nil, nil, errors.New("invalid public rule set metadata")
+			return nil, nil, nil, errors.New("invalid public rule set metadata")
 		}
 		idx := slices.IndexFunc(cur.RuleSets, func(c profile.RuleSet) bool { return c.Name == s.Name && digest(d.Salt, c.URL) == o.Identity })
 		if idx < 0 {
@@ -435,13 +403,13 @@ func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []
 	}
 	ovIssues, err := prepareOverrides(d, &p, cur, omissions)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	issues = append(issues, ovIssues...)
 	fields, old := urlFields(&p), urlFields(cur)
 	for _, v := range fields {
 		if isURL(*v) {
-			return nil, nil, errors.New("public backup contains an unredacted URL")
+			return nil, nil, nil, errors.New("public backup contains an unredacted URL")
 		}
 	}
 	for k, o := range omissions {
@@ -450,7 +418,7 @@ func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []
 		}
 		v, ok := fields[o.Name]
 		if !ok || *v != "" {
-			return nil, nil, errors.New("invalid URL omission metadata")
+			return nil, nil, nil, errors.New("invalid URL omission metadata")
 		}
 		orig, found := old[o.Name]
 		if !found || digest(d.Salt, *orig) != o.Identity {
@@ -461,7 +429,8 @@ func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []
 		delete(omissions, k)
 	}
 	sort.Strings(issues)
-	return &p, issues, nil
+	sort.Strings(missing)
+	return &p, issues, missing, nil
 }
 func intersection(a, b []string) []string {
 	out := []string{}

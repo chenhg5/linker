@@ -157,6 +157,8 @@
 "loc.locateCurrent" = "顯示目前線路：{name}";
 "loc.manual" = "手動新增";
 "loc.measured" = "按實際出口 IP 測得";
+"loc.missingCreds" = "缺憑證";
+"loc.missingCredsHint" = "從不含金鑰的備份還原，缺少密碼或金鑰，暫時不能連線。重新新增它的分享連結即可補上。";
 "loc.moreRegions" = "更多 {n} 個";
 "loc.nickname" = "改個名字";
 "loc.noGroup" = "不分組";

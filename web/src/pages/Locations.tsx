@@ -26,6 +26,7 @@ import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 import { LinesFromNote, LinesFromSwitch } from "../components/LinesFrom";
 import { EditOverride, nodeMarks, OverrideMark } from "../components/Overrides";
+import { CheckButton, ServiceTags, UnlockNotes, useUnlock, works } from "../components/Unlock";
 
 function Bars({ q, stale }: { q: Quality; stale?: boolean }) {
   const n = { great: 3, ok: 2, slow: 1, down: 0, unknown: 0 }[q];
@@ -102,12 +103,35 @@ export default function Locations() {
     else next.delete(key);
     setFoldedS(JSON.stringify([...next]));
   };
-  const clear = () => (pickSrc("all"), pickRegion("all"), setQ(""));
+  // Service checks (not in the phone apps): each line's last results, and
+  // "Works with" a service.
+  const unlockOn = !!status?.features?.unlock;
+  const unl = useUnlock(unlockOn, !!status?.running);
+  const unlockResults = unlockOn ? unl.data?.results : undefined;
+  const targets = useMemo(() => (unlockOn ? (unl.data?.targets ?? []) : []), [unlockOn, unl.data?.targets]);
+  const [worksWith, pickWorks] = useStored("linker.loc.works", "all");
+  const clear = () => (pickSrc("all"), pickRegion("all"), pickWorks("all"), setQ(""));
 
   // Every line once, with what the filters need.
   const nodesPoll = usePoll(api.nodes, 30000);
   const sources = nodesPoll.data?.nodes;
   const sourceMap = useMemo(() => new Map((sources ?? []).map((n) => [n.name, n.source])), [sources]);
+  // Lines restored without credentials: marked until their link is added again.
+  const missing = useMemo(() => new Set((sources ?? []).filter((n) => n.missing_credentials).map((n) => n.name)), [sources]);
+  const missingTag = (name: string) =>
+    missing.has(name) && (
+      <button
+        className="shrink-0 rounded bg-bad/15 px-1.5 text-[10.5px] font-medium text-bad hover:bg-bad/25"
+        title={t("loc.missingCredsHint")}
+        data-missing-credentials={name}
+        onClick={(e) => {
+          e.stopPropagation();
+          setDialog("import");
+        }}
+      >
+        {t("loc.missingCreds")}
+      </button>
+    );
   // Lines an override added or changed carry a tag that opens it.
   const nodeMap = useMemo(() => new Map((sources ?? []).map((n) => [n.name, n])), [sources]);
   const [override, setOverride] = useState<string>();
@@ -138,21 +162,29 @@ export default function Locations() {
   const needle = qd.trim().toLowerCase();
   const bySearch = useMemo(() => (needle ? all.filter((r) => r.text.includes(needle)) : all), [all, needle]);
   // Each facet counts the lines the other filters leave.
+  // Services some line has a result for, for "Works with"; one that is
+  // gone from the list or the results shows every line.
+  const worksOptions = useMemo(
+    () => targets.filter((tg) => Object.values(unlockResults ?? {}).some((m) => m[tg.id])).map((tg) => [tg.id, tg.name] as [string, string]),
+    [targets, unlockResults],
+  );
+  const worksOn = worksWith !== "all" && worksOptions.some(([k]) => k === worksWith) ? worksWith : "all";
+  const worksOk = (r: Row, svc = worksOn) => svc === "all" || works(unlockResults?.[r.name]?.[svc]);
   const srcCounts = useMemo(
     () =>
       count(
-        bySearch.filter((r) => region === "all" || r.region === region),
+        bySearch.filter((r) => (region === "all" || r.region === region) && worksOk(r)),
         (r) => r.source,
       ),
-    [bySearch, region],
+    [bySearch, region, worksOn, unlockResults], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const regionCounts = useMemo(
     () =>
       count(
-        bySearch.filter((r) => src === "all" || r.source === src),
+        bySearch.filter((r) => (src === "all" || r.source === src) && worksOk(r)),
         (r) => r.region,
       ),
-    [bySearch, src],
+    [bySearch, src, worksOn, unlockResults], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const srcOptions = useMemo(() => {
     const subs = [...new Map(all.filter((r) => r.source !== MANUAL).map((r) => [r.source, r.sourceLabel])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
@@ -171,7 +203,7 @@ export default function Locations() {
   const srcOn = src !== "all" && srcOptions.some(([k]) => k === src) ? src : "all";
   const regionOn = region !== "all" && regionOptions.some(([k]) => k === region) ? region : "all";
   const rows = useMemo(() => {
-    const out = bySearch.filter((r) => (srcOn === "all" || r.source === srcOn) && (regionOn === "all" || r.region === regionOn));
+    const out = bySearch.filter((r) => (srcOn === "all" || r.source === srcOn) && (regionOn === "all" || r.region === regionOn) && worksOk(r));
     if (sort === "speed") {
       const speedOf = (name: string) => {
         const d = delays[name];
@@ -180,7 +212,12 @@ export default function Locations() {
       out.sort((a, b) => speedOf(a.name) - speedOf(b.name));
     }
     return out;
-  }, [bySearch, srcOn, regionOn, sort, delays]);
+  }, [bySearch, srcOn, regionOn, sort, delays, worksOn, unlockResults]); // eslint-disable-line react-hooks/exhaustive-deps
+  // How many lines work with each service, among those the other filters leave.
+  const worksCounts = useMemo(() => {
+    const left = bySearch.filter((r) => (srcOn === "all" || r.source === srcOn) && (regionOn === "all" || r.region === regionOn));
+    return new Map(worksOptions.map(([k]) => [k, left.filter((r) => worksOk(r, k)).length]));
+  }, [bySearch, srcOn, regionOn, worksOptions, unlockResults]); // eslint-disable-line react-hooks/exhaustive-deps
   const filtered = rows.length !== all.length;
   const sections = useMemo(() => {
     const m = new Map<string, { label: string; code?: string; rows: Row[] }>();
@@ -315,6 +352,7 @@ export default function Locations() {
                 {nick || label}
               </span>
               {tag && <CurrentTag>{tag}</CurrentTag>}
+              {missingTag(name)}
               {marks(name)}
               <button
                 className="shrink-0 rounded p-0.5 text-muted opacity-0 transition-opacity hover:text-fg focus:opacity-100 group-hover:opacity-100"
@@ -337,6 +375,7 @@ export default function Locations() {
             {nick && <span> · {label}</span>}
             {fail?.cause && <span className={stale ? "" : "text-bad"}> · {fail.cause}</span>}
           </div>
+          <ServiceTags results={unlockResults?.[name]} targets={targets} />
         </div>
         {testing.has(name) ? <Loader2 size={14} className="animate-spin text-muted" /> : <Bars q={qu} stale={stale} />}
         <DelayCell d={d} className="w-20 shrink-0" />
@@ -371,6 +410,7 @@ export default function Locations() {
           <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium" title={nick ? label : name}>
             {nick || label}
           </span>
+          {missingTag(name)}
         </div>
         <div className="flex min-w-0 items-end gap-2">
           <div className="min-w-0 flex-1 text-[11.5px] text-muted">
@@ -386,6 +426,7 @@ export default function Locations() {
                 {fail?.cause && <span className={`truncate ${stale ? "" : "text-bad"}`}>{fail.cause}</span>}
               </div>
             )}
+            <ServiceTags results={unlockResults?.[name]} targets={targets} />
           </div>
           {testing.has(name) ? <Loader2 size={13} className="mb-0.5 animate-spin text-muted" /> : <DelayCell d={d} className="shrink-0" />}
         </div>
@@ -400,12 +441,14 @@ export default function Locations() {
         <button className="btn-ghost" disabled={!status?.running || testNames.length === 0} onClick={() => runTest(testNames).catch(toast.fail)}>
           <RefreshCw size={13} /> {filtered ? t("loc.testN", { n: testNames.length }) : t("loc.test")}
         </button>
+        {unlockOn && <CheckButton u={unl} lines={testNames} disabled={!status?.running} />}
         <button className="btn-ghost" onClick={() => setDialog("import")}>
           <ClipboardPaste size={13} /> {t("loc.add")}
         </button>
       </PageHeader>
       <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10">
         <LinesFromNote />
+        {unlockOn && <UnlockNotes u={unl} />}
         {selected === "DIRECT" && members.length > 0 && (
           <div className="card flex items-center gap-3 border-l-[3px] border-accent p-4 text-[13px]" role="status">
             <div className="min-w-0 flex-1">
@@ -491,7 +534,7 @@ export default function Locations() {
                 <div className="flex-1" />
               )}
               <SearchToggle hotkey value={q} onChange={setQ} placeholder={t("loc.search")} />
-              <FilterPopover count={srcOn !== "all" ? 1 : 0}>
+              <FilterPopover count={(srcOn !== "all" ? 1 : 0) + (worksOn !== "all" ? 1 : 0)}>
                 {srcOptions.length > 1 && (
                   <FilterSection label={t("loc.filterSource")}>
                     <FilterChips
@@ -501,6 +544,21 @@ export default function Locations() {
                       value={srcOn}
                       onChange={pickSrc}
                       options={srcOptions.map(([k, label]) => ({ key: k, label, count: srcCounts.get(k) ?? 0 }))}
+                    />
+                  </FilterSection>
+                )}
+                {worksOptions.some(([k]) => (worksCounts.get(k) ?? 0) > 0 || k === worksOn) && (
+                  <FilterSection label={t("unl.worksWith")}>
+                    <FilterChips
+                      compact
+                      max={12}
+                      label={t("unl.worksWith")}
+                      value={worksOn}
+                      onChange={pickWorks}
+                      // A service no line left here works with gives its place to one with lines.
+                      options={worksOptions
+                        .filter(([k]) => (worksCounts.get(k) ?? 0) > 0 || k === worksOn)
+                        .map(([k, label]) => ({ key: k, label, count: worksCounts.get(k) ?? 0 }))}
                     />
                   </FilterSection>
                 )}
@@ -559,7 +617,12 @@ export default function Locations() {
               </div>
             </div>
             <ActiveFilters
-              items={srcOn !== "all" ? [{ key: "src", label: srcOptions.find(([k]) => k === srcOn)?.[1] ?? srcOn, clear: () => pickSrc("all") }] : []}
+              items={[
+                ...(srcOn !== "all" ? [{ key: "src", label: srcOptions.find(([k]) => k === srcOn)?.[1] ?? srcOn, clear: () => pickSrc("all") }] : []),
+                ...(worksOn !== "all"
+                  ? [{ key: "works", label: t("unl.worksWithName", { name: worksOptions.find(([k]) => k === worksOn)?.[1] ?? worksOn }), clear: () => pickWorks("all") }]
+                  : []),
+              ]}
             />
             <FilterSummary active={filtered || needle !== ""} onClear={clear} text={t("loc.shown", { n: rows.length, total: all.length })} />
           </div>
@@ -627,7 +690,7 @@ export default function Locations() {
       {dialog === "import" && (
         <ImportDialog
           onClose={() => setDialog(undefined)}
-          onDone={() => (setDialog(undefined), refresh())}
+          onDone={() => (setDialog(undefined), refresh(), nodesPoll.reload())}
           onSubscribe={(u) => (setSubURL(u), setDialog("sub"))}
         />
       )}

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"net/url"
 	"runtime"
 	"slices"
 	"sort"
@@ -97,6 +98,19 @@ func (s *Service) Diagnostics() api.Diagnostics {
 		for _, g := range r.Groups {
 			prof.Groups = append(prof.Groups, api.DiagGroup{Name: clean(g.Name), Type: g.Type, Members: len(g.Members)})
 		}
+	}
+	if s.autoBackupSupported() {
+		a, w := s.st.AutoBackup, s.st.WebDAV
+		interval, _, _, _ := a.settings()
+		b := api.DiagBackups{Scheduled: a.Enabled, Interval: interval, LastError: clean(a.LastError), WebDAV: w.Enabled,
+			ViaProxy: w.ViaProxy, IncludeSecrets: w.IncludeSecrets, PasswordSet: w.PasswordSet, UploadLastError: clean(w.LastError)}
+		if u, err := url.Parse(w.URL); err == nil && u.Host != "" {
+			b.WebDAVHost, b.PlainHTTP = u.Hostname(), u.Scheme == "http"
+		}
+		if w.Enabled {
+			b.SecretStore = s.secretsStore().Info().Kind
+		}
+		d.Backups = b
 	}
 	d.LastDiagnosis = s.lastDiagnosis
 	s.mu.Unlock()
