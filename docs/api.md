@@ -386,6 +386,14 @@ and `POST /v1/backups/webdav/upload`; see [WebDAV sync](backups.md#webdav-sync).
 CLI `linker webdav show|set|test|upload` (secrets from stdin or a file only),
 MCP `get_webdav`, `set_webdav` (cannot set secrets), `test_webdav`,
 `upload_webdav_backup`.
+Restore from WebDAV: `GET /v1/backups/webdav/files`, and
+`POST /v1/profile/restore/preview` with `webdav_file` (and `passphrase` for an
+encrypted one, else the saved one); see [Restore from WebDAV](backups.md#restore-from-webdav).
+Nodes restored without credentials carry `missing_credentials: true` and
+`missing_fields` (the credential fields left out) in `GET /v1/nodes`;
+`POST /v1/nodes/import` with the same node (name and destination) and those
+fields fills such a node in place and lists it in `filled`.
+`GET /v1/nodes/share` refuses such a node (`invalid`).
 `POST /v1/profile/backup`, `GET /v1/profile/backups`,
 `POST /v1/profile/restore/preview` and `POST /v1/profile/restore` use the same
 local authentication as other endpoints. Restores require a reviewed,

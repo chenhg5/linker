@@ -63,12 +63,23 @@ func TestPublicExportLeavesOutKeys(t *testing.T) {
 			t.Errorf("restore lost %s", f)
 		}
 	}
-	// Onto a configuration without them, each is listed.
-	_, issues, err = prepareT(decoded, profile.Default())
+	// Onto a configuration without them: nodes are kept, marked as missing
+	// their credentials (with the fields); override secrets are listed.
+	restored, issues, err := prepareT(decoded, profile.Default())
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"node: ssh-key", "node: wg", "node: stls", "override node: extra / added", "override headers: extra / patch 0"} {
+	wantFields := map[string][]string{
+		"ssh-key": {"private_key", "private_key_passphrase", "username"},
+		"wg":      {"wireguard.peers.0.pre_shared_key", "wireguard.private_key"},
+		"stls":    {"password", "shadow_tls.password"},
+	}
+	for _, e := range restored.Proxies {
+		if want := wantFields[e.Node.Name]; !e.Node.MissingCredentials || !slices.Equal(e.Node.MissingFields, want) {
+			t.Errorf("%s: marked %v, fields %v, want %v", e.Node.Name, e.Node.MissingCredentials, e.Node.MissingFields, want)
+		}
+	}
+	for _, want := range []string{"override node: extra / added", "override headers: extra / patch 0"} {
 		if !slices.Contains(issues, want) {
 			t.Errorf("missing issue %q in %v", want, issues)
 		}

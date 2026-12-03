@@ -426,7 +426,7 @@ func (s *Service) TestWebDAV(ctx context.Context, req api.WebDAVTestRequest) (ap
 // webdavError is a WebDAV failure as an API error.
 func webdavError(err error) error {
 	if webdav.Unauthorized(err) {
-		return errorf(api.CodeUnauthorized, "check the user name and password", "%v", err)
+		return errorf(api.CodeUnauthorized, "check the WebDAV user name and password", "%v", err)
 	}
 	var e *webdav.Error
 	if errors.As(err, &e) && e.Status == 0 {
@@ -559,4 +559,83 @@ func (s *Service) webdavAfterBackup(ctx context.Context, saved bool) (*api.WebDA
 		return nil, err
 	}
 	return &up, nil
+}
+
+// backupFile matches any Linker backup in the folder: device and time.
+var backupFile = regexp.MustCompile(`^linker-([a-z0-9-]+)-(\d{8}-\d{6})\.linker-backup\.(json|enc)$`)
+
+// WebDAVFiles answers GET /v1/backups/webdav/files.
+func (s *Service) WebDAVFiles(ctx context.Context) (api.WebDAVFiles, error) {
+	if !s.autoBackupSupported() {
+		return api.WebDAVFiles{}, errorf(api.CodeUnsupported, "", "backups are not synced here")
+	}
+	s.mu.Lock()
+	ws := s.webdavSetupLocked()
+	s.mu.Unlock()
+	w := ws.w
+	c, err := s.webdavClient(ws)
+	if err != nil {
+		return api.WebDAVFiles{}, err
+	}
+	files, err := c.List(ctx)
+	if err != nil {
+		return api.WebDAVFiles{}, webdavError(err)
+	}
+	out := api.WebDAVFiles{Files: []api.WebDAVFile{}}
+	for _, f := range files {
+		m := backupFile.FindStringSubmatch(f.Name)
+		if m == nil {
+			continue
+		}
+		at, err := time.Parse("20060102-150405", m[2])
+		if err != nil {
+			continue
+		}
+		out.Files = append(out.Files, api.WebDAVFile{Name: f.Name, Device: m[1], CreatedAt: at.UTC(), Size: f.Size, Encrypted: m[3] == "enc", ThisDevice: m[1] == w.device()})
+	}
+	slices.SortStableFunc(out.Files, func(a, b api.WebDAVFile) int { return b.CreatedAt.Compare(a.CreatedAt) })
+	return out, nil
+}
+
+// webdavBackupData downloads a backup from the folder and opens it with
+// passphrase (or the saved one). A wrong passphrase and a damaged file
+// are different errors (unauthorized, invalid).
+func (s *Service) webdavBackupData(ctx context.Context, name, passphrase string) (string, error) {
+	if !backupFile.MatchString(name) {
+		return "", errorf(api.CodeBadRequest, "choose a file from GET /v1/backups/webdav/files", "not a Linker backup: %q", name)
+	}
+	s.mu.Lock()
+	ws := s.webdavSetupLocked()
+	s.mu.Unlock()
+	c, err := s.webdavClient(ws)
+	if err != nil {
+		return "", err
+	}
+	if passphrase != "" {
+		s.rememberSecret(passphrase)
+	} else if strings.HasSuffix(name, ".enc") && ws.w.PassphraseSet {
+		// The saved one; when it can't be read, ask for it.
+		passphrase, _ = s.readSecret(secretPassphrase, "passphrase")
+	}
+	b, err := c.Get(ctx, name)
+	if err != nil {
+		return "", webdavError(err)
+	}
+	if !backup.IsEncrypted(b) {
+		if strings.HasSuffix(name, ".enc") {
+			return "", errorf(api.CodeInvalid, "choose another backup", "the encrypted backup is damaged")
+		}
+		return string(b), nil
+	}
+	if passphrase == "" {
+		return "", errorf(api.CodeUnauthorized, "give the backup passphrase it was encrypted with (not the WebDAV password)", "this backup is encrypted")
+	}
+	plain, err := backup.Decrypt(b, passphrase)
+	switch {
+	case errors.Is(err, backup.ErrPassphrase):
+		return "", errorf(api.CodeUnauthorized, "give the backup passphrase it was encrypted with (not the WebDAV password)", "wrong backup passphrase")
+	case err != nil:
+		return "", errorf(api.CodeInvalid, "choose another backup", "the encrypted backup is damaged")
+	}
+	return string(plain), nil
 }

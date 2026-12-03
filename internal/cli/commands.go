@@ -607,6 +607,9 @@ func init() {
 			Human: func(w io.Writer, v any) {
 				r := v.(api.ImportResult)
 				humanChange(w, r.Change)
+				for _, n := range r.Filled {
+					fmt.Fprintf(w, "filled in %s: it has its credentials again\n", n)
+				}
 				for _, s := range r.Skipped {
 					fmt.Fprintf(w, "skipped %s: %s\n", s.Item, s.Reason)
 				}
@@ -2487,8 +2490,17 @@ var modes = []string{"rule", "global", "direct"}
 
 func humanNodes(w io.Writer, v any) {
 	list := v.(api.NodeList)
+	missing := 0
 	for _, n := range list.Nodes {
-		fmt.Fprintf(w, "%-28s %-12s %s:%d  %s\n", n.Name, n.Type, n.Server, n.Port, n.Source)
+		mark := ""
+		if n.MissingCredentials {
+			mark = "  [missing credentials]"
+			missing++
+		}
+		fmt.Fprintf(w, "%-28s %-12s %s:%d  %s%s\n", n.Name, n.Type, n.Server, n.Port, n.Source, mark)
+	}
+	if missing > 0 {
+		fmt.Fprintln(w, "missing credentials: restored without a password or key; it refuses connections until you import its share link again (linker node import --url -)")
 	}
 	if list.Truncated {
 		fmt.Fprintf(w, "… %d more (%d match; raise --limit or narrow with --q)\n", list.Total-len(list.Nodes), list.Total)

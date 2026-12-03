@@ -108,6 +108,22 @@ export default function Locations() {
   const nodesPoll = usePoll(api.nodes, 30000);
   const sources = nodesPoll.data?.nodes;
   const sourceMap = useMemo(() => new Map((sources ?? []).map((n) => [n.name, n.source])), [sources]);
+  // Lines restored without credentials: marked until their link is added again.
+  const missing = useMemo(() => new Set((sources ?? []).filter((n) => n.missing_credentials).map((n) => n.name)), [sources]);
+  const missingTag = (name: string) =>
+    missing.has(name) && (
+      <button
+        className="shrink-0 rounded bg-bad/15 px-1.5 text-[10.5px] font-medium text-bad hover:bg-bad/25"
+        title={t("loc.missingCredsHint")}
+        data-missing-credentials={name}
+        onClick={(e) => {
+          e.stopPropagation();
+          setDialog("import");
+        }}
+      >
+        {t("loc.missingCreds")}
+      </button>
+    );
   // Lines an override added or changed carry a tag that opens it.
   const nodeMap = useMemo(() => new Map((sources ?? []).map((n) => [n.name, n])), [sources]);
   const [override, setOverride] = useState<string>();
@@ -315,6 +331,7 @@ export default function Locations() {
                 {nick || label}
               </span>
               {tag && <CurrentTag>{tag}</CurrentTag>}
+              {missingTag(name)}
               {marks(name)}
               <button
                 className="shrink-0 rounded p-0.5 text-muted opacity-0 transition-opacity hover:text-fg focus:opacity-100 group-hover:opacity-100"
@@ -371,6 +388,7 @@ export default function Locations() {
           <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium" title={nick ? label : name}>
             {nick || label}
           </span>
+          {missingTag(name)}
         </div>
         <div className="flex min-w-0 items-end gap-2">
           <div className="min-w-0 flex-1 text-[11.5px] text-muted">
@@ -627,7 +645,7 @@ export default function Locations() {
       {dialog === "import" && (
         <ImportDialog
           onClose={() => setDialog(undefined)}
-          onDone={() => (setDialog(undefined), refresh())}
+          onDone={() => (setDialog(undefined), refresh(), nodesPoll.reload())}
           onSubscribe={(u) => (setSubURL(u), setDialog("sub"))}
         />
       )}

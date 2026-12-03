@@ -330,6 +330,7 @@ func routes(s *Service) http.Handler {
 		}
 		return s.SetWebDAV(req)
 	})
+	h("GET /v1/backups/webdav/files", func(r *http.Request) (any, error) { return s.WebDAVFiles(r.Context()) })
 	h("POST /v1/backups/webdav/test", func(r *http.Request) (any, error) {
 		var req api.WebDAVTestRequest
 		if err := decode(r, &req); err != nil {

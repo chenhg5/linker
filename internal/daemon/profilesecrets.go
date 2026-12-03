@@ -284,23 +284,8 @@ func entryName(e profile.ProxyEntry) string {
 	return ""
 }
 
-// sameDestination says whether a and b connect to the same place the
-// same way: protocol, server, port, TLS server name and transport host.
-func sameDestination(a, b node.Node) bool {
-	sni := func(n node.Node) string {
-		if n.TLS == nil {
-			return ""
-		}
-		return n.TLS.SNI
-	}
-	host := func(n node.Node) string {
-		if n.Transport == nil {
-			return ""
-		}
-		return n.Transport.Host
-	}
-	return a.Type == b.Type && strings.EqualFold(a.Server, b.Server) && a.Port == b.Port && sni(a) == sni(b) && host(a) == host(b)
-}
+// sameDestination is node.SameDestination.
+func sameDestination(a, b node.Node) bool { return node.SameDestination(a, b) }
 
 func hasHeaderPlaceholder(h map[string]string) bool {
 	for _, v := range h {

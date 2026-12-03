@@ -252,6 +252,31 @@ WebDAV server by host only. `last_error` (and `upload_last_error` in a
 diagnostics report) never holds the address, a path or a secret: WebDAV
 errors carry the operation and status, and secret-store errors a fixed text.
 
+## Restore from WebDAV
+
+**Backups → WebDAV → Restore from WebDAV…** lists the Linker backups in the
+folder from every device (`linker webdav list`, MCP `list_webdav_backups`,
+`GET /v1/backups/webdav/files` →
+`{files:[{name,device,created_at,size,encrypted,this_device}]}`), newest first.
+**Preview** opens it like a backup file: the same redacted changes, issues and
+warnings, then **Apply** (`linker webdav restore --file <name>`, then
+`linker profile restore --apply --preview <id>`; the API takes
+`POST /v1/profile/restore/preview` with `{webdav_file, passphrase?}`).
+An encrypted backup opens with the passphrase given (write-only; stdin or a
+file in the CLI) or the saved one; MCP can only use the saved one. A wrong
+passphrase is `unauthorized`, a damaged file `invalid`.
+
+A backup without credentials keeps this computer's: for each node, the
+password, UUID or key of the node with the **same name and destination**
+(protocol, server, port, TLS server name and transport host — the rule saved
+secrets follow everywhere) is kept; other public fields may differ. A node
+with none to keep is restored **marked** `missing_credentials`: it stays in its
+groups and rules, refuses every connection (nothing is sent to its server),
+is labelled **Missing credentials** in Lines and `node list`, and the preview
+lists it (warning code `missing_credentials`, `params.name`). Adding its share
+link again fills it in and clears the mark. Missing subscription, rule-list and
+setting addresses still block a restore, as before.
+
 ## Format and API
 
 The version-1 JSON envelope has `format: "linker-backup"`, `version`, creation
