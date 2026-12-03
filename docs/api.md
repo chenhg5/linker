@@ -209,14 +209,15 @@ interface name in place of the address stands for that interface's address
 once it has one. There, a browser signs in with the password set by
 `linker web password` (stored as a bcrypt hash in `<home>/web-password`) and
 gets a session cookie (`linker_session`, HttpOnly, SameSite=Strict); the
-bearer token does not work on that address. Requests from another site are
+bearer token does not work on that address. It is plain HTTP: serve it only on
+a trusted LAN, never forwarded to the WAN. Requests from another site are
 refused (`Origin` or `Sec-Fetch-Site`), and pages may not be framed.
 
 | Method and path | Body | Result |
 | --- | --- | --- |
 | `GET /login` | | The sign-in page (HTML) |
 | `GET /v1/web/state` | | `{"password_set", "signed_in"}`; needs no session |
-| `POST /v1/web/login` | `{"password"}` | `{"password_set": true, "signed_in": true}` and the cookie. Otherwise 401 with `reason_code` `web.wrong_password`, `web.no_password`, or `web.wait` (`reason_args.seconds`, `Retry-After`, `retryable: true`): after 5 wrong passwords from one address each try waits 2 s, 4 s, ... up to 5 minutes, and all addresses together get 30 a minute |
+| `POST /v1/web/login` | `{"password"}` | `{"password_set": true, "signed_in": true}` and the cookie. Otherwise 401 with `reason_code` `web.wrong_password`, `web.no_password`, or `web.wait` (`reason_args.seconds`, `Retry-After`, `retryable: true`): after 5 wrong passwords from one address each try waits 2 s, 4 s, ... up to 5 minutes; one address has one try checked at a time (another meanwhile waits 1 s); all addresses together get 30 tries a minute |
 | `POST /v1/web/logout` | | `{"signed_in": false}`; ends the session |
 | `GET /v1/app` | | `{"app": false, "restart": false, "web": true}` |
 

@@ -36,8 +36,8 @@ linker web password        # asks twice; or: printf '%s\n' "$PW" | linker web pa
 Then open `http://<router address>:9099` (for example `http://192.168.1.1:9099`) on a computer or phone on the LAN and sign in. The pages are the desktop app's; **Settings** has **Sign out**.
 
 - The page is served on the LAN network's address only (`br-lan`), not on the WAN. `option web` changes that (below).
-- It is plain HTTP inside your LAN, like LuCI without HTTPS: use it on a network you trust.
-- A wrong password is slowed down: after 5 from one address each try waits longer (2 s, 4 s, ... up to 5 minutes), and at most 30 wrong passwords a minute are taken from all addresses together.
+- It is plain HTTP, like LuCI without HTTPS: the password and the pages cross the LAN unencrypted. Use it only on a LAN you trust, and **do not forward port 9099 to the WAN** (no port forward, no firewall rule opening it): from the internet, use a VPN into your network instead.
+- A wrong password is slowed down: after 5 from one address each try waits longer (2 s, 4 s, ... up to 5 minutes), one address can have only one try checked at a time, and at most 30 tries a minute are taken from all addresses together.
 - A session ends after 12 hours without use, after 7 days in any case, when you sign out, or when the password changes (`linker web password` again). `linker web password --clear` removes the password: nobody can sign in.
 - The password is stored as a bcrypt hash in `/etc/linker/web-password` (mode 600). The API token in `/etc/linker/daemon.json` stays on the router's loopback for `linker` and agents; it does not work on the web address.
 
