@@ -150,6 +150,8 @@ export default function Settings() {
       if (!("launch_at_login" in patch)) delete body.launch_at_login;
       if (!("menu_bar_speed" in patch)) delete body.menu_bar_speed;
       if (!("quick_links_trusted" in patch)) delete body.quick_links_trusted;
+      if (!("launch_silently" in patch)) delete body.launch_silently;
+      if (!("lightweight_window" in patch)) delete body.lightweight_window;
       setS({ ...s, ...patch });
       const ch = await api.putSettings(body);
       if (ch.summary_code !== "settings.unchanged" && ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
@@ -262,6 +264,16 @@ export default function Settings() {
               onChange={(v) => save({ launch_at_login: v })}
             />
           </Row>
+          {s.launch_silently !== undefined && (
+            <Row title={t("set.silent")} hint={t("set.silent.hint")}>
+              <Switch label={t("set.silent")} on={s.launch_silently} disabled={busy} onChange={(v) => save({ launch_silently: v })} />
+            </Row>
+          )}
+          {s.lightweight_window !== undefined && (
+            <Row title={t("set.light")} hint={t("set.light.hint")}>
+              <Switch label={t("set.light")} on={s.lightweight_window} disabled={busy} onChange={(v) => save({ lightweight_window: v })} />
+            </Row>
+          )}
           {s.menu_bar_speed !== undefined && (
             <Row title={t("set.menuSpeed")} hint={t("set.menuSpeed.hint")}>
               <Switch label={t("set.menuSpeed")} on={s.menu_bar_speed} disabled={busy} onChange={(v) => save({ menu_bar_speed: v })} />

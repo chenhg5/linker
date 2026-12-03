@@ -95,7 +95,11 @@ func run() error {
 		SingleInstance: singleInstance(home, links),
 		// The GTK and Wayland app id: matches dev.linker.app.desktop, so
 		// docks show Linker's name and icon for the window.
-		Linux: application.LinuxOptions{ApplicationID: autostart.Label},
+		// The window may close and be built again later (lightweight mode),
+		// or not exist yet (started silently): the app keeps running with
+		// no window. Without a tray, closing the window quits (window.go).
+		Linux:   application.LinuxOptions{ApplicationID: autostart.Label, DisableQuitOnLastWindowClosed: true},
+		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
 		Mac: application.MacOptions{
 			ActivationPolicy: application.ActivationPolicyRegular,
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
@@ -173,7 +177,7 @@ func run() error {
 		app.Quit()
 	}
 
-	window := app.Window.NewWithOptions(application.WebviewWindowOptions{
+	win := &mainWindow{app: app, svc: svc, opts: application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            appName(),
 		Width:            1120,
@@ -187,30 +191,33 @@ func run() error {
 			InvisibleTitleBarHeight: 44,
 			Backdrop:                application.MacBackdropTranslucent,
 		},
-	})
-	// Closing the window keeps Linker running in the menu bar. A Linux
-	// desktop that shows no tray icons (plain GNOME) would leave no way back
-	// to the window, and none to quit: there, closing the window quits.
-	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
-		if !trayShown() {
-			return
-		}
-		window.Hide()
-		e.Cancel()
-	})
-	// show brings the window up, on page (a page id such as "policies")
-	// when given; the UI switches pages on a "linker-go" event.
-	show := func(page string) {
-		window.Show()
-		window.Focus()
-		if page != "" {
-			window.ExecJS(fmt.Sprintf(`window.dispatchEvent(new CustomEvent("linker-go", {detail: %q}))`, page))
-		}
+	}}
+	// Opened at login, Linker starts silently in the tray (menu bar) unless
+	// the person chose to see the window. A silent start in lightweight
+	// mode builds no window at all until it is opened.
+	hidden := startHidden(os.Args[1:]) && svc.LaunchSilently()
+	if !hidden || !svc.LightweightWindow() {
+		win.ensure(hidden, "")
 	}
+	if hidden && !trayShown() {
+		// The panel's tray (KDE, Xfce) often comes up after the apps that
+		// start at login: wait for it a moment, and if none comes, show
+		// the window, the only way in then.
+		go func() {
+			if !waitForTray(trayWait) {
+				log.Printf("no tray after %s: showing the window", trayWait)
+				win.show("")
+			}
+		}()
+	}
+	if err := svc.RefreshLoginItem(); err != nil {
+		log.Printf("launch at login: %v", err)
+	}
+	show := win.show
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show("") })
 
 	links.ready(svc, show)
 	newTray(app, svc, show)
-	appNotifier = newNotifier(ns, svc, window, show)
+	appNotifier = newNotifier(ns, svc, win.inFront, show)
 	return app.Run()
 }

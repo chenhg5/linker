@@ -373,6 +373,10 @@ jobs:
           echo "user namespaces restricted: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo n/a)"
           ls -l /etc/apparmor.d/dev.linker.app
           LINKER_SMOKE_SANDBOX=1 sh scripts/linux-app-smoke.sh linux-app.png
+      - name: The window - silent start at login, lightweight mode
+        run: |
+          sudo apt-get install -y -q --no-install-recommends openbox wmctrl xdotool python3-gi
+          PYTHON_GI=/usr/bin/python3 sh scripts/linux-window-smoke/run.sh
       - name: Install the .rpm in Fedora and start the app
         run: sh scripts/rpm-install-test.sh dist/*.rpm
       - name: Removing the .deb removes the Linker Helper service
