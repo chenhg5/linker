@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/node"
 )
 
 // The folder's Linker backups are listed (every device, newest first);
@@ -242,5 +243,26 @@ func TestRestoreKeepsMarksForOptionalCredentials(t *testing.T) {
 	cfg, _ = dst.Compiled()
 	if typ := outboundType(t, cfg, "Sock"); typ != "socks" {
 		t.Fatalf("Sock is a %q outbound", typ)
+	}
+}
+
+// A mark without missing_fields (written by hand, or by an older build)
+// is filled only by a node that brings credentials.
+func TestFillFieldsWithoutList(t *testing.T) {
+	m := node.Node{Name: "S", Type: node.TypeSOCKS, Server: "198.51.100.1", Port: 1080, MissingCredentials: true}
+	bare := node.Node{Name: "S", Type: node.TypeSOCKS, Server: "198.51.100.1", Port: 1080}
+	if bare.Supplies(fillFields(m, bare)) {
+		t.Fatal("a node without credentials fills the mark")
+	}
+	with := bare
+	with.Username, with.Password = "u", "p"
+	if !with.Supplies(fillFields(m, with)) {
+		t.Fatal("a node with credentials does not fill the mark")
+	}
+	m.MissingFields = []string{"password", "username"}
+	only := bare
+	only.Password = "p"
+	if only.Supplies(fillFields(m, only)) {
+		t.Fatal("filled with a field still missing")
 	}
 }

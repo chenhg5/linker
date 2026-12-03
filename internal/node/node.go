@@ -388,6 +388,13 @@ func (n Node) Secrets() []string {
 	if n.ShadowTLS != nil {
 		out = append(out, n.ShadowTLS.Password)
 	}
+	if n.Transport != nil {
+		for k, v := range n.Transport.Headers {
+			if !strings.EqualFold(k, "Host") {
+				out = append(out, v)
+			}
+		}
+	}
 	kept := out[:0]
 	for _, v := range out {
 		if v != "" {
@@ -425,6 +432,7 @@ func (n Node) Redacted() Node {
 		st.Password = mask(st.Password)
 		n.ShadowTLS = &st
 	}
+	n.Transport = n.Transport.maskHeaders("***")
 	return n
 }
 
@@ -446,4 +454,21 @@ func SameDestination(a, b Node) bool {
 		return n.Transport.Host
 	}
 	return a.Type == b.Type && strings.EqualFold(a.Server, b.Server) && a.Port == b.Port && sni(a) == sni(b) && host(a) == host(b)
+}
+
+// maskHeaders is a copy of t with every header value but Host replaced
+// by placeholder: a header can carry a token (Authorization, a key).
+func (t *Transport) maskHeaders(placeholder string) *Transport {
+	if t == nil || len(t.Headers) == 0 {
+		return t
+	}
+	c := *t
+	c.Headers = make(map[string]string, len(t.Headers))
+	for k, v := range t.Headers {
+		if !strings.EqualFold(k, "Host") && v != "" {
+			v = placeholder
+		}
+		c.Headers[k] = v
+	}
+	return &c
 }

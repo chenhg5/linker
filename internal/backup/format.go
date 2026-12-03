@@ -77,6 +77,22 @@ func normalize(p *profile.Profile) (*profile.Profile, error) {
 		}
 		p.Proxies[i] = profile.ProxyEntry{Node: n}
 	}
+	for i := range p.Overrides {
+		o := &p.Overrides[i]
+		if o.Nodes == nil {
+			continue
+		}
+		for j, e := range o.Nodes.Add {
+			if e.URI == "" {
+				continue
+			}
+			n, err := e.Resolve()
+			if err != nil {
+				return nil, fmt.Errorf("cannot normalize node %d of override %q", j, o.Name)
+			}
+			o.Nodes.Add[j] = profile.ProxyEntry{Node: n}
+		}
+	}
 	return p, nil
 }
 func publicNode(n node.Node) node.Node {
@@ -90,6 +106,17 @@ func publicNode(n node.Node) node.Node {
 	n.Username = ""
 	n.ObfsPassword = ""
 	n.PluginOp = ""
+	n.PrivateKey = ""
+	n.PrivateKeyPassphrase = ""
+	if n.WireGuard != nil {
+		n.WireGuard.PrivateKey = ""
+		for i := range n.WireGuard.Peers {
+			n.WireGuard.Peers[i].PreSharedKey = ""
+		}
+	}
+	if n.ShadowTLS != nil {
+		n.ShadowTLS.Password = ""
+	}
 	if n.TLS != nil && n.TLS.Reality != nil {
 		n.TLS.Reality.PublicKey = ""
 		n.TLS.Reality.ShortID = ""
@@ -101,41 +128,59 @@ func publicNode(n node.Node) node.Node {
 	}
 	return n
 }
-func required(n node.Node) []string {
-	out := []string{}
-	for k, v := range map[string]string{"password": n.Password, "uuid": n.UUID, "username": n.Username, "obfs_password": n.ObfsPassword, "plugin_opts": n.PluginOp} {
-		if v != "" {
-			out = append(out, k)
+
+// legacyPublicNode is publicNode as it was before SSH and WireGuard
+// private keys and the ShadowTLS password were left out: public backups
+// made then carry those in the clear and digest the node with them.
+func legacyPublicNode(n node.Node) node.Node {
+	p := publicNode(n)
+	p.PrivateKey, p.PrivateKeyPassphrase = n.PrivateKey, n.PrivateKeyPassphrase
+	if n.WireGuard != nil {
+		p.WireGuard.PrivateKey = n.WireGuard.PrivateKey
+		for i := range p.WireGuard.Peers {
+			p.WireGuard.Peers[i].PreSharedKey = n.WireGuard.Peers[i].PreSharedKey
 		}
 	}
-	if n.Transport != nil {
-		if len(n.Transport.Headers) > 0 {
-			out = append(out, "transport.headers")
-		}
-		if n.Transport.Path != "" {
-			out = append(out, "transport.path")
-		}
-		if n.Transport.ServiceName != "" {
-			out = append(out, "transport.service_name")
-		}
+	if n.ShadowTLS != nil {
+		p.ShadowTLS.Password = n.ShadowTLS.Password
 	}
-	if n.TLS != nil && n.TLS.Reality != nil {
-		if n.TLS.Reality.PublicKey != "" {
-			out = append(out, "tls.reality.public_key")
-		}
-		if n.TLS.Reality.ShortID != "" {
-			out = append(out, "tls.reality.short_id")
-		}
-	}
-	sort.Strings(out)
-	return out
+	return p
 }
+
+// publicFor is the redaction the backup used for n (publicNode, or for an
+// older file legacyPublicNode), or nil when n does not match its omission.
+func publicFor(d *Document, n node.Node, o Omission) func(node.Node) node.Node {
+	for _, pub := range []func(node.Node) node.Node{publicNode, legacyPublicNode} {
+		if reflect.DeepEqual(n, pub(n)) && o.Identity == digest(d.Salt, pub(n)) {
+			return pub
+		}
+	}
+	return nil
+}
+
+// required names n's credential fields (node.CredentialFields): what a
+// backup without credentials leaves out.
+func required(n node.Node) []string { return n.CredentialFields() }
+
 func nodeSecrets(dst *node.Node, src node.Node) {
 	dst.Password = src.Password
 	dst.UUID = src.UUID
 	dst.Username = src.Username
 	dst.ObfsPassword = src.ObfsPassword
 	dst.PluginOp = src.PluginOp
+	dst.PrivateKey = src.PrivateKey
+	dst.PrivateKeyPassphrase = src.PrivateKeyPassphrase
+	if dst.WireGuard != nil && src.WireGuard != nil {
+		dst.WireGuard.PrivateKey = src.WireGuard.PrivateKey
+		for i := range dst.WireGuard.Peers {
+			if i < len(src.WireGuard.Peers) {
+				dst.WireGuard.Peers[i].PreSharedKey = src.WireGuard.Peers[i].PreSharedKey
+			}
+		}
+	}
+	if dst.ShadowTLS != nil && src.ShadowTLS != nil {
+		dst.ShadowTLS.Password = src.ShadowTLS.Password
+	}
 	if dst.TLS != nil && dst.TLS.Reality != nil && src.TLS != nil && src.TLS.Reality != nil {
 		dst.TLS.Reality.PublicKey = src.TLS.Reality.PublicKey
 		dst.TLS.Reality.ShortID = src.TLS.Reality.ShortID
@@ -184,6 +229,7 @@ func Export(p *profile.Profile, selected map[string]string, mods []Module, secre
 		d.Omitted = append(d.Omitted, Omission{Kind: "node", Name: n.Name, Identity: digest(d.Salt, publicNode(n)), Required: required(n)})
 		cp.Proxies[i].Node = publicNode(n)
 	}
+	redactOverrides(d, cp)
 	for i := range cp.Subscriptions {
 		s := &cp.Subscriptions[i]
 		d.Omitted = append(d.Omitted, Omission{Kind: "subscription", Name: s.Name, Identity: digest(d.Salt, s.URL)})
@@ -304,7 +350,10 @@ func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []
 		e := &p.Proxies[i]
 		n := e.Node
 		o, ok := omissions["node:"+n.Name]
-		if !ok || e.URI != "" || !reflect.DeepEqual(n, publicNode(n)) || o.Identity != digest(d.Salt, publicNode(n)) {
+		if !ok || e.URI != "" {
+			return nil, nil, nil, errors.New("invalid public node or omission metadata")
+		}
+		if publicFor(d, n, o) == nil {
 			return nil, nil, nil, errors.New("invalid public node or omission metadata")
 		}
 		// This computer's secret is kept for a node of the same name that
@@ -352,6 +401,11 @@ func prepareProfile(d *Document, current *profile.Profile) (*profile.Profile, []
 			s.URL = cur.RuleSets[idx].URL
 		}
 	}
+	ovIssues, err := prepareOverrides(d, &p, cur, omissions)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	issues = append(issues, ovIssues...)
 	fields, old := urlFields(&p), urlFields(cur)
 	for _, v := range fields {
 		if isURL(*v) {

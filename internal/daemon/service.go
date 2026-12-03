@@ -1485,7 +1485,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		// rules stays.
 		if i := slices.IndexFunc(p.Proxies, func(e profile.ProxyEntry) bool {
 			return e.URI == "" && e.Node.MissingCredentials && e.Node.Name == n.Name && node.SameDestination(e.Node, n)
-		}); i >= 0 && (len(p.Proxies[i].Node.MissingFields) == 0 || n.Supplies(p.Proxies[i].Node.MissingFields)) {
+		}); i >= 0 && n.Supplies(fillFields(p.Proxies[i].Node, n)) {
 			n.MissingCredentials, n.MissingFields = false, nil
 			p.Proxies[i] = profile.ProxyEntry{Node: n}
 			res.Filled = append(res.Filled, n.Name)
@@ -2214,6 +2214,16 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 	if lists := s.dueRuleLists(); len(lists) > 0 {
 		_, _ = s.UpdateRuleLists(ctx, lists)
 	}
+}
+
+// fillFields is what an imported node must have to fill the marked node
+// m: the fields m is missing, or for a mark without that list, whatever
+// credentials the imported node has (none: it fills nothing).
+func fillFields(m, n node.Node) []string {
+	if len(m.MissingFields) > 0 {
+		return m.MissingFields
+	}
+	return n.CredentialFields()
 }
 
 // clearRestoredMarks drops node.MissingCredentials from nodes that have

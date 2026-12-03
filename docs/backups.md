@@ -11,7 +11,10 @@ logs, traffic, tokens, Helper recovery journals, or the update handoff state.
 
 **Include node credentials, subscription and module addresses** is off by default.
 A public export normalizes share links to structured nodes and omits their
-credentials, transport authentication parameters, REALITY key/ID fields,
+credentials (passwords, UUIDs, SSH private keys and passphrases, WireGuard
+private and pre-shared keys, ShadowTLS passwords), transport authentication
+parameters, REALITY key/ID fields, the same secrets in the nodes an override
+adds and the `transport.headers` values of override patches,
 subscription/rule-set URLs, module addresses, DNS policy server addresses and other configured URLs. URLs can contain access
 credentials in paths as well as queries. The file still contains configuration
 names, server addresses, rules and network-policy matches.
@@ -45,6 +48,10 @@ required subscriptions are named and block application.
 A public file intentionally cannot restore missing credentials. Omitted node
 fields can only be filled from a matching current public node identity;
 changed servers/transport identities do not receive another node's credentials.
+Override secrets are filled from the current override of the same name (an
+added node by name and identity, patch headers by position and match). Public
+files made before SSH, WireGuard and ShadowTLS keys were left out still
+restore; they carry those keys in the clear.
 Subscription and other URLs are filled only when their omission fingerprint
 matches a current value. Missing entries are listed by name. Export again on
 the source device with **Include credentials** selected, or resolve the missing

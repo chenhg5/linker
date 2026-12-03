@@ -214,16 +214,16 @@ func sameServer(a, b string) bool {
 
 // WebDAV answers GET /v1/backups/webdav.
 func (s *Service) WebDAV() api.WebDAV {
+	info := s.secretsStore().Info() // outside s.mu: opening it may run the keychain tool
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.webdavViewLocked(s.st.WebDAV)
+	return s.webdavViewLocked(s.st.WebDAV, info)
 }
 
-func (s *Service) webdavViewLocked(w webdavState) api.WebDAV {
+func (s *Service) webdavViewLocked(w webdavState, info secretstore.Info) api.WebDAV {
 	if !s.autoBackupSupported() {
 		return api.WebDAV{}
 	}
-	info := s.secretsStore().Info()
 	out := api.WebDAV{Supported: true, Enabled: w.Enabled, URL: w.URL, Username: w.Username, PasswordSet: w.PasswordSet,
 		IncludeSecrets: w.IncludeSecrets, PassphraseSet: w.PassphraseSet, Keep: w.keep(), ViaProxy: w.ViaProxy, Device: w.device(),
 		SecretStore: api.SecretStoreInfo{Kind: info.Kind, Note: info.Note, NoteCode: info.Code}, LastFile: w.LastFile, LastError: w.LastError, Failures: w.Failures}
@@ -251,6 +251,8 @@ func (s *Service) SetWebDAV(p api.WebDAVPatch) (api.WebDAV, error) {
 	if p.Keep != nil && (*p.Keep < 1 || *p.Keep > api.WebDAVMaxKeep) {
 		return api.WebDAV{}, errorf(api.CodeBadRequest, "keep 1 to 100 backups", "keep %d", *p.Keep)
 	}
+	store := s.secretsStore() // opened outside s.mu
+	info := store.Info()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	w := s.st.WebDAV
@@ -311,9 +313,8 @@ func (s *Service) SetWebDAV(p api.WebDAVPatch) (api.WebDAV, error) {
 		w.Device = newDevice()
 	}
 	if p.DryRun {
-		return s.webdavViewLocked(w), nil
+		return s.webdavViewLocked(w, info), nil
 	}
-	store := s.secretsStore()
 	switch {
 	case p.Password != nil && *p.Password != "":
 		if err := store.Set(secretWebDAVPassword, *p.Password); err != nil {
@@ -338,7 +339,7 @@ func (s *Service) SetWebDAV(p api.WebDAVPatch) (api.WebDAV, error) {
 	}
 	s.st.WebDAV = w
 	s.saveState()
-	return s.webdavViewLocked(w), nil
+	return s.webdavViewLocked(w, info), nil
 }
 
 // webdavSetup is what a WebDAV request needs from the service, taken
@@ -454,6 +455,13 @@ func (s *Service) UploadWebDAV(ctx context.Context, req api.WebDAVUploadRequest)
 	if !s.autoBackupSupported() {
 		return api.WebDAVUpload{}, errorf(api.CodeUnsupported, "", "backups are not synced here")
 	}
+	// A dry run reports its error and records nothing.
+	fail := func(err error) error {
+		if req.DryRun {
+			return err
+		}
+		return s.uploadFailed(err)
+	}
 	s.mu.Lock()
 	ws := s.webdavSetupLocked()
 	w := ws.w
@@ -463,22 +471,22 @@ func (s *Service) UploadWebDAV(ctx context.Context, req api.WebDAVUploadRequest)
 	// The secret store and scrypt run outside s.mu.
 	c, cerr := s.webdavClient(ws)
 	if cerr != nil {
-		return api.WebDAVUpload{}, s.uploadFailed(cerr)
+		return api.WebDAVUpload{}, fail(cerr)
 	}
 	var data []byte
 	if err != nil {
-		return api.WebDAVUpload{}, s.uploadFailed(errorf(api.CodeInvalid, "check the current profile", "cannot back up the current configuration"))
+		return api.WebDAVUpload{}, fail(errorf(api.CodeInvalid, "check the current profile", "cannot back up the current configuration"))
 	}
 	if data, err = backup.Encode(d); err != nil {
-		return api.WebDAVUpload{}, s.uploadFailed(errorf(api.CodeInternal, "", "cannot back up the current configuration"))
+		return api.WebDAVUpload{}, fail(errorf(api.CodeInternal, "", "cannot back up the current configuration"))
 	}
 	if w.IncludeSecrets {
 		pass, err := s.readSecret(secretPassphrase, "passphrase")
 		if err != nil {
-			return api.WebDAVUpload{}, s.uploadFailed(err)
+			return api.WebDAVUpload{}, fail(err)
 		}
 		if data, err = backup.Encrypt(data, pass); err != nil {
-			return api.WebDAVUpload{}, s.uploadFailed(errorf(api.CodeInternal, "", "cannot encrypt the backup"))
+			return api.WebDAVUpload{}, fail(errorf(api.CodeInternal, "", "cannot encrypt the backup"))
 		}
 	}
 	device := w.device()
@@ -487,10 +495,10 @@ func (s *Service) UploadWebDAV(ctx context.Context, req api.WebDAVUploadRequest)
 		return out, nil
 	}
 	if err := c.Mkdir(ctx); err != nil {
-		return api.WebDAVUpload{}, s.uploadFailed(webdavError(err))
+		return api.WebDAVUpload{}, fail(webdavError(err))
 	}
 	if err := c.Put(ctx, out.File, data); err != nil {
-		return api.WebDAVUpload{}, s.uploadFailed(webdavError(err))
+		return api.WebDAVUpload{}, fail(webdavError(err))
 	}
 	// Retention: only this device's backups, newest first by name (the
 	// time in it), past Keep go. Other devices' and other files stay.
