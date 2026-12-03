@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 )
 
 func TestEncryptDecrypt(t *testing.T) {
@@ -46,9 +47,21 @@ func TestEncryptDecrypt(t *testing.T) {
 		"not base64": change("salt", "%%%"),
 		"huge N":     change("n", 1<<30),
 		"version":    change("version", 2),
+		// Parameters past Linker's own: refused before scrypt runs (these
+		// would take gigabytes of memory).
+		"N 2^18":   change("n", 1<<18),
+		"N 2^20":   change("n", 1<<20),
+		"r 32":     change("r", 32),
+		"p 16":     change("p", 16),
+		"r 0":      change("r", 0),
+		"N not 2^": change("n", 3000),
 	} {
+		start := time.Now()
 		if _, err := Decrypt(b, "correct horse"); !errors.Is(err, ErrDamaged) {
 			t.Errorf("%s: %v", name, err)
+		}
+		if d := time.Since(start); d > 50*time.Millisecond && name != "ciphertext" && name != "nonce" {
+			t.Errorf("%s: took %v (scrypt ran?)", name, d)
 		}
 	}
 	// The header is sealed with it: a changed parameter does not open.

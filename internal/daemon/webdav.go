@@ -89,6 +89,20 @@ func defaultDevice() string {
 	return "linker"
 }
 
+// newDevice is the device label saved when WebDAV is first set up: the
+// host name and a random suffix, so two computers with the same name
+// don't remove each other's files, and renaming the computer doesn't
+// leave its old files behind.
+func newDevice() string {
+	b := make([]byte, 2)
+	_, _ = rand.Read(b)
+	d := defaultDevice()
+	if len(d) > 27 {
+		d = strings.Trim(d[:27], "-")
+	}
+	return d + "-" + hex.EncodeToString(b)
+}
+
 // secretsStore is the store for the password and passphrase.
 func (s *Service) secretsStore() secretstore.Store {
 	s.secretsOnce.Do(func() {
@@ -111,6 +125,45 @@ func (s *Service) rememberSecretLocked(v string) {
 	}
 	s.extraSecrets = append(s.extraSecrets, v)
 	s.updateLogSecrets()
+}
+
+// rememberSecret is rememberSecretLocked for callers without s.mu.
+func (s *Service) rememberSecret(v string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.rememberSecretLocked(v)
+}
+
+// readSecret reads a secret from the store (outside s.mu: the keychain
+// tool may take a while) and masks it in the log. The error never holds
+// a path or the value.
+func (s *Service) readSecret(name, what string) (string, error) {
+	v, ok, err := s.secretsStore().Get(name)
+	if err != nil {
+		return "", errorf(api.CodeInternal, "set the "+what+" again", "the %s can't be read from the secret store", what)
+	}
+	if !ok {
+		return "", errorf(api.CodeBadRequest, "set the "+what+" again", "the %s is missing", what)
+	}
+	s.rememberSecret(v)
+	return v, nil
+}
+
+// LoadWebDAVSecrets masks the saved WebDAV password and passphrase in the
+// log from the start, not only once they are used.
+func (s *Service) LoadWebDAVSecrets(context.Context) {
+	s.mu.Lock()
+	w := s.st.WebDAV
+	s.mu.Unlock()
+	if !s.autoBackupSupported() {
+		return
+	}
+	if w.PasswordSet {
+		_, _ = s.readSecret(secretWebDAVPassword, "WebDAV password")
+	}
+	if w.PassphraseSet {
+		_, _ = s.readSecret(secretPassphrase, "passphrase")
+	}
 }
 
 // checkWebDAVURL accepts an https folder, or http on this computer or the
@@ -173,7 +226,7 @@ func (s *Service) webdavViewLocked(w webdavState) api.WebDAV {
 	info := s.secretsStore().Info()
 	out := api.WebDAV{Supported: true, Enabled: w.Enabled, URL: w.URL, Username: w.Username, PasswordSet: w.PasswordSet,
 		IncludeSecrets: w.IncludeSecrets, PassphraseSet: w.PassphraseSet, Keep: w.keep(), ViaProxy: w.ViaProxy, Device: w.device(),
-		SecretStore: api.SecretStoreInfo{Kind: info.Kind, Note: info.Note}, LastFile: w.LastFile, LastError: w.LastError, Failures: w.Failures}
+		SecretStore: api.SecretStoreInfo{Kind: info.Kind, Note: info.Note, NoteCode: info.Code}, LastFile: w.LastFile, LastError: w.LastError, Failures: w.Failures}
 	if u, err := url.Parse(w.URL); err == nil && u.Scheme == "http" {
 		out.PlainHTTP = true
 	}
@@ -254,6 +307,9 @@ func (s *Service) SetWebDAV(p api.WebDAVPatch) (api.WebDAV, error) {
 		return api.WebDAV{}, errorf(api.CodeBadRequest, "give the folder's address", "WebDAV needs an address")
 	}
 	w.PasswordSet, w.PassphraseSet = passwordSet, passphraseSet
+	if w.Device == "" && w.URL != "" {
+		w.Device = newDevice()
+	}
 	if p.DryRun {
 		return s.webdavViewLocked(w), nil
 	}
@@ -285,9 +341,26 @@ func (s *Service) SetWebDAV(p api.WebDAVPatch) (api.WebDAV, error) {
 	return s.webdavViewLocked(w), nil
 }
 
-// webdavClient makes the client from the setting, reading the password.
-// Callers hold s.mu.
-func (s *Service) webdavClientLocked(w webdavState) (*webdav.Client, error) {
+// webdavSetup is what a WebDAV request needs from the service, taken
+// under s.mu; the client is then made outside it.
+type webdavSetup struct {
+	w       webdavState
+	proxy   string // host:port of Linker's proxy when uploading through it
+	running bool
+}
+
+func (s *Service) webdavSetupLocked() webdavSetup {
+	ws := webdavSetup{w: s.st.WebDAV, running: s.core.Running()}
+	if host, port, err := s.listenHostPort(); err == nil {
+		ws.proxy = net.JoinHostPort(host, fmt.Sprint(port))
+	}
+	return ws
+}
+
+// webdavClient makes the client from the setting, reading the password
+// from the secret store. Callers do not hold s.mu.
+func (s *Service) webdavClient(ws webdavSetup) (*webdav.Client, error) {
+	w := ws.w
 	if w.URL == "" {
 		return nil, errorf(api.CodeBadRequest, "linker webdav set --url …", "WebDAV is not set up")
 	}
@@ -295,38 +368,39 @@ func (s *Service) webdavClientLocked(w webdavState) (*webdav.Client, error) {
 	if err != nil {
 		return nil, err
 	}
-	c := &webdav.Client{Base: u, Username: w.Username}
-	if w.PasswordSet {
-		pw, ok, err := s.secretsStore().Get(secretWebDAVPassword)
-		if err != nil {
-			return nil, errorf(api.CodeInternal, "set the WebDAV password again", "%v", err)
-		}
-		if !ok {
-			return nil, errorf(api.CodeBadRequest, "set the WebDAV password again", "the WebDAV password is missing")
-		}
-		c.Password = pw
-		s.rememberSecretLocked(pw)
-	}
 	tr := &http.Transport{Proxy: nil, TLSHandshakeTimeout: 15 * time.Second, ResponseHeaderTimeout: 30 * time.Second}
 	if w.ViaProxy {
-		if !s.core.Running() {
+		if !ws.running || ws.proxy == "" {
 			return nil, errorf(api.CodeUnavailable, "turn Linker on, or upload directly (via_proxy off)", "uploading through Linker needs Linker on")
 		}
-		proxy := &url.URL{Scheme: "http", Host: s.prof.Listen}
-		tr.Proxy = http.ProxyURL(proxy)
+		tr.Proxy = http.ProxyURL(&url.URL{Scheme: "http", Host: ws.proxy})
 	}
-	c.HTTP = &http.Client{Transport: tr, Timeout: 60 * time.Second}
+	c := &webdav.Client{Base: u, Username: w.Username, HTTP: &http.Client{Transport: tr, Timeout: 60 * time.Second}}
+	if w.PasswordSet {
+		if c.Password, err = s.readSecret(secretWebDAVPassword, "WebDAV password"); err != nil {
+			return nil, err
+		}
+	}
 	return c, nil
 }
 
 // TestWebDAV answers POST /v1/backups/webdav/test: make (or find) the
 // folder, write a probe file, list it and remove it.
-func (s *Service) TestWebDAV(ctx context.Context) (api.WebDAVTest, error) {
+// With dry_run it checks the setting and reads the password, and does
+// not contact the server.
+func (s *Service) TestWebDAV(ctx context.Context, req api.WebDAVTestRequest) (api.WebDAVTest, error) {
+	if !s.autoBackupSupported() {
+		return api.WebDAVTest{}, errorf(api.CodeUnsupported, "", "backups are not synced here")
+	}
 	s.mu.Lock()
-	c, err := s.webdavClientLocked(s.st.WebDAV)
+	ws := s.webdavSetupLocked()
 	s.mu.Unlock()
+	c, err := s.webdavClient(ws)
 	if err != nil {
 		return api.WebDAVTest{}, err
+	}
+	if req.DryRun {
+		return api.WebDAVTest{DryRun: true}, nil
 	}
 	b := make([]byte, 6)
 	_, _ = rand.Read(b)
@@ -351,7 +425,7 @@ func (s *Service) TestWebDAV(ctx context.Context) (api.WebDAVTest, error) {
 // webdavError is a WebDAV failure as an API error.
 func webdavError(err error) error {
 	if webdav.Unauthorized(err) {
-		return errorf(api.CodeUnauthorized, "check the user name and password", "%v", err)
+		return errorf(api.CodeUnauthorized, "check the WebDAV user name and password", "%v", err)
 	}
 	var e *webdav.Error
 	if errors.As(err, &e) && e.Status == 0 {
@@ -381,33 +455,31 @@ func (s *Service) UploadWebDAV(ctx context.Context, req api.WebDAVUploadRequest)
 		return api.WebDAVUpload{}, errorf(api.CodeUnsupported, "", "backups are not synced here")
 	}
 	s.mu.Lock()
-	w := s.st.WebDAV
-	c, err := s.webdavClientLocked(w)
-	if err != nil {
-		s.mu.Unlock()
-		return api.WebDAVUpload{}, err
-	}
+	ws := s.webdavSetupLocked()
+	w := ws.w
 	d, err := backup.Export(s.prof, s.personalSelectionsLocked(), s.backupModulesLocked(), w.IncludeSecrets)
-	var data []byte
-	if err == nil {
-		data, err = backup.Encode(d)
-	}
-	if err == nil && w.IncludeSecrets {
-		pass, ok, perr := s.secretsStore().Get(secretPassphrase)
-		switch {
-		case perr != nil:
-			err = perr
-		case !ok:
-			err = errors.New("the passphrase is missing; set it again")
-		default:
-			s.rememberSecretLocked(pass)
-			data, err = backup.Encrypt(data, pass)
-		}
-	}
-	now := s.now()
+	now := s.wallNow()
 	s.mu.Unlock()
+	// The secret store and scrypt run outside s.mu.
+	c, cerr := s.webdavClient(ws)
+	if cerr != nil {
+		return api.WebDAVUpload{}, s.uploadFailed(cerr)
+	}
+	var data []byte
 	if err != nil {
-		return api.WebDAVUpload{}, s.uploadFailed(errorf(api.CodeInternal, "", "cannot make the backup: %v", err))
+		return api.WebDAVUpload{}, s.uploadFailed(errorf(api.CodeInvalid, "check the current profile", "cannot back up the current configuration"))
+	}
+	if data, err = backup.Encode(d); err != nil {
+		return api.WebDAVUpload{}, s.uploadFailed(errorf(api.CodeInternal, "", "cannot back up the current configuration"))
+	}
+	if w.IncludeSecrets {
+		pass, err := s.readSecret(secretPassphrase, "passphrase")
+		if err != nil {
+			return api.WebDAVUpload{}, s.uploadFailed(err)
+		}
+		if data, err = backup.Encrypt(data, pass); err != nil {
+			return api.WebDAVUpload{}, s.uploadFailed(errorf(api.CodeInternal, "", "cannot encrypt the backup"))
+		}
 	}
 	device := w.device()
 	out := api.WebDAVUpload{DryRun: req.DryRun, File: webdavName(device, now, w.IncludeSecrets), Size: len(data), Encrypted: w.IncludeSecrets, Removed: []string{}}
@@ -486,10 +558,14 @@ var backupFile = regexp.MustCompile(`^linker-([a-z0-9-]+)-(\d{8}-\d{6})\.linker-
 
 // WebDAVFiles answers GET /v1/backups/webdav/files.
 func (s *Service) WebDAVFiles(ctx context.Context) (api.WebDAVFiles, error) {
+	if !s.autoBackupSupported() {
+		return api.WebDAVFiles{}, errorf(api.CodeUnsupported, "", "backups are not synced here")
+	}
 	s.mu.Lock()
-	w := s.st.WebDAV
-	c, err := s.webdavClientLocked(w)
+	ws := s.webdavSetupLocked()
 	s.mu.Unlock()
+	w := ws.w
+	c, err := s.webdavClient(ws)
 	if err != nil {
 		return api.WebDAVFiles{}, err
 	}
@@ -521,21 +597,17 @@ func (s *Service) webdavBackupData(ctx context.Context, name, passphrase string)
 		return "", errorf(api.CodeBadRequest, "choose a file from GET /v1/backups/webdav/files", "not a Linker backup: %q", name)
 	}
 	s.mu.Lock()
-	w := s.st.WebDAV
-	c, err := s.webdavClientLocked(w)
-	if err == nil && passphrase == "" && strings.HasSuffix(name, ".enc") && w.PassphraseSet {
-		var ok bool
-		passphrase, ok, err = s.secretsStore().Get(secretPassphrase)
-		if err == nil && !ok {
-			passphrase = ""
-		}
-	}
-	if passphrase != "" {
-		s.rememberSecretLocked(passphrase)
-	}
+	ws := s.webdavSetupLocked()
 	s.mu.Unlock()
+	c, err := s.webdavClient(ws)
 	if err != nil {
 		return "", err
+	}
+	if passphrase != "" {
+		s.rememberSecret(passphrase)
+	} else if strings.HasSuffix(name, ".enc") && ws.w.PassphraseSet {
+		// The saved one; when it can't be read, ask for it.
+		passphrase, _ = s.readSecret(secretPassphrase, "passphrase")
 	}
 	b, err := c.Get(ctx, name)
 	if err != nil {
@@ -548,12 +620,12 @@ func (s *Service) webdavBackupData(ctx context.Context, name, passphrase string)
 		return string(b), nil
 	}
 	if passphrase == "" {
-		return "", errorf(api.CodeUnauthorized, "give the passphrase it was encrypted with", "this backup is encrypted")
+		return "", errorf(api.CodeUnauthorized, "give the backup passphrase it was encrypted with (not the WebDAV password)", "this backup is encrypted")
 	}
 	plain, err := backup.Decrypt(b, passphrase)
 	switch {
 	case errors.Is(err, backup.ErrPassphrase):
-		return "", errorf(api.CodeUnauthorized, "give the passphrase it was encrypted with", "wrong passphrase")
+		return "", errorf(api.CodeUnauthorized, "give the backup passphrase it was encrypted with (not the WebDAV password)", "wrong backup passphrase")
 	case err != nil:
 		return "", errorf(api.CodeInvalid, "choose another backup", "the encrypted backup is damaged")
 	}

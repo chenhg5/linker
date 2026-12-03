@@ -36,10 +36,15 @@ type Info struct {
 	// Note explains a fallback, e.g. the daemon runs as root and cannot
 	// reach the login keychain. Empty otherwise.
 	Note string `json:"note,omitempty"`
+	// Code names the fallback for a translated text: root, no_tool or
+	// no_keychain.
+	Code string `json:"code,omitempty"`
 }
 
-// MaxValue is the longest secret kept, in bytes.
-const MaxValue = 4096
+// MaxValue is the longest secret kept, in bytes. It is kept small so the
+// macOS keychain command line (the value in hex) stays short: a password
+// or passphrase never needs more.
+const MaxValue = 1024
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 

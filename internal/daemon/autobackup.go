@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -31,18 +32,23 @@ type autoBackupState struct {
 	Notified        bool      `json:"notified,omitempty"` // the failures were told once
 }
 
-// Scheduling.
-var (
+// Scheduling. Every time here is wall-clock time (s.now().Round(0)):
+// Go's monotonic reading stops while the computer sleeps, and a laptop
+// asleep half the day would back up "every 24 hours" every two days.
+const (
 	// autoBackupStartDelay is how long after start an overdue backup waits,
 	// out of the way of everything a start does.
 	autoBackupStartDelay = 2 * time.Minute
-	// autoBackupTick is how often the schedule is looked at, by the wall
-	// clock: after sleep a due backup runs within a tick.
+	// autoBackupTick is how often the schedule is looked at: after sleep
+	// a due backup runs within a tick.
 	autoBackupTick = time.Minute
+	// autoBackupRetry is how soon a failed scheduled backup is tried
+	// again (or the interval, when shorter).
+	autoBackupRetry = time.Hour
+	// autoBackupNotifyAfter is how many scheduled failures in a row are
+	// told (once): about two hours after the first.
+	autoBackupNotifyAfter = 3
 )
-
-// autoBackupNotifyAfter is how many failures in a row are told (once).
-const autoBackupNotifyAfter = 3
 
 func autoBackupInterval(v string) (time.Duration, bool) {
 	switch v {
@@ -74,6 +80,27 @@ func (a autoBackupState) settings() (interval string, every time.Duration, keep 
 	return
 }
 
+// wallNow is the service's clock without Go's monotonic reading.
+func (s *Service) wallNow() time.Time { return s.now().Round(0) }
+
+// nextAutoBackup is when the schedule is next due: an interval after the
+// last scheduled check, or autoBackupRetry after a failed one, and not
+// before the start delay is over. Zero: due now.
+func (s *Service) nextAutoBackupLocked(a autoBackupState) time.Time {
+	if a.LastCheck.IsZero() {
+		return s.autoBackupFrom
+	}
+	_, every, _, _ := a.settings()
+	if a.Failures > 0 {
+		every = min(every, autoBackupRetry)
+	}
+	next := a.LastCheck.Round(0).Add(every)
+	if next.Before(s.autoBackupFrom) {
+		next = s.autoBackupFrom
+	}
+	return next
+}
+
 func (s *Service) autoBackupStore(keep int) backup.Store {
 	return backup.Store{Dir: filepath.Join(s.home, "backups", "auto"), Keep: keep, Kind: "auto"}
 }
@@ -93,7 +120,7 @@ func (s *Service) autoBackupViewLocked(a autoBackupState) api.AutoBackup {
 	if !s.autoBackupSupported() {
 		return api.AutoBackup{}
 	}
-	interval, every, keep, only := a.settings()
+	interval, _, keep, only := a.settings()
 	out := api.AutoBackup{Supported: true, Enabled: a.Enabled, Interval: interval, Keep: keep, OnlyWhenChanged: only,
 		LastError: a.LastError, Failures: a.Failures}
 	if !a.LastRun.IsZero() {
@@ -105,15 +132,13 @@ func (s *Service) autoBackupViewLocked(a autoBackupState) api.AutoBackup {
 		out.LastCheck = &t
 	}
 	if a.Enabled {
-		next := a.LastCheck.Add(every)
-		if a.LastCheck.IsZero() || next.Before(s.now()) {
-			next = s.now()
+		next := s.nextAutoBackupLocked(a)
+		if now := s.wallNow(); next.Before(now) {
+			next = now
 		}
 		out.NextRun = &next
 	}
-	if list, err := s.autoBackupStore(keep).List(); err == nil {
-		out.Backups = len(list)
-	}
+	out.Backups = s.autoBackupStore(keep).Count()
 	return out
 }
 
@@ -167,7 +192,9 @@ func (s *Service) autoBackupKeepLocked() int {
 }
 
 // RunAutoBackup answers POST /v1/backups/run: a scheduled backup now,
-// changed or not.
+// changed or not. It leaves the schedule alone: the next scheduled one
+// is still due when it was, and a failure here is the caller's to see,
+// not counted towards the failure notice.
 func (s *Service) RunAutoBackup(req api.AutoBackupRun) (api.AutoBackupResult, error) {
 	if !s.autoBackupSupported() {
 		return api.AutoBackupResult{}, errorf(api.CodeUnsupported, "", "scheduled backups are not made here")
@@ -175,7 +202,7 @@ func (s *Service) RunAutoBackup(req api.AutoBackupRun) (api.AutoBackupResult, er
 	if req.DryRun {
 		return api.AutoBackupResult{DryRun: true}, nil
 	}
-	info, err := s.autoBackup(true, "saved on request")
+	info, err := s.autoBackup(true)
 	if err != nil {
 		return api.AutoBackupResult{}, err
 	}
@@ -188,48 +215,69 @@ func (s *Service) RunAutoBackup(req api.AutoBackupRun) (api.AutoBackupResult, er
 	return out, nil
 }
 
-// autoBackup saves a scheduled backup, or with force false skips it when
-// the configuration is as at the last one. It records the outcome, and
-// tells failures once when they keep coming.
-func (s *Service) autoBackup(force bool, reason string) (*backup.Info, error) {
+// autoBackup saves a scheduled backup. Scheduled (manual false), it skips
+// when the configuration is as at the last one, records the check, and
+// tells failures once when they keep coming. Runs are one at a time; the
+// file is written outside s.mu.
+func (s *Service) autoBackup(manual bool) (*backup.Info, error) {
+	s.autoBackupRun.Lock()
+	defer s.autoBackupRun.Unlock()
+	reason := "scheduled"
+	if manual {
+		reason = "saved on request"
+	}
+
 	s.mu.Lock()
-	defer s.mu.Unlock()
 	a := &s.st.AutoBackup
 	_, _, keep, onlyChanged := a.settings()
-	now := s.now()
+	now := s.wallNow()
 	base := s.backupBaseLocked()
-	a.LastCheck = now
-	if !force && onlyChanged && a.LastBase == base {
-		a.LastError, a.Failures, a.Notified = "", 0, false
-		s.saveState()
-		return nil, nil
-	}
-	info, err := s.saveAutoBackupLocked(keep, reason)
-	if err != nil {
-		a.LastError = err.Error()
-		a.Failures++
-		if a.Failures >= autoBackupNotifyAfter && !a.Notified {
-			a.Notified = true
-			s.eventCode("backup", sum(api.EvBackupFailed, "%d scheduled backups in a row failed", "count", a.Failures))
+	if !manual {
+		a.LastCheck = now
+		if onlyChanged && a.LastBase == base {
+			a.LastError, a.Failures, a.Notified = "", 0, false
+			s.saveState()
+			s.mu.Unlock()
+			return nil, nil
 		}
-		s.saveState()
+	}
+	d, err := backup.Export(s.prof, s.personalSelectionsLocked(), s.backupModulesLocked(), true)
+	s.mu.Unlock()
+	if err != nil {
+		err = errorf(api.CodeInvalid, "check the current profile", "cannot back up the current configuration")
+	}
+
+	var info backup.Info
+	var warning string
+	if err == nil {
+		info, err = s.autoBackupStore(keep).Save(d, reason)
+		if errors.Is(err, backup.ErrNotPruned) {
+			// Saved: a warning, not a failure (one bad old file must
+			// not make every later backup pile up as a failure).
+			warning, err = err.Error(), nil
+		} else if err != nil {
+			err = errorf(api.CodeInternal, "check free disk space and the backups folder's permissions", "%v", err)
+		}
+	}
+
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	a = &s.st.AutoBackup
+	if err != nil {
+		if !manual {
+			a.LastError = err.Error()
+			a.Failures++
+			if a.Failures >= autoBackupNotifyAfter && !a.Notified {
+				a.Notified = true
+				s.eventCode("backup", sum(api.EvBackupFailed, "%d scheduled backups in a row failed", "count", a.Failures))
+			}
+			s.saveState()
+		}
 		return nil, err
 	}
-	a.LastRun, a.LastBase, a.LastError, a.Failures, a.Notified = now, base, "", 0, false
+	a.LastRun, a.LastBase, a.LastError, a.Failures, a.Notified = now, base, warning, 0, false
 	s.saveState()
 	return &info, nil
-}
-
-func (s *Service) saveAutoBackupLocked(keep int, reason string) (backup.Info, error) {
-	d, err := backup.Export(s.prof, s.personalSelectionsLocked(), s.backupModulesLocked(), true)
-	if err != nil {
-		return backup.Info{}, errorf(api.CodeInvalid, "check the current profile", "cannot back up the current configuration")
-	}
-	info, err := s.autoBackupStore(keep).Save(d, reason)
-	if err != nil {
-		return info, errorf(api.CodeInternal, "check free disk space and the backups folder's permissions", "%v", err)
-	}
-	return info, nil
 }
 
 // AutoBackupLoop makes the scheduled backups. It looks at the schedule
@@ -240,16 +288,23 @@ func (s *Service) AutoBackupLoop(ctx context.Context) {
 	if !s.autoBackupSupported() {
 		return
 	}
+	delay, tick := autoBackupStartDelay, autoBackupTick
+	if s.autoBackupTimes != nil {
+		delay, tick = s.autoBackupTimes()
+	}
+	s.mu.Lock()
+	s.autoBackupFrom = s.wallNow().Add(delay)
+	s.mu.Unlock()
 	select {
 	case <-ctx.Done():
 		return
-	case <-time.After(autoBackupStartDelay):
+	case <-time.After(delay):
 	}
-	t := time.NewTicker(autoBackupTick)
+	t := time.NewTicker(tick)
 	defer t.Stop()
 	for {
 		if s.autoBackupDue() {
-			if info, err := s.autoBackup(false, "scheduled"); err == nil {
+			if info, err := s.autoBackup(false); err == nil {
 				_, _ = s.webdavAfterBackup(ctx, info != nil)
 			}
 		}
@@ -268,8 +323,7 @@ func (s *Service) autoBackupDue() bool {
 	if !a.Enabled {
 		return false
 	}
-	_, every, _, _ := a.settings()
-	return a.LastCheck.IsZero() || !s.now().Before(a.LastCheck.Add(every))
+	return !s.wallNow().Before(s.nextAutoBackupLocked(a))
 }
 
 // readBackupDoc reads a recovery point or a scheduled backup by ID.
@@ -285,17 +339,17 @@ func (s *Service) readBackupDoc(id string) (*backup.Document, error) {
 }
 
 // allBackupsLocked lists the recovery points and the scheduled backups,
-// newest first.
-func (s *Service) allBackupsLocked() ([]backup.Info, error) {
-	list, err := s.backupStore().List()
+// newest first, and the IDs of files that could not be read.
+func (s *Service) allBackupsLocked() (list []backup.Info, unreadable []string, err error) {
+	list, unreadable, err = s.backupStore().Scan()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	auto, err := s.autoBackupStore(0).List()
+	auto, bad, err := s.autoBackupStore(0).Scan()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	list = append(list, auto...)
 	slices.SortStableFunc(list, func(a, b backup.Info) int { return b.CreatedAt.Compare(a.CreatedAt) })
-	return list, nil
+	return list, append(unreadable, bad...), nil
 }

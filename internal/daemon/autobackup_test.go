@@ -53,21 +53,21 @@ func TestAutoBackupSavesKeepsAndSkips(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := len(points(t, s).Backups)
-	info, err := s.autoBackup(false, "scheduled")
+	info, err := s.autoBackup(false)
 	if err != nil || info == nil || info.Kind != "auto" || !info.IncludesSecrets {
 		t.Fatalf("first: %+v %v", info, err)
 	}
 	if fi, err := os.Stat(filepath.Join(s.home, "backups", "auto", info.ID+".json")); err != nil || (fi.Mode().Perm() != 0o600 && os.PathSeparator == '/') {
 		t.Fatalf("file: %v %v", fi, err)
 	}
-	if again, err := s.autoBackup(false, "scheduled"); err != nil || again != nil {
+	if again, err := s.autoBackup(false); err != nil || again != nil {
 		t.Fatalf("unchanged was saved again: %+v %v", again, err)
 	}
 	for _, mode := range []string{"direct", "global", "rule"} {
 		if _, err := s.SetMode(api.ModeRequest{Mode: mode}); err != nil {
 			t.Fatal(err)
 		}
-		if info, err := s.autoBackup(false, "scheduled"); err != nil || info == nil {
+		if info, err := s.autoBackup(false); err != nil || info == nil {
 			t.Fatalf("after a change: %+v %v", info, err)
 		}
 	}
@@ -109,10 +109,14 @@ func TestAutoBackupSavesKeepsAndSkips(t *testing.T) {
 	}
 }
 
-// Failures are recorded each time but told once, after three in a row;
-// a success clears them, and the next run of failures is told again.
+// Scheduled failures are recorded each time but told once, after three
+// in a row; a success clears them, and the next run of failures is told
+// again. A failed "Back up now" is the caller's error only.
 func TestAutoBackupFailuresNotifyOnce(t *testing.T) {
 	s, _ := newBackupService(t)
+	if _, err := s.SetAutoBackup(api.AutoBackupPatch{OnlyWhenChanged: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
 	dir := filepath.Join(s.home, "backups", "auto")
 	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
 		t.Fatal(err)
@@ -129,8 +133,14 @@ func TestAutoBackupFailuresNotifyOnce(t *testing.T) {
 		}
 		return n
 	}
+	if _, err := s.RunAutoBackup(api.AutoBackupRun{}); err == nil {
+		t.Fatal("saved into a file")
+	}
+	if a := s.AutoBackup(); a.Failures != 0 || a.LastError != "" || a.LastCheck != nil {
+		t.Fatalf("a manual failure was counted: %+v", a)
+	}
 	for i := 1; i <= 5; i++ {
-		if _, err := s.autoBackup(true, "scheduled"); err == nil {
+		if _, err := s.autoBackup(false); err == nil {
 			t.Fatal("saved into a file")
 		}
 		want := 0
@@ -147,7 +157,7 @@ func TestAutoBackupFailuresNotifyOnce(t *testing.T) {
 	if err := os.Remove(dir); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.autoBackup(true, "scheduled"); err != nil {
+	if _, err := s.autoBackup(false); err != nil {
 		t.Fatal(err)
 	}
 	if a := s.AutoBackup(); a.Failures != 0 || a.LastError != "" {
@@ -160,7 +170,7 @@ func TestAutoBackupFailuresNotifyOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 	for i := 0; i < autoBackupNotifyAfter; i++ {
-		_, _ = s.autoBackup(true, "scheduled")
+		_, _ = s.autoBackup(false)
 	}
 	// A new run of failures is told again (one event per run; the
 	// notification itself is also held to once an hour, like every other).
@@ -172,6 +182,90 @@ func TestAutoBackupFailuresNotifyOnce(t *testing.T) {
 	}
 	if told != 2 {
 		t.Fatalf("a new run of failures: told %d times", told)
+	}
+}
+
+// A failed scheduled backup is tried again within the hour, not a whole
+// interval later.
+func TestAutoBackupRetriesSooner(t *testing.T) {
+	s, _ := newBackupService(t)
+	now := time.Date(2026, 12, 3, 10, 0, 0, 0, time.UTC)
+	s.clock = func() time.Time { return now }
+	if _, err := s.SetAutoBackup(api.AutoBackupPatch{Enabled: ptr(true), Interval: ptr("7d")}); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(s.home, "backups", "auto")
+	if err := os.MkdirAll(filepath.Dir(dir), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.autoBackup(false); err == nil {
+		t.Fatal("saved into a file")
+	}
+	if n := s.AutoBackup().NextRun; n == nil || !n.Equal(now.Add(autoBackupRetry)) {
+		t.Fatalf("next run after a failure: %v", n)
+	}
+	now = now.Add(autoBackupRetry)
+	if !s.autoBackupDue() {
+		t.Fatal("not retried after an hour")
+	}
+}
+
+// One unreadable file among the scheduled backups neither fails the next
+// backup nor stops retention nor hides the list.
+func TestAutoBackupUnreadableFile(t *testing.T) {
+	s, _ := newBackupService(t)
+	if _, err := s.SetAutoBackup(api.AutoBackupPatch{Keep: ptr(1), OnlyWhenChanged: ptr(false)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.autoBackup(false); err != nil {
+		t.Fatal(err)
+	}
+	bad := strings.Repeat("ab", 16)
+	if err := os.WriteFile(filepath.Join(s.home, "backups", "auto", bad+".json"), []byte("{"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 3 {
+		if info, err := s.autoBackup(false); err != nil || info == nil {
+			t.Fatalf("with an unreadable file: %+v %v", info, err)
+		}
+	}
+	a := s.AutoBackup()
+	if a.Failures != 0 || a.LastError != "" {
+		t.Fatalf("counted as failing: %+v", a)
+	}
+	l := points(t, s)
+	auto := 0
+	for _, b := range l.Backups {
+		if b.Kind == "auto" {
+			auto++
+		}
+	}
+	if auto != 1 || len(l.Unreadable) != 1 || l.Unreadable[0] != bad {
+		t.Fatalf("list: %d auto, unreadable %v", auto, l.Unreadable)
+	}
+}
+
+// The schedule keeps wall-clock times: Go's monotonic reading stops while
+// the computer sleeps.
+func TestAutoBackupWallClock(t *testing.T) {
+	s, _ := newBackupService(t)
+	s.clock = time.Now // carries a monotonic reading
+	if _, err := s.SetAutoBackup(api.AutoBackupPatch{Enabled: ptr(true)}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.autoBackup(false); err != nil {
+		t.Fatal(err)
+	}
+	s.mu.Lock()
+	a := s.st.AutoBackup
+	s.mu.Unlock()
+	for _, v := range []time.Time{a.LastCheck, a.LastRun} {
+		if strings.Contains(v.String(), "m=") {
+			t.Fatalf("monotonic reading kept: %v", v)
+		}
 	}
 }
 
@@ -190,7 +284,7 @@ func TestAutoBackupDue(t *testing.T) {
 	if !s.autoBackupDue() {
 		t.Fatal("not due at first")
 	}
-	if _, err := s.autoBackup(false, "scheduled"); err != nil {
+	if _, err := s.autoBackup(false); err != nil {
 		t.Fatal(err)
 	}
 	now = now.Add(5 * time.Hour)
@@ -208,10 +302,8 @@ func TestAutoBackupDue(t *testing.T) {
 
 // The loop makes a due backup after its start delay.
 func TestAutoBackupLoop(t *testing.T) {
-	oldDelay, oldTick := autoBackupStartDelay, autoBackupTick
-	autoBackupStartDelay, autoBackupTick = 0, 10*time.Millisecond
-	defer func() { autoBackupStartDelay, autoBackupTick = oldDelay, oldTick }()
 	s, _ := newBackupService(t)
+	s.autoBackupTimes = func() (time.Duration, time.Duration) { return 0, 10 * time.Millisecond }
 	if _, err := s.SetAutoBackup(api.AutoBackupPatch{Enabled: ptr(true)}); err != nil {
 		t.Fatal(err)
 	}

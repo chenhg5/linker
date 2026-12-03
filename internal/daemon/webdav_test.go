@@ -117,7 +117,7 @@ func TestWebDAVUpload(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if r, err := s.TestWebDAV(ctx); err != nil || !r.OK || r.Files != 2 {
+	if r, err := s.TestWebDAV(ctx, api.WebDAVTestRequest{}); err != nil || !r.OK || r.Files != 2 {
 		t.Fatalf("test: %+v %v", r, err)
 	}
 	up, err := s.UploadWebDAV(ctx, api.WebDAVUploadRequest{})
@@ -192,7 +192,7 @@ func TestWebDAVFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	if _, err := s.TestWebDAV(ctx); err == nil || !strings.Contains(err.Error(), "401") {
+	if _, err := s.TestWebDAV(ctx, api.WebDAVTestRequest{}); err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("wrong password: %v", err)
 	}
 	for i := 0; i < 4; i++ {
@@ -227,5 +227,41 @@ func TestWebDAVFailures(t *testing.T) {
 	}
 	if _, err := s.UploadWebDAV(ctx, api.WebDAVUploadRequest{}); err == nil || !strings.Contains(err.Error(), "Linker on") {
 		t.Fatalf("via proxy while off: %v", err)
+	}
+}
+
+// The first setup saves a device name with a random suffix; a dry-run test
+// reads the password and makes no request; errors name no address, path
+// or secret.
+func TestWebDAVDeviceDryRunAndErrorText(t *testing.T) {
+	s, srv := webdavService(t)
+	w, err := s.SetWebDAV(api.WebDAVPatch{URL: ptr(srv.URL + "/dav/private-folder"), Username: ptr("alice"), Password: ptr(davPassword)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := defaultDevice()
+	if !strings.HasPrefix(w.Device, strings.TrimRight(base[:min(len(base), 27)], "-")+"-") || len(w.Device) != len(strings.TrimRight(base[:min(len(base), 27)], "-"))+5 {
+		t.Fatalf("device %q from %q", w.Device, base)
+	}
+	if again, _ := s.SetWebDAV(api.WebDAVPatch{Keep: ptr(5)}); again.Device != w.Device {
+		t.Fatalf("device changed: %q → %q", w.Device, again.Device)
+	}
+	before := srv.RequestCount()
+	if r, err := s.TestWebDAV(context.Background(), api.WebDAVTestRequest{DryRun: true}); err != nil || !r.DryRun {
+		t.Fatalf("dry run: %+v %v", r, err)
+	}
+	if n := srv.RequestCount(); n != before {
+		t.Fatalf("a dry run made %d requests", n-before)
+	}
+	// A broken secret store: the error is a fixed text.
+	if err := os.WriteFile(filepath.Join(s.home, "secrets", "key"), []byte("bad"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.UploadWebDAV(context.Background(), api.WebDAVUploadRequest{})
+	last := s.WebDAV().LastError
+	for _, bad := range []string{s.home, "private-folder", srv.URL, davPassword} {
+		if err == nil || strings.Contains(err.Error(), bad) || strings.Contains(last, bad) {
+			t.Fatalf("error %v / last %q holds %q", err, last, bad)
+		}
 	}
 }

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Silent start at login:** opened at login, the desktop app now starts in the menu bar or tray without its window (Settings, **Start silently at login**, on by default). If you already had **Open at login** on, Linker starts hidden from your next login; turn the new switch off to see the window as before. On a Linux desktop without tray icons the window still shows.
+- **Free the window when closed:** with this switch on (Settings, off by default), closing the window gives back the memory its page uses, about 300 MB; the tray icon and the proxy keep running, and the window is built again when you open it.
+
+**中文**
+
+- **登录时静默启动：** 登录时打开的桌面 App 现在只出现在菜单栏或托盘里，不弹出窗口（设置 → **登录时静默启动**，默认开）。原来开了 **开机启动** 的，下次登录起 Linker 会在后台启动；想像以前一样弹出窗口，关掉这个新开关即可。没有托盘图标的 Linux 桌面上仍会显示窗口。
+- **关闭窗口时释放内存：** 打开这个开关（设置里，默认关）后，关闭窗口会释放页面占用的内存（约 300 MB），只留托盘图标和代理在运行，再打开时重新建立窗口。
+
 ## v0.3.12
 
 **Downloads.** `Linker_v0.3.12_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.12_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.12_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.12_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.12_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.

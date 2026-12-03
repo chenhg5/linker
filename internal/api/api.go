@@ -147,6 +147,10 @@ type Change struct {
 	// ChangesMore counts the items left out of Changes, which keeps the
 	// first MaxChangeItems (an import of thousands of lines).
 	ChangesMore int `json:"changes_more,omitempty"`
+	// BackupID and BackupAt name the recovery point saved just before the
+	// change, when it saved one: what an Undo restores.
+	BackupID string     `json:"backup_id,omitempty"`
+	BackupAt *time.Time `json:"backup_at,omitempty"`
 }
 
 // MaxChangeItems bounds Change.Changes.
@@ -219,6 +223,12 @@ type NodeInfo struct {
 	Source string `json:"source"` // "profile" or "subscription:<name>"
 	// Via is the node or group this node connects through, if any.
 	Via string `json:"via,omitempty"`
+	// AddedBy is the override that added the node (docs/profile.md,
+	// "Overrides"); ChangedBy are the overrides whose patches changed it,
+	// each with the fields it changed (names only, never values; "via"
+	// when it sends the node via another one).
+	AddedBy   string               `json:"added_by,omitempty"`
+	ChangedBy []profile.NodeChange `json:"changed_by,omitempty"`
 }
 
 // NodeShare is GET /v1/nodes/share?name=<node>[&secrets=true]: one
@@ -445,6 +455,11 @@ const (
 // RuleList is GET /v1/rules.
 type RuleList struct {
 	Rules []RuleInfo `json:"rules"`
+	// Overrides are the rules overrides add, with where they go among
+	// Rules: the order in force is device rules, temporary rules and
+	// modules, the overrides' prepended rules, the profile's own rules,
+	// the overrides' appended rules, then the final MATCH.
+	Overrides []OverrideRule `json:"overrides,omitempty"`
 }
 
 // Rule sources: which page wrote a rule, or the role it plays.
@@ -465,6 +480,21 @@ type RuleInfo struct {
 	profile.Rule
 	Source string `json:"source,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// RemovedBy is the override that deletes this rule from the rules in
+	// force (it stays in the profile; switching the override off brings
+	// it back).
+	RemovedBy string `json:"removed_by,omitempty"`
+}
+
+// OverrideRule is a rule an override adds, in RuleList.Overrides: read
+// only here, it is edited in its override. Before is the index in
+// RuleList.Rules of the rule it goes before (the length of Rules for
+// none); several with the same Before keep their order.
+type OverrideRule struct {
+	profile.Rule
+	Override string `json:"override"`
+	Before   int    `json:"before"`
+	Error    string `json:"error,omitempty"`
 }
 
 // RuleTypes is GET /v1/rules/types: what a rule editor can offer.
@@ -645,6 +675,12 @@ type Request struct {
 	// last hop of Chain).
 	Via    string `json:"via,omitempty"`
 	Active bool   `json:"active,omitempty"`
+	// Layer is where the rule the connection matched comes from, as
+	// route explain says it: "override:<name>" (an override's rule),
+	// "module:<name>", a temporary rule's id; empty for the person's own
+	// rules, the final rule, or when not known (the configuration
+	// changed since).
+	Layer string `json:"layer,omitempty"`
 	// Why the connection failed, if it did, comes from core.Connection:
 	// error (the node and the kind of failure) and error_code (ReasonConn*).
 }
@@ -781,6 +817,13 @@ type Settings struct {
 	// run without asking. App only, like MenuBarSpeed: nil when unchanged
 	// (PUT) or outside the app (GET).
 	QuickLinksTrusted *[]string `json:"quick_links_trusted,omitempty"`
+	// LaunchSilently: opened at login, the app starts in the tray (menu
+	// bar) without its window (default true). LightweightWindow: closing
+	// the window frees it (its web view), leaving the tray and the core;
+	// opening it builds it again (default false). App only, like
+	// MenuBarSpeed: nil when unchanged (PUT) or outside the app (GET).
+	LaunchSilently    *bool `json:"launch_silently,omitempty"`
+	LightweightWindow *bool `json:"lightweight_window,omitempty"`
 	// LogLevel is the least important level the log keeps: trace, debug,
 	// info (default), warn or error. Kept on this computer, not in the
 	// profile. GET reports the level in force (LINKER_CORE_LOG wins).
@@ -809,6 +852,8 @@ type SettingsPatch struct {
 	LaunchAtLogin        *bool                         `json:"launch_at_login,omitempty"`
 	MenuBarSpeed         *bool                         `json:"menu_bar_speed,omitempty"`
 	QuickLinksTrusted    *[]string                     `json:"quick_links_trusted,omitempty"`
+	LaunchSilently       *bool                         `json:"launch_silently,omitempty"`
+	LightweightWindow    *bool                         `json:"lightweight_window,omitempty"`
 	LogLevel             *string                       `json:"log_level,omitempty"`
 	// Android replaces the android section as a whole; per_app "off" with
 	// no apps removes it.
@@ -1272,10 +1317,17 @@ type Checkpoint struct {
 
 type BackupList struct {
 	Backups []backup.Info `json:"backups"`
+	// Unreadable are the IDs of backup files that could not be read
+	// (damaged or not Linker's): left out of Backups, never removed.
+	Unreadable []string `json:"unreadable,omitempty"`
 }
 type RestorePreviewRequest struct {
 	Data     string `json:"data,omitempty"`
 	BackupID string `json:"backup_id,omitempty"`
+	// ExpectRevision, when set, refuses the preview (conflict) unless the
+	// profile is still at this revision: an Undo of one change must not
+	// also throw away the changes made after it.
+	ExpectRevision string `json:"expect_revision,omitempty"`
 	// WebDAVFile is a backup in the WebDAV folder (GET
 	// /v1/backups/webdav/files); Passphrase opens an encrypted one, else
 	// the saved passphrase does. Write-only.

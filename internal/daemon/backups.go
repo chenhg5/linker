@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -66,6 +67,11 @@ func (s *Service) saveBackupLocked(reason string) (backup.Info, error) {
 		return backup.Info{}, errorf(api.CodeInvalid, "check the current profile", "cannot snapshot current configuration")
 	}
 	info, err := s.backupStore().Save(d, reason)
+	if errors.Is(err, backup.ErrNotPruned) {
+		// Saved: the change may go ahead; the folder just grows.
+		s.event("backup", "%v", err)
+		return info, nil
+	}
 	if err != nil {
 		return info, errorf(api.CodeInternal, "check free disk space and backup directory permissions; configuration was not replaced", "%v", err)
 	}
@@ -127,11 +133,11 @@ func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, e
 func (s *Service) ListBackups() (api.BackupList, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	list, err := s.allBackupsLocked()
+	list, unreadable, err := s.allBackupsLocked()
 	if err != nil {
 		return api.BackupList{}, errorf(api.CodeInternal, "check the backup directory", "cannot list recovery points")
 	}
-	return api.BackupList{Backups: list}, nil
+	return api.BackupList{Backups: list, Unreadable: unreadable}, nil
 }
 
 // checkRestoreLocked validates against current resources without changing
@@ -185,6 +191,9 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if req.ExpectRevision != "" && req.ExpectRevision != s.rev {
+		return api.RestorePreview{}, reason(actFirst(errorf(api.CodeConflict, "open Backup & restore to see what restoring that point would undo", "the profile changed after that change (revision is %s, expected %s); undoing it now would also undo the later changes", s.rev, req.ExpectRevision)), api.ReasonProfileConflict)
+	}
 	var d *backup.Document
 	var err error
 	source := "before backup import"

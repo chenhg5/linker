@@ -1179,6 +1179,166 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: overrides stay a quiet link; create one with a rule (preview first), list it, switch it off; Clash Verge Rev import dry run", async () => {
+      const body = lines(["Ovr HK 1", "Ovr JP 1"], 25000);
+      const srv = http.createServer((_, res) => res.end(body));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const names = async () => (await api("GET", "/v1/overrides")).overrides.map((o) => o.name);
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Ovr", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        if ((await names()).length) throw new Error(`overrides before the test: ${await names()}`);
+        await go("subscriptions");
+        // No overrides: quiet links only, no card and no count.
+        const card = page.locator("main .card", { hasText: "Smoke Ovr" });
+        const link = card.locator("[data-overrides-link]");
+        await link.waitFor();
+        if ((await link.innerText()).trim() !== "Overrides") throw new Error(`card link: ${await link.innerText()}`);
+        const all = page.locator(`main [data-overrides-scope="all"]`);
+        if ((await all.innerText()).trim() !== "Overrides for all subscriptions" || (await all.evaluate((e) => e.classList.contains("card")))) throw new Error("the all-subscriptions row is not a quiet link");
+        // Create one with a rule through the editor.
+        await link.click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText("No overrides yet.").waitFor();
+        await dialog.getByRole("button", { name: "New override" }).click();
+        await dialog.getByText("Before your rules").waitFor();
+        if ((await dialog.locator("[data-scope]").innerText()).trim() !== "Smoke Ovr") throw new Error("scope is not fixed to the subscription");
+        await dialog.getByPlaceholder("My fixes").fill("Smoke override");
+        await dialog.getByRole("button", { name: "Add rule" }).first().click();
+        await dialog.getByRole("button", { name: "Text", exact: true }).click();
+        await dialog.locator("form textarea").fill("DOMAIN-SUFFIX,smoke-ovr.example,DIRECT");
+        await dialog.getByText("Valid rule").waitFor();
+        await dialog.locator("form").locator("..").getByRole("button", { name: "Add rule", exact: true }).click();
+        await dialog.locator('[data-rule="prepend"]', { hasText: "smoke-ovr.example" }).waitFor();
+        if (await dialog.getByRole("button", { name: "Save", exact: true }).count()) throw new Error("Save offered before a preview");
+        await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+        const preview = dialog.locator("[data-preview]");
+        await preview.getByText("DOMAIN-SUFFIX,smoke-ovr.example,DIRECT", { exact: false }).waitFor();
+        if ((await names()).length) throw new Error("the preview saved");
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await until(async () => (await names()).includes("Smoke override"), "the override saved");
+        await page.getByRole("button", { name: "Undo" }).waitFor();
+        await dialog.locator('[data-override="Smoke override"]').waitFor();
+        await until(async () => (await link.innerText()).trim() === "1 override", "the card counts it");
+        // Switch it off.
+        await dialog.getByRole("switch", { name: "Override Smoke override on or off" }).click();
+        await until(async () => (await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke override")?.enabled === false, "switched off");
+        await until(async () => (await link.innerText()).includes("1 off"), "the card says it is off");
+        // Switching on an override with a security change previews it first.
+        await api("POST", "/v1/overrides/set", { override: { name: "Smoke lax", scope: "subscription:Smoke Ovr", enabled: false, nodes: { add: [{ name: "Smoke lax node", type: "trojan", server: "lax.example", port: 443, password: "smoke-pw", tls: { enabled: true, insecure: true } }] } } });
+        await dialog.locator('[data-override="Smoke lax"]').waitFor();
+        await dialog.getByRole("switch", { name: "Override Smoke lax on or off" }).click();
+        const ask = dialog.locator("[data-enable-preview]");
+        await ask.getByText("Security change", { exact: true }).waitFor();
+        if ((await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke lax")?.enabled !== false) throw new Error("switched on before the security change was confirmed");
+        await ask.getByRole("button", { name: "Switch on", exact: true }).click();
+        await until(async () => (await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke lax")?.enabled !== false, "switched on after confirming");
+        // Clash Verge Rev import: a dry run lists the change and what is skipped.
+        await dialog.getByRole("button", { name: "Import from Clash Verge Rev" }).click();
+        const cvr = page.getByRole("dialog");
+        await cvr.getByLabel("Override file").fill("prepend:\n  - DOMAIN-SUFFIX,cvr-smoke.example,DIRECT\n  - MATCH,DIRECT\n");
+        await cvr.getByRole("button", { name: "Preview", exact: true }).click();
+        const res = cvr.locator("[data-cvr-preview]");
+        await res.getByText("cvr-smoke.example", { exact: false }).waitFor();
+        await res.getByText("Not imported").waitFor();
+        if ((await names()).includes("cvr")) throw new Error("the CVR dry run saved");
+        const found = await overflow(page);
+        if (found.length) throw new Error(found.join("; "));
+        await cvr.getByRole("button", { name: "Close", exact: true }).click();
+        await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+      } finally {
+        for (const n of await names()) await api("POST", "/v1/overrides/remove", { name: n });
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Ovr")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Ovr"] });
+        srv.close();
+      }
+    });
+
+    await step(page, problems, shots, "Overrides elsewhere: Lines and Policy groups tag added and changed nodes; Rules lists override rules read only in place, struck-through deletions; Edit opens the override", async () => {
+      const body = lines(["Mark HK 1", "Mark JP 1"], 25100);
+      const srv = http.createServer((_, res) => res.end(body));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Marks", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await api("POST", "/v1/overrides/set", {
+          override: {
+            name: "Smoke marks",
+            scope: "subscription:Smoke Marks",
+            nodes: { patch: [{ match: "Mark HK", via: "US West" }], add: [{ name: "Smoke added", type: "trojan", server: "added.example", port: 443, password: "smoke-pw" }] },
+            rules: { prepend: ["DOMAIN-SUFFIX,smoke-mark.example,DIRECT"], delete: ["PROCESS-NAME,Telegram,Proxy"] },
+          },
+        });
+        const nodes = (await api("GET", "/v1/nodes")).nodes;
+        const hk = nodes.find((n) => n.name.includes("Mark HK 1"));
+        if (nodes.find((n) => n.name === "Smoke added")?.added_by !== "Smoke marks" || hk?.changed_by?.[0]?.override !== "Smoke marks" || hk.changed_by[0].fields.join() !== "via") throw new Error(`nodes api: ${JSON.stringify(nodes.map((n) => [n.name, n.added_by, n.changed_by]))}`);
+
+        // Lines: quiet tags on the added and the changed line; the tag
+        // opens the override, not the line.
+        await go("locations");
+        const added = page.locator('main [data-line="Smoke added"] [data-override-mark]');
+        await added.waitFor();
+        if ((await added.innerText()).trim() !== "Added by override Smoke marks") throw new Error(`added tag: ${await added.innerText()}`);
+        const changed = page.locator('main [data-line*="Mark HK 1"] [data-override-mark]');
+        if ((await changed.innerText()).trim() !== "Changed by override Smoke marks") throw new Error(`changed tag: ${await changed.innerText()}`);
+        if ((await changed.getAttribute("title")) !== "Override Smoke marks changes: via") throw new Error(`changed title: ${await changed.getAttribute("title")}`);
+        if (await page.locator('main [data-line*="Mark JP 1"] [data-override-mark]').count()) throw new Error("a line no override touched is tagged");
+        const before = (await api("GET", "/v1/groups")).find?.((g) => g.name === "Proxy")?.selected;
+        await changed.click();
+        const editor = page.getByRole("dialog", { name: "Override Smoke marks" });
+        await editor.waitFor();
+        const after = (await api("GET", "/v1/groups")).find?.((g) => g.name === "Proxy")?.selected;
+        if (before !== after) throw new Error("clicking the tag picked the line");
+        await editor.getByRole("button", { name: "Close", exact: true }).click();
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`Lines ${width}px: ${found.join("; ")}`);
+        }
+        await page.setViewportSize({ width: 1100, height: 800 });
+
+        // Policy groups: the same tags in All nodes; no Remove for a node
+        // an override added (it is not in the profile's proxies).
+        await go("policies");
+        const row = page.locator("main tr", { hasText: "Smoke added" });
+        await row.locator("[data-override-mark]", { hasText: "Added by override Smoke marks" }).waitFor();
+        if (await row.getByRole("button", { name: "Remove Smoke added" }).count()) throw new Error("Remove offered for a node an override added");
+
+        // Rules: the override's rule in its place (after the device rule,
+        // before your own), read only; the rule it deletes struck through.
+        await go("rules");
+        const orow = page.locator('main [data-override-rule="Smoke marks"]');
+        await orow.waitFor();
+        if (!(await orow.innerText()).includes("smoke-mark.example") || !(await orow.innerText()).includes("From override Smoke marks")) throw new Error(`override row: ${await orow.innerText()}`);
+        const order = await page.locator("main tbody tr").evaluateAll((rs) => rs.map((r) => (r.dataset.overrideRule ? "O" : r.innerText.includes("192.0.2.23") ? "D" : r.innerText.includes("Telegram") ? "T" : r.innerText.includes("example.com") ? "E" : "")).filter(Boolean).join(""));
+        if (order !== "DTOE" && order !== "DOTE") throw new Error(`order: ${order}`);
+        await orow.hover();
+        const controls = await orow.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+        if (controls.length !== 1 || controls[0] !== "Open override Smoke marks") throw new Error(`override row controls: ${controls}`);
+        if (await orow.getAttribute("draggable")) throw new Error("override row draggable");
+        const gone = page.locator('main tr[data-removed-by="Smoke marks"]');
+        await gone.getByText("Removed by override Smoke marks").waitFor();
+        if (!(await gone.locator(".line-through").count())) throw new Error("deleted rule not struck through");
+        // Own rules keep their numbers: the endpoints count only them.
+        const own = (await api("GET", "/v1/rules")).rules;
+        if (own.some((r) => r.line.includes("smoke-mark.example")) || own.find((r) => r.line.startsWith("PROCESS-NAME,Telegram"))?.removed_by !== "Smoke marks") throw new Error("rules list");
+        await orow.locator("[data-override-edit]", { hasText: "Edit" }).click();
+        const ed = page.getByRole("dialog", { name: "Override Smoke marks" });
+        await ed.waitFor();
+        await ed.locator('[data-rule="prepend"]', { hasText: "smoke-mark.example" }).waitFor();
+        await ed.getByRole("button", { name: "Close", exact: true }).click();
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`Rules ${width}px: ${found.join("; ")}`);
+        }
+      } finally {
+        await page.setViewportSize({ width: 1100, height: 800 });
+        if ((await api("GET", "/v1/overrides")).overrides.some((o) => o.name === "Smoke marks")) await api("POST", "/v1/overrides/remove", { name: "Smoke marks" });
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Marks")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Marks"] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Settings › Version: one row per update state; release notes in a dialog, in the page's language", async () => {
       // The update API is answered here: Linker must not download a real
       // release in a test.
@@ -1720,6 +1880,7 @@ async function languageAndKeys(browser, base, api, shots) {
       await page.route("**/v1/app", app);
       await page.route("**/v1/app/action", action);
       await page.route("**/v1/app/action/*", answer);
+      await page.route("**/v1/app/clash-links", (r) => r.fulfill({ json: { supported: false, on: false } }));
       await page.goto(`${base}/#home`);
       await page.reload();
       const dlg = page.getByRole("dialog", { name: "Allow this link?" });
@@ -1787,7 +1948,39 @@ async function languageAndKeys(browser, base, api, shots) {
       await page.unroute("**/v1/app/action/*", answer);
       await page.unroute("**/v1/app/action", action);
       await page.unroute("**/v1/app", app);
+      await page.unroute("**/v1/app/clash-links");
     });
+    await step(page, problems, shots, "Settings: the clash:// takeover switch (desktop app only) asks the app to turn it on", async () => {
+      let state = { supported: true, on: false };
+      const puts = [];
+      await page.route("**/v1/app", (r) => r.fulfill({ json: { app: true, restart: true } }));
+      await page.route("**/v1/app/action", (r) => r.fulfill({ status: 204, body: "" }));
+      await page.route("**/v1/app/clash-links", (r) => {
+        if (r.request().method() === "PUT") {
+          puts.push(r.request().postDataJSON());
+          state = { ...state, on: r.request().postDataJSON().on };
+        }
+        return r.fulfill({ json: state });
+      });
+      await page.goto(`${base}/#settings`);
+      await page.reload();
+      const sw = page.getByRole("switch", { name: "Open clash:// links" });
+      await sw.waitFor({ timeout: 8000 });
+      if ((await sw.getAttribute("aria-checked")) !== "false") throw new Error("the takeover starts on");
+      await sw.scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shots, "settings-clash-links.png") });
+      await sw.click();
+      await until(async () => (await sw.getAttribute("aria-checked")) === "true", "switch on");
+      if (JSON.stringify(puts) !== JSON.stringify([{ on: true }])) throw new Error(`puts ${JSON.stringify(puts)}`);
+      await page.unroute("**/v1/app/clash-links");
+      await page.unroute("**/v1/app/action");
+      await page.unroute("**/v1/app");
+      // Outside the desktop app the row is not there (and nothing asks for it).
+      await page.reload();
+      await page.getByRole("switch").first().waitFor();
+      if (await page.getByRole("switch", { name: "Open clash:// links" }).count()) throw new Error("the switch shows without the app");
+    });
+
     await step(page, problems, shots, "dialogs: focus moves in, Tab stays inside, Esc closes and gives focus back", async () => {
       await page.goto(`${base}/#locations`);
       await page.reload();

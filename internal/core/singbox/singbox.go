@@ -75,15 +75,26 @@ func parse(ctx context.Context, config []byte) (option.Options, error) {
 // Check implements core.Core: it parses the config and builds (but does
 // not start) a box, which catches unknown fields and bad references.
 func (c *Core) Check(config []byte) error {
+	_, err := c.CheckRules(config)
+	return err
+}
+
+// CheckRules implements core.RuleChecker: Check, and the text of each
+// route rule as Connections reports it (cleanRule).
+func (c *Core) CheckRules(config []byte) ([]string, error) {
 	ctx, cancel := context.WithCancel(c.baseContext())
 	defer cancel()
 	opts, err := parse(ctx, config)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	b, err := box.New(box.Options{Options: opts, Context: ctx})
 	if err != nil {
-		return fmt.Errorf("sing-box: %w", err)
+		return nil, fmt.Errorf("sing-box: %w", err)
+	}
+	var names []string
+	for _, r := range b.Router().Rules() {
+		names = append(names, cleanRule(r.String()))
 	}
 	// A WireGuard endpoint builds its network stack when created but
 	// registers the stack's cleanup only when it starts, and a checked
@@ -97,7 +108,10 @@ func (c *Core) Check(config []byte) error {
 	}
 	err = b.Close()
 	_ = scope.Close()
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return names, nil
 }
 
 // baseContext is the box context, with the platform interface when the

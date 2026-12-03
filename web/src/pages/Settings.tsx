@@ -106,6 +106,24 @@ export default function Settings() {
   useEffect(() => {
     api.appInfo().then((v) => setWeb(!!v?.web));
   }, []);
+  // clash:// links: the desktop app answers; elsewhere the row is hidden.
+  const [clash, setClashState] = useState<{ supported: boolean; on: boolean } | null>(null);
+  const [clashBusy, setClashBusy] = useState(false);
+  useEffect(() => {
+    api.appInfo().then((v) => (v?.app ? api.clashLinks().then(setClashState) : undefined));
+  }, []);
+  const setClash = async (on: boolean) => {
+    setClashBusy(true);
+    try {
+      setClashState(await api.setClashLinks(on));
+    } catch (e) {
+      toast.fail(e);
+      // Show what the system has now (macOS may confirm a takeover later).
+      api.clashLinks().then((v) => v && setClashState(v));
+    } finally {
+      setClashBusy(false);
+    }
+  };
   const load = () =>
     api.settings().then(
       (v) => (setS(v), setLoadError(undefined)),
@@ -132,6 +150,8 @@ export default function Settings() {
       if (!("launch_at_login" in patch)) delete body.launch_at_login;
       if (!("menu_bar_speed" in patch)) delete body.menu_bar_speed;
       if (!("quick_links_trusted" in patch)) delete body.quick_links_trusted;
+      if (!("launch_silently" in patch)) delete body.launch_silently;
+      if (!("lightweight_window" in patch)) delete body.lightweight_window;
       setS({ ...s, ...patch });
       const ch = await api.putSettings(body);
       if (ch.summary_code !== "settings.unchanged" && ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
@@ -244,9 +264,24 @@ export default function Settings() {
               onChange={(v) => save({ launch_at_login: v })}
             />
           </Row>
+          {s.launch_silently !== undefined && (
+            <Row title={t("set.silent")} hint={t("set.silent.hint")}>
+              <Switch label={t("set.silent")} on={s.launch_silently} disabled={busy} onChange={(v) => save({ launch_silently: v })} />
+            </Row>
+          )}
+          {s.lightweight_window !== undefined && (
+            <Row title={t("set.light")} hint={t("set.light.hint")}>
+              <Switch label={t("set.light")} on={s.lightweight_window} disabled={busy} onChange={(v) => save({ lightweight_window: v })} />
+            </Row>
+          )}
           {s.menu_bar_speed !== undefined && (
             <Row title={t("set.menuSpeed")} hint={t("set.menuSpeed.hint")}>
               <Switch label={t("set.menuSpeed")} on={s.menu_bar_speed} disabled={busy} onChange={(v) => save({ menu_bar_speed: v })} />
+            </Row>
+          )}
+          {clash?.supported && (
+            <Row title={t("link.clash")} hint={t("link.clashHint")}>
+              <Switch label={t("link.clash")} on={clash.on} disabled={clashBusy} onChange={setClash} />
             </Row>
           )}
           {s.quick_links_trusted !== undefined && (

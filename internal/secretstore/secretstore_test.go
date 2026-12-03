@@ -2,11 +2,13 @@ package secretstore
 
 import (
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -209,10 +211,108 @@ func TestOpenKind(t *testing.T) {
 	if want == "" || (runtime.GOOS == "darwin" && os.Geteuid() == 0) {
 		want = KindFile
 	}
+	if runtime.GOOS == "darwin" && info.Kind == KindFile && info.Note != "" {
+		want = KindFile // a runner with no login keychain
+	}
 	if info.Kind != want {
 		t.Fatalf("%s: kind %q, want %q", runtime.GOOS, info.Kind, want)
 	}
 	if runtime.GOOS == "darwin" && os.Geteuid() == 0 && info.Note == "" {
 		t.Fatal("no note for the root fallback")
+	}
+}
+
+// macOS falls back to the encrypted file, and says why, when there is
+// no keychain to use.
+func TestDarwinStoreFallbacks(t *testing.T) {
+	home := t.TempDir()
+	has := func(string, ...string) ([]byte, int, error) {
+		return []byte(`    "/Users/me/Library/Keychains/login.keychain-db"`), 0, nil
+	}
+	none := func(string, ...string) ([]byte, int, error) {
+		return []byte("security: SecKeychainCopyDefault: A default keychain could not be found."), 1, fmt.Errorf("security exited 1")
+	}
+	for _, c := range []struct {
+		euid int
+		run  runner
+		kind string
+	}{{501, has, KindKeychain}, {0, has, KindFile}, {501, nil, KindFile}, {501, none, KindFile}} {
+		info := darwinStore(home, c.euid, c.run).Info()
+		if info.Kind != c.kind || (c.kind == KindFile && (info.Note == "" || info.Code == "")) {
+			t.Fatalf("euid %d: %+v", c.euid, info)
+		}
+	}
+}
+
+// A damaged key is reported as damaged, and the next Set moves it aside
+// and starts over instead of failing for good.
+func TestFileStoreRecoversFromDamagedKey(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "secrets")
+	s := NewFileStore(dir)
+	if err := s.Set("webdav-password", secret); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "key"), []byte("short"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Get("webdav-password"); !errors.Is(err, ErrKeyDamaged) {
+		t.Fatalf("damaged key: %v", err)
+	}
+	if err := s.Set("webdav-password", "new value"); err != nil {
+		t.Fatal(err)
+	}
+	if v, ok, err := s.Get("webdav-password"); err != nil || !ok || v != "new value" {
+		t.Fatalf("after a new key: %q %v %v", v, ok, err)
+	}
+	aside, _ := filepath.Glob(filepath.Join(dir, "key.damaged-*"))
+	if len(aside) != 1 {
+		t.Fatalf("damaged key not kept aside: %v", aside)
+	}
+	// Other secrets made under the old key now say so.
+	if err := os.Remove(filepath.Join(dir, "key")); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Get("webdav-password"); !errors.Is(err, ErrKeyMissing) {
+		t.Fatalf("missing key: %v", err)
+	}
+	if err := s.Set("backup-passphrase", "x"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := s.Get("webdav-password"); !errors.Is(err, ErrDamaged) {
+		t.Fatalf("secret under the old key: %v", err)
+	}
+}
+
+// Sets at the same time, from one store or several over the same folder,
+// all end up readable: one key, no shared temporary file.
+func TestFileStoreConcurrentSets(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "secrets")
+	var wg sync.WaitGroup
+	errs := make(chan error, 32)
+	for i := range 32 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			s := NewFileStore(dir)
+			name := fmt.Sprintf("s-%d", i%16)
+			if err := s.Set(name, name); err != nil {
+				errs <- err
+			}
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Fatal(err)
+	}
+	s := NewFileStore(dir)
+	for i := range 16 {
+		name := fmt.Sprintf("s-%d", i)
+		if v, ok, err := s.Get(name); err != nil || !ok || v != name {
+			t.Fatalf("%s: %q %v %v", name, v, ok, err)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(dir, "*.tmp")); len(left) > 0 {
+		t.Fatalf("temporary files left: %v", left)
 	}
 }

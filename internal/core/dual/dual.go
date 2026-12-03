@@ -116,6 +116,15 @@ func (d *Core) Name() string              { return d.cur().Name() }
 func (d *Core) Version() string           { return d.Local.Version() }
 func (d *Core) Check(config []byte) error { return d.Local.Check(config) }
 
+// CheckRules implements core.RuleChecker when the local core does: both
+// cores run the same sing-box, so they name rules alike.
+func (d *Core) CheckRules(config []byte) ([]string, error) {
+	if rc, ok := d.Local.(core.RuleChecker); ok {
+		return rc.CheckRules(config)
+	}
+	return nil, d.Local.Check(config)
+}
+
 // SwitchRetry is how long Start keeps trying a busy address right after a
 // switch. Connections the other core closed linger (TIME_WAIT, about 30
 // seconds on macOS), and macOS does not let another user bind a port

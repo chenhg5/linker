@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { CloudDownload, CloudUpload, Loader2, PlugZap, TriangleAlert } from "lucide-react";
 import { api, type RestoreSource, type WebDAVFile, type WebDAVPatch } from "../api";
-import { dateLocale, useT } from "../i18n";
+import { dateLocale, useT, type Key } from "../i18n";
 import { Switch, usePoll, useToast } from "./ui";
 
 // isHTTP: an http address, so the plain-text warning shows while
 // typing (the daemon decides which http addresses it accepts).
 const isHTTP = (url: string) => /^http:\/\//i.test(url.trim());
+
+const STORE_NOTES = ["root", "no_tool", "no_keychain"];
 
 // WebDAVCard sets up uploading backups to a WebDAV folder. The password
 // and passphrase are write-only: the fields stay empty and say whether
@@ -20,6 +22,7 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [passphrase, setPassphrase] = useState("");
+  const [device, setDevice] = useState("");
   const [loaded, setLoaded] = useState(false);
   // Restore: the folder's backups, and the passphrase typed for one.
   const [files, setFiles] = useState<WebDAVFile[]>();
@@ -29,6 +32,7 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
     if (data && !loaded) {
       setURL(data.url ?? "");
       setUser(data.username ?? "");
+      setDevice(data.device ?? "");
       setLoaded(true);
     }
   }, [data, loaded]);
@@ -36,7 +40,8 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
   const d = data;
   const when = (iso?: string) =>
     iso ? new Date(iso).toLocaleString(dateLocale(lang), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }) : "—";
-  const dirty = url.trim() !== (d.url ?? "") || user.trim() !== (d.username ?? "") || password !== "" || passphrase !== "";
+  const dirty =
+    url.trim() !== (d.url ?? "") || user.trim() !== (d.username ?? "") || device.trim() !== (d.device ?? "") || password !== "" || passphrase !== "";
 
   const apply = async (p: WebDAVPatch, what: "save" | "" = "") => {
     setBusy(what || "save");
@@ -46,6 +51,7 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
       setPassphrase("");
       setURL(next.url ?? "");
       setUser(next.username ?? "");
+      setDevice(next.device ?? "");
       reload();
       if (what === "save") toast.ok(t("webdav.saved"));
       return next;
@@ -57,6 +63,7 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
   };
   const save = () => {
     const p: WebDAVPatch = { url: url.trim(), username: user.trim() };
+    if (device.trim() !== (d.device ?? "")) p.device = device.trim();
     if (password) p.password = password;
     if (passphrase) p.passphrase = passphrase;
     return apply(p, "save");
@@ -122,7 +129,14 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
           <input className="field w-full" value={user} onChange={(e) => setUser(e.target.value)} autoComplete="off" data-webdav-user />
         </label>
         <label className="space-y-1">
-          <span className="text-muted">{t("webdav.password")}</span>
+          <span className="flex items-center justify-between text-muted">
+            {t("webdav.password")}
+            {d.password_set && (
+              <button type="button" className="text-[11.5px] text-accent hover:underline disabled:opacity-50" disabled={!!busy} onClick={() => apply({ clear_password: true })} data-webdav-forget-password>
+                {t("webdav.forget")}
+              </button>
+            )}
+          </span>
           <input
             className="field w-full"
             type="password"
@@ -158,6 +172,18 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
           aria-label={t("webdav.passphrase")}
           data-webdav-passphrase
         />
+        {d.passphrase_set && (
+          <button
+            type="button"
+            className="ml-2 text-[11.5px] text-accent hover:underline disabled:opacity-50"
+            disabled={!!busy || d.include_secrets}
+            title={d.include_secrets ? t("webdav.forgetPassphraseHint") : undefined}
+            onClick={() => apply({ clear_passphrase: true })}
+            data-webdav-forget-passphrase
+          >
+            {t("webdav.forget")}
+          </button>
+        )}
       </div>
       <div className="grid gap-3 text-[12.5px] sm:grid-cols-2">
         <label className="flex items-center justify-between gap-3">
@@ -171,6 +197,10 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
                 </option>
               ))}
           </select>
+        </label>
+        <label className="flex items-center justify-between gap-3">
+          <span className="text-muted">{t("webdav.deviceName")}</span>
+          <input className="field h-8 w-40" value={device} maxLength={32} onChange={(e) => setDevice(e.target.value)} spellCheck={false} autoComplete="off" data-webdav-device />
         </label>
         <label className="flex cursor-pointer items-center gap-2.5 text-[12px]">
           <input type="checkbox" checked={d.via_proxy} disabled={!!busy} onChange={(e) => apply({ via_proxy: e.target.checked })} />
@@ -238,7 +268,11 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
           )}
         </div>
       )}
-      {d.secret_store.note && <p className="text-[11.5px] text-muted">{d.secret_store.note}</p>}
+      {d.secret_store.note && (
+        <p className="text-[11.5px] text-muted">
+          {STORE_NOTES.includes(d.secret_store.note_code ?? "") ? t(`webdav.storeNote.${d.secret_store.note_code}` as Key) : d.secret_store.note}
+        </p>
+      )}
       {d.last_error && (
         <p className="rounded-lg bg-bad/10 px-3 py-2 text-[12px] text-bad" role="alert">
           {t("webdav.failed", { n: d.failures ?? 1 })} {d.last_error}

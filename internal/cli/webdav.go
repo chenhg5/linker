@@ -210,12 +210,17 @@ func webdavCommands() []*Command {
 			Human: humanRestoreBackup,
 		},
 		{
-			Noun: "webdav", Verb: "test", Summary: "check the WebDAV folder: make or find it, write a probe file, list and remove it",
+			Noun: "webdav", Verb: "test", DryRun: true, Summary: "check the WebDAV folder: make or find it, write a probe file, list and remove it",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.WebDAVTest](ctx, e, http.MethodPost, "/v1/backups/webdav/test", struct{}{})
+				return do[api.WebDAVTest](ctx, e, http.MethodPost, "/v1/backups/webdav/test", api.WebDAVTestRequest{DryRun: dry(e)})
 			},
 			Human: func(w io.Writer, v any) {
-				fmt.Fprintf(w, "WebDAV works: %d other files in the folder\n", v.(api.WebDAVTest).Files)
+				t := v.(api.WebDAVTest)
+				if t.DryRun {
+					fmt.Fprintln(w, "the setting and password are in order; the server was not contacted")
+					return
+				}
+				fmt.Fprintf(w, "WebDAV works: %d other files in the folder\n", t.Files)
 			},
 		},
 		{

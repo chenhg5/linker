@@ -43,6 +43,9 @@ type WebDAV struct {
 type SecretStoreInfo struct {
 	Kind string `json:"kind"`
 	Note string `json:"note,omitempty"`
+	// NoteCode says why the encrypted file is used where a system store
+	// was expected (root, no_tool, no_keychain), for a translated text.
+	NoteCode string `json:"note_code,omitempty"`
 }
 
 // WebDAVPatch is PATCH /v1/backups/webdav: only the fields given change.
@@ -68,8 +71,15 @@ type WebDAVPatch struct {
 // WebDAVTest is POST /v1/backups/webdav/test: the folder was made (or
 // found), a probe file written, listed and removed.
 type WebDAVTest struct {
-	OK    bool `json:"ok"`
-	Files int  `json:"files"` // files in the folder
+	DryRun bool `json:"dry_run,omitempty"`
+	OK     bool `json:"ok"`
+	Files  int  `json:"files"` // files in the folder
+}
+
+// WebDAVTestRequest is POST /v1/backups/webdav/test. With DryRun the
+// setting and password are checked and the server is not contacted.
+type WebDAVTestRequest struct {
+	DryRun bool `json:"dry_run,omitempty"`
 }
 
 // WebDAVUploadRequest is POST /v1/backups/webdav/upload.

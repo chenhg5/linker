@@ -290,17 +290,47 @@ overrides:
 // startServer runs a separate sing-box with a Shadowsocks inbound.
 func startServer(t *testing.T, port int, password string) *Core {
 	t.Helper()
+	s, err := tryServer(port, password)
+	if err != nil {
+		t.Fatalf("server: %v", err)
+	}
+	t.Cleanup(func() { _ = s.Stop() })
+	return s
+}
+
+func tryServer(port int, password string) (*Core, error) {
 	cfg := fmt.Sprintf(`{
   "log": {"level": "error"},
   "inbounds": [{"type": "shadowsocks", "listen": "127.0.0.1", "listen_port": %d, "method": "aes-128-gcm", "password": %q}],
   "outbounds": [{"type": "direct"}]
 }`, port, password)
 	s := New()
-	if err := s.Start([]byte(cfg)); err != nil {
-		t.Fatalf("server: %v", err)
+	return s, s.Start([]byte(cfg))
+}
+
+// serverOnFreePort starts a Shadowsocks server on a free port and returns
+// the port. Test packages run at the same time, so a port FreePort found
+// can be taken before the server binds it: then it tries another.
+func serverOnFreePort(t *testing.T, password string) (int, *Core) {
+	t.Helper()
+	for try := 0; ; try++ {
+		port := freePort(t)
+		s, err := tryServer(port, password)
+		if err == nil {
+			t.Cleanup(func() { _ = s.Stop() })
+			return port, s
+		}
+		if try >= 3 || !portBusy(err) {
+			t.Fatalf("server: %v", err)
+		}
 	}
-	t.Cleanup(func() { _ = s.Stop() })
-	return s
+}
+
+// portBusy reports a listen that failed because the port was taken
+// (Unix and Windows wording).
+func portBusy(err error) bool {
+	m := err.Error()
+	return strings.Contains(m, "address already in use") || strings.Contains(m, "Only one usage of each socket address")
 }
 
 func get(t *testing.T, proxyPort int, target string) (string, error) {
@@ -332,8 +362,7 @@ func TestEndToEndShadowsocks(t *testing.T) {
 	}))
 	defer backend.Close()
 
-	ssPort := freePort(t)
-	startServer(t, ssPort, "e2e-secret")
+	ssPort, _ := serverOnFreePort(t, "e2e-secret")
 	mixed := freePort(t)
 	y := fmt.Sprintf(`
 mode: rule
