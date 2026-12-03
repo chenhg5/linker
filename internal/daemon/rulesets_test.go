@@ -3,6 +3,7 @@ package daemon
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -139,6 +140,8 @@ func TestRuleSetsGeoAndLists(t *testing.T) {
 
 	// Asked for, a first copy in use: dry run says it reloads, then it does.
 	geoPath := ruleListFile(s.ruleListBase("__linker_geo_geoip-cn"), "binary")
+	quoted, _ := json.Marshal(geoPath) // as the config writes it (Windows: \\)
+	inConfig := `"path": ` + string(quoted)
 	before, _ := os.ReadFile(geoPath)
 	serve("/SagerNet/sing-geoip/rule-set/geoip-cn.srs", []byte("SRS geoip-cn v2"))
 	dry, err := s.UpdateRuleSets(ctx, api.RuleSetUpdate{Names: []string{"GEOIP-CN"}, DryRun: true})
@@ -153,7 +156,7 @@ func TestRuleSetsGeoAndLists(t *testing.T) {
 	if err != nil || res.Reload != "reloaded" || len(res.Results) != 1 || !res.Results[0].Changed || count() != n+1 {
 		t.Fatalf("first copy: %+v %v (%d loads)", res, err, count()-n)
 	}
-	if !strings.Contains(cfg(), `"path": "`+geoPath) || find("geoip-cn").Loaded != "local" {
+	if !strings.Contains(cfg(), inConfig) || find("geoip-cn").Loaded != "local" {
 		t.Fatalf("geo copy not loaded:\n%s", cfg())
 	}
 
@@ -200,7 +203,7 @@ func TestRuleSetsGeoAndLists(t *testing.T) {
 	if _, err := s.Start(api.StartRequest{}); err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(cfg(), `"path": "`+geoPath) {
+	if !strings.Contains(cfg(), inConfig) {
 		t.Fatal("a failed update made the config fall back to the core's download")
 	}
 
