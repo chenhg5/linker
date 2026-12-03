@@ -293,6 +293,28 @@ func PortRange(s string) (int, int, error) {
 	return a, b, nil
 }
 
+// Secrets lists the node's secret values, the ones Redacted masks, so a
+// log line that happens to contain one can have it masked too.
+func (n Node) Secrets() []string {
+	out := []string{n.UUID, n.Password, n.ObfsPassword, n.PrivateKey, n.PrivateKeyPassphrase}
+	if w := n.WireGuard; w != nil {
+		out = append(out, w.PrivateKey)
+		for _, p := range w.Peers {
+			out = append(out, p.PreSharedKey)
+		}
+	}
+	if n.ShadowTLS != nil {
+		out = append(out, n.ShadowTLS.Password)
+	}
+	kept := out[:0]
+	for _, v := range out {
+		if v != "" {
+			kept = append(kept, v)
+		}
+	}
+	return kept
+}
+
 // Redacted returns a copy with secrets masked, for logs and API output
 // where the caller did not ask for secrets.
 func (n Node) Redacted() Node {

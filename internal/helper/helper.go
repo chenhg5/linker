@@ -124,6 +124,22 @@ type filtered struct {
 	beforeConfig func([]byte) error
 }
 
+// SetLogSink passes the core's log lines on (remote.Handler serves them
+// at /logs), when the core has any.
+func (f *filtered) SetLogSink(fn func(core.LogLine)) {
+	if ls, ok := f.Core.(core.LogSource); ok {
+		ls.SetLogSink(fn)
+	}
+}
+
+// SetLogLevel passes the least wanted level on, when the core can skip
+// the lines below it.
+func (f *filtered) SetLogLevel(level string) {
+	if lv, ok := f.Core.(core.LogLeveler); ok {
+		lv.SetLogLevel(level)
+	}
+}
+
 func (f *filtered) flushCache() {
 	if f.flush != nil {
 		f.flush()

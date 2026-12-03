@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/sagernet/sing-box/common/trafficcontrol"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	box "github.com/sagernet/sing-box"
@@ -41,6 +42,10 @@ type Core struct {
 	// Packet Tunnel): it opens the TUN interface and watches the default
 	// network for the core.
 	platform adapter.PlatformInterface
+	// sink receives the core's log lines (SetLogSink).
+	sink atomic.Pointer[func(core.LogLine)]
+	// logRank is the least important log level passed to sink.
+	logRank atomic.Int32
 }
 
 var _ core.Core = (*Core)(nil)
@@ -124,6 +129,12 @@ func (c *Core) Start(config []byte) error {
 	if err != nil {
 		cancel()
 		return fmt.Errorf("sing-box: %w", err)
+	}
+	// The log factory takes the writer after the box is made: passed as
+	// box.Options.PlatformLogWriter, it would also turn on the cache file
+	// (cache.db in the working directory) and the traffic API.
+	if f := service.FromContext[log.Factory](ctx); f != nil {
+		f.AttachPlatformWriter(logWriter{c})
 	}
 	totals := trafficcontrol.NewManager()
 	b.Router().AppendTracker(totals)

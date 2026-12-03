@@ -775,6 +775,10 @@ type Settings struct {
 	// run without asking. App only, like MenuBarSpeed: nil when unchanged
 	// (PUT) or outside the app (GET).
 	QuickLinksTrusted *[]string `json:"quick_links_trusted,omitempty"`
+	// LogLevel is the least important level the log keeps: trace, debug,
+	// info (default), warn or error. Kept on this computer, not in the
+	// profile. GET reports the level in force (LINKER_CORE_LOG wins).
+	LogLevel string `json:"log_level,omitempty"`
 	// Android is the profile's android section (Linker for Android's
 	// per-app VPN). GET leaves it out when it is not set; a PUT without it
 	// keeps it.
@@ -799,6 +803,7 @@ type SettingsPatch struct {
 	LaunchAtLogin        *bool                         `json:"launch_at_login,omitempty"`
 	MenuBarSpeed         *bool                         `json:"menu_bar_speed,omitempty"`
 	QuickLinksTrusted    *[]string                     `json:"quick_links_trusted,omitempty"`
+	LogLevel             *string                       `json:"log_level,omitempty"`
 	// Android replaces the android section as a whole; per_app "off" with
 	// no apps removes it.
 	Android *profile.Android `json:"android,omitempty"`
@@ -1358,4 +1363,33 @@ type TempChange struct {
 	ID     string `json:"id"`
 	DryRun bool   `json:"dry_run,omitempty"`
 	Temporary
+}
+
+// LogEntry is one line of GET /v1/logs: numbered (the cursor for since),
+// with its level and source (core or linker). Secrets are masked.
+type LogEntry struct {
+	ID     int64     `json:"id"`
+	Time   time.Time `json:"time"`
+	Level  string    `json:"level"`
+	Source string    `json:"source"`
+	Text   string    `json:"text"`
+}
+
+// LogQuery is what GET /v1/logs takes: lines after Since at Level or
+// above, from Source (core, linker or both), containing Q, the latest
+// Limit of them (default 200, at most 2000).
+type LogQuery struct {
+	Since  int64  `json:"since,omitempty"`
+	Level  string `json:"level,omitempty"`
+	Source string `json:"source,omitempty"`
+	Q      string `json:"q,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+}
+
+// LogList is GET /v1/logs: the lines oldest first, the cursor to pass as
+// since next time, and the level the buffer keeps now.
+type LogList struct {
+	Logs  []LogEntry `json:"logs"`
+	Next  int64      `json:"next"`
+	Level string     `json:"level"`
 }

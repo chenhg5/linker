@@ -139,6 +139,8 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	// Its own log lines go to app.log and to the Logs page.
+	daemon.CaptureLog(svc)
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stop = cancel
