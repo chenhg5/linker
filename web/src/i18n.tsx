@@ -97,7 +97,7 @@ const en = {
   "backup.unchanged": "Configuration is unchanged.",
   "backup.reloadFailed": "Configuration was saved, but the core did not reload. Review the error or restore the recovery point.",
   "backup.history": "Local recovery points",
-  "backup.unreadable": "{n, plural, one {# backup file can't be read and is not listed} other {# backup files can't be read and are not listed}} (damaged, or not Linker's). It is left in the backups folder.",
+  "backup.unreadable": "{n, plural, one {# backup file can't be read and is not listed} other {# backup files can't be read and are not listed}} (damaged, or not Linker's). Unreadable files are left in the backups folder.",
   "backup.localHint": "The ten latest recovery points are kept in this Linker home. They include credentials, stay private with owner-only permissions, and exclude caches. Downloads follow the export option above.",
   "backup.empty": "No recovery points yet. Importing configurations and bulk rule changes create one automatically.",
   "backup.loadFailed": "Could not load recovery points.",

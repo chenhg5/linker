@@ -100,7 +100,8 @@ func (f *fileStore) key(create bool) ([]byte, error) {
 		if os.IsExist(err) {
 			return f.key(false)
 		}
-		return nil, err
+		// No hard links here (some file systems): create it exclusively.
+		return f.createKeyExcl(p, b)
 	}
 	return b, syncDir(f.dir)
 }
@@ -209,4 +210,28 @@ func writeFile(path string, b []byte) error {
 		return err
 	}
 	return syncDir(dir)
+}
+
+// createKeyExcl writes the key with O_EXCL where it can't be linked into
+// place; if another process made one meanwhile, that one is used.
+func (f *fileStore) createKeyExcl(p string, b []byte) ([]byte, error) {
+	out, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if os.IsExist(err) {
+		return f.key(false)
+	}
+	if err != nil {
+		return nil, err
+	}
+	_, err = out.Write(b)
+	if err == nil {
+		err = out.Sync()
+	}
+	if cerr := out.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(p)
+		return nil, err
+	}
+	return b, syncDir(f.dir)
 }

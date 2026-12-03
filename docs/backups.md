@@ -150,11 +150,12 @@ the configuration changed.
   of scheduled failures (`last_error`, `failures`): it shows backups work
   again.
 - A backup file that can't be read (damaged, or not Linker's) is left out of
-  the list and reported by ID (`unreadable` in `GET /v1/profile/backups`), never
-  removed, and not counted (`backups` in the schedule counts readable ones);
-  it does not stop the others from being listed or the oldest from being
-  removed. The Backups page says how many there are. When the oldest can't be removed, the backup still counts as
-  saved and `last_error` carries the warning.
+  the list and reported by ID (`unreadable` in `GET /v1/profile/backups`),
+  never removed, and not counted (`backups` in the schedule counts readable
+  ones); it does not stop the others from being listed or the oldest from
+  being removed. The Backups page says how many there are. When the oldest
+  can't be removed, the backup still counts as saved and `last_error` carries
+  the warning.
 - The schedule is this computer's (`state.json`): it is not in the profile,
   in backups or in exports.
 
