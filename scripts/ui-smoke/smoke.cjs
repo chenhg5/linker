@@ -153,6 +153,19 @@ rules:
     fs.writeFileSync(path.join(home, "stats.json"), JSON.stringify({ version: 2, days: { [date(yesterday)]: bucket(3), [date(now)]: bucket(2) }, hours }), { mode: 0o600 });
   }
 
+  // Service check results kept from an earlier check (unlock.json), so the
+  // Lines page has tags without asking any service: Tokyo 01 works with
+  // Netflix in Japan and ChatGPT, Claude refuses it; US West has Netflix's
+  // own titles only, Claude, and Gemini gave no answer.
+  {
+    const at = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const results = {
+      "Tokyo 01": { netflix: { status: "available", region: "JP", checked_at: at }, chatgpt: { status: "available", region: "JP", checked_at: at }, claude: { status: "blocked", checked_at: at } },
+      "US West": { netflix: { status: "partial", region: "US", checked_at: at }, claude: { status: "available", region: "US", checked_at: at }, gemini: { status: "error", error: "timeout", checked_at: at } },
+    };
+    fs.writeFileSync(path.join(home, "unlock.json"), JSON.stringify({ results }), { mode: 0o600 });
+  }
+
   const daemonLog = fs.openSync(path.join(OUT, "daemon.log"), "w");
   // A foreign application's configuration lives in a separate fake OS home.
   // Only the daemon receives this HOME; Playwright keeps its browser cache.
@@ -806,6 +819,89 @@ async function interactions(browser, base, api, shots) {
       } finally {
         await api("POST", "/v1/nodes/remove", { names });
         await page.evaluate(() => Object.keys(localStorage).filter((k) => /^linker\.(pol|req)\./.test(k)).forEach((k) => localStorage.removeItem(k)));
+      }
+    });
+
+    await step(page, problems, shots, "Lines: service tags, Check services with its first-use note, Works with filter", async () => {
+      // A line never checked, at a closed local port: a check through it
+      // fails at once, and nothing leaves the machine.
+      await api("POST", "/v1/nodes/import", { text: lines(["Smoke unchecked"], 23900) });
+      try {
+        await page.evaluate(() => ["linker.unl.noted", "linker.loc.works", "linker.loc.src", "linker.loc.region", "linker.loc.q"].forEach((k) => localStorage.removeItem(k)));
+        await go("locations");
+        const tag = (line, svc) => page.locator(`main [data-line="${line}"] [data-unlock-tag="${svc}"]`);
+        await tag("Tokyo 01", "netflix").waitFor();
+        const want = [
+          ["Tokyo 01", "netflix", "Netflix JP", "available"],
+          ["Tokyo 01", "chatgpt", "ChatGPT JP", "available"],
+          ["Tokyo 01", "claude", "Claude ✗", "blocked"],
+          ["US West", "netflix", "Netflix US · own titles", "partial"],
+          ["US West", "gemini", "Gemini !", "error"],
+        ];
+        for (const [line, svc, text, status] of want) {
+          const el = tag(line, svc);
+          if ((await el.innerText()).trim() !== text) throw new Error(`${line} ${svc} tag: ${await el.innerText()}`);
+          if ((await el.getAttribute("data-unlock-status")) !== status) throw new Error(`${line} ${svc} status`);
+        }
+        // Works first: the blocked one after them.
+        const order = await page.locator('main [data-line="Tokyo 01"] [data-unlock-tag]').evaluateAll((els) => els.map((e) => e.getAttribute("data-unlock-tag")));
+        if (order.join() !== "netflix,chatgpt,claude") throw new Error(`tag order ${order.join()}`);
+        const title = await tag("US West", "gemini").getAttribute("title");
+        if (!/^Gemini: no answer \(timed out\)\nChecked /.test(title || "")) throw new Error(`error title: ${title}`);
+        if (/127\.0\.0\.1/.test(title)) throw new Error("an address in a tag's title");
+        await page.locator('main [data-line="Smoke unchecked"]').waitFor();
+        if (await page.locator('main [data-line="Smoke unchecked"] [data-unlock-tags]').count()) throw new Error("a line never checked has tags");
+
+        // Works with: available and own titles stay; refused and unchecked go.
+        const shownLines = async () => (await page.locator("main [data-line]").evaluateAll((els) => els.map((e) => e.getAttribute("data-line")))).sort().join();
+        await page.locator("main [data-filters-button]").click();
+        const works = page.locator('[role=dialog] [role=group][aria-label="Works with"]');
+        await works.waitFor();
+        await works.locator("button", { hasText: /^Netflix/ }).click();
+        await until(async () => (await shownLines()) === "Tokyo 01,US West", "Works with Netflix keeps available and own titles");
+        await works.locator("button", { hasText: /^Claude/ }).click();
+        await until(async () => (await shownLines()) === "US West", "Works with Claude leaves out the refused line");
+        if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "lines-works-with.png") });
+        await page.keyboard.press("Escape");
+        const chip = page.locator("main button", { hasText: "Works with Claude" });
+        await chip.waitFor();
+        await chip.click();
+        await until(async () => (await shownLines()) === "Smoke unchecked,Tokyo 01,US West", "Works with cleared");
+
+        // Check services: the first time, a note under the toolbar; the
+        // check can be stopped.
+        const check = page.locator("main [data-unlock-check]");
+        if ((await check.innerText()).trim() !== "Check services") throw new Error(`button: ${await check.innerText()}`);
+        if (await page.locator("main [data-unlock-note]").count()) throw new Error("the note shows before the first check");
+        await check.click();
+        const note = page.locator("main [data-unlock-note]");
+        await note.waitFor();
+        if (!(await note.innerText()).includes("through the lines shown")) throw new Error(`note: ${await note.innerText()}`);
+        if (!((await note.locator("a").getAttribute("href")) || "").includes("privacy.md#service-checks")) throw new Error("the note does not link the privacy policy");
+        await until(async () => (await page.locator("main [data-unlock-running], main [data-unlock-stop]").count()) > 0 || (await api("GET", "/v1/unlock")).results["Smoke unchecked"], "the check starts");
+        if (await page.locator("main [data-unlock-stop]").count()) {
+          await page.locator("main [data-unlock-stop]").click().catch(() => {});
+        }
+        await until(async () => !(await api("GET", "/v1/unlock")).running && (await page.locator("main [data-unlock-check]").count()) > 0, "the check ends", 20000);
+        if (await page.locator("main [data-unlock-tag]").filter({ hasText: /127\.0\.0\.1/ }).count()) throw new Error("an address in a tag");
+        // Once on this device: not again after a reload.
+        await go("locations");
+        await page.locator("main [data-unlock-check]").click();
+        await sleep(600);
+        if (await page.locator("main [data-unlock-note]").count()) throw new Error("the first-use note shows again");
+        if (await page.locator("main [data-unlock-stop]").count()) await page.locator("main [data-unlock-stop]").click().catch(() => {});
+        await until(async () => !(await api("GET", "/v1/unlock")).running, "the second check ends", 20000);
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`Lines ${width}px: ${found.join("; ")}`);
+        }
+        await page.setViewportSize({ width: 1100, height: 800 });
+      } finally {
+        await api("POST", "/v1/unlock/cancel", {}).catch(() => {});
+        await api("POST", "/v1/nodes/remove", { names: ["Smoke unchecked"] });
+        await page.evaluate(() => ["linker.loc.works"].forEach((k) => localStorage.removeItem(k)));
       }
     });
 

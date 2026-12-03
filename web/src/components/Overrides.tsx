@@ -1308,8 +1308,12 @@ function overrideOf(o: OverrideInfo): Override {
 // OverrideMark is the quiet tag the Lines, Policy groups and Rules pages
 // put on what an override added, changed or removed (styled like their
 // source tags). With onOpen it is a button that opens the override.
+// markClass is that quiet tag's look, shared with the Lines page's service
+// tags (Unlock.tsx).
+export const markClass = "inline-flex items-center gap-1 rounded border border-line px-1 py-px text-[10px] font-medium leading-none text-muted";
+
 export function OverrideMark({ text, title, onOpen, tone = "" }: { text: string; title?: string; onOpen?: () => void; tone?: string }) {
-  const cls = `inline-flex min-w-[3.5rem] max-w-[20rem] shrink-[4] items-center gap-1 rounded border border-line px-1 py-px text-[10px] font-medium leading-none text-muted ${tone}`;
+  const cls = `${markClass} min-w-[3.5rem] max-w-[20rem] shrink-[4] ${tone}`;
   const body = (
     <>
       <Layers size={9} className="shrink-0" aria-hidden />
