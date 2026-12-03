@@ -13,7 +13,8 @@ project.yml      XcodeGen spec (Linker.xcodeproj is generated, not committed)
 App/             the app: SwiftUI screens, AppModel, LinkerClient (the API), VPNController (starts the tunnel)
 Tunnel/          the Packet Tunnel: PacketTunnelProvider, TunnelPlatform (tunnel settings, utun fd, default network)
 Widgets/         the home screen widget and Control Center control (WidgetKit)
-Shared/          code both targets use (App Group paths)
+Shared/          code the targets share (App Group paths, widget state)
+scripts/         testflight.sh (archive and upload), strings-from-i18n.mjs
 Frameworks/      Linkerkit.xcframework (built, not committed)
 ```
 
@@ -44,6 +45,78 @@ Running on a device needs an Apple Developer account with these capabilities on 
 - App Groups: `group.dev.linker.ios`
 
 Set the team, either in Xcode or with `xcodebuild DEVELOPMENT_TEAM=...`, and build with automatic signing. The first Connect asks the person to allow the VPN configuration.
+
+## Releasing to TestFlight
+
+`ios/scripts/testflight.sh` archives a signed Release build (the app, `LinkerTunnel` and `LinkerWidgets`) and uploads it to App Store Connect. It runs on a Mac with Xcode, XcodeGen and Go:
+
+```bash
+TEAM=ABCDE12345 UPLOAD=0 ios/scripts/testflight.sh   # archive only: a check, also `make ios-archive TEAM=...`
+TEAM=ABCDE12345 ios/scripts/testflight.sh            # archive and upload
+```
+
+- `TEAM` is the developer team ID (developer account > Membership details).
+- `BUILD`, the build number, defaults to the UTC time (`YYYYMMDDHHMM`), so each upload is higher than the last. The version (`MARKETING_VERSION` in `project.yml`) is not changed.
+- Signing is automatic with `-allowProvisioningUpdates`. The script signs in with the Apple ID added in Xcode > Settings > Accounts, or with an App Store Connect API key when `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH` (the `.p8` file) are set. The key needs the Admin role. Never commit the key.
+- Before uploading, the script checks that the archive holds all three bundles, each with its privacy manifest and the encryption answer. CI has no signing certificate, so it never archives or uploads.
+
+### One-time setup (account holder)
+
+1. **Identifiers** (developer account > Certificates, Identifiers & Profiles):
+   - Register the App Group `group.dev.linker.ios`.
+   - Register three App IDs, explicit, with these capabilities:
+
+   | Bundle ID | Capabilities |
+   |---|---|
+   | `dev.linker.ios` | App Groups (`group.dev.linker.ios`), Network Extensions |
+   | `dev.linker.ios.tunnel` | App Groups (`group.dev.linker.ios`), Network Extensions |
+   | `dev.linker.ios.widgets` | App Groups (`group.dev.linker.ios`) |
+
+   Automatic signing can create these, but doing it once by hand avoids surprises with the Network Extensions capability.
+2. **The app record** (App Store Connect > Apps > New App):
+   - Platform iOS, bundle ID `dev.linker.ios`, SKU `linker-ios`, primary language English.
+   - The name must be unique on the whole App Store, and "Linker" is very likely taken. Candidates: **Linker Proxy**, **Linker: Rule Routing**, **Linker Client**. The home screen name stays "Linker" (`CFBundleDisplayName`). Do not use the sing-box name.
+3. **App Privacy:** Data Not Collected. Privacy policy URL: <https://github.com/chenhg5/linker/blob/main/docs/privacy.md>.
+4. **Encryption:** answer as in [Export compliance](#export-compliance) below.
+
+With an individual account the seller name on the App Store is the person's name. Moving to an organization account later keeps the app.
+
+### Internal testers
+
+Internal testers are App Store Connect users of the team, up to 100 people:
+
+1. Add each person under Users and Access with any role (Developer or Marketing is enough). They accept the email invitation.
+2. In the app, open TestFlight, create an internal group and add them.
+3. Add a processed build to the group. Internal builds need no Beta App Review.
+4. Testers install the TestFlight app on their iPhone and accept.
+
+External testing (anyone with a link, up to 10,000) needs Beta App Review. That waits until the account is an organization, and the app then goes through review as a VPN app.
+
+### Export compliance
+
+**The answer:** `ITSAppUsesNonExemptEncryption` is `true` in the Info.plist of the app and both extensions.
+
+**Why it is not exempt:** Linker's core implements encryption in its own code, not only through Apple's system frameworks: TLS 1.3 and REALITY, QUIC, AES-GCM, ChaCha20-Poly1305, X25519, WireGuard (Noise) and Shadowsocks AEAD. Its purpose is to encrypt and tunnel the user's traffic. Apple's exempt cases cover encryption limited to what Apple's operating system provides, or encryption used only for authentication and similar narrow purposes. A VPN fits neither. Copying `false` from an app that only uses HTTPS would be a wrong declaration.
+
+**What follows on Apple's side** ([export compliance documentation](https://developer.apple.com/help/app-store-connect/reference/export-compliance-documentation-for-encryption)):
+
+- **Algorithm type:** every algorithm is a published standard (IETF and similar), none proprietary. In App Store Connect choose *standard encryption algorithms instead of, or in addition to, the encryption within Apple's operating system*. Standard algorithms need no CCATS (US classification ruling).
+- **France:** Apple asks for an approved French encryption declaration (ANSSI) if the app is distributed on the App Store in France. Until one exists, leave France out of the app's availability.
+- **Compliance code:** Apple issues an `ITSEncryptionExportComplianceCode` only after it approves uploaded documentation. Add it to the Info.plists then, not before.
+
+**United States (EAR):** the app is a mass-market encryption item (ECCN 5D992.c) exported under License Exception ENC, §740.17(b)(1). BIS requires an [annual self-classification report](https://www.bis.gov/learn-support/encryption-controls/annual-self-classification) for such items, unless a CCATS has been obtained for them:
+
+- The report is due by February 1, covering the previous calendar year.
+- It is emailed to `crypt-supp8@bis.doc.gov` and `enc@nsa.gov` with the subject "self-classification report".
+- No report is due for a year in which nothing was exported.
+- Publishing the source does not remove this. §740.17 says publicly available mass-market software stays subject to the EAR until its self-classification requirements are met.
+
+**Open questions for the account holder** (with an export lawyer if possible):
+
+1. Does internal TestFlight distribution already count as an export for the report, or only App Store and external TestFlight distribution?
+2. §740.17(e)(3) leaves "complete binary images" out of "executable software". Does that change whether a whole-app binary needs the report?
+3. Should Linker be offered in France: file the French declaration, or leave France out?
+4. Who in the organization files the February report, once the account is an organization?
 
 ## First run
 
