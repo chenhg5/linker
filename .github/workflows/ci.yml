@@ -76,7 +76,9 @@ jobs:
     # and dark at 1100 and 860 px, plus key interactions, as in the app and
     # then as the LAN web UI behind its sign-in. No internet.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Browser/system-package installation can consume most of ten minutes;
+    # leave time for both the desktop and signed-in LAN UI sweeps.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
