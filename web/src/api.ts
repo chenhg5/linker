@@ -925,13 +925,16 @@ export const api = {
   // saving the placeholders back keeps the saved values. Every change
   // answers with its diff; dry_run only previews it.
   overrides: () => call<OverrideList>("GET", "/v1/overrides"),
-  setOverride: (override: Override, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/set", { override, dry_run }),
+  // expect_revision: the revision a dry run reported; the change is refused
+  // (conflict) if the profile changed since, so what is applied is what
+  // was previewed.
+  setOverride: (override: Override, dry_run = false, expect_revision?: string) => call<OverrideChange>("POST", "/v1/overrides/set", { override, dry_run, expect_revision }),
   // The override as YAML, read and checked by the daemon; the result has it as read.
-  setOverrideYAML: (yaml: string, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/set", { yaml, dry_run }),
-  enableOverride: (name: string, enabled: boolean, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/enable", { name, enabled, dry_run }),
+  setOverrideYAML: (yaml: string, dry_run = false, expect_revision?: string) => call<OverrideChange>("POST", "/v1/overrides/set", { yaml, dry_run, expect_revision }),
+  enableOverride: (name: string, enabled: boolean, dry_run = false, expect_revision?: string) => call<OverrideChange>("POST", "/v1/overrides/enable", { name, enabled, dry_run, expect_revision }),
   moveOverride: (name: string, to: number, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/move", { name, to, dry_run }),
-  removeOverride: (name: string, dry_run = false) => call<OverrideChange>("POST", "/v1/overrides/remove", { name, dry_run }),
-  importCVR: (req: { yaml: string; kind?: CVRKind; name?: string; scope?: string; dry_run?: boolean }) => call<OverrideCVRResult>("POST", "/v1/overrides/import-cvr", req),
+  removeOverride: (name: string, dry_run = false, expect_revision?: string) => call<OverrideChange>("POST", "/v1/overrides/remove", { name, dry_run, expect_revision }),
+  importCVR: (req: { yaml: string; kind?: CVRKind; name?: string; scope?: string; dry_run?: boolean; expect_revision?: string }) => call<OverrideCVRResult>("POST", "/v1/overrides/import-cvr", req),
 };
 
 // Override is one set of the person's own changes kept apart from what

@@ -28,6 +28,10 @@ type OverrideSet struct {
 	Override profile.Override `json:"override"`
 	YAML     string           `json:"yaml,omitempty"`
 	DryRun   bool             `json:"dry_run,omitempty"`
+	// ExpectRevision, when set, refuses the change (conflict) unless the
+	// profile is still at this revision: the one its dry run reported,
+	// so what is applied is what was previewed.
+	ExpectRevision string `json:"expect_revision,omitempty"`
 }
 
 // OverrideSetResult is the result of POST /v1/overrides/set: the change
@@ -42,6 +46,10 @@ type OverrideSetResult struct {
 type OverrideName struct {
 	Name   string `json:"name"`
 	DryRun bool   `json:"dry_run,omitempty"`
+	// ExpectRevision, when set, refuses the change (conflict) unless the
+	// profile is still at this revision: the one its dry run reported,
+	// so what is applied is what was previewed.
+	ExpectRevision string `json:"expect_revision,omitempty"`
 }
 
 // OverrideEnable is POST /v1/overrides/enable.
@@ -49,6 +57,10 @@ type OverrideEnable struct {
 	Name    string `json:"name"`
 	Enabled bool   `json:"enabled"`
 	DryRun  bool   `json:"dry_run,omitempty"`
+	// ExpectRevision, when set, refuses the change (conflict) unless the
+	// profile is still at this revision: the one its dry run reported,
+	// so what is applied is what was previewed.
+	ExpectRevision string `json:"expect_revision,omitempty"`
 }
 
 // OverrideMove is POST /v1/overrides/move: put an override at position To
@@ -57,6 +69,10 @@ type OverrideMove struct {
 	Name   string `json:"name"`
 	To     int    `json:"to"`
 	DryRun bool   `json:"dry_run,omitempty"`
+	// ExpectRevision, when set, refuses the change (conflict) unless the
+	// profile is still at this revision: the one its dry run reported,
+	// so what is applied is what was previewed.
+	ExpectRevision string `json:"expect_revision,omitempty"`
 }
 
 // OverrideChange is the result of an override change: the change, and
@@ -146,6 +162,10 @@ type OverrideImportCVR struct {
 	Name   string `json:"name,omitempty"`
 	Scope  string `json:"scope,omitempty"`
 	DryRun bool   `json:"dry_run,omitempty"`
+	// ExpectRevision, when set, refuses the change (conflict) unless the
+	// profile is still at this revision: the one its dry run reported,
+	// so what is applied is what was previewed.
+	ExpectRevision string `json:"expect_revision,omitempty"`
 }
 
 // OverrideCVRResult is the result of a CVR import: the change and its

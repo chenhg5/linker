@@ -86,15 +86,17 @@ func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWin
 			return
 		}
 		if m.svc.LightweightWindow() {
+			// From here on, showing waits for this window to be gone
+			// rather than build a second one of the same name.
+			gone := make(chan struct{})
+			m.mu.Lock()
+			m.gone = gone
+			m.mu.Unlock()
 			// Hooks run before Wails destroys the window, off the GTK
 			// thread: end the web process there while the view exists.
 			var ended bool
 			application.InvokeSync(func() { ended = freeWebView(w.NativeWindow()) })
 			log.Printf("window closed (lightweight mode): web view freed (web process ended: %v); the tray and the core keep running", ended)
-			gone := make(chan struct{})
-			m.mu.Lock()
-			m.gone = gone
-			m.mu.Unlock()
 			// Wails destroys the window after this hook; until it is gone
 			// from the app's windows, showing waits rather than build a
 			// second window of the same name.
