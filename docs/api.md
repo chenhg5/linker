@@ -370,7 +370,8 @@ MCP `save_recovery_point`.
 Scheduled backups: `GET /v1/backups/schedule`, `PATCH /v1/backups/schedule`
 (`{enabled?,interval?,keep?,only_when_changed?,dry_run?}`) and
 `POST /v1/backups/run` (`{dry_run?}`); see [Scheduled backups](backups.md#scheduled-backups).
-They list in `GET /v1/profile/backups` with `kind: "auto"`. CLI
+They list in `GET /v1/profile/backups` with `kind: "auto"`; files that can't
+be read are left out and named in `unreadable` (IDs). CLI
 `linker autobackup show|set|run`, MCP `get_auto_backup`, `set_auto_backup`,
 `run_auto_backup`.
 `POST /v1/profile/backup`, `GET /v1/profile/backups`,

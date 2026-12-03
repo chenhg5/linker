@@ -253,8 +253,14 @@ type Service struct {
 	modView     map[string]modView
 	modPreviews map[string]*modPreview
 	// clock is time.Now, or a test's clock.
-	clock  func() time.Time
-	alerts alertWatch
+	clock func() time.Time
+	// autoBackupRun keeps scheduled backups one at a time;
+	// autoBackupFrom is when the loop's start delay is over;
+	// autoBackupTimes, in tests, replaces the start delay and the tick.
+	autoBackupRun   sync.Mutex
+	autoBackupFrom  time.Time
+	autoBackupTimes func() (delay, tick time.Duration)
+	alerts          alertWatch
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string

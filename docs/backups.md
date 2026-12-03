@@ -127,15 +127,24 @@ the configuration changed.
 - **Only when changed** (on by default) skips a backup when the configuration,
   personal group choices and modules are as at the last scheduled backup; the
   check still counts as the interval's run.
-- The daemon looks at the schedule every minute by the wall clock, so a
-  backup that fell due while the computer slept is made within a minute of
-  waking. While Linker is not running nothing is made; when it starts and a
+- The daemon looks at the schedule every minute and keeps wall-clock times
+  (time asleep counts), so a backup that fell due while the computer slept is
+  made within a minute of waking. While Linker is not running nothing is made; when it starts and a
   backup is overdue, one is made two minutes later. The phone apps do not make
   scheduled backups.
-- A failed attempt is recorded (`last_error`, `failures`) and retried at the
-  next interval. After three failures in a row Linker says so once
+- A failed scheduled attempt is recorded (`last_error`, `failures`) and
+  retried an hour later (or at the interval, when shorter). After three
+  failures in a row, about two hours after the first, Linker says so once
   (notification category `backup`, code `backup.failed`, on by default); the
   next success clears the count, and a later run of failures is told again.
+- **Back up now** (`linker autobackup run`) saves one at once and leaves the
+  schedule alone: the next scheduled backup is still due when it was, and a
+  failure is shown to whoever asked, not counted.
+- A backup file that can't be read (damaged, or not Linker's) is left out of
+  the list and reported by ID (`unreadable` in `GET /v1/profile/backups`), never
+  removed; it does not stop the others from being listed or the oldest from
+  being removed. When the oldest can't be removed, the backup still counts as
+  saved and `last_error` carries the warning.
 - The schedule is this computer's (`state.json`): it is not in the profile,
   in backups or in exports.
 
