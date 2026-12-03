@@ -131,6 +131,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          # On a self-hosted Mac the Go caches stay on disk between runs; saving
+          # them to the Actions cache packs the whole of that Mac's caches and fails.
+          cache: ${{ inputs.mac_runner != 'self-hosted' }}
       - name: Signing identity and notary profile (when the secrets are set)
         if: env.SIGN == 'true'
         env:
