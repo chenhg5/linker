@@ -138,6 +138,8 @@ type state struct {
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
 	// LogLevel is the log setting (log_level); empty: DefaultLogLevel.
 	LogLevel string `json:"log_level,omitempty"`
+	// AutoBackup is the backup schedule and what it last did.
+	AutoBackup autoBackupState `json:"auto_backup,omitzero"`
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`
@@ -831,7 +833,7 @@ func (s *Service) Status() api.Status {
 	st := api.Status{
 		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
 		Running: s.core.Running(), Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
-		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform},
+		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform, AutoBackup: s.autoBackupSupported()},
 		NetworkPolicy: s.netOv.policy,
 		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}

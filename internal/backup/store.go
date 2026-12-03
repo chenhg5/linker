@@ -20,12 +20,29 @@ type Info struct {
 	Reason          string    `json:"reason"`
 	IncludesSecrets bool      `json:"includes_secrets"`
 	Size            int64     `json:"size"`
+	// Kind is "auto" for a scheduled backup; empty for a recovery point
+	// saved before a change or on request.
+	Kind string `json:"kind,omitempty"`
 }
 type stored struct {
 	Document *Document `json:"document"`
 	Reason   string    `json:"reason"`
 }
-type Store struct{ Dir string }
+
+// Store keeps backups in Dir, the newest Keep of them (Keep 0: the
+// package's Keep). Kind is set on the Info of each.
+type Store struct {
+	Dir  string
+	Keep int
+	Kind string
+}
+
+func (s Store) keep() int {
+	if s.Keep > 0 {
+		return s.Keep
+	}
+	return Keep
+}
 
 // WriteFile creates an owner-only file and refuses existing destinations.
 // It also works for a CLI's explicitly selected export path.
@@ -95,30 +112,50 @@ func (s Store) Save(d *Document, reason string) (Info, error) {
 	if err = syncDirectory(s.Dir); err != nil {
 		return Info{}, errors.New("cannot sync completed recovery point")
 	}
-	info := Info{ID: id, CreatedAt: d.CreatedAt, Reason: reason, IncludesSecrets: d.IncludesSecrets, Size: int64(len(b))}
-	list, err := s.List()
-	if err != nil {
+	info := Info{ID: id, CreatedAt: d.CreatedAt, Reason: reason, IncludesSecrets: d.IncludesSecrets, Size: int64(len(b)), Kind: s.Kind}
+	if err := s.prune(id); err != nil {
 		return info, err
 	}
-	kept := 1 // Always retain the point just written, even after a clock adjustment.
+	return info, nil
+}
+
+// Prune removes all but the newest Keep backups (after the keep count
+// was lowered).
+func (s Store) Prune() error { return s.prune("") }
+
+// prune keeps the newest backups, always keeping keepID (the one just
+// written, even after a clock adjustment).
+func (s Store) prune(keepID string) error {
+	list, err := s.List()
+	if err != nil {
+		return err
+	}
+	kept := 0
+	if keepID != "" {
+		kept = 1
+	}
+	removed := false
 	for _, old := range list {
-		if old.ID == id {
+		if old.ID == keepID {
 			continue
 		}
-		if kept < Keep {
+		if kept < s.keep() {
 			kept++
 			continue
 		}
 		if err = os.Remove(filepath.Join(s.Dir, old.ID+".json")); err != nil {
-			return info, errors.New("recovery point saved but could not prune old backups")
+			return errors.New("recovery point saved but could not prune old backups")
+		}
+		removed = true
+	}
+	if removed {
+		if err = syncDirectory(s.Dir); err != nil {
+			return errors.New("cannot sync recovery-point retention")
 		}
 	}
-
-	if err = syncDirectory(s.Dir); err != nil {
-		return info, errors.New("cannot sync recovery-point retention")
-	}
-	return info, nil
+	return nil
 }
+
 func (s Store) read(id string) (stored, int64, error) {
 	if !validID.MatchString(id) {
 		return stored{}, 0, errors.New("invalid backup ID")
@@ -161,7 +198,7 @@ func (s Store) List() ([]Info, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, Info{ID: name[:32], CreatedAt: v.Document.CreatedAt, Reason: v.Reason, IncludesSecrets: v.Document.IncludesSecrets, Size: size})
+		out = append(out, Info{ID: name[:32], CreatedAt: v.Document.CreatedAt, Reason: v.Reason, IncludesSecrets: v.Document.IncludesSecrets, Size: size, Kind: s.Kind})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].CreatedAt.Equal(out[j].CreatedAt) {

@@ -18,6 +18,7 @@ import { dateLocale, useT } from "../i18n";
 import { bytes } from "../format";
 import { PageHeader, usePoll, useToast } from "../components/ui";
 import { MigrationDialog } from "../components/MigrationDialog";
+import { AutoBackupCard } from "../components/AutoBackupCard";
 
 export default function Backups() {
   const { refresh } = useApp();
@@ -195,6 +196,8 @@ export default function Backups() {
     "before backup import": t("backup.reason.import"),
     "before rollback": t("backup.reason.rollback"),
     "before bulk rule change": t("backup.reason.rules"),
+    scheduled: t("backup.reason.scheduled"),
+    "saved on request": t("backup.reason.request"),
   };
   const sections: Record<string, string> = {
     nodes: t("backup.s.nodes"),
@@ -226,6 +229,7 @@ export default function Backups() {
         </button>
       </PageHeader>
       <div className="flex-1 space-y-5 overflow-y-auto px-10 pb-10">
+        <AutoBackupCard onSaved={reload} />
         <section className="card space-y-4 p-5">
           <div className="flex items-start gap-3">
             <Archive size={19} className="mt-0.5 shrink-0 text-muted" />
@@ -459,8 +463,13 @@ export default function Backups() {
                   className="flex flex-wrap items-center justify-between gap-3 px-5 py-4"
                 >
                   <div className="min-w-0">
-                    <p className="text-[13px] font-medium">
+                    <p className="flex items-center gap-2 text-[13px] font-medium">
                       {time(point.created_at)}
+                      {point.kind === "auto" && (
+                        <span className="rounded bg-accent/15 px-1.5 text-[10.5px] font-normal text-accent" data-backup-kind="auto">
+                          {t("backup.kindAuto")}
+                        </span>
+                      )}
                     </p>
                     <p className="mt-1 break-all text-[11px] text-muted">
                       {reasons[point.reason] || point.reason} ·{" "}

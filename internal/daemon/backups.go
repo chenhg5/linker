@@ -108,7 +108,7 @@ func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, e
 	defer s.mu.Unlock()
 	p, selected, mods := s.prof, s.personalSelectionsLocked(), s.backupModulesLocked()
 	if req.BackupID != "" {
-		d, err := s.backupStore().Read(req.BackupID)
+		d, err := s.readBackupDoc(req.BackupID)
 		if err != nil {
 			return api.BackupExport{}, errorf(api.CodeNotFound, "choose an ID from profile list-backups", "cannot read recovery point")
 		}
@@ -127,7 +127,7 @@ func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, e
 func (s *Service) ListBackups() (api.BackupList, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	list, err := s.backupStore().List()
+	list, err := s.allBackupsLocked()
 	if err != nil {
 		return api.BackupList{}, errorf(api.CodeInternal, "check the backup directory", "cannot list recovery points")
 	}
@@ -179,7 +179,7 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	var err error
 	source := "before backup import"
 	if req.BackupID != "" {
-		d, err = s.backupStore().Read(req.BackupID)
+		d, err = s.readBackupDoc(req.BackupID)
 		source = "before rollback"
 	} else {
 		d, err = backup.Decode([]byte(req.Data))
