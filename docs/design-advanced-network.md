@@ -43,8 +43,13 @@ Notes per item:
   - **Allow LAN** applies to the new ports as well (they listen on `::`).
   - Routing is unchanged: sniffing and the rules apply to every inbound, as
     they do to the browser port.
-  - Each address is checked like `listen`: an IP host and a port. None of
-    `listen`, `browser_listen`, `socks_listen` and `http_listen` may collide.
+  - Each address takes an IP host and a port; an empty host (`:7892`) is
+    `127.0.0.1`, and `localhost` is refused. The SOCKS and HTTP ports must
+    not share a port number with any other Linker port, whatever the hosts
+    (`listen` and `browser_listen` may still differ by host alone).
+  - With **Allow LAN** off they must be on loopback: `0.0.0.0` or a LAN
+    address would open them to the network without a password while the
+    switch says the network is shut out.
 - **IPv6 off** is an explicit `false`. Absent or `true` keeps today's
   behaviour: on when the system has IPv6, and the TUN is IPv4-only on a
   Linux system without IPv6 (`hasIPv6`).

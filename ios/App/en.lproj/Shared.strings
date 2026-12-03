@@ -375,6 +375,7 @@
 "reason.rulelist.fetch.hint" = "Check the address, or turn Linker on so it can download through a line.";
 "reason.settings.listen_conflict" = "Port {port} is already one of Linker's ports: choose another";
 "reason.settings.listen_invalid" = "{addr} is not a valid address: give an IP address and a port, e.g. 127.0.0.1:7892";
+"reason.settings.listen_not_local" = "{addr} would open this port to your network without a password while “Allow devices on your network” is off: use 127.0.0.1, or turn that on";
 "reason.settings.tun_mtu" = "MTU {value} is out of range: use {min} to {max}";
 "reason.settings.tun_stack" = "{value} is not a network stack: choose system, gVisor or mixed";
 "reason.sub.exists" = "A subscription named {name} already exists";

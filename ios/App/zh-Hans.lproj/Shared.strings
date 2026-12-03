@@ -375,6 +375,7 @@
 "reason.rulelist.fetch.hint" = "检查地址，或先开启 Linker，让它经线路下载。";
 "reason.settings.listen_conflict" = "端口 {port} 已被 Linker 的其他端口使用，请换一个";
 "reason.settings.listen_invalid" = "{addr} 不是有效地址：请填写 IP 地址和端口，例如 127.0.0.1:7892";
+"reason.settings.listen_not_local" = "「允许局域网设备连接」关闭时，{addr} 会让这个端口无密码地对局域网开放：请用 127.0.0.1，或先打开该开关";
 "reason.settings.tun_mtu" = "MTU {value} 超出范围：请填 {min} 到 {max}";
 "reason.settings.tun_stack" = "{value} 不是可用的网络栈：请选 system、gVisor 或 mixed";
 "reason.sub.exists" = "已有名为 {name} 的订阅";
