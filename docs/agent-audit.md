@@ -1,6 +1,6 @@
 # Agent audit: can an agent do everything the app does, and is the CLI agent-friendly?
 
-Status: 2026-12-03, written against `main` at a8d0bc4. Fixes land in separate PRs; the first adds the MCP tools of fix 1 (gap rows 1, 2, 4, 6 and the check half of row 3).
+Status: written 2026-12-03 against `main` at a8d0bc4. All 16 fixes of section 3 are merged (#115–#131); see [Fix status](#fix-status). The sections below describe Linker as it was at the audit.
 
 Two questions:
 
@@ -43,6 +43,47 @@ Method:
     - **Idempotency:** `node import` is not idempotent, and repeated removes fail with exit 3.
     - **Missing `--dry-run`:** several commands that change state have none.
     - **Wrong error class:** an invalid value for a flag exits 5 and suggests running `linker profile check`, which doesn't help.
+
+## Fix status
+
+Every fix in section 3 is merged, each in its own PR.
+
+| # | Fix | PR |
+|---|---|---|
+| 1 | MCP parity: `set_router_mode`, `get_profile`, `check_profile`, `import_clash_profile`, `cancel_update` | #115 |
+| 2 | Bounded reads: `node list --source --q --limit`, `status --brief`, the same for MCP | #116 |
+| 3 | Usage errors as JSON, enums checked by the CLI, `mode` error suggestion | #117 |
+| 4 | `linker <noun> --help`, `linker help <noun> [verb]`, `--version` | #118 |
+| 5 | Duplicate-aware `node import`; `--if-exists` on removes | #121 |
+| 6 | `changed` on every change result | #120 |
+| 7 | `--dry-run` on select, start, stop, speed pick, close, export | #122 |
+| 8 | `--url -` and `--url-file` keep tokens out of argv | #123 |
+| 9 | `retryable` only when waiting helps | #124 |
+| 10 | `linker schema --command/--noun/--brief`, `schema_version`, more enums | #125 |
+| 11 | `changes` list on profile changes | #131 |
+| 12 | `settings set --browser-listen/--quick-links-trusted`; on-off flags; settings cannot grant link trust | #127 |
+| 13 | Help leads with examples; root help grouped | #130 |
+| 14 | SKILL.md names every CLI command, with a test | #126 |
+| 15 | `node regions`, `update download`; exports refuse credential folders | #128 |
+| 16 | Aliases `profile show`, `profile backups`; aliases in the schema | #129 |
+
+Found and fixed along the way:
+- **#116:** the MCP `query()` helper appended each call's query string to the path it captured, so a second call to `list_requests`, `get_stats`, `get_usage_series`, `get_delays` or `list_notifications` reused the first call's filters.
+- **#127:** any API client could grant `linker://` link trust through `PATCH /v1/settings`. Trust is now given only in the app's confirmation.
+
+### Compatibility changes
+
+Everything else is additive: new commands, flags and response fields.
+
+| PR | Change |
+|---|---|
+| #117 | A value outside a flag's fixed set exits 2 (it was 5). `POST /v1/mode` answers an unknown mode with `bad_request` (it was `invalid`). |
+| #121 | `node import` skips a node the profile already has instead of adding `<name> 2`. When every node is a duplicate, the answer is a Change with `changed: false` (it was copies, or `bad_request` for an empty import). |
+| #123 | In the schema, `--url` of `sub add` and `rulelist add` is no longer marked required (`--url-file` can stand in); the CLI still requires one of them. |
+| #124 | Errors that need an action first now say `retryable: false`, among them "daemon not running" and "core not running". Codes and exit codes are unchanged. |
+| #127 | `PATCH`/`PUT /v1/settings` refuses a `quick_links_trusted` kind that is not trusted now. Twelve on-off flags of `settings set` and `notification set` have schema type `on-off` (it was `string`); `--name true\|false` still works. |
+| #128 | `node export --output` and `profile backup --file` refuse paths in `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.azure`, `~/.kube`, `~/.docker` and `~/.config/gcloud` (exit 2). |
+| #130 | Command help shows examples before flags instead of one example after them. |
 
 ## 1. Gap table (App vs CLI vs MCP)
 
