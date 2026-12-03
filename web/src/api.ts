@@ -80,7 +80,9 @@ export interface Status {
   helper_setup?: { command: string; mode: "install" | "run" };
   start_issue?: StartIssue; // why the last start failed, when there is a fix
   network_policy?: string; // the network policy in force (it may set mode)
-  features?: { network_audit: boolean; auto_backup?: boolean }; // optional parts this platform offers
+  // Optional parts this platform offers: unlock (service checks) is false
+  // in the phone apps and absent from Linkers that do not have it.
+  features?: { network_audit: boolean; platform?: string; auto_backup?: boolean; unlock?: boolean };
   // The current subscription: the source the main group takes lines from
   // ("profile", "subscription:<name>"); absent for every line.
   lines_from?: string;
@@ -725,6 +727,43 @@ export interface Region {
   error?: string;
 }
 
+// Service checks (docs/api.md, GET /v1/unlock): which services work
+// through which line. A result never carries an address.
+export type UnlockStatus = "available" | "partial" | "blocked" | "unknown" | "error";
+export interface UnlockResult {
+  status: UnlockStatus | string;
+  region?: string; // ISO 3166 code, when the service says which
+  checked_at: string;
+  error?: "rate_limited" | "timeout" | "failed" | "canceled" | string;
+}
+export interface UnlockTarget {
+  id: string;
+  name: string;
+  category: "streaming" | "ai" | "other" | string;
+}
+export interface UnlockState {
+  targets: UnlockTarget[];
+  list: { source: string; updated?: string };
+  results: Record<string, Record<string, UnlockResult>>; // line -> service -> result
+  running?: boolean;
+}
+export interface UnlockCheckRequest {
+  nodes?: string[];
+  group?: string;
+  targets?: string[];
+  force?: boolean;
+  dry_run?: boolean;
+}
+export interface UnlockCheck {
+  results: Record<string, Record<string, UnlockResult>>;
+  checked: number;
+  skipped?: Record<string, string[]>;
+  rate_limited?: string[];
+  canceled?: boolean;
+  dry_run?: boolean;
+  pending?: Record<string, string[]>; // dry run: what would be asked
+}
+
 // timeoutMs, when set, gives up on a request that gets no answer (a stuck
 // daemon), failing with a TypeError like a network error.
 async function call<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
@@ -898,6 +937,11 @@ export const api = {
   test: (req: { names?: string[]; group?: string; timeout_ms?: number }) =>
     call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),
   nodes: () => call<{ nodes: NodeInfo[] }>("GET", "/v1/nodes"),
+  // Service checks: the last results (asks nothing), a check (runs until
+  // done; GET /v1/unlock shows its results as they come), and stop.
+  unlock: () => call<UnlockState>("GET", "/v1/unlock", undefined, 10000),
+  checkUnlock: (req: UnlockCheckRequest) => call<UnlockCheck>("POST", "/v1/unlock/check", req),
+  cancelUnlock: () => call<{ canceled: boolean }>("POST", "/v1/unlock/cancel", {}),
   importSurge: (conf: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-surge", {conf, dry_run, override}),
 	 detectProfiles: () => call<{profiles:MigrationCandidate[]}>("GET", "/v1/profile/detect"),
 	 migrateProfile: (id:string,dry_run:boolean,preview_id?:string,override?:string[]) => call<ProfileMigrationResult>("POST","/v1/profile/migrate",{id,dry_run,preview_id,override}),
