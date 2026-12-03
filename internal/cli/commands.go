@@ -1284,6 +1284,25 @@ func init() {
 			},
 		},
 		{
+			Noun: "sub", Verb: "use", DryRun: true, Aliases: []string{"subscription use"},
+			Summary: "set the current subscription: the main group and its automatic group pick only from its lines (manual: the lines added by hand; all: every line)",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "subscription name, manual or all"}},
+			Example: "linker sub use --name tapnow",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				src := e.Str("name")
+				switch src {
+				case "all":
+					src = ""
+				case "manual":
+					src = "profile"
+				default:
+					src = "subscription:" + src
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/lines/from", api.LinesFromRequest{Source: src, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "sub", Verb: "remove", Summary: "remove subscriptions", DryRun: true, Aliases: []string{"subscription remove"},
 			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Required: true, Usage: "subscription name"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {

@@ -835,6 +835,61 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Lines: the current subscription limits the lines in use, by keyboard; the way back; removing it goes back to every line", async () => {
+      // A subscription served from here: two lines on a closed port.
+      const cred = Buffer.from("aes-128-gcm:ui-smoke").toString("base64url");
+      const body = ["🇯🇵 Sub JP 1", "🇯🇵 Sub JP 2"].map((n) => `ss://${cred}@127.0.0.1:9#${encodeURIComponent(n)}`).join("\n");
+      const srv = http.createServer((_, res) => res.end(body));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const subURL = `http://127.0.0.1:${srv.address().port}/sub`;
+      const proxySel = async () => (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy")?.selected;
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Sub", url: subURL, group: "Proxy", update: true });
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        await go("locations");
+        const button = page.locator("main [data-lines-from-button]");
+        await until(async () => (await button.innerText()).trim() === "Subscription: All", "the switch says All");
+        // By keyboard: Enter opens it with focus inside.
+        await button.focus();
+        await page.keyboard.press("Enter");
+        await until(async () => page.evaluate(() => !!document.activeElement?.closest("main [role=dialog]")), "focus in the switch");
+        const options = page.locator("main [role=dialog] [role=radio]");
+        if ((await options.count()) !== 3 || (await options.first().getAttribute("aria-checked")) !== "true") throw new Error(`options: ${await options.allInnerTexts()}`);
+        await page.locator('main [role=dialog] [data-source="subscription:Smoke Sub"]').click();
+        await until(async () => (await api("GET", "/v1/status")).lines_from === "subscription:Smoke Sub", "the source saved");
+        // Tokyo 01 is not one of its lines: the line moved to one of them.
+        if (!/^🇯🇵 Sub JP [12]$/.test(await proxySel())) throw new Error(`selected: ${await proxySel()}`);
+        await until(async () => (await page.locator("main [data-line]").count()) === 2, "only its lines listed");
+        const note = page.locator("main [data-lines-from]");
+        if (!(await note.innerText()).includes("Using only the lines of Smoke Sub")) throw new Error(`note: ${await note.innerText()}`);
+        if (!(await button.innerText()).includes("Smoke Sub")) throw new Error(`button: ${await button.innerText()}`);
+        // The source filter has nothing to choose now.
+        await page.locator("main [data-filters-button]").click();
+        if (await page.locator("main [role=dialog]", { hasText: "Source" }).count()) throw new Error("source filter still shown");
+        await page.keyboard.press("Escape");
+        // Kept across reloads; the note's button goes back to every line.
+        await go("locations");
+        await note.waitFor();
+        await note.getByRole("button", { name: "Use every line" }).click();
+        await until(async () => !(await api("GET", "/v1/status")).lines_from && (await note.count()) === 0, "back to every line");
+        // Removing the current subscription goes back to every line too.
+        await api("POST", "/v1/lines/from", { source: "subscription:Smoke Sub" });
+        await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Sub"] });
+        if ((await api("GET", "/v1/status")).lines_from) throw new Error("lines_from kept after removal");
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+        }
+      } finally {
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Sub")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Sub"] });
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        srv.close();
+        await page.setViewportSize({ width: 1100, height: 800 });
+      }
+    });
+
     await step(page, problems, shots, "Settings › Version: one row per update state; release notes in a dialog, in the page's language", async () => {
       // The update API is answered here: Linker must not download a real
       // release in a test.

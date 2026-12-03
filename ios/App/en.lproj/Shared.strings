@@ -13,6 +13,11 @@
 "chg.group.removed" = "Policy group {name} removed";
 "chg.group.selected" = "{group} now uses {member}";
 "chg.group.set" = "Policy group {name} saved";
+"chg.lines.all" = "Using lines from every source again";
+"chg.lines.manual" = "Using only the lines added by hand";
+"chg.lines.manual_moved" = "Using only the lines added by hand; now on {node}";
+"chg.lines.sub" = "Using only the lines of {name}";
+"chg.lines.sub_moved" = "Using only the lines of {name}; now on {node}";
 "chg.mode.set" = "Mode changed to {mode}";
 "chg.module.added" = "Module {name} added ({rules, plural, one {# rule} other {# rules}})";
 "chg.module.disabled" = "Module {name} turned off";
@@ -135,6 +140,12 @@
 "loc.groupChoice" = "Policy group";
 "loc.groupUsing" = "using {name}";
 "loc.guessed" = "Guessed from the name";
+"loc.linesAll" = "All";
+"loc.linesBack" = "Use every line";
+"loc.linesFrom" = "Subscription: {name}";
+"loc.linesNote" = "Choosing a line and Automatic (fastest) use only these lines. Rules and other policy groups don't change.";
+"loc.linesOnly" = "Using only the lines of {name}";
+"loc.linesTitle" = "Which lines to use";
 "loc.locate" = "Show in list";
 "loc.locateCurrent" = "Show the current line: {name}";
 "loc.manual" = "Added by hand";
