@@ -117,6 +117,9 @@ type Features struct {
 	// AutoBackup: scheduled backups (GET /v1/backups/schedule) are made
 	// here. Not on the phones.
 	AutoBackup bool `json:"auto_backup,omitempty"`
+	// Unlock: service checks (/v1/unlock) work here. False inside the
+	// phone apps, where those endpoints answer unsupported.
+	Unlock bool `json:"unlock"`
 }
 
 // Change is the result of a state-changing request.

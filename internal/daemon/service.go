@@ -234,6 +234,7 @@ type Service struct {
 	platform string
 	netOv    netOverlay
 	regions  regionCache
+	unlock   unlockState
 	icons    *appicon.Cache
 	speed    speedState
 	events   eventLog
@@ -390,6 +391,7 @@ func New(cfg Config) (*Service, error) {
 	s.speed.load(filepath.Join(cfg.Home, "speeds.json"))
 	s.usage.load(filepath.Join(cfg.Home, "stats.json"))
 	s.delays.load(filepath.Join(cfg.Home, "delays.json"))
+	s.loadUnlock()
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -862,7 +864,7 @@ func (s *Service) Status() api.Status {
 	st := api.Status{
 		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
 		Running: s.core.Running(), Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
-		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform, AutoBackup: s.autoBackupSupported()},
+		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform, AutoBackup: s.autoBackupSupported(), Unlock: !s.mobile()},
 		NetworkPolicy: s.netOv.policy,
 		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}
@@ -994,6 +996,9 @@ func (s *Service) StopPreview() api.Change {
 
 // Stop stops the core and restores the system proxy if Linker set it.
 func (s *Service) Stop() (api.Change, error) {
+	// A service check needs the core: stop it first, so its lines do not
+	// come back as failed (and cached so) because the core went away.
+	s.stopUnlockRun()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ch := sum(api.SumCoreStopped, "core stopped").change(api.Change{Applied: true, Revision: s.rev})
