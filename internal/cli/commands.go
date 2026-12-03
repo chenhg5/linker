@@ -238,7 +238,7 @@ func humanChange(w io.Writer, v any) {
 	}
 	fmt.Fprintln(w)
 	if ch.BackupID != "" {
-		fmt.Fprintf(w, "  recovery point %s saved first (undo: linker profile restore --backup %s)\n", ch.BackupID, ch.BackupID)
+		fmt.Fprintf(w, "  recovery point %s saved first; to undo: linker profile restore --backup %s --expect-revision %s, then --apply --preview <id>\n", ch.BackupID, ch.BackupID, ch.Revision)
 	}
 	marks := map[string]string{"add": "+", "remove": "-", "update": "~", "move": "↕"}
 	for _, c := range ch.Changes {
@@ -2185,7 +2185,7 @@ func init() {
 		},
 		{
 			Noun: "profile", Verb: "restore", Summary: "preview a file or recovery point; apply only a previously reviewed preview", DryRun: true,
-			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "backup file to preview"}, {Name: "backup", Kind: KindString, Usage: "local recovery-point ID to preview"}, {Name: "apply", Kind: KindBool, Usage: "apply the reviewed preview, saving a full recovery point first"}, {Name: "preview", Kind: KindString, Usage: "preview ID from the first restore call; expires after ten minutes"}},
+			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "backup file to preview"}, {Name: "backup", Kind: KindString, Usage: "local recovery-point ID to preview"}, {Name: "apply", Kind: KindBool, Usage: "apply the reviewed preview, saving a full recovery point first"}, {Name: "preview", Kind: KindString, Usage: "preview ID from the first restore call; expires after ten minutes"}, {Name: "expect-revision", Kind: KindString, Usage: "with --backup: refuse unless the profile is still at this revision (undoing one change without undoing later ones)"}},
 			Run:   restoreProfileBackup, Human: humanRestoreBackup,
 		},
 		{
