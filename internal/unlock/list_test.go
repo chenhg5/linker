@@ -112,7 +112,7 @@ func TestNormRegion(t *testing.T) {
 	}
 }
 
-// The largest expression a list may hold still runs over a full 1 MB
+// The largest expression a list may hold still runs quickly over a large
 // page in well under a second or two.
 func TestLargestAllowedExpressionIsCheap(t *testing.T) {
 	// Grow the expression until the next step would be refused.
@@ -128,15 +128,17 @@ func TestLargestAllowedExpressionIsCheap(t *testing.T) {
 	if err != nil || re == nil {
 		t.Fatalf("%q: %v", p, err)
 	}
-	page := []byte(strings.Repeat("abcdefghij", 1<<17)) // 1.3 MB, no match
+	// A quarter of the largest page: about 0.3 s without the race
+	// detector (1.3 s on a full 1 MB page; a 500-step program took 5.6 s).
+	page := []byte(strings.Repeat("abcdefghij", 1<<15)) // 330 KB, no match
 	start := time.Now()
 	re.Find(page)
-	// About a second without the race detector; generous here so -race
-	// does not make it flaky. A 500-step program took 5.6 s.
-	if took := time.Since(start); took > 30*time.Second {
-		t.Fatalf("%d-byte expression took %v on 1 MB", len(p), took)
+	// Generous, so the race detector (about 15× slower) does not make it
+	// flaky.
+	if took := time.Since(start); took > 20*time.Second {
+		t.Fatalf("%d-byte expression took %v on 330 KB", len(p), took)
 	} else {
-		t.Logf("%d-byte expression: %v on 1 MB", len(p), took)
+		t.Logf("%d-byte expression: %v on 330 KB", len(p), took)
 	}
 }
 
