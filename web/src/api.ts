@@ -590,6 +590,7 @@ export interface RuleSetUpdateResult {
   results: { name: string; changed?: boolean; bytes?: number; rules?: number; error?: string }[];
   reload: "none" | "reloaded" | "would_reload";
   reload_reason?: string;
+  reload_for?: string[]; // the sets whose first copy is the reason
   dry_run?: boolean;
 }
 export interface RuleListInfo extends SiteRoute {

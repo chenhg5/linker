@@ -5,11 +5,11 @@ import { dateLocale, useT } from "../i18n";
 import { bytes } from "../format";
 import { Modal, usePoll, useToast } from "./ui";
 
-// host is a source's host name: the UI shows nothing more of it (a path
-// can hold a token; the API masks it too).
+// host is a source's host name: the UI shows nothing more of it (the API
+// gives scheme://host/… only; a path can hold a token).
 function host(source: string): string {
   try {
-    return new URL(source.replace("/***", "/x")).host;
+    return new URL(source).host;
   } catch {
     return source;
   }
@@ -50,8 +50,7 @@ export function RuleSets({ onChanged }: { onChanged?: () => void }) {
     try {
       const dry = await api.updateRuleSets(names, true);
       if (dry.reload === "would_reload") {
-        const first = sets.filter((s) => (!names || names.includes(s.name)) && s.loaded !== "local").map((s) => s.name);
-        setConfirm({ names, reason: first.join(", ") });
+        setConfirm({ names, reason: (dry.reload_for ?? []).join(", ") });
         setBusy(undefined);
         return;
       }
