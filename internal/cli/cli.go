@@ -81,12 +81,14 @@ type Command struct {
 	Summary string     `json:"summary"`
 	Flags   []FlagSpec `json:"flags,omitempty"`
 	// DryRun marks state-changing commands that accept --dry-run.
-	DryRun  bool     `json:"dry_run,omitempty"`
-	Example string   `json:"example,omitempty"`
-	Run     runFunc  `json:"-"`
-	Human   humanFn  `json:"-"`
-	Local   bool     `json:"-"` // does not need the daemon
-	Aliases []string `json:"-"`
+	DryRun  bool    `json:"dry_run,omitempty"`
+	Example string  `json:"example,omitempty"`
+	Run     runFunc `json:"-"`
+	Human   humanFn `json:"-"`
+	Local   bool    `json:"-"` // does not need the daemon
+	// Aliases are other names for the command ("noun verb"), shown in
+	// linker schema and accepted wherever the name is.
+	Aliases []string `json:"aliases,omitempty"`
 }
 
 type runFunc func(ctx context.Context, e *Env) (any, error)
