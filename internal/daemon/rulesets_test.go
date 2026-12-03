@@ -160,7 +160,7 @@ func TestRuleSetsGeoAndLists(t *testing.T) {
 	before, _ := os.ReadFile(geoPath)
 	serve("/SagerNet/sing-geoip/rule-set/geoip-cn.srs", []byte("SRS geoip-cn v2"))
 	dry, err := s.UpdateRuleSets(ctx, api.RuleSetUpdate{Names: []string{"GEOIP-CN"}, DryRun: true})
-	if err != nil || dry.Reload != "would_reload" || !strings.Contains(dry.ReloadReason, "geoip-cn") {
+	if err != nil || dry.Reload != "would_reload" || !strings.Contains(dry.ReloadReason, "geoip-cn") || len(dry.ReloadFor) != 1 || dry.ReloadFor[0] != "geoip-cn" {
 		t.Fatalf("dry run: %+v %v", dry, err)
 	}
 	if now, _ := os.ReadFile(geoPath); !bytes.Equal(now, before) {
