@@ -1968,6 +1968,7 @@ func init() {
 		},
 	}
 	addIfExists()
+	addExamples()
 }
 
 // SchemaVersion is the version of linker schema's shape. It changes only

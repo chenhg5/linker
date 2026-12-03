@@ -81,12 +81,14 @@ type Command struct {
 	Summary string     `json:"summary"`
 	Flags   []FlagSpec `json:"flags,omitempty"`
 	// DryRun marks state-changing commands that accept --dry-run.
-	DryRun  bool     `json:"dry_run,omitempty"`
-	Example string   `json:"example,omitempty"`
-	Run     runFunc  `json:"-"`
-	Human   humanFn  `json:"-"`
-	Local   bool     `json:"-"` // does not need the daemon
-	Aliases []string `json:"-"`
+	DryRun  bool   `json:"dry_run,omitempty"`
+	Example string `json:"example,omitempty"`
+	// Examples are more uses (moreExamples), shown with Example.
+	Examples []string `json:"examples,omitempty"`
+	Run      runFunc  `json:"-"`
+	Human    humanFn  `json:"-"`
+	Local    bool     `json:"-"` // does not need the daemon
+	Aliases  []string `json:"-"`
 }
 
 type runFunc func(ctx context.Context, e *Env) (any, error)
@@ -461,6 +463,15 @@ func onOffArgs(cmd *Command, args []string) []string {
 	return out
 }
 
+// allExamples are Example and then Examples.
+func (c *Command) allExamples() []string {
+	var out []string
+	if c.Example != "" {
+		out = append(out, c.Example)
+	}
+	return append(out, c.Examples...)
+}
+
 // checkEnums refuses a value outside a flag's Enum as a usage error that
 // names the allowed values, before anything reaches the daemon.
 func checkEnums(cmd *Command, env *Env) error {
@@ -489,7 +500,15 @@ func checkEnums(cmd *Command, env *Env) error {
 
 func printHelp(w io.Writer, c *Command) {
 	if c != nil {
-		fmt.Fprintf(w, "linker %s — %s\n\nFlags:\n", c.name(), c.Summary)
+		fmt.Fprintf(w, "linker %s — %s\n", c.name(), c.Summary)
+		// Examples first: they say most about how a command is used.
+		if ex := c.allExamples(); len(ex) > 0 {
+			fmt.Fprintf(w, "\nExamples:\n")
+			for _, e := range ex {
+				fmt.Fprintf(w, "  %s\n", e)
+			}
+		}
+		fmt.Fprintf(w, "\nFlags:\n")
 		for _, f := range c.Flags {
 			req := ""
 			if f.Required {
@@ -514,19 +533,38 @@ func printHelp(w io.Writer, c *Command) {
 		if c.DryRun {
 			fmt.Fprintf(w, "  --dry-run\n      validate and show the change without applying it (exit 10)\n")
 		}
-		if c.Example != "" {
-			fmt.Fprintf(w, "\nExample:\n  %s\n", c.Example)
+		if len(c.Aliases) > 0 {
+			fmt.Fprintf(w, "\nAlso: linker %s\n", strings.Join(c.Aliases, ", linker "))
 		}
 		return
 	}
 	fmt.Fprintln(w, "linker — an agent-friendly proxy client (sing-box core)")
 	fmt.Fprintln(w, "\nUsage: linker [--home DIR] [--json] <noun> <verb> [--flags]")
 	fmt.Fprintln(w, "       linker <noun> --help | linker help <noun> [verb] | linker --version")
-	fmt.Fprintln(w, "\nCommands:")
-	sorted := append([]*Command(nil), commands...)
-	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Noun < sorted[j].Noun })
-	for _, c := range sorted {
-		fmt.Fprintf(w, "  %-24s %s\n", c.name(), c.Summary)
+	shown := map[*Command]bool{}
+	for _, g := range helpGroups {
+		fmt.Fprintf(w, "\n%s:\n", g.Title)
+		for _, n := range g.Nouns {
+			for _, c := range commands {
+				if c.Noun == n && !shown[c] {
+					shown[c] = true
+					fmt.Fprintf(w, "  %-24s %s\n", c.name(), c.Summary)
+				}
+			}
+		}
+	}
+	var rest []*Command
+	for _, c := range commands {
+		if !shown[c] {
+			rest = append(rest, c)
+		}
+	}
+	if len(rest) > 0 {
+		sort.SliceStable(rest, func(i, j int) bool { return rest[i].Noun < rest[j].Noun })
+		fmt.Fprintln(w, "\nOther:")
+		for _, c := range rest {
+			fmt.Fprintf(w, "  %-24s %s\n", c.name(), c.Summary)
+		}
 	}
 	fmt.Fprintln(w, "\nOutput is JSON when stdout is not a terminal. Exit codes: 0 ok, 1 internal, 2 usage,")
 	fmt.Fprintln(w, "3 not found, 4 auth, 5 invalid/conflict, 6 daemon/core unavailable, 7 unsupported, 10 dry-run ok.")
