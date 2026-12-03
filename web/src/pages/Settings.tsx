@@ -382,6 +382,32 @@ export default function Settings() {
           <Row title={t("set.http")} hint={t("set.http.hint")}>
             <Field value={s.http_listen ?? ""} label={t("set.http")} onCommit={(v) => save({ http_listen: v })} />
           </Row>
+          <Row title={t("set.ipv6")} hint={t("set.ipv6.hint")}>
+            <Switch label={t("set.ipv6")} on={s.ipv6 !== false} disabled={busy} onChange={(v) => save({ ipv6: v })} />
+          </Row>
+          <div className="label border-y border-line px-5 py-2" data-advanced-tun>
+            {t("set.tunGroup")}
+          </div>
+          <Row title={t("set.tunStack")} hint={t("set.tunStack.hint")}>
+            <select className="field h-8 w-40 py-0" value={s.tun_stack ?? "mixed"} disabled={busy} aria-label={t("set.tunStack")} onChange={(e) => save({ tun_stack: e.target.value })}>
+              <option value="mixed">{t("set.tunStack.mixed")}</option>
+              <option value="system">{t("set.tunStack.system")}</option>
+              <option value="gvisor">gVisor</option>
+            </select>
+          </Row>
+          <Row title={t("set.tunMTU")} hint={t("set.tunMTU.hint")}>
+            <Field
+              value={s.tun_mtu ? String(s.tun_mtu) : ""}
+              label={t("set.tunMTU")}
+              width="w-28"
+              // Empty: the core's default; anything that is not a whole number is
+              // sent as -1 so the daemon says what is allowed.
+              onCommit={(v) => save({ tun_mtu: v === "" ? 0 : /^\d+$/.test(v) ? Number(v) : -1 })}
+            />
+          </Row>
+          <Row title={t("set.tunStrict")} hint={s.tun_strict_route === false ? <span className="text-warn">{t("set.tunStrict.off")}</span> : t("set.tunStrict.hint")}>
+            <Switch label={t("set.tunStrict")} on={s.tun_strict_route !== false} disabled={busy} onChange={(v) => save({ tun_strict_route: v })} />
+          </Row>
         </details>
       </div>
     </>

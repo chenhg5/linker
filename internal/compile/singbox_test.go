@@ -524,3 +524,108 @@ func TestExtraProxyPorts(t *testing.T) {
 		}
 	}
 }
+
+func tunInbound(t *testing.T, m map[string]any) map[string]any {
+	t.Helper()
+	for _, in := range m["inbounds"].([]any) {
+		if in := in.(map[string]any); in["tag"] == TagTUNIn {
+			return in
+		}
+	}
+	t.Fatal("no tun inbound")
+	return nil
+}
+
+// IPv6 off: names resolve to IPv4 only; IPv6 connections are refused
+// right after DNS hijacking, ahead of every rule (never sent direct);
+// enhanced mode keeps its IPv6 address so IPv6 cannot go around the
+// interface; fake IPs have no IPv6 range.
+func TestIPv6Off(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		y    string
+		opt  Options
+	}{
+		{"desktop", "", Options{}},
+		{"tun", "tun: true\n", Options{TUNDNS: "127.0.0.1:53"}},
+		{"ios", "", Options{Platform: PlatformIOS}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := build(t, base+c.y+"ipv6: false\nrules: [\"DOMAIN-SUFFIX,cn,DIRECT\", \"MATCH,Proxy\"]\n", c.opt)
+			if s := m["dns"].(map[string]any)["strategy"]; s != "ipv4_only" {
+				t.Fatalf("strategy %v", s)
+			}
+			rs := rules(m)
+			at := -1
+			for i, r := range rs {
+				if r["ip_version"] == float64(6) {
+					if r["action"] != "reject" {
+						t.Fatalf("ipv6 rule %v", r)
+					}
+					at = i
+					break
+				}
+			}
+			if at < 0 {
+				t.Fatal("no ipv6 reject rule")
+			}
+			for _, r := range rs[:at] {
+				if r["action"] != "sniff" && r["action"] != "hijack-dns" {
+					t.Fatalf("rule before the ipv6 reject: %v", r)
+				}
+			}
+			if c.name != "desktop" {
+				tun := tunInbound(t, m)
+				if !strings.Contains(fmt.Sprint(tun["address"]), "fdfe:") {
+					t.Fatalf("the TUN lost its IPv6 address: %v", tun["address"])
+				}
+				for _, s := range m["dns"].(map[string]any)["servers"].([]any) {
+					if s := s.(map[string]any); s["type"] == "fakeip" && s["inet6_range"] != nil {
+						t.Fatalf("fake IPv6 range: %v", s)
+					}
+				}
+			}
+		})
+	}
+	// ipv6: true is as before.
+	m := build(t, base+"ipv6: true\nrules: [\"MATCH,Proxy\"]\n", Options{})
+	if m["dns"].(map[string]any)["strategy"] != "prefer_ipv4" {
+		t.Fatal("ipv6 true changed the strategy")
+	}
+	for _, r := range rules(m) {
+		if r["ip_version"] != nil {
+			t.Fatal("ipv6 true refuses IPv6")
+		}
+	}
+}
+
+// Enhanced mode's stack, MTU and strict route; phones and the gateway
+// keep their own; bad values are refused.
+func TestTUNOptions(t *testing.T) {
+	m := build(t, base+"tun: true\ntun_stack: gvisor\ntun_mtu: 1500\ntun_strict_route: false\nrules: [\"MATCH,Proxy\"]\n", Options{})
+	tun := tunInbound(t, m)
+	if tun["stack"] != "gvisor" || tun["mtu"] != float64(1500) || tun["strict_route"] != false {
+		t.Fatalf("tun %v", tun)
+	}
+	m = build(t, base+"tun_stack: system\ntun_mtu: 1500\nrules: [\"MATCH,Proxy\"]\n", Options{Platform: PlatformAndroid})
+	if tun := tunInbound(t, m); tun["stack"] != "mixed" || tun["mtu"] != nil {
+		t.Fatalf("phone tun %v", tun)
+	}
+	m = build(t, base+"tun_stack: gvisor\ntun_mtu: 1500\ngateway: {enabled: true, interfaces: [br-lan]}\nrules: [\"MATCH,Proxy\"]\n", Options{})
+	if tun := tunInbound(t, m); tun["stack"] != "system" || tun["mtu"] != nil {
+		t.Fatalf("gateway tun %v", tun)
+	}
+	for _, y := range []string{"tun_stack: lwip\n", "tun_mtu: 1000\n", "tun_mtu: 9001\n"} {
+		p, err := profile.Parse([]byte(base + "tun: true\n" + y))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := p.Resolve(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := SingBox(r, Options{}); err == nil {
+			t.Errorf("accepted %s", y)
+		}
+	}
+}

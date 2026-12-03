@@ -152,6 +152,9 @@ type obj = map[string]any
 // SingBox compiles r for sing-box 1.14.
 func SingBox(r *profile.Resolved, opt Options) (*Result, error) {
 	res := &Result{}
+	if err := r.CheckNetwork(); err != nil {
+		return nil, err
+	}
 	if Mobile(opt.Platform) {
 		// Copies (Resolved embeds *Profile): callers keep using r.
 		pc := *r.Profile
@@ -440,12 +443,19 @@ func (c *compiler) inbounds() ([]any, error) {
 		if c.opt.TUNIPv4Only {
 			addrs = addrs[:1]
 		}
+		stack := c.r.TUNStack
+		if stack == "" {
+			stack = profile.TUNStackMixed
+		}
 		tun := obj{
 			"type": "tun", "tag": TagTUNIn,
 			"address":      addrs,
 			"auto_route":   true,
-			"strict_route": true,
-			"stack":        "mixed",
+			"strict_route": c.r.TUNStrictRoute == nil || *c.r.TUNStrictRoute,
+			"stack":        stack,
+		}
+		if c.r.TUNMTU != 0 {
+			tun["mtu"] = c.r.TUNMTU
 		}
 		if c.r.TUNPreserveTailscale {
 			tun["route_exclude_address"] = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
@@ -621,6 +631,13 @@ func (c *compiler) route() (obj, error) {
 	}
 	if (r.TUN && c.opt.TUNDNS != "") || r.GatewayOn() {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
+	}
+	if r.IPv6Off() {
+		// IPv6 off: refused, ahead of every rule, so an IPv6 connection is
+		// dropped, never sent direct. (The TUN keeps its IPv6 address:
+		// without it IPv6 would leave through the real interface, around
+		// the proxy.)
+		rules = append(rules, obj{"ip_version": 6, "action": "reject"})
 	}
 	if r.GatewayOn() && len(r.Gateway.ExcludeMAC) > 0 {
 		// Devices left alone connect directly, whatever the rules say.
@@ -958,7 +975,7 @@ func (c *compiler) dns() (obj, error) {
 	fake := r.UsesFakeIP()
 	if fake {
 		fs := obj{"type": "fakeip", "tag": TagDNSFake, "inet4_range": FakeIPv4}
-		if !c.opt.TUNIPv4Only {
+		if !c.opt.TUNIPv4Only && !r.IPv6Off() {
 			fs["inet6_range"] = FakeIPv6
 		}
 		servers = append(servers, fs)
@@ -1029,7 +1046,11 @@ func (c *compiler) dns() (obj, error) {
 		}
 		rules = append(rules, obj{"query_type": []string{"A", "AAAA"}, "server": TagDNSFake, "rewrite_ttl": fakeIPTTL})
 	}
-	dns := obj{"servers": servers, "final": final, "strategy": "prefer_ipv4"}
+	strategy := "prefer_ipv4"
+	if r.IPv6Off() {
+		strategy = "ipv4_only"
+	}
+	dns := obj{"servers": servers, "final": final, "strategy": strategy}
 	if len(rules) > 0 {
 		dns["rules"] = rules
 	}

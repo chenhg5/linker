@@ -375,6 +375,8 @@
 "reason.rulelist.fetch.hint" = "檢查網址，或先開啟 Linker，讓它透過線路下載。";
 "reason.settings.listen_conflict" = "連接埠 {port} 已被 Linker 的其他連接埠使用，請換一個";
 "reason.settings.listen_invalid" = "{addr} 不是有效位址：請填寫 IP 位址和連接埠，例如 127.0.0.1:7892";
+"reason.settings.tun_mtu" = "MTU {value} 超出範圍：請填 {min} 到 {max}";
+"reason.settings.tun_stack" = "{value} 不是可用的網路堆疊：請選 system、gVisor 或 mixed";
 "reason.sub.exists" = "已有名為 {name} 的訂閱";
 "reason.sub.exists.hint" = "換個名字，或先刪除原來的。";
 "reason.sub.format" = "這個網址傳回的不是訂閱內容";

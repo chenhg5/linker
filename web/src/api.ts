@@ -467,6 +467,10 @@ export interface Settings {
   browser_listen: string;
   socks_listen?: string; // extra SOCKS-only port, "" = off
   http_listen?: string; // extra HTTP-only port, "" = off
+  ipv6?: boolean; // false: IPv4 only, IPv6 connections refused
+  tun_stack?: "system" | "gvisor" | "mixed" | string; // enhanced mode's stack
+  tun_mtu?: number; // enhanced mode's MTU, 1280-9000; 0 = the core's default
+  tun_strict_route?: boolean; // enhanced mode keeps traffic from going around it
   test_url: string;
   dns_remote: string[];
   dns_direct: string[];

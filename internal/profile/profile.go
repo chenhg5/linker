@@ -84,6 +84,16 @@ type Profile struct {
 	// app's traffic, including apps that ignore the system proxy. It needs
 	// the Linker Helper, which runs the core with administrator rights.
 	TUN bool `yaml:"tun,omitempty" json:"tun,omitempty"`
+	// TUNStack, TUNMTU and TUNStrictRoute tune enhanced mode's interface
+	// (desktop only; CheckNetwork says what is allowed). Absent: the
+	// mixed stack, sing-box's MTU and strict routing on, as before.
+	TUNStack       string `yaml:"tun_stack,omitempty" json:"tun_stack,omitempty"`
+	TUNMTU         int    `yaml:"tun_mtu,omitempty" json:"tun_mtu,omitempty"`
+	TUNStrictRoute *bool  `yaml:"tun_strict_route,omitempty" json:"tun_strict_route,omitempty"`
+	// IPv6 false turns IPv6 off: names resolve to IPv4 only and IPv6
+	// connections are refused (in enhanced mode too: they never go around
+	// the proxy). Absent or true: as before.
+	IPv6 *bool `yaml:"ipv6,omitempty" json:"ipv6,omitempty"`
 	// TUNPreserveTailscale explicitly bypasses tailnet address ranges and known
 	// Tailscale process names. It is opt-in, including in global mode.
 	TUNPreserveTailscale bool `yaml:"tun_preserve_tailscale,omitempty" json:"tun_preserve_tailscale,omitempty"`
