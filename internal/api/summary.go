@@ -21,6 +21,11 @@ const (
 	SumGroupSelected      = "group.selected"       // group, member
 	SumGroupSet           = "group.set"            // name
 	SumGroupRemoved       = "group.removed"        // name
+	SumOverrideSet        = "override.set"         // name
+	SumOverrideRemoved    = "override.removed"     // name
+	SumOverrideEnabled    = "override.enabled"     // name
+	SumOverrideDisabled   = "override.disabled"    // name
+	SumOverrideMoved      = "override.moved"       // name, to
 	SumModeSet            = "mode.set"             // mode
 	SumNetPolicySet       = "netpolicy.set"        // name
 	SumNetPolicyRemoved   = "netpolicy.removed"    // name
@@ -104,6 +109,7 @@ var Summaries = map[string][]string{
 	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"},
 	SumGatewayOn: {"interfaces"}, SumGatewayOff: nil,
 	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"},
+	SumOverrideSet: {"name"}, SumOverrideRemoved: {"name"}, SumOverrideEnabled: {"name"}, SumOverrideDisabled: {"name"}, SumOverrideMoved: {"name", "to"},
 	SumModeSet:      {"mode"},
 	SumNetPolicySet: {"name"}, SumNetPolicyRemoved: {"name"},
 	SumNodesImported: {"count"}, SumNodesRemoved: {"count"}, SumNodesLocated: nil,

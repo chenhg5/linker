@@ -24,6 +24,7 @@ func (s *Service) Settings() api.Settings {
 		Listen:               p.Listen, AllowLAN: p.AllowLAN, BrowserListen: p.BrowserListen, TestURL: p.TestURL,
 		DNSRemote: append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
 		DNSHosts: map[string]profile.HostValue{}, DNSPolicy: append([]profile.DNSPolicy{}, p.DNS.Policy...),
+		LogLevel: s.logLevel(),
 	}
 	for k, v := range p.DNS.Hosts {
 		out.DNSHosts[k] = append(profile.HostValue{}, v...)
@@ -81,6 +82,10 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	req := s.Settings()
 	req.LaunchAtLogin, req.MenuBarSpeed, req.QuickLinksTrusted, req.DNSHosts, req.DNSPolicy = p.LaunchAtLogin, p.MenuBarSpeed, p.QuickLinksTrusted, nil, nil
 	req.LaunchSilently, req.LightweightWindow = p.LaunchSilently, p.LightweightWindow
+	req.LogLevel = ""
+	if p.LogLevel != nil {
+		req.LogLevel = *p.LogLevel
+	}
 	req.DryRun = p.DryRun
 	req.Android = p.Android
 	if p.TUNPreserveTailscale != nil {
@@ -134,6 +139,9 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 			return api.Change{}, errorf(api.CodeBadRequest, "", "test_url must be an http(s) URL")
 		}
 	}
+	if req.LogLevel != "" && !slices.Contains(LogLevels, req.LogLevel) {
+		return api.Change{}, errorf(api.CodeBadRequest, "log_level is "+strings.Join(LogLevels, ", "), "log level %q", req.LogLevel)
+	}
 	if req.LaunchAtLogin != nil && s.appExe == "" {
 		return api.Change{}, errorf(api.CodeUnsupported, "launch at login is set from the Linker app", "not running inside the Linker app")
 	}
@@ -168,6 +176,22 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 			s.mu.Unlock()
 		}
 	}
+	// The log level is this computer's and needs no reload: the buffer
+	// and the core filter lines as they come in, so it applies at once.
+	// It is compared with the saved one: with LINKER_CORE_LOG set, the
+	// level in force is that, and a setting equal to it is still kept.
+	s.mu.Lock()
+	saved := s.st.LogLevel
+	if saved == "" {
+		saved = DefaultLogLevel
+	}
+	logChanged := req.LogLevel != "" && req.LogLevel != saved
+	if logChanged && !req.DryRun {
+		s.st.LogLevel = req.LogLevel
+		s.saveState()
+		s.applyLogLevel()
+	}
+	s.mu.Unlock()
 	if req.MenuBarSpeed != nil && !req.DryRun {
 		s.mu.Lock()
 		s.st.HideMenuBarSpeed = !*req.MenuBarSpeed
@@ -251,6 +275,9 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
 		sameYAML(p.DNS, s.prof.DNS) && sameYAML(p.Android, s.prof.Android) {
 		ch = unchanged(sum(api.SumSettingsUnchanged, "settings unchanged").change(api.Change{DryRun: req.DryRun, Revision: s.rev}))
+		if logChanged {
+			ch = sum(api.SumSettingsSaved, "settings saved").change(api.Change{DryRun: req.DryRun, Applied: !req.DryRun, Revision: s.rev})
+		}
 	} else {
 		ch, err = s.apply(p, req.DryRun, sum(api.SumSettingsSaved, "settings saved"))
 	}

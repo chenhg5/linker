@@ -141,6 +141,8 @@ type state struct {
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
+	// LogLevel is the log setting (log_level); empty: DefaultLogLevel.
+	LogLevel string `json:"log_level,omitempty"`
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`
@@ -177,6 +179,8 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
+	logs     *logRing // the latest log lines (logs.go)
+	logState logState
 	// fallbackNow is the member each fallback group used at the last look
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex
@@ -328,7 +332,7 @@ func New(cfg Config) (*Service, error) {
 		return nil, errors.New("daemon: no core")
 	}
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
-		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing()}
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
 	s.netChanged = make(chan struct{}, 1)
 	if s.mobile() {
@@ -415,6 +419,11 @@ func New(cfg Config) (*Service, error) {
 	for _, sub := range p.Subscriptions {
 		s.loadSub(sub.Name)
 	}
+	s.applyLogLevel()
+	s.updateLogSecrets()
+	if ls, ok := cfg.Core.(core.LogSource); ok {
+		ls.SetLogSink(s.coreLogSink)
+	}
 	return s, nil
 }
 
@@ -468,6 +477,7 @@ func (s *Service) saveSub(name string, c *subCache) error {
 	if err := os.MkdirAll(filepath.Dir(s.subPath(name)), 0o700); err != nil {
 		return err
 	}
+	s.updateLogSecrets()
 	return os.WriteFile(s.subPath(name), b, 0o600)
 }
 
@@ -627,6 +637,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
 	}
 	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
+	s.updateLogSecrets()
 	s.gatewayOn.Store(p.GatewayOn())
 	ch.Applied = true
 	if s.core.Running() {
@@ -1159,9 +1170,11 @@ func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	if err := mergeSecrets(p, s.prof); err != nil {
+	kept, err := mergeSecrets(p, s.prof)
+	if err != nil {
 		return api.Change{}, err
 	}
+	s.pinHeaders(p, kept)
 	return s.applyConfig(p, req.DryRun, sum(api.SumProfileReplaced, "profile replaced"), "before profile replacement")
 }
 
@@ -1175,9 +1188,11 @@ func (s *Service) CheckProfile(yamlText string) (api.Change, error) {
 		if p, err = profile.Parse([]byte(yamlText)); err != nil {
 			return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 		}
-		if err := mergeSecrets(p, s.prof); err != nil {
+		kept, err := mergeSecrets(p, s.prof)
+		if err != nil {
 			return api.Change{}, err
 		}
+		s.pinHeaders(p, kept)
 	}
 	_, res, _, err := s.build(p)
 	if err != nil {
@@ -1227,6 +1242,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 			}
 		}
 	}
+	off := s.fitOverrides(p)
 	before := s.prof
 	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumProfileClash, "profile replaced from Clash config"), "before Clash import")
 	if err != nil {
@@ -1248,7 +1264,98 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	for _, g := range p.Groups {
 		res.GroupNames = append(res.GroupNames, g.Name)
 	}
+	res.Overrides = s.keptOverrides(p, off)
 	return res, nil
+}
+
+// fitOverrides switches off, in p, the overrides that no longer fit its
+// routing after an import, so the import is not refused for an override
+// the person may not remember: a rule naming a group the configuration
+// does not have, a group name it now uses. Each is tried on top of the
+// ones before it, in order. It returns why each was switched off. When the
+// imported routing fails without any override, nothing is switched off:
+// that error is the configuration's. Callers hold s.mu.
+func (s *Service) fitOverrides(p *profile.Profile) map[string]string {
+	fits := func(q *profile.Profile) error {
+		if errs := q.CheckOverrides(); len(errs) > 0 {
+			return errors.Join(errs...)
+		}
+		applied, owner, _ := q.WithOverrideRoutes()
+		if len(owner.Clashes) > 0 {
+			return errors.New(owner.Clashes[0].Text)
+		}
+		_, err := s.resolve(applied)
+		return err
+	}
+	var on []int
+	for i, o := range p.Overrides {
+		if o.On() {
+			on = append(on, i)
+		}
+	}
+	if len(on) == 0 || fits(p) == nil {
+		return nil
+	}
+	f := false
+	trial := p.Clone()
+	for _, i := range on {
+		trial.Overrides[i].Enabled = &f
+	}
+	if fits(trial) != nil {
+		return nil
+	}
+	off := map[string]string{}
+	t := true
+	for _, i := range on {
+		trial.Overrides[i].Enabled = &t
+		if err := fits(trial); err != nil {
+			trial.Overrides[i].Enabled = &f
+			p.Overrides[i].Enabled = &f
+			off[p.Overrides[i].Name] = strings.TrimSpace(err.Error())
+		}
+	}
+	return off
+}
+
+// keptOverrides lists p's overrides, which an import keeps, each with the
+// warnings resolving p gives it (operations that no longer match the
+// imported routing) and, for those fitOverrides switched off, why.
+// Callers hold s.mu.
+func (s *Service) keptOverrides(p *profile.Profile, off map[string]string) []api.KeptOverride {
+	if len(p.Overrides) == 0 {
+		return nil
+	}
+	applied, owner, warns := p.WithOverrideRoutes()
+	for _, c := range owner.Clashes {
+		warns = append(warns, c)
+	}
+	// The import was applied (or previewed) with p, so p resolves; an
+	// error here would have refused the import before.
+	if r, err := s.resolve(applied); err == nil {
+		warns = append(warns, r.OverrideWarnings...)
+	}
+	var out []api.KeptOverride
+	for _, o := range p.Overrides {
+		k := api.KeptOverride{Name: o.Name, Scope: o.Scope, Enabled: o.On()}
+		if why, ok := off[o.Name]; ok {
+			k.SwitchedOff = true
+			k.Warnings = append(k.Warnings, "switched off: it no longer fits the imported routing: "+why)
+		}
+		for _, w := range warns {
+			if w.Override != o.Name {
+				continue
+			}
+			text := w.Text
+			if w.Node != "" {
+				text = fmt.Sprintf("node %q: %s", w.Node, w.Text)
+			}
+			if !slices.Contains(k.Warnings, text) {
+				k.Warnings = append(k.Warnings, text)
+			}
+		}
+		out = append(out, k)
+	}
+	return out
 }
 
 // SetMode switches rule / global / direct.
@@ -1276,24 +1383,13 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 	if err != nil {
 		return api.NodeList{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	inProfile := map[string]bool{}
-	for _, e := range s.prof.Proxies {
-		if n, err := e.Resolve(); err == nil {
-			inProfile[n.Name] = true
-		}
-	}
 	out := api.NodeList{Nodes: []api.NodeInfo{}}
 	for _, n := range r.Nodes {
+		// The resolver knows where each node came from, also a node an
+		// override added or one renamed <subscription>/<name>.
 		src := "profile"
-		if !inProfile[n.Name] {
-			src = "subscription"
-			for _, sub := range s.prof.Subscriptions {
-				for _, sn := range s.subNodes(sub.Name) {
-					if sn.Name == n.Name || sub.Name+"/"+sn.Name == n.Name {
-						src = "subscription:" + sub.Name
-					}
-				}
-			}
+		if from := r.Sources[n.Name]; from != profile.LinesFromProfile && from != "" {
+			src = from
 		}
 		if !secrets {
 			n = n.Redacted()

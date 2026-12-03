@@ -379,6 +379,16 @@ jobs:
           PYTHON_GI=/usr/bin/python3 sh scripts/linux-window-smoke/run.sh
       - name: Install the .rpm in Fedora and start the app
         run: sh scripts/rpm-install-test.sh dist/*.rpm
+      - name: Removing the .deb removes the Linker Helper service
+        run: |
+          # As `linker helper install` leaves them (the service is not started here).
+          sudo mkdir -p /usr/local/lib/dev.linker.helper /var/lib/dev.linker.helper
+          sudo cp /usr/lib/linker/linker /usr/local/lib/dev.linker.helper/linker
+          printf '[Service]\nExecStart=/usr/local/lib/dev.linker.helper/linker helper run\n' | sudo tee /etc/systemd/system/dev.linker.helper.service > /dev/null
+          sudo apt-get remove -y -q linker
+          for f in /etc/systemd/system/dev.linker.helper.service /usr/local/lib/dev.linker.helper /var/lib/dev.linker.helper /usr/lib/linker; do
+            if [ -e "$f" ]; then echo "left after remove: $f"; exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Linker-linux-${{ matrix.arch }}

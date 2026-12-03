@@ -2,6 +2,7 @@ package node
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"strings"
 	"testing"
 )
@@ -229,5 +230,24 @@ func eq[T comparable](t *testing.T, got, want T) {
 	t.Helper()
 	if got != want {
 		t.Fatalf("got %v, want %v", got, want)
+	}
+}
+
+// Secrets lists exactly what Redacted masks.
+func TestSecretsMatchRedacted(t *testing.T) {
+	n := Node{Name: "a", Type: "vless", Server: "s", Port: 1, UUID: "u-1", Password: "p-1", ObfsPassword: "o-1", PrivateKey: "k-1",
+		WireGuard: &WireGuard{PrivateKey: "wk-1", Peers: []WireGuardPeer{{PreSharedKey: "psk-1"}}}, ShadowTLS: &ShadowTLS{Password: "st-1"}}
+	got := strings.Join(n.Secrets(), ",")
+	if got != "u-1,p-1,o-1,k-1,wk-1,psk-1,st-1" {
+		t.Fatal(got)
+	}
+	b, _ := json.Marshal(n.Redacted())
+	for _, s := range n.Secrets() {
+		if strings.Contains(string(b), s) {
+			t.Fatalf("Redacted keeps %q", s)
+		}
+	}
+	if len((Node{Name: "x"}).Secrets()) != 0 {
+		t.Fatal("empty node has secrets")
 	}
 }

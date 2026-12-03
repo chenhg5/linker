@@ -8,8 +8,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/core"
 )
@@ -88,5 +90,73 @@ func TestClosedConnectionsOldHelper(t *testing.T) {
 	conns, next, err := c.ClosedConnections(7)
 	if err != nil || len(conns) != 0 || next != 7 {
 		t.Fatalf("got %+v, %d, %v", conns, next, err)
+	}
+}
+
+// logCore hands lines to its sink when told to and records the level
+// it is asked to keep.
+type logCore struct {
+	histCore
+	sink  *func(core.LogLine)
+	level *string
+}
+
+func (c logCore) SetLogSink(fn func(core.LogLine)) { *c.sink = fn }
+func (c logCore) SetLogLevel(level string)         { *c.level = level }
+
+// The helper serves its core's log lines after a cursor, at info and
+// above until the daemon asks for a level; then it keeps that level and
+// tells the core.
+func TestLogs(t *testing.T) {
+	var sink func(core.LogLine)
+	var level string
+	c := serve(t, Handler(logCore{sink: &sink, level: &level}))
+	if sink == nil || level != "info" {
+		t.Fatalf("Handler did not take the core's log (level %q)", level)
+	}
+	sink(core.LogLine{Level: "debug", Text: "dropped"})
+	sink(core.LogLine{Level: "info", Text: "one"})
+	sink(core.LogLine{Level: "warn", Text: "two"})
+	lines, next, boot, err := c.Logs(context.Background(), 0, "")
+	if err != nil || next != 2 || len(lines) != 2 || lines[1].Text != "two" || lines[1].ID != 2 || boot == "" {
+		t.Fatalf("%+v %d %q %v", lines, next, boot, err)
+	}
+	sink(core.LogLine{Level: "info", Text: "three"})
+	if lines, next, _, err = c.Logs(context.Background(), next, "warn"); err != nil || next != 3 || len(lines) != 0 || level != "warn" {
+		t.Fatalf("warn: %+v %d %v, core level %q", lines, next, err, level)
+	}
+	sink(core.LogLine{Level: "info", Text: "four"}) // below warn now: not kept
+	sink(core.LogLine{Level: "error", Text: "five"})
+	if lines, next, _, err = c.Logs(context.Background(), next, "warn"); err != nil || next != 4 || len(lines) != 1 || lines[0].Text != "five" {
+		t.Fatalf("after: %+v %d %v", lines, next, err)
+	}
+}
+
+// The ring keeps at most its lines and bytes, cuts long lines, and a
+// new ring has a new boot.
+func TestLogRingBounds(t *testing.T) {
+	r := core.NewLogRing(3, 100)
+	for _, s := range []string{"a", "b", "c", "d"} {
+		r.Add(core.LogLine{Text: s})
+	}
+	lines, next := r.Since(0, "")
+	if len(lines) != 3 || lines[0].Text != "b" || next != 4 {
+		t.Fatalf("%+v %d", lines, next)
+	}
+	// A cursor from before a restart (beyond the ring) reads everything.
+	if lines, _ := r.Since(99, ""); len(lines) != 3 {
+		t.Fatalf("restart: %+v", lines)
+	}
+	r.Add(core.LogLine{Text: strings.Repeat("x", 100)})
+	if lines, _ := r.Since(0, ""); len(lines) != 1 || len(lines[0].Text) != 100 {
+		t.Fatalf("byte bound: %d lines", len(lines))
+	}
+	big := core.NewLogRing(10, 1<<30)
+	big.Add(core.LogLine{Text: strings.Repeat("é", core.MaxLogLine)})
+	if lines, _ := big.Since(0, ""); len(lines[0].Text) > core.MaxLogLine || !lines[0].Cut || !utf8.ValidString(lines[0].Text) {
+		t.Fatalf("long line: %d bytes, cut %v", len(lines[0].Text), lines[0].Cut)
+	}
+	if core.NewLogRing(1, 1).Boot == r.Boot {
+		t.Fatal("two rings share a boot")
 	}
 }

@@ -914,7 +914,22 @@ export interface ImportSetting {
 export interface PendingLink {
   id: string;
   expires: string;
-  action: { kind: "mode" | "select" | "route"; mode?: string; group?: string; member?: string; site?: string; via?: string; for?: string; until?: string };
+  action: {
+    kind: "mode" | "select" | "route" | "install-config";
+    mode?: string;
+    group?: string;
+    member?: string;
+    site?: string;
+    via?: string;
+    for?: string;
+    until?: string;
+    // install-config: the subscription's name and scheme://host/… (never the
+    // whole address, which carries the provider's token).
+    sub_name?: string;
+    sub_host?: string;
+    insecure?: boolean;
+    existing?: string;
+  };
 }
 
 export interface MigrationCandidate {

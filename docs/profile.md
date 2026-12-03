@@ -334,7 +334,9 @@ overrides:
 - In order: the first override in the list applies first. An override for a subscription that does not exist waits until it does. Operations that match nothing are kept (a later update or import may bring what they name) and reported. `linker profile check` lists these warnings, and `linker route explain` reports a rule an override added as layer `override:<name>`.
 - Limits: 50 overrides, 1000 operations in one override, 512 bytes per regular expression.
 
-Like nodes, a node added by an override has its secrets hidden in the profile shown without secrets. Profiles from now on keep top-level keys a Linker version does not know, so an older Linker that saves the profile no longer drops `overrides`; an older one still ignores them when routing.
+From the CLI: `linker override list`, `linker override set --file o.yaml --dry-run` (or `--name Mine --rule-prepend "PROCESS-NAME,Zoom,DIRECT"`), `override enable` / `disable` / `move` / `remove`; MCP: `list_overrides`, `preview_override`, `set_override`, `enable_override`, `remove_override`. Every change shows what it does first (`--dry-run`): nodes added, removed and changed field by field, groups, rules, and nodes whose certificate checks it turns off. Each saves a recovery point.
+
+Like nodes, a node added by an override has its secrets hidden in the profile shown without secrets, and so are `transport.headers` values in patches (they may carry a token). A hidden value (`***`) saved back keeps the saved secret only while the node still goes to the same server: changing its protocol, server, port, SNI or transport host needs the secret again. The `transport.headers` values of a patch go only to the servers of the nodes it matched when they were last given (`servers`, which Linker writes): a node that matches later on another server, from an import or a subscription update, does not get them and is reported (`override.header_skipped`). Give the values again to include it. Profiles from now on keep top-level keys a Linker version does not know, so an older Linker that saves the profile no longer drops `overrides`; an older one still ignores them when routing.
 
 ## Proxy chains
 
@@ -505,7 +507,7 @@ routing configuration only: nodes, groups, rules, rule sets and chains. Settings
 that belong to this computer are kept: mode, the global policy, listen and
 browser listen addresses, LAN access, enhanced mode (`tun`, `fake_ip`,
 `tun_preserve_tailscale`), `test_url`, DNS (remote, direct, hosts and policy),
-nicknames, network policies, the current subscription (`lines_from`) and the Android per-app VPN (`android`). Subscriptions are kept too.
+nicknames, network policies, the current subscription (`lines_from`) and the Android per-app VPN (`android`). Subscriptions are kept too, and so are [overrides](#overrides): they are applied to the imported routing, and the preview lists each with what of it no longer matches (a rule it deletes that the configuration does not have, say). An override that no longer fits at all (a rule naming a group the configuration does not have, a group name it now uses) does not stop the import: it is switched off (`enabled: false`, its operations kept) and the preview says why; fix it and switch it on again.
 
 When the imported configuration sets one of these to something else, the result
 lists it under `settings` (`key`, `current`, `imported`, `overridden`), and the

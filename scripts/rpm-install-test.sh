@@ -49,8 +49,14 @@ if dnf install -y -q xorg-x11-server-Xvfb dbus-daemon > /tmp/x.log 2>&1; then
 else
 	bad "could not install Xvfb"; tail -5 /tmp/x.log
 fi
+# The Linker Helper service enhanced mode installs (no systemd here, so
+# its files are put in place as `linker helper install` would).
+mkdir -p /usr/local/lib/dev.linker.helper /var/lib/dev.linker.helper /etc/systemd/system
+cp /usr/lib/linker/linker /usr/local/lib/dev.linker.helper/linker
+printf "[Service]\nExecStart=/usr/local/lib/dev.linker.helper/linker helper run\n" > /etc/systemd/system/dev.linker.helper.service
 dnf remove -y -q linker > /dev/null 2>&1
 [ ! -e /usr/lib/linker ] && [ ! -e /usr/bin/linker ] && ! rpm -q linker > /dev/null 2>&1 && ok "dnf remove leaves nothing" || bad "files left after remove"
+[ ! -e /etc/systemd/system/dev.linker.helper.service ] && [ ! -e /usr/local/lib/dev.linker.helper ] && [ ! -e /var/lib/dev.linker.helper ] && ok "dnf remove also removes the Linker Helper service" || { bad "Linker Helper left after remove"; ls -d /etc/systemd/system/dev.linker.helper.service /usr/local/lib/dev.linker.helper /var/lib/dev.linker.helper 2>&1; }
 echo "RESULT pass=$pass fail=$fail"
 [ "$fail" = 0 ]
 '
