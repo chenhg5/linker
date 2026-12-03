@@ -25,6 +25,7 @@ import {
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 import { LinesFromNote, LinesFromSwitch } from "../components/LinesFrom";
+import { EditOverride, nodeMarks, OverrideMark } from "../components/Overrides";
 
 function Bars({ q, stale }: { q: Quality; stale?: boolean }) {
   const n = { great: 3, ok: 2, slow: 1, down: 0, unknown: 0 }[q];
@@ -104,8 +105,14 @@ export default function Locations() {
   const clear = () => (pickSrc("all"), pickRegion("all"), setQ(""));
 
   // Every line once, with what the filters need.
-  const sources = usePoll(api.nodes, 30000).data?.nodes;
+  const nodesPoll = usePoll(api.nodes, 30000);
+  const sources = nodesPoll.data?.nodes;
   const sourceMap = useMemo(() => new Map((sources ?? []).map((n) => [n.name, n.source])), [sources]);
+  // Lines an override added or changed carry a tag that opens it.
+  const nodeMap = useMemo(() => new Map((sources ?? []).map((n) => [n.name, n])), [sources]);
+  const [override, setOverride] = useState<string>();
+  const marks = (name: string) =>
+    nodeMarks(nodeMap.get(name), t).map((m) => <OverrideMark key={m.text} text={m.text} title={m.title} onOpen={() => setOverride(m.name)} />);
   const all = useMemo<Row[]>(
     () =>
       members.map((m) => {
@@ -304,10 +311,11 @@ export default function Locations() {
             />
           ) : (
             <div className="flex min-w-0 items-center gap-1.5">
-              <span className="truncate text-[14px] font-medium" title={nick ? label : undefined}>
+              <span className="max-w-[65%] shrink-0 truncate text-[14px] font-medium" title={nick ? label : undefined}>
                 {nick || label}
               </span>
               {tag && <CurrentTag>{tag}</CurrentTag>}
+              {marks(name)}
               <button
                 className="shrink-0 rounded p-0.5 text-muted opacity-0 transition-opacity hover:text-fg focus:opacity-100 group-hover:opacity-100"
                 aria-label={t("loc.nickname")}
@@ -371,9 +379,10 @@ export default function Locations() {
               {by !== "sub" && ` · ${sourceLabel}`}
             </div>
             {/* The tag has a line of its own, so the name and place keep their width. */}
-            {(tag || fail?.cause) && (
+            {(tag || fail?.cause || nodeMarks(nodeMap.get(name), t).length > 0) && (
               <div className="mt-0.5 flex min-w-0 items-center gap-1.5">
                 {tag && <CurrentTag>{tag}</CurrentTag>}
+                {marks(name)}
                 {fail?.cause && <span className={`truncate ${stale ? "" : "text-bad"}`}>{fail.cause}</span>}
               </div>
             )}
@@ -629,6 +638,7 @@ export default function Locations() {
           onDone={() => (setDialog(undefined), setSubURL(""), refresh())}
         />
       )}
+      {override && <EditOverride name={override} onClose={() => setOverride(undefined)} onSaved={() => (nodesPoll.reload(), refresh())} />}
     </>
   );
 }

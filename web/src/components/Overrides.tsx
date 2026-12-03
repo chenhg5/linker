@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Loader2, Pencil, Plus, ShieldAlert, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Layers, Loader2, Pencil, Plus, ShieldAlert, Trash2, X } from "lucide-react";
 import {
   api,
   LinkerError,
@@ -1298,4 +1298,103 @@ function overrideOf(o: OverrideInfo): Override {
   void _a;
   void _w;
   return rest;
+}
+
+// ---- Elsewhere: marks on other pages ----
+
+// OverrideMark is the quiet tag the Lines, Policy groups and Rules pages
+// put on what an override added, changed or removed (styled like their
+// source tags). With onOpen it is a button that opens the override.
+export function OverrideMark({ text, title, onOpen, tone = "" }: { text: string; title?: string; onOpen?: () => void; tone?: string }) {
+  const cls = `inline-flex min-w-[3.5rem] max-w-[20rem] shrink-[4] items-center gap-1 rounded border border-line px-1 py-px text-[10px] font-medium leading-none text-muted ${tone}`;
+  const body = (
+    <>
+      <Layers size={9} className="shrink-0" aria-hidden />
+      <span className="truncate">{text}</span>
+    </>
+  );
+  if (!onOpen)
+    return (
+      <span className={cls} title={title ?? text} data-override-mark>
+        {body}
+      </span>
+    );
+  return (
+    <button
+      type="button"
+      className={`${cls} hover:border-fg/25 hover:text-fg`}
+      title={title ?? text}
+      data-override-mark
+      onClick={(e) => {
+        e.stopPropagation();
+        onOpen();
+      }}
+      onKeyDown={(e) => e.stopPropagation()}
+    >
+      {body}
+    </button>
+  );
+}
+
+// nodeMarks are the tags of a node an override added or changed: the
+// title lists the fields each override changed (names, never values).
+export function nodeMarks(n: NodeInfo | undefined, t: T): { name: string; text: string; title: string }[] {
+  if (!n) return [];
+  const out: { name: string; text: string; title: string }[] = [];
+  if (n.added_by) out.push({ name: n.added_by, text: t("ovr.mark.added", { name: n.added_by }), title: t("ovr.mark.open", { name: n.added_by }) });
+  const changed = n.changed_by ?? [];
+  if (changed.length)
+    out.push({
+      name: changed[0].override,
+      text: t("ovr.mark.changed", { names: changed.map((c) => c.override).join(", ") }),
+      title: changed.map((c) => t("ovr.mark.changedFields", { name: c.override, fields: c.fields.join(", ") })).join("\n"),
+    });
+  return out;
+}
+
+// EditOverride opens override name's editor from another page: it loads
+// what the editor needs (the override, its fields, the subscriptions).
+export function EditOverride({ name, onClose, onSaved }: { name: string; onClose: () => void; onSaved?: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const [ctx, setCtx] = useState<{ o: OverrideInfo; patchFields: string[]; subs: string[] }>();
+  useEffect(() => {
+    let live = true;
+    Promise.all([api.overrides(), api.subscriptions()]).then(
+      ([list, subs]) => {
+        if (!live) return;
+        const o = list.overrides.find((x) => x.name === name);
+        if (!o) {
+          toast.fail(new Error(t("ovr.mark.notFound", { name })));
+          onClose();
+          return;
+        }
+        setCtx({ o, patchFields: list.patch_fields, subs: subs.map((s) => s.name) });
+      },
+      (e) => {
+        if (!live) return;
+        toast.fail(e);
+        onClose();
+      },
+    );
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [name]);
+  if (!ctx) return null;
+  return (
+    <OverrideEditor
+      initial={overrideOf(ctx.o)}
+      isNew={false}
+      fixedScope={ctx.o.scope !== SCOPE_ALL}
+      subs={ctx.subs}
+      patchFields={ctx.patchFields}
+      onClose={onClose}
+      onSaved={() => {
+        onClose();
+        onSaved?.();
+      }}
+    />
+  );
 }

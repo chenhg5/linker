@@ -198,13 +198,17 @@ func (s *Service) Requests(v url.Values) (api.RequestList, error) {
 	if st, ok := s.core.(core.Stats); ok && s.core.Running() {
 		if conns, err := st.Connections(); err == nil {
 			for _, c := range conns {
-				all = append(all, toRequest(c, true))
+				r := toRequest(c, true)
+				r.Layer = s.layerOfRule(c.Rule)
+				all = append(all, r)
 			}
 		}
 		s.sampleUsage(time.Now()) // so a connection that just ended shows at once
 	}
 	for _, c := range s.reqs.closed() {
-		all = append(all, toRequest(c, false))
+		r := toRequest(c, false)
+		r.Layer = s.layerOfRule(c.Rule)
+		all = append(all, r)
 	}
 	// A connection can be both open in one listing and closed in the
 	// next: keep the closed (final) record.

@@ -1063,6 +1063,93 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Overrides elsewhere: Lines and Policy groups tag added and changed nodes; Rules lists override rules read only in place, struck-through deletions; Edit opens the override", async () => {
+      const body = lines(["Mark HK 1", "Mark JP 1"], 25100);
+      const srv = http.createServer((_, res) => res.end(body));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Marks", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await api("POST", "/v1/overrides/set", {
+          override: {
+            name: "Smoke marks",
+            scope: "subscription:Smoke Marks",
+            nodes: { patch: [{ match: "Mark HK", via: "US West" }], add: [{ name: "Smoke added", type: "trojan", server: "added.example", port: 443, password: "smoke-pw" }] },
+            rules: { prepend: ["DOMAIN-SUFFIX,smoke-mark.example,DIRECT"], delete: ["PROCESS-NAME,Telegram,Proxy"] },
+          },
+        });
+        const nodes = (await api("GET", "/v1/nodes")).nodes;
+        const hk = nodes.find((n) => n.name.includes("Mark HK 1"));
+        if (nodes.find((n) => n.name === "Smoke added")?.added_by !== "Smoke marks" || hk?.changed_by?.[0]?.override !== "Smoke marks" || hk.changed_by[0].fields.join() !== "via") throw new Error(`nodes api: ${JSON.stringify(nodes.map((n) => [n.name, n.added_by, n.changed_by]))}`);
+
+        // Lines: quiet tags on the added and the changed line; the tag
+        // opens the override, not the line.
+        await go("locations");
+        const added = page.locator('main [data-line="Smoke added"] [data-override-mark]');
+        await added.waitFor();
+        if ((await added.innerText()).trim() !== "Added by override Smoke marks") throw new Error(`added tag: ${await added.innerText()}`);
+        const changed = page.locator('main [data-line*="Mark HK 1"] [data-override-mark]');
+        if ((await changed.innerText()).trim() !== "Changed by override Smoke marks") throw new Error(`changed tag: ${await changed.innerText()}`);
+        if ((await changed.getAttribute("title")) !== "Override Smoke marks changes: via") throw new Error(`changed title: ${await changed.getAttribute("title")}`);
+        if (await page.locator('main [data-line*="Mark JP 1"] [data-override-mark]').count()) throw new Error("a line no override touched is tagged");
+        const before = (await api("GET", "/v1/groups")).find?.((g) => g.name === "Proxy")?.selected;
+        await changed.click();
+        const editor = page.getByRole("dialog", { name: "Override Smoke marks" });
+        await editor.waitFor();
+        const after = (await api("GET", "/v1/groups")).find?.((g) => g.name === "Proxy")?.selected;
+        if (before !== after) throw new Error("clicking the tag picked the line");
+        await editor.getByRole("button", { name: "Close", exact: true }).click();
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`Lines ${width}px: ${found.join("; ")}`);
+        }
+        await page.setViewportSize({ width: 1100, height: 800 });
+
+        // Policy groups: the same tags in All nodes; no Remove for a node
+        // an override added (it is not in the profile's proxies).
+        await go("policies");
+        const row = page.locator("main tr", { hasText: "Smoke added" });
+        await row.locator("[data-override-mark]", { hasText: "Added by override Smoke marks" }).waitFor();
+        if (await row.getByRole("button", { name: "Remove Smoke added" }).count()) throw new Error("Remove offered for a node an override added");
+
+        // Rules: the override's rule in its place (after the device rule,
+        // before your own), read only; the rule it deletes struck through.
+        await go("rules");
+        const orow = page.locator('main [data-override-rule="Smoke marks"]');
+        await orow.waitFor();
+        if (!(await orow.innerText()).includes("smoke-mark.example") || !(await orow.innerText()).includes("From override Smoke marks")) throw new Error(`override row: ${await orow.innerText()}`);
+        const order = await page.locator("main tbody tr").evaluateAll((rs) => rs.map((r) => (r.dataset.overrideRule ? "O" : r.innerText.includes("192.0.2.23") ? "D" : r.innerText.includes("Telegram") ? "T" : r.innerText.includes("example.com") ? "E" : "")).filter(Boolean).join(""));
+        if (order !== "DTOE" && order !== "DOTE") throw new Error(`order: ${order}`);
+        await orow.hover();
+        const controls = await orow.locator("button").evaluateAll((bs) => bs.map((b) => b.getAttribute("aria-label")));
+        if (controls.length !== 1 || controls[0] !== "Open override Smoke marks") throw new Error(`override row controls: ${controls}`);
+        if (await orow.getAttribute("draggable")) throw new Error("override row draggable");
+        const gone = page.locator('main tr[data-removed-by="Smoke marks"]');
+        await gone.getByText("Removed by override Smoke marks").waitFor();
+        if (!(await gone.locator(".line-through").count())) throw new Error("deleted rule not struck through");
+        // Own rules keep their numbers: the endpoints count only them.
+        const own = (await api("GET", "/v1/rules")).rules;
+        if (own.some((r) => r.line.includes("smoke-mark.example")) || own.find((r) => r.line.startsWith("PROCESS-NAME,Telegram"))?.removed_by !== "Smoke marks") throw new Error("rules list");
+        await orow.locator("[data-override-edit]", { hasText: "Edit" }).click();
+        const ed = page.getByRole("dialog", { name: "Override Smoke marks" });
+        await ed.waitFor();
+        await ed.locator('[data-rule="prepend"]', { hasText: "smoke-mark.example" }).waitFor();
+        await ed.getByRole("button", { name: "Close", exact: true }).click();
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`Rules ${width}px: ${found.join("; ")}`);
+        }
+      } finally {
+        await page.setViewportSize({ width: 1100, height: 800 });
+        if ((await api("GET", "/v1/overrides")).overrides.some((o) => o.name === "Smoke marks")) await api("POST", "/v1/overrides/remove", { name: "Smoke marks" });
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Marks")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Marks"] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Settings › Version: one row per update state; release notes in a dialog, in the page's language", async () => {
       // The update API is answered here: Linker must not download a real
       // release in a test.

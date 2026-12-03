@@ -142,6 +142,9 @@ export interface NodeInfo {
   via?: string;
   tls?: { enabled: boolean; sni?: string; reality?: unknown };
   transport?: { type: string };
+  // Overrides that added or changed the node (field names only).
+  added_by?: string;
+  changed_by?: { override: string; fields: string[] }[];
 }
 
 export interface Delay {
@@ -161,6 +164,15 @@ export interface Rule {
   conditions?: Rule[]; // AND, OR, NOT: their parts (rules without policy)
   source?: RuleSource; // which page wrote it
   error?: string; // set when Linker cannot read the line
+  removed_by?: string; // an override deletes it from the rules in force
+}
+
+// OverrideRule is a rule an override adds (GET /v1/rules overrides): it
+// goes before rules[before] (rules.length: at the end), and is edited in
+// its override.
+export interface OverrideRule extends Rule {
+  override: string;
+  before: number;
 }
 
 export type RuleSource = "device" | "app" | "browser" | "site" | "category" | "list" | "final" | "manual";
@@ -298,6 +310,9 @@ export interface Request extends Connection {
   app?: string;
   via?: "direct" | "proxy" | "reject";
   active?: boolean;
+  // Where the matched rule comes from: override:<name>, module:<name>
+  // or a temporary rule's id; none for the person's own rules.
+  layer?: string;
   // Why the connection failed: the node and the kind of failure in
   // English, and the kind as a code (reason.conn.*).
   error?: string;
@@ -837,7 +852,7 @@ export const api = {
     call<NodeShare>("GET", `/v1/nodes/share?name=${encodeURIComponent(name)}${secrets ? "&secrets=true" : ""}`),
   exportNodes: (format: string, secrets = false, names?: string[]) =>
     call<NodeExport>("POST", `/v1/nodes/export${secrets ? "?secrets=true" : ""}`, { format, names }),
-  rules: () => call<{ rules: Rule[] }>("GET", "/v1/rules"),
+  rules: () => call<{ rules: Rule[]; overrides?: OverrideRule[] }>("GET", "/v1/rules"),
   addRule: (rule: string, position = 0, tmp: Temporary = {}) => call<Change>("POST", "/v1/rules/add", { rule, position, ...tmp }),
   ruleTypes: () => call<RuleTypes>("GET", "/v1/rules/types"),
   checkRule: (rule: string, index?: number) => call<RuleCheckResult>("POST", "/v1/rules/check", { rule, index }),
