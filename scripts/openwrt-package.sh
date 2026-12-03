@@ -71,6 +71,7 @@ if ! /usr/bin/linker version > /dev/null 2>&1; then
 fi
 /etc/init.d/linker enable
 /etc/init.d/linker restart
+[ -s /etc/linker/web-password ] || echo "linker: set a password for the web page with: linker web password; then open http://<router>:9099 on the LAN"
 exit 0
 SCRIPT
 cat > "$c/prerm" <<'SCRIPT'

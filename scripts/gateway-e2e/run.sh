@@ -98,7 +98,8 @@ rules() { ip rule show 2> /dev/null; ip -6 rule show 2> /dev/null; }
 BEFORE=$(rules)
 profile ""
 cp "$T/profile.yaml" "$T/home/profile.yaml"
-"$BIN" --home "$T/home" daemon run --addr 127.0.0.1:19310 > "$T/daemon.log" 2>&1 &
+printf 'gateway-e2e-pw\n' | "$BIN" --home "$T/home" web password > /dev/null || bad "web password"
+"$BIN" --home "$T/home" daemon run --addr 127.0.0.1:19310 --web-addr lan0:9099 > "$T/daemon.log" 2>&1 &
 DAEMON=$!; PIDS="$PIDS $DAEMON"
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -f "$T/home/daemon.json" ] && break; sleep 0.5; done
 L() { "$BIN" --home "$T/home" --json "$@"; }
@@ -121,6 +122,16 @@ case "$FIP" in 198.18.*|198.19.*) ok "LAN DNS listener on the router (where dnsm
 [ -n "$FIP" ] && [ "$(get "$FIP")" = 200 ] && ok "fake IP maps back to the name: DOMAIN-SUFFIX rule sends it through SS" || bad "fake IP connection"
 sleep 1; L request list > "$T/reqs.json" 2>&1; grep -q "192.168.77.2" "$T/reqs.json" && ok "request history shows the LAN device's address" || bad "no LAN source address in the request history"
 curl -s -m 4 -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/ok | grep -q 200 && ok "the router's own traffic is not captured" || bad "router's own traffic broken"
+
+# The web page on the router's LAN address (--web-addr lan0:9099), from the
+# LAN device: signed out it only gets the sign-in page; signed in, the API.
+W=http://192.168.77.1:9099
+[ "$(DEV curl -s -m 4 -o /dev/null -w '%{http_code} %{redirect_url}' $W/)" = "302 $W/login" ] && ok "web: the LAN device reaches the router's web page; signed out it goes to /login" || bad "web page from the LAN"
+[ "$(DEV curl -s -m 4 -o /dev/null -w '%{http_code}' -X POST -d '{"password":"nope"}' $W/v1/web/login)" = 401 ] && ok "web: wrong password refused" || bad "web: wrong password"
+DEV curl -s -m 4 -c "$T/jar" -o /dev/null -X POST -d '{"password":"gateway-e2e-pw"}' $W/v1/web/login
+DEV curl -s -m 4 -b "$T/jar" $W/v1/status | grep -Eq '"running": ?true' && ok "web: signed in, the LAN device reads the status (core running)" || bad "web: status after sign-in"
+[ "$(DEV curl -s -m 4 -o /dev/null -w '%{http_code}' -H "Authorization: Bearer $(sed -n 's/.*"token": "\(.*\)".*/\1/p' "$T/home/daemon.json")" $W/v1/status)" = 401 ] && ok "web: the loopback API token does not work there" || bad "web: bearer token accepted on the LAN"
+[ "$(DEV curl -s -m 4 -o /dev/null -w '%{http_code}' http://192.168.77.1:19310/v1/status)" = 000 ] && ok "web: the token API stays on loopback, out of the LAN's reach" || bad "token API reachable from the LAN"
 
 # A device left alone by MAC address.
 profile ", exclude_mac: [\"$DEVMAC\"]"

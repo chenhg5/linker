@@ -102,6 +102,10 @@ export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const [accent, setAccentState] = useState<Accent>(getAccent);
+  const [web, setWeb] = useState(false); // the LAN web UI, signed in with a password
+  useEffect(() => {
+    api.appInfo().then((v) => setWeb(!!v?.web));
+  }, []);
   const load = () =>
     api.settings().then(
       (v) => (setS(v), setLoadError(undefined)),
@@ -151,6 +155,23 @@ export default function Settings() {
     <>
       <PageHeader title={t("set.title")} subtitle={t("set.subtitle")} />
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
+        {web && (
+          <section className="card overflow-hidden">
+            <Row title={t("web.session")} hint={t("web.session.hint")}>
+              <button
+                className="btn-ghost"
+                onClick={() =>
+                  api.webLogout().then(
+                    () => location.assign("/login"),
+                    (e) => toast.fail(e),
+                  )
+                }
+              >
+                {t("web.signOut")}
+              </button>
+            </Row>
+          </section>
+        )}
         <section className="card overflow-hidden">
           <Row title={t("backup.title")} hint={t("backup.subtitle")}>
             <button className="btn-ghost" onClick={() => goTo("backups")}>{t("backup.open")}</button>

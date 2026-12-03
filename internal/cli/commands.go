@@ -133,6 +133,7 @@ func init() {
 				{Name: "addr", Kind: KindString, Default: defaultAPIAddr(), Usage: "API listen address (loopback)"},
 				{Name: "helper-label", Kind: KindString, Default: defaultHelperLabel(), Usage: "the Linker Helper to use for enhanced mode"},
 				{Name: "no-updates", Kind: KindBool, Usage: "never look for Linker releases (a package manager updates this Linker, as on OpenWrt)"},
+				{Name: "web-addr", Kind: KindString, Usage: "also serve the web UI here for browsers on the LAN, behind `linker web password`: address:port, or interface:port for that interface's address (a router: br-lan:9099)"},
 			},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				if NewCore == nil {
@@ -148,7 +149,7 @@ func init() {
 					return nil, err
 				}
 				log.SetOutput(os.Stderr)
-				return nil, daemon.Run(ctx, s, daemon.RunOptions{Addr: e.Str("addr")})
+				return nil, daemon.Run(ctx, s, daemon.RunOptions{Addr: e.Str("addr"), WebAddr: e.Str("web-addr")})
 			},
 		},
 		{
@@ -285,6 +286,13 @@ func init() {
 		{
 			Noun: "status", Summary: "daemon, core, mode, system proxy and groups at a glance",
 			Run: get[api.Status]("/v1/status"), Human: humanStatus,
+		},
+		{
+			Noun: "web", Verb: "password", Local: true, DryRun: true,
+			Summary: "set the password of the LAN web UI (daemon run --web-addr); asks for it, or reads one line from stdin",
+			Flags:   []FlagSpec{{Name: "clear", Kind: KindBool, Usage: "remove the password: nobody can sign in"}},
+			Example: "linker web password",
+			Run:     webPassword, Human: humanWebPassword,
 		},
 		{
 			Noun: "version", Summary: "print the Linker version", Local: true,

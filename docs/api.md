@@ -199,6 +199,31 @@ The web UI uses them on its offline screen: after the status has failed for a
 few seconds it shows that Linker is reconnecting, and after 30 seconds offers
 **Restart Linker**.
 
+## LAN web UI (routers)
+
+`linker daemon run --web-addr <address:port>` also serves the web UI and the
+same `/v1` API on that address, for browsers on the LAN (OpenWrt: the service
+does this on `br-lan:9099`, see [OpenWrt](openwrt.md#the-web-page)). An
+interface name in place of the address stands for that interface's address
+once it has one. There, a browser signs in with the password set by
+`linker web password` (stored as a bcrypt hash in `<home>/web-password`) and
+gets a session cookie (`linker_session`, HttpOnly, SameSite=Strict); the
+bearer token does not work on that address. Requests from another site are
+refused (`Origin` or `Sec-Fetch-Site`), and pages may not be framed.
+
+| Method and path | Body | Result |
+| --- | --- | --- |
+| `GET /login` | | The sign-in page (HTML) |
+| `GET /v1/web/state` | | `{"password_set", "signed_in"}`; needs no session |
+| `POST /v1/web/login` | `{"password"}` | `{"password_set": true, "signed_in": true}` and the cookie. Otherwise 401 with `reason_code` `web.wrong_password`, `web.no_password`, or `web.wait` (`reason_args.seconds`, `Retry-After`, `retryable: true`): after 5 wrong passwords from one address each try waits 2 s, 4 s, ... up to 5 minutes, and all addresses together get 30 a minute |
+| `POST /v1/web/logout` | | `{"signed_in": false}`; ends the session |
+| `GET /v1/app` | | `{"app": false, "restart": false, "web": true}` |
+
+Without a session, `/v1` answers 401 with `reason_code` `web.signed_out`
+(the UI then goes to `/login`), and other paths redirect to `/login`. A
+session ends after 12 hours without a request, after 7 days, on sign-out, or
+when the password changes.
+
 ## Network audit (macOS)
 
 `GET /v1/net/audit` is a read-only local network inspection. Query `redact` defaults

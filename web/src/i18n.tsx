@@ -690,6 +690,9 @@ const en = {
   "prof.reloaded": "core reloaded",
 
   "nav.settings": "Settings",
+  "web.session": "Signed in to this router",
+  "web.session.hint": "This is Linker's web page on the router. Sign out when you are done on a shared computer.",
+  "web.signOut": "Sign out",
   "set.title": "Settings",
   "set.subtitle": "Changes apply right away; the Profile page has everything else.",
   "set.general": "General",
@@ -2057,6 +2060,9 @@ const zh: Record<Key, string> = {
   "prof.reloaded": "内核已重载",
 
   "nav.settings": "设置",
+  "web.session": "已登录这台路由器",
+  "web.session.hint": "这是路由器上 Linker 的网页。在别人也用的电脑上，用完请退出登录。",
+  "web.signOut": "退出登录",
   "set.title": "设置",
   "set.subtitle": "改了立即生效；其他都在「配置文件」页。",
   "set.general": "通用",
@@ -3423,6 +3429,9 @@ const zhTW: Record<Key, string> = {
   "prof.reloaded": "核心已重新載入",
 
   "nav.settings": "設定",
+  "web.session": "已登入這台路由器",
+  "web.session.hint": "這是路由器上 Linker 的網頁。在別人也會用的電腦上，用完請登出。",
+  "web.signOut": "登出",
   "set.title": "設定",
   "set.subtitle": "改了立即生效；其他都在「設定檔」頁。",
   "set.general": "一般",

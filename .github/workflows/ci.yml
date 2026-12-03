@@ -104,6 +104,20 @@ jobs:
             ${{ runner.temp }}/ui-smoke/log.json
             ${{ runner.temp }}/ui-smoke/daemon.log
           if-no-files-found: ignore
+      - name: The same pages as the LAN web UI (router), behind its sign-in
+        run: node scripts/ui-smoke/smoke.cjs
+        env:
+          UI_SMOKE_WEB: "1"
+          UI_SMOKE_DIR: ${{ runner.temp }}/ui-smoke-web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-smoke-web
+          path: |
+            ${{ runner.temp }}/ui-smoke-web/screenshots
+            ${{ runner.temp }}/ui-smoke-web/log.json
+            ${{ runner.temp }}/ui-smoke-web/daemon.log
+          if-no-files-found: ignore
 
   cross:
     runs-on: ubuntu-latest
