@@ -38,7 +38,7 @@ did. So:
   uses `linker-preview://` so links never reach the wrong app.
 - **Windows**: the app registers `linker://` for the current user each time it
   starts (`HKEY_CURRENT_USER\Software\Classes\linker`). Linker Preview does not.
-- **Linux**: the `.deb` and AppImage desktop entries register
+- **Linux**: the `.deb`, `.rpm` and AppImage desktop entries register
   `x-scheme-handler/linker`. Opening a link while Linker runs hands it to the
   running app; this needs a D-Bus session (any desktop session has one).
 
