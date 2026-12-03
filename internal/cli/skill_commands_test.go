@@ -37,3 +37,41 @@ func TestSkillCommandsExist(t *testing.T) {
 		}
 	}
 }
+
+// notInSkill are commands an agent never runs itself.
+var notInSkill = map[string]string{
+	"helper run": "the Linker Helper service's own entry point, started by launchd or systemd",
+}
+
+// The skill names every command, so an agent that reads it knows they
+// exist: as `linker noun verb`, as `noun verb` after another one, or in a
+// list such as `linker rule add/set/remove`.
+func TestSkillNamesEveryCommand(t *testing.T) {
+	nouns := map[string]bool{}
+	for _, c := range commands {
+		nouns[c.Noun] = true
+	}
+	named := map[string]bool{}
+	for _, m := range regexp.MustCompile("`([^`]+)`").FindAllStringSubmatch(string(skill.Content), -1) {
+		w := strings.Fields(m[1])
+		if len(w) > 0 && w[0] == "linker" {
+			w = w[1:]
+		}
+		if len(w) == 0 || !nouns[w[0]] {
+			continue
+		}
+		if len(w) == 1 || strings.HasPrefix(w[1], "-") {
+			named[w[0]] = true
+			continue
+		}
+		for _, v := range regexp.MustCompile(`[/|\\]+`).Split(w[1], -1) {
+			named[w[0]+" "+v] = true
+		}
+	}
+	for _, c := range commands {
+		if _, ok := notInSkill[c.name()]; ok || named[c.name()] {
+			continue
+		}
+		t.Errorf("SKILL.md does not name `linker %s`", c.name())
+	}
+}
