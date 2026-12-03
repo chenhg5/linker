@@ -211,7 +211,7 @@ func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, expli
 		s.mu.Unlock()
 		if len(first) > 0 && explicit {
 			out.Reload = "would_reload"
-			out.ReloadReason = reloadReason(first)
+			out.ReloadReason, out.ReloadFor = reloadReason(first), first
 		}
 		return out, nil
 	}
@@ -262,7 +262,7 @@ func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, expli
 	if _, err := s.apply(s.prof, false, sum(api.SumRuleListsUpdated, "rule lists downloaded")); err != nil {
 		return out, err
 	}
-	out.Reload, out.ReloadReason = "reloaded", reloadReason(first)
+	out.Reload, out.ReloadReason, out.ReloadFor = "reloaded", reloadReason(first), first
 	return out, nil
 }
 

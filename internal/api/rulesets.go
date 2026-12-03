@@ -53,7 +53,10 @@ type RuleSetUpdateResult struct {
 	// open connections) or, on a dry run, would_reload.
 	Reload       string `json:"reload"`
 	ReloadReason string `json:"reload_reason,omitempty"`
-	DryRun       bool   `json:"dry_run,omitempty"`
+	// ReloadFor names the rule sets whose first copy is (or, on a dry run,
+	// would be) the reason for the reload.
+	ReloadFor []string `json:"reload_for,omitempty"`
+	DryRun    bool     `json:"dry_run,omitempty"`
 }
 
 // RuleSetUpdateItem is one rule set's update.
