@@ -368,6 +368,14 @@ func routes(s *Service) http.Handler {
 		}
 		return s.UpdateRuleLists(r.Context(), req.Names)
 	})
+	h("GET /v1/rulesets", func(r *http.Request) (any, error) { return s.RuleSets(), nil })
+	h("POST /v1/rulesets/update", func(r *http.Request) (any, error) {
+		var req api.RuleSetUpdate
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.UpdateRuleSets(r.Context(), req)
+	})
 	h("GET /v1/speed", func(r *http.Request) (any, error) { return s.Speeds(), nil })
 	h("POST /v1/speed", func(r *http.Request) (any, error) {
 		var req api.SpeedRequest

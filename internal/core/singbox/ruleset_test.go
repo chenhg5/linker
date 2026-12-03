@@ -109,3 +109,24 @@ func TestLargeListMemory(t *testing.T) {
 		t.Fatalf("too much memory: convert %d MB, core start %d MB", conv, start)
 	}
 }
+
+// A .srs cut short or damaged is not taken for a rule set: Convert, which
+// checks every download, refuses it (the copy from before is kept).
+func TestConvertChecksBinaryRuleSets(t *testing.T) {
+	good, err := ruleset.Convert([]byte("DOMAIN-SUFFIX,example.com\nDOMAIN,a.example.org\n"))
+	if err != nil || good.Format != ruleset.FormatBinary {
+		t.Fatalf("convert: %v %+v", err, good)
+	}
+	if l, err := ruleset.Convert(good.Data); err != nil || l.Kind != "sing-box binary" {
+		t.Fatalf("a whole .srs: %v %+v", err, l)
+	}
+	for name, bad := range map[string][]byte{
+		"cut short": good.Data[:len(good.Data)/2],
+		"damaged":   append(append([]byte{}, good.Data[:8]...), bytes.Repeat([]byte{0xff}, 64)...),
+		"header":    []byte("SRS"),
+	} {
+		if _, err := ruleset.Convert(bad); err == nil {
+			t.Errorf("%s .srs accepted", name)
+		}
+	}
+}

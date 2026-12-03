@@ -142,7 +142,18 @@ func (s *Service) checkRestoreLocked(p *profile.Profile, selected map[string]str
 		prevMetas, prevMods := s.swapModules(s.restoredModules(mods))
 		defer func() { s.swapModules(prevMetas, prevMods); s.layerFixup() }()
 	}
-	defer func() { s.st.Selected = prevSel; s.netOv = prevOv; s.wantSel = prevWant; s.compiledFiles = prevFiles }()
+	s.geoMu.Lock()
+	prevGeo := s.geoUsed
+	s.geoMu.Unlock()
+	defer func() {
+		s.st.Selected = prevSel
+		s.netOv = prevOv
+		s.wantSel = prevWant
+		s.compiledFiles = prevFiles
+		s.geoMu.Lock()
+		s.geoUsed = prevGeo
+		s.geoMu.Unlock()
+	}()
 	s.st.Selected = maps.Clone(selected)
 	n, known := s.Network()
 	s.netOv = overlayFor(p, n, known, prevOv)

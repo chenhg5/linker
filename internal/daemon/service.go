@@ -258,7 +258,10 @@ type Service struct {
 	wantSel map[string]string
 	// compiledFiles are the rule list files the last build used.
 	compiledFiles map[string]compile.LocalRuleSet
-	traceURL      atomic.Value // string
+	// geoUsed are the geo rule sets the last build used (rulesets.go).
+	geoMu    sync.Mutex
+	geoUsed  []compile.GeoSet
+	traceURL atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
 	// networksetup on macOS, too slow for once-a-second polling.
@@ -554,6 +557,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
+	s.noteGeoSets(res.GeoSets)
 	// Override warnings (operations matching nothing now, fields a node
 	// does not use, certificate checks turned off) and keys this version
 	// does not know are shown with the compile warnings.
@@ -2175,7 +2179,7 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 	if len(due) > 0 {
 		_, _ = s.UpdateSubscriptions(ctx, due)
 	}
-	if lists := s.dueRuleLists(); len(lists) > 0 {
-		_, _ = s.UpdateRuleLists(ctx, lists)
+	if due := s.dueRuleSets(); len(due) > 0 {
+		_, _ = s.updateRuleSets(ctx, due, false, false)
 	}
 }

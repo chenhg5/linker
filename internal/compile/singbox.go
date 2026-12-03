@@ -137,6 +137,17 @@ type Result struct {
 	// The daemon uses it to tell which rule (and layer) a connection the
 	// core reports matched.
 	RuleOrigin []int `json:"-"`
+	// GeoSets are the GeoIP and GeoSite rule sets the config uses, whether
+	// it loads Linker's local copy or the core downloads them itself, so
+	// the daemon can keep copies of them.
+	GeoSets []GeoSet `json:"-"`
+}
+
+// GeoSet is a GeoIP or GeoSite rule set: its tag (geoip-cn) and where the
+// core would download it.
+type GeoSet struct {
+	Tag string
+	URL string
 }
 
 // JSON returns the config as indented JSON.
@@ -198,15 +209,39 @@ func (c *compiler) addRemoteSet(tag, u, format string) {
 // geoSite returns the tag of a SagerNet geosite rule set, adding it.
 func (c *compiler) geoSite(category string) string {
 	tag := "geosite-" + category
-	c.addRemoteSet(tag, fmt.Sprintf(geoSiteURL, category), "")
+	c.addGeoSet(tag, fmt.Sprintf(geoSiteURL, category))
 	return tag
 }
 
 // geoIP returns the tag of a SagerNet geoip rule set, adding it.
 func (c *compiler) geoIP(country string) string {
 	tag := "geoip-" + country
-	c.addRemoteSet(tag, fmt.Sprintf(geoIPURL, country), "")
+	c.addGeoSet(tag, fmt.Sprintf(geoIPURL, country))
 	return tag
+}
+
+// addGeoSet adds a geo rule set: Linker's downloaded copy when there is one
+// (the core reloads it in place when it changes), else the core downloads
+// it. A copy is used for as long as it exists, whatever its last update.
+func (c *compiler) addGeoSet(tag, u string) {
+	if c.haveSet[tag] {
+		return
+	}
+	c.res.GeoSets = append(c.res.GeoSets, GeoSet{Tag: tag, URL: u})
+	f, ok := c.opt.RuleSetFiles[profile.GeoRuleSetName(tag)]
+	if !ok || f.Path == "" {
+		c.addRemoteSet(tag, u, "")
+		return
+	}
+	if c.haveSet == nil {
+		c.haveSet = map[string]bool{}
+	}
+	c.haveSet[tag] = true
+	format := f.Format
+	if format == "" {
+		format = "binary"
+	}
+	c.ruleSets = append(c.ruleSets, obj{"type": "local", "tag": tag, "format": format, "path": f.Path})
 }
 
 // userRuleSet returns the tag of a profile rule set, adding it: Linker's

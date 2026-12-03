@@ -450,14 +450,22 @@ func ruleListFile(base, format string) string {
 // ruleSetFiles are the downloaded copies of p's rule sets, for the compiler.
 func (s *Service) ruleSetFiles(p *profile.Profile) map[string]compile.LocalRuleSet {
 	out := map[string]compile.LocalRuleSet{}
+	names := []string{}
 	for _, rs := range p.DownloadRuleSets() {
-		m := s.ruleListMeta(rs.Name)
+		names = append(names, rs.Name)
+	}
+	// The geo sets' copies too: the compiler uses those it needs.
+	for tag := range s.geoIndex() {
+		names = append(names, profile.GeoRuleSetName(tag))
+	}
+	for _, name := range names {
+		m := s.ruleListMeta(name)
 		if m.Format == "" {
 			continue
 		}
-		f := ruleListFile(s.ruleListBase(rs.Name), m.Format)
+		f := ruleListFile(s.ruleListBase(name), m.Format)
 		if _, err := os.Stat(f); err == nil {
-			out[rs.Name] = compile.LocalRuleSet{Path: f, Format: m.Format}
+			out[name] = compile.LocalRuleSet{Path: f, Format: m.Format}
 		}
 	}
 	return out
@@ -542,12 +550,25 @@ func (s *Service) UpdateRuleLists(ctx context.Context, names []string) ([]api.Ru
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.compiledFiles != nil && !sameFiles(s.compiledFiles, s.ruleSetFiles(s.prof)) {
+	// Only the rule lists count here: new geo copies wait for the next
+	// reload (rulesets.go).
+	if s.compiledFiles != nil && !sameFiles(withoutGeo(s.compiledFiles), withoutGeo(s.ruleSetFiles(s.prof))) {
 		if _, err := s.apply(s.prof, false, sum(api.SumRuleListsUpdated, "rule lists downloaded")); err != nil {
 			return results, err
 		}
 	}
 	return results, nil
+}
+
+// withoutGeo is files without the geo sets' copies.
+func withoutGeo(files map[string]compile.LocalRuleSet) map[string]compile.LocalRuleSet {
+	out := make(map[string]compile.LocalRuleSet, len(files))
+	for k, v := range files {
+		if !profile.IsGeoRuleSet(k) {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func sameFiles(a, b map[string]compile.LocalRuleSet) bool {
