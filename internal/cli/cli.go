@@ -20,6 +20,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/client"
+	"github.com/chenhg5/linker/internal/version"
 )
 
 // Exit codes.
@@ -145,6 +146,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	asJSON := global.Bool("json", false, "force JSON output")
 	help := global.Bool("help", false, "show help")
 	global.BoolVar(help, "h", false, "show help")
+	showVersion := global.Bool("version", false, "print the Linker version")
 	if err := global.Parse(args); err != nil {
 		jsonOut := !isTerminal(stdout) || slices.Contains(args, "--json") || slices.Contains(args, "-json")
 		return fail(stderr, jsonOut, &api.Error{Code: api.CodeBadRequest, Message: err.Error(),
@@ -152,12 +154,35 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	rest := global.Args()
 	jsonOut := *asJSON || !isTerminal(stdout)
+	if *showVersion {
+		if jsonOut {
+			writeJSON(stdout, map[string]string{"version": version.Version})
+		} else {
+			fmt.Fprintf(stdout, "linker %s\n", version.Version)
+		}
+		return ExitOK
+	}
 	if *help || len(rest) == 0 {
 		printHelp(stdout, nil)
 		return ExitOK
 	}
+	if rest[0] == "help" {
+		return helpFor(stdout, stderr, jsonOut, rest[1:])
+	}
 	cmd, flagArgs := find(rest)
 	if cmd == nil {
+		if group := nounCommands(rest[0]); len(group) > 0 {
+			if len(rest) == 2 && (rest[1] == "--help" || rest[1] == "-h") {
+				printGroupHelp(stdout, rest[0], group)
+				return ExitOK
+			}
+			msg := fmt.Sprintf("unknown command %q", strings.Join(rest, " "))
+			if len(rest) == 1 || strings.HasPrefix(rest[1], "-") {
+				msg = fmt.Sprintf("%q needs a verb", rest[0])
+			}
+			return fail(stderr, jsonOut, &api.Error{Code: api.CodeBadRequest, Message: msg,
+				Suggestion: fmt.Sprintf("verbs: %s; run `linker %s --help`", strings.Join(verbs(group), ", "), rest[0])})
+		}
 		return fail(stderr, jsonOut, &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf("unknown command %q", strings.Join(rest, " ")),
 			Suggestion: "run `linker --help` or `linker schema`"})
 	}
@@ -245,6 +270,62 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return ExitDryRun
 	}
 	return ExitOK
+}
+
+// nounCommands are the commands of one noun (or an alias's noun, such as
+// subscription for sub), in declaration order.
+func nounCommands(noun string) []*Command {
+	var out []*Command
+	for _, c := range commands {
+		if c.Verb == "" {
+			continue
+		}
+		match := c.Noun == noun
+		for _, a := range c.Aliases {
+			if strings.HasPrefix(a, noun+" ") {
+				match = true
+			}
+		}
+		if match {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+func verbs(cmds []*Command) []string {
+	var out []string
+	for _, c := range cmds {
+		out = append(out, c.Verb)
+	}
+	return out
+}
+
+// helpFor answers `linker help [noun [verb]]`.
+func helpFor(stdout, stderr io.Writer, jsonOut bool, args []string) int {
+	if len(args) == 0 {
+		printHelp(stdout, nil)
+		return ExitOK
+	}
+	if cmd, rest := find(args); cmd != nil && len(rest) == 0 {
+		printHelp(stdout, cmd)
+		return ExitOK
+	}
+	if group := nounCommands(args[0]); len(group) > 0 && len(args) == 1 {
+		printGroupHelp(stdout, args[0], group)
+		return ExitOK
+	}
+	return fail(stderr, jsonOut, &api.Error{Code: api.CodeBadRequest, Message: fmt.Sprintf("no help for %q", strings.Join(args, " ")),
+		Suggestion: "run `linker --help` for the commands"})
+}
+
+// printGroupHelp lists one noun's verbs, one line each.
+func printGroupHelp(w io.Writer, noun string, cmds []*Command) {
+	fmt.Fprintf(w, "linker %s — %d commands\n\n", noun, len(cmds))
+	for _, c := range cmds {
+		fmt.Fprintf(w, "  %-28s %s\n", "linker "+c.name(), c.Summary)
+	}
+	fmt.Fprintf(w, "\nRun `linker %s <verb> --help` (or `linker help %s <verb>`) for its flags and an example.\n", noun, noun)
 }
 
 func find(args []string) (*Command, []string) {
@@ -369,6 +450,7 @@ func printHelp(w io.Writer, c *Command) {
 	}
 	fmt.Fprintln(w, "linker — an agent-friendly proxy client (sing-box core)")
 	fmt.Fprintln(w, "\nUsage: linker [--home DIR] [--json] <noun> <verb> [--flags]")
+	fmt.Fprintln(w, "       linker <noun> --help | linker help <noun> [verb] | linker --version")
 	fmt.Fprintln(w, "\nCommands:")
 	sorted := append([]*Command(nil), commands...)
 	sort.SliceStable(sorted, func(i, j int) bool { return sorted[i].Noun < sorted[j].Noun })

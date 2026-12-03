@@ -78,3 +78,6 @@ fastest node", "send this app through that node", "show live connections".
 - `linker schema` describes every command as JSON (flags with fixed values list them in `enum`;
   the CLI refuses other values with exit 2 before asking the daemon); errors carry a
   `suggestion` to follow. Usage errors, including a mistyped global flag, are JSON on stderr too.
+- Help at every level: `linker --help`, `linker <noun> --help` (or `linker help <noun>`) lists a
+  noun's verbs, `linker <noun> <verb> --help` (or `linker help <noun> <verb>`) gives flags and an
+  example; `linker --version` prints the version.
