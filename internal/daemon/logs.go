@@ -49,9 +49,12 @@ type logRing struct {
 	bytes int
 	next  int64
 	subs  map[chan struct{}]struct{}
+	boot  string // new for every ring (api.LogList.Boot)
 }
 
-func newLogRing() *logRing { return &logRing{next: 1, subs: map[chan struct{}]struct{}{}} }
+func newLogRing() *logRing {
+	return &logRing{next: 1, subs: map[chan struct{}]struct{}{}, boot: core.NewLogBoot()}
+}
 
 func (r *logRing) add(e api.LogEntry) {
 	r.mu.Lock()
@@ -81,6 +84,9 @@ func (r *logRing) add(e api.LogEntry) {
 func (r *logRing) query(since int64, level, source, q string, limit int) ([]api.LogEntry, int64) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
+	if since >= r.next {
+		since = 0 // a cursor from an earlier daemon: every line is new
+	}
 	min := logRank(level)
 	q = strings.ToLower(q)
 	out := []api.LogEntry{}
@@ -334,7 +340,7 @@ func (s *Service) Logs(q api.LogQuery) api.LogList {
 	s.mu.Lock()
 	level := s.logLevel()
 	s.mu.Unlock()
-	return api.LogList{Logs: lines, Next: next, Level: level}
+	return api.LogList{Logs: lines, Next: next, Level: level, Boot: s.logs.boot}
 }
 
 // FollowLogs calls fn with each new batch of lines that pass q, starting

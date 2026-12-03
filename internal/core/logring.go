@@ -72,12 +72,17 @@ type NumberedLine struct {
 	LogLine
 }
 
+// NewLogBoot is a new random ID for a log whose numbering starts at 1.
+func NewLogBoot() string {
+	b := make([]byte, 8)
+	_, _ = rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
 // NewLogRing keeps at most maxLines lines and maxBytes bytes of text,
 // at info and above until SetLevel.
 func NewLogRing(maxLines, maxBytes int) *LogRing {
-	b := make([]byte, 8)
-	_, _ = rand.Read(b)
-	r := &LogRing{maxLines: maxLines, maxBytes: maxBytes, next: 1, Boot: hex.EncodeToString(b)}
+	r := &LogRing{maxLines: maxLines, maxBytes: maxBytes, next: 1, Boot: NewLogBoot()}
 	r.rank.Store(int32(LogRank("info")))
 	return r
 }

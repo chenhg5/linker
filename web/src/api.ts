@@ -431,6 +431,7 @@ export interface LogList {
   logs: LogEntry[];
   next: number;
   level: string; // what is being kept
+  boot?: string; // new when the daemon restarted: read again from since=0
 }
 export interface RequestQuery {
   app?: string;

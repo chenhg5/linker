@@ -49,34 +49,67 @@ export default function Logs() {
   const [frozen, setFrozen] = useState<number>();
   const paused = frozen !== undefined;
 
-  // New lines are fetched every second after the last one seen. When the
-  // daemon restarted (its next is below ours) the list starts over.
-  const [tick, setTick] = useState(0);
+  // New lines are fetched a second after the last answer, after the last
+  // line seen; never two requests at once, and none while the window is
+  // hidden. When the daemon restarted (another boot) the list starts over.
+  const boot = useRef<string>();
+  const pausedRef = useRef(false);
+  pausedRef.current = paused;
+  const [retry, setRetry] = useState(0);
   useEffect(() => {
     let live = true;
-    api.logs({ since: next.current, limit: KEEP }).then(
-      (r) => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let busy = false;
+    const later = (ms: number) => {
+      if (live && document.visibilityState !== "hidden") timer = setTimeout(run, ms);
+    };
+    const run = async () => {
+      timer = undefined;
+      if (!live || busy) return;
+      busy = true;
+      let wait = 1000;
+      try {
+        const r = await api.logs({ since: next.current, limit: KEEP });
         if (!live) return;
-        const restarted = r.next < next.current;
-        next.current = r.next;
-        setKept(r.level);
-        setError(undefined);
-        setLines((cur) => {
-          const base = restarted || !cur ? [] : cur;
-          if (!r.logs.length && cur && !restarted) return cur;
-          const all = base.concat(r.logs);
-          return all.length > KEEP ? all.slice(all.length - KEEP) : all;
-        });
-        if (restarted) setFrozen(undefined);
-      },
-      (e) => live && setError(e),
-    );
-    const id = setTimeout(() => setTick((n) => n + 1), 1000);
+        if (boot.current !== undefined && r.boot !== undefined && r.boot !== boot.current) {
+          // A new daemon: read its lines from the first.
+          boot.current = r.boot;
+          next.current = 0;
+          setLines([]);
+          setFrozen(undefined);
+          wait = 0;
+        } else {
+          boot.current = r.boot;
+          next.current = r.next;
+          setKept(r.level);
+          setError(undefined);
+          setLines((cur) => {
+            if (cur && !r.logs.length) return cur;
+            const all = (cur ?? []).concat(r.logs);
+            // While paused the frozen lines stay: the list may grow to
+            // twice its size before the oldest go.
+            const keep = pausedRef.current ? 2 * KEEP : KEEP;
+            return all.length > keep ? all.slice(all.length - keep) : all;
+          });
+        }
+      } catch (e) {
+        if (live) setError(e);
+      } finally {
+        busy = false;
+      }
+      later(wait);
+    };
+    const onShow = () => {
+      if (document.visibilityState === "visible" && !timer && !busy) run();
+    };
+    run();
+    document.addEventListener("visibilitychange", onShow);
     return () => {
       live = false;
-      clearTimeout(id);
+      if (timer) clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onShow);
     };
-  }, [tick]);
+  }, [retry]);
 
   const all = useMemo(() => lines ?? [], [lines]);
   const needle = qd.trim().toLowerCase();
@@ -104,7 +137,7 @@ export default function Logs() {
   useLayoutEffect(() => {
     const el = box.current;
     if (el && follow.current && !paused) el.scrollTop = el.scrollHeight;
-  }, [rows.length, paused]);
+  }, [rows.length ? rows[rows.length - 1].id : 0, paused]); // eslint-disable-line react-hooks/exhaustive-deps
   const onScroll = () => {
     const el = box.current;
     if (el) follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -173,19 +206,18 @@ export default function Logs() {
                 options={SOURCES.map((k) => ({ key: k, label: t(`logs.s.${k}` as Key), count: sourceCounts.get(k) ?? 0 }))}
               />
             </FilterSection>
-            <FilterSection label={t("logs.keep")}>
-              <div className="space-y-1.5">
-                <select className="field w-full" value={kept ?? "info"} onChange={(e) => setKeep(e.target.value)} aria-label={t("logs.keep")} data-logs-keep>
-                  {LEVELS.map((l) => (
-                    <option key={l} value={l}>
-                      {t(`logs.f.${l}` as Key)}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[11.5px] text-muted">{t("logs.keepHint")}</p>
-              </div>
-            </FilterSection>
           </FilterPopover>
+          {/* What Linker keeps is a setting, not a filter: beside them, on its own. */}
+          <label className="ml-auto flex shrink-0 items-center gap-2 text-[12px] text-muted" title={t("logs.keepHint")}>
+            <span className="whitespace-nowrap">{t("logs.keep")}</span>
+            <select className="field h-8 w-auto py-0 text-[12.5px]" value={kept ?? "info"} onChange={(e) => setKeep(e.target.value)} data-logs-keep>
+              {LEVELS.map((l) => (
+                <option key={l} value={l}>
+                  {t(`logs.f.${l}` as Key)}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <ActiveFilters items={active} />
         <FilterSummary
@@ -197,7 +229,7 @@ export default function Logs() {
       <div className="flex min-h-0 flex-1 px-10 pb-10">
         {!lines ? (
           <div className="flex-1">
-            <PageLoad error={error} onRetry={() => setTick((n) => n + 1)} />
+            <PageLoad error={error} onRetry={() => setRetry((n) => n + 1)} />
           </div>
         ) : rows.length === 0 ? (
           <div className="flex-1">
