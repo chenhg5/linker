@@ -229,6 +229,9 @@ func (s *Service) updateLogSecrets() {
 			parts = append(parts, urlSecretParts(sub.URL)...)
 		}
 	}
+	for _, m := range s.st.Modules {
+		parts = append(parts, urlSecretParts(m.URL)...)
+	}
 	for _, c := range s.subs {
 		for _, n := range c.Nodes {
 			parts = append(parts, n.Secrets()...)

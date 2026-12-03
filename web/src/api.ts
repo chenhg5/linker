@@ -833,6 +833,17 @@ export const api = {
     const qs = p.toString();
     return call<LogList>("GET", "/v1/logs" + (qs ? "?" + qs : ""));
   },
+  // diagnosticsZip is the support report as a zip (diagnostics.json and
+  // logs.txt), with the file name the daemon suggests.
+  diagnosticsZip: async (): Promise<{ blob: Blob; filename: string }> => {
+    const res = await fetch("/v1/diagnostics?format=zip");
+    if (!res.ok) {
+      const e = (await res.json().catch(() => undefined)) as ApiError | undefined;
+      throw new LinkerError(e?.error ? e : { error: "internal", message: `HTTP ${res.status}`, retryable: res.status >= 500 });
+    }
+    const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "linker-diagnostics.zip";
+    return { blob: await res.blob(), filename: name };
+  },
   closeConnection: (id?: string) => call<Change>("POST", "/v1/connections/close", id ? { id } : { all: true }),
   start: (systemProxy: boolean) => call<Change>("POST", "/v1/core/start", { system_proxy: systemProxy }),
   stop: () => call<Change>("POST", "/v1/core/stop"),

@@ -1,0 +1,96 @@
+package api
+
+import "time"
+
+// Diagnostics is GET /v1/diagnostics: what support needs to see what is
+// wrong, with no secret in it. Settings and the profile are summarised
+// (counts and names, never addresses, passwords, UUIDs or subscription
+// URLs); logs, events and notifications are masked like GET /v1/logs.
+type Diagnostics struct {
+	GeneratedAt time.Time `json:"generated_at"`
+	Version     string    `json:"version"`
+	Core        string    `json:"core"`
+	CoreVersion string    `json:"core_version"`
+	OS          string    `json:"os"`
+	Arch        string    `json:"arch"`
+	GoVersion   string    `json:"go_version"`
+	Platform    string    `json:"platform,omitempty"` // "ios", "android" or empty
+	Running     bool      `json:"running"`
+	Mode        string    `json:"mode"`
+	TUN         bool      `json:"tun"`
+	SystemProxy bool      `json:"system_proxy"`
+	Helper      string    `json:"helper,omitempty"`
+
+	Settings DiagSettings `json:"settings"`
+	Profile  DiagProfile  `json:"profile"`
+
+	LastError     string      `json:"last_error,omitempty"`
+	LastErrorCode string      `json:"last_error_code,omitempty"`
+	StartIssue    *StartIssue `json:"start_issue,omitempty"`
+	Warnings      []string    `json:"warnings,omitempty"`
+	// LastDiagnosis is the last POST /v1/diagnose result since the daemon
+	// started, if any.
+	LastDiagnosis *Diagnosis     `json:"last_diagnosis,omitempty"`
+	Notifications []Notification `json:"notifications"`
+	Events        []Event        `json:"events"`
+	Logs          []LogEntry     `json:"logs"`
+}
+
+// DiagSettings is the settings part of Diagnostics. DNS servers are kept
+// with their address but any URL path is masked (a DoH path can be an
+// account ID); hosts and per-domain DNS are counted, not listed.
+type DiagSettings struct {
+	Listen        string   `json:"listen"`
+	BrowserListen string   `json:"browser_listen,omitempty"`
+	AllowLAN      bool     `json:"allow_lan"`
+	WebPassword   bool     `json:"web_password"` // a LAN web UI password is set
+	TestURL       string   `json:"test_url,omitempty"`
+	FakeIP        *bool    `json:"fake_ip,omitempty"`
+	DNSRemote     []string `json:"dns_remote"`
+	DNSDirect     []string `json:"dns_direct"`
+	DNSHosts      int      `json:"dns_hosts"`
+	DNSPolicy     int      `json:"dns_policy"`
+	LogLevel      string   `json:"log_level"`
+}
+
+// DiagProfile is the profile's shape: names and counts only.
+type DiagProfile struct {
+	LinesFrom     string             `json:"lines_from,omitempty"`
+	Nodes         []DiagNode         `json:"nodes"`
+	Groups        []DiagGroup        `json:"groups"`
+	Subscriptions []DiagSubscription `json:"subscriptions"`
+	RuleSets      []string           `json:"rule_sets"`
+	Modules       []DiagModule       `json:"modules"`
+	Rules         int                `json:"rules"`
+}
+
+// DiagNode is a node by name and protocol; Source is "profile" or
+// "subscription:<name>".
+type DiagNode struct {
+	Name   string `json:"name"`
+	Type   string `json:"type"`
+	Source string `json:"source"`
+}
+
+// DiagGroup is a policy group with its member count.
+type DiagGroup struct {
+	Name    string `json:"name"`
+	Type    string `json:"type"`
+	Members int    `json:"members"`
+}
+
+// DiagSubscription is a subscription without its URL.
+type DiagSubscription struct {
+	Name      string    `json:"name"`
+	Nodes     int       `json:"nodes"`
+	UpdatedAt time.Time `json:"updated_at,omitzero"`
+	LastError string    `json:"last_error,omitempty"`
+}
+
+// DiagModule is a rule module without its URL.
+type DiagModule struct {
+	Name    string `json:"name"`
+	Enabled bool   `json:"enabled"`
+	Remote  bool   `json:"remote"`
+	Rules   int    `json:"rules"`
+}

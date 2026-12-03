@@ -1,5 +1,5 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Activity, Copy, Pause, Play, ScrollText } from "lucide-react";
+import { Activity, Copy, Download, Loader2, Pause, Play, ScrollText } from "lucide-react";
 import { api, type LogEntry } from "../api";
 import { goTo } from "../state";
 import { useT, type Key } from "../i18n";
@@ -153,6 +153,28 @@ export default function Logs() {
     if (await copyText(rows.map(lineText).join("\n") + "\n")) toast.ok(t("logs.copied", { n: rows.length }));
     else toast.fail(new Error(t("logs.copyFailed")));
   };
+  // Export saves the support report: no passwords, UUIDs, tokens or
+  // subscription addresses in it.
+  const [exporting, setExporting] = useState(false);
+  const exportReport = async () => {
+    setExporting(true);
+    try {
+      const { blob, filename } = await api.diagnosticsZip();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      toast.ok(t("logs.exported", { file: filename }));
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setExporting(false);
+    }
+  };
   const setKeep = async (v: string) => {
     try {
       await api.patchSettings({ log_level: v });
@@ -180,6 +202,9 @@ export default function Logs() {
         </button>
         <button className="btn-ghost whitespace-nowrap" disabled={!rows.length} onClick={copy} title={t("logs.copyHint")} data-logs-copy>
           <Copy size={14} /> {t("logs.copy")}
+        </button>
+        <button className="btn-ghost whitespace-nowrap" disabled={exporting} onClick={exportReport} title={t("logs.exportHint")} data-logs-export>
+          {exporting ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {t("logs.export")}
         </button>
         <button className="btn-ghost whitespace-nowrap" onClick={() => goTo("overview")} data-logs-diagnose>
           <Activity size={14} /> {t("logs.diagnose")}

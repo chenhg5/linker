@@ -684,6 +684,16 @@ func init() {
 			},
 		},
 		{
+			Noun: "diag", Verb: "export", DryRun: true,
+			Summary: "save a report for support: version, system, settings and profile summary (names and counts), recent logs, events and errors; secrets are left out",
+			Flags: []FlagSpec{
+				{Name: "output", Kind: KindString, Usage: "file to write: .zip (diagnostics.json and logs.txt) or .json; - prints the JSON (default: linker-diagnostics-<time>.zip here)"},
+			},
+			Examples: []string{"linker diag export", "linker diag export --output report.json", "linker diag export --output -"},
+			Run:      exportDiagnostics,
+			Human:    humanDiag,
+		},
+		{
 			Noun: "temp", Verb: "list", Summary: "temporary rules in force (made with --for, --ttl or --until), the soonest to end first",
 			Run:   get[api.TempRules]("/v1/temporary"),
 			Human: humanTemp,
