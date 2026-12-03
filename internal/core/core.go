@@ -41,7 +41,10 @@ type GroupState struct {
 	// Strategy of a load-balance group: round-robin or consistent-hashing.
 	Strategy string   `json:"strategy,omitempty"`
 	Members  []string `json:"members"`
-	Selected string   `json:"selected"`
+	// MemberCount is len(Members) where Members was left out
+	// (GET /v1/status?brief=true).
+	MemberCount int    `json:"member_count,omitempty"`
+	Selected    string `json:"selected"`
 	// Now is the member traffic actually uses after following nested groups.
 	Now string `json:"now,omitempty"`
 	// Unhealthy maps the members of a fallback group that are down to the

@@ -167,6 +167,10 @@ type ModeRequest struct {
 // NodeList is GET /v1/nodes.
 type NodeList struct {
 	Nodes []NodeInfo `json:"nodes"`
+	// Total is how many nodes match ?source= and ?q= (all when neither is
+	// given), before ?limit=; Truncated says the limit left some out.
+	Total     int  `json:"total"`
+	Truncated bool `json:"truncated,omitempty"`
 }
 
 // NodeInfo is a node plus where it came from.

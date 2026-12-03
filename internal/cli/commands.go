@@ -285,7 +285,15 @@ func init() {
 		},
 		{
 			Noun: "status", Summary: "daemon, core, mode, system proxy and groups at a glance",
-			Run: get[api.Status]("/v1/status"), Human: humanStatus,
+			Flags: []FlagSpec{{Name: "brief", Kind: KindBool, Usage: "leave out each group's member list (member_count says how many): small with thousands of lines"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				path := "/v1/status"
+				if e.Bool("brief") {
+					path += "?brief=true"
+				}
+				return do[api.Status](ctx, e, http.MethodGet, path, nil)
+			},
+			Human: humanStatus,
 		},
 		{
 			Noun: "web", Verb: "password", Local: true, DryRun: true,
@@ -325,12 +333,31 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "node", Verb: "list", Summary: "list nodes (secrets masked unless --secrets)",
-			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "include passwords and UUIDs"}},
+			Noun: "node", Verb: "list", Summary: "list nodes (secrets masked unless --secrets); --source, --q and --limit narrow a long list, and total counts the matches",
+			Flags: []FlagSpec{
+				{Name: "source", Kind: KindString, Usage: "only lines from here: manual (added by hand) or a subscription name"},
+				{Name: "q", Kind: KindString, Usage: "only lines whose name contains this (any case)"},
+				{Name: "limit", Kind: KindInt, Usage: "at most this many lines (0: all); truncated says some were left out"},
+				{Name: "secrets", Kind: KindBool, Usage: "include passwords and UUIDs"},
+			},
+			Example: "linker node list --source airport --q JP --limit 20",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				path := "/v1/nodes"
+				q := url.Values{}
 				if e.Bool("secrets") {
-					path += "?secrets=true"
+					q.Set("secrets", "true")
+				}
+				if src := nodeSource(e.Str("source")); src != "" {
+					q.Set("source", src)
+				}
+				if v := e.Str("q"); v != "" {
+					q.Set("q", v)
+				}
+				if n := e.Int("limit"); n != 0 {
+					q.Set("limit", strconv.Itoa(n))
+				}
+				path := "/v1/nodes"
+				if len(q) > 0 {
+					path += "?" + q.Encode()
 				}
 				return do[api.NodeList](ctx, e, http.MethodGet, path, nil)
 			},
@@ -1899,8 +1926,28 @@ func humanStatus(w io.Writer, v any) {
 }
 
 func humanNodes(w io.Writer, v any) {
-	for _, n := range v.(api.NodeList).Nodes {
+	list := v.(api.NodeList)
+	for _, n := range list.Nodes {
 		fmt.Fprintf(w, "%-28s %-12s %s:%d  %s\n", n.Name, n.Type, n.Server, n.Port, n.Source)
+	}
+	if list.Truncated {
+		fmt.Fprintf(w, "… %d more (%d match; raise --limit or narrow with --q)\n", list.Total-len(list.Nodes), list.Total)
+	}
+}
+
+// nodeSource maps node list --source to the API's source id: manual is
+// the lines added by hand, a bare name is that subscription.
+func nodeSource(v string) string {
+	switch {
+	case v == "" || v == "all":
+		return ""
+	case v == "manual" || v == "profile" || strings.HasPrefix(v, "subscription:"):
+		if v == "manual" {
+			return "profile"
+		}
+		return v
+	default:
+		return "subscription:" + v
 	}
 }
 

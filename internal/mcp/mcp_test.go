@@ -228,6 +228,43 @@ func TestProfileMigrationTools(t *testing.T) {
 	}
 }
 
+func TestBoundedReadTools(t *testing.T) {
+	var paths []string
+	call := func(_ context.Context, method, path string, in, out any) error {
+		paths = append(paths, method+" "+path)
+		*(out.(*json.RawMessage)) = json.RawMessage(`{}`)
+		return nil
+	}
+	run(t, call,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_nodes","arguments":{"source":"subscription:air","q":"JP","limit":20}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_nodes","arguments":{}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"status","arguments":{"brief":true}}}`,
+		`{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"status","arguments":{"brief":false}}}`,
+	)
+	want := []string{"GET /v1/nodes?limit=20&q=JP&source=subscription%3Aair", "GET /v1/nodes", "GET /v1/status?brief=true", "GET /v1/status"}
+	if strings.Join(paths, "|") != strings.Join(want, "|") {
+		t.Fatalf("%q", paths)
+	}
+}
+
+// A query tool's arguments must not stick to its path for later calls.
+func TestQueryToolsDoNotKeepArguments(t *testing.T) {
+	var paths []string
+	call := func(_ context.Context, method, path string, in, out any) error {
+		paths = append(paths, path)
+		*(out.(*json.RawMessage)) = json.RawMessage(`{}`)
+		return nil
+	}
+	run(t, call,
+		`{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_requests","arguments":{"host":"a.example"}}}`,
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"list_requests","arguments":{"host":"b.example"}}}`,
+		`{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"list_requests","arguments":{}}}`,
+	)
+	if strings.Join(paths, "|") != "/v1/requests?host=a.example|/v1/requests?host=b.example|/v1/requests" {
+		t.Fatalf("%q", paths)
+	}
+}
+
 func TestProfileRouterAndUpdateTools(t *testing.T) {
 	type sent struct {
 		call string
