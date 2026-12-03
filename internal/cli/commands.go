@@ -950,6 +950,71 @@ func init() {
 			Human: humanNotifications,
 		},
 		{
+			Noun: "autobackup", Verb: "show", Summary: "the backup schedule: on or off, how often, how many are kept, and what it last did",
+			Run: get[api.AutoBackup]("/v1/backups/schedule"), Human: humanAutoBackup,
+		},
+		{
+			Noun: "autobackup", Verb: "set", DryRun: true,
+			Summary: "schedule backups of the configuration on this computer (unset flags keep their value)",
+			Flags: []FlagSpec{
+				{Name: "enabled", Kind: KindOnOff, Usage: "make scheduled backups"},
+				{Name: "interval", Kind: KindString, Usage: "how often", Enum: api.AutoBackupIntervals},
+				{Name: "keep", Kind: KindInt, Usage: "how many scheduled backups to keep, 1 to 100 (older ones are removed)"},
+				{Name: "only-changed", Kind: KindOnOff, Usage: "skip a backup when the configuration is as at the last one"},
+			},
+			Example:  "linker autobackup set --enabled --interval 24h --keep 7",
+			Examples: []string{"linker autobackup set --no-enabled", "linker autobackup set --keep 30 --no-only-changed"},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.AutoBackupPatch{DryRun: dry(e)}
+				onOff := func(name string, dst **bool) error {
+					switch v := e.Str(name); v {
+					case "":
+					case "true", "false":
+						b := v == "true"
+						*dst = &b
+					default:
+						return &api.Error{Code: api.CodeBadRequest, Message: "--" + name + " must be true or false"}
+					}
+					return nil
+				}
+				if err := onOff("enabled", &req.Enabled); err != nil {
+					return nil, err
+				}
+				if err := onOff("only-changed", &req.OnlyWhenChanged); err != nil {
+					return nil, err
+				}
+				if e.Has("interval") {
+					v := e.Str("interval")
+					req.Interval = &v
+				}
+				if e.Has("keep") {
+					v := e.Int("keep")
+					req.Keep = &v
+				}
+				if req.Enabled == nil && req.OnlyWhenChanged == nil && req.Interval == nil && req.Keep == nil {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "say what to change", Suggestion: "e.g. --enabled --interval 24h; `linker autobackup show` shows the schedule"}
+				}
+				return do[api.AutoBackup](ctx, e, http.MethodPatch, "/v1/backups/schedule", req)
+			},
+			Human: humanAutoBackup,
+		},
+		{
+			Noun: "autobackup", Verb: "run", DryRun: true,
+			Summary: "save a scheduled backup now, changed or not (restore it like a recovery point: `linker profile list-backups`)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.AutoBackupResult](ctx, e, http.MethodPost, "/v1/backups/run", api.AutoBackupRun{DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.AutoBackupResult)
+				switch {
+				case r.DryRun:
+					fmt.Fprintln(w, "would save a scheduled backup now")
+				case r.Backup != nil:
+					fmt.Fprintf(w, "saved %s (%d bytes)\n", r.Backup.ID, r.Backup.Size)
+				}
+			},
+		},
+		{
 			Noun: "notification", Verb: "set", Summary: "turn kinds of notifications on or off (unset flags keep their value)", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "subscription", Kind: KindOnOff, Usage: "a plan expiring, expired or running out of data"},
@@ -960,6 +1025,7 @@ func init() {
 				{Name: "temporary", Kind: KindOnOff, Usage: "a temporary rule ended"},
 				{Name: "modules", Kind: KindOnOff, Usage: "a module has a newer version to look at"},
 				{Name: "smart", Kind: KindOnOff, Usage: "a smart group moved to a member that scores better"},
+				{Name: "backup", Kind: KindOnOff, Usage: "scheduled backups keep failing (said once, until one works)"},
 			},
 			Example: "linker notification set --failover --no-temporary",
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -1100,6 +1166,65 @@ func init() {
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[map[string]api.Region](ctx, e, http.MethodPost, "/v1/regions/locate", api.LocateRequest{Names: e.Strs("name"), Force: e.Bool("force")})
 			},
+		},
+		{
+			Noun: "node", Verb: "unlock", DryRun: true,
+			Summary: "check whether services (Netflix, Disney+, YouTube Premium, ChatGPT, Claude, Gemini) work through lines, and in which region: asks those services through each line, spaced out; results are reused for 6 h. Needs Linker on; at most 100 lines and 10 minutes per check. The check goes on if this command is stopped (`linker unlock cancel` stops it); --dry-run says what would be asked and what comes from the cache, asking nothing",
+			Flags: []FlagSpec{
+				{Name: "node", Kind: KindStrings, Usage: "line to check (repeatable; default: every line)"},
+				{Name: "group", Kind: KindString, Usage: "check this group's lines instead"},
+				{Name: "target", Kind: KindStrings, Usage: "service id from `linker unlock list`, e.g. netflix (repeatable; default: every service)"},
+				{Name: "force", Kind: KindBool, Usage: "ask again results younger than 6 h (not those of the last 10 minutes)"},
+			},
+			Example: `linker node unlock --node "JP 01" --target netflix`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.UnlockCheckRequest{Nodes: e.Strs("node"), Group: e.Str("group"), Targets: e.Strs("target"), Force: e.Bool("force"), DryRun: dry(e)}
+				return do[api.UnlockCheck](ctx, e, http.MethodPost, "/v1/unlock/check", req)
+			},
+			Human: humanUnlockCheck,
+		},
+		{
+			Noun: "unlock", Verb: "list", Summary: "the services Linker can check, the list in use, and each line's last results (checks nothing; node unlock checks)",
+			Flags:   []FlagSpec{{Name: "node", Kind: KindStrings, Usage: "only these lines' results (repeatable)"}},
+			Example: `linker unlock list --node "JP 01"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var st api.UnlockState
+				if err := call(ctx, e, http.MethodGet, "/v1/unlock", nil, &st); err != nil || len(e.Strs("node")) == 0 {
+					return st, err
+				}
+				keep := map[string]map[string]api.UnlockResult{}
+				for _, n := range e.Strs("node") {
+					if r, ok := st.Results[n]; ok {
+						keep[n] = r
+					}
+				}
+				st.Results = keep
+				return st, nil
+			},
+			Human: humanUnlockList,
+		},
+		{
+			Noun: "unlock", Verb: "cancel", Summary: "stop the service check under way (node unlock); what it has not checked yet is not kept",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.UnlockCancel](ctx, e, http.MethodPost, "/v1/unlock/cancel", nil)
+			},
+			Human: func(w io.Writer, v any) {
+				if v.(api.UnlockCancel).Canceled {
+					fmt.Fprintln(w, "stopped the service check")
+				} else {
+					fmt.Fprintln(w, "no service check was running")
+				}
+			},
+		},
+		{
+			Noun: "unlock", Verb: "update", DryRun: true,
+			Summary: "download a newer list of services to check (default: the address used last, else Linker's own list on GitHub; https only); a list that breaks the limits is refused and the one in use stays",
+			Flags:   []FlagSpec{{Name: "url", Kind: KindString, Usage: "https address of a list in Linker's format"}},
+			Example: "linker unlock update --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.UnlockUpdate](ctx, e, http.MethodPost, "/v1/unlock/update", api.UnlockUpdateRequest{URL: e.Str("url"), DryRun: dry(e)})
+			},
+			Human: humanUnlockUpdate,
 		},
 		{
 			Noun: "app", Verb: "list", Summary: "apps that used the network recently, the route they took, and any per-app rule",
@@ -2789,5 +2914,31 @@ func humanModuleResult(w io.Writer, v any) {
 		if x.Change != nil {
 			humanChange(w, *x.Change)
 		}
+	}
+}
+
+func humanAutoBackup(w io.Writer, v any) {
+	a := v.(api.AutoBackup)
+	if !a.Supported {
+		fmt.Fprintln(w, "scheduled backups are not made here")
+		return
+	}
+	state := "off"
+	if a.Enabled {
+		state = "on"
+	}
+	only := ""
+	if a.OnlyWhenChanged {
+		only = ", only when the configuration changed"
+	}
+	fmt.Fprintf(w, "scheduled backups: %s, every %s, keep %d%s (%d kept now)\n", state, a.Interval, a.Keep, only, a.Backups)
+	if a.LastRun != nil {
+		fmt.Fprintf(w, "last backup: %s\n", a.LastRun.Local().Format("2006-01-02 15:04"))
+	}
+	if a.NextRun != nil {
+		fmt.Fprintf(w, "next: %s\n", a.NextRun.Local().Format("2006-01-02 15:04"))
+	}
+	if a.LastError != "" {
+		fmt.Fprintf(w, "last attempt failed (%d in a row): %s\n", a.Failures, a.LastError)
 	}
 }
