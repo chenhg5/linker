@@ -530,6 +530,37 @@ func routes(s *Service) http.Handler {
 		}
 		return s.RemoveGroup(req)
 	})
+	h("GET /v1/overrides", func(r *http.Request) (any, error) {
+		return s.Overrides(r.URL.Query().Get("secrets") == "true"), nil
+	})
+	h("POST /v1/overrides/set", func(r *http.Request) (any, error) {
+		var req api.OverrideSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetOverride(req)
+	})
+	h("POST /v1/overrides/remove", func(r *http.Request) (any, error) {
+		var req api.OverrideName
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveOverride(req)
+	})
+	h("POST /v1/overrides/enable", func(r *http.Request) (any, error) {
+		var req api.OverrideEnable
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.EnableOverride(req)
+	})
+	h("POST /v1/overrides/move", func(r *http.Request) (any, error) {
+		var req api.OverrideMove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.MoveOverride(req)
+	})
 	h("POST /v1/groups/select", func(r *http.Request) (any, error) {
 		var req api.SelectRequest
 		if err := decode(r, &req); err != nil {

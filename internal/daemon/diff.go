@@ -26,6 +26,7 @@ func profileChanges(a, b *profile.Profile) []api.ChangeItem {
 	out = append(out, diffNamed("group", a.Groups, b.Groups, func(g profile.Group) string { return g.Name })...)
 	out = append(out, diffNamed("rule_list", a.RuleSets, b.RuleSets, func(r profile.RuleSet) string { return r.Name })...)
 	out = append(out, diffRules(a.Rules, b.Rules)...)
+	out = append(out, diffNamed("override", a.Overrides, b.Overrides, func(o profile.Override) string { return o.Name })...)
 	out = append(out, diffNamed("network_policy", a.NetworkPolicies, b.NetworkPolicies, func(n profile.NetworkPolicy) string { return n.Name })...)
 	out = append(out, diffMap("nickname", a.Nicknames, b.Nicknames)...)
 	out = append(out, diffMap("via", a.Via, b.Via)...)
