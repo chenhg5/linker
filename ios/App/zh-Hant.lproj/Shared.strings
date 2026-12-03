@@ -13,6 +13,11 @@
 "chg.group.removed" = "已刪除策略群組 {name}";
 "chg.group.selected" = "{group} 已切換到 {member}";
 "chg.group.set" = "已儲存策略群組 {name}";
+"chg.lines.all" = "已改回使用全部線路";
+"chg.lines.manual" = "只用手動新增的線路";
+"chg.lines.manual_moved" = "只用手動新增的線路，已切換到 {node}";
+"chg.lines.sub" = "只用 {name} 的線路";
+"chg.lines.sub_moved" = "只用 {name} 的線路，已切換到 {node}";
 "chg.mode.set" = "模式已改為 {mode}";
 "chg.module.added" = "已新增模組「{name}」（{rules} 條規則）";
 "chg.module.disabled" = "已停用模組「{name}」";
@@ -135,6 +140,12 @@
 "loc.groupChoice" = "策略群組";
 "loc.groupUsing" = "正在使用 {name}";
 "loc.guessed" = "按名稱推斷";
+"loc.linesAll" = "全部";
+"loc.linesBack" = "改回全部";
+"loc.linesFrom" = "訂閱：{name}";
+"loc.linesNote" = "選線路和「自動（選最快的）」只在這些線路裡選；規則和其他策略群組不受影響。";
+"loc.linesOnly" = "只用 {name} 的線路";
+"loc.linesTitle" = "用哪些線路";
 "loc.locate" = "在列表中顯示";
 "loc.locateCurrent" = "顯示目前線路：{name}";
 "loc.manual" = "手動新增";

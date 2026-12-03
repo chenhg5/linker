@@ -292,6 +292,16 @@ sing-box has no load balancer of its own, so Linker adds one to its embedded cor
 
 Groups cannot contain themselves, directly or through other groups or proxy chains.
 
+### Current subscription
+
+`lines_from` makes the main group (the first `select` group, `Proxy`) and the automatic (`url-test`) groups in it take lines from one source only: `subscription:<name>`, or `profile` for the lines added by hand. Without it every line is used. Lines listed in the main group by name are limited too; the other groups in it (a region group you made), `DIRECT`, `REJECT`, all other groups, rules and modules are not. An automatic group left without lines rejects traffic rather than sending it out directly.
+
+```yaml
+lines_from: subscription:airport
+```
+
+Switch it on the Lines page (Subscription), in the menu bar or tray menu, or with `linker sub use --name airport` (`manual` for the lines added by hand, `all` for every line). When the main group's line is not one of the source's, it moves to the source's fastest line (the first when none was tested). Removing that subscription goes back to every line; importing a Clash or Surge configuration keeps the current choice. It is part of the profile, so backups carry it.
+
 ## Proxy chains
 
 `via` makes a node connect through another node or group (Surge `underlying-proxy`, Clash `dialer-proxy`): Linker connects to the `via` policy, and through it to the node's server. It is set by node name, so it works for subscription nodes too and survives subscription updates; an entry for a node that is gone (for example, dropped from a subscription) is kept and does nothing until the node comes back.
@@ -461,7 +471,7 @@ routing configuration only: nodes, groups, rules, rule sets and chains. Settings
 that belong to this computer are kept: mode, the global policy, listen and
 browser listen addresses, LAN access, enhanced mode (`tun`, `fake_ip`,
 `tun_preserve_tailscale`), `test_url`, DNS (remote, direct, hosts and policy),
-nicknames, network policies and the Android per-app VPN (`android`). Subscriptions are kept too.
+nicknames, network policies, the current subscription (`lines_from`) and the Android per-app VPN (`android`). Subscriptions are kept too.
 
 When the imported configuration sets one of these to something else, the result
 lists it under `settings` (`key`, `current`, `imported`, `overridden`), and the

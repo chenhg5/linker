@@ -19,7 +19,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package openwrt tun-e2e gateway-e2e ui-smoke ios-framework ios-project ios-build android-aar
+.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package openwrt tun-e2e gateway-e2e ui-smoke ios-framework ios-project ios-build ios-archive android-aar
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -59,6 +59,12 @@ ios-build: ios-project
 	cd ios && xcodebuild -project Linker.xcodeproj -scheme Linker -configuration Debug \
 		-sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
 		-derivedDataPath build CODE_SIGNING_ALLOWED=NO build
+
+# Mac only: a signed Release archive of the iOS app, as TestFlight gets it,
+# without uploading: a check before a release. TEAM=<developer team ID>.
+# ios/scripts/testflight.sh uploads; see ios/README.md.
+ios-archive:
+	TEAM="$(TEAM)" UPLOAD=0 sh ios/scripts/testflight.sh
 
 # Linux only: enhanced mode (TUN, Linker Helper, Fake IP) end to end in a
 # private network namespace. Needs root; uses sudo when not root.
