@@ -206,7 +206,13 @@ func (s *Service) RunAutoBackup(req api.AutoBackupRun) (api.AutoBackupResult, er
 	if err != nil {
 		return api.AutoBackupResult{}, err
 	}
-	return api.AutoBackupResult{Saved: info != nil, Backup: info}, nil
+	out := api.AutoBackupResult{Saved: info != nil, Backup: info}
+	up, err := s.webdavAfterBackup(context.Background(), true)
+	if err != nil {
+		out.UploadError = err.Error()
+	}
+	out.Upload = up
+	return out, nil
 }
 
 // autoBackup saves a scheduled backup. Scheduled (manual false), it skips
@@ -298,7 +304,9 @@ func (s *Service) AutoBackupLoop(ctx context.Context) {
 	defer t.Stop()
 	for {
 		if s.autoBackupDue() {
-			_, _ = s.autoBackup(false)
+			if info, err := s.autoBackup(false); err == nil {
+				_, _ = s.webdavAfterBackup(ctx, info != nil)
+			}
 		}
 		select {
 		case <-ctx.Done():

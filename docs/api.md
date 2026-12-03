@@ -380,6 +380,12 @@ They list in `GET /v1/profile/backups` with `kind: "auto"`; files that can't
 be read are left out and named in `unreadable` (IDs). CLI
 `linker autobackup show|set|run`, MCP `get_auto_backup`, `set_auto_backup`,
 `run_auto_backup`.
+WebDAV sync: `GET/PATCH /v1/backups/webdav` (password and passphrase
+write-only; a new server forgets the password), `POST /v1/backups/webdav/test` (`{dry_run?}`)
+and `POST /v1/backups/webdav/upload`; see [WebDAV sync](backups.md#webdav-sync).
+CLI `linker webdav show|set|test|upload` (secrets from stdin or a file only),
+MCP `get_webdav`, `set_webdav` (cannot set secrets), `test_webdav`,
+`upload_webdav_backup`.
 `POST /v1/profile/backup`, `GET /v1/profile/backups`,
 `POST /v1/profile/restore/preview` and `POST /v1/profile/restore` use the same
 local authentication as other endpoints. Restores require a reviewed,

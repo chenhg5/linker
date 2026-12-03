@@ -176,7 +176,7 @@ rules:
   const daemonArgs = ["--home", home, "daemon", "run", "--addr", `127.0.0.1:${apiPort}`];
   if (WEB) daemonArgs.push("--web-addr", `127.0.0.1:${webPort}`);
   const daemon = spawn(BIN, daemonArgs, {
-    env: { ...process.env, HOME: sourceHome, USERPROFILE: sourceHome, APPDATA: sourceData, XDG_CONFIG_HOME: path.join(sourceHome, ".config"), LINKER_HOME: "", LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest` },
+    env: { ...process.env, HOME: sourceHome, USERPROFILE: sourceHome, APPDATA: sourceData, XDG_CONFIG_HOME: path.join(sourceHome, ".config"), LINKER_HOME: "", LINKER_SECRETS: "file" /* never a real keychain */, LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest` },
     stdio: ["ignore", daemonLog, daemonLog],
   });
   let daemonExit;
@@ -735,6 +735,66 @@ async function interactions(browser, base, api, shots) {
         if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, `autobackup-on-${width}.png`), fullPage: true });
       }
       await api("PATCH", "/v1/backups/schedule", { enabled: false });
+    });
+
+    await step(page, problems, shots, "Backups: WebDAV set up with a write-only password, plain-http warning, test, upload without credentials", async () => {
+      // A WebDAV server in this process: Basic auth, MKCOL, PUT, PROPFIND, DELETE.
+      const dav = { files: new Map(), dirs: new Set(["/"]), auth: [] };
+      const davServer = http.createServer((req, res) => {
+        const chunks = [];
+        req.on("data", (c) => chunks.push(c));
+        req.on("end", () => {
+          dav.auth.push(req.headers.authorization || "");
+          if (req.headers.authorization !== "Basic " + Buffer.from("smoke:dav-smoke-pw").toString("base64")) return res.writeHead(401).end();
+          const p = decodeURIComponent(new URL(req.url, "http://x").pathname);
+          const dir = p.replace(/\/?$/, "/");
+          if (req.method === "MKCOL") return res.writeHead(dav.dirs.has(dir) ? 405 : (dav.dirs.add(dir), 201)).end();
+          if (req.method === "PUT") return dav.files.set(p, Buffer.concat(chunks)), res.writeHead(201).end();
+          if (req.method === "DELETE") return res.writeHead(dav.files.delete(p) ? 204 : 404).end();
+          if (req.method === "PROPFIND") {
+            const items = [...dav.files.keys()].filter((f) => f.startsWith(dir) && !f.slice(dir.length).includes("/"));
+            const body = `<?xml version="1.0"?><D:multistatus xmlns:D="DAV:"><D:response><D:href>${dir}</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>${items.map((f) => `<D:response><D:href>${f}</D:href><D:propstat><D:prop><D:resourcetype/><D:getcontentlength>${dav.files.get(f).length}</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>`).join("")}</D:multistatus>`;
+            return res.writeHead(207, { "Content-Type": "application/xml" }).end(body);
+          }
+          res.writeHead(405).end();
+        });
+      });
+      await new Promise((r) => davServer.listen(0, "127.0.0.1", r));
+      try {
+        const davURL = `http://127.0.0.1:${davServer.address().port}/linker`;
+        await go("backups");
+        const card = page.locator("main [data-webdav]");
+        await card.waitFor();
+        await card.locator("[data-webdav-url]").fill(davURL);
+        await card.locator("[data-webdav-http]").waitFor(); // plain http: the warning shows
+        await card.locator("[data-webdav-user]").fill("smoke");
+        await card.locator("[data-webdav-password]").fill("dav-smoke-pw");
+        await card.locator("[data-webdav-save]").click();
+        await until(async () => (await api("GET", "/v1/backups/webdav")).password_set === true, "password saved");
+        const view = JSON.stringify(await api("GET", "/v1/backups/webdav"));
+        if (view.includes("dav-smoke-pw")) throw new Error("the API returned the password");
+        await until(async () => (await card.locator("[data-webdav-password]").inputValue()) === "", "the password field is emptied");
+        await card.locator("[data-webdav-test]").click();
+        await until(async () => (await page.locator("text=WebDAV works").count()) > 0, "test passes");
+        await card.locator("[data-webdav-upload]").click();
+        await until(async () => [...dav.files.keys()].some((f) => /^\/linker\/linker-[a-z0-9-]+-\d{8}-\d{6}\.linker-backup\.json$/.test(f)), "a backup uploaded");
+        for (const [name, body] of dav.files) {
+          const text = body.toString();
+          if (text.includes(cred) || /"password":\s*"ui-smoke"/.test(text)) throw new Error(`${name} holds a node credential`);
+        }
+        const logs = JSON.stringify(await api("GET", "/v1/logs?limit=2000"));
+        if (logs.includes("dav-smoke-pw")) throw new Error("the WebDAV password is in the log");
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+          if (ALL_SHOTS) await card.screenshot({ path: path.join(shots, `webdav-${width}.png`) });
+        }
+      } finally {
+        await api("PATCH", "/v1/backups/webdav", { enabled: false, url: "", clear_password: true });
+        davServer.close();
+      }
     });
 
     await step(page, problems, shots, "Logs: level filter, search, pause counts new lines, copy, export report; secrets masked", async () => {

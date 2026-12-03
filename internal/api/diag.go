@@ -22,7 +22,10 @@ type Diagnostics struct {
 	Helper      string    `json:"helper,omitempty"`
 
 	Settings DiagSettings `json:"settings"`
-	Profile  DiagProfile  `json:"profile"`
+	// Backups is the backup schedule and WebDAV sync, the server by host
+	// only (a folder's path often holds the user name).
+	Backups DiagBackups `json:"backups"`
+	Profile DiagProfile `json:"profile"`
 
 	LastError     string      `json:"last_error,omitempty"`
 	LastErrorCode string      `json:"last_error_code,omitempty"`
@@ -108,4 +111,19 @@ type DiagModule struct {
 	Enabled bool   `json:"enabled"`
 	Remote  bool   `json:"remote"`
 	Rules   int    `json:"rules"`
+}
+
+// DiagBackups is the backups part of Diagnostics.
+type DiagBackups struct {
+	Scheduled       bool   `json:"scheduled"`
+	Interval        string `json:"interval,omitempty"`
+	LastError       string `json:"last_error,omitempty"`
+	WebDAV          bool   `json:"webdav"`
+	WebDAVHost      string `json:"webdav_host,omitempty"`
+	PlainHTTP       bool   `json:"plain_http,omitempty"`
+	ViaProxy        bool   `json:"via_proxy,omitempty"`
+	IncludeSecrets  bool   `json:"include_secrets,omitempty"`
+	PasswordSet     bool   `json:"password_set,omitempty"`
+	SecretStore     string `json:"secret_store,omitempty"`
+	UploadLastError string `json:"upload_last_error,omitempty"`
 }

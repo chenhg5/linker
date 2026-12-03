@@ -2375,6 +2375,7 @@ func init() {
 			Run:     schemaRun,
 		},
 	}
+	commands = append(commands, webdavCommands()...)
 	addIfExists()
 	addExamples()
 }

@@ -238,7 +238,7 @@ func TestDarwinStoreFallbacks(t *testing.T) {
 		kind string
 	}{{501, has, KindKeychain}, {0, has, KindFile}, {501, nil, KindFile}, {501, none, KindFile}} {
 		info := darwinStore(home, c.euid, c.run).Info()
-		if info.Kind != c.kind || (c.kind == KindFile && info.Note == "") {
+		if info.Kind != c.kind || (c.kind == KindFile && (info.Note == "" || info.Code == "")) {
 			t.Fatalf("euid %d: %+v", c.euid, info)
 		}
 	}

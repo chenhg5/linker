@@ -65,4 +65,8 @@ type AutoBackupResult struct {
 	DryRun bool         `json:"dry_run"`
 	Saved  bool         `json:"saved"`
 	Backup *backup.Info `json:"backup,omitempty"`
+	// Upload is the WebDAV upload that followed, when WebDAV is on;
+	// UploadError why it failed (the backup is saved either way).
+	Upload      *WebDAVUpload `json:"upload,omitempty"`
+	UploadError string        `json:"upload_error,omitempty"`
 }

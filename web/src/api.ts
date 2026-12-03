@@ -777,6 +777,10 @@ export interface NetworkAuditReport {
 
 export const api = {
   exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
+  webdav: () => call<WebDAVSettings>("GET", "/v1/backups/webdav"),
+  setWebDAV: (p: WebDAVPatch) => call<WebDAVSettings>("PATCH", "/v1/backups/webdav", p),
+  testWebDAV: () => call<{ ok: boolean; files: number }>("POST", "/v1/backups/webdav/test", {}),
+  uploadWebDAV: () => call<WebDAVUpload>("POST", "/v1/backups/webdav/upload", {}),
   autoBackup: () => call<AutoBackup>("GET", "/v1/backups/schedule"),
   setAutoBackup: (p: AutoBackupPatch) => call<AutoBackup>("PATCH", "/v1/backups/schedule", p),
   runAutoBackup: () => call<{ saved: boolean; backup?: ProfileBackup }>("POST", "/v1/backups/run", {}),
@@ -1070,6 +1074,38 @@ export interface AutoBackup {
   failures?: number;
   backups: number;
 }
+export interface WebDAVSettings {
+  supported: boolean;
+  enabled: boolean;
+  url?: string;
+  username?: string;
+  plain_http?: boolean;
+  password_set: boolean;
+  include_secrets: boolean;
+  passphrase_set: boolean;
+  keep: number;
+  via_proxy: boolean;
+  device: string;
+  secret_store: { kind: "keychain" | "dpapi" | "file" | string; note?: string; note_code?: "root" | "no_tool" | "no_keychain" | string };
+  last_upload?: string;
+  last_file?: string;
+  last_error?: string;
+  failures?: number;
+}
+export interface WebDAVPatch {
+  enabled?: boolean;
+  url?: string;
+  username?: string;
+  password?: string;
+  clear_password?: boolean;
+  include_secrets?: boolean;
+  passphrase?: string;
+  clear_passphrase?: boolean;
+  keep?: number;
+  via_proxy?: boolean;
+  device?: string;
+}
+export interface WebDAVUpload { file: string; size: number; encrypted: boolean; removed: string[] }
 export type AutoBackupPatch = Partial<Pick<AutoBackup, "enabled" | "interval" | "keep" | "only_when_changed">> & { dry_run?: boolean };
 export interface BackupMessage { code: string; params?: Record<string, string> }
 export interface BackupDifference {

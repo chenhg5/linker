@@ -322,6 +322,28 @@ func routes(s *Service) http.Handler {
 		since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 		return s.Notifications(since), nil
 	})
+	h("GET /v1/backups/webdav", func(r *http.Request) (any, error) { return s.WebDAV(), nil })
+	h("PATCH /v1/backups/webdav", func(r *http.Request) (any, error) {
+		var req api.WebDAVPatch
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetWebDAV(req)
+	})
+	h("POST /v1/backups/webdav/test", func(r *http.Request) (any, error) {
+		var req api.WebDAVTestRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.TestWebDAV(r.Context(), req)
+	})
+	h("POST /v1/backups/webdav/upload", func(r *http.Request) (any, error) {
+		var req api.WebDAVUploadRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.UploadWebDAV(r.Context(), req)
+	})
 	h("GET /v1/backups/schedule", func(r *http.Request) (any, error) { return s.AutoBackup(), nil })
 	h("PATCH /v1/backups/schedule", func(r *http.Request) (any, error) {
 		var req api.AutoBackupPatch
@@ -794,7 +816,7 @@ type RunOptions struct {
 // Shutdown stops them and waits.
 func (s *Service) Background(ctx context.Context) {
 	loops := []func(context.Context){s.SampleTraffic, s.TrackRequests, s.WatchNetwork,
-		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.AutoBackupLoop}
+		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.AutoBackupLoop, s.LoadWebDAVSecrets}
 	if !s.mobile() {
 		// Phone VPNs learn no process for a connection.
 		loops = append(loops, s.TrackApps)
