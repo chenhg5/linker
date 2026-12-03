@@ -373,6 +373,8 @@
 "reason.rulelist.exists" = "已有名為 {name} 的規則列表";
 "reason.rulelist.fetch" = "無法下載規則列表";
 "reason.rulelist.fetch.hint" = "檢查網址，或先開啟 Linker，讓它透過線路下載。";
+"reason.settings.listen_conflict" = "連接埠 {port} 已被 Linker 的其他連接埠使用，請換一個";
+"reason.settings.listen_invalid" = "{addr} 不是有效位址：請填寫 IP 位址和連接埠，例如 127.0.0.1:7892";
 "reason.sub.exists" = "已有名為 {name} 的訂閱";
 "reason.sub.exists.hint" = "換個名字，或先刪除原來的。";
 "reason.sub.format" = "這個網址傳回的不是訂閱內容";

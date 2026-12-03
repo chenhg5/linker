@@ -1,0 +1,143 @@
+package daemon
+
+import (
+	"errors"
+	"net"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/sysproxy"
+)
+
+// spyProxy records where the system proxy was pointed.
+type spyProxy struct{ ports *[]int }
+
+func (p spyProxy) Enable(_ string, port int) error { *p.ports = append(*p.ports, port); return nil }
+func (spyProxy) Disable() error                    { return nil }
+func (spyProxy) Get() (sysproxy.Status, error)     { return sysproxy.Status{}, nil }
+
+func portsService(t *testing.T) (*Service, *[]int) {
+	t.Helper()
+	var ports []int
+	on := true
+	s, err := New(Config{Home: t.TempDir(), Core: fakeCore{on: &on}, SystemProxy: spyProxy{&ports}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, &ports
+}
+
+// The SOCKS and HTTP ports: set by PATCH, kept by a PUT that leaves them
+// out (an older client), turned off by "", refused when they clash or
+// are not an address; a dry run changes nothing; the system proxy stays
+// on the main port and follows it when it moves.
+func TestExtraPortsSettings(t *testing.T) {
+	s, ports := portsService(t)
+	s.mu.Lock()
+	s.st.SystemProxy = true
+	s.mu.Unlock()
+	socks, httpL := "127.0.0.1:17892", "127.0.0.1:17893"
+	if _, err := s.PatchSettings(api.SettingsPatch{SOCKSListen: &socks, DryRun: true}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.Settings().SOCKSListen; got == nil || *got != "" {
+		t.Fatalf("a dry run saved: %v", got)
+	}
+	if _, err := s.PatchSettings(api.SettingsPatch{SOCKSListen: &socks, HTTPListen: &httpL}); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Settings(); *st.SOCKSListen != socks || *st.HTTPListen != httpL {
+		t.Fatalf("settings %v %v", *st.SOCKSListen, *st.HTTPListen)
+	}
+	for _, p := range *ports {
+		if p != 7890 {
+			t.Fatalf("the system proxy moved off the main port: %v", *ports)
+		}
+	}
+	// An older client's PUT, without the new fields, keeps them.
+	old := s.Settings()
+	old.SOCKSListen, old.HTTPListen = nil, nil
+	old.TestURL = "https://example.com/generate_204"
+	if _, err := s.SetSettings(old); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Settings(); *st.SOCKSListen != socks || *st.HTTPListen != httpL {
+		t.Fatal("a PUT without them cleared them")
+	}
+	// Refused: a clash with another of Linker's ports, or a bad address.
+	for _, c := range []struct {
+		p    api.SettingsPatch
+		code string
+	}{
+		{api.SettingsPatch{HTTPListen: &socks}, api.ReasonListenConflict},
+		{api.SettingsPatch{SOCKSListen: ptrTo("0.0.0.0:" + strings.Split(s.Settings().Listen, ":")[1])}, api.ReasonListenConflict},
+		{api.SettingsPatch{SOCKSListen: ptrTo("7892")}, api.ReasonListenInvalid},
+		{api.SettingsPatch{HTTPListen: ptrTo("example.com:80")}, api.ReasonListenInvalid},
+	} {
+		_, err := s.PatchSettings(c.p)
+		var ae *api.Error
+		if !errors.As(err, &ae) || ae.Code != api.CodeBadRequest || ae.ReasonCode != c.code {
+			t.Errorf("%+v: %v", c.p, err)
+		}
+	}
+	// The main port moves: the system proxy follows it.
+	if _, err := s.PatchSettings(api.SettingsPatch{Listen: ptrTo("127.0.0.1:17899")}); err != nil {
+		t.Fatal(err)
+	}
+	if n := len(*ports); n == 0 || (*ports)[n-1] != 17899 {
+		t.Fatalf("system proxy: %v", *ports)
+	}
+	// "" turns one off.
+	if _, err := s.PatchSettings(api.SettingsPatch{SOCKSListen: ptrTo("")}); err != nil {
+		t.Fatal(err)
+	}
+	if st := s.Settings(); *st.SOCKSListen != "" || *st.HTTPListen != httpL {
+		t.Fatal("not turned off")
+	}
+}
+
+// A start failing on a busy SOCKS port names that setting and a free
+// port that is not another of Linker's.
+func TestBusySOCKSPort(t *testing.T) {
+	busy, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer busy.Close()
+	addr := busy.Addr().String()
+	on := false
+	s, err := New(Config{Home: t.TempDir(), Core: busyCore{fakeCore: fakeCore{on: &on}, addr: addr}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.prof.SOCKSListen = addr
+	_, port, _ := net.SplitHostPort(addr)
+	// The next port is the HTTP one: the free port skips it.
+	next := net.JoinHostPort("127.0.0.1", fmtPort(port, 1))
+	s.prof.HTTPListen = next
+	_, err = s.Start(api.StartRequest{})
+	var ae *api.Error
+	if !errors.As(err, &ae) || ae.StartIssue == nil || ae.StartIssue.Setting != "socks_listen" || ae.StartIssue.Listen != addr {
+		t.Fatalf("start error: %#v", err)
+	}
+	if free := ae.StartIssue.FreeListen; free == "" || free == next || !strings.Contains(ae.Suggestion, "--socks-listen "+free) {
+		t.Fatalf("free %q, suggestion %q", free, ae.Suggestion)
+	}
+	if st := s.Status(); st.StartIssue == nil || st.StartIssue.Setting != "socks_listen" {
+		t.Fatalf("status: %+v", st.StartIssue)
+	}
+	s.prof.SOCKSListen = ae.StartIssue.FreeListen
+	if st := s.Status(); st.StartIssue != nil {
+		t.Fatal("the advice stayed after the port changed")
+	}
+}
+
+func fmtPort(port string, add int) string {
+	n := 0
+	for _, c := range port {
+		n = n*10 + int(c-'0')
+	}
+	return strconv.Itoa(n + add)
+}

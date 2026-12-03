@@ -33,6 +33,8 @@ var emptyRuleSet = []obj{{"domain": []string{"linker.invalid"}}}
 const (
 	TagMixedIn   = "mixed-in"
 	TagBrowserIn = "browser-in"
+	TagSOCKSIn   = "socks-in"
+	TagHTTPIn    = "http-in"
 	TagTUNIn     = "tun-in"
 	TagDNSIn     = "dns-in"
 	TagDNSFake   = "dns-fake"
@@ -395,6 +397,30 @@ func (c *compiler) inbounds() ([]any, error) {
 		host = "::"
 	}
 	ins := []any{obj{"type": "mixed", "tag": TagMixedIn, "listen": host, "listen_port": port}}
+	// Extra SOCKS-only and HTTP-only ports, open to the LAN like the main
+	// one when AllowLAN is on. No two of Linker's ports share a number,
+	// whatever their hosts (0.0.0.0 and 127.0.0.1 would collide).
+	taken := map[int]string{port: "listen"}
+	for _, x := range []struct{ setting, addr, typ, tag string }{
+		{"socks_listen", c.r.SOCKSListen, "socks", TagSOCKSIn},
+		{"http_listen", c.r.HTTPListen, "http", TagHTTPIn},
+	} {
+		if x.addr == "" {
+			continue
+		}
+		h, p, err := splitListen(x.addr)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", x.setting, err)
+		}
+		if other, ok := taken[p]; ok {
+			return nil, fmt.Errorf("%s %s collides with %s", x.setting, x.addr, other)
+		}
+		taken[p] = x.setting
+		if c.r.AllowLAN {
+			h = "::"
+		}
+		ins = append(ins, obj{"type": x.typ, "tag": x.tag, "listen": h, "listen_port": p})
+	}
 	var users []any
 	seen := map[string]bool{}
 	for _, rule := range c.r.Rules {
@@ -447,6 +473,9 @@ func (c *compiler) inbounds() ([]any, error) {
 		}
 		if bp == port && bh == host {
 			return nil, fmt.Errorf("browser_listen %s collides with listen", c.r.BrowserListen)
+		}
+		if other, ok := taken[bp]; ok && other != "listen" {
+			return nil, fmt.Errorf("browser_listen %s collides with %s", c.r.BrowserListen, other)
 		}
 		ins = append(ins, obj{"type": "mixed", "tag": TagBrowserIn, "listen": bh, "listen_port": bp, "users": users})
 	}

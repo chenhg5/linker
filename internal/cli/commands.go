@@ -672,6 +672,8 @@ func init() {
 			Flags: []FlagSpec{
 				{Name: "listen", Kind: KindString, Usage: "local HTTP+SOCKS proxy, e.g. 127.0.0.1:7890"},
 				{Name: "browser-listen", Kind: KindString, Usage: "the browser extension's local address, e.g. 127.0.0.1:7891 (empty: none)"},
+				{Name: "socks-listen", Kind: KindString, Usage: "an extra SOCKS5-only port, e.g. 127.0.0.1:7892 ('' turns it off; open to the LAN with --allow-lan, without a password)"},
+				{Name: "http-listen", Kind: KindString, Usage: "an extra HTTP-only port, e.g. 127.0.0.1:7893 ('' turns it off; open to the LAN with --allow-lan, without a password)"},
 				{Name: "quick-links-trusted", Kind: KindStrings, Usage: "the kinds of linker:// link that still run without asking: a subset of the trusted ones, or none (trust itself is given in the app, when a link asks)", Enum: []string{"mode", "select", "route", "none"}},
 				{Name: "allow-lan", Kind: KindOnOff, Usage: "let other devices use the proxy"},
 				{Name: "test-url", Kind: KindString, Usage: "latency test URL"},
@@ -686,7 +688,8 @@ func init() {
 				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)", Enum: []string{"off", "include", "exclude"}},
 				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
 			},
-			Example: "linker settings set --listen 127.0.0.1:7899",
+			Example:  "linker settings set --listen 127.0.0.1:7899",
+			Examples: []string{"linker settings set --socks-listen 127.0.0.1:7892 --dry-run", "linker settings set --http-listen ''"},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				// PATCH: only what is given changes, even if something else
 				// changes the settings at the same time.
@@ -702,6 +705,14 @@ func init() {
 				if e.Has("browser-listen") {
 					v := e.Str("browser-listen")
 					req.BrowserListen = &v
+				}
+				if e.Has("socks-listen") {
+					v := e.Str("socks-listen")
+					req.SOCKSListen = &v
+				}
+				if e.Has("http-listen") {
+					v := e.Str("http-listen")
+					req.HTTPListen = &v
 				}
 				if e.Has("log-level") {
 					v := e.Str("log-level")

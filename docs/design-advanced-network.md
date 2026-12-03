@@ -1,6 +1,6 @@
 # Design: advanced network settings (LNK-83)
 
-Status: proposal, for review before any code.
+Status: approved (with the additions under "Review decisions"); built in three PRs.
 
 Linker's everyday settings stay as they are. A collapsed **Advanced network**
 section in Settings adds what Clash Verge Rev users look for:
@@ -17,6 +17,10 @@ upgrade. Every new field is a top-level profile key, so an older Linker
 reading a newer profile ignores them and keeps them when it saves
 (`Profile.Extra`). This is why the Fake IP filter sits beside `fake_ip`
 rather than under `dns:`, whose unknown keys an older Linker would drop.
+Going back to an older Linker (a downgrade) keeps these settings in the
+profile but does not use them: the extra ports are closed, IPv6 is on, the
+TUN uses its built-in settings, and the Fake IP filter is ignored. The
+CHANGELOG says so.
 
 ## Fields
 
@@ -24,7 +28,7 @@ rather than under `dns:`, whose unknown keys an older Linker would drop.
 | --- | --- | --- | --- |
 | SOCKS port | `socks_listen: 127.0.0.1:7892` | off | an extra inbound `{type: socks, tag: socks-in, listen, listen_port}` |
 | HTTP port | `http_listen: 127.0.0.1:7893` | off | an extra inbound `{type: http, tag: http-in, listen, listen_port}` |
-| IPv6 | `ipv6: false` | on, as today | `dns.strategy: ipv4_only` (today `prefer_ipv4`); the TUN gets an IPv4 address only; the fake IP server gets no `inet6_range` |
+| IPv6 | `ipv6: false` | on, as today | `dns.strategy: ipv4_only` (today `prefer_ipv4`); the fake IP server gets no `inet6_range`; in enhanced mode IPv6 is still captured by the TUN and refused (see below) |
 | TUN stack | `tun_stack: system \| gvisor \| mixed` | `mixed`, as today | `inbounds[tun].stack` |
 | TUN MTU | `tun_mtu: 1500` (1280–9000) | not set (sing-box's 9000), as today | `inbounds[tun].mtu` |
 | Strict route | `tun_strict_route: false` | on, as today | `inbounds[tun].strict_route` |
@@ -157,3 +161,39 @@ The new fields are declared in `commands.go`, so they show up in
 3. **Fake IP filter**:
    - `fake_ip_filter`, Clash import
    - API, CLI and MCP, and an editor in the section (one entry per line)
+
+## Review decisions
+
+1. **LAN exposure.** With **Allow devices on your network** on, the extra
+   SOCKS and HTTP ports are open to the network exactly like the main port,
+   and without a password. The LAN web UI password protects the web UI only,
+   never a proxy port. The Settings page says so, both on the ports and on
+   the LAN switch when an extra port is set, and so do `docs/api.md` and
+   the CHANGELOG. There is no other new exposure.
+2. **Golden configs.** `internal/compile/testdata/golden` pins the
+   compiled config, recorded before any of this was built, for:
+   - the desktop, with and without LAN access
+   - enhanced mode, with and without IPv6
+   - the router gateway
+   - iOS and Android
+
+   With no new field set, every byte must stay the same
+   (`TestGoldenDefaults`).
+3. **IPv6 off in enhanced mode.** The TUN keeps its IPv6 address and
+   route. Without it, IPv6 traffic would leave through the real interface,
+   around the proxy. A route rule `{ip_version: 6, action: reject}`, placed
+   after DNS hijacking and before any other rule, refuses what reaches it.
+   So IPv6 is dropped, never sent direct. With strict route on, the system
+   also cannot route IPv6 around the interface. A test pins this.
+4. **Refused values.** These are refused with `invalid` and a `reason_code`
+   that the UI shows as readable text:
+   - `tun_mtu` out of range
+   - `tun_stack` not one of system, gvisor or mixed
+   - more than 500 `fake_ip_filter` entries, or one that doesn't parse
+
+   Ports that clash or are malformed are `bad_request` with
+   `settings.listen_conflict` or `settings.listen_invalid`.
+5. **Fake IP filter `rule-set:`** naming a list the profile doesn't have
+   is refused, naming it. It is never silently ignored.
+6. **Downgrade.** An older Linker keeps these settings in the profile and
+   doesn't use them. The CHANGELOG says so for each PR.

@@ -327,7 +327,19 @@ export default function Settings() {
           <Row title={t("audit.bypass")} hint={t("audit.bypassHint")}>
             <Switch label={t("audit.bypass")} on={!!s.tun_preserve_tailscale} disabled={busy} onChange={v => save({tun_preserve_tailscale: v})} />
           </Row>
-          <Row title={t("set.lan")} hint={<>{t("set.lan.hint")} <button className="text-accent hover:underline" onClick={() => goTo("devices")}>{t("devices.open")}</button></>}>
+          <Row
+            title={t("set.lan")}
+            hint={
+              <>
+                {t("set.lan.hint")} <button className="text-accent hover:underline" onClick={() => goTo("devices")}>{t("devices.open")}</button>
+                {(s.socks_listen || s.http_listen) && (
+                  <span className="mt-1 block" data-lan-extra-ports>
+                    {t("set.lan.extraPorts", { ports: [s.socks_listen, s.http_listen].filter(Boolean).join(", ") })}
+                  </span>
+                )}
+              </>
+            }
+          >
             <Switch label={t("set.lan")} on={s.allow_lan} disabled={busy} onChange={(v) => save({ allow_lan: v })} />
           </Row>
         </section>
@@ -360,6 +372,17 @@ export default function Settings() {
           <DnsPolicyList s={s} save={save} busy={busy} />
           <DnsLookup />
         </section>
+
+        <details className="card overflow-hidden" data-advanced-network>
+          <summary className="label cursor-pointer select-none px-5 py-2.5">{t("set.advanced")}</summary>
+          <p className="border-t border-line px-5 py-2.5 text-[12px] text-muted">{t("set.advanced.hint")}</p>
+          <Row title={t("set.socks")} hint={t("set.socks.hint")}>
+            <Field value={s.socks_listen ?? ""} label={t("set.socks")} onCommit={(v) => save({ socks_listen: v })} />
+          </Row>
+          <Row title={t("set.http")} hint={t("set.http.hint")}>
+            <Field value={s.http_listen ?? ""} label={t("set.http")} onCommit={(v) => save({ http_listen: v })} />
+          </Row>
+        </details>
       </div>
     </>
   );
