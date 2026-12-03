@@ -66,14 +66,20 @@ entry="$XDG_CONFIG_HOME/autostart/dev.linker.app.desktop"
 
 # No tray: the window is the only way in.
 start --hidden || { bad "the app starts"; tail -20 "$T/app.out"; exit 1; }
-within 20 visible && ok "no tray: started with --hidden, the window shows anyway" || bad "no tray: no window"
+within 20 visible && ok "no tray: started with --hidden, the window shows after waiting for one" || bad "no tray: no window"
 close
 within 10 not running && ok "no tray: closing the window quits" || bad "no tray: still running after close"
 APPPID=; within 10 not webview
 
+# A tray that comes up after the app (a desktop panel starting late): a
+# silent start waits for it instead of showing the window.
+start --hidden
+sleep 2
 "$PY" "$HERE/tray.py" > "$T/tray.log" 2>&1 &
 TRAY=$!
-sleep 1
+sleep 7
+not visible && running && ok "silent start, tray 2 s late: the window stays hidden" || bad "late tray: the window showed"
+quit
 
 # A tray: closing hides the window, the web view stays (quick to open).
 start
@@ -94,6 +100,23 @@ within 10 not visible && within 15 not webview && ok "lightweight close: window 
 running && answers && ok "lightweight close: the app (tray) and its daemon keep running" || bad "lightweight close: app gone"
 again
 within 20 visible && within 20 webview && ok "opened again: the window is built again with a new web view" || bad "not rebuilt"
+# Again and again: one web process at a time, and the app does not grow.
+rss() { ps -o rss= -p "$APPPID" | tr -d ' '; }
+first=$(rss) cycles=0 most=0
+for c in 1 2 3 4 5; do
+	close
+	within 10 not visible || { echo "  cycle $c: still visible after close"; break; }
+	within 15 not webview || { echo "  cycle $c: web process still there after close"; break; }
+	again
+	within 20 visible || { echo "  cycle $c: not shown again"; break; }
+	within 20 webview || { echo "  cycle $c: no web process after opening"; break; }
+	n=$(pgrep -fc WebKitWebProcess); [ "$n" -gt "$most" ] && most=$n
+	cycles=$c
+done
+last=$(rss)
+echo "  app memory: ${first} KB before, ${last} KB after $cycles close/open cycles; at most $most web processes"
+[ "$cycles" = 5 ] && [ "$most" = 1 ] && ok "5 close/open cycles: each frees and rebuilds, one web process at a time" || bad "close/open cycles: $cycles done, up to $most web processes"
+[ $((last - first)) -lt 61440 ] && ok "5 cycles: the app grows less than 60 MB" || bad "the app grew $(( (last - first) / 1024 )) MB over 5 cycles"
 
 # The login entry carries the silent start.
 set_ --launch-at-login true && grep -q 'Exec=.* --hidden$' "$entry" && ok "launch at login: the entry starts it with --hidden" || { bad "login entry without --hidden"; cat "$entry"; }

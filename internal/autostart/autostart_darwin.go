@@ -75,6 +75,9 @@ func set(on bool, exe string, hidden bool) error {
 </dict>
 </plist>
 `, Label, html.EscapeString(bundle), args)
+	if b, err := os.ReadFile(p); err == nil && string(b) == plist {
+		return nil // already so
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}

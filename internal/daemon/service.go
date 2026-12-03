@@ -235,6 +235,7 @@ type Service struct {
 	// layers is what the last build laid over the profile (layers.go);
 	// layerSkipped notes layers left out, so it is said once.
 	layers       layerView
+	ovr          overrideView
 	layerSkipped map[string]bool
 	// mods is each module's content (read once), modView how the last
 	// build used it, modPreviews modules waiting to be added (modules.go).
@@ -490,8 +491,23 @@ func actFirst(e *api.Error) *api.Error {
 // build resolves, compiles and checks p, with the network policy's
 // overlay (mode, lines) on top.
 func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result, []byte, error) {
+	// Overrides' groups and rules are applied before the layers, so the
+	// applied copy no longer carries them: check them here.
+	if errs := p.CheckOverrides(); len(errs) > 0 {
+		return nil, nil, nil, errorf(api.CodeInvalid, "fix the overrides; `linker profile check` shows every problem", "%v", errors.Join(errs...))
+	}
 	p = s.withOverlay(p)
+	if c := s.ovr.owner.Clashes; len(c) > 0 {
+		var errs []error
+		for _, w := range c {
+			errs = append(errs, &profile.OverrideError{Override: w.Override, Code: w.Code, Msg: w.Text})
+		}
+		return nil, nil, nil, errorf(api.CodeInvalid, "rename the group or delete the existing one in the same override", "%v", errors.Join(errs...))
+	}
 	r, err := s.resolve(p)
+	if err == nil {
+		r.OverrideWarnings = append(slices.Clone(s.ovr.warnings), r.OverrideWarnings...)
+	}
 	if err != nil {
 		e := errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
 		if errors.Is(err, profile.ErrCycle) {
@@ -521,6 +537,19 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		NoLinkerGroups: !s.mobile() && s.wantRemote(p) && hasLinkerGroups(r) && s.helperState() != "ready"})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
+	}
+	// Override warnings (operations matching nothing now, fields a node
+	// does not use, certificate checks turned off) and keys this version
+	// does not know are shown with the compile warnings.
+	for _, w := range r.OverrideWarnings {
+		text := fmt.Sprintf("override %q: %s", w.Override, w.Text)
+		if w.Node != "" {
+			text = fmt.Sprintf("override %q, node %q: %s", w.Override, w.Node, w.Text)
+		}
+		res.Warnings = append(res.Warnings, text)
+	}
+	for _, k := range slices.Sorted(maps.Keys(p.Extra)) {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("unknown profile key %q: ignored (a typo, or a setting of a newer Linker; it is kept when the profile is saved)", k))
 	}
 	cfg := res.JSON()
 	if err := s.core.Check(cfg); err != nil {
@@ -1716,10 +1745,10 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 	if err != nil {
 		return nil, errorf(api.CodeBadRequest, "", "%v", err)
 	}
-	// Rule indexes are the person's rules; a temporary rule's line says
-	// which layer it is instead.
+	// Rule indexes are the person's rules; a temporary rule's, a module's
+	// or an override's line says which layer it is instead.
 	if ex.RuleIndex != nil {
-		id, i := s.layers.layerOf(*ex.RuleIndex)
+		id, i := s.layers.layerOf(*ex.RuleIndex, s.ovr.owner)
 		if id != "" {
 			ex.RuleIndex, ex.Layer = nil, id
 		} else {

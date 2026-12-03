@@ -152,6 +152,7 @@ error's `details` say what.
 | System proxy | `linker sysproxy enable` / `sysproxy disable` | `set_system_proxy` |
 | Settings (only the ones given change; on/off ones take `--allow-lan` / `--no-allow-lan`) | `linker settings set --test-url ... --no-allow-lan` | `set_settings` |
 | Stop trusting a kind of linker:// link (trust itself is only given in the app, when a link asks) | `linker settings set --quick-links-trusted none` | `set_settings` (`quick_links_trusted`) |
+| The app's window (app only): start silently at login; free the window when closed | `linker settings set --launch-silently` / `--lightweight-window` (or `--no-…`) | `set_settings` (`launch_silently`, `lightweight_window`) |
 | Turn kinds of notifications on or off | `linker notification set --failover true` | `set_notifications` |
 | Route something only for a while (undone by itself) | `linker site route --domain chatgpt.com --via US --for 2h` (also `rule add --ttl`, `app route --for`) | `route_site` / `add_rule` / `route_app` with `for` |
 | Modules: list, add (preview, then apply), check for update, on/off, settings, remove | `linker module list` / `module add --url U` + `module apply --preview ID` / `module update --name N` / `module enable\|disable --name N` / `module set` / `module remove --name N` | `list_modules` / `preview_module` + `apply_module` / `check_module_update` / `set_module_enabled` / `set_module` / `remove_module` |

@@ -120,6 +120,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 }
 
 func (s *Service) setSettings(req api.Settings) (api.Change, error) {
+	var loginWarning string
 	for field, v := range map[string]string{"listen": req.Listen, "browser_listen": req.BrowserListen} {
 		if v == "" {
 			continue
@@ -188,8 +189,11 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		// and the choice changed (unless this request also turns launch at
 		// login on or off, below).
 		if changed && req.LaunchAtLogin == nil {
+			// The setting is saved either way; a login entry that could
+			// not be written is said in the answer, and the app writes it
+			// again when it next starts.
 			if err := s.RefreshLoginItem(); err != nil {
-				return api.Change{}, errorf(api.CodeInternal, "", "launch at login: %v", err)
+				loginWarning = "launch at login: the entry was not updated: " + err.Error()
 			}
 		}
 	}
@@ -274,6 +278,9 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		} else {
 			sum(api.SumSettingsLoginOff, ch.Summary+"; does not open at login").set(&ch)
 		}
+	}
+	if loginWarning != "" {
+		ch.Warnings = append(ch.Warnings, loginWarning)
 	}
 	return ch, nil
 }

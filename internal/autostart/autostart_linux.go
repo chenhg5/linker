@@ -68,6 +68,9 @@ func set(on bool, exe string, hidden bool) error {
 		"Icon=" + Label + "\n" +
 		"Terminal=false\n" +
 		"X-GNOME-Autostart-enabled=true\n"
+	if b, err := os.ReadFile(p); err == nil && string(b) == entry {
+		return nil // already so
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}

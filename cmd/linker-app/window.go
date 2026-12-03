@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
@@ -24,6 +25,24 @@ type mainWindow struct {
 
 	mu sync.Mutex
 	w  *application.WebviewWindow
+	// gone is closed once a window closed in lightweight mode is really
+	// destroyed: a new one (same name) is built only after that.
+	gone chan struct{}
+}
+
+// trayWait is how long a silent start waits for a tray to show up.
+const trayWait = 5 * time.Second
+
+// waitForTray reports whether a tray shows up within d.
+func waitForTray(d time.Duration) bool {
+	for end := time.Now().Add(d); ; time.Sleep(250 * time.Millisecond) {
+		if trayShown() {
+			return true
+		}
+		if time.Now().After(end) {
+			return false
+		}
+	}
 }
 
 // startHidden reports whether the app was opened at login to start
@@ -42,6 +61,12 @@ func (m *mainWindow) current() *application.WebviewWindow {
 func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWindow, built bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	for m.w != nil && m.gone != nil { // the last window is still going
+		gone := m.gone
+		m.mu.Unlock()
+		<-gone
+		m.mu.Lock()
+	}
 	if m.w != nil {
 		return m.w, false
 	}
@@ -61,16 +86,33 @@ func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWin
 			return
 		}
 		if m.svc.LightweightWindow() {
-			m.mu.Lock()
-			if m.w == w {
-				m.w = nil
-			}
-			m.mu.Unlock()
 			// Hooks run before Wails destroys the window, off the GTK
 			// thread: end the web process there while the view exists.
 			var ended bool
 			application.InvokeSync(func() { ended = freeWebView(w.NativeWindow()) })
 			log.Printf("window closed (lightweight mode): web view freed (web process ended: %v); the tray and the core keep running", ended)
+			gone := make(chan struct{})
+			m.mu.Lock()
+			m.gone = gone
+			m.mu.Unlock()
+			// Wails destroys the window after this hook; until it is gone
+			// from the app's windows, showing waits rather than build a
+			// second window of the same name.
+			go func() {
+				for i := 0; i < 250; i++ {
+					if _, ok := m.app.Window.GetByName(m.opts.Name); !ok {
+						break
+					}
+					time.Sleep(20 * time.Millisecond)
+				}
+				m.mu.Lock()
+				if m.w == w {
+					m.w = nil
+				}
+				m.gone = nil
+				m.mu.Unlock()
+				close(gone)
+			}()
 			return
 		}
 		w.Hide()

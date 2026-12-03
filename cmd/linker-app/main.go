@@ -191,12 +191,22 @@ func run() error {
 		},
 	}}
 	// Opened at login, Linker starts silently in the tray (menu bar) unless
-	// the person chose to see the window; with no tray to open it from, the
-	// window shows. A silent start in lightweight mode builds no window at
-	// all until it is opened.
-	hidden := startHidden(os.Args[1:]) && svc.LaunchSilently() && trayShown()
+	// the person chose to see the window. A silent start in lightweight
+	// mode builds no window at all until it is opened.
+	hidden := startHidden(os.Args[1:]) && svc.LaunchSilently()
 	if !hidden || !svc.LightweightWindow() {
 		win.ensure(hidden, "")
+	}
+	if hidden && !trayShown() {
+		// The panel's tray (KDE, Xfce) often comes up after the apps that
+		// start at login: wait for it a moment, and if none comes, show
+		// the window, the only way in then.
+		go func() {
+			if !waitForTray(trayWait) {
+				log.Printf("no tray after %s: showing the window", trayWait)
+				win.show("")
+			}
+		}()
 	}
 	if err := svc.RefreshLoginItem(); err != nil {
 		log.Printf("launch at login: %v", err)

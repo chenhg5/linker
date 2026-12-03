@@ -74,6 +74,20 @@ func TestWindowSettings(t *testing.T) {
 	if _, err := os.Stat(entry); err == nil {
 		t.Fatal("entry written with launch at login off")
 	}
+	// A login entry that cannot be written: the setting is still saved,
+	// and the answer says what happened (a warning, not an error).
+	if _, err := s2.PatchSettings(api.SettingsPatch{LaunchAtLogin: &on}); err != nil {
+		t.Fatal(err)
+	}
+	notDir := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(notDir, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("XDG_CONFIG_HOME", notDir) // its autostart folder cannot be read or made
+	ch, err := s2.PatchSettings(api.SettingsPatch{LaunchSilently: &off})
+	if err != nil || len(ch.Warnings) != 1 || !strings.Contains(ch.Warnings[0], "launch at login") || s2.LaunchSilently() {
+		t.Fatalf("entry failure: %v, warnings %v, silently %v", err, ch.Warnings, s2.LaunchSilently())
+	}
 	// Outside the app: not shown, and refused.
 	cli, err := New(Config{Home: t.TempDir(), Core: nopCore{}, SystemProxy: nopProxy{}})
 	if err != nil {

@@ -47,11 +47,12 @@ Get packages and `SHA256SUMS` from **[the latest release](https://github.com/che
 | **Windows · x64** | `Linker_<version>_windows_amd64.exe` | Run the desktop app. It requires Microsoft WebView2. |
 | **Windows · ARM64** | `Linker_<version>_windows_arm64.exe` | Use this build on ARM Windows devices; WebView2 is required. |
 | **Linux · x64 / ARM64 (Debian, Ubuntu)** | `Linker_<version>_linux_<arch>.deb` | `sudo apt install ./Linker_<version>_linux_<arch>.deb`. Includes the `linker` CLI; updates come as new packages. |
+| **Linux · x64 / ARM64 (Fedora)** | `Linker_<version>_linux_<arch>.rpm` | `sudo dnf install ./Linker_<version>_linux_<arch>.rpm`. Includes the `linker` CLI; updates come as new packages. |
 | **Linux · x64 / ARM64 (any distribution)** | `Linker_<version>_linux_<arch>.AppImage` | `chmod +x` it and run it; it updates itself. Use the CLI archive for `linker` on your `PATH`. |
 | **OpenWrt routers · arm64 / armv7 / x86-64** | `linker_<version>_openwrt_<arch>.ipk` | `opkg install` it on the router: it proxies the whole LAN. See [Linker on OpenWrt](docs/openwrt.md). |
 | **CLI · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` archives | Extract the binary and put it on your `PATH`. |
 
-The Linux app needs GTK 4 and WebKitGTK 6.0: Ubuntu 24.04, Debian 13, Fedora 39 or newer (`apt install libwebkitgtk-6.0-4`, `dnf install webkitgtk6.0`; the .deb pulls them in). On older systems, such as Ubuntu 22.04, use the CLI with `linker daemon run`; enhanced mode works there too. The system proxy is set on GNOME-family desktops and KDE Plasma; the tray icon shows where the desktop supports tray icons (KDE, Xfce, Cinnamon, Ubuntu's GNOME; plain GNOME needs the AppIndicator extension), and without one, closing the window quits Linker.
+The Linux app needs GTK 4 and WebKitGTK 6.0: Ubuntu 24.04, Debian 13, Fedora 39 or newer (`apt install libwebkitgtk-6.0-4`, `dnf install webkitgtk6.0`; the .deb and .rpm pull them in). On older systems, such as Ubuntu 22.04, use the CLI with `linker daemon run`; enhanced mode works there too. The system proxy is set on GNOME-family desktops and KDE Plasma; the tray icon shows where the desktop supports tray icons (KDE, Xfce, Cinnamon, Ubuntu's GNOME; plain GNOME needs the AppIndicator extension), and without one, closing the window quits Linker.
 
 Some release builds use ad-hoc signing on macOS or are unsigned on Windows. Check the release details, verify the package checksum and review your operating system's security prompts before installing. Linker supplies the client software; you provide your own authorized nodes or subscriptions.
 
@@ -159,7 +160,7 @@ This is **best-effort session guarding, not a zero-leak firewall**. Manually ope
 <details>
 <summary><strong>Build, develop and publish</strong></summary>
 
-Go 1.26+ is required for the CLI. Desktop builds also need the platform's native build tools; on macOS, install Xcode command line tools; on Linux, `apt install libgtk-4-dev libwebkitgtk-6.0-dev` (then `make linux-app`, and `make linux-package` for the .deb).
+Go 1.26+ is required for the CLI. Desktop builds also need the platform's native build tools; on macOS, install Xcode command line tools; on Linux, `apt install libgtk-4-dev libwebkitgtk-6.0-dev` (then `make linux-app`, and `make linux-package` for the .deb, and the .rpm when `rpmbuild` is installed: `apt install rpm`).
 
 ```bash
 make build        # bin/linker, with the required sing-box feature tags
@@ -172,7 +173,7 @@ make preview-app  # isolated Linker Preview on macOS
 
 For UI development, run `cd web && npm install`, start `linker daemon run` with an isolated `LINKER_HOME`, then use `LINKER_TOKEN=<token from daemon.json> npm run dev`. `make web` rebuilds the embedded UI. Never commit daemon tokens or real profiles.
 
-Release tags trigger [the release workflow](.github/workflows/release.yml). Add release notes to `CHANGELOG.md` before tagging. [The Mac packaging script](scripts/mac-package.sh) creates the packages; Developer ID signing and notarization depend on the configured release secrets. See the workflow for the current signing setup. After publishing, the workflow downloads the packages on Linux, Windows and macOS and checks them ([scripts/verify-release.sh](scripts/verify-release.sh): checksums, versions, `.deb` and AppImage contents, Mac notarization), and its summary lists how long each job waited and ran ([scripts/release-jobs-report.sh](scripts/release-jobs-report.sh): a Mac job that never got a runner says so). When GitHub's macOS machines are busy, a hand-started run can set `mac_runner` to `self-hosted` to build and check the Mac app on a maintainer's Mac registered as a self-hosted runner with the label `linker-release` (only this workflow uses that label; the job removes its temporary keychain afterwards). To check an existing release again, run the workflow by hand with `verify_only`; both scripts also run locally (`scripts/verify-release.sh vX.Y.Z`, `scripts/release-jobs-report.sh <run id>`).
+Release tags trigger [the release workflow](.github/workflows/release.yml). Add release notes to `CHANGELOG.md` before tagging. [The Mac packaging script](scripts/mac-package.sh) creates the packages; Developer ID signing and notarization depend on the configured release secrets. See the workflow for the current signing setup. After publishing, the workflow downloads the packages on Linux, Windows and macOS and checks them ([scripts/verify-release.sh](scripts/verify-release.sh): checksums, versions, `.deb`, `.rpm` and AppImage contents, the `.rpm` installed in a Fedora container, Mac notarization), and its summary lists how long each job waited and ran ([scripts/release-jobs-report.sh](scripts/release-jobs-report.sh): a Mac job that never got a runner says so). When GitHub's macOS machines are busy, a hand-started run can set `mac_runner` to `self-hosted` to build and check the Mac app on a maintainer's Mac registered as a self-hosted runner with the label `linker-release` (only this workflow uses that label; the job removes its temporary keychain afterwards). To check an existing release again, run the workflow by hand with `verify_only`; both scripts also run locally (`scripts/verify-release.sh vX.Y.Z`, `scripts/release-jobs-report.sh <run id>`).
 
 </details>
 
