@@ -165,6 +165,13 @@ func humanChange(w io.Writer, v any) {
 		fmt.Fprint(w, " (core reloaded)")
 	}
 	fmt.Fprintln(w)
+	marks := map[string]string{"add": "+", "remove": "-", "update": "~", "move": "↕"}
+	for _, c := range ch.Changes {
+		fmt.Fprintf(w, "  %s %s %s\n", marks[c.Action], strings.ReplaceAll(c.Kind, "_", " "), c.Name)
+	}
+	if ch.ChangesMore > 0 {
+		fmt.Fprintf(w, "  … %d more\n", ch.ChangesMore)
+	}
 	for _, wn := range ch.Warnings {
 		fmt.Fprintln(w, "warning:", wn)
 	}

@@ -138,6 +138,25 @@ type Change struct {
 	Selected *Selection `json:"selected,omitempty"`
 	// TemporaryRule is set when the change made a temporary rule.
 	TemporaryRule *TempRule `json:"temporary,omitempty"`
+	// Changes lists, item by item, what a change to the profile adds,
+	// removes or updates (a dry run: would). Names only, never values.
+	Changes []ChangeItem `json:"changes,omitempty"`
+	// ChangesMore counts the items left out of Changes, which keeps the
+	// first MaxChangeItems (an import of thousands of lines).
+	ChangesMore int `json:"changes_more,omitempty"`
+}
+
+// MaxChangeItems bounds Change.Changes.
+const MaxChangeItems = 100
+
+// ChangeItem is one item a profile change touches. Action is add, remove,
+// update or move (rule order); Kind is node, subscription, group,
+// rule_list, rule, network_policy, nickname, via, dns_host, dns_policy or
+// setting (Name is then its profile key, e.g. mode or dns.remote).
+type ChangeItem struct {
+	Action string `json:"action"`
+	Kind   string `json:"kind"`
+	Name   string `json:"name"`
 }
 
 // Selection is a group's chosen member.

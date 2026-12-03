@@ -565,7 +565,10 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		s.netOv = prevOv
 		return api.Change{}, err
 	}
-	ch := sm.change(api.Change{DryRun: dry, Revision: revision(p), Warnings: res.Warnings})
+	ch := sm.change(api.Change{DryRun: dry, Revision: revision(p), Warnings: res.Warnings, Changes: profileChanges(s.prof, p)})
+	if n := len(ch.Changes); n > api.MaxChangeItems {
+		ch.Changes, ch.ChangesMore = ch.Changes[:api.MaxChangeItems], n-api.MaxChangeItems
+	}
 	ch.Changed = ch.Revision != s.rev
 	if dry {
 		s.netOv = prevOv
