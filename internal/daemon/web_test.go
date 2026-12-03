@@ -7,6 +7,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -80,7 +81,7 @@ func TestWebSignIn(t *testing.T) {
 	if err := SetWebPassword(w.s.home, "correct horse"); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(WebPasswordPath(w.s.home)); err != nil || fi.Mode().Perm() != 0o600 {
+	if fi, err := os.Stat(WebPasswordPath(w.s.home)); err != nil || (runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("password file: %v %v", fi, err)
 	}
 	if b, _ := os.ReadFile(WebPasswordPath(w.s.home)); strings.Contains(string(b), "correct horse") {
