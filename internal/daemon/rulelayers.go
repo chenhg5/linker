@@ -9,10 +9,17 @@ package daemon
 // text (the one the core matches first): "override:<name>", a temporary
 // rule's id or "module:<name>", "" for the person's own rules. layerOf
 // gives the layer of an index of the built profile's rules.
+//
+// names and origin describe the same rules, one for one; when their counts
+// differ (a core that names rules another way), nothing is paired rather
+// than the wrong rules.
 func ruleLayers(names []string, origin []int, layerOf func(int) string) map[string]string {
 	out := map[string]string{}
+	if len(names) != len(origin) {
+		return out
+	}
 	for k, name := range names {
-		if k >= len(origin) || origin[k] < 0 || name == "" {
+		if origin[k] < 0 || name == "" {
 			continue
 		}
 		if _, seen := out[name]; seen {

@@ -198,3 +198,45 @@ func putOverridesDry(t *testing.T, s *Service) error {
 	_, err := s.PutProfile(api.Profile{YAML: y, Revision: cur.Revision, DryRun: true})
 	return err
 }
+
+// Names and origins that do not line up pair nothing, rather than the
+// wrong rules.
+func TestRuleLayersCountMismatch(t *testing.T) {
+	layer := func(i int) string { return "override:O" }
+	if m := ruleLayers([]string{"a", "b"}, []int{0}, layer); len(m) != 0 {
+		t.Fatalf("mismatch paired %v", m)
+	}
+	if m := ruleLayers([]string{"a", "b"}, []int{0, -1}, layer); m["a"] != "override:O" || len(m) != 1 {
+		t.Fatalf("map %v", m)
+	}
+}
+
+// A closed connection keeps the layer it had when it was recorded, even
+// after the configuration that routed it is gone.
+func TestClosedRequestKeepsItsLayer(t *testing.T) {
+	s, c := newNamingService(t)
+	if err := putOverrides(t, s, `overrides:
+  - {name: Mine, scope: all, rules: {prepend: ["DOMAIN-SUFFIX,mine.example,DIRECT"]}}
+`); err != nil {
+		t.Fatal(err)
+	}
+	closed := core.Connection{ID: "c1", Host: "www.mine.example", Rule: c.named(t, "mine.example"), Chain: []string{"DIRECT"}, Start: time.Now()}
+	s.reqs.add([]core.Connection{closed}, s.layerOfRule)
+	// The override goes: the running config no longer has that rule.
+	cur := s.GetProfile(true)
+	if _, err := s.PutProfile(api.Profile{YAML: cur.YAML[:strings.Index(cur.YAML, "overrides:")], Revision: cur.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	if got := s.layerOfRule(closed.Rule); got != "" {
+		t.Fatalf("the running config still knows the rule: %q", got)
+	}
+	list, err := s.Requests(url.Values{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range list.Requests {
+		if r.ID == "c1" && r.Layer != "override:Mine" {
+			t.Fatalf("closed connection relabelled: %q", r.Layer)
+		}
+	}
+}

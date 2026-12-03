@@ -376,7 +376,7 @@ export default function Rules() {
               <tbody>
                 {devices > 0 && section(t("rules.sec.devices"), t("rules.sec.devicesHint"))}
                 {rules.slice(0, devices).map((r, i) => withOverrides(r, i))}
-                {devices > 0 && rules.length > devices && section(t("rules.sec.rules"), t("rules.sec.rulesHint"))}
+                {devices > 0 && (rules.length > devices || ovr.some((o) => o.before >= devices)) && section(t("rules.sec.rules"), t("rules.sec.rulesHint"))}
                 {rules.slice(devices).map((r, i) => withOverrides(r, i + devices))}
                 {ovrBefore(rules.length).map(([o, k]) => overrideRow(o, k))}
               </tbody>
