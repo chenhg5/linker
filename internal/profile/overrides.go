@@ -109,6 +109,7 @@ const (
 	OverrideInsecure         = "override.insecure"       // a patch turns off certificate checks
 	OverrideNameTaken        = "override.name_taken"     // a node an override adds has a name a subscription node now has
 	OverrideHeaderSkipped    = "override.header_skipped" // a node on a server a patch's headers were not saved for does not get them
+	OverrideViaPlaintext     = "override.via_plaintext"  // a patch sends a node whose credentials travel unencrypted via another node
 )
 
 // OverrideError is an override problem that stops the profile from being
@@ -764,6 +765,10 @@ func (no *nodeOverrides) apply(n *node.Node, source string) (keep bool, via stri
 			}
 			if pt.Via != "" {
 				via = pt.Via
+				if plaintextCredentials(*n) {
+					no.warn(OverrideWarning{Override: o.Name, Code: OverrideViaPlaintext, Node: n.Name,
+						Text: fmt.Sprintf("its credentials go through %s unencrypted: whoever runs %s can read them", pt.Via, pt.Via)})
+				}
 			}
 		}
 	}
@@ -778,6 +783,21 @@ func (no *nodeOverrides) headerReach() map[string][]string {
 		out[k] = slices.Sorted(maps.Keys(m))
 	}
 	return out
+}
+
+// plaintextCredentials says whether n sends its username or password
+// unencrypted: SOCKS always, HTTP without TLS.
+func plaintextCredentials(n node.Node) bool {
+	if n.Username == "" && n.Password == "" {
+		return false
+	}
+	switch n.Type {
+	case node.TypeSOCKS:
+		return true
+	case node.TypeHTTP:
+		return n.TLS == nil || !n.TLS.Enabled
+	}
+	return false
 }
 
 // headersField is the patch field whose values may carry credentials.
