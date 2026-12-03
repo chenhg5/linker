@@ -22,7 +22,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 
 | What | CLI | MCP |
 |---|---|---|
-| On/off, mode, proxy address, groups and what each uses | `linker status` | `status` |
+| On/off, mode, proxy address, groups and what each uses | `linker status` (`--brief`: no member lists, for thousands of lines) | `status` (`brief`) |
 | Speed, totals, open connections | `linker traffic show` | `traffic` |
 | Live connections: host, app, rule, route | `linker conn list` | `list_connections` |
 | Request history (also closed), by app/host/route | `linker request list --app Chrome` | `list_requests` |
@@ -30,7 +30,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Which app, line or device used the most, and when (today by hour, 7d/30d by day) | `linker stats series --by device --range today` | `get_usage_series` |
 | Which rule and node a request uses, and why | `linker route explain --host api.openai.com [--process Cursor]` | `explain_route` |
 | Policy groups and members | `linker group list` | `list_groups` |
-| Nodes (secrets masked) | `linker node list` | `list_nodes` |
+| Nodes (secrets masked); narrow a long list | `linker node list --source airport --q JP --limit 20` | `list_nodes` (`source`, `q`, `limit`) |
 | A node's share link (secrets are placeholders unless the user explicitly asks for them) | `linker node share --name "HK 01" [--secrets]` | `share_node` |
 | Export nodes as Clash, sing-box or a link list (same secrets rule; subscription URLs never included) | `linker node export --format clash [--secrets] [--output file]` | `export_nodes` |
 | Rules in match order (first match wins) | `linker rule list` / `linker rule types` | `list_rules` / `rule_types` |

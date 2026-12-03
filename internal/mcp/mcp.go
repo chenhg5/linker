@@ -74,13 +74,18 @@ func query(path string) func(context.Context, Caller, map[string]any) (any, erro
 				}
 			case float64:
 				q.Set(k, fmt.Sprint(int(v)))
+			case bool:
+				if v {
+					q.Set(k, "true")
+				}
 			}
 		}
+		p := path
 		if len(q) > 0 {
-			path += "?" + q.Encode()
+			p += "?" + q.Encode()
 		}
 		var out json.RawMessage
-		err := c(ctx, http.MethodGet, path, nil, &out)
+		err := c(ctx, http.MethodGet, p, nil, &out)
 		return out, err
 	}
 }
@@ -183,8 +188,8 @@ var tools = []tool{
 	{Name: "list_profile_backups", Description: "List metadata for the ten retained local full recovery points, without their credentials.", InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/profile/backups")},
 	{Name: "preview_profile_restore", Description: "Preview a configuration backup without applying it. Supply data or backup_id. Returns redacted changes, missing dependencies and an expiring preview_id. Missing credentials block apply; re-export with credentials to resolve them.", InputSchema: schema(map[string]any{"data": str("backup document JSON as text"), "backup_id": str("local recovery point ID")}), Annotations: readOnly, call: post("/v1/profile/restore/preview")},
 	{Name: "restore_profile", Description: "Apply a previously reviewed preview_id if configuration and personal group choices have not changed. Writes a full local 0600 recovery point first. Preserves system-proxy/enhanced-mode activation and helper handoff state. dry_run validates without applying.", InputSchema: schema(map[string]any{"preview_id": str("ID from preview_profile_restore"), "dry_run": boolean("validate only")}, "preview_id"), Annotations: destructive, call: post("/v1/profile/restore")},
-	{Name: "status", Description: "Linker status: running or not, mode, local proxy address, system proxy, policy groups and what each currently uses.",
-		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/status")},
+	{Name: "status", Description: "Linker status: running or not, mode, local proxy address, system proxy, policy groups and what each currently uses. With many lines pass brief=true: groups then leave out their member lists (member_count says how many; list_groups or list_nodes has them).",
+		InputSchema: schema(map[string]any{"brief": boolean("leave out each group's member list")}), Annotations: readOnly, call: query("/v1/status")},
 	{Name: "traffic", Description: "Current upload/download speed (bytes/s), totals and number of open connections.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/traffic")},
 	{Name: "list_connections", Description: "Open connections now with host, app (process path), matched rule and route chain (group → node), newest first. For connections that already ended use list_requests.",
@@ -415,8 +420,12 @@ var tools = []tool{
 			err := c(ctx, http.MethodPost, path, body, &out)
 			return out, err
 		}},
-	{Name: "list_nodes", Description: "All nodes (proxy servers) with type, server and source (profile or subscription:<name>); secrets are masked. Names here are what select_node, route_site (node:<name>) and set_node_via take.",
-		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/nodes")},
+	{Name: "list_nodes", Description: "Nodes (proxy servers) with type, server and source (profile or subscription:<name>); secrets are masked. Names here are what select_node, route_site (node:<name>) and set_node_via take. Subscriptions can bring thousands: narrow with source, q and limit; total counts the matches and truncated says limit left some out.",
+		InputSchema: schema(map[string]any{
+			"source": str("only nodes from here: profile (added by hand) or subscription:<name>"),
+			"q":      str("only nodes whose name contains this (any case), e.g. JP"),
+			"limit":  map[string]any{"type": "integer", "minimum": 0, "description": "at most this many nodes (0: all)"},
+		}), Annotations: readOnly, call: query("/v1/nodes")},
 	{Name: "list_rules", Description: "Routing rules in match order (first match wins), with their index for update_rule, move_rule and remove_rule. Use explain_route to see which one a host hits.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/rules")},
 	{Name: "explain_route", Description: "Which rule, group chain and node a request to host (optionally from an app) would use, and why. Does not send traffic.",

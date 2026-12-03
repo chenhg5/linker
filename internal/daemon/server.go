@@ -82,7 +82,13 @@ func routes(s *Service) http.Handler {
 		redact := v != "false"
 		return s.NetworkAudit(r.Context(), r.URL.Query()["target"], redact)
 	})
-	h("GET /v1/status", func(r *http.Request) (any, error) { return s.Status(), nil })
+	h("GET /v1/status", func(r *http.Request) (any, error) {
+		st := s.Status()
+		if r.URL.Query().Get("brief") == "true" {
+			st.Groups = briefGroups(st.Groups)
+		}
+		return st, nil
+	})
 	// The desktop app answers /v1/app itself ({"app": true}, before this
 	// handler): here, a daemon outside the app says so.
 	h("GET /v1/app", func(r *http.Request) (any, error) { return map[string]bool{"app": false, "restart": false}, nil })
@@ -169,7 +175,11 @@ func routes(s *Service) http.Handler {
 		return s.SetMode(req)
 	})
 	h("GET /v1/nodes", func(r *http.Request) (any, error) {
-		return s.Nodes(r.URL.Query().Get("secrets") == "true")
+		list, err := s.Nodes(r.URL.Query().Get("secrets") == "true")
+		if err != nil {
+			return nil, err
+		}
+		return s.filterNodes(list, r.URL.Query())
 	})
 	h("GET /v1/nodes/share", func(r *http.Request) (any, error) {
 		return s.NodeShare(r.URL.Query().Get("name"), r.URL.Query().Get("secrets") == "true")
