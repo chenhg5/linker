@@ -51,6 +51,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Do the big sites open? | `linker site check` | `check_sites` |
 | Configuration recovery points | `linker profile list-backups` | `list_profile_backups` |
 | A newer Linker? | `linker update check` | `check_update` |
+| This Linker's version | `linker version` (the global flag `--version` too) | `status` (`version`) |
 
 ## Typical tasks
 
@@ -139,17 +140,23 @@ error's `details` say what.
 | Replace nodes, groups and rules with a Surge .conf (saves a recovery point first; preview with --dry-run) | `linker profile import-surge --file surge.conf --dry-run` | `import_surge_profile` |
 | Same with a Clash or mihomo YAML | `linker profile import-clash --file config.yaml --dry-run` | `import_clash_profile` |
 | Read the whole profile YAML (secrets hidden); validate an edited copy without saving | `linker profile get` / `profile check --file p.yaml` | `get_profile` / `check_profile` |
+| Replace the whole profile with an edited YAML (check it first; `--revision` from `profile get` refuses a stale edit) | `linker profile set --file p.yaml --revision R --dry-run` | — |
+| The sing-box config the profile compiles to (contains secrets: never print it) | `linker profile compile` | — |
+| Print or install this skill | `linker skill show` / `skill install` | — |
+| Password of the LAN web UI on a router (a person chooses it; pipe it in, never on the command line) | `linker web password` | — |
 | Add / edit / preview / update / remove a subscription | `linker sub add/set/preview/update/remove` | `add_subscription` / `set_subscription` / `preview_subscription` / `update_subscriptions` / `remove_subscription` |
 | Switch by network | `linker netpolicy set/remove` | `set_network_policy` / `remove_network_policy` |
 | Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
 | Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
-| System proxy | `linker sysproxy enable` / `disable` | `set_system_proxy` |
+| Is the Linker Helper (enhanced mode) installed and answering; install or remove it (needs sudo; only when the user asks) | `linker helper status` / `helper install` / `helper uninstall` | `status` (`helper`) |
+| System proxy | `linker sysproxy enable` / `sysproxy disable` | `set_system_proxy` |
 | Settings (only the ones given change) | `linker settings set --test-url ...` | `set_settings` |
 | Turn kinds of notifications on or off | `linker notification set --failover true` | `set_notifications` |
 | Route something only for a while (undone by itself) | `linker site route --domain chatgpt.com --via US --for 2h` (also `rule add --ttl`, `app route --for`) | `route_site` / `add_rule` / `route_app` with `for` |
 | Modules: list, add (preview, then apply), check for update, on/off, settings, remove | `linker module list` / `module add --url U` + `module apply --preview ID` / `module update --name N` / `module enable\|disable --name N` / `module set` / `module remove --name N` | `list_modules` / `preview_module` + `apply_module` / `check_module_update` / `set_module_enabled` / `set_module` / `remove_module` |
 | Temporary rules: list, extend, end now | `linker temp list` / `temp extend --id ID --for 1h` / `temp remove --id ID` | `list_temporary_rules` / `extend_temporary_rule` / `remove_temporary_rule` |
 | A hosts entry: a name to fixed IPs or another domain | `linker dns host-set --name router.lan --value 192.168.1.1` / `dns host-remove` | `set_dns_host` / `remove_dns_host` |
+| Send one domain's DNS queries to a server of its own | `linker dns policy-add --match corp.example.com --server 10.0.0.53` / `dns policy-remove --match corp.example.com` | `set_settings` (`dns_policy`) |
 | Start / stop Linker | `linker core start --system-proxy` / `core stop` | `start` / `stop` |
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |
