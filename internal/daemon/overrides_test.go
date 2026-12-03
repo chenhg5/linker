@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/route"
 )
 
 // Override rules are the person's own: temporary rules (and modules) go
@@ -94,5 +95,84 @@ overrides:
 	}
 	if _, err := s.PutProfile(api.Profile{YAML: bad, Revision: s.GetProfile(false).Revision}); err == nil {
 		t.Fatalf("a placeholder without an original was saved:\n%s", bad)
+	}
+}
+
+// putOverrides saves the temp service's profile with these overrides.
+func putOverrides(t *testing.T, s *Service, overrides string) error {
+	t.Helper()
+	cur := s.GetProfile(true)
+	_, err := s.PutProfile(api.Profile{YAML: cur.YAML + overrides, Revision: cur.Revision})
+	return err
+}
+
+// route explain reports rule indexes into the person's own rules, and an
+// override's rule as layer override:<name>, also with a temporary rule laid
+// in between.
+func TestOverrideExplainIndexes(t *testing.T) {
+	s, _, _ := newTempService(t)
+	// tempProfile rules: 0 device, 1 example.org DIRECT, 2 MATCH.
+	if err := putOverrides(t, s, `overrides:
+  - {name: Mine, scope: all, rules: {prepend: ["DOMAIN-SUFFIX,mine.example,DIRECT"], append: ["DOMAIN-SUFFIX,last.example,DIRECT"]}}
+`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.RouteSite(api.SiteRouteRequest{Domain: "chatgpt.com", Via: "node:us", Temporary: api.Temporary{For: "2h"}}); err != nil {
+		t.Fatal(err)
+	}
+	explain := func(host string) *route.Explanation {
+		t.Helper()
+		ex, err := s.Explain(t.Context(), api.ExplainRequest{Request: route.Request{Host: host}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ex
+	}
+	if ex := explain("www.mine.example"); ex.Layer != "override:Mine" || ex.RuleIndex != nil {
+		t.Fatalf("override prepend: layer %q index %v", ex.Layer, ex.RuleIndex)
+	}
+	if ex := explain("a.last.example"); ex.Layer != "override:Mine" || ex.RuleIndex != nil {
+		t.Fatalf("override append: layer %q index %v", ex.Layer, ex.RuleIndex)
+	}
+	if ex := explain("example.org"); ex.Layer != "" || ex.RuleIndex == nil || *ex.RuleIndex != 1 {
+		t.Fatalf("person's rule: layer %q index %v", ex.Layer, ex.RuleIndex)
+	}
+	if ex := explain("unmatched.example"); ex.Layer != "" || ex.RuleIndex == nil || *ex.RuleIndex != 2 {
+		t.Fatalf("MATCH: layer %q index %v", ex.Layer, ex.RuleIndex)
+	}
+}
+
+// Group and rule checks of overrides apply when saving, although the
+// daemon resolves a copy with them already applied.
+func TestOverrideRouteErrorsRefusedOnSave(t *testing.T) {
+	s, _, _ := newTempService(t)
+	cases := map[string]string{
+		"select first": `overrides: [{name: A, scope: all, groups: {prepend: [{name: G, type: select, proxies: [DIRECT]}]}}]`,
+		"main deleted": `overrides: [{name: A, scope: all, groups: {delete: [Proxy]}}]`,
+		"clash":        `overrides: [{name: A, scope: all, groups: {append: [{name: Proxy, type: url-test, proxies: [hk]}]}}]`,
+		"bad rule":     `overrides: [{name: A, scope: all, rules: {prepend: ["DOMAIN,x.example"]}}]`,
+	}
+	for name, y := range cases {
+		if err := putOverrides(t, s, y+"\n"); err == nil || !strings.Contains(err.Error(), `override "A"`) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestOverrideWarningsInProfileCheck(t *testing.T) {
+	s, _, _ := newTempService(t)
+	cur := s.GetProfile(true)
+	ch, err := s.CheckProfile(cur.YAML + `overides: [{name: typo}]
+overrides:
+  - {name: A, scope: all, rules: {delete: ["DOMAIN,nothing.example,DIRECT"]}, nodes: {patch: [{match: "^hk$", set: {tls.insecure: true}}]}}
+`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	all := strings.Join(ch.Warnings, "\n")
+	for _, want := range []string{`override "A": rules.delete: no rule`, `unknown profile key "overides"`} {
+		if !strings.Contains(all, want) {
+			t.Errorf("no warning %q in:\n%s", want, all)
+		}
 	}
 }

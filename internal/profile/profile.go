@@ -481,6 +481,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		errs = append(errs, &OverrideError{Override: c.Override, Code: c.Code, Msg: c.Text})
 	}
 	var nodeOps *nodeOverrides
+	patchVia := map[string]string{} // final node name -> via from an override patch
 	if len(overrideErrs) == 0 {
 		nodeOps = newNodeOverrides(p.activeOverrides(warn), warn)
 	} else {
@@ -501,8 +502,12 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			errs = append(errs, fmt.Errorf("proxies[%d]: %w", i, err))
 			continue
 		}
-		if !nodeOps.apply(&n, "") {
+		keep, v := nodeOps.apply(&n, "")
+		if !keep {
 			continue
+		}
+		if v != "" {
+			patchVia[n.Name] = v
 		}
 		claim(n.Name, "proxy")
 		r.Nodes = append(r.Nodes, n)
@@ -517,8 +522,12 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				errs = append(errs, &OverrideError{Override: a.override, Code: OverrideInvalid, Msg: fmt.Sprintf("nodes.add: %v", err)})
 				continue
 			}
-			if _, taken := names[n.Name]; taken {
-				errs = append(errs, &OverrideError{Override: a.override, Code: OverrideInvalid, Msg: fmt.Sprintf("nodes.add %q: name already used by %s", n.Name, names[n.Name])})
+			if prev, taken := names[n.Name]; taken {
+				// A subscription may start shipping a node by this name
+				// after the override was written: not the person's
+				// mistake, so the profile keeps working without it.
+				warn(OverrideWarning{Override: a.override, Code: OverrideNameTaken, Node: n.Name,
+					Text: fmt.Sprintf("nodes.add %q: left out, the name is used by %s", n.Name, prev)})
 				continue
 			}
 			what, src := "proxy", LinesFromProfile
@@ -554,7 +563,8 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				continue
 			}
 			n.Name = v.Name
-			if !nodeOps.apply(&n, s.Name) {
+			keep, via := nodeOps.apply(&n, s.Name)
+			if !keep {
 				continue
 			}
 			// Subscription nodes are namespaced only when they collide.
@@ -565,6 +575,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				continue
 			}
 			claim(n.Name, "subscription "+s.Name)
+			if via != "" {
+				patchVia[n.Name] = via // under the final, possibly namespaced, name
+			}
 			r.Nodes = append(r.Nodes, n)
 			r.Sources[n.Name] = LinesFromSubscription + s.Name
 			subNodes[s.Name] = append(subNodes[s.Name], n.Name)
@@ -676,10 +689,10 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 	}
 	r.Chains = map[string]string{}
 	via := maps.Clone(p.Via)
-	if len(nodeOps.via) > 0 && via == nil {
+	if len(patchVia) > 0 && via == nil {
 		via = map[string]string{}
 	}
-	maps.Copy(via, nodeOps.via) // a patch's via wins over the profile's
+	maps.Copy(via, patchVia) // a patch's via wins over the profile's
 	for _, n := range slices.Sorted(maps.Keys(via)) {
 		v := via[n]
 		switch {

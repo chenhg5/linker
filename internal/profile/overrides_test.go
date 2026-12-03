@@ -278,7 +278,7 @@ func TestOverrideErrors(t *testing.T) {
 		"bad scope":       {`[{name: A, scope: everything}]`, OverrideInvalid},
 		"no name":         {`[{scope: all}]`, OverrideInvalid},
 		"same name":       {`[{name: A, scope: all}, {name: A, scope: all}]`, OverrideInvalid},
-		"add clash":       {`[{name: A, scope: all, nodes: {add: [{name: HK 01, type: trojan, server: x.example, port: 1, password: p}]}}]`, OverrideInvalid},
+		"delete main":     {`[{name: A, scope: all, groups: {delete: [Proxy], append: [{name: Proxy, type: select, proxies: [DIRECT]}]}}]`, OverrideMainGroup},
 		"via direct":      {`[{name: A, scope: all, nodes: {patch: [{match: ".", via: DIRECT}]}}]`, OverrideInvalid},
 	}
 	for name, c := range cases {
@@ -364,5 +364,80 @@ func TestRuleKey(t *testing.T) {
 	}
 	if RuleKey("DOMAIN,a.example,DIRECT") == RuleKey("DOMAIN,a.example,REJECT") {
 		t.Error("policy ignored")
+	}
+}
+
+// A subscription that starts shipping a node by the name an override adds
+// does not break the profile: the added node is left out, with a warning.
+func TestOverrideAddedNodeNameTaken(t *testing.T) {
+	r := mustResolve(t, `
+overrides:
+  - {name: A, scope: subscription:sky, nodes: {add: [{name: HK 01, type: trojan, server: x.example, port: 1, password: p}]}}
+  - {name: B, scope: all, nodes: {add: [{name: JP 01, type: trojan, server: y.example, port: 1, password: p}]}}
+`)
+	if n, _ := r.Node("HK 01"); n.Server != "hk.air.example" {
+		t.Fatalf("HK 01 is %+v", n)
+	}
+	if n, _ := r.Node("JP 01"); n.Server != "jp.air.example" {
+		t.Fatalf("JP 01 is %+v", n)
+	}
+	w := warnCodes(r)
+	if !strings.Contains(w, OverrideNameTaken+":A:HK 01") || !strings.Contains(w, OverrideNameTaken+":B:JP 01") {
+		t.Fatalf("warnings: %s", w)
+	}
+}
+
+// A patch's via goes with the node it patched, also when that node is
+// renamed <subscription>/<name> because the profile has a node by its name.
+func TestOverrideViaFollowsNamespacedNode(t *testing.T) {
+	p, err := Parse([]byte(`
+proxies:
+  - {name: HK 01, type: trojan, server: own.example.com, port: 443, password: own}
+  - {name: Relay, type: trojan, server: relay.example.com, port: 443, password: r}
+subscriptions:
+  - {name: air, url: "https://air.example.com/sub"}
+groups:
+  - {name: Proxy, type: select, proxies: [HK 01, Relay]}
+rules: ["MATCH,Proxy"]
+overrides:
+  - {name: A, scope: subscription:air, nodes: {patch: [{match: "^HK 01$", via: Relay}]}}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Resolve(overrideSubs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.Chains["air/HK 01"] != "Relay" || r.Chains["HK 01"] != "" {
+		t.Fatalf("chains: %v", r.Chains)
+	}
+}
+
+func TestOverrideRuleOrigin(t *testing.T) {
+	p, _ := Parse([]byte(overrideBase + `
+overrides:
+  - name: M
+    scope: all
+    rules:
+      prepend: ["DOMAIN,a.example,DIRECT"]
+      delete: ["DOMAIN-SUFFIX,ads.example,REJECT"]
+      append: ["DOMAIN,z.example,DIRECT"]
+`))
+	cp, owner, _ := p.WithOverrideRoutes()
+	// device, prepend, old.example (was 2), append, MATCH (was 3)
+	if fmt.Sprint(owner.Origin) != "[0 -1 2 -1 3]" || len(cp.Rules) != 5 {
+		t.Fatalf("origin %v rules %v", owner.Origin, cp.Rules)
+	}
+	if owner.Rules[1] != "M" || owner.Rules[3] != "M" {
+		t.Fatalf("owners %v", owner.Rules)
+	}
+}
+
+func TestOverrideMainGroupMembers(t *testing.T) {
+	// Changing the main group's members is allowed; deleting it is not.
+	r := mustResolve(t, "overrides: [{name: A, scope: all, groups: {members: {Proxy: {append: [JP 01]}}}}]\n")
+	if r.MainGroup() != "Proxy" {
+		t.Fatalf("main %s", r.MainGroup())
 	}
 }

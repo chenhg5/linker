@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"maps"
 	"net/netip"
 	"regexp"
 	"slices"
@@ -90,7 +91,8 @@ const (
 	OverrideScopeMissing     = "override.scope_missing"
 	OverrideNoMatch          = "override.no_match"
 	OverrideFieldUnsupported = "override.field_unsupported"
-	OverrideInsecure         = "override.insecure" // a patch turns off certificate checks
+	OverrideInsecure         = "override.insecure"   // a patch turns off certificate checks
+	OverrideNameTaken        = "override.name_taken" // a node an override adds has a name a subscription node now has
 )
 
 // OverrideError is an override problem that stops the profile from being
@@ -266,7 +268,7 @@ func checkPatchValue(key string, v any) error {
 // applyPatch sets fields on n; it returns the fields n's protocol does
 // not use (skipped).
 func applyPatch(n *node.Node, set map[string]any) (skipped []string) {
-	for _, key := range slices.Sorted(mapsKeys(set)) {
+	for _, key := range slices.Sorted(maps.Keys(set)) {
 		v := set[key]
 		if types := patchFields[key]; types != nil && !slices.Contains(types, n.Type) {
 			skipped = append(skipped, key)
@@ -284,7 +286,8 @@ func applyPatch(n *node.Node, set map[string]any) (skipped []string) {
 			case "tls.insecure":
 				t.Insecure, _ = asBool(v)
 			case "tls.alpn":
-				t.ALPN, _ = asStrings(v)
+				a, _ := asStrings(v)
+				t.ALPN = slices.Clone(a)
 			case "tls.fingerprint":
 				t.Fingerprint, _ = asString(v)
 			}
@@ -303,7 +306,8 @@ func applyPatch(n *node.Node, set map[string]any) (skipped []string) {
 			case "transport.path":
 				t.Path, _ = asString(v)
 			case "transport.headers":
-				t.Headers, _ = asStringMap(v)
+				h, _ := asStringMap(v)
+				t.Headers = maps.Clone(h)
 			}
 			n.Transport = &t
 			continue
@@ -314,7 +318,8 @@ func applyPatch(n *node.Node, set map[string]any) (skipped []string) {
 		case "down_mbps":
 			n.DownMbps, _ = asInt(v)
 		case "ports":
-			n.Ports, _ = asStrings(v)
+			ps, _ := asStrings(v)
+			n.Ports = slices.Clone(ps)
 		case "hop_interval":
 			n.HopInterval, _ = asString(v)
 		case "congestion":
@@ -336,15 +341,9 @@ func applyPatch(n *node.Node, set map[string]any) (skipped []string) {
 	return skipped
 }
 
-func mapsKeys[V any](m map[string]V) func(func(string) bool) {
-	return func(yield func(string) bool) {
-		for k := range m {
-			if !yield(k) {
-				return
-			}
-		}
-	}
-}
+// CheckOverrides is checkOverrides, for callers that apply the overrides'
+// routes themselves (WithOverrideRoutes) before resolving.
+func (p *Profile) CheckOverrides() []error { return p.checkOverrides() }
 
 // checkOverrides checks what can be checked without the nodes: names,
 // scopes, limits, patterns, patch fields and values, rule syntax, and
@@ -405,7 +404,7 @@ func (p *Profile) checkOverrides() []error {
 				if len(pt.Set) == 0 && pt.Via == "" {
 					bad(o.Name, OverrideInvalid, "nodes.patch[%d]: nothing to set", i)
 				}
-				for _, k := range slices.Sorted(mapsKeys(pt.Set)) {
+				for _, k := range slices.Sorted(maps.Keys(pt.Set)) {
 					if _, ok := patchFields[k]; !ok {
 						if slices.Contains(secretFields, strings.ToLower(k)) {
 							bad(o.Name, OverrideInvalid, "nodes.patch[%d]: %s cannot be changed by an override (secrets, the server and the protocol come from the subscription)", i, k)
@@ -424,6 +423,9 @@ func (p *Profile) checkOverrides() []error {
 			}
 		}
 		if gs := o.Groups; gs != nil {
+			if main := p.MainGroup(); main != "" && slices.Contains(gs.Delete, main) {
+				bad(o.Name, OverrideMainGroup, "groups.delete %q: the main group cannot be deleted or replaced by an override; change its members instead", main)
+			}
 			for _, g := range gs.Prepend {
 				if g.Type == GroupSelect {
 					bad(o.Name, OverrideMainGroup, "groups.prepend %q: a select group put first would become the main group; append it instead", g.Name)
@@ -517,6 +519,9 @@ type OverrideOwner struct {
 	// Clashes are groups an override would add under a name a group
 	// already has: left out, and an error when resolving.
 	Clashes []OverrideWarning
+	// Origin maps each resulting rule to its index in the profile's own
+	// rules, -1 for a rule an override added.
+	Origin []int
 }
 
 // WithOverrideRoutes returns a copy of p with the active overrides' group
@@ -550,7 +555,7 @@ func (p *Profile) WithOverrideRoutes() (*Profile, OverrideOwner, []OverrideWarni
 			}
 			cp.Groups = slices.Delete(cp.Groups, i, i+1)
 		}
-		for _, name := range slices.Sorted(mapsKeys(gs.Members)) {
+		for _, name := range slices.Sorted(maps.Keys(gs.Members)) {
 			ops := gs.Members[name]
 			i := slices.IndexFunc(cp.Groups, func(g Group) bool { return g.Name == name })
 			if i < 0 {
@@ -592,6 +597,10 @@ func (p *Profile) WithOverrideRoutes() (*Profile, OverrideOwner, []OverrideWarni
 
 	// Rules: delete from the profile's own, then prepend after the device
 	// rules and append before the final MATCH.
+	origin := make([]int, len(cp.Rules))
+	for i := range origin {
+		origin[i] = i
+	}
 	var add, tail []string
 	var addOwner, tailOwner []string
 	for _, o := range active {
@@ -602,7 +611,15 @@ func (p *Profile) WithOverrideRoutes() (*Profile, OverrideOwner, []OverrideWarni
 		for _, d := range rs.Delete {
 			k := RuleKey(d)
 			before := len(cp.Rules)
-			cp.Rules = slices.DeleteFunc(cp.Rules, func(l string) bool { return RuleKey(l) == k })
+			var keptRules []string
+			var keptOrigin []int
+			for i, l := range cp.Rules {
+				if RuleKey(l) != k {
+					keptRules = append(keptRules, l)
+					keptOrigin = append(keptOrigin, origin[i])
+				}
+			}
+			cp.Rules, origin = keptRules, keptOrigin
 			if len(cp.Rules) == before {
 				warn(OverrideWarning{Override: o.Name, Code: OverrideNoMatch, Text: fmt.Sprintf("rules.delete: no rule %q", d)})
 			}
@@ -616,8 +633,16 @@ func (p *Profile) WithOverrideRoutes() (*Profile, OverrideOwner, []OverrideWarni
 			tailOwner = append(tailOwner, o.Name)
 		}
 	}
+	minus := func(n int) []int {
+		out := make([]int, n)
+		for i := range out {
+			out[i] = -1
+		}
+		return out
+	}
 	at := deviceRun(cp.Rules)
 	cp.Rules = slices.Insert(cp.Rules, at, add...)
+	origin = slices.Insert(origin, at, minus(len(add))...)
 	end := len(cp.Rules)
 	if end > 0 {
 		if r, err := ParseRule(cp.Rules[end-1]); err == nil && r.Type == RuleMatch {
@@ -625,6 +650,8 @@ func (p *Profile) WithOverrideRoutes() (*Profile, OverrideOwner, []OverrideWarni
 		}
 	}
 	cp.Rules = slices.Insert(cp.Rules, end, tail...)
+	origin = slices.Insert(origin, end, minus(len(tail))...)
+	owner.Origin = origin
 	for i, o := range addOwner {
 		owner.Rules[at+i] = o
 	}
@@ -656,12 +683,11 @@ type nodeOverrides struct {
 	patches map[string][]*regexp.Regexp // override -> compiled patch patterns
 	matched map[string]bool             // "override\x00what" -> matched a node
 	warn    func(OverrideWarning)
-	via     map[string]string // node -> via from patches
 }
 
 func newNodeOverrides(active []Override, warn func(OverrideWarning)) *nodeOverrides {
 	no := &nodeOverrides{active: active, removes: map[string][]*regexp.Regexp{}, patches: map[string][]*regexp.Regexp{},
-		matched: map[string]bool{}, warn: warn, via: map[string]string{}}
+		matched: map[string]bool{}, warn: warn}
 	for _, o := range active {
 		if o.Nodes == nil {
 			continue
@@ -678,8 +704,9 @@ func newNodeOverrides(active []Override, warn func(OverrideWarning)) *nodeOverri
 
 // apply runs the remove and patch operations of the overrides in scope
 // for a node of source ("" for the profile's own nodes, else the
-// subscription's name). It reports whether the node stays.
-func (no *nodeOverrides) apply(n *node.Node, source string) bool {
+// subscription's name). It reports whether the node stays, and the via a
+// patch gives it (the caller records it under the node's final name).
+func (no *nodeOverrides) apply(n *node.Node, source string) (keep bool, via string) {
 	for _, o := range no.active {
 		if o.Nodes == nil || (o.Scope != OverrideScopeAll && o.Subscription() != source) {
 			continue
@@ -687,7 +714,7 @@ func (no *nodeOverrides) apply(n *node.Node, source string) bool {
 		for i, re := range no.removes[o.Name] {
 			if re.MatchString(n.Name) {
 				no.matched[o.Name+"\x00r"+o.Nodes.Remove[i]] = true
-				return false
+				return false, ""
 			}
 		}
 		for i, re := range no.patches[o.Name] {
@@ -705,11 +732,11 @@ func (no *nodeOverrides) apply(n *node.Node, source string) bool {
 					Text: "skips certificate checks: anyone on the path can pose as the server"})
 			}
 			if pt.Via != "" {
-				no.via[n.Name] = pt.Via
+				via = pt.Via
 			}
 		}
 	}
-	return true
+	return true, via
 }
 
 // unmatched reports remove and patch patterns that matched no node.
