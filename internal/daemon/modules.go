@@ -796,7 +796,7 @@ func (s *Service) SetModuleEnabled(req api.ModuleRef, enabled bool) (api.Change,
 		}
 	}
 	if s.st.Modules[i].Enabled == enabled {
-		return sm.change(api.Change{DryRun: req.DryRun, Revision: s.rev}), nil
+		return unchanged(sm.change(api.Change{DryRun: req.DryRun, Revision: s.rev})), nil
 	}
 	return s.changeModules(sm, req.DryRun, func() { s.st.Modules[i].Enabled = enabled })
 }

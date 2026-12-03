@@ -557,6 +557,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		return api.Change{}, err
 	}
 	ch := sm.change(api.Change{DryRun: dry, Revision: revision(p), Warnings: res.Warnings})
+	ch.Changed = ch.Revision != s.rev
 	if dry {
 		s.netOv = prevOv
 		ch.Revision = s.rev
@@ -886,6 +887,7 @@ func (s *Service) Stop() (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ch := sum(api.SumCoreStopped, "core stopped").change(api.Change{Applied: true, Revision: s.rev})
+	ch.Changed = s.core.Running() || s.st.SystemProxy
 	s.event("stop", "Linker stopped")
 	if s.st.SystemProxy {
 		s.forgetSystemProxy()
@@ -1021,7 +1023,7 @@ func (s *Service) enableSystemProxy() error {
 func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ch := api.Change{DryRun: req.DryRun, Revision: s.rev}
+	ch := api.Change{DryRun: req.DryRun, Revision: s.rev, Changed: s.st.SystemProxy != req.Enabled}
 	if req.Enabled {
 		host, port, err := s.listenHostPort()
 		if err != nil {
@@ -1110,7 +1112,9 @@ func (s *Service) CheckProfile(yamlText string) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, err
 	}
-	return sum(api.SumProfileValid, "profile is valid").change(api.Change{DryRun: true, Revision: revision(p), Warnings: res.Warnings}), nil
+	ch := sum(api.SumProfileValid, "profile is valid").change(api.Change{DryRun: true, Revision: revision(p), Warnings: res.Warnings})
+	ch.Changed = ch.Revision != s.rev
+	return ch, nil
 }
 
 // Compiled returns the core config the current profile compiles to.
@@ -1398,6 +1402,11 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 	if !contains(g.Members, req.Member) {
 		return api.Change{}, errorf(api.CodeNotFound, "members: "+strings.Join(g.Members, ", "), "group %q has no member %q", req.Group, req.Member)
 	}
+	// What the group uses now: a network policy's pick wins over the saved one.
+	prev, overlaid := s.netOv.sel[req.Group]
+	if !overlaid {
+		prev = s.st.Selected[req.Group]
+	}
 	if s.core.Running() {
 		if err := s.core.Select(req.Group, req.Member); err != nil {
 			return api.Change{}, errorf(api.CodeInternal, "", "%v", err)
@@ -1419,7 +1428,9 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 	}
 	s.st.Selected[req.Group] = req.Member
 	s.saveState()
-	return sum(api.SumGroupSelected, "%s -> %s", "group", req.Group, "member", req.Member).change(api.Change{Applied: true, Revision: s.rev}), nil
+	ch := sum(api.SumGroupSelected, "%s -> %s", "group", req.Group, "member", req.Member).change(api.Change{Applied: true, Revision: s.rev})
+	ch.Changed = prev != req.Member
+	return ch, nil
 }
 
 // Test measures latency through nodes or groups; fastest first, failures last.

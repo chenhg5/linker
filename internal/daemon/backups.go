@@ -303,7 +303,7 @@ func (s *Service) RestoreBackup(req api.RestoreRequest) (result api.RestoreResul
 	}
 	if len(backup.Diff(s.prof, v.Profile, s.personalSelectionsLocked(), v.Selected))+len(backup.ModuleDiff(s.backupModulesLocked(), v.Modules)) == 0 {
 		delete(s.restorePreviews, req.PreviewID)
-		return api.RestoreResult{Change: sum(api.SumRestoreUnchanged, "configuration unchanged").change(api.Change{Revision: s.rev})}, nil
+		return api.RestoreResult{Change: unchanged(sum(api.SumRestoreUnchanged, "configuration unchanged").change(api.Change{Revision: s.rev}))}, nil
 	}
 	stagedSubs := s.subs
 	s.subs = originalSubs
