@@ -38,8 +38,10 @@ type Info struct {
 	Note string `json:"note,omitempty"`
 }
 
-// MaxValue is the longest secret kept, in bytes.
-const MaxValue = 4096
+// MaxValue is the longest secret kept, in bytes. It is kept small so the
+// macOS keychain command line (the value in hex) stays short: a password
+// or passphrase never needs more.
+const MaxValue = 1024
 
 var validName = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,63}$`)
 
