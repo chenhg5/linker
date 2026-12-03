@@ -309,17 +309,17 @@ func init() {
 			},
 		},
 		{
-			Noun: "core", Verb: "start", Summary: "start (or restart) the proxy core",
+			Noun: "core", Verb: "start", Summary: "start (or restart) the proxy core", DryRun: true,
 			Flags: []FlagSpec{{Name: "system-proxy", Kind: KindBool, Usage: "also point the OS proxy at Linker"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/core/start", api.StartRequest{SystemProxy: e.Bool("system-proxy")})
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/core/start", api.StartRequest{SystemProxy: e.Bool("system-proxy"), DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},
 		{
-			Noun: "core", Verb: "stop", Summary: "stop the proxy core and restore the OS proxy if Linker set it",
+			Noun: "core", Verb: "stop", Summary: "stop the proxy core and restore the OS proxy if Linker set it", DryRun: true,
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/core/stop", nil)
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/core/stop", api.StopRequest{DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},
@@ -389,7 +389,7 @@ func init() {
 			},
 		},
 		{
-			Noun: "node", Verb: "export", Summary: "export nodes as Clash YAML, sing-box outbounds or a base64 link list (secrets are placeholders unless --secrets)",
+			Noun: "node", Verb: "export", Summary: "export nodes as Clash YAML, sing-box outbounds or a base64 link list (secrets are placeholders unless --secrets)", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "format", Kind: KindString, Required: true, Usage: "clash, singbox or links", Enum: []string{"clash", "singbox", "links"}},
 				{Name: "name", Kind: KindStrings, Usage: "node to export (repeatable; default: every node)"},
@@ -405,6 +405,10 @@ func init() {
 				var res export.Result
 				if err := call(ctx, e, http.MethodPost, path, api.NodesExport{Format: e.Str("format"), Names: e.Strs("name")}, &res); err != nil {
 					return nil, err
+				}
+				if out := e.Str("output"); out != "" && dry(e) {
+					// Say what would be written, write nothing.
+					return exportWritten{Result: res, Output: out, DryRun: true}, nil
 				}
 				if out := e.Str("output"); out != "" {
 					mode := os.FileMode(0o644)
@@ -865,13 +869,13 @@ func init() {
 		},
 		{
 			Noun: "node", Verb: "speed",
-			Summary: "measure download speed through the quickest nodes and move speed-picked groups (Auto, Auto <CC>) to the fastest; about 1 MB per node",
-			Flags:   []FlagSpec{{Name: "last", Kind: KindBool, Usage: "show the last results without measuring"}},
+			Summary: "measure download speed through the quickest nodes and move speed-picked groups (Auto, Auto <CC>) to the fastest; about 1 MB per node (--dry-run measures and says where they would go)", DryRun: true,
+			Flags: []FlagSpec{{Name: "last", Kind: KindBool, Usage: "show the last results without measuring"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				if e.Bool("last") {
 					return get[api.SpeedPick]("/v1/speed")(ctx, e)
 				}
-				return do[api.SpeedPick](ctx, e, http.MethodPost, "/v1/speed", struct{}{})
+				return do[api.SpeedPick](ctx, e, http.MethodPost, "/v1/speed", api.SpeedRequest{DryRun: dry(e)})
 			},
 		},
 		{
@@ -1160,14 +1164,14 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "conn", Verb: "close", Summary: "close one connection (--id) or all (--all)",
+			Noun: "conn", Verb: "close", Summary: "close one connection (--id) or all (--all)", DryRun: true,
 			Aliases: []string{"connection close"},
 			Flags: []FlagSpec{
 				{Name: "id", Kind: KindString, Usage: "connection id from `linker conn list`"},
 				{Name: "all", Kind: KindBool, Usage: "close every connection"},
 			},
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/connections/close", api.CloseRequest{ID: e.Str("id"), All: e.Bool("all")})
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/connections/close", api.CloseRequest{ID: e.Str("id"), All: e.Bool("all"), DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},
@@ -1217,14 +1221,14 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "group", Verb: "select", Summary: "pick the member a select group uses (live, persisted)",
+			Noun: "group", Verb: "select", Summary: "pick the member a select group uses (live, persisted)", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "group", Kind: KindString, Required: true, Usage: "group name"},
 				{Name: "member", Kind: KindString, Required: true, Usage: "node, group or DIRECT"},
 			},
 			Example: `linker group select --group Proxy --member "HK 01"`,
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/select", api.SelectRequest{Group: e.Str("group"), Member: e.Str("member")})
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/select", api.SelectRequest{Group: e.Str("group"), Member: e.Str("member"), DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},
@@ -2042,6 +2046,7 @@ func humanRuleTypes(w io.Writer, v any) {
 type exportWritten struct {
 	export.Result
 	Output string `json:"output"`
+	DryRun bool   `json:"dry_run,omitempty"`
 }
 
 // writeFileMode writes data atomically with mode (0600 for exports with
