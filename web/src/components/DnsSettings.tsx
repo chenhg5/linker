@@ -185,7 +185,7 @@ export function DnsLookup() {
           <dt className="text-muted">{t("set.dns.answer")}</dt>
           <dd className="flex flex-wrap items-center gap-2 font-mono">
             {answers.length ? answers.join(", ") : res.live ? `— (${res.rcode})` : "—"}
-            {res.fake_ip && <span className="rounded bg-accent/15 px-1.5 py-0.5 font-sans text-[11px] font-medium text-accent2">{t("set.dns.fake")}</span>}
+            {res.fake_ip && <span className="rounded bg-accent/15 px-1.5 py-0.5 font-sans text-[11px] font-medium text-accent-ink">{t("set.dns.fake")}</span>}
           </dd>
           <dt className="text-muted">{t("set.dns.why")}</dt>
           <dd>{dnsReason(t, res)}</dd>

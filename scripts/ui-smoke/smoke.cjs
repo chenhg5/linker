@@ -2164,7 +2164,7 @@ function englishCounts() {
 const ACCENTS = {
   mist: { light: "95 115 134", dark: "152 174 198" },
   sage: { light: "94 118 101", dark: "150 182 158" },
-  mint: { light: "84 120 117", dark: "142 186 180" },
+  mint: { light: "83 119 116", dark: "142 186 180" },
   clay: { light: "138 105 88", dark: "212 170 148" },
   mono: { light: "18 18 20", dark: "236 236 238" },
 };
@@ -2253,6 +2253,29 @@ async function accentChecks(browser, base, api, shots) {
       }
       await ctx.close();
     }
+  // With the system theme, the swatches follow a change of the system's
+  // light or dark while Settings is open.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 }, colorScheme: "light" });
+    await ctx.addInitScript(() => {
+      localStorage.setItem("linker.theme", "system");
+      localStorage.setItem("linker.lang", "en");
+      localStorage.setItem("linker.onboarding", "done");
+    });
+    const page = await ctx.newPage();
+    const problems = watch(page, () => "accent swatches follow the system");
+    await page.goto(`${base}/#settings`);
+    await page.waitForSelector("main [data-accent-choice]");
+    await step(page, problems, shots, "accent: swatches follow a system light/dark change", async () => {
+      const swatch = () => page.locator('main [data-accent-choice="sage"]').evaluate((el) => getComputedStyle(el).backgroundColor);
+      if ((await swatch()) !== "rgb(94, 118, 101)") throw new Error(`light swatch ${await swatch()}`);
+      await page.emulateMedia({ colorScheme: "dark" });
+      await until(async () => (await swatch()) === "rgb(150, 182, 158)", "the dark swatch", 3000);
+      await page.emulateMedia({ colorScheme: "light" });
+      await until(async () => (await swatch()) === "rgb(94, 118, 101)", "the light swatch again", 3000);
+    });
+    await ctx.close();
+  }
   // A failed save puts Linker's colour back.
   {
     const { ctx, page, problems } = await accentPage(browser, base, "light", 860, {});

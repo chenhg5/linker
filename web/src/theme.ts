@@ -36,7 +36,7 @@ export type Accent = "mist" | "sage" | "mint" | "clay" | "mono";
 export const accents: { id: Accent; light: string; dark: string }[] = [
   { id: "mist", light: "95 115 134", dark: "152 174 198" },
   { id: "sage", light: "94 118 101", dark: "150 182 158" },
-  { id: "mint", light: "84 120 117", dark: "142 186 180" },
+  { id: "mint", light: "83 119 116", dark: "142 186 180" },
   { id: "clay", light: "138 105 88", dark: "212 170 148" },
   { id: "mono", light: "var(--fg)", dark: "var(--fg)" },
 ];

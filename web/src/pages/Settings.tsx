@@ -117,8 +117,17 @@ export default function Settings() {
       toast.fail(e);
     }
   };
-  // Swatches show each colour as it is in the theme in force.
-  const dark = theme === "dark" || (theme === "system" && window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  // Swatches show each colour as it is in the theme in force, following
+  // the system's light or dark while the page is open.
+  const [systemDark, setSystemDark] = useState(() => !!window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mq) return;
+    const on = () => setSystemDark(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  const dark = theme === "dark" || (theme === "system" && systemDark);
   const [web, setWeb] = useState(false); // the LAN web UI, signed in with a password
   useEffect(() => {
     api.appInfo().then((v) => setWeb(!!v?.web));

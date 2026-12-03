@@ -252,7 +252,7 @@ const Row = memo(
               <span className="truncate">{r.app || t("req.unknownApp")}</span>
               <span>·</span>
               <span
-                className={`shrink-0 rounded px-1 ${last === "DIRECT" ? "bg-fg/[0.07]" : last === "REJECT" ? "bg-bad/15 text-bad" : "bg-accent/15 text-accent2"}`}
+                className={`shrink-0 rounded px-1 ${last === "DIRECT" ? "bg-fg/[0.07]" : last === "REJECT" ? "bg-bad/15 text-bad" : "bg-accent/15 text-accent-ink"}`}
               >
                 {last || "—"}
               </span>
@@ -365,7 +365,7 @@ function Detail({
           <span key={i} className="flex items-center gap-1">
             {i > 0 && <ArrowRight size={10} className="text-muted" />}
             <span
-              className={`rounded px-1.5 py-px text-[12px] ${i === r.chain.length - 1 ? (n === "DIRECT" ? "bg-fg/[0.07]" : "bg-accent/15 font-medium text-accent2") : "text-muted"}`}
+              className={`rounded px-1.5 py-px text-[12px] ${i === r.chain.length - 1 ? (n === "DIRECT" ? "bg-fg/[0.07]" : "bg-accent/15 font-medium text-accent-ink") : "text-muted"}`}
             >
               {n}
             </span>

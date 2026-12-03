@@ -89,8 +89,13 @@ func parseRGB(t *testing.T, v string, vars map[string]string) rgb {
 }
 
 type contrastRow struct {
-	accent, theme                                                                            string
-	button, onPanel, onBg, tintText, accent2Panel, accent2Bg, accent2Tint, ringPanel, ringBg float64
+	accent, theme string
+	// Normal text (4.5:1).
+	button, hover, onPanel, onBg, inkPanel, inkBg, inkTint, accent2Panel, accent2Bg float64
+	// For reference: text-accent on a tint, which the UI does not use.
+	tintText float64
+	// The focus ring (3:1).
+	ringPanel, ringBg float64
 }
 
 func contrastRows(t *testing.T) ([]contrastRow, float64) {
@@ -107,6 +112,11 @@ func contrastRows(t *testing.T) ([]contrastRow, float64) {
 	alpha := 1.0
 	if ring[1] != "" {
 		alpha, _ = strconv.ParseFloat(ring[1], 64)
+	}
+	// The primary button's hover is the one computed below.
+	if !strings.Contains(css, ".btn-primary:hover {\n    background-color: rgb(var(--accent-hover) / var(--accent-hover-alpha));") ||
+		regexp.MustCompile(`\.btn-primary \{[^}]*hover:`).MatchString(css) {
+		t.Error("index.css: .btn-primary:hover should be rgb(var(--accent-hover) / var(--accent-hover-alpha)) and nothing else")
 	}
 	bases := map[string]map[string]string{
 		"light": cssBlock(t, css, ":root"),
@@ -143,11 +153,18 @@ func contrastRows(t *testing.T) ([]contrastRow, float64) {
 			}
 			bg, panel := parseRGB(t, vars["--bg"], vars), parseRGB(t, vars["--panel"], vars)
 			ac, ac2 := parseRGB(t, vars["--accent"], vars), parseRGB(t, vars["--accent2"], vars)
+			ink, hov := parseRGB(t, vars["--accent-ink"], vars), parseRGB(t, vars["--accent-hover"], vars)
+			hovAlpha, err := strconv.ParseFloat(vars["--accent-hover-alpha"], 64)
+			if err != nil {
+				t.Fatalf("index.css: %s %s --accent-hover-alpha %q", a, theme, vars["--accent-hover-alpha"])
+			}
 			tint := over(ac, panel, 0.15)
 			rows = append(rows, contrastRow{
 				accent: a, theme: theme,
-				button: ratio(bg, ac), onPanel: ratio(ac, panel), onBg: ratio(ac, bg), tintText: ratio(ac, tint),
-				accent2Panel: ratio(ac2, panel), accent2Bg: ratio(ac2, bg), accent2Tint: ratio(ac2, tint),
+				button: ratio(bg, ac), onPanel: ratio(ac, panel), onBg: ratio(ac, bg),
+				hover:    min(ratio(bg, over(hov, panel, hovAlpha)), ratio(bg, over(hov, bg, hovAlpha))),
+				inkPanel: ratio(ink, panel), inkBg: ratio(ink, bg), inkTint: ratio(ink, tint),
+				accent2Panel: ratio(ac2, panel), accent2Bg: ratio(ac2, bg), tintText: ratio(ac, tint),
 				ringPanel: ratio(over(ac, panel, alpha), panel), ringBg: ratio(over(ac, bg, alpha), bg),
 			})
 			if a != "mono" && theme == "light" && lum(ac2) > lum(ac) {
@@ -155,6 +172,11 @@ func contrastRows(t *testing.T) ([]contrastRow, float64) {
 			}
 			if a != "mono" && theme == "dark" && lum(ac2) < lum(ac) {
 				t.Errorf("%s dark: --accent2 should be lighter than --accent", a)
+			}
+			// Dark mode looks as it did before the light accents changed:
+			// text on tints is the accent, the hover the accent at 0.9.
+			if theme == "dark" && (ink != ac || hov != ac || hovAlpha != 0.9) {
+				t.Errorf("%s dark: --accent-ink and --accent-hover should be the accent (hover at 0.9), as before", a)
 			}
 		}
 	}
@@ -165,14 +187,17 @@ func TestAccentContrast(t *testing.T) {
 	rows, alpha := contrastRows(t)
 	var tab strings.Builder
 	fmt.Fprintf(&tab, "focus ring opacity %.2f\n", alpha)
-	tab.WriteString("| Accent | Theme | Button text on accent | Accent text on panel | Accent text on page | accent2 text on panel | accent2 text on page | accent2 text on accent/15 tint | (accent text on accent/15 tint) | Focus ring vs panel | Focus ring vs page |\n")
+	tab.WriteString("| Accent | Theme | Button text | Button text, hover | Accent text on panel | Accent text on page | Ink on panel | Ink on page | Ink on tint | accent2 on panel | accent2 on page | (accent text on tint) | Focus ring vs panel | Focus ring vs page |\n")
+	tab.WriteString("| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
 	f := func(v float64) string { return fmt.Sprintf("%.2f", math.Floor(v*100)/100) }
 	for _, r := range rows {
-		fmt.Fprintf(&tab, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", r.accent, r.theme,
-			f(r.button), f(r.onPanel), f(r.onBg), f(r.accent2Panel), f(r.accent2Bg), f(r.accent2Tint), f(r.tintText), f(r.ringPanel), f(r.ringBg))
+		fmt.Fprintf(&tab, "| %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s | %s |\n", r.accent, r.theme,
+			f(r.button), f(r.hover), f(r.onPanel), f(r.onBg), f(r.inkPanel), f(r.inkBg), f(r.inkTint), f(r.accent2Panel), f(r.accent2Bg), f(r.tintText), f(r.ringPanel), f(r.ringBg))
 		for name, v := range map[string]float64{
-			"light text on an accent button": r.button, "accent text on the panel": r.onPanel, "accent text on the page": r.onBg,
-			"accent2 text on the panel": r.accent2Panel, "accent2 text on the page": r.accent2Bg, "accent2 text on an accent tint": r.accent2Tint,
+			"light text on an accent button": r.button, "button text under the pointer": r.hover,
+			"accent text on the panel": r.onPanel, "accent text on the page": r.onBg,
+			"ink on the panel": r.inkPanel, "ink on the page": r.inkBg, "ink on an accent tint": r.inkTint,
+			"accent2 text on the panel": r.accent2Panel, "accent2 text on the page": r.accent2Bg,
 		} {
 			if v < 4.5 {
 				t.Errorf("%s %s: %s is %.2f:1, want 4.5:1", r.accent, r.theme, name, v)
@@ -187,7 +212,7 @@ func TestAccentContrast(t *testing.T) {
 	t.Log("\n" + tab.String())
 }
 
-// Text on an accent tint (bg-accent/10, /15, /20) is text-accent2:
+// Text on an accent tint (bg-accent/10, /15, /20) is text-accent-ink:
 // text-accent there is below 4.5:1 in light mode.
 func TestNoAccentTextOnAccentTint(t *testing.T) {
 	str := regexp.MustCompile("\"[^\"\\n]*\"|`[^`]*`")
@@ -204,7 +229,7 @@ func TestNoAccentTextOnAccentTint(t *testing.T) {
 		}
 		for _, s := range str.FindAllString(string(b), -1) {
 			if tinted.MatchString(s) && text.MatchString(s) {
-				t.Errorf("%s: %s: use text-accent2 on an accent tint", p, s)
+				t.Errorf("%s: %s: use text-accent-ink on an accent tint", p, s)
 			}
 		}
 		return nil

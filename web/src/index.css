@@ -17,11 +17,18 @@
   --bad: 192 98 88;
   /* Light accents are dark enough for WCAG AA (4.5:1) both ways: light
      text on an accent button and accent text on the panel or the page.
-     --accent2 is darker still, for text on accent tints (bg-accent/15).
+     --accent2 is darker still. --accent-ink is text on an accent tint
+     (bg-accent/10-20): accent2 in light mode, the accent itself in dark
+     mode (as before). --accent-hover at --accent-hover-alpha is a primary
+     button under the pointer: accent2 in light mode (text stays 4.5:1),
+     the accent at 0.9 in dark mode (as before).
      internal/webui/contrast_test.go checks every pair; docs/appearance.md
      has the table. */
   --accent: 95 115 134; /* mist blue (default): low saturation */
   --accent2: 78 94 110;
+  --accent-ink: var(--accent2);
+  --accent-hover: var(--accent2);
+  --accent-hover-alpha: 1;
   color-scheme: light;
 }
 
@@ -41,6 +48,9 @@
     --bad: 222 136 124;
     --accent: 152 174 198;
     --accent2: 178 196 216;
+    --accent-ink: var(--accent);
+    --accent-hover: var(--accent);
+    --accent-hover-alpha: 0.9;
     color-scheme: dark;
   }
 }
@@ -58,6 +68,9 @@
   --bad: 222 136 124;
   --accent: 152 174 198;
   --accent2: 178 196 216;
+  --accent-ink: var(--accent);
+  --accent-hover: var(--accent);
+  --accent-hover-alpha: 0.9;
   color-scheme: dark;
 }
 
@@ -65,7 +78,7 @@
    reads on it and it reads as text on white, both at 4.5:1 or more), dark
    mode a lighter one. */
 :root[data-accent="sage"] { --accent: 94 118 101; --accent2: 77 97 83; }
-:root[data-accent="mint"] { --accent: 84 120 117; --accent2: 69 98 96; }
+:root[data-accent="mint"] { --accent: 83 119 116; --accent2: 69 98 96; }
 :root[data-accent="clay"] { --accent: 138 105 88; --accent2: 113 86 72; }
 :root[data-accent="mono"] { --accent: var(--fg); --accent2: var(--fg); }
 @media (prefers-color-scheme: dark) {
@@ -151,7 +164,10 @@ select,
     @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 h-8 text-[13px] font-medium transition-colors disabled:opacity-50;
   }
   .btn-primary {
-    @apply btn bg-accent text-bg hover:bg-accent/90;
+    @apply btn bg-accent text-bg;
+  }
+  .btn-primary:hover {
+    background-color: rgb(var(--accent-hover) / var(--accent-hover-alpha));
   }
   .btn-ghost {
     @apply btn text-fg hover:bg-fg/5 border border-line bg-panel;
