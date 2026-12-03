@@ -58,14 +58,11 @@ var errRateLimited = errors.New("rate limited")
 // run is the state of one Run: the pacing and the services that asked to
 // slow down.
 type run struct {
-	e      *Engine
-	global chan struct{}
-	// matching bounds how many answers are read at once (expressions over
-	// bodies of up to 1 MB), as global bounds requests.
-	matching chan struct{}
-	mu       sync.Mutex
-	targets  map[string]*pace
-	limited  map[string]bool
+	e       *Engine
+	global  chan struct{}
+	mu      sync.Mutex
+	targets map[string]*pace
+	limited map[string]bool
 }
 
 type pace struct {
@@ -79,7 +76,7 @@ type pace struct {
 // down, in list order of first appearance. Cancelling ctx ends the run:
 // checks not yet done report error canceled.
 func (e *Engine) Run(ctx context.Context, checks []Check, done func(Check, api.UnlockResult)) []string {
-	r := &run{e: e, global: make(chan struct{}, e.concurrency()), matching: make(chan struct{}, e.concurrency()), targets: map[string]*pace{}, limited: map[string]bool{}}
+	r := &run{e: e, global: make(chan struct{}, e.concurrency()), targets: map[string]*pace{}, limited: map[string]bool{}}
 	var wg sync.WaitGroup
 	for _, c := range checks {
 		wg.Add(1)
@@ -206,37 +203,30 @@ func (r *run) slot(ctx context.Context, p *pace) error {
 	}
 }
 
-// matchSlot waits for one of the run's matching slots; release gives it
-// back.
-func (r *run) matchSlot(ctx context.Context) (release func(), err error) {
-	select {
-	case r.matching <- struct{}{}:
-		return func() { <-r.matching }, nil
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	}
-}
-
 // probe makes one request to t's service through line, within the
 // run's limits: at most PerTarget at once to the service, spaced out,
 // and at most Concurrency at once overall.
-func (r *run) probe(ctx context.Context, line string, t *Target, req Request) (core.ProbeResponse, error) {
+//
+// read runs on the answer while its overall slot is still held, so at
+// most Concurrency answers (bodies of up to 1 MB) are held and matched at
+// once; the body is not kept afterwards.
+func (r *run) probe(ctx context.Context, line string, t *Target, req Request, read func(core.ProbeResponse)) error {
 	if r.isLimited(t.ID) {
-		return core.ProbeResponse{}, errRateLimited
+		return errRateLimited
 	}
 	p := r.pace(t.ID)
 	select {
 	case p.sem <- struct{}{}:
 	case <-ctx.Done():
-		return core.ProbeResponse{}, ctx.Err()
+		return ctx.Err()
 	}
 	defer func() { <-p.sem }()
 	if err := r.slot(ctx, p); err != nil {
-		return core.ProbeResponse{}, err
+		return err
 	}
 	defer func() { <-r.global }()
 	if r.isLimited(t.ID) {
-		return core.ProbeResponse{}, errRateLimited
+		return errRateLimited
 	}
 	timeout := r.e.Timeout
 	if timeout <= 0 {
@@ -254,16 +244,25 @@ func (r *run) probe(ctx context.Context, line string, t *Target, req Request) (c
 	resp, err := r.e.Prober.Probe(pctx, line, core.ProbeRequest{Method: req.Method, URL: req.URL, Header: h, FollowRedirects: req.FollowRedirects, MaxBody: req.MaxBody})
 	if err != nil {
 		if pctx.Err() != nil && ctx.Err() == nil {
-			return resp, context.DeadlineExceeded
+			return context.DeadlineExceeded
 		}
-		return resp, err
+		return err
 	}
 	if resp.Status == http.StatusTooManyRequests {
 		r.limit(t.ID)
-		return resp, errRateLimited
+		return errRateLimited
 	}
-	return resp, nil
+	if testReading != nil {
+		testReading(len(r.global))
+		defer testReading(-1)
+	}
+	read(resp)
+	return nil
 }
+
+// testReading, set only in tests, is told the number of overall slots in
+// use when an answer is read, and -1 when the read is done.
+var testReading func(slotsInUse int)
 
 // check runs one service's steps through one line.
 func (r *run) check(ctx context.Context, c Check) api.UnlockResult {
@@ -272,20 +271,18 @@ func (r *run) check(ctx context.Context, c Check) api.UnlockResult {
 		if ctx.Err() != nil {
 			return failed(ctx, ctx.Err())
 		}
-		resp, err := r.probe(ctx, c.Line, t, step.Request)
-		if err != nil {
-			return failed(ctx, err)
-		}
-		release, err := r.matchSlot(ctx)
-		if err != nil {
-			return failed(ctx, err)
-		}
-		rule, err := match(ctx, step.Rules, resp)
+		var rule *Rule
 		var region string
-		if err == nil && rule != nil && rule.Region != nil {
-			region = capture(rule.Region.re, rule.Region.From, rule.Region.Name, resp)
+		var merr error
+		err := r.probe(ctx, c.Line, t, step.Request, func(resp core.ProbeResponse) {
+			rule, merr = match(ctx, step.Rules, resp)
+			if merr == nil && rule != nil && rule.Region != nil {
+				region = capture(rule.Region.re, rule.Region.From, rule.Region.Name, resp)
+			}
+		})
+		if err == nil {
+			err = merr
 		}
-		release()
 		if err != nil {
 			return failed(ctx, err)
 		}
@@ -319,7 +316,9 @@ func (r *run) finish(ctx context.Context, c Check, res api.UnlockResult) api.Unl
 		if ctx.Err() != nil {
 			return failed(ctx, ctx.Err()) // stopped before the check was done
 		}
-		resp, err := r.probe(ctx, c.Line, t, lk.Request)
+		err := r.probe(ctx, c.Line, t, lk.Request, func(resp core.ProbeResponse) {
+			res.Region = capture(lk.re, lk.From, lk.Name, resp)
+		})
 		if ctx.Err() != nil {
 			return failed(ctx, ctx.Err())
 		}
@@ -329,12 +328,6 @@ func (r *run) finish(ctx context.Context, c Check, res api.UnlockResult) api.Unl
 			}
 			continue
 		}
-		release, err := r.matchSlot(ctx)
-		if err != nil {
-			return failed(ctx, err)
-		}
-		res.Region = capture(lk.re, lk.From, lk.Name, resp)
-		release()
 	}
 	if len(t.SupportedRegions) == 0 && len(t.BlockedRegions) == 0 {
 		return res

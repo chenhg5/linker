@@ -114,9 +114,8 @@ func (s *Service) Unlock() (api.UnlockState, error) {
 	return api.UnlockState{Targets: l.Info(), List: info, Results: s.unlock.cache.Results(), Running: running}, nil
 }
 
-// CancelUnlock is POST /v1/unlock/cancel: it stops the check under way.
-// What it has not checked yet is canceled and not kept.
-// stopUnlockRun stops a running service check, if any.
+// stopUnlockRun stops a running service check, if any. Callers may hold
+// s.mu: unlock.mu is never held while taking s.mu.
 func (s *Service) stopUnlockRun() {
 	s.unlock.mu.Lock()
 	defer s.unlock.mu.Unlock()
@@ -125,6 +124,8 @@ func (s *Service) stopUnlockRun() {
 	}
 }
 
+// CancelUnlock is POST /v1/unlock/cancel: it stops the check under way.
+// What it has not checked yet is canceled and not kept.
 func (s *Service) CancelUnlock() (api.UnlockCancel, error) {
 	if err := s.unlockSupported(); err != nil {
 		return api.UnlockCancel{}, err

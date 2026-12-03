@@ -381,3 +381,31 @@ func TestCacheFile(t *testing.T) {
 		t.Fatal("a broken file gave results")
 	}
 }
+
+// Answers (bodies of up to 1 MB) are read while their request still holds
+// an overall slot, so at most Concurrency are held at once.
+func TestAnswersReadWithinSlots(t *testing.T) {
+	l := builtin(t)
+	m, names := lines(8, ut.Everything("US", "USA"))
+	p := ut.New(t, m)
+	var mu sync.Mutex
+	reading, maxReading, outside := 0, 0, 0
+	defer unlock.SetTestReading(func(slots int) {
+		mu.Lock()
+		defer mu.Unlock()
+		if slots < 0 {
+			reading--
+			return
+		}
+		if slots < 1 {
+			outside++
+		}
+		reading++
+		maxReading = max(maxReading, reading)
+	})()
+	e := &unlock.Engine{Prober: p, MinGap: time.Microsecond, MaxGap: 2 * time.Microsecond}
+	run(t, e, l, names...)
+	if outside > 0 || maxReading > unlock.DefaultConcurrency || maxReading == 0 {
+		t.Fatalf("%d reads outside a slot, at most %d at once", outside, maxReading)
+	}
+}
