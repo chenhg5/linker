@@ -2,8 +2,11 @@ package webdav
 
 import (
 	"context"
+	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/chenhg5/linker/internal/webdav/webdavtest"
@@ -73,5 +76,45 @@ func TestClient(t *testing.T) {
 		if strings.Contains(r.Path, "pa55") {
 			t.Fatalf("password in a path: %+v", r)
 		}
+	}
+}
+
+// A redirect is never followed: a PUT redirected is a failure (not a
+// GET that "succeeded"), and the credentials go nowhere else.
+func TestClientDoesNotFollowRedirects(t *testing.T) {
+	var elsewhere atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		elsewhere.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer other.Close()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+"/x", http.StatusFound)
+	}))
+	defer srv.Close()
+	u, _ := url.Parse(srv.URL + "/dav")
+	for _, c := range []*Client{
+		{Base: u, Username: "me", Password: "pw"},
+		{Base: u, Username: "me", Password: "pw", HTTP: &http.Client{}}, // a caller's client too
+	} {
+		ctx := context.Background()
+		if err := c.Put(ctx, "a.json", []byte("x")); err == nil {
+			t.Fatal("a redirected PUT succeeded")
+		}
+		if err := c.Mkdir(ctx); err == nil {
+			t.Fatal("a redirected MKCOL succeeded")
+		}
+		if _, err := c.Get(ctx, "a.json"); err == nil {
+			t.Fatal("a redirected GET succeeded")
+		}
+		if _, err := c.List(ctx); err == nil {
+			t.Fatal("a redirected PROPFIND succeeded")
+		}
+		if err := c.Delete(ctx, "a.json"); err == nil {
+			t.Fatal("a redirected DELETE succeeded")
+		}
+	}
+	if n := elsewhere.Load(); n != 0 {
+		t.Fatalf("followed %d redirects", n)
 	}
 }

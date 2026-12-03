@@ -375,7 +375,7 @@ be read are left out and named in `unreadable` (IDs). CLI
 `linker autobackup show|set|run`, MCP `get_auto_backup`, `set_auto_backup`,
 `run_auto_backup`.
 WebDAV sync: `GET/PATCH /v1/backups/webdav` (password and passphrase
-write-only; a new server forgets the password), `POST /v1/backups/webdav/test`
+write-only; a new server forgets the password), `POST /v1/backups/webdav/test` (`{dry_run?}`)
 and `POST /v1/backups/webdav/upload`; see [WebDAV sync](backups.md#webdav-sync).
 CLI `linker webdav show|set|test|upload` (secrets from stdin or a file only),
 MCP `get_webdav`, `set_webdav` (cannot set secrets), `test_webdav`,

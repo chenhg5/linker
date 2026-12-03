@@ -462,7 +462,7 @@ var tools = []tool{
 			"dry_run":         boolean("show the setting as it would be; change nothing"),
 		}), Annotations: changes, call: patchKeys("/v1/backups/webdav", "enabled", "url", "username", "include_secrets", "keep", "via_proxy", "device", "dry_run")},
 	{Name: "test_webdav", Description: "Check the WebDAV folder: make or find it, write a probe file, list and remove it.",
-		InputSchema: schema(map[string]any{}), Annotations: changes, call: post("/v1/backups/webdav/test")},
+		InputSchema: schema(map[string]any{"dry_run": boolean("check the setting and password only; contact no server")}), Annotations: changes, call: post("/v1/backups/webdav/test")},
 	{Name: "upload_webdav_backup", Description: "Upload a backup of the current configuration to the WebDAV folder now (public, or encrypted with credentials as set), then remove this device's oldest past the keep count.",
 		InputSchema: schema(map[string]any{"dry_run": boolean("say what would be uploaded; upload nothing")}), Annotations: changes, call: post("/v1/backups/webdav/upload")},
 	{Name: "get_auto_backup", Description: "The schedule of automatic configuration backups on this computer: on or off, interval, how many are kept, the last and next run and the last failure. The backups list with list_profile_backups (kind auto) and restore like recovery points.",

@@ -1083,7 +1083,7 @@ export interface WebDAVSettings {
   keep: number;
   via_proxy: boolean;
   device: string;
-  secret_store: { kind: "keychain" | "dpapi" | "file" | string; note?: string };
+  secret_store: { kind: "keychain" | "dpapi" | "file" | string; note?: string; note_code?: "root" | "no_tool" | "no_keychain" | string };
   last_upload?: string;
   last_file?: string;
   last_error?: string;

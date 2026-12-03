@@ -45,10 +45,13 @@ type envelope struct {
 	Ciphertext string `json:"ciphertext"`
 }
 
-// scrypt parameters for new files, and the most a file may ask for.
+// scrypt parameters for new files, and the most a file may ask for: a
+// file (from a WebDAV server, say) chooses how much memory and time
+// opening it takes, so only parameters close to Linker's own are run
+// (at most 128 MiB: 128·N·r bytes).
 const (
 	kdfN, kdfR, kdfP = 1 << 15, 8, 1
-	maxN             = 1 << 20
+	maxN             = 1 << 17
 )
 
 // MinPassphrase is the shortest passphrase Encrypt accepts.
@@ -118,7 +121,7 @@ func Decrypt(b []byte, passphrase string) ([]byte, error) {
 	if err := json.Unmarshal(b, &e); err != nil || e.Format != EncryptedFormat {
 		return nil, ErrDamaged
 	}
-	if e.Version != 1 || e.KDF != "scrypt" || e.N < 2 || e.N > maxN || e.N&(e.N-1) != 0 || e.R < 1 || e.R > 32 || e.P < 1 || e.P > 16 {
+	if e.Version != 1 || e.KDF != "scrypt" || e.N < 2 || e.N > maxN || e.N&(e.N-1) != 0 || e.R != kdfR || e.P != kdfP {
 		return nil, ErrDamaged
 	}
 	salt, err1 := b64.DecodeString(e.Salt)

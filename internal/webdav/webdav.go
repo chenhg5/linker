@@ -67,11 +67,17 @@ func NotFound(err error) bool {
 	return errors.As(err, &e) && e.Status == http.StatusNotFound
 }
 
+// http is the client, never following redirects: a PUT redirected
+// would come back as a GET that "succeeds", and Go would send the Basic
+// credentials on to the redirect's target. A 3xx is an error like any
+// other status the request did not expect.
 func (c *Client) http() *http.Client {
+	hc := http.Client{Timeout: 60 * time.Second}
 	if c.HTTP != nil {
-		return c.HTTP
+		hc = *c.HTTP
 	}
-	return &http.Client{Timeout: 60 * time.Second}
+	hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	return &hc
 }
 
 // fileURL is the URL of name in the folder (the folder itself for "").

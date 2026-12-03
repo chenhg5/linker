@@ -314,7 +314,13 @@ func routes(s *Service) http.Handler {
 		}
 		return s.SetWebDAV(req)
 	})
-	h("POST /v1/backups/webdav/test", func(r *http.Request) (any, error) { return s.TestWebDAV(r.Context()) })
+	h("POST /v1/backups/webdav/test", func(r *http.Request) (any, error) {
+		var req api.WebDAVTestRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.TestWebDAV(r.Context(), req)
+	})
 	h("POST /v1/backups/webdav/upload", func(r *http.Request) (any, error) {
 		var req api.WebDAVUploadRequest
 		if err := decode(r, &req); err != nil {
@@ -794,7 +800,7 @@ type RunOptions struct {
 // Shutdown stops them and waits.
 func (s *Service) Background(ctx context.Context) {
 	loops := []func(context.Context){s.SampleTraffic, s.TrackRequests, s.WatchNetwork,
-		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.AutoBackupLoop}
+		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.AutoBackupLoop, s.LoadWebDAVSecrets}
 	if !s.mobile() {
 		// Phone VPNs learn no process for a connection.
 		loops = append(loops, s.TrackApps)
