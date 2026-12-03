@@ -117,6 +117,9 @@ type Features struct {
 	// AutoBackup: scheduled backups (GET /v1/backups/schedule) are made
 	// here. Not on the phones.
 	AutoBackup bool `json:"auto_backup,omitempty"`
+	// Unlock: service checks (/v1/unlock) work here. False inside the
+	// phone apps, where those endpoints answer unsupported.
+	Unlock bool `json:"unlock"`
 }
 
 // Change is the result of a state-changing request.
@@ -262,6 +265,9 @@ type ImportResult struct {
 	Format   string             `json:"format"`
 	Imported []string           `json:"imported"`
 	Skipped  []node.SkippedItem `json:"skipped,omitempty"`
+	// Filled are nodes restored without credentials (missing_credentials)
+	// that an imported node of the same name and destination filled in.
+	Filled []string `json:"filled,omitempty"`
 }
 
 // NamesRequest names nodes, rules or subscriptions.
@@ -1325,6 +1331,11 @@ type RestorePreviewRequest struct {
 	// profile is still at this revision: an Undo of one change must not
 	// also throw away the changes made after it.
 	ExpectRevision string `json:"expect_revision,omitempty"`
+	// WebDAVFile is a backup in the WebDAV folder (GET
+	// /v1/backups/webdav/files); Passphrase opens an encrypted one, else
+	// the saved passphrase does. Write-only.
+	WebDAVFile string `json:"webdav_file,omitempty"`
+	Passphrase string `json:"passphrase,omitempty"`
 }
 type BackupMessage struct {
 	Code   string            `json:"code"`

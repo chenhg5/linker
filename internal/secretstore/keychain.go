@@ -106,14 +106,14 @@ func darwinStore(home string, euid int, run runner) Store {
 	switch {
 	case euid == 0:
 		// A system service has no login keychain to write to.
-		return &fileStore{dir: dir, note: "Linker runs as a system service (root) and cannot use the login keychain: secrets are kept in an encrypted file in its folder"}
+		return &fileStore{dir: dir, code: "root", note: "Linker runs as a system service (root) and cannot use the login keychain: secrets are kept in an encrypted file in its folder"}
 	case run == nil:
-		return &fileStore{dir: dir, note: "the keychain tool is missing: secrets are kept in an encrypted file in Linker's folder"}
+		return &fileStore{dir: dir, code: "no_tool", note: "the keychain tool is missing: secrets are kept in an encrypted file in Linker's folder"}
 	}
 	// A daemon started outside a login session (a LaunchDaemon with
 	// UserName, an SSH session) may have no keychain to use.
 	if out, _, err := run("", "default-keychain", "-d", "user"); err != nil || strings.TrimSpace(string(out)) == "" {
-		return &fileStore{dir: dir, note: "this session has no login keychain: secrets are kept in an encrypted file in Linker's folder"}
+		return &fileStore{dir: dir, code: "no_keychain", note: "this session has no login keychain: secrets are kept in an encrypted file in Linker's folder"}
 	}
 	return newKeychain(home, run)
 }

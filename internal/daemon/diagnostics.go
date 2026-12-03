@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"maps"
 	"net"
+	"net/url"
 	"runtime"
 	"slices"
 	"sort"
@@ -98,6 +99,19 @@ func (s *Service) Diagnostics() api.Diagnostics {
 			prof.Groups = append(prof.Groups, api.DiagGroup{Name: clean(g.Name), Type: g.Type, Members: len(g.Members)})
 		}
 	}
+	if s.autoBackupSupported() {
+		a, w := s.st.AutoBackup, s.st.WebDAV
+		interval, _, _, _ := a.settings()
+		b := api.DiagBackups{Scheduled: a.Enabled, Interval: interval, LastError: clean(a.LastError), WebDAV: w.Enabled,
+			ViaProxy: w.ViaProxy, IncludeSecrets: w.IncludeSecrets, PasswordSet: w.PasswordSet, UploadLastError: clean(w.LastError)}
+		if u, err := url.Parse(w.URL); err == nil && u.Host != "" {
+			b.WebDAVHost, b.PlainHTTP = u.Hostname(), u.Scheme == "http"
+		}
+		if w.Enabled {
+			b.SecretStore = s.secretsStore().Info().Kind
+		}
+		d.Backups = b
+	}
 	d.LastDiagnosis = s.lastDiagnosis
 	s.mu.Unlock()
 	d.Profile = prof
@@ -118,7 +132,37 @@ func (s *Service) Diagnostics() api.Diagnostics {
 	for i := range d.Logs {
 		d.Logs[i].Text = servers.Replace(d.Logs[i].Text)
 	}
+	d.Unlock = s.diagUnlock()
 	return d
+}
+
+// diagUnlock counts the service checks: no line, region or per-line
+// result goes into a report.
+func (s *Service) diagUnlock() *api.DiagUnlock {
+	if s.unlockSupported() != nil {
+		return nil
+	}
+	l, _, info := s.unlockList()
+	u := &api.DiagUnlock{List: "builtin", Services: len(l.Targets)}
+	if info.Source != "builtin" {
+		u.List = "downloaded"
+	}
+	for _, m := range s.unlock.cache.Results() {
+		u.Lines++
+		for _, r := range m {
+			u.Results++
+			if r.Status == api.UnlockError {
+				u.Errors++
+			}
+			if r.Error == api.UnlockRateLimited {
+				u.RateLimited++
+			}
+			if r.CheckedAt.After(u.LastCheck) {
+				u.LastCheck = r.CheckedAt
+			}
+		}
+	}
+	return u
 }
 
 // serverMaskLocked replaces every node's server address (host:port, then

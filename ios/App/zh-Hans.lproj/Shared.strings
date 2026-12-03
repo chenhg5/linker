@@ -157,6 +157,8 @@
 "loc.locateCurrent" = "定位当前线路：{name}";
 "loc.manual" = "手动添加";
 "loc.measured" = "按实际出口 IP 测得";
+"loc.missingCreds" = "缺凭据";
+"loc.missingCredsHint" = "从不含密钥的备份恢复，缺少密码或密钥，暂时不能连接。重新添加它的分享链接即可补上。";
 "loc.moreRegions" = "更多 {n} 个";
 "loc.nickname" = "改个名字";
 "loc.noGroup" = "不分组";

@@ -22,7 +22,10 @@ type Diagnostics struct {
 	Helper      string    `json:"helper,omitempty"`
 
 	Settings DiagSettings `json:"settings"`
-	Profile  DiagProfile  `json:"profile"`
+	// Backups is the backup schedule and WebDAV sync, the server by host
+	// only (a folder's path often holds the user name).
+	Backups DiagBackups `json:"backups"`
+	Profile DiagProfile `json:"profile"`
 
 	LastError     string      `json:"last_error,omitempty"`
 	LastErrorCode string      `json:"last_error_code,omitempty"`
@@ -34,6 +37,21 @@ type Diagnostics struct {
 	Notifications []Notification `json:"notifications"`
 	Events        []Event        `json:"events"`
 	Logs          []LogEntry     `json:"logs"`
+	// Unlock summarises the service checks; absent where there are none
+	// (the phone apps).
+	Unlock *DiagUnlock `json:"unlock,omitempty"`
+}
+
+// DiagUnlock is the service checks in counts and the time of the latest
+// one: never a line's name, a region or a result per line.
+type DiagUnlock struct {
+	List        string    `json:"list"`         // builtin or downloaded
+	Services    int       `json:"services"`     // in the list in use
+	Lines       int       `json:"lines"`        // lines with a kept result
+	Results     int       `json:"results"`      // kept line and service results
+	RateLimited int       `json:"rate_limited"` // of those, services that asked to slow down
+	Errors      int       `json:"errors"`       // of those, checks that got no answer (rate_limited included)
+	LastCheck   time.Time `json:"last_check,omitzero"`
 }
 
 // DiagSettings is the settings part of Diagnostics. DNS servers are kept
@@ -93,4 +111,19 @@ type DiagModule struct {
 	Enabled bool   `json:"enabled"`
 	Remote  bool   `json:"remote"`
 	Rules   int    `json:"rules"`
+}
+
+// DiagBackups is the backups part of Diagnostics.
+type DiagBackups struct {
+	Scheduled       bool   `json:"scheduled"`
+	Interval        string `json:"interval,omitempty"`
+	LastError       string `json:"last_error,omitempty"`
+	WebDAV          bool   `json:"webdav"`
+	WebDAVHost      string `json:"webdav_host,omitempty"`
+	PlainHTTP       bool   `json:"plain_http,omitempty"`
+	ViaProxy        bool   `json:"via_proxy,omitempty"`
+	IncludeSecrets  bool   `json:"include_secrets,omitempty"`
+	PasswordSet     bool   `json:"password_set,omitempty"`
+	SecretStore     string `json:"secret_store,omitempty"`
+	UploadLastError string `json:"upload_last_error,omitempty"`
 }

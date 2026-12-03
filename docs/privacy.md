@@ -10,7 +10,7 @@ Everything Linker uses stays on your device, in its own data folder (on iPhone a
 
 - your profile: lines (proxy servers, with their addresses and passwords), subscriptions, groups, rules and settings;
 - recent requests (which app or site, which rule and line), for the Requests page: at most the last 1,000, in memory while Linker runs;
-- latency results, data usage counts, and the exit location of each line;
+- latency results, data usage counts, the exit location of each line, and the results of service checks;
 - on iPhone and iPad, a small summary for the widgets: on or off, the line and the mode.
 
 Files that hold passwords are readable only by Linker. Nothing here is uploaded anywhere. On a phone, deleting the app deletes it all; on a computer, so does deleting its data folder.
@@ -27,6 +27,14 @@ Linker connects only where your setup tells it to:
 - **Updates (desktop only):** the desktop app checks GitHub for a new version. The phone apps do not; the App Store updates them.
 
 None of these requests carry an identifier for you or your device.
+
+## Service checks
+
+When you ask Linker (desktop only) to check which services work through your lines, it visits those services through the lines you chose: by default Netflix, Disney+, YouTube, OpenAI (ChatGPT), Anthropic (Claude) and Google (Gemini), each through the line being checked, directly, not through your rules or on your open connections. Nothing runs on its own: not when Linker starts, not after a subscription update.
+
+- The services see the line's address and a plain browser-like request. Nothing of yours goes with it: no cookies, accounts, sign-ins or history; cookies they send back are dropped.
+- The results (per line and service: works or not, the region, when) stay on your device in `unlock.json`, readable only by Linker. A diagnostics report counts them, without line names or regions.
+- **Updating the list of services** (`linker unlock update`) downloads it directly from its address, by default this project's file on GitHub, like updating a rule list. A downloaded list can only make Linker visit `https` addresses with plain requests, within fixed limits ([service checks](service-checks.md)).
 
 ## What we receive
 

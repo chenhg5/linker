@@ -141,7 +141,7 @@ func TestManagerDrivesTunnel(t *testing.T) {
 	t.Cleanup(func() { _ = m.Close(); _ = host.StopVPN() })
 
 	st := call(t, m, "GET", "/v1/status", nil)
-	if f, _ := st["features"].(map[string]any); f["platform"] != "ios" || f["network_audit"] == true {
+	if f, _ := st["features"].(map[string]any); f["platform"] != "ios" || f["network_audit"] == true || f["unlock"] != false {
 		t.Fatalf("features: %v", st["features"])
 	}
 	if st["running"] == true {

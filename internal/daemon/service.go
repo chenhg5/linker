@@ -36,6 +36,7 @@ import (
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
+	"github.com/chenhg5/linker/internal/secretstore"
 	"github.com/chenhg5/linker/internal/sysproxy"
 	"github.com/chenhg5/linker/internal/update"
 	"github.com/chenhg5/linker/internal/version"
@@ -57,6 +58,10 @@ func (osProxy) Get() (sysproxy.Status, error) { return sysproxy.Get() }
 
 // Config configures a Service.
 type Config struct {
+	// Secrets keeps the WebDAV password and backup passphrase; nil: the
+	// platform's (secretstore.Open), or the file store with
+	// LINKER_SECRETS=file. Tests pass a file store.
+	Secrets secretstore.Store
 	// MigrationSources overrides the source locations for isolated tests.
 	// It is independent of Home, which holds Linker's own configuration.
 	MigrationSources *migration.Detector
@@ -145,6 +150,9 @@ type state struct {
 	LogLevel string `json:"log_level,omitempty"`
 	// AutoBackup is the backup schedule and what it last did.
 	AutoBackup autoBackupState `json:"auto_backup,omitzero"`
+	// WebDAV is where backups are uploaded (the password is in the
+	// secret store, not here).
+	WebDAV webdavState `json:"webdav,omitzero"`
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`
@@ -234,6 +242,7 @@ type Service struct {
 	platform string
 	netOv    netOverlay
 	regions  regionCache
+	unlock   unlockState
 	icons    *appicon.Cache
 	speed    speedState
 	events   eventLog
@@ -254,6 +263,13 @@ type Service struct {
 	modPreviews map[string]*modPreview
 	// clock is time.Now, or a test's clock.
 	clock func() time.Time
+	// secrets keeps the WebDAV password and backup passphrase
+	// (secretsStore opens it on first use).
+	secrets     secretstore.Store
+	secretsOnce sync.Once
+	// extraSecrets are secrets known only at run time (the WebDAV password
+	// and passphrase once used), masked in the log too.
+	extraSecrets []string
 	// autoBackupRun keeps scheduled backups one at a time;
 	// autoBackupFrom is when the loop's start delay is over;
 	// autoBackupTimes, in tests, replaces the start delay and the tick.
@@ -346,7 +362,8 @@ func New(cfg Config) (*Service, error) {
 		return nil, errors.New("daemon: no core")
 	}
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
-		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing()}
+		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing(),
+		secrets: cfg.Secrets}
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
 	s.netChanged = make(chan struct{}, 1)
 	if s.mobile() {
@@ -390,6 +407,7 @@ func New(cfg Config) (*Service, error) {
 	s.speed.load(filepath.Join(cfg.Home, "speeds.json"))
 	s.usage.load(filepath.Join(cfg.Home, "stats.json"))
 	s.delays.load(filepath.Join(cfg.Home, "delays.json"))
+	s.loadUnlock()
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -623,6 +641,7 @@ func (s *Service) apply(p *profile.Profile, dry bool, sm summary) (api.Change, e
 }
 
 func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupReason string) (api.Change, error) {
+	clearRestoredMarks(p)
 	// The new profile may bring other network policies: build with the
 	// overlay it gives, and keep that only if the change is applied.
 	prevOv := s.netOv
@@ -862,7 +881,7 @@ func (s *Service) Status() api.Status {
 	st := api.Status{
 		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
 		Running: s.core.Running(), Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
-		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform, AutoBackup: s.autoBackupSupported()},
+		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform, AutoBackup: s.autoBackupSupported(), Unlock: !s.mobile()},
 		NetworkPolicy: s.netOv.policy,
 		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}
@@ -994,6 +1013,9 @@ func (s *Service) StopPreview() api.Change {
 
 // Stop stops the core and restores the system proxy if Linker set it.
 func (s *Service) Stop() (api.Change, error) {
+	// A service check needs the core: stop it first, so its lines do not
+	// come back as failed (and cached so) because the core went away.
+	s.stopUnlockRun()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ch := sum(api.SumCoreStopped, "core stopped").change(api.Change{Applied: true, Revision: s.rev})
@@ -1463,6 +1485,17 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 	res := api.ImportResult{Format: parsed.Format, Skipped: parsed.Skipped, Imported: []string{}}
 	var fresh []node.Node
 	for _, n := range parsed.Nodes {
+		// A node restored without credentials is filled in by the same
+		// node (name and destination) with them: its place in groups and
+		// rules stays.
+		if i := slices.IndexFunc(p.Proxies, func(e profile.ProxyEntry) bool {
+			return e.URI == "" && e.Node.MissingCredentials && e.Node.Name == n.Name && node.SameDestination(e.Node, n)
+		}); i >= 0 && n.Supplies(fillFields(p.Proxies[i].Node, n)) {
+			n.MissingCredentials, n.MissingFields = false, nil
+			p.Proxies[i] = profile.ProxyEntry{Node: n}
+			res.Filled = append(res.Filled, n.Name)
+			continue
+		}
 		k := nodeKey(n)
 		if name, ok := have[k]; ok {
 			res.Skipped = append(res.Skipped, node.SkippedItem{Item: n.Name, Reason: fmt.Sprintf("already in the profile as %q", name)})
@@ -1476,7 +1509,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		p.Proxies = append(p.Proxies, profile.ProxyEntry{Node: n})
 		res.Imported = append(res.Imported, n.Name)
 	}
-	if len(nodes) == 0 {
+	if len(nodes) == 0 && len(res.Filled) == 0 {
 		if len(parsed.Nodes) > 0 {
 			// Every node is there already: nothing to do, not an error.
 			res.Change = unchanged(sum(api.SumNodesImported, "imported %d node(s)", "count", 0).change(api.Change{DryRun: req.DryRun, Applied: !req.DryRun, Revision: s.rev}))
@@ -1492,7 +1525,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		}
 	}
 	before := s.prof
-	ch, err := s.apply(p, req.DryRun, sum(api.SumNodesImported, "imported %d node(s)", "count", len(nodes)))
+	ch, err := s.apply(p, req.DryRun, sum(api.SumNodesImported, "imported %d node(s)", "count", len(nodes)+len(res.Filled)))
 	if err == nil && ch.Applied {
 		if sel := s.autoPick(before, "lines imported"); sel != nil {
 			ch.Selected = sel
@@ -2185,5 +2218,25 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 	}
 	if lists := s.dueRuleLists(); len(lists) > 0 {
 		_, _ = s.UpdateRuleLists(ctx, lists)
+	}
+}
+
+// fillFields is what an imported node must have to fill the marked node
+// m: the fields m is missing, or for a mark without that list, whatever
+// credentials the imported node has (none: it fills nothing).
+func fillFields(m, n node.Node) []string {
+	if len(m.MissingFields) > 0 {
+		return m.MissingFields
+	}
+	return n.CredentialFields()
+}
+
+// clearRestoredMarks drops node.MissingCredentials from nodes that have
+// their credentials again (given by hand after a restore).
+func clearRestoredMarks(p *profile.Profile) {
+	for i := range p.Proxies {
+		if n := &p.Proxies[i].Node; n.MissingCredentials && n.Supplies(n.MissingFields) {
+			n.MissingCredentials, n.MissingFields = false, nil
+		}
 	}
 }

@@ -268,7 +268,9 @@ func (c *compiler) run() (*Result, error) {
 		for _, w := range nc.Warnings {
 			c.warn("node %q: %s", n.Name, w)
 		}
-		if v := r.Chains[n.Name]; v != "" {
+		if v := r.Chains[n.Name]; v != "" && !n.MissingCredentials {
+			// (A node without credentials is a block outbound, which has
+			// no detour: it goes nowhere, through nothing.)
 			// Proxy chain: the node's own connection goes out via v. For a
 			// node behind ShadowTLS that is the ShadowTLS layer, which dials
 			// the server; for WireGuard, the endpoint.
@@ -1077,6 +1079,13 @@ func ShadowTLSTag(node string) string { return node + "/shadow-tls" }
 // NodeConfig converts one node into sing-box outbounds or an endpoint.
 func NodeConfig(n node.Node) (*NodeObjects, error) {
 	res := &NodeObjects{}
+	if n.MissingCredentials {
+		// Restored without its credentials: an outbound that refuses
+		// every connection, so nothing (no placeholder) reaches the server.
+		res.Outbounds = append(res.Outbounds, obj{"type": "block", "tag": n.Name})
+		res.Warnings = append(res.Warnings, "has no password, UUID or key (restored from a backup without them); it refuses connections until they are given")
+		return res, nil
+	}
 	if n.TLS != nil && n.TLS.Fingerprint != "" && !contains(node.Fingerprints, n.TLS.Fingerprint) {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("uTLS fingerprint %q is unknown; using chrome", n.TLS.Fingerprint))
 		t := *n.TLS

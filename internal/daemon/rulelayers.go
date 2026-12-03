@@ -32,7 +32,11 @@ func ruleLayers(names []string, origin []int, layerOf func(int) string) map[stri
 
 // startCore starts cfg, the config the latest build made, and keeps that
 // build's rule layers for the connections it routes. Callers hold s.mu.
+//
+// A service check needs a core that stays up: a start or reload stops
+// it, so its lines do not come back failed (and cached so) mid-reload.
 func (s *Service) startCore(cfg []byte) error {
+	s.stopUnlockRun()
 	if err := s.core.Start(cfg); err != nil {
 		return err
 	}

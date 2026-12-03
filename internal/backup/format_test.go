@@ -91,30 +91,43 @@ func TestFullRoundTripAndShareURI(t *testing.T) {
 		t.Fatal("runtime state entered backup")
 	}
 }
-func TestPublicRestorePreservesNewSecretsAndBlocksMissing(t *testing.T) {
+
+// A public backup keeps this computer's secret for a node of the same
+// name and destination; without one, the node is restored marked
+// missing_credentials (it connects nowhere), never with a secret meant
+// for another server. A missing subscription address still blocks.
+func TestPublicRestorePreservesNewSecretsAndMarksMissing(t *testing.T) {
 	p := testProfile()
 	d, _ := Export(p, nil, nil, false)
 	p.Proxies[0].Password = "new-fixture-password"
-	got, issues, err := prepareT(d, p)
-	if err != nil || len(issues) > 0 || got.Proxies[0].Password != "new-fixture-password" {
+	prep, err := Prepare(d, p, nil)
+	if err != nil || len(prep.Issues) > 0 || len(prep.MissingCredentials) > 0 || prep.Profile.Proxies[0].Password != "new-fixture-password" || prep.Profile.Proxies[0].MissingCredentials {
 		t.Fatal("existing secrets were overwritten")
 	}
-	_, issues, err = prepareT(d, profile.Default())
+	prep, err = Prepare(d, profile.Default(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Contains(issues, "node: test-node") || !slices.Contains(issues, "subscription: test-sub") {
-		t.Fatal("missing identities were not listed")
+	if !slices.Contains(prep.MissingCredentials, "test-node") || !prep.Profile.Proxies[0].MissingCredentials || prep.Profile.Proxies[0].Password != "" ||
+		slices.Contains(prep.Issues, "node: test-node") || !slices.Contains(prep.Issues, "subscription: test-sub") {
+		t.Fatalf("missing: %v, issues: %v", prep.MissingCredentials, prep.Issues)
 	}
+	// Another server: the password stays here.
 	p.Proxies[0].Server = "192.0.2.2"
-	_, issues, err = prepareT(d, p)
-	if err != nil || !slices.Contains(issues, "node: test-node") {
+	prep, err = Prepare(d, p, nil)
+	if err != nil || !slices.Contains(prep.MissingCredentials, "test-node") || prep.Profile.Proxies[0].Password != "" {
 		t.Fatal("credentials were copied to a changed server identity")
+	}
+	// Other public fields may differ: same name and destination keep it.
+	p = testProfile()
+	p.Proxies[0].UDPOverTCP = !p.Proxies[0].UDPOverTCP
+	if prep, err = Prepare(d, p, nil); err != nil || len(prep.MissingCredentials) > 0 || prep.Profile.Proxies[0].Password == "" {
+		t.Fatalf("same destination: %v %v", prep.MissingCredentials, err)
 	}
 	p = testProfile()
 	p.Proxies[0].Password = ""
-	_, issues, err = prepareT(d, p)
-	if err != nil || !slices.Contains(issues, "node: test-node") {
+	prep, err = Prepare(d, p, nil)
+	if err != nil || !slices.Contains(prep.MissingCredentials, "test-node") {
 		t.Fatal("missing credential field accepted")
 	}
 }

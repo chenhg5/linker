@@ -20,12 +20,13 @@ import (
 type fileStore struct {
 	dir  string
 	note string
+	code string
 }
 
 // NewFileStore is the encrypted file store in dir.
 func NewFileStore(dir string) Store { return &fileStore{dir: dir} }
 
-func (f *fileStore) Info() Info { return Info{Kind: KindFile, Note: f.note} }
+func (f *fileStore) Info() Info { return Info{Kind: KindFile, Note: f.note, Code: f.code} }
 
 func (f *fileStore) path(name string) string { return filepath.Join(f.dir, name+".secret") }
 
