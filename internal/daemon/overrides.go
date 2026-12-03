@@ -78,9 +78,10 @@ func toStringMap(v any) map[string]string {
 // an error, and so is an added node that now goes to another server. It
 // returns the patches (HeaderKey) whose header values it put back, for
 // pinHeaders.
-func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]string, error) {
+func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) (keptSecrets, error) {
+	var kept keptSecrets
 	if o.Nodes == nil {
-		return nil, nil
+		return kept, nil
 	}
 	var saved *profile.Override
 	for i := range cur {
@@ -92,10 +93,11 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]string
 	if saved != nil && saved.Nodes != nil {
 		savedAdd = saved.Nodes.Add
 	}
-	if err := mergeEntrySecrets(o.Nodes.Add, savedAdd); err != nil {
-		return nil, err
+	nodes, err := mergeEntrySecrets(o.Nodes.Add, savedAdd)
+	if err != nil {
+		return kept, err
 	}
-	var kept []string
+	kept.nodes = nodes
 	for i, pt := range o.Nodes.Patch {
 		h, ok := pt.Set[headersKey]
 		if !ok {
@@ -124,7 +126,7 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]string
 			if v == secretPlaceholder {
 				ov, ok := old[k]
 				if !ok {
-					return nil, placeholderErr(o.Name, "header "+k+" of the patch for "+pt.Match+" has no saved value; give the value")
+					return kept, placeholderErr(o.Name, "header "+k+" of the patch for "+pt.Match+" has no saved value; give the value")
 				}
 				v = ov
 			}
@@ -133,9 +135,59 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]string
 		set := maps.Clone(pt.Set)
 		set[headersKey] = out
 		o.Nodes.Patch[i].Set = set
-		kept = append(kept, profile.HeaderKey(o.Name, pt.Match))
+		kept.headers = append(kept.headers, profile.HeaderKey(o.Name, pt.Match))
 	}
 	return kept, nil
+}
+
+// keptSecrets is what a save put back from placeholders: the nodes whose
+// secrets it kept (by name) and the header patches (HeaderKey).
+type keptSecrets struct{ nodes, headers []string }
+
+func (k *keptSecrets) add(o keptSecrets) {
+	k.nodes = append(k.nodes, o.nodes...)
+	k.headers = append(k.headers, o.headers...)
+}
+
+// keepSecrets finishes a save that kept secrets from placeholders: header
+// patches are pinned (pinHeaders), and a node whose secret was kept must
+// still reach its server the same way. Sending it via another node or
+// group, or turning off its certificate checks, would let whoever runs
+// that node or sits on the path read the secret, so either needs the
+// secret given again. Callers hold s.mu.
+func (s *Service) keepSecrets(p *profile.Profile, kept keptSecrets) error {
+	s.pinHeaders(p, kept.headers)
+	if len(kept.nodes) == 0 {
+		return nil
+	}
+	before, _, _, err := s.overrideState(s.prof)
+	if err != nil {
+		return nil // nothing to compare with; the secret stays where it was saved
+	}
+	after, _, _, err := s.overrideState(p)
+	if err != nil {
+		return nil // the change fails on its own
+	}
+	insecure := func(r *profile.Resolved) map[string]bool {
+		out := map[string]bool{}
+		for _, n := range r.Nodes {
+			out[n.Name] = n.TLS != nil && n.TLS.Insecure
+		}
+		return out
+	}
+	bi, ai := insecure(before), insecure(after)
+	for _, name := range kept.nodes {
+		if _, ok := ai[name]; !ok {
+			continue
+		}
+		if after.Chains[name] != before.Chains[name] {
+			return placeholderErr(name, "the node now connects via another node or group; give its password or key again")
+		}
+		if ai[name] && !bi[name] {
+			return placeholderErr(name, "certificate checks are now off for the node; give its password or key again")
+		}
+	}
+	return nil
 }
 
 // pinHeaders sets, for every patch of p with transport.headers, the
@@ -308,8 +360,7 @@ func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
 		} else {
 			p.Overrides = append(p.Overrides, o)
 		}
-		s.pinHeaders(p, kept)
-		return nil
+		return s.keepSecrets(p, kept)
 	})
 }
 

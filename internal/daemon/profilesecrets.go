@@ -131,18 +131,20 @@ func wholeMasked(uri, name string) string {
 // fields and links, by subscription name for URLs. A placeholder that has
 // no original (a new or renamed node or subscription, a link changed while
 // masked) is an error: it must never be saved as a password. It returns
-// the override patches whose header values it kept, for pinHeaders.
-func mergeSecrets(p, cur *profile.Profile) ([]string, error) {
-	if err := mergeEntrySecrets(p.Proxies, cur.Proxies); err != nil {
-		return nil, err
+// what it kept, for keepSecrets.
+func mergeSecrets(p, cur *profile.Profile) (keptSecrets, error) {
+	var kept keptSecrets
+	nodes, err := mergeEntrySecrets(p.Proxies, cur.Proxies)
+	if err != nil {
+		return kept, err
 	}
-	var kept []string
+	kept.nodes = nodes
 	for i := range p.Overrides {
 		k, err := mergeOverrideSecrets(&p.Overrides[i], cur.Overrides)
 		if err != nil {
-			return nil, err
+			return kept, err
 		}
-		kept = append(kept, k...)
+		kept.add(k)
 	}
 	subs := map[string]string{}
 	for _, s := range cur.Subscriptions {
@@ -156,14 +158,16 @@ func mergeSecrets(p, cur *profile.Profile) ([]string, error) {
 			p.Subscriptions[i].URL = orig
 			continue
 		}
-		return nil, placeholderErr(s.Name, "a new or renamed subscription needs its full address")
+		return kept, placeholderErr(s.Name, "a new or renamed subscription needs its full address")
 	}
 	return kept, nil
 }
 
 // mergeEntrySecrets puts the saved secrets back into entries (by node
-// name, from cur) where they are placeholders.
-func mergeEntrySecrets(entries, cur []profile.ProxyEntry) error {
+// name, from cur) where they are placeholders, and returns the names of
+// the nodes it put secrets back into.
+func mergeEntrySecrets(entries, cur []profile.ProxyEntry) ([]string, error) {
+	var kept []string
 	byName := map[string]profile.ProxyEntry{}
 	for _, e := range cur {
 		byName[entryName(e)] = e
@@ -177,24 +181,25 @@ func mergeEntrySecrets(entries, cur []profile.ProxyEntry) error {
 			}
 			if ok && orig.URI != "" && maskURI(orig.URI) == e.URI {
 				entries[i].URI = orig.URI
+				kept = append(kept, name)
 				continue
 			}
-			return placeholderErr(name, "show secrets and edit the link with them, or paste the full link")
+			return nil, placeholderErr(name, "show secrets and edit the link with them, or paste the full link")
 		}
 		if !hasPlaceholder(e.Node) {
 			continue
 		}
 		if !ok {
-			return placeholderErr(name, "a new or renamed node needs its own password or key")
+			return nil, placeholderErr(name, "a new or renamed node needs its own password or key")
 		}
 		on, err := orig.Resolve()
 		if err != nil {
-			return placeholderErr(name, "show secrets and edit with them")
+			return nil, placeholderErr(name, "show secrets and edit with them")
 		}
 		// A saved secret goes only where it went before: changing the
 		// protocol, server, port, SNI or host needs the secret again.
 		if !sameDestination(e.Node, on) {
-			return placeholderErr(name, "the node now goes to another server; give its password or key again")
+			return nil, placeholderErr(name, "the node now goes to another server; give its password or key again")
 		}
 		n := &entries[i].Node
 		if t := n.Transport; t != nil && hasHeaderPlaceholder(t.Headers) {
@@ -207,7 +212,7 @@ func mergeEntrySecrets(entries, cur []profile.ProxyEntry) error {
 						ov, ok = on.Transport.Headers[k]
 					}
 					if !ok {
-						return placeholderErr(name, "header "+k+" has no saved value; give the value")
+						return nil, placeholderErr(name, "header "+k+" has no saved value; give the value")
 					}
 					v = ov
 				}
@@ -253,10 +258,11 @@ func mergeEntrySecrets(entries, cur []profile.ProxyEntry) error {
 			n.ShadowTLS = &st
 		}
 		if !ok {
-			return placeholderErr(name, "show secrets and edit with them")
+			return nil, placeholderErr(name, "show secrets and edit with them")
 		}
+		kept = append(kept, name)
 	}
-	return nil
+	return kept, nil
 }
 
 // entryName is the name of a profile node entry, also for a share link
