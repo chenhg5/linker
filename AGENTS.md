@@ -16,6 +16,7 @@ internal/compile        profile -> sing-box JSON (pure, no core dependency)
 internal/core           Core interface; core/singbox embeds sing-box
 internal/route          offline "which rule / node would this request use" explainer
 internal/sysproxy       OS proxy settings (_darwin.go, _windows.go, _other.go)
+internal/secretstore    small secrets kept for later (macOS keychain, Windows DPAPI, else an encrypted file)
 internal/daemon         Service (all operations) and the HTTP API server
 internal/api            JSON contract shared by daemon and clients
 internal/client         Go client for the daemon API
