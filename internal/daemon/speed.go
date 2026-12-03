@@ -169,7 +169,7 @@ func (s *Service) pickBySpeed(ctx context.Context, dry bool) (api.SpeedPick, err
 		return api.SpeedPick{}, errorf(api.CodeUnsupported, "", "this core cannot measure download speed")
 	}
 	if !s.core.Running() {
-		return api.SpeedPick{}, errorf(api.CodeUnavailable, "turn Linker on first", "Linker is off")
+		return api.SpeedPick{}, actFirst(errorf(api.CodeUnavailable, "turn Linker on first", "Linker is off"))
 	}
 	s.mu.Lock()
 	r, err := s.resolve(s.prof)

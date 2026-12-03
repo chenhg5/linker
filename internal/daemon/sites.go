@@ -640,7 +640,7 @@ func (s *Service) AddRuleList(ctx context.Context, req api.RuleListAdd) (api.Cha
 	if name == "" {
 		name = listName(u, taken)
 	} else if taken(name) {
-		return api.Change{}, reason(errorf(api.CodeConflict, "choose another name, or remove the old list", "a rule list named %q exists", name), api.ReasonRuleListExists, "name", name)
+		return api.Change{}, reason(actFirst(errorf(api.CodeConflict, "choose another name, or remove the old list", "a rule list named %q exists", name)), api.ReasonRuleListExists, "name", name)
 	} else if strings.ContainsAny(name, ",/\\") {
 		return api.Change{}, errorf(api.CodeBadRequest, "leave out commas and slashes", "name %q", name)
 	}

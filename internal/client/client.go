@@ -28,8 +28,9 @@ func New(home string) (*Client, error) {
 	ep, err := daemon.ReadEndpoint(home)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
+			// Not transient: nothing answers until someone starts Linker.
 			return nil, &api.Error{Code: api.CodeUnavailable, Message: "linker daemon is not running",
-				Suggestion: "start it with `linker daemon run` (or open the Linker app)", Retryable: true}
+				Suggestion: "start it with `linker daemon run` (or open the Linker app)"}
 		}
 		return nil, &api.Error{Code: api.CodeUnavailable, Message: "cannot read daemon file: " + err.Error(), Retryable: true}
 	}

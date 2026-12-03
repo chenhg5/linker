@@ -278,11 +278,11 @@ func (s *Service) RestoreBackup(req api.RestoreRequest) (result api.RestoreResul
 	v, ok := s.restorePreviews[req.PreviewID]
 	if !ok || time.Now().After(v.Until) {
 		delete(s.restorePreviews, req.PreviewID)
-		return api.RestoreResult{}, errorf(api.CodeConflict, "preview the backup again", "restore preview is missing or expired")
+		return api.RestoreResult{}, actFirst(errorf(api.CodeConflict, "preview the backup again", "restore preview is missing or expired"))
 	}
 	if v.Base != s.backupBaseLocked() {
 		delete(s.restorePreviews, req.PreviewID)
-		return api.RestoreResult{}, errorf(api.CodeConflict, "preview the current configuration again", "configuration or group choices changed after preview")
+		return api.RestoreResult{}, actFirst(errorf(api.CodeConflict, "preview the current configuration again", "configuration or group choices changed after preview"))
 	}
 	originalSubs := s.subs
 	s.subs = maps.Clone(s.subs)
@@ -406,7 +406,7 @@ func (s *Service) fetchPreviewSubscriptionsLocked(ctx context.Context, p *profil
 		}
 	}()
 	if base != s.backupBaseLocked() {
-		return nil, nil, errorf(api.CodeConflict, "preview again", "configuration changed while subscriptions were being checked")
+		return nil, nil, actFirst(errorf(api.CodeConflict, "preview again", "configuration changed while subscriptions were being checked"))
 	}
 	return fetched, issues, nil
 }

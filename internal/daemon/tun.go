@@ -88,7 +88,7 @@ func (s *Service) InstallHelper() error {
 		}
 		time.Sleep(300 * time.Millisecond)
 	}
-	return errorf(api.CodeUnavailable, "check `linker helper status`; reinstalling may help", "the Linker Helper was installed but does not answer")
+	return actFirst(errorf(api.CodeUnavailable, "check `linker helper status`; reinstalling may help", "the Linker Helper was installed but does not answer"))
 }
 
 // dnsPortBusy: enhanced mode failed because its DNS listener's port 53 is

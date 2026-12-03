@@ -104,7 +104,7 @@ func (s *Service) Connections() (api.ConnectionList, error) {
 		return api.ConnectionList{}, errorf(api.CodeUnsupported, "", "this core does not report connections")
 	}
 	if !s.core.Running() {
-		return api.ConnectionList{}, errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running")
+		return api.ConnectionList{}, actFirst(errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running"))
 	}
 	conns, err := st.Connections()
 	if err != nil {
@@ -118,7 +118,7 @@ func (s *Service) Connections() (api.ConnectionList, error) {
 func (s *Service) CloseConnections(req api.CloseRequest) (api.Change, error) {
 	st, ok := s.core.(core.Stats)
 	if !ok || !s.core.Running() {
-		return api.Change{}, reason(errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running"), api.ReasonCoreNotRunning)
+		return api.Change{}, reason(actFirst(errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running")), api.ReasonCoreNotRunning)
 	}
 	if req.ID == "" && !req.All {
 		return api.Change{}, errorf(api.CodeBadRequest, "pass id or all", "nothing to close")

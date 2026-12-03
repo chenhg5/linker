@@ -467,10 +467,19 @@ func (s *Service) saveSub(name string, c *subCache) error {
 
 func (s *Service) subNodes(name string) []node.Node { return s.loadSub(name).Nodes }
 
-// errorf builds an API error.
+// errorf builds an API error. Unavailable and conflict errors are
+// retryable unless marked with actFirst.
 func errorf(code, suggestion, format string, a ...any) *api.Error {
 	return &api.Error{Code: code, Message: fmt.Sprintf(format, a...), Suggestion: suggestion,
 		Retryable: code == api.CodeUnavailable || code == api.CodeConflict}
+}
+
+// actFirst marks e as not retryable as it is: something must change first
+// (turn Linker on, preview again, pick another name), which the suggestion
+// says. Retrying unchanged fails the same way.
+func actFirst(e *api.Error) *api.Error {
+	e.Retryable = false
+	return e
 }
 
 // build resolves, compiles and checks p, with the network policy's
@@ -602,7 +611,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		}
 		if err := s.core.Start(cfg); err != nil {
 			s.lastErr = err.Error()
-			return ch, errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err)
+			return ch, actFirst(errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err))
 		}
 		s.reselect()
 		ch.Reloaded = true
@@ -639,7 +648,7 @@ func (s *Service) pickCore(p *profile.Profile) error {
 	remote := s.wantRemote(p)
 	if err := sw.UseRemote(remote); err != nil {
 		if errors.Is(err, dual.ErrNoHelper) {
-			return errorf(api.CodeUnavailable, "install the Linker Helper: the app asks for the administrator password once (or run `sudo linker helper install`)", "enhanced mode needs the Linker Helper, which is not running")
+			return actFirst(errorf(api.CodeUnavailable, "install the Linker Helper: the app asks for the administrator password once (or run `sudo linker helper install`)", "enhanced mode needs the Linker Helper, which is not running"))
 		}
 		return errorf(api.CodeInternal, "", "switching cores: %v", err)
 	}
@@ -833,6 +842,9 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 		hint := "check that remote rule sets can be downloaded"
 		e := errorf(api.CodeUnavailable, hint, "%v", err)
 		if issue := portIssue(err.Error(), s.prof); issue != nil {
+			// Another program holds the port: it stays busy until it quits
+			// or Linker moves.
+			actFirst(e)
 			s.startIssue = issue
 			free := issue.FreeListen
 			if free == "" {
@@ -1104,7 +1116,7 @@ func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if req.Revision != "" && req.Revision != s.rev {
-		return api.Change{}, reason(errorf(api.CodeConflict, "fetch the profile again and reapply your edit", "profile changed: revision is %s, you sent %s", s.rev, req.Revision), api.ReasonProfileConflict)
+		return api.Change{}, reason(actFirst(errorf(api.CodeConflict, "fetch the profile again and reapply your edit", "profile changed: revision is %s, you sent %s", s.rev, req.Revision)), api.ReasonProfileConflict)
 	}
 	p, err := profile.Parse([]byte(req.YAML))
 	if err != nil {
@@ -1501,7 +1513,7 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 		return api.TestResult{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
 	if !s.core.Running() {
-		return api.TestResult{}, errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running")
+		return api.TestResult{}, actFirst(errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running"))
 	}
 	names := req.Names
 	if req.Group != "" {
