@@ -110,7 +110,9 @@ for c in 1 2 3 4 5; do
 	again
 	within 20 visible || { echo "  cycle $c: not shown again"; break; }
 	within 20 webview || { echo "  cycle $c: no web process after opening"; break; }
-	n=$(pgrep -fc WebKitWebProcess); [ "$n" -gt "$most" ] && most=$n
+	# By process name: with WebKit's sandbox on, bubblewrap's wrappers carry
+	# "WebKitWebProcess" in their command line too.
+	n=$(ps -eo comm= | grep -c '^WebKitWebProce'); [ "$n" -gt "$most" ] && most=$n
 	cycles=$c
 done
 last=$(rss)
