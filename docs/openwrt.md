@@ -21,6 +21,8 @@ opkg update
 opkg install /tmp/linker_<version>_openwrt_arm64.ipk
 ```
 
+The package installs on any CPU, so pick the right file: if it is for another CPU, the install stops with a message saying which file this router needs (remove it with `opkg remove linker` and install that one).
+
 The service starts at once and at every boot. Its data, including the profile, is in `/etc/linker`; it is kept across package upgrades and sysupgrade.
 
 ## Set it up
@@ -55,7 +57,7 @@ From then on, every device on `br-lan` goes through Linker's rules. `linker requ
 | Option | Default | |
 |---|---|---|
 | `enabled` | `1` | start at boot |
-| `lan_dns` | `0` | dnsmasq forwards the LAN's DNS to Linker while it runs (a file in `/tmp`, removed when Linker stops and at reboot) |
+| `lan_dns` | `0` | dnsmasq forwards the LAN's DNS to Linker while it runs (a file in `/tmp`). When the daemon exits for any reason (stopped, crashed, or procd gave up restarting it) the file is removed and dnsmasq answers from its usual upstream again, so the LAN keeps DNS |
 | `dns_server` | `127.0.0.1#1053` | where dnsmasq forwards; matches `gateway.dns_listen` |
 | `memlimit` | empty | the daemon's `GOMEMLIMIT`; empty is a quarter of the RAM, between 32 and 256 MiB |
 
@@ -70,4 +72,4 @@ If the daemon exits, procd starts it again and it resumes the core. Stopping the
 
 ## Updates and removal
 
-Install a newer `.ipk` the same way; the profile stays. Linker does not update itself on a router. `opkg remove linker` stops it and removes the program; `/etc/linker` and an edited `/etc/config/linker` remain until you delete them.
+Install a newer `.ipk` the same way; the profile stays. Linker does not update itself on a router and does not look for new releases (the service runs `linker daemon run --no-updates`). `opkg remove linker` stops it and removes the program; `/etc/linker` and an edited `/etc/config/linker` remain until you delete them.

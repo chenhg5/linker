@@ -261,7 +261,11 @@ jobs:
       - name: Install and run in OpenWrt 24.10
         run: |
           OPENWRT_DEPENDS=libc sh scripts/openwrt-package.sh test amd64 bin/openwrt/linker-amd64
-          sh scripts/openwrt-package-test.sh dist/linker_test_openwrt_amd64.ipk
+          # The start of the arm64 binary: an ELF this container cannot run
+          # (even where an emulator is registered), packaged as for arm64.
+          head -c 65536 bin/openwrt/linker-arm64 > "$RUNNER_TEMP/linker-arm64-head" && chmod +x "$RUNNER_TEMP/linker-arm64-head"
+          OPENWRT_DEPENDS=libc sh scripts/openwrt-package.sh wrongcpu arm64 "$RUNNER_TEMP/linker-arm64-head"
+          OPENWRT_WRONG_ARCH_IPK=dist/linker_wrongcpu_openwrt_arm64.ipk sh scripts/openwrt-package-test.sh dist/linker_test_openwrt_amd64.ipk
 
   gateway-e2e:
     # Router mode end to end: a LAN device behind a "router" namespace whose

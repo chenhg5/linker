@@ -132,13 +132,18 @@ func init() {
 			Flags: []FlagSpec{
 				{Name: "addr", Kind: KindString, Default: defaultAPIAddr(), Usage: "API listen address (loopback)"},
 				{Name: "helper-label", Kind: KindString, Default: defaultHelperLabel(), Usage: "the Linker Helper to use for enhanced mode"},
+				{Name: "no-updates", Kind: KindBool, Usage: "never look for Linker releases (a package manager updates this Linker, as on OpenWrt)"},
 			},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				if NewCore == nil {
 					return nil, &api.Error{Code: api.CodeUnsupported, Message: "this build has no proxy core"}
 				}
+				noUpdates := ""
+				if e.Bool("no-updates") {
+					noUpdates = "this Linker is updated by its package manager"
+				}
 				s, err := daemon.New(daemon.Config{Home: e.Home, Core: DaemonCore(NewCore(), e.Str("helper-label")),
-					HelperSetup: helperSetup(e.Str("helper-label")), InstallHelper: helperInstaller(e.Str("helper-label"))})
+					HelperSetup: helperSetup(e.Str("helper-label")), InstallHelper: helperInstaller(e.Str("helper-label")), NoUpdates: noUpdates})
 				if err != nil {
 					return nil, err
 				}

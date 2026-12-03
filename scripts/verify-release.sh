@@ -248,10 +248,10 @@ case "$OS" in
         tar -xzf "$WORK/ipk/control.tar.gz" -C "$WORK/ipk/control" && tar -xzf "$WORK/ipk/data.tar.gz" -C "$WORK/ipk/data"; then
         v=$(sed -n 's/^Version: //p' "$WORK/ipk/control/control")
         if [ "$v" = "$PLAIN" ]; then result ok "ipk version" "$v"; else result fail "ipk version" "'$v', want $PLAIN"; fi
-        if [ -x "$WORK/ipk/data/etc/init.d/linker" ] && [ -f "$WORK/ipk/data/etc/config/linker" ] && grep -qx /etc/config/linker "$WORK/ipk/control/conffiles"; then
-          result ok "ipk contents" "procd init script, UCI config kept as conffile"
+        if [ -x "$WORK/ipk/data/etc/init.d/linker" ] && [ -x "$WORK/ipk/data/usr/libexec/linker-run" ] && [ -f "$WORK/ipk/data/etc/config/linker" ] && grep -qx /etc/config/linker "$WORK/ipk/control/conffiles"; then
+          result ok "ipk contents" "procd init script and runner, UCI config kept as conffile"
         else
-          result fail "ipk contents" "init script, /etc/config/linker or conffiles missing"
+          result fail "ipk contents" "init script, linker-run, /etc/config/linker or conffiles missing"
         fi
         version_of "$WORK/ipk/data/usr/bin/linker" "ipk CLI"
       else
