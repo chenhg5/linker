@@ -470,3 +470,29 @@ func TestOverrideSetYAML(t *testing.T) {
 		t.Fatalf("list %+v", l)
 	}
 }
+
+// A saved change names the recovery point it made, for an Undo; a dry run
+// makes none.
+func TestOverrideChangeNamesItsRecoveryPoint(t *testing.T) {
+	s, _, _ := newTempService(t)
+	o := parseOverride(t, `{name: Undoable, rules: {prepend: ["DOMAIN,u.example,DIRECT"]}}`)
+	pre, err := s.SetOverride(api.OverrideSet{Override: o, DryRun: true})
+	if err != nil || pre.BackupID != "" {
+		t.Fatalf("dry run: %q %v", pre.BackupID, err)
+	}
+	ch, err := s.SetOverride(api.OverrideSet{Override: o})
+	if err != nil || ch.BackupID == "" || ch.BackupAt == nil {
+		t.Fatalf("set: %+v %v", ch.Change, err)
+	}
+	l, err := s.ListBackups()
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, b := range l.Backups {
+		found = found || b.ID == ch.BackupID
+	}
+	if !found {
+		t.Fatalf("recovery point %s not listed", ch.BackupID)
+	}
+}

@@ -121,6 +121,8 @@ export interface Change {
   summary_args?: Record<string, string>;
   warnings?: string[];
   selected?: { group: string; member: string }; // a line the change picked on its own
+  backup_id?: string; // the recovery point saved just before the change: what Undo restores
+  backup_at?: string;
 }
 
 export interface StartIssue {

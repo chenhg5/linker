@@ -144,6 +144,10 @@ type Change struct {
 	// ChangesMore counts the items left out of Changes, which keeps the
 	// first MaxChangeItems (an import of thousands of lines).
 	ChangesMore int `json:"changes_more,omitempty"`
+	// BackupID and BackupAt name the recovery point saved just before the
+	// change, when it saved one: what an Undo restores.
+	BackupID string     `json:"backup_id,omitempty"`
+	BackupAt *time.Time `json:"backup_at,omitempty"`
 }
 
 // MaxChangeItems bounds Change.Changes.

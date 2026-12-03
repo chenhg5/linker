@@ -620,11 +620,15 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		}
 		currentOverlay := s.netOv
 		s.netOv = prevOv
-		_, backupErr := s.saveBackupLocked(backupReason)
+		info, backupErr := s.saveBackupLocked(backupReason)
 		s.netOv = currentOverlay
 		if backupErr != nil {
 			s.netOv = prevOv
 			return api.Change{}, backupErr
+		}
+		if info.ID != "" {
+			at := info.CreatedAt
+			ch.BackupID, ch.BackupAt = info.ID, &at
 		}
 	}
 	if err := p.Save(s.profilePath()); err != nil {

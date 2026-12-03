@@ -59,24 +59,16 @@ export function OverridesLink({ items, label, onOpen }: { items: OverrideInfo[];
 // ---- Undo: the recovery point a change saved ----
 
 // useUndoToast says what a change did, with an Undo that restores the
-// recovery point the change saved first (Settings › Backup & restore keeps
-// them all). The point is the newest one saved for this change, named by
-// its time so the person knows what Undo goes back to.
+// recovery point the change saved first (backup_id in the change; Settings ›
+// Backup & restore keeps them all), named by its time so the person knows
+// what Undo goes back to.
 function useUndoToast(after: () => void) {
   const { t, lang } = useT();
   const toast = useToast();
   const { refresh } = useApp();
   return async (ch: Change) => {
     const text = changeText(ch, t);
-    let point: { id: string; created_at: string } | undefined;
-    try {
-      const recent = Date.now() - 2 * 60 * 1000;
-      point = (await api.listBackups()).backups
-        .filter((b) => b.reason === ch.summary && Date.parse(b.created_at) >= recent)
-        .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
-    } catch {
-      // No Undo then; the change is made all the same.
-    }
+    const point = ch.backup_id && ch.backup_at ? { id: ch.backup_id, created_at: ch.backup_at } : undefined;
     if (!point) {
       toast.ok(text);
       return;
