@@ -127,6 +127,7 @@ error's `details` say what.
 | Route a site, a kind of site, or everything else | `linker site route --domain openai.com --via auto` | `route_site` |
 | Route one app (all its processes) | `linker app route --name ChatGPT --via US` | `route_app` |
 | Route a LAN device | `linker device route --ip 192.168.1.20 --via direct` | `route_device` |
+| Router mode: capture every LAN device (Linux router, daemon as root; only when the user asks) | `linker gateway on --interface br-lan --dry-run` / `gateway off` | `set_router_mode` |
 | Add / check / change / move / remove a rule | `linker rule add/check/set/move/remove` | `add_rule` / `check_rule` / `update_rule` / `move_rule` / `remove_rule` |
 | Subscribe to a rule list; update; remove | `linker rulelist add/update/remove` | `add_rule_list` / `update_rule_lists` / `remove_rule_list` |
 | Add, replace or remove a policy group | `linker group set/remove` | `set_group` / `remove_group` |
@@ -135,6 +136,8 @@ error's `details` say what.
 | Import nodes (links, base64, Clash YAML) | `linker node import --text "vless://..."` | `import_nodes` |
 | Remove nodes | `linker node remove --name N` | `remove_nodes` |
 | Replace nodes, groups and rules with a Surge .conf (saves a recovery point first; preview with --dry-run) | `linker profile import-surge --file surge.conf --dry-run` | `import_surge_profile` |
+| Same with a Clash or mihomo YAML | `linker profile import-clash --file config.yaml --dry-run` | `import_clash_profile` |
+| Read the whole profile YAML (secrets hidden); validate an edited copy without saving | `linker profile get` / `profile check --file p.yaml` | `get_profile` / `check_profile` |
 | Add / edit / preview / update / remove a subscription | `linker sub add/set/preview/update/remove` | `add_subscription` / `set_subscription` / `preview_subscription` / `update_subscriptions` / `remove_subscription` |
 | Switch by network | `linker netpolicy set/remove` | `set_network_policy` / `remove_network_policy` |
 | Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
@@ -151,6 +154,7 @@ error's `details` say what.
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |
 | Save a backup file of the configuration | `linker profile backup` | `export_profile_backup` |
 | Install an update (only when the user asks) | `linker update install` | `install_update {confirm: true}` |
+| Stop the update download under way | `linker update cancel` | `cancel_update` |
 
 Rule format: `TYPE,VALUE,POLICY`. `linker rule types` / `rule_types` lists the types (DOMAIN,
 DOMAIN-SUFFIX, PROCESS-NAME, SUBNET, AND/OR/NOT, ...). Policies are group names, node names,
