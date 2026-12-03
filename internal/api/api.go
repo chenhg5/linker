@@ -114,6 +114,9 @@ type Features struct {
 	// app (the core runs in the system VPN; there is no system proxy,
 	// Linker Helper, LAN port or update check), and empty on a desktop.
 	Platform string `json:"platform,omitempty"`
+	// AutoBackup: scheduled backups (GET /v1/backups/schedule) are made
+	// here. Not on the phones.
+	AutoBackup bool `json:"auto_backup,omitempty"`
 }
 
 // Change is the result of a state-changing request.
@@ -1311,6 +1314,9 @@ type Checkpoint struct {
 
 type BackupList struct {
 	Backups []backup.Info `json:"backups"`
+	// Unreadable are the IDs of backup files that could not be read
+	// (damaged or not Linker's): left out of Backups, never removed.
+	Unreadable []string `json:"unreadable,omitempty"`
 }
 type RestorePreviewRequest struct {
 	Data     string `json:"data,omitempty"`

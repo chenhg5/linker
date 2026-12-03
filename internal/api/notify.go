@@ -19,6 +19,7 @@ const (
 	EvNetPolicy       = "netpolicy.applied" // name: a network policy took effect on the network Linker is on
 	EvTempExpired     = "temp.expired"      // subject: a temporary rule ended
 	EvModuleUpdate    = "module.update"     // name: a newer version of a remote module waits to be applied
+	EvBackupFailed    = "backup.failed"     // count: scheduled backups failed this many times in a row (said once, until one works)
 )
 
 // Events lists every event code with the names of its values.
@@ -30,6 +31,7 @@ var Events = map[string][]string{
 	EvTUNFailed:       {"error"}, EvHelperLost: nil,
 	EvNetPolicy:   {"name"},
 	EvTempExpired: {"subject"}, EvModuleUpdate: {"name"},
+	EvBackupFailed: {"count"},
 }
 
 // Notification categories: each can be turned on or off.
@@ -42,13 +44,14 @@ const (
 	NoteTemporary    = "temporary"    // a temporary rule ended
 	NoteModules      = "modules"      // a module has a newer version to look at
 	NoteSmart        = "smart"        // a smart group moved to a member that scores better
+	NoteBackup       = "backup"       // scheduled backups keep failing
 )
 
 // NoteCategories are the categories in display order, and NoteDefaults
 // whether each is on when the person has not chosen.
 var (
-	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork, NoteTemporary, NoteModules, NoteSmart}
-	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false, NoteModules: true, NoteSmart: false}
+	NoteCategories = []string{NoteSubscription, NoteEnhanced, NoteUpdate, NoteFailover, NoteNetwork, NoteTemporary, NoteModules, NoteSmart, NoteBackup}
+	NoteDefaults   = map[string]bool{NoteSubscription: true, NoteEnhanced: true, NoteUpdate: true, NoteFailover: false, NoteNetwork: false, NoteTemporary: false, NoteModules: true, NoteSmart: false, NoteBackup: true}
 )
 
 // Notification is something Linker tells people about: made from a coded

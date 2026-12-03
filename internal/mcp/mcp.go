@@ -432,6 +432,18 @@ var tools = []tool{
 		}, "settings"), Annotations: changes, call: patch("/v1/notifications")},
 	{Name: "list_events", Description: "Recent routing decisions with reasons (speed picks with measured speeds, line switches, app route changes, reloads, moved connections). Use to explain why an app went through a line.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/events?limit=100")},
+	{Name: "get_auto_backup", Description: "The schedule of automatic configuration backups on this computer: on or off, interval, how many are kept, the last and next run and the last failure. The backups list with list_profile_backups (kind auto) and restore like recovery points.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/backups/schedule")},
+	{Name: "set_auto_backup", Description: "Change the automatic backup schedule; only the given fields change. interval: 6h, 12h, 24h or 7d; keep: 1 to 100 (older scheduled backups are removed); only_when_changed skips a backup when nothing changed since the last.",
+		InputSchema: schema(map[string]any{
+			"enabled":           boolean("make scheduled backups"),
+			"interval":          map[string]any{"type": "string", "enum": api.AutoBackupIntervals, "description": "how often"},
+			"keep":              map[string]any{"type": "integer", "description": "how many to keep, 1 to 100"},
+			"only_when_changed": boolean("skip when the configuration did not change"),
+			"dry_run":           boolean("show the schedule as it would be; change nothing"),
+		}), Annotations: changes, call: patch("/v1/backups/schedule")},
+	{Name: "run_auto_backup", Description: "Save an automatic backup of the configuration now, changed or not.",
+		InputSchema: schema(map[string]any{"dry_run": boolean("change nothing")}), Annotations: changes, call: post("/v1/backups/run")},
 	{Name: "get_logs", Description: "The latest log lines from the proxy core (and the Linker Helper in enhanced mode) and from Linker itself, oldest first, with secrets masked. Use to see why a connection, a subscription update or a start failed. level: that level and above (trace, debug, info, warn, error); source: core or linker; q: only lines with this text; since: the next of an earlier answer, for new lines only. The answer's level is what Linker keeps now (settings log_level).",
 		InputSchema: schema(map[string]any{
 			"level":  map[string]any{"type": "string", "enum": []string{"trace", "debug", "info", "warn", "error"}, "description": "this level and above"},

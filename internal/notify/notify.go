@@ -31,6 +31,7 @@ var rules = map[string]rule{
 	api.EvNetPolicy:       {api.NoteNetwork, "settings"},
 	api.EvTempExpired:     {api.NoteTemporary, "rules"},
 	api.EvModuleUpdate:    {api.NoteModules, "rules"},
+	api.EvBackupFailed:    {api.NoteBackup, "backups"},
 }
 
 // Category is the category of an event code, if it has one.
@@ -93,6 +94,7 @@ var texts = map[string][3][2]string{
 	api.EvNetPolicy:       {{"Network policy applied", "{name} is in effect on this network."}, {"网络策略已生效", "当前网络已启用「{name}」。"}, {"網路策略已生效", "目前網路已啟用「{name}」。"}},
 	api.EvTempExpired:     {{"Temporary rule ended", "{subject} goes the usual way again."}, {"临时规则已到期", "{subject} 恢复按原来的规则走。"}, {"臨時規則已到期", "{subject} 恢復按原來的規則走。"}},
 	api.EvModuleUpdate:    {{"Module update", "{name} has a newer version. Look at the changes before applying it."}, {"模块有更新", "「{name}」有新版本，看过改动后再应用。"}, {"模組有更新", "「{name}」有新版本，看過變更後再套用。"}},
+	api.EvBackupFailed:    {{"Scheduled backups are failing", "The last {count} scheduled backups failed. Open Backups to see why."}, {"自动备份失败", "最近 {count} 次自动备份都失败了，打开「备份」查看原因。"}, {"自動備份失敗", "最近 {count} 次自動備份都失敗了，開啟「備份」查看原因。"}},
 }
 
 // Text is the title and body of a notification in lang.

@@ -3,6 +3,7 @@ package backup
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -20,12 +21,29 @@ type Info struct {
 	Reason          string    `json:"reason"`
 	IncludesSecrets bool      `json:"includes_secrets"`
 	Size            int64     `json:"size"`
+	// Kind is "auto" for a scheduled backup; empty for a recovery point
+	// saved before a change or on request.
+	Kind string `json:"kind,omitempty"`
 }
 type stored struct {
 	Document *Document `json:"document"`
 	Reason   string    `json:"reason"`
 }
-type Store struct{ Dir string }
+
+// Store keeps backups in Dir, the newest Keep of them (Keep 0: the
+// package's Keep). Kind is set on the Info of each.
+type Store struct {
+	Dir  string
+	Keep int
+	Kind string
+}
+
+func (s Store) keep() int {
+	if s.Keep > 0 {
+		return s.Keep
+	}
+	return Keep
+}
 
 // WriteFile creates an owner-only file and refuses existing destinations.
 // It also works for a CLI's explicitly selected export path.
@@ -95,30 +113,54 @@ func (s Store) Save(d *Document, reason string) (Info, error) {
 	if err = syncDirectory(s.Dir); err != nil {
 		return Info{}, errors.New("cannot sync completed recovery point")
 	}
-	info := Info{ID: id, CreatedAt: d.CreatedAt, Reason: reason, IncludesSecrets: d.IncludesSecrets, Size: int64(len(b))}
+	info := Info{ID: id, CreatedAt: d.CreatedAt, Reason: reason, IncludesSecrets: d.IncludesSecrets, Size: int64(len(b)), Kind: s.Kind}
+	if err := s.prune(id); err != nil {
+		return info, fmt.Errorf("%w: %v", ErrNotPruned, err)
+	}
+	return info, nil
+}
+
+// ErrNotPruned is Save's error when the backup was saved but older ones
+// could not be removed: the Info is good, the error a warning.
+var ErrNotPruned = errors.New("backup saved, but older backups could not be removed")
+
+// Prune removes all but the newest Keep backups (after the keep count
+// was lowered).
+func (s Store) Prune() error { return s.prune("") }
+
+// prune keeps the newest backups, always keeping keepID (the one just
+// written, even after a clock adjustment).
+func (s Store) prune(keepID string) error {
 	list, err := s.List()
 	if err != nil {
-		return info, err
+		return err
 	}
-	kept := 1 // Always retain the point just written, even after a clock adjustment.
+	kept := 0
+	if keepID != "" {
+		kept = 1
+	}
+	removed := false
 	for _, old := range list {
-		if old.ID == id {
+		if old.ID == keepID {
 			continue
 		}
-		if kept < Keep {
+		if kept < s.keep() {
 			kept++
 			continue
 		}
 		if err = os.Remove(filepath.Join(s.Dir, old.ID+".json")); err != nil {
-			return info, errors.New("recovery point saved but could not prune old backups")
+			return errors.New("recovery point saved but could not prune old backups")
+		}
+		removed = true
+	}
+	if removed {
+		if err = syncDirectory(s.Dir); err != nil {
+			return errors.New("cannot sync recovery-point retention")
 		}
 	}
-
-	if err = syncDirectory(s.Dir); err != nil {
-		return info, errors.New("cannot sync recovery-point retention")
-	}
-	return info, nil
+	return nil
 }
+
 func (s Store) read(id string) (stored, int64, error) {
 	if !validID.MatchString(id) {
 		return stored{}, 0, errors.New("invalid backup ID")
@@ -143,25 +185,52 @@ func (s Store) read(id string) (stored, int64, error) {
 	return v, st.Size(), err
 }
 func (s Store) Read(id string) (*Document, error) { v, _, err := s.read(id); return v.Document, err }
+
+// List is Scan without the unreadable files.
 func (s Store) List() ([]Info, error) {
+	out, _, err := s.Scan()
+	return out, err
+}
+
+// Count is how many backups the folder holds, without reading them.
+func (s Store) Count() int {
+	entries, _ := os.ReadDir(s.Dir)
+	n := 0
+	for _, e := range entries {
+		if backupName(e.Name()) {
+			n++
+		}
+	}
+	return n
+}
+
+func backupName(name string) bool {
+	return len(name) == 37 && filepath.Ext(name) == ".json" && validID.MatchString(name[:32])
+}
+
+// Scan lists the backups, newest first, and the IDs of the files that
+// could not be read (damaged, too large, not a regular file): one bad
+// file neither hides the others nor stops retention.
+func (s Store) Scan() (list []Info, unreadable []string, err error) {
 	out := []Info{}
 	entries, err := os.ReadDir(s.Dir)
 	if os.IsNotExist(err) {
-		return out, nil
+		return out, nil, nil
 	}
 	if err != nil {
-		return nil, errors.New("cannot list backups")
+		return nil, nil, errors.New("cannot list backups")
 	}
 	for _, e := range entries {
 		name := e.Name()
-		if len(name) != 37 || filepath.Ext(name) != ".json" || !validID.MatchString(name[:32]) {
+		if !backupName(name) {
 			continue
 		}
 		v, size, err := s.read(name[:32])
 		if err != nil {
-			return nil, err
+			unreadable = append(unreadable, name[:32])
+			continue
 		}
-		out = append(out, Info{ID: name[:32], CreatedAt: v.Document.CreatedAt, Reason: v.Reason, IncludesSecrets: v.Document.IncludesSecrets, Size: size})
+		out = append(out, Info{ID: name[:32], CreatedAt: v.Document.CreatedAt, Reason: v.Reason, IncludesSecrets: v.Document.IncludesSecrets, Size: size, Kind: s.Kind})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].CreatedAt.Equal(out[j].CreatedAt) {
@@ -169,7 +238,7 @@ func (s Store) List() ([]Info, error) {
 		}
 		return out[i].CreatedAt.After(out[j].CreatedAt)
 	})
-	return out, nil
+	return out, unreadable, nil
 }
 
 func encodeStored(s stored) ([]byte, error) { return json.MarshalIndent(s, "", "  ") }

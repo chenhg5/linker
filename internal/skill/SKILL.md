@@ -183,6 +183,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |
 | Save a backup file of the configuration | `linker profile backup` | `export_profile_backup` |
+| Scheduled backups on this computer (on/off, interval, how many kept; restore them like recovery points) | `linker autobackup show` / `autobackup set --enabled --interval 24h --keep 7 --dry-run` / `autobackup run` | `get_auto_backup` / `set_auto_backup` / `run_auto_backup` |
 | Install an update (only when the user asks) | `linker update install` (or `update download` first, which installs nothing) | `install_update {confirm: true}` |
 | Stop the update download under way | `linker update cancel` | `cancel_update` |
 
