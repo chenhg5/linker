@@ -85,6 +85,11 @@ fastest node", "send this app through that node", "show live connections".
   `suggestion` to follow. Usage errors, including a mistyped global flag, are JSON on stderr too.
 - On/off settings (`settings set`, `notification set`) take `--name` to turn on and `--no-name`
   to turn off; `--name true|false` still works. Flags left out keep their value.
+- Verbs mean the same everywhere: `list` many things, `show` one thing or a summary, `get` the raw
+  profile (`profile show` is the same command), `set` add-or-replace, `add` / `remove`,
+  `on` / `off`, `check` without changing anything. Other names are aliases, listed under
+  `aliases` in `linker schema` (`subscription use` for `sub use`, `profile backups` for
+  `profile list-backups`).
 - Help at every level: `linker --help`, `linker <noun> --help` (or `linker help <noun>`) lists a
   noun's verbs, `linker <noun> <verb> --help` (or `linker help <noun> <verb>`) gives flags and an
   example; `linker --version` prints the version.

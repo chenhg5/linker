@@ -1845,7 +1845,7 @@ func init() {
 			},
 		},
 		{
-			Noun: "profile", Verb: "list-backups", Summary: "list the last ten local full recovery points; no credential contents",
+			Noun: "profile", Verb: "list-backups", Aliases: []string{"profile backups"}, Summary: "list the last ten local full recovery points; no credential contents",
 			Run: get[api.BackupList]("/v1/profile/backups"),
 			Human: func(w io.Writer, v any) {
 				for _, b := range v.(api.BackupList).Backups {
@@ -1867,7 +1867,7 @@ func init() {
 			Run:   restoreProfileBackup, Human: humanRestoreBackup,
 		},
 		{
-			Noun: "profile", Verb: "get", Summary: "print the profile YAML and its revision (secrets hidden unless --secrets)",
+			Noun: "profile", Verb: "get", Aliases: []string{"profile show"}, Summary: "print the profile YAML and its revision (secrets hidden unless --secrets)",
 			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "include node passwords, UUIDs, keys and subscription URLs"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				path := "/v1/profile"
