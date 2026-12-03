@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.11
+
+**Downloads.** `Linker_v0.3.11_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.11_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.11_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). New: `linker_v0.3.11_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.11_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+- **Current subscription:** the Lines page has a "Subscription" switch (All, Added by hand, or one subscription). With one chosen, picking a line and Automatic (fastest) use only that subscription's lines; rules and other policy groups don't change. The tray menu has the same switch, and so do the CLI (`linker sub use --name <name|manual|all>`) and the AI tools. If the line in use isn't in that subscription, Linker moves to its fastest tested line and says which. The choice is kept across restarts and imports.
+- **Linker for routers (preview):** Linker now runs on OpenWrt 23.05/24.10 routers (arm64, armv7 and x86-64; 256 MB of memory or more recommended) and proxies every device on the LAN, with no setting on the devices. Devices can be left to connect directly by MAC address. Manage it from a browser on the LAN at `http://<router>:9099`, behind a password you set on the router (`linker web password`); the Devices page lists the router's DHCP clients. LAN DNS falls back to the router's usual upstream whenever Linker is not running. See `docs/openwrt.md`. This is a first version: tell us how it works on your router.
+- **Large rule lists use far less memory:** converted rule lists are stored in sing-box's compact binary format. A 108,000-rule list starts with about 8 MB of allocations instead of about 300 MB, on every computer as well as on routers.
+
+**中文**
+
+**下载。** `Linker_v0.3.11_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.11_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.11_linux_amd64.deb` / `_arm64.deb` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。新增：`linker_v0.3.11_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.11_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+- **当前订阅：** 线路页新增「订阅」切换（全部、手动添加，或某一个订阅）。选中某个订阅后，选线路和「自动（选最快的）」只在这个订阅的线路里选，规则和其他策略组不变。托盘菜单、命令行（`linker sub use --name <名称|manual|all>`）和 AI 工具也能切换。正在用的线路不在这个订阅里时，会换到测过的最快线路并告诉你换到了哪条。选择在重启和导入后保留。
+- **路由器版（预览）：** Linker 可以装在 OpenWrt 23.05/24.10 路由器上（arm64、armv7、x86-64，建议 256MB 以上内存），给局域网里所有设备代理，设备上不用做任何设置；可以按 MAC 地址让某些设备直连。在局域网里用浏览器打开 `http://<路由器地址>:9099` 管理，密码在路由器上用 `linker web password` 设置；设备页会列出路由器 DHCP 分配过地址的设备。Linker 不在运行时，局域网 DNS 会自动回到路由器原来的上游。说明见 `docs/openwrt.md`。这是第一版，欢迎反馈在你的路由器上用得怎么样。
+- **大规则列表省内存：** 转换后的规则列表改存成 sing-box 的紧凑二进制格式。10.8 万条的列表，启动时的内存分配从约 300MB 降到约 8MB，电脑和路由器都受益。
+
 ## v0.3.10
 
 **Downloads.** `Linker_v0.3.10_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.10_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.10_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). The `linker_v0.3.10_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
