@@ -62,7 +62,9 @@ group already uses, stopping a stopped core); the revision then stays the same. 
 says whether applying would change something. Clients older than this field ignore it.
 `backup_id` and `backup_at` name the recovery point saved just before the change, when it saved one
 (changes to the profile through the importers, overrides and other bulk edits): what an Undo restores
-with `POST /v1/profile/restore/preview` and `POST /v1/profile/restore`.
+with `POST /v1/profile/restore/preview` (with `"expect_revision"`: the change's `revision`, so the preview is
+refused with `conflict` when the profile changed after it and an Undo would also undo later changes)
+and `POST /v1/profile/restore`.
 
 A change to the profile also lists what it touches, item by item (a dry run: what it would), as
 `changes`: `[{"action", "kind", "name"}]`. `action` is `add`, `remove`, `update` or `move` (the

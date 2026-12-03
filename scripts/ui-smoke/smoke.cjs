@@ -1034,6 +1034,15 @@ async function interactions(browser, base, api, shots) {
         await dialog.getByRole("switch", { name: "Override Smoke override on or off" }).click();
         await until(async () => (await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke override")?.enabled === false, "switched off");
         await until(async () => (await link.innerText()).includes("1 off"), "the card says it is off");
+        // Switching on an override with a security change previews it first.
+        await api("POST", "/v1/overrides/set", { override: { name: "Smoke lax", scope: "subscription:Smoke Ovr", enabled: false, nodes: { add: [{ name: "Smoke lax node", type: "trojan", server: "lax.example", port: 443, password: "smoke-pw", tls: { enabled: true, insecure: true } }] } } });
+        await dialog.locator('[data-override="Smoke lax"]').waitFor();
+        await dialog.getByRole("switch", { name: "Override Smoke lax on or off" }).click();
+        const ask = dialog.locator("[data-enable-preview]");
+        await ask.getByText("Security change", { exact: true }).waitFor();
+        if ((await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke lax")?.enabled !== false) throw new Error("switched on before the security change was confirmed");
+        await ask.getByRole("button", { name: "Switch on", exact: true }).click();
+        await until(async () => (await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke lax")?.enabled !== false, "switched on after confirming");
         // Clash Verge Rev import: a dry run lists the change and what is skipped.
         await dialog.getByRole("button", { name: "Import from Clash Verge Rev" }).click();
         const cvr = page.getByRole("dialog");

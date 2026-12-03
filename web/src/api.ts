@@ -739,7 +739,7 @@ export interface NetworkAuditReport {
 export const api = {
   exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
   listBackups: () => call<{backups: ProfileBackup[]}>("GET", "/v1/profile/backups"),
-  previewRestore: (req: {data?: string; backup_id?: string}) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
+  previewRestore: (req: {data?: string; backup_id?: string; expect_revision?: string}) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
   restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; warning_details: BackupMessage[]; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
   lan: () => call<LAN>("GET", "/v1/lan"),

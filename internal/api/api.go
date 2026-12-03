@@ -1274,6 +1274,10 @@ type BackupList struct {
 type RestorePreviewRequest struct {
 	Data     string `json:"data,omitempty"`
 	BackupID string `json:"backup_id,omitempty"`
+	// ExpectRevision, when set, refuses the preview (conflict) unless the
+	// profile is still at this revision: an Undo of one change must not
+	// also throw away the changes made after it.
+	ExpectRevision string `json:"expect_revision,omitempty"`
 }
 type BackupMessage struct {
 	Code   string            `json:"code"`

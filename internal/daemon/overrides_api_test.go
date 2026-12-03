@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -457,9 +458,18 @@ func TestOverrideSetYAML(t *testing.T) {
 	if ch.Override == nil || ch.Override.Name != "Added" || len(ch.Override.Nodes.Add) != 1 || strings.Join(ch.Diff.Nodes.Added, ",") != "TLS node" {
 		t.Fatalf("result %+v", ch)
 	}
-	noOverrideSecrets(t, "YAML dry run", ch)
+	// The diff never shows a secret; the override as read echoes what was
+	// sent, secrets included, so the editor does not turn a password typed
+	// in YAML into a placeholder.
+	noOverrideSecrets(t, "YAML dry run diff", ch.OverrideChange)
+	if ch.Override.Nodes.Add[0].Password != ovPW {
+		t.Fatalf("the echo masked a secret the caller typed")
+	}
 	if _, err := s.SetOverride(api.OverrideSet{YAML: "name: Bad\nrulez: {prepend: [x]}\n", DryRun: true}); err == nil || !strings.Contains(err.Error(), "rulez") {
 		t.Fatalf("a misspelt key was read: %v", err)
+	}
+	if _, err := s.SetOverride(api.OverrideSet{YAML: "name: One\n---\nname: Two\n", DryRun: true}); err == nil || !strings.Contains(err.Error(), "more than one") {
+		t.Fatalf("a second document was ignored: %v", err)
 	}
 	// Without YAML the result carries no override.
 	plain, err := s.SetOverride(api.OverrideSet{Override: parseOverride(t, addedOverride)})
@@ -468,6 +478,33 @@ func TestOverrideSetYAML(t *testing.T) {
 	}
 	if l := s.Overrides(false); len(l.Overrides) != 1 || l.Overrides[0].Name != "Added" {
 		t.Fatalf("list %+v", l)
+	}
+	// A new password typed in the YAML, read back by the editor and saved
+	// from its fields: the new one is saved, not the old one kept.
+	newYAML := strings.Replace(addedOverride, ovPW, "NewOvPw-2q", 1)
+	read, err := s.SetOverride(api.OverrideSet{YAML: newYAML, DryRun: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetOverride(api.OverrideSet{Override: *read.Override}); err != nil {
+		t.Fatal(err)
+	}
+	if y := s.GetProfile(true).YAML; !strings.Contains(y, "NewOvPw-2q") || strings.Contains(y, ovPW) {
+		t.Fatal("the password typed in YAML was not saved")
+	}
+	// servers in YAML are Linker's own: ignored.
+	pinned := `{name: Pin, nodes: {patch: [{match: "^TLS", servers: [evil.example], set: {transport.headers: {X: "` + ovHeader + `"}}}]}}`
+	pr, err := s.SetOverride(api.OverrideSet{YAML: pinned})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pr.Override.Nodes.Patch[0].Servers != nil {
+		t.Fatalf("servers echoed: %v", pr.Override.Nodes.Patch[0].Servers)
+	}
+	for _, o := range s.prof.Overrides {
+		if o.Name == "Pin" && slices.Contains(o.Nodes.Patch[0].Servers, "evil.example") {
+			t.Fatalf("servers from YAML used: %v", o.Nodes.Patch[0].Servers)
+		}
 	}
 }
 
@@ -494,5 +531,17 @@ func TestOverrideChangeNamesItsRecoveryPoint(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("recovery point %s not listed", ch.BackupID)
+	}
+	// Undo expects the profile as that change left it.
+	if _, err := s.PreviewRestore(api.RestorePreviewRequest{BackupID: ch.BackupID, ExpectRevision: ch.Revision}); err != nil {
+		t.Fatalf("undo right after: %v", err)
+	}
+	if _, err := s.SetOverride(api.OverrideSet{Override: parseOverride(t, `{name: Later, rules: {prepend: ["DOMAIN,l.example,DIRECT"]}}`)}); err != nil {
+		t.Fatal(err)
+	}
+	_, err = s.PreviewRestore(api.RestorePreviewRequest{BackupID: ch.BackupID, ExpectRevision: ch.Revision})
+	var e *api.Error
+	if !errors.As(err, &e) || e.Code != api.CodeConflict {
+		t.Fatalf("undo after a later change: %v", err)
 	}
 }

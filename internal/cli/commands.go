@@ -237,6 +237,9 @@ func humanChange(w io.Writer, v any) {
 		fmt.Fprint(w, " (core reloaded)")
 	}
 	fmt.Fprintln(w)
+	if ch.BackupID != "" {
+		fmt.Fprintf(w, "  recovery point %s saved first (undo: linker profile restore --backup %s)\n", ch.BackupID, ch.BackupID)
+	}
 	marks := map[string]string{"add": "+", "remove": "-", "update": "~", "move": "↕"}
 	for _, c := range ch.Changes {
 		fmt.Fprintf(w, "  %s %s %s\n", marks[c.Action], strings.ReplaceAll(c.Kind, "_", " "), c.Name)

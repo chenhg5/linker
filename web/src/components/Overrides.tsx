@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ArrowDown, ArrowRight, ArrowUp, Loader2, Pencil, Plus, ShieldAlert, Trash2, X } from "lucide-react";
 import {
   api,
+  LinkerError,
   type Change,
   type CVRKind,
   type GroupDef,
@@ -81,12 +82,14 @@ function useUndoToast(after: () => void) {
         label: t("ovr.undo"),
         run: async () => {
           try {
-            const pv = await api.previewRestore({ backup_id: id });
+            // Only while nothing changed since: an Undo of this change must
+            // not also undo later ones (Backup & restore shows those).
+            const pv = await api.previewRestore({ backup_id: id, expect_revision: ch.revision });
             if (!pv.can_apply) throw new Error(pv.issues.join("; ") || t("ovr.undoFailed"));
             await api.restoreBackup(pv.preview_id);
             toast.ok(t("ovr.undone", { time }));
           } catch (e) {
-            toast.fail(e);
+            toast.fail(e instanceof LinkerError && e.body.error === "conflict" ? new Error(t("ovr.undoChanged")) : e);
           } finally {
             refresh();
             after();
@@ -131,6 +134,12 @@ function DiffSection({ title, children }: { title: string; children: ReactNode }
 }
 
 const Mono = ({ children, className = "" }: { children: ReactNode; className?: string }) => <span className={`selectable break-all font-mono text-[11.5px] ${className}`}>{children}</span>;
+
+// securityChange: the change turns certificate checks off or sends
+// credentials unencrypted through another node.
+function securityChange(d: OverrideDiff): boolean {
+  return !!d.insecure?.length || !!d.warnings?.some((w) => w.code === "override.via_plaintext");
+}
 
 // OverrideDiffView shows what a change does: security changes first (red),
 // then nodes, groups and rules, then warnings.
@@ -1104,6 +1113,7 @@ export function OverridesDialog({
   const [view, setView] = useState<View>({ kind: "list" });
   const [busy, setBusy] = useState<string>();
   const [removing, setRemoving] = useState<{ name: string; res: OverrideChange }>();
+  const [enabling, setEnabling] = useState<{ name: string; res: OverrideChange }>();
   const items = all.filter((o) => o.scope === scope);
   const fixed = scope !== SCOPE_ALL;
 
@@ -1127,6 +1137,24 @@ export function OverridesDialog({
     const other = items[i + dir];
     if (!other) return;
     act(o.name, () => api.moveOverride(o.name, all.indexOf(other)));
+  };
+  // Switching on previews first: an override that turns certificate
+  // checks off or sends credentials in the clear is confirmed with its
+  // security change shown, as saving it is. Switching off is one click.
+  const toggle = async (o: OverrideInfo, v: boolean) => {
+    if (!v) return act(o.name, () => api.enableOverride(o.name, false));
+    setBusy(o.name);
+    let res: OverrideChange;
+    try {
+      res = await api.enableOverride(o.name, true, true);
+    } catch (e) {
+      toast.fail(e);
+      setBusy(undefined);
+      return;
+    }
+    setBusy(undefined);
+    if (securityChange(res.diff)) setEnabling({ name: o.name, res });
+    else act(o.name, () => api.enableOverride(o.name, true));
   };
   const askRemove = async (o: OverrideInfo) => {
     setBusy(o.name);
@@ -1187,7 +1215,7 @@ export function OverridesDialog({
         {items.map((o, i) => (
           <li key={o.name} className="rounded-lg border border-line px-3 py-2.5" data-override={o.name}>
             <div className="flex min-w-0 items-center gap-3">
-              <Switch label={t("ovr.switch", { name: o.name })} on={on(o)} disabled={!!busy} onChange={(v) => act(o.name, () => api.enableOverride(o.name, v))} />
+              <Switch label={t("ovr.switch", { name: o.name })} on={on(o)} disabled={!!busy} onChange={(v) => toggle(o, v)} />
               <div className="min-w-0 flex-1">
                 <div className="truncate font-medium">{o.name}</div>
                 <div className="truncate text-[12px] text-muted">
@@ -1214,6 +1242,27 @@ export function OverridesDialog({
                   <WarningLine key={j} w={w} />
                 ))}
               </ul>
+            )}
+            {enabling?.name === o.name && (
+              <div className="mt-2 rounded-lg bg-fg/[0.03] p-3" role="status" data-enable-preview>
+                <div className="mb-2 text-[13px] font-medium">{t("ovr.enableAsk", { name: o.name })}</div>
+                <OverrideDiffView diff={enabling.res.diff} />
+                <div className="mt-3 flex justify-end gap-2">
+                  <button className="btn-ghost" onClick={() => setEnabling(undefined)}>
+                    {t("route.cancel")}
+                  </button>
+                  <button
+                    className="btn-primary"
+                    disabled={!!busy}
+                    onClick={() => {
+                      setEnabling(undefined);
+                      act(o.name, () => api.enableOverride(o.name, true));
+                    }}
+                  >
+                    {t("ovr.enableConfirm")}
+                  </button>
+                </div>
+              </div>
             )}
             {removing?.name === o.name && (
               <div className="mt-2 rounded-lg bg-fg/[0.03] p-3" role="status" data-remove-preview>
