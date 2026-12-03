@@ -24,6 +24,7 @@ ARCH=${2:?usage: scripts/linux-package.sh <version> <amd64|arm64>}
 cd "$(dirname "$0")/.."
 BIN=bin/linux
 ID=dev.linker.app
+HELPER=dev.linker.helper # internal/helper Label
 [ -x "$BIN/linker-app" ] && [ -x "$BIN/linker" ] || { echo "run make linux-app first" >&2; exit 1; }
 mkdir -p dist
 base="Linker_${VERSION}_linux_${ARCH}"
@@ -103,7 +104,17 @@ if [ "\$1" = remove ] || [ "\$1" = purge ]; then
 	fi
 fi
 SCRIPT
-chmod 0755 "$d/DEBIAN/postinst" "$d/DEBIAN/postrm"
+# Removing Linker removes the Linker Helper service enhanced mode may have
+# installed (a systemd service with its own copy of linker), as
+# `linker helper uninstall` does; an upgrade keeps it.
+cat > "$d/DEBIAN/prerm" <<SCRIPT
+#!/bin/sh
+set -e
+if [ "\$1" = remove ] && [ -e /etc/systemd/system/$HELPER.service -o -e /usr/local/lib/$HELPER ]; then
+	/usr/lib/linker/linker helper uninstall --label $HELPER > /dev/null 2>&1 || true
+fi
+SCRIPT
+chmod 0755 "$d/DEBIAN/postinst" "$d/DEBIAN/postrm" "$d/DEBIAN/prerm"
 size=$(du -sk "$d/usr" | cut -f1)
 cat > "$d/DEBIAN/control" <<EOF
 Package: linker
@@ -165,6 +176,12 @@ cp -a $r/root/. %{buildroot}/
 %post
 # linker:// links (the .desktop file's MimeType) open Linker.
 update-desktop-database -q /usr/share/applications > /dev/null 2>&1 || :
+
+%preun
+# Removed, not upgraded: remove the Linker Helper service too (see the .deb).
+if [ \$1 -eq 0 ] && [ -e /etc/systemd/system/$HELPER.service -o -e /usr/local/lib/$HELPER ]; then
+	/usr/lib/linker/linker helper uninstall --label $HELPER > /dev/null 2>&1 || :
+fi
 
 %postun
 update-desktop-database -q /usr/share/applications > /dev/null 2>&1 || :
