@@ -11,6 +11,10 @@
 //                 (default: a new temporary folder; kept after the run)
 //   UI_SMOKE_SHOTS=all  also screenshot pages that pass
 //   UI_SMOKE_DIST built UI to test (default <repo>/internal/webui/dist)
+//   UI_SMOKE_WEB=1  test the LAN web UI instead (a router: daemon run
+//                 --web-addr): sign in on its login page with a test
+//                 password, run every check through the daemon's web
+//                 address with that session, then sign out
 //
 // Prints PASS/FAIL per check and "RESULT pass=N fail=M"; exits 1 on any
 // failure, 2 when it cannot start.
@@ -35,6 +39,8 @@ const BIN = process.env.LINKER_BIN || path.join(ROOT, "bin", "linker");
 const DIST = path.resolve(process.env.UI_SMOKE_DIST || path.join(ROOT, "internal", "webui", "dist"));
 const OUT = process.env.UI_SMOKE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "linker-ui-smoke-"));
 const ALL_SHOTS = process.env.UI_SMOKE_SHOTS === "all";
+const WEB = process.env.UI_SMOKE_WEB === "1";
+const WEB_PASSWORD = "ui-smoke-password"; // a fixture, not a secret
 
 // Pages in sidebar order (web/src/App.tsx).
 const PAGES = ["home", "locations", "apps", "devices", "sites", "agents", "settings", "policies", "requests", "stats", "rules", "subscriptions", "overview", "backups", "profile", "audit"];
@@ -95,7 +101,7 @@ async function main() {
   });
   const updatesPort = await listen(updates);
 
-  const [apiPort, mixedPort, deadPort] = await Promise.all([freePort(), freePort(), freePort()]);
+  const [apiPort, mixedPort, deadPort, webPort] = await Promise.all([freePort(), freePort(), freePort(), freePort()]);
   // Nodes point at a local port nobody listens on: the core starts, but no
   // traffic leaves the machine. Passwords are fixtures, not secrets.
   fs.writeFileSync(
@@ -158,7 +164,13 @@ rules:
   fs.writeFileSync(sourceFile, sourceBody, { mode: 0o600 });
   fs.writeFileSync(path.join(sourceRoot, "profiles", "broken.yaml"), "proxies: [", { mode: 0o600 });
   const sourceMTime = fs.statSync(sourceFile).mtimeMs;
-  const daemon = spawn(BIN, ["--home", home, "daemon", "run", "--addr", `127.0.0.1:${apiPort}`], {
+  if (WEB) {
+    const set = require("node:child_process").spawnSync(BIN, ["--home", home, "web", "password"], { input: `${WEB_PASSWORD}\n` });
+    if (set.status !== 0) die(`linker web password failed: ${set.stdout}${set.stderr}`);
+  }
+  const daemonArgs = ["--home", home, "daemon", "run", "--addr", `127.0.0.1:${apiPort}`];
+  if (WEB) daemonArgs.push("--web-addr", `127.0.0.1:${webPort}`);
+  const daemon = spawn(BIN, daemonArgs, {
     env: { ...process.env, HOME: sourceHome, USERPROFILE: sourceHome, APPDATA: sourceData, XDG_CONFIG_HOME: path.join(sourceHome, ".config"), LINKER_HOME: "", LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest` },
     stdio: ["ignore", daemonLog, daemonLog],
   });
@@ -193,9 +205,12 @@ rules:
     fs.createReadStream(file).pipe(res);
   });
   const uiPort = await listen(ui);
-  const base = `http://127.0.0.1:${uiPort}`;
+  let base = `http://127.0.0.1:${uiPort}`;
+  let cookie = ""; // the web UI's session (UI_SMOKE_WEB)
   const api = async (method, p, body) => {
-    const r = await fetch(base + p, { method, headers: body ? { "Content-Type": "application/json" } : {}, body: body ? JSON.stringify(body) : undefined });
+    const headers = body ? { "Content-Type": "application/json" } : {};
+    if (cookie) Object.assign(headers, { Cookie: cookie, Origin: base });
+    const r = await fetch(base + p, { method, headers, body: body ? JSON.stringify(body) : undefined });
     const data = await r.json().catch(() => undefined);
     if (!r.ok) throw new Error(`${method} ${p}: ${r.status} ${data?.message ?? ""}`);
     return data;
@@ -213,12 +228,30 @@ rules:
   const browser = await chromium.launch({ args: ["--no-proxy-server"] });
   const started = Date.now();
   try {
+    if (WEB) {
+      base = `http://127.0.0.1:${webPort}`;
+      for (let i = 0; i < 50; i++) {
+        if (await fetch(base + "/v1/web/state").then(() => true, () => false)) break;
+        await sleep(100);
+      }
+      const session = await webSignIn(browser, base, shots);
+      if (!session) throw new Error("web sign-in failed; nothing else to test");
+      cookie = `${session.name}=${session.value}`;
+      // Every page below runs in a browser signed in with this session.
+      const newContext = browser.newContext.bind(browser);
+      browser.newContext = async (opts) => {
+        const ctx = await newContext(opts);
+        await ctx.addCookies([session]);
+        return ctx;
+      };
+    }
     for (const theme of THEMES) for (const width of WIDTHS) await sweep(browser, base, theme, width, shots);
     await interactions(browser, base, api, shots);
     await languageAndKeys(browser, base, api, shots);
     if (fs.readFileSync(sourceFile, "utf8") !== sourceBody || fs.statSync(sourceFile).mtimeMs !== sourceMTime) bad("migration source stays read-only", "source bytes or modification time changed");
     else ok("migration source stays read-only");
     if (ALL_SHOTS) await sidebarShots(browser, base, shots);
+    if (WEB) await webSignOut(browser, base, shots);
   } finally {
     await browser.close();
     try {
@@ -234,6 +267,72 @@ rules:
   console.log(`ui-smoke: browser checks took ${((Date.now() - started) / 1000).toFixed(1)}s`);
   console.log(`RESULT pass=${pass} fail=${fail}`);
   process.exit(fail === 0 && pass > 0 ? 0 : 1);
+}
+
+// webSignIn: the LAN web UI's sign-in page in both themes and widths, a
+// wrong password, then the right one. Returns the session cookie.
+async function webSignIn(browser, base, shots) {
+  for (const theme of THEMES)
+    for (const width of WIDTHS) {
+      const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: theme });
+      const page = await ctx.newPage();
+      const problems = watch(page, () => `web login ${theme} ${width}`);
+      await page.goto(base + "/");
+      await page.waitForSelector("#pw", { state: "visible" });
+      if (new URL(page.url()).pathname === "/login") ok(`web ${theme} ${width}: signed out, / goes to the sign-in page`);
+      else bad(`web ${theme} ${width}: signed out, / goes to the sign-in page`, page.url());
+      const wide = await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth);
+      if (wide) bad(`web ${theme} ${width}: sign-in page fits`, "scrolls sideways");
+      await page.screenshot({ path: path.join(shots, `web-login-${theme}-${width}.png`) });
+      if (problems.length) bad(`web ${theme} ${width}: sign-in page without errors`, problems.join("; "));
+      else ok(`web ${theme} ${width}: sign-in page without errors`);
+      await ctx.close();
+    }
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+  const page = await ctx.newPage();
+  await page.goto(base + "/login");
+  await page.fill("#pw", "not the password");
+  await page.click("#go");
+  await page.waitForFunction(() => document.getElementById("msg").textContent !== "");
+  const msg = await page.textContent("#msg");
+  if (/wrong password/i.test(msg)) ok("web: a wrong password is refused and said so");
+  else bad("web: a wrong password is refused and said so", msg);
+  await page.screenshot({ path: path.join(shots, "web-login-wrong.png") });
+  await page.fill("#pw", WEB_PASSWORD);
+  await Promise.all([page.waitForURL((u) => u.pathname === "/"), page.click("#go")]);
+  await page.waitForSelector("nav, aside", { timeout: 15000 }).catch(() => {});
+  const session = (await ctx.cookies()).find((c) => c.name === "linker_session");
+  if (session && session.httpOnly && session.sameSite === "Strict") ok("web: signed in, HttpOnly SameSite=Strict session cookie");
+  else bad("web: signed in, HttpOnly SameSite=Strict session cookie", JSON.stringify(session));
+  const status = await page.evaluate(() => fetch("/v1/status").then((r) => r.status));
+  if (status === 200) ok("web: the API answers the signed-in browser");
+  else bad("web: the API answers the signed-in browser", String(status));
+  await ctx.close();
+  return session;
+}
+
+// webSignOut: Settings shows the web session; Sign out ends it, and the
+// next API call sends the browser back to the sign-in page.
+async function webSignOut(browser, base, shots) {
+  const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
+  const page = await ctx.newPage();
+  await page.goto(base + "/#settings");
+  const button = page.getByRole("button", { name: "Sign out" });
+  try {
+    await button.waitFor({ timeout: 15000 });
+    ok("web: Settings offers Sign out");
+  } catch {
+    bad("web: Settings offers Sign out", "no button");
+    await ctx.close();
+    return;
+  }
+  await page.screenshot({ path: path.join(shots, "web-settings-signout.png") });
+  await Promise.all([page.waitForURL((u) => u.pathname === "/login"), button.click()]);
+  ok("web: Sign out goes to the sign-in page");
+  const status = await page.evaluate(() => fetch("/v1/status").then((r) => r.status));
+  if (status === 401) ok("web: after signing out the API refuses the browser");
+  else bad("web: after signing out the API refuses the browser", String(status));
+  await ctx.close();
 }
 
 // watch collects what a page reports: console errors, uncaught errors,

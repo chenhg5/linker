@@ -8,7 +8,14 @@ one origin serves the UI and forwards `/v1` to the daemon.
 cd scripts/ui-smoke && npm ci && npx playwright install chromium   # once
 make ui-smoke                                                       # builds bin/linker, then runs it
 UI_SMOKE_DIR=/tmp/ui-smoke make ui-smoke                            # keep output in a known folder
+UI_SMOKE_WEB=1 node scripts/ui-smoke/smoke.cjs                      # the LAN web UI (router), after make build
 ```
+
+With `UI_SMOKE_WEB=1` the daemon also serves its LAN web UI
+(`--web-addr`) with a test password, and the browser goes through it instead:
+the sign-in page in both themes and widths (`web-login-*.png`), a wrong
+password, signing in, every check below with that session, and **Sign out**
+in Settings (`web-settings-signout.png`).
 
 Nothing leaves the machine: the daemon gets a temporary home and free
 local ports, its nodes point at a local port nobody listens on (the core

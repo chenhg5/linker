@@ -707,6 +707,8 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs?:
   }
   if (!res.ok) {
     const e = data as ApiError | undefined;
+    // The LAN web UI (a router): the session ended, so sign in again.
+    if (res.status === 401 && e?.reason_code === "web.signed_out") location.assign("/login");
     throw new LinkerError(e?.error ? e : { error: "internal", message: `HTTP ${res.status}`, retryable: res.status >= 500 });
   }
   return data as T;
@@ -744,7 +746,9 @@ export const api = {
   },
   status: () => call<Status>("GET", "/v1/status", undefined, 5000),
   // The desktop app answers these itself (not the daemon): null outside it.
-  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  // web: the LAN web UI of `linker daemon run --web-addr` (a router).
+  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; web?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  webLogout: () => call<{ signed_in: boolean }>("POST", "/v1/web/logout"),
   // Notifications (docs/api.md): switches by kind, and the recent ones after since.
   notifications: (since = 0) => call<Notifications>("GET", `/v1/notifications?since=${since}`),
   setNotifications: (settings: Record<string, boolean>) => call<Notifications>("PATCH", "/v1/notifications", { settings }),

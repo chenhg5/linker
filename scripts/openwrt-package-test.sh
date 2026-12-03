@@ -36,8 +36,16 @@ X 'tr "\0" "\n" < /proc/$(pidof linker)/environ | grep -q "^GOMEMLIMIT=[0-9]*MiB
 X 'printf "mode: rule\nlisten: 127.0.0.1:7890\ndns: {direct: [system], remote: []}\nrules:\n  - MATCH,DIRECT\n" > /etc/linker/profile.yaml; /etc/init.d/linker restart'
 sleep 5
 running && ok "after restart the core runs" || bad "core not running after restart"
-X 'uci set linker.main.lan_dns=1; uci commit linker; /etc/init.d/linker restart'
+X 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr br-lan:9099"' && ok "web page on the lan network's device by default (br-lan:9099)" || bad "web not on br-lan by default"
+# No br-lan in this container: the page on loopback instead.
+X 'printf "openwrt-test-pw\n" | linker --home /etc/linker web password > /dev/null; ls -l /etc/linker/web-password | grep -q "^-rw-------"' && ok "linker web password: stored, private (600)" || bad "web password file"
+X 'uci set linker.main.lan_dns=1; uci set linker.main.web=127.0.0.1:9099; uci commit linker; /etc/init.d/linker restart'
 sleep 5
+X 'wget -q -O - http://127.0.0.1:9099/login' | grep -q '<title>Linker</title>' && ok "web: sign-in page served" || bad "web: no sign-in page"
+X 'wget -q -O - http://127.0.0.1:9099/v1/web/state' | grep -q '"password_set":true' && ok "web: the daemon sees the password" || bad "web: password not seen"
+X 'wget -q -O /dev/null http://127.0.0.1:9099/v1/status' && bad "web: API answered without signing in" || ok "web: API refuses a browser that has not signed in"
+X 'wget -q -O - --header="Content-Type: application/json" --post-data="{\"password\":\"nope\"}" http://127.0.0.1:9099/v1/web/login' && bad "web: wrong password accepted" || ok "web: wrong password refused"
+X 'wget -q -O - --header="Content-Type: application/json" --post-data="{\"password\":\"openwrt-test-pw\"}" http://127.0.0.1:9099/v1/web/login' | grep -q '"signed_in":true' && ok "web: right password signs in" || bad "web: right password refused"
 X 'grep -q "^server=127.0.0.1#1053$" /tmp/dnsmasq*.d/linker.conf' && ok "lan_dns: dnsmasq forwards to Linker" || bad "no dnsmasq drop-in"
 X '/etc/init.d/dnsmasq running' && ok "dnsmasq still runs" || bad "dnsmasq stopped"
 X 'linker --home /etc/linker --json update check --force' | grep -q '"disabled": "this Linker is updated by its package manager"' && ok "no update checks: opkg updates this Linker" || bad "update checks not off"

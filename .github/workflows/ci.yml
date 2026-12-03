@@ -73,9 +73,10 @@ jobs:
 
   ui-smoke:
     # The built UI against a real daemon in Chromium: every page in light
-    # and dark at 1100 and 860 px, plus key interactions. No internet.
+    # and dark at 1100 and 860 px, plus key interactions, as in the app and
+    # then as the LAN web UI behind its sign-in. No internet.
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -103,6 +104,20 @@ jobs:
             ${{ runner.temp }}/ui-smoke/screenshots
             ${{ runner.temp }}/ui-smoke/log.json
             ${{ runner.temp }}/ui-smoke/daemon.log
+          if-no-files-found: ignore
+      - name: The same pages as the LAN web UI (router), behind its sign-in
+        run: node scripts/ui-smoke/smoke.cjs
+        env:
+          UI_SMOKE_WEB: "1"
+          UI_SMOKE_DIR: ${{ runner.temp }}/ui-smoke-web
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui-smoke-web
+          path: |
+            ${{ runner.temp }}/ui-smoke-web/screenshots
+            ${{ runner.temp }}/ui-smoke-web/log.json
+            ${{ runner.temp }}/ui-smoke-web/daemon.log
           if-no-files-found: ignore
 
   cross:

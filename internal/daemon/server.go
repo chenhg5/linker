@@ -622,6 +622,9 @@ type RunOptions struct {
 	Token string
 	// Ready, if set, is closed once the API is listening.
 	Ready chan<- struct{}
+	// WebAddr, if set, also serves the web UI and the API there, for
+	// browsers that sign in with the web password (a router's LAN).
+	WebAddr string
 }
 
 // Background starts the loops a running daemon keeps going until ctx
@@ -694,6 +697,9 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	// The loops stop when ctx ends or the service shuts down, and Shutdown
 	// waits for them.
 	s.Background(ctx)
+	if opt.WebAddr != "" {
+		go serveWeb(ctx, s, opt.WebAddr)
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	log.Printf("linkerd: API on http://%s (token in %s)", ep.Addr, EndpointPath(s.home))
