@@ -3,6 +3,7 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"slices"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
+	"gopkg.in/yaml.v3"
 )
 
 // OverrideNoDiff is the warning that a change has no diff because the
@@ -339,18 +341,49 @@ func noOverride(name string) error {
 
 // SetOverride adds an override, or replaces the one with the same name in
 // place. Secrets shown as placeholders keep their saved values.
-func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
+func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideSetResult, error) {
+	in := req.Override
+	fromYAML := strings.TrimSpace(req.YAML) != ""
+	if fromYAML {
+		if len(req.YAML) > maxCVRBytes {
+			return api.OverrideSetResult{}, errorf(api.CodeInvalid, "split it into smaller overrides", "%s: the override is %d bytes, at most %d", profile.OverrideTooLarge, len(req.YAML), maxCVRBytes)
+		}
+		in = profile.Override{}
+		dec := yaml.NewDecoder(strings.NewReader(req.YAML))
+		dec.KnownFields(true) // a misspelt key is an error, not an empty override
+		if err := dec.Decode(&in); err != nil {
+			return api.OverrideSetResult{}, errorf(api.CodeBadRequest, "give one override: name, scope, enabled, nodes, groups, rules", "override YAML: %v", err)
+		}
+		var more any
+		if err := dec.Decode(&more); err != io.EOF {
+			return api.OverrideSetResult{}, errorf(api.CodeBadRequest, "give one override; remove the --- and what follows", "override YAML has more than one document")
+		}
+	}
 	// A copy: the saved profile must not share slices or maps with the
 	// caller's value, which secrets are merged into.
-	o := overrideCopy(req.Override)
+	o := overrideCopy(in)
 	o.Name = strings.TrimSpace(o.Name)
 	if o.Name == "" {
-		return api.OverrideChange{}, errorf(api.CodeBadRequest, "give the override a name", "an override needs a name")
+		return api.OverrideSetResult{}, errorf(api.CodeBadRequest, "give the override a name", "an override needs a name")
 	}
 	if o.Scope == "" {
 		o.Scope = profile.OverrideScopeAll
 	}
-	return s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", o.Name), req.DryRun, func(p *profile.Profile) error {
+	// The override as read from the YAML, for the editor's other tabs: it
+	// only echoes what the caller sent (before saved secrets are merged
+	// in), so it is not masked, and a secret typed in the YAML is not
+	// turned into a placeholder. Servers are Linker's own; not echoed.
+	var read *profile.Override
+	if fromYAML {
+		c := overrideCopy(o)
+		if c.Nodes != nil {
+			for i := range c.Nodes.Patch {
+				c.Nodes.Patch[i].Servers = nil
+			}
+		}
+		read = &c
+	}
+	ch, err := s.changeOverrides(sum(api.SumOverrideSet, "override %s saved", "name", o.Name), req.DryRun, func(p *profile.Profile) error {
 		kept, err := mergeOverrideSecrets(&o, p.Overrides)
 		if err != nil {
 			return err
@@ -362,6 +395,10 @@ func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
 		}
 		return s.keepSecrets(p, kept)
 	})
+	if err != nil {
+		return api.OverrideSetResult{}, err
+	}
+	return api.OverrideSetResult{OverrideChange: ch, Override: read}, nil
 }
 
 // RemoveOverride removes an override.

@@ -1,6 +1,7 @@
 import { changeText, reasonText } from "../errors";
 import { useState } from "react";
-import { Loader2, Plus, RefreshCw, Rss, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Layers, Loader2, Plus, RefreshCw, Rss, SlidersHorizontal, Trash2 } from "lucide-react";
+import { OverridesDialog, OverridesLink, SCOPE_ALL, subScope } from "../components/Overrides";
 import { api, type Subscription } from "../api";
 import { useApp } from "../state";
 import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
@@ -35,6 +36,13 @@ export default function Subscriptions() {
   const [adding, setAdding] = useState(false);
   const [updating, setUpdating] = useState<string>();
   const [editing, setEditing] = useState<Subscription>();
+  const ovr = usePoll(api.overrides, 10000);
+  const [scope, setScope] = useState<string>();
+  const overrides = ovr.data?.overrides ?? [];
+  const inScope = (s: string) => overrides.filter((o) => o.scope === s);
+  // Overrides whose subscription is gone wait for it; list them so they can be removed.
+  const orphans = [...new Set(overrides.map((o) => o.scope))].filter((s) => s !== SCOPE_ALL && !data?.some((x) => subScope(x.name) === s));
+  const scopeTitle = (s: string) => (s === SCOPE_ALL ? t("ovr.allTitle") : t("ovr.subTitle", { name: s.replace(/^subscription:/, "") }));
 
   const update = async (name?: string) => {
     setUpdating(name ?? "*");
@@ -69,6 +77,34 @@ export default function Subscriptions() {
             {t("sub.emptyBody")}
           </Empty>
         )}
+        {data && ovr.data && (data.length > 0 || overrides.length > 0) &&
+          (inScope(SCOPE_ALL).length ? (
+            <div className="card flex items-center gap-4 p-4" data-overrides-scope={SCOPE_ALL}>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fg/[0.05] text-muted">
+                <Layers size={18} />
+              </div>
+              <div className="min-w-0 flex-1">
+                <div className="font-medium">{t("ovr.allTitle")}</div>
+                <OverridesLink items={inScope(SCOPE_ALL)} label={t("ovr.link")} onOpen={() => setScope(SCOPE_ALL)} />
+              </div>
+            </div>
+          ) : (
+            <div className="px-1" data-overrides-scope={SCOPE_ALL}>
+              <OverridesLink items={[]} label={t("ovr.allTitle")} onOpen={() => setScope(SCOPE_ALL)} />
+            </div>
+          ))}
+        {orphans.map((s) => (
+          <div key={s} className="card flex items-center gap-4 p-4" data-overrides-scope={s}>
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-fg/[0.05] text-muted">
+              <Layers size={18} />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="truncate font-medium">{scopeTitle(s)}</div>
+              <div className="text-[12px] text-warn">{t("ovr.orphan")}</div>
+              <OverridesLink items={inScope(s)} label={t("ovr.link")} onOpen={() => setScope(s)} />
+            </div>
+          </div>
+        ))}
         {data?.map((s) => (
           <div key={s.name} className="card flex items-center gap-4 p-4">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
@@ -82,6 +118,7 @@ export default function Subscriptions() {
                 {s.interval ? t("sub.every", { interval: s.interval.replace(/0m0s$/, "").replace(/0s$/, "") }) : t("subEdit.manual")}
                 {s.filter || s.exclude || s.rename?.length || s.flag ? ` · ${t("sub.customized")}` : ""}
               </div>
+              {ovr.data && <OverridesLink items={inScope(subScope(s.name))} label={t("ovr.link")} onOpen={() => setScope(subScope(s.name))} />}
               {s.usage && (s.usage.total > 0 || s.usage.expire) && <PlanBar usage={s.usage} />}
               {s.last_error && (
                 <div className="mt-1 text-[12px] text-bad">
@@ -122,6 +159,20 @@ export default function Subscriptions() {
             setEditing(undefined);
             reload();
             refresh();
+          }}
+        />
+      )}
+      {scope && ovr.data && (
+        <OverridesDialog
+          scope={scope}
+          title={scopeTitle(scope)}
+          all={overrides}
+          patchFields={ovr.data.patch_fields}
+          subs={data?.map((s) => s.name) ?? []}
+          onClose={() => setScope(undefined)}
+          onChanged={() => {
+            ovr.reload();
+            reload();
           }}
         />
       )}

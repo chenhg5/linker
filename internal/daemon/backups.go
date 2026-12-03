@@ -175,6 +175,9 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if req.ExpectRevision != "" && req.ExpectRevision != s.rev {
+		return api.RestorePreview{}, reason(actFirst(errorf(api.CodeConflict, "open Backup & restore to see what restoring that point would undo", "the profile changed after that change (revision is %s, expected %s); undoing it now would also undo the later changes", s.rev, req.ExpectRevision)), api.ReasonProfileConflict)
+	}
 	var d *backup.Document
 	var err error
 	source := "before backup import"

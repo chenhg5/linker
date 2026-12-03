@@ -1053,6 +1053,79 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: overrides stay a quiet link; create one with a rule (preview first), list it, switch it off; Clash Verge Rev import dry run", async () => {
+      const body = lines(["Ovr HK 1", "Ovr JP 1"], 25000);
+      const srv = http.createServer((_, res) => res.end(body));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const names = async () => (await api("GET", "/v1/overrides")).overrides.map((o) => o.name);
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Ovr", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        if ((await names()).length) throw new Error(`overrides before the test: ${await names()}`);
+        await go("subscriptions");
+        // No overrides: quiet links only, no card and no count.
+        const card = page.locator("main .card", { hasText: "Smoke Ovr" });
+        const link = card.locator("[data-overrides-link]");
+        await link.waitFor();
+        if ((await link.innerText()).trim() !== "Overrides") throw new Error(`card link: ${await link.innerText()}`);
+        const all = page.locator(`main [data-overrides-scope="all"]`);
+        if ((await all.innerText()).trim() !== "Overrides for all subscriptions" || (await all.evaluate((e) => e.classList.contains("card")))) throw new Error("the all-subscriptions row is not a quiet link");
+        // Create one with a rule through the editor.
+        await link.click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText("No overrides yet.").waitFor();
+        await dialog.getByRole("button", { name: "New override" }).click();
+        await dialog.getByText("Before your rules").waitFor();
+        if ((await dialog.locator("[data-scope]").innerText()).trim() !== "Smoke Ovr") throw new Error("scope is not fixed to the subscription");
+        await dialog.getByPlaceholder("My fixes").fill("Smoke override");
+        await dialog.getByRole("button", { name: "Add rule" }).first().click();
+        await dialog.getByRole("button", { name: "Text", exact: true }).click();
+        await dialog.locator("form textarea").fill("DOMAIN-SUFFIX,smoke-ovr.example,DIRECT");
+        await dialog.getByText("Valid rule").waitFor();
+        await dialog.locator("form").locator("..").getByRole("button", { name: "Add rule", exact: true }).click();
+        await dialog.locator('[data-rule="prepend"]', { hasText: "smoke-ovr.example" }).waitFor();
+        if (await dialog.getByRole("button", { name: "Save", exact: true }).count()) throw new Error("Save offered before a preview");
+        await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+        const preview = dialog.locator("[data-preview]");
+        await preview.getByText("DOMAIN-SUFFIX,smoke-ovr.example,DIRECT", { exact: false }).waitFor();
+        if ((await names()).length) throw new Error("the preview saved");
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await until(async () => (await names()).includes("Smoke override"), "the override saved");
+        await page.getByRole("button", { name: "Undo" }).waitFor();
+        await dialog.locator('[data-override="Smoke override"]').waitFor();
+        await until(async () => (await link.innerText()).trim() === "1 override", "the card counts it");
+        // Switch it off.
+        await dialog.getByRole("switch", { name: "Override Smoke override on or off" }).click();
+        await until(async () => (await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke override")?.enabled === false, "switched off");
+        await until(async () => (await link.innerText()).includes("1 off"), "the card says it is off");
+        // Switching on an override with a security change previews it first.
+        await api("POST", "/v1/overrides/set", { override: { name: "Smoke lax", scope: "subscription:Smoke Ovr", enabled: false, nodes: { add: [{ name: "Smoke lax node", type: "trojan", server: "lax.example", port: 443, password: "smoke-pw", tls: { enabled: true, insecure: true } }] } } });
+        await dialog.locator('[data-override="Smoke lax"]').waitFor();
+        await dialog.getByRole("switch", { name: "Override Smoke lax on or off" }).click();
+        const ask = dialog.locator("[data-enable-preview]");
+        await ask.getByText("Security change", { exact: true }).waitFor();
+        if ((await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke lax")?.enabled !== false) throw new Error("switched on before the security change was confirmed");
+        await ask.getByRole("button", { name: "Switch on", exact: true }).click();
+        await until(async () => (await api("GET", "/v1/overrides")).overrides.find((o) => o.name === "Smoke lax")?.enabled !== false, "switched on after confirming");
+        // Clash Verge Rev import: a dry run lists the change and what is skipped.
+        await dialog.getByRole("button", { name: "Import from Clash Verge Rev" }).click();
+        const cvr = page.getByRole("dialog");
+        await cvr.getByLabel("Override file").fill("prepend:\n  - DOMAIN-SUFFIX,cvr-smoke.example,DIRECT\n  - MATCH,DIRECT\n");
+        await cvr.getByRole("button", { name: "Preview", exact: true }).click();
+        const res = cvr.locator("[data-cvr-preview]");
+        await res.getByText("cvr-smoke.example", { exact: false }).waitFor();
+        await res.getByText("Not imported").waitFor();
+        if ((await names()).includes("cvr")) throw new Error("the CVR dry run saved");
+        const found = await overflow(page);
+        if (found.length) throw new Error(found.join("; "));
+        await cvr.getByRole("button", { name: "Close", exact: true }).click();
+        await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+      } finally {
+        for (const n of await names()) await api("POST", "/v1/overrides/remove", { name: n });
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Ovr")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Ovr"] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Settings › Version: one row per update state; release notes in a dialog, in the page's language", async () => {
       // The update API is answered here: Linker must not download a real
       // release in a test.
