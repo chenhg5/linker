@@ -33,7 +33,8 @@ type Core struct {
 	remote   bool
 	switched time.Time // when UseRemote last changed cores
 	sink     func(core.LogLine)
-	polling  bool // pollLogs runs
+	polling  bool   // pollLogs runs
+	logLevel string // asked of the helper's log ("" until set: all it keeps)
 }
 
 // New returns a Core that starts in normal (local) mode.

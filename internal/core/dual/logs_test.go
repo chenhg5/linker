@@ -12,21 +12,35 @@ import (
 // logRemote is a helper whose log can be read after a cursor.
 type logRemote struct {
 	fake
-	ring *core.LogRing
+	mu    sync.Mutex
+	ring  *core.LogRing
+	level string
 }
 
-func (r *logRemote) Logs(_ context.Context, since int64) ([]core.NumberedLine, int64, error) {
-	l, n := r.ring.Since(since)
-	return l, n, nil
+func (r *logRemote) Logs(_ context.Context, since int64, level string) ([]core.NumberedLine, int64, string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.level = level
+	l, n := r.ring.Since(since, level)
+	return l, n, r.ring.Boot, nil
 }
 
-// In enhanced mode the helper's lines are read and passed on, each once;
-// in normal mode they are not read.
+// restart is a new helper: a new ring, numbered from 1 again.
+func (r *logRemote) restart() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.ring = core.NewLogRing(100, 1<<20)
+}
+
+// In enhanced mode the helper's lines are read and passed on, each once,
+// at the level asked; in normal mode they are not read, and lines from
+// before enhanced mode are not replayed. After a helper restart its new
+// lines are read even when it already logged past the old cursor.
 func TestHelperLogsFollowEnhancedMode(t *testing.T) {
 	old := LogPollInterval
 	LogPollInterval = 10 * time.Millisecond
 	defer func() { LogPollInterval = old }()
-	remote := &logRemote{ring: core.NewLogRing(100)}
+	remote := &logRemote{ring: core.NewLogRing(100, 1<<20)}
 	d := New(&fake{}, remote)
 	var mu sync.Mutex
 	var got []string
@@ -36,31 +50,53 @@ func TestHelperLogsFollowEnhancedMode(t *testing.T) {
 		mu.Unlock()
 	})
 	defer d.SetLogSink(nil)
-	remote.ring.Add(core.LogLine{Text: "while local"})
-	time.Sleep(50 * time.Millisecond)
-	mu.Lock()
-	if len(got) != 0 {
-		t.Fatalf("read in normal mode: %v", got)
+	d.SetLogLevel("warn")
+	waitFor := func(n int) []string {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			mu.Lock()
+			out := append([]string(nil), got...)
+			mu.Unlock()
+			if len(out) >= n || time.Now().After(deadline) {
+				time.Sleep(30 * time.Millisecond)
+				mu.Lock()
+				defer mu.Unlock()
+				return append([]string(nil), got...)
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
 	}
-	mu.Unlock()
+	remote.ring.Add(core.LogLine{Time: time.Now(), Level: "error", Text: "while local"})
+	time.Sleep(50 * time.Millisecond)
+	if g := waitFor(0); len(g) != 0 {
+		t.Fatalf("read in normal mode: %v", g)
+	}
+	time.Sleep(5 * time.Millisecond)
 	if err := d.UseRemote(true); err != nil {
 		t.Fatal(err)
 	}
-	remote.ring.Add(core.LogLine{Text: "in enhanced mode"})
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		mu.Lock()
-		n := len(got)
-		mu.Unlock()
-		if n >= 2 || time.Now().After(deadline) {
-			break
-		}
-		time.Sleep(10 * time.Millisecond)
+	remote.mu.Lock()
+	remote.ring.Add(core.LogLine{Time: time.Now(), Level: "info", Text: "below warn"})
+	remote.ring.Add(core.LogLine{Time: time.Now(), Level: "warn", Text: "in enhanced mode"})
+	remote.mu.Unlock()
+	if g := waitFor(1); len(g) != 1 || g[0] != "in enhanced mode" {
+		t.Fatalf("got %v", g)
 	}
-	time.Sleep(50 * time.Millisecond)
-	mu.Lock()
-	defer mu.Unlock()
-	if len(got) != 2 || got[0] != "while local" || got[1] != "in enhanced mode" {
-		t.Fatalf("got %v", got)
+	remote.mu.Lock()
+	lv := remote.level
+	remote.mu.Unlock()
+	if lv != "warn" {
+		t.Fatalf("asked the helper for %q", lv)
+	}
+	// A restarted helper that logged more lines than the old cursor.
+	remote.restart()
+	remote.mu.Lock()
+	for _, s := range []string{"new 1", "new 2", "new 3"} {
+		remote.ring.Add(core.LogLine{Time: time.Now(), Level: "error", Text: s})
+	}
+	remote.mu.Unlock()
+	if g := waitFor(4); len(g) != 4 || g[3] != "new 3" {
+		t.Fatalf("after restart: %v", g)
 	}
 }

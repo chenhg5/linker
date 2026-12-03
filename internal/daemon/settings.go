@@ -169,10 +169,16 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 			s.mu.Unlock()
 		}
 	}
-	// The log level is this computer's and changes nothing in the core:
-	// the buffer filters lines as they come in, so it applies at once.
+	// The log level is this computer's and needs no reload: the buffer
+	// and the core filter lines as they come in, so it applies at once.
+	// It is compared with the saved one: with LINKER_CORE_LOG set, the
+	// level in force is that, and a setting equal to it is still kept.
 	s.mu.Lock()
-	logChanged := req.LogLevel != "" && req.LogLevel != s.logLevel()
+	saved := s.st.LogLevel
+	if saved == "" {
+		saved = DefaultLogLevel
+	}
+	logChanged := req.LogLevel != "" && req.LogLevel != saved
 	if logChanged && !req.DryRun {
 		s.st.LogLevel = req.LogLevel
 		s.saveState()

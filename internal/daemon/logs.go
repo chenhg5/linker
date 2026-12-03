@@ -1,7 +1,7 @@
 package daemon
 
 import (
-	"bufio"
+	"bytes"
 	"context"
 	"io"
 	"log"
@@ -27,27 +27,20 @@ import (
 
 // LogLevels are the levels, most detailed first. A level keeps its own
 // lines and those after it.
-var LogLevels = []string{"trace", "debug", "info", "warn", "error"}
+var LogLevels = core.LogLevels
 
 // DefaultLogLevel is the level without a setting.
 const DefaultLogLevel = "info"
 
-// Buffer bounds.
+// Buffer bounds. A line is cut to logMaxLine after its secrets are
+// masked (core.MaxLogLine before).
 const (
 	logMaxLines = 2000
 	logMaxBytes = 1 << 20
+	logMaxLine  = 8 << 10
 )
 
-func logRank(level string) int {
-	switch level {
-	case "fatal", "panic":
-		return len(LogLevels)
-	}
-	if i := slices.Index(LogLevels, level); i >= 0 {
-		return i
-	}
-	return slices.Index(LogLevels, DefaultLogLevel)
-}
+func logRank(level string) int { return core.LogRank(level) }
 
 // logRing is the buffer: numbered lines, the oldest dropped first.
 type logRing struct {
@@ -122,9 +115,10 @@ func (r *logRing) subscribe() (<-chan struct{}, func()) {
 // logState is what a line needs on its way in, read without s.mu: lines
 // are written while it is held, too.
 type logState struct {
-	rank   atomic.Int32
-	mu     sync.Mutex
-	secret *strings.Replacer
+	rank    atomic.Int32
+	mu      sync.Mutex
+	secret  *strings.Replacer
+	longest int // the longest secret's length
 }
 
 // logLevel is the level in force: LINKER_CORE_LOG, else the setting,
@@ -141,17 +135,46 @@ func (s *Service) logLevel() string {
 
 // applyLogLevel makes the level in force the buffer's filter. Callers
 // hold s.mu (or own s alone, in New).
-func (s *Service) applyLogLevel() { s.logState.rank.Store(int32(logRank(s.logLevel()))) }
+// The core is told too, so it skips the lines below it before formatting
+// them.
+func (s *Service) applyLogLevel() {
+	level := s.logLevel()
+	s.logState.rank.Store(int32(logRank(level)))
+	if lv, ok := s.core.(core.LogLeveler); ok {
+		lv.SetLogLevel(level)
+	}
+}
 
 // addLog redacts and keeps a line, if its level passes.
 func (s *Service) addLog(source, level, text string, at time.Time) {
+	s.addLogCut(source, level, text, at, false)
+}
+
+// addLogCut is addLog for a line a core already cut (cut).
+func (s *Service) addLogCut(source, level, text string, at time.Time, cut bool) {
 	if logRank(level) < int(s.logState.rank.Load()) || strings.TrimSpace(text) == "" {
 		return
 	}
 	s.logState.mu.Lock()
-	rep := s.logState.secret
+	rep, longest := s.logState.secret, s.logState.longest
 	s.logState.mu.Unlock()
-	s.logs.add(api.LogEntry{Time: at.UTC(), Level: level, Source: source, Text: redactLog(text, rep)})
+	s.logs.add(api.LogEntry{Time: at.UTC(), Level: level, Source: source, Text: cutRedact(text, cut, rep, longest)})
+}
+
+// cutRedact masks a line's secrets and cuts it to logMaxLine. A line
+// already cut (at core.MaxLogLine) can end in part of a secret, which
+// masking does not see: its last longest bytes go too.
+func cutRedact(text string, cut bool, rep *strings.Replacer, longest int) string {
+	text, c := core.CutLogLine(text, core.MaxLogLine)
+	cut = cut || c
+	text = redactLog(text, rep)
+	if cut {
+		text, _ = core.CutLogLine(text, max(0, len(text)-max(longest, 64)))
+	}
+	if short, c := core.CutLogLine(text, logMaxLine); c || cut {
+		text = short + " …(cut)"
+	}
+	return text
 }
 
 // maskLogURL keeps an address with nothing after its host (Linker's own
@@ -219,25 +242,63 @@ func (s *Service) updateLogSecrets() {
 	}
 	s.logState.mu.Lock()
 	s.logState.secret = rep
+	s.logState.longest = 0
+	if len(parts) > 0 {
+		s.logState.longest = len(parts[0])
+	}
 	s.logState.mu.Unlock()
 }
 
 // coreLogSink is what the core hands its lines to.
-func (s *Service) coreLogSink(l core.LogLine) { s.addLog("core", l.Level, l.Text, l.Time) }
+func (s *Service) coreLogSink(l core.LogLine) { s.addLogCut("core", l.Level, l.Text, l.Time, l.Cut) }
 
 // LinkerLogWriter is an io.Writer for Linker's own log (the log
 // package's output): each line becomes a "linker" line.
-func (s *Service) LinkerLogWriter() io.Writer {
-	pr, pw := io.Pipe()
-	go func() {
-		sc := bufio.NewScanner(pr)
-		sc.Buffer(make([]byte, 64<<10), 1<<20)
-		for sc.Scan() {
-			text := logStamp.ReplaceAllString(sc.Text(), "")
-			s.addLog("linker", linkerLevel(text), text, time.Now())
+func (s *Service) LinkerLogWriter() io.Writer { return &lineWriter{line: s.addLinkerLine} }
+
+func (s *Service) addLinkerLine(text string) {
+	text = logStamp.ReplaceAllString(text, "")
+	s.addLog("linker", linkerLevel(text), text, time.Now())
+}
+
+// lineWriter splits what is written into lines and hands each on, in the
+// writer's goroutine: it never blocks on a reader. A line longer than
+// core.MaxLogLine is handed on cut, and the rest of it dropped.
+type lineWriter struct {
+	mu   sync.Mutex
+	buf  []byte
+	skip bool // dropping the rest of an over-long line
+	line func(string)
+}
+
+func (w *lineWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	n := len(p)
+	for len(p) > 0 {
+		i := bytes.IndexByte(p, '\n')
+		chunk := p
+		if i >= 0 {
+			chunk = p[:i]
 		}
-	}()
-	return pw
+		if !w.skip {
+			room := core.MaxLogLine + 1 - len(w.buf) // one more: to know it was cut
+			w.buf = append(w.buf, chunk[:min(len(chunk), room)]...)
+			if len(w.buf) > core.MaxLogLine {
+				w.line(string(w.buf))
+				w.buf, w.skip = w.buf[:0], true
+			}
+		}
+		if i < 0 {
+			break
+		}
+		if !w.skip {
+			w.line(strings.TrimRight(string(w.buf), "\r"))
+		}
+		w.buf, w.skip = w.buf[:0], false
+		p = p[i+1:]
+	}
+	return n, nil
 }
 
 // logStamp is the log package's date and time before a message.

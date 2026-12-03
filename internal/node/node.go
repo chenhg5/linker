@@ -293,8 +293,6 @@ func PortRange(s string) (int, int, error) {
 	return a, b, nil
 }
 
-// Redacted returns a copy with secrets masked, for logs and API output
-// where the caller did not ask for secrets.
 // Secrets lists the node's secret values, the ones Redacted masks, so a
 // log line that happens to contain one can have it masked too.
 func (n Node) Secrets() []string {
@@ -317,6 +315,8 @@ func (n Node) Secrets() []string {
 	return kept
 }
 
+// Redacted returns a copy with secrets masked, for logs and API output
+// where the caller did not ask for secrets.
 func (n Node) Redacted() Node {
 	mask := func(s string) string {
 		if s == "" {

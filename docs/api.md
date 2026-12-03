@@ -279,8 +279,22 @@ GET/PUT/PATCH `/v1/settings` also carry `android` (`{"per_app": "off" | "include
 `log_level` (GET/PUT/PATCH `/v1/settings`) is the least important level the log keeps: `trace`,
 `debug`, `info` (default), `warn` or `error`. It is kept on this computer (`state.json`), not in the
 profile, so backups and exports do not carry it. It applies at once, without reloading the core:
-the core hands Linker every line and the buffer filters them as they come in. The environment
-variable `LINKER_CORE_LOG` wins over the setting; GET reports the level in force.
+the core skips the lines below it before formatting them, and the buffer filters what comes in
+(in enhanced mode the Linker Helper keeps only that level and above too). The environment
+variable `LINKER_CORE_LOG` wins over the setting; GET reports the level in force, and a setting
+made meanwhile is still saved for when the variable is gone.
+
+What the log holds, and its limits:
+
+- A line is cut to 8 KB (after masking; the core hands on at most 64 KB of one) and ends in
+  ` …(cut)`. When a line was already cut before masking, its last part goes too, so half a secret
+  is never kept.
+- Masking replaces the secrets Linker knows (node passwords, UUIDs and keys, share links,
+  subscription and module URLs with their tokens) wherever they appear, and every URL's path and
+  query. Secrets shorter than 4 characters are not masked: they would hide ordinary words. A short
+  one (4 or 5 characters, e.g. `1234`) also masks that text where it appears in other lines.
+- Who can read it: clients with the API token, and on the LAN web UI address (below) anyone signed
+  in with the web UI password. Lines are masked before they are kept, so neither sees a secret.
 
 In the desktop app, GET/PUT `/v1/settings` also carries `menu_bar_speed`: whether the menu-bar icon shows the download and upload speed (macOS; on Windows the tray tooltip shows it either way). It is an app preference kept in `state.json`, not in the profile; outside the app GET leaves it out and a PUT with it is refused (`unsupported`). Likewise `quick_links_trusted`: the kinds of `linker://` link (`mode`, `select`, `route`) that run without asking ([linker:// links](links.md)); an empty list makes every link ask again, and other kinds are refused (`bad_request`). Settings can only take trust back: a kind that is not trusted now is refused (`bad_request`), because trust is given only by the person, in the app, when a link asks. CLI `linker settings set --quick-links-trusted <kinds|none>`, MCP `set_settings` `quick_links_trusted`. `browser_listen` is also `linker settings set --browser-listen` and MCP `set_settings` `browser_listen`.
 Absent on PUT preserves the setting. It is off by default and, only in enhanced

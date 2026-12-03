@@ -44,6 +44,8 @@ type Core struct {
 	platform adapter.PlatformInterface
 	// sink receives the core's log lines (SetLogSink).
 	sink atomic.Pointer[func(core.LogLine)]
+	// logRank is the least important log level passed to sink.
+	logRank atomic.Int32
 }
 
 var _ core.Core = (*Core)(nil)

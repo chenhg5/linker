@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -210,6 +211,17 @@ func TestLogLevelSetting(t *testing.T) {
 	if l := s.Logs(api.LogQuery{Q: "hidden"}); len(l.Logs) != 0 || l.Level != "error" {
 		t.Fatalf("env: %+v", l)
 	}
+	// A setting equal to the environment's level is still saved, for when
+	// the variable is gone.
+	if ch, err := s.PatchSettings(api.SettingsPatch{LogLevel: ptr("error")}); err != nil || !ch.Changed {
+		t.Fatalf("patch to the env's level: %+v %v", ch, err)
+	}
+	s.mu.Lock()
+	saved := s.st.LogLevel
+	s.mu.Unlock()
+	if saved != "error" {
+		t.Fatalf("saved %q", saved)
+	}
 }
 
 // follow=true streams new lines as NDJSON.
@@ -268,6 +280,50 @@ func TestLinkerLogWriter(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 	if len(l.Logs) != 2 || l.Logs[0].Text != "linkerd: API on http://127.0.0.1:9097" || l.Logs[0].Level != "info" || l.Logs[1].Level != "warn" || strings.Contains(l.Logs[1].Text, secretToken) {
+		t.Fatalf("%+v", l.Logs)
+	}
+}
+
+// An over-long line neither blocks the log nor is kept whole: it is cut
+// (a 2 MB log.Print used to hang every later one), lines written in
+// pieces are joined, and later lines still arrive.
+func TestLinkerLogWriterLongLines(t *testing.T) {
+	s, _ := logService(t)
+	logger := log.New(s.LinkerLogWriter(), "", log.LstdFlags)
+	done := make(chan struct{})
+	go func() {
+		logger.Print("huge " + strings.Repeat("y", 2<<20))
+		logger.Print("after the huge one")
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("a 2 MB line blocked the log")
+	}
+	w := s.LinkerLogWriter()
+	fmt.Fprint(w, "split ")
+	fmt.Fprint(w, "line\nlast\r\n")
+	l := s.Logs(api.LogQuery{Source: "linker"})
+	if len(l.Logs) != 4 {
+		t.Fatalf("%d lines", len(l.Logs))
+	}
+	if huge := l.Logs[0].Text; len(huge) > logMaxLine+20 || !strings.HasPrefix(huge, "huge yyy") || !strings.HasSuffix(huge, "…(cut)") {
+		t.Fatalf("huge line: %d bytes, ends %q", len(huge), huge[max(0, len(huge)-20):])
+	}
+	if l.Logs[1].Text != "after the huge one" || l.Logs[2].Text != "split line" || l.Logs[3].Text != "last" {
+		t.Fatalf("%q %q %q", l.Logs[1].Text, l.Logs[2].Text, l.Logs[3].Text)
+	}
+}
+
+// A line a core cut can end in part of a secret, which masking cannot
+// recognise: that end is dropped.
+func TestCutLineDropsPartialSecret(t *testing.T) {
+	s, sink := logService(t)
+	text := strings.Repeat("z", 100) + " password " + secretPassword[:8]
+	sink(core.LogLine{Time: time.Now(), Level: "warn", Text: text, Cut: true})
+	l := s.Logs(api.LogQuery{Q: "zzzz"})
+	if len(l.Logs) != 1 || strings.Contains(l.Logs[0].Text, secretPassword[:8]) || !strings.HasSuffix(l.Logs[0].Text, "…(cut)") {
 		t.Fatalf("%+v", l.Logs)
 	}
 }

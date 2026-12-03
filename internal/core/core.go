@@ -104,6 +104,8 @@ type LogLine struct {
 	Time  time.Time `json:"time"`
 	Level string    `json:"level"`
 	Text  string    `json:"text"`
+	// Cut is set when Text was cut to MaxLogLine (CutLogLine).
+	Cut bool `json:"cut,omitempty"`
 }
 
 // LogSource is implemented by cores that hand their log lines, every
