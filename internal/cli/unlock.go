@@ -59,10 +59,27 @@ func humanUnlockResults(w io.Writer, results map[string]map[string]api.UnlockRes
 
 func humanUnlockCheck(w io.Writer, v any) {
 	c := v.(api.UnlockCheck)
-	if len(c.Results) == 0 {
+	if c.DryRun {
+		lines := make([]string, 0, len(c.Pending))
+		for l := range c.Pending {
+			lines = append(lines, l)
+		}
+		sort.Strings(lines)
+		for _, l := range lines {
+			fmt.Fprintf(w, "would check %s: %s\n", l, strings.Join(c.Pending[l], ", "))
+		}
+		if len(lines) == 0 {
+			fmt.Fprintln(w, "nothing to check: every result is recent")
+		}
+	} else if len(c.Results) == 0 {
 		fmt.Fprintln(w, "no lines checked")
 	}
-	humanUnlockResults(w, c.Results, nil)
+	if !c.DryRun {
+		humanUnlockResults(w, c.Results, nil)
+	}
+	if c.Canceled {
+		fmt.Fprintln(w, "the check was stopped before the end; what it had not checked is not kept")
+	}
 	skipped := 0
 	for _, ids := range c.Skipped {
 		skipped += len(ids)

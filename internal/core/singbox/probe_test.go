@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 
@@ -33,6 +34,9 @@ func TestProbeThroughDirectOutbound(t *testing.T) {
 			http.Redirect(w, r, "https://example.com/loop", http.StatusFound)
 		case "/jp/title":
 			fmt.Fprint(w, "ok")
+		case "/to":
+			// A redirect to an address or a local name (?where=...).
+			http.Redirect(w, r, r.URL.Query().Get("where"), http.StatusFound)
 		case "/big":
 			fmt.Fprint(w, strings.Repeat("a", 5000))
 		}
@@ -89,6 +93,15 @@ func TestProbeThroughDirectOutbound(t *testing.T) {
 	}
 	if r := probe(core.ProbeRequest{URL: "https://example.com/loop", FollowRedirects: true}); r.Status != http.StatusFound {
 		t.Fatalf("redirect loop: %d", r.Status)
+	}
+	// Redirects to addresses and local names are not followed: the
+	// redirect is the answer, and nothing is dialled there.
+	for _, where := range []string{"https://127.0.0.1/x", "https://[::1]/x", "https://10.0.0.1/x", "https://localhost/x",
+		"https://printer.local/x", "https://intranet/x", "https://example.com:8443/x"} {
+		u := "https://example.com/to?where=" + url.QueryEscape(where)
+		if r := probe(core.ProbeRequest{URL: u, FollowRedirects: true}); r.Status != http.StatusFound || r.FinalURL != u || r.Header["Location"] != where {
+			t.Fatalf("redirect to %s: %d %s", where, r.Status, r.FinalURL)
+		}
 	}
 
 	if r := probe(core.ProbeRequest{URL: "https://example.com/big", MaxBody: 1000}); len(r.Body) != 1000 || !r.Truncated {

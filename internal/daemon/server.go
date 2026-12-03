@@ -239,6 +239,7 @@ func routes(s *Service) http.Handler {
 		}
 		return s.CheckUnlock(r.Context(), req)
 	})
+	h("POST /v1/unlock/cancel", func(r *http.Request) (any, error) { return s.CancelUnlock() })
 	h("POST /v1/unlock/update", func(r *http.Request) (any, error) {
 		var req api.UnlockUpdateRequest
 		if err := decode(r, &req); err != nil {

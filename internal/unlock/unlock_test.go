@@ -72,7 +72,7 @@ func run(t *testing.T, e *unlock.Engine, l *unlock.List, lines ...string) map[st
 
 // fast is an engine with no waiting between requests.
 func fast(p core.Prober) *unlock.Engine {
-	return &unlock.Engine{Prober: p, Sleep: func(context.Context, time.Duration) error { return nil }, Timeout: 2 * time.Second}
+	return &unlock.Engine{Prober: p, MinGap: time.Microsecond, MaxGap: 2 * time.Microsecond, Timeout: 2 * time.Second}
 }
 
 func res(status, region string) api.UnlockResult {

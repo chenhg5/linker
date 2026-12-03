@@ -106,7 +106,8 @@ A list from the network decides which addresses Linker visits through the person
 - URLs: `https` only, a host name (no IP addresses, no `localhost`, no private or link-local names), port 443. Redirects are followed only to `https` and at most 5 times.
 - Headers: only `User-Agent`, `Accept`, `Accept-Language` and `Referer`. No `Cookie`, `Authorization` or any other.
 - At most 8 steps per service, 16 rules per step, 3 region lookups per service, 30 services per list, 300 regions per region list, 1 MB read per answer (64 KB unless the request asks for more; section 2), 10 s per request. Header values are one line of at most 512 bytes.
-- Regular expressions are Go's (RE2: no catastrophic backtracking), at most 512 bytes each.
+- Regular expressions are Go's (RE2: no catastrophic backtracking), at most 512 bytes each. Their compiled size is bounded too, since RE2's time grows with the program's size times the text's: no repeat above `{100}`, at most 120 compiled instructions per expression and 2000 across a list (the built-in list uses at most 42 and about 860).
+- A host name is checked as a name: one that resolves to a private address (a `nip.io`-style name) cannot be caught that way. Every request is dialled through the chosen node, so such a name reaches the node's network, not this computer's; and only nodes are checked, never `DIRECT`.
 
 The built-in list obeys the same limits; a test checks it.
 
@@ -118,11 +119,12 @@ The services do not like many quick requests from one address. Linker spaces the
 - A service that answers `429` (or the target's own "slow down" rule) is not asked again in that run; its remaining checks report `error` with `rate_limited` ("try again later").
 - A result is reused for 6 hours. Checking again before that needs `force`, and even then a line and service checked in the last 10 minutes are not asked again (the cached result comes back). Refined: a failed check (`error`) is reused only for those 10 minutes, so it is asked again soon, but not at once.
 - One run checks at most 100 lines; more are refused with a clear error. One run at a time: a second one while a check runs is `unavailable` (try again), so two runs do not double the pace a service sees.
-- A request books its slot with the service once it holds one of the four overall slots, so requests that waited for a slot do not bunch up. Tests set the engine's clock, wait and randomness.
+- One run takes at most 10 minutes. It runs on its own, not on the request: if the caller goes away (a 100-line run can outlast a client's timeout), it goes on and keeps its results as they come (`GET /v1/unlock` shows them, with `running`). `POST /v1/unlock/cancel` stops it. When it is stopped or reaches the limit, what it has not checked is `canceled` and not kept; the engine looks at the run's end before each step, rule and region lookup, so it stops at once.
+- A request waits for the service's next slot without holding one of the four overall slots, then takes one; it books the service's next start only when it really starts (if another request of the service started first, it gives the slot back and waits again), so requests that waited do not bunch up. Tests set the engine's clock, wait and randomness.
 
 ## 6. Results and cache
 
-`unlock.json` in the Linker home (0600): for each line and service, `status`, `region`, `checked_at` and, for errors, a short `error` (the kind of failure: `rate_limited`, `timeout`, `failed`; never an address or a secret), and where the downloaded list in use came from and when. Results for lines that no longer exist are dropped when the file is next written. It survives restarts. A stopped run's unfinished checks (`canceled`) are not kept.
+`unlock.json` in the Linker home (0600): for each line and service, `status`, `region`, `checked_at` and, for errors, a short `error` (the kind of failure: `rate_limited`, `timeout`, `failed`; never an address or a secret), and where the downloaded list in use came from and when. Results for lines that no longer exist are dropped when the file is next written, and so are those of a line whose destination changed (same name, another protocol, server, port or chain): the file keeps a fingerprint of each line (a hash of those, never a secret), compared on every read and check. It survives restarts. A stopped run's unfinished checks (`canceled`) are not kept.
 
 The diagnostics report (`GET /v1/diagnostics`) carries only counts and the time of the latest check (`unlock`: the list built in or downloaded, services, lines and results kept, how many are `rate_limited` or errors, `last_check`): never a line's name, a region or a per-line result.
 
@@ -130,12 +132,13 @@ The diagnostics report (`GET /v1/diagnostics`) carries only counts and the time 
 
 | | |
 | --- | --- |
-| `GET /v1/unlock` | the services (`targets`: `id`, `name`, `category`), the list in use (`list`: `source`, `builtin` or the address, down to its host unless it is Linker's own; `updated`), and the cached results by line (`results`): `{line: {service: {status, region?, checked_at, error?}}}` |
-| `POST /v1/unlock/check` | `{"nodes"?, "group"?, "targets"?, "force"?}` (nodes, or a group's members with nested groups followed, else every line; targets default to all). Runs the checks and returns the `results` of those lines, `checked` (pairs asked now), `skipped` (`{line: [service]}`, cached and not due) and `rate_limited` services. `unavailable` when Linker is off, `invalid` for more than 100 lines |
+| `GET /v1/unlock` | the services (`targets`: `id`, `name`, `category`), the list in use (`list`: `source`, `builtin` or the address, down to its host unless it is Linker's own; `updated`), and the cached results by line (`results`): `{line: {service: {status, region?, checked_at, error?}}}`, and `running` while a check runs |
+| `POST /v1/unlock/check` | `{"nodes"?, "group"?, "targets"?, "force"?, "dry_run"?}` (nodes, or a group's members with nested groups followed, else every line; targets default to all). Runs the checks and returns the `results` of those lines, `checked` (pairs asked now), `skipped` (`{line: [service]}`, cached and not due), `rate_limited` services and `canceled` (stopped or at the 10-minute limit). A dry run asks nothing and returns `pending` (`{line: [service]}`, what would be asked) and `skipped`. `unavailable` when Linker is off or a check runs, `invalid` for more than 100 lines |
+| `POST /v1/unlock/cancel` | stops the check under way: `{"canceled"}` |
 | `POST /v1/unlock/update` | `{"url"?, "dry_run"?}`: download and switch to a newer list (section 3), or say why it was refused (`invalid`; the list in use stays). Without `url`: the address used last, else the default |
 
-- CLI: `linker node unlock [--node X]… [--group G] [--target netflix]… [--force]`, `linker unlock list [--node X]…`, `linker unlock update [--url] [--dry-run]`. Output: one line per node, its services and regions.
-- MCP: `get_unlock` (cached results) and `check_unlock` (runs checks; the description says it asks third-party services through the chosen lines, and to check only what the person asked about).
+- CLI: `linker node unlock [--node X]… [--group G] [--target netflix]… [--force] [--dry-run]`, `linker unlock list [--node X]…`, `linker unlock cancel`, `linker unlock update [--url] [--dry-run]`. Output: one line per node, its services and regions.
+- MCP: `get_unlock` (cached results), `check_unlock` (runs checks, or previews them with `dry_run`; the description says it asks third-party services through the chosen lines, and to check only what the person asked about) and `cancel_unlock`.
 - `GET /v1/nodes` does not change; the Lines page reads `GET /v1/unlock`.
 - Phone apps: the daemon embedded in the iOS and Android apps reports `status.features.unlock=false`, and the `/v1/unlock` endpoints answer `unsupported` there; desktops report `true`.
 

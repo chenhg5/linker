@@ -49,17 +49,27 @@ type UnlockState struct {
 	Targets []UnlockTarget                     `json:"targets"`
 	List    UnlockList                         `json:"list"`
 	Results map[string]map[string]UnlockResult `json:"results"`
+	// Running: a check runs now (its results are kept as they come).
+	Running bool `json:"running,omitempty"`
+}
+
+// UnlockCancel is the answer to POST /v1/unlock/cancel: whether a check
+// was running and is stopped.
+type UnlockCancel struct {
+	Canceled bool `json:"canceled"`
 }
 
 // UnlockCheckRequest is POST /v1/unlock/check: Nodes, or Group's members
 // (nested groups followed), else every line; Targets default to every
 // service. Force asks again results younger than 6 hours, except those
-// of the last 10 minutes.
+// of the last 10 minutes. DryRun says what would be asked (Pending) and
+// what comes from the cache (Skipped), asking nothing.
 type UnlockCheckRequest struct {
 	Nodes   []string `json:"nodes,omitempty"`
 	Group   string   `json:"group,omitempty"`
 	Targets []string `json:"targets,omitempty"`
 	Force   bool     `json:"force,omitempty"`
+	DryRun  bool     `json:"dry_run,omitempty"`
 }
 
 // UnlockCheck is the answer to POST /v1/unlock/check: the results of the
@@ -71,6 +81,12 @@ type UnlockCheck struct {
 	Checked     int                                `json:"checked"` // line and service pairs asked now
 	Skipped     map[string][]string                `json:"skipped,omitempty"`
 	RateLimited []string                           `json:"rate_limited,omitempty"`
+	// Canceled: the run was stopped (POST /v1/unlock/cancel) or reached
+	// its 10-minute limit; what it had not checked is not in Results.
+	Canceled bool `json:"canceled,omitempty"`
+	DryRun   bool `json:"dry_run,omitempty"`
+	// Pending (dry run): the services each line would be asked about.
+	Pending map[string][]string `json:"pending,omitempty"`
 }
 
 // UnlockUpdateRequest is POST /v1/unlock/update: download the list from

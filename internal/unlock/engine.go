@@ -171,6 +171,38 @@ func (r *run) isLimited(id string) bool {
 	return r.limited[id]
 }
 
+// slot waits until the service's spacing allows a request (holding no
+// overall slot meanwhile), then takes one of the overall slots and books
+// the service's next start. Requests that waited for an overall slot
+// look at the spacing again once they have one, so they never start
+// together: the start is booked only when the request really starts.
+// The caller releases the overall slot.
+func (r *run) slot(ctx context.Context, p *pace) error {
+	for {
+		p.mu.Lock()
+		wait := p.next.Sub(r.e.now())
+		p.mu.Unlock()
+		if wait > 0 {
+			if err := r.e.sleep(ctx, wait); err != nil {
+				return err
+			}
+		}
+		select {
+		case r.global <- struct{}{}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		p.mu.Lock()
+		if now := r.e.now(); !now.Before(p.next) {
+			p.next = now.Add(r.e.gap())
+			p.mu.Unlock()
+			return nil
+		}
+		p.mu.Unlock()
+		<-r.global // another request of this service started first: wait again
+	}
+}
+
 // probe makes one request to t's service through line, within the
 // run's limits: at most PerTarget at once to the service, spaced out,
 // and at most Concurrency at once overall.
@@ -185,23 +217,10 @@ func (r *run) probe(ctx context.Context, line string, t *Target, req Request) (c
 		return core.ProbeResponse{}, ctx.Err()
 	}
 	defer func() { <-p.sem }()
-	select {
-	case r.global <- struct{}{}:
-	case <-ctx.Done():
-		return core.ProbeResponse{}, ctx.Err()
+	if err := r.slot(ctx, p); err != nil {
+		return core.ProbeResponse{}, err
 	}
 	defer func() { <-r.global }()
-	// Spacing, once nothing else holds this request back: wait for the
-	// service's next slot, then book the one after.
-	p.mu.Lock()
-	if wait := p.next.Sub(r.e.now()); wait > 0 {
-		if err := r.e.sleep(ctx, wait); err != nil {
-			p.mu.Unlock()
-			return core.ProbeResponse{}, err
-		}
-	}
-	p.next = r.e.now().Add(r.e.gap())
-	p.mu.Unlock()
 	if r.isLimited(t.ID) {
 		return core.ProbeResponse{}, errRateLimited
 	}
@@ -236,11 +255,17 @@ func (r *run) probe(ctx context.Context, line string, t *Target, req Request) (c
 func (r *run) check(ctx context.Context, c Check) api.UnlockResult {
 	t := c.Target
 	for _, step := range t.Steps {
+		if ctx.Err() != nil {
+			return failed(ctx, ctx.Err())
+		}
 		resp, err := r.probe(ctx, c.Line, t, step.Request)
 		if err != nil {
 			return failed(ctx, err)
 		}
-		rule := match(step.Rules, resp)
+		rule, err := match(ctx, step.Rules, resp)
+		if err != nil {
+			return failed(ctx, err)
+		}
 		if rule == nil {
 			return api.UnlockResult{Status: api.UnlockUnknown}
 		}
@@ -272,9 +297,15 @@ func (r *run) finish(ctx context.Context, c Check, res api.UnlockResult) api.Unl
 		if res.Region != "" {
 			break
 		}
+		if ctx.Err() != nil {
+			return failed(ctx, ctx.Err()) // stopped before the check was done
+		}
 		resp, err := r.probe(ctx, c.Line, t, lk.Request)
+		if ctx.Err() != nil {
+			return failed(ctx, ctx.Err())
+		}
 		if err != nil {
-			if errors.Is(err, errRateLimited) || ctx.Err() != nil {
+			if errors.Is(err, errRateLimited) {
 				break
 			}
 			continue
@@ -295,9 +326,13 @@ func (r *run) finish(ctx context.Context, c Check, res api.UnlockResult) api.Unl
 	return res
 }
 
-// match returns the first rule whose conditions all hold.
-func match(rules []Rule, resp core.ProbeResponse) *Rule {
+// match returns the first rule whose conditions all hold. It stops when
+// ctx ends, so a stopped run does not finish a long series of matches.
+func match(ctx context.Context, rules []Rule, resp core.ProbeResponse) (*Rule, error) {
 	for i := range rules {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		r := &rules[i]
 		if len(r.Status) > 0 && !slices.Contains(r.Status, resp.Status) {
 			continue
@@ -317,9 +352,9 @@ func match(rules []Rule, resp core.ProbeResponse) *Rule {
 		if h := r.Header; h != nil && !h.re.MatchString(header(resp, h.Name)) {
 			continue
 		}
-		return r
+		return r, nil
 	}
-	return nil
+	return nil, nil
 }
 
 func header(resp core.ProbeResponse, name string) string {

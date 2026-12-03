@@ -102,7 +102,7 @@ func newUnlockService(t *testing.T, home string, lines map[string]ut.Routes, cfg
 	s.mu.Unlock()
 	clock := &testClock{now: time.Date(2026, 6, 1, 12, 0, 0, 0, time.UTC)}
 	s.clock = clock.Now
-	s.unlock.engine.Sleep = func(context.Context, time.Duration) error { return nil } // no waiting between requests
+	s.unlock.engine.MinGap, s.unlock.engine.MaxGap = time.Microsecond, 2*time.Microsecond // next to no waiting between requests
 	return &unlockEnv{s: s, p: p, on: &on, clock: clock, home: home, lines: lines}
 }
 
@@ -186,13 +186,125 @@ func TestUnlockCheckAndReuse(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &st); err != nil || rec.Code != 200 || len(st.Targets) != 6 || st.List.Source != "builtin" || st.Results["b"]["claude"].Status != "blocked" {
 		t.Fatalf("GET /v1/unlock: %d %s", rec.Code, rec.Body)
 	}
-	e2 := newUnlockService(t, e.home, map[string]ut.Routes{"a": abc()["a"], "c": abc()["c"]}, Config{})
+	e2 := newUnlockService(t, e.home, abc(), Config{})
 	if st, _ := e2.s.Unlock(); st.Results["b"]["netflix"].Status != "partial" {
 		t.Fatalf("after a restart: %+v", st.Results)
 	}
-	e2.check(t, api.UnlockCheckRequest{Nodes: []string{"c"}, Targets: []string{"netflix"}})
-	if st, _ := e2.s.Unlock(); st.Results["b"] != nil || st.Results["a"] == nil || st.Results["c"]["netflix"].Region != "US" {
+	e3 := newUnlockService(t, e.home, map[string]ut.Routes{"a": abc()["a"], "c": abc()["c"]}, Config{})
+	if st, _ := e3.s.Unlock(); st.Results["b"] != nil || st.Results["a"] == nil {
 		t.Fatalf("pruning: %+v", st.Results)
+	}
+	e3.check(t, api.UnlockCheckRequest{Nodes: []string{"c"}, Targets: []string{"netflix"}})
+	b, _ := os.ReadFile(path)
+	if strings.Contains(string(b), `"b"`) || !strings.Contains(string(b), `"c"`) {
+		t.Fatalf("unlock.json: %s", b)
+	}
+}
+
+// A line whose destination changes (same name, another server) loses its
+// results; a new password does not change where it goes.
+func TestUnlockForgetsLinesThatMoved(t *testing.T) {
+	e := newUnlockService(t, t.TempDir(), abc(), Config{})
+	e.check(t, api.UnlockCheckRequest{Nodes: []string{"a", "b"}, Targets: []string{"chatgpt"}})
+	set := func(name string, fn func(*profile.ProxyEntry)) {
+		e.s.mu.Lock()
+		defer e.s.mu.Unlock()
+		for i := range e.s.prof.Proxies {
+			if e.s.prof.Proxies[i].Name == name {
+				fn(&e.s.prof.Proxies[i])
+			}
+		}
+	}
+	set("b", func(p *profile.ProxyEntry) { p.Password = "a-new-password" })
+	if st, _ := e.s.Unlock(); st.Results["b"]["chatgpt"].Status != "blocked" {
+		t.Fatalf("a new password dropped the results: %+v", st.Results)
+	}
+	set("a", func(p *profile.ProxyEntry) { p.Server = "10.9.9.9" })
+	st, _ := e.s.Unlock()
+	if st.Results["a"] != nil || st.Results["b"] == nil {
+		t.Fatalf("a moved line kept its results: %+v", st.Results)
+	}
+	if out := e.check(t, api.UnlockCheckRequest{Nodes: []string{"a", "b"}, Targets: []string{"chatgpt"}}); out.Checked != 1 || len(out.Skipped["b"]) != 1 {
+		t.Fatalf("after the move: %+v", out)
+	}
+	b, _ := os.ReadFile(filepath.Join(e.home, "unlock.json"))
+	if strings.Contains(string(b), "10.9.9.9") || strings.Contains(string(b), "a-new-password") {
+		t.Fatalf("the cache holds an address or a secret: %s", b)
+	}
+}
+
+// A dry run says what would be asked and what comes from the cache, and
+// asks nothing.
+func TestUnlockDryRun(t *testing.T) {
+	e := newUnlockService(t, t.TempDir(), abc(), Config{})
+	e.check(t, api.UnlockCheckRequest{Nodes: []string{"a"}, Targets: []string{"chatgpt"}})
+	calls := e.p.Calls("")
+	out := e.check(t, api.UnlockCheckRequest{Nodes: []string{"a", "b"}, Targets: []string{"chatgpt", "claude"}, DryRun: true})
+	if !out.DryRun || out.Checked != 0 || e.p.Calls("") != calls {
+		t.Fatalf("a dry run asked: %+v", out)
+	}
+	if strings.Join(out.Pending["a"], ",") != "claude" || strings.Join(out.Pending["b"], ",") != "chatgpt,claude" || strings.Join(out.Skipped["a"], ",") != "chatgpt" {
+		t.Fatalf("pending %v skipped %v", out.Pending, out.Skipped)
+	}
+	if out.Results["a"]["chatgpt"].Status != "available" || out.Results["b"] != nil {
+		t.Fatalf("results %+v", out.Results)
+	}
+	if st, _ := e.s.Unlock(); st.Results["b"] != nil {
+		t.Fatal("a dry run kept results")
+	}
+}
+
+// A run stops at its time limit: what it had not checked is canceled and
+// not kept; what it had is.
+func TestUnlockRunLimit(t *testing.T) {
+	e := newUnlockService(t, t.TempDir(), map[string]ut.Routes{"a": ut.Merge(ut.ChatGPTAvailable("US"), ut.Hang("claude.ai"))}, Config{})
+	e.s.unlock.limit = 300 * time.Millisecond
+	out := e.check(t, api.UnlockCheckRequest{Targets: []string{"chatgpt", "claude"}})
+	if !out.Canceled || out.Results["a"]["chatgpt"].Status != "available" {
+		t.Fatalf("got %+v", out)
+	}
+	if _, ok := out.Results["a"]["claude"]; ok {
+		t.Fatalf("a canceled check was kept: %+v", out.Results)
+	}
+	st, _ := e.s.Unlock()
+	if _, ok := st.Results["a"]["claude"]; ok || st.Running {
+		t.Fatalf("after the run: %+v", st)
+	}
+}
+
+// The check goes on when the caller goes away, keeps what it finds, and
+// stops when asked.
+func TestUnlockOutlivesTheRequestAndCancels(t *testing.T) {
+	e := newUnlockService(t, t.TempDir(), map[string]ut.Routes{"a": ut.Merge(ut.ChatGPTAvailable("US"), ut.Hang("claude.ai"))}, Config{})
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	if _, err := e.s.CheckUnlock(ctx, api.UnlockCheckRequest{Targets: []string{"chatgpt", "claude"}}); code(err) != api.CodeUnavailable {
+		t.Fatalf("the caller left: %v", err)
+	}
+	waitFor := func(what string, ok func(api.UnlockState) bool) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			if st, _ := e.s.Unlock(); ok(st) {
+				return
+			}
+		}
+		t.Fatalf("never: %s", what)
+	}
+	waitFor("chatgpt kept while the check runs", func(st api.UnlockState) bool {
+		return st.Running && st.Results["a"]["chatgpt"].Status == "available"
+	})
+	if _, err := e.s.CheckUnlock(context.Background(), api.UnlockCheckRequest{Targets: []string{"chatgpt"}}); code(err) != api.CodeUnavailable {
+		t.Fatalf("a second run: %v", err)
+	}
+	if c, err := e.s.CancelUnlock(); err != nil || !c.Canceled {
+		t.Fatalf("cancel: %+v %v", c, err)
+	}
+	waitFor("the run ends", func(st api.UnlockState) bool { return !st.Running })
+	if st, _ := e.s.Unlock(); st.Results["a"]["claude"].Status != "" {
+		t.Fatalf("a canceled check was kept: %+v", st.Results)
+	}
+	if c, _ := e.s.CancelUnlock(); c.Canceled {
+		t.Fatal("canceled a run that was not there")
 	}
 }
 
@@ -292,7 +404,8 @@ func TestUnlockNeedsLinkerOnAndRunsOneAtATime(t *testing.T) {
 		e.clock.Add(d)
 		return nil
 	}
-	e.s.unlock.engine.PerTarget = 1
+	e.s.unlock.engine.PerTarget, e.s.unlock.engine.Now = 1, e.clock.Now
+	e.s.unlock.engine.MinGap, e.s.unlock.engine.MaxGap = 0, 0 // the defaults
 	e.check(t, api.UnlockCheckRequest{Targets: []string{"chatgpt"}})
 	if len(waits) < 2 || slices.Min(waits) < unlock.DefaultMinGap || slices.Max(waits) > unlock.DefaultMaxGap {
 		t.Fatalf("waits %v", waits)

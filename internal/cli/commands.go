@@ -1102,8 +1102,8 @@ func init() {
 			},
 		},
 		{
-			Noun: "node", Verb: "unlock",
-			Summary: "check whether services (Netflix, Disney+, YouTube Premium, ChatGPT, Claude, Gemini) work through lines, and in which region: asks those services through each line, spaced out; results are reused for 6 h. Needs Linker on; at most 100 lines at a time",
+			Noun: "node", Verb: "unlock", DryRun: true,
+			Summary: "check whether services (Netflix, Disney+, YouTube Premium, ChatGPT, Claude, Gemini) work through lines, and in which region: asks those services through each line, spaced out; results are reused for 6 h. Needs Linker on; at most 100 lines and 10 minutes per check. The check goes on if this command is stopped (`linker unlock cancel` stops it); --dry-run says what would be asked and what comes from the cache, asking nothing",
 			Flags: []FlagSpec{
 				{Name: "node", Kind: KindStrings, Usage: "line to check (repeatable; default: every line)"},
 				{Name: "group", Kind: KindString, Usage: "check this group's lines instead"},
@@ -1112,7 +1112,7 @@ func init() {
 			},
 			Example: `linker node unlock --node "JP 01" --target netflix`,
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				req := api.UnlockCheckRequest{Nodes: e.Strs("node"), Group: e.Str("group"), Targets: e.Strs("target"), Force: e.Bool("force")}
+				req := api.UnlockCheckRequest{Nodes: e.Strs("node"), Group: e.Str("group"), Targets: e.Strs("target"), Force: e.Bool("force"), DryRun: dry(e)}
 				return do[api.UnlockCheck](ctx, e, http.MethodPost, "/v1/unlock/check", req)
 			},
 			Human: humanUnlockCheck,
@@ -1136,6 +1136,19 @@ func init() {
 				return st, nil
 			},
 			Human: humanUnlockList,
+		},
+		{
+			Noun: "unlock", Verb: "cancel", Summary: "stop the service check under way (node unlock); what it has not checked yet is not kept",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.UnlockCancel](ctx, e, http.MethodPost, "/v1/unlock/cancel", nil)
+			},
+			Human: func(w io.Writer, v any) {
+				if v.(api.UnlockCancel).Canceled {
+					fmt.Fprintln(w, "stopped the service check")
+				} else {
+					fmt.Fprintln(w, "no service check was running")
+				}
+			},
 		},
 		{
 			Noun: "unlock", Verb: "update", DryRun: true,

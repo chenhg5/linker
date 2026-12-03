@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
@@ -25,9 +26,13 @@ const DefaultUnlockListURL = "https://raw.githubusercontent.com/chenhg5/linker/m
 // maxUnlockLines is how many lines one check may cover.
 const maxUnlockLines = 100
 
+// unlockRunLimit is how long one check may run in all: what it has not
+// checked by then is canceled (and not kept).
+const unlockRunLimit = 10 * time.Minute
+
 // unlockState is the service checks' state (unlock.go).
 type unlockState struct {
-	mu   sync.Mutex // guards list and raw
+	mu   sync.Mutex // guards list, raw and cancel
 	list *unlock.List
 	raw  []byte // the list's text, to tell whether an update changes it
 	// cache holds the results and where the list in use came from.
@@ -35,8 +40,12 @@ type unlockState struct {
 	// running is held by the check under way: one at a time, so two runs
 	// do not double the pace services see.
 	running sync.Mutex
-	// engine paces the requests; tests set its clock.
+	// cancel stops the check under way (nil: none runs).
+	cancel context.CancelFunc
+	// engine paces the requests; tests set its clock. limit is the run
+	// time limit (0: unlockRunLimit), shorter in tests.
 	engine unlock.Engine
+	limit  time.Duration
 }
 
 func (s *Service) unlockListPath() string { return filepath.Join(s.home, "unlock-targets.yaml") }
@@ -88,19 +97,45 @@ func (s *Service) unlockSupported() error {
 	return nil
 }
 
-// Unlock is GET /v1/unlock: the services, the list in use and the cached
-// results by line.
+// Unlock is GET /v1/unlock: the services, the list in use, the cached
+// results by line (without lines that are gone or now go elsewhere) and
+// whether a check runs.
 func (s *Service) Unlock() (api.UnlockState, error) {
 	if err := s.unlockSupported(); err != nil {
 		return api.UnlockState{}, err
 	}
+	if _, fps, err := s.unlockLines(api.UnlockCheckRequest{}); err == nil && s.unlock.cache.Sync(fps) {
+		_ = s.unlock.cache.Save(nil)
+	}
 	l, _, info := s.unlockList()
-	return api.UnlockState{Targets: l.Info(), List: info, Results: s.unlock.cache.Results()}, nil
+	s.unlock.mu.Lock()
+	running := s.unlock.cancel != nil
+	s.unlock.mu.Unlock()
+	return api.UnlockState{Targets: l.Info(), List: info, Results: s.unlock.cache.Results(), Running: running}, nil
+}
+
+// CancelUnlock is POST /v1/unlock/cancel: it stops the check under way.
+// What it has not checked yet is canceled and not kept.
+func (s *Service) CancelUnlock() (api.UnlockCancel, error) {
+	if err := s.unlockSupported(); err != nil {
+		return api.UnlockCancel{}, err
+	}
+	s.unlock.mu.Lock()
+	defer s.unlock.mu.Unlock()
+	if s.unlock.cancel == nil {
+		return api.UnlockCancel{}, nil
+	}
+	s.unlock.cancel()
+	return api.UnlockCancel{Canceled: true}, nil
 }
 
 // CheckUnlock is POST /v1/unlock/check: it asks each chosen service
 // through each chosen line whether it works there (design section 5 for
-// the pacing and reuse), and returns those lines' results.
+// the pacing and reuse), and returns those lines' results. The check
+// runs on its own, within unlockRunLimit: if the caller goes away it
+// goes on and keeps its results (GET /v1/unlock reads them);
+// CancelUnlock stops it. A dry run says what would be asked and what
+// comes from the cache, asking nothing.
 func (s *Service) CheckUnlock(ctx context.Context, req api.UnlockCheckRequest) (api.UnlockCheck, error) {
 	var out api.UnlockCheck
 	if err := s.unlockSupported(); err != nil {
@@ -127,7 +162,7 @@ func (s *Service) CheckUnlock(ctx context.Context, req api.UnlockCheckRequest) (
 	if len(targets) == 0 {
 		targets = l.Targets
 	}
-	lines, all, err := s.unlockLines(req)
+	lines, fps, err := s.unlockLines(req)
 	if err != nil {
 		return out, err
 	}
@@ -135,57 +170,105 @@ func (s *Service) CheckUnlock(ctx context.Context, req api.UnlockCheckRequest) (
 		return out, actFirst(errorf(api.CodeInvalid, fmt.Sprintf("check at most %d at a time: pick --node or a --group", maxUnlockLines),
 			"%d lines is more than one check covers (%d)", len(lines), maxUnlockLines))
 	}
-	if !s.unlock.running.TryLock() {
-		return out, errorf(api.CodeUnavailable, "wait for it to finish, then try again", "a service check is already running")
+	if !req.DryRun && !s.unlock.running.TryLock() {
+		return out, errorf(api.CodeUnavailable, "wait for it to finish (or `linker unlock cancel`), then try again", "a service check is already running")
 	}
-	defer s.unlock.running.Unlock()
 
 	cache := s.unlock.cache
+	if cache.Sync(fps) && req.DryRun {
+		_ = cache.Save(nil)
+	}
 	now := s.now()
 	var checks []unlock.Check
 	for _, line := range lines {
 		for _, t := range targets {
 			r, ok := cache.Get(line, t.ID)
 			if !unlock.Due(r, ok, now, req.Force) {
-				if out.Skipped == nil {
-					out.Skipped = map[string][]string{}
-				}
-				out.Skipped[line] = append(out.Skipped[line], t.ID)
+				out.Skipped = appendTo(out.Skipped, line, t.ID)
 				continue
 			}
 			checks = append(checks, unlock.Check{Line: line, Target: t})
 		}
 	}
+	if req.DryRun {
+		out.DryRun = true
+		for _, c := range checks {
+			out.Pending = appendTo(out.Pending, c.Line, c.Target.ID)
+		}
+		out.Results = unlockResults(cache, lines, targets)
+		return out, nil
+	}
+
 	e := s.unlock.engine
 	e.Prober = p
-	if e.Now == nil {
-		e.Now = s.now
+	limit := s.unlock.limit
+	if limit <= 0 {
+		limit = unlockRunLimit
 	}
-	out.RateLimited = e.Run(ctx, checks, func(c unlock.Check, r api.UnlockResult) {
-		if r.Error != api.UnlockCanceled {
-			cache.Put(c.Line, c.Target.ID, r)
-		}
-	})
-	out.Checked = len(checks)
-	_ = cache.Save(func(line string) bool { return all[line] })
-	out.Results = map[string]map[string]api.UnlockResult{}
+	runCtx, cancel := context.WithTimeout(context.Background(), limit)
+	s.unlock.mu.Lock()
+	s.unlock.cancel = cancel
+	s.unlock.mu.Unlock()
+	done := make(chan api.UnlockCheck, 1)
+	go func() {
+		res := out
+		res.RateLimited = e.Run(runCtx, checks, func(c unlock.Check, r api.UnlockResult) {
+			if r.Error != api.UnlockCanceled {
+				r.CheckedAt = s.now().UTC() // the service's clock (the engine paces on its own)
+				cache.Put(c.Line, c.Target.ID, r)
+			}
+		})
+		res.Checked = len(checks)
+		cache.Sync(fps)
+		_ = cache.Save(nil)
+		res.Results = unlockResults(cache, lines, targets)
+		res.Canceled = runCtx.Err() != nil
+		// Done before the answer goes out, so a caller that has it can
+		// start the next check at once.
+		s.unlock.mu.Lock()
+		s.unlock.cancel = nil
+		s.unlock.mu.Unlock()
+		cancel()
+		s.unlock.running.Unlock()
+		done <- res
+	}()
+	select {
+	case res := <-done:
+		return res, nil
+	case <-ctx.Done():
+		return out, errorf(api.CodeUnavailable, "the check goes on: `linker unlock list` shows the results kept so far", "the request ended before the check did")
+	}
+}
+
+func appendTo(m map[string][]string, k, v string) map[string][]string {
+	if m == nil {
+		m = map[string][]string{}
+	}
+	m[k] = append(m[k], v)
+	return m
+}
+
+// unlockResults are the cached results of lines and services.
+func unlockResults(cache *unlock.Cache, lines []string, targets []*unlock.Target) map[string]map[string]api.UnlockResult {
+	out := map[string]map[string]api.UnlockResult{}
 	for _, line := range lines {
 		for _, t := range targets {
 			if r, ok := cache.Get(line, t.ID); ok {
-				if out.Results[line] == nil {
-					out.Results[line] = map[string]api.UnlockResult{}
+				if out[line] == nil {
+					out[line] = map[string]api.UnlockResult{}
 				}
-				out.Results[line][t.ID] = r
+				out[line][t.ID] = r
 			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // unlockLines are the lines a check covers: the named nodes, a group's
 // members (nested groups followed, DIRECT and REJECT left out), or every
-// line; and every line that exists, by name.
-func (s *Service) unlockLines(req api.UnlockCheckRequest) ([]string, map[string]bool, error) {
+// line; and the fingerprint (unlock.Fingerprint) of every line that
+// exists, by name. Only nodes are lines: DIRECT is never checked.
+func (s *Service) unlockLines(req api.UnlockCheckRequest) ([]string, map[string]string, error) {
 	if len(req.Nodes) > 0 && req.Group != "" {
 		return nil, nil, errorf(api.CodeBadRequest, "pass nodes or a group, not both", "both nodes and a group given")
 	}
@@ -195,24 +278,25 @@ func (s *Service) unlockLines(req api.UnlockCheckRequest) ([]string, map[string]
 	if err != nil {
 		return nil, nil, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	all := map[string]bool{}
+	fps := map[string]string{}
 	var every []string
 	for _, n := range r.Nodes {
-		all[n.Name] = true
+		fps[n.Name] = unlock.Fingerprint(n.Type, n.Server, n.Port, r.Chains[n.Name])
 		every = append(every, n.Name)
 	}
+	exists := func(n string) bool { _, ok := fps[n]; return ok }
 	switch {
 	case len(req.Nodes) > 0:
 		var out []string
 		for _, n := range req.Nodes {
-			if !all[n] {
+			if !exists(n) {
 				return nil, nil, errorf(api.CodeNotFound, "`linker node list` shows the lines", "no line %q", n)
 			}
 			if !slices.Contains(out, n) {
 				out = append(out, n)
 			}
 		}
-		return out, all, nil
+		return out, fps, nil
 	case req.Group != "":
 		groups := map[string][]string{}
 		for _, g := range r.Groups {
@@ -231,7 +315,7 @@ func (s *Service) unlockLines(req api.UnlockCheckRequest) ([]string, map[string]
 			seen[g] = true
 			for _, m := range groups[g] {
 				switch {
-				case all[m] && !slices.Contains(out, m):
+				case exists(m) && !slices.Contains(out, m):
 					out = append(out, m)
 				case groups[m] != nil:
 					walk(m)
@@ -239,9 +323,9 @@ func (s *Service) unlockLines(req api.UnlockCheckRequest) ([]string, map[string]
 			}
 		}
 		walk(req.Group)
-		return out, all, nil
+		return out, fps, nil
 	}
-	return every, all, nil
+	return every, fps, nil
 }
 
 // UpdateUnlockList is POST /v1/unlock/update: download a list of

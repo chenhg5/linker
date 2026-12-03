@@ -1,9 +1,13 @@
 package unlock
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -47,6 +51,10 @@ type cacheFile struct {
 	// (none: the built-in list).
 	List    *ListSource                            `json:"list,omitempty"`
 	Results map[string]map[string]api.UnlockResult `json:"results"`
+	// Lines holds, for each line with results, the fingerprint of where
+	// it went when it was checked (Fingerprint): a line whose destination
+	// changed loses its results.
+	Lines map[string]string `json:"lines,omitempty"`
 }
 
 // ListSource is where a downloaded list came from, and when.
@@ -101,6 +109,43 @@ func (c *Cache) Put(line, target string, r api.UnlockResult) {
 		c.f.Results[line] = m
 	}
 	m[target] = r
+}
+
+// Fingerprint names where a line goes, without secrets: its protocol,
+// server and port, and the node or group it connects through, hashed.
+func Fingerprint(typ, server string, port int, via string) string {
+	h := sha256.Sum256([]byte(fmt.Sprintf("%s\x00%s\x00%d\x00%s", typ, strings.ToLower(server), port, via)))
+	return hex.EncodeToString(h[:8])
+}
+
+// Sync matches the cache to the lines that exist now (fingerprint by
+// name): results of lines that are gone, or whose fingerprint changed
+// (same name, another server), are dropped. Lines with results and no
+// fingerprint yet take the current one. It reports whether anything
+// was dropped.
+func (c *Cache) Sync(lines map[string]string) bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.f.Lines == nil {
+		c.f.Lines = map[string]string{}
+	}
+	dropped := false
+	for line := range c.f.Results {
+		fp, ok := lines[line]
+		if old, had := c.f.Lines[line]; !ok || had && old != fp {
+			delete(c.f.Results, line)
+			delete(c.f.Lines, line)
+			dropped = true
+			continue
+		}
+		c.f.Lines[line] = fp
+	}
+	for line := range c.f.Lines {
+		if _, ok := c.f.Results[line]; !ok {
+			delete(c.f.Lines, line)
+		}
+	}
+	return dropped
 }
 
 // Source is the downloaded list in use, or nil for the built-in one.

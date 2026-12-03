@@ -39,7 +39,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Apps seen recently and their routes | `linker app list` | `list_apps` |
 | Last latency per node (no new test) | `linker node delays` | `get_delays` |
 | Exit country/city per node | `linker node regions` (cached) / `node locate [--force]` (measures) | `list_regions` (cached), `locate_nodes` (measures) |
-| Which lines work with Netflix, Disney+, YouTube Premium, ChatGPT, Claude, Gemini, and in which region | `linker unlock list [--node X]` (cached) / `linker node unlock [--node X]… [--group G] [--target netflix]… [--force]` (asks the services through the lines; only what the person asked about) / `linker unlock update` (newer list of services) | `get_unlock` (cached), `check_unlock` (asks) |
+| Which lines work with Netflix, Disney+, YouTube Premium, ChatGPT, Claude, Gemini, and in which region | `linker unlock list [--node X]` (cached) / `linker node unlock [--node X]… [--group G] [--target netflix]… [--force] [--dry-run]` (asks the services through the lines; only what the person asked about; `linker unlock cancel` stops it) / `linker unlock update` (newer list of services) | `get_unlock` (cached), `check_unlock` (asks; `dry_run` previews), `cancel_unlock` |
 | Why traffic went where it did | `linker event list` | `list_events` |
 | Recent log lines (core and Linker; secrets masked) | `linker log list --level warn [--source core] [--q text] [--limit 200]` / `log tail` (follows) | `get_logs` (`level`, `source`, `q`, `since`, `limit`) |
 | A report for support (version, system, settings and profile summary, recent logs and errors; no secrets) | `linker diag export [--output report.zip\|report.json\|-]` | — (CLI or `GET /v1/diagnostics`) |
