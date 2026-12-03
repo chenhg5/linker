@@ -131,7 +131,7 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 	fail := func(err error, suggestion, format string, args ...any) (api.UpdateInfo, error) {
 		if dctx.Err() != nil {
 			s.event("update", "download of %s cancelled", info.Asset)
-			return s.UpdateInfo(ctx, false), errorf(api.CodeConflict, "", "the download was cancelled")
+			return s.UpdateInfo(ctx, false), actFirst(errorf(api.CodeConflict, "", "the download was cancelled"))
 		}
 		e := errorf(api.CodeUnavailable, suggestion, format, args...)
 		u.mu.Lock()

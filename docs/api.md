@@ -16,6 +16,12 @@ Non-2xx responses carry:
 {"error": "not_found", "message": "group \"X\" has no member \"Y\"", "suggestion": "members: A, B", "retryable": false}
 ```
 
+`retryable` is true only when the same call may work later without anything else changing: a
+download that failed, a busy moment, an update download already under way. It is false when
+something must be done first, as the suggestion says: turn Linker (the core or the daemon) on,
+install the Linker Helper, free a busy port, preview again, fetch the profile again after a
+revision conflict, or pick another name.
+
 Some errors add `details`, a list of specifics: for example what still uses a group that cannot be removed.
 
 A start that fails because another program holds a listen address lists
