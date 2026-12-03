@@ -34,6 +34,7 @@ import (
 	"github.com/chenhg5/linker/internal/route"
 	"github.com/chenhg5/linker/internal/skill"
 	"github.com/chenhg5/linker/internal/version"
+	"gopkg.in/yaml.v3"
 )
 
 // NewCore creates the proxy core for `linker daemon run`. main sets it so
@@ -150,6 +151,67 @@ func urlInput(e *Env, required bool) (string, error) {
 		return "", &api.Error{Code: api.CodeBadRequest, Message: "--url is required", Suggestion: "pass --url, or --url-file (- for stdin) to keep a token out of the command line"}
 	}
 	return u, nil
+}
+
+func humanOverrides(w io.Writer, v any) {
+	l := v.(api.OverrideList)
+	if len(l.Overrides) == 0 {
+		fmt.Fprintln(w, "no overrides")
+		return
+	}
+	for i, o := range l.Overrides {
+		state := "on"
+		switch {
+		case !o.On():
+			state = "off"
+		case !o.Active:
+			state = "waiting (no such subscription)"
+		}
+		fmt.Fprintf(w, "%d. %s  [%s, %s]\n", i, o.Name, o.Scope, state)
+		for _, wn := range o.Warnings {
+			if wn.Node != "" {
+				fmt.Fprintf(w, "     ! %s: %s\n", wn.Node, wn.Text)
+			} else {
+				fmt.Fprintf(w, "     ! %s\n", wn.Text)
+			}
+		}
+	}
+}
+
+func humanOverrideChange(w io.Writer, v any) {
+	c := v.(api.OverrideChange)
+	humanChange(w, c.Change)
+	d := c.Diff
+	for _, n := range d.Insecure {
+		fmt.Fprintf(w, "  ! %s: certificate checks turned off (anyone on the path can pose as the server)\n", n)
+	}
+	for _, n := range d.Nodes.Added {
+		fmt.Fprintf(w, "  + node %s\n", n)
+	}
+	for _, n := range d.Nodes.Removed {
+		fmt.Fprintf(w, "  - node %s\n", n)
+	}
+	for _, n := range d.Nodes.Changed {
+		fmt.Fprintf(w, "  ~ node %s: %s %q -> %q\n", n.Name, n.Field, n.From, n.To)
+	}
+	for _, g := range d.Groups.Added {
+		fmt.Fprintf(w, "  + group %s\n", g)
+	}
+	for _, g := range d.Groups.Removed {
+		fmt.Fprintf(w, "  - group %s\n", g)
+	}
+	for _, g := range d.Groups.Members {
+		fmt.Fprintf(w, "  ~ group %s: +%v -%v\n", g.Group, g.Added, g.Removed)
+	}
+	for _, r := range d.Rules.Added {
+		fmt.Fprintf(w, "  + rule %d: %s\n", r.At, r.Line)
+	}
+	for _, r := range d.Rules.Removed {
+		fmt.Fprintf(w, "  - rule %s\n", r)
+	}
+	for _, wn := range d.Warnings {
+		fmt.Fprintf(w, "  ! override %q: %s\n", wn.Override, wn.Text)
+	}
 }
 
 func humanChange(w io.Writer, v any) {
@@ -1322,6 +1384,104 @@ func init() {
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/remove", api.GroupRemove{Name: e.Str("name"), DryRun: dry(e)})
 			},
 			Human: humanChange,
+		},
+		{
+			Noun: "override", Verb: "list", Summary: "list overrides (your changes to subscription nodes, groups and rules, kept through updates and imports): scope, on/off, warnings",
+			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "include the secrets of nodes overrides add, and header values"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := ""
+				if e.Bool("secrets") {
+					q = "?secrets=true"
+				}
+				return get[api.OverrideList]("/v1/overrides"+q)(ctx, e)
+			},
+			Human: humanOverrides,
+		},
+		{
+			Noun: "override", Verb: "set", DryRun: true,
+			Summary: "add an override, or replace the one with this name; --file takes one override in YAML (name, scope, nodes, groups, rules), the flags build a simple one. Saves a recovery point first; shows what changes",
+			Flags: []FlagSpec{
+				{Name: "file", Kind: KindString, Usage: "one override in YAML or JSON ('-' for stdin)"},
+				{Name: "name", Kind: KindString, Usage: "override name (with the flags below, or to rename what --file has)"},
+				{Name: "scope", Kind: KindString, Usage: "all (default) or subscription:<name>"},
+				{Name: "rule-prepend", Kind: KindStrings, Usage: "rules before your own (repeatable)"},
+				{Name: "rule-append", Kind: KindStrings, Usage: "rules before the final MATCH (repeatable)"},
+				{Name: "rule-delete", Kind: KindStrings, Usage: "rules of yours to remove, whole lines (repeatable)"},
+				{Name: "node-remove", Kind: KindStrings, Usage: "regular expressions on node names to remove (repeatable)"},
+			},
+			Example: `linker override set --name Mine --rule-prepend "PROCESS-NAME,Zoom,DIRECT" --dry-run`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var o profile.Override
+				if e.Str("file") != "" {
+					text, err := readInput(e, "file", "")
+					if err != nil {
+						return nil, err
+					}
+					if err := yaml.Unmarshal([]byte(text), &o); err != nil {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: "override file: " + err.Error(), Suggestion: "give one override: name, scope, nodes, groups, rules"}
+					}
+				}
+				if n := e.Str("name"); n != "" {
+					o.Name = n
+				}
+				if sc := e.Str("scope"); sc != "" {
+					o.Scope = sc
+				}
+				if p, a, d := e.Strs("rule-prepend"), e.Strs("rule-append"), e.Strs("rule-delete"); len(p)+len(a)+len(d) > 0 {
+					if o.Rules == nil {
+						o.Rules = &profile.OverrideRules{}
+					}
+					o.Rules.Prepend = append(o.Rules.Prepend, p...)
+					o.Rules.Append = append(o.Rules.Append, a...)
+					o.Rules.Delete = append(o.Rules.Delete, d...)
+				}
+				if rm := e.Strs("node-remove"); len(rm) > 0 {
+					if o.Nodes == nil {
+						o.Nodes = &profile.OverrideNodes{}
+					}
+					o.Nodes.Remove = append(o.Nodes.Remove, rm...)
+				}
+				if o.Name == "" {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "give the override a name", Suggestion: "--name, or name: in --file"}
+				}
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/set", api.OverrideSet{Override: o, DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "enable", DryRun: true, Summary: "switch an override on",
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "override name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/enable", api.OverrideEnable{Name: e.Str("name"), Enabled: true, DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "disable", DryRun: true, Summary: "switch an override off (it is kept)",
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "override name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/enable", api.OverrideEnable{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "remove", DryRun: true, Summary: "remove an override",
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "override name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/remove", api.OverrideName{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "move", DryRun: true, Summary: "put an override at another position (overrides apply in order, the first first)",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "override name"},
+				{Name: "to", Kind: KindInt, Required: true, Usage: "new position, 0 for first"},
+			},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/move", api.OverrideMove{Name: e.Str("name"), To: e.Int("to"), DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
 		},
 		{
 			Noun: "group", Verb: "select", Summary: "pick the member a select group uses (live, persisted)", DryRun: true,

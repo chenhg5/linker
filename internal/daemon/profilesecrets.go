@@ -29,18 +29,10 @@ func maskedProfile(p *profile.Profile) *profile.Profile {
 	for i := range m.Subscriptions {
 		m.Subscriptions[i].URL = MaskURL(m.Subscriptions[i].URL)
 	}
-	// Nodes an override adds carry secrets like any other.
-	for _, o := range m.Overrides {
-		if o.Nodes == nil {
-			continue
-		}
-		for i, e := range o.Nodes.Add {
-			if e.URI != "" {
-				o.Nodes.Add[i].URI = maskURI(e.URI)
-				continue
-			}
-			o.Nodes.Add[i].Node = e.Node.Redacted()
-		}
+	// Nodes an override adds carry secrets like any other; header values
+	// in its patches may too.
+	for i := range m.Overrides {
+		maskOverride(&m.Overrides[i])
 	}
 	return m
 }
@@ -143,17 +135,8 @@ func mergeSecrets(p, cur *profile.Profile) error {
 	if err := mergeEntrySecrets(p.Proxies, cur.Proxies); err != nil {
 		return err
 	}
-	curAdds := map[string][]profile.ProxyEntry{}
-	for _, o := range cur.Overrides {
-		if o.Nodes != nil {
-			curAdds[o.Name] = o.Nodes.Add
-		}
-	}
-	for _, o := range p.Overrides {
-		if o.Nodes == nil {
-			continue
-		}
-		if err := mergeEntrySecrets(o.Nodes.Add, curAdds[o.Name]); err != nil {
+	for i := range p.Overrides {
+		if err := mergeOverrideSecrets(&p.Overrides[i], cur.Overrides); err != nil {
 			return err
 		}
 	}

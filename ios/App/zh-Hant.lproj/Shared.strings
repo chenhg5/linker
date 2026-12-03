@@ -37,6 +37,11 @@
 "chg.nodes.imported" = "已匯入 {count} 條線路";
 "chg.nodes.located" = "線路所在地區已更新";
 "chg.nodes.removed" = "已刪除 {count} 條線路";
+"chg.override.disabled" = "已關閉覆寫 {name}";
+"chg.override.enabled" = "已開啟覆寫 {name}";
+"chg.override.moved" = "已把覆寫 {name} 移到第 {to} 位";
+"chg.override.removed" = "已刪除覆寫 {name}";
+"chg.override.set" = "已儲存覆寫 {name}";
 "chg.profile.clash" = "已用 Clash 設定檔替換";
 "chg.profile.replaced" = "已替換設定檔";
 "chg.profile.surge" = "已匯入 Surge 設定檔";

@@ -37,6 +37,11 @@
 "chg.nodes.imported" = "已导入 {count} 条线路";
 "chg.nodes.located" = "线路所在地区已更新";
 "chg.nodes.removed" = "已删除 {count} 条线路";
+"chg.override.disabled" = "已关闭覆写 {name}";
+"chg.override.enabled" = "已开启覆写 {name}";
+"chg.override.moved" = "已把覆写 {name} 移到第 {to} 位";
+"chg.override.removed" = "已删除覆写 {name}";
+"chg.override.set" = "已保存覆写 {name}";
 "chg.profile.clash" = "已用 Clash 配置替换";
 "chg.profile.replaced" = "已替换配置";
 "chg.profile.surge" = "已导入 Surge 配置";

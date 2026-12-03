@@ -263,6 +263,25 @@ var tools = []tool{
 	{Name: "remove_group", Description: "Remove a policy group. Refused while other groups, chains (via), rules, the global policy or network policies use it; the error's details list them, so change those first. Saves a recovery point first.",
 		InputSchema: schema(map[string]any{"name": str("group name"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "name"),
 		Annotations: destructive, call: ifExists(post("/v1/groups/remove"))},
+	{Name: "list_overrides", Description: "Overrides: the person's own changes to subscription nodes (remove, patch non-secret fields such as tls.sni, add), groups and rules, kept through subscription updates and Clash/Surge imports. Each with scope (all or subscription:<name>), on/off, active, and warnings (operations matching nothing, certificate checks turned off). Secrets of added nodes and header values are *** unless secrets=true.",
+		InputSchema: schema(map[string]any{"secrets": boolean("include secrets")}), Annotations: readOnly, call: query("/v1/overrides")},
+	{Name: "set_override", Description: "Add an override, or replace the one with this name. Call it with dry_run=true first and show the person the diff (nodes added/removed/changed, groups, rules, insecure: nodes whose certificate checks it turns off), then again without. override: {name, scope: all | subscription:<name>, enabled?, nodes?: {remove: [regex], patch: [{match: regex, set: {field: value}, via?}], add: [proxy entries]}, groups?: {prepend, append, delete, members: {group: {prepend, append, delete}}}, rules?: {prepend, append, delete}}. Patch fields: list_overrides gives patch_fields; secrets and the server cannot be patched. Overrides cannot replace the main group or the final MATCH rule. Saves a recovery point first.",
+		InputSchema: schema(map[string]any{
+			"override": map[string]any{"type": "object", "description": "the override (see the description)"},
+			"dry_run":  boolean("preview the diff without saving"),
+		}, "override"), Annotations: changes, call: post("/v1/overrides/set")},
+	{Name: "preview_override", Description: "What set_override would change (set_override with dry_run=true): the diff of nodes, groups and rules, and warnings. Nothing is saved.",
+		InputSchema: schema(map[string]any{"override": map[string]any{"type": "object", "description": "the override, as for set_override"}}, "override"), Annotations: readOnly,
+		call: func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+			args["dry_run"] = true
+			return post("/v1/overrides/set")(ctx, c, args)
+		}},
+	{Name: "enable_override", Description: "Switch an override on (enabled=true) or off (it is kept). Saves a recovery point first.",
+		InputSchema: schema(map[string]any{"name": str("override name"), "enabled": boolean("on or off"), "dry_run": boolean("validate only")}, "name", "enabled"),
+		Annotations: changes, call: post("/v1/overrides/enable")},
+	{Name: "remove_override", Description: "Remove an override. Saves a recovery point first.",
+		InputSchema: schema(map[string]any{"name": str("override name"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "name"),
+		Annotations: destructive, call: ifExists(post("/v1/overrides/remove"))},
 	{Name: "get_delays", Description: "The last latency measured for each node or group (by test_latency, the window or the menu bar), without measuring again: ms, or error when it failed, and at (when). By default only the last ten minutes; max_age=0 gives every result kept (the last per node, across restarts). Use test_latency first if it is empty or old.",
 		InputSchema: schema(map[string]any{"max_age": map[string]any{"type": "integer", "minimum": 0, "description": "seconds; default 600, 0 for all"}}), Annotations: readOnly, call: query("/v1/delays")},
 	{Name: "list_regions", Description: "Where each node's traffic exits (country, city), as measured earlier through the node; does not measure. Use locate_nodes to measure nodes missing here.",
