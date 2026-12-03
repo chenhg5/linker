@@ -567,7 +567,7 @@ async function sweep(browser, base, theme, width, shots) {
       const sideways = await overflow(page);
       if (sideways.length) throw new Error(sideways.join("; "));
       await page.screenshot({ path: path.join(shots, `settings-hotkeys-${theme}-${width}.png`) });
-      await window.getByRole("button", { name: "Clear", exact: true }).click();
+      await window.getByRole("button", { name: "Clear Show / hide window shortcut", exact: true }).click();
       await until(async () => !view.bindings.window && await window.locator("input").inputValue() === "", "shortcut cleared");
       await page.reload();
       await section.waitFor();
