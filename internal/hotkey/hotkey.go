@@ -108,6 +108,10 @@ func New(backend Backend, platform string, saved map[string]string, save func(ma
 		view: View{Supported: backend != nil, Bindings: maps.Clone(saved), Active: map[string]string{}, Errors: map[string]string{}}}
 }
 
+// Supported is immutable and stays responsive while a preference write waits
+// for the daemon. The app's capability/restart probe must not take that lock.
+func (m *Manager) Supported() bool { return m.backend != nil }
+
 func (m *Manager) View() View {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -217,6 +221,8 @@ func (m *Manager) callback(action, combo string) func() {
 		m.running = false
 		if err != nil {
 			m.view.Errors[action] = "action failed: " + err.Error()
+		} else {
+			delete(m.view.Errors, action)
 		}
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -130,5 +131,36 @@ func TestUnavailableDoesNotRegister(t *testing.T) {
 	m.Start()
 	if m.View().Supported || m.Set("window", "Ctrl+K") == nil {
 		t.Fatal("unsupported session accepted a shortcut")
+	}
+}
+
+func TestDispatchDoesNotOverlapAndStopsBeforeShutdown(t *testing.T) {
+	b := &fakeBackend{keys: map[string]func(){}}
+	entered, release, done := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	var runs atomic.Int32
+	m := New(b, "darwin", nil, func(map[string]string) error { return nil }, func(string) error {
+		runs.Add(1)
+		close(entered)
+		<-release
+		return nil
+	})
+	m.Start()
+	if err := m.Set("window", "Cmd+L"); err != nil {
+		t.Fatal(err)
+	}
+	callback := b.keys["Super+L"]
+	go func() { callback(); close(done) }()
+	<-entered
+	callback() // Key repeat while an action is running is discarded.
+	if runs.Load() != 1 {
+		t.Fatal("overlapping actions")
+	}
+	m.Stop()
+	close(release)
+	<-done
+	m.last = m.last.Add(-10e9)
+	callback()
+	if runs.Load() != 1 || m.Set("window", "Cmd+K") == nil {
+		t.Fatal("accepted shortcut work during shutdown")
 	}
 }
