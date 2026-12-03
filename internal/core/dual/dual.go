@@ -205,6 +205,14 @@ func (d *Core) Fetch(ctx context.Context, outbound, url string) ([]byte, error) 
 	return nil, errors.New("this core cannot fetch")
 }
 
+// Probe implements core.Prober on the core in use.
+func (d *Core) Probe(ctx context.Context, outbound string, req core.ProbeRequest) (core.ProbeResponse, error) {
+	if p, ok := d.cur().(core.Prober); ok {
+		return p.Probe(ctx, outbound, req)
+	}
+	return core.ProbeResponse{}, errors.New("this core cannot check services")
+}
+
 func (d *Core) Download(ctx context.Context, outbound, url string, max int64) (int64, time.Duration, error) {
 	if f, ok := d.cur().(core.Downloader); ok {
 		return f.Download(ctx, outbound, url, max)

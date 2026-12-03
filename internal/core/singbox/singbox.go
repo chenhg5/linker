@@ -46,6 +46,8 @@ type Core struct {
 	sink atomic.Pointer[func(core.LogLine)]
 	// logRank is the least important log level passed to sink.
 	logRank atomic.Int32
+	// probeTest is set by tests only (probe.go).
+	probeTest *probeHook
 }
 
 var _ core.Core = (*Core)(nil)

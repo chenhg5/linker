@@ -42,6 +42,10 @@ type (
 		Outbound, URL string
 		Max           int64
 	}
+	probeReq struct {
+		Outbound string
+		Req      core.ProbeRequest
+	}
 	totalsResp   struct{ Up, Down int64 }
 	downloadResp struct {
 		N      int64
@@ -215,6 +219,22 @@ func Handler(c core.Core) http.Handler {
 			return nil, errors.New("core cannot fetch")
 		}
 		return f.Fetch(r.Context(), q.Outbound, q.URL)
+	})
+	// One request of a service check. What it may ask for is checked
+	// here too (core.ValidateProbe), since the helper runs as root.
+	h("/probe", func(r *http.Request) (any, error) {
+		var q probeReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		p, ok := c.(core.Prober)
+		if !ok {
+			return nil, errors.New("core cannot check services")
+		}
+		if err := core.ValidateProbe(q.Req); err != nil {
+			return nil, err
+		}
+		return p.Probe(r.Context(), q.Outbound, q.Req)
 	})
 	// Read-only: a DNS query through the core's own DNS settings.
 	h("/dns", func(r *http.Request) (any, error) {
@@ -417,6 +437,19 @@ func (c *Client) Download(ctx context.Context, outbound, url string, max int64) 
 	return d.N, time.Duration(d.TookNS), err
 }
 
+// Probe implements core.Prober. A helper from before probes says it is
+// too old.
+func (c *Client) Probe(ctx context.Context, outbound string, req core.ProbeRequest) (core.ProbeResponse, error) {
+	var out core.ProbeResponse
+	if err := c.call(ctx, "/probe", probeReq{Outbound: outbound, Req: req}, &out); err != nil {
+		if errors.Is(err, errNoPath) {
+			return core.ProbeResponse{}, errors.New("the Linker Helper is too old to check services; install it again")
+		}
+		return core.ProbeResponse{}, err
+	}
+	return out, nil
+}
+
 // QueryDNS implements core.DNSResolver.
 func (c *Client) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSResponse, error) {
 	var d core.DNSResponse
@@ -436,6 +469,7 @@ var (
 	_ core.History     = (*Client)(nil)
 	_ core.Fetcher     = (*Client)(nil)
 	_ core.Downloader  = (*Client)(nil)
+	_ core.Prober      = (*Client)(nil)
 )
 
 // NetworkState retrieves only the helper's own network-change journal.

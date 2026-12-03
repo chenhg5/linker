@@ -15,6 +15,7 @@ var moreExamples = map[string][]string{
 	"node test":       {`linker node test --name "HK 01" --name "JP 01"`, "linker node test --group Auto --timeout-ms 3000"},
 	"node speed":      {"linker node speed --dry-run", "linker node speed --last"},
 	"node locate":     {"linker node locate", `linker node locate --name "JP 01" --force`},
+	"node unlock":     {"linker node unlock --group Proxy --target chatgpt --target claude", `linker node unlock --node "US 01" --force`, "linker node unlock --group Proxy --dry-run"},
 	"group list":      {"linker group list"},
 	"group set":       {`linker group set --name JP --type url-test --use airport --filter "日本|JP"`, "linker group set --name US --type url-test --country US --dry-run"},
 	"group select":    {"linker group select --group Proxy --member Auto --dry-run"},
@@ -59,10 +60,10 @@ var helpGroups = []struct {
 	Nouns []string
 }{
 	{"See what is happening", []string{"status", "traffic", "conn", "request", "event", "stats", "app", "device", "network", "net", "log", "diag"}},
-	{"Lines and groups", []string{"node", "group", "sub", "override"}},
+	{"Lines and groups", []string{"node", "group", "sub", "override", "unlock"}},
 	{"Where traffic goes", []string{"mode", "site", "rule", "rulelist", "ruleset", "route", "temp", "module", "netpolicy", "dns"}},
 	{"Turn things on and off", []string{"core", "tun", "sysproxy", "gateway", "settings", "notification", "update"}},
-	{"The configuration", []string{"profile"}},
+	{"The configuration", []string{"profile", "autobackup"}},
 	{"For agents and setup", []string{"schema", "skill", "mcp", "version", "daemon", "helper", "web"}},
 }
 

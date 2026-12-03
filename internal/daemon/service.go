@@ -143,6 +143,8 @@ type state struct {
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
 	// LogLevel is the log setting (log_level); empty: DefaultLogLevel.
 	LogLevel string `json:"log_level,omitempty"`
+	// AutoBackup is the backup schedule and what it last did.
+	AutoBackup autoBackupState `json:"auto_backup,omitzero"`
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`
@@ -232,6 +234,7 @@ type Service struct {
 	platform string
 	netOv    netOverlay
 	regions  regionCache
+	unlock   unlockState
 	icons    *appicon.Cache
 	speed    speedState
 	events   eventLog
@@ -251,8 +254,14 @@ type Service struct {
 	modView     map[string]modView
 	modPreviews map[string]*modPreview
 	// clock is time.Now, or a test's clock.
-	clock  func() time.Time
-	alerts alertWatch
+	clock func() time.Time
+	// autoBackupRun keeps scheduled backups one at a time;
+	// autoBackupFrom is when the loop's start delay is over;
+	// autoBackupTimes, in tests, replaces the start delay and the tick.
+	autoBackupRun   sync.Mutex
+	autoBackupFrom  time.Time
+	autoBackupTimes func() (delay, tick time.Duration)
+	alerts          alertWatch
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string
@@ -385,6 +394,7 @@ func New(cfg Config) (*Service, error) {
 	s.speed.load(filepath.Join(cfg.Home, "speeds.json"))
 	s.usage.load(filepath.Join(cfg.Home, "stats.json"))
 	s.delays.load(filepath.Join(cfg.Home, "delays.json"))
+	s.loadUnlock()
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -858,7 +868,7 @@ func (s *Service) Status() api.Status {
 	st := api.Status{
 		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
 		Running: s.core.Running(), Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
-		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform},
+		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform, AutoBackup: s.autoBackupSupported(), Unlock: !s.mobile()},
 		NetworkPolicy: s.netOv.policy,
 		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}
@@ -990,6 +1000,9 @@ func (s *Service) StopPreview() api.Change {
 
 // Stop stops the core and restores the system proxy if Linker set it.
 func (s *Service) Stop() (api.Change, error) {
+	// A service check needs the core: stop it first, so its lines do not
+	// come back as failed (and cached so) because the core went away.
+	s.stopUnlockRun()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ch := sum(api.SumCoreStopped, "core stopped").change(api.Change{Applied: true, Revision: s.rev})

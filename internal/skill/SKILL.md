@@ -39,6 +39,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Apps seen recently and their routes | `linker app list` | `list_apps` |
 | Last latency per node (no new test) | `linker node delays` | `get_delays` |
 | Exit country/city per node | `linker node regions` (cached) / `node locate [--force]` (measures) | `list_regions` (cached), `locate_nodes` (measures) |
+| Which lines work with Netflix, Disney+, YouTube Premium, ChatGPT, Claude, Gemini, and in which region | `linker unlock list [--node X]` (cached) / `linker node unlock [--node X]… [--group G] [--target netflix]… [--force] [--dry-run]` (asks the services through the lines; only what the person asked about; `linker unlock cancel` stops it) / `linker unlock update` (newer list of services) | `get_unlock` (cached), `check_unlock` (asks; `dry_run` previews), `cancel_unlock` |
 | Why traffic went where it did | `linker event list` | `list_events` |
 | Recent log lines (core and Linker; secrets masked) | `linker log list --level warn [--source core] [--q text] [--limit 200]` / `log tail` (follows) | `get_logs` (`level`, `source`, `q`, `since`, `limit`) |
 | A report for support (version, system, settings and profile summary, recent logs and errors; no secrets) | `linker diag export [--output report.zip\|report.json\|-]` | — (CLI or `GET /v1/diagnostics`) |
@@ -184,6 +185,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |
 | Save a backup file of the configuration | `linker profile backup` | `export_profile_backup` |
+| Scheduled backups on this computer (on/off, interval, how many kept; restore them like recovery points) | `linker autobackup show` / `autobackup set --enabled --interval 24h --keep 7 --dry-run` / `autobackup run` | `get_auto_backup` / `set_auto_backup` / `run_auto_backup` |
 | Install an update (only when the user asks) | `linker update install` (or `update download` first, which installs nothing) | `install_update {confirm: true}` |
 | Stop the update download under way | `linker update cancel` | `cancel_update` |
 

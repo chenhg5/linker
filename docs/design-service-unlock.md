@@ -1,6 +1,6 @@
 # Design: service availability checks (LNK-80)
 
-Status: approved plan, written down before the code. The implementation is split into the PRs at the end.
+Status: approved plan, written down before the code; PR 2 (the engine) refined it where the services' real pages asked for it (marked "Refined"). The implementation is split into the PRs at the end.
 
 Many people pick a line for one service: a Netflix library, YouTube Premium in their country, ChatGPT or Claude that refuse some regions. Clash Verge Rev and similar clients have an "unlock test" that asks each service, through each node, whether it works there and in which region. Linker should answer the same question per line, without disturbing what the person is doing and without getting their nodes blocked by the services it asks.
 
@@ -36,19 +36,23 @@ type ProbeRequest struct {
 	URL             string            // https only
 	Header          map[string]string // allowed names only (section 4)
 	FollowRedirects bool              // at most 5, https only
-	MaxBody         int64             // at most 64 KB
+	MaxBody         int64             // 0: 64 KB; at most 1 MB
 }
 
 type ProbeResponse struct {
-	Status   int
-	Header   map[string]string // the few the checks read: Location, Content-Type, ...
-	FinalURL string
-	Body     []byte // capped at MaxBody
+	Status    int
+	Header    map[string]string // the response's headers, without cookies
+	FinalURL  string
+	Body      []byte // capped at MaxBody
+	Truncated bool   // the body was longer than MaxBody
 }
 ```
 
+- `core.ValidateProbe` holds every request to section 4 (method, https, port 443, a public host name, the body cap). The cores check it themselves (defence in depth; the Helper too, since it runs as root) and drop headers outside the allowed four. `core.HTTPProbe` is the HTTP side every core shares: its own client, no keep-alive, no cookie jar, no proxy from the environment, redirects followed only when asked and only to addresses a probe may visit (otherwise the redirect itself is the answer).
+- Refined: the cap is 1 MB, not 64 KB. Measured in December 2026, the markers a check reads sit deep in the services' pages: YouTube's "not available in your country" about 300 KB into its mobile page, Gemini's region about 830 KB in. Requests that need only the status ask for 4 KB, and the connection is closed after what was read.
+
 - The request is dialled through the named outbound directly, as `Fetch` is today: it does not go through the person's rules, does not use or reuse their connections (no keep-alive, its own client per check), and changes nothing in the configuration. Open connections are not touched.
-- sing-box implements it in `internal/core/singbox`; the dual core and the remote core (Linker Helper) pass it on, the latter over its existing control channel like `Fetch`.
+- sing-box implements it in `internal/core/singbox`; the dual core and the remote core (Linker Helper) pass it on, the latter over its existing control channel like `Fetch` (`/probe`; a Helper from before says it is too old).
 - Linker must be on; otherwise the check answers `unavailable` ("turn Linker on first"), as locating nodes does.
 - No cookies, no stored credentials, no authorisation: each request starts clean, and responses' cookies are dropped.
 
@@ -78,10 +82,15 @@ targets:
       - {request: {url: "https://www.netflix.com/"}, from: body, pattern: "\"countryCode\":\"([A-Z]{2})\""}
 ```
 
-- A rule matches on `status` (list), `body` (a regular expression on the first 64 KB), `header` (name and expression), `location` or `final_url` (expressions). It sets `result` and may take `region` from a capture, or says `next` to go on to the next step.
-- AI services that answer the same page everywhere and refuse by region use `supported_regions`: the region comes from the service's own `/cdn-cgi/trace` (`loc=`), and a region outside the list is `blocked`.
+The example shows the format; `internal/unlock/targets.yaml` holds the rules Linker uses for each service, with the reasons in comments.
+
+- A request has `url` and may set `method` (`GET`, the default, or `HEAD`), `header` (section 4), `follow_redirects` and `max_body` (bytes; default 64 KB, at most 1 MB).
+- A rule matches when every condition it gives holds: `status` (list), `body` (a regular expression on what was read), `header` (`{name, pattern}`), `location` or `final_url` (expressions), and refined: `complete: true` (the whole body was read, so a rule after one that looks for a "not available" marker can trust its absence). It sets `result` (`available`, `partial`, `blocked`, `unknown`, or `rate_limited`: the service's own "slow down") and, with `available`, `partial` or `blocked`, may take `region` (`{from: body | final_url | location | header, name?, pattern}`: the first non-empty group of the pattern); or it says `next` to go on to the next step. The first rule that matches decides; a step where none matches is `unknown`.
+- `region` lookups (at most 3, each `{request, from, name?, pattern}`) run in order when a working result has no region yet.
+- Services that refuse by region use a region list. The region comes from a rule or a lookup (for the AI services, the service's own `/cdn-cgi/trace`, `loc=`). With `supported_regions`, a region outside the list is `blocked`. Refined: a list may give `blocked_regions` instead (a region in it is `blocked`), the safer form when the service's own answer (a redirect, an error code) already catches most refusals and its list of where it works is long and changes often: a wrong long list says `blocked` where the service works. With either list and no region found, the result is `unknown`.
 - Whatever matches no rule is `unknown`; Linker never guesses.
-- Regions are ISO 3166 codes in capitals.
+- Regions are ISO 3166 codes in capitals; a service that says two lowercase letters, `UK` or three letters (Gemini: `USA`) is read as such.
+- `category` is `streaming`, `ai` or `other`.
 
 **Updating the list.** `linker unlock update` (and the API) downloads a newer list:
 
@@ -96,8 +105,9 @@ A list from the network decides which addresses Linker visits through the person
 - Methods: `GET` and `HEAD` only. No request bodies.
 - URLs: `https` only, a host name (no IP addresses, no `localhost`, no private or link-local names), port 443. Redirects are followed only to `https` and at most 5 times.
 - Headers: only `User-Agent`, `Accept`, `Accept-Language` and `Referer`. No `Cookie`, `Authorization` or any other.
-- At most 8 steps per service, 3 requests per region lookup, 30 services per list, 64 KB read per answer, 10 s per request.
-- Regular expressions are Go's (RE2: no catastrophic backtracking), at most 512 bytes each.
+- At most 8 steps per service, 16 rules per step, 3 region lookups per service, 30 services per list, 300 regions per region list, 1 MB read per answer (64 KB unless the request asks for more; section 2), 10 s per request. Header values are one line of at most 512 bytes.
+- Regular expressions are Go's (RE2: no catastrophic backtracking), at most 512 bytes each. Their compiled size is bounded too, since RE2's time grows with the program's size times the text's: no repeat above `{100}`, at most 120 compiled instructions per expression and 2000 across a list (the built-in list uses at most 42 and about 860).
+- A host name is checked as a name: one that resolves to a private address (a `nip.io`-style name) cannot be caught that way. Every request is dialled through the chosen node, so such a name reaches the node's network, not this computer's; and only nodes are checked, never `DIRECT`.
 
 The built-in list obeys the same limits; a test checks it.
 
@@ -107,24 +117,30 @@ The services do not like many quick requests from one address. Linker spaces the
 
 - At most 4 requests at once overall, and at most 2 at once to the same service, with 300–800 ms (random) between two requests to the same service.
 - A service that answers `429` (or the target's own "slow down" rule) is not asked again in that run; its remaining checks report `error` with `rate_limited` ("try again later").
-- A result is reused for 6 hours. Checking again before that needs `force`, and even then a line and service checked in the last 10 minutes are not asked again (the cached result comes back).
-- One run checks at most 100 lines; more are refused with a clear error.
+- A result is reused for 6 hours. Checking again before that needs `force`, and even then a line and service checked in the last 10 minutes are not asked again (the cached result comes back). Refined: a failed check (`error`) is reused only for those 10 minutes, so it is asked again soon, but not at once.
+- One run checks at most 100 lines; more are refused with a clear error. One run at a time: a second one while a check runs is `unavailable` (try again), so two runs do not double the pace a service sees.
+- One run takes at most 10 minutes. It runs on its own, not on the request: if the caller goes away (a 100-line run can outlast a client's timeout), it goes on and keeps its results as they come (`GET /v1/unlock` shows them, with `running`). `POST /v1/unlock/cancel` stops it. When it is stopped or reaches the limit, what it has not checked is `canceled` and not kept; the engine looks at the run's end before each step, rule and region lookup, so it stops at once.
+- A request waits for the service's next slot without holding one of the four overall slots, then takes one; it books the service's next start only when it really starts (if another request of the service started first, it gives the slot back and waits again), so requests that waited do not bunch up. Tests set the engine's clock, wait and randomness.
 
 ## 6. Results and cache
 
-`unlock.json` in the Linker home (0600): for each line and service, `status`, `region`, `checked_at` and, for errors, a short `error` (the kind of failure; never an address or a secret). Results for lines that no longer exist are dropped when the file is next written. It survives restarts.
+`unlock.json` in the Linker home (0600): for each line and service, `status`, `region`, `checked_at` and, for errors, a short `error` (the kind of failure: `rate_limited`, `timeout`, `failed`; never an address or a secret), and where the downloaded list in use came from and when. Results for lines that no longer exist are dropped when the file is next written, and so are those of a line whose destination changed (same name, another protocol, server, port or chain): the file keeps a fingerprint of each line (a hash of those, never a secret), compared on every read and check. It survives restarts. A stopped run's unfinished checks (`canceled`) are not kept.
+
+The diagnostics report (`GET /v1/diagnostics`) carries only counts and the time of the latest check (`unlock`: the list built in or downloaded, services, lines and results kept, how many are `rate_limited` or errors, `last_check`): never a line's name, a region or a per-line result.
 
 ## 7. API, CLI, MCP
 
 | | |
 | --- | --- |
-| `GET /v1/unlock` | the services (`id`, `name`, `category`), the list in use (`source`: `builtin` or the address, `updated`), and the cached results by line: `{line: {service: {status, region?, checked_at, error?}}}` |
-| `POST /v1/unlock/check` | `{"nodes"?, "group"?, "targets"?, "force"?}` (nodes, or a group's members, else every line; targets default to all). Runs the checks and returns the results of those lines, plus `skipped` (cached and not due) and `rate_limited` services. `unavailable` when Linker is off, `invalid` for more than 100 lines |
-| `POST /v1/unlock/update` | `{"url"?}`: download and switch to a newer list (section 3), or say why it was refused |
+| `GET /v1/unlock` | the services (`targets`: `id`, `name`, `category`), the list in use (`list`: `source`, `builtin` or the address, down to its host unless it is Linker's own; `updated`), and the cached results by line (`results`): `{line: {service: {status, region?, checked_at, error?}}}`, and `running` while a check runs |
+| `POST /v1/unlock/check` | `{"nodes"?, "group"?, "targets"?, "force"?, "dry_run"?}` (nodes, or a group's members with nested groups followed, else every line; targets default to all). Runs the checks and returns the `results` of those lines, `checked` (pairs asked now), `skipped` (`{line: [service]}`, cached and not due), `rate_limited` services and `canceled` (stopped or at the 10-minute limit). A dry run asks nothing and returns `pending` (`{line: [service]}`, what would be asked) and `skipped`. `unavailable` when Linker is off or a check runs, `invalid` for more than 100 lines |
+| `POST /v1/unlock/cancel` | stops the check under way: `{"canceled"}` |
+| `POST /v1/unlock/update` | `{"url"?, "dry_run"?}`: download and switch to a newer list (section 3), or say why it was refused (`invalid`; the list in use stays). Without `url`: the address used last, else the default |
 
-- CLI: `linker node unlock [--node X]… [--group G] [--target netflix]… [--force]`, `linker unlock list`, `linker unlock update [--url]`. Output: one line per node, its services and regions.
-- MCP: `get_unlock` (cached results) and `check_unlock` (runs checks; the description says it asks third-party services through the chosen lines, and to check only what the person asked about).
+- CLI: `linker node unlock [--node X]… [--group G] [--target netflix]… [--force] [--dry-run]`, `linker unlock list [--node X]…`, `linker unlock cancel`, `linker unlock update [--url] [--dry-run]`. Output: one line per node, its services and regions.
+- MCP: `get_unlock` (cached results), `check_unlock` (runs checks, or previews them with `dry_run`; the description says it asks third-party services through the chosen lines, and to check only what the person asked about) and `cancel_unlock`.
 - `GET /v1/nodes` does not change; the Lines page reads `GET /v1/unlock`.
+- Phone apps: the daemon embedded in the iOS and Android apps reports `status.features.unlock=false`, and the `/v1/unlock` endpoints answer `unsupported` there; desktops report `true`.
 
 ## 8. Lines page
 
@@ -141,7 +157,7 @@ The services do not like many quick requests from one address. Linker spaces the
 
 ## 10. Tests
 
-- Offline only. The engine is tested against `httptest` servers that answer as each service does in each case (available with region, own titles only, blocked, redirect to an "unavailable" page, `429`, a timeout, an unrecognised page). The built-in list runs against those fixtures.
+- Offline only. The engine is tested against `httptest` servers (`internal/unlock/unlocktest`: a TLS server per line, reached through `core.HTTPProbe`) that answer as each service does in each case (available with region, own titles only, blocked, redirect to an "unavailable" page, `429`, a timeout, an unrecognised page). The built-in list runs against those fixtures.
 - Daemon tests use a fake `Prober` that sends each request to those servers; they cover limits (concurrency, spacing, `429` stopping a service, cache and `force`, the 10-minute floor, 100 lines), the cache file mode, and that a refused list keeps the old one.
 - `internal/core/singbox`: `Probe` through a direct outbound to a local server (headers allowed and dropped, redirects, body cap).
 - The list loader: every limit in section 4, and the built-in list passing them.

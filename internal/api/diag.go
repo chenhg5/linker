@@ -34,6 +34,21 @@ type Diagnostics struct {
 	Notifications []Notification `json:"notifications"`
 	Events        []Event        `json:"events"`
 	Logs          []LogEntry     `json:"logs"`
+	// Unlock summarises the service checks; absent where there are none
+	// (the phone apps).
+	Unlock *DiagUnlock `json:"unlock,omitempty"`
+}
+
+// DiagUnlock is the service checks in counts and the time of the latest
+// one: never a line's name, a region or a result per line.
+type DiagUnlock struct {
+	List        string    `json:"list"`         // builtin or downloaded
+	Services    int       `json:"services"`     // in the list in use
+	Lines       int       `json:"lines"`        // lines with a kept result
+	Results     int       `json:"results"`      // kept line and service results
+	RateLimited int       `json:"rate_limited"` // of those, services that asked to slow down
+	Errors      int       `json:"errors"`       // of those, checks that got no answer (rate_limited included)
+	LastCheck   time.Time `json:"last_check,omitzero"`
 }
 
 // DiagSettings is the settings part of Diagnostics. DNS servers are kept

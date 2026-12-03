@@ -712,6 +712,31 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Backups: scheduled backups switch, interval, keep, back up now; listed as Scheduled", async () => {
+      await go("backups");
+      const card = page.locator("main [data-autobackup]");
+      await card.waitFor();
+      await card.locator("button[role=switch]").click();
+      await until(async () => (await api("GET", "/v1/backups/schedule")).enabled === true, "turned on");
+      await card.locator("[data-autobackup-interval]").selectOption("12h");
+      await card.locator("[data-autobackup-keep]").selectOption("3");
+      await until(async () => {
+        const a = await api("GET", "/v1/backups/schedule");
+        return a.interval === "12h" && a.keep === 3;
+      }, "interval and keep saved");
+      await card.locator("[data-autobackup-run]").click();
+      await until(async () => (await page.locator("main [data-backup-kind=auto]").count()) === 1, "listed as Scheduled");
+      if (!/1 kept/.test(await card.innerText())) throw new Error(`count: ${await card.innerText()}`);
+      for (const width of [860, 1100]) {
+        await page.setViewportSize({ width, height: 800 });
+        await sleep(150);
+        const found = await overflow(page);
+        if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+        if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, `autobackup-on-${width}.png`), fullPage: true });
+      }
+      await api("PATCH", "/v1/backups/schedule", { enabled: false });
+    });
+
     await step(page, problems, shots, "Logs: level filter, search, pause counts new lines, copy, export report; secrets masked", async () => {
       const listen = (await api("GET", "/v1/status")).listen;
       const [host, port] = [listen.slice(0, listen.lastIndexOf(":")), Number(listen.slice(listen.lastIndexOf(":") + 1))];
