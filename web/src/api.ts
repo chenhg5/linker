@@ -82,7 +82,7 @@ export interface Status {
   network_policy?: string; // the network policy in force (it may set mode)
   // Optional parts this platform offers: unlock (service checks) is false
   // in the phone apps and absent from Linkers that do not have it.
-  features?: { network_audit: boolean; platform?: string; unlock?: boolean };
+  features?: { network_audit: boolean; platform?: string; auto_backup?: boolean; unlock?: boolean };
   // The current subscription: the source the main group takes lines from
   // ("profile", "subscription:<name>"); absent for every line.
   lines_from?: string;
@@ -816,6 +816,9 @@ export interface NetworkAuditReport {
 
 export const api = {
   exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
+  autoBackup: () => call<AutoBackup>("GET", "/v1/backups/schedule"),
+  setAutoBackup: (p: AutoBackupPatch) => call<AutoBackup>("PATCH", "/v1/backups/schedule", p),
+  runAutoBackup: () => call<{ saved: boolean; backup?: ProfileBackup }>("POST", "/v1/backups/run", {}),
   listBackups: () => call<{backups: ProfileBackup[]}>("GET", "/v1/profile/backups"),
   previewRestore: (req: {data?: string; backup_id?: string; expect_revision?: string}) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
   restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; warning_details: BackupMessage[]; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
@@ -1096,7 +1099,22 @@ export interface ProfileBackup {
  reason: string;
  includes_secrets: boolean;
  size: number;
+ kind?: "auto"; // a scheduled backup
 }
+export interface AutoBackup {
+  supported: boolean;
+  enabled: boolean;
+  interval: "6h" | "12h" | "24h" | "7d" | string;
+  keep: number;
+  only_when_changed: boolean;
+  last_run?: string;
+  last_check?: string;
+  next_run?: string;
+  last_error?: string;
+  failures?: number;
+  backups: number;
+}
+export type AutoBackupPatch = Partial<Pick<AutoBackup, "enabled" | "interval" | "keep" | "only_when_changed">> & { dry_run?: boolean };
 export interface BackupMessage { code: string; params?: Record<string, string> }
 export interface BackupDifference {
  line?: number;

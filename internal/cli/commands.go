@@ -950,6 +950,71 @@ func init() {
 			Human: humanNotifications,
 		},
 		{
+			Noun: "autobackup", Verb: "show", Summary: "the backup schedule: on or off, how often, how many are kept, and what it last did",
+			Run: get[api.AutoBackup]("/v1/backups/schedule"), Human: humanAutoBackup,
+		},
+		{
+			Noun: "autobackup", Verb: "set", DryRun: true,
+			Summary: "schedule backups of the configuration on this computer (unset flags keep their value)",
+			Flags: []FlagSpec{
+				{Name: "enabled", Kind: KindOnOff, Usage: "make scheduled backups"},
+				{Name: "interval", Kind: KindString, Usage: "how often", Enum: api.AutoBackupIntervals},
+				{Name: "keep", Kind: KindInt, Usage: "how many scheduled backups to keep, 1 to 100 (older ones are removed)"},
+				{Name: "only-changed", Kind: KindOnOff, Usage: "skip a backup when the configuration is as at the last one"},
+			},
+			Example:  "linker autobackup set --enabled --interval 24h --keep 7",
+			Examples: []string{"linker autobackup set --no-enabled", "linker autobackup set --keep 30 --no-only-changed"},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.AutoBackupPatch{DryRun: dry(e)}
+				onOff := func(name string, dst **bool) error {
+					switch v := e.Str(name); v {
+					case "":
+					case "true", "false":
+						b := v == "true"
+						*dst = &b
+					default:
+						return &api.Error{Code: api.CodeBadRequest, Message: "--" + name + " must be true or false"}
+					}
+					return nil
+				}
+				if err := onOff("enabled", &req.Enabled); err != nil {
+					return nil, err
+				}
+				if err := onOff("only-changed", &req.OnlyWhenChanged); err != nil {
+					return nil, err
+				}
+				if e.Has("interval") {
+					v := e.Str("interval")
+					req.Interval = &v
+				}
+				if e.Has("keep") {
+					v := e.Int("keep")
+					req.Keep = &v
+				}
+				if req.Enabled == nil && req.OnlyWhenChanged == nil && req.Interval == nil && req.Keep == nil {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "say what to change", Suggestion: "e.g. --enabled --interval 24h; `linker autobackup show` shows the schedule"}
+				}
+				return do[api.AutoBackup](ctx, e, http.MethodPatch, "/v1/backups/schedule", req)
+			},
+			Human: humanAutoBackup,
+		},
+		{
+			Noun: "autobackup", Verb: "run", DryRun: true,
+			Summary: "save a scheduled backup now, changed or not (restore it like a recovery point: `linker profile list-backups`)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.AutoBackupResult](ctx, e, http.MethodPost, "/v1/backups/run", api.AutoBackupRun{DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.AutoBackupResult)
+				switch {
+				case r.DryRun:
+					fmt.Fprintln(w, "would save a scheduled backup now")
+				case r.Backup != nil:
+					fmt.Fprintf(w, "saved %s (%d bytes)\n", r.Backup.ID, r.Backup.Size)
+				}
+			},
+		},
+		{
 			Noun: "notification", Verb: "set", Summary: "turn kinds of notifications on or off (unset flags keep their value)", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "subscription", Kind: KindOnOff, Usage: "a plan expiring, expired or running out of data"},
@@ -960,6 +1025,7 @@ func init() {
 				{Name: "temporary", Kind: KindOnOff, Usage: "a temporary rule ended"},
 				{Name: "modules", Kind: KindOnOff, Usage: "a module has a newer version to look at"},
 				{Name: "smart", Kind: KindOnOff, Usage: "a smart group moved to a member that scores better"},
+				{Name: "backup", Kind: KindOnOff, Usage: "scheduled backups keep failing (said once, until one works)"},
 			},
 			Example: "linker notification set --failover --no-temporary",
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -2831,5 +2897,31 @@ func humanModuleResult(w io.Writer, v any) {
 		if x.Change != nil {
 			humanChange(w, *x.Change)
 		}
+	}
+}
+
+func humanAutoBackup(w io.Writer, v any) {
+	a := v.(api.AutoBackup)
+	if !a.Supported {
+		fmt.Fprintln(w, "scheduled backups are not made here")
+		return
+	}
+	state := "off"
+	if a.Enabled {
+		state = "on"
+	}
+	only := ""
+	if a.OnlyWhenChanged {
+		only = ", only when the configuration changed"
+	}
+	fmt.Fprintf(w, "scheduled backups: %s, every %s, keep %d%s (%d kept now)\n", state, a.Interval, a.Keep, only, a.Backups)
+	if a.LastRun != nil {
+		fmt.Fprintf(w, "last backup: %s\n", a.LastRun.Local().Format("2006-01-02 15:04"))
+	}
+	if a.NextRun != nil {
+		fmt.Fprintf(w, "next: %s\n", a.NextRun.Local().Format("2006-01-02 15:04"))
+	}
+	if a.LastError != "" {
+		fmt.Fprintf(w, "last attempt failed (%d in a row): %s\n", a.Failures, a.LastError)
 	}
 }

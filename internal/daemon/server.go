@@ -322,6 +322,21 @@ func routes(s *Service) http.Handler {
 		since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 		return s.Notifications(since), nil
 	})
+	h("GET /v1/backups/schedule", func(r *http.Request) (any, error) { return s.AutoBackup(), nil })
+	h("PATCH /v1/backups/schedule", func(r *http.Request) (any, error) {
+		var req api.AutoBackupPatch
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetAutoBackup(req)
+	})
+	h("POST /v1/backups/run", func(r *http.Request) (any, error) {
+		var req api.AutoBackupRun
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RunAutoBackup(req)
+	})
 	h("PATCH /v1/notifications", func(r *http.Request) (any, error) {
 		var req api.NotificationSettings
 		if err := decode(r, &req); err != nil {
@@ -779,7 +794,7 @@ type RunOptions struct {
 // Shutdown stops them and waits.
 func (s *Service) Background(ctx context.Context) {
 	loops := []func(context.Context){s.SampleTraffic, s.TrackRequests, s.WatchNetwork,
-		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback}
+		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.AutoBackupLoop}
 	if !s.mobile() {
 		// Phone VPNs learn no process for a connection.
 		loops = append(loops, s.TrackApps)
