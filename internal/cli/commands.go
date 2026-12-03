@@ -600,6 +600,7 @@ func init() {
 				{Name: "dns-remote", Kind: KindStrings, Usage: "resolver for proxied traffic (repeatable)"},
 				{Name: "dns-direct", Kind: KindStrings, Usage: "resolver for direct traffic (repeatable; system = OS resolver)"},
 				{Name: "tailscale-bypass", Kind: KindOnOff, Usage: "opt-in tailnet/process bypass in enhanced mode"},
+				{Name: "log-level", Kind: KindString, Usage: "the least important log lines kept (trace, debug, info, warn, error); takes effect at once, connections stay up", Enum: []string{"trace", "debug", "info", "warn", "error"}},
 				{Name: "launch-at-login", Kind: KindOnOff, Usage: "start Linker when you log in (only when the Linker app runs)"},
 				{Name: "menu-bar-speed", Kind: KindOnOff, Usage: "speed next to the menu-bar icon (only when the Linker app runs)"},
 				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)", Enum: []string{"off", "include", "exclude"}},
@@ -621,6 +622,10 @@ func init() {
 				if e.Has("browser-listen") {
 					v := e.Str("browser-listen")
 					req.BrowserListen = &v
+				}
+				if e.Has("log-level") {
+					v := e.Str("log-level")
+					req.LogLevel = &v
 				}
 				if v := e.Strs("quick-links-trusted"); len(v) > 0 {
 					kinds := []string{}
@@ -682,6 +687,23 @@ func init() {
 					fmt.Fprintf(w, "%s  %-7s %s\n", ev.Time.Local().Format("15:04:05"), ev.Kind, ev.Text)
 				}
 			},
+		},
+		{
+			Noun: "log", Verb: "list",
+			Summary: "the latest log lines from the proxy core and Linker, oldest first; secrets are masked",
+			Flags: append(append([]FlagSpec{}, logFlags...),
+				FlagSpec{Name: "limit", Kind: KindInt, Default: "200", Usage: "how many of the latest (at most 2000)"}),
+			Examples: []string{"linker log list --level warn", "linker log list --source core --q tokyo --limit 50"},
+			Run:      listLogs,
+			Human:    humanLogs,
+		},
+		{
+			Noun: "log", Verb: "tail",
+			Summary: "print the latest log lines, then new ones as they come, until Ctrl-C (JSON: one object per line)",
+			Flags: append(append([]FlagSpec{}, logFlags...),
+				FlagSpec{Name: "lines", Kind: KindInt, Default: "20", Usage: "how many of the latest to print first"}),
+			Examples: []string{"linker log tail --level error", "linker log tail --source linker --lines 0"},
+			Run:      tailLogs,
 		},
 		{
 			Noun: "diag", Verb: "export", DryRun: true,

@@ -101,6 +101,9 @@ type Env struct {
 	Home   string
 	Stdin  io.Reader
 	Stdout io.Writer
+	// JSON is set when output is JSON (--json, or stdout is not a
+	// terminal), for commands that write as they go.
+	JSON   bool
 	vals   map[string]any
 	set    map[string]bool // flags given on the command line
 	client *client.Client
@@ -265,6 +268,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		}
 		env.Home = h
 	}
+	env.JSON = jsonOut
 	ctx, cancel := signalContext()
 	defer cancel()
 	out, err := cmd.Run(ctx, env)

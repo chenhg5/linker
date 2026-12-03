@@ -40,6 +40,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Last latency per node (no new test) | `linker node delays` | `get_delays` |
 | Exit country/city per node | `linker node regions` (cached) / `node locate [--force]` (measures) | `list_regions` (cached), `locate_nodes` (measures) |
 | Why traffic went where it did | `linker event list` | `list_events` |
+| Recent log lines (core and Linker; secrets masked) | `linker log list --level warn [--source core] [--q text] [--limit 200]` / `log tail` (follows) | `get_logs` (`level`, `source`, `q`, `since`, `limit`) |
 | A report for support (version, system, settings and profile summary, recent logs and errors; no secrets) | `linker diag export [--output report.zip\|report.json\|-]` | — (CLI or `GET /v1/diagnostics`) |
 | Notifications Linker showed (plan expiring, enhanced mode failing, updates, ...) | `linker notification list` | `list_notifications` |
 | "It's slow": Wi-Fi or the node? | `linker net check` | `check_network` |
@@ -113,6 +114,13 @@ per-domain DNS servers switched on and off as a whole; its rules go before the u
 Remote modules are checked daily, but a newer version is never used by itself:
 `linker module update --name X` / `check_module_update` shows the diff, then apply its
 `preview_id`. Policies the module names that Linker lacks (PROXY) go to `via` (default proxy).
+
+**Something fails and the cause is unclear.** Read the log first: `linker log list --level warn`
+/ `get_logs {level: "warn"}` (add `source: core` for connections, `q` for a node or site name).
+For more detail, `linker settings set --log-level debug` (takes effect at once, connections stay
+up), reproduce, read again, then set it back to `info`. For support, `linker diag export` saves a
+zip with the version, system, a settings and profile summary, recent logs and errors; it holds no
+passwords, UUIDs, tokens or subscription addresses, so it can be shared.
 
 **A load-balancing group, or a chain.**
 `linker group set --name Balance --type load-balance --proxies hk-01,jp-01 --strategy consistent-hashing`
