@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -108,7 +109,7 @@ func TestRuleSetsGeoAndLists(t *testing.T) {
 	}
 
 	// Before any download: the list waits, the core downloads the geo data.
-	if r := find("Ads"); r.Kind != "list" || r.Loaded != "waiting" || r.Source != "https://lists.example/***/ads.list?***" {
+	if r := find("Ads"); r.Kind != "list" || r.Loaded != "waiting" || r.Source != "https://lists.example/…" {
 		t.Fatalf("list before: %+v", r)
 	}
 	if r := find("geoip-cn"); r.Kind != "geoip" || r.Loaded != "core" || r.Interval != "72h" {
@@ -116,6 +117,20 @@ func TestRuleSetsGeoAndLists(t *testing.T) {
 	}
 	if !strings.Contains(cfg(), `"type": "remote"`) || !strings.Contains(cfg(), "geoip-cn.srs") {
 		t.Fatalf("geo should start as remote:\n%s", cfg())
+	}
+	// A preview with another geo rule records nothing: only a config the
+	// core loads does.
+	pv := strings.Replace(prof, "rules:\n", "rules:\n  - GEOSITE,google,DIRECT\n", 1)
+	if ch, err := s.PutProfile(api.Profile{YAML: pv, DryRun: true}); err != nil || ch.Applied {
+		t.Fatalf("preview: %+v %v", ch, err)
+	}
+	if _, ok := s.geoIndex()["geosite-google"]; ok {
+		t.Fatal("a preview recorded its geo set")
+	}
+	for _, r := range s.RuleSets().RuleSets {
+		if r.Name == "geosite-google" {
+			t.Fatal("a preview's geo set is listed")
+		}
 	}
 
 	// Background update while the list is unreachable: only the geo data
@@ -236,16 +251,97 @@ func TestRuleSetsGeoAndLists(t *testing.T) {
 }
 
 func TestSourceURL(t *testing.T) {
+	// Only scheme and host: a path, even what looks like a file name, may
+	// be the token (/link/<token>.yaml).
 	for in, want := range map[string]string{
-		"https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs": "https://raw.githubusercontent.com/***/geoip-cn.srs",
-		"https://example.com/rules.list":                                              "https://example.com/rules.list",
-		"https://example.com/SECRETTOKEN":                                             "https://example.com/***",
-		"https://user:pass@example.com:8443/a/b/c.yaml?token=x":                       "https://example.com:8443/***/c.yaml?***",
-		"https://example.com":                                                         "https://example.com",
-		"not a url":                                                                   "***",
+		"https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-cn.srs": "https://raw.githubusercontent.com/…",
+		"https://example.com/link/AbCdEf123456.yaml":                                  "https://example.com/…",
+		"https://user:pass@example.com:8443/a/b/c.yaml?token=x":                       "https://example.com:8443/…",
+		"not a url": "…",
 	} {
 		if got := sourceURL(in); got != want {
 			t.Errorf("%s: %s, want %s", in, got, want)
 		}
 	}
+}
+
+// Updates running at once (background, Update all, the older rule list
+// update) never leave a partly written copy where the core can load it.
+func TestStoreRuleListConcurrent(t *testing.T) {
+	s, err := New(Config{Home: t.TempDir(), Core: fakeCore{on: new(bool)}, SystemProxy: nopProxy{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	versions := map[string]bool{}
+	var datas [][]byte
+	for i := 0; i < 6; i++ {
+		d := bytes.Repeat([]byte{byte('a' + i)}, 256<<10)
+		datas = append(datas, d)
+		versions[string(d)] = true
+	}
+	f := ruleListFile(s.ruleListBase("Ads"), "source")
+	stop := make(chan struct{})
+	var bad error
+	var rd sync.WaitGroup
+	rd.Add(1)
+	go func() {
+		defer rd.Done()
+		for {
+			select {
+			case <-stop:
+				return
+			default:
+			}
+			if b, err := os.ReadFile(f); err == nil && !versions[string(b)] {
+				bad = fmt.Errorf("read a partial copy (%d bytes)", len(b))
+				return
+			}
+		}
+	}()
+	var wg sync.WaitGroup
+	for round := 0; round < 5; round++ {
+		for _, d := range datas {
+			wg.Add(1)
+			go func(d []byte) {
+				defer wg.Done()
+				if _, err := s.storeRuleList("Ads", &ruleset.List{Kind: "domain", Format: "source", Data: d}); err != nil {
+					t.Error(err)
+				}
+			}(d)
+		}
+		wg.Wait()
+	}
+	close(stop)
+	rd.Wait()
+	if bad != nil {
+		t.Fatal(bad)
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(f), "*.tmp"))
+	if len(left) > 0 {
+		t.Fatalf("temporary files left: %v", left)
+	}
+}
+
+// A download over https is not followed to plain http.
+func TestDownloadRefusesDowngrade(t *testing.T) {
+	plain := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte("DOMAIN,x.example\n")) }))
+	defer plain.Close()
+	tls := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, plain.URL+"/list", http.StatusFound)
+	}))
+	defer tls.Close()
+	resp, err := noDowngrade(tls.Client()).Get(tls.URL + "/list")
+	if err == nil {
+		resp.Body.Close()
+		t.Fatal("followed a redirect from https to http")
+	}
+	if !strings.Contains(err.Error(), "not https") {
+		t.Fatalf("error: %v", err)
+	}
+	// http to http still follows.
+	resp, err = noDowngrade(plain.Client()).Get(plain.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
 }

@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -473,11 +474,30 @@ func (s *Service) ruleSetFiles(p *profile.Profile) map[string]compile.LocalRuleS
 
 // downloadAny fetches u directly, then through Linker's own proxy.
 func (s *Service) downloadAny(ctx context.Context, u string) ([]byte, error) {
-	body, err := s.download(ctx, u, s.http)
+	body, err := s.download(ctx, u, noDowngrade(s.http))
 	if via := s.viaLinker(); err != nil && via != nil {
-		body, err = s.download(ctx, u, via)
+		body, err = s.download(ctx, u, noDowngrade(via))
 	}
 	return body, err
+}
+
+// noDowngrade is c refusing a redirect from https to plain http.
+func noDowngrade(c *http.Client) *http.Client {
+	cc := *c
+	next := c.CheckRedirect
+	cc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" && len(via) > 0 && via[0].URL.Scheme == "https" {
+			return errors.New("redirected from https to an address that is not https")
+		}
+		if next != nil {
+			return next(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("too many redirects")
+		}
+		return nil
+	}
+	return &cc
 }
 
 // viaLinker is a client through Linker's own proxy while the core runs
@@ -500,15 +520,16 @@ func (s *Service) storeRuleList(name string, l *ruleset.List) (bool, error) {
 	if err := os.MkdirAll(filepath.Dir(base), 0o700); err != nil {
 		return false, err
 	}
+	s.storeMu.Lock()
+	defer s.storeMu.Unlock()
 	f := ruleListFile(base, l.Format)
 	old, _ := os.ReadFile(f)
 	changed := !bytes.Equal(old, l.Data)
 	if changed {
-		tmp := f + ".tmp"
-		if err := os.WriteFile(tmp, l.Data, 0o600); err != nil {
-			return false, err
-		}
-		if err := os.Rename(tmp, f); err != nil {
+		// The core watches this folder and loads the file as soon as it
+		// changes: it only ever sees a complete copy, renamed into place
+		// once on disk (so a power cut cannot leave an empty one either).
+		if err := writeFileSynced(f, l.Data); err != nil {
 			return false, err
 		}
 	}
@@ -517,10 +538,39 @@ func (s *Service) storeRuleList(name string, l *ruleset.List) (bool, error) {
 	return changed, nil
 }
 
+// writeFileSynced writes data to f through a temporary file of its own in
+// the same folder, synced to disk before it is renamed into place.
+func writeFileSynced(f string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(f), filepath.Base(f)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(name, 0o600)
+	}
+	if err == nil {
+		err = os.Rename(name, f)
+	}
+	if err != nil {
+		_ = os.Remove(name)
+	}
+	return err
+}
+
 // UpdateRuleLists downloads the named lists (all when empty). It reloads
 // the core only when a list gets its first copy or changes format; the
 // core picks up a changed file by itself.
 func (s *Service) UpdateRuleLists(ctx context.Context, names []string) ([]api.RuleListUpdateResult, error) {
+	s.updMu.Lock()
+	defer s.updMu.Unlock()
 	s.mu.Lock()
 	var todo []profile.RuleSet
 	for _, rs := range s.prof.DownloadRuleSets() {

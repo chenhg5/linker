@@ -16,9 +16,8 @@ type RuleSetInfo struct {
 	Name string `json:"name"`
 	// Kind is list, asn, geoip or geosite.
 	Kind string `json:"kind"`
-	// Source is where it comes from, with anything that may be a token
-	// masked: scheme://host/***/file, no query (the full URL stays in the
-	// profile).
+	// Source is only where it comes from, scheme://host/… (a path, even a
+	// file name, may hold a token; the full URL stays in the profile).
 	Source string `json:"source"`
 	// Loaded says what the core uses now: local (Linker's copy, reloaded
 	// in place when it changes), core (the core downloads it itself until
