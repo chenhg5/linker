@@ -131,12 +131,12 @@ func wholeMasked(uri, name string) string {
 // fields and links, by subscription name for URLs. A placeholder that has
 // no original (a new or renamed node or subscription, a link changed while
 // masked) is an error: it must never be saved as a password. It returns
-// the header values override patches keep, for checkHeaderReach.
-func mergeSecrets(p, cur *profile.Profile) ([]keptHeader, error) {
+// the override patches whose header values it kept, for pinHeaders.
+func mergeSecrets(p, cur *profile.Profile) ([]string, error) {
 	if err := mergeEntrySecrets(p.Proxies, cur.Proxies); err != nil {
 		return nil, err
 	}
-	var kept []keptHeader
+	var kept []string
 	for i := range p.Overrides {
 		k, err := mergeOverrideSecrets(&p.Overrides[i], cur.Overrides)
 		if err != nil {

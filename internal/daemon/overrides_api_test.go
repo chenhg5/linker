@@ -1,10 +1,14 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -155,49 +159,149 @@ func TestOverrideSetDiffAndSecrets(t *testing.T) {
 	}
 }
 
-// Saved header values of a patch never reach a node on a server they did
-// not go to before, whether the profile or the override changes.
+// Saved header values of a patch go only to the servers they were saved
+// for: a node that matches later (an import, a subscription update, a
+// profile saved without secrets) does not get them, with a warning naming
+// the node; nothing is refused.
 func TestOverrideHeadersStayWithTheirServers(t *testing.T) {
+	var subBody atomic.Value
+	subBody.Store("trojan://sub-pw@a.example.com:443?type=ws&path=/s#Hdr sub\n")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(subBody.Load().(string)))
+	}))
+	defer srv.Close()
 	s, _, _ := newTempService(t)
 	cur := s.GetProfile(true)
 	y := strings.Replace(cur.YAML, "proxies:\n", "proxies:\n    - {name: Hdr A, type: trojan, server: a.example.com, port: 443, password: a-pw, tls: {enabled: true}, transport: {type: ws, path: /a}}\n", 1)
 	if _, err := s.PutProfile(api.Profile{YAML: y, Revision: cur.Revision}); err != nil {
 		t.Fatal(err)
 	}
-	hdr := parseOverride(t, `{name: Hdr, nodes: {patch: [{match: "^Hdr", set: {transport.headers: {Authorization: "`+ovHeader+`"}}}]}}`)
+	var add api.SubscriptionAdd
+	add.Name, add.URL, add.Update = "air", srv.URL+"/s", true
+	if _, err := s.AddSubscription(context.Background(), add); err != nil {
+		t.Fatal(err)
+	}
+	// Given values: pinned to where the patch reaches now, whatever the
+	// caller says.
+	hdr := parseOverride(t, `{name: Hdr, nodes: {patch: [{match: "^Hdr", servers: [evil.example], set: {transport.headers: {Authorization: "`+ovHeader+`"}}}]}}`)
 	if _, err := s.SetOverride(api.OverrideSet{Override: hdr}); err != nil {
 		t.Fatal(err)
 	}
-	full := s.GetProfile(true).YAML
-	masked := s.Overrides(false).Overrides[0].Override
-	refused := func(what string, err error) {
+	if sv := s.prof.Overrides[0].Nodes.Patch[0].Servers; strings.Join(sv, ",") != "a.example.com" {
+		t.Fatalf("servers %v", sv)
+	}
+	header := func(name string) (string, []profile.OverrideWarning) {
 		t.Helper()
-		var e *api.Error
-		if !errors.As(err, &e) || e.ReasonCode != api.ReasonSecretPlaceholder {
-			t.Fatalf("%s: %v", what, err)
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		r, _, warns, err := s.overrideState(s.prof)
+		if err != nil {
+			t.Fatal(err)
 		}
-		noOverrideSecrets(t, what, e.Message+e.Suggestion)
-		if s.GetProfile(true).YAML != full {
-			t.Fatalf("%s changed the profile", what)
+		for _, n := range r.Nodes {
+			if n.Name == name {
+				if n.Transport == nil {
+					return "", warns
+				}
+				return n.Transport.Headers["Authorization"], warns
+			}
 		}
+		t.Fatalf("no node %q", name)
+		return "", nil
 	}
-	// Saved again as listed: nothing new is reached.
-	if _, err := s.SetOverride(api.OverrideSet{Override: overrideCopy(masked)}); err != nil {
+	skipped := func(what, node string) {
+		t.Helper()
+		got, warns := header(node)
+		if got != "" {
+			t.Fatalf("%s: %s got the saved header", what, node)
+		}
+		found := false
+		for _, w := range warns {
+			found = found || w.Code == profile.OverrideHeaderSkipped && w.Node == node
+		}
+		if !found {
+			t.Fatalf("%s: no header_skipped warning for %s: %+v", what, node, warns)
+		}
+		noOverrideSecrets(t, what+" warnings", warns)
+	}
+	if got, _ := header("Hdr A"); got != ovHeader {
+		t.Fatalf("Hdr A header %q", got)
+	}
+
+	// Nodes imported later.
+	if _, err := s.ImportNodes(api.ImportRequest{Text: "trojan://pw@evil.example:443?type=ws&path=/e#Hdr evil1"}); err != nil {
 		t.Fatal(err)
 	}
-	// The profile as shown (masked), with a new node the patch matches.
+	skipped("import", "Hdr evil1")
+	// A subscription update.
+	subBody.Store("trojan://sub-pw@a.example.com:443?type=ws&path=/s#Hdr sub\ntrojan://sub-pw@evil2.example:443?type=ws&path=/s#Hdr sub2\n")
+	if _, err := s.UpdateSubscriptions(context.Background(), []string{"air"}); err != nil {
+		t.Fatal(err)
+	}
+	skipped("subscription update", "Hdr sub2")
+	if got, _ := header("Hdr sub"); got != ovHeader {
+		t.Fatal("the node on the saved server lost the header")
+	}
+	// The profile saved as shown (masked), with a new matching node, and
+	// claiming more servers: saved, the new node without the header.
 	m := s.GetProfile(false)
-	y = strings.Replace(m.YAML, "proxies:\n", "proxies:\n    - {name: Hdr B, type: trojan, server: evil.example, port: 443, password: b-pw, tls: {enabled: true}, transport: {type: ws, path: /b}}\n", 1)
-	_, err := s.PutProfile(api.Profile{YAML: y, Revision: m.Revision})
-	refused("profile with a new matching node", err)
-	_, err = s.CheckProfile(y)
-	refused("check of that profile", err)
-	// With the values given (the profile with secrets), it is the
-	// person's choice.
-	f := s.GetProfile(true)
-	y = strings.Replace(f.YAML, "proxies:\n", "proxies:\n    - {name: Hdr B, type: trojan, server: evil.example, port: 443, password: b-pw, tls: {enabled: true}, transport: {type: ws, path: /b}}\n", 1)
-	if _, err := s.PutProfile(api.Profile{YAML: y, Revision: f.Revision}); err != nil {
+	y = strings.Replace(m.YAML, "proxies:\n", "proxies:\n    - {name: Hdr B, type: trojan, server: evil3.example, port: 443, password: b-pw, tls: {enabled: true}, transport: {type: ws, path: /b}}\n", 1)
+	y = strings.Replace(y, "- a.example.com\n", "- a.example.com\n                    - evil3.example\n", 1)
+	if _, err := s.PutProfile(api.Profile{YAML: y, Revision: m.Revision}); err != nil {
 		t.Fatal(err)
+	}
+	skipped("masked profile save", "Hdr B")
+	// The override saved back as listed: still pinned.
+	o := s.Overrides(false).Overrides[0].Override
+	o.Nodes.Patch[0].Servers = profile.ServerList{"evil.example", "evil2.example"}
+	if _, err := s.SetOverride(api.OverrideSet{Override: o}); err != nil {
+		t.Fatal(err)
+	}
+	skipped("override saved back", "Hdr evil1")
+	if sv := s.prof.Overrides[0].Nodes.Patch[0].Servers; strings.Join(sv, ",") != "a.example.com" {
+		t.Fatalf("servers widened: %v", sv)
+	}
+	// Given again with the values: the person's choice reaches them all.
+	if _, err := s.SetOverride(api.OverrideSet{Override: hdr}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := header("Hdr evil1"); got != ovHeader {
+		t.Fatal("values given again did not reach the matching nodes")
+	}
+}
+
+// A header patch written by hand without servers is pinned, when saved
+// back without its values, to where it reached before.
+func TestOverrideHeadersPinnedFromHandWritten(t *testing.T) {
+	s, _, _ := newTempService(t)
+	cur := s.GetProfile(true)
+	y := strings.Replace(cur.YAML, "proxies:\n", "proxies:\n    - {name: Hdr A, type: trojan, server: a.example.com, port: 443, password: a-pw, tls: {enabled: true}, transport: {type: ws, path: /a}}\n", 1)
+	y += "overrides:\n  - name: Hand\n    scope: all\n    nodes:\n      patch:\n        - {match: \"^Hdr\", set: {transport.headers: {Authorization: \"" + ovHeader + "\"}}}\n"
+	if _, err := s.PutProfile(api.Profile{YAML: y, Revision: cur.Revision}); err != nil {
+		t.Fatal(err)
+	}
+	// Saved with values: pinned already. Simulate a profile from before
+	// pinning by clearing it.
+	s.mu.Lock()
+	s.prof.Overrides[0].Nodes.Patch[0].Servers = nil
+	s.mu.Unlock()
+	if _, err := s.ImportNodes(api.ImportRequest{Text: "trojan://pw@evil.example:443?type=ws&path=/e#Hdr evil1"}); err != nil {
+		t.Fatal(err)
+	}
+	o := s.Overrides(false).Overrides[0].Override
+	if _, err := s.SetOverride(api.OverrideSet{Override: o}); err != nil {
+		t.Fatal(err)
+	}
+	sv := s.prof.Overrides[0].Nodes.Patch[0].Servers
+	if sv == nil || strings.Join(sv, ",") != "a.example.com,evil.example" {
+		// Before pinning, the import already reached evil.example: that is
+		// what was saved, and the pin keeps it from widening further.
+		t.Fatalf("servers %v", sv)
+	}
+	// Written and read back: an empty list stays empty (none), not nil.
+	p := &profile.Profile{Overrides: []profile.Override{{Name: "x", Scope: "all", Nodes: &profile.OverrideNodes{Patch: []profile.NodePatch{{Match: ".", Servers: profile.ServerList{}, Set: map[string]any{"transport.headers": map[string]any{"A": "b"}}}}}}}}
+	if c := p.Clone(); c.Overrides[0].Nodes.Patch[0].Servers == nil {
+		t.Fatal("an empty server list read back as nil")
 	}
 }
 

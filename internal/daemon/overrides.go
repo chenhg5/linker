@@ -76,8 +76,9 @@ func toStringMap(v any) map[string]string {
 // transport.headers values (by patch match and header name), from the
 // saved override of the same name. A placeholder with nothing to keep is
 // an error, and so is an added node that now goes to another server. It
-// returns the header values it put back, for checkHeaderReach.
-func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]keptHeader, error) {
+// returns the patches (HeaderKey) whose header values it put back, for
+// pinHeaders.
+func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]string, error) {
 	if o.Nodes == nil {
 		return nil, nil
 	}
@@ -94,7 +95,7 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]keptHe
 	if err := mergeEntrySecrets(o.Nodes.Add, savedAdd); err != nil {
 		return nil, err
 	}
-	var kept []keptHeader
+	var kept []string
 	for i, pt := range o.Nodes.Patch {
 		h, ok := pt.Set[headersKey]
 		if !ok {
@@ -126,70 +127,82 @@ func mergeOverrideSecrets(o *profile.Override, cur []profile.Override) ([]keptHe
 					return nil, placeholderErr(o.Name, "header "+k+" of the patch for "+pt.Match+" has no saved value; give the value")
 				}
 				v = ov
-				kept = append(kept, keptHeader{override: o.Name, key: k, value: v})
 			}
 			out[k] = v
 		}
 		set := maps.Clone(pt.Set)
 		set[headersKey] = out
 		o.Nodes.Patch[i].Set = set
+		kept = append(kept, profile.HeaderKey(o.Name, pt.Match))
 	}
 	return kept, nil
 }
 
-// keptHeader is a saved transport header value a patch keeps.
-type keptHeader struct{ override, key, value string }
-
-// checkHeaderReach refuses saved header values that a change would send
-// to a node they did not go to before (another server): the patch's
-// scope or match changed, or the profile around it did. Callers hold
-// s.mu.
-func (s *Service) checkHeaderReach(kept []keptHeader, next *profile.Profile) error {
-	if len(kept) == 0 {
+// pinHeaders sets, for every patch of p with transport.headers, the
+// servers its values may go to (NodePatch.Servers): for values kept from
+// placeholders (kept, by HeaderKey), the servers they were saved for, so a
+// caller without the secrets can never widen them; for values given, the
+// servers of the nodes the patch matches now. What the caller sent as
+// servers is not used. Callers hold s.mu.
+func (s *Service) pinHeaders(p *profile.Profile, kept []string) {
+	saved := map[string]profile.ServerList{}
+	var legacy []string // kept patches saved without servers
+	for _, o := range s.prof.Overrides {
+		if o.Nodes == nil {
+			continue
+		}
+		for _, pt := range o.Nodes.Patch {
+			if _, ok := pt.Set[headersKey]; ok {
+				saved[profile.HeaderKey(o.Name, pt.Match)] = pt.Servers
+			}
+		}
+	}
+	for _, k := range kept {
+		if saved[k] == nil {
+			legacy = append(legacy, k)
+		}
+	}
+	reach := func(q *profile.Profile) map[string][]string {
+		if r, _, _, err := s.overrideState(q); err == nil {
+			return r.HeaderReach
+		}
 		return nil
 	}
-	reach := func(p *profile.Profile) map[string]map[string]bool {
-		out := map[string]map[string]bool{}
-		r, _, _, err := s.overrideState(p)
-		if err != nil {
-			return out
-		}
-		for _, n := range r.Nodes {
-			if n.Transport == nil {
+	var before map[string][]string
+	if len(legacy) > 0 {
+		before = reach(s.prof)
+	}
+	var now map[string][]string
+	for _, pass := range []int{0, 1} {
+		for i := range p.Overrides {
+			o := &p.Overrides[i]
+			if o.Nodes == nil {
 				continue
 			}
-			for _, kh := range kept {
-				if v, ok := n.Transport.Headers[kh.key]; ok && v == kh.value {
-					if out[kh.key] == nil {
-						out[kh.key] = map[string]bool{}
+			for j := range o.Nodes.Patch {
+				pt := &o.Nodes.Patch[j]
+				k := profile.HeaderKey(o.Name, pt.Match)
+				_, hdr := pt.Set[headersKey]
+				switch {
+				case !hdr:
+					pt.Servers = nil
+				case slices.Contains(kept, k):
+					if sv := saved[k]; sv != nil {
+						pt.Servers = append(profile.ServerList{}, sv...)
+					} else {
+						pt.Servers = append(profile.ServerList{}, before[k]...)
 					}
-					out[kh.key][destination(n)] = true
+				case pass == 0:
+					// Given values: where the patch reaches now, below.
+				default:
+					pt.Servers = append(profile.ServerList{}, now[k]...)
 				}
 			}
 		}
-		return out
-	}
-	before := reach(s.prof)
-	r, _, _, err := s.overrideState(next)
-	if err != nil {
-		return nil // the change fails on its own
-	}
-	for _, n := range r.Nodes {
-		if n.Transport == nil {
-			continue
-		}
-		for _, kh := range kept {
-			if v, ok := n.Transport.Headers[kh.key]; ok && v == kh.value && !before[kh.key][destination(n)] {
-				return placeholderErr(kh.override, "header "+kh.key+" would now also go to "+n.Name+", another server; give the value again")
-			}
+		if pass == 0 {
+			now = reach(p) // HeaderReach does not depend on Servers
 		}
 	}
-	return nil
-}
-
-// destination is where n connects, for checkHeaderReach.
-func destination(n node.Node) string {
-	return strings.ToLower(n.Server) + ":" + fmt.Sprint(n.Port)
 }
 
 // overrideCopy is a deep copy of an override.
@@ -295,7 +308,8 @@ func (s *Service) SetOverride(req api.OverrideSet) (api.OverrideChange, error) {
 		} else {
 			p.Overrides = append(p.Overrides, o)
 		}
-		return s.checkHeaderReach(kept, p)
+		s.pinHeaders(p, kept)
+		return nil
 	})
 }
 

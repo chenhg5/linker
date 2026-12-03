@@ -41,7 +41,22 @@ type NodePatch struct {
 	Match string         `yaml:"match" json:"match"`
 	Set   map[string]any `yaml:"set,omitempty" json:"set,omitempty"`
 	Via   string         `yaml:"via,omitempty" json:"via,omitempty"`
+	// Servers are the servers its transport.headers values (which may
+	// carry a token) were saved for: other nodes the match reaches later,
+	// from an import or a subscription update, do not get them. Linker
+	// sets it when the patch is saved; nil sends them to every match.
+	Servers ServerList `yaml:"servers,omitempty" json:"servers,omitzero"`
 }
+
+// ServerList is a list of servers where nil (all) and empty (none) differ:
+// an empty list is written out.
+type ServerList []string
+
+// IsZero: only nil is left out when written.
+func (l ServerList) IsZero() bool { return l == nil }
+
+// HeaderKey names a patch in Resolved.HeaderReach.
+func HeaderKey(override, match string) string { return override + "\x00" + match }
 
 // OverrideGroups changes groups: Delete, then Members, then Prepend (before
 // the profile's groups) and Append (after them).
@@ -91,8 +106,9 @@ const (
 	OverrideScopeMissing     = "override.scope_missing"
 	OverrideNoMatch          = "override.no_match"
 	OverrideFieldUnsupported = "override.field_unsupported"
-	OverrideInsecure         = "override.insecure"   // a patch turns off certificate checks
-	OverrideNameTaken        = "override.name_taken" // a node an override adds has a name a subscription node now has
+	OverrideInsecure         = "override.insecure"       // a patch turns off certificate checks
+	OverrideNameTaken        = "override.name_taken"     // a node an override adds has a name a subscription node now has
+	OverrideHeaderSkipped    = "override.header_skipped" // a node on a server a patch's headers were not saved for does not get them
 )
 
 // OverrideError is an override problem that stops the profile from being
@@ -682,12 +698,13 @@ type nodeOverrides struct {
 	removes map[string][]*regexp.Regexp // override -> compiled remove patterns
 	patches map[string][]*regexp.Regexp // override -> compiled patch patterns
 	matched map[string]bool             // "override\x00what" -> matched a node
+	reach   map[string]map[string]bool  // HeaderKey -> servers of the nodes a header patch matches
 	warn    func(OverrideWarning)
 }
 
 func newNodeOverrides(active []Override, warn func(OverrideWarning)) *nodeOverrides {
 	no := &nodeOverrides{active: active, removes: map[string][]*regexp.Regexp{}, patches: map[string][]*regexp.Regexp{},
-		matched: map[string]bool{}, warn: warn}
+		matched: map[string]bool{}, reach: map[string]map[string]bool{}, warn: warn}
 	for _, o := range active {
 		if o.Nodes == nil {
 			continue
@@ -723,7 +740,21 @@ func (no *nodeOverrides) apply(n *node.Node, source string) (keep bool, via stri
 			}
 			pt := o.Nodes.Patch[i]
 			no.matched[o.Name+"\x00p"+pt.Match] = true
-			for _, k := range applyPatch(n, pt.Set) {
+			set := pt.Set
+			if _, ok := set[headersField]; ok {
+				key, srv := HeaderKey(o.Name, pt.Match), ServerKey(n.Server)
+				if no.reach[key] == nil {
+					no.reach[key] = map[string]bool{}
+				}
+				no.reach[key][srv] = true
+				if pt.Servers != nil && !slices.Contains(pt.Servers, srv) {
+					set = maps.Clone(set)
+					delete(set, headersField)
+					no.warn(OverrideWarning{Override: o.Name, Code: OverrideHeaderSkipped, Node: n.Name,
+						Text: "transport.headers: saved for other servers, so not sent to this node; give the values again to include it"})
+				}
+			}
+			for _, k := range applyPatch(n, set) {
 				no.warn(OverrideWarning{Override: o.Name, Code: OverrideFieldUnsupported, Node: n.Name,
 					Text: fmt.Sprintf("%s: not used by %s nodes; skipped", k, n.Type)})
 			}
@@ -738,6 +769,22 @@ func (no *nodeOverrides) apply(n *node.Node, source string) (keep bool, via stri
 	}
 	return true, via
 }
+
+// headerReach is, for each header patch that matched, the servers of the
+// nodes it matched (sorted).
+func (no *nodeOverrides) headerReach() map[string][]string {
+	out := map[string][]string{}
+	for k, m := range no.reach {
+		out[k] = slices.Sorted(maps.Keys(m))
+	}
+	return out
+}
+
+// headersField is the patch field whose values may carry credentials.
+const headersField = "transport.headers"
+
+// ServerKey is how a server is compared for Servers.
+func ServerKey(server string) string { return strings.ToLower(strings.TrimSuffix(server, ".")) }
 
 // unmatched reports remove and patch patterns that matched no node.
 func (no *nodeOverrides) unmatched() {

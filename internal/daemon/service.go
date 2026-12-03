@@ -1158,9 +1158,7 @@ func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, err
 	}
-	if err := s.checkHeaderReach(kept, p); err != nil {
-		return api.Change{}, err
-	}
+	s.pinHeaders(p, kept)
 	return s.applyConfig(p, req.DryRun, sum(api.SumProfileReplaced, "profile replaced"), "before profile replacement")
 }
 
@@ -1178,9 +1176,7 @@ func (s *Service) CheckProfile(yamlText string) (api.Change, error) {
 		if err != nil {
 			return api.Change{}, err
 		}
-		if err := s.checkHeaderReach(kept, p); err != nil {
-			return api.Change{}, err
-		}
+		s.pinHeaders(p, kept)
 	}
 	_, res, _, err := s.build(p)
 	if err != nil {
