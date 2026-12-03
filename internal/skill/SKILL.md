@@ -171,5 +171,7 @@ DIRECT or REJECT. A rule for the same type and value replaces the old one.
 - Do not stop Linker, close connections, turn off the system proxy or remove nodes, groups and
   subscriptions unless the user asked: it cuts their network.
 - Install updates only when the user asked for it.
-- Never print subscription URLs, tokens or node passwords; Linker masks them by default.
+- Never print subscription URLs, tokens or node passwords; Linker masks them by default. Keep a
+  subscription, module or rule-list address out of the command line: pipe it in with `--url -`
+  (`printf '%s\n' "$SUB_URL" | linker sub add --name air --url -`) or use `--url-file`.
 - Per-app rules (PROCESS-NAME) see apps that use the system proxy, or every app in enhanced mode.

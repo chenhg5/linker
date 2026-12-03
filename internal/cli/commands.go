@@ -104,6 +104,54 @@ func readInput(e *Env, fileFlag, textFlag string) (string, error) {
 
 var dry = func(e *Env) bool { return e.Bool("dry-run") }
 
+// urlFlags let an address that carries a secret (a subscription token)
+// stay out of the command line, where ps and shell history see it.
+var urlFlags = []FlagSpec{
+	{Name: "url-file", Kind: KindString, Usage: "read the address from this file's first line instead (- for stdin): keeps a token out of the command line"},
+}
+
+// urlInput is --url, or the first line of --url-file; --url - reads it
+// from stdin too. required says one of them must be given.
+func urlInput(e *Env, required bool) (string, error) {
+	u, f := strings.TrimSpace(e.Str("url")), strings.TrimSpace(e.Str("url-file"))
+	if u != "" && f != "" {
+		return "", &api.Error{Code: api.CodeBadRequest, Message: "both --url and --url-file given", Suggestion: "pass one of them"}
+	}
+	if u == "-" {
+		f = "-"
+	}
+	if f != "" {
+		var b []byte
+		var err error
+		if f == "-" {
+			b, err = io.ReadAll(io.LimitReader(e.Stdin, 64<<10))
+		} else {
+			b, err = os.ReadFile(f)
+		}
+		if err != nil {
+			return "", &api.Error{Code: api.CodeNotFound, Message: err.Error(), Suggestion: "--url-file names a file holding the address"}
+		}
+		u = ""
+		for _, line := range strings.Split(string(b), "\n") {
+			if line = strings.TrimSpace(line); line != "" {
+				u = line
+				break
+			}
+		}
+		if u == "" {
+			from := f
+			if f == "-" {
+				from = "stdin"
+			}
+			return "", &api.Error{Code: api.CodeBadRequest, Message: "no address in " + from, Suggestion: "put the address on the first line"}
+		}
+	}
+	if u == "" && required {
+		return "", &api.Error{Code: api.CodeBadRequest, Message: "--url is required", Suggestion: "pass --url, or --url-file (- for stdin) to keep a token out of the command line"}
+	}
+	return u, nil
+}
+
 func humanChange(w io.Writer, v any) {
 	var ch api.Change
 	b, _ := json.Marshal(v)
@@ -648,7 +696,8 @@ func init() {
 			Summary: "read a module (a Surge .sgmodule or Linker's YAML) and show what it would do; it is added only with --yes or `linker module apply`",
 			DryRun:  true,
 			Flags: []FlagSpec{
-				{Name: "url", Kind: KindString, Usage: "https address; checked for newer versions on --interval"},
+				{Name: "url", Kind: KindString, Usage: "https address; checked for newer versions on --interval; - reads it from stdin"},
+				urlFlags[0],
 				{Name: "file", Kind: KindString, Usage: "a module file (- for stdin)"},
 				{Name: "name", Kind: KindString, Usage: "name it (default: the module's own)"},
 				{Name: "via", Kind: KindString, Usage: "where rules with a policy Linker lacks go: proxy (default, the home page choice), auto, a country code, node:<name>, direct"},
@@ -657,7 +706,14 @@ func init() {
 			},
 			Example: "linker module add --file block-ads.sgmodule",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				src := api.ModuleSource{URL: e.Str("url"), Name: e.Str("name"), Via: e.Str("via"), Interval: e.Str("interval")}
+				u, err := urlInput(e, false)
+				if err != nil {
+					return nil, err
+				}
+				if u != "" && e.Str("file") != "" {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "both an address and --file given", Suggestion: "pass --url (or --url-file) or --file"}
+				}
+				src := api.ModuleSource{URL: u, Name: e.Str("name"), Via: e.Str("via"), Interval: e.Str("interval")}
 				if src.URL == "" {
 					text, err := readInput(e, "file", "")
 					if err != nil {
@@ -666,7 +722,7 @@ func init() {
 					src.Text = text
 				}
 				var pv api.ModulePreview
-				err := call(ctx, e, http.MethodPost, "/v1/modules/preview", src, &pv)
+				err = call(ctx, e, http.MethodPost, "/v1/modules/preview", src, &pv)
 				if err != nil || !e.Bool("yes") {
 					return pv, err
 				}
@@ -1315,16 +1371,21 @@ func init() {
 			Aliases: []string{"subscription add"},
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindString, Required: true, Usage: "subscription name"},
-				{Name: "url", Kind: KindString, Required: true, Usage: "subscription URL (base64 links or Clash YAML)"},
+				{Name: "url", Kind: KindString, Usage: "subscription URL (base64 links or Clash YAML); - reads it from stdin; required unless --url-file"},
+				urlFlags[0],
 				{Name: "filter", Kind: KindString, Usage: "keep nodes whose name matches this regex"},
 				{Name: "interval", Kind: KindString, Usage: "auto-update interval, e.g. 12h (default: the provider's suggestion, else 24h; 0 for manual)"},
 				{Name: "group", Kind: KindString, Usage: "add its nodes to this group (created as select)"},
 				{Name: "no-update", Kind: KindBool, Usage: "do not fetch now"},
 			},
-			Example: `linker sub add --name airport --url "https://..." --group Proxy`,
+			Example: `printf '%s\n' "$SUB_URL" | linker sub add --name airport --url - --group Proxy`,
 			Run: func(ctx context.Context, e *Env) (any, error) {
+				u, err := urlInput(e, true)
+				if err != nil {
+					return nil, err
+				}
 				req := api.SubscriptionAdd{
-					Subscription: profile.Subscription{Name: e.Str("name"), URL: e.Str("url"), Filter: e.Str("filter"), Interval: e.Str("interval")},
+					Subscription: profile.Subscription{Name: e.Str("name"), URL: u, Filter: e.Str("filter"), Interval: e.Str("interval")},
 					Group:        e.Str("group"), Update: !e.Bool("no-update"), DryRun: dry(e),
 				}
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/subscriptions/add", req)
@@ -1491,15 +1552,20 @@ func init() {
 			Noun: "rulelist", Verb: "add", DryRun: true,
 			Summary: "subscribe to a rule list (Surge RULE-SET or DOMAIN-SET list, Clash rule-provider, sing-box rule set); it updates daily",
 			Flags: []FlagSpec{
-				{Name: "url", Kind: KindString, Required: true, Usage: "the list's address"},
+				{Name: "url", Kind: KindString, Usage: "the list's address; - reads it from stdin; required unless --url-file"},
+				urlFlags[0],
 				{Name: "name", Kind: KindString, Usage: "default: taken from the address"},
 				{Name: "via", Kind: KindString, Default: "proxy", Usage: "where matches go: proxy, auto, a country code, node:<name>, direct or reject"},
 				{Name: "interval", Kind: KindString, Usage: "how often to update, e.g. 12h (default 24h)"},
 			},
 			Example: "linker rulelist add --url https://example.com/OpenAI.list --via US",
 			Run: func(ctx context.Context, e *Env) (any, error) {
+				u, err := urlInput(e, true)
+				if err != nil {
+					return nil, err
+				}
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/rulelists", api.RuleListAdd{
-					URL: e.Str("url"), Name: e.Str("name"), Via: e.Str("via"), Interval: e.Str("interval"), DryRun: dry(e)})
+					URL: u, Name: e.Str("name"), Via: e.Str("via"), Interval: e.Str("interval"), DryRun: dry(e)})
 			},
 			Human: humanChange,
 		},
