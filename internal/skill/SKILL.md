@@ -128,6 +128,8 @@ nodes, or keep rules and groups across a Clash/Surge import: an override, not a 
 and `insecure` nodes whose certificate checks it turns off (say so to the person). Then
 `set_override` without `dry_run`; `linker override enable` / `linker override disable` / `enable_override`, `linker override move --name X --to 0` / `move_override` (order matters; the diff lists moved rules), `linker override remove` /
 `remove_override`. Overrides cannot change secrets, the server, the main group or the final MATCH.
+A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): `linker override import-cvr --file f.yaml --dry-run` /
+`import_cvr_override` with `dry_run`; show the diff, `skipped` and `insecure` first.
 
 ## Change things (preview with --dry-run first)
 

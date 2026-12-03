@@ -540,6 +540,13 @@ func routes(s *Service) http.Handler {
 		}
 		return s.MoveOverride(req)
 	})
+	h("POST /v1/overrides/import-cvr", func(r *http.Request) (any, error) {
+		var req api.OverrideImportCVR
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ImportCVR(req)
+	})
 	h("POST /v1/groups/select", func(r *http.Request) (any, error) {
 		var req api.SelectRequest
 		if err := decode(r, &req); err != nil {
