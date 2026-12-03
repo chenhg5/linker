@@ -441,3 +441,16 @@ func TestOverrideMainGroupMembers(t *testing.T) {
 		t.Fatalf("main %s", r.MainGroup())
 	}
 }
+
+func TestImportLocalKeepsOverrides(t *testing.T) {
+	cur, _ := Parse([]byte(overrideBase + "overrides: [{name: A, scope: all, rules: {prepend: [\"DOMAIN,a.example,DIRECT\"]}}]\nnewer_key: 1\n"))
+	imp, _ := Parse([]byte("groups: [{name: G, type: select, proxies: [DIRECT]}]\nrules: [\"MATCH,G\"]\n"))
+	got, _ := ImportLocal(cur, imp, nil)
+	if len(got.Overrides) != 1 || got.Overrides[0].Name != "A" || got.Extra["newer_key"] == nil {
+		t.Fatalf("kept: overrides %+v extra %v", got.Overrides, got.Extra)
+	}
+	got.Overrides[0].Name = "changed"
+	if cur.Overrides[0].Name != "A" {
+		t.Fatal("the import shares the current profile's overrides")
+	}
+}

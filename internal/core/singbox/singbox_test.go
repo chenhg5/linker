@@ -88,6 +88,9 @@ proxies:
   - {name: VMESS, type: vmess, server: v.example.com, port: 443, uuid: b831381d-6324-4d53-ad4f-8cda48b30811, security: auto, transport: {type: httpupgrade, path: /up, host: v.example.com}, tls: {enabled: true}}
   - {name: SOCKS, type: socks, server: 10.0.0.1, port: 1080}
   - {name: HTTP, type: http, server: 10.0.0.2, port: 8080, username: u, password: p, tls: {enabled: true, sni: proxy.example.com}}
+  - {name: REMOVED BY OVERRIDE, type: socks, server: 10.9.9.9, port: 1080}
+subscriptions:
+  - {name: none yet, url: "https://example.com/sub"}
 rule_sets:
   - {name: ads, url: "https://example.com/ads.srs"}
   - {name: openai, url: "https://example.com/OpenAI.list", format: list, interval: 12h}
@@ -103,6 +106,7 @@ groups:
   - {name: Auto US, type: url-test, country: US}
   - {name: Spread, type: load-balance, proxies: [SS, TROJAN, Auto]}
   - {name: Sticky, type: load-balance, strategy: consistent-hashing, proxies: [VLESS, GRPC], url: "https://cp.cloudflare.com", interval: 3m}
+  - {name: Deleted by override, type: select, proxies: [DIRECT]}
 via:
   SOCKS: TROJAN
   HTTP: Sticky
@@ -152,6 +156,35 @@ rules:
   - GEOIP,cn,DIRECT
   - GEOIP,private,DIRECT
   - MATCH,Proxy
+overrides:
+  - name: Every override kind
+    scope: all
+    nodes:
+      remove: ["^REMOVED BY OVERRIDE$"]
+      patch:
+        - {match: "^HTTP$", set: {tls.sni: other.example.com, tls.alpn: [h2], tls.insecure: true}}
+        - {match: "^TROJAN$", set: {transport.host: cdn.example.com, transport.path: /alt, tls.fingerprint: chrome}}
+        - {match: "^HY2$", set: {up_mbps: 20, down_mbps: 100}}
+        - {match: "^TUIC$", set: {congestion: cubic, udp_relay_mode: quic, heartbeat: 10s}}
+        - {match: "^VMESS$", via: SOCKS}
+      add:
+        - {name: Added, type: trojan, server: added.example.com, port: 443, password: pw, tls: {enabled: true}}
+    groups:
+      delete: [Deleted by override]
+      prepend: [{name: Override first, type: url-test, proxies: [Added, SS]}]
+      append: [{name: Override last, type: select, proxies: [Added, Override first]}]
+      members:
+        Proxy: {append: [Override last], delete: [REJECT]}
+    rules:
+      prepend: ["DOMAIN-SUFFIX,override.example,Override last"]
+      append: ["DOMAIN-SUFFIX,late.example,Override first"]
+      delete: ["DOMAIN,example.org,DIRECT"]
+  - name: One subscription
+    scope: subscription:none yet
+    nodes:
+      add: [{name: Added for the subscription, type: socks, server: 10.8.8.8, port: 1080}]
+    rules:
+      prepend: ["DOMAIN-SUFFIX,sub-scoped.example,Added for the subscription"]
 `
 	rich = strings.Replace(rich, "proxies:\n", "proxies:\n"+protocolProxies(t), 1)
 	rich = strings.Replace(rich, "  - {name: Proxy, type: select, proxies: [Auto, SS, VLESS, DIRECT, REJECT]}",
@@ -177,6 +210,18 @@ rules:
 		RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
 	if err := c.Check(b); err != nil {
 		t.Fatalf("rich profile: %v\n%s", err, b)
+	}
+	// The overrides reached the core's configuration.
+	for _, want := range []string{`"added.example.com"`, `"Override first"`, `"Override last"`, `"override.example"`, `"late.example"`, `"cdn.example.com"`,
+		`"server_name": "other.example.com"`, `"udp_relay_mode": "quic"`, `"10.8.8.8"`, `"sub-scoped.example"`} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("rich profile: override result %s missing", want)
+		}
+	}
+	for _, gone := range []string{`"10.9.9.9"`, `"Deleted by override"`, `"example.org"`} {
+		if strings.Contains(string(b), gone) {
+			t.Fatalf("rich profile: %s should have been removed by an override", gone)
+		}
 	}
 	// Enhanced mode: the TUN inbound, and DHCP for the "system" resolver.
 	tun := strings.Replace(rich, "mode: rule", "mode: rule\ntun: true", 1)

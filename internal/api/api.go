@@ -572,6 +572,23 @@ type ClashImportResult struct {
 	// their lines join MainGroup so they stay selectable.
 	SubscriptionsJoin []string `json:"subscriptions_join,omitempty"`
 	MainGroup         string   `json:"main_group,omitempty"`
+	// Overrides are the profile's overrides: the import keeps them and
+	// applies them to the imported routing. Warnings say what of them
+	// no longer matches (or no longer fits) the result.
+	Overrides []KeptOverride `json:"overrides,omitempty"`
+}
+
+// KeptOverride is an override an import keeps.
+type KeptOverride struct {
+	Name    string `json:"name"`
+	Scope   string `json:"scope"`
+	Enabled bool   `json:"enabled"`
+	// SwitchedOff: the override no longer fits the imported routing (a
+	// rule naming a group that is gone, a group name the configuration
+	// now has), so the import switched it off; Warnings say why. Its
+	// operations are kept: fix and switch it on again.
+	SwitchedOff bool     `json:"switched_off,omitempty"`
+	Warnings    []string `json:"warnings,omitempty"`
 }
 
 // ClashReplaced counts the current profile's own nodes, groups and rules
