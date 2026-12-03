@@ -11,6 +11,7 @@ type fakeSystem struct {
 	id         string
 	current    string
 	restoreErr error
+	currentErr error
 	// async: TakeOver is confirmed only when the test says so.
 	async    bool
 	restored []string
@@ -18,7 +19,7 @@ type fakeSystem struct {
 
 func (f *fakeSystem) Supported() bool           { return true }
 func (f *fakeSystem) ID() string                { return f.id }
-func (f *fakeSystem) Current() (string, error)  { return f.current, nil }
+func (f *fakeSystem) Current() (string, error)  { return f.current, f.currentErr }
 func (f *fakeSystem) Snapshot() (string, error) { return f.current, nil }
 func (f *fakeSystem) TakeOver() error {
 	if !f.async {
@@ -147,4 +148,47 @@ func TestMovedApp(t *testing.T) {
 		t.Fatalf("not renewed: current %q", sys.current)
 	}
 	_ = m
+}
+
+// Off while the system has not confirmed: a late confirmation is undone and
+// never turns the switch on by itself.
+func TestOffWhilePending(t *testing.T) {
+	sys := &fakeSystem{id: "linker", current: "clash-verge", async: true}
+	m, path := open(t, sys)
+	if err := m.Set(true); err == nil {
+		t.Fatal("unconfirmed takeover reported as done")
+	}
+	if err := m.Set(false); err != nil || m.On() {
+		t.Fatalf("off: %v", err)
+	}
+	sys.current = "linker" // the system confirms now
+	if m.On() {
+		t.Fatal("a late confirmation turned the switch on")
+	}
+	if sys.current != "clash-verge" {
+		t.Fatalf("not put back: %q", sys.current)
+	}
+	if Open(path, sys).On() {
+		t.Fatal("on after a restart")
+	}
+}
+
+// Off when the system cannot be read keeps what to put back.
+func TestOffWhenCurrentFails(t *testing.T) {
+	sys := &fakeSystem{id: "linker", current: "clash-verge"}
+	m, _ := open(t, sys)
+	if err := m.Set(true); err != nil {
+		t.Fatal(err)
+	}
+	m.mu.Lock()
+	sys.currentErr = errors.New("xdg-mime failed")
+	err := m.giveBack()
+	m.mu.Unlock()
+	if err == nil {
+		t.Fatal("giveBack ignored the error")
+	}
+	sys.currentErr = nil
+	if err := m.Set(false); err != nil || sys.current != "clash-verge" {
+		t.Fatalf("off after the error: %v, current %q", err, sys.current)
+	}
 }

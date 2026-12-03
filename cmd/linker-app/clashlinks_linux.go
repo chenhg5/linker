@@ -120,9 +120,10 @@ func writeClashDesktop(create bool) error {
 	return nil
 }
 
-// desktopQuote quotes an Exec argument (Desktop Entry spec).
+// desktopQuote quotes an Exec argument (Desktop Entry spec; % starts a
+// field code, so a literal one is %%).
 func desktopQuote(s string) string {
-	r := strings.NewReplacer(`\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`)
+	r := strings.NewReplacer(`%`, `%%`, `\`, `\\\\`, `"`, `\\"`, "`", "\\\\`", `$`, `\\$`)
 	return `"` + r.Replace(s) + `"`
 }
 

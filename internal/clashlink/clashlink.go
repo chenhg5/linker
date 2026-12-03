@@ -49,6 +49,10 @@ type State struct {
 	Taken bool `json:"taken,omitempty"`
 	// Ours is the ID Linker registered with (it changes when the app moves).
 	Ours string `json:"ours,omitempty"`
+	// Cancelled: turned off while the system had not confirmed the
+	// takeover yet. A confirmation that still arrives is undone, so the
+	// switch never turns itself on.
+	Cancelled bool `json:"cancelled,omitempty"`
 }
 
 // Manager is the switch.
@@ -98,6 +102,14 @@ func (m *Manager) reconcile() bool {
 	}
 	mine := cur == m.sys.ID()
 	switch {
+	case m.st.Cancelled && mine:
+		// Confirmed after it was turned off: put the previous back.
+		m.restore()
+		m.st = State{}
+		m.save()
+		return false
+	case m.st.Cancelled:
+		return false
 	case m.st.Have && !m.st.Taken && mine:
 		// The system confirmed the takeover after the fact.
 		m.st.Taken = true
@@ -127,6 +139,11 @@ func (m *Manager) Set(on bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.reconcile() == on {
+		if !on && m.st.Have && !m.st.Taken && !m.st.Cancelled {
+			// Off while a takeover waits for the system: drop it.
+			m.st.Cancelled = true
+			return m.save()
+		}
 		return nil
 	}
 	if on {
@@ -164,13 +181,23 @@ func (m *Manager) takeOver() error {
 }
 
 func (m *Manager) giveBack() error {
-	if cur, err := m.sys.Current(); err == nil && cur == m.sys.ID() && m.st.Have {
-		if err := m.sys.Restore(m.st.Previous); err != nil && m.Log != nil {
-			m.Log("clash:// links: could not put the previous handler back (%v); Linker stays registered but ignores them", err)
-		}
+	cur, err := m.sys.Current()
+	if err != nil {
+		// Linker may well still be registered: keep what to put back.
+		return err
+	}
+	if cur == m.sys.ID() && m.st.Have {
+		m.restore()
 	}
 	m.st = State{}
 	return m.save()
+}
+
+// restore puts Previous back, best effort.
+func (m *Manager) restore() {
+	if err := m.sys.Restore(m.st.Previous); err != nil && m.Log != nil {
+		m.Log("clash:// links: could not put the previous handler back (%v); Linker stays registered but ignores them", err)
+	}
 }
 
 func (m *Manager) save() error {

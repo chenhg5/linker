@@ -27,7 +27,7 @@ func TestDropFromMimeappsKeepsOtherApps(t *testing.T) {
 }
 
 func TestDesktopQuote(t *testing.T) {
-	if got, want := desktopQuote(`/opt/My "Apps"/$x\linker`), `"/opt/My \\"Apps\\"/\\$x\\\\linker"`; got != want {
+	if got, want := desktopQuote(`/opt/My "Apps"/$x\100%linker`), `"/opt/My \\"Apps\\"/\\$x\\\\100%%linker"`; got != want {
 		t.Fatalf("got %s want %s", got, want)
 	}
 }

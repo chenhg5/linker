@@ -60,7 +60,12 @@ import (
 // declare is checked on a Mac (docs/links.md).
 type clashSystem struct{}
 
-func (clashSystem) Supported() bool { return bundleID() != "" }
+// clashOnMac stays false until the switch has been checked on a Mac
+// (whether Launch Services accepts a scheme the bundle does not declare):
+// the code is built, the switch is not offered.
+const clashOnMac = false
+
+func (clashSystem) Supported() bool { return clashOnMac && bundleID() != "" }
 
 func (clashSystem) ID() string { return bundleID() }
 

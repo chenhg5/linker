@@ -5,6 +5,10 @@ import (
 	"errors"
 	"os"
 	"strings"
+	"unicode/utf16"
+	"unsafe"
+
+	"golang.org/x/sys/windows"
 
 	"golang.org/x/sys/windows/registry"
 )
@@ -76,10 +80,10 @@ func (s clashSystem) TakeOver() error {
 	}
 	exe, _ := os.Executable()
 	err = importKey(clashKey, regKey{
-		Values: []regValue{{Name: "", Type: registry.SZ, Str: "URL:Linker"}, {Name: "URL Protocol", Type: registry.SZ}},
+		Values: []regValue{sz("", "URL:Linker"), sz("URL Protocol", "")},
 		Keys: map[string]regKey{
-			"DefaultIcon": {Values: []regValue{{Name: "", Type: registry.SZ, Str: `"` + exe + `",0`}}},
-			"shell":       {Keys: map[string]regKey{"open": {Keys: map[string]regKey{"command": {Values: []regValue{{Name: "", Type: registry.SZ, Str: s.ID()}}}}}}},
+			"DefaultIcon": {Values: []regValue{sz("", `"`+exe+`",0`)}},
+			"shell":       {Keys: map[string]regKey{"open": {Keys: map[string]regKey{"command": {Values: []regValue{sz("", s.ID())}}}}}},
 		},
 	})
 	if err != nil {
@@ -103,19 +107,28 @@ func (clashSystem) Restore(snapshot string) error {
 	return importKey(clashKey, tree)
 }
 
-// regKey and regValue are a registry key tree as saved in a snapshot.
+// regKey and regValue are a registry key tree as saved in a snapshot:
+// each value's type and raw bytes, so every type (REG_NONE, big-endian
+// DWORD, links, ...) comes back as it was.
 type regKey struct {
 	Values []regValue        `json:"values,omitempty"`
 	Keys   map[string]regKey `json:"keys,omitempty"`
 }
 
 type regValue struct {
-	Name  string   `json:"name"`
-	Type  uint32   `json:"type"`
-	Str   string   `json:"str,omitempty"`
-	Strs  []string `json:"strs,omitempty"`
-	Int   uint64   `json:"int,omitempty"`
-	Bytes []byte   `json:"bytes,omitempty"`
+	Name string `json:"name"`
+	Type uint32 `json:"type"`
+	Data []byte `json:"data,omitempty"`
+}
+
+// sz is a REG_SZ value.
+func sz(name, s string) regValue {
+	u := utf16.Encode([]rune(s + "\x00"))
+	b := make([]byte, 2*len(u))
+	for i, c := range u {
+		b[2*i], b[2*i+1] = byte(c), byte(c>>8)
+	}
+	return regValue{Name: name, Type: registry.SZ, Data: b}
 }
 
 func exportKey(path string) (regKey, error) {
@@ -130,25 +143,16 @@ func exportKey(path string) (regKey, error) {
 		return regKey{}, err
 	}
 	for _, n := range names {
-		_, typ, err := k.GetValue(n, nil)
+		size, _, err := k.GetValue(n, nil)
+		if err != nil && !errors.Is(err, registry.ErrShortBuffer) {
+			return regKey{}, err
+		}
+		buf := make([]byte, size)
+		size, typ, err := k.GetValue(n, buf)
 		if err != nil {
 			return regKey{}, err
 		}
-		v := regValue{Name: n, Type: typ}
-		switch typ {
-		case registry.SZ, registry.EXPAND_SZ:
-			v.Str, _, err = k.GetStringValue(n)
-		case registry.MULTI_SZ:
-			v.Strs, _, err = k.GetStringsValue(n)
-		case registry.DWORD, registry.QWORD:
-			v.Int, _, err = k.GetIntegerValue(n)
-		default:
-			v.Bytes, _, err = k.GetBinaryValue(n)
-		}
-		if err != nil {
-			return regKey{}, err
-		}
-		out.Values = append(out.Values, v)
+		out.Values = append(out.Values, regValue{Name: n, Type: typ, Data: buf[:size]})
 	}
 	subs, err := k.ReadSubKeyNames(-1)
 	if err != nil {
@@ -167,27 +171,33 @@ func exportKey(path string) (regKey, error) {
 	return out, nil
 }
 
+var procRegSetValueExW = windows.NewLazySystemDLL("advapi32.dll").NewProc("RegSetValueExW")
+
+// setRaw writes a value with its type and bytes as they are (the registry
+// package only writes the types it knows).
+func setRaw(k registry.Key, v regValue) error {
+	name, err := windows.UTF16PtrFromString(v.Name)
+	if err != nil {
+		return err
+	}
+	var data *byte
+	if len(v.Data) > 0 {
+		data = &v.Data[0]
+	}
+	r, _, _ := procRegSetValueExW.Call(uintptr(k), uintptr(unsafe.Pointer(name)), 0, uintptr(v.Type), uintptr(unsafe.Pointer(data)), uintptr(len(v.Data)))
+	if r != 0 {
+		return windows.Errno(r)
+	}
+	return nil
+}
+
 func importKey(path string, t regKey) error {
 	k, _, err := registry.CreateKey(registry.CURRENT_USER, path, registry.SET_VALUE)
 	if err != nil {
 		return err
 	}
 	for _, v := range t.Values {
-		switch v.Type {
-		case registry.SZ:
-			err = k.SetStringValue(v.Name, v.Str)
-		case registry.EXPAND_SZ:
-			err = k.SetExpandStringValue(v.Name, v.Str)
-		case registry.MULTI_SZ:
-			err = k.SetStringsValue(v.Name, v.Strs)
-		case registry.DWORD:
-			err = k.SetDWordValue(v.Name, uint32(v.Int))
-		case registry.QWORD:
-			err = k.SetQWordValue(v.Name, v.Int)
-		default:
-			err = k.SetBinaryValue(v.Name, v.Bytes)
-		}
-		if err != nil {
+		if err := setRaw(k, v); err != nil {
 			k.Close()
 			return err
 		}

@@ -93,16 +93,16 @@ so a client already set up keeps its links until you turn this on.
   the default again, removes only Linker's entry from the `clash` lines of
   `~/.config/mimeapps.list` and `~/.local/share/applications/mimeapps.list`
   (other apps stay), and deletes that file. Needs `xdg-mime`.
-- **macOS**: Linker asks Launch Services to make it the handler (macOS may
-  confirm this a moment later) and puts the previous app back when it is
-  turned off. `Info.plist` does not declare `clash`.
+- **macOS**: not offered yet. The code asks Launch Services to make Linker
+  the handler (macOS may confirm this a moment later) and puts the previous
+  app back when it is turned off, with `clash` not declared in `Info.plist`;
+  the switch appears once that has been checked on a Mac.
 - Linker Preview does not offer it.
 - **Before uninstalling**, turn it off so the previous client gets its links
   back. If Linker was removed with it on: on Windows delete
   `HKEY_CURRENT_USER\Software\Classes\clash` (or reinstall your client); on
   Linux delete `dev.linker.app-clash.desktop` and run `xdg-mime default
-  <client>.desktop x-scheme-handler/clash`; on macOS open a `clash://` link
-  once with your client, or reinstall it. Linker's saved state is
+  <client>.desktop x-scheme-handler/clash`. Linker's saved state is
   `clash-links.json` in its data folder.
 
 The CLI daemon (`linker daemon run`) does not open links; use the CLI there
