@@ -174,6 +174,22 @@ func installUpdate(ctx context.Context, c Caller, args map[string]any) (any, err
 	return out, err
 }
 
+// ifExists lets a remove tool succeed with changed false when there is
+// nothing to remove, if the call says if_exists.
+func ifExists(call func(context.Context, Caller, map[string]any) (any, error)) func(context.Context, Caller, map[string]any) (any, error) {
+	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
+		ok, _ := args["if_exists"].(bool)
+		delete(args, "if_exists")
+		out, err := call(ctx, c, args)
+		var ae *api.Error
+		if err != nil && ok && errors.As(err, &ae) && ae.Code == api.CodeNotFound {
+			dry, _ := args["dry_run"].(bool)
+			return api.Change{DryRun: dry, Summary: "nothing to remove: " + ae.Message}, nil
+		}
+		return out, err
+	}
+}
+
 // post sends the tool arguments (renamed via keys) as the request body.
 func post(path string) func(context.Context, Caller, map[string]any) (any, error) {
 	return func(ctx context.Context, c Caller, args map[string]any) (any, error) {
@@ -245,8 +261,8 @@ var tools = []tool{
 			"dry_run": boolean("validate only"),
 		}, "name", "type"), Annotations: changes, call: wrapped("/v1/groups/set", "group")},
 	{Name: "remove_group", Description: "Remove a policy group. Refused while other groups, chains (via), rules, the global policy or network policies use it; the error's details list them, so change those first. Saves a recovery point first.",
-		InputSchema: schema(map[string]any{"name": str("group name"), "dry_run": boolean("validate only")}, "name"),
-		Annotations: destructive, call: post("/v1/groups/remove")},
+		InputSchema: schema(map[string]any{"name": str("group name"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "name"),
+		Annotations: destructive, call: ifExists(post("/v1/groups/remove"))},
 	{Name: "get_delays", Description: "The last latency measured for each node or group (by test_latency, the window or the menu bar), without measuring again: ms, or error when it failed, and at (when). By default only the last ten minutes; max_age=0 gives every result kept (the last per node, across restarts). Use test_latency first if it is empty or old.",
 		InputSchema: schema(map[string]any{"max_age": map[string]any{"type": "integer", "minimum": 0, "description": "seconds; default 600, 0 for all"}}), Annotations: readOnly, call: query("/v1/delays")},
 	{Name: "list_regions", Description: "Where each node's traffic exits (country, city), as measured earlier through the node; does not measure. Use locate_nodes to measure nodes missing here.",
@@ -260,13 +276,13 @@ var tools = []tool{
 			"dry_run": boolean("validate only"),
 		}, "name", "url"), Annotations: changes, call: post("/v1/subscriptions/add")},
 	{Name: "remove_subscription", Description: "Remove subscriptions and their nodes (names). Groups stop using them; rules or chains that name their nodes make the change fail with the reason.",
-		InputSchema: schema(map[string]any{"names": strs("subscription names"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: post("/v1/subscriptions/remove")},
+		InputSchema: schema(map[string]any{"names": strs("subscription names"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: ifExists(post("/v1/subscriptions/remove"))},
 	{Name: "update_rule_lists", Description: "Download rule lists again now (names; empty = all) and reload if they changed.",
 		InputSchema: schema(map[string]any{"names": strs("rule list names; empty = all")}), Annotations: changes, call: post("/v1/rulelists/update")},
 	{Name: "remove_rule_list", Description: "Remove rule lists (names) and the rules that use them.",
-		InputSchema: schema(map[string]any{"names": strs("rule list names from list_sites"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: post("/v1/rulelists/remove")},
+		InputSchema: schema(map[string]any{"names": strs("rule list names from list_sites"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: ifExists(post("/v1/rulelists/remove"))},
 	{Name: "remove_nodes", Description: "Remove nodes the profile defines (names; subscription nodes come and go with their subscription). Fails, with the reason, while groups, rules or chains still name them.",
-		InputSchema: schema(map[string]any{"names": strs("node names from list_nodes"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: post("/v1/nodes/remove")},
+		InputSchema: schema(map[string]any{"names": strs("node names from list_nodes"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: ifExists(post("/v1/nodes/remove"))},
 	{Name: "get_settings", Description: "Everyday settings: local proxy address (listen), allow_lan, test_url, DNS resolvers (dns_remote, dns_direct), dns_hosts, dns_policy, tun_preserve_tailscale, and in the app launch_at_login and menu_bar_speed.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/settings")},
 	{Name: "set_settings", Description: "Change settings: pass only the ones to change (others stay, even if something else changes settings at the same time). dns_hosts and dns_policy replace those lists whole. Changing listen or DNS reloads the core.",
@@ -356,8 +372,8 @@ var tools = []tool{
 			"position": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}, "name"),
 		Annotations: changes, call: post("/v1/modules/set")},
 	{Name: "remove_module", Description: "Remove a module and its rules.",
-		InputSchema: schema(map[string]any{"name": str("from list_modules"), "dry_run": boolean("validate only")}, "name"),
-		Annotations: destructive, call: post("/v1/modules/remove")},
+		InputSchema: schema(map[string]any{"name": str("from list_modules"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "name"),
+		Annotations: destructive, call: ifExists(post("/v1/modules/remove"))},
 	{Name: "list_temporary_rules", Description: "Temporary rules in force (made by add_rule, route_site or route_app with for or until): what each does, when it ends, its id. They sit before the user's own rules and end by themselves.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/temporary")},
 	{Name: "extend_temporary_rule", Description: "Change when a temporary rule ends: for (from now) or until.",
@@ -476,8 +492,8 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{"from": map[string]any{"type": "integer"}, "to": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}, "from", "to"),
 		Annotations: changes, call: post("/v1/rules/move")},
 	{Name: "remove_rule", Description: "Remove a rule by exact text or index (from list_rules). Traffic it matched falls through to later rules; explain_route shows where it goes now.",
-		InputSchema: schema(map[string]any{"rule": str("exact rule text"), "index": map[string]any{"type": "integer"}, "dry_run": boolean("validate only")}),
-		Annotations: destructive, call: post("/v1/rules/remove")},
+		InputSchema: schema(map[string]any{"rule": str("exact rule text"), "index": map[string]any{"type": "integer"}, "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}),
+		Annotations: destructive, call: ifExists(post("/v1/rules/remove"))},
 	{Name: "import_surge_profile", Description: "Replace routing configuration from Surge .conf; automatically backs up before applying. This computer's settings (mode, test URL, DNS, listen, ...) are kept unless named in override. Preview with dry_run. Returns counts and unsupported entries without credentials.",
 		InputSchema: schema(map[string]any{"conf": str("Surge configuration text"), "dry_run": boolean("validate only"), "override": strs("settings of this computer to take from the config instead of keeping them: mode, test_url, dns.direct, dns.hosts, dns.policy; the result lists them under settings")}, "conf"), Annotations: changes, call: post("/v1/profile/import-surge")},
 	{Name: "import_clash_profile", Description: "Replace routing configuration from a Clash or mihomo YAML config; automatically backs up before applying. This computer's settings (mode, test URL, DNS, listen, ...) are kept unless named in override. Preview with dry_run. Returns counts, the proxy and group names it brings in, and dropped entries without credentials.",

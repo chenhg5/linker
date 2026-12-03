@@ -1884,6 +1884,7 @@ func init() {
 			},
 		},
 	}
+	addIfExists()
 }
 
 func bytes(n int64) string {

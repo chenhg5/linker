@@ -1251,13 +1251,37 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 	for _, g := range p.Groups {
 		taken[g.Name] = true
 	}
-	nodes := node.Dedupe(parsed.Nodes, taken)
+	// A node the profile already has (the same server, port, protocol and
+	// credentials, whatever its name) is skipped, so importing twice adds
+	// nothing.
+	have := map[string]string{}
+	for _, e := range p.Proxies {
+		if n, err := e.Resolve(); err == nil {
+			have[nodeKey(n)] = n.Name
+		}
+	}
 	res := api.ImportResult{Format: parsed.Format, Skipped: parsed.Skipped, Imported: []string{}}
+	var fresh []node.Node
+	for _, n := range parsed.Nodes {
+		k := nodeKey(n)
+		if name, ok := have[k]; ok {
+			res.Skipped = append(res.Skipped, node.SkippedItem{Item: n.Name, Reason: fmt.Sprintf("already in the profile as %q", name)})
+			continue
+		}
+		have[k] = n.Name
+		fresh = append(fresh, n)
+	}
+	nodes := node.Dedupe(fresh, taken)
 	for _, n := range nodes {
 		p.Proxies = append(p.Proxies, profile.ProxyEntry{Node: n})
 		res.Imported = append(res.Imported, n.Name)
 	}
 	if len(nodes) == 0 {
+		if len(parsed.Nodes) > 0 {
+			// Every node is there already: nothing to do, not an error.
+			res.Change = unchanged(sum(api.SumNodesImported, "imported %d node(s)", "count", 0).change(api.Change{DryRun: req.DryRun, Applied: !req.DryRun, Revision: s.rev}))
+			return res, nil
+		}
 		return res, errorf(api.CodeBadRequest, "", "nothing to import (%d skipped)", len(parsed.Skipped))
 	}
 	// Make the new nodes selectable right away.
@@ -1277,6 +1301,13 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 	}
 	res.Change = ch
 	return res, err
+}
+
+// nodeKey identifies a node by everything but its name.
+func nodeKey(n node.Node) string {
+	n.Name = ""
+	b, _ := json.Marshal(n)
+	return string(b)
 }
 
 // RemoveNodes deletes profile nodes and their group memberships.
