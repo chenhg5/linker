@@ -136,6 +136,8 @@ type state struct {
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
+	// GlobalHotkeys are desktop-only, local preferences, never profile data.
+	GlobalHotkeys map[string]string `json:"global_hotkeys,omitempty"`
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`

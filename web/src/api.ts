@@ -734,6 +734,14 @@ export interface NetworkAuditReport {
   limitations: string[];
 }
 
+export type Hotkeys = {
+  supported: boolean;
+  ready: boolean;
+  bindings: Record<string, string>;
+  active: Record<string, string>;
+  errors: Record<string, string>;
+};
+
 export const api = {
   exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
   listBackups: () => call<{backups: ProfileBackup[]}>("GET", "/v1/profile/backups"),
@@ -751,7 +759,9 @@ export const api = {
   status: () => call<Status>("GET", "/v1/status", undefined, 5000),
   // The desktop app answers these itself (not the daemon): null outside it.
   // web: the LAN web UI of `linker daemon run --web-addr` (a router).
-  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; web?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  hotkeys: () => call<Hotkeys>("GET", "/v1/app/hotkeys", undefined, 5000),
+  setHotkey: (action: string, key: string) => call<Hotkeys>("PATCH", "/v1/app/hotkeys", { action, key }, 10000),
+  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; hotkeys?: boolean; web?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
   webLogout: () => call<{ signed_in: boolean }>("POST", "/v1/web/logout"),
   // Notifications (docs/api.md): switches by kind, and the recent ones after since.
   notifications: (since = 0) => call<Notifications>("GET", `/v1/notifications?since=${since}`),

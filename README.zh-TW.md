@@ -90,6 +90,8 @@ linker group select --group Proxy --member "YOUR_NODE_NAME"
 
 系統代理涵蓋遵循該設定的應用程式。[main 分支的 macOS 增強模式](docs/enhanced-mode.md)透過虛擬網路介面（TUN）處理不遵循系統代理的應用程式流量，需安裝特權 helper 並取得管理員授權。它與瀏覽器擴充功能的 Profile 分流是不同的功能。
 
+可在 **設定 › 全域快捷鍵** 自訂或清空快捷鍵，預設全部留空。支援情況與使用方式見[全域快捷鍵](docs/hotkeys.md)。
+
 桌面 App 每隔幾小時檢查一次新版本。在 **設定 › 版本與更新** 可以查看更新內容；點「更新並重新啟動」後，App 會下載新版本，依發布頁的校驗和驗證（macOS 上還會確認經過 Apple 公證），然後重新啟動到新版本。預覽版不會自動更新。
 
 </details>

@@ -84,6 +84,7 @@ func run() error {
 		http.Error(w, "Linker is starting", http.StatusServiceUnavailable)
 	})
 	stop := func() {}
+	stopShortcuts := func() {}
 	daemonDone := make(chan error, 1)
 	ns := notifications.New()
 	app := application.New(application.Options{
@@ -102,6 +103,7 @@ func run() error {
 		},
 		OnShutdown: func() {
 			// Stops the core and restores the system proxy.
+			stopShortcuts()
 			stop()
 			select {
 			case <-daemonDone:
@@ -155,17 +157,6 @@ func run() error {
 	installCLI()
 	registerLinkScheme()
 
-	api := daemon.InProcessHandler(svc)
-	ui := webui.Handler()
-	var withApp http.Handler = appRoutes(svc, links, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/v1/") {
-			api.ServeHTTP(w, r)
-			return
-		}
-		ui.ServeHTTP(w, r)
-	}))
-	handler.Store(&withApp)
-
 	quitForUpdate = func() {
 		time.Sleep(300 * time.Millisecond) // let the API answer first
 		app.Quit()
@@ -206,6 +197,19 @@ func run() error {
 		}
 	}
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show("") })
+
+	shortcuts := newHotkeys(app, svc, window, show)
+	stopShortcuts = shortcuts.Stop
+	api := daemon.InProcessHandler(svc)
+	ui := webui.Handler()
+	var withApp http.Handler = appRoutes(svc, links, shortcuts, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/") {
+			api.ServeHTTP(w, r)
+			return
+		}
+		ui.ServeHTTP(w, r)
+	}))
+	handler.Store(&withApp)
 
 	links.ready(svc, show)
 	newTray(app, svc, show)

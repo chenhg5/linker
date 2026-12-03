@@ -12,6 +12,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/hotkey"
 )
 
 // restartedEnv marks a Linker the app started to replace itself, with the
@@ -23,14 +24,14 @@ const restartedEnv = "LINKER_RESTARTED"
 // daemon's Service so they work even when the Service is stuck: the web
 // UI asks GET /v1/app to know it runs in the app, and POST
 // /v1/app/restart restarts Linker. Other paths go to next.
-func appRoutes(svc *daemon.Service, links *linkHandler, next http.Handler) http.Handler {
+func appRoutes(svc *daemon.Service, links *linkHandler, shortcuts *hotkey.Manager, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if links.routes(w, r) {
+		if links.routes(w, r) || hotkeyRoutes(shortcuts, w, r) {
 			return
 		}
 		switch {
 		case r.URL.Path == "/v1/app" && r.Method == http.MethodGet:
-			writeAppJSON(w, http.StatusOK, map[string]any{"app": true, "restart": true, "notifications": appNotifier != nil})
+			writeAppJSON(w, http.StatusOK, map[string]any{"app": true, "restart": true, "notifications": appNotifier != nil, "hotkeys": shortcuts.View().Supported})
 		case r.URL.Path == "/v1/app/notifications/authorize" && r.Method == http.MethodPost:
 			// The person turned a kind of notification on: ask the system
 			// for permission now (macOS asks once; elsewhere it is given).

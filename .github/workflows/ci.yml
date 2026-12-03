@@ -313,12 +313,14 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Build Linker.app
-        run: make app
+      - name: Build Linker Preview for desktop acceptance
+        run: |
+          make preview-app
+          tar -czf bin/linker-preview-macos-arm64.tar.gz -C bin "Linker Preview.app"
       - uses: actions/upload-artifact@v4
         with:
-          name: Linker-macos-arm64
-          path: bin/Linker.app
+          name: Linker-preview-macos-arm64
+          path: bin/linker-preview-macos-arm64.tar.gz
 
   # The iOS app: Linkerkit.xcframework with gomobile, then the app and its
   # Packet Tunnel for the simulator, unsigned (docs/ios-plan.md).
