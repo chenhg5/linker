@@ -76,3 +76,6 @@ fastest node", "send this app through that node", "show live connections".
 - Do not stop Linker, turn off the system proxy, close connections or delete nodes and
   subscriptions unless the person asked: it cuts their network.
 - `linker schema` describes every command as JSON; errors carry a `suggestion` to follow.
+- Help at every level: `linker --help`, `linker <noun> --help` (or `linker help <noun>`) lists a
+  noun's verbs, `linker <noun> <verb> --help` (or `linker help <noun> <verb>`) gives flags and an
+  example; `linker --version` prints the version.
