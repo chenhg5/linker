@@ -1,6 +1,6 @@
 # Agent audit: can an agent do everything the app does, and is the CLI agent-friendly?
 
-Status: draft, 2026-12-03, against `main` at a8d0bc4. This report changes no code.
+Status: 2026-12-03, written against `main` at a8d0bc4. Fixes land in separate PRs; the first adds the MCP tools of fix 1 (gap rows 1, 2, 4, 6 and the check half of row 3).
 
 Two questions:
 

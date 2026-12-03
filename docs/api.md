@@ -105,7 +105,7 @@ added, so treat an unknown one as absent.
 | `POST /v1/mode` | `{"mode": "rule\|global\|direct", "dry_run"?}` | Change |
 | `GET /v1/update[?force=1]` | | UpdateInfo: `current`, `latest`, `newer`, `notes` (the release notes), `url`, `asset` (the file this computer would install), `downloaded`, `can_install`, `checked_at`, `error`; `disabled` says why a build does not update itself (preview). While a download runs, `downloading` and `progress` (`{"done", "total"}` in bytes; `total` 0 when unknown); after a failed one, `download_error` (English) and `download_error_code` (`update.network`, `update.server`, `update.checksum`). Linker asks GitHub at most every 6 hours unless `force` |
 | `POST /v1/update/download` | | UpdateInfo. Downloads this computer's file of the latest release (directly, else through Linker's proxy) and verifies it against the release's `SHA256SUMS`. The download goes on if the request is dropped; one at a time (`conflict` while one runs, and when it is cancelled) |
-| `POST /v1/update/cancel` | | UpdateInfo once the download under way (if any) has stopped; its partial file is removed. A cancelled download is not a failure (no `download_error`). CLI `linker update cancel` |
+| `POST /v1/update/cancel` | | UpdateInfo once the download under way (if any) has stopped; its partial file is removed. A cancelled download is not a failure (no `download_error`). CLI `linker update cancel`, MCP `cancel_update` |
 | `POST /v1/update/install` | | UpdateInfo. Downloads if needed, then the desktop app checks the file (on macOS: signature, Gatekeeper/notarization, bundle ID), quits, swaps itself (restoring the old copy if the swap fails) and restarts |
 | `POST /v1/tun` | `{"enabled": bool, "dry_run"?}` | Change. Enhanced mode: a virtual network interface (TUN) takes every app's traffic, including apps that ignore the system proxy. The core then runs in the Linker Helper (it needs administrator rights). Turning it on installs the helper first when it does not answer or runs another Linker version, and the app can install it (macOS asks for the administrator password; on Linux with systemd, the app and `linker daemon run` in a desktop session ask through polkit). If the core cannot start in the helper, Linker goes back to normal mode and reports the error |
 | `POST /v1/helper/install` | | Status. Installs or upgrades the Linker Helper (app only; asks for the administrator password) and waits until it answers |
@@ -271,7 +271,8 @@ recovery semantics, privacy and integration-test limitations.
   mode (profile `gateway`) on or off; on keeps the profile's interfaces (default
   `br-lan`) unless `interfaces` is given. Returns the usual Change
   (`gateway.on` / `gateway.off`). On a computer turning it on answers
-  `unsupported`; with enhanced mode on, `invalid`.
+  `unsupported`; with enhanced mode on, `invalid`. CLI `linker gateway on/off`,
+  MCP `set_router_mode`.
 - `GET /v1/devices` → `{days:90,devices:[{ip,name?,up,down,active,last_seen?,recent,route,policy?,mac?}]}`.
   On a router, the DHCP leases (dnsmasq, `/tmp/dhcp.leases`) give `mac` and,
   when the core knows no name, `name`; in router mode every leased device is
@@ -312,7 +313,10 @@ MCP `save_recovery_point`.
 local authentication as other endpoints. Restores require a reviewed,
 unexpired candidate and preserve activation/update-handoff state.
 
-MCP `import_surge_profile` takes `conf` and optional `dry_run` with the same import and backup behavior.
+MCP `import_surge_profile` takes `conf` and optional `dry_run` with the same import and backup behavior;
+`import_clash_profile` takes `yaml`, `dry_run` and `override` for `POST /v1/profile/import-clash`.
+MCP `get_profile` is `GET /v1/profile` (always with secrets hidden) and `check_profile` is
+`POST /v1/profile/check`.
 
 ## Local application migration
 
