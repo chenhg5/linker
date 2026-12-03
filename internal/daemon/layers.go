@@ -140,6 +140,10 @@ type layerView struct {
 // longer work with p (its line was removed, say) is left out and noted
 // once. Callers hold s.mu.
 func (s *Service) withLayers(p *profile.Profile) *profile.Profile {
+	// Overrides' groups and rules are the person's own: applied first, so
+	// the layers (temporary rules, modules) go before their rules, as they
+	// go before the profile's.
+	p, _, _ = p.WithOverrideRoutes()
 	// Layers that ended (switched to their fallback, or ran out while
 	// Linker was off) are left out from now on.
 	if n := len(s.st.Layers); n > 0 {

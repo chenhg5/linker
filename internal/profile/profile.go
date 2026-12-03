@@ -115,6 +115,13 @@ type Profile struct {
 	Android *Android `yaml:"android,omitempty" json:"android,omitempty"`
 	// Gateway turns a Linux router into a transparent proxy for its LAN.
 	Gateway *Gateway `yaml:"gateway,omitempty" json:"gateway,omitempty"`
+	// Overrides are the person's own changes to nodes, groups and rules,
+	// kept apart so they survive subscription updates and imports
+	// (overrides.go).
+	Overrides []Override `yaml:"overrides,omitempty" json:"overrides,omitempty"`
+	// Extra keeps top-level keys this version does not know, so saving a
+	// profile written by a newer Linker does not drop them.
+	Extra map[string]any `yaml:",inline" json:"-"`
 }
 
 // DNS settings.
@@ -357,6 +364,12 @@ type Resolved struct {
 	Chains map[string]string
 	// Hosts are the dns.hosts entries in precedence order.
 	Hosts []HostEntry
+	// OverrideWarnings are override operations that match nothing now,
+	// scopes without their subscription, fields a node does not use and
+	// security changes (tls.insecure).
+	OverrideWarnings []OverrideWarning
+	// OverrideOwner says which rules and groups overrides added.
+	OverrideOwner OverrideOwner
 }
 
 // limitLines keeps, in the main group and the automatic (url-test) groups
@@ -446,7 +459,34 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		errs = append(errs, fmt.Errorf("mode %q: want rule, global or direct", p.Mode))
 	}
 	errs = append(errs, p.checkGateway()...)
-	r := &Resolved{Profile: p, Sources: map[string]string{}}
+	overrideErrs := p.checkOverrides()
+	errs = append(errs, overrideErrs...)
+	var warns []OverrideWarning
+	seenWarn := map[OverrideWarning]bool{}
+	warn := func(w OverrideWarning) {
+		if !seenWarn[w] {
+			seenWarn[w] = true
+			warns = append(warns, w)
+		}
+	}
+	var owner OverrideOwner
+	if len(overrideErrs) == 0 {
+		var ws []OverrideWarning
+		p, owner, ws = p.WithOverrideRoutes()
+		for _, w := range ws {
+			warn(w)
+		}
+	}
+	for _, c := range owner.Clashes {
+		errs = append(errs, &OverrideError{Override: c.Override, Code: c.Code, Msg: c.Text})
+	}
+	var nodeOps *nodeOverrides
+	if len(overrideErrs) == 0 {
+		nodeOps = newNodeOverrides(p.activeOverrides(warn), warn)
+	} else {
+		nodeOps = newNodeOverrides(nil, warn)
+	}
+	r := &Resolved{Profile: p, Sources: map[string]string{}, OverrideOwner: owner}
 	names := map[string]string{PolicyDirect: "built-in", PolicyReject: "built-in"}
 	claim := func(name, what string) {
 		if prev, ok := names[name]; ok {
@@ -461,9 +501,36 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			errs = append(errs, fmt.Errorf("proxies[%d]: %w", i, err))
 			continue
 		}
+		if !nodeOps.apply(&n, "") {
+			continue
+		}
 		claim(n.Name, "proxy")
 		r.Nodes = append(r.Nodes, n)
 		r.Sources[n.Name] = LinesFromProfile
+	}
+	// Nodes overrides add (for a subscription, or for all of them).
+	addNodes := func(source string) []string {
+		var added []string
+		for _, a := range nodeOps.adds(source) {
+			n, err := a.entry.Resolve()
+			if err != nil {
+				errs = append(errs, &OverrideError{Override: a.override, Code: OverrideInvalid, Msg: fmt.Sprintf("nodes.add: %v", err)})
+				continue
+			}
+			if _, taken := names[n.Name]; taken {
+				errs = append(errs, &OverrideError{Override: a.override, Code: OverrideInvalid, Msg: fmt.Sprintf("nodes.add %q: name already used by %s", n.Name, names[n.Name])})
+				continue
+			}
+			what, src := "proxy", LinesFromProfile
+			if source != "" {
+				what, src = "subscription "+source, LinesFromSubscription+source
+			}
+			claim(n.Name, what+" (override "+a.override+")")
+			r.Nodes = append(r.Nodes, n)
+			r.Sources[n.Name] = src
+			added = append(added, n.Name)
+		}
+		return added
 	}
 	subNodes := map[string][]string{}
 	subNames := map[string]bool{}
@@ -487,6 +554,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				continue
 			}
 			n.Name = v.Name
+			if !nodeOps.apply(&n, s.Name) {
+				continue
+			}
 			// Subscription nodes are namespaced only when they collide.
 			if _, taken := names[n.Name]; taken {
 				n.Name = s.Name + "/" + n.Name
@@ -499,6 +569,18 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			r.Sources[n.Name] = LinesFromSubscription + s.Name
 			subNodes[s.Name] = append(subNodes[s.Name], n.Name)
 		}
+	}
+	// Nodes overrides add come after every subscription's, so they never
+	// take a subscription node's name. Those added for one subscription
+	// count as its lines.
+	for _, sub := range p.Subscriptions {
+		if subNames[sub.Name] {
+			subNodes[sub.Name] = append(subNodes[sub.Name], addNodes(sub.Name)...)
+		}
+	}
+	addNodes("")
+	if subs != nil {
+		nodeOps.unmatched()
 	}
 	for _, g := range p.Groups {
 		if g.Name == "" {
@@ -522,6 +604,13 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		if g.Pick != "" && g.Pick != PickSpeed {
 			errs = append(errs, fmt.Errorf("group %q: pick %q, want speed or nothing", g.Name, g.Pick))
+		}
+		if o := owner.Groups[g.Name]; o != "" {
+			if prev, taken := names[g.Name]; taken {
+				errs = append(errs, &OverrideError{Override: o, Code: OverrideGroupExists,
+					Msg: fmt.Sprintf("group %q: name already used by %s; delete it in the same override first", g.Name, prev)})
+				continue
+			}
 		}
 		claim(g.Name, "group")
 	}
@@ -586,8 +675,13 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		nodeNames[n.Name] = true
 	}
 	r.Chains = map[string]string{}
-	for _, n := range slices.Sorted(maps.Keys(p.Via)) {
-		v := p.Via[n]
+	via := maps.Clone(p.Via)
+	if len(nodeOps.via) > 0 && via == nil {
+		via = map[string]string{}
+	}
+	maps.Copy(via, nodeOps.via) // a patch's via wins over the profile's
+	for _, n := range slices.Sorted(maps.Keys(via)) {
+		v := via[n]
 		switch {
 		case v == "":
 		case !nodeNames[n]:
@@ -671,6 +765,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
 	}
+	r.OverrideWarnings = warns
 	return r, nil
 }
 
