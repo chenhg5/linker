@@ -28,6 +28,15 @@ func TestDryRunsChangeNothing(t *testing.T) {
 	if err != nil || !ch.DryRun || ch.Applied || s.st.Selected["Proxy"] != before {
 		t.Fatalf("select dry run: %+v %v, selected %q", ch, err, s.st.Selected["Proxy"])
 	}
+	if !ch.Changed {
+		t.Fatal("select dry run of another member says nothing would change")
+	}
+	if _, err := s.Select(api.SelectRequest{Group: "Proxy", Member: "tw"}); err != nil {
+		t.Fatal(err)
+	}
+	if ch, err := s.Select(api.SelectRequest{Group: "Proxy", Member: "tw", DryRun: true}); err != nil || ch.Changed {
+		t.Fatalf("select dry run of the current member: %+v %v", ch, err)
+	}
 	if _, err := s.Select(api.SelectRequest{Group: "Proxy", Member: "nope", DryRun: true}); err == nil {
 		t.Fatal("select dry run took an unknown member")
 	}

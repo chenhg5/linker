@@ -214,7 +214,7 @@ func (s *Service) UpdateRule(req api.RuleUpdate) (api.Change, error) {
 			"rule %d would break the device rules' place at the top", req.Index)
 	}
 	if strings.TrimSpace(old) == rule.Line {
-		return sum(api.SumRuleUnchanged, "rule %d unchanged", "index", req.Index).change(api.Change{}), nil
+		return unchanged(sum(api.SumRuleUnchanged, "rule %d unchanged", "index", req.Index).change(api.Change{})), nil
 	}
 	return s.apply(p, req.DryRun, sum(api.SumRuleReplaced, "rule %d %q replaced by %q", "index", req.Index, "old", old, "rule", rule.Line))
 }

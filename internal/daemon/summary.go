@@ -54,9 +54,17 @@ func (m summary) set(ch *api.Change) {
 	ch.Summary, ch.SummaryCode, ch.SummaryArgs = m.text, m.code, m.args
 }
 
-// change is a Change carrying the summary.
+// change is a Change carrying the summary. It changes something unless
+// the caller says otherwise (ch.Changed = false where nothing is to do).
 func (m summary) change(ch api.Change) api.Change {
 	m.set(&ch)
+	ch.Changed = true
+	return ch
+}
+
+// unchanged marks ch as a change with nothing to do.
+func unchanged(ch api.Change) api.Change {
+	ch.Changed = false
 	return ch
 }
 

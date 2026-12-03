@@ -46,10 +46,14 @@ is never changed; the choice is logged as a `select` event.
 State-changing endpoints accept `"dry_run": true` (validate, compile and check with the core, change nothing) and return:
 
 ```json
-{"dry_run": false, "applied": true, "revision": "d932e2d9eec2", "reloaded": true, "summary": "rule … added at 0", "warnings": []}
+{"dry_run": false, "applied": true, "changed": true, "revision": "d932e2d9eec2", "reloaded": true, "summary": "rule … added at 0", "warnings": []}
 ```
 
 `reloaded` is true when the running core picked the change up. Select-group choices are kept across reloads.
+`changed` is false when there was nothing to do: the profile, the choice or the state already was
+as asked (setting the mode it has, adding a rule that is already there, choosing the member a
+group already uses, stopping a stopped core); the revision then stays the same. With `dry_run` it
+says whether applying would change something. Clients older than this field ignore it.
 
 ### Temporary rules
 

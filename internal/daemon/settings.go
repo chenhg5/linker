@@ -211,7 +211,7 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
 		sameYAML(p.DNS, s.prof.DNS) && sameYAML(p.Android, s.prof.Android) {
-		ch = sum(api.SumSettingsUnchanged, "settings unchanged").change(api.Change{DryRun: req.DryRun, Revision: s.rev})
+		ch = unchanged(sum(api.SumSettingsUnchanged, "settings unchanged").change(api.Change{DryRun: req.DryRun, Revision: s.rev}))
 	} else {
 		ch, err = s.apply(p, req.DryRun, sum(api.SumSettingsSaved, "settings saved"))
 	}
