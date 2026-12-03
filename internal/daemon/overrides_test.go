@@ -264,3 +264,78 @@ func TestOverrideAddedNodeSource(t *testing.T) {
 	}
 	t.Fatalf("no Extra in %+v", nodes.Nodes)
 }
+
+// An import whose routing an override no longer fits (a rule naming a
+// group the configuration does not have, a group name it now uses) is not
+// refused: the override is switched off, named, and the preview says why.
+func TestImportSwitchesOffOverridesThatNoLongerFit(t *testing.T) {
+	s, _, _ := newTempService(t)
+	if err := putOverrides(t, s, `overrides:
+  - {name: Uses Proxy, scope: all, rules: {prepend: ["DOMAIN-SUFFIX,mine.example,Proxy"]}}
+  - {name: Adds Main, scope: all, groups: {append: [{name: Main, type: select, proxies: [DIRECT]}]}}
+  - {name: Still fine, scope: all, rules: {prepend: ["DOMAIN-SUFFIX,fine.example,DIRECT"]}}
+`); err != nil {
+		t.Fatal(err)
+	}
+	clash := `proxies:
+  - {name: A, type: ss, server: 127.0.0.1, port: 1, cipher: aes-128-gcm, password: fixture-only}
+proxy-groups:
+  - {name: Main, type: select, proxies: [A, DIRECT]}
+rules:
+  - MATCH,Main
+`
+	check := func(what string, res api.ClashImportResult) {
+		t.Helper()
+		by := map[string]api.KeptOverride{}
+		for _, o := range res.Overrides {
+			by[o.Name] = o
+		}
+		up, am, ok := by["Uses Proxy"], by["Adds Main"], by["Still fine"]
+		if !up.SwitchedOff || up.Enabled || !strings.Contains(strings.Join(up.Warnings, " "), `unknown policy "Proxy"`) {
+			t.Fatalf("%s: Uses Proxy %+v", what, up)
+		}
+		if !am.SwitchedOff || am.Enabled || !strings.Contains(strings.Join(am.Warnings, " "), `group "Main"`) {
+			t.Fatalf("%s: Adds Main %+v", what, am)
+		}
+		if ok.SwitchedOff || !ok.Enabled {
+			t.Fatalf("%s: Still fine %+v", what, ok)
+		}
+	}
+	rev := s.GetProfile(true).Revision
+	pre, err := s.ImportClash(api.ClashImport{YAML: clash, DryRun: true})
+	if err != nil {
+		t.Fatalf("dry run refused: %v", err)
+	}
+	check("dry run", pre)
+	if s.GetProfile(true).Revision != rev {
+		t.Fatal("the dry run changed the profile")
+	}
+	res, err := s.ImportClash(api.ClashImport{YAML: clash})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("import", res)
+	got := s.GetProfile(true).YAML
+	if strings.Count(got, "enabled: false") != 2 || !strings.Contains(got, "mine.example") {
+		t.Fatalf("saved overrides:\n%s", got)
+	}
+	if r := builtRules(t, s); !strings.Contains(r[0], "fine.example") || strings.Contains(strings.Join(r, " "), "mine.example") {
+		t.Fatalf("built rules: %q", r)
+	}
+
+	// Surge, dry run: the same, with the override still on in the profile.
+	s2, _, _ := newTempService(t)
+	if err := putOverrides(t, s2, "overrides: [{name: Uses Proxy, scope: all, rules: {prepend: [\"DOMAIN-SUFFIX,mine.example,Proxy\"]}}]\n"); err != nil {
+		t.Fatal(err)
+	}
+	sres, err := s2.ImportSurge(api.SurgeImport{Conf: "[Proxy]\nB = ss, 127.0.0.1, 1, encrypt-method=aes-128-gcm, password=fixture-only\n\n[Proxy Group]\nMain = select, B, DIRECT\n\n[Rule]\nFINAL,Main\n", DryRun: true})
+	if err != nil {
+		t.Fatalf("Surge dry run refused: %v", err)
+	}
+	if len(sres.Overrides) != 1 || !sres.Overrides[0].SwitchedOff {
+		t.Fatalf("Surge dry run: %+v", sres.Overrides)
+	}
+	if strings.Contains(s2.GetProfile(true).YAML, "enabled: false") {
+		t.Fatal("the Surge dry run switched the override off in the profile")
+	}
+}

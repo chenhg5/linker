@@ -580,10 +580,15 @@ type ClashImportResult struct {
 
 // KeptOverride is an override an import keeps.
 type KeptOverride struct {
-	Name     string   `json:"name"`
-	Scope    string   `json:"scope"`
-	Enabled  bool     `json:"enabled"`
-	Warnings []string `json:"warnings,omitempty"`
+	Name    string `json:"name"`
+	Scope   string `json:"scope"`
+	Enabled bool   `json:"enabled"`
+	// SwitchedOff: the override no longer fits the imported routing (a
+	// rule naming a group that is gone, a group name the configuration
+	// now has), so the import switched it off; Warnings say why. Its
+	// operations are kept: fix and switch it on again.
+	SwitchedOff bool     `json:"switched_off,omitempty"`
+	Warnings    []string `json:"warnings,omitempty"`
 }
 
 // ClashReplaced counts the current profile's own nodes, groups and rules

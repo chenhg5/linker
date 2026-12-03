@@ -1222,6 +1222,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 			}
 		}
 	}
+	off := s.fitOverrides(p)
 	before := s.prof
 	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumProfileClash, "profile replaced from Clash config"), "before Clash import")
 	if err != nil {
@@ -1243,14 +1244,64 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	for _, g := range p.Groups {
 		res.GroupNames = append(res.GroupNames, g.Name)
 	}
-	res.Overrides = s.keptOverrides(p)
+	res.Overrides = s.keptOverrides(p, off)
 	return res, nil
 }
 
+// fitOverrides switches off, in p, the overrides that no longer fit its
+// routing after an import, so the import is not refused for an override
+// the person may not remember: a rule naming a group the configuration
+// does not have, a group name it now uses. Each is tried on top of the
+// ones before it, in order. It returns why each was switched off. When the
+// imported routing fails without any override, nothing is switched off:
+// that error is the configuration's. Callers hold s.mu.
+func (s *Service) fitOverrides(p *profile.Profile) map[string]string {
+	fits := func(q *profile.Profile) error {
+		if errs := q.CheckOverrides(); len(errs) > 0 {
+			return errors.Join(errs...)
+		}
+		applied, owner, _ := q.WithOverrideRoutes()
+		if len(owner.Clashes) > 0 {
+			return errors.New(owner.Clashes[0].Text)
+		}
+		_, err := s.resolve(applied)
+		return err
+	}
+	var on []int
+	for i, o := range p.Overrides {
+		if o.On() {
+			on = append(on, i)
+		}
+	}
+	if len(on) == 0 || fits(p) == nil {
+		return nil
+	}
+	f := false
+	trial := p.Clone()
+	for _, i := range on {
+		trial.Overrides[i].Enabled = &f
+	}
+	if fits(trial) != nil {
+		return nil
+	}
+	off := map[string]string{}
+	t := true
+	for _, i := range on {
+		trial.Overrides[i].Enabled = &t
+		if err := fits(trial); err != nil {
+			trial.Overrides[i].Enabled = &f
+			p.Overrides[i].Enabled = &f
+			off[p.Overrides[i].Name] = strings.TrimSpace(err.Error())
+		}
+	}
+	return off
+}
+
 // keptOverrides lists p's overrides, which an import keeps, each with the
-// warnings resolving p gives it: operations that no longer match the
-// imported routing. Callers hold s.mu.
-func (s *Service) keptOverrides(p *profile.Profile) []api.KeptOverride {
+// warnings resolving p gives it (operations that no longer match the
+// imported routing) and, for those fitOverrides switched off, why.
+// Callers hold s.mu.
+func (s *Service) keptOverrides(p *profile.Profile, off map[string]string) []api.KeptOverride {
 	if len(p.Overrides) == 0 {
 		return nil
 	}
@@ -1258,12 +1309,18 @@ func (s *Service) keptOverrides(p *profile.Profile) []api.KeptOverride {
 	for _, c := range owner.Clashes {
 		warns = append(warns, c)
 	}
+	// The import was applied (or previewed) with p, so p resolves; an
+	// error here would have refused the import before.
 	if r, err := s.resolve(applied); err == nil {
 		warns = append(warns, r.OverrideWarnings...)
 	}
 	var out []api.KeptOverride
 	for _, o := range p.Overrides {
 		k := api.KeptOverride{Name: o.Name, Scope: o.Scope, Enabled: o.On()}
+		if why, ok := off[o.Name]; ok {
+			k.SwitchedOff = true
+			k.Warnings = append(k.Warnings, "switched off: it no longer fits the imported routing: "+why)
+		}
 		for _, w := range warns {
 			if w.Override != o.Name {
 				continue
