@@ -247,6 +247,22 @@ jobs:
             ${{ runner.temp }}/tun-e2e/reqs.json
           if-no-files-found: ignore
 
+  openwrt:
+    # OpenWrt packages: build them, then install one in the official OpenWrt
+    # image booted with procd and check the service (scripts/openwrt-package-test.sh).
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build packages (arm64, armv7, amd64)
+        run: make openwrt
+      - name: Install and run in OpenWrt 24.10
+        run: |
+          OPENWRT_DEPENDS=libc sh scripts/openwrt-package.sh test amd64 bin/openwrt/linker-amd64
+          sh scripts/openwrt-package-test.sh dist/linker_test_openwrt_amd64.ipk
+
   gateway-e2e:
     # Router mode end to end: a LAN device behind a "router" namespace whose
     # traffic Linker captures with TUN and auto_redirect (scripts/gateway-e2e).
