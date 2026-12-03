@@ -15,9 +15,9 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/linker-home.png" width="1000" alt="Linker desktop home showing live traffic, the selected route, network health and app connections." />
+  <img src="docs/assets/linker-home-en.png" width="1000" alt="Linker desktop home showing live traffic, the selected route, network health and app connections." />
   <br />
-  <sub>Linker on macOS · Chinese interface</sub>
+  <sub>Linker home · demo data</sub>
 </p>
 
 Linker brings desktop controls and agent automation to the same proxy engine. See where traffic goes, choose routes for apps and sites, and inspect the result through a readable YAML profile, a JSON CLI or a local API. It is built on the [sing-box](https://sing-box.sagernet.org/) core, in the spirit of Surge.
