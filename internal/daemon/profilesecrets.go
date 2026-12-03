@@ -29,6 +29,19 @@ func maskedProfile(p *profile.Profile) *profile.Profile {
 	for i := range m.Subscriptions {
 		m.Subscriptions[i].URL = MaskURL(m.Subscriptions[i].URL)
 	}
+	// Nodes an override adds carry secrets like any other.
+	for _, o := range m.Overrides {
+		if o.Nodes == nil {
+			continue
+		}
+		for i, e := range o.Nodes.Add {
+			if e.URI != "" {
+				o.Nodes.Add[i].URI = maskURI(e.URI)
+				continue
+			}
+			o.Nodes.Add[i].Node = e.Node.Redacted()
+		}
+	}
 	return m
 }
 
@@ -127,11 +140,48 @@ func wholeMasked(uri, name string) string {
 // no original (a new or renamed node or subscription, a link changed while
 // masked) is an error: it must never be saved as a password.
 func mergeSecrets(p, cur *profile.Profile) error {
+	if err := mergeEntrySecrets(p.Proxies, cur.Proxies); err != nil {
+		return err
+	}
+	curAdds := map[string][]profile.ProxyEntry{}
+	for _, o := range cur.Overrides {
+		if o.Nodes != nil {
+			curAdds[o.Name] = o.Nodes.Add
+		}
+	}
+	for _, o := range p.Overrides {
+		if o.Nodes == nil {
+			continue
+		}
+		if err := mergeEntrySecrets(o.Nodes.Add, curAdds[o.Name]); err != nil {
+			return err
+		}
+	}
+	subs := map[string]string{}
+	for _, s := range cur.Subscriptions {
+		subs[s.Name] = s.URL
+	}
+	for i, s := range p.Subscriptions {
+		if !strings.HasSuffix(s.URL, "…") {
+			continue
+		}
+		if orig, ok := subs[s.Name]; ok && MaskURL(orig) == s.URL {
+			p.Subscriptions[i].URL = orig
+			continue
+		}
+		return placeholderErr(s.Name, "a new or renamed subscription needs its full address")
+	}
+	return nil
+}
+
+// mergeEntrySecrets puts the saved secrets back into entries (by node
+// name, from cur) where they are placeholders.
+func mergeEntrySecrets(entries, cur []profile.ProxyEntry) error {
 	byName := map[string]profile.ProxyEntry{}
-	for _, e := range cur.Proxies {
+	for _, e := range cur {
 		byName[entryName(e)] = e
 	}
-	for i, e := range p.Proxies {
+	for i, e := range entries {
 		name := entryName(e)
 		orig, ok := byName[name]
 		if e.URI != "" {
@@ -139,7 +189,7 @@ func mergeSecrets(p, cur *profile.Profile) error {
 				continue
 			}
 			if ok && orig.URI != "" && maskURI(orig.URI) == e.URI {
-				p.Proxies[i].URI = orig.URI
+				entries[i].URI = orig.URI
 				continue
 			}
 			return placeholderErr(name, "show secrets and edit the link with them, or paste the full link")
@@ -154,7 +204,7 @@ func mergeSecrets(p, cur *profile.Profile) error {
 		if err != nil {
 			return placeholderErr(name, "show secrets and edit with them")
 		}
-		n := &p.Proxies[i].Node
+		n := &entries[i].Node
 		keep := func(dst *string, src string) bool {
 			if *dst == secretPlaceholder {
 				if src == "" {
@@ -195,20 +245,6 @@ func mergeSecrets(p, cur *profile.Profile) error {
 		if !ok {
 			return placeholderErr(name, "show secrets and edit with them")
 		}
-	}
-	subs := map[string]string{}
-	for _, s := range cur.Subscriptions {
-		subs[s.Name] = s.URL
-	}
-	for i, s := range p.Subscriptions {
-		if !strings.HasSuffix(s.URL, "…") {
-			continue
-		}
-		if orig, ok := subs[s.Name]; ok && MaskURL(orig) == s.URL {
-			p.Subscriptions[i].URL = orig
-			continue
-		}
-		return placeholderErr(s.Name, "a new or renamed subscription needs its full address")
 	}
 	return nil
 }
