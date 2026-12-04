@@ -10,6 +10,7 @@
 - **Nodes restored without credentials:** a node restored from a backup without its password, UUID or key is now kept, marked `missing_credentials` in the profile, and blocked until you give them again. An older Linker drops that mark and refuses to load such a node: give the credentials before downgrading.
 - **Separate SOCKS and HTTP ports:** Settings → **Advanced network** can open an extra port that speaks only SOCKS5 and one that speaks only HTTP, for programs that want one kind. The main port and the system proxy are unchanged. With **Allow devices on your network** on, these ports are open to the network too, without a password. A profile from before this works as it did; an older Linker keeps the new settings but does not use them.
 - **IPv6 switch and enhanced-mode options:** Settings → **Advanced network** can turn IPv6 off (names resolve to IPv4 only; IPv6 connections are refused, never sent around the proxy) and set enhanced mode's network stack (mixed, system or gVisor), MTU and strict routing. Unset, everything works as before; an older Linker keeps these settings but does not use them.
+- **Windows taskbar jump list:** right-click Linker's taskbar icon to switch to Rule, Global or Direct mode, open the window or quit, without opening the tray menu. The list is in the system's language and is refreshed at every start; the preview app keeps its own list. See [Windows builds](docs/windows-build.md#taskbar-jump-list).
 
 **中文**
 
@@ -21,6 +22,7 @@
 - **单独的 SOCKS 和 HTTP 端口：** 设置 → **高级网络** 可以额外开一个只走 SOCKS5 的端口和一个只走 HTTP 的端口，给只认一种协议的程序用。主端口和系统代理不变。开启 **允许局域网设备连接** 时，这些端口也对局域网开放，且无需密码。以前的配置照常工作；旧版 Linker 会保留这些设置但不使用。
 - **IPv6 开关和增强模式选项：** 设置 → **高级网络** 可以关闭 IPv6（域名只解析为 IPv4，IPv6 连接被拒绝，不会绕过代理），并设置增强模式的网络栈（混合、系统或 gVisor）、MTU 和严格路由。不设置时与以前一样；旧版 Linker 会保留这些设置但不使用。
 - **恢复后缺凭据的节点：** 从不含凭据的备份恢复的节点现在会保留下来，在配置里标记为 `missing_credentials`，在重新填写密码、UUID 或密钥之前不会连接。旧版 Linker 不认识这个标记，会拒绝加载这样的节点；降级前请先补填凭据。
+- **Windows 任务栏跳转列表：** 右键点 Linker 的任务栏图标，就能切换到规则、全局或直连模式，打开窗口或退出，不用打开托盘菜单。列表跟随系统语言，每次启动时更新；预览版有自己的列表。
 
 ## v0.3.12
 
