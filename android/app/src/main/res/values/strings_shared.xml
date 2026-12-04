@@ -218,6 +218,7 @@
     <string name="ovr_has_warnings">Has warnings</string>
     <string name="ovr_on">On</string>
     <string name="ovr_off">Off</string>
+    <string name="ovr_off_hint">Off: kept, without effect</string>
     <string name="ovr_inactive">Waits for its subscription</string>
     <string name="ovr_orphan">This subscription is gone; these overrides wait until it is back.</string>
     <string name="ovr_empty">No overrides yet.</string>
