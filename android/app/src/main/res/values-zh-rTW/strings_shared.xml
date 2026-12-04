@@ -218,6 +218,7 @@
     <string name="ovr_has_warnings">有警告</string>
     <string name="ovr_on">開啟</string>
     <string name="ovr_off">關閉</string>
+    <string name="ovr_off_hint">已關閉：保留但不生效</string>
     <string name="ovr_inactive">等待它的訂閱</string>
     <string name="ovr_orphan">這個訂閱已不存在；這些覆寫會等它回來再生效。</string>
     <string name="ovr_empty">還沒有覆寫。</string>

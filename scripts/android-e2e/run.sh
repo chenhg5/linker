@@ -319,6 +319,14 @@ if python3 "$HERE/ui.py" tap "All subscriptions" && sleep 2; then
 else
 	bad "Settings: no All subscriptions overrides row"
 fi
+# The override that is off says it is kept without effect.
+if python3 "$HERE/ui.py" tap gone && sleep 2; then
+	python3 "$HERE/ui.py" has "Off: kept, without effect" && ok "overrides: an override that is off says it is kept without effect" || bad "overrides: no off hint"
+	shot 13-overrides-off
+	adb shell input keyevent KEYCODE_BACK; sleep 2
+else
+	bad "Settings: no row for the gone subscription"
+fi
 # Rules and modules, read only, from Settings: scroll until the row shows.
 for _ in 1 2 3 4 5; do
 	python3 "$HERE/ui.py" has Rules && break

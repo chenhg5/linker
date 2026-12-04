@@ -107,7 +107,7 @@ private fun OverrideRow(o: Override) {
 /** The desktop's status line: off, waiting for its subscription, or what it changes. */
 @Composable
 private fun statusText(s: OverrideStatus): String = when (s) {
-    OverrideStatus.Off -> stringResource(R.string.ovr_off)
+    OverrideStatus.Off -> stringResource(R.string.ovr_off_hint)
     OverrideStatus.Inactive -> stringResource(R.string.ovr_inactive)
     OverrideStatus.Nothing -> stringResource(R.string.ovr_ops_none)
     is OverrideStatus.Ops -> listOfNotNull(

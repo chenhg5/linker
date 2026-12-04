@@ -231,6 +231,7 @@ const KEYS = {
   "ovr.hasWarnings": "ovr_has_warnings",
   "ovr.on": "ovr_on",
   "ovr.off": "ovr_off",
+  "ovr.offHint": "ovr_off_hint",
   "ovr.inactive": "ovr_inactive",
   "ovr.orphan": "ovr_orphan",
   "ovr.empty": "ovr_empty",
