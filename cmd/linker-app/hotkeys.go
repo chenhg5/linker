@@ -13,7 +13,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
-func newHotkeys(app *application.App, svc *daemon.Service, window *application.WebviewWindow, show func(string), refreshTray func()) *hotkey.Manager {
+func newHotkeys(app *application.App, svc *daemon.Service, toggleWindow func(), refreshTray func()) *hotkey.Manager {
 	var backend hotkey.Backend
 	// Wails' Wayland backend reports registration errors asynchronously and
 	// cannot confirm which keys the compositor actually bound. Hide this UI
@@ -41,13 +41,7 @@ func newHotkeys(app *application.App, svc *daemon.Service, window *application.W
 		case "tun":
 			change, err = svc.SetTUN(api.TUNRequest{Enabled: !svc.Status().TUN})
 		case "window":
-			application.InvokeSync(func() {
-				if window.IsVisible() {
-					window.Hide()
-				} else {
-					show("")
-				}
-			})
+			toggleWindow()
 		}
 		if err != nil {
 			application.InvokeAsync(func() {

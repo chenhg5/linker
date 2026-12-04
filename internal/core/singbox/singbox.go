@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"github.com/sagernet/sing-box/common/trafficcontrol"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	box "github.com/sagernet/sing-box"
@@ -41,6 +42,12 @@ type Core struct {
 	// Packet Tunnel): it opens the TUN interface and watches the default
 	// network for the core.
 	platform adapter.PlatformInterface
+	// sink receives the core's log lines (SetLogSink).
+	sink atomic.Pointer[func(core.LogLine)]
+	// logRank is the least important log level passed to sink.
+	logRank atomic.Int32
+	// probeTest is set by tests only (probe.go).
+	probeTest *probeHook
 }
 
 var _ core.Core = (*Core)(nil)
@@ -70,15 +77,26 @@ func parse(ctx context.Context, config []byte) (option.Options, error) {
 // Check implements core.Core: it parses the config and builds (but does
 // not start) a box, which catches unknown fields and bad references.
 func (c *Core) Check(config []byte) error {
+	_, err := c.CheckRules(config)
+	return err
+}
+
+// CheckRules implements core.RuleChecker: Check, and the text of each
+// route rule as Connections reports it (cleanRule).
+func (c *Core) CheckRules(config []byte) ([]string, error) {
 	ctx, cancel := context.WithCancel(c.baseContext())
 	defer cancel()
 	opts, err := parse(ctx, config)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	b, err := box.New(box.Options{Options: opts, Context: ctx})
 	if err != nil {
-		return fmt.Errorf("sing-box: %w", err)
+		return nil, fmt.Errorf("sing-box: %w", err)
+	}
+	var names []string
+	for _, r := range b.Router().Rules() {
+		names = append(names, cleanRule(r.String()))
 	}
 	// A WireGuard endpoint builds its network stack when created but
 	// registers the stack's cleanup only when it starts, and a checked
@@ -92,7 +110,10 @@ func (c *Core) Check(config []byte) error {
 	}
 	err = b.Close()
 	_ = scope.Close()
-	return err
+	if err != nil {
+		return nil, err
+	}
+	return names, nil
 }
 
 // baseContext is the box context, with the platform interface when the
@@ -124,6 +145,12 @@ func (c *Core) Start(config []byte) error {
 	if err != nil {
 		cancel()
 		return fmt.Errorf("sing-box: %w", err)
+	}
+	// The log factory takes the writer after the box is made: passed as
+	// box.Options.PlatformLogWriter, it would also turn on the cache file
+	// (cache.db in the working directory) and the traffic API.
+	if f := service.FromContext[log.Factory](ctx); f != nil {
+		f.AttachPlatformWriter(logWriter{c})
 	}
 	totals := trafficcontrol.NewManager()
 	b.Router().AppendTracker(totals)

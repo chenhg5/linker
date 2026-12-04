@@ -14,7 +14,17 @@ import (
 // geosite-sized list from JSON makes sing-box allocate about 300 MB, the
 // binary form under 10 MB (internal/ruleset's memory test). The set is
 // built straight from Linker's own structure, never through JSON.
-func init() { ruleset.CompileBinary = compileRuleSet }
+func init() {
+	ruleset.CompileBinary = compileRuleSet
+	ruleset.CheckBinary = checkRuleSet
+}
+
+// checkRuleSet reads a downloaded .srs all the way through, as the core
+// would load it: a cut-off or damaged file must not replace a good copy.
+func checkRuleSet(b []byte) error {
+	_, err := srs.Read(bytes.NewReader(b), true)
+	return err
+}
 
 func compileRuleSet(set ruleset.Set) ([]byte, error) {
 	plain := option.PlainRuleSet{Rules: make([]option.HeadlessRule, 0, len(set.Rules))}

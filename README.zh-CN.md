@@ -28,7 +28,7 @@ Linker 让桌面操作和 Agent 自动化共用同一个代理引擎。你可以
 
 | | 能力 |
 | --- | --- |
-| **看清网络** | 查看实时流量和应用连接，进行网络体检，解释请求命中了哪条规则、使用了哪个节点。 |
+| **看清网络** | 查看实时流量和应用连接，进行网络体检，解释请求命中了哪条规则、使用了哪个节点；在「日志」页查看内核和 Linker 的日志（密钥已隐藏）。 |
 | **决定流量走向** | 让应用和网站走固定节点、指定国家、自动最快线路、直连或拦截；支持规则、全局、直连模式。 |
 | **用实测结果选线路** | 测量节点实际出口的国家和城市；自动选路参考真实下载速度，而非只看延迟。 |
 | **使用自己的配置** | 导入分享链接、订阅和 Clash/mihomo 配置，管理规则订阅与可读的 YAML 配置文件。 |
@@ -86,7 +86,7 @@ linker group select --group Proxy --member "YOUR_NODE_NAME"
 | Windows | `%AppData%\linker` |
 | Linux | `~/.config/linker` |
 
-使用 `LINKER_HOME` 或 `--home` 可以指定其他目录。桌面 App 在进程内运行 daemon；关闭窗口后仍会继续运行，需要停止时请从菜单栏或托盘退出。菜单栏（托盘）菜单还能切换模式、系统代理、增强模式和主要策略组的线路（带延迟），显示网速，并复制终端代理命令。
+使用 `LINKER_HOME` 或 `--home` 可以指定其他目录。桌面 App 在进程内运行 daemon；关闭窗口后仍会继续运行，需要停止时请从菜单栏或托盘退出。菜单栏（托盘）菜单还能切换模式、系统代理、增强模式和主要策略组的线路（带延迟），显示网速，并复制终端代理命令。在 Windows 上，右键点击任务栏上的 Linker 图标（或固定到任务栏的图标）会显示跳转列表，提供同样的常用命令：规则、全局和直连模式，打开 Linker 和退出 Linker；参见 [Windows 跳转列表](docs/windows-build.md#taskbar-jump-list)。
 
 系统代理覆盖遵循该设置的应用。[main 分支的 macOS 增强模式](docs/enhanced-mode.md)通过虚拟网络接口（TUN）接管不遵循系统代理的应用流量，需安装特权 helper 并获得管理员授权。它与浏览器扩展的 Profile 分流是不同的功能。
 
@@ -116,7 +116,7 @@ claude mcp add linker -- linker mcp
 | **发现命令** | `linker schema` 以 JSON 列出命令、参数和退出码。 |
 | **解释分流** | `linker route explain --host example.com` 显示匹配的规则和线路。 |
 | **编辑规则** | `linker rule check --rule ...` 只校验不保存；`linker rule set --index N --rule ...` 原地修改一条；`linker rule types` 列出规则类型和可用策略。 |
-| **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的请求记录）、`linker stats show`（按天、按月统计流量，可以按 App 或线路看）、`linker network show`（当前网络和生效的网络策略）、`linker event list`。 |
+| **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的请求记录）、`linker stats show`（按天、按月统计流量，可以按 App 或线路看）、`linker network show`（当前网络和生效的网络策略）、`linker event list`，以及 `linker log list` / `linker log tail`（内核和 Linker 的日志，密钥已隐藏）。`linker diag export` 导出一份不含密钥、可以发给支持人员的诊断报告。 |
 | **检查实际出口** | `linker node locate` 测量出口国家与城市。 |
 | **预览修改** | 修改类命令支持 `--dry-run`；配置编辑支持版本检查。 |
 | **本地 API** | 详见 [HTTP API 参考](docs/api.md)，凭据应只保留在本机。 |

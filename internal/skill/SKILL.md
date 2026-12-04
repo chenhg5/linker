@@ -39,7 +39,10 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Apps seen recently and their routes | `linker app list` | `list_apps` |
 | Last latency per node (no new test) | `linker node delays` | `get_delays` |
 | Exit country/city per node | `linker node regions` (cached) / `node locate [--force]` (measures) | `list_regions` (cached), `locate_nodes` (measures) |
+| Which lines work with Netflix, Disney+, YouTube Premium, ChatGPT, Claude, Gemini, and in which region | `linker unlock list [--node X]` (cached) / `linker node unlock [--node X]… [--group G] [--target netflix]… [--force] [--dry-run]` (asks the services through the lines; only what the person asked about; `linker unlock cancel` stops it) / `linker unlock update` (newer list of services) | `get_unlock` (cached), `check_unlock` (asks; `dry_run` previews), `cancel_unlock` |
 | Why traffic went where it did | `linker event list` | `list_events` |
+| Recent log lines (core and Linker; secrets masked) | `linker log list --level warn [--source core] [--q text] [--limit 200]` / `log tail` (follows) | `get_logs` (`level`, `source`, `q`, `since`, `limit`) |
+| A report for support (version, system, settings and profile summary, recent logs and errors; no secrets) | `linker diag export [--output report.zip\|report.json\|-]` | — (CLI or `GET /v1/diagnostics`) |
 | Notifications Linker showed (plan expiring, enhanced mode failing, updates, ...) | `linker notification list` | `list_notifications` |
 | "It's slow": Wi-Fi or the node? | `linker net check` | `check_network` |
 | What could take traffic over (VPNs, DNS, proxies) | `linker net audit` | `audit_network` |
@@ -113,12 +116,30 @@ Remote modules are checked daily, but a newer version is never used by itself:
 `linker module update --name X` / `check_module_update` shows the diff, then apply its
 `preview_id`. Policies the module names that Linker lacks (PROXY) go to `via` (default proxy).
 
+**Something fails and the cause is unclear.** Read the log first: `linker log list --level warn`
+/ `get_logs {level: "warn"}` (add `source: core` for connections, `q` for a node or site name).
+For more detail, `linker settings set --log-level debug` (takes effect at once, connections stay
+up), reproduce, read again, then set it back to `info`. For support, `linker diag export` saves a
+zip with the version, system, a settings and profile summary, recent logs and errors; it holds no
+passwords, UUIDs, tokens or subscription addresses, so it can be shared.
+
 **A load-balancing group, or a chain.**
 `linker group set --name Balance --type load-balance --proxies hk-01,jp-01 --strategy consistent-hashing`
 / `set_group {name, type, proxies, strategy}`; send traffic to it with `route_site`, `route_app`
 or `add_rule`. A chain (node A connects through B): `linker node via --name A --via B` /
 `set_node_via`. `group remove` / `remove_group` is refused while something uses the group; the
 error's `details` say what.
+
+**Changes that survive subscription updates and imports (overrides).**
+Fix a provider's nodes the same way every time (an SNI, certificate checks, a chain), drop or add
+nodes, or keep rules and groups across a Clash/Surge import: an override, not a profile edit.
+`linker override list` / `list_overrides` shows them with warnings; `linker override set --file o.yaml --dry-run`
+/ `preview_override` (or `set_override` with `dry_run`) shows the diff first: nodes, groups, rules,
+and `insecure` nodes whose certificate checks it turns off (say so to the person). Then
+`set_override` without `dry_run`; `linker override enable` / `linker override disable` / `enable_override`, `linker override move --name X --to 0` / `move_override` (order matters; the diff lists moved rules), `linker override remove` /
+`remove_override`. Overrides cannot change secrets, the server, the main group or the final MATCH.
+A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): `linker override import-cvr --file f.yaml --dry-run` /
+`import_cvr_override` with `dry_run`; show the diff, `skipped` and `insecure` first.
 
 ## Change things (preview with --dry-run first)
 
@@ -132,6 +153,7 @@ error's `details` say what.
 | Router mode: capture every LAN device (Linux router, daemon as root; only when the user asks) | `linker gateway on --interface br-lan --dry-run` / `gateway off` | `set_router_mode` |
 | Add / check / change / move / remove a rule | `linker rule add/check/set/move/remove` | `add_rule` / `check_rule` / `update_rule` / `move_rule` / `remove_rule` |
 | Subscribe to a rule list; update; remove | `linker rulelist add/update/remove` | `add_rule_list` / `update_rule_lists` / `remove_rule_list` |
+| Downloaded rule sets and GeoIP/GeoSite data: when updated, size, last error; update now (a failed download keeps the old copy) | `linker ruleset list`, `linker ruleset update [--name …] [--dry-run]` | `list_rule_sets` / `update_rule_sets` |
 | Add, replace or remove a policy group | `linker group set/remove` | `set_group` / `remove_group` |
 | Chain a node through another | `linker node via --name A --via B` | `set_node_via` |
 | Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |
@@ -152,6 +174,8 @@ error's `details` say what.
 | System proxy | `linker sysproxy enable` / `sysproxy disable` | `set_system_proxy` |
 | Settings (only the ones given change; on/off ones take `--allow-lan` / `--no-allow-lan`) | `linker settings set --test-url ... --no-allow-lan` | `set_settings` |
 | Stop trusting a kind of linker:// link (trust itself is only given in the app, when a link asks) | `linker settings set --quick-links-trusted none` | `set_settings` (`quick_links_trusted`) |
+| The app's window (app only): start silently at login; free the window when closed | `linker settings set --launch-silently` / `--lightweight-window` (or `--no-…`) | `set_settings` (`launch_silently`, `lightweight_window`) |
+| The accent colour of the app and the LAN web UI on this computer (mist, sage, mint, clay, mono) | `linker settings set --accent sage` | `set_settings` (`accent`) |
 | Turn kinds of notifications on or off | `linker notification set --failover true` | `set_notifications` |
 | Route something only for a while (undone by itself) | `linker site route --domain chatgpt.com --via US --for 2h` (also `rule add --ttl`, `app route --for`) | `route_site` / `add_rule` / `route_app` with `for` |
 | Modules: list, add (preview, then apply), check for update, on/off, settings, remove | `linker module list` / `module add --url U` + `module apply --preview ID` / `module update --name N` / `module enable\|disable --name N` / `module set` / `module remove --name N` | `list_modules` / `preview_module` + `apply_module` / `check_module_update` / `set_module_enabled` / `set_module` / `remove_module` |
@@ -162,6 +186,9 @@ error's `details` say what.
 | Close connections | `linker conn close --id ID` / `--all` | `close_connections` |
 | Save a recovery point now (to undo what comes next) | `linker profile checkpoint --reason "..."` | `save_recovery_point` |
 | Save a backup file of the configuration | `linker profile backup` | `export_profile_backup` |
+| Scheduled backups on this computer (on/off, interval, how many kept; restore them like recovery points) | `linker autobackup show` / `autobackup set --enabled --interval 24h --keep 7 --dry-run` / `autobackup run` | `get_auto_backup` / `set_auto_backup` / `run_auto_backup` |
+| Upload backups to a WebDAV folder (public by default; credentials only encrypted with a passphrase). Passwords go on stdin, never on the command line; agents do not set them | `linker webdav show` / `webdav set --url https://… --username me --password - --enabled` / `webdav test` / `webdav upload --dry-run` | `get_webdav` / `set_webdav` (no passwords) / `test_webdav` / `upload_webdav_backup` |
+| Restore from a WebDAV backup (preview first; apply only what the person approved) | `linker webdav list` / `webdav restore --file <name>` then `linker profile restore --apply --preview <id>` | `list_webdav_backups` / `preview_profile_restore` (`webdav_file`) then `restore_profile` |
 | Install an update (only when the user asks) | `linker update install` (or `update download` first, which installs nothing) | `install_update {confirm: true}` |
 | Stop the update download under way | `linker update cancel` | `cancel_update` |
 

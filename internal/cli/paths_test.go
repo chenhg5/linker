@@ -59,6 +59,7 @@ func TestExportsRefuseCredentialFolders(t *testing.T) {
 	for _, args := range [][]string{
 		{"node", "export", "--format", "clash", "--output", target},
 		{"profile", "backup", "--file", target},
+		{"diag", "export", "--output", target},
 	} {
 		code, _, errs := mainOut(append([]string{"--home", t.TempDir()}, args...)...)
 		if code != ExitUsage || !strings.Contains(errs, "will not write") {

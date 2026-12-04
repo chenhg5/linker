@@ -26,7 +26,7 @@ const restartedEnv = "LINKER_RESTARTED"
 // /v1/app/restart restarts Linker. Other paths go to next.
 func appRoutes(svc *daemon.Service, links *linkHandler, shortcuts *hotkey.Manager, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if links.routes(w, r) || hotkeyRoutes(shortcuts, w, r) {
+		if links.routes(w, r) || links.clash.routes(w, r) || hotkeyRoutes(shortcuts, w, r) {
 			return
 		}
 		switch {

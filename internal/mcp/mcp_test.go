@@ -356,3 +356,31 @@ func TestRemoveToolsIfExists(t *testing.T) {
 		t.Fatal(res[1])
 	}
 }
+
+// get_logs forwards only its own arguments: a stray follow would turn the
+// call into an endless stream.
+func TestGetLogsForwardsOnlyItsArguments(t *testing.T) {
+	var got string
+	run(t, func(ctx context.Context, method, path string, in, out any) error {
+		got = path
+		*(out.(*json.RawMessage)) = []byte(`{"logs":[],"next":0,"level":"info"}`)
+		return nil
+	}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_logs","arguments":{"level":"warn","q":"tokyo","limit":5,"follow":true}}}`)
+	if !strings.HasPrefix(got, "/v1/logs?") || strings.Contains(got, "follow") || !strings.Contains(got, "level=warn") || !strings.Contains(got, "limit=5") || !strings.Contains(got, "q=tokyo") {
+		t.Fatalf("path %q", got)
+	}
+}
+
+// set_webdav never passes a password or passphrase on, whatever it is sent.
+func TestSetWebDAVDropsSecrets(t *testing.T) {
+	var got map[string]any
+	run(t, func(ctx context.Context, method, path string, in, out any) error {
+		b, _ := json.Marshal(in)
+		_ = json.Unmarshal(b, &got)
+		*(out.(*json.RawMessage)) = []byte(`{}`)
+		return nil
+	}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_webdav","arguments":{"url":"https://dav.example.com/x","password":"pw","passphrase":"pp","clear_password":true}}}`)
+	if got["url"] != "https://dav.example.com/x" || got["password"] != nil || got["passphrase"] != nil || got["clear_password"] != nil {
+		t.Fatalf("sent %v", got)
+	}
+}

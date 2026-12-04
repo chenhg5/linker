@@ -14,6 +14,13 @@ allow_lan: false           # share the HTTP/SOCKS5 port with LAN clients; see do
 tun: false               # enhanced mode: a virtual network interface takes every app's traffic (needs the Linker Helper, see docs/enhanced-mode.md)
 # fake_ip: false         # enhanced mode answers DNS with fake IPs (on by default) so lines resolve names themselves
 browser_listen: 127.0.0.1:7891   # authenticated proxy for IN-USER rules
+socks_listen: 127.0.0.1:7892     # optional: an extra SOCKS5-only port (absent: none)
+http_listen: 127.0.0.1:7893      # optional: an extra HTTP-only port (absent: none)
+ipv6: false                      # optional: IPv4 only; public IPv6 refused (absent: on; desktop only)
+tun_stack: gvisor                # optional: enhanced mode's stack: system, gvisor, mixed (absent: mixed)
+tun_mtu: 1500                    # optional: enhanced mode's MTU, 1280-9000 (absent: the core's default)
+tun_strict_route: false          # optional: absent or true keeps strict routing (off only to debug)
+fake_ip_filter: ["+.corp.example", "time.apple.com", "geosite:apple"]  # optional: real answers while Fake IP is on
 test_url: https://www.gstatic.com/generate_204
 
 dns:
@@ -214,8 +221,8 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `IP-CIDR` (`IP-CIDR6`) | prefix | resolves domains first unless `no-resolve` |
 | `SRC-IP-CIDR` | prefix | client address (LAN devices) |
 | `IP-ASN` | AS number, e.g. `13335` or `AS13335` | automatically downloads MetaCubeX ASN source rule sets; resolves domains unless `no-resolve`; see below |
-| `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets |
-| `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets |
+| `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets (see below) |
+| `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets (see below) |
 | `PROCESS-NAME` (`PROCESS`) | executable name, e.g. `Telegram`, `chrome.exe`; on Android the app's package name, e.g. `org.telegram.messenger` | needs TUN (M1) to see every app; with the system proxy only apps that use it are seen. On Android only package names match; on iOS it never matches (the system does not say which app a connection belongs to) |
 | `PROCESS-PATH` | full path | desktop only: never matches on phones |
 | `DST-PORT` | `443` or `8000-9000` | |
@@ -240,6 +247,8 @@ Combine rules with `AND`, `OR` and `NOT`, as in Surge and Clash. Each condition 
 An `IP-CIDR` or `GEOIP` condition resolves the domain first unless it has `no-resolve`, as on its own. `linker route explain` evaluates combined rules too; a `GEOSITE` or `RULE-SET` condition it cannot check offline makes the rule uncertain only when it could change the result.
 
 Policies are a group name, a node name, `DIRECT` or `REJECT`.
+
+`GEOIP` and `GEOSITE` use [SagerNet's geoip](https://github.com/SagerNet/sing-geoip) and [geosite](https://github.com/SagerNet/sing-geosite) rule sets (`geoip-cn`, `geosite-google`). Linker keeps copies of the ones the rules use under `rulesets/`, updates them every 72 hours, and the core loads those copies, reloading a file in place when it changes: an update cuts no connection. Until Linker has a copy in use (the first time a rule needs one), the core downloads the set itself; a new copy is used from the next reload, or at once with `linker ruleset update --name geoip-cn`, which then reloads the core one time. A failed update keeps the copy from before. `linker ruleset list` shows every downloaded rule set (rule lists, IP-ASN data and geo data) with its source, last update, size and last error; `linker ruleset update [--name …] [--dry-run]` updates them now. The `__linker_geo_` name prefix is reserved for these copies.
 
 `IP-ASN` uses [MetaCubeX ASN source rule sets](https://github.com/MetaCubeX/meta-rules-dat/tree/sing/asn), which contain IPv4/IPv6 prefixes. The normal rule-list downloader keeps a local copy under `rulesets/`, refreshes it daily and preserves the last good copy if a download fails. Run `linker rulelist update` to fetch immediately. No separate `rule_sets` entry is needed. The `__linker_ip_asn_` name prefix is reserved for these generated subscriptions. Without a first copy, compilation warns and skips the entire containing rule (including AND/OR/NOT), so the core can start and missing data inside NOT cannot become a catch-all. Offline `route explain` reads the same local data; without it the rule is uncertain. `no-resolve` behaves like `IP-CIDR`.
 
@@ -301,6 +310,59 @@ lines_from: subscription:airport
 ```
 
 Switch it on the Lines page (Subscription), in the menu bar or tray menu, or with `linker sub use --name airport` (`manual` for the lines added by hand, `all` for every line). When the main group's line is not one of the source's, it moves to the source's fastest line (the first when none was tested). Removing that subscription goes back to every line; importing a Clash or Surge configuration keeps the current choice. It is part of the profile, so backups carry it.
+
+## Overrides
+
+`overrides` keeps your own changes apart from what subscriptions and imported configurations bring, so they survive subscription updates and a Clash or Surge import (design: [design-subscription-overrides.md](design-subscription-overrides.md)). Each override has a `name`, a `scope` (`all`, or `subscription:<name>`), `enabled` (on unless `false`) and any of:
+
+```yaml
+overrides:
+  - name: Airport fixes
+    scope: subscription:airport
+    nodes:
+      remove: ["^Expire", "Traffic"]          # regular expressions on the final names
+      patch:
+        - {match: "HK|JP", set: {tls.sni: cdn.example.com}}
+        - {match: "^US", via: Home relay}     # chain, as via: does
+      add:                                    # count as this subscription's lines
+        - uri: "trojan://...#Airport backup"
+      via: {Airport backup: Home relay}       # chains for the nodes added here
+    groups:
+      prepend: [{name: Games, type: url-test, use: [airport], filter: JP}]
+      append:  [{name: Streaming, type: select, proxies: [US 01, US 02]}]
+      delete:  [Old region]
+      members: {Proxy: {prepend: [Streaming], delete: [DIRECT]}}
+    rules:
+      prepend: ["DOMAIN-SUFFIX,corp.example,DIRECT"]
+      append:  ["GEOIP,JP,Games"]
+      delete:  ["GEOSITE,category-ads-all,REJECT"]
+```
+
+- **Nodes**: in scope are the subscription's nodes after its `filter`, `exclude`, `rename` and `flag` (with `scope: all`, every subscription's and your own). `remove`, then `patch`, then `add`. A patch may set only non-secret tuning fields: `tls.sni`, `tls.insecure`, `tls.alpn`, `tls.fingerprint`, `transport.host`, `transport.path`, `transport.headers`, `up_mbps`, `down_mbps`, `ports`, `hop_interval` (Hysteria), `congestion`, `udp_relay_mode`, `zero_rtt`, `heartbeat` (TUIC) and AnyTLS's idle-session settings; a field a node's protocol does not use is skipped for that node. Passwords, keys, the server and the protocol cannot be changed. `tls.insecure: true` turns off certificate checks and is always reported. So is a patch `via` on a SOCKS node, or an HTTP node without TLS, that has a username or password (`override.via_plaintext`): its credentials then go through that node unencrypted. Added nodes never take a subscription node's name: when a subscription starts shipping a node by that name, the added one is left out with a warning, and the profile keeps working. Those added for a subscription count as its lines (groups that `use` it, `lines_from`). Patches never see the nodes an override adds; chain those with the override's own `nodes.via` (added node name → node or group).
+- **Groups**: `delete`, then `members`, then `prepend` (before your groups) and `append` (after them). Overrides cannot take over the main group (the first `select` group): a prepended group may not be a `select` group, and the main group cannot be deleted (or so replaced); its members can be changed. An added group may not reuse a name.
+- **Rules**: `prepend` goes after device, temporary and module rules and before your own; `delete` removes your rules (whole lines, compared after normalising case and spaces); `append` goes before the final `MATCH`, which overrides cannot change.
+- In order: the first override in the list applies first. An override for a subscription that does not exist waits until it does. Operations that match nothing are kept (a later update or import may bring what they name) and reported. `linker profile check` lists these warnings, and `linker route explain` reports a rule an override added as layer `override:<name>`.
+- Limits: 50 overrides, 1000 operations in one override, 512 bytes per regular expression.
+
+In the app: **Subscriptions** shows an "Overrides" link on each subscription and an "Overrides for all subscriptions" link above them; once a scope has overrides, the link says how many (and how many are off) and marks warnings. It opens that scope's list: switch each on or off, move it up or down, edit or remove it (removing shows what changes first), or import a Clash Verge Rev file. The editor has Rules (before your rules, after them, rules of yours to remove, with the Rules page's rule input), Nodes (patterns to remove with how many nodes they match now, field changes and chains, share links to add with their own chain), Groups (members, added groups, groups to remove) and Advanced, the whole override as YAML. Save always comes after a preview of the diff, with certificate checks turned off shown as a security change; the toast after saving has an Undo that restores the recovery point the save kept, named by its time.
+
+Overrides also show where their changes land. **Lines** and **Policy groups** tag a node an override added ("Added by override X") or changed ("Changed by override X"; hover for the fields it changed, never their values); the tag opens that override. **Rules** lists the rules overrides add in the place they apply, read only and tagged "From override X", with an Edit link to the override, and shows your rules an override deletes struck through ("Removed by override X"). **Requests** tags a connection whose rule came from an override ("Override X"), as it does for modules and temporary rules; the API gives the same as `added_by` / `changed_by` (`GET /v1/nodes`), `overrides` / `removed_by` (`GET /v1/rules`) and `layer` (`GET /v1/requests`).
+
+From the CLI: `linker override list`, `linker override set --file o.yaml --dry-run` (or `--name Mine --rule-prepend "PROCESS-NAME,Zoom,DIRECT"`), `override enable` / `disable` / `move` / `remove`; MCP: `list_overrides`, `preview_override`, `set_override`, `enable_override`, `move_override`, `remove_override`. Every change shows what it does first (`--dry-run`): nodes added, removed and changed field by field, groups, rules, and nodes whose certificate checks it turns off. Each saves a recovery point.
+
+Like nodes, a node added by an override has its secrets hidden in the profile shown without secrets, and so are `transport.headers` values in patches (they may carry a token). A hidden value (`***`) saved back keeps the saved secret only while the node still goes to the same server: changing its protocol, server, port, SNI or transport host, sending it via another node or group, or turning off its certificate checks needs the secret again. The `transport.headers` values of a patch go only to the servers of the nodes it matched when they were last given (`servers`, which Linker writes): a node that matches later on another server, from an import or a subscription update, does not get them and is reported (`override.header_skipped`). Give the values again to include it.
+
+Profiles from now on keep top-level keys a Linker version does not know, so an older Linker that saves the profile no longer drops `overrides`; an older one still ignores them when routing.
+
+### Importing Clash Verge Rev overrides
+
+`linker override import-cvr --file Rules.yaml --dry-run` (MCP `import_cvr_override`, API `POST /v1/overrides/import-cvr`) turns one Clash Verge Rev override file into one override, named after the file (cut to 64 bytes) unless `--name` is given; an override with that name is replaced in place:
+
+- **Sequence files** (`prepend`, `append`, `delete`) for rules, proxies or proxy groups; `--kind rules|proxies|groups` when the file alone does not tell (a file that only deletes names). Rules are parsed as Linker rules (Clash syntax); `MATCH`, unsupported rules and rules naming a policy or rule list this profile does not have are skipped. Proxies go through the Clash proxy importer and join the main group, as CVR adds them to the first `select` group; `dialer-proxy` becomes a chain (`nodes.via`); one naming `DIRECT`, `REJECT` or something this profile does not have is dropped and reported. A proxy or group with the name of one the profile already has is skipped (an earlier import of the same file does not count). A deleted proxy becomes `nodes.remove` of exactly that name. Groups keep their Clash type; a prepended `select` group is added after your groups instead, so the main group stays, and the main group is never deleted. `skip-cert-verify` becomes `tls.insecure` and is shown as a security change.
+- **Merge files**: the older `prepend-rules`, `append-rules`, `prepend-proxies`, `append-proxies`, `prepend-proxy-groups` and `append-proxy-groups` keys, as above, and the `rule-providers` the added rules use (added as rule lists). Everything else is skipped with the reason: `dns`, `hosts`, ports, `mode`, `tun` and the like are this computer's settings, and whole `rules`, `proxies` or `proxy-groups` lists make a full configuration (use `linker profile import-clash`).
+- **Scripts** are not imported: Linker does not run scripts.
+
+The preview lists the diff, the rule lists it adds and every skipped part with the reason; it never shows passwords. Files are at most 1 MB.
 
 ## Proxy chains
 
@@ -423,9 +485,33 @@ gateway:
 
 [Configuration backups](backups.md) preserve this profile, including
 `network_policies`, with personal select-group choices in a versioned JSON
-file. No new profile fields are needed. Exports omit credentials and URLs
+file. Exports omit credentials and URLs
 unless explicitly included. Restoring keeps current system-proxy and
 enhanced-mode activation and excludes update handoff state.
+
+A node restored from a backup without its credentials, with none on this
+computer for a node of the same name and destination, carries
+`missing_credentials: true` and, in `missing_fields`, the names of the
+credential fields left out (`password`, `uuid`, `username`,
+`wireguard.private_key`, …). It stays in its groups and rules but connects
+nowhere: it is compiled to an outbound that refuses every connection, so no
+placeholder ever reaches its server, and node exports leave it out (skip code
+`missing-credentials`). Importing its share link again (same name and
+destination) with those fields fills it in place and clears the mark; so does
+giving every field in `missing_fields` in the profile. The mark is not cleared
+merely because the node would work without them: socks, http and hysteria
+nodes log in without credentials too, and must not connect unauthenticated
+by accident. A single share link (`linker node share`) is refused for a
+marked node, as exports leave it out.
+
+An older Linker does not know the mark: it drops `missing_credentials`, and
+a marked trojan, shadowsocks or vmess node then fails to load. Give the
+credentials before going back to an older version.
+
+```yaml
+proxies:
+  - {name: Tokyo, type: trojan, server: jp.example.com, port: 443, missing_credentials: true, missing_fields: [password]}
+```
 
 ## Import Surge configurations
 
@@ -471,7 +557,7 @@ routing configuration only: nodes, groups, rules, rule sets and chains. Settings
 that belong to this computer are kept: mode, the global policy, listen and
 browser listen addresses, LAN access, enhanced mode (`tun`, `fake_ip`,
 `tun_preserve_tailscale`), `test_url`, DNS (remote, direct, hosts and policy),
-nicknames, network policies, the current subscription (`lines_from`) and the Android per-app VPN (`android`). Subscriptions are kept too.
+nicknames, network policies, the current subscription (`lines_from`) and the Android per-app VPN (`android`). Subscriptions are kept too, and so are [overrides](#overrides): they are applied to the imported routing, and the preview lists each with what of it no longer matches (a rule it deletes that the configuration does not have, say). An override that no longer fits at all (a rule naming a group the configuration does not have, a group name it now uses) does not stop the import: it is switched off (`enabled: false`, its operations kept) and the preview says why; fix it and switch it on again.
 
 When the imported configuration sets one of these to something else, the result
 lists it under `settings` (`key`, `current`, `imported`, `overridden`), and the

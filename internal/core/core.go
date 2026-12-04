@@ -34,6 +34,13 @@ type Core interface {
 	Test(ctx context.Context, names []string, url string, timeout time.Duration) ([]Delay, error)
 }
 
+// RuleChecker is a Core that, while it checks a config, says how it
+// names the config's route rules: for each, in order, the text it gives
+// in Connection.Rule when a connection matched that rule.
+type RuleChecker interface {
+	CheckRules(config []byte) ([]string, error)
+}
+
 // GroupState is the live state of one policy group.
 type GroupState struct {
 	Name string `json:"name"`
@@ -96,6 +103,22 @@ type Delay struct {
 	// ErrorCode says what kind of failure Error is (api.Reasons, delay.*);
 	// the daemon sets it.
 	ErrorCode string `json:"error_code,omitempty"`
+}
+
+// LogLine is one line of a core's log: its level (trace, debug, info,
+// warn, error, fatal or panic) and text without colors or timestamp.
+type LogLine struct {
+	Time  time.Time `json:"time"`
+	Level string    `json:"level"`
+	Text  string    `json:"text"`
+	// Cut is set when Text was cut to MaxLogLine (CutLogLine).
+	Cut bool `json:"cut,omitempty"`
+}
+
+// LogSource is implemented by cores that hand their log lines, every
+// level, to a sink (nil stops it). Filtering by level is the caller's.
+type LogSource interface {
+	SetLogSink(func(LogLine))
 }
 
 // Stats is implemented by cores that can report traffic and connections.

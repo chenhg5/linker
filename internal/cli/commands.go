@@ -13,11 +13,13 @@ import (
 	"net/url"
 	"os"
 	"os/user"
+	"path/filepath"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/backup"
@@ -34,6 +36,7 @@ import (
 	"github.com/chenhg5/linker/internal/route"
 	"github.com/chenhg5/linker/internal/skill"
 	"github.com/chenhg5/linker/internal/version"
+	"gopkg.in/yaml.v3"
 )
 
 // NewCore creates the proxy core for `linker daemon run`. main sets it so
@@ -152,6 +155,75 @@ func urlInput(e *Env, required bool) (string, error) {
 	return u, nil
 }
 
+func humanOverrides(w io.Writer, v any) {
+	l := v.(api.OverrideList)
+	if len(l.Overrides) == 0 {
+		fmt.Fprintln(w, "no overrides")
+		return
+	}
+	for i, o := range l.Overrides {
+		state := "on"
+		switch {
+		case !o.On():
+			state = "off"
+		case !o.Active:
+			state = "waiting (no such subscription)"
+		}
+		fmt.Fprintf(w, "%d. %s  [%s, %s]\n", i, o.Name, o.Scope, state)
+		for _, wn := range o.Warnings {
+			if wn.Node != "" {
+				fmt.Fprintf(w, "     ! %s: %s\n", wn.Node, wn.Text)
+			} else {
+				fmt.Fprintf(w, "     ! %s\n", wn.Text)
+			}
+		}
+	}
+}
+
+func humanOverrideChange(w io.Writer, v any) {
+	c := v.(api.OverrideChange)
+	humanChange(w, c.Change)
+	d := c.Diff
+	for _, n := range d.Insecure {
+		fmt.Fprintf(w, "  ! %s: certificate checks turned off (anyone on the path can pose as the server)\n", n)
+	}
+	for _, n := range d.Nodes.Added {
+		fmt.Fprintf(w, "  + node %s\n", n)
+	}
+	for _, n := range d.Nodes.Removed {
+		fmt.Fprintf(w, "  - node %s\n", n)
+	}
+	for _, n := range d.Nodes.Changed {
+		fmt.Fprintf(w, "  ~ node %s: %s %q -> %q\n", n.Name, n.Field, n.From, n.To)
+	}
+	for _, g := range d.Groups.Added {
+		fmt.Fprintf(w, "  + group %s\n", g)
+	}
+	for _, g := range d.Groups.Removed {
+		fmt.Fprintf(w, "  - group %s\n", g)
+	}
+	for _, g := range d.Groups.Members {
+		if len(g.Added)+len(g.Removed) > 0 {
+			fmt.Fprintf(w, "  ~ group %s: +%v -%v\n", g.Group, g.Added, g.Removed)
+		}
+		if g.OrderTo != nil {
+			fmt.Fprintf(w, "  ↕ group %s order: %v -> %v\n", g.Group, g.OrderFrom, g.OrderTo)
+		}
+	}
+	for _, r := range d.Rules.Added {
+		fmt.Fprintf(w, "  + rule %d: %s\n", r.At, r.Line)
+	}
+	for _, r := range d.Rules.Removed {
+		fmt.Fprintf(w, "  - rule %s\n", r)
+	}
+	for _, r := range d.Rules.Moved {
+		fmt.Fprintf(w, "  ↕ rule %d -> %d: %s\n", r.From, r.To, r.Line)
+	}
+	for _, wn := range d.Warnings {
+		fmt.Fprintf(w, "  ! override %q: %s\n", wn.Override, wn.Text)
+	}
+}
+
 func humanChange(w io.Writer, v any) {
 	var ch api.Change
 	b, _ := json.Marshal(v)
@@ -165,6 +237,9 @@ func humanChange(w io.Writer, v any) {
 		fmt.Fprint(w, " (core reloaded)")
 	}
 	fmt.Fprintln(w)
+	if ch.BackupID != "" {
+		fmt.Fprintf(w, "  recovery point %s saved first; to undo: linker profile restore --backup %s --expect-revision %s, then --apply --preview <id>\n", ch.BackupID, ch.BackupID, ch.Revision)
+	}
 	marks := map[string]string{"add": "+", "remove": "-", "update": "~", "move": "↕"}
 	for _, c := range ch.Changes {
 		fmt.Fprintf(w, "  %s %s %s\n", marks[c.Action], strings.ReplaceAll(c.Kind, "_", " "), c.Name)
@@ -204,6 +279,7 @@ func init() {
 					return nil, err
 				}
 				log.SetOutput(os.Stderr)
+				daemon.CaptureLog(s)
 				return nil, daemon.Run(ctx, s, daemon.RunOptions{Addr: e.Str("addr"), WebAddr: e.Str("web-addr")})
 			},
 		},
@@ -531,6 +607,9 @@ func init() {
 			Human: func(w io.Writer, v any) {
 				r := v.(api.ImportResult)
 				humanChange(w, r.Change)
+				for _, n := range r.Filled {
+					fmt.Fprintf(w, "filled in %s: it has its credentials again\n", n)
+				}
 				for _, s := range r.Skipped {
 					fmt.Fprintf(w, "skipped %s: %s\n", s.Item, s.Reason)
 				}
@@ -585,7 +664,7 @@ func init() {
 			Human: humanTest,
 		},
 		{
-			Noun: "settings", Verb: "show", Summary: "everyday settings: local proxy port, LAN access, test URL, DNS, launch at login",
+			Noun: "settings", Verb: "show", Summary: "everyday settings: local proxy port, LAN access, test URL, DNS, launch at login, the app's accent colour",
 			Run: get[api.Settings]("/v1/settings"),
 		},
 		{
@@ -593,18 +672,30 @@ func init() {
 			Flags: []FlagSpec{
 				{Name: "listen", Kind: KindString, Usage: "local HTTP+SOCKS proxy, e.g. 127.0.0.1:7890"},
 				{Name: "browser-listen", Kind: KindString, Usage: "the browser extension's local address, e.g. 127.0.0.1:7891 (empty: none)"},
+				{Name: "socks-listen", Kind: KindString, Usage: "an extra SOCKS5-only port, e.g. 127.0.0.1:7892 ('' turns it off; open to the LAN with --allow-lan, without a password)"},
+				{Name: "http-listen", Kind: KindString, Usage: "an extra HTTP-only port, e.g. 127.0.0.1:7893 ('' turns it off; open to the LAN with --allow-lan, without a password)"},
+				{Name: "ipv6", Kind: KindOnOff, Usage: "IPv6 (off: names resolve to IPv4 only and connections to public IPv6 are refused, never sent around the proxy; desktop only)"},
+				{Name: "tun-stack", Kind: KindString, Usage: "enhanced mode's network stack", Enum: []string{"system", "gvisor", "mixed"}},
+				{Name: "tun-mtu", Kind: KindInt, Usage: "enhanced mode's interface MTU, 1280 to 9000 (0: the core's default)"},
+				{Name: "fake-ip-filter", Kind: KindStrings, Usage: "a name that keeps its real answer while Fake IP is on: example.com, +.example.com (with subdomains), .example.com (subdomains only), *.example.com, geosite:<category>, rule-set:<name> (repeatable; replaces the list; '' clears it)"},
+				{Name: "tun-strict-route", Kind: KindOnOff, Usage: "enhanced mode keeps traffic from going around the interface (off only to debug: DNS may leak)"},
 				{Name: "quick-links-trusted", Kind: KindStrings, Usage: "the kinds of linker:// link that still run without asking: a subset of the trusted ones, or none (trust itself is given in the app, when a link asks)", Enum: []string{"mode", "select", "route", "none"}},
 				{Name: "allow-lan", Kind: KindOnOff, Usage: "let other devices use the proxy"},
 				{Name: "test-url", Kind: KindString, Usage: "latency test URL"},
 				{Name: "dns-remote", Kind: KindStrings, Usage: "resolver for proxied traffic (repeatable)"},
 				{Name: "dns-direct", Kind: KindStrings, Usage: "resolver for direct traffic (repeatable; system = OS resolver)"},
 				{Name: "tailscale-bypass", Kind: KindOnOff, Usage: "opt-in tailnet/process bypass in enhanced mode"},
+				{Name: "log-level", Kind: KindString, Usage: "the least important log lines kept (trace, debug, info, warn, error); takes effect at once, connections stay up", Enum: []string{"trace", "debug", "info", "warn", "error"}},
 				{Name: "launch-at-login", Kind: KindOnOff, Usage: "start Linker when you log in (only when the Linker app runs)"},
 				{Name: "menu-bar-speed", Kind: KindOnOff, Usage: "speed next to the menu-bar icon (only when the Linker app runs)"},
+				{Name: "launch-silently", Kind: KindOnOff, Usage: "opened at login, start in the tray (menu bar) without the window (only when the Linker app runs)"},
+				{Name: "lightweight-window", Kind: KindOnOff, Usage: "closing the window frees it, leaving the tray and the core; opening it builds it again (only when the Linker app runs)"},
 				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)", Enum: []string{"off", "include", "exclude"}},
 				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
+				{Name: "accent", Kind: KindString, Usage: "the accent colour of the app and the LAN web UI on this computer (default mist)", Enum: api.Accents},
 			},
-			Example: "linker settings set --listen 127.0.0.1:7899",
+			Example:  "linker settings set --listen 127.0.0.1:7899",
+			Examples: []string{"linker settings set --socks-listen 127.0.0.1:7892 --dry-run", "linker settings set --http-listen ''"},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				// PATCH: only what is given changes, even if something else
 				// changes the settings at the same time.
@@ -620,6 +711,39 @@ func init() {
 				if e.Has("browser-listen") {
 					v := e.Str("browser-listen")
 					req.BrowserListen = &v
+				}
+				if e.Has("socks-listen") {
+					v := e.Str("socks-listen")
+					req.SOCKSListen = &v
+				}
+				if e.Has("http-listen") {
+					v := e.Str("http-listen")
+					req.HTTPListen = &v
+				}
+				if e.Has("tun-stack") {
+					v := e.Str("tun-stack")
+					req.TUNStack = &v
+				}
+				if e.Has("tun-mtu") {
+					v := e.Int("tun-mtu")
+					req.TUNMTU = &v
+				}
+				if e.Has("fake-ip-filter") {
+					list := []string{}
+					for _, v := range e.Strs("fake-ip-filter") {
+						if v = strings.TrimSpace(v); v != "" {
+							list = append(list, v)
+						}
+					}
+					req.FakeIPFilter = &list
+				}
+				if e.Has("log-level") {
+					v := e.Str("log-level")
+					req.LogLevel = &v
+				}
+				if e.Has("accent") {
+					v := e.Str("accent")
+					req.Accent = &v
 				}
 				if v := e.Strs("quick-links-trusted"); len(v) > 0 {
 					kinds := []string{}
@@ -656,7 +780,7 @@ func init() {
 					}
 					req.Android = &a
 				}
-				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "menu-bar-speed": &req.MenuBarSpeed} {
+				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "ipv6": &req.IPv6, "tun-strict-route": &req.TUNStrictRoute, "menu-bar-speed": &req.MenuBarSpeed, "launch-silently": &req.LaunchSilently, "lightweight-window": &req.LightweightWindow} {
 					if v := e.Str(flag); v != "" {
 						b := v == "true"
 						if !b && v != "false" {
@@ -681,6 +805,33 @@ func init() {
 					fmt.Fprintf(w, "%s  %-7s %s\n", ev.Time.Local().Format("15:04:05"), ev.Kind, ev.Text)
 				}
 			},
+		},
+		{
+			Noun: "log", Verb: "list",
+			Summary: "the latest log lines from the proxy core and Linker, oldest first; secrets are masked",
+			Flags: append(append([]FlagSpec{}, logFlags...),
+				FlagSpec{Name: "limit", Kind: KindInt, Default: "200", Usage: "how many of the latest (at most 2000)"}),
+			Examples: []string{"linker log list --level warn", "linker log list --source core --q tokyo --limit 50"},
+			Run:      listLogs,
+			Human:    humanLogs,
+		},
+		{
+			Noun: "log", Verb: "tail",
+			Summary: "print the latest log lines, then new ones as they come, until Ctrl-C (JSON: one object per line)",
+			Flags: append(append([]FlagSpec{}, logFlags...),
+				FlagSpec{Name: "lines", Kind: KindInt, Default: "20", Usage: "how many of the latest to print first"}),
+			Examples: []string{"linker log tail --level error", "linker log tail --source linker --lines 0"},
+			Run:      tailLogs,
+		},
+		{
+			Noun: "diag", Verb: "export", DryRun: true,
+			Summary: "save a report for support: version, system, settings and profile summary (names and counts), recent logs, events and errors; secrets are left out",
+			Flags: []FlagSpec{
+				{Name: "output", Kind: KindString, Usage: "file to write: .zip (diagnostics.json and logs.txt) or .json, mode 0600 (Windows: the folder's permissions); an existing file is replaced; - prints the JSON (default: linker-diagnostics-<time>.zip here)"},
+			},
+			Examples: []string{"linker diag export", "linker diag export --output report.json", "linker diag export --output -"},
+			Run:      exportDiagnostics,
+			Human:    humanDiag,
 		},
 		{
 			Noun: "temp", Verb: "list", Summary: "temporary rules in force (made with --for, --ttl or --until), the soonest to end first",
@@ -840,6 +991,71 @@ func init() {
 			Human: humanNotifications,
 		},
 		{
+			Noun: "autobackup", Verb: "show", Summary: "the backup schedule: on or off, how often, how many are kept, and what it last did",
+			Run: get[api.AutoBackup]("/v1/backups/schedule"), Human: humanAutoBackup,
+		},
+		{
+			Noun: "autobackup", Verb: "set", DryRun: true,
+			Summary: "schedule backups of the configuration on this computer (unset flags keep their value)",
+			Flags: []FlagSpec{
+				{Name: "enabled", Kind: KindOnOff, Usage: "make scheduled backups"},
+				{Name: "interval", Kind: KindString, Usage: "how often", Enum: api.AutoBackupIntervals},
+				{Name: "keep", Kind: KindInt, Usage: "how many scheduled backups to keep, 1 to 100 (older ones are removed)"},
+				{Name: "only-changed", Kind: KindOnOff, Usage: "skip a backup when the configuration is as at the last one"},
+			},
+			Example:  "linker autobackup set --enabled --interval 24h --keep 7",
+			Examples: []string{"linker autobackup set --no-enabled", "linker autobackup set --keep 30 --no-only-changed"},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.AutoBackupPatch{DryRun: dry(e)}
+				onOff := func(name string, dst **bool) error {
+					switch v := e.Str(name); v {
+					case "":
+					case "true", "false":
+						b := v == "true"
+						*dst = &b
+					default:
+						return &api.Error{Code: api.CodeBadRequest, Message: "--" + name + " must be true or false"}
+					}
+					return nil
+				}
+				if err := onOff("enabled", &req.Enabled); err != nil {
+					return nil, err
+				}
+				if err := onOff("only-changed", &req.OnlyWhenChanged); err != nil {
+					return nil, err
+				}
+				if e.Has("interval") {
+					v := e.Str("interval")
+					req.Interval = &v
+				}
+				if e.Has("keep") {
+					v := e.Int("keep")
+					req.Keep = &v
+				}
+				if req.Enabled == nil && req.OnlyWhenChanged == nil && req.Interval == nil && req.Keep == nil {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "say what to change", Suggestion: "e.g. --enabled --interval 24h; `linker autobackup show` shows the schedule"}
+				}
+				return do[api.AutoBackup](ctx, e, http.MethodPatch, "/v1/backups/schedule", req)
+			},
+			Human: humanAutoBackup,
+		},
+		{
+			Noun: "autobackup", Verb: "run", DryRun: true,
+			Summary: "save a scheduled backup now, changed or not (restore it like a recovery point: `linker profile list-backups`)",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.AutoBackupResult](ctx, e, http.MethodPost, "/v1/backups/run", api.AutoBackupRun{DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.AutoBackupResult)
+				switch {
+				case r.DryRun:
+					fmt.Fprintln(w, "would save a scheduled backup now")
+				case r.Backup != nil:
+					fmt.Fprintf(w, "saved %s (%d bytes)\n", r.Backup.ID, r.Backup.Size)
+				}
+			},
+		},
+		{
 			Noun: "notification", Verb: "set", Summary: "turn kinds of notifications on or off (unset flags keep their value)", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "subscription", Kind: KindOnOff, Usage: "a plan expiring, expired or running out of data"},
@@ -850,6 +1066,7 @@ func init() {
 				{Name: "temporary", Kind: KindOnOff, Usage: "a temporary rule ended"},
 				{Name: "modules", Kind: KindOnOff, Usage: "a module has a newer version to look at"},
 				{Name: "smart", Kind: KindOnOff, Usage: "a smart group moved to a member that scores better"},
+				{Name: "backup", Kind: KindOnOff, Usage: "scheduled backups keep failing (said once, until one works)"},
 			},
 			Example: "linker notification set --failover --no-temporary",
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -990,6 +1207,65 @@ func init() {
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[map[string]api.Region](ctx, e, http.MethodPost, "/v1/regions/locate", api.LocateRequest{Names: e.Strs("name"), Force: e.Bool("force")})
 			},
+		},
+		{
+			Noun: "node", Verb: "unlock", DryRun: true,
+			Summary: "check whether services (Netflix, Disney+, YouTube Premium, ChatGPT, Claude, Gemini) work through lines, and in which region: asks those services through each line, spaced out; results are reused for 6 h. Needs Linker on; at most 100 lines and 10 minutes per check. The check goes on if this command is stopped (`linker unlock cancel` stops it); --dry-run says what would be asked and what comes from the cache, asking nothing",
+			Flags: []FlagSpec{
+				{Name: "node", Kind: KindStrings, Usage: "line to check (repeatable; default: every line)"},
+				{Name: "group", Kind: KindString, Usage: "check this group's lines instead"},
+				{Name: "target", Kind: KindStrings, Usage: "service id from `linker unlock list`, e.g. netflix (repeatable; default: every service)"},
+				{Name: "force", Kind: KindBool, Usage: "ask again results younger than 6 h (not those of the last 10 minutes)"},
+			},
+			Example: `linker node unlock --node "JP 01" --target netflix`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				req := api.UnlockCheckRequest{Nodes: e.Strs("node"), Group: e.Str("group"), Targets: e.Strs("target"), Force: e.Bool("force"), DryRun: dry(e)}
+				return do[api.UnlockCheck](ctx, e, http.MethodPost, "/v1/unlock/check", req)
+			},
+			Human: humanUnlockCheck,
+		},
+		{
+			Noun: "unlock", Verb: "list", Summary: "the services Linker can check, the list in use, and each line's last results (checks nothing; node unlock checks)",
+			Flags:   []FlagSpec{{Name: "node", Kind: KindStrings, Usage: "only these lines' results (repeatable)"}},
+			Example: `linker unlock list --node "JP 01"`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var st api.UnlockState
+				if err := call(ctx, e, http.MethodGet, "/v1/unlock", nil, &st); err != nil || len(e.Strs("node")) == 0 {
+					return st, err
+				}
+				keep := map[string]map[string]api.UnlockResult{}
+				for _, n := range e.Strs("node") {
+					if r, ok := st.Results[n]; ok {
+						keep[n] = r
+					}
+				}
+				st.Results = keep
+				return st, nil
+			},
+			Human: humanUnlockList,
+		},
+		{
+			Noun: "unlock", Verb: "cancel", Summary: "stop the service check under way (node unlock); what it has not checked yet is not kept",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.UnlockCancel](ctx, e, http.MethodPost, "/v1/unlock/cancel", nil)
+			},
+			Human: func(w io.Writer, v any) {
+				if v.(api.UnlockCancel).Canceled {
+					fmt.Fprintln(w, "stopped the service check")
+				} else {
+					fmt.Fprintln(w, "no service check was running")
+				}
+			},
+		},
+		{
+			Noun: "unlock", Verb: "update", DryRun: true,
+			Summary: "download a newer list of services to check (default: the address used last, else Linker's own list on GitHub; https only); a list that breaks the limits is refused and the one in use stays",
+			Flags:   []FlagSpec{{Name: "url", Kind: KindString, Usage: "https address of a list in Linker's format"}},
+			Example: "linker unlock update --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.UnlockUpdate](ctx, e, http.MethodPost, "/v1/unlock/update", api.UnlockUpdateRequest{URL: e.Str("url"), DryRun: dry(e)})
+			},
+			Human: humanUnlockUpdate,
 		},
 		{
 			Noun: "app", Verb: "list", Summary: "apps that used the network recently, the route they took, and any per-app rule",
@@ -1324,6 +1600,142 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "override", Verb: "list", Summary: "list overrides (your changes to subscription nodes, groups and rules, kept through updates and imports): scope, on/off, warnings",
+			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "include the secrets of nodes overrides add, and header values"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := ""
+				if e.Bool("secrets") {
+					q = "?secrets=true"
+				}
+				return get[api.OverrideList]("/v1/overrides"+q)(ctx, e)
+			},
+			Human: humanOverrides,
+		},
+		{
+			Noun: "override", Verb: "set", DryRun: true,
+			Summary: "add an override, or replace the one with this name; --file takes one override in YAML (name, scope, nodes, groups, rules), the flags build a simple one. Saves a recovery point first; shows what changes",
+			Flags: []FlagSpec{
+				{Name: "file", Kind: KindString, Usage: "one override in YAML or JSON ('-' for stdin)"},
+				{Name: "name", Kind: KindString, Usage: "override name (with the flags below, or to rename what --file has)"},
+				{Name: "scope", Kind: KindString, Usage: "all (default) or subscription:<name>"},
+				{Name: "rule-prepend", Kind: KindStrings, Usage: "rules before your own (repeatable)"},
+				{Name: "rule-append", Kind: KindStrings, Usage: "rules before the final MATCH (repeatable)"},
+				{Name: "rule-delete", Kind: KindStrings, Usage: "rules of yours to remove, whole lines (repeatable)"},
+				{Name: "node-remove", Kind: KindStrings, Usage: "regular expressions on node names to remove (repeatable)"},
+			},
+			Example: `linker override set --name Mine --rule-prepend "PROCESS-NAME,Zoom,DIRECT" --dry-run`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var o profile.Override
+				if e.Str("file") != "" {
+					text, err := readInput(e, "file", "")
+					if err != nil {
+						return nil, err
+					}
+					dec := yaml.NewDecoder(strings.NewReader(text))
+					dec.KnownFields(true) // a misspelt key is an error, not an empty override
+					if err := dec.Decode(&o); err != nil {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: "override file: " + err.Error(), Suggestion: "give one override: name, scope, nodes, groups, rules"}
+					}
+				}
+				if n := e.Str("name"); n != "" {
+					o.Name = n
+				}
+				if sc := e.Str("scope"); sc != "" {
+					o.Scope = sc
+				}
+				if p, a, d := e.Strs("rule-prepend"), e.Strs("rule-append"), e.Strs("rule-delete"); len(p)+len(a)+len(d) > 0 {
+					if o.Rules == nil {
+						o.Rules = &profile.OverrideRules{}
+					}
+					o.Rules.Prepend = append(o.Rules.Prepend, p...)
+					o.Rules.Append = append(o.Rules.Append, a...)
+					o.Rules.Delete = append(o.Rules.Delete, d...)
+				}
+				if rm := e.Strs("node-remove"); len(rm) > 0 {
+					if o.Nodes == nil {
+						o.Nodes = &profile.OverrideNodes{}
+					}
+					o.Nodes.Remove = append(o.Nodes.Remove, rm...)
+				}
+				if o.Name == "" {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "give the override a name", Suggestion: "--name, or name: in --file"}
+				}
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/set", api.OverrideSet{Override: o, DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "enable", DryRun: true, Summary: "switch an override on",
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "override name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/enable", api.OverrideEnable{Name: e.Str("name"), Enabled: true, DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "disable", DryRun: true, Summary: "switch an override off (it is kept)",
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "override name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/enable", api.OverrideEnable{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "remove", DryRun: true, Summary: "remove an override",
+			Flags: []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "override name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/remove", api.OverrideName{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "move", DryRun: true, Summary: "put an override at another position (overrides apply in order, the first first)",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "override name"},
+				{Name: "to", Kind: KindInt, Required: true, Usage: "new position, 0 for first"},
+			},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.OverrideChange](ctx, e, http.MethodPost, "/v1/overrides/move", api.OverrideMove{Name: e.Str("name"), To: e.Int("to"), DryRun: dry(e)})
+			},
+			Human: humanOverrideChange,
+		},
+		{
+			Noun: "override", Verb: "import-cvr", DryRun: true,
+			Summary: "turn a Clash Verge Rev override file (rules, proxies or proxy-groups sequence file, or a Merge file) into one override; lists what it skips and why. Saves a recovery point first; preview with --dry-run",
+			Flags: []FlagSpec{
+				{Name: "file", Kind: KindString, Required: true, Usage: "the CVR file ('-' for stdin)"},
+				{Name: "kind", Kind: KindString, Usage: "rules, proxies, groups or merge (default: told from the file)"},
+				{Name: "name", Kind: KindString, Usage: "override name (default: the file name; an override with this name is replaced)"},
+				{Name: "scope", Kind: KindString, Usage: "all (default) or subscription:<name>"},
+			},
+			Example: `linker override import-cvr --file Rules.yaml --kind rules --dry-run`,
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				text, err := readInput(e, "file", "")
+				if err != nil {
+					return nil, err
+				}
+				name := e.Str("name")
+				if f := e.Str("file"); name == "" && f != "-" {
+					name = strings.TrimSuffix(filepath.Base(f), filepath.Ext(f))
+					for len(name) > 64 { // names are at most 64 bytes; cut at a character
+						_, size := utf8.DecodeLastRuneInString(name)
+						name = name[:len(name)-size]
+					}
+				}
+				return do[api.OverrideCVRResult](ctx, e, http.MethodPost, "/v1/overrides/import-cvr", api.OverrideImportCVR{YAML: text, Kind: e.Str("kind"), Name: name, Scope: e.Str("scope"), DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.OverrideCVRResult)
+				humanOverrideChange(w, r.OverrideChange)
+				for _, rs := range r.RuleSets {
+					fmt.Fprintf(w, "  + rule list %s\n", rs.Name)
+				}
+				for _, sk := range r.Skipped {
+					fmt.Fprintf(w, "  skipped %s: %s\n", sk.Item, sk.Reason)
+				}
+			},
+		},
+		{
 			Noun: "group", Verb: "select", Summary: "pick the member a select group uses (live, persisted)", DryRun: true,
 			Flags: []FlagSpec{
 				{Name: "group", Kind: KindString, Required: true, Usage: "group name"},
@@ -1624,6 +2036,23 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "ruleset", Verb: "list", Summary: "rule sets and GeoIP/GeoSite data Linker downloads: source, last update, size, last error",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return get[api.RuleSetList]("/v1/rulesets")(ctx, e)
+			},
+			Human: humanRuleSets,
+		},
+		{
+			Noun: "ruleset", Verb: "update", DryRun: true,
+			Summary: "download rule sets and GeoIP/GeoSite data now (all when no --name); a failed download keeps the copy from before",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "a name from `linker ruleset list`: a rule list, AS<number>, geoip-<country> or geosite-<category>"}},
+			Example: "linker ruleset update --name geoip-cn --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.RuleSetUpdateResult](ctx, e, http.MethodPost, "/v1/rulesets/update", api.RuleSetUpdate{Names: e.Strs("name"), DryRun: dry(e)})
+			},
+			Human: humanRuleSetUpdate,
+		},
+		{
 			Noun: "rulelist", Verb: "update", Summary: "download rule lists now (all when no --name)",
 			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "rule list name"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -1870,7 +2299,7 @@ func init() {
 		},
 		{
 			Noun: "profile", Verb: "restore", Summary: "preview a file or recovery point; apply only a previously reviewed preview", DryRun: true,
-			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "backup file to preview"}, {Name: "backup", Kind: KindString, Usage: "local recovery-point ID to preview"}, {Name: "apply", Kind: KindBool, Usage: "apply the reviewed preview, saving a full recovery point first"}, {Name: "preview", Kind: KindString, Usage: "preview ID from the first restore call; expires after ten minutes"}},
+			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "backup file to preview"}, {Name: "backup", Kind: KindString, Usage: "local recovery-point ID to preview"}, {Name: "apply", Kind: KindBool, Usage: "apply the reviewed preview, saving a full recovery point first"}, {Name: "preview", Kind: KindString, Usage: "preview ID from the first restore call; expires after ten minutes"}, {Name: "expect-revision", Kind: KindString, Usage: "with --backup: refuse unless the profile is still at this revision (undoing one change without undoing later ones)"}},
 			Run:   restoreProfileBackup, Human: humanRestoreBackup,
 		},
 		{
@@ -1898,7 +2327,7 @@ func init() {
 		},
 		{
 			Noun: "profile", Verb: "migrate", Summary: "import a detected configuration ID, saving a recovery point first", DryRun: true,
-			Flags: []FlagSpec{{Name: "from", Kind: KindString, Required: true, Usage: "configuration ID from profile detect; paths are not accepted"}, {Name: "preview", Kind: KindString, Usage: "optional preview ID from an earlier dry run; verifies the source has not changed"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts or dns.policy (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
+			Flags: []FlagSpec{{Name: "from", Kind: KindString, Required: true, Usage: "configuration ID from profile detect; paths are not accepted"}, {Name: "preview", Kind: KindString, Usage: "optional preview ID from an earlier dry run; verifies the source has not changed"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy or fake_ip_filter (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
 			Run:   migrateProfile, Human: humanMigratedProfile,
 		},
 		{
@@ -1940,7 +2369,7 @@ func init() {
 		{
 			Noun: "profile", Verb: "import-surge", DryRun: true,
 			Summary: "replace proxies, groups and rules with a converted Surge config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them",
-			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts or dns.policy (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy or fake_ip_filter (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				text, err := readInput(e, "file", "")
 				if err != nil {
@@ -1961,7 +2390,7 @@ func init() {
 		{
 			Noun: "profile", Verb: "import-clash", DryRun: true,
 			Summary: "replace proxies, groups and rules with a converted Clash/mihomo config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them",
-			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts or dns.policy (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy or fake_ip_filter (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				text, err := readInput(e, "file", "")
 				if err != nil {
@@ -2004,6 +2433,7 @@ func init() {
 			Run:     schemaRun,
 		},
 	}
+	commands = append(commands, webdavCommands()...)
 	addIfExists()
 	addExamples()
 }
@@ -2115,8 +2545,17 @@ var modes = []string{"rule", "global", "direct"}
 
 func humanNodes(w io.Writer, v any) {
 	list := v.(api.NodeList)
+	missing := 0
 	for _, n := range list.Nodes {
-		fmt.Fprintf(w, "%-28s %-12s %s:%d  %s\n", n.Name, n.Type, n.Server, n.Port, n.Source)
+		mark := ""
+		if n.MissingCredentials {
+			mark = "  [missing credentials]"
+			missing++
+		}
+		fmt.Fprintf(w, "%-28s %-12s %s:%d  %s%s\n", n.Name, n.Type, n.Server, n.Port, n.Source, mark)
+	}
+	if missing > 0 {
+		fmt.Fprintln(w, "missing credentials: restored without a password or key; it refuses connections until you import its share link again (linker node import --url -)")
 	}
 	if list.Truncated {
 		fmt.Fprintf(w, "… %d more (%d match; raise --limit or narrow with --q)\n", list.Total-len(list.Nodes), list.Total)
@@ -2233,13 +2672,17 @@ type exportWritten struct {
 // secrets).
 func writeFileMode(path string, data []byte, mode os.FileMode) error {
 	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, data, mode); err != nil {
-		return err
+	err := os.WriteFile(tmp, data, mode)
+	if err == nil {
+		err = os.Chmod(tmp, mode)
 	}
-	if err := os.Chmod(tmp, mode); err != nil {
-		return err
+	if err == nil {
+		err = os.Rename(tmp, path)
 	}
-	return os.Rename(tmp, path)
+	if err != nil {
+		_ = os.Remove(tmp) // no half-written file left behind
+	}
+	return err
 }
 
 // dnsView is `dns show`.
@@ -2522,5 +2965,31 @@ func humanModuleResult(w io.Writer, v any) {
 		if x.Change != nil {
 			humanChange(w, *x.Change)
 		}
+	}
+}
+
+func humanAutoBackup(w io.Writer, v any) {
+	a := v.(api.AutoBackup)
+	if !a.Supported {
+		fmt.Fprintln(w, "scheduled backups are not made here")
+		return
+	}
+	state := "off"
+	if a.Enabled {
+		state = "on"
+	}
+	only := ""
+	if a.OnlyWhenChanged {
+		only = ", only when the configuration changed"
+	}
+	fmt.Fprintf(w, "scheduled backups: %s, every %s, keep %d%s (%d kept now)\n", state, a.Interval, a.Keep, only, a.Backups)
+	if a.LastRun != nil {
+		fmt.Fprintf(w, "last backup: %s\n", a.LastRun.Local().Format("2006-01-02 15:04"))
+	}
+	if a.NextRun != nil {
+		fmt.Fprintf(w, "next: %s\n", a.NextRun.Local().Format("2006-01-02 15:04"))
+	}
+	if a.LastError != "" {
+		fmt.Fprintf(w, "last attempt failed (%d in a row): %s\n", a.Failures, a.LastError)
 	}
 }

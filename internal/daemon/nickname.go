@@ -47,6 +47,7 @@ func (s *Service) SetNickname(req api.Nickname) (api.Change, error) {
 		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
 	}
 	s.prof, s.rev = p, revision(p)
+	s.updateLogSecrets()
 	s.gatewayOn.Store(p.GatewayOn())
 	ch.Revision, ch.Applied = s.rev, true
 	return ch, nil

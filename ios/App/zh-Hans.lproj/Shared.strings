@@ -37,6 +37,11 @@
 "chg.nodes.imported" = "已导入 {count} 条线路";
 "chg.nodes.located" = "线路所在地区已更新";
 "chg.nodes.removed" = "已删除 {count} 条线路";
+"chg.override.disabled" = "已关闭覆写 {name}";
+"chg.override.enabled" = "已开启覆写 {name}";
+"chg.override.moved" = "已把覆写 {name} 移到第 {to} 位";
+"chg.override.removed" = "已删除覆写 {name}";
+"chg.override.set" = "已保存覆写 {name}";
 "chg.profile.clash" = "已用 Clash 配置替换";
 "chg.profile.replaced" = "已替换配置";
 "chg.profile.surge" = "已导入 Surge 配置";
@@ -109,6 +114,7 @@
 "imp.local.dns.direct" = "直连 DNS 服务器";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "按域名指定 DNS";
+"imp.local.fake_ip_filter" = "Fake IP 过滤";
 "imp.local.mode" = "模式";
 "imp.local.test_url" = "测速地址";
 "imp.localBody" = "默认保留你现在的，勾选后才用配置里的。";
@@ -152,6 +158,8 @@
 "loc.locateCurrent" = "定位当前线路：{name}";
 "loc.manual" = "手动添加";
 "loc.measured" = "按实际出口 IP 测得";
+"loc.missingCreds" = "缺凭据";
+"loc.missingCredsHint" = "从不含密钥的备份恢复，缺少密码或密钥，暂时不能连接。重新添加它的分享链接即可补上。";
 "loc.moreRegions" = "更多 {n} 个";
 "loc.nickname" = "改个名字";
 "loc.noGroup" = "不分组";
@@ -366,6 +374,14 @@
 "reason.rulelist.exists" = "已有名为 {name} 的规则列表";
 "reason.rulelist.fetch" = "无法下载规则列表";
 "reason.rulelist.fetch.hint" = "检查地址，或先开启 Linker，让它经线路下载。";
+"reason.settings.fake_ip_filter_entry" = "{entry} 不是有效的过滤条目：请用 example.com、+.example.com、*.example.com、geosite:分类 或 rule-set:名称";
+"reason.settings.fake_ip_filter_rule_set" = "{entry}：没有名为 {name} 的规则列表";
+"reason.settings.fake_ip_filter_too_many" = "Fake IP 过滤有 {count} 条，最多 {max} 条";
+"reason.settings.listen_conflict" = "端口 {port} 已被 Linker 的其他端口使用，请换一个";
+"reason.settings.listen_invalid" = "{addr} 不是有效地址：请填写 IP 地址和端口，例如 127.0.0.1:7892";
+"reason.settings.listen_not_local" = "「允许局域网设备连接」关闭时，{addr} 会让这个端口无密码地对局域网开放：请用 127.0.0.1，或先打开该开关";
+"reason.settings.tun_mtu" = "MTU {value} 超出范围：请填 {min} 到 {max}";
+"reason.settings.tun_stack" = "{value} 不是可用的网络栈：请选 system、gVisor 或 mixed";
 "reason.sub.exists" = "已有名为 {name} 的订阅";
 "reason.sub.exists.hint" = "换个名字，或先删除原来的。";
 "reason.sub.format" = "这个地址返回的不是订阅内容";

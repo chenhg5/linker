@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
@@ -66,6 +67,11 @@ func (s *Service) saveBackupLocked(reason string) (backup.Info, error) {
 		return backup.Info{}, errorf(api.CodeInvalid, "check the current profile", "cannot snapshot current configuration")
 	}
 	info, err := s.backupStore().Save(d, reason)
+	if errors.Is(err, backup.ErrNotPruned) {
+		// Saved: the change may go ahead; the folder just grows.
+		s.event("backup", "%v", err)
+		return info, nil
+	}
 	if err != nil {
 		return info, errorf(api.CodeInternal, "check free disk space and backup directory permissions; configuration was not replaced", "%v", err)
 	}
@@ -108,7 +114,7 @@ func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, e
 	defer s.mu.Unlock()
 	p, selected, mods := s.prof, s.personalSelectionsLocked(), s.backupModulesLocked()
 	if req.BackupID != "" {
-		d, err := s.backupStore().Read(req.BackupID)
+		d, err := s.readBackupDoc(req.BackupID)
 		if err != nil {
 			return api.BackupExport{}, errorf(api.CodeNotFound, "choose an ID from profile list-backups", "cannot read recovery point")
 		}
@@ -127,11 +133,11 @@ func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, e
 func (s *Service) ListBackups() (api.BackupList, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	list, err := s.backupStore().List()
+	list, unreadable, err := s.allBackupsLocked()
 	if err != nil {
 		return api.BackupList{}, errorf(api.CodeInternal, "check the backup directory", "cannot list recovery points")
 	}
-	return api.BackupList{Backups: list}, nil
+	return api.BackupList{Backups: list, Unreadable: unreadable}, nil
 }
 
 // checkRestoreLocked validates against current resources without changing
@@ -142,7 +148,18 @@ func (s *Service) checkRestoreLocked(p *profile.Profile, selected map[string]str
 		prevMetas, prevMods := s.swapModules(s.restoredModules(mods))
 		defer func() { s.swapModules(prevMetas, prevMods); s.layerFixup() }()
 	}
-	defer func() { s.st.Selected = prevSel; s.netOv = prevOv; s.wantSel = prevWant; s.compiledFiles = prevFiles }()
+	s.geoMu.Lock()
+	prevGeo := s.geoUsed
+	s.geoMu.Unlock()
+	defer func() {
+		s.st.Selected = prevSel
+		s.netOv = prevOv
+		s.wantSel = prevWant
+		s.compiledFiles = prevFiles
+		s.geoMu.Lock()
+		s.geoUsed = prevGeo
+		s.geoMu.Unlock()
+	}()
 	s.st.Selected = maps.Clone(selected)
 	n, known := s.Network()
 	s.netOv = overlayFor(p, n, known, prevOv)
@@ -166,6 +183,16 @@ func (s *Service) PreviewRestore(req api.RestorePreviewRequest) (api.RestorePrev
 }
 
 func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePreviewRequest) (out api.RestorePreview, retErr error) {
+	if req.WebDAVFile != "" {
+		if req.Data != "" || req.BackupID != "" {
+			return api.RestorePreview{}, errorf(api.CodeBadRequest, "provide data, backup_id or webdav_file, one of them", "one backup source is required")
+		}
+		data, err := s.webdavBackupData(ctx, req.WebDAVFile, req.Passphrase)
+		if err != nil {
+			return api.RestorePreview{}, err
+		}
+		req = api.RestorePreviewRequest{Data: data}
+	}
 	defer func() {
 		out.IssueDetails = backupMessages(out.Issues)
 		out.WarningDetails = backupMessages(out.Warnings)
@@ -175,11 +202,14 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if req.ExpectRevision != "" && req.ExpectRevision != s.rev {
+		return api.RestorePreview{}, reason(actFirst(errorf(api.CodeConflict, "open Backup & restore to see what restoring that point would undo", "the profile changed after that change (revision is %s, expected %s); undoing it now would also undo the later changes", s.rev, req.ExpectRevision)), api.ReasonProfileConflict)
+	}
 	var d *backup.Document
 	var err error
 	source := "before backup import"
 	if req.BackupID != "" {
-		d, err = s.backupStore().Read(req.BackupID)
+		d, err = s.readBackupDoc(req.BackupID)
 		source = "before rollback"
 	} else {
 		d, err = backup.Decode([]byte(req.Data))
@@ -203,6 +233,9 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	}
 	p.TUN = s.prof.TUN
 	out.Changes = append(backup.Diff(s.prof, p, s.personalSelectionsLocked(), d.Selected), backup.ModuleDiff(s.backupModulesLocked(), prep.Modules)...)
+	for _, name := range prep.MissingCredentials {
+		out.Warnings = append(out.Warnings, nodeNoCredentials+name)
+	}
 	for _, name := range prep.ModulesNoAddr {
 		out.Warnings = append(out.Warnings, moduleNoAddress+name)
 	}

@@ -36,6 +36,7 @@ import (
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
+	"github.com/chenhg5/linker/internal/secretstore"
 	"github.com/chenhg5/linker/internal/sysproxy"
 	"github.com/chenhg5/linker/internal/update"
 	"github.com/chenhg5/linker/internal/version"
@@ -57,6 +58,10 @@ func (osProxy) Get() (sysproxy.Status, error) { return sysproxy.Get() }
 
 // Config configures a Service.
 type Config struct {
+	// Secrets keeps the WebDAV password and backup passphrase; nil: the
+	// platform's (secretstore.Open), or the file store with
+	// LINKER_SECRETS=file. Tests pass a file store.
+	Secrets secretstore.Store
 	// MigrationSources overrides the source locations for isolated tests.
 	// It is independent of Home, which holds Linker's own configuration.
 	MigrationSources *migration.Detector
@@ -133,11 +138,27 @@ type state struct {
 	// HideMenuBarSpeed: the app's menu-bar icon shows no speed (an app
 	// preference, so not in the profile).
 	HideMenuBarSpeed bool `json:"hide_menu_bar_speed,omitempty"`
+	// ShowAtLogin: opened at login, the app shows its window (by default
+	// it starts silently in the tray). LightweightWindow: closing the
+	// window frees it. App preferences, so not in the profile.
+	ShowAtLogin       bool `json:"show_at_login,omitempty"`
+	LightweightWindow bool `json:"lightweight_window,omitempty"`
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
 	// GlobalHotkeys are desktop-only, local preferences, never profile data.
 	GlobalHotkeys map[string]string `json:"global_hotkeys,omitempty"`
+	// LogLevel is the log setting (log_level); empty: DefaultLogLevel.
+	LogLevel string `json:"log_level,omitempty"`
+	// Accent is the UI's accent colour (accent); empty: none chosen yet,
+	// api.DefaultAccent. A preference of this computer, so not in the
+	// profile.
+	Accent string `json:"accent,omitempty"`
+	// AutoBackup is the backup schedule and what it last did.
+	AutoBackup autoBackupState `json:"auto_backup,omitzero"`
+	// WebDAV is where backups are uploaded (the password is in the
+	// secret store, not here).
+	WebDAV webdavState `json:"webdav,omitzero"`
 	// Notifications: the categories the person turned on or off (an app
 	// preference); others follow api.NoteDefaults.
 	Notifications map[string]bool `json:"notifications,omitempty"`
@@ -174,6 +195,8 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
+	logs     *logRing // the latest log lines (logs.go)
+	logState logState
 	// fallbackNow is the member each fallback group used at the last look
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex
@@ -225,13 +248,19 @@ type Service struct {
 	platform string
 	netOv    netOverlay
 	regions  regionCache
+	unlock   unlockState
 	icons    *appicon.Cache
 	speed    speedState
 	events   eventLog
 	notes    noteStore
 	// layers is what the last build laid over the profile (layers.go);
 	// layerSkipped notes layers left out, so it is said once.
-	layers       layerView
+	layers layerView
+	ovr    overrideView
+	// builtRules are the rule layers of the latest build (ruleLayers);
+	// runRules those of the config the core runs (startCore).
+	builtRules   map[string]string
+	runRules     atomic.Pointer[map[string]string]
 	layerSkipped map[string]bool
 	// mods is each module's content (read once), modView how the last
 	// build used it, modPreviews modules waiting to be added (modules.go).
@@ -239,14 +268,37 @@ type Service struct {
 	modView     map[string]modView
 	modPreviews map[string]*modPreview
 	// clock is time.Now, or a test's clock.
-	clock  func() time.Time
-	alerts alertWatch
+	clock func() time.Time
+	// secrets keeps the WebDAV password and backup passphrase
+	// (secretsStore opens it on first use).
+	secrets     secretstore.Store
+	secretsOnce sync.Once
+	// extraSecrets are secrets known only at run time (the WebDAV password
+	// and passphrase once used), masked in the log too.
+	extraSecrets []string
+	// autoBackupRun keeps scheduled backups one at a time;
+	// autoBackupFrom is when the loop's start delay is over;
+	// autoBackupTimes, in tests, replaces the start delay and the tick.
+	autoBackupRun   sync.Mutex
+	autoBackupFrom  time.Time
+	autoBackupTimes func() (delay, tick time.Duration)
+	alerts          alertWatch
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string
 	// compiledFiles are the rule list files the last build used.
 	compiledFiles map[string]compile.LocalRuleSet
-	traceURL      atomic.Value // string
+	// geoUsed are the geo rule sets the last build used (rulesets.go).
+	geoMu   sync.Mutex
+	geoUsed []compile.GeoSet
+	// builtGeo are the geo sets of the latest build: a preview's are not
+	// recorded, only those of a build the core loads.
+	builtGeo []compile.GeoSet
+	// updMu lets one rule set or rule list update run at a time.
+	updMu sync.Mutex
+	// storeMu guards writing a rule set copy and its metadata.
+	storeMu  sync.Mutex
+	traceURL atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
 	// networksetup on macOS, too slow for once-a-second polling.
@@ -265,8 +317,10 @@ type Service struct {
 	st              state
 	subs            map[string]*subCache
 	lastErr         string
-	startIssue      *api.StartIssue
-	warnings        []string
+	// lastDiagnosis is the last Diagnose result, for Diagnostics.
+	lastDiagnosis *api.Diagnosis
+	startIssue    *api.StartIssue
+	warnings      []string
 }
 
 // privateAddr returns a free loopback address for the core's stats API.
@@ -324,7 +378,8 @@ func New(cfg Config) (*Service, error) {
 		return nil, errors.New("daemon: no core")
 	}
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
-		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}}
+		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing(),
+		secrets: cfg.Secrets}
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
 	s.netChanged = make(chan struct{}, 1)
 	if s.mobile() {
@@ -368,6 +423,7 @@ func New(cfg Config) (*Service, error) {
 	s.speed.load(filepath.Join(cfg.Home, "speeds.json"))
 	s.usage.load(filepath.Join(cfg.Home, "stats.json"))
 	s.delays.load(filepath.Join(cfg.Home, "delays.json"))
+	s.loadUnlock()
 	if exe, err := os.Executable(); err == nil {
 		if real, err := filepath.EvalSymlinks(exe); err == nil {
 			exe = real
@@ -410,6 +466,11 @@ func New(cfg Config) (*Service, error) {
 	s.notes.settings = maps.Clone(s.st.Notifications)
 	for _, sub := range p.Subscriptions {
 		s.loadSub(sub.Name)
+	}
+	s.applyLogLevel()
+	s.updateLogSecrets()
+	if ls, ok := cfg.Core.(core.LogSource); ok {
+		ls.SetLogSink(s.coreLogSink)
 	}
 	return s, nil
 }
@@ -464,6 +525,7 @@ func (s *Service) saveSub(name string, c *subCache) error {
 	if err := os.MkdirAll(filepath.Dir(s.subPath(name)), 0o700); err != nil {
 		return err
 	}
+	s.updateLogSecrets()
 	return os.WriteFile(s.subPath(name), b, 0o600)
 }
 
@@ -487,8 +549,23 @@ func actFirst(e *api.Error) *api.Error {
 // build resolves, compiles and checks p, with the network policy's
 // overlay (mode, lines) on top.
 func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result, []byte, error) {
+	// Overrides' groups and rules are applied before the layers, so the
+	// applied copy no longer carries them: check them here.
+	if errs := p.CheckOverrides(); len(errs) > 0 {
+		return nil, nil, nil, errorf(api.CodeInvalid, "fix the overrides; `linker profile check` shows every problem", "%v", errors.Join(errs...))
+	}
 	p = s.withOverlay(p)
+	if c := s.ovr.owner.Clashes; len(c) > 0 {
+		var errs []error
+		for _, w := range c {
+			errs = append(errs, &profile.OverrideError{Override: w.Override, Code: w.Code, Msg: w.Text})
+		}
+		return nil, nil, nil, errorf(api.CodeInvalid, "rename the group or delete the existing one in the same override", "%v", errors.Join(errs...))
+	}
 	r, err := s.resolve(p)
+	if err == nil {
+		r.OverrideWarnings = append(slices.Clone(s.ovr.warnings), r.OverrideWarnings...)
+	}
 	if err != nil {
 		e := errorf(api.CodeInvalid, "fix the profile; `linker profile check` shows every problem", "%v", err)
 		if errors.Is(err, profile.ErrCycle) {
@@ -519,10 +596,34 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
+	s.builtGeo = res.GeoSets // recorded when this build is loaded (startCore)
+	// Override warnings (operations matching nothing now, fields a node
+	// does not use, certificate checks turned off) and keys this version
+	// does not know are shown with the compile warnings.
+	for _, w := range r.OverrideWarnings {
+		text := fmt.Sprintf("override %q: %s", w.Override, w.Text)
+		if w.Node != "" {
+			text = fmt.Sprintf("override %q, node %q: %s", w.Override, w.Node, w.Text)
+		}
+		res.Warnings = append(res.Warnings, text)
+	}
+	for _, k := range slices.Sorted(maps.Keys(p.Extra)) {
+		res.Warnings = append(res.Warnings, fmt.Sprintf("unknown profile key %q: ignored (a typo, or a setting of a newer Linker; it is kept when the profile is saved)", k))
+	}
 	cfg := res.JSON()
-	if err := s.core.Check(cfg); err != nil {
+	var names []string
+	if rc, ok := s.core.(core.RuleChecker); ok {
+		names, err = rc.CheckRules(cfg)
+	} else {
+		err = s.core.Check(cfg)
+	}
+	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "this build may lack a protocol (see build tags) or the config uses an unsupported option", "%v", err)
 	}
+	s.builtRules = ruleLayers(names, res.RuleOrigin, func(i int) string {
+		id, _ := s.layers.layerOf(i, s.ovr.owner)
+		return id
+	})
 	return r, res, cfg, nil
 }
 
@@ -557,6 +658,7 @@ func (s *Service) apply(p *profile.Profile, dry bool, sm summary) (api.Change, e
 }
 
 func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupReason string) (api.Change, error) {
+	clearRestoredMarks(p)
 	// The new profile may bring other network policies: build with the
 	// overlay it gives, and keep that only if the change is applied.
 	prevOv := s.netOv
@@ -583,11 +685,15 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		}
 		currentOverlay := s.netOv
 		s.netOv = prevOv
-		_, backupErr := s.saveBackupLocked(backupReason)
+		info, backupErr := s.saveBackupLocked(backupReason)
 		s.netOv = currentOverlay
 		if backupErr != nil {
 			s.netOv = prevOv
 			return api.Change{}, backupErr
+		}
+		if info.ID != "" {
+			at := info.CreatedAt
+			ch.BackupID, ch.BackupAt = info.ID, &at
 		}
 	}
 	if err := p.Save(s.profilePath()); err != nil {
@@ -595,6 +701,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
 	}
 	s.prof, s.rev, s.warnings = p, ch.Revision, res.Warnings
+	s.updateLogSecrets()
 	s.gatewayOn.Store(p.GatewayOn())
 	ch.Applied = true
 	if s.core.Running() {
@@ -614,7 +721,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		if err := s.pickCore(p); err != nil {
 			return ch, err
 		}
-		if err := s.core.Start(cfg); err != nil {
+		if err := s.startCore(cfg); err != nil {
 			s.lastErr = err.Error()
 			return ch, actFirst(errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err))
 		}
@@ -724,13 +831,13 @@ func (s *Service) handOffToHelper() {
 			err = sw.UseRemote(true)
 		}
 		if err == nil {
-			err = s.core.Start(cfg)
+			err = s.startCore(cfg)
 		}
 		if err != nil {
 			s.event("update", "could not hand the core to the Linker Helper (%v); the proxy pauses during the update", err)
 			// Back inside Linker, as before.
 			if sw.Remoted() && sw.UseRemote(false) == nil {
-				_ = s.core.Start(cfg)
+				_ = s.startCore(cfg)
 			}
 			return
 		}
@@ -791,7 +898,7 @@ func (s *Service) Status() api.Status {
 	st := api.Status{
 		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
 		Running: s.core.Running(), Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
-		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform},
+		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform, AutoBackup: s.autoBackupSupported(), Unlock: !s.mobile()},
 		NetworkPolicy: s.netOv.policy,
 		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}
@@ -811,6 +918,7 @@ func (s *Service) Status() api.Status {
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
 	st.Helper = s.helperState()
+	st.Accent, st.AccentChosen = s.accentLocked()
 	if st.Helper != "" && s.installHelper == nil && s.helperSetup.Command != "" {
 		hs := s.helperSetup
 		st.HelperSetup = &hs
@@ -841,7 +949,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	if err := s.pickCore(s.prof); err != nil {
 		return api.Change{}, err
 	}
-	if err := s.core.Start(cfg); err != nil {
+	if err := s.startCore(cfg); err != nil {
 		s.lastErr = err.Error()
 		s.startIssue = nil
 		hint := "check that remote rule sets can be downloaded"
@@ -860,6 +968,9 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 				e.Suggestion = "another program uses " + issue.Listen + "; quit it, or `linker settings set --listen " + free + "`, then start again"
 			case "browser_listen":
 				e.Suggestion = "another program uses " + issue.Listen + "; quit it, or set browser_listen to " + free + " (PUT /v1/settings or the Profile page), then start again"
+			case "socks_listen", "http_listen":
+				flag := strings.ReplaceAll(issue.Setting, "_", "-")
+				e.Suggestion = "another program uses " + issue.Listen + "; quit it, move this port to " + free + " (`linker settings set --" + flag + " " + free + "`) or turn it off in Settings, then start again"
 			default:
 				e.Suggestion = "another program uses " + issue.Listen + "; quit it and start again"
 			}
@@ -902,8 +1013,10 @@ func (s *Service) currentStartIssue() *api.StartIssue {
 	if i == nil || s.core.Running() {
 		return nil
 	}
-	if (i.Setting == "listen" && s.prof.Listen != i.Listen) || (i.Setting == "browser_listen" && s.prof.BrowserListen != i.Listen) {
-		return nil
+	for _, l := range listenSettings(s.prof) {
+		if i.Setting == l[0] && l[1] != i.Listen {
+			return nil
+		}
 	}
 	return i
 }
@@ -923,6 +1036,9 @@ func (s *Service) StopPreview() api.Change {
 
 // Stop stops the core and restores the system proxy if Linker set it.
 func (s *Service) Stop() (api.Change, error) {
+	// A service check needs the core: stop it first, so its lines do not
+	// come back as failed (and cached so) because the core went away.
+	s.stopUnlockRun()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	ch := sum(api.SumCoreStopped, "core stopped").change(api.Change{Applied: true, Revision: s.rev})
@@ -1127,7 +1243,11 @@ func (s *Service) PutProfile(req api.Profile) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	if err := mergeSecrets(p, s.prof); err != nil {
+	kept, err := mergeSecrets(p, s.prof)
+	if err != nil {
+		return api.Change{}, err
+	}
+	if err := s.keepSecrets(p, kept); err != nil {
 		return api.Change{}, err
 	}
 	return s.applyConfig(p, req.DryRun, sum(api.SumProfileReplaced, "profile replaced"), "before profile replacement")
@@ -1143,7 +1263,11 @@ func (s *Service) CheckProfile(yamlText string) (api.Change, error) {
 		if p, err = profile.Parse([]byte(yamlText)); err != nil {
 			return api.Change{}, errorf(api.CodeInvalid, "", "%v", err)
 		}
-		if err := mergeSecrets(p, s.prof); err != nil {
+		kept, err := mergeSecrets(p, s.prof)
+		if err != nil {
+			return api.Change{}, err
+		}
+		if err := s.keepSecrets(p, kept); err != nil {
 			return api.Change{}, err
 		}
 	}
@@ -1195,6 +1319,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 			}
 		}
 	}
+	off := s.fitOverrides(p)
 	before := s.prof
 	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumProfileClash, "profile replaced from Clash config"), "before Clash import")
 	if err != nil {
@@ -1216,7 +1341,98 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	for _, g := range p.Groups {
 		res.GroupNames = append(res.GroupNames, g.Name)
 	}
+	res.Overrides = s.keptOverrides(p, off)
 	return res, nil
+}
+
+// fitOverrides switches off, in p, the overrides that no longer fit its
+// routing after an import, so the import is not refused for an override
+// the person may not remember: a rule naming a group the configuration
+// does not have, a group name it now uses. Each is tried on top of the
+// ones before it, in order. It returns why each was switched off. When the
+// imported routing fails without any override, nothing is switched off:
+// that error is the configuration's. Callers hold s.mu.
+func (s *Service) fitOverrides(p *profile.Profile) map[string]string {
+	fits := func(q *profile.Profile) error {
+		if errs := q.CheckOverrides(); len(errs) > 0 {
+			return errors.Join(errs...)
+		}
+		applied, owner, _ := q.WithOverrideRoutes()
+		if len(owner.Clashes) > 0 {
+			return errors.New(owner.Clashes[0].Text)
+		}
+		_, err := s.resolve(applied)
+		return err
+	}
+	var on []int
+	for i, o := range p.Overrides {
+		if o.On() {
+			on = append(on, i)
+		}
+	}
+	if len(on) == 0 || fits(p) == nil {
+		return nil
+	}
+	f := false
+	trial := p.Clone()
+	for _, i := range on {
+		trial.Overrides[i].Enabled = &f
+	}
+	if fits(trial) != nil {
+		return nil
+	}
+	off := map[string]string{}
+	t := true
+	for _, i := range on {
+		trial.Overrides[i].Enabled = &t
+		if err := fits(trial); err != nil {
+			trial.Overrides[i].Enabled = &f
+			p.Overrides[i].Enabled = &f
+			off[p.Overrides[i].Name] = strings.TrimSpace(err.Error())
+		}
+	}
+	return off
+}
+
+// keptOverrides lists p's overrides, which an import keeps, each with the
+// warnings resolving p gives it (operations that no longer match the
+// imported routing) and, for those fitOverrides switched off, why.
+// Callers hold s.mu.
+func (s *Service) keptOverrides(p *profile.Profile, off map[string]string) []api.KeptOverride {
+	if len(p.Overrides) == 0 {
+		return nil
+	}
+	applied, owner, warns := p.WithOverrideRoutes()
+	for _, c := range owner.Clashes {
+		warns = append(warns, c)
+	}
+	// The import was applied (or previewed) with p, so p resolves; an
+	// error here would have refused the import before.
+	if r, err := s.resolve(applied); err == nil {
+		warns = append(warns, r.OverrideWarnings...)
+	}
+	var out []api.KeptOverride
+	for _, o := range p.Overrides {
+		k := api.KeptOverride{Name: o.Name, Scope: o.Scope, Enabled: o.On()}
+		if why, ok := off[o.Name]; ok {
+			k.SwitchedOff = true
+			k.Warnings = append(k.Warnings, "switched off: it no longer fits the imported routing: "+why)
+		}
+		for _, w := range warns {
+			if w.Override != o.Name {
+				continue
+			}
+			text := w.Text
+			if w.Node != "" {
+				text = fmt.Sprintf("node %q: %s", w.Node, w.Text)
+			}
+			if !slices.Contains(k.Warnings, text) {
+				k.Warnings = append(k.Warnings, text)
+			}
+		}
+		out = append(out, k)
+	}
+	return out
 }
 
 // SetMode switches rule / global / direct.
@@ -1244,29 +1460,19 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 	if err != nil {
 		return api.NodeList{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
-	inProfile := map[string]bool{}
-	for _, e := range s.prof.Proxies {
-		if n, err := e.Resolve(); err == nil {
-			inProfile[n.Name] = true
-		}
-	}
 	out := api.NodeList{Nodes: []api.NodeInfo{}}
 	for _, n := range r.Nodes {
+		// The resolver knows where each node came from, also a node an
+		// override added or one renamed <subscription>/<name>.
 		src := "profile"
-		if !inProfile[n.Name] {
-			src = "subscription"
-			for _, sub := range s.prof.Subscriptions {
-				for _, sn := range s.subNodes(sub.Name) {
-					if sn.Name == n.Name || sub.Name+"/"+sn.Name == n.Name {
-						src = "subscription:" + sub.Name
-					}
-				}
-			}
+		if from := r.Sources[n.Name]; from != profile.LinesFromProfile && from != "" {
+			src = from
 		}
 		if !secrets {
 			n = n.Redacted()
 		}
-		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src, Via: r.Chains[n.Name]})
+		mark := r.NodeMarks[n.Name]
+		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src, Via: r.Chains[n.Name], AddedBy: mark.Added, ChangedBy: mark.Changed})
 	}
 	return out, nil
 }
@@ -1302,6 +1508,17 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 	res := api.ImportResult{Format: parsed.Format, Skipped: parsed.Skipped, Imported: []string{}}
 	var fresh []node.Node
 	for _, n := range parsed.Nodes {
+		// A node restored without credentials is filled in by the same
+		// node (name and destination) with them: its place in groups and
+		// rules stays.
+		if i := slices.IndexFunc(p.Proxies, func(e profile.ProxyEntry) bool {
+			return e.URI == "" && e.Node.MissingCredentials && e.Node.Name == n.Name && node.SameDestination(e.Node, n)
+		}); i >= 0 && n.Supplies(fillFields(p.Proxies[i].Node, n)) {
+			n.MissingCredentials, n.MissingFields = false, nil
+			p.Proxies[i] = profile.ProxyEntry{Node: n}
+			res.Filled = append(res.Filled, n.Name)
+			continue
+		}
 		k := nodeKey(n)
 		if name, ok := have[k]; ok {
 			res.Skipped = append(res.Skipped, node.SkippedItem{Item: n.Name, Reason: fmt.Sprintf("already in the profile as %q", name)})
@@ -1315,7 +1532,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		p.Proxies = append(p.Proxies, profile.ProxyEntry{Node: n})
 		res.Imported = append(res.Imported, n.Name)
 	}
-	if len(nodes) == 0 {
+	if len(nodes) == 0 && len(res.Filled) == 0 {
 		if len(parsed.Nodes) > 0 {
 			// Every node is there already: nothing to do, not an error.
 			res.Change = unchanged(sum(api.SumNodesImported, "imported %d node(s)", "count", 0).change(api.Change{DryRun: req.DryRun, Applied: !req.DryRun, Revision: s.rev}))
@@ -1331,7 +1548,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		}
 	}
 	before := s.prof
-	ch, err := s.apply(p, req.DryRun, sum(api.SumNodesImported, "imported %d node(s)", "count", len(nodes)))
+	ch, err := s.apply(p, req.DryRun, sum(api.SumNodesImported, "imported %d node(s)", "count", len(nodes)+len(res.Filled)))
 	if err == nil && ch.Applied {
 		if sel := s.autoPick(before, "lines imported"); sel != nil {
 			ch.Selected = sel
@@ -1713,10 +1930,10 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 	if err != nil {
 		return nil, errorf(api.CodeBadRequest, "", "%v", err)
 	}
-	// Rule indexes are the person's rules; a temporary rule's line says
-	// which layer it is instead.
+	// Rule indexes are the person's rules; a temporary rule's, a module's
+	// or an override's line says which layer it is instead.
 	if ex.RuleIndex != nil {
-		id, i := s.layers.layerOf(*ex.RuleIndex)
+		id, i := s.layers.layerOf(*ex.RuleIndex, s.ovr.owner)
 		if id != "" {
 			ex.RuleIndex, ex.Layer = nil, id
 		} else {
@@ -2022,7 +2239,27 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 	if len(due) > 0 {
 		_, _ = s.UpdateSubscriptions(ctx, due)
 	}
-	if lists := s.dueRuleLists(); len(lists) > 0 {
-		_, _ = s.UpdateRuleLists(ctx, lists)
+	if due := s.dueRuleSets(); len(due) > 0 {
+		_, _ = s.updateRuleSets(ctx, due, false, false)
+	}
+}
+
+// fillFields is what an imported node must have to fill the marked node
+// m: the fields m is missing, or for a mark without that list, whatever
+// credentials the imported node has (none: it fills nothing).
+func fillFields(m, n node.Node) []string {
+	if len(m.MissingFields) > 0 {
+		return m.MissingFields
+	}
+	return n.CredentialFields()
+}
+
+// clearRestoredMarks drops node.MissingCredentials from nodes that have
+// their credentials again (given by hand after a restore).
+func clearRestoredMarks(p *profile.Profile) {
+	for i := range p.Proxies {
+		if n := &p.Proxies[i].Node; n.MissingCredentials && n.Supplies(n.MissingFields) {
+			n.MissingCredentials, n.MissingFields = false, nil
+		}
 	}
 }

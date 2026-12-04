@@ -37,6 +37,11 @@
 "chg.nodes.imported" = "Imported {count, plural, one {# line} other {# lines}}";
 "chg.nodes.located" = "Line regions updated";
 "chg.nodes.removed" = "Removed {count, plural, one {# line} other {# lines}}";
+"chg.override.disabled" = "Override {name} switched off";
+"chg.override.enabled" = "Override {name} switched on";
+"chg.override.moved" = "Override {name} moved to position {to}";
+"chg.override.removed" = "Override {name} removed";
+"chg.override.set" = "Override {name} saved";
 "chg.profile.clash" = "Configuration replaced from the Clash config";
 "chg.profile.replaced" = "Configuration replaced";
 "chg.profile.surge" = "Surge config imported";
@@ -109,6 +114,7 @@
 "imp.local.dns.direct" = "Direct DNS servers";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "DNS by domain";
+"imp.local.fake_ip_filter" = "Fake IP filter";
 "imp.local.mode" = "Mode";
 "imp.local.test_url" = "Speed test URL";
 "imp.localBody" = "Linker keeps yours unless you tick one.";
@@ -152,6 +158,8 @@
 "loc.locateCurrent" = "Show the current line: {name}";
 "loc.manual" = "Added by hand";
 "loc.measured" = "Checked from its real exit IP";
+"loc.missingCreds" = "Missing credentials";
+"loc.missingCredsHint" = "Restored from a backup without its password or key: it refuses connections. Add its share link again to fill it in.";
 "loc.moreRegions" = "{n} more";
 "loc.nickname" = "Rename";
 "loc.noGroup" = "None";
@@ -366,6 +374,14 @@
 "reason.rulelist.exists" = "A rule list named {name} already exists";
 "reason.rulelist.fetch" = "Could not download the rule list";
 "reason.rulelist.fetch.hint" = "Check the address, or turn Linker on so it can download through a line.";
+"reason.settings.fake_ip_filter_entry" = "{entry} is not a Fake IP filter entry: use example.com, +.example.com, *.example.com, geosite:category or rule-set:name";
+"reason.settings.fake_ip_filter_rule_set" = "{entry}: there is no rule list named {name}";
+"reason.settings.fake_ip_filter_too_many" = "The Fake IP filter has too many entries ({count}); the limit is {max}";
+"reason.settings.listen_conflict" = "Port {port} is already one of Linker's ports: choose another";
+"reason.settings.listen_invalid" = "{addr} is not a valid address: give an IP address and a port, e.g. 127.0.0.1:7892";
+"reason.settings.listen_not_local" = "{addr} would open this port to your network without a password while “Allow devices on your network” is off: use 127.0.0.1, or turn that on";
+"reason.settings.tun_mtu" = "MTU {value} is out of range: use {min} to {max}";
+"reason.settings.tun_stack" = "{value} is not a network stack: choose system, gVisor or mixed";
 "reason.sub.exists" = "A subscription named {name} already exists";
 "reason.sub.exists.hint" = "Pick another name, or remove the old one first.";
 "reason.sub.format" = "That address does not return a subscription";

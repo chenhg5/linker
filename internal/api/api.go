@@ -103,7 +103,20 @@ type Status struct {
 	// Features are optional parts of Linker this build and platform
 	// offer. Clients hide what is not offered.
 	Features Features `json:"features"`
+	// Accent is the UI's accent colour (one of Accents), kept by the
+	// daemon so the app and the LAN web UI share it; DefaultAccent until
+	// someone picks one. AccentChosen: someone picked one (clients that
+	// kept their own choice send it once while this is false).
+	Accent       string `json:"accent,omitempty"`
+	AccentChosen bool   `json:"accent_chosen,omitempty"`
 }
+
+// Accents are the UI's accent colours; DefaultAccent is used until one is
+// chosen (and by daemons older than the setting).
+var Accents = []string{"mist", "sage", "mint", "clay", "mono"}
+
+// DefaultAccent is the accent colour nobody picked.
+const DefaultAccent = "mist"
 
 // Features says which optional parts of Linker work here.
 type Features struct {
@@ -114,6 +127,12 @@ type Features struct {
 	// app (the core runs in the system VPN; there is no system proxy,
 	// Linker Helper, LAN port or update check), and empty on a desktop.
 	Platform string `json:"platform,omitempty"`
+	// AutoBackup: scheduled backups (GET /v1/backups/schedule) are made
+	// here. Not on the phones.
+	AutoBackup bool `json:"auto_backup,omitempty"`
+	// Unlock: service checks (/v1/unlock) work here. False inside the
+	// phone apps, where those endpoints answer unsupported.
+	Unlock bool `json:"unlock"`
 }
 
 // Change is the result of a state-changing request.
@@ -144,6 +163,10 @@ type Change struct {
 	// ChangesMore counts the items left out of Changes, which keeps the
 	// first MaxChangeItems (an import of thousands of lines).
 	ChangesMore int `json:"changes_more,omitempty"`
+	// BackupID and BackupAt name the recovery point saved just before the
+	// change, when it saved one: what an Undo restores.
+	BackupID string     `json:"backup_id,omitempty"`
+	BackupAt *time.Time `json:"backup_at,omitempty"`
 }
 
 // MaxChangeItems bounds Change.Changes.
@@ -216,6 +239,12 @@ type NodeInfo struct {
 	Source string `json:"source"` // "profile" or "subscription:<name>"
 	// Via is the node or group this node connects through, if any.
 	Via string `json:"via,omitempty"`
+	// AddedBy is the override that added the node (docs/profile.md,
+	// "Overrides"); ChangedBy are the overrides whose patches changed it,
+	// each with the fields it changed (names only, never values; "via"
+	// when it sends the node via another one).
+	AddedBy   string               `json:"added_by,omitempty"`
+	ChangedBy []profile.NodeChange `json:"changed_by,omitempty"`
 }
 
 // NodeShare is GET /v1/nodes/share?name=<node>[&secrets=true]: one
@@ -249,6 +278,9 @@ type ImportResult struct {
 	Format   string             `json:"format"`
 	Imported []string           `json:"imported"`
 	Skipped  []node.SkippedItem `json:"skipped,omitempty"`
+	// Filled are nodes restored without credentials (missing_credentials)
+	// that an imported node of the same name and destination filled in.
+	Filled []string `json:"filled,omitempty"`
 }
 
 // NamesRequest names nodes, rules or subscriptions.
@@ -318,6 +350,14 @@ type SubscriptionAdd struct {
 	// Update fetches the subscription right away.
 	Update bool `json:"update,omitempty"`
 	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// SubscriptionInstall is a subscription from a one-click import link
+// (linker://install-config; not an HTTP route: the app runs it after the
+// person allows it). URL carries the provider's token.
+type SubscriptionInstall struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
 }
 
 // SubscriptionInfo is one entry of GET /v1/subscriptions.
@@ -408,7 +448,7 @@ type SubscriptionUpdateResult struct {
 // StartIssue is a start failure with a known fix.
 type StartIssue struct {
 	Reason     string `json:"reason"`  // port_in_use
-	Setting    string `json:"setting"` // listen or browser_listen
+	Setting    string `json:"setting"` // listen, browser_listen, socks_listen or http_listen
 	Listen     string `json:"listen"`  // the busy address
 	FreeListen string `json:"free_listen,omitempty"`
 }
@@ -431,6 +471,11 @@ const (
 // RuleList is GET /v1/rules.
 type RuleList struct {
 	Rules []RuleInfo `json:"rules"`
+	// Overrides are the rules overrides add, with where they go among
+	// Rules: the order in force is device rules, temporary rules and
+	// modules, the overrides' prepended rules, the profile's own rules,
+	// the overrides' appended rules, then the final MATCH.
+	Overrides []OverrideRule `json:"overrides,omitempty"`
 }
 
 // Rule sources: which page wrote a rule, or the role it plays.
@@ -451,6 +496,21 @@ type RuleInfo struct {
 	profile.Rule
 	Source string `json:"source,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// RemovedBy is the override that deletes this rule from the rules in
+	// force (it stays in the profile; switching the override off brings
+	// it back).
+	RemovedBy string `json:"removed_by,omitempty"`
+}
+
+// OverrideRule is a rule an override adds, in RuleList.Overrides: read
+// only here, it is edited in its override. Before is the index in
+// RuleList.Rules of the rule it goes before (the length of Rules for
+// none); several with the same Before keep their order.
+type OverrideRule struct {
+	profile.Rule
+	Override string `json:"override"`
+	Before   int    `json:"before"`
+	Error    string `json:"error,omitempty"`
 }
 
 // RuleTypes is GET /v1/rules/types: what a rule editor can offer.
@@ -572,6 +632,23 @@ type ClashImportResult struct {
 	// their lines join MainGroup so they stay selectable.
 	SubscriptionsJoin []string `json:"subscriptions_join,omitempty"`
 	MainGroup         string   `json:"main_group,omitempty"`
+	// Overrides are the profile's overrides: the import keeps them and
+	// applies them to the imported routing. Warnings say what of them
+	// no longer matches (or no longer fits) the result.
+	Overrides []KeptOverride `json:"overrides,omitempty"`
+}
+
+// KeptOverride is an override an import keeps.
+type KeptOverride struct {
+	Name    string `json:"name"`
+	Scope   string `json:"scope"`
+	Enabled bool   `json:"enabled"`
+	// SwitchedOff: the override no longer fits the imported routing (a
+	// rule naming a group that is gone, a group name the configuration
+	// now has), so the import switched it off; Warnings say why. Its
+	// operations are kept: fix and switch it on again.
+	SwitchedOff bool     `json:"switched_off,omitempty"`
+	Warnings    []string `json:"warnings,omitempty"`
 }
 
 // ClashReplaced counts the current profile's own nodes, groups and rules
@@ -614,6 +691,12 @@ type Request struct {
 	// last hop of Chain).
 	Via    string `json:"via,omitempty"`
 	Active bool   `json:"active,omitempty"`
+	// Layer is where the rule the connection matched comes from, as
+	// route explain says it: "override:<name>" (an override's rule),
+	// "module:<name>", a temporary rule's id; empty for the person's own
+	// rules, the final rule, or when not known (the configuration
+	// changed since).
+	Layer string `json:"layer,omitempty"`
 	// Why the connection failed, if it did, comes from core.Connection:
 	// error (the node and the kind of failure) and error_code (ReasonConn*).
 }
@@ -728,13 +811,28 @@ type CloseRequest struct {
 // Settings is GET/PUT /v1/settings: the everyday options, so a person
 // never has to edit the profile YAML for them.
 type Settings struct {
-	TUNPreserveTailscale *bool    `json:"tun_preserve_tailscale,omitempty"`
-	Listen               string   `json:"listen"`
-	AllowLAN             bool     `json:"allow_lan"`
-	BrowserListen        string   `json:"browser_listen"`
-	TestURL              string   `json:"test_url"`
-	DNSRemote            []string `json:"dns_remote"`
-	DNSDirect            []string `json:"dns_direct"`
+	TUNPreserveTailscale *bool  `json:"tun_preserve_tailscale,omitempty"`
+	Listen               string `json:"listen"`
+	AllowLAN             bool   `json:"allow_lan"`
+	BrowserListen        string `json:"browser_listen"`
+	// SOCKSListen and HTTPListen are the extra SOCKS-only and HTTP-only
+	// ports ("" = off). GET always gives them; a PUT that leaves one out
+	// (an older client) keeps it.
+	SOCKSListen *string `json:"socks_listen,omitempty"`
+	HTTPListen  *string `json:"http_listen,omitempty"`
+	// IPv6, TUNStack, TUNMTU and TUNStrictRoute: GET gives the values in
+	// force (ipv6 true, stack mixed, mtu 0 = the core's default, strict
+	// route true when not set); a PUT that leaves one out keeps it.
+	IPv6           *bool   `json:"ipv6,omitempty"`
+	TUNStack       *string `json:"tun_stack,omitempty"`
+	TUNMTU         *int    `json:"tun_mtu,omitempty"`
+	TUNStrictRoute *bool   `json:"tun_strict_route,omitempty"`
+	// FakeIPFilter: names that keep real answers while Fake IP is on
+	// (Clash syntax). GET always gives it; a PUT without it keeps it.
+	FakeIPFilter *[]string `json:"fake_ip_filter,omitempty"`
+	TestURL      string    `json:"test_url"`
+	DNSRemote    []string  `json:"dns_remote"`
+	DNSDirect    []string  `json:"dns_direct"`
 	// DNSHosts and DNSPolicy are dns.hosts and dns.policy. On PUT, leaving
 	// one out keeps it; an empty map or list clears it.
 	DNSHosts  map[string]profile.HostValue `json:"dns_hosts"`
@@ -750,11 +848,28 @@ type Settings struct {
 	// run without asking. App only, like MenuBarSpeed: nil when unchanged
 	// (PUT) or outside the app (GET).
 	QuickLinksTrusted *[]string `json:"quick_links_trusted,omitempty"`
+	// LaunchSilently: opened at login, the app starts in the tray (menu
+	// bar) without its window (default true). LightweightWindow: closing
+	// the window frees it (its web view), leaving the tray and the core;
+	// opening it builds it again (default false). App only, like
+	// MenuBarSpeed: nil when unchanged (PUT) or outside the app (GET).
+	LaunchSilently    *bool `json:"launch_silently,omitempty"`
+	LightweightWindow *bool `json:"lightweight_window,omitempty"`
+	// LogLevel is the least important level the log keeps: trace, debug,
+	// info (default), warn or error. Kept on this computer, not in the
+	// profile. GET reports the level in force (LINKER_CORE_LOG wins).
+	LogLevel string `json:"log_level,omitempty"`
 	// Android is the profile's android section (Linker for Android's
 	// per-app VPN). GET leaves it out when it is not set; a PUT without it
 	// keeps it.
 	Android *profile.Android `json:"android,omitempty"`
-	DryRun  bool             `json:"dry_run,omitempty"`
+	// Accent is the UI's accent colour (one of Accents), a preference of
+	// this computer kept in state.json. GET reports the one in force
+	// (DefaultAccent until one is chosen; AccentChosen says whether one
+	// was); on PUT, leaving it out keeps it.
+	Accent       string `json:"accent,omitempty"`
+	AccentChosen bool   `json:"accent_chosen,omitempty"`
+	DryRun       bool   `json:"dry_run,omitempty"`
 }
 
 // SettingsPatch is PATCH /v1/settings: only the fields given change, so
@@ -766,6 +881,13 @@ type SettingsPatch struct {
 	Listen               *string                       `json:"listen,omitempty"`
 	AllowLAN             *bool                         `json:"allow_lan,omitempty"`
 	BrowserListen        *string                       `json:"browser_listen,omitempty"`
+	SOCKSListen          *string                       `json:"socks_listen,omitempty"` // "" turns it off
+	HTTPListen           *string                       `json:"http_listen,omitempty"`  // "" turns it off
+	IPv6                 *bool                         `json:"ipv6,omitempty"`
+	TUNStack             *string                       `json:"tun_stack,omitempty"` // system, gvisor or mixed
+	TUNMTU               *int                          `json:"tun_mtu,omitempty"`   // 1280-9000; 0: the core's default
+	TUNStrictRoute       *bool                         `json:"tun_strict_route,omitempty"`
+	FakeIPFilter         *[]string                     `json:"fake_ip_filter,omitempty"` // replaces the list; [] clears it
 	TestURL              *string                       `json:"test_url,omitempty"`
 	DNSRemote            *[]string                     `json:"dns_remote,omitempty"`
 	DNSDirect            *[]string                     `json:"dns_direct,omitempty"`
@@ -774,10 +896,15 @@ type SettingsPatch struct {
 	LaunchAtLogin        *bool                         `json:"launch_at_login,omitempty"`
 	MenuBarSpeed         *bool                         `json:"menu_bar_speed,omitempty"`
 	QuickLinksTrusted    *[]string                     `json:"quick_links_trusted,omitempty"`
+	LaunchSilently       *bool                         `json:"launch_silently,omitempty"`
+	LightweightWindow    *bool                         `json:"lightweight_window,omitempty"`
+	LogLevel             *string                       `json:"log_level,omitempty"`
 	// Android replaces the android section as a whole; per_app "off" with
 	// no apps removes it.
 	Android *profile.Android `json:"android,omitempty"`
-	DryRun  bool             `json:"dry_run,omitempty"`
+	// Accent is the UI's accent colour, one of Accents.
+	Accent *string `json:"accent,omitempty"`
+	DryRun bool    `json:"dry_run,omitempty"`
 }
 
 // DNSHostSet is POST /v1/dns/hosts/set: map one name (router.lan,
@@ -1236,10 +1363,22 @@ type Checkpoint struct {
 
 type BackupList struct {
 	Backups []backup.Info `json:"backups"`
+	// Unreadable are the IDs of backup files that could not be read
+	// (damaged or not Linker's): left out of Backups, never removed.
+	Unreadable []string `json:"unreadable,omitempty"`
 }
 type RestorePreviewRequest struct {
 	Data     string `json:"data,omitempty"`
 	BackupID string `json:"backup_id,omitempty"`
+	// ExpectRevision, when set, refuses the preview (conflict) unless the
+	// profile is still at this revision: an Undo of one change must not
+	// also throw away the changes made after it.
+	ExpectRevision string `json:"expect_revision,omitempty"`
+	// WebDAVFile is a backup in the WebDAV folder (GET
+	// /v1/backups/webdav/files); Passphrase opens an encrypted one, else
+	// the saved passphrase does. Write-only.
+	WebDAVFile string `json:"webdav_file,omitempty"`
+	Passphrase string `json:"passphrase,omitempty"`
 }
 type BackupMessage struct {
 	Code   string            `json:"code"`
@@ -1333,4 +1472,36 @@ type TempChange struct {
 	ID     string `json:"id"`
 	DryRun bool   `json:"dry_run,omitempty"`
 	Temporary
+}
+
+// LogEntry is one line of GET /v1/logs: numbered (the cursor for since),
+// with its level and source (core or linker). Secrets are masked.
+type LogEntry struct {
+	ID     int64     `json:"id"`
+	Time   time.Time `json:"time"`
+	Level  string    `json:"level"`
+	Source string    `json:"source"`
+	Text   string    `json:"text"`
+}
+
+// LogQuery is what GET /v1/logs takes: lines after Since at Level or
+// above, from Source (core, linker or both), containing Q, the latest
+// Limit of them (default 200, at most 2000).
+type LogQuery struct {
+	Since  int64  `json:"since,omitempty"`
+	Level  string `json:"level,omitempty"`
+	Source string `json:"source,omitempty"`
+	Q      string `json:"q,omitempty"`
+	Limit  int    `json:"limit,omitempty"`
+}
+
+// LogList is GET /v1/logs: the lines oldest first, the cursor to pass as
+// since next time, and the level the buffer keeps now.
+type LogList struct {
+	Logs  []LogEntry `json:"logs"`
+	Next  int64      `json:"next"`
+	Level string     `json:"level"`
+	// Boot is new each time the daemon starts: lines are numbered from 1
+	// again, so a reader with a different boot starts over from since=0.
+	Boot string `json:"boot"`
 }

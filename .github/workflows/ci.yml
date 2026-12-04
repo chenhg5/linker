@@ -76,8 +76,6 @@ jobs:
     # and dark at 1100 and 860 px, plus key interactions, as in the app and
     # then as the LAN web UI behind its sign-in. No internet.
     runs-on: ubuntu-latest
-    # Browser/system-package installation can consume most of ten minutes;
-    # leave time for both the desktop and signed-in LAN UI sweeps.
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
@@ -356,15 +354,16 @@ jobs:
         with:
           go-version-file: go.mod
       - name: GTK 4, WebKitGTK 6.0 and a virtual display
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus x11-apps imagemagick desktop-file-utils
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus x11-apps imagemagick desktop-file-utils rpm
       - name: Build
         run: make linux-app
-      - name: Package (.deb, AppImage)
+      - name: Package (.deb, .rpm, AppImage)
         run: |
           tool=$(sh scripts/fetch-appimagetool.sh "$RUNNER_TEMP")
           runtime=$(sh scripts/fetch-appimage-runtime.sh "$RUNNER_TEMP")
           APPIMAGETOOL=$tool APPIMAGE_RUNTIME=$runtime sh scripts/linux-package.sh "$(git describe --tags --always)" ${{ matrix.arch }}
           dpkg-deb -I dist/*.deb
+          rpm -qip dist/*.rpm && rpm -qpR dist/*.rpm
           ls -l dist
           test -f dist/*.AppImage
       - name: Install the .deb and start the app
@@ -374,6 +373,22 @@ jobs:
           echo "user namespaces restricted: $(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null || echo n/a)"
           ls -l /etc/apparmor.d/dev.linker.app
           LINKER_SMOKE_SANDBOX=1 sh scripts/linux-app-smoke.sh linux-app.png
+      - name: The window - silent start at login, lightweight mode
+        run: |
+          sudo apt-get install -y -q --no-install-recommends openbox wmctrl xdotool python3-gi
+          PYTHON_GI=/usr/bin/python3 sh scripts/linux-window-smoke/run.sh
+      - name: Install the .rpm in Fedora and start the app
+        run: sh scripts/rpm-install-test.sh dist/*.rpm
+      - name: Removing the .deb removes the Linker Helper service
+        run: |
+          # As `linker helper install` leaves them (the service is not started here).
+          sudo mkdir -p /usr/local/lib/dev.linker.helper /var/lib/dev.linker.helper
+          sudo cp /usr/lib/linker/linker /usr/local/lib/dev.linker.helper/linker
+          printf '[Service]\nExecStart=/usr/local/lib/dev.linker.helper/linker helper run\n' | sudo tee /etc/systemd/system/dev.linker.helper.service > /dev/null
+          sudo apt-get remove -y -q linker
+          for f in /etc/systemd/system/dev.linker.helper.service /usr/local/lib/dev.linker.helper /var/lib/dev.linker.helper /usr/lib/linker; do
+            if [ -e "$f" ]; then echo "left after remove: $f"; exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Linker-linux-${{ matrix.arch }}

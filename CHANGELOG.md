@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased
+
+- **Accent colours with more contrast:** in light mode the accent colours (mist, sage, mint and clay) are a little darker, so text on accent buttons and accent-coloured text and links reach WCAG AA contrast (4.5:1), also under the pointer, and the keyboard focus ring stands out more. The default is still mist; dark mode and mono look as before. See [Appearance](docs/appearance.md).
+- **One accent colour for the app and the web page:** Linker now keeps the accent colour itself (Settings, **Accent colour**), so the desktop app and the LAN web UI use the same one, and a change shows in every open window within a couple of seconds. A colour picked earlier in a browser is handed to Linker the first time, unless Linker already has one. Also `linker settings set --accent sage` and the AI tool `set_settings`.
+- **Silent start at login:** opened at login, the desktop app now starts in the menu bar or tray without its window (Settings, **Start silently at login**, on by default). If you already had **Open at login** on, Linker starts hidden from your next login; turn the new switch off to see the window as before. On a Linux desktop without tray icons the window still shows.
+- **Which lines work with which services:** `linker node unlock` asks Netflix (full library or only its own titles), Disney+, YouTube Premium, ChatGPT, Claude and Gemini through your lines whether they work there, and in which region; `linker unlock list` shows the last results, and the AI tools `get_unlock` and `check_unlock` do the same. Checks run only when asked, spaced out so services do not block your lines, and results are reused for 6 hours. The list of services updates without a new Linker (`linker unlock update`); `--dry-run` previews a check and `linker unlock cancel` stops one. Desktop only; the Lines page shows the results in a later version. See [Service checks](docs/service-checks.md).
+- **Free the window when closed:** with this switch on (Settings, off by default), closing the window gives back the memory its page uses, about 300 MB; the tray icon and the proxy keep running, and the window is built again when you open it.
+- **Nodes restored without credentials:** a node restored from a backup without its password, UUID or key is now kept, marked `missing_credentials` in the profile, and blocked until you give them again. An older Linker drops that mark and refuses to load such a node: give the credentials before downgrading.
+- **Separate SOCKS and HTTP ports:** Settings → **Advanced network** can open an extra port that speaks only SOCKS5 and one that speaks only HTTP, for programs that want one kind. The main port and the system proxy are unchanged. With **Allow devices on your network** on, these ports are open to the network too, without a password. A profile from before this works as it did; an older Linker keeps the new settings but does not use them.
+- **IPv6 switch and enhanced-mode options:** Settings → **Advanced network** can turn IPv6 off (names resolve to IPv4 only; IPv6 connections are refused, never sent around the proxy) and set enhanced mode's network stack (mixed, system or gVisor), MTU and strict routing. Unset, everything works as before; an older Linker keeps these settings but does not use them.
+- **Windows taskbar jump list:** right-click Linker's taskbar icon to switch to Rule, Global or Direct mode, open the window or quit, without opening the tray menu. The list is in the system's language and is refreshed at every start; the preview app keeps its own list. See [Windows builds](docs/windows-build.md#taskbar-jump-list).
+- **Fake IP filter:** Settings → **Advanced network** takes a list of names that keep their real address while Fake IP is on (enhanced mode), in Clash's syntax (`+.example.com` with its subdomains, `.example.com` subdomains only, `*.example.com`, `geosite:`, `rule-set:`). A Clash config's `dns.fake-ip-filter` comes over on import when you choose it. An older Linker keeps the list but does not use it.
+
+**中文**
+
+- **主题色对比度更高：** 浅色模式下的主题色（雾蓝、鼠尾草绿、薄荷青、陶土）稍微加深，主题色按钮上的文字、主题色的文字和链接都达到 WCAG AA 对比度（4.5:1），鼠标悬停时也一样，键盘焦点框也更明显。默认仍是雾蓝；深色模式和“只要黑白”不变。
+- **App 和网页共用一个主题色：** 主题色现在由 Linker 保存（设置 → **主题色**），桌面 App 和局域网网页用同一个，改了之后所有打开的窗口两秒左右就跟着变。以前在浏览器里选过的颜色，第一次会交给 Linker，除非 Linker 已经有了。也可以用 `linker settings set --accent sage` 和 AI 工具 `set_settings`。
+- **登录时静默启动：** 登录时打开的桌面 App 现在只出现在菜单栏或托盘里，不弹出窗口（设置 → **登录时静默启动**，默认开）。原来开了 **开机启动** 的，下次登录起 Linker 会在后台启动；想像以前一样弹出窗口，关掉这个新开关即可。没有托盘图标的 Linux 桌面上仍会显示窗口。
+- **哪些线路能用哪些服务：** `linker node unlock` 通过你的线路去问 Netflix（完整片库还是只有自制剧）、Disney+、YouTube Premium、ChatGPT、Claude 和 Gemini 能不能用、在哪个地区；`linker unlock list` 显示上次的结果，AI 工具 `get_unlock` 和 `check_unlock` 也一样。只在你要求时检测，请求会错开，避免线路被服务封掉，结果 6 小时内复用。服务列表无需更新 Linker 就能更新（`linker unlock update`）。仅桌面版；线路页显示结果在之后的版本。
+- **关闭窗口时释放内存：** 打开这个开关（设置里，默认关）后，关闭窗口会释放页面占用的内存（约 300 MB），只留托盘图标和代理在运行，再打开时重新建立窗口。
+- **单独的 SOCKS 和 HTTP 端口：** 设置 → **高级网络** 可以额外开一个只走 SOCKS5 的端口和一个只走 HTTP 的端口，给只认一种协议的程序用。主端口和系统代理不变。开启 **允许局域网设备连接** 时，这些端口也对局域网开放，且无需密码。以前的配置照常工作；旧版 Linker 会保留这些设置但不使用。
+- **IPv6 开关和增强模式选项：** 设置 → **高级网络** 可以关闭 IPv6（域名只解析为 IPv4，IPv6 连接被拒绝，不会绕过代理），并设置增强模式的网络栈（混合、系统或 gVisor）、MTU 和严格路由。不设置时与以前一样；旧版 Linker 会保留这些设置但不使用。
+- **Fake IP 过滤：** 设置 → **高级网络** 可以填写一份在开启 Fake IP（增强模式）时仍返回真实地址的域名列表，语法与 Clash 相同（`+.example.com` 含域名本身及子域名，`.example.com` 仅子域名，`*.example.com`、`geosite:`、`rule-set:`）。导入 Clash 配置时可以选择带上其中的 `dns.fake-ip-filter`。旧版 Linker 会保留这份列表但不使用。
+- **恢复后缺凭据的节点：** 从不含凭据的备份恢复的节点现在会保留下来，在配置里标记为 `missing_credentials`，在重新填写密码、UUID 或密钥之前不会连接。旧版 Linker 不认识这个标记，会拒绝加载这样的节点；降级前请先补填凭据。
+- **Windows 任务栏跳转列表：** 右键点 Linker 的任务栏图标，就能切换到规则、全局或直连模式，打开窗口或退出，不用打开托盘菜单。列表跟随系统语言，每次启动时更新；预览版有自己的列表。
+
 ## v0.3.12
 
 **Downloads.** `Linker_v0.3.12_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.12_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.12_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.12_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.12_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.

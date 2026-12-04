@@ -37,6 +37,11 @@
 "chg.nodes.imported" = "已匯入 {count} 條線路";
 "chg.nodes.located" = "線路所在地區已更新";
 "chg.nodes.removed" = "已刪除 {count} 條線路";
+"chg.override.disabled" = "已關閉覆寫 {name}";
+"chg.override.enabled" = "已開啟覆寫 {name}";
+"chg.override.moved" = "已把覆寫 {name} 移到第 {to} 位";
+"chg.override.removed" = "已刪除覆寫 {name}";
+"chg.override.set" = "已儲存覆寫 {name}";
 "chg.profile.clash" = "已用 Clash 設定檔替換";
 "chg.profile.replaced" = "已替換設定檔";
 "chg.profile.surge" = "已匯入 Surge 設定檔";
@@ -109,6 +114,7 @@
 "imp.local.dns.direct" = "直連 DNS 伺服器";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "按網域指定 DNS";
+"imp.local.fake_ip_filter" = "Fake IP 過濾";
 "imp.local.mode" = "模式";
 "imp.local.test_url" = "測速網址";
 "imp.localBody" = "預設保留你現在的設定，勾選後才使用設定檔裡的。";
@@ -152,6 +158,8 @@
 "loc.locateCurrent" = "顯示目前線路：{name}";
 "loc.manual" = "手動新增";
 "loc.measured" = "按實際出口 IP 測得";
+"loc.missingCreds" = "缺憑證";
+"loc.missingCredsHint" = "從不含金鑰的備份還原，缺少密碼或金鑰，暫時不能連線。重新新增它的分享連結即可補上。";
 "loc.moreRegions" = "更多 {n} 個";
 "loc.nickname" = "改個名字";
 "loc.noGroup" = "不分組";
@@ -366,6 +374,14 @@
 "reason.rulelist.exists" = "已有名為 {name} 的規則列表";
 "reason.rulelist.fetch" = "無法下載規則列表";
 "reason.rulelist.fetch.hint" = "檢查網址，或先開啟 Linker，讓它透過線路下載。";
+"reason.settings.fake_ip_filter_entry" = "{entry} 不是有效的過濾條目：請用 example.com、+.example.com、*.example.com、geosite:分類 或 rule-set:名稱";
+"reason.settings.fake_ip_filter_rule_set" = "{entry}：沒有名為 {name} 的規則清單";
+"reason.settings.fake_ip_filter_too_many" = "Fake IP 過濾有 {count} 條，最多 {max} 條";
+"reason.settings.listen_conflict" = "連接埠 {port} 已被 Linker 的其他連接埠使用，請換一個";
+"reason.settings.listen_invalid" = "{addr} 不是有效位址：請填寫 IP 位址和連接埠，例如 127.0.0.1:7892";
+"reason.settings.listen_not_local" = "「允許區域網路裝置連線」關閉時，{addr} 會讓這個連接埠無密碼地對區域網路開放：請用 127.0.0.1，或先開啟該開關";
+"reason.settings.tun_mtu" = "MTU {value} 超出範圍：請填 {min} 到 {max}";
+"reason.settings.tun_stack" = "{value} 不是可用的網路堆疊：請選 system、gVisor 或 mixed";
 "reason.sub.exists" = "已有名為 {name} 的訂閱";
 "reason.sub.exists.hint" = "換個名字，或先刪除原來的。";
 "reason.sub.format" = "這個網址傳回的不是訂閱內容";

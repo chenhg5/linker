@@ -4,6 +4,8 @@
 package compile
 
 import (
+	"regexp"
+	"slices"
 	"time"
 
 	"encoding/json"
@@ -33,6 +35,8 @@ var emptyRuleSet = []obj{{"domain": []string{"linker.invalid"}}}
 const (
 	TagMixedIn   = "mixed-in"
 	TagBrowserIn = "browser-in"
+	TagSOCKSIn   = "socks-in"
+	TagHTTPIn    = "http-in"
 	TagTUNIn     = "tun-in"
 	TagDNSIn     = "dns-in"
 	TagDNSFake   = "dns-fake"
@@ -131,6 +135,23 @@ type Options struct {
 type Result struct {
 	Config   map[string]any `json:"config"`
 	Warnings []string       `json:"warnings,omitempty"`
+	// RuleOrigin is, for each of the config's route rules, the index in
+	// the resolved profile's rules of the rule it routes for, -1 for the
+	// rules Linker adds itself (sniffing, DNS, lookups before a rule).
+	// The daemon uses it to tell which rule (and layer) a connection the
+	// core reports matched.
+	RuleOrigin []int `json:"-"`
+	// GeoSets are the GeoIP and GeoSite rule sets the config uses, whether
+	// it loads Linker's local copy or the core downloads them itself, so
+	// the daemon can keep copies of them.
+	GeoSets []GeoSet `json:"-"`
+}
+
+// GeoSet is a GeoIP or GeoSite rule set: its tag (geoip-cn) and where the
+// core would download it.
+type GeoSet struct {
+	Tag string
+	URL string
 }
 
 // JSON returns the config as indented JSON.
@@ -144,6 +165,9 @@ type obj = map[string]any
 // SingBox compiles r for sing-box 1.14.
 func SingBox(r *profile.Resolved, opt Options) (*Result, error) {
 	res := &Result{}
+	if err := r.CheckNetwork(); err != nil {
+		return nil, err
+	}
 	if Mobile(opt.Platform) {
 		// Copies (Resolved embeds *Profile): callers keep using r.
 		pc := *r.Profile
@@ -163,6 +187,9 @@ type compiler struct {
 	r   *profile.Resolved
 	opt Options
 	res *Result
+	// ruleOrigin maps route rule indexes to the profile rule they
+	// route for (Result.RuleOrigin).
+	ruleOrigin map[int]int
 	// ruleSets are the route rule sets that route and DNS rules use.
 	ruleSets []any
 	haveSet  map[string]bool
@@ -189,15 +216,39 @@ func (c *compiler) addRemoteSet(tag, u, format string) {
 // geoSite returns the tag of a SagerNet geosite rule set, adding it.
 func (c *compiler) geoSite(category string) string {
 	tag := "geosite-" + category
-	c.addRemoteSet(tag, fmt.Sprintf(geoSiteURL, category), "")
+	c.addGeoSet(tag, fmt.Sprintf(geoSiteURL, category))
 	return tag
 }
 
 // geoIP returns the tag of a SagerNet geoip rule set, adding it.
 func (c *compiler) geoIP(country string) string {
 	tag := "geoip-" + country
-	c.addRemoteSet(tag, fmt.Sprintf(geoIPURL, country), "")
+	c.addGeoSet(tag, fmt.Sprintf(geoIPURL, country))
 	return tag
+}
+
+// addGeoSet adds a geo rule set: Linker's downloaded copy when there is one
+// (the core reloads it in place when it changes), else the core downloads
+// it. A copy is used for as long as it exists, whatever its last update.
+func (c *compiler) addGeoSet(tag, u string) {
+	if c.haveSet[tag] {
+		return
+	}
+	c.res.GeoSets = append(c.res.GeoSets, GeoSet{Tag: tag, URL: u})
+	f, ok := c.opt.RuleSetFiles[profile.GeoRuleSetName(tag)]
+	if !ok || f.Path == "" {
+		c.addRemoteSet(tag, u, "")
+		return
+	}
+	if c.haveSet == nil {
+		c.haveSet = map[string]bool{}
+	}
+	c.haveSet[tag] = true
+	format := f.Format
+	if format == "" {
+		format = "binary"
+	}
+	c.ruleSets = append(c.ruleSets, obj{"type": "local", "tag": tag, "format": format, "path": f.Path})
 }
 
 // userRuleSet returns the tag of a profile rule set, adding it: Linker's
@@ -259,7 +310,9 @@ func (c *compiler) run() (*Result, error) {
 		for _, w := range nc.Warnings {
 			c.warn("node %q: %s", n.Name, w)
 		}
-		if v := r.Chains[n.Name]; v != "" {
+		if v := r.Chains[n.Name]; v != "" && !n.MissingCredentials {
+			// (A node without credentials is a block outbound, which has
+			// no detour: it goes nowhere, through nothing.)
 			// Proxy chain: the node's own connection goes out via v. For a
 			// node behind ShadowTLS that is the ShadowTLS layer, which dials
 			// the server; for WireGuard, the endpoint.
@@ -298,6 +351,18 @@ func (c *compiler) run() (*Result, error) {
 	route, err := c.route()
 	if err != nil {
 		return nil, err
+	}
+	if rules, _ := route["rules"].([]any); len(rules) > 0 {
+		origin := make([]int, len(rules))
+		for i := range origin {
+			origin[i] = -1
+		}
+		for i, o := range c.ruleOrigin {
+			if i < len(origin) {
+				origin[i] = o
+			}
+		}
+		c.res.RuleOrigin = origin
 	}
 	dns, err := c.dns()
 	if err != nil {
@@ -372,6 +437,36 @@ func (c *compiler) inbounds() ([]any, error) {
 		host = "::"
 	}
 	ins := []any{obj{"type": "mixed", "tag": TagMixedIn, "listen": host, "listen_port": port}}
+	// Extra SOCKS-only and HTTP-only ports, open to the LAN like the main
+	// one when AllowLAN is on. No two of Linker's ports share a number,
+	// whatever their hosts (0.0.0.0 and 127.0.0.1 would collide).
+	taken := map[int]string{port: "listen"}
+	for _, x := range []struct{ setting, addr, typ, tag string }{
+		{"socks_listen", c.r.SOCKSListen, "socks", TagSOCKSIn},
+		{"http_listen", c.r.HTTPListen, "http", TagHTTPIn},
+	} {
+		if x.addr == "" {
+			continue
+		}
+		h, p, err := splitListen(x.addr)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", x.setting, err)
+		}
+		if other, ok := taken[p]; ok {
+			return nil, fmt.Errorf("%s %s collides with %s", x.setting, x.addr, other)
+		}
+		taken[p] = x.setting
+		if h == "" {
+			h = "127.0.0.1"
+		}
+		if c.r.AllowLAN {
+			h = "::"
+		} else if ip := net.ParseIP(h); ip == nil || !ip.IsLoopback() {
+			// LAN access off: an extra port stays on this computer.
+			return nil, fmt.Errorf("%s %s: with allow_lan off it must be a loopback address such as 127.0.0.1", x.setting, x.addr)
+		}
+		ins = append(ins, obj{"type": x.typ, "tag": x.tag, "listen": h, "listen_port": p})
+	}
 	var users []any
 	seen := map[string]bool{}
 	for _, rule := range c.r.Rules {
@@ -391,12 +486,22 @@ func (c *compiler) inbounds() ([]any, error) {
 		if c.opt.TUNIPv4Only {
 			addrs = addrs[:1]
 		}
+		stack := c.r.TUNStack
+		if stack == "" {
+			stack = profile.TUNStackMixed
+		}
 		tun := obj{
 			"type": "tun", "tag": TagTUNIn,
 			"address":      addrs,
 			"auto_route":   true,
-			"strict_route": true,
-			"stack":        "mixed",
+			"strict_route": c.r.TUNStrictRoute == nil || *c.r.TUNStrictRoute,
+			"stack":        stack,
+		}
+		if c.r.TUNMTU != 0 {
+			tun["mtu"] = c.r.TUNMTU
+		}
+		if c.r.TUNStrictRoute != nil && !*c.r.TUNStrictRoute {
+			c.warn("strict routing is off: some traffic, DNS included, can go around enhanced mode")
 		}
 		if c.r.TUNPreserveTailscale {
 			tun["route_exclude_address"] = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
@@ -424,6 +529,9 @@ func (c *compiler) inbounds() ([]any, error) {
 		}
 		if bp == port && bh == host {
 			return nil, fmt.Errorf("browser_listen %s collides with listen", c.r.BrowserListen)
+		}
+		if other, ok := taken[bp]; ok && other != "listen" {
+			return nil, fmt.Errorf("browser_listen %s collides with %s", c.r.BrowserListen, other)
 		}
 		ins = append(ins, obj{"type": "mixed", "tag": TagBrowserIn, "listen": bh, "listen_port": bp, "users": users})
 	}
@@ -575,6 +683,18 @@ func (c *compiler) route() (obj, error) {
 		// (The TUN's own exclude_mac_address only skips the TCP redirect;
 		// the routing rules still send those devices' packets in.)
 		rules = append(rules, obj{"source_mac_address": r.Gateway.ExcludeMAC, "action": "route", "outbound": profile.PolicyDirect})
+	}
+	if c.ipv6Off() {
+		// IPv6 off: connections to public IPv6 addresses are refused,
+		// ahead of every rule but DNS and the gateway's devices left alone,
+		// so they are dropped, never sent direct. (The TUN keeps its IPv6
+		// address: without it IPv6 would leave through the real interface,
+		// around the proxy.) Private and ULA IPv6 (the LAN, a tailnet) go
+		// by the rules as before.
+		rules = append(rules, obj{"type": "logical", "mode": "and", "rules": []any{
+			obj{"ip_version": 6},
+			obj{"ip_is_private": true, "invert": true},
+		}, "action": "reject"})
 	}
 	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
 	if r.GatewayOn() {
@@ -754,7 +874,8 @@ func (c *compiler) route() (obj, error) {
 		}
 		return m, nil
 	}
-	for _, rule := range r.Rules {
+	c.ruleOrigin = map[int]int{}
+	for ri, rule := range r.Rules {
 		if rule.Type == profile.RuleMatch {
 			final = rule.Policy
 			continue
@@ -776,11 +897,15 @@ func (c *compiler) route() (obj, error) {
 		}
 		if len(aliases) > 0 {
 			cond, _ := matcher(rule) // a fresh copy for the alias rules
-			rules = append(rules, withAliases(aliases, cond, policyAction(rule.Policy))...)
+			for _, a := range withAliases(aliases, cond, policyAction(rule.Policy)) {
+				c.ruleOrigin[len(rules)] = ri
+				rules = append(rules, a)
+			}
 		}
 		for k, v := range policyAction(rule.Policy) {
 			m[k] = v
 		}
+		c.ruleOrigin[len(rules)] = ri
 		rules = append(rules, m)
 	}
 	if final == profile.PolicyDirect {
@@ -901,7 +1026,7 @@ func (c *compiler) dns() (obj, error) {
 	fake := r.UsesFakeIP()
 	if fake {
 		fs := obj{"type": "fakeip", "tag": TagDNSFake, "inet4_range": FakeIPv4}
-		if !c.opt.TUNIPv4Only {
+		if !c.opt.TUNIPv4Only && !c.ipv6Off() {
 			fs["inet6_range"] = FakeIPv6
 		}
 		servers = append(servers, fs)
@@ -932,6 +1057,8 @@ func (c *compiler) dns() (obj, error) {
 		// Local names keep real answers: the LAN, mDNS, Tailscale's
 		// MagicDNS (its own resolver answers it anyway).
 		rules = append(rules, obj{"domain_suffix": []string{"lan", "local", "localdomain", "home.arpa", "ts.net"}, "server": TagDNSDirect})
+		// And the person's own fake_ip_filter.
+		rules = append(rules, c.fakeIPFilterRules()...)
 	}
 	// Domains that rules send direct are resolved by the direct resolver.
 	if (final == TagDNSRemote || fake) && r.Mode == profile.ModeRule {
@@ -972,7 +1099,11 @@ func (c *compiler) dns() (obj, error) {
 		}
 		rules = append(rules, obj{"query_type": []string{"A", "AAAA"}, "server": TagDNSFake, "rewrite_ttl": fakeIPTTL})
 	}
-	dns := obj{"servers": servers, "final": final, "strategy": "prefer_ipv4"}
+	strategy := "prefer_ipv4"
+	if c.ipv6Off() {
+		strategy = "ipv4_only"
+	}
+	dns := obj{"servers": servers, "final": final, "strategy": strategy}
 	if len(rules) > 0 {
 		dns["rules"] = rules
 	}
@@ -1051,6 +1182,13 @@ func ShadowTLSTag(node string) string { return node + "/shadow-tls" }
 // NodeConfig converts one node into sing-box outbounds or an endpoint.
 func NodeConfig(n node.Node) (*NodeObjects, error) {
 	res := &NodeObjects{}
+	if n.MissingCredentials {
+		// Restored without its credentials: an outbound that refuses
+		// every connection, so nothing (no placeholder) reaches the server.
+		res.Outbounds = append(res.Outbounds, obj{"type": "block", "tag": n.Name})
+		res.Warnings = append(res.Warnings, "has no password, UUID or key (restored from a backup without them); it refuses connections until they are given")
+		return res, nil
+	}
 	if n.TLS != nil && n.TLS.Fingerprint != "" && !contains(node.Fingerprints, n.TLS.Fingerprint) {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("uTLS fingerprint %q is unknown; using chrome", n.TLS.Fingerprint))
 		t := *n.TLS
@@ -1470,3 +1608,53 @@ func (c *compiler) gatewayInbounds() ([]any, error) {
 	dns := obj{"type": "direct", "tag": TagDNSIn, "listen": host, "listen_port": port}
 	return []any{tun, dns}, nil
 }
+
+// fakeIPFilterRules sends the fake_ip_filter names to the direct resolver
+// (real answers): one rule for the names, one for the rule sets.
+func (c *compiler) fakeIPFilterRules() []any {
+	names := obj{}
+	var sets, ruleSets []string
+	add := func(key, v string) {
+		l, _ := names[key].([]string)
+		names[key] = append(l, v)
+	}
+	for _, e := range c.r.FakeIPFilter {
+		f, ok := profile.ParseFakeIPFilter(e)
+		if !ok {
+			continue // CheckNetwork refused it already
+		}
+		switch f.Kind {
+		case profile.FakeIPFilterExact:
+			add("domain", f.Value)
+		case profile.FakeIPFilterSuffix:
+			add("domain_suffix", f.Value) // without a dot: the name too
+		case profile.FakeIPFilterSub:
+			add("domain_suffix", "."+f.Value) // with the dot: subdomains only
+		case profile.FakeIPFilterOne:
+			add("domain_regex", `^[^.]+\.`+regexp.QuoteMeta(f.Value)+`$`)
+		case profile.FakeIPFilterGeoSite:
+			sets = append(sets, c.geoSite(f.Value))
+		case profile.FakeIPFilterRuleSet:
+			sets = append(sets, c.userRuleSet(f.Value))
+			ruleSets = append(ruleSets, f.Value)
+		}
+	}
+	if len(ruleSets) > 0 {
+		// A DNS query has no IP address yet: IP-CIDR entries of these
+		// lists never match here, only their domain entries do.
+		c.warn("fake_ip_filter: only the domain entries of rule set %s apply; IP-CIDR entries can't match a DNS query", strings.Join(slices.Compact(ruleSets), ", "))
+	}
+	var out []any
+	if len(names) > 0 {
+		names["server"] = TagDNSDirect
+		out = append(out, names)
+	}
+	if len(sets) > 0 {
+		out = append(out, obj{"rule_set": slices.Compact(sets), "server": TagDNSDirect})
+	}
+	return out
+}
+
+// ipv6Off: IPv6 is turned off here. The phone apps have no IPv6 switch,
+// so ipv6: false (from a restored backup, say) does not apply there.
+func (c *compiler) ipv6Off() bool { return c.r.IPv6Off() && !c.mobile() }

@@ -26,6 +26,7 @@ func profileChanges(a, b *profile.Profile) []api.ChangeItem {
 	out = append(out, diffNamed("group", a.Groups, b.Groups, func(g profile.Group) string { return g.Name })...)
 	out = append(out, diffNamed("rule_list", a.RuleSets, b.RuleSets, func(r profile.RuleSet) string { return r.Name })...)
 	out = append(out, diffRules(a.Rules, b.Rules)...)
+	out = append(out, diffNamed("override", a.Overrides, b.Overrides, func(o profile.Override) string { return o.Name })...)
 	out = append(out, diffNamed("network_policy", a.NetworkPolicies, b.NetworkPolicies, func(n profile.NetworkPolicy) string { return n.Name })...)
 	out = append(out, diffMap("nickname", a.Nicknames, b.Nicknames)...)
 	out = append(out, diffMap("via", a.Via, b.Via)...)
@@ -40,6 +41,9 @@ func profileChanges(a, b *profile.Profile) []api.ChangeItem {
 		{"listen", a.Listen, b.Listen}, {"allow_lan", a.AllowLAN, b.AllowLAN}, {"tun", a.TUN, b.TUN},
 		{"tun_preserve_tailscale", a.TUNPreserveTailscale, b.TUNPreserveTailscale}, {"fake_ip", a.FakeIP, b.FakeIP},
 		{"test_url", a.TestURL, b.TestURL}, {"browser_listen", a.BrowserListen, b.BrowserListen},
+		{"socks_listen", a.SOCKSListen, b.SOCKSListen}, {"http_listen", a.HTTPListen, b.HTTPListen},
+		{"ipv6", a.IPv6, b.IPv6}, {"tun_stack", a.TUNStack, b.TUNStack}, {"tun_mtu", a.TUNMTU, b.TUNMTU}, {"tun_strict_route", a.TUNStrictRoute, b.TUNStrictRoute},
+		{"fake_ip_filter", a.FakeIPFilter, b.FakeIPFilter},
 		{"dns.remote", a.DNS.Remote, b.DNS.Remote}, {"dns.direct", a.DNS.Direct, b.DNS.Direct},
 		{"android", a.Android, b.Android}, {"gateway", a.Gateway, b.Gateway},
 	} {

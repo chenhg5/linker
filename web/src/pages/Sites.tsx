@@ -156,7 +156,7 @@ export default function Sites() {
   const custom = (r: SiteRoute) => (
     <>
       {r.overridden_by && (
-        <span className="mr-1.5 rounded bg-accent/15 px-1.5 py-px text-[11px] text-accent" title={t("sites.byModuleHint")}>
+        <span className="mr-1.5 rounded bg-accent/15 px-1.5 py-px text-[11px] text-accent-ink" title={t("sites.byModuleHint")}>
           {t("sites.byModule", { name: r.overridden_by })}
         </span>
       )}

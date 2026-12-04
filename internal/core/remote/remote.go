@@ -14,6 +14,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"slices"
+	"sync/atomic"
 	"time"
 
 	"github.com/chenhg5/linker/internal/core"
@@ -40,6 +42,10 @@ type (
 		Outbound, URL string
 		Max           int64
 	}
+	probeReq struct {
+		Outbound string
+		Req      core.ProbeRequest
+	}
 	totalsResp   struct{ Up, Down int64 }
 	downloadResp struct {
 		N      int64
@@ -53,6 +59,21 @@ type (
 		Linker string
 	}
 	errResp struct{ Error string }
+	logsReq struct {
+		Since int64
+		Level string // the least wanted; an earlier daemon sends none
+	}
+	logsResp struct {
+		Lines []core.NumberedLine
+		Next  int64
+		Boot  string
+	}
+)
+
+// The helper's log buffer bounds.
+const (
+	HelperLogLines = 2000
+	HelperLogBytes = 1 << 20
 )
 
 // Handler serves c. Config checks (what the core may be told to run) are
@@ -150,6 +171,33 @@ func Handler(c core.Core) http.Handler {
 		conns, next, err := hs.ClosedConnections(q.Since)
 		return closedResp{Conns: conns, Next: next}, err
 	})
+	// Read-only, like /closed: the core's log lines after a cursor. The
+	// helper's socket answers its owner (and root) only.
+	// The ring keeps the level the daemon last asked for (info until it
+	// asks), so trace lines under load do not push the rest out.
+	logs := core.NewLogRing(HelperLogLines, HelperLogBytes)
+	if ls, ok := c.(core.LogSource); ok {
+		ls.SetLogSink(logs.Add)
+	}
+	if lv, ok := c.(core.LogLeveler); ok {
+		lv.SetLogLevel("info")
+	}
+	var logLevel atomic.Value
+	logLevel.Store("info")
+	h("/logs", func(r *http.Request) (any, error) {
+		var q logsReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		if q.Level != "" && slices.Contains(core.LogLevels, q.Level) && logLevel.Swap(q.Level) != q.Level {
+			logs.SetLevel(q.Level)
+			if lv, ok := c.(core.LogLeveler); ok {
+				lv.SetLogLevel(q.Level)
+			}
+		}
+		lines, next := logs.Since(q.Since, q.Level)
+		return logsResp{Lines: lines, Next: next, Boot: logs.Boot}, nil
+	})
 	h("/close", func(r *http.Request) (any, error) {
 		var q closeReq
 		if err := dec(r, &q); err != nil {
@@ -171,6 +219,22 @@ func Handler(c core.Core) http.Handler {
 			return nil, errors.New("core cannot fetch")
 		}
 		return f.Fetch(r.Context(), q.Outbound, q.URL)
+	})
+	// One request of a service check. What it may ask for is checked
+	// here too (core.ValidateProbe), since the helper runs as root.
+	h("/probe", func(r *http.Request) (any, error) {
+		var q probeReq
+		if err := dec(r, &q); err != nil {
+			return nil, err
+		}
+		p, ok := c.(core.Prober)
+		if !ok {
+			return nil, errors.New("core cannot check services")
+		}
+		if err := core.ValidateProbe(q.Req); err != nil {
+			return nil, err
+		}
+		return p.Probe(r.Context(), q.Outbound, q.Req)
 	})
 	// Read-only: a DNS query through the core's own DNS settings.
 	h("/dns", func(r *http.Request) (any, error) {
@@ -274,6 +338,16 @@ func (c *Client) LinkerVersionContext(ctx context.Context) (string, error) {
 	return i.Linker, err
 }
 
+// Logs returns the helper core's log lines after since at level and
+// above (and makes level the least the helper keeps), the cursor for the
+// next call, and the helper's log boot: a new boot numbers its lines from
+// 1 again. A helper of an earlier version has none: an error.
+func (c *Client) Logs(ctx context.Context, since int64, level string) ([]core.NumberedLine, int64, string, error) {
+	var r logsResp
+	err := c.call(ctx, "/logs", logsReq{Since: since, Level: level}, &r)
+	return r.Lines, r.Next, r.Boot, err
+}
+
 // Ping reports whether the helper answers.
 func (c *Client) Ping(ctx context.Context) error { return c.call(ctx, "/info", nil, nil) }
 
@@ -363,6 +437,19 @@ func (c *Client) Download(ctx context.Context, outbound, url string, max int64) 
 	return d.N, time.Duration(d.TookNS), err
 }
 
+// Probe implements core.Prober. A helper from before probes says it is
+// too old.
+func (c *Client) Probe(ctx context.Context, outbound string, req core.ProbeRequest) (core.ProbeResponse, error) {
+	var out core.ProbeResponse
+	if err := c.call(ctx, "/probe", probeReq{Outbound: outbound, Req: req}, &out); err != nil {
+		if errors.Is(err, errNoPath) {
+			return core.ProbeResponse{}, errors.New("the Linker Helper is too old to check services; install it again")
+		}
+		return core.ProbeResponse{}, err
+	}
+	return out, nil
+}
+
 // QueryDNS implements core.DNSResolver.
 func (c *Client) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSResponse, error) {
 	var d core.DNSResponse
@@ -382,6 +469,7 @@ var (
 	_ core.History     = (*Client)(nil)
 	_ core.Fetcher     = (*Client)(nil)
 	_ core.Downloader  = (*Client)(nil)
+	_ core.Prober      = (*Client)(nil)
 )
 
 // NetworkState retrieves only the helper's own network-change journal.
