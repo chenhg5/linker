@@ -14,7 +14,7 @@ export function ProfileImportPreview({ result, override, onOverride }: { result:
   const { t } = useT();
   const shown = (s: ImportSetting, v: string) =>
     s.key === "mode" ? t(v === "global" ? "home.mode.all" : v === "direct" ? "home.mode.pause" : "home.mode.smart")
-      : s.key === "dns.hosts" || s.key === "dns.policy" ? t("imp.entries", { n: Number(v) })
+      : s.key === "dns.hosts" || s.key === "dns.policy" || s.key === "fake_ip_filter" ? t("imp.entries", { n: Number(v) })
       : v || "—";
   return <div className="mt-3 rounded-lg bg-fg/[0.03] p-3 text-[12px]" role="status">
     <div className="font-medium">{t("imp.configCounts", { nodes: result.proxies, groups: result.groups, rules: result.rules })}</div>

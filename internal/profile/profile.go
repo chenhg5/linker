@@ -104,6 +104,12 @@ type Profile struct {
 	// poisoned answers, no wait for a real lookup. Names that rules send
 	// direct, and local names, still get real addresses.
 	FakeIP *bool `yaml:"fake_ip,omitempty" json:"fake_ip,omitempty"`
+	// FakeIPFilter lists names that get real answers while Fake IP is on,
+	// in Clash's syntax: "+.example.com" or ".example.com" (the name and
+	// its subdomains), "*.example.com" (one label below), "example.com"
+	// (the name only), "geosite:<category>", "rule-set:<name>" (one of
+	// RuleSets). At most MaxFakeIPFilter; CheckNetwork checks them.
+	FakeIPFilter []string `yaml:"fake_ip_filter,omitempty" json:"fake_ip_filter,omitempty"`
 	// TestURL is the default latency test URL.
 	TestURL string `yaml:"test_url,omitempty" json:"test_url,omitempty"`
 

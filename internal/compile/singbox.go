@@ -4,6 +4,8 @@
 package compile
 
 import (
+	"regexp"
+	"slices"
 	"time"
 
 	"encoding/json"
@@ -1055,6 +1057,8 @@ func (c *compiler) dns() (obj, error) {
 		// Local names keep real answers: the LAN, mDNS, Tailscale's
 		// MagicDNS (its own resolver answers it anyway).
 		rules = append(rules, obj{"domain_suffix": []string{"lan", "local", "localdomain", "home.arpa", "ts.net"}, "server": TagDNSDirect})
+		// And the person's own fake_ip_filter.
+		rules = append(rules, c.fakeIPFilterRules()...)
 	}
 	// Domains that rules send direct are resolved by the direct resolver.
 	if (final == TagDNSRemote || fake) && r.Mode == profile.ModeRule {
@@ -1603,6 +1607,52 @@ func (c *compiler) gatewayInbounds() ([]any, error) {
 	}
 	dns := obj{"type": "direct", "tag": TagDNSIn, "listen": host, "listen_port": port}
 	return []any{tun, dns}, nil
+}
+
+// fakeIPFilterRules sends the fake_ip_filter names to the direct resolver
+// (real answers): one rule for the names, one for the rule sets.
+func (c *compiler) fakeIPFilterRules() []any {
+	names := obj{}
+	var sets, ruleSets []string
+	add := func(key, v string) {
+		l, _ := names[key].([]string)
+		names[key] = append(l, v)
+	}
+	for _, e := range c.r.FakeIPFilter {
+		f, ok := profile.ParseFakeIPFilter(e)
+		if !ok {
+			continue // CheckNetwork refused it already
+		}
+		switch f.Kind {
+		case profile.FakeIPFilterExact:
+			add("domain", f.Value)
+		case profile.FakeIPFilterSuffix:
+			add("domain_suffix", f.Value) // without a dot: the name too
+		case profile.FakeIPFilterSub:
+			add("domain_suffix", "."+f.Value) // with the dot: subdomains only
+		case profile.FakeIPFilterOne:
+			add("domain_regex", `^[^.]+\.`+regexp.QuoteMeta(f.Value)+`$`)
+		case profile.FakeIPFilterGeoSite:
+			sets = append(sets, c.geoSite(f.Value))
+		case profile.FakeIPFilterRuleSet:
+			sets = append(sets, c.userRuleSet(f.Value))
+			ruleSets = append(ruleSets, f.Value)
+		}
+	}
+	if len(ruleSets) > 0 {
+		// A DNS query has no IP address yet: IP-CIDR entries of these
+		// lists never match here, only their domain entries do.
+		c.warn("fake_ip_filter: only the domain entries of rule set %s apply; IP-CIDR entries can't match a DNS query", strings.Join(slices.Compact(ruleSets), ", "))
+	}
+	var out []any
+	if len(names) > 0 {
+		names["server"] = TagDNSDirect
+		out = append(out, names)
+	}
+	if len(sets) > 0 {
+		out = append(out, obj{"rule_set": slices.Compact(sets), "server": TagDNSDirect})
+	}
+	return out
 }
 
 // ipv6Off: IPv6 is turned off here. The phone apps have no IPv6 switch,

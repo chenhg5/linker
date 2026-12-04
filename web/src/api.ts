@@ -478,6 +478,7 @@ export interface Settings {
   tun_stack?: "system" | "gvisor" | "mixed" | string; // enhanced mode's stack
   tun_mtu?: number; // enhanced mode's MTU, 1280-9000; 0 = the core's default
   tun_strict_route?: boolean; // enhanced mode keeps traffic from going around it
+  fake_ip_filter?: string[]; // names that keep real answers while Fake IP is on (Clash syntax)
   test_url: string;
   dns_remote: string[];
   dns_direct: string[];
@@ -1235,7 +1236,7 @@ export interface ProfileImportResult extends Change {
 }
 
 export interface ImportSetting {
-  key: "mode" | "test_url" | "dns.direct" | "dns.hosts" | "dns.policy";
+  key: "mode" | "test_url" | "dns.direct" | "dns.hosts" | "dns.policy" | "fake_ip_filter";
   current: string;
   imported: string;
   overridden: boolean;
