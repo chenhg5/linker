@@ -15,6 +15,12 @@ func skipUnavailable(t *testing.T, err error) {
 	if errors.Is(err, ErrUnavailable) {
 		t.Skipf("shell jump lists unavailable on this system: %v", err)
 	}
+	// A session without an interactive shell (some CI runners) may refuse
+	// to write the list. That says nothing about the code: skip, and say so.
+	var he *hresultError
+	if errors.As(err, &he) && he.hr == eAccessDenied {
+		t.Skipf("this session may not write jump lists (E_ACCESSDENIED): %v", err)
+	}
 }
 
 // Set writes a real list for an AppUserModelID no app uses, pointing at

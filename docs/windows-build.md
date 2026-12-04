@@ -67,7 +67,9 @@ system language after the next start. The release app has no explicit
 AppUserModelID, so the list belongs to the ID Windows derives from the exe's
 path. The preview app (`FLAVOR=preview`) sets its own,
 `dev.linker.app.preview`, and writes its list for that ID, so it never
-replaces the release app's list. Windows keeps the lists under
+replaces the release app's list. Because of that ID, a Linker Preview pinned
+to the taskbar before this change is a different button: unpin it and pin
+the running preview again to get its jump list. Windows keeps the lists under
 `%APPDATA%\Microsoft\Windows\Recent\CustomDestinations`; deleting the
 `*.customDestinations-ms` file there that changed when Linker last started
 clears a stale list.

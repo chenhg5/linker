@@ -86,6 +86,10 @@ type propVariantBool struct {
 	_   uintptr
 }
 
+// eAccessDenied is E_ACCESSDENIED, which a session without an interactive
+// shell may answer when asked to write a list.
+const eAccessDenied = 0x80070005
+
 type hresultError struct {
 	op string
 	hr uint32
@@ -150,10 +154,12 @@ func query(obj unsafe.Pointer, iid *windows.GUID) (unsafe.Pointer, error) {
 	return out, nil
 }
 
-// withCOM runs f on a fresh OS thread with COM initialised as a
-// single-threaded apartment, as the shell's objects want. The goroutine
-// keeps its thread locked and ends, so Go retires that thread and no other
-// goroutine ever runs on it with COM state left behind.
+// withCOM runs f in a new goroutine locked to whatever OS thread it is
+// on (LockOSThread pins the goroutine; it does not create a thread), with
+// COM initialised there as a single-threaded apartment, as the shell's
+// objects want. The goroutine never unlocks and then ends, so Go retires
+// that thread instead of handing it, with COM state on it, to another
+// goroutine.
 func withCOM(f func() error) error {
 	done := make(chan error, 1)
 	go func() {
