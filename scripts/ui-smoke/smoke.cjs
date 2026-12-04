@@ -148,8 +148,14 @@ rules:
         devices: { "192.0.2.20": [k * MB, k * 30 * MB], "192.0.2.21": [k * 100000, k * 2 * MB] },
       };
     };
+    // Hourly detail for the start day and the day after. The page's
+    // "Today" is the daemon's local day when the Data usage step runs, not
+    // when this fixture is written: a run that crosses midnight would
+    // otherwise find no hours for the new day, show "No data" and no chart.
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const hours = {};
     for (const h of [Math.max(0, now.getHours() - 2), now.getHours()]) hours[`${date(now)}T${pad(h)}`] = bucket(1);
+    for (const h of [0, 1]) hours[`${date(tomorrow)}T${pad(h)}`] = bucket(1);
     fs.writeFileSync(path.join(home, "stats.json"), JSON.stringify({ version: 2, days: { [date(yesterday)]: bucket(3), [date(now)]: bucket(2) }, hours }), { mode: 0o600 });
   }
 
@@ -559,6 +565,29 @@ async function step(page, problems, shots, name, fn) {
   }
 }
 
+// viaLinker sends one plain HTTP request for site through Linker's proxy
+// port (listen, host:port). The lines point at a closed port, so the core
+// answers 502 and closes the connection; a fresh connection per request
+// (agent: false) keeps a later request from reusing that closing socket and
+// being reset before it reaches Linker. A request that fails on the client
+// side is logged with its host, so a lost request shows in the output.
+function viaLinker(listen, site) {
+  const host = listen.slice(0, listen.lastIndexOf(":"));
+  const port = Number(listen.slice(listen.lastIndexOf(":") + 1));
+  return new Promise((done) => {
+    const req = http.request({ host, port, method: "GET", path: `http://${site}/`, headers: { host: site }, agent: false }, (res) => {
+      res.resume();
+      res.on("end", () => done(res.statusCode));
+    });
+    req.on("error", (e) => {
+      console.log(`  request to ${site} through Linker failed: ${e.code || e.message}`);
+      done();
+    });
+    req.setTimeout(3000, () => req.destroy(new Error("no answer in 3s")));
+    req.end();
+  });
+}
+
 async function until(fn, what, ms = 8000) {
   const end = Date.now() + ms;
   let last;
@@ -632,6 +661,9 @@ async function interactions(browser, base, api, shots) {
       await page.locator("main button", { hasText: /^Show all$/ }).click();
       await until(async () => (await title.innerText()) === "All traffic", "back to all traffic");
       await page.locator("main button", { hasText: /^Today$/ }).first().click();
+      // The hours the daemon gives for its own local day, as the page uses them.
+      const todayBuckets = (await api("GET", "/v1/stats/series?range=today")).buckets;
+      if (todayBuckets.length !== 24 || !todayBuckets.every((b, i) => b.endsWith(`T${String(i).padStart(2, "0")}`))) throw new Error(`today's buckets: ${todayBuckets.join(", ")}`);
       await until(async () => (await page.locator("main [data-chart] [aria-label]").count()) === 24, "24 hourly bars");
       await page.locator("main button", { hasText: /^By line$/ }).click();
       await until(async () => (await items.first().getAttribute("data-item")) === "Tokyo 01", "lines ranked");
@@ -651,16 +683,19 @@ async function interactions(browser, base, api, shots) {
       // Requests through Linker's own port; the lines point at a closed
       // port, so nothing leaves the machine, but each request is listed.
       const listen = (await api("GET", "/v1/status")).listen;
-      const [host, port] = [listen.slice(0, listen.lastIndexOf(":")), Number(listen.slice(listen.lastIndexOf(":") + 1))];
-      const via = (site) =>
-        new Promise((done) => {
-          const req = http.request({ host, port, method: "GET", path: `http://${site}/`, headers: { host: site } }, (res) => (res.resume(), res.on("end", done)));
-          req.on("error", done);
-          req.setTimeout(3000, () => (req.destroy(), done()));
-          req.end();
-        });
-      for (const site of ["a.example.com", "b.example.com", "c.example.com", "one.test", "two.test", "three.test"]) await via(site);
-      await until(async () => (await api("GET", "/v1/requests?limit=100")).requests.filter((r) => /example\.com|\.test$/.test(r.host)).length >= 6, "requests listed");
+      const via = (site) => viaLinker(listen, site);
+      const sites = ["a.example.com", "b.example.com", "c.example.com", "one.test", "two.test", "three.test"];
+      for (const site of sites) await via(site);
+      let missing = sites;
+      try {
+        await until(async () => {
+          const listed = new Set((await api("GET", "/v1/requests?limit=100")).requests.map((r) => r.host));
+          missing = sites.filter((s) => !listed.has(s));
+          return missing.length === 0;
+        }, "requests listed");
+      } catch (e) {
+        throw new Error(`${e.message}: not listed ${missing.join(", ")}`);
+      }
       // The lines' port is closed: each request failed, and says so with a
       // reason code and the line, never an address.
       await until(
@@ -856,14 +891,7 @@ async function interactions(browser, base, api, shots) {
 
     await step(page, problems, shots, "Logs: level filter, search, pause counts new lines, copy, export report; secrets masked", async () => {
       const listen = (await api("GET", "/v1/status")).listen;
-      const [host, port] = [listen.slice(0, listen.lastIndexOf(":")), Number(listen.slice(listen.lastIndexOf(":") + 1))];
-      const via = (site) =>
-        new Promise((done) => {
-          const req = http.request({ host, port, method: "GET", path: `http://${site}/`, headers: { host: site } }, (res) => (res.resume(), res.on("end", done)));
-          req.on("error", done);
-          req.setTimeout(3000, () => (req.destroy(), done()));
-          req.end();
-        });
+      const via = (site) => viaLinker(listen, site);
       await via("logs-one.test");
       await until(async () => (await api("GET", "/v1/logs?source=core&level=error&limit=50")).logs.length > 0, "core errors logged");
       // The fixture's node password never reaches the log.
