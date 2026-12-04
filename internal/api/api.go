@@ -448,7 +448,7 @@ type SubscriptionUpdateResult struct {
 // StartIssue is a start failure with a known fix.
 type StartIssue struct {
 	Reason     string `json:"reason"`  // port_in_use
-	Setting    string `json:"setting"` // listen or browser_listen
+	Setting    string `json:"setting"` // listen, browser_listen, socks_listen or http_listen
 	Listen     string `json:"listen"`  // the busy address
 	FreeListen string `json:"free_listen,omitempty"`
 }
@@ -811,13 +811,18 @@ type CloseRequest struct {
 // Settings is GET/PUT /v1/settings: the everyday options, so a person
 // never has to edit the profile YAML for them.
 type Settings struct {
-	TUNPreserveTailscale *bool    `json:"tun_preserve_tailscale,omitempty"`
-	Listen               string   `json:"listen"`
-	AllowLAN             bool     `json:"allow_lan"`
-	BrowserListen        string   `json:"browser_listen"`
-	TestURL              string   `json:"test_url"`
-	DNSRemote            []string `json:"dns_remote"`
-	DNSDirect            []string `json:"dns_direct"`
+	TUNPreserveTailscale *bool  `json:"tun_preserve_tailscale,omitempty"`
+	Listen               string `json:"listen"`
+	AllowLAN             bool   `json:"allow_lan"`
+	BrowserListen        string `json:"browser_listen"`
+	// SOCKSListen and HTTPListen are the extra SOCKS-only and HTTP-only
+	// ports ("" = off). GET always gives them; a PUT that leaves one out
+	// (an older client) keeps it.
+	SOCKSListen *string  `json:"socks_listen,omitempty"`
+	HTTPListen  *string  `json:"http_listen,omitempty"`
+	TestURL     string   `json:"test_url"`
+	DNSRemote   []string `json:"dns_remote"`
+	DNSDirect   []string `json:"dns_direct"`
 	// DNSHosts and DNSPolicy are dns.hosts and dns.policy. On PUT, leaving
 	// one out keeps it; an empty map or list clears it.
 	DNSHosts  map[string]profile.HostValue `json:"dns_hosts"`
@@ -866,6 +871,8 @@ type SettingsPatch struct {
 	Listen               *string                       `json:"listen,omitempty"`
 	AllowLAN             *bool                         `json:"allow_lan,omitempty"`
 	BrowserListen        *string                       `json:"browser_listen,omitempty"`
+	SOCKSListen          *string                       `json:"socks_listen,omitempty"` // "" turns it off
+	HTTPListen           *string                       `json:"http_listen,omitempty"`  // "" turns it off
 	TestURL              *string                       `json:"test_url,omitempty"`
 	DNSRemote            *[]string                     `json:"dns_remote,omitempty"`
 	DNSDirect            *[]string                     `json:"dns_direct,omitempty"`

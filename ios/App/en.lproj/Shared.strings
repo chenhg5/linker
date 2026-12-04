@@ -373,6 +373,9 @@
 "reason.rulelist.exists" = "A rule list named {name} already exists";
 "reason.rulelist.fetch" = "Could not download the rule list";
 "reason.rulelist.fetch.hint" = "Check the address, or turn Linker on so it can download through a line.";
+"reason.settings.listen_conflict" = "Port {port} is already one of Linker's ports: choose another";
+"reason.settings.listen_invalid" = "{addr} is not a valid address: give an IP address and a port, e.g. 127.0.0.1:7892";
+"reason.settings.listen_not_local" = "{addr} would open this port to your network without a password while “Allow devices on your network” is off: use 127.0.0.1, or turn that on";
 "reason.sub.exists" = "A subscription named {name} already exists";
 "reason.sub.exists.hint" = "Pick another name, or remove the old one first.";
 "reason.sub.format" = "That address does not return a subscription";

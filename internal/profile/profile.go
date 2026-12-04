@@ -72,7 +72,13 @@ type Profile struct {
 	LinesFrom string `yaml:"lines_from,omitempty" json:"lines_from,omitempty"`
 	// Listen is the local HTTP+SOCKS5 (mixed) proxy address.
 	Listen string `yaml:"listen" json:"listen"`
-	// AllowLAN lets other devices use the local proxy.
+	// SOCKSListen and HTTPListen are extra local proxy ports that speak
+	// only SOCKS5 or only HTTP, for programs that want one kind (empty:
+	// none). Listen stays the main port and the system proxy's.
+	SOCKSListen string `yaml:"socks_listen,omitempty" json:"socks_listen,omitempty"`
+	HTTPListen  string `yaml:"http_listen,omitempty" json:"http_listen,omitempty"`
+	// AllowLAN lets other devices use the local proxy ports (Listen,
+	// SOCKSListen and HTTPListen; not the browser port).
 	AllowLAN bool `yaml:"allow_lan,omitempty" json:"allow_lan,omitempty"`
 	// TUN turns on enhanced mode: a virtual network interface takes every
 	// app's traffic, including apps that ignore the system proxy. It needs
