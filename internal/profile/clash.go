@@ -244,7 +244,7 @@ func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 		f, ok := ParseFakeIPFilter(e)
 		switch {
 		case !ok:
-			warns = append(warns, ImportWarning{Item: "fake-ip-filter " + e, Reason: "only example.com, +.example.com, *.example.com, geosite: and rule-set: are supported"})
+			warns = append(warns, ImportWarning{Item: "fake-ip-filter " + e, Reason: "only example.com, +.example.com, .example.com, *.example.com, geosite: and rule-set: are supported"})
 		case f.Kind == FakeIPFilterRuleSet && !ruleSets[f.Value]:
 			warns = append(warns, ImportWarning{Item: "fake-ip-filter " + e, Reason: fmt.Sprintf("rule-provider %q not imported", f.Value)})
 		case len(p.FakeIPFilter) >= MaxFakeIPFilter:

@@ -60,7 +60,7 @@ func (p *Profile) CheckNetwork() *NetworkError {
 		f, ok := ParseFakeIPFilter(e)
 		if !ok {
 			return &NetworkError{Field: "fake_ip_filter", Args: map[string]string{"entry": e},
-				msg: fmt.Sprintf("fake_ip_filter %q: want example.com, +.example.com, *.example.com, geosite:<category> or rule-set:<name>", e)}
+				msg: fmt.Sprintf("fake_ip_filter %q: want example.com, +.example.com, .example.com, *.example.com, geosite:<category> or rule-set:<name>", e)}
 		}
 		if f.Kind == FakeIPFilterRuleSet && !ruleSets[f.Value] {
 			return &NetworkError{Field: "fake_ip_filter", Args: map[string]string{"entry": e, "name": f.Value},
@@ -76,7 +76,8 @@ const MaxFakeIPFilter = 500
 // Fake IP filter entry kinds.
 const (
 	FakeIPFilterExact   = "exact"    // example.com
-	FakeIPFilterSuffix  = "suffix"   // +.example.com, .example.com: the name and its subdomains
+	FakeIPFilterSuffix  = "suffix"   // +.example.com: the name and its subdomains
+	FakeIPFilterSub     = "sub"      // .example.com: its subdomains only, not the name
 	FakeIPFilterOne     = "one"      // *.example.com: one label below
 	FakeIPFilterGeoSite = "geosite"  // geosite:<category>
 	FakeIPFilterRuleSet = "rule-set" // rule-set:<name>
@@ -110,7 +111,7 @@ func ParseFakeIPFilter(e string) (FakeIPFilterEntry, bool) {
 	case strings.HasPrefix(e, "*."):
 		kind, e = FakeIPFilterOne, e[2:]
 	case strings.HasPrefix(e, "."):
-		kind, e = FakeIPFilterSuffix, e[1:]
+		kind, e = FakeIPFilterSub, e[1:]
 	}
 	return FakeIPFilterEntry{kind, e}, validDomain(e)
 }

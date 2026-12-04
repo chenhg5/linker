@@ -376,7 +376,7 @@
 "reason.rulelist.fetch.hint" = "Check the address, or turn Linker on so it can download through a line.";
 "reason.settings.fake_ip_filter_entry" = "{entry} is not a Fake IP filter entry: use example.com, +.example.com, *.example.com, geosite:category or rule-set:name";
 "reason.settings.fake_ip_filter_rule_set" = "{entry}: there is no rule list named {name}";
-"reason.settings.fake_ip_filter_too_many" = "Too many Fake IP filter entries: the limit is {max}";
+"reason.settings.fake_ip_filter_too_many" = "The Fake IP filter has too many entries ({count}); the limit is {max}";
 "reason.settings.listen_conflict" = "Port {port} is already one of Linker's ports: choose another";
 "reason.settings.listen_invalid" = "{addr} is not a valid address: give an IP address and a port, e.g. 127.0.0.1:7892";
 "reason.settings.listen_not_local" = "{addr} would open this port to your network without a password while “Allow devices on your network” is off: use 127.0.0.1, or turn that on";

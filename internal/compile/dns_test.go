@@ -334,7 +334,7 @@ func TestFakeIPFilterRules(t *testing.T) {
 	y := base + `tun: true
 rule_sets:
   - {name: lan-names, url: "https://example.com/lan.list", format: list}
-fake_ip_filter: ["+.corp.example", "time.apple.com", "*.printers.example", "geosite:apple", "rule-set:lan-names"]
+fake_ip_filter: ["+.corp.example", ".sub.example", "time.apple.com", "*.printers.example", "geosite:apple", "rule-set:lan-names"]
 rules: ["MATCH,Proxy"]
 `
 	m := build(t, y, Options{})
@@ -348,7 +348,7 @@ rules: ["MATCH,Proxy"]
 			local = i
 		case r["domain"] != nil && strings.Contains(s, "time.apple.com"):
 			names = i
-			if fmt.Sprint(r["domain_suffix"]) != "[corp.example]" || fmt.Sprint(r["domain_regex"]) != `[^[^.]+\.printers\.example$]` || r["server"] != TagDNSDirect {
+			if fmt.Sprint(r["domain_suffix"]) != "[corp.example .sub.example]" || fmt.Sprint(r["domain_regex"]) != `[^[^.]+\.printers\.example$]` || r["server"] != TagDNSDirect {
 				t.Fatalf("names rule %v", r)
 			}
 		case r["rule_set"] != nil && strings.Contains(s, "lan-names"):
@@ -362,6 +362,13 @@ rules: ["MATCH,Proxy"]
 	}
 	if !(local >= 0 && local < names && names < sets && sets < fake) {
 		t.Fatalf("order: local %d, names %d, sets %d, fake %d\n%v", local, names, sets, fake, rs)
+	}
+	// A rule-set entry warns that its IP-CIDR entries can't match DNS.
+	p, _ := profile.Parse([]byte(y))
+	r, _ := p.Resolve(nil)
+	res, err := SingBox(r, Options{})
+	if err != nil || !strings.Contains(strings.Join(res.Warnings, "\n"), "rule set lan-names apply; IP-CIDR") {
+		t.Fatalf("warnings %v, %v", res.Warnings, err)
 	}
 	// Without Fake IP: nothing.
 	m = build(t, base+"fake_ip_filter: [\"+.corp.example\"]\nrules: [\"MATCH,Proxy\"]\n", Options{})

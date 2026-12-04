@@ -372,7 +372,7 @@ var tools = []tool{
 			"ipv6":                boolean("IPv6; false: names resolve to IPv4 only and IPv6 connections are refused (never sent around the proxy)"),
 			"tun_stack":           map[string]any{"type": "string", "enum": []string{"system", "gvisor", "mixed"}, "description": "enhanced mode's network stack"},
 			"tun_mtu":             map[string]any{"type": "integer", "description": "enhanced mode's interface MTU, 1280 to 9000; 0: the core's default"},
-			"fake_ip_filter":      strs("names that keep their real answer while Fake IP is on: example.com, +.example.com, *.example.com, geosite:<category>, rule-set:<name> (at most 500; replaces the list; [] clears it)"),
+			"fake_ip_filter":      strs("names that keep their real answer while Fake IP is on: example.com, +.example.com (with subdomains), .example.com (subdomains only), *.example.com, geosite:<category>, rule-set:<name> (at most 500; replaces the list; [] clears it)"),
 			"tun_strict_route":    boolean("enhanced mode keeps traffic from going around the interface; false only to debug (DNS may leak)"),
 			"quick_links_trusted": map[string]any{"type": "array", "items": map[string]any{"type": "string", "enum": []string{"mode", "select", "route"}}, "description": "app only: the kinds of linker:// link that keep running without asking; only a subset of those trusted now (taking trust back), never more"},
 			"accent":              map[string]any{"type": "string", "enum": api.Accents, "description": "accent colour of the app and the LAN web UI on this computer (default mist)"},

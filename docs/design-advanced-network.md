@@ -60,11 +60,14 @@ Notes per item:
 - **Strict route.** Turning it off is a debugging aid; it can let DNS leak
   past the TUN. The UI and CLI say so.
 - **Fake IP filter.** Entries use Clash's syntax, so imports map one to one:
-  - `+.example.com` or `.example.com`: the domain and its subdomains
+  - `+.example.com`: the domain and its subdomains (`domain_suffix: example.com`)
+  - `.example.com`: its subdomains only, not the domain (`domain_suffix: .example.com`)
   - `*.example.com`: one label below it (`domain_regex`)
   - `example.com`: the name only
   - `geosite:x`
-  - `rule-set:name`, a list the profile already has
+  - `rule-set:name`, a list the profile already has. Only its domain
+    entries apply: a DNS query has no IP address yet, so IP-CIDR entries
+    never match here. The compile warns about it.
 
   Up to 500 entries; anything else is refused naming the entry. The
   built-in local names (`lan`, `local`, `localdomain`, `home.arpa`,

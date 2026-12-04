@@ -10,7 +10,7 @@ func TestParseFakeIPFilter(t *testing.T) {
 		"example.com":         {FakeIPFilterExact, "example.com"},
 		"Example.COM":         {FakeIPFilterExact, "example.com"},
 		"+.example.com":       {FakeIPFilterSuffix, "example.com"},
-		".example.com":        {FakeIPFilterSuffix, "example.com"},
+		".example.com":        {FakeIPFilterSub, "example.com"},
 		"*.example.com":       {FakeIPFilterOne, "example.com"},
 		"geosite:Apple":       {FakeIPFilterGeoSite, "apple"},
 		"GEOSITE:cn":          {FakeIPFilterGeoSite, "cn"},
