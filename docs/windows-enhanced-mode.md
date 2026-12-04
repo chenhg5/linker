@@ -1,13 +1,12 @@
-# Windows enhanced mode: proposed release gates
+# Windows enhanced mode: release gates
 
-Status: **review draft; implementation must wait for approval**. LNK-6 is P1.
+Status: **design baseline; Windows core activation remains disabled**. LNK-6 is P1.
 This describes the remaining Windows work, not functionality available today.
 The existing Windows Helper deliberately rejects core Check/Start, and the app
 still reports enhanced mode unavailable. See [enhanced mode](enhanced-mode.md)
 for the already shipped macOS/Linux behavior.
-The upgrade commitment below is still awaiting the owner's decision; the review
-recommendation is a bounded UAC interruption with automatic restore/rollback,
-deferring the relay. This revision does not select or rewrite that commitment.
+The owner selected the v1 upgrade contract below: App-only continuity, and a
+bounded Helper/core interruption with automatic TUN restoration and rollback.
 
 ## Current state and blockers
 
@@ -138,11 +137,12 @@ generation remains until its core exits.
    actionable error if rollback also fails. Reboot/interruption recovery must
    resume or roll back the recorded phase idempotently. Never discard the last
    known-good payload because cleanup failed.
-5. Uninstall first hands traffic to the authorized ordinary-core fallback, stops
-   and waits for worker/service exit, restores only owned network changes, then
-   deletes the fixed service and protected payloads. If recovery fails, retain
-   the recovery journal/tool and report incomplete uninstall. Do not remove the
-   user's profile, foreign services or foreign driver packages.
+5. Uninstall records any authorized ordinary-mode fallback intent, stops and
+   waits for core/service exit, and restores only owned network changes. With
+   the owner App connected, it can then start and verify the ordinary core.
+   Delete the fixed service and protected payloads after recovery. If recovery
+   fails, retain the recovery journal/tool and report incomplete uninstall. Do
+   not remove the user's profile, foreign services or foreign driver packages.
 
 Keep at least N-1 protocol compatibility **in both directions**, including App
 downgrade; negotiate capabilities before mutation and reject incompatible peers
@@ -152,33 +152,35 @@ the App or owner login. If the owner account/home is deleted or inaccessible,
 reject new config activation, recover only journal-owned networking and retain
 admin status/uninstall access; never silently assign the service to another user.
 
-### What “upgrade without disconnect” can mean
+### v1 upgrade contract
 
 An **App-only update** must leave its compatible Helper/core running and let the
-new App reconnect. This is a release acceptance requirement.
+new App reconnect. Keeping both alive throughout replacement is a **hard release
+requirement**, including the N-1 compatibility window above.
+Helper/core replacement is a separate transaction; the App-only updater must
+not silently replace or restart the Helper.
 
-A **Helper/core update** cannot meet that requirement by the current single-exe
-stop/replace/start sequence. Proposed next architecture: a small stable service
-supervisor plus protected, versioned core workers and generation-based control.
-Stage and validate the replacement while keeping the old worker alive. A failed
-candidate must leave the current worker untouched. Updating the supervisor
-itself is a distinct maintenance operation.
+A **Helper or core update** uses **one UAC prompt and a bounded interruption**:
 
-For the first release, propose continuous service for **new system-proxy-aware
-requests** through an already healthy ordinary core during worker maintenance;
-existing TUN TCP/UDP sessions may reconnect. This fallback requires the user's
-stored authorization to use system-proxy mode and does not cover apps that ignore
-it. A stable local listener/relay is needed to preserve the configured proxy
-endpoint while workers change; simply running two cores on the same port is not
-a handoff. Prove listener ownership and switchover before relying on it.
+- Stage and verify the candidate and retain the last version/configuration that
+  passed health checks before stopping the active core. Cancelling UAC leaves
+  the running version untouched.
+- Stop the old core, recover its owned network changes, replace the verified
+  payload and automatically restore the authorized TUN configuration. Commit
+  only after functional proxy, TUN and DNS health checks pass.
+- If activation or health checks fail, automatically roll back to the last
+  healthy version/configuration and verify recovery. Set explicit stop, start,
+  health-check and rollback deadlines; acceptance must measure the interruption
+  and prove its bound before the feature is enabled. No indefinite restart loop.
+- Leave no orphaned Linker-owned routes, WFP filters or DNS changes from the
+  stopped generation. Preserve foreign changes. A retained recovery journal or
+  incomplete cleanup is a reported recovery failure, not a successful upgrade.
 
-This is **not yet a design for uninterrupted arbitrary TUN flows**. That stronger
-guarantee needs a stable TUN/route/DNS owner, flow-aware packet dispatch, shared
-fake-IP mapping ownership and draining old flows across worker generations.
-The current embedded core has no verified connection-state migration contract.
-If zero dropped TUN sessions is mandatory, prototype and accept that architecture
-before opening the Windows gate; do not market the fallback as seamless TUN
-upgrade. Approval must select this stronger scope or the bounded fallback above.
+Existing TCP/UDP sessions may reconnect during this interruption. V1 has no
+relay, prewarmed dual-core hand-off or continuous-new-request guarantee during
+Helper/core replacement. A relay and the lossless-TUN prototype are later work;
+neither is a prerequisite for this v1 contract. Windows core activation stays
+disabled until the security, signing, recovery and upgrade acceptance gates pass.
 
 ## Failure recovery and DNS
 
@@ -205,13 +207,14 @@ filesystem or service control. Bind only to loopback, keep the controller secret
 mandatory, and never expose privileged RPC on either TCP listener. Owner-exclusive
 proxy authentication is later work, not a claim made by the SID-checked pipe.
 
-Use a supervisor for worker death and an App health watchdog for protocol hangs;
-both use a single serialized recovery state machine. Prefer a prewarmed ordinary
-core on an isolated listener, with a functional loopback probe before switching.
+Use bounded SCM service recovery and an App health watchdog for core/service
+failure or protocol hangs, sharing a serialized recovery state machine.
 On failure: freeze new enhanced-mode activation, remove the failed worker's
-owned TUN/routes/WFP rules, verify DNS reachability, then activate ordinary
-system-proxy mode **only when previously authorized**. Report the cause and the
-resulting mode; use bounded restart/backoff rather than an offline restart loop.
+owned TUN/routes/WFP rules, verify DNS reachability, then start and probe the
+ordinary App core before activating system-proxy mode **only when previously
+authorized**. This recovery is sequential, with no prewarmed dual-core hand-off.
+Report the cause and resulting mode; use bounded restart/backoff rather than
+an offline restart loop.
 Persist recovery ownership so service restart/reboot can finish interrupted
 cleanup even when the App is gone. If no healthy fallback or safe cleanup is
 available, report degraded/recovery-required; never claim recovery succeeded.
@@ -302,9 +305,9 @@ the request-context wiring are prerequisites to removing `windowsConfigPolicy`.
    authorization (`inputs_windows.go` and focused tests; shared policy and remote
    dispatch whitelist). Verify ordinary-owner TOKEN_DUPLICATE and PROCESS_VM_READ
    denials against the real SYSTEM service, plus spoofed server/client tests.
-2. **M2b, gate closed:** supervisor/worker maintenance prototype, Windows
+2. **M2b, gate closed:** bounded service/core upgrade and rollback, Windows
    `dns_windows.go`/network ownership recovery, `core/dual` fallback and App setup
-   flow. Resolve the upgrade guarantee above before implementation.
+   flow. Verify the selected v1 upgrade contract above before enabling the feature.
 3. **Preview acceptance:** approve a dedicated machine window and each required
    UAC action. Use only Linker Preview, a fresh LINKER_HOME, test API/proxy ports
    and its separate AppUserModelID. Snapshot/hash proxy/DNS/routes privately;
