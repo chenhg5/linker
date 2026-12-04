@@ -89,7 +89,7 @@ and home before querying drive mappings or opening an object. The next layer
 pins a local native hard-disk volume, opens one component at a time relative to
 a held directory with `FILE_OPEN_REPARSE_POINT`/`OBJ_DONT_REPARSE` and no recall,
 and rejects all reparse/placeholder/offline objects. Ancestors deny write/delete
-sharing while held. Source ancestry uses volume plus 128-bit file identity,
+sharing while held. Source ancestry requires the same native volume device plus 128-bit file identity,
 including case/8.3 aliases, rather than a lowercased string prefix. Startup home
 validation uses the same walk. Network/subst mappings and unsupported volumes
 are rejected before object open. This inspects metadata only; it does not yet

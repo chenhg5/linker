@@ -20,11 +20,15 @@ type fakeWindowsInputs struct {
 	next                   windows.Handle
 	opens, closed, queries int
 	target                 string
+	targets                map[string]string
 	names                  []string
 	failAt                 int
 }
 
-func (f *fakeWindowsInputs) volume(string) (string, error) {
+func (f *fakeWindowsInputs) volume(drive string) (string, error) {
+	if target, ok := f.targets[drive]; ok {
+		return target, nil
+	}
 	f.queries++
 	if f.target != "" {
 		return f.target, nil
@@ -194,6 +198,11 @@ func TestWindowsInputNativePinsAndRejectsLocalSymlinks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	var nread uint32
+	if err := windows.ReadFile(pin.handles[len(pin.handles)-1], make([]byte, 1), &nread, nil); err == nil || nread != 0 {
+		pin.close()
+		t.Fatal("metadata pin permitted content reads before authorization")
+	}
 	if err := os.Rename(sub, sub+"-moved"); err == nil {
 		pin.close()
 		t.Fatal("held ancestor could be renamed")
@@ -235,5 +244,23 @@ func TestWindowsInputNativePinsAndRejectsLocalSymlinks(t *testing.T) {
 func TestWindowsPreparationNeverReturnsSourcePaths(t *testing.T) {
 	if _, err := prepareConfig([]byte(`{"certificate":{"certificate_path":"C:\\not-opened\\input.pem"}}`), `C:\not-opened`, `C:\private`, 0); err == nil || !strings.Contains(err.Error(), "client-token") {
 		t.Fatal("raw Windows path returned without token/copy authorization", err)
+	}
+}
+
+func TestWindowsInputRejectsDifferentNativeVolumeWithClonedIDs(t *testing.T) {
+	fs := fakeInputTree()
+	fs.targets = map[string]string{"D:": `\Device\HarddiskVolume2`}
+	// Both fake drives return the same volume serial/file IDs. A clone cannot
+	// become the authorized home merely by duplicating those values.
+	if _, err := pinWindowsInput(`D:\Users\Owner\sub\input.pem`, `C:\Users\Owner`, fs); err == nil {
+		t.Fatal("cloned-volume identity accepted")
+	}
+	if fs.opens != 3 || len(fs.handles) != 0 {
+		t.Fatal("different native volume was opened or leaked home pins")
+	}
+	fs = fakeInputTree()
+	fs.targets = map[string]string{"D:": `\Device\Mup\server\share`}
+	if _, err := pinWindowsInput(`D:\Users\Owner\sub\input.pem`, `C:\Users\Owner`, fs); err == nil || fs.opens != 3 || len(fs.handles) != 0 {
+		t.Fatal("source network mapping reached object open")
 	}
 }

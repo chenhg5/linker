@@ -83,6 +83,7 @@ func pinWindowsWalk(path, home string, fs windowsInputFS, homeOnly bool) (pin *w
 		}
 		return h, info, nil
 	}
+	nativeVolume := ""
 	root := func(drive string) (windows.Handle, windowsInputInfo, error) {
 		target, err := fs.volume(drive)
 		if err != nil {
@@ -90,6 +91,13 @@ func pinWindowsWalk(path, home string, fs windowsInputFS, homeOnly bool) (pin *w
 		}
 		if !localWindowsVolume(target) {
 			return 0, windowsInputInfo{}, errors.New("helper: only local hard-disk volumes support file inputs")
+		}
+		// Serial numbers/file IDs can be duplicated by a cloned volume.
+		// Require the very same native device before comparing file identity.
+		if nativeVolume == "" {
+			nativeVolume = target
+		} else if target != nativeVolume {
+			return 0, windowsInputInfo{}, errors.New("helper: input is outside the owner home volume")
 		}
 		// Pin the native volume, not the changeable drive-letter mapping. Never
 		// pass a network/subst/redirector target to NtCreateFile.
