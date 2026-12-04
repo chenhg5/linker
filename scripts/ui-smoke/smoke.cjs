@@ -547,6 +547,9 @@ async function sweep(browser, base, theme, width, shots) {
       let view = { supported: true, ready: true, bindings: {}, active: {}, errors: {} };
       await page.route("**/v1/app", (route) => route.fulfill({ json: { app: true, restart: false, hotkeys: supported } }));
       await page.route("**/v1/app/action", (route) => route.fulfill({ status: 204, body: "" }));
+      // Settings now also asks about Clash URL registration. Like Preview,
+      // this fixture has no system URL-handler registration to change.
+      await page.route("**/v1/app/clash-links", (route) => route.fulfill({ json: { supported: false, on: false } }));
       await page.route("**/v1/app/hotkeys", async (route) => {
         if (route.request().method() === "PATCH") {
           const { action, key } = route.request().postDataJSON();
