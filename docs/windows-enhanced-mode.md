@@ -82,6 +82,14 @@ Before **any SYSTEM filesystem I/O**, lexically reject UNC/network, `\\?\`,
 `\\.\`, GLOBALROOT, device/reserved names, ADS and ambiguous Windows spellings.
 In particular, do this before EvalSymlinks or other normalization that opens the
 source; otherwise even a rejected UNC input could trigger machine-account NTLM.
+The initial lexical guard accepts only non-root drive-absolute spellings with
+backslashes and rejects ambiguous components, DOS device names (including
+superscript COM/LPT variants), ADS and expansion syntax. It checks both source
+and home before either is resolved. This guard alone does not prove that a drive
+is local or that a path has no network reparse target. Case and 8.3 aliases still
+need object identity; they are not authorization by spelling. The temporary
+Windows resolver remains behind the disabled core gate until the handle/token
+implementation replaces it.
 For file inputs, use the caller's verified token for AccessCheck, then validate
 the opened object's volume/file identity, owner and anchored home ancestry.
 Walk and hold directory handles; reject reparse points (including ancestors),

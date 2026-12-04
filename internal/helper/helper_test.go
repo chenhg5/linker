@@ -29,6 +29,9 @@ func sanitize(t *testing.T, cfg, home, dir string) (map[string]any, error) {
 }
 
 func TestSanitize(t *testing.T) {
+	// Preserve the native path spelling; JSON escaping must not change a
+	// Windows input into a slash-based path the privileged policy rejects.
+	quotedPath := func(p string) string { b, _ := json.Marshal(p); return string(b) }
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -47,7 +50,7 @@ func TestSanitize(t *testing.T) {
 			"cache_file": {"enabled": true, "path": "/etc/passwd"},
 			"clash_api": {"external_controller": "127.0.0.1:9090", "external_ui": "/tmp/ui", "secret": "s"}
 		},
-		"route": {"rule_set": [{"type": "local", "tag": "a", "format": "source", "path": "`+filepath.ToSlash(inside)+`"}]}
+		"route": {"rule_set": [{"type": "local", "tag": "a", "format": "source", "path": `+quotedPath(inside)+`}]}
 	}`, home, dir)
 	if err != nil {
 		t.Fatal(err)
@@ -96,7 +99,7 @@ func TestSanitize(t *testing.T) {
 	if err := os.Symlink(outside, link); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := sanitize(t, `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": "`+filepath.ToSlash(link)+`"}]}}`, home, dir); err == nil {
+	if _, err := sanitize(t, `{"route": {"rule_set": [{"type": "local", "tag": "x", "path": `+quotedPath(link)+`}]}}`, home, dir); err == nil {
 		t.Error("symlink out of home accepted")
 	}
 	// Rules that match an app by its path read nothing.
