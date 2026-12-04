@@ -261,6 +261,43 @@ Revalidate after VPN reconnect, network changes, sleep/resume and worker upgrade
 
 ## Implementation and acceptance sequence
 
+### M2a wiring constraints (design only)
+
+The current code has three boundaries that must change together:
+
+| Location | Required design change |
+|---|---|
+| `internal/localpipe/pipe_windows.go`, `service_windows.go` | Accept only the fixed protected service names; use a client CreateFile path with explicit identification SQOS and reduced access rights. Keep SCM/server-process verification before sending private configuration. The current go-winio dial helper uses anonymous SQOS. |
+| Windows accepted-connection wrapper and Helper HTTP setup | Read a bounded prefix under an authentication deadline, obtain/validate the effective identification token on a locked thread, revert, then expose the preserved bytes to the HTTP parser. The wrapper must authenticate before any request reaches dispatch. |
+| `internal/core/remote` and Helper config preparation | Carry a connection-owned authentication state through `http.Server.ConnContext` and request context to helper-only Check/Start policy hooks. The current shared `beforeConfig([]byte)` has no request context and cannot supply the caller token. Keep the ordinary Core interface independent of Windows tokens. |
+| New `internal/helper/inputs_windows.go` | Perform lexical rejection, token AccessCheck and handle-based copying. Exclude Windows from the existing `inputs_other.go` fallback; do not reach its EvalSymlinks path while authorizing a privileged input. |
+
+ConnContext is created before the first read, so it may initially reference a
+pending authentication state. A handler must require that state's successful,
+immutable result; no default owner or SYSTEM token is permitted. Do not put a
+"current caller" token in shared Helper options or the filtered core: concurrent
+connections could authorize one client's files with another client's token.
+Connection cancellation/Close must not invalidate a token still used by an
+in-flight bounded preparation. Define handle ownership and release on success,
+rejection, cancellation and shutdown; a running core needs its private input
+copies, not an indefinitely retained caller token. Installer/SYSTEM health access
+must have an explicit read-only role, never owner config privileges by default.
+
+At the HTTP boundary, reject unknown envelope fields, trailing JSON values and
+oversized bodies as well as unknown nested config fields. Check and Start each
+prepare their own authorized generation; a successful earlier Check is not a
+capability to reopen the original path during Start. Tests must cover concurrent
+callers, disconnect during copying, token cleanup and rejection before source I/O.
+
+The existing M1 clients use flat pipe names and anonymous SQOS. Changing both is
+a transport migration, even if the JSON schema stays identical. Demonstrate the
+N-1 contract above before changing the default endpoint; document unsupported
+capabilities explicitly. Do not satisfy compatibility by silently retrying an
+unprotected pipe or anonymous privileged Check/Start. This migration check and
+the request-context wiring are prerequisites to removing `windowsConfigPolicy`.
+
+### Delivery gates
+
 1. **M2a, gate closed:** complete capability audit and Windows handle/token input
    authorization (`inputs_windows.go` and focused tests; shared policy and remote
    dispatch whitelist). Verify ordinary-owner TOKEN_DUPLICATE and PROCESS_VM_READ
