@@ -409,6 +409,8 @@ struct OverrideRuleInfo: Decodable {
     var conditions: [Ignored]?
     var override: String
     var before: Int
+    /// Why the rule cannot be read, when it cannot.
+    var error: String?
 }
 
 /// GET /v1/overrides: the profile's overrides in the order they apply.

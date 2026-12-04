@@ -288,6 +288,7 @@
 "ovr.mark.from" = "From override {name}";
 "ovr.mark.removed" = "Removed by override {name}";
 "ovr.off" = "Off";
+"ovr.offHint" = "Off: kept, without effect";
 "ovr.on" = "On";
 "ovr.ops.groups" = "{n, plural, one {# group change} other {# group changes}}";
 "ovr.ops.nodes" = "{n, plural, one {# node change} other {# node changes}}";

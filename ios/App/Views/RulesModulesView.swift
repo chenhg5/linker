@@ -127,6 +127,9 @@ private struct OverrideRuleRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(what).font(.callout).lineLimit(2)
                 Text(Words.ui("ovr.mark.from", ["name": rule.override])).font(.caption2).foregroundStyle(Color.accentColor)
+                if let error = rule.error, !error.isEmpty {
+                    Text(Words.ui("rules.unreadable") + ": " + error).font(.caption2).foregroundStyle(.red)
+                }
             }
             Spacer()
             Text(rule.policy).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)

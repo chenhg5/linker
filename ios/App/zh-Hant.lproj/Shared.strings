@@ -288,6 +288,7 @@
 "ovr.mark.from" = "來自覆寫「{name}」";
 "ovr.mark.removed" = "被覆寫「{name}」移除";
 "ovr.off" = "關閉";
+"ovr.offHint" = "已關閉：保留但不生效";
 "ovr.on" = "開啟";
 "ovr.ops.groups" = "{n} 處策略群組修改";
 "ovr.ops.nodes" = "{n} 處節點修改";
