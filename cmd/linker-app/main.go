@@ -25,6 +25,7 @@ import (
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core/singbox"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/jumplist"
 	"github.com/chenhg5/linker/internal/webui"
 )
 
@@ -75,6 +76,9 @@ func run() error {
 	// file, binds a port or touches the system proxy. Requests wait for
 	// the daemon's handler, set once it runs.
 	links := &linkHandler{scheme: linkScheme(), clash: newClashLinks(home)}
+	jumps := &jumpRunner{}
+	// Before any window: the preview app's own taskbar identity (Windows).
+	setAppUserModelID()
 	var handler atomic.Pointer[http.Handler]
 	assets := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if h := handler.Load(); h != nil {
@@ -92,7 +96,7 @@ func run() error {
 		Description:    "Agent-friendly proxy client",
 		Icon:           appIcon,
 		Assets:         application.AssetOptions{Handler: assets},
-		SingleInstance: singleInstance(home, links),
+		SingleInstance: singleInstance(home, links, jumps),
 		// The GTK and Wayland app id: matches dev.linker.app.desktop, so
 		// docks show Linker's name and icon for the window.
 		// The window may close and be built again later (lightweight mode),
@@ -113,6 +117,21 @@ func run() error {
 			}
 		},
 	})
+	// This is the first launch. Started from a jump list task (Windows
+	// taskbar) while Linker was not running: Quit has nothing to quit, so
+	// stop here, before the daemon, a port or the system proxy; Open is a
+	// normal start (the window shows); a mode is a normal start too, and
+	// the mode is switched once the daemon and the tray are up.
+	if a, ok := jumplist.Parse(os.Args[1:]); ok {
+		switch a.Kind {
+		case jumplist.KindQuit:
+			log.Printf("jump list: quit, but Linker was not running")
+			return nil
+		case jumplist.KindMode:
+			jumps.handle(a)
+		}
+	}
+
 	// macOS delivers opened links as an event (also at launch); Windows
 	// and Linux pass them as an argument, which Wails reports the same way.
 	app.Event.OnApplicationEvent(events.Common.ApplicationLaunchedWithUrl, func(e *application.ApplicationEvent) {
@@ -217,7 +236,9 @@ func run() error {
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show("") })
 
 	links.ready(svc, show)
-	newTray(app, svc, show)
+	tm := newTray(app, svc, show)
+	jumps.ready(tm.run)
+	go setJumpList(tm.lang)
 	appNotifier = newNotifier(ns, svc, win.inFront, show)
 	return app.Run()
 }

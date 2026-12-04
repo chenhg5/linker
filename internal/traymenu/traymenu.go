@@ -351,6 +351,19 @@ type text struct {
 	linesFrom, allLines, manual                                                     string
 }
 
+// Words is the menu's wording for the commands other menus offer too (the
+// Windows jump list), so the same command reads the same everywhere.
+type Words struct {
+	Rule, Global, Direct string // the modes' names
+	Open, Quit           string // "Open Linker", "Quit Linker"
+}
+
+// WordsFor returns Words in lang, for the app called name.
+func WordsFor(lang i18n.Lang, name string) Words {
+	t := texts(lang, name)
+	return Words{Rule: t.rule, Global: t.global, Direct: t.direct, Open: t.open, Quit: t.quit}
+}
+
 func texts(lang i18n.Lang, name string) text {
 	if lang == i18n.ZhTW {
 		return text{

@@ -28,7 +28,7 @@ func linkScheme() string {
 // exit inside application.New, before it reads the daemon file, binds a
 // port or touches the system proxy. Its ID is per home, so the preview
 // app is separate.
-func singleInstance(home string, links *linkHandler) *application.SingleInstanceOptions {
+func singleInstance(home string, links *linkHandler, jumps *jumpRunner) *application.SingleInstanceOptions {
 	if !singleInstanceAvailable() {
 		return nil
 	}
@@ -38,6 +38,12 @@ func singleInstance(home string, links *linkHandler) *application.SingleInstance
 		// with a digit, and Wails then stops the app: the hash is prefixed.
 		UniqueID: "dev.linker.app.h" + hex.EncodeToString(sum[:6]),
 		OnSecondInstanceLaunch: func(d application.SecondInstanceData) {
+			// A jump list task (Windows taskbar) comes first and runs at
+			// once, without asking; why that is safe: jumpRunner.
+			if a, ok := secondLaunchJump(d.Args); ok {
+				jumps.handle(a)
+				return
+			}
 			opened := false
 			for _, arg := range d.Args {
 				if links.isLink(arg) {
