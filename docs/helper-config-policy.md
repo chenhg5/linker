@@ -13,7 +13,8 @@ checks exact scalar types, required fields and network semantics afterward.
 
 The subset covers Linker's desktop/TUN/gateway compiler output: its local
 listeners, supported proxy protocols and groups, WireGuard endpoints, DNS and
-route rules. Arbitrary upstream options are not an extension mechanism. ACME,
+route rules. The isolated Linux TUN acceptance server's basic Shadowsocks
+inbound is also explicitly supported. Arbitrary upstream options are not an extension mechanism. ACME,
 certificate providers/directories, Tailscale/Tor state, NTP/system-clock writes,
 network namespaces, external executables, unreviewed services and other disk
 writers are unsupported, including fields without a `_path` suffix.

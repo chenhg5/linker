@@ -220,3 +220,15 @@ func TestHelperConfigCheckAndStartBothEnforcePolicy(t *testing.T) {
 		t.Fatal("unsafe config reached core")
 	}
 }
+
+// Keep the isolated end-to-end server within the same reviewed subset; a
+// rejected test server would turn TUN capture failures into misleading noise.
+func TestHelperConfigTUNAcceptanceServer(t *testing.T) {
+	b, err := os.ReadFile("../../scripts/tun-e2e/ss-server.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sanitizeConfig(b, t.TempDir(), func(p string) (string, error) { t.Fatal("acceptance server requested a file"); return p, nil }); err != nil {
+		t.Fatal(err)
+	}
+}
