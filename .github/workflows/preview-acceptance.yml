@@ -11,6 +11,10 @@ on:
     paths:
       - .github/workflows/preview-acceptance.yml
 
+concurrency:
+  group: preview-acceptance-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
@@ -23,7 +27,7 @@ jobs:
         with:
           # Exercise the hotkey merge for this workflow's bootstrap PR.
           # Manual dispatch defaults to main and accepts an explicit source.
-          ref: ${{ inputs.source_ref || 'a2dcb604ba26e35bb745c39b55446d663bfcbab3' }}
+          ref: ${{ inputs.source_ref || '1747d988a1b0eca3c309736a4f48a90e181a9c64' }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
