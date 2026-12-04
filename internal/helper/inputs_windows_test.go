@@ -186,11 +186,11 @@ func TestWindowsInputDeniesOutsideBeforeLeafAndSpecialFiles(t *testing.T) {
 }
 func TestWindowsInputNativePinsAndRejectsLocalSymlinks(t *testing.T) {
 	home := t.TempDir()
-	sub := filepath.Join(home, "sub")
+	sub := filepath.Join(home, "sub-$%{}~")
 	if err := os.Mkdir(sub, 0700); err != nil {
 		t.Fatal(err)
 	}
-	input := filepath.Join(sub, "input.pem")
+	input := filepath.Join(sub, "input-{tag}.pem")
 	if err := os.WriteFile(input, []byte("test"), 0600); err != nil {
 		t.Fatal(err)
 	}

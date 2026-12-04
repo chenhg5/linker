@@ -84,7 +84,8 @@ In particular, do this before EvalSymlinks or other normalization that opens the
 source; otherwise even a rejected UNC input could trigger machine-account NTLM.
 The initial lexical guard accepts only non-root drive-absolute spellings with
 backslashes and rejects ambiguous components, DOS device names (including
-superscript COM/LPT variants), ADS and expansion syntax. It checks both source
+superscript COM/LPT variants) and ADS. Legal `$ % { } ~` filename characters
+remain literal; the handle walk never expands them. It checks both source
 and home before querying drive mappings or opening an object. The next layer
 pins a local native hard-disk volume, opens one component at a time relative to
 a held directory with `FILE_OPEN_REPARSE_POINT`/`OBJ_DONT_REPARSE` and no recall,
@@ -369,6 +370,8 @@ public validation result must never authorize reopening the source as SYSTEM;
 production Windows preparation refuses file-bearing configs until the verified
 client-token AccessCheck and private-generation copy use the same held object.
 Holding a healthy file during future use requires a separate lifetime contract.
+Generated private-copy names must not preserve core/environment expansion syntax;
+accepting a literal source filename does not authorize handing its name to the core.
 
 Tests model an untrusted UNC reparse target without opening a network path,
 reject redirected drives before any object open, exercise home/source/leaf

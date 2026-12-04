@@ -24,13 +24,10 @@ func validateWindowsPathSyntax(path string) error {
 			return bad()
 		}
 		for _, ch := range part {
-			if ch < 32 || ch == 127 || strings.ContainsRune(`<>:"/|?*$%{}`, ch) {
+			if ch < 32 || ch == 127 || strings.ContainsRune(`<>:"/|?*`, ch) {
 				return bad()
 			}
 		}
-		if strings.HasPrefix(part, "~") {
-			return bad()
-		} // no home/expansion syntax
 		// DOS devices remain reserved with an extension, with spaces before it,
 		// or with Windows' ISO-8859-1 superscript COM/LPT digits.
 		stem, _, _ := strings.Cut(part, ".")
