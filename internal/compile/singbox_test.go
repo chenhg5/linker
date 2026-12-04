@@ -512,3 +512,57 @@ func TestGeoRuleSetsLocalCopy(t *testing.T) {
 		t.Fatalf("geo sets with a copy: %+v", res.GeoSets)
 	}
 }
+
+// Extra SOCKS-only and HTTP-only ports: their own inbounds, open to the
+// LAN with allow_lan like the main one; no two ports share a number.
+func TestExtraProxyPorts(t *testing.T) {
+	inbound := func(m map[string]any, tag string) map[string]any {
+		for _, in := range m["inbounds"].([]any) {
+			if in := in.(map[string]any); in["tag"] == tag {
+				return in
+			}
+		}
+		return nil
+	}
+	m := build(t, base+"socks_listen: 127.0.0.1:7892\nhttp_listen: 127.0.0.1:7893\nrules: [\"MATCH,Proxy\"]\n", Options{})
+	socks, h := inbound(m, TagSOCKSIn), inbound(m, TagHTTPIn)
+	if socks == nil || socks["type"] != "socks" || socks["listen"] != "127.0.0.1" || socks["listen_port"] != float64(7892) {
+		t.Fatalf("socks %v", socks)
+	}
+	if h == nil || h["type"] != "http" || h["listen_port"] != float64(7893) {
+		t.Fatalf("http %v", h)
+	}
+	m = build(t, base+"http_listen: \":7893\"\nrules: [\"MATCH,Proxy\"]\n", Options{})
+	if in := inbound(m, TagHTTPIn); in["listen"] != "127.0.0.1" {
+		t.Fatalf("empty host: %v", in)
+	}
+	m = build(t, base+"allow_lan: true\nsocks_listen: 0.0.0.0:7892\nrules: [\"MATCH,Proxy\"]\n", Options{})
+	if in := inbound(m, TagSOCKSIn); in["listen"] != "::" {
+		t.Fatalf("allow_lan: %v", in)
+	}
+	// A phone has no local ports.
+	m = build(t, base+"socks_listen: 127.0.0.1:7892\nhttp_listen: 127.0.0.1:7893\nrules: [\"MATCH,Proxy\"]\n", Options{Platform: PlatformIOS})
+	if inbound(m, TagSOCKSIn) != nil || inbound(m, TagHTTPIn) != nil {
+		t.Fatal("ports on a phone")
+	}
+	for _, y := range []string{
+		"listen: 127.0.0.1:7890\nsocks_listen: 0.0.0.0:7890\n",
+		"socks_listen: 127.0.0.1:7892\nhttp_listen: 127.0.0.1:7892\n",
+		"http_listen: 7893\n",
+		"socks_listen: 0.0.0.0:7892\n",
+		"http_listen: 192.168.1.5:7893\n",
+		"socks_listen: 127.0.0.1:7892\nbrowser_listen: 127.0.0.1:7892\nrules: [\"IN-USER,work,Proxy\", \"MATCH,Proxy\"]\n",
+	} {
+		p, err := profile.Parse([]byte(base + y))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := p.Resolve(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := SingBox(r, Options{}); err == nil {
+			t.Errorf("accepted:\n%s", y)
+		}
+	}
+}

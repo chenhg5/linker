@@ -62,6 +62,8 @@ func TestCheckDefaultAndRichProfiles(t *testing.T) {
 mode: rule
 listen: 127.0.0.1:17890
 browser_listen: 127.0.0.1:17891
+socks_listen: 127.0.0.1:17892
+http_listen: 127.0.0.1:17893
 dns:
   remote: ["https://dns.google/dns-query"]
   direct: ["223.5.5.5"]

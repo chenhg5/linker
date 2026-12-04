@@ -56,6 +56,7 @@ func ImportLocal(current, imported *Profile, override []string) (*Profile, []Loc
 	p := imported.Clone()
 	p.Mode, p.Global = current.Mode, current.Global
 	p.Listen, p.AllowLAN, p.BrowserListen = current.Listen, current.AllowLAN, current.BrowserListen
+	p.SOCKSListen, p.HTTPListen = current.SOCKSListen, current.HTTPListen
 	p.TUN, p.TUNPreserveTailscale, p.FakeIP = current.TUN, current.TUNPreserveTailscale, current.FakeIP
 	p.TestURL = current.TestURL
 	p.Nicknames, p.NetworkPolicies = current.Nicknames, current.NetworkPolicies

@@ -1556,6 +1556,34 @@ async function interactions(browser, base, api, shots) {
       await until(async () => (await api("GET", "/v1/notifications")).settings.failover === false, "failover off again");
     });
 
+    await step(page, problems, shots, "Settings › Advanced network: folded by default; a SOCKS port saves, a clash is refused in words, empty turns it off", async () => {
+      await go("settings");
+      const adv = page.locator("[data-advanced-network]");
+      await adv.waitFor();
+      if (await adv.evaluate((d) => d.open)) throw new Error("the advanced section is open by default");
+      await adv.locator("summary").click();
+      const socks = adv.getByLabel("SOCKS port");
+      await socks.waitFor();
+      const port = `127.0.0.1:${await freePort()}`;
+      await socks.fill(port);
+      await socks.press("Enter");
+      await until(async () => (await api("GET", "/v1/settings")).socks_listen === port, "socks_listen saved");
+      await page.locator("[data-lan-extra-ports]").waitFor();
+      // The HTTP port on the same number: refused, with a readable reason.
+      const httpField = adv.getByLabel("HTTP port");
+      await httpField.fill(port.replace("127.0.0.1", "0.0.0.0"));
+      await httpField.press("Enter");
+      await until(async () => (await page.locator(".border-bad").allInnerTexts()).some((t) => /already one of Linker's ports/.test(t)), "a readable clash message");
+      if ((await api("GET", "/v1/settings")).http_listen !== "") throw new Error("a clashing HTTP port was saved");
+      // The refused PUT /v1/settings is expected (400 and its console line).
+      const rest = problems.filter((p) => !/status of 400/.test(p));
+      problems.length = 0;
+      problems.push(...rest);
+      await socks.fill("");
+      await socks.press("Enter");
+      await until(async () => (await api("GET", "/v1/settings")).socks_listen === "", "socks_listen off");
+    });
+
     await step(page, problems, shots, "Rules page: a temporary rule shows its end and can be extended and ended", async () => {
       const made = await api("POST", "/v1/sites/route", { domain: "temp-smoke.example", via: "direct", for: "2h" });
       const end = Date.parse(made.temporary.expires);

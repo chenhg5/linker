@@ -41,6 +41,7 @@ func profileChanges(a, b *profile.Profile) []api.ChangeItem {
 		{"listen", a.Listen, b.Listen}, {"allow_lan", a.AllowLAN, b.AllowLAN}, {"tun", a.TUN, b.TUN},
 		{"tun_preserve_tailscale", a.TUNPreserveTailscale, b.TUNPreserveTailscale}, {"fake_ip", a.FakeIP, b.FakeIP},
 		{"test_url", a.TestURL, b.TestURL}, {"browser_listen", a.BrowserListen, b.BrowserListen},
+		{"socks_listen", a.SOCKSListen, b.SOCKSListen}, {"http_listen", a.HTTPListen, b.HTTPListen},
 		{"dns.remote", a.DNS.Remote, b.DNS.Remote}, {"dns.direct", a.DNS.Direct, b.DNS.Direct},
 		{"android", a.Android, b.Android}, {"gateway", a.Gateway, b.Gateway},
 	} {

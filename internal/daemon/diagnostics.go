@@ -63,7 +63,7 @@ func (s *Service) Diagnostics() api.Diagnostics {
 		return out
 	}
 	d.Settings = api.DiagSettings{
-		Listen: p.Listen, BrowserListen: p.BrowserListen, AllowLAN: p.AllowLAN, WebPassword: len(readWebPassword(s.home)) > 0,
+		Listen: p.Listen, BrowserListen: p.BrowserListen, SOCKSListen: p.SOCKSListen, HTTPListen: p.HTTPListen, AllowLAN: p.AllowLAN, WebPassword: len(readWebPassword(s.home)) > 0,
 		TestURL: clean(maskLogURL(p.TestURL)), FakeIP: p.FakeIP,
 		DNSRemote: dnsURL(p.DNS.Remote), DNSDirect: dnsURL(p.DNS.Direct), DNSHosts: len(p.DNS.Hosts), DNSPolicy: len(p.DNS.Policy),
 		LogLevel: s.logLevel(),
