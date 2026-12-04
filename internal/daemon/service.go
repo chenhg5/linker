@@ -146,6 +146,8 @@ type state struct {
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
+	// GlobalHotkeys are desktop-only, local preferences, never profile data.
+	GlobalHotkeys map[string]string `json:"global_hotkeys,omitempty"`
 	// LogLevel is the log setting (log_level); empty: DefaultLogLevel.
 	LogLevel string `json:"log_level,omitempty"`
 	// Accent is the UI's accent colour (accent); empty: none chosen yet,

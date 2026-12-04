@@ -136,6 +136,17 @@ func (m *mainWindow) show(page string) {
 	}
 }
 
+// toggle uses the current window, rebuilding it after lightweight close or
+// silent start when necessary. It runs off the UI thread like show: ensure
+// may wait for the old window to finish being destroyed on that thread.
+func (m *mainWindow) toggle() {
+	if w := m.current(); w != nil && w.IsVisible() {
+		w.Hide()
+		return
+	}
+	m.show("")
+}
+
 // inFront reports whether the window exists, shows and has the focus.
 func (m *mainWindow) inFront() bool {
 	w := m.current()

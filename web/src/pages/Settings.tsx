@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { HotkeySettings } from "../components/HotkeySettings";
 import { NetworkPolicies } from "../components/NetworkPolicies";
 import { api, type Settings as S } from "../api";
 import { goTo, useApp } from "../state";
@@ -422,6 +423,8 @@ export default function Settings() {
             <Field value={s.test_url} width="w-72" label={t("set.test")} onCommit={(v) => save({ test_url: v })} />
           </Row>
         </section>
+
+        <HotkeySettings />
 
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.dnsSection")}</div>
