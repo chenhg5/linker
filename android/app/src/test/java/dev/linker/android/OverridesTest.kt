@@ -68,21 +68,24 @@ class OverridesTest {
                   {"type":"DOMAIN-SUFFIX","value":"mine.example","policy":"DIRECT","line":"DOMAIN-SUFFIX,mine.example,DIRECT","override":"Mine","before":0},
                   {"type":"DOMAIN-SUFFIX","value":"two.example","policy":"DIRECT","line":"DOMAIN-SUFFIX,two.example,DIRECT","override":"Mine","before":0},
                   {"type":"DOMAIN-SUFFIX","value":"later.example","policy":"DIRECT","line":"DOMAIN-SUFFIX,later.example,DIRECT","override":"Other","before":1},
-                  {"type":"DOMAIN","value":"end.example","policy":"DIRECT","line":"DOMAIN,end.example,DIRECT","override":"Other","before":2}]}""",
+                  {"type":"DOMAIN","value":"end.example","policy":"DIRECT","line":"DOMAIN,end.example,DIRECT","override":"Other","before":2},
+                  {"type":"BOGUS","policy":"","line":"BOGUS,x","override":"Other","before":2,"error":"unknown rule type"}]}""",
             ),
         )
         assertEquals("Mine", list.rules[0].removedBy)
         val rows = rulesInPlace(list)
         assertEquals(
-            listOf("+mine.example", "+two.example", "1google.com", "+later.example", "2null", "+end.example"),
+            listOf("+mine.example", "+two.example", "1google.com", "+later.example", "2null", "+end.example", "+null"),
             rows.map { (if (it is RuleEntry.Own) it.n.toString() else "+") + it.rule.value },
         )
         assertEquals("Other", (rows[3] as RuleEntry.Added).override)
+        // A rule an override adds that Linker cannot read shows the API's error.
+        assertEquals("unknown rule type", rows[6].rule.error)
         // A search keeps the rules' numbers and finds what overrides add.
         assertEquals(listOf("+", "+", "+", "+"), searchRules(rows, "example").map { if (it is RuleEntry.Own) it.n.toString() else "+" })
         assertEquals(listOf(2), searchRules(rows, "match").map { (it as RuleEntry.Own).n })
         // The override's name finds what it adds and what it takes out.
         assertEquals(listOf("mine.example", "two.example", "google.com"), searchRules(rows, "mine").map { it.rule.value })
-        assertEquals(listOf("later.example", "end.example"), searchRules(rows, "other").map { it.rule.value })
+        assertEquals(listOf("later.example", "end.example", null), searchRules(rows, "other").map { it.rule.value })
     }
 }
