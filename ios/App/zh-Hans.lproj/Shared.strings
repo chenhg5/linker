@@ -114,6 +114,7 @@
 "imp.local.dns.direct" = "直连 DNS 服务器";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "按域名指定 DNS";
+"imp.local.fake_ip_filter" = "Fake IP 过滤";
 "imp.local.mode" = "模式";
 "imp.local.test_url" = "测速地址";
 "imp.localBody" = "默认保留你现在的，勾选后才用配置里的。";
@@ -373,6 +374,9 @@
 "reason.rulelist.exists" = "已有名为 {name} 的规则列表";
 "reason.rulelist.fetch" = "无法下载规则列表";
 "reason.rulelist.fetch.hint" = "检查地址，或先开启 Linker，让它经线路下载。";
+"reason.settings.fake_ip_filter_entry" = "{entry} 不是有效的过滤条目：请用 example.com、+.example.com、*.example.com、geosite:分类 或 rule-set:名称";
+"reason.settings.fake_ip_filter_rule_set" = "{entry}：没有名为 {name} 的规则列表";
+"reason.settings.fake_ip_filter_too_many" = "Fake IP 过滤有 {count} 条，最多 {max} 条";
 "reason.settings.listen_conflict" = "端口 {port} 已被 Linker 的其他端口使用，请换一个";
 "reason.settings.listen_invalid" = "{addr} 不是有效地址：请填写 IP 地址和端口，例如 127.0.0.1:7892";
 "reason.settings.listen_not_local" = "「允许局域网设备连接」关闭时，{addr} 会让这个端口无密码地对局域网开放：请用 127.0.0.1，或先打开该开关";

@@ -43,6 +43,7 @@ func profileChanges(a, b *profile.Profile) []api.ChangeItem {
 		{"test_url", a.TestURL, b.TestURL}, {"browser_listen", a.BrowserListen, b.BrowserListen},
 		{"socks_listen", a.SOCKSListen, b.SOCKSListen}, {"http_listen", a.HTTPListen, b.HTTPListen},
 		{"ipv6", a.IPv6, b.IPv6}, {"tun_stack", a.TUNStack, b.TUNStack}, {"tun_mtu", a.TUNMTU, b.TUNMTU}, {"tun_strict_route", a.TUNStrictRoute, b.TUNStrictRoute},
+		{"fake_ip_filter", a.FakeIPFilter, b.FakeIPFilter},
 		{"dns.remote", a.DNS.Remote, b.DNS.Remote}, {"dns.direct", a.DNS.Direct, b.DNS.Direct},
 		{"android", a.Android, b.Android}, {"gateway", a.Gateway, b.Gateway},
 	} {

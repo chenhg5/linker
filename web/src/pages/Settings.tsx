@@ -39,6 +39,44 @@ function Field({ value, onCommit, label, width = "w-48", placeholder }: { value:
   );
 }
 
+// FakeIPFilter edits fake_ip_filter, one entry per line; saved as a
+// whole, so the daemon checks every line and names a bad one.
+function FakeIPFilter({ value, busy, save }: { value: string[]; busy: boolean; save: (v: string[]) => Promise<boolean> }) {
+  const { t } = useT();
+  const joined = value.join("\n");
+  const [draft, setDraft] = useState(joined);
+  useEffect(() => setDraft(joined), [joined]);
+  const lines = draft.split("\n").map((l) => l.trim()).filter(Boolean);
+  const dirty = lines.join("\n") !== joined;
+  return (
+    <div className="border-b border-line/60 px-5 py-3.5" data-fake-ip-filter>
+      <div className="font-medium">{t("set.fakeIPFilter")}</div>
+      <div className="mt-0.5 text-[12px] text-muted">{t("set.fakeIPFilter.hint")}</div>
+      <textarea
+        className="field mt-2 h-28 w-full resize-y font-mono text-[12px]"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        placeholder={"+.example.com\ntime.apple.com\ngeosite:apple"}
+        aria-label={t("set.fakeIPFilter")}
+        spellCheck={false}
+      />
+      <div className="mt-2 flex items-center justify-between gap-3 text-[12px] text-muted">
+        <span>{t("set.fakeIPFilter.count", { n: lines.length })}</span>
+        <span className="flex gap-2">
+          {dirty && (
+            <button className="btn-ghost" disabled={busy} onClick={() => setDraft(joined)}>
+              {t("set.fakeIPFilter.reset")}
+            </button>
+          )}
+          <button className="btn-primary" disabled={busy || !dirty} onClick={() => save(lines)} data-fake-ip-filter-save>
+            {t("set.fakeIPFilter.save")}
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 function Row({ title, hint, children }: { title: string; hint: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="flex items-center justify-between gap-6 border-b border-line/60 px-5 py-3.5 last:border-0">
@@ -407,6 +445,7 @@ export default function Settings() {
           <Row title={t("set.http")} hint={t("set.http.hint")}>
             <Field value={s.http_listen ?? ""} label={t("set.http")} placeholder="127.0.0.1:7893" onCommit={(v) => save({ http_listen: v })} />
           </Row>
+          <FakeIPFilter value={s.fake_ip_filter ?? []} busy={busy} save={(v) => save({ fake_ip_filter: v })} />
           <Row title={t("set.ipv6")} hint={t("set.ipv6.hint")}>
             <Switch label={t("set.ipv6")} on={s.ipv6 !== false} disabled={busy} onChange={(v) => save({ ipv6: v })} />
           </Row>

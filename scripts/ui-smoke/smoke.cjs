@@ -1618,6 +1618,29 @@ async function interactions(browser, base, api, shots) {
       problems.push(...rest);
     });
 
+    await step(page, problems, shots, "Settings › Advanced network: the Fake IP filter saves one entry per line; a bad line or an unknown rule list is refused in words", async () => {
+      await go("settings");
+      const adv = page.locator("[data-advanced-network]");
+      if (!(await adv.evaluate((d) => d.open))) await adv.locator("summary").click();
+      const box = adv.locator("[data-fake-ip-filter] textarea");
+      const saveBtn = adv.locator("[data-fake-ip-filter-save]");
+      await box.fill("+.corp.example\n\ntime.apple.com\n");
+      await saveBtn.click();
+      await until(async () => (await api("GET", "/v1/settings")).fake_ip_filter.join(",") === "+.corp.example,time.apple.com", "filter saved");
+      for (const [line, msg] of [["exa mple", /is not a Fake IP filter entry/], ["rule-set:nope", /there is no rule list named nope/]]) {
+        await box.fill("+.corp.example\n" + line);
+        await saveBtn.click();
+        await until(async () => (await page.locator(".border-bad").allInnerTexts()).some((t) => msg.test(t)), `a readable message for ${line}`);
+      }
+      if ((await api("GET", "/v1/settings")).fake_ip_filter.length !== 2) throw new Error("a refused list was saved");
+      await box.fill("");
+      await saveBtn.click();
+      await until(async () => (await api("GET", "/v1/settings")).fake_ip_filter.length === 0, "filter cleared");
+      const rest = problems.filter((p) => !/status of 422/.test(p));
+      problems.length = 0;
+      problems.push(...rest);
+    });
+
     await step(page, problems, shots, "Rules page: a temporary rule shows its end and can be extended and ended", async () => {
       const made = await api("POST", "/v1/sites/route", { domain: "temp-smoke.example", via: "direct", for: "2h" });
       const end = Date.parse(made.temporary.expires);

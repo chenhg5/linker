@@ -20,6 +20,7 @@ ipv6: false                      # optional: IPv4 only; public IPv6 refused (abs
 tun_stack: gvisor                # optional: enhanced mode's stack: system, gvisor, mixed (absent: mixed)
 tun_mtu: 1500                    # optional: enhanced mode's MTU, 1280-9000 (absent: the core's default)
 tun_strict_route: false          # optional: absent or true keeps strict routing (off only to debug)
+fake_ip_filter: ["+.corp.example", "time.apple.com", "geosite:apple"]  # optional: real answers while Fake IP is on
 test_url: https://www.gstatic.com/generate_204
 
 dns:
