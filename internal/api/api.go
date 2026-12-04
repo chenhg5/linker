@@ -818,11 +818,18 @@ type Settings struct {
 	// SOCKSListen and HTTPListen are the extra SOCKS-only and HTTP-only
 	// ports ("" = off). GET always gives them; a PUT that leaves one out
 	// (an older client) keeps it.
-	SOCKSListen *string  `json:"socks_listen,omitempty"`
-	HTTPListen  *string  `json:"http_listen,omitempty"`
-	TestURL     string   `json:"test_url"`
-	DNSRemote   []string `json:"dns_remote"`
-	DNSDirect   []string `json:"dns_direct"`
+	SOCKSListen *string `json:"socks_listen,omitempty"`
+	HTTPListen  *string `json:"http_listen,omitempty"`
+	// IPv6, TUNStack, TUNMTU and TUNStrictRoute: GET gives the values in
+	// force (ipv6 true, stack mixed, mtu 0 = the core's default, strict
+	// route true when not set); a PUT that leaves one out keeps it.
+	IPv6           *bool    `json:"ipv6,omitempty"`
+	TUNStack       *string  `json:"tun_stack,omitempty"`
+	TUNMTU         *int     `json:"tun_mtu,omitempty"`
+	TUNStrictRoute *bool    `json:"tun_strict_route,omitempty"`
+	TestURL        string   `json:"test_url"`
+	DNSRemote      []string `json:"dns_remote"`
+	DNSDirect      []string `json:"dns_direct"`
 	// DNSHosts and DNSPolicy are dns.hosts and dns.policy. On PUT, leaving
 	// one out keeps it; an empty map or list clears it.
 	DNSHosts  map[string]profile.HostValue `json:"dns_hosts"`
@@ -873,6 +880,10 @@ type SettingsPatch struct {
 	BrowserListen        *string                       `json:"browser_listen,omitempty"`
 	SOCKSListen          *string                       `json:"socks_listen,omitempty"` // "" turns it off
 	HTTPListen           *string                       `json:"http_listen,omitempty"`  // "" turns it off
+	IPv6                 *bool                         `json:"ipv6,omitempty"`
+	TUNStack             *string                       `json:"tun_stack,omitempty"` // system, gvisor or mixed
+	TUNMTU               *int                          `json:"tun_mtu,omitempty"`   // 1280-9000; 0: the core's default
+	TUNStrictRoute       *bool                         `json:"tun_strict_route,omitempty"`
 	TestURL              *string                       `json:"test_url,omitempty"`
 	DNSRemote            *[]string                     `json:"dns_remote,omitempty"`
 	DNSDirect            *[]string                     `json:"dns_direct,omitempty"`

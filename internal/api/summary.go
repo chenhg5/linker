@@ -182,6 +182,8 @@ const (
 	ReasonListenInvalid  = "settings.listen_invalid"   // setting, addr: not host:port with an IP host and a port 1-65535
 	ReasonListenConflict = "settings.listen_conflict"  // setting, other, port: two of Linker's ports on one port number
 	ReasonListenNotLocal = "settings.listen_not_local" // setting, addr: an extra port off loopback while LAN access is off
+	ReasonTUNStack       = "settings.tun_stack"        // value: not system, gvisor or mixed
+	ReasonTUNMTU         = "settings.tun_mtu"          // value, min, max: out of range
 )
 
 // Reasons lists every reason code with the names of its values.
@@ -195,4 +197,5 @@ var Reasons = map[string][]string{
 	ReasonConnTimeout: nil, ReasonConnRefused: nil, ReasonConnDNS: nil, ReasonConnTLS: nil, ReasonConnClosed: nil, ReasonConnUnreachable: nil, ReasonConnFailed: nil,
 	ReasonUpdateNetwork: nil, ReasonUpdateServer: nil, ReasonUpdateChecksum: nil,
 	ReasonListenInvalid: {"setting", "addr"}, ReasonListenConflict: {"setting", "other", "port"}, ReasonListenNotLocal: {"setting", "addr"},
+	ReasonTUNStack: {"value"}, ReasonTUNMTU: {"value", "min", "max"},
 }

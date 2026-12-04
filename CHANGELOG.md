@@ -9,6 +9,7 @@
 - **Free the window when closed:** with this switch on (Settings, off by default), closing the window gives back the memory its page uses, about 300 MB; the tray icon and the proxy keep running, and the window is built again when you open it.
 - **Nodes restored without credentials:** a node restored from a backup without its password, UUID or key is now kept, marked `missing_credentials` in the profile, and blocked until you give them again. An older Linker drops that mark and refuses to load such a node: give the credentials before downgrading.
 - **Separate SOCKS and HTTP ports:** Settings → **Advanced network** can open an extra port that speaks only SOCKS5 and one that speaks only HTTP, for programs that want one kind. The main port and the system proxy are unchanged. With **Allow devices on your network** on, these ports are open to the network too, without a password. A profile from before this works as it did; an older Linker keeps the new settings but does not use them.
+- **IPv6 switch and enhanced-mode options:** Settings → **Advanced network** can turn IPv6 off (names resolve to IPv4 only; IPv6 connections are refused, never sent around the proxy) and set enhanced mode's network stack (mixed, system or gVisor), MTU and strict routing. Unset, everything works as before; an older Linker keeps these settings but does not use them.
 
 **中文**
 
@@ -18,6 +19,7 @@
 - **哪些线路能用哪些服务：** `linker node unlock` 通过你的线路去问 Netflix（完整片库还是只有自制剧）、Disney+、YouTube Premium、ChatGPT、Claude 和 Gemini 能不能用、在哪个地区；`linker unlock list` 显示上次的结果，AI 工具 `get_unlock` 和 `check_unlock` 也一样。只在你要求时检测，请求会错开，避免线路被服务封掉，结果 6 小时内复用。服务列表无需更新 Linker 就能更新（`linker unlock update`）。仅桌面版；线路页显示结果在之后的版本。
 - **关闭窗口时释放内存：** 打开这个开关（设置里，默认关）后，关闭窗口会释放页面占用的内存（约 300 MB），只留托盘图标和代理在运行，再打开时重新建立窗口。
 - **单独的 SOCKS 和 HTTP 端口：** 设置 → **高级网络** 可以额外开一个只走 SOCKS5 的端口和一个只走 HTTP 的端口，给只认一种协议的程序用。主端口和系统代理不变。开启 **允许局域网设备连接** 时，这些端口也对局域网开放，且无需密码。以前的配置照常工作；旧版 Linker 会保留这些设置但不使用。
+- **IPv6 开关和增强模式选项：** 设置 → **高级网络** 可以关闭 IPv6（域名只解析为 IPv4，IPv6 连接被拒绝，不会绕过代理），并设置增强模式的网络栈（混合、系统或 gVisor）、MTU 和严格路由。不设置时与以前一样；旧版 Linker 会保留这些设置但不使用。
 - **恢复后缺凭据的节点：** 从不含凭据的备份恢复的节点现在会保留下来，在配置里标记为 `missing_credentials`，在重新填写密码、UUID 或密钥之前不会连接。旧版 Linker 不认识这个标记，会拒绝加载这样的节点；降级前请先补填凭据。
 
 ## v0.3.12

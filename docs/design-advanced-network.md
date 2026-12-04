@@ -28,7 +28,7 @@ CHANGELOG says so.
 | --- | --- | --- | --- |
 | SOCKS port | `socks_listen: 127.0.0.1:7892` | off | an extra inbound `{type: socks, tag: socks-in, listen, listen_port}` |
 | HTTP port | `http_listen: 127.0.0.1:7893` | off | an extra inbound `{type: http, tag: http-in, listen, listen_port}` |
-| IPv6 | `ipv6: false` | on, as today | `dns.strategy: ipv4_only` (today `prefer_ipv4`); the fake IP server gets no `inet6_range`; in enhanced mode IPv6 is still captured by the TUN and refused (see below) |
+| IPv6 | `ipv6: false` | on, as today | `dns.strategy: ipv4_only` (today `prefer_ipv4`); the fake IP server gets no `inet6_range`; public IPv6 refused, private and ULA IPv6 by the rules; in enhanced mode still captured by the TUN (see below) |
 | TUN stack | `tun_stack: system \| gvisor \| mixed` | `mixed`, as today | `inbounds[tun].stack` |
 | TUN MTU | `tun_mtu: 1500` (1280–9000) | not set (sing-box's 9000), as today | `inbounds[tun].mtu` |
 | Strict route | `tun_strict_route: false` | on, as today | `inbounds[tun].strict_route` |
@@ -77,7 +77,7 @@ Notes per item:
 | Setting | Restart | Helper | Phones |
 | --- | --- | --- | --- |
 | SOCKS/HTTP ports | reload of the core (as for `listen`) | no | not shown, not compiled (a phone has no local ports) |
-| IPv6 | reload | in enhanced mode, through the Helper as today (the Helper runs the core) | compiled (the profile is shared) but not shown in the phone apps in this task |
+| IPv6 | reload | in enhanced mode, through the Helper as today (the Helper runs the core) | not compiled: the phone apps have no IPv6 switch |
 | TUN stack / MTU / strict route | reload; applies only with enhanced mode on (the controls say so) | yes: enhanced mode is the Helper's; no new Helper rights or protocol | not shown, not compiled (the system VPN sets these) |
 | Fake IP filter | reload | in enhanced mode, as today | compiled when Fake IP is on (the phones use it); not shown |
 
@@ -186,10 +186,16 @@ The new fields are declared in `commands.go`, so they show up in
    (`TestGoldenDefaults`).
 3. **IPv6 off in enhanced mode.** The TUN keeps its IPv6 address and
    route. Without it, IPv6 traffic would leave through the real interface,
-   around the proxy. A route rule `{ip_version: 6, action: reject}`, placed
-   after DNS hijacking and before any other rule, refuses what reaches it.
-   So IPv6 is dropped, never sent direct. With strict route on, the system
-   also cannot route IPv6 around the interface. A test pins this.
+   around the proxy. A route rule refuses connections to public IPv6
+   addresses: `and{ip_version: 6, ip_is_private: false}`, action `reject`.
+   It is placed after DNS hijacking and the gateway's `exclude_mac`
+   devices, and before any other rule. So public IPv6 is dropped, never
+   sent direct, while private and ULA IPv6 (the LAN, a tailnet) go by the
+   rules. With strict route on, the system also cannot route IPv6 around
+   the interface. Tailscale's own connections to public IPv6 are refused
+   too, and it falls back to IPv4; the tailnet ranges are not affected.
+   The phone apps have no IPv6 switch, so on iOS and Android `ipv6: false`
+   (from a restored backup, say) is not compiled. Tests pin all of this.
 4. **Refused values.** These are refused with `invalid` and a `reason_code`
    that the UI shows as readable text:
    - `tun_mtu` out of range

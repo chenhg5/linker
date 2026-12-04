@@ -177,3 +177,65 @@ func fmtPort(port string, add int) string {
 	}
 	return strconv.Itoa(n + add)
 }
+
+// IPv6 and the enhanced-mode options: GET gives the values in force;
+// saving the defaults (as the Settings page does with every save) leaves
+// the profile without them; bad values are refused as invalid with their
+// reason; a PUT that leaves them out keeps them.
+func TestIPv6AndTUNSettings(t *testing.T) {
+	s, _ := portsService(t)
+	st := s.Settings()
+	if !*st.IPv6 || *st.TUNStack != "mixed" || *st.TUNMTU != 0 || !*st.TUNStrictRoute {
+		t.Fatalf("defaults: %v %v %v %v", *st.IPv6, *st.TUNStack, *st.TUNMTU, *st.TUNStrictRoute)
+	}
+	before, _ := s.prof.Marshal()
+	if _, err := s.SetSettings(st); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := s.prof.Marshal(); string(after) != string(before) {
+		t.Fatalf("saving the defaults changed the profile:\n%s\nwas\n%s", after, before)
+	}
+	off := false
+	if _, err := s.PatchSettings(api.SettingsPatch{IPv6: &off, TUNStack: ptrTo("gvisor"), TUNMTU: ptrTo(1500), TUNStrictRoute: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if p := s.prof; !p.IPv6Off() || p.TUNStack != "gvisor" || p.TUNMTU != 1500 || p.TUNStrictRoute == nil || *p.TUNStrictRoute {
+		t.Fatalf("profile: %v %q %d %v", p.IPv6, p.TUNStack, p.TUNMTU, p.TUNStrictRoute)
+	}
+	old := s.Settings()
+	old.IPv6, old.TUNStack, old.TUNMTU, old.TUNStrictRoute = nil, nil, nil, nil
+	if _, err := s.SetSettings(old); err != nil {
+		t.Fatal(err)
+	}
+	if !s.prof.IPv6Off() || s.prof.TUNStack != "gvisor" {
+		t.Fatal("a PUT without them cleared them")
+	}
+	for _, c := range []struct {
+		p    api.SettingsPatch
+		code string
+	}{
+		{api.SettingsPatch{TUNMTU: ptrTo(1000)}, api.ReasonTUNMTU},
+		{api.SettingsPatch{TUNMTU: ptrTo(9001)}, api.ReasonTUNMTU},
+		{api.SettingsPatch{TUNStack: ptrTo("lwip")}, api.ReasonTUNStack},
+	} {
+		_, err := s.PatchSettings(c.p)
+		var ae *api.Error
+		if !errors.As(err, &ae) || ae.Code != api.CodeInvalid || ae.ReasonCode != c.code {
+			t.Errorf("%+v: %v", c.p, err)
+		}
+	}
+	if _, err := s.PatchSettings(api.SettingsPatch{TUNMTU: ptrTo(1000)}); err != nil {
+		var ae *api.Error
+		if errors.As(err, &ae) && (ae.ReasonArgs["min"] != "1280" || ae.ReasonArgs["max"] != "9000" || ae.ReasonArgs["value"] != "1000") {
+			t.Fatalf("args %v", ae.ReasonArgs)
+		}
+	}
+	// Back to the defaults: absent again.
+	on := true
+	if _, err := s.PatchSettings(api.SettingsPatch{IPv6: &on, TUNStack: ptrTo("mixed"), TUNMTU: ptrTo(0), TUNStrictRoute: &on}); err != nil {
+		t.Fatal(err)
+	}
+	if p := s.prof; p.IPv6 != nil || p.TUNStack != "" || p.TUNMTU != 0 || p.TUNStrictRoute != nil {
+		t.Fatalf("defaults not absent: %v %q %d %v", p.IPv6, p.TUNStack, p.TUNMTU, p.TUNStrictRoute)
+	}
+}

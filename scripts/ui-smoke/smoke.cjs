@@ -1585,6 +1585,39 @@ async function interactions(browser, base, api, shots) {
       await until(async () => (await api("GET", "/v1/settings")).socks_listen === "", "socks_listen off");
     });
 
+    await step(page, problems, shots, "Settings › Advanced network: IPv6 off and on, enhanced-mode stack and MTU save; a bad MTU is refused in words", async () => {
+      await go("settings");
+      const adv = page.locator("[data-advanced-network]");
+      if (!(await adv.evaluate((d) => d.open))) await adv.locator("summary").click();
+      const ipv6 = adv.locator('[role=switch][aria-label="IPv6"]');
+      await ipv6.click();
+      await until(async () => (await api("GET", "/v1/settings")).ipv6 === false, "ipv6 off saved");
+      await ipv6.click();
+      await until(async () => (await api("GET", "/v1/settings")).ipv6 === true, "ipv6 on again");
+      await adv.getByLabel("Network stack").selectOption("gvisor");
+      await until(async () => (await api("GET", "/v1/settings")).tun_stack === "gvisor", "stack saved");
+      const mtu = adv.getByLabel("MTU");
+      await mtu.fill("1000");
+      await mtu.press("Enter");
+      await until(async () => (await page.locator(".border-bad").allInnerTexts()).some((t) => /MTU 1000 is out of range: use 1280 to 9000/.test(t)), "a readable MTU message");
+      await mtu.fill("1500");
+      await mtu.press("Enter");
+      await until(async () => (await api("GET", "/v1/settings")).tun_mtu === 1500, "MTU saved");
+      // Back to the defaults: the profile has none of them again.
+      await adv.getByLabel("Network stack").selectOption("mixed");
+      await mtu.fill("");
+      await mtu.press("Enter");
+      await until(async () => {
+        const st = await api("GET", "/v1/settings");
+        return st.tun_stack === "mixed" && st.tun_mtu === 0;
+      }, "defaults again");
+      const yaml = (await api("GET", "/v1/profile")).yaml;
+      if (/tun_stack|tun_mtu|ipv6/.test(yaml)) throw new Error("defaults left in the profile");
+      const rest = problems.filter((p) => !/status of 422|status of 400/.test(p));
+      problems.length = 0;
+      problems.push(...rest);
+    });
+
     await step(page, problems, shots, "Rules page: a temporary rule shows its end and can be extended and ended", async () => {
       const made = await api("POST", "/v1/sites/route", { domain: "temp-smoke.example", via: "direct", for: "2h" });
       const end = Date.parse(made.temporary.expires);

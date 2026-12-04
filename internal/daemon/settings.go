@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"cmp"
 	"fmt"
 	"net"
 	"net/url"
@@ -23,7 +24,9 @@ func (s *Service) Settings() api.Settings {
 		TUNPreserveTailscale: &p.TUNPreserveTailscale,
 		Listen:               p.Listen, AllowLAN: p.AllowLAN, BrowserListen: p.BrowserListen, TestURL: p.TestURL,
 		SOCKSListen: ptrTo(p.SOCKSListen), HTTPListen: ptrTo(p.HTTPListen),
-		DNSRemote: append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
+		IPv6: ptrTo(!p.IPv6Off()), TUNStack: ptrTo(cmp.Or(p.TUNStack, profile.TUNStackMixed)), TUNMTU: ptrTo(p.TUNMTU),
+		TUNStrictRoute: ptrTo(p.TUNStrictRoute == nil || *p.TUNStrictRoute),
+		DNSRemote:      append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
 		DNSHosts: map[string]profile.HostValue{}, DNSPolicy: append([]profile.DNSPolicy{}, p.DNS.Policy...),
 		LogLevel: s.logLevel(),
 	}
@@ -209,6 +212,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	if p.HTTPListen != nil {
 		req.HTTPListen = p.HTTPListen
 	}
+	req.IPv6, req.TUNStack, req.TUNMTU, req.TUNStrictRoute = p.IPv6, p.TUNStack, p.TUNMTU, p.TUNStrictRoute
 	if p.TestURL != nil {
 		req.TestURL = *p.TestURL
 	}
@@ -370,6 +374,40 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		s.mu.Unlock()
 		return api.Change{}, err
 	}
+	// Values equal to the defaults are stored as absent: the profile and
+	// the compiled config stay as they were.
+	if req.IPv6 != nil {
+		p.IPv6 = nil
+		if !*req.IPv6 {
+			p.IPv6 = ptrTo(false)
+		}
+	}
+	if req.TUNStack != nil {
+		p.TUNStack = strings.TrimSpace(*req.TUNStack)
+		if p.TUNStack == profile.TUNStackMixed {
+			p.TUNStack = ""
+		}
+	}
+	if req.TUNMTU != nil {
+		p.TUNMTU = *req.TUNMTU
+	}
+	if req.TUNStrictRoute != nil {
+		p.TUNStrictRoute = nil
+		if !*req.TUNStrictRoute {
+			p.TUNStrictRoute = ptrTo(false)
+		}
+	}
+	if ne := p.CheckNetwork(); ne != nil {
+		s.mu.Unlock()
+		e := errorf(api.CodeInvalid, "", "%v", ne)
+		switch ne.Field {
+		case "tun_stack":
+			reason(e, api.ReasonTUNStack, "value", ne.Args["value"])
+		case "tun_mtu":
+			reason(e, api.ReasonTUNMTU, "value", ne.Args["value"], "min", profile.MinTUNMTU, "max", profile.MaxTUNMTU)
+		}
+		return api.Change{}, e
+	}
 	if req.TestURL != "" {
 		p.TestURL = req.TestURL
 	}
@@ -418,6 +456,7 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	)
 	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
 		p.SOCKSListen == s.prof.SOCKSListen && p.HTTPListen == s.prof.HTTPListen &&
+		sameYAML(p.IPv6, s.prof.IPv6) && p.TUNStack == s.prof.TUNStack && p.TUNMTU == s.prof.TUNMTU && sameYAML(p.TUNStrictRoute, s.prof.TUNStrictRoute) &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
 		sameYAML(p.DNS, s.prof.DNS) && sameYAML(p.Android, s.prof.Android) {
 		ch = unchanged(sum(api.SumSettingsUnchanged, "settings unchanged").change(api.Change{DryRun: req.DryRun, Revision: s.rev}))
