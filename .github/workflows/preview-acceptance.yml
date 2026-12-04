@@ -1,0 +1,39 @@
+name: Preview acceptance
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Source branch, tag or commit to build as Linker Preview
+        required: true
+        default: main
+  pull_request:
+    paths:
+      - .github/workflows/preview-acceptance.yml
+
+permissions:
+  contents: read
+
+jobs:
+  mac-preview:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Exercise the hotkey merge for this workflow's bootstrap PR.
+          # Manual dispatch defaults to main and accepts an explicit source.
+          ref: ${{ inputs.source_ref || 'a2dcb604ba26e35bb745c39b55446d663bfcbab3' }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - name: Build isolated Preview app
+        run: |
+          make preview-app
+          git rev-parse HEAD > bin/preview-source.txt
+          tar -czf bin/linker-preview-macos-arm64.tar.gz -C bin "Linker Preview.app" preview-source.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Linker-preview-macos-arm64
+          path: bin/linker-preview-macos-arm64.tar.gz
+          if-no-files-found: error
