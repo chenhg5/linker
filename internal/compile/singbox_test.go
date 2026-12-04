@@ -542,10 +542,20 @@ func tunInbound(t *testing.T, m map[string]any) map[string]any {
 	return nil
 }
 
-// IPv6 off: names resolve to IPv4 only; IPv6 connections are refused
-// right after DNS hijacking, ahead of every rule (never sent direct);
-// enhanced mode keeps its IPv6 address so IPv6 cannot go around the
-// interface; fake IPs have no IPv6 range.
+// isIPv6Reject: the rule refusing public IPv6 (IPv6 off).
+func isIPv6Reject(r map[string]any) bool {
+	sub, _ := r["rules"].([]any)
+	return r["type"] == "logical" && r["mode"] == "and" && r["action"] == "reject" && len(sub) == 2 &&
+		sub[0].(map[string]any)["ip_version"] == float64(6) &&
+		sub[1].(map[string]any)["ip_is_private"] == true && sub[1].(map[string]any)["invert"] == true
+}
+
+// IPv6 off: names resolve to IPv4 only; connections to public IPv6 are
+// refused right after DNS hijacking (and the gateway's devices left
+// alone), ahead of every other rule: never sent direct. Private and ULA
+// IPv6 go by the rules. Enhanced mode keeps its IPv6 address so IPv6
+// cannot go around the interface; fake IPs have no IPv6 range. Phones
+// have no IPv6 switch: the setting does not apply there.
 func TestIPv6Off(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -554,7 +564,7 @@ func TestIPv6Off(t *testing.T) {
 	}{
 		{"desktop", "", Options{}},
 		{"tun", "tun: true\n", Options{TUNDNS: "127.0.0.1:53"}},
-		{"ios", "", Options{Platform: PlatformIOS}},
+		{"gateway", "gateway: {enabled: true, interfaces: [br-lan], exclude_mac: [\"aa:bb:cc:dd:ee:ff\"]}\n", Options{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			m := build(t, base+c.y+"ipv6: false\nrules: [\"DOMAIN-SUFFIX,cn,DIRECT\", \"MATCH,Proxy\"]\n", c.opt)
@@ -564,25 +574,28 @@ func TestIPv6Off(t *testing.T) {
 			rs := rules(m)
 			at := -1
 			for i, r := range rs {
-				if r["ip_version"] == float64(6) {
-					if r["action"] != "reject" {
-						t.Fatalf("ipv6 rule %v", r)
-					}
+				if r["ip_version"] != nil {
+					t.Fatalf("a plain ip_version rule refuses private IPv6 too: %v", r)
+				}
+				if isIPv6Reject(r) {
 					at = i
 					break
 				}
 			}
 			if at < 0 {
-				t.Fatal("no ipv6 reject rule")
+				t.Fatal("no IPv6 reject rule")
 			}
 			for _, r := range rs[:at] {
-				if r["action"] != "sniff" && r["action"] != "hijack-dns" {
-					t.Fatalf("rule before the ipv6 reject: %v", r)
+				if r["action"] != "sniff" && r["action"] != "hijack-dns" && r["source_mac_address"] == nil {
+					t.Fatalf("rule before the IPv6 reject: %v", r)
 				}
+			}
+			if c.name == "gateway" && rs[at-1]["source_mac_address"] == nil {
+				t.Fatalf("the devices left alone come after the IPv6 reject: %v", rs[:at+1])
 			}
 			if c.name != "desktop" {
 				tun := tunInbound(t, m)
-				if !strings.Contains(fmt.Sprint(tun["address"]), "fdfe:") {
+				if !strings.Contains(fmt.Sprint(tun["address"]), "fdfe:") && c.name == "tun" {
 					t.Fatalf("the TUN lost its IPv6 address: %v", tun["address"])
 				}
 				for _, s := range m["dns"].(map[string]any)["servers"].([]any) {
@@ -593,14 +606,19 @@ func TestIPv6Off(t *testing.T) {
 			}
 		})
 	}
-	// ipv6: true is as before.
-	m := build(t, base+"ipv6: true\nrules: [\"MATCH,Proxy\"]\n", Options{})
-	if m["dns"].(map[string]any)["strategy"] != "prefer_ipv4" {
-		t.Fatal("ipv6 true changed the strategy")
-	}
-	for _, r := range rules(m) {
-		if r["ip_version"] != nil {
-			t.Fatal("ipv6 true refuses IPv6")
+	// ipv6: true as before; and on a phone ipv6: false does nothing.
+	for _, c := range []struct {
+		y   string
+		opt Options
+	}{{"ipv6: true\n", Options{}}, {"ipv6: false\n", Options{Platform: PlatformIOS}}, {"ipv6: false\n", Options{Platform: PlatformAndroid}}} {
+		m := build(t, base+c.y+"rules: [\"MATCH,Proxy\"]\n", c.opt)
+		if m["dns"].(map[string]any)["strategy"] != "prefer_ipv4" {
+			t.Fatalf("%q %s: strategy changed", c.y, c.opt.Platform)
+		}
+		for _, r := range rules(m) {
+			if isIPv6Reject(r) {
+				t.Fatalf("%q %s: IPv6 refused", c.y, c.opt.Platform)
+			}
 		}
 	}
 }

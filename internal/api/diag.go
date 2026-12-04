@@ -62,10 +62,10 @@ type DiagSettings struct {
 	BrowserListen string   `json:"browser_listen,omitempty"`
 	SOCKSListen   string   `json:"socks_listen,omitempty"`
 	HTTPListen    string   `json:"http_listen,omitempty"`
-	IPv6Off       bool     `json:"ipv6_off,omitempty"`
+	IPv6          *bool    `json:"ipv6,omitempty"` // false when turned off; absent when on
 	TUNStack      string   `json:"tun_stack,omitempty"`
 	TUNMTU        int      `json:"tun_mtu,omitempty"`
-	TUNNoStrict   bool     `json:"tun_strict_route_off,omitempty"`
+	TUNStrict     *bool    `json:"tun_strict_route,omitempty"` // false when turned off; absent when on
 	AllowLAN      bool     `json:"allow_lan"`
 	WebPassword   bool     `json:"web_password"` // a LAN web UI password is set
 	TestURL       string   `json:"test_url,omitempty"`
