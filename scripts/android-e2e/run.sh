@@ -155,7 +155,14 @@ adb install -r -t "$APK" > "$T/install.log" 2>&1 && ok "install the APK" || { ba
 
 # 1. Every app through the VPN; the IP rule sends the TEST-NET address
 #    through the node.
-profile "  - IP-CIDR,203.0.113.0/24,Proxy" "" > "$T/p1.yaml"
+# Subscription overrides (shown read only in Settings and on Rules): one
+# for every subscription that adds a rule and takes one out, one waiting
+# for a subscription that is gone.
+OVERRIDES='overrides:
+  - {name: Mine, scope: all, rules: {prepend: ["DOMAIN-SUFFIX,mine.example,DIRECT"], delete: ["DOMAIN-SUFFIX,old.example,DIRECT"]}}
+  - {name: Waiting, scope: "subscription:gone", enabled: false, rules: {append: ["DOMAIN-SUFFIX,later.example,DIRECT"]}}'
+profile "  - IP-CIDR,203.0.113.0/24,Proxy
+  - DOMAIN-SUFFIX,old.example,DIRECT" "$OVERRIDES" > "$T/p1.yaml"
 if start_with "$T/p1.yaml" 0-home; then ok "connect"; else bad "connect"; fi
 shot 1-connected
 # Home scrolls: the speed cards below the line card come into view.
@@ -294,6 +301,24 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 else
 	bad "Settings: page or Add a subscription"
 fi
+# Subscription overrides, read only, under the subscriptions.
+for _ in 1 2 3 4 5; do
+	python3 "$HERE/ui.py" has "All subscriptions" && break
+	adb shell input swipe 540 1600 540 900 300; sleep 1
+done
+python3 "$HERE/ui.py" has "gone" && ok "Settings: overrides waiting for a subscription that is gone" || bad "Settings: no row for the gone subscription"
+shot 13-overrides-rows
+if python3 "$HERE/ui.py" tap "All subscriptions" && sleep 2; then
+	python3 "$HERE/ui.py" has "Overrides for all subscriptions" && python3 "$HERE/ui.py" has Mine && ok "Settings: overrides for all subscriptions, listed" || bad "Settings: overrides page"
+	python3 "$HERE/ui.py" has "Read only here. Overrides are edited in Linker on a computer." && ok "overrides: read only" || bad "overrides: no read-only note"
+	shot 13-overrides
+	adb shell cmd uimode night yes; sleep 3
+	shot 13-overrides-dark
+	adb shell cmd uimode night no; sleep 3
+	adb shell input keyevent KEYCODE_BACK; sleep 2
+else
+	bad "Settings: no All subscriptions overrides row"
+fi
 # Rules and modules, read only, from Settings: scroll until the row shows.
 for _ in 1 2 3 4 5; do
 	python3 "$HERE/ui.py" has Rules && break
@@ -301,7 +326,12 @@ for _ in 1 2 3 4 5; do
 done
 if python3 "$HERE/ui.py" tap Rules && sleep 3; then
 	python3 "$HERE/ui.py" has "Everything else" && ok "Settings: Rules lists the rules, the final one as Everything else" || bad "Settings: Rules page"
+	python3 "$HERE/ui.py" has "From override Mine" && ok "Rules: the rule an override adds, in place" || bad "Rules: no rule from override Mine"
+	python3 "$HERE/ui.py" has "Removed by override Mine" && ok "Rules: the rule an override takes out, marked" || bad "Rules: no rule removed by Mine"
 	shot 10-rules
+	adb shell cmd uimode night yes; sleep 3
+	shot 10-rules-dark
+	adb shell cmd uimode night no; sleep 3
 	adb shell input keyevent KEYCODE_BACK; sleep 2
 else
 	bad "Settings: no Rules entry"
