@@ -40,6 +40,7 @@ func (s *Service) startCore(cfg []byte) error {
 	if err := s.core.Start(cfg); err != nil {
 		return err
 	}
+	s.noteGeoSets(s.builtGeo)
 	m := s.builtRules
 	s.runRules.Store(&m)
 	return nil

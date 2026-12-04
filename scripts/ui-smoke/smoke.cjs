@@ -265,8 +265,10 @@ rules:
       };
     }
     for (const theme of THEMES) for (const width of WIDTHS) await sweep(browser, base, theme, width, shots);
+    await accentChecks(browser, base, api, shots);
     await interactions(browser, base, api, shots);
     await languageAndKeys(browser, base, api, shots);
+    await ruleSets(browser, base, api, shots);
     if (fs.readFileSync(sourceFile, "utf8") !== sourceBody || fs.statSync(sourceFile).mtimeMs !== sourceMTime) bad("migration source stays read-only", "source bytes or modification time changed");
     else ok("migration source stays read-only");
     if (ALL_SHOTS) await sidebarShots(browser, base, shots);
@@ -1960,6 +1962,70 @@ const SIMPLIFIED = fs
 // The language picker names each language in its own words.
 const LANG_NAMES = ["English", "中文", "简体中文", "繁體中文"];
 
+// ruleSets: the Rules page's rule sets card with a list served locally
+// whose address carries tokens in its path and query. The card shows the
+// host only, no token anywhere on the page or in the API; the list's first
+// copy asks before the core restarts, then shows its rule.
+async function ruleSets(browser, base, api, shots) {
+  const TOKENS = ["smk7tok3nPath42", "smk8tok3nQuery77"];
+  let ready = false;
+  const lists = http.createServer((req, res) => {
+    if (!ready || !req.url.startsWith(`/sub/${TOKENS[0]}/list.txt`)) {
+      res.writeHead(404);
+      res.end("not yet");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/plain" });
+    res.end("DOMAIN-SUFFIX,smoke-ads.test\n");
+  });
+  const port = await listen(lists);
+  const saved = await api("GET", "/v1/profile?secrets=true");
+  const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "rule sets");
+  const leaks = async () => {
+    const seen = (await page.content()) + JSON.stringify(await api("GET", "/v1/rulesets"));
+    const found = TOKENS.filter((x) => seen.includes(x));
+    if (found.length) throw new Error(`token text shown: ${found.length} of ${TOKENS.length}`);
+  };
+  try {
+    const url = `http://127.0.0.1:${port}/sub/${TOKENS[0]}/list.txt?key=${TOKENS[1]}`;
+    const card = page.getByRole("region", { name: "Rule sets and Geo data" });
+
+    await step(page, problems, shots, "rule sets: a list not downloaded yet, its host only", async () => {
+      // The rule goes first, indented like the rules already there.
+      const yaml = `${saved.yaml.replace(/^rules:\n( *)- /m, (_, ind) => `rules:\n${ind}- RULE-SET,SmokeList,REJECT\n${ind}- `)}rule_sets:\n  - {name: SmokeList, url: "${url}", format: list}\n`;
+      if (/^rule_sets:/m.test(saved.yaml)) throw new Error("the profile already has rule_sets");
+      await api("PUT", "/v1/profile", { yaml, revision: saved.revision });
+      await page.evaluate(() => (location.hash = "rules"));
+      await page.reload();
+      await page.waitForSelector("main h1");
+      await card.getByText("SmokeList", { exact: true }).waitFor({ timeout: 8000 });
+      await card.getByText(`127.0.0.1:${port}`).waitFor({ timeout: 5000 });
+      await card.getByText("Not downloaded yet", { exact: false }).first().waitFor({ timeout: 5000 });
+      await leaks();
+    });
+
+    await step(page, problems, shots, "rule sets: a first copy asks before restarting the core", async () => {
+      ready = true;
+      await card.getByRole("button", { name: "Update SmokeList" }).click();
+      const dlg = page.getByRole("dialog");
+      await dlg.waitFor({ timeout: 8000 });
+      if (!(await dlg.innerText()).includes("SmokeList")) throw new Error("the dialog does not name the list");
+      await page.screenshot({ path: path.join(shots, "rulesets-confirm.png") });
+      await dlg.getByRole("button", { name: "Update and restart" }).click();
+      await until(async () => (await card.innerText()).includes("1 rule") && !(await card.innerText()).includes("Not downloaded"), "the list's first copy", 15000);
+      const r = (await api("GET", "/v1/rulesets")).rule_sets.find((x) => x.name === "SmokeList");
+      if (r?.loaded !== "local") throw new Error(`loaded = ${r?.loaded}`);
+      await leaks();
+      await card.screenshot({ path: path.join(shots, "rulesets-card.png") });
+    });
+  } finally {
+    await ctx.close();
+    const now = await api("GET", "/v1/profile?secrets=true").catch(() => undefined);
+    if (now) await api("PUT", "/v1/profile", { yaml: saved.yaml, revision: now.revision }).catch(() => {});
+    lists.close();
+  }
+}
+
 async function languageAndKeys(browser, base, api, shots) {
   for (const lang of ["zh", "zh-TW", "en"]) {
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
@@ -2240,6 +2306,150 @@ function englishCounts() {
   }
   if (found.length) bad("English counts use plural forms", found.slice(0, 15).join("; "));
   else ok("English counts use plural forms");
+}
+
+// The accent colours (LNK-84), as web/src/index.css defines them: Linker
+// keeps the choice, every window follows it from the status.
+const ACCENTS = {
+  mist: { light: "95 115 134", dark: "152 174 198" },
+  sage: { light: "94 118 101", dark: "150 182 158" },
+  mint: { light: "83 119 116", dark: "142 186 180" },
+  clay: { light: "138 105 88", dark: "212 170 148" },
+  mono: { light: "18 18 20", dark: "236 236 238" },
+};
+
+const accentVar = (page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--accent").trim());
+
+// accentPage opens Settings with the given browser storage already there
+// (set once, so reloads keep what the app writes).
+async function accentPage(browser, base, theme, width, storage, lang = "en") {
+  const ctx = await browser.newContext({ viewport: { width, height: 800 }, colorScheme: theme });
+  await ctx.addInitScript(
+    ([th, st, lg]) => {
+      if (sessionStorage.getItem("accent-init")) return;
+      sessionStorage.setItem("accent-init", "1");
+      localStorage.setItem("linker.theme", th);
+      localStorage.setItem("linker.lang", lg);
+      localStorage.setItem("linker.onboarding", "done");
+      for (const [k, v] of Object.entries(st)) localStorage.setItem(k, v);
+    },
+    [theme, storage, lang],
+  );
+  const page = await ctx.newPage();
+  const problems = watch(page, () => `accent ${theme} ${width}`);
+  await page.goto(`${base}/#settings`);
+  await page.waitForSelector("main [data-accent-choice]");
+  return { ctx, page, problems };
+}
+
+async function accentChecks(browser, base, api, shots) {
+  // Migration: this browser chose clay before Linker kept the accent, and
+  // Linker has none yet: the UI hands it over once.
+  {
+    const st = await api("GET", "/v1/status");
+    if (st.accent !== "mist" || st.accent_chosen) bad("accent: none chosen at first (mist)", JSON.stringify([st.accent, st.accent_chosen]));
+    else ok("accent: none chosen at first (mist)");
+    const { ctx, page, problems } = await accentPage(browser, base, "light", 1100, { "linker.accent": "clay" });
+    await step(page, problems, shots, "accent: this browser's earlier choice goes to Linker once", async () => {
+      await until(async () => (await api("GET", "/v1/status")).accent === "clay", "Linker to have clay");
+      const s = await api("GET", "/v1/settings");
+      if (!s.accent_chosen) throw new Error("not chosen");
+      if ((await accentVar(page)) !== ACCENTS.clay.light) throw new Error(`--accent ${await accentVar(page)}`);
+      if ((await page.evaluate(() => localStorage.getItem("linker.accent.migrated"))) !== "1") throw new Error("not marked migrated");
+      // Once: a different colour in this browser's storage now is only a
+      // cache, and Linker's comes back.
+      await page.evaluate(() => localStorage.setItem("linker.accent", "mint"));
+      await page.reload();
+      await page.waitForSelector("main [data-accent-choice]");
+      await until(async () => (await accentVar(page)) === ACCENTS.clay.light, "clay again after reload");
+      await sleep(2500);
+      if ((await api("GET", "/v1/status")).accent !== "clay") throw new Error("sent again");
+    });
+    await ctx.close();
+  }
+  // Linker already has one: it wins over another browser's old choice.
+  {
+    await api("PATCH", "/v1/settings", { accent: "sage" });
+    const { ctx, page, problems } = await accentPage(browser, base, "dark", 1100, { "linker.accent": "mint" });
+    await step(page, problems, shots, "accent: Linker's choice wins over this browser's old one", async () => {
+      await until(async () => (await accentVar(page)) === ACCENTS.sage.dark, "sage");
+      await sleep(2500);
+      if ((await api("GET", "/v1/status")).accent !== "sage") throw new Error("the browser's old choice replaced Linker's");
+      if ((await page.evaluate(() => localStorage.getItem("linker.accent"))) !== "sage") throw new Error("cache not updated");
+    });
+    await ctx.close();
+  }
+  // Every accent in light and dark, chosen in Settings: the colour in
+  // force, Linker's setting, and a second window following on its next
+  // status poll (every 2 s).
+  for (const theme of THEMES)
+    for (const width of WIDTHS) {
+      const { ctx, page, problems } = await accentPage(browser, base, theme, width, {});
+      const other = await ctx.newPage();
+      await other.goto(`${base}/#locations`);
+      await other.waitForSelector("main h1");
+      for (const [id, want] of Object.entries(ACCENTS)) {
+        await step(page, problems, shots, `accent ${id} (${theme}, ${width})`, async () => {
+          await page.locator(`main [data-accent-choice="${id}"]`).click();
+          await until(async () => (await accentVar(page)) === want[theme], `--accent ${want[theme]}`, 3000);
+          if ((await page.locator(`main [data-accent-choice="${id}"]`).getAttribute("aria-checked")) !== "true") throw new Error("swatch not checked");
+          await until(async () => (await api("GET", "/v1/status")).accent === id, "Linker to keep it", 3000);
+          await until(async () => (await accentVar(other)) === want[theme], "the other window to follow", 5000);
+          const sideways = [...(await overflow(page)), ...(await overflow(other))];
+          if (sideways.length) throw new Error(sideways.join("; "));
+          if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, `accent-${id}-${theme}-${width}.png`) });
+        });
+      }
+      await ctx.close();
+    }
+  // With the system theme, the swatches follow a change of the system's
+  // light or dark while Settings is open.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 }, colorScheme: "light" });
+    await ctx.addInitScript(() => {
+      localStorage.setItem("linker.theme", "system");
+      localStorage.setItem("linker.lang", "en");
+      localStorage.setItem("linker.onboarding", "done");
+    });
+    const page = await ctx.newPage();
+    const problems = watch(page, () => "accent swatches follow the system");
+    await page.goto(`${base}/#settings`);
+    await page.waitForSelector("main [data-accent-choice]");
+    await step(page, problems, shots, "accent: swatches follow a system light/dark change", async () => {
+      const swatch = () => page.locator('main [data-accent-choice="sage"]').evaluate((el) => getComputedStyle(el).backgroundColor);
+      if ((await swatch()) !== "rgb(94, 118, 101)") throw new Error(`light swatch ${await swatch()}`);
+      await page.emulateMedia({ colorScheme: "dark" });
+      await until(async () => (await swatch()) === "rgb(150, 182, 158)", "the dark swatch", 3000);
+      await page.emulateMedia({ colorScheme: "light" });
+      await until(async () => (await swatch()) === "rgb(94, 118, 101)", "the light swatch again", 3000);
+    });
+    await ctx.close();
+  }
+  // A failed save puts Linker's colour back.
+  {
+    const { ctx, page, problems } = await accentPage(browser, base, "light", 860, {});
+    await page.route("**/v1/settings", (r) => (r.request().method() === "PATCH" ? r.fulfill({ status: 400, contentType: "application/json", body: JSON.stringify({ error: "bad_request", message: "refused for the test" }) }) : r.continue()));
+    const before = (await api("GET", "/v1/status")).accent;
+    await step(page, problems, shots, "accent: a failed save shows Linker's colour again", async () => {
+      problems.push = () => 0; // the refused request is expected here
+      await page.locator('main [data-accent-choice="clay"]').click();
+      await until(async () => (await accentVar(page)) === ACCENTS[before].light, `back to ${before}`, 3000);
+      if ((await page.locator(`main [data-accent-choice="${before}"]`).getAttribute("aria-checked")) !== "true") throw new Error("swatch not back");
+    });
+    await ctx.close();
+  }
+  // The new hint in three languages.
+  const hints = { en: "Linker keeps it, so its web page uses it too.", zh: "由 Linker 保存，它的网页也用同一个。", "zh-TW": "由 Linker 保存，它的網頁也用同一個。" };
+  for (const [lang, text] of Object.entries(hints)) {
+    const { ctx, page, problems } = await accentPage(browser, base, "light", 860, {}, lang);
+    await step(page, problems, shots, `accent hint in ${lang}`, async () => {
+      await page.getByText(text).waitFor({ timeout: 4000 });
+      const sideways = await overflow(page);
+      if (sideways.length) throw new Error(sideways.join("; "));
+    });
+    await ctx.close();
+  }
+  await api("PATCH", "/v1/settings", { accent: "mist" });
 }
 
 // routeSite adds ui-smoke.test on the Sites page with the page's own form.

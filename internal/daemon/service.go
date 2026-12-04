@@ -148,6 +148,10 @@ type state struct {
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
 	// LogLevel is the log setting (log_level); empty: DefaultLogLevel.
 	LogLevel string `json:"log_level,omitempty"`
+	// Accent is the UI's accent colour (accent); empty: none chosen yet,
+	// api.DefaultAccent. A preference of this computer, so not in the
+	// profile.
+	Accent string `json:"accent,omitempty"`
 	// AutoBackup is the backup schedule and what it last did.
 	AutoBackup autoBackupState `json:"auto_backup,omitzero"`
 	// WebDAV is where backups are uploaded (the password is in the
@@ -282,7 +286,17 @@ type Service struct {
 	wantSel map[string]string
 	// compiledFiles are the rule list files the last build used.
 	compiledFiles map[string]compile.LocalRuleSet
-	traceURL      atomic.Value // string
+	// geoUsed are the geo rule sets the last build used (rulesets.go).
+	geoMu   sync.Mutex
+	geoUsed []compile.GeoSet
+	// builtGeo are the geo sets of the latest build: a preview's are not
+	// recorded, only those of a build the core loads.
+	builtGeo []compile.GeoSet
+	// updMu lets one rule set or rule list update run at a time.
+	updMu sync.Mutex
+	// storeMu guards writing a rule set copy and its metadata.
+	storeMu  sync.Mutex
+	traceURL atomic.Value // string
 
 	// spCache holds the last OS proxy reading; reading it runs
 	// networksetup on macOS, too slow for once-a-second polling.
@@ -580,6 +594,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
+	s.builtGeo = res.GeoSets // recorded when this build is loaded (startCore)
 	// Override warnings (operations matching nothing now, fields a node
 	// does not use, certificate checks turned off) and keys this version
 	// does not know are shown with the compile warnings.
@@ -901,6 +916,7 @@ func (s *Service) Status() api.Status {
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
 	st.Helper = s.helperState()
+	st.Accent, st.AccentChosen = s.accentLocked()
 	if st.Helper != "" && s.installHelper == nil && s.helperSetup.Command != "" {
 		hs := s.helperSetup
 		st.HelperSetup = &hs
@@ -2221,8 +2237,8 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 	if len(due) > 0 {
 		_, _ = s.UpdateSubscriptions(ctx, due)
 	}
-	if lists := s.dueRuleLists(); len(lists) > 0 {
-		_, _ = s.UpdateRuleLists(ctx, lists)
+	if due := s.dueRuleSets(); len(due) > 0 {
+		_, _ = s.updateRuleSets(ctx, due, false, false)
 	}
 }
 

@@ -17,6 +17,8 @@ the sign-in page in both themes and widths (`web-login-*.png`), a wrong
 password, signing in, every check below with that session, and **Sign out**
 in Settings (`web-settings-signout.png`).
 
+Accent colours (`accent-*` checks): a colour a browser chose before Linker kept it is handed to Linker once, and Linker's wins when it already has one; each colour is chosen in Settings in light and dark at both widths, checking `--accent` on `<html>`, Linker's setting, a second window following it and no sideways scroll; with the system theme the swatches follow a light/dark change; a failed save shows Linker's colour again; the Settings hint is checked in three languages.
+
 Nothing leaves the machine: the daemon gets a temporary home and free
 local ports, its nodes point at a local port nobody listens on (the core
 starts, traffic goes nowhere), and the update check is pointed at a local

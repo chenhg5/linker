@@ -664,7 +664,7 @@ func init() {
 			Human: humanTest,
 		},
 		{
-			Noun: "settings", Verb: "show", Summary: "everyday settings: local proxy port, LAN access, test URL, DNS, launch at login",
+			Noun: "settings", Verb: "show", Summary: "everyday settings: local proxy port, LAN access, test URL, DNS, launch at login, the app's accent colour",
 			Run: get[api.Settings]("/v1/settings"),
 		},
 		{
@@ -692,6 +692,7 @@ func init() {
 				{Name: "lightweight-window", Kind: KindOnOff, Usage: "closing the window frees it, leaving the tray and the core; opening it builds it again (only when the Linker app runs)"},
 				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)", Enum: []string{"off", "include", "exclude"}},
 				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
+				{Name: "accent", Kind: KindString, Usage: "the accent colour of the app and the LAN web UI on this computer (default mist)", Enum: api.Accents},
 			},
 			Example:  "linker settings set --listen 127.0.0.1:7899",
 			Examples: []string{"linker settings set --socks-listen 127.0.0.1:7892 --dry-run", "linker settings set --http-listen ''"},
@@ -739,6 +740,10 @@ func init() {
 				if e.Has("log-level") {
 					v := e.Str("log-level")
 					req.LogLevel = &v
+				}
+				if e.Has("accent") {
+					v := e.Str("accent")
+					req.Accent = &v
 				}
 				if v := e.Strs("quick-links-trusted"); len(v) > 0 {
 					kinds := []string{}
@@ -2029,6 +2034,23 @@ func init() {
 					URL: u, Name: e.Str("name"), Via: e.Str("via"), Interval: e.Str("interval"), DryRun: dry(e)})
 			},
 			Human: humanChange,
+		},
+		{
+			Noun: "ruleset", Verb: "list", Summary: "rule sets and GeoIP/GeoSite data Linker downloads: source, last update, size, last error",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return get[api.RuleSetList]("/v1/rulesets")(ctx, e)
+			},
+			Human: humanRuleSets,
+		},
+		{
+			Noun: "ruleset", Verb: "update", DryRun: true,
+			Summary: "download rule sets and GeoIP/GeoSite data now (all when no --name); a failed download keeps the copy from before",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "a name from `linker ruleset list`: a rule list, AS<number>, geoip-<country> or geosite-<category>"}},
+			Example: "linker ruleset update --name geoip-cn --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.RuleSetUpdateResult](ctx, e, http.MethodPost, "/v1/rulesets/update", api.RuleSetUpdate{Names: e.Strs("name"), DryRun: dry(e)})
+			},
+			Human: humanRuleSetUpdate,
 		},
 		{
 			Noun: "rulelist", Verb: "update", Summary: "download rule lists now (all when no --name)",

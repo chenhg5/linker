@@ -39,7 +39,7 @@ var moreExamples = map[string][]string{
 	"tun on":          {"linker tun on --dry-run", "linker tun on"},
 	"sysproxy enable": {"linker sysproxy enable --dry-run"},
 	"settings show":   {"linker settings show"},
-	"settings set":    {"linker settings set --no-allow-lan --dry-run", "linker settings set --dns-remote https://1.1.1.1/dns-query --dns-remote https://8.8.8.8/dns-query"},
+	"settings set":    {"linker settings set --no-allow-lan --dry-run", "linker settings set --accent sage", "linker settings set --dns-remote https://1.1.1.1/dns-query --dns-remote https://8.8.8.8/dns-query"},
 	"dns query":       {"linker dns query --name openai.com --type AAAA"},
 	"profile backup":  {"linker profile backup --file linker-backup.yaml --dry-run"},
 	"profile restore": {"linker profile restore --file linker-backup.yaml",
@@ -61,7 +61,7 @@ var helpGroups = []struct {
 }{
 	{"See what is happening", []string{"status", "traffic", "conn", "request", "event", "stats", "app", "device", "network", "net", "log", "diag"}},
 	{"Lines and groups", []string{"node", "group", "sub", "override", "unlock"}},
-	{"Where traffic goes", []string{"mode", "site", "rule", "rulelist", "route", "temp", "module", "netpolicy", "dns"}},
+	{"Where traffic goes", []string{"mode", "site", "rule", "rulelist", "ruleset", "route", "temp", "module", "netpolicy", "dns"}},
 	{"Turn things on and off", []string{"core", "tun", "sysproxy", "gateway", "settings", "notification", "update"}},
 	{"The configuration", []string{"profile", "autobackup", "webdav"}},
 	{"For agents and setup", []string{"schema", "skill", "mcp", "version", "daemon", "helper", "web"}},

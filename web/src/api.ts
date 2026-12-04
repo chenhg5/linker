@@ -87,6 +87,11 @@ export interface Status {
   // ("profile", "subscription:<name>"); absent for every line.
   lines_from?: string;
   sources?: LineSource[];
+  // The UI's accent colour, kept by Linker for the app and the LAN web UI
+  // alike; accent_chosen is false while it is the default nobody picked.
+  // Absent from Linkers older than the setting.
+  accent?: string;
+  accent_chosen?: boolean;
 }
 
 // LineSource is the lines added by hand (id "profile") or a subscription
@@ -487,6 +492,8 @@ export interface Settings {
   launch_silently?: boolean; // only in the app: opened at login, start in the tray without the window
   lightweight_window?: boolean; // only in the app: closing the window frees it
   quick_links_trusted?: string[]; // only in the app: linker:// kinds that run without asking
+  accent?: string; // the UI's accent colour (mist, sage, mint, clay, mono)
+  accent_chosen?: boolean;
 }
 
 export interface NodeShare {
@@ -578,6 +585,28 @@ export interface SiteRule extends SiteRoute {
   exact?: boolean;
 }
 
+// A downloaded rule set (GET /v1/rulesets): a rule list, IP-ASN data, or
+// GeoIP / GeoSite data. source has anything that may be a token masked.
+export interface RuleSetInfo {
+  name: string;
+  kind: "list" | "asn" | "geoip" | "geosite";
+  source: string;
+  loaded: "local" | "core" | "waiting";
+  format?: string;
+  updated_at?: string;
+  tried_at?: string;
+  bytes?: number;
+  rules?: number;
+  error?: string;
+  interval?: string;
+}
+export interface RuleSetUpdateResult {
+  results: { name: string; changed?: boolean; bytes?: number; rules?: number; error?: string }[];
+  reload: "none" | "reloaded" | "would_reload";
+  reload_reason?: string;
+  reload_for?: string[]; // the sets whose first copy is the reason
+  dry_run?: boolean;
+}
 export interface RuleListInfo extends SiteRoute {
   name: string;
   url: string;
@@ -884,6 +913,8 @@ export const api = {
   routeSite: (req: SiteRouteRequest) => call<Change>("POST", "/v1/sites/route", req),
   addRuleList: (url: string, via = "proxy", name?: string) => call<Change>("POST", "/v1/rulelists", { url, via, name }),
   removeRuleList: (name: string) => call<Change>("POST", "/v1/rulelists/remove", { names: [name] }),
+  ruleSets: () => call<{ rule_sets: RuleSetInfo[] }>("GET", "/v1/rulesets"),
+  updateRuleSets: (names?: string[], dry_run?: boolean) => call<RuleSetUpdateResult>("POST", "/v1/rulesets/update", { names, dry_run }),
   updateRuleLists: (names?: string[]) => call<{ name: string; rules?: number; error?: string }[]>("POST", "/v1/rulelists/update", { names }),
   regions: () => call<Record<string, Region>>("GET", "/v1/regions"),
   locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),
