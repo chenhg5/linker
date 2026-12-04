@@ -8,7 +8,7 @@ import { PageHeader, PageLoad, Segmented, Switch, useToast } from "../components
 import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
 import { UpdateRow } from "../components/Update";
 import { DnsHosts, DnsLookup, DnsPolicyList } from "../components/DnsSettings";
-import { accents, getAccent, getTheme, setAccent, setTheme, type Accent, type Theme } from "../theme";
+import { accents, chooseAccent, getAccent, getTheme, isAccent, setTheme, type Accent, type Theme } from "../theme";
 
 // Field edits a text setting and saves it when the field loses focus or on
 // Enter; Escape puts the saved value back. A failed save reverts too.
@@ -103,6 +103,32 @@ export default function Settings() {
   const [busy, setBusy] = useState(false);
   const [theme, setThemeState] = useState<Theme>(getTheme);
   const [accent, setAccentState] = useState<Accent>(getAccent);
+  // Linker keeps the accent: follow a change made in another window.
+  useEffect(() => {
+    if (isAccent(status?.accent)) setAccentState(status.accent);
+  }, [status?.accent]);
+  const pickAccent = async (a: Accent) => {
+    const previous = accent;
+    setAccentState(a);
+    try {
+      await chooseAccent(a, (accent) => api.patchSettings({ accent }), previous);
+      refresh();
+    } catch (e) {
+      setAccentState(previous);
+      toast.fail(e);
+    }
+  };
+  // Swatches show each colour as it is in the theme in force, following
+  // the system's light or dark while the page is open.
+  const [systemDark, setSystemDark] = useState(() => !!window.matchMedia?.("(prefers-color-scheme: dark)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia?.("(prefers-color-scheme: dark)");
+    if (!mq) return;
+    const on = () => setSystemDark(mq.matches);
+    mq.addEventListener?.("change", on);
+    return () => mq.removeEventListener?.("change", on);
+  }, []);
+  const dark = theme === "dark" || (theme === "system" && systemDark);
   const [web, setWeb] = useState(false); // the LAN web UI, signed in with a password
   useEffect(() => {
     api.appInfo().then((v) => setWeb(!!v?.web));
@@ -247,12 +273,10 @@ export default function Settings() {
                   aria-checked={accent === a.id}
                   aria-label={t(`set.accent.${a.id}`)}
                   title={t(`set.accent.${a.id}`)}
-                  onClick={() => {
-                    setAccent(a.id);
-                    setAccentState(a.id);
-                  }}
+                  onClick={() => accent !== a.id && pickAccent(a.id)}
+                  data-accent-choice={a.id}
                   className={`h-6 w-6 rounded-full transition-shadow ${accent === a.id ? "shadow-[0_0_0_2px_rgb(var(--panel)),0_0_0_4px_rgb(var(--fg))]" : "hover:shadow-[0_0_0_2px_rgb(var(--panel)),0_0_0_4px_rgb(var(--line))]"}`}
-                  style={{ background: `rgb(${a.rgb})` }}
+                  style={{ background: `rgb(${dark ? a.dark : a.light})` }}
                 />
               ))}
             </div>

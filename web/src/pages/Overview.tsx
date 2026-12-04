@@ -124,7 +124,7 @@ export default function Overview() {
                     onClick={() => goTo("policies")}
                     className="card flex items-center gap-3 p-3.5 text-left transition-shadow hover:shadow-[0_0_0_1px_rgb(var(--accent)/0.5)]"
                   >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent/10 text-accent-ink">
                       <Globe2 size={17} />
                     </div>
                     <div className="min-w-0 flex-1">
@@ -204,7 +204,7 @@ function GetStarted({ onImport, onSub }: { onImport: () => void; onSub: () => vo
       <ol className="mt-4 grid gap-3 md:grid-cols-3">
         {steps.map((s) => (
           <li key={s.n} className="flex flex-col rounded-lg border border-line p-4">
-            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-accent/10 text-[12px] font-semibold text-accent">{s.n}</div>
+            <div className="flex h-6 w-6 items-center justify-center rounded-full bg-accent/10 text-[12px] font-semibold text-accent-ink">{s.n}</div>
             <div className="mt-2 font-medium">{s.title}</div>
             <div className="mt-1 flex-1 text-[12px] text-muted">{s.body}</div>
             {s.action && <div className="mt-3">{s.action}</div>}

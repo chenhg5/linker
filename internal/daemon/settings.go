@@ -27,6 +27,7 @@ func (s *Service) Settings() api.Settings {
 		DNSHosts: map[string]profile.HostValue{}, DNSPolicy: append([]profile.DNSPolicy{}, p.DNS.Policy...),
 		LogLevel: s.logLevel(),
 	}
+	out.Accent, out.AccentChosen = s.accentLocked()
 	for k, v := range p.DNS.Hosts {
 		out.DNSHosts[k] = append(profile.HostValue{}, v...)
 	}
@@ -142,7 +143,30 @@ func checkListen(field, addr string) error {
 func (s *Service) SetSettings(req api.Settings) (api.Change, error) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
+	// A client that sends back what GET gave it does not choose the
+	// accent: only a different one is a choice (PATCH can choose any).
+	s.mu.Lock()
+	if cur, _ := s.accentLocked(); req.Accent == cur {
+		req.Accent = ""
+	}
+	s.mu.Unlock()
 	return s.setSettings(req)
+}
+
+// accentLocked returns the accent colour in force and whether one was
+// chosen. s.mu is held.
+func (s *Service) accentLocked() (string, bool) {
+	if s.st.Accent == "" {
+		return api.DefaultAccent, false
+	}
+	return s.st.Accent, true
+}
+
+func checkAccent(v string) error {
+	if !slices.Contains(api.Accents, v) {
+		return errorf(api.CodeBadRequest, "accent is one of "+strings.Join(api.Accents, ", "), "unknown accent colour %q", v)
+	}
+	return nil
 }
 
 // PatchSettings changes only the settings given (PATCH /v1/settings).
@@ -160,6 +184,13 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	}
 	req.DryRun = p.DryRun
 	req.Android = p.Android
+	req.Accent = ""
+	if p.Accent != nil {
+		if err := checkAccent(*p.Accent); err != nil {
+			return api.Change{}, err
+		}
+		req.Accent = *p.Accent
+	}
 	if p.TUNPreserveTailscale != nil {
 		req.TUNPreserveTailscale = p.TUNPreserveTailscale
 	}
@@ -228,6 +259,11 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	if req.LogLevel != "" && !slices.Contains(LogLevels, req.LogLevel) {
 		return api.Change{}, errorf(api.CodeBadRequest, "log_level is "+strings.Join(LogLevels, ", "), "log level %q", req.LogLevel)
 	}
+	if req.Accent != "" {
+		if err := checkAccent(req.Accent); err != nil {
+			return api.Change{}, err
+		}
+	}
 	if req.LaunchAtLogin != nil && s.appExe == "" {
 		return api.Change{}, errorf(api.CodeUnsupported, "launch at login is set from the Linker app", "not running inside the Linker app")
 	}
@@ -277,6 +313,15 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		s.saveState()
 		s.applyLogLevel()
 	}
+	// The accent colour is this computer's UI preference: kept in the
+	// state, shared by the app and the LAN web UI (they read it from the
+	// status), no reload. Choosing the default counts as a choice.
+	accentChanged := req.Accent != "" && req.Accent != s.st.Accent
+	if accentChanged && !req.DryRun {
+		s.st.Accent = req.Accent
+		s.saveState()
+	}
+	logChanged = logChanged || accentChanged
 	s.mu.Unlock()
 	if req.MenuBarSpeed != nil && !req.DryRun {
 		s.mu.Lock()

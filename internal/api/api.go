@@ -103,7 +103,20 @@ type Status struct {
 	// Features are optional parts of Linker this build and platform
 	// offer. Clients hide what is not offered.
 	Features Features `json:"features"`
+	// Accent is the UI's accent colour (one of Accents), kept by the
+	// daemon so the app and the LAN web UI share it; DefaultAccent until
+	// someone picks one. AccentChosen: someone picked one (clients that
+	// kept their own choice send it once while this is false).
+	Accent       string `json:"accent,omitempty"`
+	AccentChosen bool   `json:"accent_chosen,omitempty"`
 }
+
+// Accents are the UI's accent colours; DefaultAccent is used until one is
+// chosen (and by daemons older than the setting).
+var Accents = []string{"mist", "sage", "mint", "clay", "mono"}
+
+// DefaultAccent is the accent colour nobody picked.
+const DefaultAccent = "mist"
 
 // Features says which optional parts of Linker work here.
 type Features struct {
@@ -840,7 +853,13 @@ type Settings struct {
 	// per-app VPN). GET leaves it out when it is not set; a PUT without it
 	// keeps it.
 	Android *profile.Android `json:"android,omitempty"`
-	DryRun  bool             `json:"dry_run,omitempty"`
+	// Accent is the UI's accent colour (one of Accents), a preference of
+	// this computer kept in state.json. GET reports the one in force
+	// (DefaultAccent until one is chosen; AccentChosen says whether one
+	// was); on PUT, leaving it out keeps it.
+	Accent       string `json:"accent,omitempty"`
+	AccentChosen bool   `json:"accent_chosen,omitempty"`
+	DryRun       bool   `json:"dry_run,omitempty"`
 }
 
 // SettingsPatch is PATCH /v1/settings: only the fields given change, so
@@ -868,7 +887,9 @@ type SettingsPatch struct {
 	// Android replaces the android section as a whole; per_app "off" with
 	// no apps removes it.
 	Android *profile.Android `json:"android,omitempty"`
-	DryRun  bool             `json:"dry_run,omitempty"`
+	// Accent is the UI's accent colour, one of Accents.
+	Accent *string `json:"accent,omitempty"`
+	DryRun bool    `json:"dry_run,omitempty"`
 }
 
 // DNSHostSet is POST /v1/dns/hosts/set: map one name (router.lan,

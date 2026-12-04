@@ -39,7 +39,7 @@ var moreExamples = map[string][]string{
 	"tun on":          {"linker tun on --dry-run", "linker tun on"},
 	"sysproxy enable": {"linker sysproxy enable --dry-run"},
 	"settings show":   {"linker settings show"},
-	"settings set":    {"linker settings set --no-allow-lan --dry-run", "linker settings set --dns-remote https://1.1.1.1/dns-query --dns-remote https://8.8.8.8/dns-query"},
+	"settings set":    {"linker settings set --no-allow-lan --dry-run", "linker settings set --accent sage", "linker settings set --dns-remote https://1.1.1.1/dns-query --dns-remote https://8.8.8.8/dns-query"},
 	"dns query":       {"linker dns query --name openai.com --type AAAA"},
 	"profile backup":  {"linker profile backup --file linker-backup.yaml --dry-run"},
 	"profile restore": {"linker profile restore --file linker-backup.yaml",

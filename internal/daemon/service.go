@@ -148,6 +148,10 @@ type state struct {
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
 	// LogLevel is the log setting (log_level); empty: DefaultLogLevel.
 	LogLevel string `json:"log_level,omitempty"`
+	// Accent is the UI's accent colour (accent); empty: none chosen yet,
+	// api.DefaultAccent. A preference of this computer, so not in the
+	// profile.
+	Accent string `json:"accent,omitempty"`
 	// AutoBackup is the backup schedule and what it last did.
 	AutoBackup autoBackupState `json:"auto_backup,omitzero"`
 	// WebDAV is where backups are uploaded (the password is in the
@@ -901,6 +905,7 @@ func (s *Service) Status() api.Status {
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
 	st.Helper = s.helperState()
+	st.Accent, st.AccentChosen = s.accentLocked()
 	if st.Helper != "" && s.installHelper == nil && s.helperSetup.Command != "" {
 		hs := s.helperSetup
 		st.HelperSetup = &hs
