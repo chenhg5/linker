@@ -5,6 +5,9 @@ This describes the remaining Windows work, not functionality available today.
 The existing Windows Helper deliberately rejects core Check/Start, and the app
 still reports enhanced mode unavailable. See [enhanced mode](enhanced-mode.md)
 for the already shipped macOS/Linux behavior.
+The upgrade commitment below is still awaiting the owner's decision; the review
+recommendation is a bounded UAC interruption with automatic restore/rollback,
+deferring the relay. This revision does not select or rewrite that commitment.
 
 ## Current state and blockers
 
@@ -29,15 +32,29 @@ ownership. Changing ownership requires an explicit elevated reinstall after
 stopping the old installation. Preview has separate service, pipe, files,
 AppUserModelID and ports; neither flavor can control the other.
 
-Keep the pipe local-only, first-instance protected, with an explicit owner/SYSTEM
-DACL. On each accepted connection, obtain the kernel-reported client PID, hold
-its process handle, verify its token SID, and retain the caller's effective
-security context for the connection. Never authorize a SID/home supplied in
-JSON. Checking a primary SID alone is insufficient for restricted or
-impersonating callers: acquire a verified identification token from the actual
-pipe context, or reject callers whose effective identity cannot be established.
-Any temporary thread impersonation must be pinned to its OS thread, reverted on
-every path, and must never span HTTP handler execution or privileged operations.
+Change the pipe to `\\.\pipe\ProtectedPrefix\Administrators\LinkerHelper[.Preview]`
+and refuse unsupported protected-namespace behavior, without a fallback to an
+unprotected name. Keep local-only and first-instance protection. SYSTEM/admins
+may create the server; the ordinary owner ACE permits only read/write **data**,
+read attributes and synchronize, excluding FILE_CREATE_PIPE_INSTANCE, WRITE_DAC
+and WRITE_OWNER. The client must request those exact rights rather than generic
+write rights. Add a Medium mandatory label with no-write-up and verify the
+effective DACL in native tests. Ordinary-user control of a SYSTEM core is a
+deliberate attack-surface increase over an administrator-only VPN service.
+
+Choose **SecurityIdentification**, replacing anonymous SQOS for the privileged
+channel on both ends together. After reading the bounded initial message,
+temporarily call ImpersonateNamedPipeClient on a locked OS thread, open its
+identification token, verify owner TokenUser, integrity at least Medium, not
+AppContainer and not restricted, then revert before dispatch. Retain only a
+connection-bound identification token for AccessCheck, never an executable
+impersonation/delegation token. Failure to obtain/validate/revert it closes the
+connection. Kernel client PID plus a held process handle is an additional check,
+not a substitute for the effective token. Test restricted/low-integrity,
+AppContainer and thread-impersonating callers and pipe squatting while stopped.
+Never authorize a SID/home supplied in JSON. Any temporary thread impersonation
+must be reverted on every path and must never span HTTP handler execution or
+privileged operations. Reconnect obtains a new token; do not reuse a cached SID.
 The client in turn verifies the protected SCM configuration, expected image and
 RUNNING process identity before sending configuration. A pipe name or PID alone
 does not authenticate the server.
@@ -47,12 +64,25 @@ Check/Start/Stop, group selection, bounded connection/statistics queries and
 explicitly audited network inspection. Establish method, schema, payload size,
 deadline, concurrency and generation limits before dispatch. Reject unknown
 methods/fields, stale generations and unsupported configuration features.
+In particular, replace deny-list sanitization with a **version-pinned config
+allow-list**, covering every nested object/array and rejecting unknown fields
+instead of deleting them. `tls.acme.data_directory`, Tailscale
+`state_directory` and all unreviewed disk writers are forbidden even without a
+`_path` suffix. Review the field and consumer inventory on every sing-box bump;
+a successful core Check alone is not policy validation. Any retained `/test`
+or `/download` facility accepts only bounded HTTP(S), validates redirects, and
+uses a separate client with no ambient proxy, credentials, cookies or reuse of
+authenticated core transports. Disable these routes until that contract passes.
 Privileged RPC must not expose arbitrary downloads, file access, shell commands,
 DLL paths, service accounts, install destinations or raw sing-box configuration
 outside the reviewed compiler subset. Existing remote routes must be audited
 against this list; sharing a transport does not authorize every route.
 Install/update/uninstall remain a separate elevated lifecycle entry point.
 
+Before **any SYSTEM filesystem I/O**, lexically reject UNC/network, `\\?\`,
+`\\.\`, GLOBALROOT, device/reserved names, ADS and ambiguous Windows spellings.
+In particular, do this before EvalSymlinks or other normalization that opens the
+source; otherwise even a rejected UNC input could trigger machine-account NTLM.
 For file inputs, use the caller's verified token for AccessCheck, then validate
 the opened object's volume/file identity, owner and anchored home ancestry.
 Walk and hold directory handles; reject reparse points (including ancestors),
@@ -70,8 +100,26 @@ generation remains until its core exits.
    protocol compatibility without changing networking. Use one UAC prompt for
    the fixed lifecycle action, preserve the original requesting owner, and reject
    ownership mismatches. Never use a caller-chosen elevated destination.
+   For same-user elevation, verify the linked unelevated token. For alternate
+   administrator credentials, do **not** record that administrator as owner:
+   the pre-UAC launcher maintains a live, random one-use rendezvous. The elevated
+   installer verifies the kernel-reported pipe-server PID, holds the launcher
+   process handle, verifies its signed image against the pinned release manifest,
+   and derives SID/profile from its real non-elevated token. Bind nonce, target
+   flavor, release digest and action to this channel; the launcher authenticates
+   the elevated peer before handing over. A nonce, claimed PID, parent PID,
+   environment variable or JSON SID alone is insufficient. Reject absent/dead,
+   replaced or unverifiable launchers and unresolved profiles. This handshake
+   and separate-admin UAC are native acceptance gates, not an implemented claim.
 2. Stage immutable versioned payloads under a protected Program Files directory;
    keep private metadata and a durable transaction journal under ProgramData.
+   Open the install source once without write/delete sharing, retain its handle
+   and identity, copy from that handle, then hash and Authenticode-verify the
+   protected destination against the pinned release manifest/trusted publisher
+   before activation. Never reopen `os.Executable()` from a user-writable folder
+   or trust an adjacent user-writable manifest. Fail closed on missing signatures
+   for production; unsigned Preview acceptance needs a separately approved exact
+   CI digest and must never weaken the production installer policy.
    Check signatures/release provenance before activation. Version-resource or
    entry-point checks alone do not establish publisher trust. Pin and verify
    embedded Wintun DLLs and ship the applicable license notices: the upstream
@@ -91,6 +139,14 @@ generation remains until its core exits.
    deletes the fixed service and protected payloads. If recovery fails, retain
    the recovery journal/tool and report incomplete uninstall. Do not remove the
    user's profile, foreign services or foreign driver packages.
+
+Keep at least N-1 protocol compatibility **in both directions**, including App
+downgrade; negotiate capabilities before mutation and reject incompatible peers
+without stopping the active core. Test N/N-1 App/Helper combinations. Ship a
+signed standalone elevated maintenance/uninstall entry point that works without
+the App or owner login. If the owner account/home is deleted or inaccessible,
+reject new config activation, recover only journal-owned networking and retain
+admin status/uninstall access; never silently assign the service to another user.
 
 ### What “upgrade without disconnect” can mean
 
@@ -122,6 +178,24 @@ upgrade. Approval must select this stronger scope or the bounded fallback above.
 
 ## Failure recovery and DNS
 
+On ordinary App quit/crash the healthy Helper core/TUN continues (macOS parity),
+with a clear user-facing way to stop it; this is different from uninstall or an
+explicit enhanced-mode stop. The service never starts a core at boot by itself:
+recover stale owned state, then await an authenticated owner's activation.
+Register SERVICE_CONTROL_SESSIONCHANGE. Owner logoff or another user's active
+interactive session stops enhanced capture and recovers owned state; fast user
+switch does not authorize the new user. Resume requires the owner's new request.
+The first release supports one active owner session, not concurrent multiuser
+TUN. This matters because auto_route captures machine traffic, not just the
+App's Windows session. Explain that scope before UAC consent. Restrict connection
+details to verified owner processes; omit foreign/unknown process destinations
+and redact aggregate data that would reveal other users' traffic.
+
+Require a random controller secret on every generation, kept only in protected
+state and authenticated owner IPC, never logs/URLs. Loopback is not a Windows
+user boundary: audit proxy listeners separately, require authentication where
+they must be owner-exclusive, and never expose privileged RPC on those ports.
+
 Use a supervisor for worker death and an App health watchdog for protocol hangs;
 both use a single serialized recovery state machine. Prefer a prewarmed ordinary
 core on an isolated listener, with a functional loopback probe before switching.
@@ -132,6 +206,14 @@ resulting mode; use bounded restart/backoff rather than an offline restart loop.
 Persist recovery ownership so service restart/reboot can finish interrupted
 cleanup even when the App is gone. If no healthy fallback or safe cleanup is
 available, report degraded/recovery-required; never claim recovery succeeded.
+If the worker fails while the App is absent, no authorized owner-side HKCU proxy
+transition is available: the service recovers owned TUN state and **fails open
+to direct**. It must not
+change SYSTEM's HKCU or impersonate a user to edit their proxy settings. App-side
+fallback is available only with a connected owner agent and stored authorization.
+There is no kill switch in this design; say so in setup and recovery UI. Align
+SCM restart limits with worker backoff, and keep service logs/crash reporting
+redacted (no raw config, keys or node credentials; no unprotected WER dumps).
 
 Initially prefer DNS on the TUN interface plus core DNS hijacking. Validate
 Windows resolver behavior with strict routing and WFP; do not assume a vanished
@@ -153,6 +235,8 @@ explicit, consistent with [network audit](network-audit.md). Exit-node/full-tunn
 and corporate kill-switch conflicts need separate acceptance; when safe ownership
 or routing cannot be established, leave enhanced mode off with a specific reason.
 Do not lower a foreign interface's metric, stop its service or remove its filters.
+Detect another strict-route TUN/filter owner and refuse conflicting activation
+with a specific reason rather than attempting to win a metric/filter race.
 Revalidate after VPN reconnect, network changes, sleep/resume and worker upgrade.
 
 ## Implementation and acceptance sequence
@@ -172,6 +256,10 @@ Revalidate after VPN reconnect, network changes, sleep/resume and worker upgrade
 Acceptance covers fresh install, denied UAC, same-version reinstall, upgrade and
 rollback failures, reboot between transaction phases, uninstall, slow preparation,
 stop during start, token/ACL/path races, worker kill/hang and App-only update.
+Include alternate-admin UAC, malicious source replacement, signature failure,
+pipe squatting/rights, low-integrity/restricted/AppContainer clients, N-1 skew,
+App quit/crash, owner logoff, fast user switch, deleted owner/home and standalone
+uninstall without the App. Identity or recovery failure always keeps the gate off.
 Measure new-request failures and existing TCP/UDP loss separately, including
 fake-IP cache continuity. Test ordinary Tailscale, subnet routes, exit node and
 a second VPN, with reconnect/sleep/reboot; verify only Preview-owned state changes
