@@ -134,6 +134,10 @@ func TestWindowsInputRejectsReparseWithoutFollowingTarget(t *testing.T) {
 		if _, err := pinWindowsInput(`C:\Users\Owner\sub\input.pem`, `C:\Users\Owner`, fs); err == nil {
 			t.Fatal("reparse accepted")
 		}
+		expected := map[string]int{"root": 1, "users": 2, "home": 3, "source": 7, "leaf": 8}[where]
+		if fs.opens != expected {
+			t.Fatalf("%s reparse: opened %d objects, wanted stop at %d", where, fs.opens, expected)
+		}
 		for _, name := range fs.names {
 			if name == "unc-target-must-never-open" || where == "source" && name == "input.pem" {
 				t.Fatal("followed reparse target")
@@ -195,10 +199,21 @@ func TestWindowsInputNativePinsAndRejectsLocalSymlinks(t *testing.T) {
 		t.Fatal("held ancestor could be renamed")
 	}
 	pin.close()
+	if err := os.Rename(sub, sub+"-moved"); err != nil {
+		t.Fatal("ancestor stayed pinned", err)
+	}
+	if err := os.Rename(sub+"-moved", sub); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := validateInputPath(input, strings.ToUpper(home)); err != nil {
 		t.Fatal("case alias lost object identity", err)
 	}
 	target := t.TempDir()
+	// A missed no-follow check must succeed on the outside target and fail this
+	// test, rather than hiding behind a missing-file error.
+	if err := os.WriteFile(filepath.Join(target, "input.pem"), []byte("outside"), 0600); err != nil {
+		t.Fatal(err)
+	}
 	link := filepath.Join(home, "link")
 	if err := os.Symlink(target, link); err != nil {
 		t.Skip("symlink privilege/developer mode unavailable")
@@ -213,7 +228,7 @@ func TestWindowsInputNativePinsAndRejectsLocalSymlinks(t *testing.T) {
 	if _, err := pinWindowsInput(fileLink, home, nativeWindowsInputs{}); err == nil {
 		t.Fatal("leaf symlink accepted")
 	}
-	if _, err := pinWindowsInput(input, link, nativeWindowsInputs{}); err == nil {
+	if _, err := pinWindowsHome(link, nativeWindowsInputs{}); err == nil {
 		t.Fatal("home symlink accepted")
 	}
 }
