@@ -181,10 +181,10 @@ struct OverridesList: View {
         .navigationTitle(title)
     }
 
-    /// Off; waiting for its subscription; else what it changes, as the
+    /// Off (kept, without effect); waiting for its subscription; else what it changes, as the
     /// desktop sums it up (web/src/components/Overrides.tsx opsSummary).
     private func status(_ o: OverrideInfo) -> String {
-        if !o.on { return Words.ui("ovr.off") }
+        if !o.on { return Words.ui("ovr.offHint") }
         if o.active == false { return Words.ui("ovr.inactive") }
         let rules = (o.rules?.prepend?.count ?? 0) + (o.rules?.append?.count ?? 0) + (o.rules?.delete?.count ?? 0)
         let nodes = (o.nodes?.remove?.count ?? 0) + (o.nodes?.patch?.count ?? 0) + (o.nodes?.add?.count ?? 0)
