@@ -351,6 +351,9 @@ func sanitizeConfig(config []byte, dir string, input func(string) (string, error
 	if err := json.Unmarshal(config, &cfg); err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
+	if err := validateHelperConfig(cfg); err != nil {
+		return nil, err
+	}
 	paths := func(value any) (any, error) {
 		switch v := value.(type) {
 		case string:
@@ -438,6 +441,9 @@ func sanitizeConfig(config []byte, dir string, input func(string) (string, error
 		switch x := v.(type) {
 		case map[string]any:
 			for k, val := range x {
+				if k == "headers" {
+					continue
+				} // HTTP data, not core options.
 				// process_path and process_path_regex match an app's path in
 				// route rules; nothing is read from them.
 				if strings.HasSuffix(k, "_path") && k != "process_path" {
