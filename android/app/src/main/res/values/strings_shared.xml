@@ -211,6 +211,28 @@
     <string name="mod_reason_host_value">invalid value</string>
     <string name="mod_reason_host_mapping">unsupported mapping for %1$s</string>
     <string name="mod_reason_dns_server">unsupported DNS server for %1$s</string>
+    <string name="ovr_link">Overrides</string>
+    <string name="ovr_all_title">Overrides for all subscriptions</string>
+    <string name="ovr_sub_title">Overrides for %1$s</string>
+    <string name="ovr_scope_all">All subscriptions</string>
+    <string name="ovr_has_warnings">Has warnings</string>
+    <string name="ovr_on">On</string>
+    <string name="ovr_off">Off</string>
+    <string name="ovr_inactive">Waits for its subscription</string>
+    <string name="ovr_orphan">This subscription is gone; these overrides wait until it is back.</string>
+    <string name="ovr_empty">No overrides yet.</string>
+    <string name="ovr_phone_read_only">Read only here. Overrides are edited in Linker on a computer.</string>
+    <string name="ovr_ops_none">Nothing yet</string>
+    <string name="ovr_warn_no_match">Matches nothing now</string>
+    <string name="ovr_warn_scope_missing">Its subscription is gone</string>
+    <string name="ovr_warn_field_unsupported">A field this node\'s protocol does not use</string>
+    <string name="ovr_warn_insecure">Certificate checks off</string>
+    <string name="ovr_warn_name_taken">A subscription node now has this name</string>
+    <string name="ovr_warn_header_skipped">Headers not sent to this node\'s server</string>
+    <string name="ovr_warn_via_plaintext">Chain through an unencrypted node</string>
+    <string name="ovr_warn_no_diff">Cannot compare with the saved profile</string>
+    <string name="ovr_mark_from">From override %1$s</string>
+    <string name="ovr_mark_removed">Removed by override %1$s</string>
     <plurals name="imp_done">
         <item quantity="one">Added %1$d line</item>
         <item quantity="other">Added %1$d lines</item>
@@ -258,6 +280,26 @@
     <plurals name="mod_skip_lines">
         <item quantity="one">[%2$s] %1$d line</item>
         <item quantity="other">[%2$s] %1$d lines</item>
+    </plurals>
+    <plurals name="ovr_count">
+        <item quantity="one">%1$d override</item>
+        <item quantity="other">%1$d overrides</item>
+    </plurals>
+    <plurals name="ovr_count_off">
+        <item quantity="one">%1$d override, %2$s off</item>
+        <item quantity="other">%1$d overrides, %2$s off</item>
+    </plurals>
+    <plurals name="ovr_ops_rules">
+        <item quantity="one">%1$d rule</item>
+        <item quantity="other">%1$d rules</item>
+    </plurals>
+    <plurals name="ovr_ops_nodes">
+        <item quantity="one">%1$d node change</item>
+        <item quantity="other">%1$d node changes</item>
+    </plurals>
+    <plurals name="ovr_ops_groups">
+        <item quantity="one">%1$d group change</item>
+        <item quantity="other">%1$d group changes</item>
     </plurals>
     <string name="mod_counts" formatted="false">{rules, plural, one {# rule} other {# rules}} · {hosts, plural, one {# host} other {# hosts}} · {dns, plural, one {# DNS server} other {# DNS servers}}</string>
 </resources>

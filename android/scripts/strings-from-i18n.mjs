@@ -223,6 +223,29 @@ const KEYS = {
   "mod.reason.host_value": "mod_reason_host_value",
   "mod.reason.host_mapping": "mod_reason_host_mapping",
   "mod.reason.dns_server": "mod_reason_dns_server",
+  // Subscription overrides, shown read-only (LNK-86).
+  "ovr.link": "ovr_link",
+  "ovr.allTitle": "ovr_all_title",
+  "ovr.subTitle": "ovr_sub_title",
+  "ovr.scopeAll": "ovr_scope_all",
+  "ovr.hasWarnings": "ovr_has_warnings",
+  "ovr.on": "ovr_on",
+  "ovr.off": "ovr_off",
+  "ovr.inactive": "ovr_inactive",
+  "ovr.orphan": "ovr_orphan",
+  "ovr.empty": "ovr_empty",
+  "ovr.phoneReadOnly": "ovr_phone_read_only",
+  "ovr.ops.none": "ovr_ops_none",
+  "ovr.warn.no_match": "ovr_warn_no_match",
+  "ovr.warn.scope_missing": "ovr_warn_scope_missing",
+  "ovr.warn.field_unsupported": "ovr_warn_field_unsupported",
+  "ovr.warn.insecure": "ovr_warn_insecure",
+  "ovr.warn.name_taken": "ovr_warn_name_taken",
+  "ovr.warn.header_skipped": "ovr_warn_header_skipped",
+  "ovr.warn.via_plaintext": "ovr_warn_via_plaintext",
+  "ovr.warn.no_diff": "ovr_warn_no_diff",
+  "ovr.mark.from": "ovr_mark_from",
+  "ovr.mark.removed": "ovr_mark_removed",
 };
 
 // i18n key -> [Android plurals name, the count's placeholder]: texts with
@@ -241,6 +264,11 @@ const PLURALS = {
   "pol.switchDownFailures": ["pol_switch_down_failures", "n"],
   "mod.leftOut": ["mod_left_out", "n"],
   "mod.skip.lines": ["mod_skip_lines", "n"],
+  "ovr.count": ["ovr_count", "n"],
+  "ovr.countOff": ["ovr_count_off", "n"],
+  "ovr.ops.rules": ["ovr_ops_rules", "n"],
+  "ovr.ops.nodes": ["ovr_ops_nodes", "n"],
+  "ovr.ops.groups": ["ovr_ops_groups", "n"],
 };
 
 // i18n key -> Android resource name, kept as an ICU message as it is: texts
