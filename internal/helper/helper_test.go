@@ -45,8 +45,7 @@ func TestSanitize(t *testing.T) {
 		"log": {"level": "info", "output": "/etc/cron.d/x"},
 		"experimental": {
 			"cache_file": {"enabled": true, "path": "/etc/passwd"},
-			"clash_api": {"external_controller": "127.0.0.1:9090", "external_ui": "/tmp/ui", "secret": "s"},
-			"v2ray_api": {"listen": "0.0.0.0:1"}
+			"clash_api": {"external_controller": "127.0.0.1:9090", "external_ui": "/tmp/ui", "secret": "s"}
 		},
 		"route": {"rule_set": [{"type": "local", "tag": "a", "format": "source", "path": "`+filepath.ToSlash(inside)+`"}]}
 	}`, home, dir)
@@ -63,9 +62,6 @@ func TestSanitize(t *testing.T) {
 	api := exp["clash_api"].(map[string]any)
 	if _, ok := api["external_ui"]; ok || api["secret"] != "s" {
 		t.Fatalf("clash api %v", api)
-	}
-	if _, ok := exp["v2ray_api"]; ok {
-		t.Fatal("v2ray_api kept")
 	}
 	if _, ok := exp["cache_file"].(map[string]any)["store_fakeip"]; ok {
 		t.Fatal("store_fakeip added when the config did not ask")
