@@ -91,6 +91,20 @@ fun SettingsScreen(state: AppState, labels: AppLabels, onOpenGuide: () -> Unit =
                 OutlinedButton(onClick = { adding = AddLines.Paste }, enabled = !state.busy) { Text(stringResource(R.string.paste_links)) }
             }
             val subs = state.subscriptions
+            // Overrides for every subscription, and those whose subscription
+            // is gone, above the subscriptions as on the desktop and iOS: only
+            // when there are some.
+            overrideScope(state.overrides, SCOPE_ALL)?.let { o ->
+                OverrideScopeRow(stringResource(R.string.ovr_scope_all), o) { page = "ovr:$SCOPE_ALL" }
+                HorizontalDivider()
+            }
+            orphanScopes(state.overrides, subs.map { it.name }).forEach { name ->
+                val sub = SCOPE_SUB + name
+                overrideScope(state.overrides, sub)?.let { o ->
+                    OverrideScopeRow(name, o, note = stringResource(R.string.ovr_orphan)) { page = "ovr:$sub" }
+                    HorizontalDivider()
+                }
+            }
             if (subs.isEmpty()) {
                 Text(stringResource(R.string.sub_empty), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.sub_empty_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -108,19 +122,6 @@ fun SettingsScreen(state: AppState, labels: AppLabels, onOpenGuide: () -> Unit =
                 }
                 TextButton(onClick = { scope.launch { state.run { updateSubscriptions() } } }, enabled = !state.busy) {
                     Text(stringResource(R.string.sub_update_all))
-                }
-            }
-            // Overrides for every subscription, and those whose subscription
-            // is gone: only when there are some.
-            overrideScope(state.overrides, SCOPE_ALL)?.let { o ->
-                HorizontalDivider()
-                OverrideScopeRow(stringResource(R.string.ovr_scope_all), o) { page = "ovr:$SCOPE_ALL" }
-            }
-            orphanScopes(state.overrides, subs.map { it.name }).forEach { name ->
-                val sub = SCOPE_SUB + name
-                overrideScope(state.overrides, sub)?.let { o ->
-                    HorizontalDivider()
-                    OverrideScopeRow(name, o, note = stringResource(R.string.ovr_orphan)) { page = "ovr:$sub" }
                 }
             }
         }

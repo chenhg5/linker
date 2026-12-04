@@ -54,10 +54,14 @@ fun ruleText(r: Rule): RuleText {
 /** The source tag a rule gets, as the desktop tags it; the person's own rules have none. */
 fun ruleSourceTag(r: Rule): String? = r.source?.takeIf { it.isNotEmpty() && it != "manual" && it != "final" }
 
-/** The rows matching a search (in the rule or its policy), keeping their numbers. */
+/** The rows matching a search (in the rule, its policy or its override), keeping their numbers. */
 fun searchRules(entries: List<RuleEntry>, query: String): List<RuleEntry> {
     val needle = query.trim().lowercase()
-    return entries.filter { needle.isEmpty() || needle in "${it.rule.line} ${it.rule.policy}".lowercase() }
+    return entries.filter { e ->
+        // The override that adds or takes out a rule counts too, as on iOS.
+        val by = if (e is RuleEntry.Added) e.override else e.rule.removedBy.orEmpty()
+        needle.isEmpty() || needle in "${e.rule.line} ${e.rule.policy} $by".lowercase()
+    }
 }
 
 /** A part of a module Linker did not take, and why. */

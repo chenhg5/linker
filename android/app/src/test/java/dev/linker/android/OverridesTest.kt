@@ -81,5 +81,8 @@ class OverridesTest {
         // A search keeps the rules' numbers and finds what overrides add.
         assertEquals(listOf("+", "+", "+", "+"), searchRules(rows, "example").map { if (it is RuleEntry.Own) it.n.toString() else "+" })
         assertEquals(listOf(2), searchRules(rows, "match").map { (it as RuleEntry.Own).n })
+        // The override's name finds what it adds and what it takes out.
+        assertEquals(listOf("mine.example", "two.example", "google.com"), searchRules(rows, "mine").map { it.rule.value })
+        assertEquals(listOf("later.example", "end.example"), searchRules(rows, "other").map { it.rule.value })
     }
 }
