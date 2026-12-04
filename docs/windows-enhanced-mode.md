@@ -84,12 +84,19 @@ In particular, do this before EvalSymlinks or other normalization that opens the
 source; otherwise even a rejected UNC input could trigger machine-account NTLM.
 The initial lexical guard accepts only non-root drive-absolute spellings with
 backslashes and rejects ambiguous components, DOS device names (including
-superscript COM/LPT variants), ADS and expansion syntax. It checks both source
-and home before either is resolved. This guard alone does not prove that a drive
-is local or that a path has no network reparse target. Case and 8.3 aliases still
-need object identity; they are not authorization by spelling. The temporary
-Windows resolver remains behind the disabled core gate until the handle/token
-implementation replaces it.
+superscript COM/LPT variants) and ADS. Legal `$ % { } ~` filename characters
+remain literal; the handle walk never expands them. It checks both source
+and home before querying drive mappings or opening an object. The next layer
+pins a local native hard-disk volume, opens one component at a time relative to
+a held directory with `FILE_OPEN_REPARSE_POINT`/`OBJ_DONT_REPARSE` and no recall,
+and rejects all reparse/placeholder/offline objects. Ancestors deny write/delete
+sharing while held. Source ancestry requires the same native volume device plus 128-bit file identity,
+including case/8.3 aliases, rather than a lowercased string prefix. Startup home
+validation uses the same walk. Network/subst mappings and unsupported volumes
+are rejected before object open. This inspects metadata only; it does not yet
+provide client-token authorization. Production preparation rejects nonempty
+file inputs until token AccessCheck and copying from the same held handle exist.
+Windows core activation remains disabled.
 For file inputs, use the caller's verified token for AccessCheck, then validate
 the opened object's volume/file identity, owner and anchored home ancestry.
 Walk and hold directory handles; reject reparse points (including ancestors),
@@ -344,3 +351,35 @@ feature unavailable until security, recovery and selected upgrade gates pass.
   distribution and its binary license from the source license.
 - [Tailscale VPN coexistence](https://tailscale.com/docs/reference/faq/other-vpns)
   describes routing/DNS conflicts and why coexistence must be tested per topology.
+
+
+### Windows no-follow input walk
+
+The metadata walk deliberately has no `EvalSymlinks`, `GetLongPathName`, path
+expansion or full-path child opens. `QueryDosDevice` is used only to obtain the
+current drive mapping; only an exact native `\Device\HarddiskVolumeN` root is
+opened. Every later name is a single component relative to its held parent.
+The native `FILE_OPEN_REPARSE_POINT` flag is the `NtCreateFile` equivalent of
+Win32 `FILE_FLAG_OPEN_REPARSE_POINT`. There is no permissive fallback if native
+no-follow flags, file identity or sharing constraints are unsupported. Input
+files must exist and must not be hard-linked. Traversal is limited to 128
+components per spelling, and all acquired handles close on every failure.
+
+These are metadata pins, not a completed file-use authorization boundary. A
+public validation result must never authorize reopening the source as SYSTEM;
+production Windows preparation refuses file-bearing configs until the verified
+client-token AccessCheck and private-generation copy use the same held object.
+Holding a healthy file during future use requires a separate lifetime contract.
+Generated private-copy names must not preserve core/environment expansion syntax;
+accepting a literal source filename does not authorize handing its name to the core.
+
+Tests model an untrusted UNC reparse target without opening a network path,
+reject redirected drives before any object open, exercise home/source/leaf
+reparse rejection and partial cleanup, and compare case/8.3 object identities.
+Native Windows tests use only local temp files and local symbolic links, verify
+ancestor rename denial, and reuse the startup home's junction rejection test.
+The real service/TUN acceptance window remains separate and unperformed.
+
+API contracts: [NtCreateFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile),
+[QueryDosDevice](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-querydosdevicew),
+and [CreateFile sharing and reparse flags](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew).
