@@ -465,6 +465,9 @@ func (c *compiler) inbounds() ([]any, error) {
 		if c.r.TUNMTU != 0 {
 			tun["mtu"] = c.r.TUNMTU
 		}
+		if c.r.TUNStrictRoute != nil && !*c.r.TUNStrictRoute {
+			c.warn("strict routing is off: some traffic, DNS included, can go around enhanced mode")
+		}
 		if c.r.TUNPreserveTailscale {
 			tun["route_exclude_address"] = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
 		}
@@ -640,18 +643,23 @@ func (c *compiler) route() (obj, error) {
 	if (r.TUN && c.opt.TUNDNS != "") || r.GatewayOn() {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
-	if r.IPv6Off() {
-		// IPv6 off: refused, ahead of every rule, so an IPv6 connection is
-		// dropped, never sent direct. (The TUN keeps its IPv6 address:
-		// without it IPv6 would leave through the real interface, around
-		// the proxy.)
-		rules = append(rules, obj{"ip_version": 6, "action": "reject"})
-	}
 	if r.GatewayOn() && len(r.Gateway.ExcludeMAC) > 0 {
 		// Devices left alone connect directly, whatever the rules say.
 		// (The TUN's own exclude_mac_address only skips the TCP redirect;
 		// the routing rules still send those devices' packets in.)
 		rules = append(rules, obj{"source_mac_address": r.Gateway.ExcludeMAC, "action": "route", "outbound": profile.PolicyDirect})
+	}
+	if c.ipv6Off() {
+		// IPv6 off: connections to public IPv6 addresses are refused,
+		// ahead of every rule but DNS and the gateway's devices left alone,
+		// so they are dropped, never sent direct. (The TUN keeps its IPv6
+		// address: without it IPv6 would leave through the real interface,
+		// around the proxy.) Private and ULA IPv6 (the LAN, a tailnet) go
+		// by the rules as before.
+		rules = append(rules, obj{"type": "logical", "mode": "and", "rules": []any{
+			obj{"ip_version": 6},
+			obj{"ip_is_private": true, "invert": true},
+		}, "action": "reject"})
 	}
 	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
 	if r.GatewayOn() {
@@ -983,7 +991,7 @@ func (c *compiler) dns() (obj, error) {
 	fake := r.UsesFakeIP()
 	if fake {
 		fs := obj{"type": "fakeip", "tag": TagDNSFake, "inet4_range": FakeIPv4}
-		if !c.opt.TUNIPv4Only && !r.IPv6Off() {
+		if !c.opt.TUNIPv4Only && !c.ipv6Off() {
 			fs["inet6_range"] = FakeIPv6
 		}
 		servers = append(servers, fs)
@@ -1057,7 +1065,7 @@ func (c *compiler) dns() (obj, error) {
 		rules = append(rules, obj{"query_type": []string{"A", "AAAA"}, "server": TagDNSFake, "rewrite_ttl": fakeIPTTL})
 	}
 	strategy := "prefer_ipv4"
-	if r.IPv6Off() {
+	if c.ipv6Off() {
 		strategy = "ipv4_only"
 	}
 	dns := obj{"servers": servers, "final": final, "strategy": strategy}
@@ -1603,3 +1611,7 @@ func (c *compiler) fakeIPFilterRules() []any {
 	}
 	return out
 }
+
+// ipv6Off: IPv6 is turned off here. The phone apps have no IPv6 switch,
+// so ipv6: false (from a restored backup, say) does not apply there.
+func (c *compiler) ipv6Off() bool { return c.r.IPv6Off() && !c.mobile() }

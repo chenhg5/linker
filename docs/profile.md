@@ -16,7 +16,7 @@ tun: false               # enhanced mode: a virtual network interface takes ever
 browser_listen: 127.0.0.1:7891   # authenticated proxy for IN-USER rules
 socks_listen: 127.0.0.1:7892     # optional: an extra SOCKS5-only port (absent: none)
 http_listen: 127.0.0.1:7893      # optional: an extra HTTP-only port (absent: none)
-ipv6: false                      # optional: IPv4 only; IPv6 connections refused (absent: on)
+ipv6: false                      # optional: IPv4 only; public IPv6 refused (absent: on; desktop only)
 tun_stack: gvisor                # optional: enhanced mode's stack: system, gvisor, mixed (absent: mixed)
 tun_mtu: 1500                    # optional: enhanced mode's MTU, 1280-9000 (absent: the core's default)
 tun_strict_route: false          # optional: absent or true keeps strict routing (off only to debug)
