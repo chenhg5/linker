@@ -120,6 +120,10 @@ generation remains until its core exits.
    or trust an adjacent user-writable manifest. Fail closed on missing signatures
    for production; unsigned Preview acceptance needs a separately approved exact
    CI digest and must never weaken the production installer policy.
+   **Release gate:** Windows signing is not implemented today. Do not enable or
+   ship the production privileged-core feature until the certificate/trust policy,
+   CI signing and destination verification are implemented and accepted. Resource
+   metadata, a locally computed hash or HTTPS download alone cannot satisfy it.
    Check signatures/release provenance before activation. Version-resource or
    entry-point checks alone do not establish publisher trust. Pin and verify
    embedded Wintun DLLs and ship the applicable license notices: the upstream
@@ -182,19 +186,24 @@ On ordinary App quit/crash the healthy Helper core/TUN continues (macOS parity),
 with a clear user-facing way to stop it; this is different from uninstall or an
 explicit enhanced-mode stop. The service never starts a core at boot by itself:
 recover stale owned state, then await an authenticated owner's activation.
-Register SERVICE_CONTROL_SESSIONCHANGE. Owner logoff or another user's active
+Register SERVICE_CONTROL_SESSIONCHANGE. Owner logoff or another user's logged-on
 interactive session stops enhanced capture and recovers owned state; fast user
 switch does not authorize the new user. Resume requires the owner's new request.
-The first release supports one active owner session, not concurrent multiuser
-TUN. This matters because auto_route captures machine traffic, not just the
+Count disconnected/locked sessions too; checking only the active console is
+insufficient. The first release supports one logged-on owner session, not
+concurrent multiuser TUN. This matters because auto_route captures machine traffic, not just the
 App's Windows session. Explain that scope before UAC consent. Restrict connection
 details to verified owner processes; omit foreign/unknown process destinations
 and redact aggregate data that would reveal other users' traffic.
 
 Require a random controller secret on every generation, kept only in protected
 state and authenticated owner IPC, never logs/URLs. Loopback is not a Windows
-user boundary: audit proxy listeners separately, require authentication where
-they must be owner-exclusive, and never expose privileged RPC on those ports.
+user boundary. The v1 mixed proxy may remain unauthenticated, as in ordinary
+mode: other local processes can use its network egress. This is an explicitly
+accepted local-use risk, not owner isolation; it does not grant configuration,
+filesystem or service control. Bind only to loopback, keep the controller secret
+mandatory, and never expose privileged RPC on either TCP listener. Owner-exclusive
+proxy authentication is later work, not a claim made by the SID-checked pipe.
 
 Use a supervisor for worker death and an App health watchdog for protocol hangs;
 both use a single serialized recovery state machine. Prefer a prewarmed ordinary
@@ -214,6 +223,17 @@ fallback is available only with a connected owner agent and stored authorization
 There is no kill switch in this design; say so in setup and recovery UI. Align
 SCM restart limits with worker backoff, and keep service logs/crash reporting
 redacted (no raw config, keys or node credentials; no unprotected WER dumps).
+
+**Dead-proxy limit:** removing TUN does not repair HKCU when the absent owner's
+system proxy still points at a dead Helper listener. Browsers may remain offline
+even though direct traffic is restored. V1 documents this limit rather than
+adding a service-side pass-through relay. On the next App start, before resuming
+any core, compare HKCU with this installation's saved proxy ownership record;
+restore the prior value only if it still matches Linker's dead endpoint, then
+start/verify ordinary mode. Preserve external changes and report unresolved
+recovery. Recovery UI must distinguish TUN/direct recovery from proxy recovery;
+never say the whole machine is online after verifying only TUN removal. Test this
+case explicitly with the App gone and with an intervening external proxy change.
 
 Initially prefer DNS on the TUN interface plus core DNS hijacking. Validate
 Windows resolver behavior with strict routing and WFP; do not assume a vanished
