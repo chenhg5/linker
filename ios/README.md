@@ -57,6 +57,7 @@ TEAM=ABCDE12345 ios/scripts/testflight.sh            # archive and upload
 
 - `TEAM` is the developer team ID (developer account > Membership details).
 - `BUILD`, the build number, defaults to the UTC time (`YYYYMMDDHHMM`), so each upload is higher than the last. The version (`MARKETING_VERSION` in `project.yml`) is not changed.
+- The app is iPhone only for now (`TARGETED_DEVICE_FAMILY` 1 in `project.yml`); iPad returns once its layouts are tested.
 - Signing is automatic with `-allowProvisioningUpdates`. The script signs in with the Apple ID added in Xcode > Settings > Accounts, or with an App Store Connect API key when `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH` (the `.p8` file) are set. The key needs the Admin role. Never commit the key.
 - Before uploading, the script checks that the archive holds all three bundles, each with its privacy manifest and the encryption answer. CI has no signing certificate, so it never archives or uploads.
 
