@@ -129,7 +129,7 @@ export interface Change {
 
 export interface StartIssue {
   reason: "port_in_use" | string;
-  setting: "listen" | "browser_listen" | "";
+  setting: "listen" | "browser_listen" | "socks_listen" | "http_listen" | "";
   listen: string;
   free_listen?: string;
 }
@@ -467,6 +467,8 @@ export interface Settings {
   listen: string;
   allow_lan: boolean;
   browser_listen: string;
+  socks_listen?: string; // extra SOCKS-only port, "" = off
+  http_listen?: string; // extra HTTP-only port, "" = off
   test_url: string;
   dns_remote: string[];
   dns_direct: string[];

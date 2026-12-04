@@ -961,6 +961,9 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 				e.Suggestion = "another program uses " + issue.Listen + "; quit it, or `linker settings set --listen " + free + "`, then start again"
 			case "browser_listen":
 				e.Suggestion = "another program uses " + issue.Listen + "; quit it, or set browser_listen to " + free + " (PUT /v1/settings or the Profile page), then start again"
+			case "socks_listen", "http_listen":
+				flag := strings.ReplaceAll(issue.Setting, "_", "-")
+				e.Suggestion = "another program uses " + issue.Listen + "; quit it, move this port to " + free + " (`linker settings set --" + flag + " " + free + "`) or turn it off in Settings, then start again"
 			default:
 				e.Suggestion = "another program uses " + issue.Listen + "; quit it and start again"
 			}
@@ -1003,8 +1006,10 @@ func (s *Service) currentStartIssue() *api.StartIssue {
 	if i == nil || s.core.Running() {
 		return nil
 	}
-	if (i.Setting == "listen" && s.prof.Listen != i.Listen) || (i.Setting == "browser_listen" && s.prof.BrowserListen != i.Listen) {
-		return nil
+	for _, l := range listenSettings(s.prof) {
+		if i.Setting == l[0] && l[1] != i.Listen {
+			return nil
+		}
 	}
 	return i
 }
