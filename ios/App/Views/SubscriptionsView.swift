@@ -69,10 +69,8 @@ struct SubscriptionsView: View {
             }
         }
         .refreshable { await model.loadSubscriptions() }
-        .onAppear {
-            model.loadSubscriptions()
-            model.loadOverrides()
-        }
+        // The overrides load with the list (AppModel.subscriptions didSet).
+        .onAppear { model.loadSubscriptions() }
         .sheet(isPresented: $adding) {
             AddSubscriptionView()
         }
@@ -204,7 +202,7 @@ struct OverridesList: View {
         let code = w.code.hasPrefix("override.") ? String(w.code.dropFirst("override.".count)) : w.code
         let text = Words.text("ovr.warn.\(code)") ?? w.text
         guard let node = w.node, !node.isEmpty else { return text }
-        return "\(text): \(node)"
+        return "\(text) (\(node))"
     }
 }
 

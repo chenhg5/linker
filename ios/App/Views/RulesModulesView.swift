@@ -85,7 +85,7 @@ private struct RuleRow: View {
                     Text(Words.ui("rules.unreadable") + ": " + error).font(.caption2).foregroundStyle(.red)
                 }
                 if let by = rule.removedBy, !by.isEmpty {
-                    Text(Words.ui("ovr.mark.removed", ["name": by])).font(.caption2).foregroundStyle(.orange)
+                    Text(Words.ui("ovr.mark.removed", ["name": by])).font(.caption2).foregroundStyle(.secondary)
                 }
             }
             Spacer()
