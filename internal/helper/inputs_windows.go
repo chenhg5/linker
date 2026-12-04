@@ -2,49 +2,32 @@
 
 package helper
 
-import (
-	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
-)
+import "errors"
 
 // Windows privileged Check/Start remain disabled by beforeConfig until M2.
+// Even if that gate is changed accidentally, never give the core a source path
+// to reopen. Client-token authorization and copying from its held handle must
+// replace this rejection before Windows file inputs can be activated.
 func prepareConfig(config []byte, home, dir string, _ int) (preparedConfig, error) {
-	b, err := Sanitize(config, home, dir)
+	b, err := sanitizeConfig(config, dir, func(p string) (string, error) {
+		if p == "" {
+			return "", nil
+		}
+		return "", errors.New("helper: Windows file inputs require client-token authorization and private copies")
+	})
 	return preparedConfig{data: b}, err
 }
 
+// Sanitize's public validation path only inspects metadata. Production config
+// preparation above cannot return the original path to a privileged core.
 func validateInputPath(p, home string) (string, error) {
-	return validateWindowsInputPath(p, home, filepath.EvalSymlinks)
-}
-
-// resolve is injectable to prove lexical denials occur before any filesystem
-// lookup, including looking up home. This is not handle/token authorization.
-func validateWindowsInputPath(p, home string, resolve func(string) (string, error)) (string, error) {
 	if p == "" {
-		return p, nil
+		return "", nil
 	}
-	if err := validateWindowsPathSyntax(p); err != nil {
-		return "", err
-	}
-	if err := validateWindowsPathSyntax(home); err != nil {
-		return "", err
-	}
-	realHome, err := resolve(home)
+	pin, err := pinWindowsInput(p, home, nativeWindowsInputs{})
 	if err != nil {
 		return "", err
 	}
-	real, err := resolve(p)
-	if err != nil {
-		if !os.IsNotExist(err) {
-			return "", err
-		}
-		real = filepath.Clean(p)
-	}
-	rel, err := filepath.Rel(realHome, real)
-	if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("file is outside your home folder")
-	}
+	defer pin.close()
 	return p, nil
 }
