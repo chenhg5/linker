@@ -63,7 +63,8 @@ answers() { "$CLI" --home "$LINKER_HOME" --json status 2> /dev/null | grep -q '"
 running() { [ -n "$APPPID" ] && kill -0 "$APPPID" 2> /dev/null; }
 start() { "$APP" "$@" >> "$T/app.out" 2>&1 & APPPID=$!; within 40 answers; }
 again() { "$APP" >> "$T/app.out" 2>&1; } # a second launch hands over to the running app
-shortcut() { xdotool key --clearmodifiers ctrl+alt+shift+F10; }
+# These are separate presses, not an auto-repeat burst (400 ms debounce).
+shortcut() { sleep 0.5; xdotool key --clearmodifiers ctrl+alt+shift+F10; }
 quit() { kill "$APPPID" 2> /dev/null; wait "$APPPID" 2> /dev/null; APPPID=; within 10 not webview; }
 close() { wmctrl -c Linker; }
 set_() { "$CLI" --home "$LINKER_HOME" --json settings set "$@" > /dev/null; }
