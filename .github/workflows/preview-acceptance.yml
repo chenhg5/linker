@@ -27,7 +27,7 @@ jobs:
         with:
           # Exercise the hotkey merge for this workflow's bootstrap PR.
           # Manual dispatch defaults to main and accepts an explicit source.
-          ref: ${{ inputs.source_ref || '1747d988a1b0eca3c309736a4f48a90e181a9c64' }}
+          ref: ${{ inputs.source_ref || '21719aec91688fed9897034e6d171a78df2528d5' }}
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
