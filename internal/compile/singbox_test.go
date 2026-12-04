@@ -477,6 +477,42 @@ rules:
 	}
 }
 
+// GeoIP / GeoSite rule sets come from Linker's copy when it has one (the
+// core reloads the file in place), else the core downloads them; either
+// way the result lists them so the daemon can keep copies.
+func TestGeoRuleSetsLocalCopy(t *testing.T) {
+	y := "mode: rule\nlisten: 127.0.0.1:7890\nrules:\n  - GEOIP,CN,DIRECT\n  - MATCH,DIRECT\n"
+	p, err := profile.Parse([]byte(y))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := SingBox(r, Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(res.GeoSets) == 0 || res.GeoSets[0].Tag != "geoip-cn" || !strings.HasSuffix(res.GeoSets[0].URL, "geoip-cn.srs") {
+		t.Fatalf("geo sets: %+v", res.GeoSets)
+	}
+	if js := string(res.JSON()); !strings.Contains(js, `"tag": "geoip-cn"`) || !strings.Contains(js, `"type": "remote"`) {
+		t.Fatalf("without a copy the core downloads it:\n%s", js)
+	}
+	res, err = SingBox(r, Options{RuleSetFiles: map[string]LocalRuleSet{profile.GeoRuleSetName("geoip-cn"): {Path: "/data/geoip-cn.srs", Format: "binary"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	js := string(res.JSON())
+	if !strings.Contains(js, `"path": "/data/geoip-cn.srs"`) || strings.Contains(js, "sing-geoip/rule-set/geoip-cn.srs") {
+		t.Fatalf("with a copy the core loads it:\n%s", js)
+	}
+	if len(res.GeoSets) == 0 || res.GeoSets[0].Tag != "geoip-cn" {
+		t.Fatalf("geo sets with a copy: %+v", res.GeoSets)
+	}
+}
+
 // Extra SOCKS-only and HTTP-only ports: their own inbounds, open to the
 // LAN with allow_lan like the main one; no two ports share a number.
 func TestExtraProxyPorts(t *testing.T) {

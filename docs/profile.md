@@ -216,8 +216,8 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `IP-CIDR` (`IP-CIDR6`) | prefix | resolves domains first unless `no-resolve` |
 | `SRC-IP-CIDR` | prefix | client address (LAN devices) |
 | `IP-ASN` | AS number, e.g. `13335` or `AS13335` | automatically downloads MetaCubeX ASN source rule sets; resolves domains unless `no-resolve`; see below |
-| `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets |
-| `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets |
+| `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets (see below) |
+| `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets (see below) |
 | `PROCESS-NAME` (`PROCESS`) | executable name, e.g. `Telegram`, `chrome.exe`; on Android the app's package name, e.g. `org.telegram.messenger` | needs TUN (M1) to see every app; with the system proxy only apps that use it are seen. On Android only package names match; on iOS it never matches (the system does not say which app a connection belongs to) |
 | `PROCESS-PATH` | full path | desktop only: never matches on phones |
 | `DST-PORT` | `443` or `8000-9000` | |
@@ -242,6 +242,8 @@ Combine rules with `AND`, `OR` and `NOT`, as in Surge and Clash. Each condition 
 An `IP-CIDR` or `GEOIP` condition resolves the domain first unless it has `no-resolve`, as on its own. `linker route explain` evaluates combined rules too; a `GEOSITE` or `RULE-SET` condition it cannot check offline makes the rule uncertain only when it could change the result.
 
 Policies are a group name, a node name, `DIRECT` or `REJECT`.
+
+`GEOIP` and `GEOSITE` use [SagerNet's geoip](https://github.com/SagerNet/sing-geoip) and [geosite](https://github.com/SagerNet/sing-geosite) rule sets (`geoip-cn`, `geosite-google`). Linker keeps copies of the ones the rules use under `rulesets/`, updates them every 72 hours, and the core loads those copies, reloading a file in place when it changes: an update cuts no connection. Until Linker has a copy in use (the first time a rule needs one), the core downloads the set itself; a new copy is used from the next reload, or at once with `linker ruleset update --name geoip-cn`, which then reloads the core one time. A failed update keeps the copy from before. `linker ruleset list` shows every downloaded rule set (rule lists, IP-ASN data and geo data) with its source, last update, size and last error; `linker ruleset update [--name …] [--dry-run]` updates them now. The `__linker_geo_` name prefix is reserved for these copies.
 
 `IP-ASN` uses [MetaCubeX ASN source rule sets](https://github.com/MetaCubeX/meta-rules-dat/tree/sing/asn), which contain IPv4/IPv6 prefixes. The normal rule-list downloader keeps a local copy under `rulesets/`, refreshes it daily and preserves the last good copy if a download fails. Run `linker rulelist update` to fetch immediately. No separate `rule_sets` entry is needed. The `__linker_ip_asn_` name prefix is reserved for these generated subscriptions. Without a first copy, compilation warns and skips the entire containing rule (including AND/OR/NOT), so the core can start and missing data inside NOT cannot become a catch-all. Offline `route explain` reads the same local data; without it the rule is uncertain. `no-resolve` behaves like `IP-CIDR`.
 

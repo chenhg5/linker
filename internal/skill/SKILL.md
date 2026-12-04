@@ -153,6 +153,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Router mode: capture every LAN device (Linux router, daemon as root; only when the user asks) | `linker gateway on --interface br-lan --dry-run` / `gateway off` | `set_router_mode` |
 | Add / check / change / move / remove a rule | `linker rule add/check/set/move/remove` | `add_rule` / `check_rule` / `update_rule` / `move_rule` / `remove_rule` |
 | Subscribe to a rule list; update; remove | `linker rulelist add/update/remove` | `add_rule_list` / `update_rule_lists` / `remove_rule_list` |
+| Downloaded rule sets and GeoIP/GeoSite data: when updated, size, last error; update now (a failed download keeps the old copy) | `linker ruleset list`, `linker ruleset update [--name …] [--dry-run]` | `list_rule_sets` / `update_rule_sets` |
 | Add, replace or remove a policy group | `linker group set/remove` | `set_group` / `remove_group` |
 | Chain a node through another | `linker node via --name A --via B` | `set_node_via` |
 | Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |

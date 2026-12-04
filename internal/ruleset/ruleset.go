@@ -58,6 +58,11 @@ type SetRule struct {
 // package stays free of sing-box.
 var CompileBinary func(Set) ([]byte, error)
 
+// CheckBinary, when set, reads a sing-box binary rule set (.srs) through
+// and reports whether it is whole and well formed. The embedded core
+// registers it too; without it a .srs is only recognised by its header.
+var CheckBinary func([]byte) error
+
 // Empty is a valid source rule set that matches nothing, used until a
 // list's first download.
 var Empty = []byte(`{"version":2,"rules":[{"domain":["linker.invalid"]}]}`)
@@ -77,6 +82,11 @@ func Convert(body []byte) (*List, error) {
 		return nil, fmt.Errorf("the list is empty")
 	}
 	if bytes.HasPrefix(b, []byte("SRS")) {
+		if CheckBinary != nil {
+			if err := CheckBinary(body); err != nil {
+				return nil, fmt.Errorf("not a readable sing-box rule set: %w", err)
+			}
+		}
 		return &List{Format: FormatBinary, Data: body, Kind: "sing-box binary", Rules: -1}, nil
 	}
 	if b[0] == '{' {

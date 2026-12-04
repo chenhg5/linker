@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -450,14 +451,22 @@ func ruleListFile(base, format string) string {
 // ruleSetFiles are the downloaded copies of p's rule sets, for the compiler.
 func (s *Service) ruleSetFiles(p *profile.Profile) map[string]compile.LocalRuleSet {
 	out := map[string]compile.LocalRuleSet{}
+	names := []string{}
 	for _, rs := range p.DownloadRuleSets() {
-		m := s.ruleListMeta(rs.Name)
+		names = append(names, rs.Name)
+	}
+	// The geo sets' copies too: the compiler uses those it needs.
+	for tag := range s.geoIndex() {
+		names = append(names, profile.GeoRuleSetName(tag))
+	}
+	for _, name := range names {
+		m := s.ruleListMeta(name)
 		if m.Format == "" {
 			continue
 		}
-		f := ruleListFile(s.ruleListBase(rs.Name), m.Format)
+		f := ruleListFile(s.ruleListBase(name), m.Format)
 		if _, err := os.Stat(f); err == nil {
-			out[rs.Name] = compile.LocalRuleSet{Path: f, Format: m.Format}
+			out[name] = compile.LocalRuleSet{Path: f, Format: m.Format}
 		}
 	}
 	return out
@@ -465,11 +474,30 @@ func (s *Service) ruleSetFiles(p *profile.Profile) map[string]compile.LocalRuleS
 
 // downloadAny fetches u directly, then through Linker's own proxy.
 func (s *Service) downloadAny(ctx context.Context, u string) ([]byte, error) {
-	body, err := s.download(ctx, u, s.http)
+	body, err := s.download(ctx, u, noDowngrade(s.http))
 	if via := s.viaLinker(); err != nil && via != nil {
-		body, err = s.download(ctx, u, via)
+		body, err = s.download(ctx, u, noDowngrade(via))
 	}
 	return body, err
+}
+
+// noDowngrade is c refusing a redirect from https to plain http.
+func noDowngrade(c *http.Client) *http.Client {
+	cc := *c
+	next := c.CheckRedirect
+	cc.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if req.URL.Scheme != "https" && len(via) > 0 && via[0].URL.Scheme == "https" {
+			return errors.New("redirected from https to an address that is not https")
+		}
+		if next != nil {
+			return next(req, via)
+		}
+		if len(via) >= 10 {
+			return errors.New("too many redirects")
+		}
+		return nil
+	}
+	return &cc
 }
 
 // viaLinker is a client through Linker's own proxy while the core runs
@@ -492,15 +520,16 @@ func (s *Service) storeRuleList(name string, l *ruleset.List) (bool, error) {
 	if err := os.MkdirAll(filepath.Dir(base), 0o700); err != nil {
 		return false, err
 	}
+	s.storeMu.Lock()
+	defer s.storeMu.Unlock()
 	f := ruleListFile(base, l.Format)
 	old, _ := os.ReadFile(f)
 	changed := !bytes.Equal(old, l.Data)
 	if changed {
-		tmp := f + ".tmp"
-		if err := os.WriteFile(tmp, l.Data, 0o600); err != nil {
-			return false, err
-		}
-		if err := os.Rename(tmp, f); err != nil {
+		// The core watches this folder and loads the file as soon as it
+		// changes: it only ever sees a complete copy, renamed into place
+		// once on disk (so a power cut cannot leave an empty one either).
+		if err := writeFileSynced(f, l.Data); err != nil {
 			return false, err
 		}
 	}
@@ -509,10 +538,39 @@ func (s *Service) storeRuleList(name string, l *ruleset.List) (bool, error) {
 	return changed, nil
 }
 
+// writeFileSynced writes data to f through a temporary file of its own in
+// the same folder, synced to disk before it is renamed into place.
+func writeFileSynced(f string, data []byte) error {
+	tmp, err := os.CreateTemp(filepath.Dir(f), filepath.Base(f)+".*.tmp")
+	if err != nil {
+		return err
+	}
+	name := tmp.Name()
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(name, 0o600)
+	}
+	if err == nil {
+		err = replaceFile(name, f)
+	}
+	if err != nil {
+		_ = os.Remove(name)
+	}
+	return err
+}
+
 // UpdateRuleLists downloads the named lists (all when empty). It reloads
 // the core only when a list gets its first copy or changes format; the
 // core picks up a changed file by itself.
 func (s *Service) UpdateRuleLists(ctx context.Context, names []string) ([]api.RuleListUpdateResult, error) {
+	s.updMu.Lock()
+	defer s.updMu.Unlock()
 	s.mu.Lock()
 	var todo []profile.RuleSet
 	for _, rs := range s.prof.DownloadRuleSets() {
@@ -552,12 +610,25 @@ func (s *Service) UpdateRuleLists(ctx context.Context, names []string) ([]api.Ru
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.compiledFiles != nil && !sameFiles(s.compiledFiles, s.ruleSetFiles(s.prof)) {
+	// Only the rule lists count here: new geo copies wait for the next
+	// reload (rulesets.go).
+	if s.compiledFiles != nil && !sameFiles(withoutGeo(s.compiledFiles), withoutGeo(s.ruleSetFiles(s.prof))) {
 		if _, err := s.apply(s.prof, false, sum(api.SumRuleListsUpdated, "rule lists downloaded")); err != nil {
 			return results, err
 		}
 	}
 	return results, nil
+}
+
+// withoutGeo is files without the geo sets' copies.
+func withoutGeo(files map[string]compile.LocalRuleSet) map[string]compile.LocalRuleSet {
+	out := make(map[string]compile.LocalRuleSet, len(files))
+	for k, v := range files {
+		if !profile.IsGeoRuleSet(k) {
+			out[k] = v
+		}
+	}
+	return out
 }
 
 func sameFiles(a, b map[string]compile.LocalRuleSet) bool {

@@ -2014,6 +2014,23 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "ruleset", Verb: "list", Summary: "rule sets and GeoIP/GeoSite data Linker downloads: source, last update, size, last error",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return get[api.RuleSetList]("/v1/rulesets")(ctx, e)
+			},
+			Human: humanRuleSets,
+		},
+		{
+			Noun: "ruleset", Verb: "update", DryRun: true,
+			Summary: "download rule sets and GeoIP/GeoSite data now (all when no --name); a failed download keeps the copy from before",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "a name from `linker ruleset list`: a rule list, AS<number>, geoip-<country> or geosite-<category>"}},
+			Example: "linker ruleset update --name geoip-cn --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.RuleSetUpdateResult](ctx, e, http.MethodPost, "/v1/rulesets/update", api.RuleSetUpdate{Names: e.Strs("name"), DryRun: dry(e)})
+			},
+			Human: humanRuleSetUpdate,
+		},
+		{
 			Noun: "rulelist", Verb: "update", Summary: "download rule lists now (all when no --name)",
 			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "rule list name"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
