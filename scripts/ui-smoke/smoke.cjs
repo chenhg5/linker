@@ -268,6 +268,7 @@ rules:
     await accentChecks(browser, base, api, shots);
     await interactions(browser, base, api, shots);
     await languageAndKeys(browser, base, api, shots);
+    await ruleSets(browser, base, api, shots);
     if (fs.readFileSync(sourceFile, "utf8") !== sourceBody || fs.statSync(sourceFile).mtimeMs !== sourceMTime) bad("migration source stays read-only", "source bytes or modification time changed");
     else ok("migration source stays read-only");
     if (ALL_SHOTS) await sidebarShots(browser, base, shots);
@@ -1904,6 +1905,70 @@ const SIMPLIFIED = fs
   .join("");
 // The language picker names each language in its own words.
 const LANG_NAMES = ["English", "中文", "简体中文", "繁體中文"];
+
+// ruleSets: the Rules page's rule sets card with a list served locally
+// whose address carries tokens in its path and query. The card shows the
+// host only, no token anywhere on the page or in the API; the list's first
+// copy asks before the core restarts, then shows its rule.
+async function ruleSets(browser, base, api, shots) {
+  const TOKENS = ["smk7tok3nPath42", "smk8tok3nQuery77"];
+  let ready = false;
+  const lists = http.createServer((req, res) => {
+    if (!ready || !req.url.startsWith(`/sub/${TOKENS[0]}/list.txt`)) {
+      res.writeHead(404);
+      res.end("not yet");
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/plain" });
+    res.end("DOMAIN-SUFFIX,smoke-ads.test\n");
+  });
+  const port = await listen(lists);
+  const saved = await api("GET", "/v1/profile?secrets=true");
+  const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "rule sets");
+  const leaks = async () => {
+    const seen = (await page.content()) + JSON.stringify(await api("GET", "/v1/rulesets"));
+    const found = TOKENS.filter((x) => seen.includes(x));
+    if (found.length) throw new Error(`token text shown: ${found.length} of ${TOKENS.length}`);
+  };
+  try {
+    const url = `http://127.0.0.1:${port}/sub/${TOKENS[0]}/list.txt?key=${TOKENS[1]}`;
+    const card = page.getByRole("region", { name: "Rule sets and Geo data" });
+
+    await step(page, problems, shots, "rule sets: a list not downloaded yet, its host only", async () => {
+      // The rule goes first, indented like the rules already there.
+      const yaml = `${saved.yaml.replace(/^rules:\n( *)- /m, (_, ind) => `rules:\n${ind}- RULE-SET,SmokeList,REJECT\n${ind}- `)}rule_sets:\n  - {name: SmokeList, url: "${url}", format: list}\n`;
+      if (/^rule_sets:/m.test(saved.yaml)) throw new Error("the profile already has rule_sets");
+      await api("PUT", "/v1/profile", { yaml, revision: saved.revision });
+      await page.evaluate(() => (location.hash = "rules"));
+      await page.reload();
+      await page.waitForSelector("main h1");
+      await card.getByText("SmokeList", { exact: true }).waitFor({ timeout: 8000 });
+      await card.getByText(`127.0.0.1:${port}`).waitFor({ timeout: 5000 });
+      await card.getByText("Not downloaded yet", { exact: false }).first().waitFor({ timeout: 5000 });
+      await leaks();
+    });
+
+    await step(page, problems, shots, "rule sets: a first copy asks before restarting the core", async () => {
+      ready = true;
+      await card.getByRole("button", { name: "Update SmokeList" }).click();
+      const dlg = page.getByRole("dialog");
+      await dlg.waitFor({ timeout: 8000 });
+      if (!(await dlg.innerText()).includes("SmokeList")) throw new Error("the dialog does not name the list");
+      await page.screenshot({ path: path.join(shots, "rulesets-confirm.png") });
+      await dlg.getByRole("button", { name: "Update and restart" }).click();
+      await until(async () => (await card.innerText()).includes("1 rule") && !(await card.innerText()).includes("Not downloaded"), "the list's first copy", 15000);
+      const r = (await api("GET", "/v1/rulesets")).rule_sets.find((x) => x.name === "SmokeList");
+      if (r?.loaded !== "local") throw new Error(`loaded = ${r?.loaded}`);
+      await leaks();
+      await card.screenshot({ path: path.join(shots, "rulesets-card.png") });
+    });
+  } finally {
+    await ctx.close();
+    const now = await api("GET", "/v1/profile?secrets=true").catch(() => undefined);
+    if (now) await api("PUT", "/v1/profile", { yaml: saved.yaml, revision: now.revision }).catch(() => {});
+    lists.close();
+  }
+}
 
 async function languageAndKeys(browser, base, api, shots) {
   for (const lang of ["zh", "zh-TW", "en"]) {
