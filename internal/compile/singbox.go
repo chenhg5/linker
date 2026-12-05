@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 
@@ -331,12 +330,16 @@ func (c *compiler) run() (*Result, error) {
 		}
 		c.tailnetDirectTag = allocate(TagTailscaleDirect)
 		outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.tailnetDirectTag})
-		if r.Mode == profile.ModeRule && slices.ContainsFunc(r.Rules, addressSensitiveDirect) {
+		if r.Mode == profile.ModeRule && hasAddressSensitiveDirect(r.Rules) {
 			c.deferredDirectTag = allocate(TagTailscaleDirect + "-resolve")
 			outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.deferredDirectTag, "resolve": TailscaleResolveDirect})
-			if slices.ContainsFunc(r.DNS.Policy, func(p profile.DNSPolicy) bool { return p.Server != profile.DNSServerDirect }) {
+			for _, policy := range r.DNS.Policy {
+				if policy.Server == profile.DNSServerDirect {
+					continue
+				}
 				c.deferredPolicyTag = allocate(TagTailscaleDirect + "-policy")
 				outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.deferredPolicyTag, "resolve": TailscaleResolvePolicy})
+				break
 			}
 		}
 	}
@@ -894,6 +897,15 @@ func (c *compiler) route() (obj, error) {
 
 func isIPRule(rule profile.Rule) bool {
 	return rule.Type == profile.RuleIPCIDR || rule.Type == profile.RuleGeoIP || rule.Type == profile.RuleIPASN
+}
+
+func hasAddressSensitiveDirect(rules []profile.Rule) bool {
+	for _, rule := range rules {
+		if addressSensitiveDirect(rule) {
+			return true
+		}
+	}
+	return false
 }
 
 func addressSensitiveDirect(rule profile.Rule) bool {
