@@ -76,6 +76,13 @@ const (
 	HelperLogBytes = 1 << 20
 )
 
+// requestConfigCore is optional. The ordinary Core interface and wire schema
+// stay unchanged; privileged wrappers can consume connection-bound context.
+type requestConfigCore interface {
+	CheckContext(context.Context, []byte) error
+	StartContext(context.Context, []byte) error
+}
+
 // Handler serves c. Config checks (what the core may be told to run) are
 // the caller's: wrap Start and Check with a filter before passing c here.
 func Handler(c core.Core) http.Handler {
@@ -118,12 +125,18 @@ func Handler(c core.Core) http.Handler {
 		if err := dec(r, &q); err != nil {
 			return nil, err
 		}
+		if contextual, ok := c.(requestConfigCore); ok {
+			return struct{}{}, contextual.CheckContext(r.Context(), q.Config)
+		}
 		return struct{}{}, c.Check(q.Config)
 	})
 	h("/start", func(r *http.Request) (any, error) {
 		var q startReq
 		if err := dec(r, &q); err != nil {
 			return nil, err
+		}
+		if contextual, ok := c.(requestConfigCore); ok {
+			return struct{}{}, contextual.StartContext(r.Context(), q.Config)
 		}
 		return struct{}{}, c.Start(q.Config)
 	})
