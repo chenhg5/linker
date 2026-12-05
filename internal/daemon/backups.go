@@ -36,8 +36,24 @@ func (s *Service) backupStore() backup.Store {
 
 // personalSelectionsLocked excludes the currently active network overlay.
 // Reading live groups does not save or mutate state during export/preview.
+// selectOnly drops saved choices for groups of p that are not select
+// groups: a smart or url-test group (such as Linker's Auto, which was a
+// speed-picked select group before) picks by itself, and a choice saved
+// for it earlier means nothing. Choices for groups p does not have are
+// kept, for the caller to judge.
+func selectOnly(p *profile.Profile, selected map[string]string) map[string]string {
+	out := make(map[string]string, len(selected))
+	for g, m := range selected {
+		if i := slices.IndexFunc(p.Groups, func(x profile.Group) bool { return x.Name == g }); i >= 0 && p.Groups[i].Type != profile.GroupSelect {
+			continue
+		}
+		out[g] = m
+	}
+	return out
+}
+
 func (s *Service) personalSelectionsLocked() map[string]string {
-	selected := maps.Clone(s.st.Selected)
+	selected := selectOnly(s.prof, s.st.Selected)
 	if selected == nil {
 		selected = map[string]string{}
 	}
@@ -118,7 +134,7 @@ func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, e
 		if err != nil {
 			return api.BackupExport{}, errorf(api.CodeNotFound, "choose an ID from profile list-backups", "cannot read recovery point")
 		}
-		p, selected, mods = d.Profile, d.Selected, d.Modules
+		p, selected, mods = d.Profile, selectOnly(d.Profile, d.Selected), d.Modules
 	}
 	d, err := backup.Export(p, selected, mods, req.IncludeSecrets)
 	if err != nil {
@@ -232,7 +248,12 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 		out.Warnings = append(out.Warnings, "The backup's enhanced-mode switch is not restored.")
 	}
 	p.TUN = s.prof.TUN
-	out.Changes = append(backup.Diff(s.prof, p, s.personalSelectionsLocked(), d.Selected), backup.ModuleDiff(s.backupModulesLocked(), prep.Modules)...)
+	// The automatic groups of an older Linker's backup become smart groups,
+	// as on start (migrateAutoGroups), and choices saved for groups that
+	// pick by themselves are dropped, not refused.
+	migrateAutoGroups(p)
+	selected := selectOnly(p, d.Selected)
+	out.Changes = append(backup.Diff(s.prof, p, s.personalSelectionsLocked(), selected), backup.ModuleDiff(s.backupModulesLocked(), prep.Modules)...)
 	for _, name := range prep.MissingCredentials {
 		out.Warnings = append(out.Warnings, nodeNoCredentials+name)
 	}
@@ -257,7 +278,7 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 	for name, c := range fetched {
 		s.subs[name] = c
 	}
-	err = s.checkRestoreLocked(p, d.Selected, prep.Modules)
+	err = s.checkRestoreLocked(p, selected, prep.Modules)
 	s.subs = oldSubs
 	if len(fetched) > 0 {
 		out.Warnings = append(out.Warnings, "Required subscriptions were read for validation; no cache files are saved until you apply.")
@@ -280,7 +301,7 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 		return api.RestorePreview{}, errorf(api.CodeConflict, "wait for an earlier preview to expire", "too many pending previews")
 	}
 	id := backup.ID()
-	s.restorePreviews[id] = restorePreview{Profile: p, Modules: prep.Modules, Selected: maps.Clone(d.Selected), Base: out.BaseRevision, Until: out.ExpiresAt, Source: source, Fetched: fetched}
+	s.restorePreviews[id] = restorePreview{Profile: p, Modules: prep.Modules, Selected: selected, Base: out.BaseRevision, Until: out.ExpiresAt, Source: source, Fetched: fetched}
 	out.PreviewID = id
 	out.CanApply = true
 	return out, nil

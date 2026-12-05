@@ -671,6 +671,35 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home: the main group on the smart Auto says Automatic and the line in use", async () => {
+      // The automatic group Linker makes is a smart group, which sing-box
+      // does not see as a group: Home must still say "Automatic" and name
+      // the line it uses, never the group as if it were a place.
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      try {
+        const members = (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy").members;
+        await api("POST", "/v1/groups/set", { group: { name: "Auto", type: "smart", include_all: true } });
+        await api("POST", "/v1/groups/set", { group: { name: "Proxy", type: "select", proxies: ["Auto", ...members] } });
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Auto" });
+        await until(async () => {
+          const g = (await api("GET", "/v1/status")).groups.find((x) => x.name === "Proxy");
+          return g?.selected === "Auto" && ["Tokyo 01", "US West"].includes(g.now);
+        }, "Proxy reports the line Auto uses");
+        await go("home");
+        const main = page.locator("main");
+        await until(async () => (await main.innerText()).includes("Automatic (fastest)"), "Home says Automatic");
+        const text = await main.innerText();
+        if (!text.includes("(picked automatically)") || text.includes("Auto (picked automatically)")) throw new Error(`Home names no line: ${text.slice(0, 300)}`);
+        if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "home-smart-auto.png") });
+      } finally {
+        // Back on a line the saved profile has, then the saved profile:
+        // no saved choice is left naming a member that is gone.
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" }).catch(() => {});
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+      }
+    });
+
     await step(page, problems, shots, "Data usage: ranges, dimensions, one Other item, an item's curve", async () => {
       await go("stats");
       const items = page.locator("main [data-item]");
@@ -889,7 +918,7 @@ async function interactions(browser, base, api, shots) {
       const exp = await api("POST", "/v1/profile/backup", { include_secrets: false });
       await api("POST", "/v1/nodes/remove", { names: [name] });
       const preview = await api("POST", "/v1/profile/restore/preview", { data: exp.data });
-      if (!preview.can_apply || !(preview.warning_details || []).some((w) => w.code === "missing_credentials" && w.params?.name === name)) throw new Error(`preview: ${JSON.stringify(preview.warning_details)}`);
+      if (!preview.can_apply || !(preview.warning_details || []).some((w) => w.code === "missing_credentials" && w.params?.name === name)) throw new Error(`preview: can_apply ${preview.can_apply}, issues ${JSON.stringify(preview.issues)}, warnings ${JSON.stringify(preview.warning_details)}`);
       await api("POST", "/v1/profile/restore", { preview_id: preview.preview_id });
       const nodes = (await api("GET", "/v1/nodes")).nodes;
       if (!nodes.some((n) => n.name === name && n.missing_credentials)) throw new Error("not marked");

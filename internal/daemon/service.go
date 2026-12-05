@@ -450,7 +450,7 @@ func New(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	if migrateAutoGroups(p) {
-		// Linker's own automatic groups now pick by measured speed.
+		// Linker's own automatic groups now choose per destination.
 		if err := p.Save(s.profilePath()); err != nil {
 			return nil, err
 		}
@@ -460,6 +460,11 @@ func New(cfg Config) (*Service, error) {
 	s.rev = revision(p)
 	if b, err := os.ReadFile(s.statePath()); err == nil {
 		_ = json.Unmarshal(b, &s.st)
+		// A choice saved for a group that now picks by itself (Linker's
+		// Auto, once a speed-picked select group) is dropped.
+		if s.st.Selected != nil {
+			s.st.Selected = selectOnly(p, s.st.Selected)
+		}
 	}
 	s.notes.settings = maps.Clone(s.st.Notifications)
 	for _, sub := range p.Subscriptions {
