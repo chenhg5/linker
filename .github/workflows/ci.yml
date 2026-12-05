@@ -67,6 +67,13 @@ jobs:
       - name: Test
         shell: bash
         run: make test
+      - name: Report native Windows owner authentication and UAC coverage
+        if: always() && runner.os == 'Windows'
+        shell: bash
+        run: >-
+          go test -race -count=1 -v
+          -tags "with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp"
+          -run '^TestNativePipe(Identification|Accepts)' ./internal/helper
       - name: Build
         shell: bash
         run: make build

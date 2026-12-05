@@ -100,6 +100,7 @@ func TestNativePipeIdentificationBindsTokenAndPreservesBytes(t *testing.T) {
 	if err := validatePipeToken(peer.token, nativePeerOwner(t)); err != nil {
 		t.Fatal("retained token is not the verified identification token", err)
 	}
+	_ = testFilteredFlag(t, peer.token) // CI reports the runner's native flag/size.
 	var dangerous windows.Token
 	if err := windows.DuplicateTokenEx(peer.token, windows.TOKEN_QUERY, nil, windows.SecurityIdentification, windows.TokenImpersonation, &dangerous); err == nil {
 		dangerous.Close()
