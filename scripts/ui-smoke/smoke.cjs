@@ -609,6 +609,31 @@ async function interactions(browser, base, api, shots) {
     await page.waitForSelector("main h1");
   };
   try {
+    await step(page, problems, shots, "Apps: a route without host names still renders", async () => {
+      const endpoint = "**/v1/apps";
+      const iconEndpoint = "**/v1/apps/icon?*";
+      await page.route(iconEndpoint, (route) => route.fulfill({ status: 204 }));
+      await page.route(endpoint, (route) => route.fulfill({
+        json: {
+          apps: [{
+            name: "Hostless Route App",
+            path: "/fixtures/Hostless Route App",
+            match: "Hostless Route App",
+            route: "follow",
+            last_seen: new Date().toISOString(),
+            routes: [{ via: "DIRECT", count: 1, hosts: null }],
+          }],
+        },
+      }));
+      try {
+        await go("apps");
+        await page.getByText("Hostless Route App", { exact: true }).waitFor({ timeout: 8000 });
+      } finally {
+        await page.unroute(endpoint);
+        await page.unroute(iconEndpoint);
+      }
+    });
+
     await step(page, problems, shots, "sidebar: Advanced opens into labelled groups", async () => {
       await go("home");
       for (const label of ["Routing", "Monitoring", "Configuration"]) {
