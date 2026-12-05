@@ -63,3 +63,21 @@ func TestSurgeSubscriptionIntervalBeforePath(t *testing.T) {
 		t.Fatal("subscription interval depends on parameter order")
 	}
 }
+
+func TestSurgeIncludeAllProxies(t *testing.T) {
+	for _, tc := range []struct {
+		value      string
+		includeAll bool
+	}{{"0", false}, {"1", true}, {"false", false}, {"true", true}} {
+		t.Run(tc.value, func(t *testing.T) {
+			p, warnings, err := FromSurge([]byte("[Proxy]\nExample = http, example.invalid, 8080\n" +
+				"[Proxy Group]\nRoute = select, DIRECT, include-all-proxies=" + tc.value + "\n[Rule]\nFINAL,Route\n"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(warnings) != 0 || len(p.Groups) != 1 || p.Groups[0].IncludeAll != tc.includeAll {
+				t.Fatalf("wanted include-all-proxies=%t, got groups %+v, warnings %+v", tc.includeAll, p.Groups, warnings)
+			}
+		})
+	}
+}
