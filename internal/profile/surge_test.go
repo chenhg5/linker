@@ -10,7 +10,7 @@ func TestSurgeFixtures(t *testing.T) {
 	for _, tc := range []struct {
 		name                 string
 		nodes, groups, rules int
-	}{{"complete", 12, 4, 6}, {"unsupported", 1, 0, 1}, {"external", 0, 1, 2}} {
+	}{{"complete", 14, 4, 6}, {"unsupported", 1, 0, 1}, {"external", 0, 1, 2}} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, err := os.ReadFile("testdata/surge/" + tc.name + ".conf")
 			if err != nil {
