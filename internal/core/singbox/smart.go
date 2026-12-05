@@ -3,9 +3,12 @@ package singbox
 import (
 	"context"
 	"math"
+	"math/rand/v2"
 	"net"
 	"slices"
+	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -13,6 +16,7 @@ import (
 	"github.com/sagernet/sing-box/common/urltest"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/protocol/group"
+	"github.com/sagernet/sing/common/bufio"
 	E "github.com/sagernet/sing/common/exceptions"
 	"github.com/sagernet/sing/common/json/badoption"
 	M "github.com/sagernet/sing/common/metadata"
@@ -58,6 +62,10 @@ type smart struct {
 	lastUsed time.Time
 	checking bool
 	wake     chan struct{}
+
+	dests     *smartDests    // per-destination results (smartdest.go)
+	rnd       func() float64 // [0,1), for exploration
+	checkNext int            // where the next capped health check round rotates from
 }
 
 func newSmart(ctx context.Context, _ adapter.Router, logger log.ContextLogger, tag string, opt smartOptions) (adapter.Outbound, error) {
@@ -81,6 +89,8 @@ func newSmart(ctx context.Context, _ adapter.Router, logger log.ContextLogger, t
 		now:      time.Now,
 		hist:     make([]smartHistory, len(opt.Outbounds)),
 		wake:     make(chan struct{}, 1),
+		dests:    newSmartDests(smartDestMax),
+		rnd:      rand.Float64,
 	}
 	if s.interval <= 0 {
 		s.interval = fallbackDefaultInterval
@@ -120,7 +130,7 @@ func (s *smart) idle() time.Duration { return max(fallbackIdle, s.interval) }
 func (s *smart) loop(ctx context.Context) {
 	tick := time.NewTicker(s.interval)
 	defer tick.Stop()
-	s.check(ctx)
+	s.check(ctx, false)
 	for {
 		select {
 		case <-ctx.Done():
@@ -130,10 +140,10 @@ func (s *smart) loop(ctx context.Context) {
 			active := s.now().Sub(s.lastUsed) < s.idle()
 			s.mu.Unlock()
 			if active {
-				s.check(ctx)
+				s.check(ctx, false)
 			}
 		case <-s.wake:
-			s.check(ctx)
+			s.check(ctx, false)
 		}
 	}
 }
@@ -145,15 +155,69 @@ func (s *smart) poke() {
 	}
 }
 
-// check tests every member concurrently, records the results and then
-// decides, so a round is judged as a whole.
-func (s *smart) check(ctx context.Context) {
+// A health check round in a group of more than smartCheckBest +
+// smartCheckRotate members tests the current member, the best-scoring
+// ones up to smartCheckBest, and smartCheckRotate others in turn, so a
+// group over hundreds of nodes does not test them all every interval.
+const (
+	smartCheckBest   = 6
+	smartCheckRotate = 6
+)
+
+// checkSetLocked is which members a round tests (all of them when asked).
+func (s *smart) checkSetLocked(now time.Time, all bool) []int {
+	n := len(s.members)
+	out := make([]int, 0, min(n, smartCheckBest+smartCheckRotate+1))
+	if all || n <= smartCheckBest+smartCheckRotate {
+		for i := range n {
+			out = append(out, i)
+		}
+		return out
+	}
+	picked := make([]bool, n)
+	add := func(i int) {
+		if !picked[i] {
+			picked[i] = true
+			out = append(out, i)
+		}
+	}
+	add(s.cur)
+	scores := s.scoresLocked(now)
+	byScore := make([]int, 0, n)
+	for i, sc := range scores {
+		if sc.Known && !sc.Down {
+			byScore = append(byScore, i)
+		}
+	}
+	sort.SliceStable(byScore, func(a, b int) bool { return scores[byScore[a]].Score > scores[byScore[b]].Score })
+	for _, i := range byScore {
+		if len(out) >= smartCheckBest {
+			break
+		}
+		add(i)
+	}
+	for k, added := 0, 0; k < n && added < smartCheckRotate; k++ {
+		i := (s.checkNext + k) % n
+		if !picked[i] {
+			add(i)
+			added++
+		}
+		s.checkNext = (i + 1) % n
+	}
+	return out
+}
+
+// check tests members concurrently (see checkSetLocked; all of them when
+// all is set), records the results and then decides, so a round is judged
+// as a whole.
+func (s *smart) check(ctx context.Context, all bool) {
 	s.mu.Lock()
 	if s.checking {
 		s.mu.Unlock()
 		return
 	}
 	s.checking = true
+	set := s.checkSetLocked(s.now(), all)
 	s.mu.Unlock()
 	defer func() {
 		s.mu.Lock()
@@ -161,19 +225,21 @@ func (s *smart) check(ctx context.Context) {
 		s.mu.Unlock()
 	}()
 	type result struct {
-		ms  uint16
-		err error
+		ms     uint16
+		err    error
+		tested bool
 	}
 	results := make([]result, len(s.members))
 	var wg sync.WaitGroup
-	for i, ob := range s.members {
+	for _, i := range set {
+		ob := s.members[i]
 		wg.Add(1)
 		go func(i int, ob adapter.Outbound) {
 			defer wg.Done()
 			tctx, cancel := context.WithTimeout(ctx, s.timeout)
 			defer cancel()
 			ms, err := urltest.URLTest(tctx, s.link, ob)
-			results[i] = result{ms, err}
+			results[i] = result{ms, err, true}
 		}(i, ob)
 	}
 	wg.Wait()
@@ -184,6 +250,9 @@ func (s *smart) check(ctx context.Context) {
 	defer s.mu.Unlock()
 	now := s.now()
 	for i, r := range results {
+		if !r.tested {
+			continue
+		}
 		tag := group.RealTag(s.members[i], "")
 		if r.err != nil {
 			s.hist[i].add(smartResult{at: now, test: true})
@@ -240,7 +309,50 @@ func (s *smart) pickLocked(network string) int {
 	return -1
 }
 
-func (s *smart) use(network string) (int, adapter.Outbound) {
+// carriesLocked says member i carries network.
+func (s *smart) carries(i int, network string) bool {
+	return slices.Contains(s.members[i].Network(), network)
+}
+
+// smartPlan is how one connection goes: the member to dial first, the
+// runner-up to race or fall back to (-1: none), how long to wait for the
+// first before racing, and the destination the results go to (nil when
+// the connection has no destination to score).
+type smartPlan struct {
+	first, second int
+	wait          time.Duration
+	dest          *smartDest
+}
+
+// runnerUp is the best member other than not that carries network and is
+// up: scored ones first, else the first one not down.
+func (s *smart) runnerUp(scores []smartScore, not int, network string) int {
+	best := -1
+	for i, sc := range scores {
+		if i == not || sc.Down || !sc.Known || !s.carries(i, network) {
+			continue
+		}
+		if best < 0 || sc.Score > scores[best].Score {
+			best = i
+		}
+	}
+	if best >= 0 {
+		return best
+	}
+	for i, sc := range scores {
+		if i != not && !sc.Down && s.carries(i, network) {
+			return i
+		}
+	}
+	return -1
+}
+
+// plan picks the members for a new connection to destination key on
+// network. A destination starts on the group's member and then keeps the
+// member that scores best for it, moving like the group does (at once
+// when its member is down for it, else after the cooldown to a clearly
+// better one). Now and then a connection tries the runner-up instead.
+func (s *smart) plan(key, network string) smartPlan {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -248,18 +360,56 @@ func (s *smart) use(network string) (int, adapter.Outbound) {
 		s.poke()
 	}
 	s.lastUsed = now
-	i := s.pickLocked(network)
-	if i < 0 {
-		return -1, nil
+	group := s.scoresLocked(now)
+	if key == "" {
+		first := s.pickLocked(network)
+		if first < 0 {
+			return smartPlan{first: -1, second: -1}
+		}
+		return smartPlan{first: first, second: s.runnerUp(group, first, network), wait: raceDelay(group[first].Latency)}
 	}
-	return i, s.members[i]
+	d := s.dests.get(key)
+	scores := make([]smartScore, len(group))
+	for i := range group {
+		scores[i] = smartDestScore(group[i], d.hist[i], now)
+		if !s.carries(i, network) {
+			scores[i].Down = true
+		}
+	}
+	if d.cur < 0 || d.cur >= len(scores) {
+		// A new destination starts on the group's member, and keeps it
+		// for the cooldown unless it fails there.
+		d.cur, d.switched = s.pickLocked(network), now
+		if d.cur < 0 {
+			return smartPlan{first: -1, second: -1}
+		}
+	}
+	if next, _ := smartDecide(d.cur, scores, now, d.switched); next >= 0 && next != d.cur {
+		d.cur, d.switched = next, now
+	}
+	p := smartPlan{first: d.cur, second: s.runnerUp(scores, d.cur, network), dest: d}
+	if !s.carries(p.first, network) {
+		if i := s.pickLocked(network); i >= 0 {
+			p.first = i
+		}
+	}
+	if p.second >= 0 && d.hasResults() && s.rnd() < smartExplore {
+		p.first, p.second = p.second, p.first
+	}
+	p.wait = raceDelay(scores[p.first].Latency)
+	return p
 }
 
-// result records a real connection through member i that took took.
-// Connections the app closed or canceled say nothing about the member. A
-// UDP "connection" opens without talking to the server, so only its
-// failures count.
-func (s *smart) result(ctx context.Context, i int, network string, took time.Duration, err error) {
+// result records a real connection through member i that took took, for
+// the group and for its destination (d, when not nil). Connections the
+// app closed or canceled say nothing about the member. A UDP "connection"
+// opens without talking to the server, so only its failures count.
+//
+// A failure to a destination counts against the member there, and in the
+// group's run of failures (smartMaxFailures in a row, across destinations,
+// take it down everywhere), but not in its success rate over the group:
+// a line that one site refuses is no worse for the others.
+func (s *smart) result(ctx context.Context, d *smartDest, i int, network string, took time.Duration, err error) {
 	if err != nil && E.IsClosedOrCanceled(err) {
 		return
 	}
@@ -267,17 +417,150 @@ func (s *smart) result(ctx context.Context, i int, network string, took time.Dur
 	defer s.mu.Unlock()
 	now := s.now()
 	h := &s.hist[i]
+	var r smartResult
 	switch {
+	case err != nil && d != nil:
+		s.logger.ErrorContext(ctx, err)
+		h.failures++
+		d.history(i).add(smartResult{at: now})
+		s.decideLocked(now)
+		return
 	case err != nil:
 		s.logger.ErrorContext(ctx, err)
-		h.add(smartResult{at: now})
+		r = smartResult{at: now}
 	case network == N.NetworkUDP:
 		h.failures = 0
+		if d != nil {
+			d.history(i).failures = 0
+		}
 		return
 	default:
-		h.add(smartResult{at: now, ok: true, ms: int(took.Milliseconds())})
+		r = smartResult{at: now, ok: true, ms: int(took.Milliseconds())}
+	}
+	h.add(r)
+	if d != nil {
+		d.history(i).add(r)
 	}
 	s.decideLocked(now)
+}
+
+// rate records the download speed of a long connection through member i.
+func (s *smart) rate(d *smartDest, i int, bps float64) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	r := smartRate{at: s.now(), bps: bps}
+	s.hist[i].addRate(r)
+	if d != nil {
+		d.history(i).addRate(r)
+	}
+}
+
+// smartConn counts what a TCP connection reads, and when it closes after
+// moving enough over long enough, reports its speed. Counting goes
+// through sing's counter conn, so copying keeps its fast paths.
+type smartConn struct {
+	*bufio.CounterConn
+	bytes, first, last atomic.Int64
+	once               sync.Once
+	done               func(bps float64)
+}
+
+func (s *smart) wrap(conn net.Conn, d *smartDest, i int) net.Conn {
+	c := &smartConn{done: func(bps float64) { s.rate(d, i, bps) }}
+	c.CounterConn = bufio.NewCounterConn(conn, []N.CountFunc{c.count}, nil)
+	return c
+}
+
+func (c *smartConn) count(n int64) {
+	now := time.Now().UnixNano()
+	c.first.CompareAndSwap(0, now)
+	c.last.Store(now)
+	c.bytes.Add(n)
+}
+
+func (c *smartConn) Close() error {
+	c.once.Do(func() {
+		span := time.Duration(c.last.Load() - c.first.Load())
+		if n := c.bytes.Load(); n >= smartRateBytes && span >= smartRateTime {
+			c.done(float64(n) / span.Seconds())
+		}
+	})
+	return c.CounterConn.Close()
+}
+
+// smartDialed is one dial's outcome.
+type smartDialed struct {
+	i    int
+	conn net.Conn
+	err  error
+	took time.Duration
+}
+
+// race dials p.first and, when it has not connected after p.wait (or
+// failed before that), p.second too. The first connection that opens is
+// used; the other is closed when it opens, and its outcome recorded (as
+// slower, or as a failure when it failed). The dial contexts are never
+// canceled, so a connection that opens keeps working.
+func (s *smart) race(ctx context.Context, network string, dest M.Socksaddr, p smartPlan) (net.Conn, error) {
+	nw := N.NetworkName(network)
+	out := make(chan smartDialed, 2)
+	dial := func(i int, c context.Context) {
+		start := time.Now()
+		conn, err := s.members[i].DialContext(c, network, dest)
+		out <- smartDialed{i, conn, err, time.Since(start)}
+	}
+	go dial(p.first, ctx)
+	started, received := 1, 0
+	timer := time.NewTimer(p.wait)
+	defer timer.Stop()
+	startSecond := func() {
+		if started == 1 {
+			started = 2
+			go dial(p.second, context.WithoutCancel(ctx))
+		}
+	}
+	// The rest, after the connection was decided: close what opens and
+	// record every outcome.
+	drain := func(pending int) {
+		for range pending {
+			r := <-out
+			s.result(ctx, p.dest, r.i, nw, r.took, r.err)
+			if r.err == nil {
+				_ = r.conn.Close()
+			}
+		}
+	}
+	errs := map[int]error{}
+	for {
+		select {
+		case r := <-out:
+			received++
+			s.result(ctx, p.dest, r.i, nw, r.took, r.err)
+			if r.err == nil {
+				if pending := started - received; pending > 0 {
+					go drain(pending)
+				}
+				return s.wrap(r.conn, p.dest, r.i), nil
+			}
+			errs[r.i] = r.err
+			if started == 1 && ctx.Err() == nil {
+				startSecond() // the first failed before the race began
+				continue
+			}
+			if received < started {
+				continue
+			}
+			if err, ok := errs[p.first]; ok {
+				return nil, err
+			}
+			return nil, r.err
+		case <-timer.C:
+			startSecond()
+		case <-ctx.Done():
+			go drain(started - received)
+			return nil, ctx.Err()
+		}
+	}
 }
 
 // All lists the members.
@@ -320,7 +603,7 @@ func (s *smart) Scores() (map[string]core.MemberScore, *core.GroupSwitch) {
 
 // URLTest tests every member now.
 func (s *smart) URLTest(ctx context.Context) (map[string]uint16, error) {
-	s.check(ctx)
+	s.check(ctx, true)
 	out := map[string]uint16{}
 	for _, ob := range s.members {
 		if s.history != nil {
@@ -335,23 +618,29 @@ func (s *smart) URLTest(ctx context.Context) (map[string]uint16, error) {
 // DialContext implements adapter.Outbound.
 func (s *smart) DialContext(ctx context.Context, network string, dest M.Socksaddr) (net.Conn, error) {
 	nw := N.NetworkName(network)
-	i, ob := s.use(nw)
-	if ob == nil {
+	p := s.plan(smartDestKey(adapter.ContextFrom(ctx), dest), nw)
+	if p.first < 0 {
 		return nil, E.New("missing supported outbound")
 	}
+	if nw == N.NetworkTCP && smartRacing && p.second >= 0 {
+		return s.race(ctx, network, dest, p)
+	}
 	start := time.Now()
-	conn, err := ob.DialContext(ctx, network, dest)
-	s.result(ctx, i, nw, time.Since(start), err)
-	return conn, err
+	conn, err := s.members[p.first].DialContext(ctx, network, dest)
+	s.result(ctx, p.dest, p.first, nw, time.Since(start), err)
+	if err != nil || nw != N.NetworkTCP {
+		return conn, err
+	}
+	return s.wrap(conn, p.dest, p.first), nil
 }
 
 // ListenPacket implements adapter.Outbound.
 func (s *smart) ListenPacket(ctx context.Context, dest M.Socksaddr) (net.PacketConn, error) {
-	i, ob := s.use(N.NetworkUDP)
-	if ob == nil {
+	p := s.plan(smartDestKey(adapter.ContextFrom(ctx), dest), N.NetworkUDP)
+	if p.first < 0 {
 		return nil, E.New("missing supported outbound")
 	}
-	conn, err := ob.ListenPacket(ctx, dest)
-	s.result(ctx, i, N.NetworkUDP, 0, err)
+	conn, err := s.members[p.first].ListenPacket(ctx, dest)
+	s.result(ctx, p.dest, p.first, N.NetworkUDP, 0, err)
 	return conn, err
 }

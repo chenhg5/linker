@@ -71,7 +71,7 @@ proxies:
   - {name: fast, type: socks, server: 10.0.0.2, port: 1080}
 groups:
   - {name: Proxy, type: select, proxies: [slow, fast]}
-  - {name: Auto, type: url-test, include_all: true}
+  - {name: Auto, type: select, pick: speed, proxies: [slow, fast]}
 rules:
   - MATCH,Proxy
 `), 0o600); err != nil {

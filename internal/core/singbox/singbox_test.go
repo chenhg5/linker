@@ -120,8 +120,10 @@ groups:
   - {name: Smart, type: smart, proxies: [SOCKS, HTTP], interval: 1h, timeout: 3000}
   - {name: Everything, type: url-test, include_all: true}
   - {name: Fastest, type: select, include_all: true, pick: speed}
-  - {name: "App: Slack", type: select, include_all: true, proxies: [DIRECT, Proxy, Fastest]}
+  - {name: "App: Slack", type: select, include_all: true, proxies: [DIRECT, Proxy, Fastest, Auto all, Auto JP]}
   - {name: Auto US, type: url-test, country: US}
+  - {name: Auto all, type: smart, include_all: true}
+  - {name: Auto JP, type: smart, country: JP}
   - {name: Spread, type: load-balance, proxies: [SS, TROJAN, Auto]}
   - {name: Sticky, type: load-balance, strategy: consistent-hashing, proxies: [VLESS, GRPC], url: "https://cp.cloudflare.com", interval: 3m}
   - {name: Deleted by override, type: select, proxies: [DIRECT]}

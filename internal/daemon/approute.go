@@ -255,9 +255,11 @@ func (s *Service) appRoutesThrough(matches []string, group string) bool {
 	return len(found) == len(matches)
 }
 
-// ensureAutoGroup finds the url-test group over every node (country "") or
-// over one country's nodes, creating it if needed. It returns the group's
-// name and, when it created one, that name again.
+// ensureAutoGroup finds the automatic group over every node (country "")
+// or over one country's nodes, creating it if needed: a smart group, which
+// sends each new connection over the node that works best for its
+// destination (see docs/profile.md). It returns the group's name and,
+// when it created one, that name again.
 func ensureAutoGroup(p *profile.Profile, country string) (name, added string) {
 	for _, g := range p.Groups {
 		if isAutoGroup(g) && strings.EqualFold(g.Country, country) && (country != "" || g.IncludeAll) {
@@ -276,24 +278,29 @@ func ensureAutoGroup(p *profile.Profile, country string) (name, added string) {
 		name = fmt.Sprintf("Auto %s %d", country, i)
 		name = strings.Join(strings.Fields(name), " ")
 	}
-	p.Groups = append(p.Groups, profile.Group{Name: name, Type: profile.GroupSelect, Pick: profile.PickSpeed, IncludeAll: country == "", Country: country})
+	p.Groups = append(p.Groups, profile.Group{Name: name, Type: profile.GroupSmart, IncludeAll: country == "", Country: country})
 	return name, name
 }
 
 // isAutoGroup: a group that picks its member by itself, over every node
-// or one country's nodes (what ensureAutoGroup makes).
+// or one country's nodes (what ensureAutoGroup makes, and what earlier
+// Linkers made).
 func isAutoGroup(g profile.Group) bool {
-	return (g.Type == profile.GroupURLTest || g.Pick == profile.PickSpeed) && (g.IncludeAll || g.Country != "")
+	return (g.Type == profile.GroupSmart || g.Type == profile.GroupURLTest || g.Pick == profile.PickSpeed) && (g.IncludeAll || g.Country != "")
 }
 
-// migrateAutoGroups turns the latency-only automatic groups Linker made
-// earlier into speed-picked ones: the lowest latency is often not the
-// line that loads pages fastest. It reports whether p changed.
+// migrateAutoGroups turns the automatic groups earlier Linkers made (a
+// url-test group, then a select group picked by a daily download test)
+// into smart groups, which choose per destination from real connections.
+// Only that shape is touched: over every node or one country's nodes,
+// with no members listed by hand. It reports whether p changed.
 func migrateAutoGroups(p *profile.Profile) bool {
 	changed := false
 	for i, g := range p.Groups {
-		if g.Type == profile.GroupURLTest && g.Pick == "" && (g.IncludeAll || g.Country != "") {
-			p.Groups[i].Type, p.Groups[i].Pick = profile.GroupSelect, profile.PickSpeed
+		old := (g.Type == profile.GroupURLTest && g.Pick == "") || (g.Type == profile.GroupSelect && g.Pick == profile.PickSpeed)
+		if old && (g.IncludeAll || g.Country != "") && len(g.Proxies) == 0 && len(g.Use) == 0 && g.Filter == "" {
+			p.Groups[i].Type, p.Groups[i].Pick = profile.GroupSmart, ""
+			p.Groups[i].Tolerance = 0
 			changed = true
 		}
 	}

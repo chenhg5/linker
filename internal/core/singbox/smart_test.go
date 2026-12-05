@@ -94,12 +94,31 @@ rules:
 		t.Fatalf("start: %+v", g)
 	}
 
-	// A starts refusing connections: B takes over, and the switch says
-	// why, naming members only. With few results, the first failure can
-	// already drop A's score far enough (no switch yet, so no cooldown);
-	// otherwise the third takes A down.
+	// A starts refusing connections. Each request still gets through: the
+	// destination leaves A at its first failure (and that connection
+	// falls back to B at once). One destination failing does not take A
+	// down for the whole group; a failed health check does, and the
+	// switch says why, naming members only.
 	serverA.Stop()
-	g = waitFor("A refusing", func(g core.GroupState) bool { return g.Now == "B" })
+	for range 5 {
+		resp, err := client.Get(backend.URL)
+		if err != nil {
+			t.Fatalf("a request failed while B works: %v", err)
+		}
+		resp.Body.Close()
+	}
+	if a := state().Scores["A"]; a.Failures < 1 {
+		t.Fatalf("A's failure not counted: %+v", a)
+	}
+	b, err := c.running()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ob, _ := b.Outbound().Outbound("Smart")
+	if _, err := ob.(*smart).URLTest(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	g = waitFor("A's check failed", func(g core.GroupState) bool { return g.Now == "B" })
 	sw := g.LastSwitch
 	if sw == nil || sw.From != "A" || sw.To != "B" {
 		t.Fatalf("switch: %+v", sw)
@@ -107,8 +126,8 @@ rules:
 	if !strings.Contains(sw.Reason, "A ") || strings.Contains(sw.Reason, "127.0.0.1") {
 		t.Fatalf("reason: %q", sw.Reason)
 	}
-	if a := g.Scores["A"]; a.SuccessRate >= 1 || a.Score >= g.Scores["B"].Score {
-		t.Fatalf("A's score: %+v, B's %+v", a, g.Scores["B"])
+	if a := g.Scores["A"]; !a.Down {
+		t.Fatalf("A not down: %+v", a)
 	}
 	// Traffic keeps flowing through B.
 	resp, err := client.Get(backend.URL)

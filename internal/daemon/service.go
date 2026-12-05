@@ -450,7 +450,7 @@ func New(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	if migrateAutoGroups(p) {
-		// Linker's own automatic groups now pick by measured speed.
+		// Linker's own automatic groups now choose per destination.
 		if err := p.Save(s.profilePath()); err != nil {
 			return nil, err
 		}

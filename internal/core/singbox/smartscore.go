@@ -36,6 +36,12 @@ const (
 	// smartMaxFailures real connection failures in a row take a member
 	// down until something gets through again.
 	smartMaxFailures = 3
+	// smartRates download speeds are kept per member; smartRateRef
+	// (bytes/s) is the speed that leaves a score as it is. A faster member
+	// scores up to a third more, a slower one down to a third less. With
+	// no speed known the score is unchanged.
+	smartRates   = 8
+	smartRateRef = 2 << 20
 )
 
 // smartResult is one connection or health check through a member.
@@ -46,19 +52,40 @@ type smartResult struct {
 	test bool // a health check, not a real connection
 }
 
-// smartHistory is what a smart group knows about one member.
+// smartRate is a download speed seen on a long connection.
+type smartRate struct {
+	at  time.Time
+	bps float64
+}
+
+// smartHistory is what a smart group knows about one member (over the
+// group, or for one destination).
 type smartHistory struct {
-	results    []smartResult // oldest first, at most smartSamples
+	results    []smartResult // oldest first, at most limit (0: smartSamples)
+	rates      []smartRate   // oldest first, at most smartRates
 	failures   int           // real connection failures in a row
 	testFailed bool          // the latest health check failed
+	limit      int
+}
+
+// addRate records a download speed.
+func (h *smartHistory) addRate(r smartRate) {
+	h.rates = append(h.rates, r)
+	if len(h.rates) > smartRates {
+		h.rates = append(h.rates[:0:0], h.rates[len(h.rates)-smartRates:]...)
+	}
 }
 
 // add records a result: a success clears the failure streak and a failed
 // health check; a failed check or connection is remembered as such.
 func (h *smartHistory) add(r smartResult) {
+	limit := h.limit
+	if limit <= 0 {
+		limit = smartSamples
+	}
 	h.results = append(h.results, r)
-	if len(h.results) > smartSamples {
-		h.results = append(h.results[:0:0], h.results[len(h.results)-smartSamples:]...)
+	if len(h.results) > limit {
+		h.results = append(h.results[:0:0], h.results[len(h.results)-limit:]...)
 	}
 	switch {
 	case r.ok:
@@ -99,9 +126,10 @@ type smartScore struct {
 	Weight   float64 // the weight of the results, about how many recent ones
 	Samples  int     // results kept
 	Down     bool
-	DownCode string // why it is down: smartDownFailures or smartDownCheck
-	Failures int    // real connection failures in a row
-	Why      string // why it is down, in English
+	DownCode string  // why it is down: smartDownFailures or smartDownCheck
+	Failures int     // real connection failures in a row
+	Why      string  // why it is down, in English
+	Rate     float64 // weighted download speed of long connections, bytes/s; 0 when none
 }
 
 // Few says there are too few recent results for a success rate to mean
@@ -140,7 +168,27 @@ func (h *smartHistory) score(now time.Time) smartScore {
 		latency = s.Latency
 	}
 	s.Score = 100 * s.Smoothed * s.Smoothed * smartLatencyRef / (smartLatencyRef + latency)
+	if s.Rate = h.rate(now); s.Rate > 0 {
+		// 0.5 + 0.5·R/(R+ref) is 0.75 at the reference speed: divided by
+		// that, between ⅔ and 4⁄3.
+		s.Score *= (0.5 + 0.5*s.Rate/(s.Rate+smartRateRef)) / 0.75
+	}
 	return s
+}
+
+// rate is the weighted mean download speed of long connections, weighed
+// like results; 0 when none.
+func (h *smartHistory) rate(now time.Time) float64 {
+	var w, sum float64
+	for _, r := range h.rates {
+		x := math.Pow(0.5, float64(max(now.Sub(r.at), 0))/float64(smartHalfLife))
+		w += x
+		sum += x * r.bps
+	}
+	if w == 0 {
+		return 0
+	}
+	return sum / w
 }
 
 // smartMove is why decide changed the member.
