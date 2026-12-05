@@ -796,20 +796,35 @@ func (c *compiler) route() (obj, error) {
 	// Alias routing is terminal and must keep its original target before
 	// resolving or narrowing the original name. Only static DIRECT policies
 	// enter this path; preceding proxy/reject rules remain terminal.
-	addDirect := func(cond obj, deferResolve bool) {
+	addDirect := func(cond obj, deferResolve bool, origin int) {
+		addTerminal := func(action any) {
+			if origin >= 0 {
+				c.ruleOrigin[len(rules)] = origin
+			}
+			rules = append(rules, action)
+		}
+		addAliases := func() {
+			for _, action := range withAliases(aliases, cond, policyAction(profile.PolicyDirect)) {
+				addTerminal(action)
+			}
+		}
 		if c.tailnetDirectTag != "" {
-			rules = append(rules, withAliases(aliases, cond, policyAction(profile.PolicyDirect))...)
+			addAliases()
 			if deferResolve {
-				rules = append(rules, c.deferredDirectRules(names, cond)...)
+				for _, action := range c.deferredDirectRules(names, cond) {
+					addTerminal(action)
+				}
 			} else {
 				for _, lookup := range c.tailnetDirectResolves(names, cond) {
 					add(lookup)
 				}
 			}
-			add(c.tailnetDirectRule(cond))
+			if bound := c.tailnetDirectRule(cond); bound != nil {
+				addTerminal(bound)
+			}
 		} else {
 			add(policyResolve(names, cond))
-			rules = append(rules, withAliases(aliases, cond, policyAction(profile.PolicyDirect))...)
+			addAliases()
 		}
 		if cond == nil {
 			return // the route's final handles the catch-all DIRECT policy
@@ -818,11 +833,11 @@ func (c *compiler) route() (obj, error) {
 		for k, v := range policyAction(profile.PolicyDirect) {
 			action[k] = v
 		}
-		rules = append(rules, action)
+		addTerminal(action)
 	}
 	switch r.Mode {
 	case profile.ModeDirect:
-		addDirect(nil, false)
+		addDirect(nil, false, -1)
 		route["final"] = profile.PolicyDirect
 		route["rules"] = rules
 		return route, nil
@@ -835,7 +850,7 @@ func (c *compiler) route() (obj, error) {
 		add(c.tailnetDirectRule(obj{"ip_is_private": true}))
 		rules = append(rules, obj{"ip_is_private": true, "action": "route", "outbound": profile.PolicyDirect})
 		if r.GlobalPolicy() == profile.PolicyDirect {
-			addDirect(nil, false)
+			addDirect(nil, false, -1)
 		} else {
 			rules = append(rules, withAliases(aliases, nil, policyAction(r.GlobalPolicy()))...)
 		}
@@ -987,7 +1002,7 @@ func (c *compiler) route() (obj, error) {
 			resolved = true
 		}
 		if rule.Policy == profile.PolicyDirect {
-			addDirect(m, addressSensitiveDirect(rule))
+			addDirect(m, addressSensitiveDirect(rule), ri)
 			continue
 		}
 		if len(aliases) > 0 {
@@ -1004,7 +1019,7 @@ func (c *compiler) route() (obj, error) {
 		rules = append(rules, m)
 	}
 	if final == profile.PolicyDirect {
-		addDirect(nil, false)
+		addDirect(nil, false, -1)
 	} else {
 		rules = append(rules, withAliases(aliases, nil, policyAction(final))...)
 	}
