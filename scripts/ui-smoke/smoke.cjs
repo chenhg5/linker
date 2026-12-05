@@ -692,9 +692,11 @@ async function interactions(browser, base, api, shots) {
         if (!text.includes("(picked automatically)") || text.includes("Auto (picked automatically)")) throw new Error(`Home names no line: ${text.slice(0, 300)}`);
         if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "home-smart-auto.png") });
       } finally {
+        // Back on a line the saved profile has, then the saved profile:
+        // no saved choice is left naming a member that is gone.
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" }).catch(() => {});
         const now = await api("GET", "/v1/profile");
         await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
-        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
       }
     });
 
@@ -916,7 +918,7 @@ async function interactions(browser, base, api, shots) {
       const exp = await api("POST", "/v1/profile/backup", { include_secrets: false });
       await api("POST", "/v1/nodes/remove", { names: [name] });
       const preview = await api("POST", "/v1/profile/restore/preview", { data: exp.data });
-      if (!preview.can_apply || !(preview.warning_details || []).some((w) => w.code === "missing_credentials" && w.params?.name === name)) throw new Error(`preview: ${JSON.stringify(preview.warning_details)}`);
+      if (!preview.can_apply || !(preview.warning_details || []).some((w) => w.code === "missing_credentials" && w.params?.name === name)) throw new Error(`preview: can_apply ${preview.can_apply}, issues ${JSON.stringify(preview.issues)}, warnings ${JSON.stringify(preview.warning_details)}`);
       await api("POST", "/v1/profile/restore", { preview_id: preview.preview_id });
       const nodes = (await api("GET", "/v1/nodes")).nodes;
       if (!nodes.some((n) => n.name === name && n.missing_credentials)) throw new Error("not marked");

@@ -460,6 +460,11 @@ func New(cfg Config) (*Service, error) {
 	s.rev = revision(p)
 	if b, err := os.ReadFile(s.statePath()); err == nil {
 		_ = json.Unmarshal(b, &s.st)
+		// A choice saved for a group that now picks by itself (Linker's
+		// Auto, once a speed-picked select group) is dropped.
+		if s.st.Selected != nil {
+			s.st.Selected = selectOnly(p, s.st.Selected)
+		}
 	}
 	s.notes.settings = maps.Clone(s.st.Notifications)
 	for _, sub := range p.Subscriptions {
