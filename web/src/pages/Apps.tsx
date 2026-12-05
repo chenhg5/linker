@@ -329,14 +329,15 @@ export default function Apps() {
                       <div className="flex items-center gap-1.5 truncate text-[12px] text-muted">
                         {t("apps.now")}
                         {a.routes.map((r, i) => {
+                          const hosts = r.hosts ?? [];
                           const rp = r.via !== "DIRECT" ? placeOf(r.via, lang, regions[r.via]?.country, regions[r.via]?.city) : undefined;
                           return (
-                            <span key={r.via} className="flex shrink-0 items-center gap-1" title={r.hosts.join(", ")}>
+                            <span key={r.via} className="flex shrink-0 items-center gap-1" title={hosts.join(", ")}>
                               {i > 0 && <span className="text-fg/25">·</span>}
                               {rp && <Flag code={rp.code} size={13} />}
                               {rp ? rp.place : t("apps.viaDirect")}
                               <span className="tabular-nums text-fg/40">{r.count}</span>
-                              {!rp && r.hosts[0] && <span className="text-fg/40">({r.hosts[0]})</span>}
+                              {!rp && hosts[0] && <span className="text-fg/40">({hosts[0]})</span>}
                             </span>
                           );
                         })}
