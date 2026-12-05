@@ -58,6 +58,23 @@ func (c *compiler) tailnetDirectResolves(names, cond obj) []obj {
 	return append(rules, fallback)
 }
 
+func (c *compiler) deferredDirectRules(names, cond obj) []any {
+	conditions := []any{
+		clone(cond),
+		obj{"ip_cidr": []string{"0.0.0.0/0", "::/0"}, "invert": true},
+		obj{"domain_regex": ".+"},
+		obj{"network": []string{"tcp", "udp"}},
+	}
+	match := func(parts []any, tag string) obj {
+		return obj{"type": "logical", "mode": "and", "rules": parts, "action": "route", "outbound": tag}
+	}
+	var rules []any
+	if names != nil {
+		rules = append(rules, match(append([]any{clone(names)}, conditions...), c.deferredPolicyTag))
+	}
+	return append(rules, match(conditions, c.deferredDirectTag))
+}
+
 // hostMatcher is a DNS or route rule condition for hosts entries.
 func hostMatcher(entries ...profile.HostEntry) obj {
 	var exact, suffix []string

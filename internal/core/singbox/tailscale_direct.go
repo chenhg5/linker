@@ -18,12 +18,22 @@ import (
 	"github.com/chenhg5/linker/internal/profile"
 )
 
-type tailscaleDirectOptions struct{}
+type tailscaleDirectOptions struct {
+	Resolve string `json:"resolve,omitempty"`
+}
 
 type tailscaleDirect struct{ outbound.Adapter }
 
-func newTailscaleDirect(_ context.Context, _ adapter.Router, _ log.ContextLogger, tag string, _ tailscaleDirectOptions) (adapter.Outbound, error) {
-	return &tailscaleDirect{outbound.NewAdapter(compile.TypeTailscaleDirect, tag, []string{"tcp", "udp"}, []string{profile.PolicyDirect})}, nil
+func newTailscaleDirect(_ context.Context, _ adapter.Router, _ log.ContextLogger, tag string, opt tailscaleDirectOptions) (adapter.Outbound, error) {
+	bound := &tailscaleDirect{outbound.NewAdapter(compile.TypeTailscaleDirect, tag, []string{"tcp", "udp"}, []string{profile.PolicyDirect})}
+	switch opt.Resolve {
+	case "":
+		return bound, nil
+	case compile.TailscaleResolveDirect, compile.TailscaleResolvePolicy:
+		return &deferredTailscaleDirect{tailscaleDirect: bound, resolve: opt.Resolve}, nil
+	default:
+		return nil, errors.New("unknown deferred Tailscale DIRECT resolver")
+	}
 }
 
 func isTailnetAddress(a netip.Addr) bool {
@@ -107,8 +117,12 @@ func (t *tailscaleDirect) mixedDirect(ctx context.Context, network string, dest 
 	md := adapter.ContextFrom(ctx)
 	if md == nil || t.Tag() == "" || md.Network != network || !md.Destination.IsDomain() ||
 		md.Destination.Port != dest.Port || md.RouteOriginalDestination.IsValid() ||
-		md.RouteOutbound != t.Tag() || len(md.OutboundChain) != 1 || md.OutboundChain[0] != t {
+		md.RouteOutbound != t.Tag() || len(md.OutboundChain) != 1 {
 		return nil, nil, errors.New("non-tailnet destination requires a resolved static DIRECT mixed route")
+	}
+	selected := md.OutboundChain[0]
+	if deferred, ok := selected.(*deferredTailscaleDirect); selected != t && (!ok || deferred.tailscaleDirect != t) {
+		return nil, nil, errors.New("mixed route did not select the bound dialer")
 	}
 	var containsCandidate, containsTailnet bool
 	for _, addr := range md.DestinationAddresses {
@@ -126,7 +140,7 @@ func (t *tailscaleDirect) mixedDirect(ctx context.Context, network string, dest 
 		return nil, nil, errors.New("ordinary DIRECT outbound is unavailable")
 	}
 	registered, ok := manager.Outbound(t.Tag())
-	if !ok || registered != t {
+	if !ok || registered != selected {
 		return nil, nil, errors.New("mixed route did not select the registered tailnet outbound")
 	}
 	direct, ok := manager.Outbound(profile.PolicyDirect)

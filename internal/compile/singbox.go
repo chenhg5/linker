@@ -11,6 +11,7 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -71,6 +72,12 @@ const TypeSmart = "linker-smart"
 const TypeTailscaleDNS = "linker-tailscale-dns"
 
 const TypeTailscaleDirect = "linker-tailscale-direct"
+
+// Deferred DIRECT resolves only after the route matcher has chosen DIRECT.
+const (
+	TailscaleResolveDirect = "direct"
+	TailscaleResolvePolicy = "policy"
+)
 
 // TagTailscaleDirect is the allocation base; user objects may require a suffix.
 // Consumers must identify this outbound by its type rather than by this tag.
@@ -185,7 +192,8 @@ type compiler struct {
 	warned   map[string]bool
 	// tailnetDirectTag is allocated from the actual outbound/endpoint tags.
 	// Empty means this configuration has no bound tailnet outbound.
-	tailnetDirectTag string
+	tailnetDirectTag                     string
+	deferredDirectTag, deferredPolicyTag string
 }
 
 func (c *compiler) addRemoteSet(tag, u, format string) {
@@ -313,12 +321,24 @@ func (c *compiler) run() (*Result, error) {
 				used[object.(obj)["tag"].(string)] = true
 			}
 		}
-		tag := TagTailscaleDirect
-		for suffix := 1; used[tag]; suffix++ {
-			tag = fmt.Sprintf("%s-%d", TagTailscaleDirect, suffix)
+		allocate := func(base string) string {
+			tag := base
+			for suffix := 1; used[tag]; suffix++ {
+				tag = fmt.Sprintf("%s-%d", base, suffix)
+			}
+			used[tag] = true
+			return tag
 		}
-		c.tailnetDirectTag = tag
-		outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": tag})
+		c.tailnetDirectTag = allocate(TagTailscaleDirect)
+		outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.tailnetDirectTag})
+		if r.Mode == profile.ModeRule && slices.ContainsFunc(r.Rules, addressSensitiveDirect) {
+			c.deferredDirectTag = allocate(TagTailscaleDirect + "-resolve")
+			outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.deferredDirectTag, "resolve": TailscaleResolveDirect})
+			if slices.ContainsFunc(r.DNS.Policy, func(p profile.DNSPolicy) bool { return p.Server != profile.DNSServerDirect }) {
+				c.deferredPolicyTag = allocate(TagTailscaleDirect + "-policy")
+				outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.deferredPolicyTag, "resolve": TailscaleResolvePolicy})
+			}
+		}
 	}
 	if usesReject {
 		outbounds = append(outbounds, obj{"type": "block", "tag": profile.PolicyReject})
@@ -653,10 +673,12 @@ func (c *compiler) route() (obj, error) {
 	// Alias routing is terminal and must keep its original target before
 	// resolving or narrowing the original name. Only static DIRECT policies
 	// enter this path; preceding proxy/reject rules remain terminal.
-	addDirect := func(cond obj, resolve bool) {
+	addDirect := func(cond obj, deferResolve bool) {
 		if c.tailnetDirectTag != "" {
 			rules = append(rules, withAliases(aliases, cond, policyAction(profile.PolicyDirect))...)
-			if resolve {
+			if deferResolve {
+				rules = append(rules, c.deferredDirectRules(names, cond)...)
+			} else {
 				for _, lookup := range c.tailnetDirectResolves(names, cond) {
 					add(lookup)
 				}
@@ -677,7 +699,7 @@ func (c *compiler) route() (obj, error) {
 	}
 	switch r.Mode {
 	case profile.ModeDirect:
-		addDirect(nil, true)
+		addDirect(nil, false)
 		route["final"] = profile.PolicyDirect
 		route["rules"] = rules
 		return route, nil
@@ -690,7 +712,7 @@ func (c *compiler) route() (obj, error) {
 		add(c.tailnetDirectRule(obj{"ip_is_private": true}))
 		rules = append(rules, obj{"ip_is_private": true, "action": "route", "outbound": profile.PolicyDirect})
 		if r.GlobalPolicy() == profile.PolicyDirect {
-			addDirect(nil, true)
+			addDirect(nil, false)
 		} else {
 			rules = append(rules, withAliases(aliases, nil, policyAction(r.GlobalPolicy()))...)
 		}
@@ -841,15 +863,7 @@ func (c *compiler) route() (obj, error) {
 			resolved = true
 		}
 		if rule.Policy == profile.PolicyDirect {
-			// An explicit no-resolve IP condition may be inverted. Resolving
-			// after it matched could turn it false and select a later policy.
-			resolve := true
-			rule.Walk(func(part profile.Rule) {
-				if isIPRule(part) && part.NoResolve {
-					resolve = false
-				}
-			})
-			addDirect(m, resolve)
+			addDirect(m, addressSensitiveDirect(rule))
 			continue
 		}
 		if len(aliases) > 0 {
@@ -862,7 +876,7 @@ func (c *compiler) route() (obj, error) {
 		rules = append(rules, m)
 	}
 	if final == profile.PolicyDirect {
-		addDirect(nil, true)
+		addDirect(nil, false)
 	} else {
 		rules = append(rules, withAliases(aliases, nil, policyAction(final))...)
 	}
@@ -880,6 +894,19 @@ func (c *compiler) route() (obj, error) {
 
 func isIPRule(rule profile.Rule) bool {
 	return rule.Type == profile.RuleIPCIDR || rule.Type == profile.RuleGeoIP || rule.Type == profile.RuleIPASN
+}
+
+func addressSensitiveDirect(rule profile.Rule) bool {
+	if rule.Policy != profile.PolicyDirect {
+		return false
+	}
+	var sensitive bool
+	rule.Walk(func(part profile.Rule) {
+		// A rule set may contain IP conditions even if its name does not
+		// reveal them. A later DNS result must not reopen this decision.
+		sensitive = sensitive || isIPRule(part) || part.Type == profile.RuleRuleSet
+	})
+	return sensitive
 }
 
 // needsResolve: the rule, or a condition within it, is an IP rule that

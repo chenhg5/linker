@@ -307,11 +307,57 @@ rules:
 				if policy != "" && (platform != PlatformDarwin || !preserve) {
 					wantLookups = 1 // the pre-existing ordinary DIRECT behavior
 				}
-				if got.outbound != "DIRECT" || lookups != wantLookups {
+				wantOutbound := "DIRECT"
+				if platform == PlatformDarwin && preserve {
+					wantOutbound = TagTailscaleDirect + "-resolve"
+					if policy != "" {
+						wantOutbound = TagTailscaleDirect + "-policy"
+					}
+				}
+				if got.outbound != wantOutbound || lookups != wantLookups {
 					t.Fatalf("%s/preserve=%v/%s: route=%+v, lookups=%d, want %d", platform, preserve, policy, got, lookups, wantLookups)
 				}
 			}
 		}
+	}
+}
+
+func TestDeferredDirectRouteBoundary(t *testing.T) {
+	cfg := build(t, base+`tun_preserve_tailscale: true
+dns:
+  policy: [{match: corp.test, server: udp://100.100.100.100}]
+  hosts: {alias.corp.test: other.test}
+rules:
+  - DOMAIN,reject.corp.test,REJECT
+  - DOMAIN,proxy.corp.test,Proxy
+  - NOT,((IP-CIDR,10.0.0.0/8,no-resolve)),DIRECT
+  - MATCH,Proxy
+`, Options{Platform: PlatformDarwin})
+	for _, tc := range []struct {
+		name, network, dest, resolved, want string
+	}{
+		{"policy", "tcp", "corp.test", "", TagTailscaleDirect + "-policy"},
+		{"default", "udp", "other.test", "", TagTailscaleDirect + "-resolve"},
+		{"reject", "tcp", "reject.corp.test", "", "reject"},
+		{"proxy", "udp", "proxy.corp.test", "", "Proxy"},
+		{"alias", "tcp", "alias.corp.test", "", "DIRECT"},
+		{"icmp", "icmp", "corp.test", "", "DIRECT"},
+		{"literal-direct", "tcp", "100.70.0.1", "", TagTailscaleDirect},
+		{"literal-later", "tcp", "10.0.0.1", "", "Proxy"},
+		{"resolved-tailnet", "udp", "corp.test", "fd7a:115c:a1e0::1", TagTailscaleDirect},
+		{"resolved-non-tailnet", "tcp", "corp.test", "203.0.113.1", "DIRECT"},
+		{"resolved-later", "tcp", "corp.test", "10.0.0.1", "Proxy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			meta := adapter.InboundContext{Network: tc.network, Destination: M.ParseSocksaddrHostPort(tc.dest, 443)}
+			if tc.resolved != "" {
+				meta.DestinationAddresses = []netip.Addr{netip.MustParseAddr(tc.resolved)}
+			}
+			got := simulateRoute(t, cfg, meta, nil)
+			if got.outbound != tc.want {
+				t.Fatalf("route=%+v, want %q", got, tc.want)
+			}
+		})
 	}
 }
 

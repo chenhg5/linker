@@ -114,7 +114,10 @@ For a resolved static DIRECT rule with mixed tailnet and ordinary addresses,
 each tailnet candidate uses verified binding; ordinary candidates retain the
 existing DIRECT dialer and fallback order. A failed tailnet candidate never
 retries that same address through the ordinary dialer. Address-dependent
-`no-resolve` conditions do not acquire a new policy lookup.
+static DIRECT rules choose an outbound before resolving any still-unresolved
+TCP/UDP name. A `no-resolve` IP condition does not request DNS for matching;
+when the selected connection needs an address, its DNS policy still applies.
+The answer is used to dial and cannot change the selected rule.
 
 ## Recorded changes and DNS recovery
 

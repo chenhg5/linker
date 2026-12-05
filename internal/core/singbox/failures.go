@@ -200,6 +200,8 @@ func (c *notePacketConn) PacketConnHandshakeSuccess(conn net.PacketConn) error {
 		var ip netip.Addr
 		if selected, ok := common.Cast[interface{ DestinationAddr() netip.Addr }](conn); ok {
 			ip = selected.DestinationAddr().Unmap()
+		} else if hinted, ok := common.Cast[interface{ DestinationHint() netip.Addr }](conn); ok {
+			ip = hinted.DestinationHint().Unmap()
 		} else if remote, ok := common.Cast[interface{ RemoteAddr() net.Addr }](conn); ok {
 			if a, ok := remote.RemoteAddr().(*net.UDPAddr); ok && a != nil {
 				ip = a.AddrPort().Addr().Unmap()

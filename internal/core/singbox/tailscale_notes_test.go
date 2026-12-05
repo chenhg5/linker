@@ -102,43 +102,7 @@ rules: ['MATCH,DIRECT']
 				t.Fatal(err)
 			}
 			defer c.Stop()
-			control, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", proxyPort), time.Second)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer control.Close()
-			_ = control.SetDeadline(time.Now().Add(3 * time.Second))
-			if _, err := control.Write([]byte{5, 1, 0}); err != nil {
-				t.Fatal(err)
-			}
-			greeting := make([]byte, 2)
-			if _, err := io.ReadFull(control, greeting); err != nil || greeting[0] != 5 || greeting[1] != 0 {
-				t.Fatalf("SOCKS greeting: %v, %v", greeting, err)
-			}
-			if _, err := control.Write([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
-				t.Fatal(err)
-			}
-			reply := make([]byte, 10)
-			if _, err := io.ReadFull(control, reply); err != nil || reply[0] != 5 || reply[1] != 0 || reply[3] != 1 {
-				t.Fatalf("UDP associate: %v, %v", reply, err)
-			}
-			proxy := &net.UDPAddr{IP: net.IP(reply[4:8]), Port: int(binary.BigEndian.Uint16(reply[8:]))}
-			sender, err := net.DialUDP("udp4", nil, proxy)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer sender.Close()
-			_ = sender.SetDeadline(time.Now().Add(3 * time.Second))
-			packet := append([]byte{0, 0, 0, 3, byte(len(host))}, []byte(host)...)
-			packet = binary.BigEndian.AppendUint16(packet, uint16(echo.LocalAddr().(*net.UDPAddr).Port))
-			packet = append(packet, []byte("udp-history")...)
-			if _, err := sender.Write(packet); err != nil {
-				t.Fatal(err)
-			}
-			response := make([]byte, 1024)
-			if _, err := sender.Read(response); err != nil {
-				t.Fatal(err)
-			}
+			socksUDPRoundTrip(t, proxyPort, host, uint16(echo.LocalAddr().(*net.UDPAddr).Port))
 			if err := <-served; err != nil {
 				t.Fatal(err)
 			}
@@ -148,5 +112,46 @@ rules: ['MATCH,DIRECT']
 				t.Fatalf("plain DIRECT UDP history changed: %+v", connection)
 			}
 		})
+	}
+}
+
+func socksUDPRoundTrip(t *testing.T, proxyPort int, host string, targetPort uint16) {
+	t.Helper()
+	control, err := net.DialTimeout("tcp", fmt.Sprintf("127.0.0.1:%d", proxyPort), time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer control.Close()
+	_ = control.SetDeadline(time.Now().Add(3 * time.Second))
+	if _, err := control.Write([]byte{5, 1, 0}); err != nil {
+		t.Fatal(err)
+	}
+	greeting := make([]byte, 2)
+	if _, err := io.ReadFull(control, greeting); err != nil || greeting[0] != 5 || greeting[1] != 0 {
+		t.Fatalf("SOCKS greeting: %v, %v", greeting, err)
+	}
+	if _, err := control.Write([]byte{5, 3, 0, 1, 0, 0, 0, 0, 0, 0}); err != nil {
+		t.Fatal(err)
+	}
+	reply := make([]byte, 10)
+	if _, err := io.ReadFull(control, reply); err != nil || reply[0] != 5 || reply[1] != 0 || reply[3] != 1 {
+		t.Fatalf("UDP associate: %v, %v", reply, err)
+	}
+	proxy := &net.UDPAddr{IP: net.IP(reply[4:8]), Port: int(binary.BigEndian.Uint16(reply[8:]))}
+	sender, err := net.DialUDP("udp4", nil, proxy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sender.Close()
+	_ = sender.SetDeadline(time.Now().Add(3 * time.Second))
+	packet := append([]byte{0, 0, 0, 3, byte(len(host))}, []byte(host)...)
+	packet = binary.BigEndian.AppendUint16(packet, targetPort)
+	packet = append(packet, []byte("udp-history")...)
+	if _, err := sender.Write(packet); err != nil {
+		t.Fatal(err)
+	}
+	response := make([]byte, 1024)
+	if n, err := sender.Read(response); err != nil || n < len("udp-history") || string(response[n-len("udp-history"):n]) != "udp-history" {
+		t.Fatalf("SOCKS UDP echo: bytes=%d, err=%v", n, err)
 	}
 }
