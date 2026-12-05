@@ -179,6 +179,9 @@ struct OverridesList: View {
         }
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(title)
+        // A small title: "Overrides for all subscriptions" is cut off as a
+        // large one.
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// Off (kept, without effect); waiting for its subscription; else what it changes, as the
@@ -186,14 +189,21 @@ struct OverridesList: View {
     private func status(_ o: OverrideInfo) -> String {
         if !o.on { return Words.ui("ovr.offHint") }
         if o.active == false { return Words.ui("ovr.inactive") }
-        let rules = (o.rules?.prepend?.count ?? 0) + (o.rules?.append?.count ?? 0) + (o.rules?.delete?.count ?? 0)
-        let nodes = (o.nodes?.remove?.count ?? 0) + (o.nodes?.patch?.count ?? 0) + (o.nodes?.add?.count ?? 0)
-        let groups = (o.groups?.prepend?.count ?? 0) + (o.groups?.append?.count ?? 0) + (o.groups?.delete?.count ?? 0) + (o.groups?.members?.count ?? 0)
+        // Summed with explicit Int counts: one long chain of optional
+        // counts and ?? does not type-check in reasonable time (Xcode 26).
+        let rules = count(o.rules?.prepend, o.rules?.append, o.rules?.delete)
+        let nodes = count(o.nodes?.remove) + count(o.nodes?.patch, o.nodes?.add)
+        let groups = count(o.groups?.prepend, o.groups?.append) + count(o.groups?.delete) + (o.groups?.members?.count ?? 0)
         var parts: [String] = []
         if rules > 0 { parts.append(Words.ui("ovr.ops.rules", ["n": String(rules)])) }
         if nodes > 0 { parts.append(Words.ui("ovr.ops.nodes", ["n": String(nodes)])) }
         if groups > 0 { parts.append(Words.ui("ovr.ops.groups", ["n": String(groups)])) }
         return parts.isEmpty ? Words.ui("ovr.ops.none") : parts.joined(separator: " · ")
+    }
+
+    /// How many items the lists hold together; a missing list counts 0.
+    private func count<T>(_ lists: [T]?...) -> Int {
+        lists.reduce(0) { $0 + ($1?.count ?? 0) }
     }
 
     /// The warning in the person's language when its code is known, with
