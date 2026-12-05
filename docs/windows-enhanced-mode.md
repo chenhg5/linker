@@ -289,12 +289,40 @@ operation borrows a lease until policy, preparation and the core call return.
 Pending, failed, closed, missing and canceled identities fail before preparation
 when authentication is required. Unix keeps its existing kernel-UID boundary.
 
-Windows production requires connection authentication but the current default
-pipe does not produce this state. Its total `windowsConfigPolicy` gate remains
-closed too. This scaffolding does not capture or verify a Windows token, change
-the pipe namespace/SQOS, or authorize any file input. A trusted future transport
-must authenticate before returning any bytes to HTTP; merely wrapping a
-connection is not authentication.
+Every registered RPC now acquires a connection lease before decoding its body
+when the served core provides the optional authorization hook. Windows
+production requires this authentication for all routes except `/info`, the
+explicit read-only legacy health role (version, core name/version and running
+status only). This includes inspection, logs, selection, connection closing,
+DNS, fetch, probe and download routes as well as Check/Start. Unix retains its
+existing UID boundary and wire behavior. A disconnect between Check and Start
+can abort Start; a late cancellation after a successful read-only Check can
+return a context error. No active core is stopped merely because a client closes.
+
+An internal opt-in native listener now authenticates before Accept returns to
+HTTP. At most eight workers each read one byte under a three-second deadline,
+then capture the NPFS effective client token on an isolated locked OS thread.
+It requires the exact owner, exactly **SecurityIdentification** (Impersonation
+and Delegation are rejected), at least Medium integrity, no AppContainer and no
+restricting SID list. UAC-filtered owners are permitted: removed privileges and
+deny-only groups are retained, rather than rejecting `TokenHasRestrictions`.
+The leased token must preserve those limits in future AccessCheck. It retains a separate
+query-only identification token and reverts before publishing the connection.
+A failed reversion rejects the peer and retires that locked OS thread. The
+preserved byte reaches HTTP only after success. Listener shutdown wakes pending
+prefix reads without closing a native handle underneath token capture.
+
+This native accept path is **not selected by production yet**: M1 clients use
+anonymous SQOS. The legacy default therefore remains health-only, with no
+verified state for privileged routes. Do not change the default until the
+identification SQOS/protected-name and N-1 migration below passes. Native tests
+use isolated test pipes with explicit identification SQOS; they do not install
+a service or enable core. Its total `windowsConfigPolicy` gate stays closed,
+and no Windows input AccessCheck or private copy has been enabled.
+Native tests always exercise a filtered Medium client with denied admin-group
+use and removed privileges, and also exercise a genuine linked UAC Limited
+token when the host provides one. A host without UAC split tokens explicitly
+skips only the linked-token case; it is not genuine split-token acceptance.
 
 The connection owns one resource reference. Each in-flight operation owns a
 lease; closing/canceling a request or connection must not close a resource still
@@ -310,7 +338,7 @@ The remaining boundaries are:
 | Location | Required design change |
 |---|---|
 | `internal/localpipe/pipe_windows.go`, `service_windows.go` | Accept only the fixed protected service names; use a client CreateFile path with explicit identification SQOS and reduced access rights. Keep SCM/server-process verification before sending private configuration. The current go-winio dial helper uses anonymous SQOS. |
-| Windows accepted-connection wrapper and Helper HTTP setup | Read a bounded prefix under an authentication deadline, obtain/validate the effective identification token on a locked thread, revert, then expose the preserved bytes to the HTTP parser. The wrapper must authenticate before any request reaches dispatch. |
+| Windows accepted-connection wrapper and Helper HTTP setup | Opt-in accept-time capture/validation and route leases exist; select the native listener in production only with the coordinated SQOS/protected-name migration. Native adversarial and real-service acceptance remain required. |
 | `internal/core/remote` and Helper config preparation | Carry a connection-owned authentication state through `http.Server.ConnContext` and request context to helper-only Check/Start policy hooks. The staged `beforeConfig([]byte)` remains the total platform gate; the request-aware policy/preparation seam must consume the verified per-operation lease. Keep the ordinary Core interface independent of Windows tokens. |
 | New `internal/helper/inputs_windows.go` | Perform lexical rejection, token AccessCheck and handle-based copying. Exclude Windows from the existing `inputs_other.go` fallback; do not reach its EvalSymlinks path while authorizing a privileged input. |
 

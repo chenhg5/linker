@@ -9,11 +9,11 @@ import (
 	"sync/atomic"
 )
 
-var errConfigAuth = errors.New("helper: authenticated connection required for config operations")
+var errConfigAuth = errors.New("helper: authenticated connection required for privileged operations")
 
 // A peer is supplied only by a trusted accepted-connection authenticator, never
-// by request JSON. Its implementation/identity is platform-specific. This PR
-// supplies the lifecycle, not native Windows token authentication.
+// by request JSON. Its implementation/identity is platform-specific and owns a
+// resource for the duration of each privileged operation.
 // Ownership transfers to complete, including when completion is rejected.
 type configPeer interface{ close() }
 
@@ -21,7 +21,7 @@ type configAuth struct {
 	mu            sync.Mutex
 	ready, closed bool
 	peer          configPeer
-	refs          int // one connection owner plus each synchronous config operation
+	refs          int // one connection owner plus each synchronous privileged operation
 }
 
 func newConfigAuth() *configAuth { return &configAuth{refs: 1} }
@@ -68,6 +68,7 @@ func (a *configAuth) close() {
 	}
 	a.closed = true
 	if a.refs == 0 {
+		// Defensive handling for a zero-value, never completed state.
 		a.mu.Unlock()
 		return
 	}
@@ -118,8 +119,8 @@ func (l *configLease) close() {
 type configAuthKey struct{}
 type configLeaseKey struct{}
 
-// ConnContext runs before the first read. A future transport may attach a
-// pending state here, but must authenticate before exposing bytes to HTTP.
+// ConnContext runs before HTTP's first read. An authenticating listener must
+// complete this state before returning the connection from Accept.
 func configConnContext(ctx context.Context, conn net.Conn) context.Context {
 	if c, ok := conn.(interface{ configAuthState() *configAuth }); ok {
 		return context.WithValue(ctx, configAuthKey{}, c.configAuthState())
@@ -144,7 +145,7 @@ func leaseConfigContext(ctx context.Context, required bool) (context.Context, fu
 	return context.WithValue(ctx, configLeaseKey{}, lease), lease.close, nil
 }
 
-// Borrow only during the synchronous Check/Start policy/preparation call. Do
+// Borrow only during a synchronous privileged RPC/policy/preparation call. Do
 // not retain the peer, close it, or put it in process-wide Helper options.
 func configPeerFromContext(ctx context.Context) (configPeer, error) {
 	lease, ok := ctx.Value(configLeaseKey{}).(*configLease)
@@ -154,10 +155,9 @@ func configPeerFromContext(ctx context.Context) (configPeer, error) {
 	return lease.peer, nil
 }
 
-// Future native authenticators embed this carrier and complete/fail its state
-// on a locked thread before their first Read returns any HTTP bytes. Wrapping
-// a connection alone does not authenticate it. The default transports are not
-// switched to this carrier in this PR.
+// Native authenticators complete the carrier before Accept returns any HTTP
+// connection. Wrapping alone does not authenticate it; the default legacy
+// Windows transport is not switched until its coordinated SQOS/name migration.
 type configAuthConn struct {
 	net.Conn
 	auth     *configAuth

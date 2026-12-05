@@ -83,14 +83,34 @@ type requestConfigCore interface {
 	StartContext(context.Context, []byte) error
 }
 
+// requestAuthorizer is optional and runs before decoding any route's body.
+// It keeps transport identity out of Core and the wire schema. The release
+// must cover dispatch and response encoding, including cancellation.
+type requestAuthorizer interface {
+	RPCContext(context.Context, string) (context.Context, func(), error)
+}
+
 // Handler serves c. Config checks (what the core may be told to run) are
 // the caller's: wrap Start and Check with a filter before passing c here.
 func Handler(c core.Core) http.Handler {
 	mux := http.NewServeMux()
 	h := func(path string, fn func(r *http.Request) (any, error)) {
 		mux.HandleFunc("POST "+path, func(w http.ResponseWriter, r *http.Request) {
-			v, err := fn(r)
 			w.Header().Set("Content-Type", "application/json")
+			var v any
+			var err error
+			if a, ok := c.(requestAuthorizer); ok {
+				var ctx context.Context
+				var release func()
+				ctx, release, err = a.RPCContext(r.Context(), path)
+				if err == nil {
+					defer release()
+					r = r.WithContext(ctx)
+				}
+			}
+			if err == nil {
+				v, err = fn(r)
+			}
 			if err != nil {
 				w.WriteHeader(http.StatusInternalServerError)
 				_ = json.NewEncoder(w).Encode(errResp{Error: err.Error()})

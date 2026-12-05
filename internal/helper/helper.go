@@ -64,8 +64,11 @@ type Options struct {
 	// requireConfigAuth is set for production Windows even while its total
 	// activation gate remains closed. No missing state/identity fallback.
 	requireConfigAuth bool
-	authorizeConfig   func(context.Context, []byte) error
-	ready             func()
+	// authenticatePipe opts into the native accept boundary. Production stays
+	// on the legacy health-only transport until the SQOS/protected-name migration.
+	authenticatePipe bool
+	authorizeConfig  func(context.Context, []byte) error
+	ready            func()
 }
 
 // Serve runs the helper until ctx ends; it stops the core on the way out.
@@ -131,6 +134,16 @@ type filtered struct {
 	// prepare is a request-aware seam for future platform input authorization.
 	// The current default keeps platform preparation, including Windows denial.
 	prepare func(context.Context, []byte) (preparedConfig, error)
+}
+
+// RPCContext covers every registered RPC before its body is decoded, including
+// read-only routes which expose the privileged core's state. /info alone is
+// the explicit legacy health role: no configuration, network I/O or mutation.
+func (f *filtered) RPCContext(ctx context.Context, path string) (context.Context, func(), error) {
+	if path == "/info" {
+		return ctx, func() {}, nil
+	}
+	return leaseConfigContext(ctx, f.requireConfigAuth)
 }
 
 // SetLogSink passes the core's log lines on (remote.Handler serves them
