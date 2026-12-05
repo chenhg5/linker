@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -34,6 +35,12 @@ type destMember struct {
 
 func newDestMember(tag string, delay func(host string) (time.Duration, error)) *destMember {
 	return &destMember{Adapter: outbound.NewAdapter("fake", tag, []string{N.NetworkTCP, N.NetworkUDP}, nil), delay: delay, dials: map[string]int{}}
+}
+
+// tcpOnly makes a member that carries TCP only.
+func (f *destMember) tcpOnly() *destMember {
+	f.Adapter = outbound.NewAdapter("fake", f.Tag(), []string{N.NetworkTCP}, nil)
+	return f
 }
 
 func (f *destMember) host(dest M.Socksaddr) string {
@@ -459,33 +466,75 @@ func TestSmartRate(t *testing.T) {
 		t.Fatalf("plain %.1f, slow %.1f", plain, s)
 	}
 
-	// The connection reports it when it closes.
-	got := make(chan float64, 1)
-	c := &smartConn{done: func(bps float64) { got <- bps }}
-	x, y := net.Pipe()
-	c.CounterConn = newCounter(x, c.count)
-	go func() {
-		buf := make([]byte, 64<<10)
-		for range 10 {
-			_, _ = y.Write(buf)
-			time.Sleep(150 * time.Millisecond)
-		}
-		_ = y.Close()
-	}()
-	buf := make([]byte, 64<<10)
-	for {
-		if _, err := c.Read(buf); err != nil {
-			break
-		}
+	// An old speed fades toward no effect.
+	var old smartHistory
+	old.results = h.results
+	old.addRate(smartRate{at: now.Add(-3 * smartHalfLife), bps: 20 << 20})
+	if s := old.score(now).Score; s <= plain || s >= plain*1.1 {
+		t.Fatalf("plain %.1f, with an old fast speed %.1f", plain, s)
 	}
-	_ = c.Close()
-	select {
-	case bps := <-got:
-		if bps <= 0 {
-			t.Fatalf("speed %v", bps)
+}
+
+// A connection reports the speed of its fastest burst of back-to-back
+// reads; one the app reads slowly or that sits mostly idle reports
+// nothing.
+func TestSmartConnBursts(t *testing.T) {
+	run := func(reads func(c *smartConn, t0 time.Time)) (float64, bool) {
+		var got []float64
+		c := &smartConn{done: func(bps float64) { got = append(got, bps) }}
+		x, _ := net.Pipe()
+		c.CounterConn = newCounter(x, c.count)
+		reads(c, time.Unix(1000, 0))
+		_ = c.Close()
+		_ = c.Close() // reported once
+		if len(got) > 1 {
+			t.Fatalf("reported %d times", len(got))
 		}
-	default:
-		t.Fatal("no speed reported")
+		if len(got) == 0 {
+			return 0, false
+		}
+		return got[0], true
+	}
+	// 8 MB in 1 s, reads every 2 ms: 8 MB/s (minus the first read).
+	bps, ok := run(func(c *smartConn, t0 time.Time) {
+		for k := range 501 {
+			c.countAt(t0.Add(time.Duration(k)*2*time.Millisecond), 16<<10)
+		}
+	})
+	if !ok || bps < 7.5*(1<<20) || bps > 8.5*(1<<20) {
+		t.Fatalf("burst: %v %v", bps, ok)
+	}
+	// A long, mostly idle connection: 16 KB every 200 ms for an hour.
+	if bps, ok := run(func(c *smartConn, t0 time.Time) {
+		for k := range 18000 {
+			c.countAt(t0.Add(time.Duration(k)*200*time.Millisecond), 16<<10)
+		}
+	}); ok {
+		t.Fatalf("idle connection reported %v", bps)
+	}
+	// A short burst (300 ms) is not enough, however fast.
+	if bps, ok := run(func(c *smartConn, t0 time.Time) {
+		for k := range 150 {
+			c.countAt(t0.Add(time.Duration(k)*2*time.Millisecond), 64<<10)
+		}
+	}); ok {
+		t.Fatalf("short burst reported %v", bps)
+	}
+	// The best burst counts: a slow start, then a fast stretch.
+	bps, ok = run(func(c *smartConn, t0 time.Time) {
+		at := t0
+		for range 300 { // 1 MB/s for 3 s
+			at = at.Add(10 * time.Millisecond)
+			c.countAt(at, 10<<10)
+		}
+		at = at.Add(time.Second) // a pause ends the burst
+		for range 400 {          // then 8 MB/s for 0.8 s
+			at = at.Add(2 * time.Millisecond)
+			c.countAt(at, 16<<10)
+		}
+	})
+	if !ok || bps < 7*(1<<20) {
+		t.Fatalf("best burst: %v %v", bps, ok)
 	}
 }
 
@@ -511,17 +560,48 @@ func TestSmartCheckCapped(t *testing.T) {
 	second := g.checkSetLocked(g.clock, false)
 	all := g.checkSetLocked(g.clock, true)
 	g.mu.Unlock()
-	if len(first) != smartCheckBest+smartCheckRotate || len(second) != len(first) || len(all) != 30 {
+	// The current member (0), the 6 best others (1–6), 6 in turn.
+	if len(first) != 1+smartCheckBest+smartCheckRotate || len(second) != len(first) || len(all) != 30 {
 		t.Fatalf("sizes %d %d %d", len(first), len(second), len(all))
 	}
-	for i := range smartCheckBest {
+	for i := range 1 + smartCheckBest {
 		if first[i] != i || second[i] != i {
-			t.Fatalf("best not tested: %v / %v", first, second)
+			t.Fatalf("current and best not tested: %v / %v", first, second)
 		}
 	}
 	// The rotating part moves on between rounds.
-	if first[smartCheckBest] == second[smartCheckBest] {
+	if first[1+smartCheckBest] == second[1+smartCheckBest] {
 		t.Fatalf("no rotation: %v then %v", first, second)
+	}
+}
+
+// The first round in a big group (and the one after a reload, which
+// starts a new group) tests every member: none is known yet.
+func TestSmartFirstCheckTestsAll(t *testing.T) {
+	var members []*destMember
+	for i := range 30 {
+		members = append(members, newDestMember(fmt.Sprintf("n%02d", i), func(string) (time.Duration, error) { return 0, nil }))
+	}
+	g := newTestSmart(t, members...)
+	g.mu.Lock()
+	set := g.checkSetLocked(g.clock, false)
+	g.mu.Unlock()
+	if len(set) != 30 {
+		t.Fatalf("first round tests %d of 30", len(set))
+	}
+	// A member added untested (or never answered yet) is tested in the
+	// next round too, besides the usual ones.
+	lat := make([]int, 30)
+	for i := range lat {
+		lat[i] = 10 + i
+	}
+	g.seed(lat...)
+	g.mu.Lock()
+	g.hist[29] = smartHistory{}
+	set = g.checkSetLocked(g.clock, false)
+	g.mu.Unlock()
+	if !slices.Contains(set, 29) || len(set) != 1+1+smartCheckBest+smartCheckRotate {
+		t.Fatalf("round after a new member: %v", set)
 	}
 }
 
@@ -601,5 +681,80 @@ rules:
 		if g.Name == "Proxy" && (g.Selected != "Auto" || g.Now != "DIRECT") {
 			t.Fatalf("Proxy: selected %q, now %q", g.Selected, g.Now)
 		}
+	}
+}
+
+// Any number of failures to one destination (a site that refuses a line,
+// or an app opening many connections to it at once) take the member down
+// for that destination only; failures to different destinations in a row
+// take it down for the whole group.
+func TestSmartOneSiteNeverTakesAMemberDown(t *testing.T) {
+	a := newDestMember("A", func(string) (time.Duration, error) { return ms(1), nil })
+	b := newDestMember("B", func(string) (time.Duration, error) { return ms(1), nil })
+	g := newTestSmart(t, a, b)
+	g.seed(5, 30)
+	refused := errors.New("connection refused")
+	g.mu.Lock()
+	d := g.dests.get("blocks-a.example")
+	g.mu.Unlock()
+	var wg sync.WaitGroup
+	for range 6 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			g.result(context.Background(), d, 0, N.NetworkTCP, 0, refused)
+		}()
+	}
+	wg.Wait()
+	if sc, _ := g.Scores(); sc["A"].Down || sc["A"].Failures != 1 {
+		t.Fatalf("one site's failures: %+v", sc["A"])
+	}
+	if p := g.plan("blocks-a.example", N.NetworkTCP); p.first != 1 {
+		t.Fatalf("the site still on A: %+v", p)
+	}
+	if p := g.plan("other.example", N.NetworkTCP); p.first != 0 {
+		t.Fatalf("another site moved: %+v", p)
+	}
+	// Two more sites fail on A, one after the other: down everywhere.
+	for _, k := range []string{"two.example", "three.example"} {
+		g.mu.Lock()
+		d := g.dests.get(k)
+		g.mu.Unlock()
+		g.result(context.Background(), d, 0, N.NetworkTCP, 0, refused)
+	}
+	if sc, _ := g.Scores(); !sc["A"].Down {
+		t.Fatalf("failures to three sites: %+v", sc["A"])
+	}
+	if p := g.plan("fresh.example", N.NetworkTCP); p.first != 1 {
+		t.Fatalf("a new site on a member down everywhere: %+v", p)
+	}
+}
+
+// A UDP flow to a site whose member carries no UDP goes elsewhere for
+// that flow only: the site's TCP connections keep their member.
+func TestSmartNetworkDoesNotMoveTheSite(t *testing.T) {
+	a := newDestMember("A", func(string) (time.Duration, error) { return 0, nil }).tcpOnly()
+	b := newDestMember("B", func(string) (time.Duration, error) { return 0, nil })
+	g := newTestSmart(t, a, b)
+	g.seed(5, 30)
+	if p := g.plan("video.example", N.NetworkTCP); p.first != 0 {
+		t.Fatalf("TCP: %+v", p)
+	}
+	if p := g.plan("video.example", N.NetworkUDP); p.first != 1 || p.second != -1 {
+		t.Fatalf("UDP: %+v", p)
+	}
+	g.mu.Lock()
+	d := g.dests.peek("video.example")
+	cur, switched := d.cur, d.switched
+	g.mu.Unlock()
+	if cur != 0 {
+		t.Fatalf("UDP moved the site to %d", cur)
+	}
+	g.wait(time.Second)
+	if p := g.plan("video.example", N.NetworkTCP); p.first != 0 {
+		t.Fatalf("TCP after UDP: %+v", p)
+	}
+	if d.switched != switched {
+		t.Fatal("the site's cooldown restarted")
 	}
 }

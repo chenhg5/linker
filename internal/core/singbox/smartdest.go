@@ -33,10 +33,12 @@ const (
 	// smartExplore is the share of new connections to a destination with
 	// results that try the runner-up instead, to keep learning.
 	smartExplore = 0.05
-	// A connection that read at least smartRateBytes over at least
-	// smartRateTime reports its speed (bytes/s).
+	// A connection reports its download speed from bursts of reads that
+	// arrive back to back (no pause of smartBurstGap), last at least
+	// smartBurstTime and move at least smartRateBytes (see smartConn).
 	smartRateBytes = 256 << 10
-	smartRateTime  = time.Second
+	smartBurstGap  = 50 * time.Millisecond
+	smartBurstTime = 500 * time.Millisecond
 )
 
 // smartRacing turns TCP connect racing on (tests turn it off).

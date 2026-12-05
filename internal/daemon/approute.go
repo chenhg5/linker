@@ -289,18 +289,39 @@ func isAutoGroup(g profile.Group) bool {
 	return (g.Type == profile.GroupSmart || g.Type == profile.GroupURLTest || g.Pick == profile.PickSpeed) && (g.IncludeAll || g.Country != "")
 }
 
-// migrateAutoGroups turns the automatic groups earlier Linkers made (a
-// url-test group, then a select group picked by a daily download test)
-// into smart groups, which choose per destination from real connections.
-// Only that shape is touched: over every node or one country's nodes,
-// with no members listed by hand. It reports whether p changed.
+// autoGroupName matches the names ensureAutoGroup gives: "Auto", "Auto
+// US", and with a number when the name was taken ("Auto 2", "Auto US 2").
+var autoGroupName = regexp.MustCompile(`^Auto( [A-Z]{2})?( [0-9]+)?$`)
+
+// madeByLinker reports whether g has exactly the shape an earlier Linker
+// gave its automatic groups: a url-test group, or a select group picked
+// by speed, named as ensureAutoGroup names them, over every node or one
+// country's nodes, with nothing set by hand (members, subscriptions, a
+// filter, a test URL, interval, tolerance or timeout). A group imported
+// from Clash or written by hand has at least one of those, or another
+// name, and is left alone.
+func madeByLinker(g profile.Group) bool {
+	old := (g.Type == profile.GroupURLTest && g.Pick == "") || (g.Type == profile.GroupSelect && g.Pick == profile.PickSpeed)
+	if !old || !autoGroupName.MatchString(g.Name) {
+		return false
+	}
+	if g.IncludeAll == (g.Country != "") {
+		return false // exactly one of: every node, or one country
+	}
+	if g.Country != "" && !strings.HasPrefix(g.Name, "Auto "+strings.ToUpper(g.Country)) {
+		return false
+	}
+	return len(g.Proxies) == 0 && len(g.Use) == 0 && g.Filter == "" && g.URL == "" && g.Interval == "" && g.Tolerance == 0 && g.Timeout == 0 && g.Strategy == ""
+}
+
+// migrateAutoGroups turns the automatic groups earlier Linkers made into
+// smart groups, which choose per destination from real connections. Only
+// groups madeByLinker are touched. It reports whether p changed.
 func migrateAutoGroups(p *profile.Profile) bool {
 	changed := false
 	for i, g := range p.Groups {
-		old := (g.Type == profile.GroupURLTest && g.Pick == "") || (g.Type == profile.GroupSelect && g.Pick == profile.PickSpeed)
-		if old && (g.IncludeAll || g.Country != "") && len(g.Proxies) == 0 && len(g.Use) == 0 && g.Filter == "" {
+		if madeByLinker(g) {
 			p.Groups[i].Type, p.Groups[i].Pick = profile.GroupSmart, ""
-			p.Groups[i].Tolerance = 0
 			changed = true
 		}
 	}

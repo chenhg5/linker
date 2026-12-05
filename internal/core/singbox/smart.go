@@ -8,7 +8,6 @@ import (
 	"slices"
 	"sort"
 	"sync"
-	"sync/atomic"
 	"time"
 
 	"github.com/sagernet/sing-box/adapter"
@@ -156,12 +155,15 @@ func (s *smart) poke() {
 }
 
 // A health check round in a group of more than smartCheckBest +
-// smartCheckRotate members tests the current member, the best-scoring
-// ones up to smartCheckBest, and smartCheckRotate others in turn, so a
-// group over hundreds of nodes does not test them all every interval.
+// smartCheckRotate members tests every member not tested yet (all of them
+// in the first round, and after a reload), the current member, the
+// smartCheckBest best-scoring others and smartCheckRotate more in turn, so
+// a group over hundreds of nodes does not test them all every interval.
+// At most smartCheckParallel tests run at once.
 const (
-	smartCheckBest   = 6
-	smartCheckRotate = 6
+	smartCheckBest     = 6
+	smartCheckRotate   = 6
+	smartCheckParallel = 16
 )
 
 // checkSetLocked is which members a round tests (all of them when asked).
@@ -181,19 +183,21 @@ func (s *smart) checkSetLocked(now time.Time, all bool) []int {
 			out = append(out, i)
 		}
 	}
-	add(s.cur)
 	scores := s.scoresLocked(now)
+	for i, sc := range scores {
+		if !sc.Known {
+			add(i)
+		}
+	}
+	add(s.cur)
 	byScore := make([]int, 0, n)
 	for i, sc := range scores {
-		if sc.Known && !sc.Down {
+		if sc.Known && !sc.Down && i != s.cur {
 			byScore = append(byScore, i)
 		}
 	}
 	sort.SliceStable(byScore, func(a, b int) bool { return scores[byScore[a]].Score > scores[byScore[b]].Score })
-	for _, i := range byScore {
-		if len(out) >= smartCheckBest {
-			break
-		}
+	for _, i := range byScore[:min(smartCheckBest, len(byScore))] {
 		add(i)
 	}
 	for k, added := 0, 0; k < n && added < smartCheckRotate; k++ {
@@ -231,11 +235,18 @@ func (s *smart) check(ctx context.Context, all bool) {
 	}
 	results := make([]result, len(s.members))
 	var wg sync.WaitGroup
+	slots := make(chan struct{}, smartCheckParallel)
 	for _, i := range set {
 		ob := s.members[i]
 		wg.Add(1)
 		go func(i int, ob adapter.Outbound) {
 			defer wg.Done()
+			select {
+			case slots <- struct{}{}:
+				defer func() { <-slots }()
+			case <-ctx.Done():
+				return
+			}
 			tctx, cancel := context.WithTimeout(ctx, s.timeout)
 			defer cancel()
 			ms, err := urltest.URLTest(tctx, s.link, ob)
@@ -369,30 +380,36 @@ func (s *smart) plan(key, network string) smartPlan {
 		return smartPlan{first: first, second: s.runnerUp(group, first, network), wait: raceDelay(group[first].Latency)}
 	}
 	d := s.dests.get(key)
+	// The destination's member is decided on its scores whatever the
+	// network; a member that cannot carry this connection's network is
+	// passed over for this connection only, so a UDP flow to a site never
+	// moves where its TCP connections go (or the other way round).
+	all := make([]smartScore, len(group))
 	scores := make([]smartScore, len(group))
 	for i := range group {
-		scores[i] = smartDestScore(group[i], d.hist[i], now)
+		all[i] = smartDestScore(group[i], d.hist[i], now)
+		scores[i] = all[i]
 		if !s.carries(i, network) {
 			scores[i].Down = true
 		}
 	}
-	if d.cur < 0 || d.cur >= len(scores) {
+	if d.cur < 0 || d.cur >= len(all) {
 		// A new destination starts on the group's member, and keeps it
 		// for the cooldown unless it fails there.
-		d.cur, d.switched = s.pickLocked(network), now
-		if d.cur < 0 {
-			return smartPlan{first: -1, second: -1}
-		}
+		d.cur, d.switched = s.cur, now
 	}
-	if next, _ := smartDecide(d.cur, scores, now, d.switched); next >= 0 && next != d.cur {
+	if next, _ := smartDecide(d.cur, all, now, d.switched); next >= 0 && next != d.cur {
 		d.cur, d.switched = next, now
 	}
-	p := smartPlan{first: d.cur, second: s.runnerUp(scores, d.cur, network), dest: d}
+	p := smartPlan{first: d.cur, dest: d}
 	if !s.carries(p.first, network) {
-		if i := s.pickLocked(network); i >= 0 {
-			p.first = i
+		if p.first = s.runnerUp(scores, -1, network); p.first < 0 {
+			if p.first = s.pickLocked(network); p.first < 0 {
+				return smartPlan{first: -1, second: -1}
+			}
 		}
 	}
+	p.second = s.runnerUp(scores, p.first, network)
 	if p.second >= 0 && d.hasResults() && s.rnd() < smartExplore {
 		p.first, p.second = p.second, p.first
 	}
@@ -405,10 +422,12 @@ func (s *smart) plan(key, network string) smartPlan {
 // app closed or canceled say nothing about the member. A UDP "connection"
 // opens without talking to the server, so only its failures count.
 //
-// A failure to a destination counts against the member there, and in the
-// group's run of failures (smartMaxFailures in a row, across destinations,
-// take it down everywhere), but not in its success rate over the group:
-// a line that one site refuses is no worse for the others.
+// A failure to a destination counts against the member there. In the
+// group's run of failures it counts once per destination: failures to
+// smartMaxFailures different destinations in a row take the member down
+// everywhere, while a site that refuses it (however many connections the
+// app opens to it) does not. It never counts in the member's success rate
+// over the group: a line that one site refuses is no worse for the others.
 func (s *smart) result(ctx context.Context, d *smartDest, i int, network string, took time.Duration, err error) {
 	if err != nil && E.IsClosedOrCanceled(err) {
 		return
@@ -421,7 +440,13 @@ func (s *smart) result(ctx context.Context, d *smartDest, i int, network string,
 	switch {
 	case err != nil && d != nil:
 		s.logger.ErrorContext(ctx, err)
-		h.failures++
+		if !slices.Contains(h.failDests, d.key) {
+			h.failDests = append(h.failDests, d.key)
+			if len(h.failDests) > 2*smartMaxFailures {
+				h.failDests = h.failDests[1:]
+			}
+			h.failures++
+		}
 		d.history(i).add(smartResult{at: now})
 		s.decideLocked(now)
 		return
@@ -429,7 +454,7 @@ func (s *smart) result(ctx context.Context, d *smartDest, i int, network string,
 		s.logger.ErrorContext(ctx, err)
 		r = smartResult{at: now}
 	case network == N.NetworkUDP:
-		h.failures = 0
+		h.failures, h.failDests = 0, nil
 		if d != nil {
 			d.history(i).failures = 0
 		}
@@ -455,14 +480,21 @@ func (s *smart) rate(d *smartDest, i int, bps float64) {
 	}
 }
 
-// smartConn counts what a TCP connection reads, and when it closes after
-// moving enough over long enough, reports its speed. Counting goes
+// smartConn counts what a TCP connection reads and, when it closes,
+// reports the fastest burst it saw: reads arriving back to back (no pause
+// of smartBurstGap) for at least smartBurstTime that moved at least
+// smartRateBytes. A connection the app reads slowly or that sits idle
+// (a websocket, a push channel) has no such burst and reports nothing, so
+// only the line's speed is measured, not the app's pace. Counting goes
 // through sing's counter conn, so copying keeps its fast paths.
 type smartConn struct {
 	*bufio.CounterConn
-	bytes, first, last atomic.Int64
-	once               sync.Once
-	done               func(bps float64)
+	mu          sync.Mutex
+	start, last time.Time // the current burst
+	n           int64     // bytes in it after its first read
+	best        float64   // bytes/s of the fastest burst so far
+	once        sync.Once
+	done        func(bps float64)
 }
 
 func (s *smart) wrap(conn net.Conn, d *smartDest, i int) net.Conn {
@@ -471,18 +503,31 @@ func (s *smart) wrap(conn net.Conn, d *smartDest, i int) net.Conn {
 	return c
 }
 
-func (c *smartConn) count(n int64) {
-	now := time.Now().UnixNano()
-	c.first.CompareAndSwap(0, now)
-	c.last.Store(now)
-	c.bytes.Add(n)
+func (c *smartConn) count(n int64) { c.countAt(time.Now(), n) }
+
+func (c *smartConn) countAt(now time.Time, n int64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.start.IsZero() || now.Sub(c.last) >= smartBurstGap {
+		// A new burst: its first read only marks the start (those bytes
+		// arrived before it).
+		c.start, c.last, c.n = now, now, 0
+		return
+	}
+	c.n += n
+	c.last = now
+	if d := now.Sub(c.start); d >= smartBurstTime && c.n >= smartRateBytes {
+		c.best = max(c.best, float64(c.n)/d.Seconds())
+	}
 }
 
 func (c *smartConn) Close() error {
 	c.once.Do(func() {
-		span := time.Duration(c.last.Load() - c.first.Load())
-		if n := c.bytes.Load(); n >= smartRateBytes && span >= smartRateTime {
-			c.done(float64(n) / span.Seconds())
+		c.mu.Lock()
+		best := c.best
+		c.mu.Unlock()
+		if best > 0 {
+			c.done(best)
 		}
 	})
 	return c.CounterConn.Close()

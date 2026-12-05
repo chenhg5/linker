@@ -64,6 +64,7 @@ type smartHistory struct {
 	results    []smartResult // oldest first, at most limit (0: smartSamples)
 	rates      []smartRate   // oldest first, at most smartRates
 	failures   int           // real connection failures in a row
+	failDests  []string      // the destinations of those failures (smart.result counts each once)
 	testFailed bool          // the latest health check failed
 	limit      int
 }
@@ -89,7 +90,7 @@ func (h *smartHistory) add(r smartResult) {
 	}
 	switch {
 	case r.ok:
-		h.failures, h.testFailed = 0, false
+		h.failures, h.testFailed, h.failDests = 0, false, nil
 	case r.test:
 		h.testFailed = true
 	default:
@@ -168,27 +169,31 @@ func (h *smartHistory) score(now time.Time) smartScore {
 		latency = s.Latency
 	}
 	s.Score = 100 * s.Smoothed * s.Smoothed * smartLatencyRef / (smartLatencyRef + latency)
-	if s.Rate = h.rate(now); s.Rate > 0 {
+	var w float64
+	if s.Rate, w = h.rate(now); s.Rate > 0 {
 		// 0.5 + 0.5·R/(R+ref) is 0.75 at the reference speed: divided by
-		// that, between ⅔ and 4⁄3.
-		s.Score *= (0.5 + 0.5*s.Rate/(s.Rate+smartRateRef)) / 0.75
+		// that, between ⅔ and 4⁄3. Old speeds fade: with less than one
+		// fresh speed's weight, the factor moves toward 1 in proportion.
+		f := (0.5 + 0.5*s.Rate/(s.Rate+smartRateRef)) / 0.75
+		s.Score *= 1 + (f-1)*min(w, 1)
 	}
 	return s
 }
 
 // rate is the weighted mean download speed of long connections, weighed
-// like results; 0 when none.
-func (h *smartHistory) rate(now time.Time) float64 {
-	var w, sum float64
+// like results, and the total weight (about how many recent speeds); 0
+// when none.
+func (h *smartHistory) rate(now time.Time) (bps, weight float64) {
+	var sum float64
 	for _, r := range h.rates {
 		x := math.Pow(0.5, float64(max(now.Sub(r.at), 0))/float64(smartHalfLife))
-		w += x
+		weight += x
 		sum += x * r.bps
 	}
-	if w == 0 {
-		return 0
+	if weight == 0 {
+		return 0, 0
 	}
-	return sum / w
+	return sum / weight, weight
 }
 
 // smartMove is why decide changed the member.
