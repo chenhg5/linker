@@ -244,6 +244,82 @@ func TestTailscaleDNSPolicyCacheAndNoFallback(t *testing.T) {
 	}
 }
 
+// An IPv4 DNS transport can carry AAAA data. Test positive answers, not
+// just NOERROR: a live Quad100 resolver may legitimately return no records.
+func TestTailscaleDNSPolicyReturnsAAAA(t *testing.T) {
+	const addr = "fd7a:115c:a1e0::9"
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, q *dns.Msg) {
+		r := new(dns.Msg)
+		r.SetReply(q)
+		if len(q.Question) == 1 && q.Question[0].Qtype == dns.TypeAAAA {
+			r.Answer = []dns.RR{&dns.AAAA{
+				Hdr:  dns.RR_Header{Name: q.Question[0].Name, Rrtype: dns.TypeAAAA, Class: dns.ClassINET, Ttl: 60},
+				AAAA: net.ParseIP(addr),
+			}}
+		}
+		_ = w.WriteMsg(r)
+	})}
+	go func() { _ = srv.ActivateAndServe() }()
+	t.Cleanup(func() { _ = srv.Shutdown() })
+
+	cfg := compileProfile(t, fmt.Sprintf(`
+mode: rule
+dns:
+  direct: ["udp://%s"]
+  policy:
+    - {match: tail.test, server: udp://100.100.100.100}
+tun_preserve_tailscale: true
+groups:
+  - {name: Proxy, type: select, proxies: [DIRECT]}
+rules:
+  - MATCH,Proxy
+`, dnsStub(t, "203.0.113.8")), compile.Options{Platform: compile.PlatformDarwin})
+	ctx := boxContext(context.Background(), nil)
+	registry := service.FromContext[adapter.DNSTransportRegistry](ctx).(*boxdns.TransportRegistry)
+	boxdns.RegisterTransport[tailscaleDNSOptions](registry, compile.TypeTailscaleDNS,
+		func(ctx context.Context, logger log.ContextLogger, tag string, o tailscaleDNSOptions) (adapter.DNSTransport, error) {
+			tr, err := newTailscaleDNS(ctx, logger, tag, o)
+			if err != nil {
+				return nil, err
+			}
+			tr.(*tailscaleDNS).dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
+				return (&net.Dialer{}).DialContext(ctx, network, pc.LocalAddr().String())
+			}
+			return tr, nil
+		})
+	opts, err := parse(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Run just the DNS router; no system listener, TUN, or user profile.
+	opts.Inbounds = nil
+	opts.Route.AutoDetectInterface = false
+	opts.Route.FindProcess = false
+	b, err := box.New(box.Options{Options: opts, Context: ctx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer b.Close()
+	if err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	defer cancel()
+	q := new(dns.Msg)
+	q.SetQuestion("peer.tail.test.", dns.TypeAAAA)
+	r, err := service.FromContext[adapter.DNSRouter](ctx).Exchange(ctx, q, adapter.DNSQueryOptions{})
+	if err != nil || r == nil || r.Rcode != dns.RcodeSuccess || len(r.Answer) != 1 {
+		t.Fatalf("protected AAAA query: %v, %v", r, err)
+	}
+	if rr, ok := r.Answer[0].(*dns.AAAA); !ok || !rr.AAAA.Equal(net.ParseIP(addr)) {
+		t.Fatalf("protected AAAA answer: %v, want %s", r.Answer[0], addr)
+	}
+}
+
 func testTailscaleDNSCache(t *testing.T, primary bool) {
 	target := dnsStub(t, "100.80.0.9")
 	ordinary, stopOrdinary := startDNSStub(t, "203.0.113.8")
