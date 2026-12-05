@@ -532,8 +532,9 @@ Modern VMess requires vmess-aead=true. Supported transports include TCP and WS,
 with TLS options, and TUIC v5 uses uuid/password; TUIC v4 is reported as
 unsupported. Snell maps psk, version (4/5/6), obfs and obfs-host to the shared
 node model; Snell v5 uses the core's v4 compatibility mode with a warning.
-Load-balance maps to the native group type;
-underlying-proxy on a node maps to via. HTTP(S) policy-path resources become
+Load-balance maps to the native group type. The include-all-proxies group
+option accepts true/false and 1/0. Underlying-proxy on a node maps to via.
+HTTP(S) policy-path resources become
 ordinary subscriptions with masked URLs and the existing retry/backoff mechanism.
 Their bodies may be Surge policy lists or complete Proxy sections; subscription
 node chains cannot be retained and are reported. Until the first nodes arrive,
