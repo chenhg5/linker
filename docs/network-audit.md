@@ -119,6 +119,12 @@ TCP/UDP name. A `no-resolve` IP condition does not request DNS for matching;
 when the selected connection needs an address, its DNS policy still applies.
 The answer is used to dial and cannot change the selected rule.
 
+This setting protects tailnet traffic, not the external client's coordination
+or DERP relay connections. If enhanced-mode Fake IP interferes with those
+connections, use `dns.policy` to return real answers for the affected names
+via a resolver that works without the tailnet. The setting does not discover
+or exempt public or custom DERP names automatically.
+
 ## Recorded changes and DNS recovery
 
 The updated Helper stores private, atomic records in its own data directory:
