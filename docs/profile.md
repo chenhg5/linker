@@ -532,6 +532,11 @@ Modern VMess requires vmess-aead=true. Supported transports include TCP and WS,
 with TLS options, and TUIC v5 uses uuid/password; TUIC v4 is reported as
 unsupported. Snell maps psk, version (4/5/6), obfs and obfs-host to the shared
 node model; Snell v5 uses the core's v4 compatibility mode with a warning.
+VLESS TCP policies support TLS and REALITY, including the Vision flow.
+Versioned Chromium and Apple client fingerprints map to the core's Chrome
+and Safari presets with a warning. REALITY uses the Chrome preset if no
+fingerprint is specified. VLESS Encryption and other VLESS transports are
+reported as unsupported.
 Load-balance maps to the native group type;
 underlying-proxy on a node maps to via. HTTP(S) policy-path resources become
 ordinary subscriptions with masked URLs and the existing retry/backoff mechanism.
