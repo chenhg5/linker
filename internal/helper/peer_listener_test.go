@@ -3,9 +3,52 @@ package helper
 import (
 	"io"
 	"net"
+	"sync/atomic"
 	"testing"
 	"time"
 )
+
+type temporaryAcceptError struct{}
+
+func (temporaryAcceptError) Error() string   { return "temporary accept failure" }
+func (temporaryAcceptError) Temporary() bool { return true }
+
+type retryListener struct {
+	net.Listener
+	attempts atomic.Int32
+}
+
+func (l *retryListener) Accept() (net.Conn, error) {
+	if l.attempts.Add(1) == 1 {
+		return nil, temporaryAcceptError{}
+	}
+	return l.Listener.Accept()
+}
+
+func TestPeerListenerRetriesTemporaryAcceptFailure(t *testing.T) {
+	raw, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := newPeerListener(&retryListener{Listener: raw}, 1, func(c net.Conn) (net.Conn, error) { return c, nil })
+	defer l.Close()
+	client, err := net.Dial("tcp", raw.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer client.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() { c, _ := l.Accept(); accepted <- c }()
+	select {
+	case c := <-accepted:
+		if c == nil {
+			t.Fatal("temporary error permanently stopped the listener")
+		}
+		c.Close()
+	case <-time.After(3 * time.Second):
+		t.Fatal("temporary error was not retried")
+	}
+}
 
 func TestPeerListenerCompletesAuthenticationBeforeAccept(t *testing.T) {
 	raw, err := net.Listen("tcp", "127.0.0.1:0")

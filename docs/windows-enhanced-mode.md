@@ -302,8 +302,11 @@ return a context error. No active core is stopped merely because a client closes
 An internal opt-in native listener now authenticates before Accept returns to
 HTTP. At most eight workers each read one byte under a three-second deadline,
 then capture the NPFS effective client token on an isolated locked OS thread.
-It requires the exact owner, an identification impersonation token, at least
-Medium integrity, no AppContainer and no restrictions. It retains a separate
+It requires the exact owner, exactly **SecurityIdentification** (Impersonation
+and Delegation are rejected), at least Medium integrity, no AppContainer and no
+restricting SID list. UAC-filtered owners are permitted: removed privileges and
+deny-only groups are retained, rather than rejecting `TokenHasRestrictions`.
+The leased token must preserve those limits in future AccessCheck. It retains a separate
 query-only identification token and reverts before publishing the connection.
 A failed reversion rejects the peer and retires that locked OS thread. The
 preserved byte reaches HTTP only after success. Listener shutdown wakes pending
@@ -316,6 +319,10 @@ identification SQOS/protected-name and N-1 migration below passes. Native tests
 use isolated test pipes with explicit identification SQOS; they do not install
 a service or enable core. Its total `windowsConfigPolicy` gate stays closed,
 and no Windows input AccessCheck or private copy has been enabled.
+Native tests always exercise a filtered Medium client with denied admin-group
+use and removed privileges, and also exercise a genuine linked UAC Limited
+token when the host provides one. A host without UAC split tokens explicitly
+skips only the linked-token case; it is not genuine split-token acceptance.
 
 The connection owns one resource reference. Each in-flight operation owns a
 lease; closing/canceling a request or connection must not close a resource still

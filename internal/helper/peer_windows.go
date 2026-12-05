@@ -63,7 +63,7 @@ func authenticateWindowsPipe(c net.Conn, owner string) (net.Conn, error) {
 	}
 	wrapped := newConfigAuthConn(&prefixConn{Conn: c, prefix: bytes.NewReader(first[:])})
 	if err := wrapped.auth.complete(peer); err != nil {
-		wrapped.Close()
+		wrapped.auth.close() // caller owns the raw connection on failure
 		return nil, err
 	}
 	return wrapped, nil
@@ -94,7 +94,7 @@ func capturePipePeer(pipe windows.Handle, owner string) (*windowsPeer, error) {
 			if err == nil {
 				previous.Close()
 			}
-			done <- result{err: errConfigAuth}
+			done <- result{err: fmt.Errorf("%w: authentication thread already has a token (%v)", errConfigAuth, err)}
 			return
 		}
 		ok, _, callErr := impersonatePipeClient.Call(uintptr(pipe))
@@ -154,23 +154,26 @@ func validatePipeToken(token windows.Token, owner string) error {
 		{windows.TokenType, windows.TokenImpersonation},
 		{windows.TokenImpersonationLevel, windows.SecurityIdentification},
 		{tokenIsAppContainer, 0},
-		{windows.TokenHasRestrictions, 0},
 	} {
 		v, err := tokenDWORD(token, q.class)
 		if err != nil {
 			return err
 		}
 		if v != q.want {
-			return errConfigAuth
+			return fmt.Errorf("%w: token class %d requires %d, got %d", errConfigAuth, q.class, q.want, v)
 		}
 	}
+	// TokenHasRestrictions also describes privilege/group filtering, including
+	// unelevated UAC owners. It is not a sandbox/restricting-SID test. Permit
+	// that filtering and keep its deny-only groups/removed privileges in the
+	// retained token; future AccessCheck must use that exact token.
 	if restricted, err := token.IsRestricted(); err != nil || restricted {
-		return errConfigAuth
+		return fmt.Errorf("%w: restricting SID list or token query failure", errConfigAuth)
 	}
 	var size uint32
 	err = windows.GetTokenInformation(token, windows.TokenIntegrityLevel, nil, 0, &size)
 	if !errors.Is(err, windows.ERROR_INSUFFICIENT_BUFFER) || size < uint32(unsafe.Sizeof(windows.Tokenmandatorylabel{})) || size > 4096 {
-		return errConfigAuth
+		return fmt.Errorf("%w: invalid integrity label size", errConfigAuth)
 	}
 	buf := make([]byte, size)
 	if err := windows.GetTokenInformation(token, windows.TokenIntegrityLevel, &buf[0], size, &size); err != nil {
@@ -179,7 +182,7 @@ func validatePipeToken(token windows.Token, owner string) error {
 	label := (*windows.Tokenmandatorylabel)(unsafe.Pointer(&buf[0]))
 	sid := label.Label.Sid
 	if sid == nil || !sid.IsValid() || label.Label.Attributes&windows.SE_GROUP_INTEGRITY == 0 || sid.IdentifierAuthority() != windows.SECURITY_MANDATORY_LABEL_AUTHORITY || sid.SubAuthorityCount() != 1 || sid.SubAuthority(0) < mediumIntegrityRID {
-		return errConfigAuth
+		return fmt.Errorf("%w: integrity must be Medium or higher", errConfigAuth)
 	}
 	runtime.KeepAlive(buf)
 	return nil

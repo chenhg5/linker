@@ -29,15 +29,35 @@ func newPeerListener(ln net.Listener, limit int, authenticate func(net.Conn) (ne
 }
 
 func (l *peerListener) run() {
+	var retry time.Duration
 	for {
 		c, err := l.Listener.Accept()
 		if err != nil {
+			if temporary, ok := err.(interface{ Temporary() bool }); ok && temporary.Temporary() {
+				if retry == 0 {
+					retry = 5 * time.Millisecond
+				} else {
+					retry *= 2
+				}
+				if retry > time.Second {
+					retry = time.Second
+				}
+				timer := time.NewTimer(retry)
+				select {
+				case <-timer.C:
+					continue
+				case <-l.done:
+					timer.Stop()
+					return
+				}
+			}
 			l.mu.Lock()
 			l.err = err
 			l.mu.Unlock()
 			l.Close()
 			return
 		}
+		retry = 0
 		l.mu.Lock()
 		select {
 		case <-l.done:

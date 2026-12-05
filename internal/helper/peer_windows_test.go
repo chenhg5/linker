@@ -30,6 +30,19 @@ func nativePeerOwner(t *testing.T) string {
 
 func nativePeerAttempt(t *testing.T, level winio.PipeImpLevel, owner string) (net.Conn, <-chan net.Conn, <-chan error) {
 	t.Helper()
+	path, accepted, result := nativePeerEndpoint(t, owner)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	client, err := winio.DialPipeAccessImpLevel(ctx, path, windows.GENERIC_READ|windows.GENERIC_WRITE, level)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { client.Close() })
+	return client, accepted, result
+}
+
+func nativePeerEndpoint(t *testing.T, owner string) (string, <-chan net.Conn, <-chan error) {
+	t.Helper()
 	path := fmt.Sprintf(`\\.\pipe\linker-preview-auth-test-%d-%d`, os.Getpid(), nativePeerSequence.Add(1))
 	raw, err := localpipe.Listen(path, nativePeerOwner(t))
 	if err != nil {
@@ -47,14 +60,7 @@ func nativePeerAttempt(t *testing.T, level winio.PipeImpLevel, owner string) (ne
 		c, _ := l.Accept()
 		accepted <- c
 	}()
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	client, err := winio.DialPipeAccessImpLevel(ctx, path, windows.GENERIC_READ|windows.GENERIC_WRITE, level)
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { client.Close() })
-	return client, accepted, result
+	return path, accepted, result
 }
 
 func TestNativePipeIdentificationBindsTokenAndPreservesBytes(t *testing.T) {
