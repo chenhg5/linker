@@ -147,9 +147,9 @@ func SurgeForImport(body []byte) (*Profile, []ImportWarning, error) {
 					g.Filter = v
 				}
 			case "include-all-proxies":
-				if v == "true" {
+				if v == "true" || v == "1" {
 					g.IncludeAll = true
-				} else if v != "false" {
+				} else if v != "false" && v != "0" {
 					warn(e, "invalid include-all-proxies")
 					valid = false
 				}
