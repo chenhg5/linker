@@ -281,13 +281,37 @@ Revalidate after VPN reconnect, network changes, sleep/resume and worker upgrade
 
 ### M2a wiring constraints (design only)
 
-The current code has three boundaries that must change together:
+The native identity/transport boundaries below still need a coordinated change.
+Request-context plumbing now exists: the remote handler uses optional
+`CheckContext`/`StartContext` methods without changing `core.Core` or wire JSON;
+Helper `ConnContext` binds a trusted accepted-connection carrier's state. Each
+operation borrows a lease until policy, preparation and the core call return.
+Pending, failed, closed, missing and canceled identities fail before preparation
+when authentication is required. Unix keeps its existing kernel-UID boundary.
+
+Windows production requires connection authentication but the current default
+pipe does not produce this state. Its total `windowsConfigPolicy` gate remains
+closed too. This scaffolding does not capture or verify a Windows token, change
+the pipe namespace/SQOS, or authorize any file input. A trusted future transport
+must authenticate before returning any bytes to HTTP; merely wrapping a
+connection is not authentication.
+
+The connection owns one resource reference. Each in-flight operation owns a
+lease; closing/canceling a request or connection must not close a resource still
+borrowed by preparation/core work. New leases are forbidden after connection
+close. Success/failure publication is final, and rejected late resource delivery
+is disposed. No resource is put in shared Helper options or serialized JSON.
+Borrowed identity access is synchronous; retaining it beyond the operation is
+unsupported. Context cancellation does not interrupt the ordinary Core's
+non-contextual methods: the lease stays held until those calls return.
+
+The remaining boundaries are:
 
 | Location | Required design change |
 |---|---|
 | `internal/localpipe/pipe_windows.go`, `service_windows.go` | Accept only the fixed protected service names; use a client CreateFile path with explicit identification SQOS and reduced access rights. Keep SCM/server-process verification before sending private configuration. The current go-winio dial helper uses anonymous SQOS. |
 | Windows accepted-connection wrapper and Helper HTTP setup | Read a bounded prefix under an authentication deadline, obtain/validate the effective identification token on a locked thread, revert, then expose the preserved bytes to the HTTP parser. The wrapper must authenticate before any request reaches dispatch. |
-| `internal/core/remote` and Helper config preparation | Carry a connection-owned authentication state through `http.Server.ConnContext` and request context to helper-only Check/Start policy hooks. The current shared `beforeConfig([]byte)` has no request context and cannot supply the caller token. Keep the ordinary Core interface independent of Windows tokens. |
+| `internal/core/remote` and Helper config preparation | Carry a connection-owned authentication state through `http.Server.ConnContext` and request context to helper-only Check/Start policy hooks. The staged `beforeConfig([]byte)` remains the total platform gate; the request-aware policy/preparation seam must consume the verified per-operation lease. Keep the ordinary Core interface independent of Windows tokens. |
 | New `internal/helper/inputs_windows.go` | Perform lexical rejection, token AccessCheck and handle-based copying. Exclude Windows from the existing `inputs_other.go` fallback; do not reach its EvalSymlinks path while authorizing a privileged input. |
 
 ConnContext is created before the first read, so it may initially reference a
