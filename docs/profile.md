@@ -349,7 +349,8 @@ tailnet domains. An unavailable or ambiguous interface fails the lookup without
 a public/default-interface retry. The application and Helper must both support
 the transport. Rules already selecting DIRECT also get a narrower bound TCP/UDP
 route for tailnet addresses on macOS, in normal and enhanced mode; preceding REJECT/proxy
-rules retain their priority. See [network audit](network-audit.md) for caching
+rules retain their priority. Windows and Linux keep their existing Quad100 DNS
+behavior. See [network audit](network-audit.md) for caching
 and platform limits. This does not enable an embedded Tailscale client.
 
 ## Network policies

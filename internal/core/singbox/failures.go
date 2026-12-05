@@ -110,7 +110,14 @@ func (t *noteTracker) RoutedPacketConnection(_ context.Context, conn N.PacketCon
 	if !ok {
 		return conn
 	}
-	return &notePacketConn{PacketConn: conn, notes: t.notes, id: id, node: lastHop(md), direct: isDirect(md)}
+	typ := lastHopType(md)
+	if typ == C.TypeDirect && len(md.DestinationAddresses) > 0 {
+		// Plain DIRECT's unconnected UDP socket does not report the
+		// selected address to the handshake hook. Preserve the old hint.
+		ip := md.DestinationAddresses[0].String()
+		t.notes.update(id, func(v *connNote) { v.destIP = ip })
+	}
+	return &notePacketConn{PacketConn: conn, notes: t.notes, id: id, node: lastHop(md), direct: typ == compile.TypeTailscaleDirect}
 }
 
 // TUN flows that are forwarded without a connection have nothing to note.
@@ -134,11 +141,15 @@ func lastHop(md adapter.InboundContext) string {
 	return md.OutboundChain[len(md.OutboundChain)-1].Tag()
 }
 
-func isDirect(md adapter.InboundContext) bool {
+func lastHopType(md adapter.InboundContext) string {
 	if len(md.OutboundChain) == 0 {
-		return false
+		return ""
 	}
-	typ := md.OutboundChain[len(md.OutboundChain)-1].Type()
+	return md.OutboundChain[len(md.OutboundChain)-1].Type()
+}
+
+func isDirect(md adapter.InboundContext) bool {
+	typ := lastHopType(md)
 	return typ == C.TypeDirect || typ == compile.TypeTailscaleDirect
 }
 

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -92,9 +91,6 @@ func TestTailnetDirectPlatformCapabilities(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/tun=%v", platform, tun), func(t *testing.T) {
 				cfg := build(t, fmt.Sprintf("tun: %v\ntun_preserve_tailscale: true\nrules: ['MATCH,DIRECT']\n", tun), Options{Platform: platform})
 				effective := platform
-				if effective == "" {
-					effective = runtime.GOOS
-				}
 				tag := tailnetOutboundTag(t, cfg)
 				if (tag != "") != (effective == PlatformDarwin) {
 					t.Fatalf("platform %q generated tailnet outbound %q", effective, tag)
@@ -145,9 +141,6 @@ func TestTailnetGlobalOnlyNarrowsExistingDirect(t *testing.T) {
 			for _, network := range []string{"tcp", "udp", "icmp"} {
 				t.Run(policy+"/"+tc.ip+"/"+network, func(t *testing.T) {
 					want := policy
-					if policy == "REJECT" {
-						want = "reject"
-					}
 					if tc.private {
 						want = "DIRECT"
 					}
@@ -304,9 +297,18 @@ rules:
   - NOT,((IP-CIDR,10.0.0.0/8,no-resolve)),DIRECT
   - MATCH,Proxy
 `, Options{Platform: platform})
-				got := simulateRoute(t, cfg, adapter.InboundContext{Network: "tcp", Destination: M.ParseSocksaddrHostPort("peer.ts.net", 443)}, nil)
-				if got.outbound != "DIRECT" {
-					t.Fatalf("%s/preserve=%v/%s: no-resolve changed policy: %+v", platform, preserve, policy, got)
+				lookups := 0
+				lookup := func(_, _ string) []netip.Addr {
+					lookups++
+					return []netip.Addr{netip.MustParseAddr("203.0.113.5")}
+				}
+				got := simulateRoute(t, cfg, adapter.InboundContext{Network: "tcp", Destination: M.ParseSocksaddrHostPort("peer.ts.net", 443)}, lookup)
+				wantLookups := 0
+				if policy != "" && (platform != PlatformDarwin || !preserve) {
+					wantLookups = 1 // the pre-existing ordinary DIRECT behavior
+				}
+				if got.outbound != "DIRECT" || lookups != wantLookups {
+					t.Fatalf("%s/preserve=%v/%s: route=%+v, lookups=%d, want %d", platform, preserve, policy, got, lookups, wantLookups)
 				}
 			}
 		}

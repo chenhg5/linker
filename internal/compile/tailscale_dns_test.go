@@ -18,7 +18,7 @@ func TestExternalTailscaleDNSCompilation(t *testing.T) {
 		{"loopback", "udp://127.0.0.1:5353", "tun_preserve_tailscale: true\n", "udp"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			cfg := build(t, base+tc.extra+fmt.Sprintf("dns:\n  direct: [1.1.1.1]\n  policy:\n    - {match: tail.test, server: '%s'}\n", tc.server), Options{})
+			cfg := build(t, base+tc.extra+fmt.Sprintf("dns:\n  direct: [1.1.1.1]\n  policy:\n    - {match: tail.test, server: '%s'}\n", tc.server), Options{Platform: PlatformDarwin})
 			d := cfg["dns"].(map[string]any)
 			s := d["servers"].([]any)[1].(map[string]any)
 			if s["type"] != tc.want {
@@ -40,8 +40,8 @@ func TestExternalTailscaleDNSCompilation(t *testing.T) {
 	}
 }
 
-func TestExternalTailscaleDNSPrimaryAndMobile(t *testing.T) {
-	cfg := build(t, base+"tun_preserve_tailscale: true\ndns:\n  direct: [100.100.100.100]\n  remote: [tcp://100.100.100.100]\n", Options{})
+func TestExternalTailscaleDNSPrimary(t *testing.T) {
+	cfg := build(t, base+"tun_preserve_tailscale: true\ndns:\n  direct: [100.100.100.100]\n  remote: [tcp://100.100.100.100]\n", Options{Platform: PlatformDarwin})
 	d := cfg["dns"].(map[string]any)
 	for _, server := range d["servers"].([]any) {
 		s := server.(map[string]any)
@@ -49,14 +49,45 @@ func TestExternalTailscaleDNSPrimaryAndMobile(t *testing.T) {
 			t.Fatalf("Quad100 must not use a proxy detour: %v", s)
 		}
 	}
-	if d["disable_cache"] != true {
-		t.Fatal("primary Quad100 can bypass rules, so its cache must be disabled")
+	if d["disable_cache"] != nil {
+		t.Fatal("primary Quad100 must not disable the global cache")
 	}
-	for _, platform := range []string{PlatformIOS, PlatformAndroid} {
-		cfg := build(t, base+"tun_preserve_tailscale: true\ndns:\n  direct: [100.100.100.100]\n", Options{Platform: platform})
-		s := cfg["dns"].(map[string]any)["servers"].([]any)[0].(map[string]any)
-		if s["type"] != "udp" {
-			t.Fatal("desktop external-client transport escaped to mobile")
+	resolver := cfg["route"].(obj)["default_domain_resolver"].(obj)
+	if resolver["disable_cache"] != true || resolver["disable_optimistic_cache"] != true {
+		t.Fatalf("the explicit direct resolver must bypass caching: %v", resolver)
+	}
+	dnsRules := d["rules"].([]any)
+	final := dnsRules[len(dnsRules)-1].(obj)
+	if final["server"] != TagDNSRemote || final["disable_cache"] != true {
+		t.Fatalf("the final resolver must bypass caching: %v", final)
+	}
+}
+
+func TestExternalTailscaleDNSNonMacKeepsLegacyConfig(t *testing.T) {
+	for _, platform := range []string{"", PlatformWindows, PlatformLinux, PlatformIOS, PlatformAndroid} {
+		for _, tun := range []bool{false, true} {
+			cfg := build(t, base+fmt.Sprintf(`tun: %t
+tun_preserve_tailscale: true
+dns:
+  direct: [100.100.100.100]
+  remote: [tcp://100.100.100.100]
+  policy: [{match: tail.test, server: 'udp://100.100.100.100:5353'}]
+`, tun), Options{Platform: platform})
+			dns := cfg["dns"].(obj)
+			want := map[any]string{TagDNSDirect: "udp", TagDNSRemote: "tcp", TagDNSPolicy + "1": "udp"}
+			for _, raw := range dns["servers"].([]any) {
+				server := raw.(obj)
+				if typ, ok := want[server["tag"]]; ok && server["type"] != typ {
+					t.Fatalf("%s tun=%v rewrote Quad100: %v", platform, tun, server)
+				}
+				delete(want, server["tag"])
+			}
+			if len(want) != 0 {
+				t.Fatalf("%s tun=%v lost DNS servers: %v", platform, tun, want)
+			}
+			if dns["disable_cache"] != nil || cfg["route"].(obj)["default_domain_resolver"].(obj)["disable_cache"] != nil {
+				t.Fatalf("%s tun=%v changed legacy caching", platform, tun)
+			}
 		}
 	}
 }

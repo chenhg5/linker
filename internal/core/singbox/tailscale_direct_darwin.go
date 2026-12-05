@@ -3,35 +3,29 @@ package singbox
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"net/netip"
-	"strings"
 	"syscall"
 
 	"golang.org/x/sys/unix"
 )
 
-func tailnetSocketControl(ctx context.Context, target netip.Addr, raw syscall.RawConn) error {
+func tailnetSocketControl(ctx context.Context, target netip.Addr, raw syscall.RawConn) (err error) {
+	defer func() {
+		if err != nil && ctx.Err() == nil {
+			tailscaleResolvers.invalidate()
+		}
+	}()
 	iface, err := findTailscaleDNSInterface(ctx)
 	if err != nil {
-		return err
+		return fmt.Errorf("verify Tailscale tunnel: %w", err)
 	}
-	family := "-inet"
-	if target.Is6() {
-		family = "-inet6"
-	}
-	b, err := tailscaleObservation(ctx, "/sbin/route", "-n", "get", family, target.String())
+	targetInterface, err := tailscaleRouteInterface(ctx, target)
 	if err != nil {
-		return err
+		return fmt.Errorf("observe tailnet destination route: %w", err)
 	}
-	var route string
-	for _, line := range strings.Split(string(b), "\n") {
-		k, v, ok := strings.Cut(strings.TrimSpace(line), ":")
-		if ok && k == "interface" {
-			route = strings.TrimSpace(v)
-		}
-	}
-	if route != iface.Name {
+	if targetInterface.Index != iface.Index || targetInterface.Name != iface.Name {
 		return errors.New("tailnet destination route differs from the verified Tailscale interface")
 	}
 	var bindErr error
@@ -42,9 +36,12 @@ func tailnetSocketControl(ctx context.Context, target netip.Addr, raw syscall.Ra
 			bindErr = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_BOUND_IF, iface.Index)
 		}
 	}); err != nil {
-		return err
+		return fmt.Errorf("access socket for Tailscale binding: %w", err)
 	}
-	return bindErr
+	if bindErr != nil {
+		return fmt.Errorf("bind socket to Tailscale interface: %w", bindErr)
+	}
+	return nil
 }
 
 func dialTailnet(ctx context.Context, network string, target netip.AddrPort) (net.Conn, error) {
@@ -55,7 +52,11 @@ func dialTailnet(ctx context.Context, network string, target netip.AddrPort) (ne
 	if target.Addr().Is6() {
 		family = "6"
 	}
-	return d.DialContext(ctx, network+family, target.String())
+	conn, err := d.DialContext(ctx, network+family, target.String())
+	if err != nil && ctx.Err() == nil {
+		tailscaleResolvers.invalidate()
+	}
+	return conn, err
 }
 
 func listenTailnet(ctx context.Context, target netip.Addr) (net.PacketConn, error) {
@@ -66,5 +67,9 @@ func listenTailnet(ctx context.Context, target netip.Addr) (net.PacketConn, erro
 	if target.Is6() {
 		network, address = "udp6", "[::]:0"
 	}
-	return l.ListenPacket(ctx, network, address)
+	conn, err := l.ListenPacket(ctx, network, address)
+	if err != nil && ctx.Err() == nil {
+		tailscaleResolvers.invalidate()
+	}
+	return conn, err
 }

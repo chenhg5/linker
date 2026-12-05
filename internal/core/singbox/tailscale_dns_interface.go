@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/netaudit"
 )
 
@@ -23,7 +24,7 @@ func validateTailscaleDNSInterface(route string, iface net.Interface, addresses 
 			netip.MustParsePrefix("fd7a:115c:a1e0::/48").Contains(a) {
 			tailnetAddress = true
 		}
-		if a == netip.MustParseAddr("172.19.0.1") || a == netip.MustParseAddr("fdfe:dcba:9876::1") {
+		if a == netip.MustParseAddr(compile.TUNIPv4Address) || a == netip.MustParseAddr(compile.TUNIPv6Address) {
 			return errors.New("Tailscale DNS route points to Linker's interface")
 		}
 	}

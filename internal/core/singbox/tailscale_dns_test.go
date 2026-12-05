@@ -230,27 +230,42 @@ groups:
   - {name: Proxy, type: select, proxies: [DIRECT]}
 rules:
   - MATCH,Proxy
-`, compile.Options{})
+`, compile.Options{Platform: compile.PlatformDarwin})
 	if err := New().Check(cfg); err != nil {
 		t.Fatalf("embedded-core config check: %v", err)
 	}
 }
 
 func TestTailscaleDNSPolicyCacheAndNoFallback(t *testing.T) {
+	for _, primary := range []bool{false, true} {
+		t.Run(fmt.Sprintf("primary=%t", primary), func(t *testing.T) {
+			testTailscaleDNSCache(t, primary)
+		})
+	}
+}
+
+func testTailscaleDNSCache(t *testing.T, primary bool) {
 	target := dnsStub(t, "100.80.0.9")
+	ordinary, stopOrdinary := startDNSStub(t, "203.0.113.8")
+	direct := "udp://" + ordinary
+	policy := "    - {match: tail.test, server: udp://100.100.100.100}"
+	if primary {
+		direct = "udp://100.100.100.100"
+		policy = "    - {match: ordinary.test, server: udp://" + ordinary + "}"
+	}
 	cfg := compileProfile(t, fmt.Sprintf(`
 mode: rule
 listen: 127.0.0.1:%d
 dns:
-  direct: [udp://127.0.0.1:1]
+  direct: [%s]
   policy:
-    - {match: tail.test, server: udp://100.100.100.100}
+%s
 tun_preserve_tailscale: true
 groups:
   - {name: Proxy, type: select, proxies: [DIRECT]}
 rules:
   - MATCH,Proxy
-`, freePort(t)), compile.Options{})
+`, freePort(t), direct, policy), compile.Options{Platform: compile.PlatformDarwin})
 	ctx, cancel := context.WithCancel(boxContext(context.Background(), nil))
 	defer cancel()
 	registry := service.FromContext[adapter.DNSTransportRegistry](ctx).(*boxdns.TransportRegistry)
@@ -285,6 +300,12 @@ rules:
 		t.Fatal(err)
 	}
 	router := service.FromContext[adapter.DNSRouter](ctx)
+	ordinaryQuery := new(dns.Msg)
+	ordinaryQuery.SetQuestion("peer.ordinary.test.", dns.TypeA)
+	answer, err := router.Exchange(ctx, ordinaryQuery.Copy(), adapter.DNSQueryOptions{})
+	if err != nil || len(answer.Answer) != 1 {
+		t.Fatalf("ordinary resolver did not answer: %v, %v", answer, err)
+	}
 	q := new(dns.Msg)
 	q.SetQuestion("peer.tail.test.", dns.TypeA)
 	for i := 0; i < 2; i++ {
@@ -296,12 +317,41 @@ rules:
 	if calls.Load() != 2 {
 		t.Fatalf("cached answer bypassed interface discovery: %d dials", calls.Load())
 	}
+	var explicit adapter.DNSQueryOptions
+	if primary {
+		manager := service.FromContext[adapter.NetworkManager](ctx)
+		options := manager.DefaultOptions()
+		explicit = options.DomainResolveOptions
+		explicit.Transport, _ = service.FromContext[adapter.DNSTransportManager](ctx).Transport(options.DomainResolver)
+		if explicit.Transport == nil || !explicit.DisableCache || !explicit.DisableOptimisticCache {
+			t.Fatalf("explicit outbound resolver bypass is missing: %+v", explicit)
+		}
+		if _, err := router.Exchange(ctx, q.Copy(), explicit); err != nil {
+			t.Fatalf("explicit Quad100 query: %v", err)
+		}
+	}
 	disconnected.Store(true)
 	r, err := router.Exchange(ctx, q.Copy(), adapter.DNSQueryOptions{})
-	if err == nil && r.Rcode != dns.RcodeServerFailure {
+	if err == nil && (r == nil || r.Rcode != dns.RcodeServerFailure) {
 		t.Fatalf("disconnected tailnet returned a cached or fallback answer: %v", r)
 	}
-	if calls.Load() != 3 {
+	wantCalls := int32(3)
+	if primary {
+		wantCalls += 2
+		if r, err := router.Exchange(ctx, q.Copy(), explicit); err == nil {
+			t.Fatalf("explicit Quad100 returned a cached answer: %v", r)
+		}
+	}
+	if calls.Load() != wantCalls {
 		t.Fatalf("unexpected retry or missing discovery: %d dials", calls.Load())
+	}
+	// A normal cache hit is observable even when the ordinary DNS socket
+	// stops answering. Close that listener before querying a second time.
+	if err := stopOrdinary(); err != nil {
+		t.Fatal(err)
+	}
+	answer, err = router.Exchange(ctx, ordinaryQuery.Copy(), adapter.DNSQueryOptions{})
+	if err != nil || len(answer.Answer) != 1 {
+		t.Fatalf("unrelated answer was not cached: %v, %v", answer, err)
 	}
 }

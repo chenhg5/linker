@@ -243,15 +243,6 @@ func (c *compiler) policyDNSRules(servers *[]any, final string) ([]any, error) {
 		}
 		kind, v := pol.SplitMatch()
 		r := obj{"server": tag}
-		for _, server := range *servers {
-			s := server.(obj)
-			if s["tag"] == tag && s["type"] == TypeTailscaleDNS {
-				// Always reach the transport to validate the live interface;
-				// an old cached answer must not bypass that check.
-				r["disable_cache"] = true
-				r["disable_optimistic_cache"] = true
-			}
-		}
 		switch kind {
 		case profile.DNSMatchRuleSet:
 			r["rule_set"] = c.userRuleSet(v)
@@ -263,6 +254,57 @@ func (c *compiler) policyDNSRules(servers *[]any, final string) ([]any, error) {
 		rules = append(rules, r)
 	}
 	return rules, nil
+}
+
+// Quad100 needs a live interface check, even if its answer is in the DNS
+// cache. Scope that bypass to the rule or explicit resolver that uses it.
+func configureQuad100Caching(dns, route obj) {
+	protected := map[any]bool{}
+	for _, raw := range dns["servers"].([]any) {
+		server := raw.(obj)
+		if server["type"] == TypeTailscaleDNS {
+			protected[server["tag"]] = true
+		}
+	}
+	if len(protected) == 0 {
+		return
+	}
+	disable := func(m obj) {
+		m["disable_cache"], m["disable_optimistic_cache"] = true, true
+	}
+	dnsRules, _ := dns["rules"].([]any)
+	for _, raw := range dnsRules {
+		if rule := raw.(obj); protected[rule["server"]] {
+			disable(rule) // includes evaluate and policy aliases
+		}
+	}
+	if final := dns["final"]; protected[final] {
+		// sing-box's implicit final cannot carry query options. This
+		// catch-all is after hosts, policy, evaluate and FakeIP rules.
+		fallback := obj{"domain_regex": "^", "server": final}
+		disable(fallback)
+		dnsRules = append(dnsRules, fallback)
+	}
+	if len(dnsRules) > 0 {
+		dns["rules"] = dnsRules
+	}
+	for _, raw := range route["rules"].([]any) {
+		rule := raw.(obj)
+		if rule["action"] == "resolve" && protected[rule["server"]] {
+			disable(rule)
+		}
+	}
+	if resolver := route["default_domain_resolver"].(obj); protected[resolver["server"]] {
+		disable(resolver)
+	}
+	for _, raw := range dns["servers"].([]any) {
+		server := raw.(obj)
+		if tag, ok := server["domain_resolver"].(string); ok && protected[tag] {
+			resolver := obj{"server": tag}
+			disable(resolver)
+			server["domain_resolver"] = resolver
+		}
+	}
 }
 
 // policyNames matches the dns.policy names whose server is not the direct

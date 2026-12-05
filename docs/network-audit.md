@@ -76,21 +76,23 @@ route, tailnet addresses and available scoped resolver information. TCP retry
 after a truncated UDP answer repeats discovery. A missing or conflicting path
 fails instead of using a physical interface or public resolver. This is
 conservative network-topology validation, not authenticated interface ownership.
+Route lookups use read-only kernel routing messages, not subprocesses. Scoped
+resolver observations are shared for at most 500 ms; an interface/address change
+or a discovery/binding failure discards them. Route, flags and interface addresses
+are checked at each socket creation, including after reconnection.
 
 No new setting is needed. Existing DNS policies still choose which domains use
-Quad100; loopback or `system` policies are not silently rewritten. Quad100
-policies bypass the core's answer cache so reconnection is checked on every
-query. If Quad100 is configured as a primary direct/remote resolver, DNS caching
-is disabled for that configuration, because explicit outbound lookups can skip
-DNS rules. Other DNS caches are unchanged when Quad100 is only a policy server.
+Quad100; loopback or `system` policies are not silently rewritten. Queries
+selecting the protected Quad100 server bypass the core's answer cache, including
+when a primary resolver is selected directly. Other DNS servers retain caching.
 Application and OS caches are outside this transport's control.
 
 This transport belongs to Linker's embedded core. Update the Helper along with
 the application; an older Helper cannot run it and must not be substituted with
 an ordinary unbound DNS transport. The initial implementation supports macOS;
-on other desktop platforms protected Quad100 exchanges report unsupported rather
-than silently sending private queries through a physical interface. Mobile
-configuration is unchanged. An external Tailscale client must remain connected.
+Windows and Linux keep their existing Quad100 transport and routing, and mobile
+configuration is unchanged. An external Tailscale client must remain connected
+to use the macOS transport.
 
 On macOS, the same underlying interface-selection issue can affect DIRECT TCP/UDP
 connections to tailnet devices. With the preserve option, rules already
@@ -113,11 +115,6 @@ each tailnet candidate uses verified binding; ordinary candidates retain the
 existing DIRECT dialer and fallback order. A failed tailnet candidate never
 retries that same address through the ordinary dialer. Address-dependent
 `no-resolve` conditions do not acquire a new policy lookup.
-
-An explicit loopback remote DNS server is contacted locally without the
-implicit proxy detour used for public remote resolvers. This covers IPv4
-loopback, IPv6 loopback and IPv4-mapped loopback literals. Hostnames are not
-resolved by the compiler to infer loopback status.
 
 ## Recorded changes and DNS recovery
 

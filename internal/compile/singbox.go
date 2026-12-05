@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/netip"
 	"net/url"
-	"runtime"
 	"strconv"
 	"strings"
 
@@ -40,6 +39,9 @@ const (
 	// FakeIPv4 and FakeIPv6 are the ranges fake IPs come from.
 	FakeIPv4 = "198.18.0.0/15"
 	FakeIPv6 = "fc00::/18"
+	// TUNIPv4Address and TUNIPv6Address identify Linker's own tunnel.
+	TUNIPv4Address = "172.19.0.1"
+	TUNIPv6Address = "fdfe:dcba:9876::1"
 	// fakeIPTTL is how long apps may keep a fake answer (seconds): short,
 	// so stale ones are gone soon after enhanced mode stops.
 	fakeIPTTL     = 30
@@ -83,7 +85,7 @@ const (
 	StrategyConsistentHashing = profile.StrategyConsistentHashing
 )
 
-// Platforms Options.Platform takes. The empty string uses the host platform.
+// Platforms Options.Platform takes. The empty string is a generic desktop.
 const (
 	PlatformDarwin  = "darwin"
 	PlatformWindows = "windows"
@@ -107,8 +109,8 @@ func Mobile(platform string) bool { return platform == PlatformIOS || platform =
 
 // Options tune compilation with runtime state the profile does not hold.
 type Options struct {
-	// Platform defaults to runtime.GOOS. Explicit desktop and phone labels
-	// allow callers and tests to select capabilities independently of the host.
+	// Platform is empty for a generic desktop. Pass an explicit platform
+	// to select OS-specific capabilities.
 	// On a phone every config is enhanced-mode, whatever the tun setting says.
 	Platform string
 	// Network is the same physical-network snapshot used by network policies.
@@ -158,9 +160,6 @@ type obj = map[string]any
 // SingBox compiles r for sing-box 1.14.
 func SingBox(r *profile.Resolved, opt Options) (*Result, error) {
 	res := &Result{}
-	if opt.Platform == "" {
-		opt.Platform = runtime.GOOS
-	}
 	if Mobile(opt.Platform) {
 		// Copies (Resolved embeds *Profile): callers keep using r.
 		pc := *r.Profile
@@ -307,7 +306,7 @@ func (c *compiler) run() (*Result, error) {
 		outbounds = append(outbounds, c.group(g))
 	}
 	outbounds = append(outbounds, obj{"type": "direct", "tag": profile.PolicyDirect})
-	if r.TUNPreserveTailscale && c.platform() == PlatformDarwin {
+	if c.bindExternalTailscale() {
 		used := map[string]bool{}
 		for _, objects := range [][]any{outbounds, endpoints} {
 			for _, object := range objects {
@@ -337,6 +336,7 @@ func (c *compiler) run() (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	configureQuad100Caching(dns, route)
 	if len(c.ruleSets) > 0 {
 		route["rule_set"] = c.ruleSets
 	}
@@ -391,11 +391,8 @@ func splitListen(addr string) (string, int, error) {
 // mobile: compiling for a phone's system VPN (Mobile).
 func (c *compiler) mobile() bool { return Mobile(c.opt.Platform) }
 
-func (c *compiler) platform() string {
-	if c.opt.Platform != "" {
-		return c.opt.Platform
-	}
-	return runtime.GOOS
+func (c *compiler) bindExternalTailscale() bool {
+	return c.opt.Platform == PlatformDarwin && c.r.TUNPreserveTailscale
 }
 
 // android: compiling for Android's VpnService.
@@ -428,7 +425,7 @@ func (c *compiler) inbounds() ([]any, error) {
 		// leaking around the interface, and the route section's
 		// auto_detect_interface binds outgoing traffic to the real network
 		// so it does not loop back in.
-		addrs := []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"}
+		addrs := []string{TUNIPv4Address + "/30", TUNIPv6Address + "/126"}
 		if c.opt.TUNIPv4Only {
 			addrs = addrs[:1]
 		}
@@ -570,7 +567,7 @@ func policyAction(policy string) obj {
 // There is no strict_route (the system does the routing) and no local
 // proxy port.
 func (c *compiler) mobileInbounds() []any {
-	addrs := []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"}
+	addrs := []string{TUNIPv4Address + "/30", TUNIPv6Address + "/126"}
 	if c.opt.TUNIPv4Only {
 		addrs = addrs[:1]
 	}
@@ -666,9 +663,7 @@ func (c *compiler) route() (obj, error) {
 			}
 			add(c.tailnetDirectRule(cond))
 		} else {
-			if resolve {
-				add(policyResolve(names, cond))
-			}
+			add(policyResolve(names, cond))
 			rules = append(rules, withAliases(aliases, cond, policyAction(profile.PolicyDirect))...)
 		}
 		if cond == nil {
@@ -700,11 +695,6 @@ func (c *compiler) route() (obj, error) {
 			rules = append(rules, withAliases(aliases, nil, policyAction(r.GlobalPolicy()))...)
 		}
 		route["final"] = r.GlobalPolicy()
-		if r.GlobalPolicy() == profile.PolicyReject {
-			// REJECT is a rule action, not necessarily a registered outbound.
-			rules = append(rules, obj{"action": "reject"})
-			route["final"] = profile.PolicyDirect
-		}
 		route["rules"] = rules
 		return route, nil
 	}
@@ -943,7 +933,7 @@ func (c *compiler) dnsServer(tag, addr string) (obj, error) {
 	if err != nil {
 		return nil, err
 	}
-	if c.r.TUNPreserveTailscale && !c.mobile() && s["server"] == "100.100.100.100" &&
+	if c.bindExternalTailscale() && s["server"] == "100.100.100.100" &&
 		(s["type"] == "udp" || s["type"] == "tcp") {
 		s["network"] = s["type"]
 		s["type"] = TypeTailscaleDNS
@@ -987,11 +977,7 @@ func (c *compiler) dns() (obj, error) {
 		if (r.TUN || r.GatewayOn()) && rs["type"] == "local" && !c.mobile() {
 			rs = obj{"type": "dhcp", "tag": TagDNSRemote} // see the direct server
 		}
-		// Loopback resolvers belong to this machine. A proxy detour would
-		// address the proxy's loopback rather than the local DNS service.
-		server, _ := rs["server"].(string)
-		serverIP, _ := netip.ParseAddr(server)
-		if rs["type"] != "local" && rs["type"] != TypeTailscaleDNS && !serverIP.Unmap().IsLoopback() {
+		if rs["type"] != "local" && rs["type"] != TypeTailscaleDNS {
 			// Remote DNS goes through the same policy as unmatched traffic.
 			detour := r.GlobalPolicy()
 			if r.Mode == profile.ModeRule {
@@ -1079,14 +1065,6 @@ func (c *compiler) dns() (obj, error) {
 		rules = append(rules, obj{"query_type": []string{"A", "AAAA"}, "server": TagDNSFake, "rewrite_ttl": fakeIPTTL})
 	}
 	dns := obj{"servers": servers, "final": final, "strategy": "prefer_ipv4"}
-	for _, server := range servers {
-		s := server.(obj)
-		if s["type"] == TypeTailscaleDNS && (s["tag"] == TagDNSDirect || s["tag"] == TagDNSRemote) {
-			// Primary resolvers can also be called explicitly by outbounds,
-			// bypassing DNS rules. Do not let cached answers bypass discovery.
-			dns["disable_cache"] = true
-		}
-	}
 	if len(rules) > 0 {
 		dns["rules"] = rules
 	}
@@ -1564,7 +1542,7 @@ func matchDNSResponse(m obj) {
 // captured; and a DNS listener the router's DNS server forwards to.
 func (c *compiler) gatewayInbounds() ([]any, error) {
 	r := c.r
-	addrs := []string{"172.19.0.1/30", "fdfe:dcba:9876::1/126"}
+	addrs := []string{TUNIPv4Address + "/30", TUNIPv6Address + "/126"}
 	if c.opt.TUNIPv4Only {
 		addrs = addrs[:1]
 	}
