@@ -269,12 +269,19 @@ refused (`Origin` or `Sec-Fetch-Site`), and pages may not be framed.
 | --- | --- | --- |
 | `GET /login` | | The sign-in page (HTML) |
 | `GET /v1/web/state` | | `{"password_set", "signed_in"}`; needs no session |
-| `POST /v1/web/login` | `{"password"}` | `{"password_set": true, "signed_in": true}` and the cookie. Otherwise 401 with `reason_code` `web.wrong_password`, `web.no_password`, or `web.wait` (`reason_args.seconds`, `Retry-After`, `retryable: true`): after 5 wrong passwords from one address each try waits 2 s, 4 s, ... up to 5 minutes; one address has one try checked at a time (another meanwhile waits 1 s); all addresses together get 30 tries a minute |
+| `POST /v1/web/login` | `{"password"}` | `{"password_set": true, "signed_in": true, "session"}` and the cookie. Otherwise 401 with `reason_code` `web.wrong_password`, `web.no_password`, or `web.wait` (`reason_args.seconds`, `Retry-After`, `retryable: true`): after 5 wrong passwords from one address each try waits 2 s, 4 s, ... up to 5 minutes; one address has one try checked at a time (another meanwhile waits 1 s); all addresses together get 30 tries a minute |
 | `POST /v1/web/logout` | | `{"signed_in": false}`; ends the session |
 | `GET /v1/app` | | `{"app": false, "restart": false, "web": true}`, plus `"server": true` when the daemon runs as a server's service (`daemon run --server`, written by `linker server install`; see [Linux server](linux-server.md)): the UI then hides what needs a desktop (system proxy, open at login, menu bar, enhanced mode) |
 
+Behind a proxy that drops cookies (a [myco](https://github.com/myco-ai/myco)
+page, `myco page serve --port 9099`), the session id from the sign-in answer
+goes in the `X-Linker-Session` header instead: the sign-in page keeps it for
+the tab (`sessionStorage`) when the cookie did not get through, and opens
+`/?session=header`.
+
 Without a session, `/v1` answers 401 with `reason_code` `web.signed_out`
-(the UI then goes to `/login`), and other paths redirect to `/login`. A
+(the UI then goes to `/login`), and other paths redirect to `/login`, except
+the UI's files (`/assets/`) and `/?session=header`, which hold no data. A
 session ends after 12 hours without a request, after 7 days, on sign-out, or
 when the password changes.
 

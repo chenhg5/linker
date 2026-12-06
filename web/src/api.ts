@@ -811,6 +811,27 @@ export interface UnlockCheck {
   pending?: Record<string, string[]>; // dry run: what would be asked
 }
 
+// The LAN web UI behind a proxy that drops cookies (a myco page): the
+// sign-in page keeps the session id for this tab, and every request sends
+// it in a header.
+const sessionKey = "linker.session";
+function sessionHeaders(): Record<string, string> {
+  try {
+    const s = sessionStorage.getItem(sessionKey);
+    return s ? { "X-Linker-Session": s } : {};
+  } catch {
+    return {};
+  }
+}
+export function signedOut() {
+  try {
+    sessionStorage.removeItem(sessionKey);
+  } catch {
+    // nothing kept
+  }
+  location.assign("/login");
+}
+
 // timeoutMs, when set, gives up on a request that gets no answer (a stuck
 // daemon), failing with a TypeError like a network error.
 async function call<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
@@ -820,7 +841,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs?:
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: { ...sessionHeaders(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: ctl?.signal,
     });
@@ -839,7 +860,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs?:
   if (!res.ok) {
     const e = data as ApiError | undefined;
     // The LAN web UI (a router): the session ended, so sign in again.
-    if (res.status === 401 && e?.reason_code === "web.signed_out") location.assign("/login");
+    if (res.status === 401 && e?.reason_code === "web.signed_out") signedOut();
     throw new LinkerError(e?.error ? e : { error: "internal", message: `HTTP ${res.status}`, retryable: res.status >= 500 });
   }
   return data as T;
@@ -956,11 +977,11 @@ export const api = {
   // diagnosticsZip is the support report as a zip (diagnostics.json and
   // logs.txt), with the file name the daemon suggests.
   diagnosticsZip: async (): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch("/v1/diagnostics?format=zip");
+    const res = await fetch("/v1/diagnostics?format=zip", { headers: sessionHeaders() });
     if (!res.ok) {
       const e = (await res.json().catch(() => undefined)) as ApiError | undefined;
       // The LAN web UI: the session ended, so sign in again (as call does).
-      if (res.status === 401 && e?.reason_code === "web.signed_out") location.assign("/login");
+      if (res.status === 401 && e?.reason_code === "web.signed_out") signedOut();
       throw new LinkerError(e?.error ? e : { error: "internal", message: `HTTP ${res.status}`, retryable: res.status >= 500 });
     }
     const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "linker-diagnostics.zip";

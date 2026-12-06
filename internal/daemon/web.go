@@ -33,6 +33,10 @@ import (
 
 const (
 	webCookie = "linker_session"
+	// webHeader carries the session where cookies do not get through:
+	// behind a proxy that drops them, such as a myco page. Only a script
+	// sets it, so it is no more open to other sites than the cookie.
+	webHeader = "X-Linker-Session"
 	// A session ends after webIdle without a request, and after webMaxAge
 	// in any case.
 	webIdle   = 12 * time.Hour
@@ -175,6 +179,14 @@ func (w *webServer) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if w.session(r) == "" {
+		// The built UI's files are no secret, and a page whose session
+		// travels in a header (?session=header, set by the sign-in page)
+		// cannot send it when the browser loads the page itself: the
+		// page's requests to /v1 carry it.
+		if strings.HasPrefix(r.URL.Path, "/assets/") || (r.URL.Path == "/" && r.URL.Query().Get("session") == "header") {
+			w.ui.ServeHTTP(rw, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/v1/") {
 			writeError(rw, &api.Error{Code: api.CodeUnauthorized, Message: "not signed in", Suggestion: "sign in on the web page", ReasonCode: "web.signed_out"})
 			return
@@ -210,8 +222,11 @@ func sameOrigin(r *http.Request) bool {
 
 // session returns the id of r's live session, or "".
 func (w *webServer) session(r *http.Request) string {
-	c, err := r.Cookie(webCookie)
-	if err != nil || c.Value == "" {
+	value := r.Header.Get(webHeader)
+	if c, err := r.Cookie(webCookie); err == nil && c.Value != "" {
+		value = c.Value
+	}
+	if value == "" {
 		return ""
 	}
 	hash := string(readWebPassword(w.s.home))
@@ -224,7 +239,7 @@ func (w *webServer) session(r *http.Request) string {
 		}
 	}
 	for id, se := range w.sessions {
-		if subtle.ConstantTimeCompare([]byte(id), []byte(c.Value)) == 1 {
+		if subtle.ConstantTimeCompare([]byte(id), []byte(value)) == 1 {
 			se.seen = now
 			return id
 		}
@@ -325,7 +340,7 @@ func (w *webServer) login(rw http.ResponseWriter, r *http.Request) {
 	w.sessions[id] = &webSession{created: now, seen: now, hash: string(hash)}
 	w.mu.Unlock()
 	http.SetCookie(rw, &http.Cookie{Name: webCookie, Value: id, Path: "/", MaxAge: int(webMaxAge / time.Second), HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	writeJSON(rw, http.StatusOK, api.WebState{PasswordSet: true, SignedIn: true})
+	writeJSON(rw, http.StatusOK, api.WebState{PasswordSet: true, SignedIn: true, Session: id})
 }
 
 func newSessionID() string {

@@ -163,6 +163,13 @@ sudo linker server uninstall --purge  # also removes /var/lib/linker and the use
 Both take `--dry-run`. Uninstall only removes a unit that `server install`
 wrote.
 
+## Open it in myco
+
+On a computer that runs a myco agent, `myco page serve --port 9099 --name
+"Linker"` makes the web page a live page in the myco App. myco drops
+cookies on the way, so the page keeps its session in the tab instead; sign
+in with the same password.
+
 ## Without systemd
 
 `server install` needs systemd. With another init system, run the daemon

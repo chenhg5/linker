@@ -11,6 +11,10 @@ type WebState struct {
 	// can sign in before that.
 	PasswordSet bool `json:"password_set"`
 	SignedIn    bool `json:"signed_in"`
+	// Session is the new session's id, in the answer to a sign-in: a
+	// browser behind a proxy that drops cookies (a myco page) sends it
+	// back in the X-Linker-Session header instead.
+	Session string `json:"session,omitempty"`
 }
 
 // WebLogin is POST /v1/web/login. A right password sets the session

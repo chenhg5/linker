@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { NetworkPolicies } from "../components/NetworkPolicies";
-import { api, type Settings as S } from "../api";
+import { api, signedOut, type Settings as S } from "../api";
 import { goTo, useApp } from "../state";
 import { setGuideState } from "../onboarding";
 import { useT, type LangPref } from "../i18n";
@@ -253,7 +253,7 @@ export default function Settings() {
                 className="btn-ghost"
                 onClick={() =>
                   api.webLogout().then(
-                    () => location.assign("/login"),
+                    () => signedOut(),
                     (e) => toast.fail(e),
                   )
                 }
