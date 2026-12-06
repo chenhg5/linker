@@ -137,6 +137,8 @@ func (t *tray) run(a traymenu.Action) {
 		_, err = t.svc.SetSystemProxy(api.SystemProxyRequest{Enabled: a.On})
 	case traymenu.ActTUN:
 		_, err = t.svc.SetTUN(api.TUNRequest{Enabled: a.On})
+	case traymenu.ActHelper:
+		err = t.svc.InstallHelper()
 	case traymenu.ActMode:
 		_, err = t.svc.SetMode(api.ModeRequest{Mode: a.Mode})
 	case traymenu.ActSelect:

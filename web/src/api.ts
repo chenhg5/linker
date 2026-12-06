@@ -78,6 +78,9 @@ export interface Status {
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
   tun?: boolean; // enhanced mode
   helper?: "ready" | "outdated" | "missing" | ""; // the Linker Helper enhanced mode needs
+  // Enhanced mode is on and the core runs in an outdated Linker Helper:
+  // this version's core changes are not active until it is updated.
+  helper_stale?: boolean;
   // Set when this Linker cannot install the helper itself (CLI daemon, Linux):
   // the command a person runs, and whether it installs a service or keeps running.
   helper_setup?: { command: string; mode: "install" | "run" };
@@ -963,6 +966,9 @@ export const api = {
   stop: () => call<Change>("POST", "/v1/core/stop"),
   setMode: (mode: string) => call<Change>("POST", "/v1/mode", { mode }),
   setTUN: (enabled: boolean) => call<Change>("POST", "/v1/tun", { enabled }),
+  // Installs or updates the Linker Helper (the system asks for the
+  // administrator password) and starts the core in it again.
+  installHelper: () => call<Status>("POST", "/v1/helper/install"),
   update: (force = false) => call<UpdateInfo>("GET", force ? "/v1/update?force=1" : "/v1/update"),
   installUpdate: () => call<UpdateInfo>("POST", "/v1/update/install", {}),
   downloadUpdate: () => call<UpdateInfo>("POST", "/v1/update/download", {}),

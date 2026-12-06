@@ -175,6 +175,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
 | Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
 | Is the Linker Helper (enhanced mode) installed and answering; install or remove it (needs sudo; only when the user asks) | `linker helper status` / `helper install` / `helper uninstall` | `status` (`helper`) |
+| Enhanced mode runs in an outdated Helper (`status` says `helper_stale`): update it through the app (asks for the administrator password; only when the user asks) | `linker helper update` | — |
 | System proxy | `linker sysproxy enable` / `sysproxy disable` | `set_system_proxy` |
 | Settings (only the ones given change; on/off ones take `--allow-lan` / `--no-allow-lan`) | `linker settings set --test-url ... --no-allow-lan` | `set_settings` |
 | Stop trusting a kind of linker:// link (trust itself is only given in the app, when a link asks) | `linker settings set --quick-links-trusted none` | `set_settings` (`quick_links_trusted`) |

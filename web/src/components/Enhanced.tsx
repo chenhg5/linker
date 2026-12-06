@@ -123,3 +123,65 @@ export function EnhancedState({ busy }: { busy?: boolean }) {
   const key = status.helper === "ready" ? "tun.helperReady" : status.helper === "outdated" ? "tun.helperOutdated" : "tun.helperMissing";
   return <span>{t(key)}</span>;
 }
+
+// Dismissed until the app starts again: it comes back on the next start.
+let staleDismissed = false;
+
+// HelperStaleBanner: enhanced mode is on and the core runs in a Linker
+// Helper from an older Linker, so this version's fixes (Auto choosing a
+// line per site, among others) are not active. Updating asks for the
+// administrator password, then starts the core in the new Helper.
+export function HelperStaleBanner() {
+  const { status, refresh } = useApp();
+  const { t } = useT();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const [hidden, setHidden] = useState(staleDismissed);
+  if (!status?.helper_stale || hidden) return null;
+  const update = async () => {
+    setBusy(true);
+    try {
+      await api.installHelper();
+      toast.ok(t("helper.updated"));
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+  return (
+    <div className="card flex shrink-0 items-center gap-4 border-l-2 border-warn px-5 py-3.5" data-testid="helper-stale">
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-medium">{t("helper.staleTitle")}</p>
+        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{t("helper.staleBody")}</p>
+      </div>
+      <button className="btn-primary shrink-0" onClick={update} disabled={busy}>
+        {busy ? t("helper.updating") : t("helper.update")}
+      </button>
+      <button
+        className="btn-ghost shrink-0"
+        onClick={() => {
+          staleDismissed = true;
+          setHidden(true);
+        }}
+        disabled={busy}
+      >
+        {t("helper.later")}
+      </button>
+    </div>
+  );
+}
+
+// HelperStaleNote is the short form, where the outdated Helper changes
+// what a page shows (Automatic, the lines a group uses).
+export function HelperStaleNote() {
+  const { status } = useApp();
+  const { t } = useT();
+  if (!status?.helper_stale) return null;
+  return (
+    <button className="text-left text-[12px] text-warn hover:underline" onClick={() => goTo("home")} data-testid="helper-stale-note">
+      {t("helper.staleNote")}
+    </button>
+  );
+}

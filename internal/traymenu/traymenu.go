@@ -32,6 +32,7 @@ const (
 	ActToggleCore  = "toggle-core"  // Start (with the system proxy) or Stop
 	ActSystemProxy = "system-proxy" // SetSystemProxy(On)
 	ActTUN         = "tun"          // SetTUN(On)
+	ActHelper      = "helper"       // InstallHelper (update an outdated Linker Helper)
 	ActMode        = "mode"         // SetMode(Mode)
 	ActSelect      = "select"       // Select(Group, Member)
 	ActLinesFrom   = "lines-from"   // SetLinesFrom(Source)
@@ -121,6 +122,12 @@ func Build(in Input) Model {
 	var m Model
 	add := func(it ...Item) { m.Items = append(m.Items, it...) }
 	sep := Item{Kind: Separator}
+
+	if st.HelperStale {
+		// First: until it is updated, this version's core changes are not
+		// active (the core runs in the old Helper).
+		add(Item{Kind: Button, Label: t.helperStale, Action: Action{Kind: ActHelper}}, sep)
+	}
 
 	if st.Running {
 		add(Item{Kind: Label, Label: t.on + st.Listen, Disabled: true})
@@ -347,7 +354,7 @@ func Compact(bps int64) string {
 type text struct {
 	on, off, turnOn, turnOff, sysProxy, tun, tunUnavailable, tunInstall, tunUpgrade string
 	rule, global, direct, byPolicy, moreGroups, allMembers, test, timeout           string
-	copyProxy, open, quit                                                           string
+	copyProxy, open, quit, helperStale                                              string
 	linesFrom, allLines, manual                                                     string
 }
 
@@ -372,7 +379,8 @@ func texts(lang i18n.Lang, name string) text {
 			rule: "規則", global: "全域", direct: "直連", byPolicy: "（網路策略「%s」）",
 			moreGroups: "更多策略群組（%d 個）…", allMembers: "全部 %d 個…", test: "測速", timeout: "逾時",
 			copyProxy: "複製終端機代理指令", open: "開啟 " + name, quit: "結束 " + name,
-			linesFrom: "訂閱：", allLines: "全部", manual: "手動新增",
+			helperStale: "⚠ 更新 Linker Helper（舊版本，這一版的修正尚未生效）…",
+			linesFrom:   "訂閱：", allLines: "全部", manual: "手動新增",
 		}
 	}
 	if lang == i18n.Zh {
@@ -382,7 +390,8 @@ func texts(lang i18n.Lang, name string) text {
 			rule: "规则", global: "全局", direct: "直连", byPolicy: "（网络策略「%s」）",
 			moreGroups: "更多策略组（%d 个）…", allMembers: "全部 %d 个…", test: "测速", timeout: "超时",
 			copyProxy: "复制终端代理命令", open: "打开 " + name, quit: "退出 " + name,
-			linesFrom: "订阅：", allLines: "全部", manual: "手动添加",
+			helperStale: "⚠ 更新 Linker Helper（旧版本，这一版的修复还没生效）…",
+			linesFrom:   "订阅：", allLines: "全部", manual: "手动添加",
 		}
 	}
 	return text{
@@ -391,7 +400,8 @@ func texts(lang i18n.Lang, name string) text {
 		rule: "Rule", global: "Global", direct: "Direct", byPolicy: " (network policy “%s”)",
 		moreGroups: "More Policy Groups (%d)…", allMembers: "All %d…", test: "Test Latency", timeout: "timeout",
 		copyProxy: "Copy Terminal Proxy Command", open: "Open " + name, quit: "Quit " + name,
-		linesFrom: "Subscription: ", allLines: "All", manual: "Added by hand",
+		helperStale: "⚠ Update Linker Helper (outdated: this version's fixes are not active)…",
+		linesFrom:   "Subscription: ", allLines: "All", manual: "Added by hand",
 	}
 }
 
