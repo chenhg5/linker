@@ -5,6 +5,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/profile"
 )
 
 func TestHelperRejectsUnclassifiedCapabilitiesBeforeFileReads(t *testing.T) {
@@ -161,6 +164,101 @@ func TestHelperConfigCompilerGoldens(t *testing.T) {
 			}
 			if err = validateHelperConfig(cfg); err != nil {
 				t.Fatal("compiler config rejected", err)
+			}
+		})
+	}
+}
+
+func TestHelperConfigExternalTailscale(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		dns  string
+	}{
+		{"policy", `
+  direct: [9.9.9.9]
+  policy: [{match: tail.example, server: 'udp://100.100.100.100'}]`},
+		{"primary", `
+  direct: ['tcp://100.100.100.100:5353']
+  remote: ['https://dns.example/dns-query']
+  policy: [{match: tail.example, server: remote}]`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, err := profile.Parse([]byte("mode: rule\ntun: true\ntun_preserve_tailscale: true\ndns:" + tc.dns + `
+rules:
+  - NOT,((IP-CIDR,10.0.0.0/8,no-resolve)),DIRECT
+  - MATCH,DIRECT
+`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			resolved, err := p.Resolve(nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cfg, err := compile.SingBox(resolved, compile.Options{Platform: compile.PlatformDarwin})
+			if err != nil {
+				t.Fatal(err)
+			}
+			b, err := sanitizeConfig(cfg.JSON(), t.TempDir(), func(p string) (string, error) {
+				t.Fatal("external Tailscale configuration should not request a file input")
+				return p, nil
+			})
+			if err != nil {
+				t.Fatal("compiled external Tailscale configuration rejected:", err)
+			}
+			var cleaned map[string]any
+			if err := json.Unmarshal(b, &cleaned); err != nil {
+				t.Fatal(err)
+			}
+			seenDNS, seenPolicy := false, false
+			for _, raw := range cleaned["dns"].(map[string]any)["servers"].([]any) {
+				server := raw.(map[string]any)
+				seenDNS = seenDNS || server["type"] == compile.TypeTailscaleDNS
+			}
+			for _, raw := range cleaned["outbounds"].([]any) {
+				outbound := raw.(map[string]any)
+				seenPolicy = seenPolicy || (outbound["type"] == compile.TypeTailscaleDirect && outbound["resolve"] == compile.TailscaleResolvePolicy)
+			}
+			if !seenDNS || !seenPolicy {
+				t.Fatalf("protected DNS and deferred DIRECT policy must survive sanitization: %v / %v", seenDNS, seenPolicy)
+			}
+			if tc.name == "primary" {
+				route := cleaned["route"].(map[string]any)
+				assertCacheBypass := func(raw any) {
+					t.Helper()
+					d, ok := raw.(map[string]any)
+					if !ok || d["disable_cache"] != true || d["disable_optimistic_cache"] != true {
+						t.Fatal("protected primary resolver lost its cache-bypass options")
+					}
+				}
+				assertCacheBypass(route["default_domain_resolver"])
+				for _, raw := range cleaned["dns"].(map[string]any)["servers"].([]any) {
+					if server := raw.(map[string]any); server["tag"] == compile.TagDNSRemote {
+						assertCacheBypass(server["domain_resolver"])
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestHelperConfigExternalTailscaleRejectsUnreviewedFields(t *testing.T) {
+	for name, config := range map[string]string{
+		"outbound dialer":    `{"outbounds":[{"type":"linker-tailscale-direct","detour":"unreviewed"}]}`,
+		"outbound input":     `{"outbounds":[{"type":"linker-tailscale-direct","certificate_path":"/not-opened"}]}`,
+		"DNS dialer":         `{"dns":{"servers":[{"type":"linker-tailscale-dns","detour":"unreviewed"}]}}`,
+		"DNS input":          `{"dns":{"servers":[{"type":"linker-tailscale-dns","path":"/not-opened"}]}}`,
+		"resolver object":    `{"dns":{"servers":[{"type":"https","domain_resolver":{"server":"dns","path":"/not-opened"}}]}}`,
+		"resolver array":     `{"dns":{"servers":[{"type":"https","domain_resolver":["dns"]}]}}`,
+		"cache option shape": `{"route":{"default_domain_resolver":{"server":"dns","disable_cache":{"path":"/not-opened"}}}}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := sanitizeConfig([]byte(config), t.TempDir(), func(p string) (string, error) {
+				t.Fatal("unreviewed config reached the input reader")
+				return p, nil
+			})
+			if err == nil {
+				t.Fatal("accepted an unreviewed config field or shape")
 			}
 		})
 	}

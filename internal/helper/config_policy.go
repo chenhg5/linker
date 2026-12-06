@@ -3,6 +3,8 @@ package helper
 import (
 	"errors"
 	"strings"
+
+	"github.com/chenhg5/linker/internal/compile"
 )
 
 // Reviewed against sing-box v1.14.6 and Linker's compiler. This is an explicit
@@ -12,10 +14,11 @@ import (
 const helperConfigVersion = "v1.14.6"
 
 type configShape struct {
-	fields   map[string]*configShape
-	item     *configShape
-	variants map[string]*configShape
-	data     bool
+	fields          map[string]*configShape
+	item            *configShape
+	variants        map[string]*configShape
+	data            bool
+	stringShorthand bool
 }
 
 func configObject(leaves string, children map[string]*configShape) *configShape {
@@ -39,6 +42,11 @@ func configVariants(variants map[string]*configShape) *configShape {
 func (s *configShape) check(value any, depth int) error {
 	if depth > 64 {
 		return errors.New("helper: config nesting exceeds policy limit")
+	}
+	if s.stringShorthand {
+		if _, ok := value.(string); ok {
+			return nil
+		}
 	}
 	if s.item != nil {
 		items, ok := value.([]any)
@@ -116,7 +124,10 @@ func helperConfigShape() *configShape {
 	}
 	outbounds := map[string]*configShape{
 		"direct": configObject("type tag detour", nil), "block": configObject("type tag", nil), "dns": configObject("type tag", nil),
-		"socks": outbound("version username password"), "http": outbound("username password"),
+		// This adapter can only select a built-in resolver mode. It has no
+		// configurable dialer, executable, or file input.
+		compile.TypeTailscaleDirect: configObject("type tag resolve", nil),
+		"socks":                     outbound("version username password"), "http": outbound("username password"),
 		"shadowsocks": outbound("method password plugin plugin_opts udp_over_tcp"),
 		"shadowtls":   outbound("version password"),
 		"vmess":       outbound("uuid security alter_id packet_encoding global_padding authenticated_length"),
@@ -143,7 +154,7 @@ func helperConfigShape() *configShape {
 	})
 	// Rules have recursive logical conditions; no arbitrary options object is a
 	// leaf, even when it occurs in an array or a future rule action.
-	rule := configObject("type mode invert inbound ip_version network protocol domain domain_suffix domain_keyword domain_regex ip_cidr ip_is_private source_ip_cidr source_ip_is_private source_mac_address port port_range source_port source_port_range process_name process_path process_path_regex package_name auth_user rule_set rule_set_ip_cidr_match_source action outbound override_address override_port server strategy query_type rewrite_ttl answer authority additional rcode match_response disable_cache", nil)
+	rule := configObject("type mode invert inbound ip_version network protocol domain domain_suffix domain_keyword domain_regex ip_cidr ip_is_private source_ip_cidr source_ip_is_private source_mac_address port port_range source_port source_port_range process_name process_path process_path_regex package_name auth_user rule_set rule_set_ip_cidr_match_source action outbound override_address override_port server strategy query_type rewrite_ttl answer authority additional rcode match_response disable_cache disable_optimistic_cache", nil)
 	rule.fields["rules"] = configList(rule)
 	ruleSets := configVariants(map[string]*configShape{
 		"":       configObject("type tag rules", map[string]*configShape{"rules": configList(rule)}),
@@ -151,9 +162,16 @@ func helperConfigShape() *configShape {
 		"local":  configObject("type tag format path", nil),
 		"remote": configObject("type tag format url download_detour update_interval initial_path", nil),
 	})
-	dnsServers := map[string]*configShape{}
+	resolver := configObject("server strategy disable_cache disable_optimistic_cache", nil)
+	dnsResolver := *resolver
+	dnsResolver.stringShorthand = true
+	// The custom transport accepts only UDP/TCP Quad100 in its constructor.
+	// Unlike the general DNS dialers, it takes no detour or other dialer options.
+	dnsServers := map[string]*configShape{
+		compile.TypeTailscaleDNS: configObject("type tag server server_port network", nil),
+	}
 	for _, typ := range strings.Fields("udp tcp tls https quic h3 local dhcp fakeip") {
-		dnsServers[typ] = configObject("type tag server server_port path domain_resolver detour inet4_range inet6_range interface", map[string]*configShape{"tls": tls})
+		dnsServers[typ] = configObject("type tag server server_port path detour inet4_range inet6_range interface", map[string]*configShape{"tls": tls, "domain_resolver": &dnsResolver})
 	}
 	return configObject("$schema", map[string]*configShape{
 		"log":         configObject("disabled level output timestamp", nil),
@@ -161,7 +179,7 @@ func helperConfigShape() *configShape {
 		"dns":         configObject("final strategy independent_cache reverse_mapping cache_capacity disable_cache disable_expire", map[string]*configShape{"servers": configList(configVariants(dnsServers)), "rules": configList(rule)}),
 		"inbounds":    configList(inbound), "outbounds": configList(configVariants(outbounds)),
 		"endpoints":    configList(configVariants(map[string]*configShape{"wireguard": configObject("type tag address private_key mtu detour", map[string]*configShape{"peers": configList(configObject("address port public_key pre_shared_key allowed_ips reserved", nil))})})),
-		"route":        configObject("final auto_detect_interface find_process find_neighbor", map[string]*configShape{"default_domain_resolver": configObject("server strategy", nil), "rules": configList(rule), "rule_set": configList(ruleSets)}),
+		"route":        configObject("final auto_detect_interface find_process find_neighbor", map[string]*configShape{"default_domain_resolver": resolver, "rules": configList(rule), "rule_set": configList(ruleSets)}),
 		"experimental": configObject("", map[string]*configShape{"cache_file": configObject("enabled path store_fakeip", nil), "clash_api": configObject("external_controller secret external_ui external_ui_download_url external_ui_download_detour", nil)}),
 	})
 }
