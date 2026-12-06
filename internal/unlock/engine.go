@@ -225,6 +225,11 @@ func (r *run) probe(ctx context.Context, line string, t *Target, req Request, re
 		return err
 	}
 	defer func() { <-r.global }()
+	// A select that finds both a free slot and a canceled ctx picks either
+	// one, so a stopped run can get here: it must not start a request.
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if r.isLimited(t.ID) {
 		return errRateLimited
 	}
