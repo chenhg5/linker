@@ -89,6 +89,9 @@ type Config struct {
 	// NoUpdates, when set, says why this build does not look for updates
 	// (a preview build).
 	NoUpdates string
+	// Server: the daemon runs as a service on a server without a desktop
+	// (`linker server install`); the web UI hides what needs one.
+	Server bool
 	// UpdateAPI overrides update.DefaultAPI (tests).
 	UpdateAPI string
 	// Platform is "" on a desktop, or PlatformIOS / PlatformAndroid when
@@ -212,6 +215,7 @@ type Service struct {
 	// (usage sampling): LAN devices then arrive through the TUN inbound.
 	gatewayOn atomic.Bool
 	noUpdates string
+	server    bool // runs as a server's service (Config.Server)
 	updateAPI string
 	update    updateState
 	core      core.Core
@@ -376,7 +380,7 @@ func New(cfg Config) (*Service, error) {
 		return nil, errors.New("daemon: no core")
 	}
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
-		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing(),
+		noUpdates: cfg.NoUpdates, server: cfg.Server, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing(),
 		secrets: cfg.Secrets}
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
 	s.netChanged = make(chan struct{}, 1)
