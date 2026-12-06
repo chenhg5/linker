@@ -585,6 +585,13 @@ func routes(s *Service) http.Handler {
 		}
 		return s.SetGroup(req)
 	})
+	h("POST /v1/groups/probe", func(r *http.Request) (any, error) {
+		var req api.GroupProbeRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ProbeGroup(r.Context(), req)
+	})
 	h("POST /v1/groups/remove", func(r *http.Request) (any, error) {
 		var req api.GroupRemove
 		if err := decode(r, &req); err != nil {

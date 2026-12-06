@@ -1787,6 +1787,40 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 	return api.TestResult{URL: testURL, Results: delays}, nil
 }
 
+// ProbeGroup times reaching a destination through every member of a
+// smart group (linker group probe). It records nothing.
+func (s *Service) ProbeGroup(ctx context.Context, req api.GroupProbeRequest) (api.GroupProbe, error) {
+	s.mu.Lock()
+	r, err := s.resolve(s.prof)
+	s.mu.Unlock()
+	if err != nil {
+		return api.GroupProbe{}, errorf(api.CodeInvalid, "", "%v", err)
+	}
+	g, ok := r.Group(req.Group)
+	if !ok {
+		return api.GroupProbe{}, errorf(api.CodeNotFound, "linker group list", "no group %q", req.Group)
+	}
+	if g.Type != profile.GroupSmart {
+		return api.GroupProbe{}, errorf(api.CodeBadRequest, "pick a smart (Auto) group: linker group list", "group %q is %s, not smart", req.Group, g.Type)
+	}
+	host, port, err := net.SplitHostPort(strings.TrimSpace(req.Dest))
+	if n, perr := strconv.Atoi(port); err != nil || host == "" || perr != nil || n < 1 || n > 65535 {
+		return api.GroupProbe{}, errorf(api.CodeBadRequest, "e.g. --dest example.com:443", "dest %q: want host:port", req.Dest)
+	}
+	if !s.core.Running() {
+		return api.GroupProbe{}, actFirst(errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running"))
+	}
+	p, ok := s.core.(core.GroupProber)
+	if !ok {
+		return api.GroupProbe{}, errorf(api.CodeUnsupported, "", "this core cannot probe groups")
+	}
+	out, err := p.ProbeGroup(ctx, req.Group, net.JoinHostPort(host, port), req.DryRun)
+	if err != nil {
+		return api.GroupProbe{}, errorf(api.CodeUnavailable, "", "%v", err)
+	}
+	return out, nil
+}
+
 // AddRule inserts a rule.
 func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 	s.mu.Lock()
