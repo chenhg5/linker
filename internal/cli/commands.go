@@ -2597,6 +2597,17 @@ func humanStatus(w io.Writer, v any) {
 	if s.HelperStale {
 		fmt.Fprintln(w, "helper: outdated: the core runs in a Linker Helper from another Linker version, so this version's core changes (Auto choosing a line per site, among others) are not active; update it with `linker helper update` (the system asks for the administrator password)")
 	}
+	if rd := s.RuleData; rd != nil && len(rd.Pending) > 0 {
+		names := strings.Join(rd.Pending, ", ")
+		switch {
+		case rd.Downloading:
+			fmt.Fprintf(w, "rule data: downloading %s (rules that use it match nothing until it arrives)\n", names)
+		case rd.Error != "":
+			fmt.Fprintf(w, "rule data: %s not downloaded yet: %s (retried every minute, directly then through Linker; `linker ruleset update` tries now)\n", names, rd.Error)
+		default:
+			fmt.Fprintf(w, "rule data: waiting to download %s\n", names)
+		}
+	}
 	if s.LastError != "" {
 		fmt.Fprintln(w, "last error:", s.LastError)
 	}

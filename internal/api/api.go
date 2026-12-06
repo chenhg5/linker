@@ -115,6 +115,22 @@ type Status struct {
 	// kept their own choice send it once while this is false).
 	Accent       string `json:"accent,omitempty"`
 	AccentChosen bool   `json:"accent_chosen,omitempty"`
+	// RuleData is set while the running config waits for rule data Linker
+	// has no copy of yet (GeoIP / GeoSite, rule lists): their rules match
+	// nothing until it arrives. Absent when every set has a copy.
+	RuleData *RuleDataState `json:"rule_data,omitempty"`
+}
+
+// RuleDataState is the rule data the core runs without (Status.RuleData).
+type RuleDataState struct {
+	// Pending are the rule sets still missing, by the names GET
+	// /v1/rulesets shows (geoip-cn, a rule list's name, AS13335).
+	Pending []string `json:"pending"`
+	// Downloading: a download runs now. Linker tries directly, then
+	// through its own proxy, and tries again every minute.
+	Downloading bool `json:"downloading,omitempty"`
+	// Error is the last failed try's error, if any.
+	Error string `json:"error,omitempty"`
 }
 
 // Accents are the UI's accent colours; DefaultAccent is used until one is
