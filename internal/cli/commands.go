@@ -267,6 +267,16 @@ func init() {
 				{Name: "server", Kind: KindBool, Usage: "runs as a server's service without a desktop (set by `linker server install`): the web UI hides the system proxy, launch at login and the menu bar"},
 			},
 			Run: func(ctx context.Context, e *Env) (any, error) {
+				// One Linker per home (internal/instance): when one runs,
+				// hand over to it instead of failing on its ports.
+				lock, held, err := claimDaemon(ctx, e.Home)
+				if err != nil {
+					return nil, err
+				}
+				if held != nil {
+					return held, nil
+				}
+				defer lock.Release()
 				if NewCore == nil {
 					return nil, &api.Error{Code: api.CodeUnsupported, Message: "this build has no proxy core"}
 				}

@@ -214,6 +214,14 @@ export default function Home() {
                     {startError.hint && !freeListen && <span className="ml-1 text-muted">{startError.hint}</span>}
                   </span>
                 )}
+                {!on && issue?.reason === "port_in_use" && issue.holder_pid ? (
+                  <span className="shrink-0 text-muted" data-port-holder>
+                    ·{" "}
+                    {issue.holder_linker
+                      ? t("home.portHolderLinker", { pid: issue.holder_pid })
+                      : t("home.portHolder", { name: issue.holder_name || "?", pid: issue.holder_pid })}
+                  </span>
+                ) : null}
                 {!on && freeListen && (
                   <button className="btn-ghost ml-1 h-7 shrink-0 px-2.5 text-[12px]" disabled={busy} onClick={useFreePort}>
                     {t("home.useFreePort", { port: freeListen.split(":").pop() ?? freeListen })}

@@ -25,6 +25,7 @@ import (
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core/singbox"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/instance"
 	"github.com/chenhg5/linker/internal/jumplist"
 	"github.com/chenhg5/linker/internal/webui"
 )
@@ -38,6 +39,14 @@ var appIcon []byte
 // quitForUpdate quits the app so an update can replace it (set once the
 // app exists).
 var quitForUpdate = func() {}
+
+// quitDeadline: a quit that has not finished by then ends the process
+// (the core's shutdown waits 8 s at most; this is the backstop).
+const quitDeadline = 12 * time.Second
+
+// instanceLock is this Linker's hold on its home (claimInstance), kept for
+// the life of the process.
+var instanceLock *instance.Lock
 
 func main() {
 	if handled, err := dispatchHelper(os.Args[1:]); handled {
@@ -68,6 +77,14 @@ func run() error {
 	if err := waitForPrevious(home); err != nil {
 		return err
 	}
+	// One Linker per home, held until this process ends: a Linker that is
+	// still quitting (or hung) can never leave a second one fighting it
+	// for the ports. A running one is asked to show its window instead.
+	lock, exit := claimInstance(home, os.Args[1:])
+	if exit {
+		return nil
+	}
+	instanceLock = lock // kept: a collected *os.File would close, and unlock
 	webkitSandbox()
 
 	// The app comes first: a second launch (Windows and Linux open
@@ -109,6 +126,12 @@ func run() error {
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 		OnShutdown: func() {
+			// Quitting must end: a Linker stuck here would keep the ports
+			// (and, until now, let a second Linker start beside it).
+			time.AfterFunc(quitDeadline, func() {
+				log.Printf("quit: not done after %v; exiting", quitDeadline)
+				os.Exit(0)
+			})
 			// Stops the core and restores the system proxy.
 			stop()
 			select {
@@ -164,6 +187,8 @@ func run() error {
 	}
 	// Its own log lines go to app.log and to the Logs page.
 	daemon.CaptureLog(svc)
+	// A second launch that found this Linker by the instance lock.
+	svc.SetAppShow(func(args []string) { secondLaunch(links, jumps, args) })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stop = cancel

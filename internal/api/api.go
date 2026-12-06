@@ -469,6 +469,20 @@ type StartIssue struct {
 	Setting    string `json:"setting"` // listen, browser_listen, socks_listen or http_listen
 	Listen     string `json:"listen"`  // the busy address
 	FreeListen string `json:"free_listen,omitempty"`
+	// HolderPID and HolderName say which program listens on the busy
+	// address, where the system tells (lsof, /proc, the TCP table);
+	// HolderLinker: it is this Linker's own program, another copy of it
+	// that is still running.
+	HolderPID    int    `json:"holder_pid,omitempty"`
+	HolderName   string `json:"holder_name,omitempty"`
+	HolderLinker bool   `json:"holder_linker,omitempty"`
+}
+
+// AppShowRequest is POST /v1/app/show: a second launch of the Linker app
+// asks the running one to show its window and handle the launch's
+// arguments (linker:// links), then exits.
+type AppShowRequest struct {
+	Args []string `json:"args,omitempty"`
 }
 
 // HelperSetup tells a person how to start the Linker Helper themselves.
