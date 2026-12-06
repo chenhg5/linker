@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.16
+
+**Downloads.** `Linker_v0.3.16_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.16_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.16_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.16_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.16_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes Linker failing to open after a force quit, and makes sure the fixes to Automatic actually run in enhanced mode.
+
+- **No more "port in use" loop:** reopening Linker while an earlier copy is still running (for example one stuck while quitting) no longer starts a second copy that fails on ports 10808 and 7900. Linker now keeps one instance per data folder: opening it again shows the window of the one already running. If that one does not answer within 10 seconds, Linker asks whether to end it and start again, and only ever ends its own program. Quitting always finishes within 12 seconds. If the system proxy was left pointing at Linker's port with nothing serving it, Linker turns it off at start. When another program really holds a port, Home names it. `linker daemon run` takes the same lock and exits with `already_running` when Linker is already running.
+- **Update an outdated Linker Helper in one click:** in enhanced mode the Linker Helper runs the proxy core, and a Helper from an older Linker kept running old behaviour (Automatic, for one, fell back to a single fastest line). Home now shows **Update now** when the Helper is out of date, the tray menu has **Update Linker Helper**, the Apps, Lines and Policy groups pages say so, and `linker status` prints how to fix it. `linker helper update` does the same from the command line; the core moves to the new Helper by itself.
+- **Apps show the line really used:** an app on Automatic shows the line its connections actually go through, the same as the Requests page, not the group's overall pick.
+
+**中文**
+
+**下载。** `Linker_v0.3.16_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.16_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.16_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.16_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.16_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复强制退出后 Linker 打不开的问题，并确保「自动」的改进在增强模式下真正生效。
+
+- **不再陷入「端口被占用」循环：** 之前的 Linker 还在运行（例如卡在退出中）时再打开，不会再起第二份并因 10808、7900 端口被占用而失败。现在每个数据目录只运行一个 Linker：再次打开会直接显示已在运行的那个窗口；它 10 秒内没响应时，Linker 会询问是否结束它并重新启动，只会结束 Linker 自己的程序。退出最多 12 秒必定完成。如果系统代理还指向没人服务的 Linker 端口，启动时会自动关闭。端口真的被别的程序占用时，主页会显示是哪个程序。`linker daemon run` 也使用同一把锁，Linker 已在运行时以 `already_running` 退出。
+- **一键更新过旧的 Linker Helper：** 增强模式下由 Linker Helper 运行代理内核，旧版 Linker 留下的 Helper 会继续沿用旧逻辑（比如「自动」会退回成全局一条最快线）。现在 Helper 过旧时主页会显示「立即更新」，托盘菜单有「更新 Linker Helper」，应用、线路、策略组页面也会提示，`linker status` 会给出修复方法。命令行可用 `linker helper update`，内核会自动切换到新的 Helper。
+- **应用页显示实际使用的线路：** 设为「自动」的应用显示它的连接真正走的线路（和请求页一致），而不是分组的总体选择。
+
 ## v0.3.15
 
 **Downloads.** `Linker_v0.3.15_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.15_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.15_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.15_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.15_<os>_<arch>` archives hold the command-line tool alone, and the Linux ones can run Linker as a server (see below). `SHA256SUMS` lists checksums.
