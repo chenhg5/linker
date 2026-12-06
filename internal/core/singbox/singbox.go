@@ -244,6 +244,7 @@ func (c *Core) Groups() ([]core.GroupState, error) {
 				st.Now = nowOf(b, sel)
 			}
 			st.Scores, st.LastSwitch = sm.Scores()
+			st.SiteMoves = sm.SiteMoves()
 			out = append(out, st)
 			continue
 		}
@@ -304,7 +305,7 @@ func nowOf(b *box.Box, ob adapter.Outbound) string {
 			return tag
 		}
 		if next == nil {
-			return tag
+			return "" // no member yet (a smart group still testing)
 		}
 		tag = group.RealTag(next, "")
 	}

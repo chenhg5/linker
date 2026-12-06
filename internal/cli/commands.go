@@ -2589,8 +2589,13 @@ func humanGroups(w io.Writer, v any) {
 			}
 		}
 		fmt.Fprintf(w, "%s (%s) → %s\n    %s\n", g.Name, g.Type, g.Selected, strings.Join(members, " · "))
-		if sw := g.LastSwitch; sw != nil {
+		if sw := g.LastSwitch; sw != nil && sw.From == "" {
+			fmt.Fprintf(w, "    first chose %s at %s: %s\n", sw.To, sw.At.Local().Format("15:04"), sw.Reason)
+		} else if sw != nil {
 			fmt.Fprintf(w, "    last switch %s: %s → %s, %s\n", sw.At.Local().Format("15:04"), sw.From, sw.To, sw.Reason)
+		}
+		if g.SiteMoves > 0 {
+			fmt.Fprintf(w, "    %d site(s) moved to a faster line for them in the last hour\n", g.SiteMoves)
 		}
 	}
 }

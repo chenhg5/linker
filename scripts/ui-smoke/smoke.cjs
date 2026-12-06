@@ -681,15 +681,20 @@ async function interactions(browser, base, api, shots) {
         await api("POST", "/v1/groups/set", { group: { name: "Auto", type: "smart", include_all: true } });
         await api("POST", "/v1/groups/set", { group: { name: "Proxy", type: "select", proxies: ["Auto", ...members] } });
         await api("POST", "/v1/groups/select", { group: "Proxy", member: "Auto" });
-        await until(async () => {
-          const g = (await api("GET", "/v1/status")).groups.find((x) => x.name === "Proxy");
-          return g?.selected === "Auto" && ["Tokyo 01", "US West"].includes(g.now);
-        }, "Proxy reports the line Auto uses");
+        // The fixture's lines point at a closed port, so no health check
+        // passes and Auto may have no line yet: then Proxy reports none
+        // (never "Auto" as if it were a line), and Home says Automatic
+        // without a place. Once Auto has a line, Home names its place.
+        const proxy = async () => (await api("GET", "/v1/status")).groups.find((x) => x.name === "Proxy");
+        await until(async () => (await proxy())?.selected === "Auto", "Proxy on Auto");
         await go("home");
         const main = page.locator("main");
         await until(async () => (await main.innerText()).includes("Automatic (fastest)"), "Home says Automatic");
+        const now = (await proxy()).now;
+        if (now === "Auto") throw new Error("Proxy reports the group Auto as its line");
         const text = await main.innerText();
-        if (!text.includes("(picked automatically)") || text.includes("Auto (picked automatically)")) throw new Error(`Home names no line: ${text.slice(0, 300)}`);
+        if (text.includes("Auto (picked automatically)")) throw new Error(`Home shows the group as a place: ${text.slice(0, 300)}`);
+        if (now && !text.includes("(picked automatically)")) throw new Error(`Home names no line though Auto is on ${now}: ${text.slice(0, 300)}`);
         if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "home-smart-auto.png") });
       } finally {
         // Back on a line the saved profile has, then the saved profile:

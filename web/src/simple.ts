@@ -9,6 +9,8 @@ export function mainGroup(status?: Status): GroupState | undefined {
 // The node traffic actually leaves from, following nested groups.
 export function currentNode(status?: Status): string | undefined {
   const g = mainGroup(status);
+  // An automatic group still testing has no line yet: no place to show.
+  if (g && !g.now && isAutoGroup(status, g.selected)) return undefined;
   return g?.now || g?.selected;
 }
 

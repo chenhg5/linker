@@ -29,6 +29,9 @@ export interface GroupState {
   // Smart groups: each member's score (numbers only) and the latest switch.
   scores?: Record<string, MemberScore>;
   last_switch?: GroupSwitch;
+  // Smart groups: how many sites moved to a line faster for them in the
+  // last hour (a count; never which sites).
+  site_moves?: number;
 }
 
 export interface MemberScore {

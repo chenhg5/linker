@@ -86,6 +86,12 @@ type smartDest struct {
 	hist     map[int]*smartHistory
 	cur      int // -1: none yet
 	switched time.Time
+	used     time.Time             // the latest connection to it
+	addr     M.Socksaddr           // the latest TCP destination, for probing; in memory only
+	host     string                // the name the connection carried (for the TLS handshake of a probe)
+	probe    map[int]*smartHistory // handshake times from probes (smartprobe.go)
+	probes   []time.Time           // when it was probed lately
+	next     int                   // where the next challenger is looked for
 }
 
 func (d *smartDest) history(i int) *smartHistory {
