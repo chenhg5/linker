@@ -200,16 +200,21 @@ func (h *smartHistory) rate(now time.Time) (bps, weight float64) {
 type smartMove int
 
 const (
-	smartStay     smartMove = iota
-	smartFailover           // the current member is down
-	smartBetter             // another member scores clearly better
+	smartStay      smartMove = iota
+	smartFailover            // the current member is down
+	smartBetter              // another member scores clearly better
+	smartFirst               // the group had no member yet: the first that tested good
+	smartTested              // the current member is not tested yet; another tested good
+	smartConnected           // nothing tested yet: the first member a connection got through
 )
 
 // smartDecide picks the member to use: cur is the current one (-1: none
-// yet), last when the group last switched. A member that is down is left
-// at once for the best member that is not; otherwise the group moves only
-// after the cooldown, to a member scoring at least 15% and 5 points more.
-// Members not scored yet are only picked when nothing else is up.
+// yet), last when the group last switched. With no member yet, it takes
+// the best member that tested good, and otherwise stays undecided (-1): it
+// never picks a member nothing got through. A member that is down, or not
+// tested yet while another tested good, is left at once for the best that
+// tested good; otherwise the group moves only after the cooldown, to a
+// member scoring at least 15% and 5 points more.
 func smartDecide(cur int, scores []smartScore, now, last time.Time) (int, smartMove) {
 	if len(scores) == 0 {
 		return -1, smartStay
@@ -223,33 +228,26 @@ func smartDecide(cur int, scores []smartScore, now, last time.Time) (int, smartM
 			best = i
 		}
 	}
-	if best < 0 { // nothing scored and up: the first member not down
-		for i, s := range scores {
-			if !s.Down {
-				best = i
-				break
-			}
-		}
-	}
 	if cur < 0 || cur >= len(scores) {
 		if best < 0 {
-			return 0, smartStay
+			return -1, smartStay
 		}
-		return best, smartStay
+		return best, smartFirst
 	}
 	c := scores[cur]
 	if c.Down {
 		if best < 0 || best == cur {
-			return cur, smartStay // everything is down: keep trying this one
+			return cur, smartStay // nothing else tested good: keep trying this one
 		}
 		return best, smartFailover
 	}
-	if best < 0 || best == cur || !scores[best].Known || now.Sub(last) < smartCooldown {
-		return cur, smartStay
-	}
 	if !c.Known {
-		// The current member has no results yet (the group just started
-		// and the first checks are still out): wait for them.
+		if best < 0 {
+			return cur, smartStay
+		}
+		return best, smartTested
+	}
+	if best < 0 || best == cur || now.Sub(last) < smartCooldown {
 		return cur, smartStay
 	}
 	b := scores[best].Score
@@ -282,6 +280,12 @@ func smartReason(move smartMove, from, to string, fs, ts smartScore) string {
 		return fmt.Sprintf("%s is down (%s); %s", from, fs.Why, ts.describe(to))
 	case smartBetter:
 		return fmt.Sprintf("%s scores better than %s", ts.describe(to), fs.describe(from))
+	case smartFirst:
+		return fmt.Sprintf("%s answered the health check first", ts.describe(to))
+	case smartTested:
+		return fmt.Sprintf("%s tested good; %s is not tested yet", ts.describe(to), from)
+	case smartConnected:
+		return fmt.Sprintf("%s was first to connect at start; nothing was tested yet", to)
 	}
 	return ""
 }

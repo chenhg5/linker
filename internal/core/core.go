@@ -61,6 +61,10 @@ type GroupState struct {
 	Scores map[string]MemberScore `json:"scores,omitempty"`
 	// LastSwitch is a smart group's latest move to another member.
 	LastSwitch *GroupSwitch `json:"last_switch,omitempty"`
+	// SiteMoves is how many destinations a smart group moved to another
+	// member in the last hour (each site keeps its own best member): a
+	// count, never which sites.
+	SiteMoves int `json:"site_moves,omitempty"`
 }
 
 // MemberScore is how a smart group rates a member, from recent real

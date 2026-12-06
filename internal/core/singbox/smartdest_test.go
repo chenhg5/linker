@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"net/netip"
 	"slices"
 	"sync"
@@ -17,6 +19,7 @@ import (
 	"github.com/sagernet/sing-box/log"
 
 	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/sagernet/sing/common/bufio"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -654,33 +657,50 @@ func TestSmartDownAcrossDestinations(t *testing.T) {
 }
 
 // A select group over a smart group reports the node the smart group uses
-// now, not the smart group's name (the Home page shows its place).
+// now, not the smart group's name (the Home page shows its place); while
+// the smart group is still testing, it reports no node at all.
 func TestGroupsFollowSmart(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer backend.Close()
 	mixed := freePort(t)
 	y := fmt.Sprintf(`
 mode: rule
 listen: 127.0.0.1:%d
 dns: {remote: [], direct: [system]}
-test_url: http://127.0.0.1:9/generate_204
+test_url: %s/generate_204
 groups:
   - {name: Proxy, type: select, proxies: [Auto]}
   - {name: Auto, type: smart, proxies: [DIRECT], interval: 1h}
 rules:
   - MATCH,Proxy
-`, mixed)
+`, mixed, backend.URL)
 	c := New()
 	if err := c.Start(compileProfile(t, y, compile.Options{})); err != nil {
 		t.Fatal(err)
 	}
 	defer c.Stop()
-	gs, err := c.Groups()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, g := range gs {
-		if g.Name == "Proxy" && (g.Selected != "Auto" || g.Now != "DIRECT") {
-			t.Fatalf("Proxy: selected %q, now %q", g.Selected, g.Now)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		gs, err := c.Groups()
+		if err != nil {
+			t.Fatal(err)
 		}
+		var proxy core.GroupState
+		for _, g := range gs {
+			if g.Name == "Proxy" {
+				proxy = g
+			}
+		}
+		if proxy.Selected != "Auto" || proxy.Now == "Auto" {
+			t.Fatalf("Proxy: selected %q, now %q", proxy.Selected, proxy.Now)
+		}
+		if proxy.Now == "DIRECT" {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("Proxy never on Auto's node: now %q", proxy.Now)
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

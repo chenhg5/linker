@@ -332,6 +332,9 @@
 "pol.downFailures" = "{n, plural, one {# connection} other {# connections in a row}} failed ({err})";
 "pol.empty" = "No policy groups yet";
 "pol.emptyBody" = "Import nodes or add a subscription to get started.";
+"pol.firstConnect" = "it was first to connect at start";
+"pol.firstHealth" = "it answered the health check first";
+"pol.firstPick" = "{time}: chose {to}";
 "pol.group" = "group";
 "pol.import" = "Import nodes";
 "pol.lastSwitch" = "{time}: {from} → {to}";
@@ -349,6 +352,7 @@
 "pol.search" = "Search nodes";
 "pol.searchGroup" = "Search {group}";
 "pol.shown" = "{n} of {total, plural, one {# member} other {# members}}";
+"pol.siteMoves" = "{n, plural, one {# site} other {# sites}} moved to a line faster for them in the last hour";
 "pol.sort" = "Fastest first";
 "pol.src.profile" = "Added by you";
 "pol.src.sub" = "Subscription {name}";
@@ -358,6 +362,7 @@
 "pol.switchDown" = "{from} was down";
 "pol.switchDownCheck" = "{from} was down: its health check failed";
 "pol.switchDownFailures" = "{from} was down: {n, plural, one {# connection} other {# connections in a row}} failed";
+"pol.switchTested" = "{from} was not tested yet; {to} tested good";
 "pol.test" = "Test speed";
 "pol.title" = "Policy groups";
 "pol.using" = "Using: {name}";

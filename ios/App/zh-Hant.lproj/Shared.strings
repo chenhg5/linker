@@ -332,6 +332,9 @@
 "pol.downFailures" = "連續 {n} 次連線失敗（{err}）";
 "pol.empty" = "還沒有策略群組";
 "pol.emptyBody" = "匯入節點或新增訂閱後就能開始。";
+"pol.firstConnect" = "啟動時它最先連上";
+"pol.firstHealth" = "它最先通過健康檢查";
+"pol.firstPick" = "{time}：選用 {to}";
 "pol.group" = "策略群組";
 "pol.import" = "匯入節點";
 "pol.lastSwitch" = "{time}：{from} → {to}";
@@ -349,6 +352,7 @@
 "pol.search" = "搜尋節點";
 "pol.searchGroup" = "在「{group}」中搜尋";
 "pol.shown" = "顯示 {n} / {total} 個";
+"pol.siteMoves" = "最近一小時有 {n} 個網站換到了對它們更快的線路";
 "pol.sort" = "按延遲排序";
 "pol.src.profile" = "手動新增";
 "pol.src.sub" = "訂閱 {name}";
@@ -358,6 +362,7 @@
 "pol.switchDown" = "{from} 無法使用";
 "pol.switchDownCheck" = "{from} 無法使用：測速失敗";
 "pol.switchDownFailures" = "{from} 無法使用：連續 {n} 次連線失敗";
+"pol.switchTested" = "{from} 尚未測試，{to} 測試正常";
 "pol.test" = "測速";
 "pol.title" = "策略群組";
 "pol.using" = "正在使用：{name}";
