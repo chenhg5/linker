@@ -19,6 +19,8 @@ data class Rule(
     val source: String?,
     /** Why Linker cannot read it. */
     val error: String?,
+    /** The override that takes this rule out (it stays in the profile). */
+    val removedBy: String? = null,
 ) {
     companion object {
         fun parse(o: JSONObject) = Rule(
@@ -29,6 +31,7 @@ data class Rule(
             logical = o.optJSONArray("conditions") != null,
             source = o.optString("source").ifEmpty { null },
             error = o.optString("error").ifEmpty { null },
+            removedBy = o.optString("removed_by").ifEmpty { null },
         )
     }
 }
@@ -51,11 +54,14 @@ fun ruleText(r: Rule): RuleText {
 /** The source tag a rule gets, as the desktop tags it; the person's own rules have none. */
 fun ruleSourceTag(r: Rule): String? = r.source?.takeIf { it.isNotEmpty() && it != "manual" && it != "final" }
 
-/** The rules matching a search (in the rule or its policy), each with its number in match order. */
-fun searchRules(rules: List<Rule>, query: String): List<Pair<Int, Rule>> {
+/** The rows matching a search (in the rule, its policy or its override), keeping their numbers. */
+fun searchRules(entries: List<RuleEntry>, query: String): List<RuleEntry> {
     val needle = query.trim().lowercase()
-    return rules.mapIndexed { i, r -> i + 1 to r }
-        .filter { (_, r) -> needle.isEmpty() || needle in "${r.line} ${r.policy}".lowercase() }
+    return entries.filter { e ->
+        // The override that adds or takes out a rule counts too, as on iOS.
+        val by = if (e is RuleEntry.Added) e.override else e.rule.removedBy.orEmpty()
+        needle.isEmpty() || needle in "${e.rule.line} ${e.rule.policy} $by".lowercase()
+    }
 }
 
 /** A part of a module Linker did not take, and why. */

@@ -14,7 +14,9 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -82,7 +84,13 @@ func routes(s *Service) http.Handler {
 		redact := v != "false"
 		return s.NetworkAudit(r.Context(), r.URL.Query()["target"], redact)
 	})
-	h("GET /v1/status", func(r *http.Request) (any, error) { return s.Status(), nil })
+	h("GET /v1/status", func(r *http.Request) (any, error) {
+		st := s.Status()
+		if r.URL.Query().Get("brief") == "true" {
+			st.Groups = briefGroups(st.Groups)
+		}
+		return st, nil
+	})
 	// The desktop app answers /v1/app itself ({"app": true}, before this
 	// handler): here, a daemon outside the app says so.
 	h("GET /v1/app", func(r *http.Request) (any, error) { return map[string]bool{"app": false, "restart": false}, nil })
@@ -93,7 +101,16 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Start(req)
 	})
-	h("POST /v1/core/stop", func(r *http.Request) (any, error) { return s.Stop() })
+	h("POST /v1/core/stop", func(r *http.Request) (any, error) {
+		var req api.StopRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		if req.DryRun {
+			return s.StopPreview(), nil
+		}
+		return s.Stop()
+	})
 	h("POST /v1/profile/backup", func(r *http.Request) (any, error) {
 		var req api.BackupExportRequest
 		if err := decode(r, &req); err != nil {
@@ -169,7 +186,11 @@ func routes(s *Service) http.Handler {
 		return s.SetMode(req)
 	})
 	h("GET /v1/nodes", func(r *http.Request) (any, error) {
-		return s.Nodes(r.URL.Query().Get("secrets") == "true")
+		list, err := s.Nodes(r.URL.Query().Get("secrets") == "true")
+		if err != nil {
+			return nil, err
+		}
+		return s.filterNodes(list, r.URL.Query())
 	})
 	h("GET /v1/nodes/share", func(r *http.Request) (any, error) {
 		return s.NodeShare(r.URL.Query().Get("name"), r.URL.Query().Get("secrets") == "true")
@@ -209,6 +230,22 @@ func routes(s *Service) http.Handler {
 			return nil, err
 		}
 		return s.LocateNodes(r.Context(), req.Names, req.Force)
+	})
+	h("GET /v1/unlock", func(r *http.Request) (any, error) { return s.Unlock() })
+	h("POST /v1/unlock/check", func(r *http.Request) (any, error) {
+		var req api.UnlockCheckRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.CheckUnlock(r.Context(), req)
+	})
+	h("POST /v1/unlock/cancel", func(r *http.Request) (any, error) { return s.CancelUnlock() })
+	h("POST /v1/unlock/update", func(r *http.Request) (any, error) {
+		var req api.UnlockUpdateRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.UpdateUnlockList(r.Context(), req)
 	})
 	h("GET /v1/apps", func(r *http.Request) (any, error) { return s.Apps(), nil })
 	h("GET /v1/events", func(r *http.Request) (any, error) {
@@ -285,6 +322,44 @@ func routes(s *Service) http.Handler {
 		since, _ := strconv.ParseInt(r.URL.Query().Get("since"), 10, 64)
 		return s.Notifications(since), nil
 	})
+	h("GET /v1/backups/webdav", func(r *http.Request) (any, error) { return s.WebDAV(), nil })
+	h("PATCH /v1/backups/webdav", func(r *http.Request) (any, error) {
+		var req api.WebDAVPatch
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetWebDAV(req)
+	})
+	h("GET /v1/backups/webdav/files", func(r *http.Request) (any, error) { return s.WebDAVFiles(r.Context()) })
+	h("POST /v1/backups/webdav/test", func(r *http.Request) (any, error) {
+		var req api.WebDAVTestRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.TestWebDAV(r.Context(), req)
+	})
+	h("POST /v1/backups/webdav/upload", func(r *http.Request) (any, error) {
+		var req api.WebDAVUploadRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.UploadWebDAV(r.Context(), req)
+	})
+	h("GET /v1/backups/schedule", func(r *http.Request) (any, error) { return s.AutoBackup(), nil })
+	h("PATCH /v1/backups/schedule", func(r *http.Request) (any, error) {
+		var req api.AutoBackupPatch
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetAutoBackup(req)
+	})
+	h("POST /v1/backups/run", func(r *http.Request) (any, error) {
+		var req api.AutoBackupRun
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RunAutoBackup(req)
+	})
 	h("PATCH /v1/notifications", func(r *http.Request) (any, error) {
 		var req api.NotificationSettings
 		if err := decode(r, &req); err != nil {
@@ -297,6 +372,13 @@ func routes(s *Service) http.Handler {
 	})
 	h("POST /v1/update/download", func(r *http.Request) (any, error) { return s.DownloadUpdate(r.Context()) })
 	h("POST /v1/update/install", func(r *http.Request) (any, error) { return s.InstallUpdate(r.Context()) })
+	h("POST /v1/lines/from", func(r *http.Request) (any, error) {
+		var req api.LinesFromRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetLinesFrom(req)
+	})
 	h("POST /v1/update/cancel", func(r *http.Request) (any, error) { return s.CancelUpdateDownload(r.Context()), nil })
 	h("POST /v1/tun", func(r *http.Request) (any, error) {
 		var req api.TUNRequest
@@ -340,8 +422,25 @@ func routes(s *Service) http.Handler {
 		}
 		return s.UpdateRuleLists(r.Context(), req.Names)
 	})
+	h("GET /v1/rulesets", func(r *http.Request) (any, error) { return s.RuleSets(), nil })
+	h("POST /v1/rulesets/update", func(r *http.Request) (any, error) {
+		var req api.RuleSetUpdate
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.UpdateRuleSets(r.Context(), req)
+	})
 	h("GET /v1/speed", func(r *http.Request) (any, error) { return s.Speeds(), nil })
-	h("POST /v1/speed", func(r *http.Request) (any, error) { return s.PickBySpeed(r.Context()) })
+	h("POST /v1/speed", func(r *http.Request) (any, error) {
+		var req api.SpeedRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		if req.DryRun {
+			return s.PreviewSpeedPicks(r.Context())
+		}
+		return s.PickBySpeed(r.Context())
+	})
 	h("POST /v1/diagnose", func(r *http.Request) (any, error) { return s.Diagnose(r.Context()) })
 	h("POST /v1/nodes/nickname", func(r *http.Request) (any, error) {
 		var req api.Nickname
@@ -374,6 +473,59 @@ func routes(s *Service) http.Handler {
 		w.Header().Set("Cache-Control", "private, max-age=86400")
 		_, _ = w.Write(b)
 	})
+	// GET /v1/diagnostics: a report for support with no secret in it;
+	// format=zip packs it as diagnostics.json and logs.txt.
+	mux.HandleFunc("GET /v1/diagnostics", func(w http.ResponseWriter, r *http.Request) {
+		d := s.Diagnostics()
+		switch r.URL.Query().Get("format") {
+		case "", "json":
+			writeJSON(w, http.StatusOK, d)
+		case "zip":
+			b, err := DiagnosticsZip(d)
+			if err != nil {
+				writeError(w, err)
+				return
+			}
+			w.Header().Set("Content-Type", "application/zip")
+			w.Header().Set("Content-Disposition", `attachment; filename="`+DiagnosticsFilename(d.GeneratedAt)+`.zip"`)
+			w.Header().Set("Cache-Control", "no-store")
+			_, _ = w.Write(b)
+		default:
+			writeError(w, errorf(api.CodeBadRequest, "format is json or zip", "unknown format %q", r.URL.Query().Get("format")))
+		}
+	})
+	// GET /v1/logs: the latest lines; with follow=true, new lines as
+	// newline-delimited JSON until the client goes away.
+	mux.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, r *http.Request) {
+		q, err := logQuery(r)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if r.URL.Query().Get("follow") != "true" {
+			writeJSON(w, http.StatusOK, s.Logs(q))
+			return
+		}
+		w.Header().Set("Content-Type", "application/x-ndjson")
+		w.Header().Set("Cache-Control", "no-store")
+		w.WriteHeader(http.StatusOK)
+		fl, _ := w.(http.Flusher)
+		if fl != nil {
+			fl.Flush()
+		}
+		enc := json.NewEncoder(w)
+		_ = s.FollowLogs(r.Context(), q, func(lines []api.LogEntry) error {
+			for _, l := range lines {
+				if err := enc.Encode(l); err != nil {
+					return err
+				}
+			}
+			if fl != nil {
+				fl.Flush()
+			}
+			return nil
+		})
+	})
 	h("GET /v1/settings", func(r *http.Request) (any, error) { return s.Settings(), nil })
 	h("PATCH /v1/settings", func(r *http.Request) (any, error) {
 		var req api.SettingsPatch
@@ -394,6 +546,13 @@ func routes(s *Service) http.Handler {
 	h("GET /v1/requests", func(r *http.Request) (any, error) { return s.Requests(r.URL.Query()) })
 	h("GET /v1/devices", func(r *http.Request) (any, error) { return s.Devices() })
 	h("GET /v1/lan", func(r *http.Request) (any, error) { return s.LAN() })
+	h("POST /v1/gateway", func(r *http.Request) (any, error) {
+		var req api.GatewaySet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetGateway(req)
+	})
 	h("POST /v1/devices/route", func(r *http.Request) (any, error) {
 		var req api.DeviceRoute
 		if err := decode(r, &req); err != nil {
@@ -432,6 +591,44 @@ func routes(s *Service) http.Handler {
 			return nil, err
 		}
 		return s.RemoveGroup(req)
+	})
+	h("GET /v1/overrides", func(r *http.Request) (any, error) {
+		return s.Overrides(r.URL.Query().Get("secrets") == "true"), nil
+	})
+	h("POST /v1/overrides/set", func(r *http.Request) (any, error) {
+		var req api.OverrideSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetOverride(req)
+	})
+	h("POST /v1/overrides/remove", func(r *http.Request) (any, error) {
+		var req api.OverrideName
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveOverride(req)
+	})
+	h("POST /v1/overrides/enable", func(r *http.Request) (any, error) {
+		var req api.OverrideEnable
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.EnableOverride(req)
+	})
+	h("POST /v1/overrides/move", func(r *http.Request) (any, error) {
+		var req api.OverrideMove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.MoveOverride(req)
+	})
+	h("POST /v1/overrides/import-cvr", func(r *http.Request) (any, error) {
+		var req api.OverrideImportCVR
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ImportCVR(req)
 	})
 	h("POST /v1/groups/select", func(r *http.Request) (any, error) {
 		var req api.SelectRequest
@@ -615,6 +812,9 @@ type RunOptions struct {
 	Token string
 	// Ready, if set, is closed once the API is listening.
 	Ready chan<- struct{}
+	// WebAddr, if set, also serves the web UI and the API there, for
+	// browsers that sign in with the web password (a router's LAN).
+	WebAddr string
 }
 
 // Background starts the loops a running daemon keeps going until ctx
@@ -625,7 +825,7 @@ type RunOptions struct {
 // Shutdown stops them and waits.
 func (s *Service) Background(ctx context.Context) {
 	loops := []func(context.Context){s.SampleTraffic, s.TrackRequests, s.WatchNetwork,
-		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback}
+		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.AutoBackupLoop, s.LoadWebDAVSecrets}
 	if !s.mobile() {
 		// Phone VPNs learn no process for a connection.
 		loops = append(loops, s.TrackApps)
@@ -687,6 +887,9 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	// The loops stop when ctx ends or the service shuts down, and Shutdown
 	// waits for them.
 	s.Background(ctx)
+	if opt.WebAddr != "" {
+		go serveWeb(ctx, s, opt.WebAddr)
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(ln) }()
 	log.Printf("linkerd: API on http://%s (token in %s)", ep.Addr, EndpointPath(s.home))
@@ -704,4 +907,31 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	_ = srv.Shutdown(sctx)
 	s.Shutdown()
 	return nil
+}
+
+// logQuery reads GET /v1/logs's parameters.
+func logQuery(r *http.Request) (api.LogQuery, error) {
+	v := r.URL.Query()
+	q := api.LogQuery{Level: v.Get("level"), Source: v.Get("source"), Q: v.Get("q")}
+	if s := v.Get("since"); s != "" {
+		n, err := strconv.ParseInt(s, 10, 64)
+		if err != nil || n < 0 {
+			return q, errorf(api.CodeBadRequest, "since is the next value of an earlier answer", "since %q", s)
+		}
+		q.Since = n
+	}
+	if s := v.Get("limit"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 0 {
+			return q, errorf(api.CodeBadRequest, "limit is a whole number", "limit %q", s)
+		}
+		q.Limit = n
+	}
+	if q.Level != "" && !slices.Contains(LogLevels, q.Level) {
+		return q, errorf(api.CodeBadRequest, "level is "+strings.Join(LogLevels, ", "), "level %q", q.Level)
+	}
+	if q.Source != "" && q.Source != "core" && q.Source != "linker" {
+		return q, errorf(api.CodeBadRequest, "source is core or linker", "source %q", q.Source)
+	}
+	return q, nil
 }

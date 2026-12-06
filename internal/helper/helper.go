@@ -61,7 +61,11 @@ type Options struct {
 	// beforeConfig can disable privileged config handling during a staged
 	// platform rollout. It runs before Sanitize touches any referenced path.
 	beforeConfig func([]byte) error
-	ready        func()
+	// requireConfigAuth is set for production Windows even while its total
+	// activation gate remains closed. No missing state/identity fallback.
+	requireConfigAuth bool
+	authorizeConfig   func(context.Context, []byte) error
+	ready             func()
 }
 
 // Serve runs the helper until ctx ends; it stops the core on the way out.
@@ -91,8 +95,8 @@ func Serve(ctx context.Context, o Options) error {
 	if err := finishNetwork(o.Dir); err != nil {
 		log.Printf("linker helper: network recovery audit: %v", err)
 	}
-	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, ownerUID: o.OwnerUID, flush: o.flush, beforeConfig: o.beforeConfig}
-	srv := &http.Server{Handler: remote.Handler(fc), ReadHeaderTimeout: 10 * time.Second}
+	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, ownerUID: o.OwnerUID, flush: o.flush, beforeConfig: o.beforeConfig, requireConfigAuth: o.requireConfigAuth, authorizeConfig: o.authorizeConfig}
+	srv := &http.Server{Handler: remote.Handler(fc), ReadHeaderTimeout: 10 * time.Second, ConnContext: configConnContext}
 	serveCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	go func() {
@@ -116,12 +120,33 @@ func Serve(ctx context.Context, o Options) error {
 // filtered checks every config before the core sees it.
 type filtered struct {
 	core.Core
-	home, dir    string
-	ownerUID     int
-	inputs       []func() error
-	mu           sync.Mutex
-	flush        func()
-	beforeConfig func([]byte) error
+	home, dir         string
+	ownerUID          int
+	inputs            []func() error
+	mu                sync.Mutex
+	flush             func()
+	beforeConfig      func([]byte) error
+	requireConfigAuth bool
+	authorizeConfig   func(context.Context, []byte) error
+	// prepare is a request-aware seam for future platform input authorization.
+	// The current default keeps platform preparation, including Windows denial.
+	prepare func(context.Context, []byte) (preparedConfig, error)
+}
+
+// SetLogSink passes the core's log lines on (remote.Handler serves them
+// at /logs), when the core has any.
+func (f *filtered) SetLogSink(fn func(core.LogLine)) {
+	if ls, ok := f.Core.(core.LogSource); ok {
+		ls.SetLogSink(fn)
+	}
+}
+
+// SetLogLevel passes the least wanted level on, when the core can skip
+// the lines below it.
+func (f *filtered) SetLogLevel(level string) {
+	if lv, ok := f.Core.(core.LogLeveler); ok {
+		lv.SetLogLevel(level)
+	}
 }
 
 func (f *filtered) flushCache() {
@@ -132,37 +157,83 @@ func (f *filtered) flushCache() {
 	}
 }
 
-func (f *filtered) Check(config []byte) error {
+func (f *filtered) Check(config []byte) error { return f.CheckContext(context.Background(), config) }
+func (f *filtered) CheckContext(ctx context.Context, config []byte) error {
+	ctx, release, err := leaseConfigContext(ctx, f.requireConfigAuth)
+	if err != nil {
+		return err
+	}
+	defer release()
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if f.beforeConfig != nil {
 		if err := f.beforeConfig(config); err != nil {
 			return err
 		}
 	}
-	p, err := prepareConfig(config, f.home, f.dir, f.ownerUID)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if f.authorizeConfig != nil {
+		if err := f.authorizeConfig(ctx, config); err != nil {
+			return err
+		}
+	}
+	p, err := f.prepareRequest(ctx, config)
 	if err != nil {
 		return err
 	}
 	defer p.close()
-	return f.Core.Check(p.data)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if err := f.Core.Check(p.data); err != nil {
+		return err
+	}
+	return ctx.Err()
 }
 
-func (f *filtered) Start(config []byte) error {
+func (f *filtered) Start(config []byte) error { return f.StartContext(context.Background(), config) }
+func (f *filtered) StartContext(ctx context.Context, config []byte) error {
+	ctx, release, err := leaseConfigContext(ctx, f.requireConfigAuth)
+	if err != nil {
+		return err
+	}
+	defer release()
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if f.beforeConfig != nil {
 		if err := f.beforeConfig(config); err != nil {
 			return err
 		}
 	}
-	p, err := prepareConfig(config, f.home, f.dir, f.ownerUID)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	if f.authorizeConfig != nil {
+		if err := f.authorizeConfig(ctx, config); err != nil {
+			return err
+		}
+	}
+	p, err := f.prepareRequest(ctx, config)
 	if err != nil {
 		return err
 	}
 	defer p.close()
 	b := p.data
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := f.Core.Check(b); err != nil {
+		return err
+	}
+	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if tunDNS(b) != "" {
@@ -246,6 +317,16 @@ func (f *filtered) releaseInputs() error {
 	}
 	f.inputs = pending
 	return result
+}
+
+func (f *filtered) prepareRequest(ctx context.Context, config []byte) (preparedConfig, error) {
+	if err := ctx.Err(); err != nil {
+		return preparedConfig{}, err
+	}
+	if f.prepare != nil {
+		return f.prepare(ctx, config)
+	}
+	return prepareConfig(config, f.home, f.dir, f.ownerUID)
 }
 
 // tunDNS is where the system's DNS should point while config runs: the
@@ -344,6 +425,9 @@ func sanitizeConfig(config []byte, dir string, input func(string) (string, error
 	if err := json.Unmarshal(config, &cfg); err != nil {
 		return nil, fmt.Errorf("config: %w", err)
 	}
+	if err := validateHelperConfig(cfg); err != nil {
+		return nil, err
+	}
 	paths := func(value any) (any, error) {
 		switch v := value.(type) {
 		case string:
@@ -431,6 +515,9 @@ func sanitizeConfig(config []byte, dir string, input func(string) (string, error
 		switch x := v.(type) {
 		case map[string]any:
 			for k, val := range x {
+				if k == "headers" {
+					continue
+				} // HTTP data, not core options.
 				// process_path and process_path_regex match an app's path in
 				// route rules; nothing is read from them.
 				if strings.HasSuffix(k, "_path") && k != "process_path" {

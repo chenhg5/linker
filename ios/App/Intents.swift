@@ -92,61 +92,22 @@ struct SetModeIntent: AppIntent {
     }
 }
 
-/// A member of a group picked by hand: what linker://select chooses.
-struct LineEntity: AppEntity {
-    var group: String
-    var member: String
-    /// "Proxy/Japan%2001": both names percent-encoded, so the id is plain
-    /// text that Shortcuts can store and hand back.
-    let id: String
-
-    init(group: String, member: String) {
-        self.group = group
-        self.member = member
-        id = Self.encode(group) + "/" + Self.encode(member)
-    }
-
-    /// Back from a stored id, without asking Linker.
-    init?(id: String) {
-        let parts = id.split(separator: "/", omittingEmptySubsequences: false)
-        guard parts.count == 2, let g = parts[0].removingPercentEncoding, let m = parts[1].removingPercentEncoding,
-              !g.isEmpty, !m.isEmpty else { return nil }
-        self.init(group: g, member: m)
-    }
-
-    private static func encode(_ s: String) -> String {
-        s.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? s
-    }
-
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "Line"
-    static var defaultQuery = LineQuery()
-
-    var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(member)", subtitle: "\(group)")
+/// The lines of the main group (the first group picked by hand), for the
+/// Choose Line action's list. Plain names, not an AppEntity: the system did
+/// not register a line entity at run time ("not a registered AppEntity
+/// identifier"), and a name is also what a saved shortcut keeps.
+struct LineOptions: DynamicOptionsProvider {
+    func results() async throws -> [String] {
+        let status = try await linker { client in try client.get("/v1/status", as: Status.self) }
+        return status.groups?.first { $0.type == "select" }?.members ?? []
     }
 }
 
-struct LineQuery: EntityStringQuery {
-    /// The lines a shortcut stored: read from their ids, so a line that is
-    /// gone still runs and Linker says why.
-    func entities(for identifiers: [LineEntity.ID]) async throws -> [LineEntity] {
-        identifiers.compactMap(LineEntity.init(id:))
-    }
-
-    func entities(matching string: String) async throws -> [LineEntity] {
-        try await all().filter { $0.member.localizedCaseInsensitiveContains(string) }
-    }
-
-    func suggestedEntities() async throws -> [LineEntity] {
-        try await all()
-    }
-
-    /// Every member of every group picked by hand, main group first.
-    private func all() async throws -> [LineEntity] {
+/// The groups picked by hand, for the optional Group.
+struct GroupOptions: DynamicOptionsProvider {
+    func results() async throws -> [String] {
         let status = try await linker { client in try client.get("/v1/status", as: Status.self) }
-        return (status.groups ?? []).filter { $0.type == "select" }.flatMap { g in
-            g.members.map { LineEntity(group: g.name, member: $0) }
-        }
+        return (status.groups ?? []).filter { $0.type == "select" }.map(\.name)
     }
 }
 
@@ -155,17 +116,29 @@ struct SelectLineIntent: AppIntent {
     static var title: LocalizedStringResource = "Choose Linker Line"
     static var description = IntentDescription("Chooses the line a group uses.")
 
-    @Parameter(title: "Line")
-    var line: LineEntity
+    @Parameter(title: "Line", optionsProvider: LineOptions())
+    var line: String
+
+    /// The main group when empty.
+    @Parameter(title: "Group", optionsProvider: GroupOptions())
+    var group: String?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("Choose \(\.$line)")
+        Summary("Choose \(\.$line)") {
+            \.$group
+        }
     }
 
     func perform() async throws -> some IntentResult & ProvidesDialog {
-        let line = self.line
-        let text = try await linker { client in
-            try client.post("/v1/groups/select", SelectRequest(group: line.group, member: line.member)).text
+        let member = line
+        let named = group
+        let text = try await linker { client -> String in
+            var target = named ?? ""
+            if target.isEmpty {
+                let status = try client.get("/v1/status", as: Status.self)
+                target = status.groups?.first { $0.type == "select" }?.name ?? ""
+            }
+            return try client.post("/v1/groups/select", SelectRequest(group: target, member: member)).text
         }
         return .result(dialog: IntentDialog(stringLiteral: text))
     }

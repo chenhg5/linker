@@ -91,7 +91,10 @@ rules:
 		last = gs
 		for _, g := range gs {
 			sw := g.LastSwitch
-			if g.Name == "Auto" && g.Type == "smart" && g.Now == "DIRECT" && sw != nil && sw.From == "Dead" && sw.To == "DIRECT" && sw.Failover &&
+			// The group never starts on Dead: it takes the first member
+			// that tests good (a first choice, from nothing), and Dead is
+			// down.
+			if g.Name == "Auto" && g.Type == "smart" && g.Now == "DIRECT" && sw != nil && sw.From == "" && sw.To == "DIRECT" &&
 				g.Scores["Dead"].Down && g.Scores["DIRECT"].Samples > 0 && !strings.Contains(sw.Reason, "127.0.0.1") {
 				return
 			}

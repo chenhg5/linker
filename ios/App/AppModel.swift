@@ -13,12 +13,19 @@ final class AppModel: ObservableObject {
     @Published private(set) var delays: [String: Delay] = [:]
     @Published private(set) var busy = false
     @Published var errorMessage: String?
-    @Published private(set) var subscriptions: [SubscriptionInfo]?
+    @Published private(set) var subscriptions: [SubscriptionInfo]? {
+        // Overrides name subscriptions: read them again with the list.
+        didSet { loadOverrides() }
+    }
     /// Nodes by name, for the policy groups' member subtitles.
     @Published private(set) var nodes: [String: NodeBrief] = [:]
     /// Where each line's real exit is, as Linker measured it.
     @Published private(set) var regions: [String: RegionInfo] = [:]
     @Published private(set) var rules: [RuleInfo]?
+    /// Rules overrides add, with where they go (GET /v1/rules).
+    @Published private(set) var ruleOverrides: [OverrideRuleInfo] = []
+    /// The overrides, read only (edited in Linker on a computer).
+    @Published private(set) var overrides: [OverrideInfo]?
     @Published private(set) var modules: [ModuleInfo]?
     /// A short confirmation, shown for a moment (ContentView).
     @Published var notice: String?
@@ -106,6 +113,17 @@ final class AppModel: ObservableObject {
         Task {
             if let list: RuleList = await background({ try client.get("/v1/rules", as: RuleList.self) }) {
                 rules = list.rules
+                ruleOverrides = list.overrides ?? []
+            }
+        }
+    }
+
+    /// The overrides, with the subscriptions (Subscriptions screen).
+    func loadOverrides() {
+        guard let client else { return }
+        Task {
+            if let list: OverrideList = await background({ try client.get("/v1/overrides", as: OverrideList.self) }) {
+                overrides = list.overrides
             }
         }
     }

@@ -211,6 +211,29 @@
     <string name="mod_reason_host_value">寫法有誤</string>
     <string name="mod_reason_host_mapping">不支援 %1$s 的對應</string>
     <string name="mod_reason_dns_server">不支援 %1$s 的 DNS 伺服器</string>
+    <string name="ovr_link">覆寫</string>
+    <string name="ovr_all_title">所有訂閱的覆寫</string>
+    <string name="ovr_sub_title">%1$s 的覆寫</string>
+    <string name="ovr_scope_all">所有訂閱</string>
+    <string name="ovr_has_warnings">有警告</string>
+    <string name="ovr_on">開啟</string>
+    <string name="ovr_off">關閉</string>
+    <string name="ovr_off_hint">已關閉：保留但不生效</string>
+    <string name="ovr_inactive">等待它的訂閱</string>
+    <string name="ovr_orphan">這個訂閱已不存在；這些覆寫會等它回來再生效。</string>
+    <string name="ovr_empty">還沒有覆寫。</string>
+    <string name="ovr_phone_read_only">此處唯讀。覆寫請在電腦上的 Linker 中編輯。</string>
+    <string name="ovr_ops_none">還沒有內容</string>
+    <string name="ovr_warn_no_match">目前沒有比對到任何項目</string>
+    <string name="ovr_warn_scope_missing">它的訂閱已不存在</string>
+    <string name="ovr_warn_field_unsupported">該節點的協定不使用這個欄位</string>
+    <string name="ovr_warn_insecure">憑證檢查已關閉</string>
+    <string name="ovr_warn_name_taken">訂閱裡已有同名節點</string>
+    <string name="ovr_warn_header_skipped">標頭不會傳給該節點的伺服器</string>
+    <string name="ovr_warn_via_plaintext">鏈路經過未加密的節點</string>
+    <string name="ovr_warn_no_diff">無法與已儲存的設定檔比較</string>
+    <string name="ovr_mark_from">來自覆寫「%1$s」</string>
+    <string name="ovr_mark_removed">被覆寫「%1$s」移除</string>
     <plurals name="imp_done">
         <item quantity="other">已新增 %1$d 條線路</item>
     </plurals>
@@ -246,6 +269,21 @@
     </plurals>
     <plurals name="mod_skip_lines">
         <item quantity="other">[%2$s] %1$d 行</item>
+    </plurals>
+    <plurals name="ovr_count">
+        <item quantity="other">%1$d 個覆寫</item>
+    </plurals>
+    <plurals name="ovr_count_off">
+        <item quantity="other">%1$d 個覆寫，%2$s 個已關閉</item>
+    </plurals>
+    <plurals name="ovr_ops_rules">
+        <item quantity="other">%1$d 條規則</item>
+    </plurals>
+    <plurals name="ovr_ops_nodes">
+        <item quantity="other">%1$d 處節點修改</item>
+    </plurals>
+    <plurals name="ovr_ops_groups">
+        <item quantity="other">%1$d 處策略群組修改</item>
     </plurals>
     <string name="mod_counts" formatted="false">{rules} 條規則 · {hosts} 條 hosts · {dns} 個 DNS 伺服器</string>
 </resources>

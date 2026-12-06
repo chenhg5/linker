@@ -10,6 +10,7 @@ import { Flag } from "../components/Flag";
 import { countryName, placeOf } from "../region";
 import { ImportDialog } from "../components/dialogs";
 import { ExportDialog, ShareDialog } from "../components/NodeExport";
+import { EditOverride, nodeMarks, OverrideMark } from "../components/Overrides";
 
 // Groups with more members than this get their own search and region filter.
 const MANY = 12;
@@ -33,6 +34,7 @@ export default function Policies() {
   const [importing, setImporting] = useState(false);
   const [sharing, setSharing] = useState<string>();
   const [exporting, setExporting] = useState(false);
+  const [override, setOverride] = useState<string>();
   const [q, setQ] = useState("");
   const [byLatency, setByLatency] = useState(false);
   const needle = q.trim().toLowerCase();
@@ -170,13 +172,20 @@ export default function Policies() {
                       {n.server}:{n.port}
                     </td>
                     <td className="whitespace-nowrap px-2 py-2 text-[12px] text-muted">
-                      {n.source === "profile"
-                        ? t("pol.src.profile")
-                        : n.source.startsWith("subscription:")
-                          ? t("pol.src.sub", { name: n.source.slice("subscription:".length) })
-                          : n.source === "subscription"
-                            ? t("pol.src.subAny")
-                            : n.source}
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                        <span>
+                          {n.source === "profile"
+                            ? t("pol.src.profile")
+                            : n.source.startsWith("subscription:")
+                              ? t("pol.src.sub", { name: n.source.slice("subscription:".length) })
+                              : n.source === "subscription"
+                                ? t("pol.src.subAny")
+                                : n.source}
+                        </span>
+                        {nodeMarks(n, t).map((m) => (
+                          <OverrideMark key={m.text} text={m.text} title={m.title} onOpen={() => setOverride(m.name)} />
+                        ))}
+                      </div>
                     </td>
                     <td className="px-2 py-1.5">
                       <select
@@ -205,7 +214,7 @@ export default function Policies() {
                       >
                         <Share2 size={13} />
                       </button>
-                      {n.source === "profile" && (
+                      {n.source === "profile" && !n.added_by && (
                         <button
                           className="btn-icon opacity-0 group-hover:opacity-100"
                           aria-label={`Remove ${n.name}`}
@@ -232,6 +241,7 @@ export default function Policies() {
       </div>
       {sharing && <ShareDialog name={sharing} onClose={() => setSharing(undefined)} />}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
+      {override && <EditOverride name={override} onClose={() => setOverride(undefined)} onSaved={() => (reload(), refresh())} />}
       {importing && (
         <ImportDialog
           onClose={() => setImporting(false)}
@@ -300,6 +310,8 @@ function GroupCard({
   const switchWhy = () => {
     const sw = g.last_switch;
     if (!sw) return "";
+    if (!sw.from) return /first to connect/.test(sw.reason) ? t("pol.firstConnect") : t("pol.firstHealth");
+    if (/is not tested yet/.test(sw.reason)) return t("pol.switchTested", { from: sw.from, to: sw.to });
     if (!sw.failover) return t("pol.switchBetter", { from: sw.from, to: sw.to });
     const fails = /is down \((\d+) connection failures in a row\)/.exec(sw.reason);
     if (fails) return t("pol.switchDownFailures", { from: sw.from, n: fails[1] });
@@ -366,13 +378,18 @@ function GroupCard({
       </div>
       {g.last_switch && (
         <p className="-mt-1.5 mb-3 truncate text-[12px] text-muted" title={g.last_switch.reason} data-group-switch>
-          {t("pol.lastSwitch", {
+          {t(g.last_switch.from ? "pol.lastSwitch" : "pol.firstPick", {
             time: new Date(g.last_switch.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
             from: g.last_switch.from,
             to: g.last_switch.to,
           })}
           {" · "}
           {switchWhy()}
+        </p>
+      )}
+      {!!g.site_moves && (
+        <p className="-mt-1.5 mb-3 truncate text-[12px] text-muted" data-site-moves>
+          {t("pol.siteMoves", { n: g.site_moves })}
         </p>
       )}
       {many && (
@@ -421,7 +438,7 @@ function GroupCard({
                   {g.scores && (
                     <span
                       className={`ml-auto shrink-0 rounded px-1.5 py-px text-[10px] font-medium tabular-nums ${
-                        sc?.down ? "bg-bad/15 text-bad" : !sc || sc.samples === 0 || sc.few ? "bg-fg/5 text-muted" : "bg-accent/10 text-accent"
+                        sc?.down ? "bg-bad/15 text-bad" : !sc || sc.samples === 0 || sc.few ? "bg-fg/5 text-muted" : "bg-accent/10 text-accent-ink"
                       }`}
                       data-score
                     >

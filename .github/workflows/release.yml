@@ -131,6 +131,9 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+          # On a self-hosted Mac the Go caches stay on disk between runs; saving
+          # them to the Actions cache packs the whole of that Mac's caches and fails.
+          cache: ${{ inputs.mac_runner != 'self-hosted' }}
       - name: Signing identity and notary profile (when the secrets are set)
         if: env.SIGN == 'true'
         env:
@@ -237,8 +240,8 @@ jobs:
           name: windows-app
           path: dist/*
 
-  # The Linux desktop app: a .deb and an AppImage per architecture, built
-  # natively. They need GTK 4 and WebKitGTK 6.0 on the system (Ubuntu 24.04,
+  # The Linux desktop app: a .deb, an .rpm and an AppImage per architecture,
+  # built natively. They need GTK 4 and WebKitGTK 6.0 on the system (Ubuntu 24.04,
   # Debian 13, Fedora 39 or newer).
   linux-app:
     if: ${{ !inputs.verify_only }}
@@ -254,7 +257,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: GTK 4, WebKitGTK 6.0 and a virtual display
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus desktop-file-utils
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev xvfb dbus desktop-file-utils rpm
       - name: Build and package
         run: |
           make linux-app VERSION=${{ env.VERSION }}
@@ -263,6 +266,7 @@ jobs:
           APPIMAGETOOL=$tool APPIMAGE_RUNTIME=$runtime sh scripts/linux-package.sh ${{ env.VERSION }} ${{ matrix.arch }}
           ls -l dist
           test -f "dist/Linker_${{ env.VERSION }}_linux_${{ matrix.arch }}.deb"
+          test -f "dist/Linker_${{ env.VERSION }}_linux_${{ matrix.arch }}.rpm"
           test -f "dist/Linker_${{ env.VERSION }}_linux_${{ matrix.arch }}.AppImage"
       - name: The app runs
         run: |
@@ -270,6 +274,8 @@ jobs:
           desktop-file-validate /usr/share/applications/dev.linker.app.desktop
           ls -l /etc/apparmor.d/dev.linker.app
           LINKER_SMOKE_SANDBOX=1 sh scripts/linux-app-smoke.sh
+      - name: The .rpm installs and runs in Fedora
+        run: sh scripts/rpm-install-test.sh "dist/Linker_${{ env.VERSION }}_linux_${{ matrix.arch }}.rpm" ${{ env.VERSION }}
       - uses: actions/upload-artifact@v4
         with:
           name: linux-app-${{ matrix.arch }}
@@ -346,6 +352,9 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
+      - name: rpm, to read the .rpm
+        if: runner.os == 'Linux'
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends rpm
       - name: Verify the published packages
         env:
           GH_TOKEN: ${{ github.token }}

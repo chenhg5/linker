@@ -336,3 +336,67 @@ func TestPolicyResolveOnlyForDirect(t *testing.T) {
 		t.Fatalf("direct-only policy: %v", got)
 	}
 }
+
+// fake_ip_filter names get real answers: their rules come with the
+// built-in local names, ahead of the fake IP rule; each kind compiles to
+// its matcher; without Fake IP they add nothing.
+func TestFakeIPFilterRules(t *testing.T) {
+	y := base + `tun: true
+rule_sets:
+  - {name: lan-names, url: "https://example.com/lan.list", format: list}
+fake_ip_filter: ["+.corp.example", ".sub.example", "time.apple.com", "*.printers.example", "geosite:apple", "rule-set:lan-names"]
+rules: ["MATCH,Proxy"]
+`
+	m := build(t, y, Options{})
+	rs := m["dns"].(map[string]any)["rules"].([]any)
+	local, names, sets, fake := -1, -1, -1, -1
+	for i, r := range rs {
+		r := r.(map[string]any)
+		s := fmt.Sprint(r)
+		switch {
+		case strings.Contains(s, "home.arpa"):
+			local = i
+		case r["domain"] != nil && strings.Contains(s, "time.apple.com"):
+			names = i
+			if fmt.Sprint(r["domain_suffix"]) != "[corp.example .sub.example]" || fmt.Sprint(r["domain_regex"]) != `[^[^.]+\.printers\.example$]` || r["server"] != TagDNSDirect {
+				t.Fatalf("names rule %v", r)
+			}
+		case r["rule_set"] != nil && strings.Contains(s, "lan-names"):
+			sets = i
+			if !strings.Contains(s, "geosite-apple") || r["server"] != TagDNSDirect {
+				t.Fatalf("sets rule %v", r)
+			}
+		case r["server"] == TagDNSFake && fake < 0 && r["query_type"] != nil && r["domain_suffix"] == nil && r["domain"] == nil:
+			fake = i
+		}
+	}
+	if !(local >= 0 && local < names && names < sets && sets < fake) {
+		t.Fatalf("order: local %d, names %d, sets %d, fake %d\n%v", local, names, sets, fake, rs)
+	}
+	// A rule-set entry warns that its IP-CIDR entries can't match DNS.
+	p, _ := profile.Parse([]byte(y))
+	r, _ := p.Resolve(nil)
+	res, err := SingBox(r, Options{})
+	if err != nil || !strings.Contains(strings.Join(res.Warnings, "\n"), "rule set lan-names apply; IP-CIDR") {
+		t.Fatalf("warnings %v, %v", res.Warnings, err)
+	}
+	// Without Fake IP: nothing.
+	m = build(t, base+"fake_ip_filter: [\"+.corp.example\"]\nrules: [\"MATCH,Proxy\"]\n", Options{})
+	if strings.Contains(fmt.Sprint(m["dns"]), "corp.example") {
+		t.Fatal("a filter without Fake IP")
+	}
+	// A bad entry or an unknown rule set is refused.
+	for _, f := range []string{`["exa mple"]`, `["rule-set:nope"]`} {
+		p, err := profile.Parse([]byte(base + "tun: true\nfake_ip_filter: " + f + "\n"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := p.Resolve(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := SingBox(r, Options{}); err == nil {
+			t.Errorf("accepted %s", f)
+		}
+	}
+}

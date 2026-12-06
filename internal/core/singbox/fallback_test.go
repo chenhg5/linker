@@ -114,9 +114,8 @@ func TestEndToEndFallback(t *testing.T) {
 		_, _ = io.WriteString(w, "ok")
 	}))
 	defer backend.Close()
-	portA, portB := freePort(t), freePort(t)
-	serverA := startServer(t, portA, "fb-secret")
-	startServer(t, portB, "fb-secret")
+	portA, serverA := serverOnFreePort(t, "fb-secret")
+	portB, _ := serverOnFreePort(t, "fb-secret")
 	mixed := freePort(t)
 	y := fmt.Sprintf(`
 mode: rule

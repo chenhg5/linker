@@ -32,6 +32,9 @@ type Core struct {
 	mu       sync.Mutex
 	remote   bool
 	switched time.Time // when UseRemote last changed cores
+	sink     func(core.LogLine)
+	polling  bool   // pollLogs runs
+	logLevel string // asked of the helper's log ("" until set: all it keeps)
 }
 
 // New returns a Core that starts in normal (local) mode.
@@ -113,6 +116,15 @@ func (d *Core) Name() string              { return d.cur().Name() }
 func (d *Core) Version() string           { return d.Local.Version() }
 func (d *Core) Check(config []byte) error { return d.Local.Check(config) }
 
+// CheckRules implements core.RuleChecker when the local core does: both
+// cores run the same sing-box, so they name rules alike.
+func (d *Core) CheckRules(config []byte) ([]string, error) {
+	if rc, ok := d.Local.(core.RuleChecker); ok {
+		return rc.CheckRules(config)
+	}
+	return nil, d.Local.Check(config)
+}
+
 // SwitchRetry is how long Start keeps trying a busy address right after a
 // switch. Connections the other core closed linger (TIME_WAIT, about 30
 // seconds on macOS), and macOS does not let another user bind a port
@@ -191,6 +203,14 @@ func (d *Core) Fetch(ctx context.Context, outbound, url string) ([]byte, error) 
 		return f.Fetch(ctx, outbound, url)
 	}
 	return nil, errors.New("this core cannot fetch")
+}
+
+// Probe implements core.Prober on the core in use.
+func (d *Core) Probe(ctx context.Context, outbound string, req core.ProbeRequest) (core.ProbeResponse, error) {
+	if p, ok := d.cur().(core.Prober); ok {
+		return p.Probe(ctx, outbound, req)
+	}
+	return core.ProbeResponse{}, errors.New("this core cannot check services")
 }
 
 func (d *Core) Download(ctx context.Context, outbound, url string, max int64) (int64, time.Duration, error) {

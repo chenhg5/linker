@@ -6,7 +6,8 @@
 # LAN keeps DNS even when procd gives up restarting Linker.
 #
 # Environment (from the init script): LINKER_HOME_DIR, LINKER_LAN_DNS (0/1),
-# LINKER_DNS_SERVER (dnsmasq server= value).
+# LINKER_DNS_SERVER (dnsmasq server= value), LINKER_WEB (lan, off or
+# host:port) and LINKER_WEB_PORT (for lan).
 PROG=/usr/bin/linker
 HOME_DIR=${LINKER_HOME_DIR:-/etc/linker}
 DNS_CONF=linker.conf
@@ -30,9 +31,28 @@ dns_off() {
 	return 0
 }
 
+# web_addr: where the web page is served, or nothing. "lan" is the device
+# of OpenWrt's "lan" network (br-lan): the daemon listens on its address,
+# once it has one.
+web_addr() {
+	local dev
+	case "${LINKER_WEB:-lan}" in
+	off | 0 | "") return 0 ;;
+	lan)
+		. /lib/functions/network.sh
+		network_get_device dev lan
+		echo "${dev:-br-lan}:${LINKER_WEB_PORT:-9099}"
+		;;
+	*) echo "$LINKER_WEB" ;;
+	esac
+}
+
 # Left over from a daemon that was killed together with this script.
 dns_off
-"$PROG" --home "$HOME_DIR" daemon run --no-updates &
+set -- --home "$HOME_DIR" daemon run --no-updates
+web=$(web_addr)
+[ -n "$web" ] && set -- "$@" --web-addr "$web"
+"$PROG" "$@" &
 pid=$!
 trap 'kill -TERM "$pid" 2> /dev/null' TERM INT HUP
 

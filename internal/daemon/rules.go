@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"fmt"
-	"net/netip"
 	"slices"
 	"strings"
 
@@ -16,13 +15,7 @@ import (
 // there.
 
 // isDeviceRule reports whether r is a device rule.
-func isDeviceRule(r profile.Rule) bool {
-	if r.Type != profile.RuleSrcIPCIDR {
-		return false
-	}
-	p, err := netip.ParsePrefix(r.Value)
-	return err == nil && p.Bits() == p.Addr().BitLen()
-}
+func isDeviceRule(r profile.Rule) bool { return profile.IsDeviceRule(r) }
 
 func isDeviceLine(line string) bool {
 	r, err := profile.ParseRule(line)
@@ -81,6 +74,37 @@ func (s *Service) Rules() api.RuleList {
 			continue
 		}
 		out.Rules = append(out.Rules, api.RuleInfo{Rule: r, Source: ruleSource(r, cats)})
+	}
+	// Where overrides' rules go, and which of the person's they delete.
+	// Overrides that do not check out add nothing (the profile does not
+	// build either, and the overrides list says why).
+	if len(s.prof.CheckOverrides()) > 0 {
+		return out
+	}
+	applied, owner, _ := s.prof.WithOverrideRoutes()
+	for i, name := range owner.Removed {
+		if i >= 0 && i < len(out.Rules) {
+			out.Rules[i].RemovedBy = name
+		}
+	}
+	for i, o := range owner.Origin {
+		if o >= 0 {
+			continue
+		}
+		before := len(out.Rules)
+		for _, next := range owner.Origin[i+1:] {
+			if next >= 0 {
+				before = next
+				break
+			}
+		}
+		line := applied.Rules[i]
+		r, err := profile.ParseRule(line)
+		info := api.OverrideRule{Rule: r, Override: owner.Rules[i], Before: before}
+		if err != nil {
+			info.Rule, info.Error = profile.Rule{Type: r.Type, Line: line}, err.Error()
+		}
+		out.Overrides = append(out.Overrides, info)
 	}
 	return out
 }
@@ -214,7 +238,7 @@ func (s *Service) UpdateRule(req api.RuleUpdate) (api.Change, error) {
 			"rule %d would break the device rules' place at the top", req.Index)
 	}
 	if strings.TrimSpace(old) == rule.Line {
-		return sum(api.SumRuleUnchanged, "rule %d unchanged", "index", req.Index).change(api.Change{}), nil
+		return unchanged(sum(api.SumRuleUnchanged, "rule %d unchanged", "index", req.Index).change(api.Change{})), nil
 	}
 	return s.apply(p, req.DryRun, sum(api.SumRuleReplaced, "rule %d %q replaced by %q", "index", req.Index, "old", old, "rule", rule.Line))
 }

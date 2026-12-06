@@ -29,12 +29,14 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.linker.android.AppState
@@ -42,7 +44,10 @@ import dev.linker.android.Module
 import dev.linker.android.ModuleSkip
 import dev.linker.android.R
 import dev.linker.android.Rule
+import dev.linker.android.RuleEntry
+import dev.linker.android.RuleList
 import dev.linker.android.RuleText
+import dev.linker.android.rulesInPlace
 import dev.linker.android.ruleSourceTag
 import dev.linker.android.ruleText
 import dev.linker.android.searchRules
@@ -53,7 +58,7 @@ import dev.linker.android.searchRules
 
 /** A subpage's title row, with Back (the system's back does the same). */
 @Composable
-private fun PageTitle(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
+internal fun PageTitle(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
     BackHandler(onBack = onBack)
     Row(Modifier.padding(start = 4.dp, end = 12.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.close)) }
@@ -63,22 +68,22 @@ private fun PageTitle(title: String, onBack: () -> Unit, actions: @Composable ()
 }
 
 @Composable
-private fun Hint(text: String) {
+internal fun Hint(text: String) {
     Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(20.dp))
 }
 
 @Composable
-private fun Loading() {
+internal fun Loading() {
     Column(Modifier.fillMaxWidth().padding(32.dp), horizontalAlignment = Alignment.CenterHorizontally) { CircularProgressIndicator() }
 }
 
 /** The rules in the order they are checked, with search. */
 @Composable
 fun RulesScreen(state: AppState, onBack: () -> Unit) {
-    var rules by remember { mutableStateOf<List<Rule>?>(null) }
+    var rules by remember { mutableStateOf<RuleList?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) { rules = state.rules() ?: emptyList() }
+    LaunchedEffect(Unit) { rules = state.rules() ?: RuleList(emptyList(), emptyList()) }
 
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
@@ -96,27 +101,47 @@ fun RulesScreen(state: AppState, onBack: () -> Unit) {
             item { Loading() }
             return@LazyColumn
         }
-        items(searchRules(all, query), key = { it.first }) { (n, r) ->
-            RuleRow(n, r)
+        // What overrides add, in place and without a number; what they
+        // take out, dimmed where it was.
+        items(searchRules(rulesInPlace(all), query), key = { e -> if (e is RuleEntry.Own) "r${e.n}" else "o${(e as RuleEntry.Added).index}" }) { e ->
+            when (e) {
+                is RuleEntry.Own -> RuleRow(e.n, e.rule, e.rule.removedBy?.let { stringResource(R.string.ovr_mark_removed, it) }, removed = e.rule.removedBy != null)
+                is RuleEntry.Added -> RuleRow(null, e.rule, stringResource(R.string.ovr_mark_from, e.override), removed = false)
+            }
             HorizontalDivider()
         }
         item { Hint(stringResource(R.string.read_only_here)) }
     }
 }
 
+/** One rule: its number (none for one an override adds), a caption about an override, dimmed when one takes it out. */
 @Composable
-private fun RuleRow(n: Int, r: Rule) {
+private fun RuleRow(n: Int?, r: Rule, caption: String? = null, removed: Boolean = false) {
     val tones = LocalTones.current
-    Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(n.toString(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 24.dp).padding(top = 2.dp))
+    Row(
+        Modifier.fillMaxWidth().alpha(if (removed) 0.5f else 1f).padding(horizontal = 20.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Top,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(n?.toString().orEmpty(), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End, modifier = Modifier.widthIn(min = 24.dp).padding(top = 2.dp))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 val text = when (val t = ruleText(r)) {
                     RuleText.EverythingElse -> stringResource(R.string.rules_everything_else)
                     is RuleText.Text -> t.text
                 }
-                Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(
+                    text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    textDecoration = if (removed) TextDecoration.LineThrough else null,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
                 ruleSourceTag(r)?.let { Tag(sourceLabel(it), MaterialTheme.colorScheme.onSurfaceVariant) }
+            }
+            caption?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, color = if (removed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
             }
             r.error?.let {
                 Text("${stringResource(R.string.rules_unreadable)}: $it", style = MaterialTheme.typography.bodySmall, color = tones.bad)

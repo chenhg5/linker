@@ -84,60 +84,9 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 	}
 	for _, g := range c.ProxyGroups {
 		cg := node.ClashProxy(g)
-		name := fmt.Sprint(g["name"])
-		grp := Group{Name: name}
-		switch t := fmt.Sprint(g["type"]); t {
-		case "select":
-			grp.Type = GroupSelect
-		case "url-test":
-			grp.Type = GroupURLTest
-		case "fallback":
-			grp.Type = GroupFallback
-		case "smart":
-			// mihomo's Smart variant. Linker scores members its own way;
-			// its tuning options do not carry over.
-			grp.Type = GroupSmart
-			for _, k := range []string{"uselightgbm", "collectdata", "strategy", "policy-priority", "sample-rate", "prefer-asn"} {
-				if _, ok := g[k]; ok {
-					warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("smart option %s is not imported; Linker scores members by recent connections and health checks", k)})
-				}
-			}
-		case "load-balance":
-			grp.Type = GroupLoadBalance
-			switch st, _ := g["strategy"].(string); st {
-			case "round-robin":
-				grp.Strategy = StrategyRoundRobin
-			case "", "consistent-hashing": // Clash's default
-				grp.Strategy = StrategyConsistentHashing
-			case "sticky-sessions":
-				grp.Strategy = StrategyConsistentHashing
-				warns = append(warns, ImportWarning{Item: "group " + name, Reason: "sticky-sessions imported as consistent-hashing (by site, not by source and site)"})
-			default:
-				grp.Strategy = StrategyRoundRobin
-				warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("strategy %q imported as round-robin", st)})
-			}
-		default:
-			warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("type %q imported as select", t)})
-			grp.Type = GroupSelect
-		}
-		if u, ok := g["url"].(string); ok {
-			grp.URL = u
-		}
-		if iv := clashInt(g["interval"]); iv > 0 {
-			grp.Interval = fmt.Sprintf("%ds", iv)
-		}
-		if grp.Type != GroupLoadBalance && grp.Type != GroupSmart {
-			grp.Tolerance = clashInt(g["tolerance"])
-		}
-		if grp.Type == GroupFallback || grp.Type == GroupSmart {
-			grp.Timeout = clashInt(g["timeout"]) // milliseconds, as Linker's
-		}
-		if f, ok := g["filter"].(string); ok && f != "" {
-			grp.Filter = f
-		}
-		if _, ok := g["use"]; ok {
-			warns = append(warns, ImportWarning{Item: "group " + name, Reason: "proxy-providers (use) are not imported; add them as subscriptions"})
-		}
+		grp, gw := clashGroup(g)
+		warns = append(warns, gw...)
+		name := grp.Name
 		for _, m := range stringList(cg["proxies"]) {
 			m = normalizePolicy(m)
 			if !known[m] {
@@ -165,22 +114,10 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 	}
 	slices.Sort(providers)
 	for _, name := range providers {
-		rp := c.RuleProviders[name]
-		u, _ := rp["url"].(string)
-		switch {
-		case u == "" || fmt.Sprint(rp["type"]) != "http":
-			warns = append(warns, ImportWarning{Item: "rule-provider " + name, Reason: "only http providers with a url are imported"})
+		rs, w := clashRuleSet(name, c.RuleProviders[name])
+		if w != nil {
+			warns = append(warns, *w)
 			continue
-		case fmt.Sprint(rp["format"]) == "mrs":
-			warns = append(warns, ImportWarning{Item: "rule-provider " + name, Reason: "mrs lists are not supported; use its yaml or text version"})
-			continue
-		case strings.ContainsAny(name, ",/\\"):
-			warns = append(warns, ImportWarning{Item: "rule-provider " + name, Reason: "a name cannot hold a comma or slash"})
-			continue
-		}
-		rs := RuleSet{Name: name, URL: u, Format: RuleSetList}
-		if iv := clashInt(rp["interval"]); iv > 0 {
-			rs.Interval = fmt.Sprintf("%ds", iv)
 		}
 		p.RuleSets = append(p.RuleSets, rs)
 	}
@@ -242,7 +179,8 @@ func yamlPairs(n *yaml.Node) [][2]any {
 	return out
 }
 
-// importClashDNS carries over hosts and dns.nameserver-policy.
+// importClashDNS carries over hosts, dns.nameserver-policy and
+// dns.fake-ip-filter.
 func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 	var warns []ImportWarning
 	for _, kv := range yamlPairs(&c.Hosts) {
@@ -302,7 +240,100 @@ func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 			p.DNS.Policy = append(p.DNS.Policy, pol)
 		}
 	}
+	for _, e := range c.DNS.FakeIPFilter {
+		f, ok := ParseFakeIPFilter(e)
+		switch {
+		case !ok:
+			warns = append(warns, ImportWarning{Item: "fake-ip-filter " + e, Reason: "only example.com, +.example.com, .example.com, *.example.com, geosite: and rule-set: are supported"})
+		case f.Kind == FakeIPFilterRuleSet && !ruleSets[f.Value]:
+			warns = append(warns, ImportWarning{Item: "fake-ip-filter " + e, Reason: fmt.Sprintf("rule-provider %q not imported", f.Value)})
+		case len(p.FakeIPFilter) >= MaxFakeIPFilter:
+			warns = append(warns, ImportWarning{Item: "fake-ip-filter " + e, Reason: fmt.Sprintf("only the first %d entries are kept", MaxFakeIPFilter)})
+		default:
+			p.FakeIPFilter = append(p.FakeIPFilter, strings.TrimSpace(e))
+		}
+	}
 	return warns
+}
+
+// clashGroup converts a Clash proxy group without its members: type,
+// strategy, test URL, interval, tolerance, timeout and filter.
+func clashGroup(g map[string]any) (Group, []ImportWarning) {
+	var warns []ImportWarning
+	name := fmt.Sprint(g["name"])
+	grp := Group{Name: name}
+	switch t := fmt.Sprint(g["type"]); t {
+	case "select":
+		grp.Type = GroupSelect
+	case "url-test":
+		grp.Type = GroupURLTest
+	case "fallback":
+		grp.Type = GroupFallback
+	case "smart":
+		// mihomo's Smart variant. Linker scores members its own way;
+		// its tuning options do not carry over.
+		grp.Type = GroupSmart
+		for _, k := range []string{"uselightgbm", "collectdata", "strategy", "policy-priority", "sample-rate", "prefer-asn"} {
+			if _, ok := g[k]; ok {
+				warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("smart option %s is not imported; Linker scores members by recent connections and health checks", k)})
+			}
+		}
+	case "load-balance":
+		grp.Type = GroupLoadBalance
+		switch st, _ := g["strategy"].(string); st {
+		case "round-robin":
+			grp.Strategy = StrategyRoundRobin
+		case "", "consistent-hashing": // Clash's default
+			grp.Strategy = StrategyConsistentHashing
+		case "sticky-sessions":
+			grp.Strategy = StrategyConsistentHashing
+			warns = append(warns, ImportWarning{Item: "group " + name, Reason: "sticky-sessions imported as consistent-hashing (by site, not by source and site)"})
+		default:
+			grp.Strategy = StrategyRoundRobin
+			warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("strategy %q imported as round-robin", st)})
+		}
+	default:
+		warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("type %q imported as select", t)})
+		grp.Type = GroupSelect
+	}
+	if u, ok := g["url"].(string); ok {
+		grp.URL = u
+	}
+	if iv := clashInt(g["interval"]); iv > 0 {
+		grp.Interval = fmt.Sprintf("%ds", iv)
+	}
+	if grp.Type != GroupLoadBalance && grp.Type != GroupSmart {
+		grp.Tolerance = clashInt(g["tolerance"])
+	}
+	if grp.Type == GroupFallback || grp.Type == GroupSmart {
+		grp.Timeout = clashInt(g["timeout"]) // milliseconds, as Linker's
+	}
+	if f, ok := g["filter"].(string); ok && f != "" {
+		grp.Filter = f
+	}
+	if _, ok := g["use"]; ok {
+		warns = append(warns, ImportWarning{Item: "group " + name, Reason: "proxy-providers (use) are not imported; add them as subscriptions"})
+	}
+	return grp, warns
+}
+
+// clashRuleSet converts a Clash rule-provider; a warning says why it
+// cannot be.
+func clashRuleSet(name string, rp map[string]any) (RuleSet, *ImportWarning) {
+	u, _ := rp["url"].(string)
+	switch {
+	case u == "" || fmt.Sprint(rp["type"]) != "http":
+		return RuleSet{}, &ImportWarning{Item: "rule-provider " + name, Reason: "only http providers with a url are imported"}
+	case fmt.Sprint(rp["format"]) == "mrs":
+		return RuleSet{}, &ImportWarning{Item: "rule-provider " + name, Reason: "mrs lists are not supported; use its yaml or text version"}
+	case strings.ContainsAny(name, ",/\\"):
+		return RuleSet{}, &ImportWarning{Item: "rule-provider " + name, Reason: "a name cannot hold a comma or slash"}
+	}
+	rs := RuleSet{Name: name, URL: u, Format: RuleSetList}
+	if iv := clashInt(rp["interval"]); iv > 0 {
+		rs.Interval = fmt.Sprintf("%ds", iv)
+	}
+	return rs, nil
 }
 
 func clashInt(v any) int {

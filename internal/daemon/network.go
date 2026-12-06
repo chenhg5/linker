@@ -336,7 +336,7 @@ func (s *Service) reloadLocked(summary string, capture bool) error {
 	if err := s.pickCore(s.prof); err != nil {
 		return err
 	}
-	if err := s.core.Start(cfg); err != nil {
+	if err := s.startCore(cfg); err != nil {
 		s.lastErr = err.Error()
 		return err
 	}
@@ -393,13 +393,13 @@ func (s *Service) SetNetworkPolicy(req api.NetworkPolicyRequest) (api.Change, er
 		n, known := s.Network()
 		switch {
 		case !known || !n.Online():
-			return api.Change{}, errorf(api.CodeUnavailable, "connect to the network first, or pass the router or cidr yourself", "not on a network")
+			return api.Change{}, actFirst(errorf(api.CodeUnavailable, "connect to the network first, or pass the router or cidr yourself", "not on a network"))
 		case n.RouterMAC != "":
 			pol.Match.Router = append(pol.Match.Router, n.RouterMAC)
 		case n.Gateway.IsValid():
 			pol.Match.Gateway = append(pol.Match.Gateway, n.Gateway)
 		default:
-			return api.Change{}, errorf(api.CodeUnavailable, "pass the router or cidr yourself", "this network's router could not be read")
+			return api.Change{}, actFirst(errorf(api.CodeUnavailable, "pass the router or cidr yourself", "this network's router could not be read"))
 		}
 	}
 	i := slices.IndexFunc(p.NetworkPolicies, func(x profile.NetworkPolicy) bool { return x.Name == pol.Name })

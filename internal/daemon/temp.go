@@ -123,7 +123,7 @@ func (s *Service) applyLayers(sm summary, dry bool) (api.Change, error) {
 	ch.Applied = true
 	if s.core.Running() {
 		if err := s.reloadLocked(sm.text, true); err != nil {
-			return ch, errorf(api.CodeUnavailable, "the change is kept; `linker core start` after fixing the cause", "reload: %v", err)
+			return ch, actFirst(errorf(api.CodeUnavailable, "the change is kept; `linker core start` after fixing the cause", "reload: %v", err))
 		}
 		ch.Reloaded = true
 	}

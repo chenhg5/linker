@@ -90,6 +90,7 @@ type ClashConfig struct {
 	Hosts yaml.Node `yaml:"hosts"`
 	DNS   struct {
 		NameserverPolicy yaml.Node `yaml:"nameserver-policy"`
+		FakeIPFilter     []string  `yaml:"fake-ip-filter"`
 	} `yaml:"dns"`
 }
 

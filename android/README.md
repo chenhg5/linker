@@ -44,6 +44,8 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `Onboarding.kt` | Whether the guide shows, and its step |
 | `ui/RulesScreen.kt` | Settings → Rules and Modules, read only: rules in match order with source tags and search; each module's counts, address, rules, rules not used now and skipped parts (`web/src/pages/Rules.tsx`, `web/src/components/Modules.tsx`) |
 | `Rules.kt` | The rules and modules API, parsed, and the rule row and search rules |
+| `Overrides.kt` | Subscription overrides, read only: `GET /v1/overrides` parsed, per-scope counts, subscriptions that are gone, the status line, and the rules overrides add or take out placed among the rules |
+| `ui/OverridesScreen.kt` | The overrides rows under Settings → Subscriptions and one scope's overrides, read only (`web/src/components/Overrides.tsx`) |
 | `ui/Toolbar.kt` | The one-row toolbar pieces (desktop LNK-65): a search icon that opens a focused field, and a Filters menu for sorting and less used filters |
 | `ui/PolicyScreen.kt` | Policy groups under the lines, and a group's page: kind, member in use, why a fallback is on its backup, a smart group's scores and last switch, test and pick (`web/src/pages/Policies.tsx`) |
 | `Policy.kt` | The policy group rules apart from the words (current member, down reasons, score state, search and sort) |

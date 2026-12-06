@@ -16,9 +16,16 @@ const (
 	SumCoreStoppedProxy   = "core.stopped_proxy"   // the system proxy was turned off too
 	SumDeviceFollow       = "device.follow"        // ip
 	SumDeviceRoute        = "device.route"         // ip, via
+	SumGatewayOn          = "gateway.on"           // interfaces
+	SumGatewayOff         = "gateway.off"          //
 	SumGroupSelected      = "group.selected"       // group, member
 	SumGroupSet           = "group.set"            // name
 	SumGroupRemoved       = "group.removed"        // name
+	SumOverrideSet        = "override.set"         // name
+	SumOverrideRemoved    = "override.removed"     // name
+	SumOverrideEnabled    = "override.enabled"     // name
+	SumOverrideDisabled   = "override.disabled"    // name
+	SumOverrideMoved      = "override.moved"       // name, to
 	SumModeSet            = "mode.set"             // mode
 	SumNetPolicySet       = "netpolicy.set"        // name
 	SumNetPolicyRemoved   = "netpolicy.removed"    // name
@@ -62,6 +69,11 @@ const (
 	SumSubChanged         = "sub.changed"          // name
 	SumSubChangedRenamed  = "sub.changed_renamed"  // name, count
 	SumSubsRemoved        = "sub.removed"          // names
+	SumLinesAll           = "lines.all"            // every line again
+	SumLinesManual        = "lines.manual"         // only the lines added by hand
+	SumLinesManualMoved   = "lines.manual_moved"   // node: ... and the main group moved to it
+	SumLinesSub           = "lines.sub"            // name: only the lines of this subscription
+	SumLinesSubMoved      = "lines.sub_moved"      // name, node
 	SumSubsUpdated        = "sub.updated"          //
 	SumSysProxyOn         = "sysproxy.on"          // addr
 	SumSysProxyOff        = "sysproxy.off"         //
@@ -95,7 +107,9 @@ var Summaries = map[string][]string{
 	SumConnClosed: {"id"}, SumConnClosedAll: nil,
 	SumCoreStarted: {"listen"}, SumCoreStartedProxy: {"listen"}, SumCoreStopped: nil, SumCoreStoppedProxy: nil,
 	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"},
+	SumGatewayOn: {"interfaces"}, SumGatewayOff: nil,
 	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"},
+	SumOverrideSet: {"name"}, SumOverrideRemoved: {"name"}, SumOverrideEnabled: {"name"}, SumOverrideDisabled: {"name"}, SumOverrideMoved: {"name", "to"},
 	SumModeSet:      {"mode"},
 	SumNetPolicySet: {"name"}, SumNetPolicyRemoved: {"name"},
 	SumNodesImported: {"count"}, SumNodesRemoved: {"count"}, SumNodesLocated: nil,
@@ -115,6 +129,7 @@ var Summaries = map[string][]string{
 	SumSubAdded: {"name"}, SumSubAddedNodes: {"name", "count"},
 	SumSubChanged: {"name"}, SumSubChangedRenamed: {"name", "count"},
 	SumSubsRemoved: {"names"}, SumSubsUpdated: nil,
+	SumLinesAll: nil, SumLinesManual: nil, SumLinesManualMoved: {"node"}, SumLinesSub: {"name"}, SumLinesSubMoved: {"name", "node"},
 	SumSysProxyOn: {"addr"}, SumSysProxyOff: nil,
 	SumTUNOn: nil, SumTUNOff: nil, SumTUNFallback: nil,
 	SumRuleAddedTemp: {"rule"},
@@ -163,6 +178,17 @@ const (
 	ReasonUpdateNetwork  = "update.network"  // the download host could not be reached or the transfer broke off
 	ReasonUpdateServer   = "update.server"   // the server answered with an error
 	ReasonUpdateChecksum = "update.checksum" // the file did not match the release's SHA256SUMS
+	// Settings refused.
+	ReasonListenInvalid  = "settings.listen_invalid"   // setting, addr: not host:port with an IP host and a port 1-65535
+	ReasonListenConflict = "settings.listen_conflict"  // setting, other, port: two of Linker's ports on one port number
+	ReasonListenNotLocal = "settings.listen_not_local" // setting, addr: an extra port off loopback while LAN access is off
+	ReasonTUNStack       = "settings.tun_stack"        // value: not system, gvisor or mixed
+	ReasonTUNMTU         = "settings.tun_mtu"          // value, min, max: out of range
+	// fake_ip_filter refused: too many entries, one Linker cannot read, or
+	// a rule-set: the profile does not have.
+	ReasonFakeIPFilterTooMany = "settings.fake_ip_filter_too_many" // count, max
+	ReasonFakeIPFilterEntry   = "settings.fake_ip_filter_entry"    // entry
+	ReasonFakeIPFilterRuleSet = "settings.fake_ip_filter_rule_set" // entry, name
 )
 
 // Reasons lists every reason code with the names of its values.
@@ -175,4 +201,7 @@ var Reasons = map[string][]string{
 	ReasonDelayTimeout: nil, ReasonDelayRefused: nil, ReasonDelayDNS: nil, ReasonDelayTLS: nil, ReasonDelayClosed: nil, ReasonDelayFailed: nil,
 	ReasonConnTimeout: nil, ReasonConnRefused: nil, ReasonConnDNS: nil, ReasonConnTLS: nil, ReasonConnClosed: nil, ReasonConnUnreachable: nil, ReasonConnFailed: nil,
 	ReasonUpdateNetwork: nil, ReasonUpdateServer: nil, ReasonUpdateChecksum: nil,
+	ReasonListenInvalid: {"setting", "addr"}, ReasonListenConflict: {"setting", "other", "port"}, ReasonListenNotLocal: {"setting", "addr"},
+	ReasonTUNStack: {"value"}, ReasonTUNMTU: {"value", "min", "max"},
+	ReasonFakeIPFilterTooMany: {"count", "max"}, ReasonFakeIPFilterEntry: {"entry"}, ReasonFakeIPFilterRuleSet: {"entry", "name"},
 }
