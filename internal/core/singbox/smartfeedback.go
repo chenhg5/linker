@@ -148,7 +148,21 @@ func (s *smart) confirm(d *smartDest, i int) {
 	}
 	if d != nil {
 		d.history(i).failures = 0
+		d.used = s.now() // a long connection keeps its destination in use
 	}
+}
+
+// closed records that a connection to d ended: the destination was in use
+// until now (for probing).
+func (s *smart) closed(d *smartDest) {
+	if d == nil {
+		return
+	}
+	s.mu.Lock()
+	if now := s.now(); now.After(d.used) {
+		d.used = now
+	}
+	s.mu.Unlock()
 }
 
 // smartConn watches a TCP connection: whether a reply came (see the top of
@@ -173,12 +187,13 @@ type smartConn struct {
 	done        func(bps float64)
 	fail        func(kind string) // nil: the connection is not watched
 	replied     func()            // the first byte came back
+	ended       func()            // it closed
 }
 
 // wrap watches conn, which member i opened to dest for plan p.
 func (s *smart) wrap(ctx context.Context, conn net.Conn, p smartPlan, i int, dest M.Socksaddr) net.Conn {
 	d := p.dest
-	c := &smartConn{done: func(bps float64) { s.rate(d, i, bps) }, replied: func() { s.confirm(d, i) }}
+	c := &smartConn{done: func(bps float64) { s.rate(d, i, bps) }, replied: func() { s.confirm(d, i) }, ended: func() { s.closed(d) }}
 	if d != nil {
 		c.fail = func(kind string) { s.connFailed(ctx, d, i, kind) }
 		tls := smartTLSPort(dest.Port)
@@ -275,6 +290,9 @@ func (c *smartConn) Close() error {
 		}
 		if noReply {
 			c.fail(smartFailNoReply)
+		}
+		if c.ended != nil {
+			c.ended()
 		}
 	})
 	return c.CounterConn.Close()

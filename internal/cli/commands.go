@@ -1591,6 +1591,20 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "group", Verb: "probe", DryRun: true,
+			Summary: "for one site, time a TLS handshake through every member of a smart (Auto) group, next to the member Auto uses for it now and why; records nothing",
+			Flags: []FlagSpec{
+				{Name: "group", Kind: KindString, Required: true, Usage: "a smart group"},
+				{Name: "dest", Kind: KindString, Required: true, Usage: "host:port (port 80: an HTTP HEAD answer is timed instead)"},
+			},
+			Example:  "linker group probe --group Auto --dest example.com:443",
+			Examples: []string{"linker group probe --group Auto --dest example.com:443 --dry-run"},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.GroupProbe](ctx, e, http.MethodPost, "/v1/groups/probe", api.GroupProbeRequest{Group: e.Str("group"), Dest: e.Str("dest"), DryRun: dry(e)})
+			},
+			Human: humanGroupProbe,
+		},
+		{
 			Noun: "group", Verb: "remove", DryRun: true,
 			Summary: "remove a policy group; refused, listing them, while other groups, chains, rules or network policies still use it",
 			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "group name"}},
@@ -2624,6 +2638,47 @@ func humanScore(sc core.MemberScore, ok bool) string {
 		parts = append(parts, fmt.Sprintf("%d ms", sc.LatencyMS))
 	}
 	return fmt.Sprintf("%d (%s)", sc.Score, strings.Join(parts, ", "))
+}
+
+func humanGroupProbe(w io.Writer, v any) {
+	p := v.(api.GroupProbe)
+	prefix := ""
+	if p.DryRun {
+		prefix = "[dry-run] "
+	}
+	fmt.Fprintf(w, "%s%s through %s (%s, scored as %s)\n", prefix, p.Dest, p.Group, p.Kind, p.Key)
+	if p.Pick != "" {
+		fmt.Fprintf(w, "Auto uses %s: %s\n", p.Pick, p.PickReason)
+	} else {
+		fmt.Fprintf(w, "Auto has no member for it yet: %s\n", p.PickReason)
+	}
+	switch {
+	case p.DryRun:
+	case p.Fastest == "":
+		fmt.Fprintln(w, "every member failed")
+	case p.Fastest == p.Pick:
+		fmt.Fprintf(w, "fastest: %s (Auto agrees)\n", p.Fastest)
+	default:
+		fmt.Fprintf(w, "fastest: %s (Auto uses %s)\n", p.Fastest, p.Pick)
+	}
+	for _, m := range p.Members {
+		mark := " "
+		if m.Member == p.Pick {
+			mark = "*"
+		}
+		state := ""
+		if m.Down {
+			state = "  down for it"
+		}
+		switch {
+		case p.DryRun:
+			fmt.Fprintf(w, "%s %-28s  score %3d%s\n", mark, m.Member, m.Score, state)
+		case m.Error != "":
+			fmt.Fprintf(w, "%s %-28s  ✗ %s  (score %d%s)\n", mark, m.Member, m.Error, m.Score, state)
+		default:
+			fmt.Fprintf(w, "%s %-28s %5d ms  (score %d%s)\n", mark, m.Member, m.MS, m.Score, state)
+		}
+	}
 }
 
 func humanTest(w io.Writer, v any) {

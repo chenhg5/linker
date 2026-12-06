@@ -30,6 +30,7 @@ const (
 type lazyMember struct {
 	outbound.Adapter
 	reply func(host string) string
+	delay time.Duration // how long a dial takes (the proxy server's distance)
 	mu    sync.Mutex
 	dials map[string]int
 }
@@ -39,6 +40,7 @@ func newLazyMember(tag string, reply func(host string) string) *lazyMember {
 }
 
 func (f *lazyMember) DialContext(_ context.Context, _ string, dest M.Socksaddr) (net.Conn, error) {
+	time.Sleep(f.delay)
 	h := dest.AddrString()
 	f.mu.Lock()
 	f.dials[h]++
@@ -346,5 +348,107 @@ func TestSmartDebugLinesAreLimited(t *testing.T) {
 	g.debugf(context.Background(), "after")
 	if !lines.has("5 debug lines skipped") || !lines.has("after") {
 		t.Fatalf("lines: %q", lines.lines[smartLogMax:])
+	}
+}
+
+// Names under wildcard DNS services each stand for a server of their own.
+func TestSmartDestKeyWildcardDNS(t *testing.T) {
+	for host, want := range map[string]string{
+		"193-46-198-17.sslip.io":   "193-46-198-17.sslip.io",
+		"app.10.0.0.1.nip.io":      "app.10.0.0.1.nip.io",
+		"hub-1-2-3-4.example.com":  "hub-1-2-3-4.example.com",
+		"www.example.com":          "example.com",
+		"cdn-2024.example.com":     "example.com",
+		"v1-2-3.api.example.co.uk": "example.co.uk",
+	} {
+		if got := smartDestKey(nil, M.ParseSocksaddrHostPort(host, 443)); got != want {
+			t.Errorf("%s: %s, want %s", host, got, want)
+		}
+	}
+}
+
+// Once probes timed a site, faster dials through another member (which
+// only time the proxy server) never move it back; a member down for it
+// still is left.
+func TestSmartProbedSiteStaysOnTheProbedMember(t *testing.T) {
+	a := newLazyMember("A", func(string) string { return replyOK })
+	b := newLazyMember("B", func(string) string { return replyOK })
+	a.delay, b.delay = 5*time.Millisecond, 120*time.Millisecond
+	g, _ := newLazySmart(t, a, b)
+	g.seed(5, 120) // A's proxy server is much nearer
+	g.measure = func(_ context.Context, i int, _ M.Socksaddr, _ string) (time.Duration, error) {
+		return ms([]int{400, 40}[i]), nil // but B reaches the site much faster
+	}
+	g.use(t, "hub.example", 443)
+	for range 6 {
+		g.probeRound(context.Background())
+		g.wait(2 * time.Minute)
+		g.use(t, "hub.example", 443)
+	}
+	if cur := g.destCur("hub.example"); cur != 1 {
+		t.Fatalf("site on %d after probes", cur)
+	}
+	for range 5 {
+		g.wait(smartCooldown + time.Minute)
+		if m, _ := g.use(t, "hub.example", 443); m != "B" {
+			t.Fatalf("moved back to %s on dial times", m)
+		}
+	}
+}
+
+// A long connection keeps its destination in use for probing.
+func TestSmartLongConnectionKeepsItsDestinationInUse(t *testing.T) {
+	g, _ := newLazySmart(t, newLazyMember("A", func(string) string { return replyOK }), newLazyMember("B", func(string) string { return replyOK }))
+	g.seed(5, 30)
+	c, err := g.DialContext(context.Background(), N.NetworkTCP, M.ParseSocksaddrHostPort("ws.example", 443))
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.wait(smartProbeActive + time.Minute)
+	_ = c.Close()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if jobs := g.probeJobsLocked(g.clock); len(jobs) != 1 {
+		t.Fatalf("%d probe jobs for a destination used until now", len(jobs))
+	}
+}
+
+// group probe times every member for one destination, sorts them, and
+// says which member the group uses there and why, recording nothing.
+func TestSmartDiagnose(t *testing.T) {
+	a := newLazyMember("A", func(string) string { return replyOK })
+	b := newLazyMember("B", func(string) string { return replyOK })
+	c := newLazyMember("C", func(string) string { return replyOK })
+	g, _ := newLazySmart(t, a, b, c)
+	g.seed(5, 30, 40)
+	g.measure = func(_ context.Context, i int, _ M.Socksaddr, _ string) (time.Duration, error) {
+		if i == 2 {
+			return 0, io.EOF
+		}
+		return ms([]int{300, 50}[i]), nil
+	}
+	dest := M.ParseSocksaddrHostPort("193-46-198-17.sslip.io", 443)
+	p := g.diagnose(context.Background(), dest, false)
+	if p.Key != "193-46-198-17.sslip.io" || p.Kind != "tls" || p.Pick != "A" || !strings.Contains(p.PickReason, "starts on the group's member") {
+		t.Fatalf("probe: %+v", p)
+	}
+	if p.Fastest != "B" || len(p.Members) != 3 || p.Members[0].Member != "B" || p.Members[1].Member != "A" || p.Members[2].Error == "" {
+		t.Fatalf("members: %+v", p.Members)
+	}
+	if !strings.Contains(p.Members[2].Error, "no answer") {
+		t.Fatalf("error: %q", p.Members[2].Error)
+	}
+	g.mu.Lock()
+	known := g.dests.peek(p.Key)
+	g.mu.Unlock()
+	if known != nil {
+		t.Fatal("the probe recorded the destination")
+	}
+	// After a connection there, the reason says how long it has been on A.
+	g.use(t, "193-46-198-17.sslip.io", 443)
+	g.wait(time.Minute)
+	p = g.diagnose(context.Background(), dest, true)
+	if p.Pick != "A" || !strings.Contains(p.PickReason, "on A for 1m0s") || p.Fastest != "" || p.Members[0].MS != 0 {
+		t.Fatalf("dry run: %+v", p)
 	}
 }

@@ -542,7 +542,10 @@ func (s *smart) planFor(ctx context.Context, key, network string) smartPlan {
 			s.debugf(ctx, "new destination %s: on %s, the group's member", key, s.tags[s.cur])
 		}
 	}
-	if next, move := smartDecide(d.cur, all, now, d.switched); next >= 0 && next != d.cur {
+	// Dial times only time the proxy server: once probes timed the site
+	// itself, they alone move it to a faster member; here only a member
+	// that is down for it is left.
+	if next, move := smartDecide(d.cur, all, now, d.switched); next >= 0 && next != d.cur && (move != smartBetter || !d.probed()) {
 		s.moveDestLocked(ctx, d, next, now, smartMoveWhy(move))
 	}
 	cands, cold := s.candidatesLocked(scores, d.cur, network)
