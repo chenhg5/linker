@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.14
+
+**Downloads.** `Linker_v0.3.14_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.14_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.14_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.14_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.14_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
+
+This release makes Automatic (fastest) find a working, fast line from the first connection.
+
+- **Automatic never starts on a line nobody tested:** right after Linker starts, Automatic uses the first line whose check succeeds instead of waiting for every line to be checked, and it never sends traffic through an untested line while a tested one works. Until one has answered, Home shows "Automatic" with no line named.
+- **Up to four lines tried at once:** when a site is new, or its line is slow to connect or fails, Linker tries up to four lines a moment apart and uses the first that connects; a line that fails brings in the next one straight away. An app sees an error only when all four fail.
+- **Each site finds its own fastest line:** for sites in use, Linker now and then compares the site's line with one other line, timing a secure handshake with that site through each, and keeps the faster. Over a few rounds every site settles on the line that is fastest for it, not the one that is fastest overall. At most two comparisons per site every five minutes, four at a time, none while you are not using the network; no app data is sent. The site sees these handshakes come from other lines' addresses. Diagnostics count how many sites moved, never which ones.
+
+**中文**
+
+**下载。** `Linker_v0.3.14_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.14_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.14_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.14_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.14_<系统>_<架构>` 压缩包里只有命令行工具。`SHA256SUMS` 是校验和。
+
+这一版让「自动（最快）」从第一个连接起就用上能连通、而且快的线路。
+
+- **「自动」不再先用没测过的线路：** Linker 刚启动时，「自动」先用最早测通的线路，不再等所有线路测完；只要有测通的线路，就不会把流量交给没测过的线路。在有线路测通之前，主页显示「自动」但不写线路名。
+- **最多同时试四条线路：** 访问新网站，或当前线路连得慢、连不上时，Linker 每隔一小会儿多试一条，最多四条，谁先连上就用谁；有一条失败就马上补下一条。四条都失败时应用才会看到错误。
+- **每个网站找到自己最快的线路：** 对正在访问的网站，Linker 会不时拿它当前的线路和另一条线路比较，分别通过两条线路和这个网站做一次安全握手并计时，留下更快的那条。几轮之后，每个网站都会停在对它最快的线路上，而不是总体最快的那条。每个网站每五分钟最多比较两次，同时最多四个，不上网时不比较，也不发送任何应用数据。网站会看到这些握手来自其他线路的地址。诊断信息只统计有多少网站换了线路，不记录是哪些网站。
+
 ## v0.3.13
 
 **Downloads.** `Linker_v0.3.13_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.13_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.13_linux_amd64.deb` / `_arm64.deb` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer); new in this release, `Linker_v0.3.13_linux_amd64.rpm` / `_arm64.rpm` are the same app packaged for Fedora. `linker_v0.3.13_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.13_<os>_<arch>` archives hold the command-line tool alone. `SHA256SUMS` lists checksums.
