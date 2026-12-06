@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"maps"
 	"net"
 	"net/http"
@@ -209,6 +210,8 @@ type Service struct {
 	appExe         string
 	// installHelper installs the Linker Helper (Config.InstallHelper).
 	installHelper func() error
+	// appShow shows the desktop app's window for a second launch (SetAppShow).
+	appShow       func(args []string)
 	helperSetup   api.HelperSetup
 	installUpdate func(path string) error
 	// gatewayOn mirrors prof.GatewayOn() for readers that do not hold mu
@@ -888,6 +891,26 @@ func (s *Service) helperState() string {
 	return "ready"
 }
 
+// SetAppShow sets what POST /v1/app/show does: the desktop app shows its
+// window and handles the arguments of a second launch.
+func (s *Service) SetAppShow(fn func(args []string)) {
+	s.mu.Lock()
+	s.appShow = fn
+	s.mu.Unlock()
+}
+
+// ShowApp runs the app's show hook; false without an app (the CLI daemon).
+func (s *Service) ShowApp(args []string) bool {
+	s.mu.Lock()
+	fn := s.appShow
+	s.mu.Unlock()
+	if fn == nil {
+		return false
+	}
+	fn(args)
+	return true
+}
+
 // helperStale: the core runs in a Linker Helper of another version, so
 // this version's core changes are not active (and Linker's own group
 // types compile to url-test: NoLinkerGroups).
@@ -973,6 +996,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 			// Another program holds the port: it stays busy until it quits
 			// or Linker moves.
 			actFirst(e)
+			s.namePortHolder(issue)
 			s.startIssue = issue
 			free := issue.FreeListen
 			if free == "" {
@@ -1125,17 +1149,55 @@ func (s *Service) Resume() error {
 	want, proxy := s.st.Running, s.st.ResumeSystemProxy
 	s.st.ResumeSystemProxy = false
 	s.mu.Unlock()
-	if !want {
-		return nil
+	var err error
+	if want {
+		_, err = s.Start(api.StartRequest{SystemProxy: proxy})
 	}
-	_, err := s.Start(api.StartRequest{SystemProxy: proxy})
 	s.mu.Lock()
 	if s.st.HelperCore {
 		s.st.HelperCore = false // taken over (or gone): an ordinary start from now on
 		s.saveState()
 	}
+	s.repairDeadProxyLocked()
 	s.mu.Unlock()
 	return err
+}
+
+// repairDeadProxyLocked: a Linker that was killed (or crashed) while the
+// system proxy was on leaves the OS pointing at its port. When the core
+// is not running now (it was off, or could not start), nothing serves
+// there and every app is offline: turn the system proxy off, and say so.
+// Callers hold s.mu.
+func (s *Service) repairDeadProxyLocked() {
+	if s.core.Running() || s.mobile() {
+		return
+	}
+	host, port, err := s.listenHostPort()
+	if err != nil {
+		return
+	}
+	sp, err := s.sys.Get()
+	if err != nil || !sp.Enabled || !sameProxyServer(sp.Server, host, port) {
+		return
+	}
+	s.forgetSystemProxy()
+	if err := s.sys.Disable(); err != nil {
+		log.Printf("linkerd: the system proxy points at %s, which is not serving, and could not be turned off: %v", sp.Server, err)
+		return
+	}
+	s.st.SystemProxy = false
+	s.saveState()
+	s.event("start", "the system proxy still pointed at Linker's port %s, which is not serving: turned it off so this computer stays online", sp.Server)
+}
+
+// sameProxyServer: the OS proxy server is Linker's listen address.
+func sameProxyServer(server, host string, port int) bool {
+	h, p, err := net.SplitHostPort(server)
+	if err != nil || p != strconv.Itoa(port) {
+		return false
+	}
+	loop := func(x string) bool { return x == "127.0.0.1" || x == "localhost" || x == "::1" }
+	return h == host || (loop(h) && loop(host))
 }
 
 func (s *Service) listenHostPort() (string, int, error) {

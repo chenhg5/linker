@@ -143,6 +143,11 @@ export interface StartIssue {
   setting: "listen" | "browser_listen" | "socks_listen" | "http_listen" | "";
   listen: string;
   free_listen?: string;
+  // The program listening on the busy address, where the system tells;
+  // holder_linker: another copy of Linker itself.
+  holder_pid?: number;
+  holder_name?: string;
+  holder_linker?: boolean;
 }
 
 
