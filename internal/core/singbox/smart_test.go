@@ -13,6 +13,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
+	M "github.com/sagernet/sing/common/metadata"
 )
 
 // TestEndToEndSmart: a smart group in the real core moves off a member
@@ -95,30 +96,54 @@ rules:
 	if g.Type != "smart" || g.LastSwitch == nil || g.LastSwitch.From != "" || g.LastSwitch.To != cur || g.Scores[cur].Score <= 0 || g.Scores[cur].SuccessRate != 1 || g.Scores[cur].Down {
 		t.Fatalf("start: %+v (switch %+v)", g, g.LastSwitch)
 	}
+	b, err := c.running()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ob, _ := b.Outbound().Outbound("Smart")
+	sm := ob.(*smart)
+	// The backend's destination keeps its own member: requests sent before
+	// the first check decided raced, and the winner may be the other one.
+	// Stop the member it is on; that is the one whose failures it sees.
+	bu, _ := url.Parse(backend.URL)
+	key := smartDestKey(nil, M.ParseSocksaddr(bu.Host))
+	sm.mu.Lock()
+	dcur := ""
+	if d := sm.dests.peek(key); d != nil && d.cur >= 0 {
+		dcur = sm.members[d.cur].Tag()
+	}
+	sm.mu.Unlock()
+	if dcur == "" {
+		t.Fatalf("destination %s has no member", key)
+	}
 
 	// A starts refusing connections. Each request still gets through: the
 	// destination leaves A at its first failure (and that connection
 	// falls back to B at once). One destination failing does not take A
 	// down for the whole group; a failed health check does, and the
 	// switch says why, naming members only.
-	_ = map[string]*Core{"A": serverA, "B": serverB}[cur].Stop()
+	_ = map[string]*Core{"A": serverA, "B": serverB}[dcur].Stop()
 	for range 5 {
 		resp, err := client.Get(backend.URL)
 		if err != nil {
-			t.Fatalf("a request failed while B works: %v", err)
+			t.Fatalf("a request failed while the other member works: %v", err)
 		}
 		resp.Body.Close()
 	}
-	if a := state().Scores[cur]; a.Failures < 1 {
-		t.Fatalf("%s's failure not counted: %+v", cur, a)
+	if a := state().Scores[dcur]; a.Failures < 1 {
+		t.Fatalf("%s's failure not counted: %+v", dcur, a)
 	}
-	b, err := c.running()
-	if err != nil {
+	if _, err := sm.URLTest(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	ob, _ := b.Outbound().Outbound("Smart")
-	if _, err := ob.(*smart).URLTest(t.Context()); err != nil {
-		t.Fatal(err)
+	if dcur != cur {
+		// The group was not on the stopped member: it stays, and the
+		// stopped one is down.
+		g = waitFor("the check failed", func(g core.GroupState) bool { return g.Scores[dcur].Down })
+		if g.Now != cur {
+			t.Fatalf("group left %s for %s", cur, g.Now)
+		}
+		return
 	}
 	g = waitFor("the check failed", func(g core.GroupState) bool { return g.Now == other })
 	sw := g.LastSwitch
