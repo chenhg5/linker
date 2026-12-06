@@ -126,12 +126,11 @@ func ExplainDNS(r *profile.Resolved, name, qtype string) (*DNSExplanation, error
 	}
 
 	for _, pol := range r.DNS.Policy {
-		kind, v := pol.SplitMatch()
-		if kind != profile.DNSMatchSuffix {
+		if kind, _ := pol.SplitMatch(); kind != profile.DNSMatchSuffix && kind != profile.DNSMatchWildcard {
 			ex.Uncertain = append(ex.Uncertain, "dns.policy "+pol.Match+" (needs rule-set data)")
 			continue
 		}
-		if hasSuffix(name, v) {
+		if pol.Matches(name) {
 			ex.Step, ex.Match = DNSStepPolicy, pol.Match
 			reason(DNSReasonPolicy, "dns.policy sends "+pol.Match+" to its own server", "match", pol.Match)
 			switch pol.Server {

@@ -299,6 +299,13 @@ type Service struct {
 	// builtGeo are the geo sets of the latest build: a preview's are not
 	// recorded, only those of a build the core loads.
 	builtGeo []compile.GeoSet
+	// builtPending are the rule sets the latest build stands in for (no
+	// copy yet); runPending those of the config the core runs.
+	builtPending, runPending []string
+	// ruleKick asks the background loop to fetch pending rule data now.
+	ruleKick chan struct{}
+	// ruleBusy is set while rule data downloads.
+	ruleBusy atomic.Bool
 	// updMu lets one rule set or rule list update run at a time.
 	updMu sync.Mutex
 	// storeMu guards writing a rule set copy and its metadata.
@@ -439,8 +446,13 @@ func New(cfg Config) (*Service, error) {
 		s.sys = osProxy{}
 	}
 	if s.http == nil {
-		s.http = &http.Client{Timeout: 30 * time.Second}
+		// A server that never answers (a blocked host) is given up on
+		// after 20 seconds, so a download moves on to Linker's own proxy.
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.ResponseHeaderTimeout, tr.TLSHandshakeTimeout = 20*time.Second, 15*time.Second
+		s.http = &http.Client{Timeout: 30 * time.Second, Transport: tr}
 	}
+	s.ruleKick = make(chan struct{}, 1)
 	if err := os.MkdirAll(s.home, 0o700); err != nil {
 		return nil, err
 	}
@@ -607,6 +619,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
 	s.builtGeo = res.GeoSets // recorded when this build is loaded (startCore)
+	s.builtPending = res.Pending
 	// Override warnings (operations matching nothing now, fields a node
 	// does not use, certificate checks turned off) and keys this version
 	// does not know are shown with the compile warnings.
@@ -939,6 +952,7 @@ func (s *Service) Status() api.Status {
 		NetworkPolicy: s.netOv.policy,
 		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}
+	st.RuleData = s.ruleDataState()
 	if issue := portIssue(s.lastErr, s.prof); issue != nil {
 		st.LastErrorCode, st.LastErrorArgs = api.ReasonPortBusy, map[string]string{"addr": issue.Listen}
 	}
@@ -2350,6 +2364,11 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 	if len(due) > 0 {
 		_, _ = s.UpdateSubscriptions(ctx, due)
 	}
+	s.fetchDueRuleSets(ctx)
+}
+
+// fetchDueRuleSets downloads the rule sets that are due (see dueRuleSets).
+func (s *Service) fetchDueRuleSets(ctx context.Context) {
 	if due := s.dueRuleSets(); len(due) > 0 {
 		_, _ = s.updateRuleSets(ctx, due, false, false)
 	}

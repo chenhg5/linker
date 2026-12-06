@@ -2276,9 +2276,9 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "dns", Verb: "policy-add", Summary: "send queries for a domain suffix, RULE-SET:<name> or GEOSITE:<category> to a DNS server", DryRun: true,
+			Noun: "dns", Verb: "policy-add", Summary: "send queries for a domain suffix, a wildcard, RULE-SET:<name> or GEOSITE:<category> to a DNS server", DryRun: true,
 			Flags: []FlagSpec{
-				{Name: "match", Kind: KindString, Required: true, Usage: "corp.example.com, RULE-SET:<name> or GEOSITE:<category>"},
+				{Name: "match", Kind: KindString, Required: true, Usage: "corp.example.com, a wildcard (www.*.corp.example.com: each * is one label), RULE-SET:<name> or GEOSITE:<category>"},
 				{Name: "server", Kind: KindString, Required: true, Usage: "10.0.0.53, tls://1.1.1.1, https://.../dns-query, system, direct or remote"},
 			},
 			Example: "linker dns policy-add --match corp.example.com --server 10.0.0.53",
@@ -2596,6 +2596,17 @@ func humanStatus(w io.Writer, v any) {
 	}
 	if s.HelperStale {
 		fmt.Fprintln(w, "helper: outdated: the core runs in a Linker Helper from another Linker version, so this version's core changes (Auto choosing a line per site, among others) are not active; update it with `linker helper update` (the system asks for the administrator password)")
+	}
+	if rd := s.RuleData; rd != nil && len(rd.Pending) > 0 {
+		names := strings.Join(rd.Pending, ", ")
+		switch {
+		case rd.Downloading:
+			fmt.Fprintf(w, "rule data: downloading %s (rules that use it match nothing until it arrives)\n", names)
+		case rd.Error != "":
+			fmt.Fprintf(w, "rule data: %s not downloaded yet: %s (retried every minute, directly then through Linker; `linker ruleset update` tries now)\n", names, rd.Error)
+		default:
+			fmt.Fprintf(w, "rule data: waiting to download %s\n", names)
+		}
 	}
 	if s.LastError != "" {
 		fmt.Fprintln(w, "last error:", s.LastError)

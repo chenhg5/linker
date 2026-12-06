@@ -98,6 +98,15 @@ export interface Status {
   // Absent from Linkers older than the setting.
   accent?: string;
   accent_chosen?: boolean;
+  // Rule data the running core waits for (no copy yet: its rules match
+  // nothing meanwhile); absent when every rule set has a copy.
+  rule_data?: RuleDataState;
+}
+
+export interface RuleDataState {
+  pending: string[]; // names as GET /v1/rulesets shows them
+  downloading?: boolean;
+  error?: string; // the last failed try
 }
 
 // LineSource is the lines added by hand (id "profile") or a subscription

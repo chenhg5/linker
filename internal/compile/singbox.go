@@ -45,12 +45,11 @@ const (
 	FakeIPv6 = "fc00::/18"
 	// fakeIPTTL is how long apps may keep a fake answer (seconds): short,
 	// so stale ones are gone soon after enhanced mode stops.
-	fakeIPTTL     = 30
-	TagDNSRemote  = "dns-remote"
-	TagDNSDirect  = "dns-direct"
-	geoIPURL      = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-%s.srs"
-	geoSiteURL    = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-%s.srs"
-	ruleSetUpdate = "72h"
+	fakeIPTTL    = 30
+	TagDNSRemote = "dns-remote"
+	TagDNSDirect = "dns-direct"
+	geoIPURL     = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-%s.srs"
+	geoSiteURL   = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-%s.srs"
 )
 
 // TypeLoadBalance is Linker's own sing-box outbound type for load-balance
@@ -145,6 +144,11 @@ type Result struct {
 	// it loads Linker's local copy or the core downloads them itself, so
 	// the daemon can keep copies of them.
 	GeoSets []GeoSet `json:"-"`
+	// Pending are the rule sets the config uses that Linker has no copy
+	// of yet (rule list names, and geo sets by profile.GeoRuleSetName):
+	// an empty stand-in takes their place, so the core never waits on a
+	// download to start, and the daemon fetches them.
+	Pending []string `json:"-"`
 }
 
 // GeoSet is a GeoIP or GeoSite rule set: its tag (geoip-cn) and where the
@@ -196,21 +200,17 @@ type compiler struct {
 	warned   map[string]bool
 }
 
-func (c *compiler) addRemoteSet(tag, u, format string) {
-	if c.haveSet[tag] {
-		return
-	}
+// addStandIn adds an empty rule set in place of one Linker has no copy of
+// yet (key is its name among the copies), and notes it as pending. The
+// core is never given a remote set: it would download it while starting,
+// and wait for it, on networks where that host is slow or blocked.
+func (c *compiler) addStandIn(tag, key string) {
 	if c.haveSet == nil {
 		c.haveSet = map[string]bool{}
 	}
 	c.haveSet[tag] = true
-	if format == "" {
-		format = "binary"
-	}
-	c.ruleSets = append(c.ruleSets, obj{
-		"type": "remote", "tag": tag, "format": format, "url": u,
-		"download_detour": profile.PolicyDirect, "update_interval": ruleSetUpdate,
-	})
+	c.ruleSets = append(c.ruleSets, obj{"type": "inline", "tag": tag, "rules": emptyRuleSet})
+	c.res.Pending = append(c.res.Pending, key)
 }
 
 // geoSite returns the tag of a SagerNet geosite rule set, adding it.
@@ -228,8 +228,9 @@ func (c *compiler) geoIP(country string) string {
 }
 
 // addGeoSet adds a geo rule set: Linker's downloaded copy when there is one
-// (the core reloads it in place when it changes), else the core downloads
-// it. A copy is used for as long as it exists, whatever its last update.
+// (the core reloads it in place when it changes), else an empty stand-in
+// until Linker has one. A copy is used for as long as it exists, whatever
+// its last update.
 func (c *compiler) addGeoSet(tag, u string) {
 	if c.haveSet[tag] {
 		return
@@ -237,7 +238,7 @@ func (c *compiler) addGeoSet(tag, u string) {
 	c.res.GeoSets = append(c.res.GeoSets, GeoSet{Tag: tag, URL: u})
 	f, ok := c.opt.RuleSetFiles[profile.GeoRuleSetName(tag)]
 	if !ok || f.Path == "" {
-		c.addRemoteSet(tag, u, "")
+		c.addStandIn(tag, profile.GeoRuleSetName(tag))
 		return
 	}
 	if c.haveSet == nil {
@@ -252,8 +253,8 @@ func (c *compiler) addGeoSet(tag, u string) {
 }
 
 // userRuleSet returns the tag of a profile rule set, adding it: Linker's
-// downloaded copy when there is one, else the list itself (sing-box
-// formats) or an empty stand-in (lists Linker has not fetched yet).
+// downloaded copy when there is one, else an empty stand-in until Linker
+// has fetched it.
 func (c *compiler) userRuleSet(name string) string {
 	tag := "set-" + name
 	if c.haveSet[tag] {
@@ -269,11 +270,8 @@ func (c *compiler) userRuleSet(name string) string {
 		if f, ok := c.opt.RuleSetFiles[rs.Name]; ok {
 			c.haveSet[tag] = true
 			c.ruleSets = append(c.ruleSets, obj{"type": "local", "tag": tag, "format": f.Format, "path": f.Path})
-		} else if rs.Format == profile.RuleSetList {
-			c.haveSet[tag] = true
-			c.ruleSets = append(c.ruleSets, obj{"type": "inline", "tag": tag, "rules": emptyRuleSet})
 		} else {
-			c.addRemoteSet(tag, rs.URL, rs.Format)
+			c.addStandIn(tag, rs.Name)
 		}
 		break
 	}

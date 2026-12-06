@@ -2088,7 +2088,25 @@ async function ruleSets(browser, base, api, shots) {
       await card.getByText("SmokeList", { exact: true }).waitFor({ timeout: 8000 });
       await card.getByText(`127.0.0.1:${port}`).waitFor({ timeout: 5000 });
       await card.getByText("Not downloaded yet", { exact: false }).first().waitFor({ timeout: 5000 });
+      // The start fetched it at once and failed: the card says so, with a retry.
+      const banner = card.getByTestId("rule-data");
+      await banner.getByText("Could not download SmokeList yet", { exact: false }).waitFor({ timeout: 10000 });
+      await banner.getByRole("button", { name: "Try now" }).waitFor({ timeout: 2000 });
       await leaks();
+      for (const theme of THEMES)
+        for (const width of WIDTHS) {
+          const p2 = await newPage(browser, base, theme, width, () => `rule sets ${theme} ${width}`);
+          try {
+            await p2.page.evaluate(() => (location.hash = "rules"));
+            await p2.page.reload();
+            const c2 = p2.page.getByRole("region", { name: "Rule sets and Geo data" });
+            await c2.getByTestId("rule-data").waitFor({ timeout: 8000 });
+            await c2.screenshot({ path: path.join(shots, `rulesets-pending-${theme}-${width}.png`) });
+            if (p2.problems.length) throw new Error(`${theme} ${width}: ${p2.problems.join("; ")}`);
+          } finally {
+            await p2.ctx.close();
+          }
+        }
     });
 
     await step(page, problems, shots, "rule sets: a first copy asks before restarting the core", async () => {
@@ -2102,6 +2120,7 @@ async function ruleSets(browser, base, api, shots) {
       await until(async () => (await card.innerText()).includes("1 rule") && !(await card.innerText()).includes("Not downloaded"), "the list's first copy", 15000);
       const r = (await api("GET", "/v1/rulesets")).rule_sets.find((x) => x.name === "SmokeList");
       if (r?.loaded !== "local") throw new Error(`loaded = ${r?.loaded}`);
+      await until(async () => (await card.getByTestId("rule-data").count()) === 0, "the missing-data note to go", 8000);
       await leaks();
       await card.screenshot({ path: path.join(shots, "rulesets-card.png") });
     });
