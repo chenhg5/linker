@@ -19,6 +19,7 @@ dns:
     - {match: "RULE-SET:corp", server: 10.0.0.53}
     - {match: corp.example, server: 10.0.0.53}
     - {match: x.example, server: remote}
+    - {match: "WILDCARD:*.wild.test", server: 10.0.0.54}
 rule_sets:
   - {name: corp, url: "https://example.com/corp.list", format: list}
 proxies:
@@ -48,6 +49,8 @@ func TestExplainDNS(t *testing.T) {
 		{plain, "www.example.org", "A", DNSStepDirect, "direct", "223.5.5.5", false},
 		{plain, "old.test", "A", DNSStepFinal, "remote", "go to new.test", false},
 		{plain, "other.test", "A", DNSStepFinal, "remote", "1.1.1.1", false},
+		{plain, "a.wild.test", "A", DNSStepPolicy, "10.0.0.54", "WILDCARD:*.wild.test", false},
+		{plain, "a.b.wild.test", "A", DNSStepFinal, "remote", "", false}, // * is one label
 		{tun, "router.lan", "A", DNSStepHosts, "hosts", "192.168.1.1", false},
 		{tun, "old.test", "A", DNSStepAlias, "fake-ip", "new.test", true},
 		{tun, "corp.example", "A", DNSStepPolicy, "10.0.0.53", "", false},

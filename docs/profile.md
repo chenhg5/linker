@@ -185,11 +185,14 @@ dns:
     - {match: corp.example.com, server: 10.0.0.53}          # the domain and its subdomains
     - {match: "RULE-SET:corp", server: "tls://10.0.0.53"}   # a rule_sets entry
     - {match: "GEOSITE:cn", server: "https://223.5.5.5/dns-query"}
+    - {match: "WILDCARD:*.svc.example", server: 10.0.0.53}  # a.svc.example, not svc.example or a.b.svc.example
     - {match: home.arpa, server: direct}                    # the dns.direct resolver
     - {match: example.net, server: remote}                  # the dns.remote resolver
 ```
 
-`match` also accepts Clash's spellings (`+.example.com`, `geosite:cn`, `rule-set:corp`); they are stored in the form above. `server` takes the same addresses as `dns.direct`, or `direct` / `remote`. Address servers are asked directly, not through a line; use `remote` for names whose queries should go through one. Clash `dns.nameserver-policy` is imported (the first server of each entry).
+`match` also accepts Clash's spellings (`+.example.com`, `geosite:cn`, `rule-set:corp`); they are stored in the form above. A `WILDCARD:` pattern is mihomo's wildcard: each `*` is exactly one label. A pattern with `*` anywhere but at the very start (`www.*.example.com`) is stored as `WILDCARD:` by itself; a leading `*.example.com` written here keeps its older meaning, the domain and all its subdomains (write `WILDCARD:*.example.com` for one label). `server` takes the same addresses as `dns.direct`, or `direct` / `remote`. Address servers are asked directly, not through a line; use `remote` for names whose queries should go through one.
+
+Clash `dns.nameserver-policy` is imported with the first server of each entry. Keys may list several matches separated by commas (`+.a.com,+.b.com`, `geosite:cn,private`, where a bare word takes the `geosite:` or `rule-set:` before it). mihomo's `*` keys keep their one-label meaning (`*.example.com` becomes `WILDCARD:*.example.com`). The import report lists what is skipped: `rule-set:` providers that were not imported, other key forms, and servers Linker cannot ask (`dhcp://`, `rcode://`).
 
 Connections also follow it. When a rule sends a policy name `DIRECT` (a rule naming `DIRECT` itself, the final `MATCH,DIRECT`, or direct mode), Linker looks the name up with the policy's server and connects to that answer, so internal names that only an office DNS server knows work through the proxy port too. If that server cannot be reached, those connections fail. Names that go through a line are not looked up here: the line gets the name and resolves it at its end. A rule naming a group whose current choice is `DIRECT` uses the `dns.direct` resolver instead; point such names at `DIRECT` with their own rule.
 

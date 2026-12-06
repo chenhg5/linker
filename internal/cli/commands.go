@@ -2276,9 +2276,9 @@ func init() {
 			Human: humanChange,
 		},
 		{
-			Noun: "dns", Verb: "policy-add", Summary: "send queries for a domain suffix, RULE-SET:<name> or GEOSITE:<category> to a DNS server", DryRun: true,
+			Noun: "dns", Verb: "policy-add", Summary: "send queries for a domain suffix, a wildcard, RULE-SET:<name> or GEOSITE:<category> to a DNS server", DryRun: true,
 			Flags: []FlagSpec{
-				{Name: "match", Kind: KindString, Required: true, Usage: "corp.example.com, RULE-SET:<name> or GEOSITE:<category>"},
+				{Name: "match", Kind: KindString, Required: true, Usage: "corp.example.com, a wildcard (www.*.corp.example.com: each * is one label), RULE-SET:<name> or GEOSITE:<category>"},
 				{Name: "server", Kind: KindString, Required: true, Usage: "10.0.0.53, tls://1.1.1.1, https://.../dns-query, system, direct or remote"},
 			},
 			Example: "linker dns policy-add --match corp.example.com --server 10.0.0.53",

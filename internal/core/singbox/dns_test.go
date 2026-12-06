@@ -101,12 +101,13 @@ dns:
   policy:
     - {match: corp.example, server: "%s"}
     - {match: "+.direct.example", server: direct}
+    - {match: "WILDCARD:*.wild.example", server: "%s"}
 groups:
   - {name: Proxy, type: select, proxies: [DIRECT]}
 rules:
   - IP-CIDR,10.1.1.0/24,DIRECT
   - MATCH,Proxy
-`, freePort(t), direct, corp)
+`, freePort(t), direct, corp, corp)
 	cfg := compileProfile(t, y, compile.Options{Controller: fmt.Sprintf("127.0.0.1:%d", freePort(t)), Secret: "s", TUNIPv4Only: false})
 	c := New()
 	if err := c.Check(cfg); err != nil {
@@ -135,6 +136,9 @@ rules:
 		{"corp.example", "A", []string{"10.9.8.7"}},
 		{"git.corp.example", "A", []string{"10.9.8.7"}},
 		{"www.direct.example", "A", []string{"10.2.2.2"}},
+		{"a.wild.example", "A", []string{"10.9.8.7"}}, // a wildcard is one label
+		{"wild.example", "A", nil},
+		{"a.b.wild.example", "A", nil},
 		{"old.test", "A", nil}, // an alias: fake, the route redirects it
 		{"proxied.example", "A", nil},
 	} {

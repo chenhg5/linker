@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/netip"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -62,8 +63,10 @@ func (h HostValue) MarshalJSON() ([]byte, error) {
 // Clash's nameserver-policy or Surge's server: option.
 type DNSPolicy struct {
 	// Match is a domain suffix ("corp.example.com" matches it and its
-	// subdomains), "RULE-SET:<name>" (a rule_sets entry) or
-	// "GEOSITE:<category>".
+	// subdomains), "RULE-SET:<name>" (a rule_sets entry),
+	// "GEOSITE:<category>" or "WILDCARD:<pattern>" (mihomo's wildcards:
+	// each "*" is exactly one label, "WILDCARD:*.example.com" matches
+	// a.example.com but neither example.com nor a.b.example.com).
 	Match string `yaml:"match" json:"match"`
 	// Server is a DNS address as in dns.direct (udp, tcp, tls, https, quic,
 	// h3, or "system"), or "direct" / "remote" for those resolvers.
@@ -75,6 +78,8 @@ const (
 	DNSMatchSuffix  = "suffix"
 	DNSMatchRuleSet = "rule-set"
 	DNSMatchGeoSite = "geosite"
+	// DNSMatchWildcard is a pattern whose "*" labels match one label each.
+	DNSMatchWildcard = "wildcard"
 )
 
 // DNS policy servers that name the profile's own resolvers.
@@ -91,15 +96,77 @@ func (d DNSPolicy) SplitMatch() (kind, value string) {
 			return DNSMatchRuleSet, v
 		case "GEOSITE":
 			return DNSMatchGeoSite, v
+		case "WILDCARD":
+			return DNSMatchWildcard, v
 		}
 	}
 	return DNSMatchSuffix, d.Match
 }
 
+// Matches reports whether a query name matches the policy. Rule sets and
+// geosite categories cannot be checked here and never match.
+func (d DNSPolicy) Matches(name string) bool {
+	name = normalizeHostName(name)
+	switch kind, v := d.SplitMatch(); kind {
+	case DNSMatchSuffix:
+		return name == v || strings.HasSuffix(name, "."+v)
+	case DNSMatchWildcard:
+		return WildcardMatch(v, name)
+	}
+	return false
+}
+
+// validWildcard reports whether p is a wildcard pattern: dot-separated
+// labels, each "*" or a domain label, with at least one "*".
+func validWildcard(p string) bool {
+	if p == "" || len(p) > 253 || !strings.Contains(p, "*") {
+		return false
+	}
+	for _, l := range strings.Split(p, ".") {
+		if l == "*" {
+			continue
+		}
+		if l == "" || strings.Contains(l, "*") || !validDomain(l) {
+			return false
+		}
+	}
+	return true
+}
+
+// WildcardMatch reports whether name matches pattern label for label, a
+// "*" label matching any one label (mihomo's wildcard).
+func WildcardMatch(pattern, name string) bool {
+	pl, nl := strings.Split(pattern, "."), strings.Split(normalizeHostName(name), ".")
+	if len(pl) != len(nl) {
+		return false
+	}
+	for i, l := range pl {
+		if nl[i] == "" || (l != "*" && l != nl[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// WildcardRegex is the regular expression of a wildcard pattern, for the
+// core's domain_regex.
+func WildcardRegex(pattern string) string {
+	parts := strings.Split(pattern, ".")
+	for i, l := range parts {
+		if l == "*" {
+			parts[i] = "[^.]+"
+		} else {
+			parts[i] = regexp.QuoteMeta(l)
+		}
+	}
+	return "^" + strings.Join(parts, `\.`) + "$"
+}
+
 // NormalizeDNSMatch turns the Clash and Surge spellings of a DNS policy
 // match into Linker's: "+.example.com", "*.example.com" and
 // ".example.com" become "example.com", "geosite:cn" becomes "GEOSITE:cn"
-// and "rule-set:x" becomes "RULE-SET:x".
+// and "rule-set:x" becomes "RULE-SET:x". A pattern with "*" elsewhere
+// ("www.*.example.com") becomes "WILDCARD:www.*.example.com".
 func NormalizeDNSMatch(m string) string {
 	m = strings.TrimSpace(m)
 	if k, v, ok := strings.Cut(m, ":"); ok {
@@ -108,16 +175,22 @@ func NormalizeDNSMatch(m string) string {
 			return "RULE-SET:" + strings.TrimSpace(v)
 		case "GEOSITE":
 			return "GEOSITE:" + strings.ToLower(strings.TrimSpace(v))
+		case "WILDCARD":
+			return "WILDCARD:" + strings.TrimSuffix(strings.ToLower(strings.TrimSpace(v)), ".")
 		}
 		return m
 	}
 	m = strings.ToLower(m)
 	for _, p := range []string{"+.", "*.", "."} {
-		if strings.HasPrefix(m, p) {
+		if strings.HasPrefix(m, p) && !strings.Contains(m[len(p):], "*") {
 			return strings.TrimPrefix(m, p)
 		}
 	}
-	return strings.TrimSuffix(m, ".")
+	m = strings.TrimSuffix(m, ".")
+	if strings.Contains(m, "*") {
+		return "WILDCARD:" + m
+	}
+	return m
 }
 
 // normalizeHostName lower-cases a hosts key and drops a trailing dot.
@@ -363,7 +436,9 @@ func (p *Profile) checkDNS(ruleSets map[string]bool) ([]HostEntry, []error) {
 		case v == "":
 			errs = append(errs, fmt.Errorf("dns.policy[%d]: match is empty", i))
 		case kind == DNSMatchSuffix && !validDomain(v):
-			errs = append(errs, fmt.Errorf("dns.policy[%d]: match %q, want a domain suffix, RULE-SET:<name> or GEOSITE:<category>", i, pol.Match))
+			errs = append(errs, fmt.Errorf("dns.policy[%d]: match %q, want a domain suffix, RULE-SET:<name>, GEOSITE:<category> or WILDCARD:<pattern>", i, pol.Match))
+		case kind == DNSMatchWildcard && !validWildcard(v):
+			errs = append(errs, fmt.Errorf("dns.policy[%d]: wildcard %q, want labels separated by dots, each * (one label) or a name, as in *.example.com", i, v))
 		case kind == DNSMatchRuleSet && !ruleSets[v]:
 			errs = append(errs, fmt.Errorf("dns.policy[%d]: unknown rule set %q", i, v))
 		}
