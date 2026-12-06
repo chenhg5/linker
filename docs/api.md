@@ -265,7 +265,7 @@ refused (`Origin` or `Sec-Fetch-Site`), and pages may not be framed.
 | `GET /v1/web/state` | | `{"password_set", "signed_in"}`; needs no session |
 | `POST /v1/web/login` | `{"password"}` | `{"password_set": true, "signed_in": true}` and the cookie. Otherwise 401 with `reason_code` `web.wrong_password`, `web.no_password`, or `web.wait` (`reason_args.seconds`, `Retry-After`, `retryable: true`): after 5 wrong passwords from one address each try waits 2 s, 4 s, ... up to 5 minutes; one address has one try checked at a time (another meanwhile waits 1 s); all addresses together get 30 tries a minute |
 | `POST /v1/web/logout` | | `{"signed_in": false}`; ends the session |
-| `GET /v1/app` | | `{"app": false, "restart": false, "web": true}` |
+| `GET /v1/app` | | `{"app": false, "restart": false, "web": true}`, plus `"server": true` when the daemon runs as a server's service (`daemon run --server`, written by `linker server install`; see [Linux server](linux-server.md)): the UI then hides what needs a desktop (system proxy, open at login, menu bar, enhanced mode) |
 
 Without a session, `/v1` answers 401 with `reason_code` `web.signed_out`
 (the UI then goes to `/login`), and other paths redirect to `/login`. A
