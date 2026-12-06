@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"sort"
 	"strconv"
@@ -607,7 +608,11 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if s.wantRemote(p) {
 		ctrl = s.ctrlTUN
 	}
-	res, err := compile.SingBox(r, compile.Options{Platform: s.platform, Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && !hasIPv6(), TUNDNS: tunDNSListen,
+	platform := s.platform
+	if platform == "" {
+		platform = runtime.GOOS
+	}
+	res, err := compile.SingBox(r, compile.Options{Platform: platform, Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && !hasIPv6(), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"),

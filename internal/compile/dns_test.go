@@ -43,6 +43,16 @@ func dnsKind(r map[string]any) string {
 
 func toString(v any) string { s, _ := v.(string); return s }
 
+func TestTailscaleOptionPreservesRemoteLoopbackDetour(t *testing.T) {
+	for _, preserve := range []bool{false, true} {
+		cfg := build(t, base+fmt.Sprintf("tun_preserve_tailscale: %t\nrules: ['MATCH,Proxy']\ndns: {remote: ['127.0.0.1']}\n", preserve), Options{Platform: PlatformDarwin})
+		remote := cfg["dns"].(map[string]any)["servers"].([]any)[1].(map[string]any)
+		if remote["detour"] != "Proxy" {
+			t.Fatalf("Tailscale setting changed the ordinary DNS detour: %v", remote)
+		}
+	}
+}
+
 const dnsProfile = `
 dns:
   remote: [https://1.1.1.1/dns-query]
