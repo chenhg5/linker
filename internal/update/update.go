@@ -33,6 +33,7 @@ type Release struct {
 	URL       string            `json:"url"`
 	Published time.Time         `json:"published"`
 	Assets    map[string]string `json:"-"` // file name -> download URL
+	Sizes     map[string]int64  `json:"-"` // file name -> size in bytes, when GitHub says
 }
 
 // Getter fetches a URL (the daemon passes one that falls back to Linker's
@@ -56,6 +57,7 @@ func Latest(ctx context.Context, get Getter, api string) (*Release, error) {
 		Assets    []struct {
 			Name string `json:"name"`
 			URL  string `json:"browser_download_url"`
+			Size int64  `json:"size"`
 		} `json:"assets"`
 	}
 	if err := json.Unmarshal(body, &gh); err != nil {
@@ -64,9 +66,12 @@ func Latest(ctx context.Context, get Getter, api string) (*Release, error) {
 	if gh.Tag == "" || gh.Draft || gh.Pre {
 		return nil, errors.New("no published release")
 	}
-	r := &Release{Tag: gh.Tag, Name: gh.Name, Notes: gh.Body, URL: gh.HTMLURL, Published: gh.Published, Assets: map[string]string{}}
+	r := &Release{Tag: gh.Tag, Name: gh.Name, Notes: gh.Body, URL: gh.HTMLURL, Published: gh.Published, Assets: map[string]string{}, Sizes: map[string]int64{}}
 	for _, a := range gh.Assets {
 		r.Assets[a.Name] = a.URL
+		if a.Size > 0 {
+			r.Sizes[a.Name] = a.Size
+		}
 	}
 	return r, nil
 }

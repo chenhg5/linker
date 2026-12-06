@@ -1539,7 +1539,7 @@ async function interactions(browser, base, api, shots) {
         if (r.request().method() === "POST") {
           const what = new URL(r.request().url()).pathname;
           posts.push(what);
-          if (what.endsWith("/download")) cur = { ...rel, downloading: true, progress: { done: 30, total: 100 } };
+          if (what.endsWith("/download")) cur = { ...rel, downloading: true, progress: { done: 15000000, total: 50000000 } };
           if (what.endsWith("/cancel")) cur = { ...rel };
         }
         return r.fulfill({ json: cur });
@@ -1573,7 +1573,7 @@ async function interactions(browser, base, api, shots) {
         await dlg.waitFor({ state: "detached" });
         // Update: progress with a percentage, and Cancel.
         await row.getByRole("button", { name: "Update", exact: true }).click();
-        await until(async () => (await row.getAttribute("data-update")) === "downloading" && (await row.locator("[data-progress]").innerText()) === "30%", "download progress");
+        await until(async () => (await row.getAttribute("data-update")) === "downloading" && (await row.locator("[data-progress]").innerText()) === "30% · 50 MB", "download progress");
         if (!posts.includes("/v1/update/download")) throw new Error(`posts: ${posts}`);
         await row.getByRole("button", { name: "Cancel" }).click();
         await until(async () => (await row.getAttribute("data-update")) === "newer", "cancelled");

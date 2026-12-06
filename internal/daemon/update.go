@@ -119,8 +119,14 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 	// The download outlives the request that started it (an app reload,
 	// a CLI that gives up) and stops only by CancelUpdateDownload.
 	dctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
-	u.downloading, u.cancel, u.done, u.total, u.dlErr, u.dlErrCode = true, cancel, 0, 0, "", ""
 	rel := u.rel
+	// The release says the file's size, so progress has a total before the
+	// server answers (and when it sends no length).
+	var size int64
+	if rel != nil {
+		size = rel.Sizes[info.Asset]
+	}
+	u.downloading, u.cancel, u.done, u.total, u.dlErr, u.dlErrCode = true, cancel, 0, size, "", ""
 	u.mu.Unlock()
 	defer func() {
 		cancel()
@@ -154,6 +160,9 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 	for _, c := range s.updateClients() {
 		cctx, ccancel := context.WithTimeout(dctx, 15*time.Minute)
 		path, err = update.DownloadProgress(cctx, c, rel.Assets[info.Asset], s.updatesDir(), info.Asset, want, func(done, total int64) {
+			if total <= 0 {
+				total = size
+			}
 			u.mu.Lock()
 			u.done, u.total = done, total
 			u.mu.Unlock()
@@ -207,7 +216,11 @@ func updateReason(err error) string {
 }
 
 func (s *Service) updateClients() []*http.Client {
-	out := []*http.Client{{Timeout: 15 * time.Minute}}
+	// Directly first, but give up waiting for the server's answer after
+	// 20 seconds so a blocked network moves on to the proxy quickly.
+	direct := http.DefaultTransport.(*http.Transport).Clone()
+	direct.ResponseHeaderTimeout = 20 * time.Second
+	out := []*http.Client{{Timeout: 15 * time.Minute, Transport: direct}}
 	if s.core.Running() {
 		if host, port, err := s.listenHostPort(); err == nil {
 			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
