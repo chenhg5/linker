@@ -89,6 +89,12 @@ type Status struct {
 	// upgrades it), "missing" (not installed or not running), or empty
 	// where enhanced mode is not available.
 	Helper string `json:"helper,omitempty"`
+	// HelperStale: enhanced mode is on and the core runs in a Linker Helper
+	// from another Linker version, so this version's core changes (Auto
+	// choosing a line per site, among others) are not active. POST
+	// /v1/helper/install updates it (the system asks for the
+	// administrator password) and reloads the core into it.
+	HelperStale bool `json:"helper_stale,omitempty"`
 	// HelperSetup is set where enhanced mode is possible but this Linker
 	// cannot install the helper itself (the CLI daemon, Linux): what a
 	// person runs to start it. Clients ask for it while Helper is not

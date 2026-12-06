@@ -2203,6 +2203,66 @@ async function languageAndKeys(browser, base, api, shots) {
       problems.length = 0;
       problems.push(...rest);
     });
+    await step(page, problems, shots, "an outdated Linker Helper in enhanced mode: Home asks to update it, other pages say so, Later hides it until the next start", async () => {
+      // Simulated: the smoke daemon has no helper.
+      let stale = true;
+      let installs = 0;
+      const status = async (r) => {
+        const res = await r.fetch();
+        const json = await res.json();
+        if (stale) Object.assign(json, { tun: true, helper: "outdated", helper_stale: true });
+        return r.fulfill({ response: res, json });
+      };
+      const install = async (r) => {
+        installs++;
+        stale = false;
+        const res = await r.fetch({ url: r.request().url().replace("/v1/helper/install", "/v1/status"), method: "GET" });
+        return r.fulfill({ response: res, json: await res.json() });
+      };
+      // Which stage failed, in the error.
+      const at = (what, p) => p.catch((e) => {
+        throw new Error(`${what}: ${e.message}`);
+      });
+      // In-app navigation (a reload would start the app again).
+      const nav = (label) => page.locator("aside button", { hasText: label }).first().click();
+      await page.route("**/v1/status", status);
+      await page.route("**/v1/helper/install", install);
+      try {
+        await page.goto(`${base}/#home`);
+        await page.reload();
+        const banner = page.locator("[data-testid=helper-stale]");
+        await at("banner on Home", banner.waitFor({ timeout: 10000 }));
+        await banner.getByText("The Linker Helper is from an older version", { exact: true }).waitFor();
+        await page.screenshot({ path: path.join(shots, "helper-stale-home.png") });
+        for (const label of ["Apps", "Lines", "Policy groups"]) {
+          await nav(label);
+          await at(`outdated-helper note on ${label}`, page.locator("main [data-testid=helper-stale-note]").waitFor({ timeout: 10000 }));
+        }
+        // Later: gone for this session.
+        await nav("Home");
+        await at("banner back on Home", banner.waitFor());
+        await banner.getByRole("button", { name: "Later" }).click();
+        await at("banner gone after Later", banner.waitFor({ state: "detached" }));
+        await nav("Apps");
+        await page.locator("main [data-testid=helper-stale-note]").waitFor();
+        await nav("Home");
+        await page.locator("main h1").waitFor();
+        if (await banner.count()) throw new Error("the banner came back in the same session after Later");
+        // The next start asks again; Update now updates and the banner goes.
+        await page.reload();
+        await at("banner after a restart", banner.waitFor({ timeout: 10000 }));
+        await banner.getByRole("button", { name: "Update now" }).click();
+        await at(`banner gone after Update now (installs ${installs})`, banner.waitFor({ state: "detached", timeout: 10000 }));
+        if (installs !== 1) throw new Error(`helper install called ${installs} times`);
+        await at("toast after the update", page.getByText("Linker Helper updated; this version's fixes are active now").waitFor());
+        await nav("Apps");
+        await page.locator("main h1").waitFor();
+        if (await page.locator("main [data-testid=helper-stale-note]").count()) throw new Error("the Apps note stayed after the update");
+      } finally {
+        await page.unroute("**/v1/status", status);
+        await page.unroute("**/v1/helper/install", install);
+      }
+    });
     await step(page, problems, shots, "linker:// links: the app asks first; allow with remember, Esc cancels, Settings revokes", async () => {
       // The desktop app's routes, simulated: the CLI daemon has none.
       let pending = { id: "smoke1", expires: new Date(Date.now() + 60000).toISOString(), action: { kind: "mode", mode: "global" } };

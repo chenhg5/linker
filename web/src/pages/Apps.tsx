@@ -6,6 +6,7 @@ import { useT } from "../i18n";
 import { placeOf } from "../region";
 import { mainGroup } from "../simple";
 import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
+import { HelperStaleNote } from "../components/Enhanced";
 import { Flag } from "../components/Flag";
 import { DurationChoice, TempTag, temporaryFor, useTempRules, type Duration } from "../components/Duration";
 import { usePopover } from "../components/filters";
@@ -289,6 +290,7 @@ export default function Apps() {
     <>
       <PageHeader title={t("apps.title")} subtitle={t("apps.subtitle")} />
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
+        <HelperStaleNote />
         {setAside && (
           // Per-app choices are rules; Global and Direct set rules aside.
           <div className="card flex items-center gap-4 border-l-2 border-warn px-5 py-3.5">

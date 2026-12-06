@@ -888,6 +888,13 @@ func (s *Service) helperState() string {
 	return "ready"
 }
 
+// helperStale: the core runs in a Linker Helper of another version, so
+// this version's core changes are not active (and Linker's own group
+// types compile to url-test: NoLinkerGroups).
+func helperStale(tun, running bool, helper string) bool {
+	return tun && running && helper == "outdated"
+}
+
 // reselect sets every select group to the member Linker chose for it.
 // The core's cache file restores each selector's last member when it
 // starts, which can differ (a member picked just before a reload, an
@@ -925,6 +932,7 @@ func (s *Service) Status() api.Status {
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
 	st.Helper = s.helperState()
+	st.HelperStale = helperStale(st.TUN, st.Running, st.Helper)
 	st.Accent, st.AccentChosen = s.accentLocked()
 	if st.Helper != "" && s.installHelper == nil && s.helperSetup.Command != "" {
 		hs := s.helperSetup

@@ -7,6 +7,7 @@ import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, exitPath, mainGroup } from "../simple";
 import { delayStale, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { HelperStaleNote } from "../components/Enhanced";
 import {
   ActiveFilters,
   count,
@@ -447,6 +448,7 @@ export default function Locations() {
         </button>
       </PageHeader>
       <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10">
+        <HelperStaleNote />
         <LinesFromNote />
         {unlockOn && <UnlockNotes u={unl} />}
         {selected === "DIRECT" && members.length > 0 && (

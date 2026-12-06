@@ -5,6 +5,7 @@ import { api, type GroupState, type NodeInfo } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
+import { HelperStaleNote } from "../components/Enhanced";
 import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
 import { Flag } from "../components/Flag";
 import { countryName, placeOf } from "../region";
@@ -131,6 +132,7 @@ export default function Policies() {
         </button>
       </PageHeader>
       <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-10 pb-10">
+        <HelperStaleNote />
         {groups.length === 0 && (
           <Empty icon={<Layers size={28} />} title={t("pol.empty")}>
             {t("pol.emptyBody")}

@@ -73,6 +73,7 @@ type smart struct {
 	urlTest func(ctx context.Context, link string, ob adapter.Outbound) (uint16, error)
 
 	runCtx   context.Context // the running group's context (for probes after a failure)
+	live     map[string]int  // open TCP connections by source address: the member each went through
 	probes   int             // probes running now (smartfeedback.go)
 	logLimit smartLogLimit   // debug lines (smartfeedback.go)
 }

@@ -377,6 +377,14 @@ func init() {
 			},
 		},
 		{
+			Noun: "helper", Verb: "update",
+			Summary: "have the Linker app install or update the Linker Helper (the system asks for the administrator password), then start the core in it again when enhanced mode is on; for when `linker status` says the helper is outdated",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Status](ctx, e, http.MethodPost, "/v1/helper/install", nil)
+			},
+			Human: humanStatus,
+		},
+		{
 			Noun: "skill", Verb: "install", Local: true, DryRun: true,
 			Summary: "install the Linker skill for Claude Code and Codex (~/.claude/skills, ~/.codex/skills)",
 			Flags:   []FlagSpec{{Name: "agent", Kind: KindStrings, Usage: "claude, codex or all (default: all agents found on this computer)", Enum: []string{"claude", "codex", "all"}}},
@@ -2575,6 +2583,9 @@ func humanStatus(w io.Writer, v any) {
 			now += " → " + g.Now
 		}
 		fmt.Fprintf(w, "  %-16s %-9s %s\n", g.Name, g.Type, now)
+	}
+	if s.HelperStale {
+		fmt.Fprintln(w, "helper: outdated: the core runs in a Linker Helper from another Linker version, so this version's core changes (Auto choosing a line per site, among others) are not active; update it with `linker helper update` (the system asks for the administrator password)")
 	}
 	if s.LastError != "" {
 		fmt.Fprintln(w, "last error:", s.LastError)

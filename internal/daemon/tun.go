@@ -84,6 +84,17 @@ func (s *Service) InstallHelper() error {
 		s.mu.Unlock()
 		if state == "ready" {
 			s.event("start", "Linker Helper installed and answering")
+			// A core already running in enhanced mode ran in the old
+			// Helper, built for it (url-test in place of Linker's own
+			// groups): start it again in the new one.
+			s.mu.Lock()
+			if s.prof.TUN && s.core.Running() {
+				if err := s.reloadLocked("Linker Helper updated", true); err != nil {
+					s.mu.Unlock()
+					return errorf(api.CodeUnavailable, "turn enhanced mode off and on again", "the Linker Helper was updated, but the core did not start in it: %v", err)
+				}
+			}
+			s.mu.Unlock()
 			return nil
 		}
 		time.Sleep(300 * time.Millisecond)
