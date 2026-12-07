@@ -73,11 +73,16 @@ func (t *tray) refresh() {
 	application.InvokeAsync(func() {
 		t.mu.Lock()
 		defer t.mu.Unlock()
+		// Menu.Update rebuilds every native item, which redraws an open menu
+		// and its submenus: once a second that made them flicker and lose the
+		// click. Rebuild only when the items changed; the speed line updates
+		// its own label in place.
 		if k := m.Key(); k != t.key {
 			t.key = k
 			t.menu.Clear()
 			t.speed = nil
 			t.add(t.menu, m.Items)
+			t.menu.Update()
 		} else if it, ok := m.Find(traymenu.SpeedID); ok && t.speed != nil {
 			t.speed.SetLabel(it.Label)
 		}
@@ -89,7 +94,6 @@ func (t *tray) refresh() {
 			t.icon.SetTooltip(m.Tooltip)
 			t.tip = m.Tooltip
 		}
-		t.menu.Update()
 	})
 }
 
