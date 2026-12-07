@@ -8,7 +8,7 @@
     <a href="https://github.com/chenhg5/linker/releases/latest"><img src="https://img.shields.io/github/v/release/chenhg5/linker?style=flat-square&color=7891ad" alt="Latest release" /></a>
     <a href="https://github.com/chenhg5/linker/actions/workflows/ci.yml"><img src="https://github.com/chenhg5/linker/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-7891ad?style=flat-square" alt="License: GPL-3.0-or-later" /></a>
-    <a href="https://linux.do"><img src="[https://img.shields.io/badge/license-GPL--3.0--or--later-7891ad?style=flat-square](https://img.shields.io/badge/LINUX-DO-ffb003?style=flat-square&labelColor=3f3f46)" alt="LINUX DO" /></a>
+    <a href="https://linux.do"><img src="https://img.shields.io/badge/LINUX-DO-ffb003?style=flat-square&labelColor=3f3f46" alt="LINUX DO" /></a>
   </p>
   <p><a href="https://github.com/chenhg5/linker/releases/latest">Download</a> · <a href="#quick-start">Quick start</a> · <a href="docs/agent-setup.md">Connect your agent</a> · <a href="#documentation">Documentation</a></p>
 </div>
