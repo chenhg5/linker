@@ -20,11 +20,14 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/autostart"
 	"github.com/chenhg5/linker/internal/cli"
 	"github.com/chenhg5/linker/internal/client"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/singbox"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/elevation"
 	"github.com/chenhg5/linker/internal/instance"
 	"github.com/chenhg5/linker/internal/jumplist"
 	"github.com/chenhg5/linker/internal/webui"
@@ -49,6 +52,16 @@ const quitDeadline = 12 * time.Second
 var instanceLock *instance.Lock
 
 func main() {
+	// The elevated copy consumes its own arguments before anything reads the
+	// home, the API address or the instance lock.
+	if rest, err := applyElevatedArgs(os.Args[1:]); err != nil {
+		log.Fatal(err)
+	} else {
+		os.Args = append([]string{os.Args[0]}, rest...)
+	}
+	// Windows elevated mode runs a second core in this process: cli.DaemonCore
+	// asks NewCore for it, the same constructor the CLI's daemon uses.
+	cli.NewCore = func() core.Core { return singbox.New() }
 	if handled, err := dispatchHelper(os.Args[1:]); handled {
 		if err != nil {
 			log.Fatal(err)
@@ -201,6 +214,16 @@ func run() error {
 	case err := <-daemonDone:
 		cancel()
 		return fmt.Errorf("daemon: %w", err)
+	}
+	if elevatedTUN && elevation.IsElevated() {
+		// The person asked for enhanced mode before the UAC restart; turn it
+		// on now that the core can create the interface. A failure is shown
+		// as the daemon's last error, and the app keeps running normally.
+		go func() {
+			if _, err := svc.SetTUN(api.TUNRequest{Enabled: true}); err != nil {
+				log.Printf("enhanced mode after elevation: %v", err)
+			}
+		}()
 	}
 	installCLI()
 	registerLinkScheme()

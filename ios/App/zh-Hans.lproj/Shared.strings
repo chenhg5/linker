@@ -373,6 +373,9 @@
 "pol.viaSet" = "{name} 现在经由 {via}";
 "q.down" = "连不上";
 "q.timeout" = "超时";
+"reason.admin.cancelled" = "没有授予管理员权限，增强模式仍未开启；其他设置没有改动。";
+"reason.admin.cancelled.hint" = "准备好允许 UAC 弹窗后再试一次。";
+"reason.admin.restarting" = "Linker 正在以管理员身份重新启动…";
 "reason.conn.closed" = "连接被断开";
 "reason.conn.dns" = "域名解析失败";
 "reason.conn.failed" = "连接失败";

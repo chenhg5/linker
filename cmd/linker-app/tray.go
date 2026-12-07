@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"runtime"
 	"sync"
 	"time"
@@ -10,6 +11,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/elevation"
 	"github.com/chenhg5/linker/internal/i18n"
 	"github.com/chenhg5/linker/internal/traymenu"
 )
@@ -137,6 +139,19 @@ func (t *tray) run(a traymenu.Action) {
 		_, err = t.svc.SetSystemProxy(api.SystemProxyRequest{Enabled: a.On})
 	case traymenu.ActTUN:
 		_, err = t.svc.SetTUN(api.TUNRequest{Enabled: a.On})
+	case traymenu.ActElevate:
+		err = restartAsAdmin()
+		if errors.Is(err, elevation.ErrCancelled) {
+			err = errors.New(i18n.Pick(systemLang(),
+				"Enhanced mode needs administrator rights; nothing was changed.",
+				"增强模式需要管理员权限；没有做任何更改。",
+				"增強模式需要管理員權限；沒有做任何變更。"))
+		} else if errors.Is(err, elevation.ErrUnsupported) {
+			err = errors.New(i18n.Pick(systemLang(),
+				"Restarting as administrator is only available on Windows.",
+				"以管理员身份重新启动仅适用于 Windows。",
+				"以管理員身分重新啟動僅適用於 Windows。"))
+		}
 	case traymenu.ActHelper:
 		err = t.svc.InstallHelper()
 	case traymenu.ActMode:

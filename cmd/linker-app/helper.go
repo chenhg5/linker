@@ -26,6 +26,11 @@ func helperLabel() string {
 // shipped in the app bundle. macOS shows its own administrator password
 // prompt; Linker never sees the password.
 func installHelper() error {
+	if runtime.GOOS == "windows" {
+		// Windows enhanced mode runs in the app itself: ask for UAC and
+		// restart elevated. No Helper service is installed.
+		return installHelperWindows()
+	}
 	if runtime.GOOS == "linux" {
 		return installHelperLinux()
 	}

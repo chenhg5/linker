@@ -43,14 +43,11 @@ import (
 // this package does not depend on a specific core.
 var NewCore func() core.Core
 
-// DaemonCore wraps the in-process core so enhanced mode can move it into
-// the Linker Helper with label (where the helper is supported).
+// DaemonCore wraps the in-process core so enhanced mode can move it to the
+// privileged core: the Linker Helper's socket on macOS/Linux, or a second
+// in-process core when this Windows process is elevated (UAC).
 func DaemonCore(local core.Core, label string) core.Core {
-	var r dual.Remote
-	if sock := helper.PathsFor(label).Socket; sock != "" {
-		r = remote.Dial(sock)
-	}
-	return dual.New(local, r)
+	return dual.New(local, platformRemote(local, label))
 }
 
 // sudoUID is the user who ran sudo, else the current user.

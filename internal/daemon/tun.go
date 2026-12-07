@@ -1,11 +1,13 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/elevation"
 )
 
 // SetTUN turns enhanced mode on or off. Turning it on installs the Linker
@@ -19,7 +21,7 @@ func (s *Service) SetTUN(req api.TUNRequest) (api.Change, error) {
 		s.mu.Unlock()
 		switch state {
 		case "":
-			return api.Change{}, errorf(api.CodeUnsupported, "use the desktop app on macOS", "enhanced mode is not available in this build")
+			return api.Change{}, errorf(api.CodeUnsupported, "use the desktop app", "enhanced mode is not available in this build")
 		case "missing", "outdated":
 			if err := s.InstallHelper(); err != nil {
 				return api.Change{}, err
@@ -71,10 +73,24 @@ func (s *Service) InstallHelper() error {
 			hint = fmt.Sprintf("run `%s` in a terminal and keep it running, then try again", s.helperSetup.Command)
 		case s.helperSetup.Command != "":
 			hint = fmt.Sprintf("run `%s` in a terminal, then try again", s.helperSetup.Command)
+		case elevation.Supported():
+			hint = "start Linker as administrator (the desktop app can restart itself for this), then turn on enhanced mode"
 		}
-		return errorf(api.CodeUnsupported, hint, "the Linker Helper is not running, and this Linker cannot install it itself")
+		msg := "the Linker Helper is not running, and this Linker cannot install it itself"
+		if elevation.Supported() {
+			msg = "enhanced mode needs administrator rights, and this Linker is not elevated"
+		}
+		return errorf(api.CodeUnsupported, hint, "%s", msg)
 	}
 	if err := s.installHelper(); err != nil {
+		switch {
+		case errors.Is(err, elevation.ErrRestarting):
+			// The app launched an elevated copy and is quitting; the new one
+			// turns enhanced mode on after it starts.
+			return reason(errorf(api.CodeUnavailable, "Linker is restarting with administrator rights", "restarting with administrator rights"), api.ReasonAdminRestarting)
+		case errors.Is(err, elevation.ErrCancelled):
+			return reason(errorf(api.CodeUnavailable, "enhanced mode needs administrator rights; nothing changed", "administrator rights were not granted"), api.ReasonAdminCancelled)
+		}
 		return errorf(api.CodeUnavailable, "try again; your system asks for the administrator password", "%v", err)
 	}
 	deadline := time.Now().Add(15 * time.Second)

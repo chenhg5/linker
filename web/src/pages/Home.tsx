@@ -9,7 +9,7 @@ import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
 import { Segmented, usePoll, useToast } from "../components/ui";
 import { reasonText } from "../errors";
-import { EnhancedSwitch, HelperStaleBanner, needsManualHelper } from "../components/Enhanced";
+import { ElevateBanner, EnhancedSwitch, HelperStaleBanner, needsManualHelper } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
@@ -299,6 +299,7 @@ export default function Home() {
               </div>
             )}
           </div>
+          <ElevateBanner />
           <NetCheck on={on} lineDown={active && !direct && q === "down"} />
         </div>
 

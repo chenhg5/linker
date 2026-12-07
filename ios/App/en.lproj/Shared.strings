@@ -373,6 +373,9 @@
 "pol.viaSet" = "{name} now connects via {via}";
 "q.down" = "Not reachable";
 "q.timeout" = "Timed out";
+"reason.admin.cancelled" = "Administrator rights were not granted, so enhanced mode is still off. Nothing else was changed.";
+"reason.admin.cancelled.hint" = "Try again when you are ready to allow the UAC prompt.";
+"reason.admin.restarting" = "Linker is restarting with administrator rights…";
 "reason.conn.closed" = "The connection was closed";
 "reason.conn.dns" = "Could not find the server (DNS)";
 "reason.conn.failed" = "Connection failed";

@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -10,8 +11,10 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/elevation"
 )
 
 // restartedEnv marks a Linker the app started to replace itself, with the
@@ -39,6 +42,22 @@ func appRoutes(svc *daemon.Service, links *linkHandler, next http.Handler) http.
 		case r.URL.Path == "/v1/app/restart" && r.Method == http.MethodPost:
 			if err := restartApp(svc); err != nil {
 				writeAppJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal", "message": "restart: " + err.Error(), "retryable": true})
+				return
+			}
+			writeAppJSON(w, http.StatusOK, map[string]any{"restarting": true})
+		case r.URL.Path == "/v1/app/restart-as-admin" && r.Method == http.MethodPost:
+			// Windows enhanced mode: ask for UAC and restart this app
+			// elevated. The elevated copy turns enhanced mode on.
+			if err := restartAsAdmin(); err != nil {
+				body := map[string]any{"error": "unavailable", "message": err.Error(), "retryable": true}
+				code := http.StatusInternalServerError
+				switch {
+				case errors.Is(err, elevation.ErrCancelled):
+					code, body["reason_code"] = http.StatusConflict, api.ReasonAdminCancelled
+				case errors.Is(err, elevation.ErrUnsupported):
+					code, body["error"] = http.StatusNotImplemented, "unsupported"
+				}
+				writeAppJSON(w, code, body)
 				return
 			}
 			writeAppJSON(w, http.StatusOK, map[string]any{"restarting": true})

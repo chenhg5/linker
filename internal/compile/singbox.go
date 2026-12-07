@@ -702,7 +702,7 @@ func (c *compiler) route() (obj, error) {
 	if r.TUN && r.TUNPreserveTailscale && !c.mobile() {
 		// This explicit bypass wins over app/domain rules, including global mode.
 		// Matching a name is not identity verification; document the exact scope.
-		rules = append(rules, obj{"inbound": TagTUNIn, "process_name": []string{"tailscaled", "Tailscale", "io.tailscale.ipn.macsys.network-extension", "IPNExtension"}, "action": "route", "outbound": profile.PolicyDirect})
+		rules = append(rules, obj{"inbound": TagTUNIn, "process_name": []string{"tailscaled", "tailscaled.exe", "Tailscale", "Tailscale.exe", "io.tailscale.ipn.macsys.network-extension", "IPNExtension"}, "action": "route", "outbound": profile.PolicyDirect})
 		c.warn("Tailscale bypass: tailnet ranges and known Tailscale process names bypass enhanced-mode proxy rules; exit-node coexistence is not supported")
 	}
 	if r.TUN && (!c.mobile() || c.android()) {

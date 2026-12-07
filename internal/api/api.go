@@ -84,6 +84,15 @@ type Status struct {
 	// TUN: enhanced mode is on in the profile (a virtual network interface
 	// takes every app's traffic).
 	TUN bool `json:"tun,omitempty"`
+	// TUNNeedsAdmin: the profile wants enhanced mode, but this Windows app
+	// is not elevated, so the core is running in normal mode. The app shows
+	// a "Restart as administrator" action; there is no Helper on Windows.
+	TUNNeedsAdmin bool `json:"tun_needs_admin,omitempty"`
+	// Admin: this Windows app process is elevated (UAC). False elsewhere.
+	Admin bool `json:"admin,omitempty"`
+	// AdminSupported: this platform uses the elevated-app enhanced mode
+	// (Windows), so turning it on can restart Linker as administrator.
+	AdminSupported bool `json:"admin_supported,omitempty"`
 	// Helper is the Linker Helper that enhanced mode needs: "ready",
 	// "outdated" (it runs another Linker version; turning enhanced mode on
 	// upgrades it), "missing" (not installed or not running), or empty

@@ -76,7 +76,14 @@ export interface Status {
   warnings?: string[];
   nicknames?: Record<string, string>;
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
-  tun?: boolean; // enhanced mode
+  tun?: boolean; // enhanced mode (the saved choice)
+  // Windows: enhanced mode is saved, but this app is not elevated, so the
+  // core runs in normal mode until the person restarts as administrator.
+  tun_needs_admin?: boolean;
+  // Windows: this app process holds administrator rights (UAC).
+  admin?: boolean;
+  // Windows: enhanced mode works by restarting the app elevated.
+  admin_supported?: boolean;
   helper?: "ready" | "outdated" | "missing" | ""; // the Linker Helper enhanced mode needs
   // Enhanced mode is on and the core runs in an outdated Linker Helper:
   // this version's core changes are not active until it is updated.
@@ -1038,6 +1045,8 @@ export const api = {
   // Installs or updates the Linker Helper (the system asks for the
   // administrator password) and starts the core in it again.
   installHelper: () => call<Status>("POST", "/v1/helper/install"),
+  // Windows: ask for UAC and restart Linker elevated; enhanced mode follows.
+  restartAsAdmin: () => call<{ restarting: boolean }>("POST", "/v1/app/restart-as-admin"),
   update: (force = false) => call<UpdateInfo>("GET", force ? "/v1/update?force=1" : "/v1/update"),
   installUpdate: () => call<UpdateInfo>("POST", "/v1/update/install", {}),
   downloadUpdate: () => call<UpdateInfo>("POST", "/v1/update/download", {}),

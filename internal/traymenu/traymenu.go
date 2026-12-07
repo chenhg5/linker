@@ -32,6 +32,7 @@ const (
 	ActToggleCore  = "toggle-core"  // Start (with the system proxy) or Stop
 	ActSystemProxy = "system-proxy" // SetSystemProxy(On)
 	ActTUN         = "tun"          // SetTUN(On)
+	ActElevate     = "elevate"      // restart the Windows app as administrator (enhanced mode)
 	ActHelper      = "helper"       // InstallHelper (update an outdated Linker Helper)
 	ActMode        = "mode"         // SetMode(Mode)
 	ActSelect      = "select"       // Select(Group, Member)
@@ -155,6 +156,9 @@ func Build(in Input) Model {
 	sysOn := st.SystemProxy != nil && st.SystemProxy.Enabled
 	add(Item{Kind: Check, Label: t.sysProxy, Checked: sysOn, Action: Action{Kind: ActSystemProxy, On: !sysOn}})
 	add(tunItem(st, t))
+	if st.TUNNeedsAdmin {
+		add(Item{Kind: Button, Label: t.restartAdmin, Action: Action{Kind: ActElevate}})
+	}
 
 	if groups := menuGroups(st); len(groups) > 0 {
 		add(sep)
@@ -221,6 +225,12 @@ func linesFromItem(st api.Status, t text) (Item, bool) {
 // says when turning it on will ask for the administrator password.
 func tunItem(st api.Status, t text) Item {
 	it := Item{Kind: Check, Label: t.tun, Checked: st.TUN, Action: Action{Kind: ActTUN, On: !st.TUN}}
+	if st.TUNNeedsAdmin || (st.AdminSupported && !st.Admin) {
+		// Windows: enhanced mode needs an elevated app; turning it on asks
+		// for UAC (or offers the already-saved mode a restart).
+		it.Label += t.tunNeedsAdmin
+		return it
+	}
 	switch st.Helper {
 	case "":
 		it.Label += t.tunUnavailable
@@ -353,6 +363,7 @@ func Compact(bps int64) string {
 // text holds the menu strings in one language.
 type text struct {
 	on, off, turnOn, turnOff, sysProxy, tun, tunUnavailable, tunInstall, tunUpgrade string
+	tunNeedsAdmin, restartAdmin                                                     string
 	rule, global, direct, byPolicy, moreGroups, allMembers, test, timeout           string
 	copyProxy, open, quit, helperStale                                              string
 	linesFrom, allLines, manual                                                     string
@@ -376,6 +387,7 @@ func texts(lang i18n.Lang, name string) text {
 		return text{
 			on: name + " 已連線 · ", off: name + " 已關閉", turnOn: "開啟 " + name, turnOff: "完全關閉 " + name + "（使用它連接埠的程式會斷網）",
 			sysProxy: "設為系統代理", tun: "增強模式", tunUnavailable: "（這台電腦不支援）", tunInstall: "（第一次開啟需要輸入管理員密碼）", tunUpgrade: "（開啟時會先更新 Linker Helper）",
+			tunNeedsAdmin: "（需要管理員權限）", restartAdmin: "以管理員身分重新啟動…",
 			rule: "規則", global: "全域", direct: "直連", byPolicy: "（網路策略「%s」）",
 			moreGroups: "更多策略群組（%d 個）…", allMembers: "全部 %d 個…", test: "測速", timeout: "逾時",
 			copyProxy: "複製終端機代理指令", open: "開啟 " + name, quit: "結束 " + name,
@@ -387,6 +399,7 @@ func texts(lang i18n.Lang, name string) text {
 		return text{
 			on: name + " 已连接 · ", off: name + " 已关闭", turnOn: "开启 " + name, turnOff: "彻底关闭 " + name + "（用它端口的程序会断网）",
 			sysProxy: "设为系统代理", tun: "增强模式", tunUnavailable: "（这台电脑不支持）", tunInstall: "（首次开启需要输入管理员密码）", tunUpgrade: "（开启时会先升级 Linker Helper）",
+			tunNeedsAdmin: "（需要管理员权限）", restartAdmin: "以管理员身份重新启动…",
 			rule: "规则", global: "全局", direct: "直连", byPolicy: "（网络策略「%s」）",
 			moreGroups: "更多策略组（%d 个）…", allMembers: "全部 %d 个…", test: "测速", timeout: "超时",
 			copyProxy: "复制终端代理命令", open: "打开 " + name, quit: "退出 " + name,
@@ -397,6 +410,7 @@ func texts(lang i18n.Lang, name string) text {
 	return text{
 		on: name + " is on · ", off: name + " is off", turnOn: "Turn On " + name, turnOff: "Turn Off " + name + " (apps using its port lose the network)",
 		sysProxy: "Set as System Proxy", tun: "Enhanced Mode", tunUnavailable: " (not available on this computer)", tunInstall: " (asks for the administrator password the first time)", tunUpgrade: " (upgrades the Linker Helper first)",
+		tunNeedsAdmin: " (needs administrator rights)", restartAdmin: "Restart as Administrator…",
 		rule: "Rule", global: "Global", direct: "Direct", byPolicy: " (network policy “%s”)",
 		moreGroups: "More Policy Groups (%d)…", allMembers: "All %d…", test: "Test Latency", timeout: "timeout",
 		copyProxy: "Copy Terminal Proxy Command", open: "Open " + name, quit: "Quit " + name,

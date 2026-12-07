@@ -31,6 +31,7 @@ import (
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
+	"github.com/chenhg5/linker/internal/elevation"
 	"github.com/chenhg5/linker/internal/migration"
 	"github.com/chenhg5/linker/internal/netaudit"
 	"github.com/chenhg5/linker/internal/netinfo"
@@ -577,6 +578,10 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		return nil, nil, nil, errorf(api.CodeInvalid, "fix the overrides; `linker profile check` shows every problem", "%v", errors.Join(errs...))
 	}
 	p = s.withOverlay(p)
+	// Windows: enhanced mode is saved but this launch is not elevated. Start
+	// in normal mode rather than fail or prompt at login; the app offers
+	// "Restart as administrator". The profile keeps its TUN intent.
+	p = s.effectiveProfile(p)
 	if c := s.ovr.owner.Clashes; len(c) > 0 {
 		var errs []error
 		for _, w := range c {
@@ -772,6 +777,7 @@ type switcher interface {
 // pickCore runs the next start in the Linker Helper when p asks for
 // enhanced mode, in-process otherwise. Callers hold s.mu.
 func (s *Service) pickCore(p *profile.Profile) error {
+	p = s.effectiveProfile(p)
 	sw, ok := s.core.(switcher)
 	if !ok {
 		if p.TUN && !s.mobile() {
@@ -783,7 +789,11 @@ func (s *Service) pickCore(p *profile.Profile) error {
 	remote := s.wantRemote(p)
 	if err := sw.UseRemote(remote); err != nil {
 		if errors.Is(err, dual.ErrNoHelper) {
-			return actFirst(errorf(api.CodeUnavailable, "install the Linker Helper: the app asks for the administrator password once (or run `sudo linker helper install`)", "enhanced mode needs the Linker Helper, which is not running"))
+			hint := "install the Linker Helper: the app asks for the administrator password once (or run `sudo linker helper install`)"
+			if elevation.Supported() {
+				hint = "turn on enhanced mode in the Linker app: Windows asks for administrator rights once; if Linker started at login, use Restart as administrator"
+			}
+			return actFirst(errorf(api.CodeUnavailable, hint, "enhanced mode needs administrator rights, which this Linker does not have"))
 		}
 		return errorf(api.CodeInternal, "", "switching cores: %v", err)
 	}
@@ -880,6 +890,29 @@ func hasLinkerGroups(r *profile.Resolved) bool {
 	return false
 }
 
+// tunNeedsAdmin: the Windows app runs the core in this process, so only an
+// elevated process can create the interface. macOS and Linux use a Helper
+// instead, which reports "missing" rather than downgrading silently.
+func tunNeedsAdminFor(p *profile.Profile, supported, elevated bool) bool {
+	return p != nil && p.TUN && supported && !elevated
+}
+
+func (s *Service) tunNeedsAdmin(p *profile.Profile) bool {
+	return tunNeedsAdminFor(p, elevation.Supported(), elevation.IsElevated())
+}
+
+// effectiveProfile is p with TUN off when this launch cannot create the
+// interface. The caller still saves the original profile, so the person's
+// choice survives; the app shows "Restart as administrator".
+func (s *Service) effectiveProfile(p *profile.Profile) *profile.Profile {
+	if !s.tunNeedsAdmin(p) {
+		return p
+	}
+	c := p.Clone()
+	c.TUN = false
+	return c
+}
+
 // helperState is "ready", "outdated" (answering, but another Linker
 // version: installing again upgrades it), "missing" (enhanced mode
 // possible, helper not answering) or "" (not available in this build).
@@ -968,6 +1001,11 @@ func (s *Service) Status() api.Status {
 	st.Nicknames = s.prof.Nicknames
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
+	st.TUNNeedsAdmin = s.tunNeedsAdmin(s.prof)
+	if elevation.Supported() {
+		st.AdminSupported = true
+		st.Admin = elevation.IsElevated()
+	}
 	st.Helper = s.helperState()
 	st.HelperStale = helperStale(st.TUN, st.Running, st.Helper)
 	st.Accent, st.AccentChosen = s.accentLocked()

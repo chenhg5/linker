@@ -373,6 +373,9 @@
 "pol.viaSet" = "{name} 現在經由 {via}";
 "q.down" = "連不上";
 "q.timeout" = "逾時";
+"reason.admin.cancelled" = "沒有授予管理員權限，增強模式仍未開啟；其他設定沒有變更。";
+"reason.admin.cancelled.hint" = "準備好允許 UAC 彈窗後再試一次。";
+"reason.admin.restarting" = "Linker 正在以管理員身分重新啟動…";
 "reason.conn.closed" = "連線被中斷";
 "reason.conn.dns" = "網域解析失敗";
 "reason.conn.failed" = "連線失敗";
