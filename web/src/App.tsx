@@ -201,7 +201,9 @@ export default function App() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      <aside className="drag flex h-full min-h-0 w-[220px] shrink-0 flex-col bg-sidebar pb-4 pt-12">
+      {/* macOS draws its window buttons over the sidebar's top; elsewhere the
+          system title bar sits above it, so no room is kept. */}
+      <aside className={`drag flex h-full min-h-0 w-[220px] shrink-0 flex-col bg-sidebar pb-4 ${mac ? "pt-12" : "pt-5"}`}>
         <div className="mb-6 flex shrink-0 items-center gap-3 px-[22px]">
           <Logo />
           <div className="min-w-0">
