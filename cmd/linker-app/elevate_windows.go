@@ -8,9 +8,21 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/wailsapp/wails/v3/pkg/application"
+
 	"github.com/chenhg5/linker/internal/elevation"
 	"golang.org/x/sys/windows"
 )
+
+// elevationOwner returns our window's HWND after making sure the window
+// exists and is visible. The UAC consent UI is tied to an owner window: with
+// HWND 0 from a background goroutine it can open behind the desktop or only
+// flash in the taskbar.
+var elevationOwner func() uintptr
+
+var procAllowSetForegroundWindow = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
+
+const asfwAny = 0xFFFFFFFF
 
 // elevatedTUN is set in the copy launched with --elevated-tun: once the
 // daemon is ready it turns enhanced mode on (saving the choice).
@@ -47,7 +59,17 @@ func relaunchElevatedForTUN(home, api string) error {
 	if err != nil {
 		return err
 	}
-	if err := windows.ShellExecute(0, verb, file, args, dir, windows.SW_SHOWNORMAL); err != nil {
+	var owner windows.Handle
+	if elevationOwner != nil {
+		owner = windows.Handle(elevationOwner())
+	}
+	// Let the elevated copy come to the foreground, then show the consent UI
+	// from the UI thread with our window as its owner.
+	_, _, _ = procAllowSetForegroundWindow.Call(uintptr(asfwAny))
+	err = application.InvokeSyncWithError(func() error {
+		return windows.ShellExecute(owner, verb, file, args, dir, windows.SW_SHOWNORMAL)
+	})
+	if err != nil {
 		if errors.Is(err, windows.ERROR_CANCELLED) {
 			return elevation.ErrCancelled
 		}

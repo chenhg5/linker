@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -42,6 +43,17 @@ var appIcon []byte
 // quitForUpdate quits the app so an update can replace it (set once the
 // app exists).
 var quitForUpdate = func() {}
+
+// webviewDataPath is WebView2's data folder for this profile. The elevated
+// copy uses its own: the instance it replaces may still have WebView2
+// children holding the ordinary folder for a moment.
+func webviewDataPath(home string) string {
+	name := "webview2"
+	if elevation.IsElevated() {
+		name = "webview2-admin"
+	}
+	return filepath.Join(home, name)
+}
 
 // quitDeadline: a quit that has not finished by then ends the process
 // (the core's shutdown waits 8 s at most; this is the backstop).
@@ -132,8 +144,14 @@ func run() error {
 		// The window may close and be built again later (lightweight mode),
 		// or not exist yet (started silently): the app keeps running with
 		// no window. Without a tray, closing the window quits (window.go).
-		Linux:   application.LinuxOptions{ApplicationID: autostart.Label, DisableQuitOnLastWindowClosed: true},
-		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
+		Linux: application.LinuxOptions{ApplicationID: autostart.Label, DisableQuitOnLastWindowClosed: true},
+		Windows: application.WindowsOptions{
+			DisableQuitOnLastWindowClosed: true,
+			// Keep WebView2's data beside this Linker's profile, not in the
+			// shared %APPDATA% folder: a new elevated copy never collides
+			// with the WebView2 of the instance it replaces.
+			WebviewUserDataPath: webviewDataPath(home),
+		},
 		Mac: application.MacOptions{
 			ActivationPolicy: application.ActivationPolicyRegular,
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
@@ -259,6 +277,23 @@ func run() error {
 			Backdrop:                application.MacBackdropTranslucent,
 		},
 	}}
+	// UAC's consent UI needs our window as its owner: make sure one exists,
+	// show it, and hand its HWND to the relaunch helper on the UI thread.
+	elevationOwner = func() uintptr {
+		var hwnd uintptr
+		application.InvokeSync(func() {
+			w, _ := win.ensure(false, "")
+			if w == nil {
+				return
+			}
+			w.Show()
+			w.Focus()
+			if n := w.NativeWindow(); n != nil {
+				hwnd = uintptr(n)
+			}
+		})
+		return hwnd
+	}
 	// Files the UI saves (backups, reports) go through the Save dialog.
 	var withSave http.Handler = saveRoutes(app, win, withApp)
 	handler.Store(&withSave)
