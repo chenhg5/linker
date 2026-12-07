@@ -6,6 +6,7 @@ import { useT, type Key } from "../i18n";
 import { copyText } from "../clipboard";
 import { Empty, PageHeader, PageLoad, useToast } from "../components/ui";
 import { ActiveFilters, FilterChips, FilterPopover, FilterSection, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
+import { useSaveFile } from "../components/useSaveFile";
 
 // Levels from most to least important; a filter shows its level and above.
 const LEVELS = ["error", "warn", "info", "debug", "trace"] as const;
@@ -156,19 +157,12 @@ export default function Logs() {
   // Export saves the support report: no passwords, UUIDs, tokens or
   // subscription addresses in it.
   const [exporting, setExporting] = useState(false);
+  const saveFile = useSaveFile();
   const exportReport = async () => {
     setExporting(true);
     try {
       const { blob, filename } = await api.diagnosticsZip();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      toast.ok(t("logs.exported", { file: filename }));
+      await saveFile(filename, blob);
     } catch (e) {
       toast.fail(e);
     } finally {

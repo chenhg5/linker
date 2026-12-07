@@ -30,7 +30,7 @@ func appRoutes(svc *daemon.Service, links *linkHandler, next http.Handler) http.
 		}
 		switch {
 		case r.URL.Path == "/v1/app" && r.Method == http.MethodGet:
-			writeAppJSON(w, http.StatusOK, map[string]any{"app": true, "restart": true, "notifications": appNotifier != nil})
+			writeAppJSON(w, http.StatusOK, map[string]any{"app": true, "restart": true, "notifications": appNotifier != nil, "save": true})
 		case r.URL.Path == "/v1/app/notifications/authorize" && r.Method == http.MethodPost:
 			// The person turned a kind of notification on: ask the system
 			// for permission now (macOS asks once; elsewhere it is given).

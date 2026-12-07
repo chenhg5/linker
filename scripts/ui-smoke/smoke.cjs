@@ -876,6 +876,7 @@ async function interactions(browser, base, api, shots) {
         await go("backups");
         const card = page.locator("main [data-webdav]");
         await card.waitFor();
+        await card.locator("[data-webdav-setup]").click(); // not set up: the form is folded
         await card.locator("[data-webdav-url]").fill(davURL);
         await card.locator("[data-webdav-http]").waitFor(); // plain http: the warning shows
         await card.locator("[data-webdav-user]").fill("smoke");

@@ -236,6 +236,9 @@ func run() error {
 			Backdrop:                application.MacBackdropTranslucent,
 		},
 	}}
+	// Files the UI saves (backups, reports) go through the Save dialog.
+	var withSave http.Handler = saveRoutes(app, win, withApp)
+	handler.Store(&withSave)
 	// Opened at login, Linker starts silently in the tray (menu bar) unless
 	// the person chose to see the window. A silent start in lightweight
 	// mode builds no window at all until it is opened.

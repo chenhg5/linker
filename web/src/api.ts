@@ -841,6 +841,16 @@ export function signedOut() {
   location.assign("/login");
 }
 
+// blobBase64 is a blob's bytes in base64 (for the app's save route).
+function blobBase64(b: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ""));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(b);
+  });
+}
+
 // timeoutMs, when set, gives up on a request that gets no answer (a stuck
 // daemon), failing with a TypeError like a network error.
 async function call<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
@@ -917,7 +927,7 @@ export const api = {
   status: () => call<Status>("GET", "/v1/status", undefined, 5000),
   // The desktop app answers these itself (not the daemon): null outside it.
   // web: the LAN web UI of `linker daemon run --web-addr` (a router).
-  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; web?: boolean; server?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; save?: boolean; web?: boolean; server?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
   webLogout: () => call<{ signed_in: boolean }>("POST", "/v1/web/logout"),
   // The desktop app only (null elsewhere): whether clash:// links (providers'
   // one-click import) open Linker; docs/links.md.
@@ -928,6 +938,30 @@ export const api = {
   setNotifications: (settings: Record<string, boolean>) => call<Notifications>("PATCH", "/v1/notifications", { settings }),
   // In the app only: ask the system for permission to notify (macOS asks once).
   authorizeNotifications: () => call<{ authorized: boolean }>("POST", "/v1/app/notifications/authorize").catch(() => null),
+  // saveFile saves a file the UI made: in the app through the system's
+  // Save dialog (its web view saves no downloads), in a browser as a
+  // download. path is where the app saved it; canceled, that the person
+  // closed the dialog.
+  saveFile: async (filename: string, content: string | Blob): Promise<{ path?: string; canceled?: boolean; browser?: boolean }> => {
+    const info = await api.appInfo();
+    if (!info?.save) {
+      const blob = typeof content === "string" ? new Blob([content], { type: "application/json" }) : content;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return { browser: true };
+    }
+    const body: { filename: string; data?: string; data_base64?: string } = { filename };
+    if (typeof content === "string") body.data = content;
+    else body.data_base64 = await blobBase64(content);
+    return call<{ path?: string; canceled?: boolean }>("POST", "/v1/app/save", body);
+  },
+  revealFile: (path: string) => call<{ revealed: boolean }>("POST", "/v1/app/reveal", { path }),
   restartApp: () => call<{ restarting: boolean }>("POST", "/v1/app/restart", {}, 10000),
   // A linker:// link waiting to be allowed (app only; undefined when none).
   pendingLink: () => call<PendingLink | undefined>("GET", "/v1/app/action", undefined, 3000),
