@@ -68,6 +68,7 @@ func run() error {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return err
 	}
+	loadLangPref(home)
 	logFile, err := os.OpenFile(home+"/app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err == nil {
 		log.SetOutput(logFile)
@@ -266,7 +267,11 @@ func run() error {
 	links.ready(svc, show)
 	tm := newTray(app, svc, show)
 	jumps.ready(tm.run)
-	go setJumpList(tm.lang)
+	go setJumpList(appLang())
+	onLangChange = func() {
+		tm.refresh()
+		setJumpList(appLang())
+	}
 	appNotifier = newNotifier(ns, svc, win.inFront, show)
 	return app.Run()
 }
