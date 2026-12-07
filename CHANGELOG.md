@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.18
+
+**Downloads.** `Linker_v0.3.18_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.18_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.18_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.18_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.18_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes saving backups in the app, tidies the Backups page, and stops a first start from hanging on rule data.
+
+- **Download backup saves a file again:** in the app, Download backup only flashed and saved nothing. It now opens the system's Save dialog (starting in Downloads), and the message after it says where the file went, with **Show in folder**. Exporting the support report (Logs) and exporting lines work the same way. Saved files are readable by you only.
+- **A tidier Backups page:** download, restore from a file and migration come first, then the recovery points, then scheduled backups and WebDAV under **Automatic backups**. WebDAV stays folded until you set it up, and buttons show their progress instead of a line that made the page jump.
+- **A first start never waits on rule data:** GeoIP / GeoSite data and rule lists Linker has no copy of yet no longer hold up the start (it could hang where their host is blocked). Linker starts at once and downloads them in the background, directly and then through its own lines; Rules and `linker status` show what is still missing, with **Try now**.
+- **mihomo DNS policy imports more forms:** `nameserver-policy` keys such as `*.example.com` (exactly one label), `www.*.example.com` and comma lists that mix kinds (`geosite:cn,+.example.com`) now import as written.
+
+**中文**
+
+**下载。** `Linker_v0.3.18_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.18_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.18_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.18_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.18_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复 App 里下载备份没有保存的问题，整理了备份页，并让首次启动不再卡在规则数据下载上。
+
+- **下载备份可以正常保存了：** 之前在 App 里点「下载备份」只闪一下、什么都没存。现在会弹出系统保存对话框（默认「下载」文件夹），保存后提示文件位置，并可「在文件夹中显示」。日志页导出报告、线路导出也一样。保存的文件只有你自己能读。
+- **备份页更清楚：** 下载、从文件恢复、迁移放在最上面，接着是恢复点，定时备份和 WebDAV 放在「自动备份」里。WebDAV 没设置前保持收起，按钮直接显示进度，不再出现让页面跳动的提示行。
+- **首次启动不再等规则数据：** 还没有本地副本的 GeoIP / GeoSite 数据和规则列表不再拖住启动（下载地址被墙时可能卡住）。Linker 会立即启动，在后台先直连、再通过自己的线路下载；规则页和 `linker status` 会显示还缺什么，并可「立即重试」。
+- **mihomo DNS 策略能导入更多写法：** `nameserver-policy` 里的 `*.example.com`（正好一级）、`www.*.example.com`，以及混合多种类型的逗号列表（`geosite:cn,+.example.com`）现在都按原意导入。
+
 ## v0.3.17
 
 **Downloads.** `Linker_v0.3.17_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.17_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.17_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.17_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.17_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
