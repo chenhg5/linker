@@ -1,6 +1,7 @@
 // Package traymenu decides what the menu-bar (tray) menu shows: the mode,
 // the system proxy and enhanced mode switches, the main policy groups with
-// their members' latency, the speed, and a command to copy. It knows
+// their members' latency, the line each app and kind of site uses, the
+// speed, and a command to copy. It knows
 // nothing of the GUI toolkit: cmd/linker-app renders the Model and sends
 // each Action to the daemon's Service, so the logic is tested here.
 package traymenu
@@ -10,11 +11,14 @@ import (
 	"fmt"
 	"net"
 	"slices"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/i18n"
+	"github.com/chenhg5/linker/internal/node"
 )
 
 // Kinds of menu items.
@@ -37,6 +41,8 @@ const (
 	ActSelect      = "select"       // Select(Group, Member)
 	ActLinesFrom   = "lines-from"   // SetLinesFrom(Source)
 	ActTest        = "test"         // Test(Group)
+	ActRouteApp    = "route-app"    // RouteApp(App, Via), as the Apps page does
+	ActRouteSite   = "route-site"   // RouteSite(Category | Domain+Exact | List, Via), as the Sites page does
 	ActCopy        = "copy"         // put Text on the clipboard
 	ActOpen        = "open"         // show the window, at Page if set
 	ActQuit        = "quit"
@@ -52,6 +58,15 @@ type Action struct {
 	Text   string `json:"text,omitempty"`
 	Page   string `json:"page,omitempty"`
 	Source string `json:"source,omitempty"` // ActLinesFrom: "", "profile" or "subscription:<name>"
+	// ActRouteApp and ActRouteSite: what is routed, and Via, the choice in
+	// api.AppRoute / api.SiteRouteRequest terms (follow, off, proxy, auto,
+	// a country code, node:<name>, direct, reject).
+	App      string `json:"app,omitempty"`
+	Category string `json:"category,omitempty"`
+	Domain   string `json:"domain,omitempty"`
+	Exact    bool   `json:"exact,omitempty"`
+	List     string `json:"list,omitempty"`
+	Via      string `json:"via,omitempty"`
 }
 
 // Item is one menu entry.
@@ -107,13 +122,27 @@ type Input struct {
 	GOOS      string // runtime.GOOS
 	Lang      i18n.Lang
 	Name      string // the app's name (Linker, Linker Preview)
+	// Apps, Sites and Regions feed "Apps & sites": the apps seen (GET
+	// /v1/apps), how sites are routed (GET /v1/sites), and where each line
+	// exits (its country). The app reads them every few seconds, not every
+	// second; AppsAt is when, and an app seen within RecentApps of it counts
+	// as recent, so that boundary moves only when they are read again.
+	Apps    []api.AppInfo
+	Sites   *api.Sites
+	Regions map[string]api.Region
+	AppsAt  time.Time
 }
 
 // Limits keep the menu short; the window shows the rest.
 const (
 	maxGroups  = 4  // the main group and three more
 	maxMembers = 30 // per group
+	maxRoutes  = 10 // rows in "Apps & sites"
 )
+
+// RecentApps is how long after it was last seen an app comes first in
+// "Apps & sites".
+const RecentApps = 10 * time.Minute
 
 // Build makes the menu for in.
 func Build(in Input) Model {
@@ -167,6 +196,10 @@ func Build(in Input) Model {
 		}
 	}
 
+	if it, ok := routesItem(in, t); ok {
+		add(sep, it)
+	}
+
 	add(sep)
 	add(Item{Kind: Button, Label: t.copyProxy, Disabled: st.Listen == "", Action: Action{Kind: ActCopy, Text: ProxyCommand(st.Listen, in.GOOS)}})
 	add(sep)
@@ -214,6 +247,226 @@ func linesFromItem(st api.Status, t text) (Item, bool) {
 	}
 	sub.Label = t.linesFrom + current
 	return sub, true
+}
+
+// routesItem is "Apps & sites": the apps, kinds of sites, sites and rule
+// lists that have a line of their own, each a submenu of the choices the
+// Apps and Sites pages offer. Shown when there is at least one.
+//
+// The rows keep a fixed order (recent apps, then other apps, then kinds
+// of sites, then sites and lists, each by name), not live recency, so the
+// menu is not rebuilt while it is open just because an app sent traffic.
+func routesItem(in Input, t text) (Item, bool) {
+	ch := routeChoicesOf(in)
+	var recent, apps, kinds, sites []routeRow
+	for _, a := range in.Apps {
+		if a.Route == "" || a.Route == "follow" {
+			continue
+		}
+		r := routeRow{label: a.Name, route: a.Route, kind: "app", act: Action{Kind: ActRouteApp, App: a.Name}, page: "apps"}
+		if !in.AppsAt.IsZero() && !a.LastSeen.IsZero() && in.AppsAt.Sub(a.LastSeen) <= RecentApps {
+			recent = append(recent, r)
+		} else {
+			apps = append(apps, r)
+		}
+	}
+	if in.Sites != nil {
+		// Kinds of sites keep the Sites page's order.
+		for _, c := range in.Sites.Categories {
+			if c.Route == "" || c.Route == "off" {
+				continue
+			}
+			kind := "category"
+			if c.ID == "ads" {
+				kind = "ads"
+			}
+			kinds = append(kinds, routeRow{label: t.category(c.ID), route: c.Route, kind: kind, act: Action{Kind: ActRouteSite, Category: c.ID}, page: "sites"})
+		}
+		for _, d := range in.Sites.Sites {
+			sites = append(sites, routeRow{label: d.Domain, route: d.Route, kind: "site", act: Action{Kind: ActRouteSite, Domain: d.Domain, Exact: d.Exact}, page: "sites"})
+		}
+		for _, l := range in.Sites.Lists {
+			if l.Route == "" || l.Route == "off" {
+				continue
+			}
+			sites = append(sites, routeRow{label: l.Name, route: l.Route, kind: "list", act: Action{Kind: ActRouteSite, List: l.Name}, page: "sites"})
+		}
+	}
+	byName(recent)
+	byName(apps)
+	byName(sites)
+	all := slices.Concat(recent, apps, kinds, sites)
+	if len(all) == 0 {
+		return Item{}, false
+	}
+	sub := Item{Kind: Submenu, Label: t.routes}
+	shown := all[:min(len(all), maxRoutes)]
+	for _, r := range shown {
+		sub.Items = append(sub.Items, Item{Kind: Submenu, Label: r.label + ": " + ch.label(r.route, t), Items: choiceItems(r, ch, t)})
+	}
+	if rest := all[len(shown):]; len(rest) > 0 {
+		page := "apps"
+		if !slices.ContainsFunc(rest, func(r routeRow) bool { return r.kind == "app" }) {
+			page = "sites"
+		}
+		sub.Items = append(sub.Items, Item{Kind: Separator}, Item{Kind: Button, Label: fmt.Sprintf(t.moreRoutes, len(rest)), Action: Action{Kind: ActOpen, Page: page}})
+	}
+	return sub, true
+}
+
+// routeRow is one row of "Apps & sites".
+type routeRow struct {
+	label string
+	route string // the current choice
+	kind  string // app, category, ads, site, list
+	act   Action // what a choice sends, without Via
+	page  string // the page with the rest
+}
+
+func byName(rs []routeRow) {
+	sort.SliceStable(rs, func(i, j int) bool { return strings.ToLower(rs[i].label) < strings.ToLower(rs[j].label) })
+}
+
+// routeChoices are the countries and lines a route can name, as the pages
+// offer them: the main group's lines, and the countries they exit in.
+type routeChoices struct {
+	countries []country
+	lines     []string
+	nick      map[string]string
+	delays    map[string]api.NodeDelay
+}
+
+type country struct {
+	code  string
+	lines int
+}
+
+func routeChoicesOf(in Input) routeChoices {
+	ch := routeChoices{nick: in.Status.Nicknames, delays: in.Delays}
+	groups := menuGroups(in.Status)
+	if len(groups) == 0 {
+		return ch
+	}
+	n := map[string]int{}
+	for _, m := range groups[0].Members {
+		if m == "DIRECT" || m == "REJECT" || slices.ContainsFunc(in.Status.Groups, func(g core.GroupState) bool { return g.Name == m }) {
+			continue
+		}
+		ch.lines = append(ch.lines, m)
+		if c := strings.ToUpper(in.Regions[m].Country); c != "" {
+			n[c]++
+		}
+	}
+	for c, k := range n {
+		ch.countries = append(ch.countries, country{c, k})
+	}
+	// Most lines first, as on the pages; then by code, so the order is fixed.
+	sort.Slice(ch.countries, func(i, j int) bool {
+		a, b := ch.countries[i], ch.countries[j]
+		if a.lines != b.lines {
+			return a.lines > b.lines
+		}
+		return a.code < b.code
+	})
+	return ch
+}
+
+// label is how a route reads: "Fastest", "🇺🇸 US", a line's nickname.
+func (ch routeChoices) label(route string, t text) string {
+	switch route {
+	case "follow", "proxy":
+		return t.follow
+	case "off":
+		return t.siteOff
+	case "auto":
+		return t.fastest
+	case "direct":
+		return t.directRoute
+	case "reject":
+		return t.block
+	case "custom":
+		return t.custom
+	}
+	if n, ok := strings.CutPrefix(route, "node:"); ok {
+		return ch.lineLabel(n)
+	}
+	if len(route) == 2 {
+		return countryLabel(route)
+	}
+	return route
+}
+
+func (ch routeChoices) lineLabel(n string) string {
+	if nick := ch.nick[n]; nick != "" {
+		return nick
+	}
+	return n
+}
+
+func countryLabel(code string) string {
+	if f := node.Flag(code); f != "" {
+		return f + " " + code
+	}
+	return code
+}
+
+// choiceItems are one row's choices: radio items (the current one
+// checked) that send the values the page sends.
+func choiceItems(r routeRow, ch routeChoices, t text) []Item {
+	var out []Item
+	pick := func(label, via string, disabled bool) {
+		a := r.act
+		a.Via = via
+		on := r.route == via || (via == "follow" || via == "proxy") && (r.route == "follow" || r.route == "proxy")
+		out = append(out, Item{Kind: Radio, Label: label, Checked: on, Disabled: disabled, Action: a})
+	}
+	sep := func() {
+		if len(out) > 0 && out[len(out)-1].Kind != Separator {
+			out = append(out, Item{Kind: Separator})
+		}
+	}
+	if r.kind == "ads" { // as on the Sites page: allow or block
+		pick(t.allow, "off", false)
+		pick(t.block, "reject", false)
+		return out
+	}
+	if r.kind == "category" || r.kind == "list" {
+		pick(t.siteOff, "off", false)
+	}
+	follow := "proxy"
+	if r.kind == "app" {
+		follow = "follow"
+	}
+	pick(t.follow, follow, false)
+	pick(t.fastest, "auto", len(ch.countries) == 0)
+	if len(ch.countries) > 0 {
+		sep()
+		out = append(out, Item{Kind: Label, Label: t.pickCountry, Disabled: true})
+		for _, c := range ch.countries {
+			pick(fmt.Sprintf("%s (%d)", countryLabel(c.code), c.lines), c.code, false)
+		}
+	}
+	if len(ch.lines) > 0 {
+		sep()
+		out = append(out, Item{Kind: Label, Label: t.pickLine, Disabled: true})
+		lines := ch.lines[:min(len(ch.lines), maxMembers)]
+		for _, l := range lines {
+			label := ch.lineLabel(l)
+			if d, ok := ch.delays[l]; ok && d.Error == "" && d.MS > 0 {
+				label += fmt.Sprintf("  ·  %d ms", d.MS)
+			}
+			pick(label, "node:"+l, false)
+		}
+		if len(ch.lines) > len(lines) {
+			out = append(out, Item{Kind: Button, Label: fmt.Sprintf(t.allMembers, len(ch.lines)), Action: Action{Kind: ActOpen, Page: r.page}})
+		}
+	}
+	sep()
+	pick(t.directRoute, "direct", false)
+	if r.kind != "app" {
+		pick(t.block, "reject", false)
+	}
+	return out
 }
 
 // tunItem is the enhanced-mode switch: unavailable (greyed, with the
@@ -356,6 +609,19 @@ type text struct {
 	rule, global, direct, byPolicy, moreGroups, allMembers, test, timeout           string
 	copyProxy, open, quit, helperStale                                              string
 	linesFrom, allLines, manual                                                     string
+	// Apps & sites
+	routes, moreRoutes, follow, fastest, directRoute, siteOff, allow, block, custom string
+	pickCountry, pickLine                                                           string
+	categories                                                                      map[string]string
+}
+
+// category is a kind of site's name (api.SiteCategory.ID), as the Sites
+// page says it.
+func (t text) category(id string) string {
+	if n := t.categories[id]; n != "" {
+		return n
+	}
+	return id
 }
 
 // Words is the menu's wording for the commands other menus offer too (the
@@ -381,6 +647,11 @@ func texts(lang i18n.Lang, name string) text {
 			copyProxy: "複製終端機代理指令", open: "開啟 " + name, quit: "結束 " + name,
 			helperStale: "⚠ 更新 Linker Helper（舊版本，這一版的修正尚未生效）…",
 			linesFrom:   "訂閱：", allLines: "全部", manual: "手動新增",
+			routes: "應用程式和網站", moreRoutes: "更多（%d 個）…", follow: "跟首頁", fastest: "自動最快", directRoute: "直連",
+			siteOff: "預設", allow: "不攔截", block: "攔截（不讓開啟）", custom: "自訂",
+			pickCountry: "固定從這裡出去", pickLine: "或者固定用這一條線路",
+			categories: map[string]string{"ai": "AI 工具", "google": "Google", "streaming": "海外影音", "social": "海外社群", "telegram": "Telegram",
+				"github": "GitHub", "microsoft": "微軟", "apple": "蘋果服務", "games": "Steam", "ads": "廣告和追蹤", "cn": "國內網站"},
 		}
 	}
 	if lang == i18n.Zh {
@@ -392,6 +663,11 @@ func texts(lang i18n.Lang, name string) text {
 			copyProxy: "复制终端代理命令", open: "打开 " + name, quit: "退出 " + name,
 			helperStale: "⚠ 更新 Linker Helper（旧版本，这一版的修复还没生效）…",
 			linesFrom:   "订阅：", allLines: "全部", manual: "手动添加",
+			routes: "应用和网站", moreRoutes: "更多（%d 个）…", follow: "跟首页", fastest: "自动最快", directRoute: "直连",
+			siteOff: "默认", allow: "不拦截", block: "拦截（不让打开）", custom: "自定义",
+			pickCountry: "固定从这里出去", pickLine: "或者固定用这一条线路",
+			categories: map[string]string{"ai": "AI 工具", "google": "Google", "streaming": "海外影音", "social": "海外社交", "telegram": "Telegram",
+				"github": "GitHub", "microsoft": "微软", "apple": "苹果服务", "games": "Steam", "ads": "广告和跟踪", "cn": "国内网站"},
 		}
 	}
 	return text{
@@ -402,6 +678,11 @@ func texts(lang i18n.Lang, name string) text {
 		copyProxy: "Copy Terminal Proxy Command", open: "Open " + name, quit: "Quit " + name,
 		helperStale: "⚠ Update Linker Helper (outdated: this version's fixes are not active)…",
 		linesFrom:   "Subscription: ", allLines: "All", manual: "Added by hand",
+		routes: "Apps & Sites", moreRoutes: "More (%d)…", follow: "Home choice", fastest: "Fastest", directRoute: "Direct",
+		siteOff: "Default", allow: "Allow", block: "Block (don't open)", custom: "Custom",
+		pickCountry: "Always leave from", pickLine: "Or always this line",
+		categories: map[string]string{"ai": "AI tools", "google": "Google", "streaming": "Video and music", "social": "Social", "telegram": "Telegram",
+			"github": "GitHub", "microsoft": "Microsoft", "apple": "Apple services", "games": "Steam", "ads": "Ads and trackers", "cn": "Mainland China sites"},
 	}
 }
 

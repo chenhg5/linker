@@ -21,6 +21,10 @@ import (
 // an agent show up within a second; the menu is rebuilt only when its
 // content changed (traymenu.Model.Key), and otherwise just the speed line
 // and the title are updated.
+//
+// "Apps & sites" needs the apps and sites lists, which cost more to make
+// than the status (open connections, the rules): those are read every
+// routesEvery and after a choice made in the menu, not every second.
 type tray struct {
 	app  *application.App
 	svc  *daemon.Service
@@ -34,7 +38,16 @@ type tray struct {
 	title string
 	tip   string
 	speed *application.MenuItem
+
+	routesMu sync.Mutex // guards the cached lists below
+	apps     []api.AppInfo
+	sites    api.Sites
+	regions  map[string]api.Region
+	appsAt   time.Time // when they were read; zero reads them again
 }
+
+// routesEvery is how often the tray reads the apps and sites lists.
+const routesEvery = 5 * time.Second
 
 func newTray(app *application.App, svc *daemon.Service, show func(page string)) *tray {
 	t := &tray{app: app, svc: svc, menu: app.NewMenu(), show: show, lang: systemLang()}
@@ -65,7 +78,20 @@ func (t *tray) model() traymenu.Model {
 	if st.Running {
 		in.Traffic = t.svc.Traffic()
 	}
+	in.Apps, in.Sites, in.Regions, in.AppsAt = t.routes()
 	return traymenu.Build(in)
+}
+
+// routes are the apps, sites and line regions, read again when older than
+// routesEvery.
+func (t *tray) routes() ([]api.AppInfo, *api.Sites, map[string]api.Region, time.Time) {
+	t.routesMu.Lock()
+	defer t.routesMu.Unlock()
+	if now := time.Now(); now.Sub(t.appsAt) >= routesEvery {
+		t.apps, t.sites, t.regions, t.appsAt = t.svc.Apps().Apps, t.svc.Sites(), t.svc.Regions(), now
+	}
+	sites := t.sites
+	return t.apps, &sites, t.regions, t.appsAt
 }
 
 func (t *tray) refresh() {
@@ -126,6 +152,14 @@ func (t *tray) add(menu *application.Menu, items []traymenu.Item) {
 	}
 }
 
+// rereadRoutes makes the next refresh read the apps and sites again, so a
+// choice made in the menu shows at once.
+func (t *tray) rereadRoutes() {
+	t.routesMu.Lock()
+	t.appsAt = time.Time{}
+	t.routesMu.Unlock()
+}
+
 // run carries out a menu action through the Service, then shows the new
 // state at once.
 func (t *tray) run(a traymenu.Action) {
@@ -149,6 +183,12 @@ func (t *tray) run(a traymenu.Action) {
 		_, err = t.svc.Select(api.SelectRequest{Group: a.Group, Member: a.Member})
 	case traymenu.ActLinesFrom:
 		_, err = t.svc.SetLinesFrom(api.LinesFromRequest{Source: a.Source})
+	case traymenu.ActRouteApp:
+		_, err = t.svc.RouteApp(api.AppRoute{Name: a.App, Via: a.Via})
+		t.rereadRoutes()
+	case traymenu.ActRouteSite:
+		_, err = t.svc.RouteSite(api.SiteRouteRequest{Category: a.Category, Domain: a.Domain, Exact: a.Exact, List: a.List, Via: a.Via})
+		t.rereadRoutes()
 	case traymenu.ActTest:
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		_, err = t.svc.Test(ctx, api.TestRequest{Group: a.Group})
