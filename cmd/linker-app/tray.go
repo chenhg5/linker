@@ -172,6 +172,12 @@ func (t *tray) run(a traymenu.Action) {
 		application.InvokeAsync(func() { t.app.Quit() })
 		return
 	}
+	// Windows: turning enhanced mode on launched an elevated Linker and this
+	// one is quitting; that is not a failure to report.
+	var ae *api.Error
+	if errors.As(err, &ae) && ae.ReasonCode == api.ReasonAdminRestarting {
+		err = nil
+	}
 	if err != nil {
 		application.InvokeAsync(func() {
 			t.app.Dialog.Error().SetTitle(appName()).SetMessage(err.Error()).Show()

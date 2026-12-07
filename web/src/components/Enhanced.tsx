@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { api, type NetworkAuditReport, type Status } from "../api";
+import { api, LinkerError, type NetworkAuditReport, type Status } from "../api";
 import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
 import { Modal, Switch, useToast } from "./ui";
@@ -23,7 +23,10 @@ export function EnhancedSwitch() {
       await api.setTUN(on);
       toast.ok(t(on ? "tun.on" : "tun.off"));
     } catch (e) {
-      toast.fail(e);
+      // Windows: turning it on launched an elevated Linker and this one is
+      // quitting; that is progress, not a failure.
+      if (e instanceof LinkerError && e.body.reason_code === "admin.restarting") toast.ok(t("tun.restarting"));
+      else toast.fail(e);
     } finally {
       setBusy(undefined);
       refresh();
