@@ -89,7 +89,7 @@ func (fs *fileSaver) save(w http.ResponseWriter, r *http.Request) {
 		writeAppJSON(w, http.StatusOK, map[string]any{"canceled": true})
 		return
 	}
-	if err := os.WriteFile(path, data, 0o600); err != nil {
+	if err := writePrivate(path, data); err != nil {
 		appError(w, http.StatusInternalServerError, "internal", "save: "+err.Error())
 		return
 	}
@@ -119,6 +119,16 @@ func (fs *fileSaver) reveal(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeAppJSON(w, http.StatusOK, map[string]any{"revealed": true})
+}
+
+// writePrivate writes data to path readable by its owner only, also when
+// it replaces a file that others could read (WriteFile keeps an existing
+// file's mode).
+func writePrivate(path string, data []byte) error {
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chmod(path, 0o600)
 }
 
 // cleanFileName keeps a suggested name to one plain file name.
