@@ -1092,6 +1092,69 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Backups: encrypted download with a passphrase; the file opens only with it", async () => {
+      const phrase = "smoke backup passphrase";
+      await go("backups");
+      const actions = page.locator("main [data-backup-actions]");
+      await actions.waitFor();
+      // Including credentials turns encryption on; two different
+      // passphrases keep Download off and say so.
+      await actions.getByText("Include node credentials").click();
+      if (!(await actions.locator("[data-backup-encrypt]").isChecked())) throw new Error("credentials did not turn encryption on");
+      await actions.locator("[data-backup-passphrase]").fill(phrase);
+      await actions.locator("[data-backup-passphrase-again]").fill(phrase + "x");
+      await actions.locator("text=The two passphrases are not the same.").waitFor();
+      if (!(await actions.locator("[data-backup-download]").isDisabled())) throw new Error("Download is on with different passphrases");
+      // Recovery points download with the same options: off as well.
+      const points = page.locator("main [data-backup-point-download]");
+      if ((await points.count()) === 0) await api("POST", "/v1/profile/checkpoint", { reason: "ui-smoke" }), await points.first().waitFor();
+      for (const b of await points.all()) if (!(await b.isDisabled())) throw new Error("a recovery point downloads with different passphrases");
+      await actions.locator("[data-backup-passphrase-again]").fill(phrase);
+      const theme = (t) => page.evaluate((v) => (v ? document.documentElement.setAttribute("data-theme", v) : document.documentElement.removeAttribute("data-theme")), t);
+      const before = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      for (const scheme of ["light", "dark"]) {
+        await theme(scheme);
+        await sleep(150);
+        await actions.screenshot({ path: path.join(shots, `backup-encrypt-${scheme}.png`) });
+      }
+      await theme(before);
+      const [download] = await Promise.all([page.waitForEvent("download"), actions.locator("[data-backup-download]").click()]);
+      if (!/\.linker-backup\.enc$/.test(download.suggestedFilename())) throw new Error(`file name: ${download.suggestedFilename()}`);
+      const file = path.join(shots, "..", download.suggestedFilename());
+      await download.saveAs(file);
+      const text = fs.readFileSync(file, "utf8");
+      if (!text.includes("linker-backup-encrypted") || text.includes(cred) || text.includes(phrase)) throw new Error("the file is not encrypted, or shows a secret");
+      // Import: it asks for the passphrase; a wrong one says so.
+      await actions.locator("input[type=file]").setInputFiles(file);
+      const locked = page.locator("main [data-backup-locked]");
+      await locked.waitFor();
+      await locked.locator("[data-backup-open-passphrase]").fill("not the passphrase");
+      await locked.locator("[data-backup-open]").click();
+      await locked.locator("text=Wrong passphrase").waitFor();
+      // The refused preview (401, wrong passphrase) is expected.
+      const rest = problems.filter((p) => !/status of 401/.test(p));
+      problems.length = 0;
+      problems.push(...rest);
+      for (const scheme of ["light", "dark"]) {
+        await theme(scheme);
+        await sleep(150);
+        await locked.screenshot({ path: path.join(shots, `backup-unlock-${scheme}.png`) });
+      }
+      await theme(before);
+      await locked.locator("[data-backup-open-passphrase]").fill(phrase);
+      await locked.locator("[data-backup-open]").click();
+      await until(async () => (await locked.count()) === 0 && (await page.locator("main section[aria-label='Review changes']").count()) > 0, "previewed with the passphrase");
+      for (const width of [860, 1100]) {
+        await page.setViewportSize({ width, height: 800 });
+        await sleep(150);
+        const found = await overflow(page);
+        if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+      }
+      const logs = JSON.stringify(await api("GET", "/v1/logs?limit=2000"));
+      if (logs.includes(phrase)) throw new Error("the passphrase is in the log");
+      await actions.getByText("Include node credentials").click();
+    });
+
     await step(page, problems, shots, "Restore without credentials: the line is kept, marked and refused; adding its link again fills it in", async () => {
       const name = "Restore Check";
       const link = `ss://${cred}@127.0.0.1:25001#${encodeURIComponent(name)}`;

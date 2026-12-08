@@ -208,5 +208,6 @@ inspect traffic by source IP and choose a per-device route. See
 
 Open Settings → Backup & restore to export a file, inspect changes before
 importing, or roll back through the ten retained local recovery points.
-Exports omit credentials by default. See [Backup and restore](docs/backups.md)
+Exports omit credentials by default; a full export can be encrypted with a
+passphrase. See [Backup and restore](docs/backups.md)
 for privacy, CLI usage and activation-state behavior.

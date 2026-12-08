@@ -2334,11 +2334,19 @@ func init() {
 		},
 		{
 			Noun: "profile", Verb: "backup", Summary: "export a configuration file (0600), without credentials or URLs unless explicitly included", DryRun: true,
-			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "new export path (default: timestamped filename); never stdout"}, {Name: "include-secrets", Kind: KindBool, Usage: "include credentials and URLs in an unencrypted sensitive file"}, {Name: "backup", Kind: KindString, Usage: "export a stored recovery point instead of current config"}},
-			Run:   exportProfileBackup,
+			Flags: []FlagSpec{
+				{Name: "file", Kind: KindString, Usage: "new export path (default: timestamped filename); never stdout"},
+				{Name: "include-secrets", Kind: KindBool, Usage: "include credentials and URLs (a sensitive file: encrypt it with a passphrase)"},
+				{Name: "backup", Kind: KindString, Usage: "export a stored recovery point instead of current config"},
+				{Name: "passphrase", Kind: KindString, Usage: "- reads a passphrase from stdin (at least 8 characters) and encrypts the file with it (.linker-backup.enc)"},
+				{Name: "passphrase-file", Kind: KindString, Usage: "read the encryption passphrase from this file's first line"},
+				{Name: "saved-passphrase", Kind: KindBool, Usage: "encrypt with the saved backup passphrase (linker webdav set --passphrase-file)"},
+			},
+			Example: "linker profile backup --include-secrets --passphrase-file ~/.linker-pass",
+			Run:     exportProfileBackup,
 			Human: func(w io.Writer, v any) {
 				r := v.(map[string]any)
-				fmt.Fprintf(w, "backup file: %s (includes_secrets=%v, dry_run=%v)\n", r["file"], r["includes_secrets"], r["dry_run"])
+				fmt.Fprintf(w, "backup file: %s (includes_secrets=%v, encrypted=%v, dry_run=%v)\n", r["file"], r["includes_secrets"], r["encrypted"], r["dry_run"])
 				if warn, ok := r["warning"]; ok {
 					fmt.Fprintln(w, warn)
 				}
@@ -2363,8 +2371,10 @@ func init() {
 		},
 		{
 			Noun: "profile", Verb: "restore", Summary: "preview a file or recovery point; apply only a previously reviewed preview", DryRun: true,
-			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "backup file to preview"}, {Name: "backup", Kind: KindString, Usage: "local recovery-point ID to preview"}, {Name: "apply", Kind: KindBool, Usage: "apply the reviewed preview, saving a full recovery point first"}, {Name: "preview", Kind: KindString, Usage: "preview ID from the first restore call; expires after ten minutes"}, {Name: "expect-revision", Kind: KindString, Usage: "with --backup: refuse unless the profile is still at this revision (undoing one change without undoing later ones)"}},
-			Run:   restoreProfileBackup, Human: humanRestoreBackup,
+			Flags: []FlagSpec{{Name: "file", Kind: KindString, Usage: "backup file to preview"}, {Name: "backup", Kind: KindString, Usage: "local recovery-point ID to preview"}, {Name: "apply", Kind: KindBool, Usage: "apply the reviewed preview, saving a full recovery point first"}, {Name: "preview", Kind: KindString, Usage: "preview ID from the first restore call; expires after ten minutes"}, {Name: "expect-revision", Kind: KindString, Usage: "with --backup: refuse unless the profile is still at this revision (undoing one change without undoing later ones)"},
+				{Name: "passphrase", Kind: KindString, Usage: "with --file: - reads the passphrase of an encrypted backup from stdin (default: the saved one)"},
+				{Name: "passphrase-file", Kind: KindString, Usage: "with --file: read the passphrase from this file's first line"}},
+			Run: restoreProfileBackup, Human: humanRestoreBackup,
 		},
 		{
 			Noun: "profile", Verb: "get", Aliases: []string{"profile show"}, Summary: "print the profile YAML and its revision (secrets hidden unless --secrets)",

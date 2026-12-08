@@ -924,7 +924,9 @@ export type Hotkeys = {
 };
 
 export const api = {
-  exportBackup: (include_secrets = false, backup_id?: string) => call<{data: string; filename: string; includes_secrets: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id}),
+  // passphrase or use_saved_passphrase encrypts the file (.linker-backup.enc).
+  exportBackup: (include_secrets = false, backup_id?: string, enc?: { passphrase?: string; use_saved_passphrase?: boolean }) =>
+    call<{data: string; filename: string; includes_secrets: boolean; encrypted?: boolean}>("POST", "/v1/profile/backup", {include_secrets, backup_id, ...enc}),
   webdav: () => call<WebDAVSettings>("GET", "/v1/backups/webdav"),
   setWebDAV: (p: WebDAVPatch) => call<WebDAVSettings>("PATCH", "/v1/backups/webdav", p),
   webdavFiles: () => call<{ files: WebDAVFile[] }>("GET", "/v1/backups/webdav/files"),
