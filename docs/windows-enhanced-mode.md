@@ -1,15 +1,15 @@
-# Windows enhanced mode: proposed release gates
+# Windows enhanced mode: release gates
 
-Status: **review draft; implementation must wait for approval**. LNK-6 is P1.
-This describes the remaining Windows work, not functionality available today.
-The existing Windows Helper deliberately rejects core Check/Start, and the app
-still reports enhanced mode unavailable. See [enhanced mode](enhanced-mode.md)
-for the already shipped macOS/Linux behavior.
-The upgrade commitment below is still awaiting the owner's decision; the review
-recommendation is a bounded UAC interruption with automatic restore/rollback,
-deferring the relay. This revision does not select or rewrite that commitment.
+Status (2026-12-07): **paused**. The owner selected the "elevated app" variant
+for Windows enhanced mode: one UAC prompt, Linker restarts elevated, and the
+core creates the TUN interface in-process; there is no Linker Helper service.
+See [enhanced mode](enhanced-mode.md#windows-the-app-runs-elevated) for the
+model that ships. This file is kept as the paused SYSTEM-service design and
+its release gates, not as the current implementation plan. The merged M1
+transport/service foundation stays in the tree but the app does not use it on
+Windows.
 
-## Current state and blockers
+## Service-path state (paused)
 
 | Area | Implemented | Still required before enabling |
 |---|---|---|
@@ -83,6 +83,21 @@ Before **any SYSTEM filesystem I/O**, lexically reject UNC/network, `\\?\`,
 `\\.\`, GLOBALROOT, device/reserved names, ADS and ambiguous Windows spellings.
 In particular, do this before EvalSymlinks or other normalization that opens the
 source; otherwise even a rejected UNC input could trigger machine-account NTLM.
+The initial lexical guard accepts only non-root drive-absolute spellings with
+backslashes and rejects ambiguous components, DOS device names (including
+superscript COM/LPT variants) and ADS. Legal `$ % { } ~` filename characters
+remain literal; the handle walk never expands them. It checks both source
+and home before querying drive mappings or opening an object. The next layer
+pins a local native hard-disk volume, opens one component at a time relative to
+a held directory with `FILE_OPEN_REPARSE_POINT`/`OBJ_DONT_REPARSE` and no recall,
+and rejects all reparse/placeholder/offline objects. Ancestors deny write/delete
+sharing while held. Source ancestry requires the same native volume device plus 128-bit file identity,
+including case/8.3 aliases, rather than a lowercased string prefix. Startup home
+validation uses the same walk. Network/subst mappings and unsupported volumes
+are rejected before object open. This inspects metadata only; it does not yet
+provide client-token authorization. Production preparation rejects nonempty
+file inputs until token AccessCheck and copying from the same held handle exist.
+Windows core activation remains disabled.
 For file inputs, use the caller's verified token for AccessCheck, then validate
 the opened object's volume/file identity, owner and anchored home ancestry.
 Walk and hold directory handles; reject reparse points (including ancestors),
@@ -138,11 +153,12 @@ generation remains until its core exits.
    actionable error if rollback also fails. Reboot/interruption recovery must
    resume or roll back the recorded phase idempotently. Never discard the last
    known-good payload because cleanup failed.
-5. Uninstall first hands traffic to the authorized ordinary-core fallback, stops
-   and waits for worker/service exit, restores only owned network changes, then
-   deletes the fixed service and protected payloads. If recovery fails, retain
-   the recovery journal/tool and report incomplete uninstall. Do not remove the
-   user's profile, foreign services or foreign driver packages.
+5. Uninstall records any authorized ordinary-mode fallback intent, stops and
+   waits for core/service exit, and restores only owned network changes. With
+   the owner App connected, it can then start and verify the ordinary core.
+   Delete the fixed service and protected payloads after recovery. If recovery
+   fails, retain the recovery journal/tool and report incomplete uninstall. Do
+   not remove the user's profile, foreign services or foreign driver packages.
 
 Keep at least N-1 protocol compatibility **in both directions**, including App
 downgrade; negotiate capabilities before mutation and reject incompatible peers
@@ -152,33 +168,35 @@ the App or owner login. If the owner account/home is deleted or inaccessible,
 reject new config activation, recover only journal-owned networking and retain
 admin status/uninstall access; never silently assign the service to another user.
 
-### What “upgrade without disconnect” can mean
+### v1 upgrade contract
 
 An **App-only update** must leave its compatible Helper/core running and let the
-new App reconnect. This is a release acceptance requirement.
+new App reconnect. Keeping both alive throughout replacement is a **hard release
+requirement**, including the N-1 compatibility window above.
+Helper/core replacement is a separate transaction; the App-only updater must
+not silently replace or restart the Helper.
 
-A **Helper/core update** cannot meet that requirement by the current single-exe
-stop/replace/start sequence. Proposed next architecture: a small stable service
-supervisor plus protected, versioned core workers and generation-based control.
-Stage and validate the replacement while keeping the old worker alive. A failed
-candidate must leave the current worker untouched. Updating the supervisor
-itself is a distinct maintenance operation.
+A **Helper or core update** uses **one UAC prompt and a bounded interruption**:
 
-For the first release, propose continuous service for **new system-proxy-aware
-requests** through an already healthy ordinary core during worker maintenance;
-existing TUN TCP/UDP sessions may reconnect. This fallback requires the user's
-stored authorization to use system-proxy mode and does not cover apps that ignore
-it. A stable local listener/relay is needed to preserve the configured proxy
-endpoint while workers change; simply running two cores on the same port is not
-a handoff. Prove listener ownership and switchover before relying on it.
+- Stage and verify the candidate and retain the last version/configuration that
+  passed health checks before stopping the active core. Cancelling UAC leaves
+  the running version untouched.
+- Stop the old core, recover its owned network changes, replace the verified
+  payload and automatically restore the authorized TUN configuration. Commit
+  only after functional proxy, TUN and DNS health checks pass.
+- If activation or health checks fail, automatically roll back to the last
+  healthy version/configuration and verify recovery. Set explicit stop, start,
+  health-check and rollback deadlines; acceptance must measure the interruption
+  and prove its bound before the feature is enabled. No indefinite restart loop.
+- Leave no orphaned Linker-owned routes, WFP filters or DNS changes from the
+  stopped generation. Preserve foreign changes. A retained recovery journal or
+  incomplete cleanup is a reported recovery failure, not a successful upgrade.
 
-This is **not yet a design for uninterrupted arbitrary TUN flows**. That stronger
-guarantee needs a stable TUN/route/DNS owner, flow-aware packet dispatch, shared
-fake-IP mapping ownership and draining old flows across worker generations.
-The current embedded core has no verified connection-state migration contract.
-If zero dropped TUN sessions is mandatory, prototype and accept that architecture
-before opening the Windows gate; do not market the fallback as seamless TUN
-upgrade. Approval must select this stronger scope or the bounded fallback above.
+Existing TCP/UDP sessions may reconnect during this interruption. V1 has no
+relay, prewarmed dual-core hand-off or continuous-new-request guarantee during
+Helper/core replacement. A relay and the lossless-TUN prototype are later work;
+neither is a prerequisite for this v1 contract. Windows core activation stays
+disabled until the security, signing, recovery and upgrade acceptance gates pass.
 
 ## Failure recovery and DNS
 
@@ -205,13 +223,14 @@ filesystem or service control. Bind only to loopback, keep the controller secret
 mandatory, and never expose privileged RPC on either TCP listener. Owner-exclusive
 proxy authentication is later work, not a claim made by the SID-checked pipe.
 
-Use a supervisor for worker death and an App health watchdog for protocol hangs;
-both use a single serialized recovery state machine. Prefer a prewarmed ordinary
-core on an isolated listener, with a functional loopback probe before switching.
+Use bounded SCM service recovery and an App health watchdog for core/service
+failure or protocol hangs, sharing a serialized recovery state machine.
 On failure: freeze new enhanced-mode activation, remove the failed worker's
-owned TUN/routes/WFP rules, verify DNS reachability, then activate ordinary
-system-proxy mode **only when previously authorized**. Report the cause and the
-resulting mode; use bounded restart/backoff rather than an offline restart loop.
+owned TUN/routes/WFP rules, verify DNS reachability, then start and probe the
+ordinary App core before activating system-proxy mode **only when previously
+authorized**. This recovery is sequential, with no prewarmed dual-core hand-off.
+Report the cause and resulting mode; use bounded restart/backoff rather than
+an offline restart loop.
 Persist recovery ownership so service restart/reboot can finish interrupted
 cleanup even when the App is gone. If no healthy fallback or safe cleanup is
 available, report degraded/recovery-required; never claim recovery succeeded.
@@ -263,13 +282,37 @@ Revalidate after VPN reconnect, network changes, sleep/resume and worker upgrade
 
 ### M2a wiring constraints (design only)
 
-The current code has three boundaries that must change together:
+The native identity/transport boundaries below still need a coordinated change.
+Request-context plumbing now exists: the remote handler uses optional
+`CheckContext`/`StartContext` methods without changing `core.Core` or wire JSON;
+Helper `ConnContext` binds a trusted accepted-connection carrier's state. Each
+operation borrows a lease until policy, preparation and the core call return.
+Pending, failed, closed, missing and canceled identities fail before preparation
+when authentication is required. Unix keeps its existing kernel-UID boundary.
+
+Windows production requires connection authentication but the current default
+pipe does not produce this state. Its total `windowsConfigPolicy` gate remains
+closed too. This scaffolding does not capture or verify a Windows token, change
+the pipe namespace/SQOS, or authorize any file input. A trusted future transport
+must authenticate before returning any bytes to HTTP; merely wrapping a
+connection is not authentication.
+
+The connection owns one resource reference. Each in-flight operation owns a
+lease; closing/canceling a request or connection must not close a resource still
+borrowed by preparation/core work. New leases are forbidden after connection
+close. Success/failure publication is final, and rejected late resource delivery
+is disposed. No resource is put in shared Helper options or serialized JSON.
+Borrowed identity access is synchronous; retaining it beyond the operation is
+unsupported. Context cancellation does not interrupt the ordinary Core's
+non-contextual methods: the lease stays held until those calls return.
+
+The remaining boundaries are:
 
 | Location | Required design change |
 |---|---|
 | `internal/localpipe/pipe_windows.go`, `service_windows.go` | Accept only the fixed protected service names; use a client CreateFile path with explicit identification SQOS and reduced access rights. Keep SCM/server-process verification before sending private configuration. The current go-winio dial helper uses anonymous SQOS. |
 | Windows accepted-connection wrapper and Helper HTTP setup | Read a bounded prefix under an authentication deadline, obtain/validate the effective identification token on a locked thread, revert, then expose the preserved bytes to the HTTP parser. The wrapper must authenticate before any request reaches dispatch. |
-| `internal/core/remote` and Helper config preparation | Carry a connection-owned authentication state through `http.Server.ConnContext` and request context to helper-only Check/Start policy hooks. The current shared `beforeConfig([]byte)` has no request context and cannot supply the caller token. Keep the ordinary Core interface independent of Windows tokens. |
+| `internal/core/remote` and Helper config preparation | Carry a connection-owned authentication state through `http.Server.ConnContext` and request context to helper-only Check/Start policy hooks. The staged `beforeConfig([]byte)` remains the total platform gate; the request-aware policy/preparation seam must consume the verified per-operation lease. Keep the ordinary Core interface independent of Windows tokens. |
 | New `internal/helper/inputs_windows.go` | Perform lexical rejection, token AccessCheck and handle-based copying. Exclude Windows from the existing `inputs_other.go` fallback; do not reach its EvalSymlinks path while authorizing a privileged input. |
 
 ConnContext is created before the first read, so it may initially reference a
@@ -302,9 +345,9 @@ the request-context wiring are prerequisites to removing `windowsConfigPolicy`.
    authorization (`inputs_windows.go` and focused tests; shared policy and remote
    dispatch whitelist). Verify ordinary-owner TOKEN_DUPLICATE and PROCESS_VM_READ
    denials against the real SYSTEM service, plus spoofed server/client tests.
-2. **M2b, gate closed:** supervisor/worker maintenance prototype, Windows
+2. **M2b, gate closed:** bounded service/core upgrade and rollback, Windows
    `dns_windows.go`/network ownership recovery, `core/dual` fallback and App setup
-   flow. Resolve the upgrade guarantee above before implementation.
+   flow. Verify the selected v1 upgrade contract above before enabling the feature.
 3. **Preview acceptance:** approve a dedicated machine window and each required
    UAC action. Use only Linker Preview, a fresh LINKER_HOME, test API/proxy ports
    and its separate AppUserModelID. Snapshot/hash proxy/DNS/routes privately;
@@ -333,3 +376,35 @@ feature unavailable until security, recovery and selected upgrade gates pass.
   distribution and its binary license from the source license.
 - [Tailscale VPN coexistence](https://tailscale.com/docs/reference/faq/other-vpns)
   describes routing/DNS conflicts and why coexistence must be tested per topology.
+
+
+### Windows no-follow input walk
+
+The metadata walk deliberately has no `EvalSymlinks`, `GetLongPathName`, path
+expansion or full-path child opens. `QueryDosDevice` is used only to obtain the
+current drive mapping; only an exact native `\Device\HarddiskVolumeN` root is
+opened. Every later name is a single component relative to its held parent.
+The native `FILE_OPEN_REPARSE_POINT` flag is the `NtCreateFile` equivalent of
+Win32 `FILE_FLAG_OPEN_REPARSE_POINT`. There is no permissive fallback if native
+no-follow flags, file identity or sharing constraints are unsupported. Input
+files must exist and must not be hard-linked. Traversal is limited to 128
+components per spelling, and all acquired handles close on every failure.
+
+These are metadata pins, not a completed file-use authorization boundary. A
+public validation result must never authorize reopening the source as SYSTEM;
+production Windows preparation refuses file-bearing configs until the verified
+client-token AccessCheck and private-generation copy use the same held object.
+Holding a healthy file during future use requires a separate lifetime contract.
+Generated private-copy names must not preserve core/environment expansion syntax;
+accepting a literal source filename does not authorize handing its name to the core.
+
+Tests model an untrusted UNC reparse target without opening a network path,
+reject redirected drives before any object open, exercise home/source/leaf
+reparse rejection and partial cleanup, and compare case/8.3 object identities.
+Native Windows tests use only local temp files and local symbolic links, verify
+ancestor rename denial, and reuse the startup home's junction rejection test.
+The real service/TUN acceptance window remains separate and unperformed.
+
+API contracts: [NtCreateFile](https://learn.microsoft.com/en-us/windows/win32/api/winternl/nf-winternl-ntcreatefile),
+[QueryDosDevice](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-querydosdevicew),
+and [CreateFile sharing and reparse flags](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew).

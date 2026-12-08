@@ -107,6 +107,10 @@ both architectures and any separately shipped helper/CLI. Keep signing
 authorization restricted to approved release commits. Code signing proves
 publisher and integrity; SmartScreen reputation can still take time.
 
+The signed Wintun DLL (0.14.1) that sing-tun embeds for the TUN interface is
+covered by [THIRD-PARTY-NOTICES.md](../THIRD-PARTY-NOTICES.md); Linker does
+not modify it or ship a separate DLL.
+
 Sources:
 
 - [Microsoft signing options and cost estimates](https://learn.microsoft.com/en-us/windows/msix/package/signing-package-overview)

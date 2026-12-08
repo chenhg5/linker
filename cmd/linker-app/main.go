@@ -12,6 +12,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -20,11 +21,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/events"
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
+	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/autostart"
 	"github.com/chenhg5/linker/internal/cli"
 	"github.com/chenhg5/linker/internal/client"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/singbox"
 	"github.com/chenhg5/linker/internal/daemon"
+	"github.com/chenhg5/linker/internal/elevation"
+	"github.com/chenhg5/linker/internal/instance"
 	"github.com/chenhg5/linker/internal/jumplist"
 	"github.com/chenhg5/linker/internal/webui"
 )
@@ -32,14 +37,40 @@ import (
 //go:embed build/tray-template.png
 var trayIcon []byte
 
-//go:embed build/icon-256.png
-var appIcon []byte
-
 // quitForUpdate quits the app so an update can replace it (set once the
 // app exists).
 var quitForUpdate = func() {}
 
+// webviewDataPath is WebView2's data folder for this profile. The elevated
+// copy uses its own: the instance it replaces may still have WebView2
+// children holding the ordinary folder for a moment.
+func webviewDataPath(home string) string {
+	name := "webview2"
+	if elevation.IsElevated() {
+		name = "webview2-admin"
+	}
+	return filepath.Join(home, name)
+}
+
+// quitDeadline: a quit that has not finished by then ends the process
+// (the core's shutdown waits 8 s at most; this is the backstop).
+const quitDeadline = 12 * time.Second
+
+// instanceLock is this Linker's hold on its home (claimInstance), kept for
+// the life of the process.
+var instanceLock *instance.Lock
+
 func main() {
+	// The elevated copy consumes its own arguments before anything reads the
+	// home, the API address or the instance lock.
+	if rest, err := applyElevatedArgs(os.Args[1:]); err != nil {
+		log.Fatal(err)
+	} else {
+		os.Args = append([]string{os.Args[0]}, rest...)
+	}
+	// Windows elevated mode runs a second core in this process: cli.DaemonCore
+	// asks NewCore for it, the same constructor the CLI's daemon uses.
+	cli.NewCore = func() core.Core { return singbox.New() }
 	if handled, err := dispatchHelper(os.Args[1:]); handled {
 		if err != nil {
 			log.Fatal(err)
@@ -59,6 +90,7 @@ func run() error {
 	if err := os.MkdirAll(home, 0o700); err != nil {
 		return err
 	}
+	loadLangPref(home)
 	logFile, err := os.OpenFile(home+"/app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err == nil {
 		log.SetOutput(logFile)
@@ -68,6 +100,14 @@ func run() error {
 	if err := waitForPrevious(home); err != nil {
 		return err
 	}
+	// One Linker per home, held until this process ends: a Linker that is
+	// still quitting (or hung) can never leave a second one fighting it
+	// for the ports. A running one is asked to show its window instead.
+	lock, exit := claimInstance(home, os.Args[1:])
+	if exit {
+		return nil
+	}
+	instanceLock = lock // kept: a collected *os.File would close, and unlock
 	webkitSandbox()
 
 	// The app comes first: a second launch (Windows and Linux open
@@ -103,13 +143,25 @@ func run() error {
 		// The window may close and be built again later (lightweight mode),
 		// or not exist yet (started silently): the app keeps running with
 		// no window. Without a tray, closing the window quits (window.go).
-		Linux:   application.LinuxOptions{ApplicationID: autostart.Label, DisableQuitOnLastWindowClosed: true},
-		Windows: application.WindowsOptions{DisableQuitOnLastWindowClosed: true},
+		Linux: application.LinuxOptions{ApplicationID: autostart.Label, DisableQuitOnLastWindowClosed: true},
+		Windows: application.WindowsOptions{
+			DisableQuitOnLastWindowClosed: true,
+			// Keep WebView2's data beside this Linker's profile, not in the
+			// shared %APPDATA% folder: a new elevated copy never collides
+			// with the WebView2 of the instance it replaces.
+			WebviewUserDataPath: webviewDataPath(home),
+		},
 		Mac: application.MacOptions{
 			ActivationPolicy: application.ActivationPolicyRegular,
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 		OnShutdown: func() {
+			// Quitting must end: a Linker stuck here would keep the ports
+			// (and, until now, let a second Linker start beside it).
+			time.AfterFunc(quitDeadline, func() {
+				log.Printf("quit: not done after %v; exiting", quitDeadline)
+				os.Exit(0)
+			})
 			// Stops the core and restores the system proxy.
 			stopShortcuts()
 			stop()
@@ -166,6 +218,11 @@ func run() error {
 	}
 	// Its own log lines go to app.log and to the Logs page.
 	daemon.CaptureLog(svc)
+	if elevation.IsElevated() {
+		log.Printf("running as administrator (enhanced mode requested: %v)", elevatedTUN)
+	}
+	// A second launch that found this Linker by the instance lock.
+	svc.SetAppShow(func(args []string) { secondLaunch(links, jumps, args) })
 
 	ctx, cancel := context.WithCancel(context.Background())
 	stop = cancel
@@ -178,6 +235,22 @@ func run() error {
 	case err := <-daemonDone:
 		cancel()
 		return fmt.Errorf("daemon: %w", err)
+	}
+	if elevatedTUN && elevation.IsElevated() {
+		// The person asked for enhanced mode before the UAC restart; turn it
+		// on now that the core can create the interface. A failure is shown
+		// as the daemon's last error, and the app keeps running normally.
+		log.Printf("enhanced mode after elevation: turning on")
+		go func() {
+			ch, err := svc.SetTUN(api.TUNRequest{Enabled: true})
+			if err != nil {
+				log.Printf("enhanced mode after elevation: %v", err)
+				return
+			}
+			log.Printf("enhanced mode after elevation: on (applied=%v changed=%v)", ch.Applied, ch.Changed)
+		}()
+	} else if elevatedTUN {
+		log.Printf("enhanced mode after elevation: skipped, this process is not elevated")
 	}
 	installCLI()
 	registerLinkScheme()
@@ -202,6 +275,23 @@ func run() error {
 			Backdrop:                application.MacBackdropTranslucent,
 		},
 	}}
+	// UAC's consent UI needs our window as its owner: make sure one exists,
+	// show it, and hand its HWND to the relaunch helper on the UI thread.
+	elevationOwner = func() uintptr {
+		var hwnd uintptr
+		application.InvokeSync(func() {
+			w, _ := win.ensure(false, "")
+			if w == nil {
+				return
+			}
+			w.Show()
+			w.Focus()
+			if n := w.NativeWindow(); n != nil {
+				hwnd = uintptr(n)
+			}
+		})
+		return hwnd
+	}
 	// Opened at login, Linker starts silently in the tray (menu bar) unless
 	// the person chose to see the window. A silent start in lightweight
 	// mode builds no window at all until it is opened.
@@ -238,11 +328,17 @@ func run() error {
 		}
 		ui.ServeHTTP(w, r)
 	}))
-	handler.Store(&withApp)
+	// Files the UI saves (backups, reports) go through the Save dialog.
+	var withSave http.Handler = saveRoutes(app, win, withApp)
+	handler.Store(&withSave)
 
 	links.ready(svc, show)
 	jumps.ready(menuTray.run)
-	go setJumpList(menuTray.lang)
+	go setJumpList(appLang())
+	onLangChange = func() {
+		menuTray.refresh()
+		setJumpList(appLang())
+	}
 	appNotifier = newNotifier(ns, svc, win.inFront, show)
 	return app.Run()
 }

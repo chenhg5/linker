@@ -57,6 +57,7 @@ TEAM=ABCDE12345 ios/scripts/testflight.sh            # archive and upload
 
 - `TEAM` is the developer team ID (developer account > Membership details).
 - `BUILD`, the build number, defaults to the UTC time (`YYYYMMDDHHMM`), so each upload is higher than the last. The version (`MARKETING_VERSION` in `project.yml`) is not changed.
+- The app is iPhone only for now (`TARGETED_DEVICE_FAMILY` 1 in `project.yml`); iPad returns once its layouts are tested.
 - Signing is automatic with `-allowProvisioningUpdates`. The script signs in with the Apple ID added in Xcode > Settings > Accounts, or with an App Store Connect API key when `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH` (the `.p8` file) are set. The key needs the Admin role. Never commit the key.
 - Before uploading, the script checks that the archive holds all three bundles, each with its privacy manifest and the encryption answer. CI has no signing certificate, so it never archives or uploads.
 
@@ -125,6 +126,15 @@ With no lines yet, Home shows the getting-started guide, as the desktop does: ad
 ## Lines
 
 The Lines tab follows the desktop's Lines page (v0.3.9): Auto and nested groups as choices at the top, then the main group's lines with their place (measured from the real exit IP, else guessed from the name), latency and source. One row of region chips; search and a filter menu (source, grouping by place or subscription, sort, list or cards) in the navigation bar, remembered on the device. The line in use is marked; the scope button finds it, and the page scrolls to it when it opens. Long-press a line to rename it. Every policy group stays below, under Advanced.
+
+## Overrides
+
+Overrides already apply on the phone, resolved as on a desktop. The app shows them read only; they are edited in Linker on a computer:
+
+- **Subscriptions screen:** a row for overrides that apply to all subscriptions, a small row under each subscription that has its own, and a row for overrides whose subscription is gone. Each row says how many there are, how many are off, and whether any has warnings. It opens the list in the order they apply, with each override's status and its warnings.
+- **Rules screen:** each rule an override adds is shown in its place (no number), with "From override …". A rule an override takes out stays in its place, dimmed and struck through, with "Removed by override …".
+
+The app reads `GET /v1/overrides` and `GET /v1/rules` and never changes overrides.
 
 ## Shortcuts
 

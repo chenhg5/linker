@@ -99,8 +99,33 @@ body,
   overscroll-behavior: none;
 }
 
-.sidebar-scroll {
-  scrollbar-width: thin;
+/* The sidebar list scrolls only in a short window: a thin bar without
+   arrows, shown while the pointer is over it (Windows otherwise draws its
+   classic scrollbar). */
+.sidebar-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar-scroll::-webkit-scrollbar-button {
+  display: none;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: transparent;
+}
+.sidebar-scroll:hover::-webkit-scrollbar-thumb {
+  background: rgb(128 128 128 / 0.35);
+}
+@supports not selector(::-webkit-scrollbar) {
+  .sidebar-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: transparent transparent;
+  }
+  .sidebar-scroll:hover {
+    scrollbar-color: rgb(128 128 128 / 0.35) transparent;
+  }
 }
 
 body {

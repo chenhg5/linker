@@ -46,6 +46,7 @@ Linker 让桌面操作和 Agent 自动化共用同一个代理引擎。你可以
 | **macOS · Apple 芯片与 Intel** | `Linker_<version>_macos.dmg` | 打开磁盘映像，将 Linker 拖入「应用程序」。也提供通用版与按芯片区分的 ZIP。 |
 | **Windows · x64** | `Linker_<version>_windows_amd64.exe` | 运行桌面 App，需要 Microsoft WebView2。 |
 | **Windows · ARM64** | `Linker_<version>_windows_arm64.exe` | ARM Windows 设备使用此版本，需要 WebView2。 |
+| **Linux 服务器（无桌面）· x64 / ARM64** | `linker_<version>_linux_<arch>.tar.gz` | `sudo ./linker-linux-<arch> server install`：安装为 systemd 服务，用浏览器管理。见 [在 Linux 服务器上运行 Linker](docs/linux-server.md)（英文）。 |
 | **命令行 · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` 压缩包 | 解压程序，将其所在目录加入 `PATH`。 |
 
 部分 macOS 构建使用 ad-hoc 签名，部分 Windows 构建尚未签名。安装前请查看发布说明、核对校验和，并认真阅读操作系统的安全提示。Linker 提供客户端软件，节点或订阅需由你自行合法获取。
@@ -86,7 +87,7 @@ linker group select --group Proxy --member "YOUR_NODE_NAME"
 | Windows | `%AppData%\linker` |
 | Linux | `~/.config/linker` |
 
-使用 `LINKER_HOME` 或 `--home` 可以指定其他目录。桌面 App 在进程内运行 daemon；关闭窗口后仍会继续运行，需要停止时请从菜单栏或托盘退出。菜单栏（托盘）菜单还能切换模式、系统代理、增强模式和主要策略组的线路（带延迟），显示网速，并复制终端代理命令。在 Windows 上，右键点击任务栏上的 Linker 图标（或固定到任务栏的图标）会显示跳转列表，提供同样的常用命令：规则、全局和直连模式，打开 Linker 和退出 Linker；参见 [Windows 跳转列表](docs/windows-build.md#taskbar-jump-list)。
+使用 `LINKER_HOME` 或 `--home` 可以指定其他目录。桌面 App 在进程内运行 daemon；关闭窗口后仍会继续运行，需要停止时请从菜单栏或托盘退出。菜单栏（托盘）菜单还能切换模式、系统代理、增强模式和主要策略组的线路（带延迟），显示网速，并复制终端代理命令。其中的 **应用和网站** 子菜单可以改每个有单独线路的应用、网站类别、网站或规则列表（在应用和网站页设置）用哪条线路，选项和这两页一样：最多十行，最近十分钟用过的应用排在前面，其余点 **更多…** 打开对应页面。在 macOS 上，最上面一行是 **当前应用**，即最前面的那个应用（需要 Linker 见过它联网），没有单独线路的应用也会显示；macOS 告诉 Linker 哪个应用在最前面不需要任何权限。在 Windows 上，右键点击任务栏上的 Linker 图标（或固定到任务栏的图标）会显示跳转列表，提供同样的常用命令：规则、全局和直连模式，打开 Linker 和退出 Linker；参见 [Windows 跳转列表](docs/windows-build.md#taskbar-jump-list)。
 
 系统代理覆盖遵循该设置的应用。[main 分支的 macOS 增强模式](docs/enhanced-mode.md)通过虚拟网络接口（TUN）接管不遵循系统代理的应用流量，需安装特权 helper 并获得管理员授权。它与浏览器扩展的 Profile 分流是不同的功能。
 

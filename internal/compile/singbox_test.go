@@ -497,8 +497,14 @@ func TestGeoRuleSetsLocalCopy(t *testing.T) {
 	if len(res.GeoSets) == 0 || res.GeoSets[0].Tag != "geoip-cn" || !strings.HasSuffix(res.GeoSets[0].URL, "geoip-cn.srs") {
 		t.Fatalf("geo sets: %+v", res.GeoSets)
 	}
-	if js := string(res.JSON()); !strings.Contains(js, `"tag": "geoip-cn"`) || !strings.Contains(js, `"type": "remote"`) {
-		t.Fatalf("without a copy the core downloads it:\n%s", js)
+	// Without a copy the core starts at once with an empty stand-in (never
+	// a remote set it would download while starting), and the set is
+	// pending for the daemon to fetch.
+	if js := string(res.JSON()); !strings.Contains(js, `"tag": "geoip-cn"`) || strings.Contains(js, `"remote"`) || strings.Contains(js, "srs") {
+		t.Fatalf("without a copy, a stand-in:\n%s", js)
+	}
+	if len(res.Pending) != 1 || res.Pending[0] != profile.GeoRuleSetName("geoip-cn") {
+		t.Fatalf("pending: %v", res.Pending)
 	}
 	res, err = SingBox(r, Options{RuleSetFiles: map[string]LocalRuleSet{profile.GeoRuleSetName("geoip-cn"): {Path: "/data/geoip-cn.srs", Format: "binary"}}})
 	if err != nil {
@@ -510,6 +516,9 @@ func TestGeoRuleSetsLocalCopy(t *testing.T) {
 	}
 	if len(res.GeoSets) == 0 || res.GeoSets[0].Tag != "geoip-cn" {
 		t.Fatalf("geo sets with a copy: %+v", res.GeoSets)
+	}
+	if len(res.Pending) != 0 {
+		t.Fatalf("pending with a copy: %v", res.Pending)
 	}
 }
 

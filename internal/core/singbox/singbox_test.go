@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/helper"
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/ruleset"
@@ -45,7 +46,18 @@ func compileProfile(t *testing.T, y string, opt compile.Options) []byte {
 // TestCheckDefaultAndRichProfiles makes sure every construct the compiler
 // emits is accepted by the embedded sing-box version.
 func TestCheckDefaultAndRichProfiles(t *testing.T) {
+	helperHome := t.TempDir()
 	c := New()
+	checkHelper := func(config []byte) {
+		t.Helper()
+		filtered, err := helper.Sanitize(config, helperHome, t.TempDir())
+		if err != nil {
+			t.Fatal("compiler output rejected by Helper policy:", err)
+		}
+		if err := c.Check(filtered); err != nil {
+			t.Fatal("Helper-filtered compiler output rejected by core:", err)
+		}
+	}
 	def, err := profile.Default().Resolve(nil)
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +70,7 @@ func TestCheckDefaultAndRichProfiles(t *testing.T) {
 		t.Fatalf("default profile: %v\n%s", err, res.JSON())
 	}
 
+	checkHelper(res.JSON())
 	rich := `
 mode: rule
 listen: 127.0.0.1:17890
@@ -107,8 +120,10 @@ groups:
   - {name: Smart, type: smart, proxies: [SOCKS, HTTP], interval: 1h, timeout: 3000}
   - {name: Everything, type: url-test, include_all: true}
   - {name: Fastest, type: select, include_all: true, pick: speed}
-  - {name: "App: Slack", type: select, include_all: true, proxies: [DIRECT, Proxy, Fastest]}
+  - {name: "App: Slack", type: select, include_all: true, proxies: [DIRECT, Proxy, Fastest, Auto all, Auto JP]}
   - {name: Auto US, type: url-test, country: US}
+  - {name: Auto all, type: smart, include_all: true}
+  - {name: Auto JP, type: smart, country: JP}
   - {name: Spread, type: load-balance, proxies: [SS, TROJAN, Auto]}
   - {name: Sticky, type: load-balance, strategy: consistent-hashing, proxies: [VLESS, GRPC], url: "https://cp.cloudflare.com", interval: 3m}
   - {name: Deleted by override, type: select, proxies: [DIRECT]}
@@ -203,7 +218,7 @@ overrides:
 	if err != nil {
 		t.Fatal(err)
 	}
-	listPath := filepath.Join(t.TempDir(), "openai.json")
+	listPath := filepath.Join(helperHome, "openai.json")
 	if err := os.WriteFile(listPath, list.Data, 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -213,11 +228,11 @@ overrides:
 	if err != nil {
 		t.Fatal(err)
 	}
-	geoPath := filepath.Join(t.TempDir(), "geosite-cn.srs")
+	geoPath := filepath.Join(helperHome, "geosite-cn.srs")
 	if err := os.WriteFile(geoPath, geoBin, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	asnPath := filepath.Join(t.TempDir(), "asn.json")
+	asnPath := filepath.Join(helperHome, "asn.json")
 	if err := os.WriteFile(asnPath, []byte(`{"version":2,"rules":[{"ip_cidr":["1.1.1.0/24","2606:4700::/32"]}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -228,6 +243,7 @@ overrides:
 	if err := c.Check(b); err != nil {
 		t.Fatalf("rich profile: %v\n%s", err, b)
 	}
+	checkHelper(b)
 	if geoJSON, _ := json.Marshal(geoPath); !strings.Contains(string(b), `"path": `+string(geoJSON)) {
 		t.Fatalf("rich profile: the GeoSite copy is not used:\n%s", b)
 	}
@@ -265,6 +281,7 @@ overrides:
 			t.Fatalf("advanced tun profile (%s): %v\n%s", stack, err, ab)
 		}
 	}
+	checkHelper(tb)
 	for _, mode := range []string{"rule", "global", "direct"} {
 		y := strings.Replace(tun, "mode: rule", "mode: "+mode+"\ntun_preserve_tailscale: true", 1)
 		if err := c.Check(compileProfile(t, y, compile.Options{Network: network, TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})); err != nil {

@@ -135,6 +135,33 @@ func TestTUNItem(t *testing.T) {
 	}
 }
 
+func TestTUNNeedsAdminItem(t *testing.T) {
+	st := status()
+	st.TUN, st.TUNNeedsAdmin, st.Helper = true, true, "missing"
+	m := Build(in(st))
+	tun, ok := find(m.Items, "Enhanced Mode (needs administrator rights)")
+	if !ok || !tun.Checked || tun.Action != (Action{Kind: ActTUN, On: false}) {
+		t.Fatalf("enhanced item = %+v", tun)
+	}
+	elev, ok := find(m.Items, "Restart as Administrator…")
+	if !ok || elev.Kind != Button || elev.Action != (Action{Kind: ActElevate}) {
+		t.Fatalf("restart item = %+v", elev)
+	}
+}
+
+func TestTUNNeedsAdminBeforeElevation(t *testing.T) {
+	st := status()
+	st.TUN, st.AdminSupported, st.Admin, st.Helper = false, true, false, "missing"
+	m := Build(in(st))
+	tun, ok := find(m.Items, "Enhanced Mode (needs administrator rights)")
+	if !ok || tun.Checked || tun.Action != (Action{Kind: ActTUN, On: true}) {
+		t.Fatalf("enhanced item = %+v", tun)
+	}
+	if _, ok := find(m.Items, "Restart as Administrator…"); ok {
+		t.Fatal("restart offered before enhanced mode was saved")
+	}
+}
+
 func TestGroupLimits(t *testing.T) {
 	st := status()
 	var members []string

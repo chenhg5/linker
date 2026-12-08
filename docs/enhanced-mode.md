@@ -14,9 +14,37 @@ linker tun on
 linker tun off
 ```
 
-## The Linker Helper
+## Windows: the app runs elevated
 
-Creating a network interface needs administrator rights, while Linker itself runs as you. So a small service, the Linker Helper, runs the proxy core as root, and Linker drives it over a local socket. Everything else (profile, rules, the app, the API) stays in your user account.
+Windows uses a different model from macOS and Linux. The first time enhanced
+mode is turned on, Linker asks for administrator rights once (UAC) and restarts
+itself elevated; the proxy core then creates the TUN interface in that same
+elevated app process. There is no Linker Helper service. This is the same model
+as v2rayN or Clash Verge Rev without service mode.
+
+- An administrator account is needed for that one UAC prompt; a standard
+  account cannot use enhanced mode.
+- While enhanced mode is on, the **whole app** runs elevated, not only the
+  core: the UI, the profile and the agent API are in the same administrator
+  process. That isolates less than the macOS/Linux Helper. Quit Linker when
+  enhanced mode is not needed if that matters.
+- Turning enhanced mode off keeps the elevated process until the next start;
+  the next normal launch is not elevated.
+- Started at login with enhanced mode saved on, Linker starts in normal mode
+  and Home/tray offer **Restart as administrator**; it never prompts for UAC at
+  login by itself. Dismissing UAC leaves everything as it was.
+- DNS follows the TUN interface (`auto_route` + `strict_route`), as on other
+  platforms. Quitting, killing the process or a crash removes the interface
+  and restores the system DNS. A killed process can leave the system proxy
+  pointing at Linker's stopped port; the next start repairs that before
+  anything else.
+- Linker Preview has its own data directory and API port; use it to test this.
+  The SYSTEM-service Helper design for Windows is paused; see
+  [windows-enhanced-mode.md](windows-enhanced-mode.md).
+
+## The Linker Helper (macOS and Linux)
+
+On macOS and Linux, creating a network interface needs administrator rights while Linker itself runs as you. A small service, the Linker Helper, runs the proxy core as root, and Linker drives it over a local socket. Everything else (profile, rules, the app, the API) stays in your user account.
 
 The first time you turn enhanced mode on, the app installs the helper; macOS asks for your administrator password once. Installing again (after an update) replaces it. On macOS the helper is a launchd service:
 

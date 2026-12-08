@@ -229,7 +229,7 @@ func (c *Core) Groups() ([]core.GroupState, error) {
 			st := core.GroupState{Name: ob.Tag(), Type: "fallback", Members: fb.All()}
 			if sel := fb.Selected(""); sel != nil {
 				st.Selected = sel.Tag()
-				st.Now = group.RealTag(sel, "")
+				st.Now = nowOf(b, sel)
 			}
 			if u := fb.Unhealthy(); len(u) > 0 {
 				st.Unhealthy = u
@@ -241,9 +241,10 @@ func (c *Core) Groups() ([]core.GroupState, error) {
 			st := core.GroupState{Name: ob.Tag(), Type: "smart", Members: sm.All()}
 			if sel := sm.Selected(""); sel != nil {
 				st.Selected = sel.Tag()
-				st.Now = group.RealTag(sel, "")
+				st.Now = nowOf(b, sel)
 			}
 			st.Scores, st.LastSwitch = sm.Scores()
+			st.SiteMoves = sm.SiteMoves()
 			out = append(out, st)
 			continue
 		}
@@ -254,7 +255,7 @@ func (c *Core) Groups() ([]core.GroupState, error) {
 			}
 			if sel := lb.Selected(""); sel != nil {
 				st.Selected = sel.Tag()
-				st.Now = group.RealTag(sel, "")
+				st.Now = nowOf(b, sel)
 			}
 			out = append(out, st)
 			continue
@@ -274,11 +275,41 @@ func (c *Core) Groups() ([]core.GroupState, error) {
 		}
 		if sel := g.Selected(""); sel != nil {
 			st.Selected = sel.Tag()
-			st.Now = group.RealTag(ob, "")
+			st.Now = nowOf(b, ob)
 		}
 		out = append(out, st)
 	}
 	return out, nil
+}
+
+// nowOf is the node a group's traffic goes to now. sing-box's RealTag
+// follows its own groups; Linker's fallback, smart and load-balance
+// outbounds are plain outbounds to it, so they are followed here (a
+// select group over the smart "Auto" reports Auto's node, not "Auto").
+func nowOf(b *box.Box, ob adapter.Outbound) string {
+	tag := group.RealTag(ob, "")
+	for range 8 {
+		x, ok := b.Outbound().Outbound(tag)
+		if !ok {
+			return tag
+		}
+		var next adapter.Outbound
+		switch g := x.(type) {
+		case *smart:
+			next = g.Selected("")
+		case *fallback:
+			next = g.Selected("")
+		case *loadBalance:
+			next = g.Selected("")
+		default:
+			return tag
+		}
+		if next == nil {
+			return "" // no member yet (a smart group still testing)
+		}
+		tag = group.RealTag(next, "")
+	}
+	return tag
 }
 
 // Select implements core.Core.

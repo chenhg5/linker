@@ -15,6 +15,7 @@ const alertEvery = 15 * time.Second
 type alertWatch struct {
 	helperSeen bool              // the helper was checked while enhanced mode was on
 	helperOK   bool              // and it answered
+	staleNoted bool              // the event about an outdated Helper was written
 	now        map[string]string // url-test group -> its member
 }
 
@@ -53,6 +54,10 @@ func (s *Service) checkAlerts() {
 			s.event("start", "the Linker Helper answers again")
 		}
 		s.alerts.helperSeen, s.alerts.helperOK = st != "", ok
+		if helperStale(true, true, st) && !s.alerts.staleNoted {
+			s.alerts.staleNoted = true
+			s.event("start", "the Linker Helper is from another Linker version: this version's core changes (Auto choosing a line per site, among others) are not active until it is updated (the app's Update button, or `linker helper update`)")
+		}
 	} else {
 		s.alerts.helperSeen = false
 	}

@@ -84,11 +84,26 @@ type Status struct {
 	// TUN: enhanced mode is on in the profile (a virtual network interface
 	// takes every app's traffic).
 	TUN bool `json:"tun,omitempty"`
+	// TUNNeedsAdmin: the profile wants enhanced mode, but this Windows app
+	// is not elevated, so the core is running in normal mode. The app shows
+	// a "Restart as administrator" action; there is no Helper on Windows.
+	TUNNeedsAdmin bool `json:"tun_needs_admin,omitempty"`
+	// Admin: this Windows app process is elevated (UAC). False elsewhere.
+	Admin bool `json:"admin,omitempty"`
+	// AdminSupported: this platform uses the elevated-app enhanced mode
+	// (Windows), so turning it on can restart Linker as administrator.
+	AdminSupported bool `json:"admin_supported,omitempty"`
 	// Helper is the Linker Helper that enhanced mode needs: "ready",
 	// "outdated" (it runs another Linker version; turning enhanced mode on
 	// upgrades it), "missing" (not installed or not running), or empty
 	// where enhanced mode is not available.
 	Helper string `json:"helper,omitempty"`
+	// HelperStale: enhanced mode is on and the core runs in a Linker Helper
+	// from another Linker version, so this version's core changes (Auto
+	// choosing a line per site, among others) are not active. POST
+	// /v1/helper/install updates it (the system asks for the
+	// administrator password) and reloads the core into it.
+	HelperStale bool `json:"helper_stale,omitempty"`
 	// HelperSetup is set where enhanced mode is possible but this Linker
 	// cannot install the helper itself (the CLI daemon, Linux): what a
 	// person runs to start it. Clients ask for it while Helper is not
@@ -109,6 +124,22 @@ type Status struct {
 	// kept their own choice send it once while this is false).
 	Accent       string `json:"accent,omitempty"`
 	AccentChosen bool   `json:"accent_chosen,omitempty"`
+	// RuleData is set while the running config waits for rule data Linker
+	// has no copy of yet (GeoIP / GeoSite, rule lists): their rules match
+	// nothing until it arrives. Absent when every set has a copy.
+	RuleData *RuleDataState `json:"rule_data,omitempty"`
+}
+
+// RuleDataState is the rule data the core runs without (Status.RuleData).
+type RuleDataState struct {
+	// Pending are the rule sets still missing, by the names GET
+	// /v1/rulesets shows (geoip-cn, a rule list's name, AS13335).
+	Pending []string `json:"pending"`
+	// Downloading: a download runs now. Linker tries directly, then
+	// through its own proxy, and tries again every minute.
+	Downloading bool `json:"downloading,omitempty"`
+	// Error is the last failed try's error, if any.
+	Error string `json:"error,omitempty"`
 }
 
 // Accents are the UI's accent colours; DefaultAccent is used until one is
@@ -304,6 +335,18 @@ type TestRequest struct {
 	TimeoutMS int      `json:"timeout_ms,omitempty"`
 }
 
+// GroupProbeRequest is POST /v1/groups/probe: time reaching Dest
+// (host:port) through every member of smart group Group, next to the
+// member the group uses for it now. With DryRun nothing is dialed.
+type GroupProbeRequest struct {
+	Group  string `json:"group"`
+	Dest   string `json:"dest"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+// GroupProbe is the answer to POST /v1/groups/probe.
+type GroupProbe = core.GroupProbe
+
 // TestResult is the answer to POST /v1/test, fastest first.
 type TestResult struct {
 	URL     string       `json:"url"`
@@ -451,6 +494,20 @@ type StartIssue struct {
 	Setting    string `json:"setting"` // listen, browser_listen, socks_listen or http_listen
 	Listen     string `json:"listen"`  // the busy address
 	FreeListen string `json:"free_listen,omitempty"`
+	// HolderPID and HolderName say which program listens on the busy
+	// address, where the system tells (lsof, /proc, the TCP table);
+	// HolderLinker: it is this Linker's own program, another copy of it
+	// that is still running.
+	HolderPID    int    `json:"holder_pid,omitempty"`
+	HolderName   string `json:"holder_name,omitempty"`
+	HolderLinker bool   `json:"holder_linker,omitempty"`
+}
+
+// AppShowRequest is POST /v1/app/show: a second launch of the Linker app
+// asks the running one to show its window and handle the launch's
+// arguments (linker:// links), then exits.
+type AppShowRequest struct {
+	Args []string `json:"args,omitempty"`
 }
 
 // HelperSetup tells a person how to start the Linker Helper themselves.

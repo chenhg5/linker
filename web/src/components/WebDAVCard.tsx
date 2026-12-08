@@ -24,6 +24,8 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
   const [passphrase, setPassphrase] = useState("");
   const [device, setDevice] = useState("");
   const [loaded, setLoaded] = useState(false);
+  // Not set up yet: only the header and a Set up button, the form folded.
+  const [open, setOpen] = useState(false);
   // Restore: the folder's backups, and the passphrase typed for one.
   const [files, setFiles] = useState<WebDAVFile[]>();
   const [listing, setListing] = useState(false);
@@ -117,8 +119,16 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
           <h2 className="font-semibold">{t("webdav.title")}</h2>
           <p className="mt-1 text-[12px] leading-relaxed text-muted">{t("webdav.hint")}</p>
         </div>
-        <Switch label={t("webdav.title")} on={d.enabled} disabled={!!busy || !configured} onChange={(v) => apply({ enabled: v })} />
+        {configured || open ? (
+          <Switch label={t("webdav.title")} on={d.enabled} disabled={!!busy || !configured} onChange={(v) => apply({ enabled: v })} />
+        ) : (
+          <button className="btn-ghost shrink-0" onClick={() => setOpen(true)} data-webdav-setup>
+            {t("webdav.setup")}
+          </button>
+        )}
       </div>
+      {(configured || open) && (
+      <>
       <div className="grid gap-3 text-[12.5px] sm:grid-cols-2">
         <label className="space-y-1 sm:col-span-2">
           <span className="text-muted">{t("webdav.url")}</span>
@@ -277,6 +287,8 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
         <p className="rounded-lg bg-bad/10 px-3 py-2 text-[12px] text-bad" role="alert">
           {t("webdav.failed", { n: d.failures ?? 1 })} {d.last_error}
         </p>
+      )}
+      </>
       )}
     </section>
   );

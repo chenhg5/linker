@@ -300,3 +300,48 @@ func TestWebConcurrentTries(t *testing.T) {
 		t.Fatalf("fails %+v, compared %d", f, compared)
 	}
 }
+
+// TestWebHeaderSession: behind a proxy that drops cookies (a myco page),
+// the sign-in answer carries the session id and the X-Linker-Session
+// header works in place of the cookie.
+func TestWebHeaderSession(t *testing.T) {
+	w, srv, _ := webTestServer(t)
+	if err := SetWebPassword(w.s.home, "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	c := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }} // no cookies
+	res, m := webDo(t, c, "POST", srv.URL+"/v1/web/login", `{"password":"correct horse"}`)
+	id, _ := m["session"].(string)
+	if res.StatusCode != 200 || len(id) != 64 {
+		t.Fatalf("login: %d %v", res.StatusCode, m)
+	}
+	if res, m := webDo(t, c, "GET", srv.URL+"/v1/app", ""); res.StatusCode != 401 || m["reason_code"] != "web.signed_out" {
+		t.Fatalf("no header: %d %v", res.StatusCode, m)
+	}
+	if res, m := webDo(t, c, "GET", srv.URL+"/v1/app", "", webHeader, "nope"); res.StatusCode != 401 {
+		t.Fatalf("wrong header: %d %v", res.StatusCode, m)
+	}
+	if res, m := webDo(t, c, "GET", srv.URL+"/v1/web/state", "", webHeader, id); res.StatusCode != 200 || m["signed_in"] != true {
+		t.Fatalf("state: %d %v", res.StatusCode, m)
+	}
+	if res, m := webDo(t, c, "GET", srv.URL+"/v1/app", "", webHeader, id); res.StatusCode != 200 || m["web"] != true {
+		t.Fatalf("with header: %d %v", res.StatusCode, m)
+	}
+	// The page and its files load without a session; the page only when
+	// it says its session comes in a header.
+	if res, _ := webDo(t, c, "GET", srv.URL+"/?session=header", ""); res.StatusCode != 200 {
+		t.Fatalf("page: %d", res.StatusCode)
+	}
+	if res, _ := webDo(t, c, "GET", srv.URL+"/", ""); res.StatusCode != http.StatusFound {
+		t.Fatalf("page without marker: %d", res.StatusCode)
+	}
+	if res, _ := webDo(t, c, "GET", srv.URL+"/v1/status?session=header", ""); res.StatusCode != 401 {
+		t.Fatalf("api with marker only: %d", res.StatusCode)
+	}
+	if res, _ := webDo(t, c, "POST", srv.URL+"/v1/web/logout", "", webHeader, id); res.StatusCode != 200 {
+		t.Fatalf("logout: %d", res.StatusCode)
+	}
+	if res, _ := webDo(t, c, "GET", srv.URL+"/v1/app", "", webHeader, id); res.StatusCode != 401 {
+		t.Fatalf("after logout: %d", res.StatusCode)
+	}
+}

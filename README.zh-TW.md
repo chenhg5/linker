@@ -46,6 +46,7 @@ Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以
 | **macOS · Apple 晶片與 Intel** | `Linker_<version>_macos.dmg` | 開啟磁碟映像檔，將 Linker 拖入「應用程式」。亦提供通用版與各晶片版本的 ZIP。 |
 | **Windows · x64** | `Linker_<version>_windows_amd64.exe` | 執行桌面 App，需要 Microsoft WebView2。 |
 | **Windows · ARM64** | `Linker_<version>_windows_arm64.exe` | ARM Windows 裝置使用此版本，需要 WebView2。 |
+| **Linux 伺服器（無桌面）· x64 / ARM64** | `linker_<version>_linux_<arch>.tar.gz` | `sudo ./linker-linux-<arch> server install`：安裝為 systemd 服務，用瀏覽器管理。見 [在 Linux 伺服器上執行 Linker](docs/linux-server.md)（英文）。 |
 | **命令列 · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` 壓縮檔 | 解壓縮程式，將其所在目錄加入 `PATH`。 |
 
 部分 macOS 建置使用 ad-hoc 簽章，部分 Windows 建置尚未簽章。安裝前請查看版本說明、核對校驗碼，並仔細閱讀作業系統的安全提示。Linker 提供用戶端軟體，節點或訂閱需由你自行合法取得。
@@ -86,7 +87,7 @@ linker group select --group Proxy --member "YOUR_NODE_NAME"
 | Windows | `%AppData%\linker` |
 | Linux | `~/.config/linker` |
 
-使用 `LINKER_HOME` 或 `--home` 可以指定其他目錄。桌面 App 在處理程序內執行 daemon；關閉視窗後仍會繼續執行，需要停止時請從選單列或系統匣結束程式。選單列（系統匣）選單還能切換模式、系統代理、增強模式和主要策略群組的線路（含延遲），顯示網速，並複製終端機代理指令。在 Windows 上，以滑鼠右鍵按一下工作列上的 Linker 圖示（或釘選到工作列的圖示）會顯示捷徑清單，提供同樣的常用命令：規則、全域和直連模式，開啟 Linker 和結束 Linker；參見 [Windows 捷徑清單](docs/windows-build.md#taskbar-jump-list)。
+使用 `LINKER_HOME` 或 `--home` 可以指定其他目錄。桌面 App 在處理程序內執行 daemon；關閉視窗後仍會繼續執行，需要停止時請從選單列或系統匣結束程式。選單列（系統匣）選單還能切換模式、系統代理、增強模式和主要策略群組的線路（含延遲），顯示網速，並複製終端機代理指令。其中的 **應用程式和網站** 子選單可以改每個有單獨線路的應用程式、網站類別、網站或規則清單（在應用程式和網站頁設定）用哪條線路，選項和這兩頁一樣：最多十列，最近十分鐘用過的應用程式排在前面，其餘按 **更多…** 開啟對應頁面。在 macOS 上，最上面一列是 **目前的應用程式**，也就是最前面的那個應用程式（需要 Linker 看過它連網），沒有單獨線路的應用程式也會顯示；macOS 告訴 Linker 哪個應用程式在最前面不需要任何權限。在 Windows 上，以滑鼠右鍵按一下工作列上的 Linker 圖示（或釘選到工作列的圖示）會顯示捷徑清單，提供同樣的常用命令：規則、全域和直連模式，開啟 Linker 和結束 Linker；參見 [Windows 捷徑清單](docs/windows-build.md#taskbar-jump-list)。
 
 系統代理涵蓋遵循該設定的應用程式。[main 分支的 macOS 增強模式](docs/enhanced-mode.md)透過虛擬網路介面（TUN）處理不遵循系統代理的應用程式流量，需安裝特權 helper 並取得管理員授權。它與瀏覽器擴充功能的 Profile 分流是不同的功能。
 

@@ -8,6 +8,8 @@ options:
   createIntermediateGroups: true
 settings:
   base:
+    # iPhone only for the first TestFlight builds; iPad ("1,2") returns
+    # once its layouts are tested.
     SWIFT_VERSION: "5.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
@@ -32,7 +34,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         INFOPLIST_FILE: App/Info.plist
         CODE_SIGN_ENTITLEMENTS: App/Linker.entitlements
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - target: LinkerTunnel
       - target: LinkerWidgets
@@ -55,7 +57,7 @@ targets:
         PRODUCT_NAME: LinkerTunnel
         INFOPLIST_FILE: Tunnel/Info.plist
         CODE_SIGN_ENTITLEMENTS: Tunnel/LinkerTunnel.entitlements
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - framework: Frameworks/Linkerkit.xcframework
         embed: false
@@ -79,7 +81,7 @@ targets:
         PRODUCT_NAME: LinkerWidgets
         INFOPLIST_FILE: Widgets/Info.plist
         CODE_SIGN_ENTITLEMENTS: Widgets/LinkerWidgets.entitlements
-        TARGETED_DEVICE_FAMILY: "1,2"
+        TARGETED_DEVICE_FAMILY: "1"
     dependencies:
       - sdk: NetworkExtension.framework
       - sdk: WidgetKit.framework

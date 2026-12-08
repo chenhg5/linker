@@ -93,7 +93,7 @@ func routes(s *Service) http.Handler {
 	})
 	// The desktop app answers /v1/app itself ({"app": true}, before this
 	// handler): here, a daemon outside the app says so.
-	h("GET /v1/app", func(r *http.Request) (any, error) { return map[string]bool{"app": false, "restart": false}, nil })
+	h("GET /v1/app", func(r *http.Request) (any, error) { return appInfo(s, false), nil })
 	h("POST /v1/core/start", func(r *http.Request) (any, error) {
 		var req api.StartRequest
 		if err := decode(r, &req); err != nil {
@@ -387,6 +387,16 @@ func routes(s *Service) http.Handler {
 		}
 		return s.SetTUN(req)
 	})
+	h("POST /v1/app/show", func(r *http.Request) (any, error) {
+		var req api.AppShowRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		if !s.ShowApp(req.Args) {
+			return nil, errorf(api.CodeUnsupported, "open the Linker app instead", "this Linker has no window (the CLI daemon)")
+		}
+		return map[string]bool{"shown": true}, nil
+	})
 	h("POST /v1/helper/install", func(r *http.Request) (any, error) {
 		if err := s.InstallHelper(); err != nil {
 			return nil, err
@@ -584,6 +594,13 @@ func routes(s *Service) http.Handler {
 			return nil, err
 		}
 		return s.SetGroup(req)
+	})
+	h("POST /v1/groups/probe", func(r *http.Request) (any, error) {
+		var req api.GroupProbeRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ProbeGroup(r.Context(), req)
 	})
 	h("POST /v1/groups/remove", func(r *http.Request) (any, error) {
 		var req api.GroupRemove
@@ -842,6 +859,8 @@ func (s *Service) Background(ctx context.Context) {
 				return
 			case <-t.C:
 				s.AutoUpdate(ctx)
+			case <-s.ruleKick:
+				s.fetchDueRuleSets(ctx)
 			}
 		}
 	})

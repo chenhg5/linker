@@ -148,8 +148,14 @@ rules:
         devices: { "192.0.2.20": [k * MB, k * 30 * MB], "192.0.2.21": [k * 100000, k * 2 * MB] },
       };
     };
+    // Hourly detail for the start day and the day after. The page's
+    // "Today" is the daemon's local day when the Data usage step runs, not
+    // when this fixture is written: a run that crosses midnight would
+    // otherwise find no hours for the new day, show "No data" and no chart.
+    const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const hours = {};
     for (const h of [Math.max(0, now.getHours() - 2), now.getHours()]) hours[`${date(now)}T${pad(h)}`] = bucket(1);
+    for (const h of [0, 1]) hours[`${date(tomorrow)}T${pad(h)}`] = bucket(1);
     fs.writeFileSync(path.join(home, "stats.json"), JSON.stringify({ version: 2, days: { [date(yesterday)]: bucket(3), [date(now)]: bucket(2) }, hours }), { mode: 0o600 });
   }
 
@@ -634,6 +640,29 @@ async function step(page, problems, shots, name, fn) {
   }
 }
 
+// viaLinker sends one plain HTTP request for site through Linker's proxy
+// port (listen, host:port). The lines point at a closed port, so the core
+// answers 502 and closes the connection; a fresh connection per request
+// (agent: false) keeps a later request from reusing that closing socket and
+// being reset before it reaches Linker. A request that fails on the client
+// side is logged with its host, so a lost request shows in the output.
+function viaLinker(listen, site) {
+  const host = listen.slice(0, listen.lastIndexOf(":"));
+  const port = Number(listen.slice(listen.lastIndexOf(":") + 1));
+  return new Promise((done) => {
+    const req = http.request({ host, port, method: "GET", path: `http://${site}/`, headers: { host: site }, agent: false }, (res) => {
+      res.resume();
+      res.on("end", () => done(res.statusCode));
+    });
+    req.on("error", (e) => {
+      console.log(`  request to ${site} through Linker failed: ${e.code || e.message}`);
+      done();
+    });
+    req.setTimeout(3000, () => req.destroy(new Error("no answer in 3s")));
+    req.end();
+  });
+}
+
 async function until(fn, what, ms = 8000) {
   const end = Date.now() + ms;
   let last;
@@ -655,6 +684,31 @@ async function interactions(browser, base, api, shots) {
     await page.waitForSelector("main h1");
   };
   try {
+    await step(page, problems, shots, "Apps: a route without host names still renders", async () => {
+      const endpoint = "**/v1/apps";
+      const iconEndpoint = "**/v1/apps/icon?*";
+      await page.route(iconEndpoint, (route) => route.fulfill({ status: 204 }));
+      await page.route(endpoint, (route) => route.fulfill({
+        json: {
+          apps: [{
+            name: "Hostless Route App",
+            path: "/fixtures/Hostless Route App",
+            match: "Hostless Route App",
+            route: "follow",
+            last_seen: new Date().toISOString(),
+            routes: [{ via: "DIRECT", count: 1, hosts: null }],
+          }],
+        },
+      }));
+      try {
+        await go("apps");
+        await page.getByText("Hostless Route App", { exact: true }).waitFor({ timeout: 8000 });
+      } finally {
+        await page.unroute(endpoint);
+        await page.unroute(iconEndpoint);
+      }
+    });
+
     await step(page, problems, shots, "sidebar: Advanced opens into labelled groups", async () => {
       await go("home");
       for (const label of ["Routing", "Monitoring", "Configuration"]) {
@@ -692,6 +746,40 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home: the main group on the smart Auto says Automatic and the line in use", async () => {
+      // The automatic group Linker makes is a smart group, which sing-box
+      // does not see as a group: Home must still say "Automatic" and name
+      // the line it uses, never the group as if it were a place.
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      try {
+        const members = (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy").members;
+        await api("POST", "/v1/groups/set", { group: { name: "Auto", type: "smart", include_all: true } });
+        await api("POST", "/v1/groups/set", { group: { name: "Proxy", type: "select", proxies: ["Auto", ...members] } });
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Auto" });
+        // The fixture's lines point at a closed port, so no health check
+        // passes and Auto may have no line yet: then Proxy reports none
+        // (never "Auto" as if it were a line), and Home says Automatic
+        // without a place. Once Auto has a line, Home names its place.
+        const proxy = async () => (await api("GET", "/v1/status")).groups.find((x) => x.name === "Proxy");
+        await until(async () => (await proxy())?.selected === "Auto", "Proxy on Auto");
+        await go("home");
+        const main = page.locator("main");
+        await until(async () => (await main.innerText()).includes("Automatic (fastest)"), "Home says Automatic");
+        const now = (await proxy()).now;
+        if (now === "Auto") throw new Error("Proxy reports the group Auto as its line");
+        const text = await main.innerText();
+        if (text.includes("Auto (picked automatically)")) throw new Error(`Home shows the group as a place: ${text.slice(0, 300)}`);
+        if (now && !text.includes("(picked automatically)")) throw new Error(`Home names no line though Auto is on ${now}: ${text.slice(0, 300)}`);
+        if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "home-smart-auto.png") });
+      } finally {
+        // Back on a line the saved profile has, then the saved profile:
+        // no saved choice is left naming a member that is gone.
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" }).catch(() => {});
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+      }
+    });
+
     await step(page, problems, shots, "Data usage: ranges, dimensions, one Other item, an item's curve", async () => {
       await go("stats");
       const items = page.locator("main [data-item]");
@@ -707,6 +795,9 @@ async function interactions(browser, base, api, shots) {
       await page.locator("main button", { hasText: /^Show all$/ }).click();
       await until(async () => (await title.innerText()) === "All traffic", "back to all traffic");
       await page.locator("main button", { hasText: /^Today$/ }).first().click();
+      // The hours the daemon gives for its own local day, as the page uses them.
+      const todayBuckets = (await api("GET", "/v1/stats/series?range=today")).buckets;
+      if (todayBuckets.length !== 24 || !todayBuckets.every((b, i) => b.endsWith(`T${String(i).padStart(2, "0")}`))) throw new Error(`today's buckets: ${todayBuckets.join(", ")}`);
       await until(async () => (await page.locator("main [data-chart] [aria-label]").count()) === 24, "24 hourly bars");
       await page.locator("main button", { hasText: /^By line$/ }).click();
       await until(async () => (await items.first().getAttribute("data-item")) === "Tokyo 01", "lines ranked");
@@ -726,16 +817,19 @@ async function interactions(browser, base, api, shots) {
       // Requests through Linker's own port; the lines point at a closed
       // port, so nothing leaves the machine, but each request is listed.
       const listen = (await api("GET", "/v1/status")).listen;
-      const [host, port] = [listen.slice(0, listen.lastIndexOf(":")), Number(listen.slice(listen.lastIndexOf(":") + 1))];
-      const via = (site) =>
-        new Promise((done) => {
-          const req = http.request({ host, port, method: "GET", path: `http://${site}/`, headers: { host: site } }, (res) => (res.resume(), res.on("end", done)));
-          req.on("error", done);
-          req.setTimeout(3000, () => (req.destroy(), done()));
-          req.end();
-        });
-      for (const site of ["a.example.com", "b.example.com", "c.example.com", "one.test", "two.test", "three.test"]) await via(site);
-      await until(async () => (await api("GET", "/v1/requests?limit=100")).requests.filter((r) => /example\.com|\.test$/.test(r.host)).length >= 6, "requests listed");
+      const via = (site) => viaLinker(listen, site);
+      const sites = ["a.example.com", "b.example.com", "c.example.com", "one.test", "two.test", "three.test"];
+      for (const site of sites) await via(site);
+      let missing = sites;
+      try {
+        await until(async () => {
+          const listed = new Set((await api("GET", "/v1/requests?limit=100")).requests.map((r) => r.host));
+          missing = sites.filter((s) => !listed.has(s));
+          return missing.length === 0;
+        }, "requests listed");
+      } catch (e) {
+        throw new Error(`${e.message}: not listed ${missing.join(", ")}`);
+      }
       // The lines' port is closed: each request failed, and says so with a
       // reason code and the line, never an address.
       await until(
@@ -857,6 +951,7 @@ async function interactions(browser, base, api, shots) {
         await go("backups");
         const card = page.locator("main [data-webdav]");
         await card.waitFor();
+        await card.locator("[data-webdav-setup]").click(); // not set up: the form is folded
         await card.locator("[data-webdav-url]").fill(davURL);
         await card.locator("[data-webdav-http]").waitFor(); // plain http: the warning shows
         await card.locator("[data-webdav-user]").fill("smoke");
@@ -904,7 +999,7 @@ async function interactions(browser, base, api, shots) {
       const exp = await api("POST", "/v1/profile/backup", { include_secrets: false });
       await api("POST", "/v1/nodes/remove", { names: [name] });
       const preview = await api("POST", "/v1/profile/restore/preview", { data: exp.data });
-      if (!preview.can_apply || !(preview.warning_details || []).some((w) => w.code === "missing_credentials" && w.params?.name === name)) throw new Error(`preview: ${JSON.stringify(preview.warning_details)}`);
+      if (!preview.can_apply || !(preview.warning_details || []).some((w) => w.code === "missing_credentials" && w.params?.name === name)) throw new Error(`preview: can_apply ${preview.can_apply}, issues ${JSON.stringify(preview.issues)}, warnings ${JSON.stringify(preview.warning_details)}`);
       await api("POST", "/v1/profile/restore", { preview_id: preview.preview_id });
       const nodes = (await api("GET", "/v1/nodes")).nodes;
       if (!nodes.some((n) => n.name === name && n.missing_credentials)) throw new Error("not marked");
@@ -931,14 +1026,7 @@ async function interactions(browser, base, api, shots) {
 
     await step(page, problems, shots, "Logs: level filter, search, pause counts new lines, copy, export report; secrets masked", async () => {
       const listen = (await api("GET", "/v1/status")).listen;
-      const [host, port] = [listen.slice(0, listen.lastIndexOf(":")), Number(listen.slice(listen.lastIndexOf(":") + 1))];
-      const via = (site) =>
-        new Promise((done) => {
-          const req = http.request({ host, port, method: "GET", path: `http://${site}/`, headers: { host: site } }, (res) => (res.resume(), res.on("end", done)));
-          req.on("error", done);
-          req.setTimeout(3000, () => (req.destroy(), done()));
-          req.end();
-        });
+      const via = (site) => viaLinker(listen, site);
       await via("logs-one.test");
       await until(async () => (await api("GET", "/v1/logs?source=core&level=error&limit=50")).logs.length > 0, "core errors logged");
       // The fixture's node password never reaches the log.
@@ -1527,7 +1615,7 @@ async function interactions(browser, base, api, shots) {
         if (r.request().method() === "POST") {
           const what = new URL(r.request().url()).pathname;
           posts.push(what);
-          if (what.endsWith("/download")) cur = { ...rel, downloading: true, progress: { done: 30, total: 100 } };
+          if (what.endsWith("/download")) cur = { ...rel, downloading: true, progress: { done: 15000000, total: 50000000 } };
           if (what.endsWith("/cancel")) cur = { ...rel };
         }
         return r.fulfill({ json: cur });
@@ -1561,7 +1649,7 @@ async function interactions(browser, base, api, shots) {
         await dlg.waitFor({ state: "detached" });
         // Update: progress with a percentage, and Cancel.
         await row.getByRole("button", { name: "Update", exact: true }).click();
-        await until(async () => (await row.getAttribute("data-update")) === "downloading" && (await row.locator("[data-progress]").innerText()) === "30%", "download progress");
+        await until(async () => (await row.getAttribute("data-update")) === "downloading" && (await row.locator("[data-progress]").innerText()) === "30% · 50 MB", "download progress");
         if (!posts.includes("/v1/update/download")) throw new Error(`posts: ${posts}`);
         await row.getByRole("button", { name: "Cancel" }).click();
         await until(async () => (await row.getAttribute("data-update")) === "newer", "cancelled");
@@ -2076,7 +2164,25 @@ async function ruleSets(browser, base, api, shots) {
       await card.getByText("SmokeList", { exact: true }).waitFor({ timeout: 8000 });
       await card.getByText(`127.0.0.1:${port}`).waitFor({ timeout: 5000 });
       await card.getByText("Not downloaded yet", { exact: false }).first().waitFor({ timeout: 5000 });
+      // The start fetched it at once and failed: the card says so, with a retry.
+      const banner = card.getByTestId("rule-data");
+      await banner.getByText("Could not download SmokeList yet", { exact: false }).waitFor({ timeout: 10000 });
+      await banner.getByRole("button", { name: "Try now" }).waitFor({ timeout: 2000 });
       await leaks();
+      for (const theme of THEMES)
+        for (const width of WIDTHS) {
+          const p2 = await newPage(browser, base, theme, width, () => `rule sets ${theme} ${width}`);
+          try {
+            await p2.page.evaluate(() => (location.hash = "rules"));
+            await p2.page.reload();
+            const c2 = p2.page.getByRole("region", { name: "Rule sets and Geo data" });
+            await c2.getByTestId("rule-data").waitFor({ timeout: 8000 });
+            await c2.screenshot({ path: path.join(shots, `rulesets-pending-${theme}-${width}.png`) });
+            if (p2.problems.length) throw new Error(`${theme} ${width}: ${p2.problems.join("; ")}`);
+          } finally {
+            await p2.ctx.close();
+          }
+        }
     });
 
     await step(page, problems, shots, "rule sets: a first copy asks before restarting the core", async () => {
@@ -2090,6 +2196,7 @@ async function ruleSets(browser, base, api, shots) {
       await until(async () => (await card.innerText()).includes("1 rule") && !(await card.innerText()).includes("Not downloaded"), "the list's first copy", 15000);
       const r = (await api("GET", "/v1/rulesets")).rule_sets.find((x) => x.name === "SmokeList");
       if (r?.loaded !== "local") throw new Error(`loaded = ${r?.loaded}`);
+      await until(async () => (await card.getByTestId("rule-data").count()) === 0, "the missing-data note to go", 8000);
       await leaks();
       await card.screenshot({ path: path.join(shots, "rulesets-card.png") });
     });
@@ -2190,6 +2297,66 @@ async function languageAndKeys(browser, base, api, shots) {
       const rest = problems.filter((p) => !/v1\/status|ERR_CONNECTION_REFUSED|Failed to load resource/.test(p));
       problems.length = 0;
       problems.push(...rest);
+    });
+    await step(page, problems, shots, "an outdated Linker Helper in enhanced mode: Home asks to update it, other pages say so, Later hides it until the next start", async () => {
+      // Simulated: the smoke daemon has no helper.
+      let stale = true;
+      let installs = 0;
+      const status = async (r) => {
+        const res = await r.fetch();
+        const json = await res.json();
+        if (stale) Object.assign(json, { tun: true, helper: "outdated", helper_stale: true });
+        return r.fulfill({ response: res, json });
+      };
+      const install = async (r) => {
+        installs++;
+        stale = false;
+        const res = await r.fetch({ url: r.request().url().replace("/v1/helper/install", "/v1/status"), method: "GET" });
+        return r.fulfill({ response: res, json: await res.json() });
+      };
+      // Which stage failed, in the error.
+      const at = (what, p) => p.catch((e) => {
+        throw new Error(`${what}: ${e.message}`);
+      });
+      // In-app navigation (a reload would start the app again).
+      const nav = (label) => page.locator("aside button", { hasText: label }).first().click();
+      await page.route("**/v1/status", status);
+      await page.route("**/v1/helper/install", install);
+      try {
+        await page.goto(`${base}/#home`);
+        await page.reload();
+        const banner = page.locator("[data-testid=helper-stale]");
+        await at("banner on Home", banner.waitFor({ timeout: 10000 }));
+        await banner.getByText("The Linker Helper is from an older version", { exact: true }).waitFor();
+        await page.screenshot({ path: path.join(shots, "helper-stale-home.png") });
+        for (const label of ["Apps", "Lines", "Policy groups"]) {
+          await nav(label);
+          await at(`outdated-helper note on ${label}`, page.locator("main [data-testid=helper-stale-note]").waitFor({ timeout: 10000 }));
+        }
+        // Later: gone for this session.
+        await nav("Home");
+        await at("banner back on Home", banner.waitFor());
+        await banner.getByRole("button", { name: "Later" }).click();
+        await at("banner gone after Later", banner.waitFor({ state: "detached" }));
+        await nav("Apps");
+        await page.locator("main [data-testid=helper-stale-note]").waitFor();
+        await nav("Home");
+        await page.locator("main h1").waitFor();
+        if (await banner.count()) throw new Error("the banner came back in the same session after Later");
+        // The next start asks again; Update now updates and the banner goes.
+        await page.reload();
+        await at("banner after a restart", banner.waitFor({ timeout: 10000 }));
+        await banner.getByRole("button", { name: "Update now" }).click();
+        await at(`banner gone after Update now (installs ${installs})`, banner.waitFor({ state: "detached", timeout: 10000 }));
+        if (installs !== 1) throw new Error(`helper install called ${installs} times`);
+        await at("toast after the update", page.getByText("Linker Helper updated; this version's fixes are active now").waitFor());
+        await nav("Apps");
+        await page.locator("main h1").waitFor();
+        if (await page.locator("main [data-testid=helper-stale-note]").count()) throw new Error("the Apps note stayed after the update");
+      } finally {
+        await page.unroute("**/v1/status", status);
+        await page.unroute("**/v1/helper/install", install);
+      }
     });
     await step(page, problems, shots, "linker:// links: the app asks first; allow with remember, Esc cancels, Settings revokes", async () => {
       // The desktop app's routes, simulated: the CLI daemon has none.
@@ -2304,6 +2471,28 @@ async function languageAndKeys(browser, base, api, shots) {
       await page.reload();
       await page.getByRole("switch").first().waitFor();
       if (await page.getByRole("switch", { name: "Open clash:// links" }).count()) throw new Error("the switch shows without the app");
+    });
+    await step(page, problems, shots, "a server's service (linker server install): desktop-only items give way to a note", async () => {
+      await page.route("**/v1/app", (r) => r.fulfill({ json: { app: false, restart: false, server: true } }));
+      await page.goto(`${base}/#overview`);
+      await page.reload();
+      await page.locator("[data-server-proxy]").waitFor({ timeout: 8000 });
+      if (await page.getByRole("switch", { name: "System proxy" }).count()) throw new Error("the system proxy switch shows on a server");
+      await page.locator("[data-server-proxy]").click();
+      await until(async () => page.url().includes("#devices"), "Devices opened");
+      await page.goto(`${base}/#settings`);
+      await page.reload();
+      await page.locator("[data-server-note]").waitFor({ timeout: 8000 });
+      for (const name of ["Open at login", "Enhanced mode"]) {
+        if (await page.getByRole("switch", { name, exact: true }).count()) throw new Error(`${name} shows on a server`);
+      }
+      if (await page.locator("[data-advanced-tun]").count()) throw new Error("the TUN settings show on a server");
+      await page.locator("[data-server-note]").scrollIntoViewIfNeeded();
+      await page.screenshot({ path: path.join(shots, "settings-server.png") });
+      await page.unroute("**/v1/app");
+      // Not a server: the switches are back.
+      await page.reload();
+      await page.getByRole("switch", { name: "Open at login" }).waitFor({ timeout: 8000 });
     });
 
     await step(page, problems, shots, "dialogs: focus moves in, Tab stays inside, Esc closes and gives focus back", async () => {

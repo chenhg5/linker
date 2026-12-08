@@ -5,6 +5,7 @@ import { api, type GroupState, type NodeInfo } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
+import { HelperStaleNote } from "../components/Enhanced";
 import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
 import { Flag } from "../components/Flag";
 import { countryName, placeOf } from "../region";
@@ -131,6 +132,7 @@ export default function Policies() {
         </button>
       </PageHeader>
       <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-10 pb-10">
+        <HelperStaleNote />
         {groups.length === 0 && (
           <Empty icon={<Layers size={28} />} title={t("pol.empty")}>
             {t("pol.emptyBody")}
@@ -310,6 +312,8 @@ function GroupCard({
   const switchWhy = () => {
     const sw = g.last_switch;
     if (!sw) return "";
+    if (!sw.from) return /first to connect/.test(sw.reason) ? t("pol.firstConnect") : t("pol.firstHealth");
+    if (/is not tested yet/.test(sw.reason)) return t("pol.switchTested", { from: sw.from, to: sw.to });
     if (!sw.failover) return t("pol.switchBetter", { from: sw.from, to: sw.to });
     const fails = /is down \((\d+) connection failures in a row\)/.exec(sw.reason);
     if (fails) return t("pol.switchDownFailures", { from: sw.from, n: fails[1] });
@@ -376,13 +380,18 @@ function GroupCard({
       </div>
       {g.last_switch && (
         <p className="-mt-1.5 mb-3 truncate text-[12px] text-muted" title={g.last_switch.reason} data-group-switch>
-          {t("pol.lastSwitch", {
+          {t(g.last_switch.from ? "pol.lastSwitch" : "pol.firstPick", {
             time: new Date(g.last_switch.at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
             from: g.last_switch.from,
             to: g.last_switch.to,
           })}
           {" · "}
           {switchWhy()}
+        </p>
+      )}
+      {!!g.site_moves && (
+        <p className="-mt-1.5 mb-3 truncate text-[12px] text-muted" data-site-moves>
+          {t("pol.siteMoves", { n: g.site_moves })}
         </p>
       )}
       {many && (

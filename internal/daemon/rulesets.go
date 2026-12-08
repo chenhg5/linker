@@ -21,10 +21,11 @@ import (
 // IP-ASN data its rules use, and the GeoIP / GeoSite data (geoip-cn,
 // geosite-apple) the compiler adds. Linker downloads all of them to
 // <home>/rulesets and the core loads its copies from there, reloading a
-// file in place when it changes: an update cuts no connection. A geo set
-// Linker has no copy of yet is downloaded by the core itself; once Linker
-// has one it is used from the next reload on, and for as long as it exists
-// (a failed update keeps it).
+// file in place when it changes: an update cuts no connection. A set
+// Linker has no copy of yet is an empty stand-in, so the core starts at
+// once whatever the network; Linker fetches it in the background (directly,
+// then through its own proxy) and its first copy reloads the core one time.
+// A copy is used for as long as it exists (a failed update keeps it).
 
 // GeoRuleSetEvery is how often the geo data updates.
 var GeoRuleSetEvery = 72 * time.Hour
@@ -135,9 +136,6 @@ func (s *Service) loaded(t ruleSetTarget) string {
 			return "local"
 		}
 	}
-	if t.kind == "geoip" || t.kind == "geosite" || (t.kind == "list" && t.format != "" && t.format != profile.RuleSetList) {
-		return "core"
-	}
 	return "waiting"
 }
 
@@ -178,8 +176,9 @@ func (s *Service) UpdateRuleSets(ctx context.Context, req api.RuleSetUpdate) (ap
 }
 
 // updateRuleSets is UpdateRuleSets; explicit is false for the background
-// updates, which do not reload the core to switch a geo set from the
-// core's download to Linker's copy (that waits for the next reload).
+// updates, which reload the core only for a set's first copy (replacing
+// its empty stand-in), not for a geo copy in a new format (that waits for
+// the next reload).
 func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, explicit bool) (api.RuleSetUpdateResult, error) {
 	s.mu.Lock()
 	all := s.ruleSetTargets(s.prof)
@@ -217,6 +216,8 @@ func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, expli
 	}
 	s.updMu.Lock()
 	defer s.updMu.Unlock()
+	s.ruleBusy.Store(true)
+	defer s.ruleBusy.Store(false)
 	for _, t := range todo {
 		item := api.RuleSetUpdateItem{Name: t.name}
 		l, err := s.fetchRuleSet(ctx, t)
@@ -250,14 +251,16 @@ func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, expli
 	var first []string
 	for _, t := range all {
 		if a, b := s.compiledFiles[t.key], cur[t.key]; a != b && b.Path != "" {
+			// A first copy replaces an empty stand-in: load it now. A geo
+			// copy in a new format waits for the next reload unless asked.
 			geo := t.kind == "geoip" || t.kind == "geosite"
-			if explicit || !geo {
+			if explicit || !geo || a.Path == "" {
 				first = append(first, t.name)
 			}
 		}
 	}
 	if len(first) == 0 {
-		return out, nil // new geo copies wait for the next reload
+		return out, nil // geo copies in a new format wait for the next reload
 	}
 	if _, err := s.apply(s.prof, false, sum(api.SumRuleListsUpdated, "rule lists downloaded")); err != nil {
 		return out, err
@@ -296,8 +299,45 @@ func (s *Service) fetchRuleSet(ctx context.Context, t ruleSetTarget) (*ruleset.L
 	return l, nil
 }
 
+// ruleDataState is Status.RuleData: the sets the running config stands in
+// for that still have no copy. Callers hold s.mu.
+func (s *Service) ruleDataState() *api.RuleDataState {
+	if !s.core.Running() || len(s.runPending) == 0 {
+		return nil
+	}
+	var st api.RuleDataState
+	for _, key := range s.runPending {
+		m := s.ruleListMeta(key)
+		if m.Format != "" {
+			continue
+		}
+		st.Pending = append(st.Pending, ruleSetDisplayName(key))
+		if st.Error == "" {
+			st.Error = m.Error
+		}
+	}
+	if len(st.Pending) == 0 {
+		return nil
+	}
+	st.Downloading = s.ruleBusy.Load()
+	return &st
+}
+
+// ruleSetDisplayName is the name GET /v1/rulesets shows for a cache key.
+func ruleSetDisplayName(key string) string {
+	switch {
+	case profile.IsGeoRuleSet(key):
+		return strings.TrimPrefix(key, profile.GeoRuleSetPrefix)
+	case profile.IsASNRuleSet(key):
+		return "AS" + strings.TrimPrefix(key, profile.ASNRuleSetPrefix)
+	}
+	return key
+}
+
 // dueRuleSets are the rule sets to download now: never downloaded, or
-// older than their interval; a failed try waits ten minutes.
+// older than their interval. A failed try waits ten minutes, or one
+// minute for a set Linker has no copy of yet (its rules match nothing
+// meanwhile; once a line works the next try goes through it).
 func (s *Service) dueRuleSets() []string {
 	s.mu.Lock()
 	all := s.ruleSetTargets(s.prof)
@@ -306,7 +346,11 @@ func (s *Service) dueRuleSets() []string {
 	now := time.Now()
 	for _, t := range all {
 		m := s.ruleListMeta(t.key)
-		if m.Error != "" && now.Sub(m.TriedAt) < 10*time.Minute {
+		wait := 10 * time.Minute
+		if m.Format == "" {
+			wait = time.Minute
+		}
+		if m.Error != "" && now.Sub(m.TriedAt) < wait {
 			continue
 		}
 		if m.Format == "" || now.Sub(m.UpdatedAt) >= t.every() {

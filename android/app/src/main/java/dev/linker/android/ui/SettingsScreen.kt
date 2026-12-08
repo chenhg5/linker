@@ -42,7 +42,11 @@ import androidx.compose.ui.unit.dp
 import dev.linker.android.AppLabels
 import dev.linker.android.AppState
 import dev.linker.android.R
+import dev.linker.android.SCOPE_ALL
+import dev.linker.android.SCOPE_SUB
 import dev.linker.android.Subscription
+import dev.linker.android.orphanScopes
+import dev.linker.android.overrideScope
 import dev.linker.android.looksLikeSubscription
 import kotlinx.coroutines.launch
 import java.time.Duration
@@ -71,6 +75,7 @@ fun SettingsScreen(state: AppState, labels: AppLabels, onOpenGuide: () -> Unit =
         "rules" -> return RulesScreen(state) { page = null }
         "modules" -> return ModulesScreen(state) { page = null }
     }
+    page?.takeIf { it.startsWith("ovr:") }?.let { return OverridesScreen(state, it.removePrefix("ovr:")) { page = null } }
 
     LaunchedEffect(Unit) { state.refreshSubscriptions() }
 
@@ -86,6 +91,20 @@ fun SettingsScreen(state: AppState, labels: AppLabels, onOpenGuide: () -> Unit =
                 OutlinedButton(onClick = { adding = AddLines.Paste }, enabled = !state.busy) { Text(stringResource(R.string.paste_links)) }
             }
             val subs = state.subscriptions
+            // Overrides for every subscription, and those whose subscription
+            // is gone, above the subscriptions as on the desktop and iOS: only
+            // when there are some.
+            overrideScope(state.overrides, SCOPE_ALL)?.let { o ->
+                OverrideScopeRow(stringResource(R.string.ovr_scope_all), o) { page = "ovr:$SCOPE_ALL" }
+                HorizontalDivider()
+            }
+            orphanScopes(state.overrides, subs.map { it.name }).forEach { name ->
+                val sub = SCOPE_SUB + name
+                overrideScope(state.overrides, sub)?.let { o ->
+                    OverrideScopeRow(name, o, note = stringResource(R.string.ovr_orphan)) { page = "ovr:$sub" }
+                    HorizontalDivider()
+                }
+            }
             if (subs.isEmpty()) {
                 Text(stringResource(R.string.sub_empty), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(R.string.sub_empty_body), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -97,6 +116,9 @@ fun SettingsScreen(state: AppState, labels: AppLabels, onOpenGuide: () -> Unit =
                         onUpdate = { scope.launch { state.run { updateSubscriptions(listOf(s.name)) } } },
                         onRemove = { dialog = Dialog.Remove(s.name) },
                     )
+                    // Its overrides (read only), when it has some.
+                    val sub = SCOPE_SUB + s.name
+                    overrideScope(state.overrides, sub)?.let { o -> OverrideScopeRow(null, o, indent = true) { page = "ovr:$sub" } }
                 }
                 TextButton(onClick = { scope.launch { state.run { updateSubscriptions() } } }, enabled = !state.busy) {
                     Text(stringResource(R.string.sub_update_all))

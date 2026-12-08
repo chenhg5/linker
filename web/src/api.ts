@@ -29,6 +29,9 @@ export interface GroupState {
   // Smart groups: each member's score (numbers only) and the latest switch.
   scores?: Record<string, MemberScore>;
   last_switch?: GroupSwitch;
+  // Smart groups: how many sites moved to a line faster for them in the
+  // last hour (a count; never which sites).
+  site_moves?: number;
 }
 
 export interface MemberScore {
@@ -73,8 +76,18 @@ export interface Status {
   warnings?: string[];
   nicknames?: Record<string, string>;
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
-  tun?: boolean; // enhanced mode
+  tun?: boolean; // enhanced mode (the saved choice)
+  // Windows: enhanced mode is saved, but this app is not elevated, so the
+  // core runs in normal mode until the person restarts as administrator.
+  tun_needs_admin?: boolean;
+  // Windows: this app process holds administrator rights (UAC).
+  admin?: boolean;
+  // Windows: enhanced mode works by restarting the app elevated.
+  admin_supported?: boolean;
   helper?: "ready" | "outdated" | "missing" | ""; // the Linker Helper enhanced mode needs
+  // Enhanced mode is on and the core runs in an outdated Linker Helper:
+  // this version's core changes are not active until it is updated.
+  helper_stale?: boolean;
   // Set when this Linker cannot install the helper itself (CLI daemon, Linux):
   // the command a person runs, and whether it installs a service or keeps running.
   helper_setup?: { command: string; mode: "install" | "run" };
@@ -92,6 +105,15 @@ export interface Status {
   // Absent from Linkers older than the setting.
   accent?: string;
   accent_chosen?: boolean;
+  // Rule data the running core waits for (no copy yet: its rules match
+  // nothing meanwhile); absent when every rule set has a copy.
+  rule_data?: RuleDataState;
+}
+
+export interface RuleDataState {
+  pending: string[]; // names as GET /v1/rulesets shows them
+  downloading?: boolean;
+  error?: string; // the last failed try
 }
 
 // LineSource is the lines added by hand (id "profile") or a subscription
@@ -137,6 +159,11 @@ export interface StartIssue {
   setting: "listen" | "browser_listen" | "socks_listen" | "http_listen" | "";
   listen: string;
   free_listen?: string;
+  // The program listening on the busy address, where the system tells;
+  // holder_linker: another copy of Linker itself.
+  holder_pid?: number;
+  holder_name?: string;
+  holder_linker?: boolean;
 }
 
 
@@ -746,7 +773,7 @@ export interface AppInfo {
   matches?: string[];
   route?: string; // follow, auto, proxy, direct, a country code, or custom
   background?: boolean;
-  routes?: { via: string; count: number; hosts: string[] }[]; // open connections by where they go // a command-line tool or system service, not an app people open
+  routes?: { via: string; count: number; hosts: string[] | null }[]; // open connections by where they go
   last_seen: string;
   last_host?: string;
   via?: string;
@@ -800,6 +827,37 @@ export interface UnlockCheck {
   pending?: Record<string, string[]>; // dry run: what would be asked
 }
 
+// The LAN web UI behind a proxy that drops cookies (a myco page): the
+// sign-in page keeps the session id for this tab, and every request sends
+// it in a header.
+const sessionKey = "linker.session";
+function sessionHeaders(): Record<string, string> {
+  try {
+    const s = sessionStorage.getItem(sessionKey);
+    return s ? { "X-Linker-Session": s } : {};
+  } catch {
+    return {};
+  }
+}
+export function signedOut() {
+  try {
+    sessionStorage.removeItem(sessionKey);
+  } catch {
+    // nothing kept
+  }
+  location.assign("/login");
+}
+
+// blobBase64 is a blob's bytes in base64 (for the app's save route).
+function blobBase64(b: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ""));
+    r.onerror = () => reject(r.error);
+    r.readAsDataURL(b);
+  });
+}
+
 // timeoutMs, when set, gives up on a request that gets no answer (a stuck
 // daemon), failing with a TypeError like a network error.
 async function call<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
@@ -809,7 +867,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs?:
   try {
     res = await fetch(path, {
       method,
-      headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+      headers: { ...sessionHeaders(), ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
       signal: ctl?.signal,
     });
@@ -828,7 +886,7 @@ async function call<T>(method: string, path: string, body?: unknown, timeoutMs?:
   if (!res.ok) {
     const e = data as ApiError | undefined;
     // The LAN web UI (a router): the session ended, so sign in again.
-    if (res.status === 401 && e?.reason_code === "web.signed_out") location.assign("/login");
+    if (res.status === 401 && e?.reason_code === "web.signed_out") signedOut();
     throw new LinkerError(e?.error ? e : { error: "internal", message: `HTTP ${res.status}`, retryable: res.status >= 500 });
   }
   return data as T;
@@ -888,7 +946,10 @@ export const api = {
   // web: the LAN web UI of `linker daemon run --web-addr` (a router).
   hotkeys: () => call<Hotkeys>("GET", "/v1/app/hotkeys", undefined, 5000),
   setHotkey: (action: string, key: string) => call<Hotkeys>("PATCH", "/v1/app/hotkeys", { action, key }, 10000),
-  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; hotkeys?: boolean; web?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; hotkeys?: boolean; save?: boolean; lang?: boolean; web?: boolean; server?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  // The app only: the language chosen in Settings ("system" follows the
+  // system), for the tray menu, notifications and prompts.
+  setAppLang: (lang: string) => call<{ lang: string }>("PUT", "/v1/app/lang", { lang }),
   webLogout: () => call<{ signed_in: boolean }>("POST", "/v1/web/logout"),
   // The desktop app only (null elsewhere): whether clash:// links (providers'
   // one-click import) open Linker; docs/links.md.
@@ -899,6 +960,30 @@ export const api = {
   setNotifications: (settings: Record<string, boolean>) => call<Notifications>("PATCH", "/v1/notifications", { settings }),
   // In the app only: ask the system for permission to notify (macOS asks once).
   authorizeNotifications: () => call<{ authorized: boolean }>("POST", "/v1/app/notifications/authorize").catch(() => null),
+  // saveFile saves a file the UI made: in the app through the system's
+  // Save dialog (its web view saves no downloads), in a browser as a
+  // download. path is where the app saved it; canceled, that the person
+  // closed the dialog.
+  saveFile: async (filename: string, content: string | Blob): Promise<{ path?: string; canceled?: boolean; browser?: boolean }> => {
+    const info = await api.appInfo();
+    if (!info?.save) {
+      const blob = typeof content === "string" ? new Blob([content], { type: "application/json" }) : content;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      return { browser: true };
+    }
+    const body: { filename: string; data?: string; data_base64?: string } = { filename };
+    if (typeof content === "string") body.data = content;
+    else body.data_base64 = await blobBase64(content);
+    return call<{ path?: string; canceled?: boolean }>("POST", "/v1/app/save", body);
+  },
+  revealFile: (path: string) => call<{ revealed: boolean }>("POST", "/v1/app/reveal", { path }),
   restartApp: () => call<{ restarting: boolean }>("POST", "/v1/app/restart", {}, 10000),
   // A linker:// link waiting to be allowed (app only; undefined when none).
   pendingLink: () => call<PendingLink | undefined>("GET", "/v1/app/action", undefined, 3000),
@@ -957,11 +1042,11 @@ export const api = {
   // diagnosticsZip is the support report as a zip (diagnostics.json and
   // logs.txt), with the file name the daemon suggests.
   diagnosticsZip: async (): Promise<{ blob: Blob; filename: string }> => {
-    const res = await fetch("/v1/diagnostics?format=zip");
+    const res = await fetch("/v1/diagnostics?format=zip", { headers: sessionHeaders() });
     if (!res.ok) {
       const e = (await res.json().catch(() => undefined)) as ApiError | undefined;
       // The LAN web UI: the session ended, so sign in again (as call does).
-      if (res.status === 401 && e?.reason_code === "web.signed_out") location.assign("/login");
+      if (res.status === 401 && e?.reason_code === "web.signed_out") signedOut();
       throw new LinkerError(e?.error ? e : { error: "internal", message: `HTTP ${res.status}`, retryable: res.status >= 500 });
     }
     const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "linker-diagnostics.zip";
@@ -972,6 +1057,11 @@ export const api = {
   stop: () => call<Change>("POST", "/v1/core/stop"),
   setMode: (mode: string) => call<Change>("POST", "/v1/mode", { mode }),
   setTUN: (enabled: boolean) => call<Change>("POST", "/v1/tun", { enabled }),
+  // Installs or updates the Linker Helper (the system asks for the
+  // administrator password) and starts the core in it again.
+  installHelper: () => call<Status>("POST", "/v1/helper/install"),
+  // Windows: ask for UAC and restart Linker elevated; enhanced mode follows.
+  restartAsAdmin: () => call<{ restarting: boolean }>("POST", "/v1/app/restart-as-admin"),
   update: (force = false) => call<UpdateInfo>("GET", force ? "/v1/update?force=1" : "/v1/update"),
   installUpdate: () => call<UpdateInfo>("POST", "/v1/update/install", {}),
   downloadUpdate: () => call<UpdateInfo>("POST", "/v1/update/download", {}),

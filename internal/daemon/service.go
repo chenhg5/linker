@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"maps"
 	"net"
 	"net/http"
@@ -30,6 +31,7 @@ import (
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
+	"github.com/chenhg5/linker/internal/elevation"
 	"github.com/chenhg5/linker/internal/migration"
 	"github.com/chenhg5/linker/internal/netaudit"
 	"github.com/chenhg5/linker/internal/netinfo"
@@ -89,6 +91,9 @@ type Config struct {
 	// NoUpdates, when set, says why this build does not look for updates
 	// (a preview build).
 	NoUpdates string
+	// Server: the daemon runs as a service on a server without a desktop
+	// (`linker server install`); the web UI hides what needs one.
+	Server bool
 	// UpdateAPI overrides update.DefaultAPI (tests).
 	UpdateAPI string
 	// Platform is "" on a desktop, or PlatformIOS / PlatformAndroid when
@@ -208,12 +213,15 @@ type Service struct {
 	appExe         string
 	// installHelper installs the Linker Helper (Config.InstallHelper).
 	installHelper func() error
+	// appShow shows the desktop app's window for a second launch (SetAppShow).
+	appShow       func(args []string)
 	helperSetup   api.HelperSetup
 	installUpdate func(path string) error
 	// gatewayOn mirrors prof.GatewayOn() for readers that do not hold mu
 	// (usage sampling): LAN devices then arrive through the TUN inbound.
 	gatewayOn atomic.Bool
 	noUpdates string
+	server    bool // runs as a server's service (Config.Server)
 	updateAPI string
 	update    updateState
 	core      core.Core
@@ -294,6 +302,13 @@ type Service struct {
 	// builtGeo are the geo sets of the latest build: a preview's are not
 	// recorded, only those of a build the core loads.
 	builtGeo []compile.GeoSet
+	// builtPending are the rule sets the latest build stands in for (no
+	// copy yet); runPending those of the config the core runs.
+	builtPending, runPending []string
+	// ruleKick asks the background loop to fetch pending rule data now.
+	ruleKick chan struct{}
+	// ruleBusy is set while rule data downloads.
+	ruleBusy atomic.Bool
 	// updMu lets one rule set or rule list update run at a time.
 	updMu sync.Mutex
 	// storeMu guards writing a rule set copy and its metadata.
@@ -378,7 +393,7 @@ func New(cfg Config) (*Service, error) {
 		return nil, errors.New("daemon: no core")
 	}
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
-		noUpdates: cfg.NoUpdates, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing(),
+		noUpdates: cfg.NoUpdates, server: cfg.Server, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing(),
 		secrets: cfg.Secrets}
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
 	s.netChanged = make(chan struct{}, 1)
@@ -434,8 +449,13 @@ func New(cfg Config) (*Service, error) {
 		s.sys = osProxy{}
 	}
 	if s.http == nil {
-		s.http = &http.Client{Timeout: 30 * time.Second}
+		// A server that never answers (a blocked host) is given up on
+		// after 20 seconds, so a download moves on to Linker's own proxy.
+		tr := http.DefaultTransport.(*http.Transport).Clone()
+		tr.ResponseHeaderTimeout, tr.TLSHandshakeTimeout = 20*time.Second, 15*time.Second
+		s.http = &http.Client{Timeout: 30 * time.Second, Transport: tr}
 	}
+	s.ruleKick = make(chan struct{}, 1)
 	if err := os.MkdirAll(s.home, 0o700); err != nil {
 		return nil, err
 	}
@@ -452,7 +472,7 @@ func New(cfg Config) (*Service, error) {
 		return nil, err
 	}
 	if migrateAutoGroups(p) {
-		// Linker's own automatic groups now pick by measured speed.
+		// Linker's own automatic groups now choose per destination.
 		if err := p.Save(s.profilePath()); err != nil {
 			return nil, err
 		}
@@ -462,6 +482,11 @@ func New(cfg Config) (*Service, error) {
 	s.rev = revision(p)
 	if b, err := os.ReadFile(s.statePath()); err == nil {
 		_ = json.Unmarshal(b, &s.st)
+		// A choice saved for a group that now picks by itself (Linker's
+		// Auto, once a speed-picked select group) is dropped.
+		if s.st.Selected != nil {
+			s.st.Selected = selectOnly(p, s.st.Selected)
+		}
 	}
 	s.notes.settings = maps.Clone(s.st.Notifications)
 	for _, sub := range p.Subscriptions {
@@ -555,6 +580,10 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		return nil, nil, nil, errorf(api.CodeInvalid, "fix the overrides; `linker profile check` shows every problem", "%v", errors.Join(errs...))
 	}
 	p = s.withOverlay(p)
+	// Windows: enhanced mode is saved but this launch is not elevated. Start
+	// in normal mode rather than fail or prompt at login; the app offers
+	// "Restart as administrator". The profile keeps its TUN intent.
+	p = s.effectiveProfile(p)
 	if c := s.ovr.owner.Clashes; len(c) > 0 {
 		var errs []error
 		for _, w := range c {
@@ -597,6 +626,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
 	s.builtGeo = res.GeoSets // recorded when this build is loaded (startCore)
+	s.builtPending = res.Pending
 	// Override warnings (operations matching nothing now, fields a node
 	// does not use, certificate checks turned off) and keys this version
 	// does not know are shown with the compile warnings.
@@ -749,6 +779,7 @@ type switcher interface {
 // pickCore runs the next start in the Linker Helper when p asks for
 // enhanced mode, in-process otherwise. Callers hold s.mu.
 func (s *Service) pickCore(p *profile.Profile) error {
+	p = s.effectiveProfile(p)
 	sw, ok := s.core.(switcher)
 	if !ok {
 		if p.TUN && !s.mobile() {
@@ -760,7 +791,11 @@ func (s *Service) pickCore(p *profile.Profile) error {
 	remote := s.wantRemote(p)
 	if err := sw.UseRemote(remote); err != nil {
 		if errors.Is(err, dual.ErrNoHelper) {
-			return actFirst(errorf(api.CodeUnavailable, "install the Linker Helper: the app asks for the administrator password once (or run `sudo linker helper install`)", "enhanced mode needs the Linker Helper, which is not running"))
+			hint := "install the Linker Helper: the app asks for the administrator password once (or run `sudo linker helper install`)"
+			if elevation.Supported() {
+				hint = "turn on enhanced mode in the Linker app: Windows asks for administrator rights once; if Linker started at login, use Restart as administrator"
+			}
+			return actFirst(errorf(api.CodeUnavailable, hint, "enhanced mode needs administrator rights, which this Linker does not have"))
 		}
 		return errorf(api.CodeInternal, "", "switching cores: %v", err)
 	}
@@ -857,6 +892,29 @@ func hasLinkerGroups(r *profile.Resolved) bool {
 	return false
 }
 
+// tunNeedsAdmin: the Windows app runs the core in this process, so only an
+// elevated process can create the interface. macOS and Linux use a Helper
+// instead, which reports "missing" rather than downgrading silently.
+func tunNeedsAdminFor(p *profile.Profile, supported, elevated bool) bool {
+	return p != nil && p.TUN && supported && !elevated
+}
+
+func (s *Service) tunNeedsAdmin(p *profile.Profile) bool {
+	return tunNeedsAdminFor(p, elevation.Supported(), elevation.IsElevated())
+}
+
+// effectiveProfile is p with TUN off when this launch cannot create the
+// interface. The caller still saves the original profile, so the person's
+// choice survives; the app shows "Restart as administrator".
+func (s *Service) effectiveProfile(p *profile.Profile) *profile.Profile {
+	if !s.tunNeedsAdmin(p) {
+		return p
+	}
+	c := p.Clone()
+	c.TUN = false
+	return c
+}
+
 // helperState is "ready", "outdated" (answering, but another Linker
 // version: installing again upgrades it), "missing" (enhanced mode
 // possible, helper not answering) or "" (not available in this build).
@@ -881,6 +939,33 @@ func (s *Service) helperState() string {
 	return "ready"
 }
 
+// SetAppShow sets what POST /v1/app/show does: the desktop app shows its
+// window and handles the arguments of a second launch.
+func (s *Service) SetAppShow(fn func(args []string)) {
+	s.mu.Lock()
+	s.appShow = fn
+	s.mu.Unlock()
+}
+
+// ShowApp runs the app's show hook; false without an app (the CLI daemon).
+func (s *Service) ShowApp(args []string) bool {
+	s.mu.Lock()
+	fn := s.appShow
+	s.mu.Unlock()
+	if fn == nil {
+		return false
+	}
+	fn(args)
+	return true
+}
+
+// helperStale: the core runs in a Linker Helper of another version, so
+// this version's core changes are not active (and Linker's own group
+// types compile to url-test: NoLinkerGroups).
+func helperStale(tun, running bool, helper string) bool {
+	return tun && running && helper == "outdated"
+}
+
 // reselect sets every select group to the member Linker chose for it.
 // The core's cache file restores each selector's last member when it
 // starts, which can differ (a member picked just before a reload, an
@@ -902,6 +987,7 @@ func (s *Service) Status() api.Status {
 		NetworkPolicy: s.netOv.policy,
 		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
 	}
+	st.RuleData = s.ruleDataState()
 	if issue := portIssue(s.lastErr, s.prof); issue != nil {
 		st.LastErrorCode, st.LastErrorArgs = api.ReasonPortBusy, map[string]string{"addr": issue.Listen}
 	}
@@ -917,7 +1003,13 @@ func (s *Service) Status() api.Status {
 	st.Nicknames = s.prof.Nicknames
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
+	st.TUNNeedsAdmin = s.tunNeedsAdmin(s.prof)
+	if elevation.Supported() {
+		st.AdminSupported = true
+		st.Admin = elevation.IsElevated()
+	}
 	st.Helper = s.helperState()
+	st.HelperStale = helperStale(st.TUN, st.Running, st.Helper)
 	st.Accent, st.AccentChosen = s.accentLocked()
 	if st.Helper != "" && s.installHelper == nil && s.helperSetup.Command != "" {
 		hs := s.helperSetup
@@ -958,6 +1050,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 			// Another program holds the port: it stays busy until it quits
 			// or Linker moves.
 			actFirst(e)
+			s.namePortHolder(issue)
 			s.startIssue = issue
 			free := issue.FreeListen
 			if free == "" {
@@ -1110,17 +1203,55 @@ func (s *Service) Resume() error {
 	want, proxy := s.st.Running, s.st.ResumeSystemProxy
 	s.st.ResumeSystemProxy = false
 	s.mu.Unlock()
-	if !want {
-		return nil
+	var err error
+	if want {
+		_, err = s.Start(api.StartRequest{SystemProxy: proxy})
 	}
-	_, err := s.Start(api.StartRequest{SystemProxy: proxy})
 	s.mu.Lock()
 	if s.st.HelperCore {
 		s.st.HelperCore = false // taken over (or gone): an ordinary start from now on
 		s.saveState()
 	}
+	s.repairDeadProxyLocked()
 	s.mu.Unlock()
 	return err
+}
+
+// repairDeadProxyLocked: a Linker that was killed (or crashed) while the
+// system proxy was on leaves the OS pointing at its port. When the core
+// is not running now (it was off, or could not start), nothing serves
+// there and every app is offline: turn the system proxy off, and say so.
+// Callers hold s.mu.
+func (s *Service) repairDeadProxyLocked() {
+	if s.core.Running() || s.mobile() {
+		return
+	}
+	host, port, err := s.listenHostPort()
+	if err != nil {
+		return
+	}
+	sp, err := s.sys.Get()
+	if err != nil || !sp.Enabled || !sameProxyServer(sp.Server, host, port) {
+		return
+	}
+	s.forgetSystemProxy()
+	if err := s.sys.Disable(); err != nil {
+		log.Printf("linkerd: the system proxy points at %s, which is not serving, and could not be turned off: %v", sp.Server, err)
+		return
+	}
+	s.st.SystemProxy = false
+	s.saveState()
+	s.event("start", "the system proxy still pointed at Linker's port %s, which is not serving: turned it off so this computer stays online", sp.Server)
+}
+
+// sameProxyServer: the OS proxy server is Linker's listen address.
+func sameProxyServer(server, host string, port int) bool {
+	h, p, err := net.SplitHostPort(server)
+	if err != nil || p != strconv.Itoa(port) {
+		return false
+	}
+	loop := func(x string) bool { return x == "127.0.0.1" || x == "localhost" || x == "::1" }
+	return h == host || (loop(h) && loop(host))
 }
 
 func (s *Service) listenHostPort() (string, int, error) {
@@ -1784,6 +1915,40 @@ func (s *Service) Test(ctx context.Context, req api.TestRequest) (api.TestResult
 	return api.TestResult{URL: testURL, Results: delays}, nil
 }
 
+// ProbeGroup times reaching a destination through every member of a
+// smart group (linker group probe). It records nothing.
+func (s *Service) ProbeGroup(ctx context.Context, req api.GroupProbeRequest) (api.GroupProbe, error) {
+	s.mu.Lock()
+	r, err := s.resolve(s.prof)
+	s.mu.Unlock()
+	if err != nil {
+		return api.GroupProbe{}, errorf(api.CodeInvalid, "", "%v", err)
+	}
+	g, ok := r.Group(req.Group)
+	if !ok {
+		return api.GroupProbe{}, errorf(api.CodeNotFound, "linker group list", "no group %q", req.Group)
+	}
+	if g.Type != profile.GroupSmart {
+		return api.GroupProbe{}, errorf(api.CodeBadRequest, "pick a smart (Auto) group: linker group list", "group %q is %s, not smart", req.Group, g.Type)
+	}
+	host, port, err := net.SplitHostPort(strings.TrimSpace(req.Dest))
+	if n, perr := strconv.Atoi(port); err != nil || host == "" || perr != nil || n < 1 || n > 65535 {
+		return api.GroupProbe{}, errorf(api.CodeBadRequest, "e.g. --dest example.com:443", "dest %q: want host:port", req.Dest)
+	}
+	if !s.core.Running() {
+		return api.GroupProbe{}, actFirst(errorf(api.CodeUnavailable, "run `linker core start` first", "core is not running"))
+	}
+	p, ok := s.core.(core.GroupProber)
+	if !ok {
+		return api.GroupProbe{}, errorf(api.CodeUnsupported, "", "this core cannot probe groups")
+	}
+	out, err := p.ProbeGroup(ctx, req.Group, net.JoinHostPort(host, port), req.DryRun)
+	if err != nil {
+		return api.GroupProbe{}, errorf(api.CodeUnavailable, "", "%v", err)
+	}
+	return out, nil
+}
+
 // AddRule inserts a rule.
 func (s *Service) AddRule(req api.RuleAdd) (api.Change, error) {
 	s.mu.Lock()
@@ -2239,6 +2404,11 @@ func (s *Service) AutoUpdate(ctx context.Context) {
 	if len(due) > 0 {
 		_, _ = s.UpdateSubscriptions(ctx, due)
 	}
+	s.fetchDueRuleSets(ctx)
+}
+
+// fetchDueRuleSets downloads the rule sets that are due (see dueRuleSets).
+func (s *Service) fetchDueRuleSets(ctx context.Context) {
 	if due := s.dueRuleSets(); len(due) > 0 {
 		_, _ = s.updateRuleSets(ctx, due, false, false)
 	}

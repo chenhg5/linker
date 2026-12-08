@@ -4,12 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/gofrs/uuid/v5"
+	"github.com/sagernet/sing-box/adapter/outbound"
 	"github.com/sagernet/sing-box/option"
 
 	"github.com/chenhg5/linker/internal/core"
@@ -129,6 +133,7 @@ func (c *Core) Connections() ([]core.Connection, error) {
 			notes.apply(&conn, md.ID)
 			out = append(out, conn)
 		}
+		c.smartHops(out)
 		return out, nil
 	}
 	k, err := c.ctl()
@@ -154,7 +159,42 @@ func (c *Core) Connections() ([]core.Connection, error) {
 			Rule: cleanRule(x.Rule), Chain: chain, Upload: x.Upload, Download: x.Download, Start: x.Start,
 		})
 	}
+	c.smartHops(out)
 	return out, nil
+}
+
+// smartHops ends the chain of each open connection through a smart group
+// with the member it went through: the group picks per destination, so
+// its own pick says nothing about one connection.
+func (c *Core) smartHops(conns []core.Connection) {
+	b, err := c.running()
+	if err != nil {
+		return
+	}
+	obs := b.Outbound()
+	if m, ok := obs.(*outbound.Manager); !ok || m == nil {
+		return // a box that never started (tests)
+	}
+	for i, conn := range conns {
+		if len(conn.Chain) == 0 || conn.SourceIP == "" || conn.SourcePort == "" {
+			continue
+		}
+		ob, ok := obs.Outbound(conn.Chain[len(conn.Chain)-1])
+		if !ok {
+			continue
+		}
+		sm, ok := ob.(*smart)
+		if !ok {
+			continue
+		}
+		ip, err := netip.ParseAddr(conn.SourceIP)
+		if err != nil {
+			continue
+		}
+		if m, ok := sm.MemberFor(net.JoinHostPort(ip.Unmap().String(), conn.SourcePort)); ok {
+			conns[i].Chain = append(slices.Clone(conn.Chain), m)
+		}
+	}
 }
 
 // CloseConnection implements core.Stats.

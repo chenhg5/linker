@@ -37,9 +37,10 @@ class RulesTest {
 
     @Test
     fun searchKeepsNumbers() {
-        val hits = searchRules(rules, " PROXY ")
-        assertEquals(listOf(2), hits.map { it.first })
-        assertEquals(5, searchRules(rules, "").size)
+        val rows = rulesInPlace(RuleList(rules, emptyList()))
+        val hits = searchRules(rows, " PROXY ")
+        assertEquals(listOf(2), hits.map { (it as RuleEntry.Own).n })
+        assertEquals(5, searchRules(rows, "").size)
     }
 
     @Test

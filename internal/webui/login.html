@@ -63,12 +63,19 @@
   try { var th = localStorage.getItem("linker.theme"); if (th === "light" || th === "dark") document.documentElement.dataset.theme = th; } catch (e) {}
   Array.prototype.forEach.call(document.querySelectorAll("[data-t]"), function (el) { el.textContent = t(el.getAttribute("data-t")); });
   var form = document.getElementById("form"), msg = document.getElementById("msg"), go = document.getElementById("go");
+  // Behind a proxy that drops cookies (a myco page), the session id goes
+  // in a header instead, kept for this tab only.
+  var KEY = "linker.session";
+  function stored() { try { return sessionStorage.getItem(KEY) || ""; } catch (e) { return ""; } }
+  function home() { location.replace(stored() ? "/?session=header" : "/"); }
+  function headers() { var s = stored(); return s ? { "X-Linker-Session": s } : {}; }
   function show(state) {
-    if (state.signed_in) { location.replace("/"); return; }
+    if (state.signed_in) { home(); return; }
+    try { sessionStorage.removeItem(KEY); } catch (e) {}
     if (state.password_set) { form.classList.remove("hidden"); document.getElementById("pw").focus(); }
     else { document.getElementById("none").classList.remove("hidden"); document.getElementById("sub").classList.add("hidden"); }
   }
-  fetch("/v1/web/state").then(function (r) { return r.json(); }).then(show, function () { msg.textContent = t("fail"); });
+  fetch("/v1/web/state", { headers: headers() }).then(function (r) { return r.json(); }).then(show, function () { msg.textContent = t("fail"); });
   form.addEventListener("submit", function (ev) {
     ev.preventDefault();
     msg.textContent = "";
@@ -77,7 +84,15 @@
       .then(function (r) { return r.json().then(function (b) { return { ok: r.ok, b: b }; }); })
       .then(function (res) {
         go.disabled = false;
-        if (res.ok) { location.replace("/"); return; }
+        if (res.ok) {
+          // Did the cookie get through? If not, keep the session id.
+          var id = res.b.session;
+          fetch("/v1/web/state").then(function (r) { return r.json(); }).then(function (st) {
+            if (!st.signed_in && id) { try { sessionStorage.setItem(KEY, id); } catch (e) {} }
+            home();
+          }, home);
+          return;
+        }
         var code = res.b && res.b.reason_code;
         if (code === "web.wait") msg.textContent = t("wait").replace("{s}", res.b.reason_args.seconds);
         else if (code === "web.no_password") { form.classList.add("hidden"); show({ password_set: false }); }

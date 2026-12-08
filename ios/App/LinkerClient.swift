@@ -395,6 +395,72 @@ struct Empty: Encodable {}
 /// GET /v1/rules: the rules in the order they are checked.
 struct RuleList: Decodable {
     var rules: [RuleInfo]
+    /// Rules overrides add, each with the index in rules it goes before
+    /// (rules.count: at the end). Absent when there are none.
+    var overrides: [OverrideRuleInfo]?
+}
+
+/// A rule an override adds: read only, edited in its override.
+struct OverrideRuleInfo: Decodable {
+    var type: String
+    var value: String?
+    var policy: String
+    var line: String
+    var conditions: [Ignored]?
+    var override: String
+    var before: Int
+    /// Why the rule cannot be read, when it cannot.
+    var error: String?
+}
+
+/// GET /v1/overrides: the profile's overrides in the order they apply.
+/// Read only on the phone (edited in Linker on a computer); never asked
+/// with secrets=true.
+struct OverrideList: Decodable {
+    var overrides: [OverrideInfo]
+}
+
+struct OverrideInfo: Decodable, Identifiable {
+    var name: String
+    /// "all" or "subscription:<name>".
+    var scope: String
+    /// Absent means on.
+    var enabled: Bool?
+    /// On, and its subscription (for a subscription scope) exists.
+    var active: Bool?
+    var rules: Rules?
+    var nodes: Nodes?
+    var groups: Groups?
+    var warnings: [OverrideWarning]?
+
+    var id: String { name }
+    var on: Bool { enabled != false }
+
+    struct Rules: Decodable {
+        var prepend: [String]?
+        var append: [String]?
+        var delete: [String]?
+    }
+
+    struct Nodes: Decodable {
+        var remove: [String]?
+        var patch: [Ignored]?
+        var add: [Ignored]?
+    }
+
+    struct Groups: Decodable {
+        var prepend: [Ignored]?
+        var append: [Ignored]?
+        var delete: [String]?
+        var members: [String: Ignored]?
+    }
+}
+
+struct OverrideWarning: Decodable {
+    /// override.no_match, ...
+    var code: String
+    var text: String
+    var node: String?
 }
 
 struct RuleInfo: Decodable {
@@ -406,6 +472,8 @@ struct RuleInfo: Decodable {
     /// Where it comes from: manual, final, module, device, temporary, ...
     var source: String?
     var error: String?
+    /// The override that takes this rule out of the rules in force.
+    var removedBy: String?
 }
 
 /// GET /v1/modules.

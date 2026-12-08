@@ -3,6 +3,7 @@ import {
   Archive,
   Download,
   FileUp,
+  Loader2,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -21,6 +22,7 @@ import { PageHeader, usePoll, useToast } from "../components/ui";
 import { MigrationDialog } from "../components/MigrationDialog";
 import { AutoBackupCard } from "../components/AutoBackupCard";
 import { WebDAVCard } from "../components/WebDAVCard";
+import { useSaveFile } from "../components/useSaveFile";
 
 export default function Backups() {
   const { refresh } = useApp();
@@ -30,6 +32,9 @@ export default function Backups() {
   const file = useRef<HTMLInputElement>(null);
   const [secrets, setSecrets] = useState(false);
   const [busy, setBusy] = useState(false);
+  // What runs now (a download shows its spinner on the button pressed).
+  const [act, setAct] = useState("");
+  const saveFile = useSaveFile();
   const [preview, setPreview] = useState<RestorePreview>();
   const [source, setSource] = useState("");
   const [notice, setNotice] = useState("");
@@ -138,17 +143,13 @@ export default function Backups() {
   };
   const exportFile = (id?: string) =>
     run(async () => {
-      const result = await api.exportBackup(secrets, id);
-      const url = URL.createObjectURL(
-        new Blob([result.data], { type: "application/json" }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = result.filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setAct(id ?? "export");
+      try {
+        const result = await api.exportBackup(secrets, id);
+        await saveFile(result.filename, result.data);
+      } finally {
+        setAct("");
+      }
     });
   const inspect = (req: RestoreSource, label: string) =>
     run(async () => {
@@ -238,43 +239,24 @@ export default function Backups() {
         </button>
       </PageHeader>
       <div className="flex-1 space-y-5 overflow-y-auto px-10 pb-10">
-        <AutoBackupCard onSaved={reload} />
-        <WebDAVCard onRestore={inspect} />
-        <section className="card space-y-4 p-5">
+        <section className="card space-y-4 p-5" data-backup-actions>
           <div className="flex items-start gap-3">
             <Archive size={19} className="mt-0.5 shrink-0 text-muted" />
-            <div>
+            <div className="min-w-0">
               <h2 className="font-semibold">{t("backup.export")}</h2>
               <p className="mt-1 text-[12px] leading-relaxed text-muted">
                 {t("backup.scope")}
               </p>
             </div>
           </div>
-          <label className="flex cursor-pointer items-start gap-2.5 text-[12px]">
-            <input
-              type="checkbox"
-              checked={secrets}
-              disabled={busy}
-              onChange={(e) => setSecrets(e.target.checked)}
-              className="mt-0.5 accent-[rgb(var(--accent))]"
-            />
-            <span>{t("backup.include")}</span>
-          </label>
-          {secrets && (
-            <p
-              className="rounded-xl bg-warn/10 p-3 text-[12px] leading-relaxed text-warn"
-              role="status"
-            >
-              {t("backup.sensitive")}
-            </p>
-          )}
           <div className="flex flex-wrap gap-2">
             <button
               className="btn-primary"
               disabled={busy}
               onClick={() => exportFile()}
+              data-backup-download
             >
-              <Download size={14} />
+              {act === "export" ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />}
               {t("backup.download")}
             </button>
             <button
@@ -295,18 +277,30 @@ export default function Backups() {
             />
             <button className="btn-ghost" disabled={busy} onClick={() => setMigration(true)}>{t("migration.entry")}</button>
           </div>
-          <p className="text-[11px] leading-relaxed text-muted">
-            {t("backup.preserve")}
-          </p>
-          <p className="text-[11px] leading-relaxed text-muted">
-            {t("backup.onlinePreview")}
-          </p>
+          <label className="flex cursor-pointer items-start gap-2.5 text-[12px]">
+            <input
+              type="checkbox"
+              checked={secrets}
+              disabled={busy}
+              onChange={(e) => setSecrets(e.target.checked)}
+              className="mt-0.5 accent-[rgb(var(--accent))]"
+            />
+            <span>{t("backup.include")}</span>
+          </label>
+          {secrets && (
+            <p
+              className="rounded-xl bg-warn/10 p-3 text-[12px] leading-relaxed text-warn"
+              role="status"
+            >
+              {t("backup.sensitive")}
+            </p>
+          )}
+          <details className="text-[11px] leading-relaxed text-muted">
+            <summary className="cursor-pointer select-none">{t("backup.more")}</summary>
+            <p className="mt-1.5">{t("backup.preserve")}</p>
+            <p className="mt-1">{t("backup.onlinePreview")}</p>
+          </details>
         </section>
-        {busy && (
-          <p className="text-[12px] text-muted" role="status">
-            {t("backup.working")}
-          </p>
-        )}
         {!!notice && (
           <p
             className="rounded-xl bg-fg/5 p-4 text-[12px] leading-relaxed"
@@ -498,7 +492,7 @@ export default function Backups() {
                       onClick={() => exportFile(point.id)}
                       aria-label={`${t("backup.download")} ${time(point.created_at)}`}
                     >
-                      <Download size={13} />
+                      {act === point.id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
                     </button>
                     <button
                       className="btn-ghost"
@@ -515,6 +509,14 @@ export default function Backups() {
               ))}
             </div>
           )}
+        </section>
+        <section className="space-y-3" data-backup-auto>
+          <div className="px-1">
+            <h2 className="font-semibold">{t("backup.auto")}</h2>
+            <p className="mt-1 text-[12px] leading-relaxed text-muted">{t("backup.autoHint")}</p>
+          </div>
+          <AutoBackupCard onSaved={reload} />
+          <WebDAVCard onRestore={inspect} />
         </section>
       </div>
       {migration && <MigrationDialog onClose={() => setMigration(false)} onDone={result => {setMigration(false);reload();refresh();setNotice(t(result.applied ? "migration.done" : "migration.unchanged"));}} />}

@@ -140,10 +140,20 @@ function percent(u?: UpdateInfo) {
   return p && p.total > 0 ? Math.min(100, Math.floor((p.done * 100) / p.total)) : undefined;
 }
 
+// megabytes formats a size in bytes: one decimal under 10 MB, whole above.
+function megabytes(n: number) {
+  const mb = n / 1e6;
+  return `${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB`;
+}
+
 function Progress({ u }: { u?: UpdateInfo }) {
   const { t } = useT();
   const pct = percent(u);
-  const mb = ((u?.progress?.done ?? 0) / 1e6).toFixed(1);
+  const done = u?.progress?.done ?? 0;
+  const total = u?.progress?.total ?? 0;
+  // The percentage and the file's size when it is known; else what has
+  // arrived so far; nothing until the first bytes do.
+  const label = pct !== undefined ? `${pct}% · ${megabytes(total)}` : done > 0 ? megabytes(done) : "";
   return (
     <span
       className="flex items-center gap-2"
@@ -159,9 +169,11 @@ function Progress({ u }: { u?: UpdateInfo }) {
           style={pct === undefined ? undefined : { width: `${pct}%` }}
         />
       </span>
-      <span className="w-10 text-right text-[12px] tabular-nums text-muted" data-progress>
-        {pct === undefined ? `${mb} MB` : `${pct}%`}
-      </span>
+      {label && (
+        <span className="whitespace-nowrap text-right text-[12px] tabular-nums text-muted" data-progress>
+          {label}
+        </span>
+      )}
     </span>
   );
 }

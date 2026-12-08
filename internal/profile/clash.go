@@ -179,6 +179,38 @@ func yamlPairs(n *yaml.Node) [][2]any {
 	return out
 }
 
+// clashPolicyMatches splits a mihomo nameserver-policy key into Linker
+// matches. A key may list several, separated by commas; a bare word after
+// "geosite:" or "rule-set:" takes that prefix ("geosite:cn,private" is
+// geosite:cn and geosite:private), while domains stay domains
+// ("geosite:cn,+.example.com"). A "*" is one label in mihomo, so any key
+// with one becomes a WILDCARD match ("*.example.com" matches
+// a.example.com only), never a domain suffix.
+// Each result is the match as written (with its inherited prefix) and
+// Linker's spelling of it.
+func clashPolicyMatches(key string) [][2]string {
+	var out [][2]string
+	prefix := ""
+	for _, m := range strings.Split(key, ",") {
+		m = strings.TrimSpace(m)
+		if m == "" {
+			continue
+		}
+		switch k, _, ok := strings.Cut(m, ":"); {
+		case ok:
+			prefix = k + ":"
+		case prefix != "" && !strings.ContainsAny(m, ".*"):
+			m = prefix + m
+		}
+		if !strings.Contains(m, ":") && strings.Contains(strings.TrimPrefix(m, "+."), "*") {
+			out = append(out, [2]string{m, "WILDCARD:" + strings.TrimSuffix(strings.ToLower(m), ".")})
+			continue
+		}
+		out = append(out, [2]string{m, NormalizeDNSMatch(m)})
+	}
+	return out
+}
+
 // importClashDNS carries over hosts, dns.nameserver-policy and
 // dns.fake-ip-filter.
 func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
@@ -217,24 +249,16 @@ func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 			warns = append(warns, ImportWarning{Item: "nameserver-policy " + key, Reason: err.Error()})
 			continue
 		}
-		// mihomo allows several matches in one key, separated by commas;
-		// "geosite:cn,private" means geosite:cn and geosite:private.
-		prefix := ""
-		for _, m := range strings.Split(key, ",") {
-			m = strings.TrimSpace(m)
-			if k, _, ok := strings.Cut(m, ":"); ok {
-				prefix = k + ":"
-			} else {
-				m = prefix + m
-			}
-			pol := DNSPolicy{Match: NormalizeDNSMatch(m), Server: server}
+		for _, pm := range clashPolicyMatches(key) {
+			m := pm[0] // as the config writes it, for warnings
+			pol := DNSPolicy{Match: pm[1], Server: server}
 			kind, v := pol.SplitMatch()
 			switch {
 			case kind == DNSMatchRuleSet && !ruleSets[v]:
 				warns = append(warns, ImportWarning{Item: "nameserver-policy " + m, Reason: fmt.Sprintf("rule-provider %q not imported", v)})
 				continue
-			case kind == DNSMatchSuffix && !validDomain(v):
-				warns = append(warns, ImportWarning{Item: "nameserver-policy " + m, Reason: "only domain suffixes, geosite: and rule-set: are supported"})
+			case kind == DNSMatchSuffix && !validDomain(v), kind == DNSMatchWildcard && !validWildcard(v):
+				warns = append(warns, ImportWarning{Item: "nameserver-policy " + m, Reason: "only domains (example.com, +.example.com), wildcards (*.example.com, www.*.example.com), geosite: and rule-set: are supported"})
 				continue
 			}
 			p.DNS.Policy = append(p.DNS.Policy, pol)

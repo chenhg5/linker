@@ -97,7 +97,10 @@ class LinkerApi(private val manager: Manager) {
         call("POST", "/v1/test", JSONObject().put("names", JSONArray(names)))
 
     /** The rules in match order (read only). */
-    suspend fun rules(): List<Rule> = parseRules(call("GET", "/v1/rules"))
+    suspend fun rules(): RuleList = parseRuleList(call("GET", "/v1/rules"))
+
+    /** The subscription overrides in the order they apply (read only; never with secrets). */
+    suspend fun overrides(): List<Override> = parseOverrides(call("GET", "/v1/overrides"))
 
     /** The modules in the order they apply (read only; addresses masked). */
     suspend fun modules(): List<Module> = parseModules(call("GET", "/v1/modules"))

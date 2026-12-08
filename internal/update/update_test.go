@@ -116,3 +116,21 @@ func TestLatestChecksumDownload(t *testing.T) {
 		t.Fatal("tampered file left behind")
 	}
 }
+
+// The release's asset sizes are kept, so download progress has a total
+// before (or without) the server's Content-Length.
+func TestLatestKeepsAssetSizes(t *testing.T) {
+	body := []byte(`{"tag_name":"v0.3.0","html_url":"https://example/r","published_at":"2026-12-01T00:00:00Z",
+		"assets":[{"name":"Linker_v0.3.0_macos.dmg","browser_download_url":"https://example/dmg","size":45600000},
+		          {"name":"SHA256SUMS","browser_download_url":"https://example/sums"}]}`)
+	r, err := Latest(context.Background(), func(context.Context, string) ([]byte, error) { return body, nil }, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := r.Sizes["Linker_v0.3.0_macos.dmg"]; got != 45600000 {
+		t.Fatalf("size = %d", got)
+	}
+	if _, ok := r.Sizes["SHA256SUMS"]; ok {
+		t.Fatal("an asset without a size should have no entry")
+	}
+}

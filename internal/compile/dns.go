@@ -205,6 +205,8 @@ func (c *compiler) policyDNSRules(servers *[]any, final string) ([]any, error) {
 			r["rule_set"] = c.userRuleSet(v)
 		case profile.DNSMatchGeoSite:
 			r["rule_set"] = c.geoSite(strings.ToLower(v))
+		case profile.DNSMatchWildcard:
+			r["domain_regex"] = profile.WildcardRegex(v)
 		default:
 			r["domain_suffix"] = v
 		}
@@ -228,6 +230,8 @@ func (c *compiler) policyNames() obj {
 			m["rule_set"] = c.userRuleSet(v)
 		case profile.DNSMatchGeoSite:
 			m["rule_set"] = c.geoSite(strings.ToLower(v))
+		case profile.DNSMatchWildcard:
+			m["domain_regex"] = profile.WildcardRegex(v)
 		default:
 			m["domain_suffix"] = v
 		}

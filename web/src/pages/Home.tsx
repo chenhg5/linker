@@ -9,7 +9,7 @@ import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
 import { Segmented, usePoll, useToast } from "../components/ui";
 import { reasonText } from "../errors";
-import { EnhancedSwitch, needsManualHelper } from "../components/Enhanced";
+import { ElevateBanner, EnhancedSwitch, HelperStaleBanner, needsManualHelper } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
@@ -26,6 +26,11 @@ export default function Home() {
   const [dialog, setDialog] = useState<"import" | "sub" | "migration">();
   const [subURL, setSubURL] = useState("");
   const [, setGuideTick] = useState(0);
+  // A server's service (`linker server install`) has no enhanced mode.
+  const [server, setServer] = useState(false);
+  useEffect(() => {
+    api.appInfo().then((v) => setServer(!!v?.server));
+  }, []);
   // The mode to return to after a pause (smart or everything).
   const [lastMode, setLastMode] = useState(() => {
     try {
@@ -165,6 +170,7 @@ export default function Home() {
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="drag h-8 shrink-0" />
       <div className="mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col gap-3.5 px-8 pb-6">
+        <HelperStaleBanner />
         {/* Connection and live traffic */}
         <section className="card shrink-0 px-5 pb-3 pt-5">
           <div className="flex items-center gap-5">
@@ -208,6 +214,14 @@ export default function Home() {
                     {startError.hint && !freeListen && <span className="ml-1 text-muted">{startError.hint}</span>}
                   </span>
                 )}
+                {!on && issue?.reason === "port_in_use" && issue.holder_pid ? (
+                  <span className="shrink-0 text-muted" data-port-holder>
+                    ·{" "}
+                    {issue.holder_linker
+                      ? t("home.portHolderLinker", { pid: issue.holder_pid })
+                      : t("home.portHolder", { name: issue.holder_name || "?", pid: issue.holder_pid })}
+                  </span>
+                ) : null}
                 {!on && freeListen && (
                   <button className="btn-ghost ml-1 h-7 shrink-0 px-2.5 text-[12px]" disabled={busy} onClick={useFreePort}>
                     {t("home.useFreePort", { port: freeListen.split(":").pop() ?? freeListen })}
@@ -269,7 +283,7 @@ export default function Home() {
                 {t("home.byNetwork", { name: status.network_policy })}
               </button>
             )}
-            {status.helper !== "" && status.helper !== undefined && (
+            {!server && status.helper !== "" && status.helper !== undefined && (
               <div className="mt-2.5 flex items-center justify-between gap-3 border-t border-line/70 pt-2.5" title={t(status.helper_setup ? "tun.hintManual" : "tun.hint")}>
                 <div className="min-w-0">
                   <div className="text-[12.5px] font-medium">{t("tun.title")}</div>
@@ -285,6 +299,7 @@ export default function Home() {
               </div>
             )}
           </div>
+          <ElevateBanner />
           <NetCheck on={on} lineDown={active && !direct && q === "down"} />
         </div>
 
