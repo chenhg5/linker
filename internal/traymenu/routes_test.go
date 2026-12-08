@@ -280,3 +280,63 @@ func TestRouteWordsMatchThePages(t *testing.T) {
 		}
 	}
 }
+
+// The app in front comes first, with its choice even when it follows the
+// home page, and is not listed again below.
+func TestFrontApp(t *testing.T) {
+	x := routesIn()
+	x.Apps[2].Path = "/Applications/Safari.app/Contents/MacOS/Safari"
+	x.Front = "/Applications/Safari.app"
+	sub := routesMenu(t, x)
+	if sub.Items[0].Label != "Current App · Safari: Home choice" || sub.Items[1].Kind != Separator {
+		t.Fatalf("front row:\n%s", Dump(Model{Items: sub.Items}))
+	}
+	var direct *Item
+	for i, it := range sub.Items[0].Items {
+		if it.Label == "Direct" {
+			direct = &sub.Items[0].Items[i]
+		}
+	}
+	if direct == nil || direct.Action != (Action{Kind: ActRouteApp, App: "Safari", Via: "direct"}) {
+		t.Fatalf("Direct: %+v", direct)
+	}
+
+	// An app with a choice of its own is not listed twice.
+	x.Front = "/Applications/ChatGPT.app/" // no path known: matched by name
+	got := labels(routesMenu(t, x).Items)
+	if got[0] != "Current App · ChatGPT: 🇯🇵 JP" || slices.Contains(got, "ChatGPT: 🇯🇵 JP") {
+		t.Fatalf("rows: %q", got)
+	}
+
+	// An app never seen (no connections yet) has no row: there is nothing
+	// to route it by.
+	x.Front = "/System/Applications/Notes.app"
+	if got := labels(routesMenu(t, x).Items); got[0] != "ChatGPT: 🇯🇵 JP" {
+		t.Fatalf("rows: %q", got)
+	}
+
+	// The front app alone is enough for the submenu.
+	y := in(status())
+	y.Apps = []api.AppInfo{{Name: "Safari", Route: "follow", Path: "/Applications/Safari.app/Contents/MacOS/Safari"}}
+	y.Front = "/Applications/Safari.app"
+	if got := labels(routesMenu(t, y).Items); !slices.Equal(got, []string{"Current App · Safari: Home choice"}) {
+		t.Fatalf("rows: %q", got)
+	}
+	// Another app in front is another menu; the same one keeps the key.
+	k := Build(y).Key()
+	if Build(y).Key() != k {
+		t.Fatal("key moved")
+	}
+	y.Front = ""
+	if Build(y).Key() == k {
+		t.Fatal("the front app left but the key did not change")
+	}
+
+	y.Front = "/Applications/Safari.app"
+	for lang, want := range map[i18n.Lang]string{i18n.Zh: "当前应用 · Safari: 跟首页", i18n.ZhTW: "目前的應用程式 · Safari: 跟首頁"} {
+		y.Lang = lang
+		if !strings.Contains(Dump(Build(y)), want) {
+			t.Errorf("%s: no %q in\n%s", lang, want, Dump(Build(y)))
+		}
+	}
+}
