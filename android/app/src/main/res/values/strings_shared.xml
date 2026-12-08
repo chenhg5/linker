@@ -88,7 +88,7 @@
     <string name="req_empty_off">Turn Linker on to record requests.</string>
     <string name="req_empty_on">Browse something — requests show up here as they happen.</string>
     <string name="req_no_match">No matching requests</string>
-    <string name="req_filter">Filter by host, app or line</string>
+    <string name="req_filter">Search (-word excludes)</string>
     <string name="req_error">Error</string>
     <string name="req_rule">Rule</string>
     <string name="req_target">Address</string>

@@ -872,7 +872,7 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
-    await step(page, problems, shots, "Requests: search, folded filters with removable tags, remembered; Route… opens the site choice", async () => {
+    await step(page, problems, shots, "Requests: search (every word, -word), folded filters with removable tags, remembered; repeats grouped ×N; pause; Route… opens the site choice", async () => {
       // Requests through Linker's own port; the lines point at a closed
       // port, so nothing leaves the machine, but each request is listed.
       const listen = (await api("GET", "/v1/status")).listen;
@@ -948,6 +948,49 @@ async function interactions(browser, base, api, shots) {
       await page.keyboard.press("Escape");
       await until(async () => (await page.locator("main [data-search]").count()) === 0 && (await shown.count()) === 0, "Esc clears and folds the search");
       await until(async () => page.evaluate(() => document.activeElement?.hasAttribute("data-search-toggle")), "focus back on the search icon");
+      // Every word must match; -word excludes.
+      await page.keyboard.press("Enter");
+      await page.locator("main [data-search]").fill("example.com -a.example");
+      await until(async () => /^2 of /.test(await shown.innerText()), "a search that excludes a.example");
+      await page.keyboard.press("Escape");
+      await until(async () => (await shown.count()) === 0, "search cleared");
+      // Repeats next to each other fold into one row with ×N (on by
+      // default), and the API does the same with collapse=true.
+      for (let i = 0; i < 3; i++) await via("again.test");
+      await until(
+        async () => (await api("GET", "/v1/requests?q=again.test&collapse=true&limit=10")).requests.some((r) => r.count === 3),
+        "the API folds the three requests",
+      );
+      const again = page.locator("main [data-request]", { hasText: "again.test" });
+      await until(async () => (await again.count()) === 1 && (await again.locator("[data-testid=req-count]").innerText()) === "×3", "one row with ×3");
+      await page.locator("main [data-testid=req-fold]").click();
+      await until(async () => (await again.count()) === 3, "three rows with repeats not grouped");
+      await page.locator("main [data-testid=req-fold]").click();
+      await until(async () => (await again.count()) === 1, "grouped again");
+      // For review by eye: grouped rows, light and dark, both widths.
+      for (const theme of THEMES)
+        for (const width of WIDTHS) {
+          const shot = await newPage(browser, base, theme, width, () => `requests grouped ${theme} ${width}`);
+          try {
+            await shot.page.goto(`${base}/#requests`);
+            await shot.page.reload();
+            await shot.page.locator("main [data-testid=req-count]").first().waitFor({ timeout: 10000 });
+            await sleep(300);
+            await shot.page.screenshot({ path: path.join(shots, `requests-grouped-${theme}-${width}.png`) });
+          } finally {
+            await shot.ctx.close();
+          }
+        }
+      // Paused, the list does not change; resumed, it catches up.
+      await page.locator("main [data-testid=req-pause]").click();
+      await page.locator("main [data-testid=req-paused]").waitFor();
+      await via("later.test");
+      await until(async () => (await api("GET", "/v1/requests?q=later.test&limit=10")).requests.length > 0, "later.test recorded");
+      await sleep(2500);
+      const later = page.locator("main [data-request]", { hasText: "later.test" });
+      if (await later.count()) throw new Error("a paused list showed a new request");
+      await page.locator("main [data-testid=req-pause]").click();
+      await until(async () => (await later.count()) > 0 && (await page.locator("main [data-testid=req-paused]").count()) === 0, "resumed list shows the new request");
       for (const width of [860, 1100]) {
         await page.setViewportSize({ width, height: 800 });
         await sleep(150);

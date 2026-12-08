@@ -295,7 +295,9 @@ export function PageLoad({ error, onRetry }: { error?: unknown; onRetry: () => v
 // usePoll calls fn now and every ms milliseconds while mounted and visible:
 // with the window hidden (closed to the menu bar) it stops, so Linker does
 // no work for a page nobody sees, and catches up as soon as it shows.
-export function usePoll<T>(fn: () => Promise<T>, ms: number): { data?: T; error?: unknown; reload: () => void } {
+// paused stops the polling (the data stays as it was) until it is false
+// again, which reads at once.
+export function usePoll<T>(fn: () => Promise<T>, ms: number, paused = false): { data?: T; error?: unknown; reload: () => void } {
   const [data, setData] = useState<T>();
   const [error, setError] = useState<unknown>();
   const fnRef = useRef(fn);
@@ -310,6 +312,7 @@ export function usePoll<T>(fn: () => Promise<T>, ms: number): { data?: T; error?
     );
   }, []);
   useEffect(() => {
+    if (paused) return;
     reload();
     const t = setInterval(() => document.visibilityState !== "hidden" && reload(), ms);
     const onShow = () => document.visibilityState === "visible" && reload();
@@ -318,6 +321,6 @@ export function usePoll<T>(fn: () => Promise<T>, ms: number): { data?: T; error?
       clearInterval(t);
       document.removeEventListener("visibilitychange", onShow);
     };
-  }, [reload, ms]);
+  }, [reload, ms, paused]);
   return { data, error, reload };
 }
