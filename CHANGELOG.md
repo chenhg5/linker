@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.3.21
+
+**Downloads.** `Linker_v0.3.21_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.21_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.21_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.21_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.21_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release adds global shortcuts, passphrase-encrypted backups, a more useful Requests page, a safer way out of a broken profile, and better Tailscale coexistence on macOS.
+
+- **Global shortcuts:** **Settings › Global shortcuts** binds keys to rule, global and direct mode, the system proxy, enhanced mode and showing or hiding the window. All start unbound. macOS, Windows and Linux on X11; see [docs/hotkeys.md](docs/hotkeys.md).
+- **Encrypted backups:** **Download backup** can encrypt the file with a passphrase (on by default when credentials are included); importing asks for it. `linker profile backup --passphrase-file` (or `--passphrase -` to read it from standard input) does the same from the command line. The passphrase is never stored unless you save it for WebDAV, and never logged. Unencrypted backups import as before.
+- **Requests page:** repeats next to each other fold into one row with **×N** (**Group repeats**, on by default); the search takes several words that must all match, `-word` to leave one out and `"a phrase"`; **Pause** stops the list moving until **Resume**. The API (`collapse=true`), CLI (`--collapse`) and MCP search the same way.
+- **Turning things off always works:** when the profile no longer builds (a hand edit, a rule set gone), turning off enhanced mode, IPv6 or LAN access is saved anyway and the core stops (system proxy off, DNS put back) instead of refusing; fix the profile, then start again.
+- **Home:** the line card shows the exit IP, with an eye button that masks it for screenshots. Under the traffic chart, small labels show the system proxy, enhanced mode, DNS, IPv6 and LAN access; clicking one opens the setting and highlights it.
+- **Tailscale on macOS:** with **Preserve Tailscale networking** on, DNS to `100.100.100.100` and direct connections to tailnet devices go through the Tailscale interface, also when enhanced mode is off; when Tailscale is down, those DNS queries fail instead of going out another interface.
+
+**中文**
+
+**下载。** `Linker_v0.3.21_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.21_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.21_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.21_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.21_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版加入全局快捷键、口令加密的备份、更好用的请求记录、配置出错时也能安全关闭，并改进了 macOS 上与 Tailscale 共存。
+
+- **全局快捷键：** 「设置 › 全局快捷键」可以给规则、全局、直连模式，系统代理，增强模式，显示或隐藏窗口设置快捷键，默认都不设置。支持 macOS、Windows 和 X11 下的 Linux，见 [docs/hotkeys.md](docs/hotkeys.md)。
+- **加密备份：** 「下载备份」可以用口令加密文件（包含凭据时默认打开），导入时会要求输入口令。命令行用 `linker profile backup --passphrase-file`（或 `--passphrase -` 从标准输入读取）。口令不会保存（除非你为 WebDAV 保存了它），也不会写进日志。未加密的旧备份照常导入。
+- **请求记录：** 连续重复的请求合成一行，显示 **×N**（「合并重复」，默认打开）；搜索可以输入多个词，必须全部匹配，`-词` 表示排除，`"短语"` 算一个词；「暂停」让列表停住，直到点「继续」。API（`collapse=true`）、CLI（`--collapse`）和 MCP 的搜索规则相同。
+- **关闭总能生效：** 配置坏了（手改出错、规则集没了）时，关闭增强模式、IPv6 或局域网连接也会照样保存，并停止内核（关闭系统代理、恢复 DNS），而不是报错拒绝；修好配置后再启动。
+- **首页：** 线路卡显示出口 IP，旁边的眼睛按钮可以遮住它，方便截图。流量图下方的小标签显示系统代理、增强模式、DNS、IPv6 和局域网连接，点一下直接打开对应设置并高亮。
+- **macOS 上的 Tailscale：** 打开「保留 Tailscale 网络」后，发往 `100.100.100.100` 的 DNS 和到 tailnet 设备的直连都走 Tailscale 网卡，增强模式关闭时也一样；Tailscale 断开时这些 DNS 查询直接失败，不会从别的网卡发出。
+
 ## v0.3.20
 
 **Downloads.** `Linker_v0.3.20_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.20_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.20_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.20_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.20_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
