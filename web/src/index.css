@@ -221,3 +221,25 @@ select,
 :root[data-theme="dark"] .flag {
   filter: saturate(0.42) contrast(0.88) brightness(0.92);
 }
+
+/* A setting reached from a link on Home (goTo with an anchor): a short
+   accent glow that fades, in both themes. */
+@keyframes anchor-flash {
+  0%, 35% {
+    background-color: rgb(var(--accent) / 0.16);
+    box-shadow: inset 3px 0 0 rgb(var(--accent));
+  }
+  100% {
+    background-color: transparent;
+    box-shadow: inset 3px 0 0 transparent;
+  }
+}
+.anchor-flash {
+  animation: anchor-flash 1.8s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .anchor-flash {
+    animation-duration: 2.4s;
+    animation-timing-function: steps(1, end);
+  }
+}

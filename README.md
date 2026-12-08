@@ -100,6 +100,8 @@ The system proxy covers apps that honor it (on Linux, Linker sets it on GNOME-fa
 
 Global shortcuts are optional and unbound by default. Set or clear them in **Settings › Global shortcuts**; see [shortcuts and platform support](docs/hotkeys.md).
 
+**Home** shows the line in use with its exit IP, the address its traffic leaves from (from the exit location check). The eye button next to it masks the address for screenshots. The choice is kept on this computer, or in this browser for the LAN web UI, until you press the button again. Under the traffic chart, small chips show the settings that change how traffic flows: system proxy, enhanced mode, DNS server, IPv6 and LAN access. Clicking one opens the row that changes it (Settings, or Diagnostics for the system proxy) and briefly highlights that row.
+
 The desktop app looks for new releases every few hours. **Settings › Version & updates** shows what changed, downloads the release, verifies it against the release checksums (and, on macOS, that Apple notarized it) and restarts into it. Preview builds do not update themselves.
 
 </details>

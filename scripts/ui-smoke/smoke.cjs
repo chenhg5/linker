@@ -780,6 +780,65 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home: the exit IP hides for screenshots and stays hidden after a reload", async () => {
+      // The fixture's lines reach nothing, so no exit location is ever
+      // found: stand in one for the line in use (a documentation address).
+      const ip = "203.0.113.7";
+      const st = await api("GET", "/v1/status");
+      const proxy = st.groups.find((g) => g.name === "Proxy");
+      const line = proxy.now || proxy.selected;
+      const regions = async (route) => route.fulfill({ json: { [line]: { country: "JP", city: "Tokyo", ip, checked_at: new Date().toISOString() } } });
+      await page.route("**/v1/regions", regions);
+      try {
+        await page.evaluate(() => localStorage.removeItem("linker.hideExitIP"));
+        await go("home");
+        const value = page.locator("main [data-exit-ip-value]");
+        await until(async () => (await value.innerText().catch(() => "")) === ip, "the exit IP on Home");
+        await page.screenshot({ path: path.join(shots, "home-exit-ip-shown.png") });
+        await page.locator("main [data-exit-ip-toggle]").click();
+        const masked = await value.innerText();
+        if (masked.includes("203") || !masked.includes("•")) throw new Error(`hidden exit IP still shows: ${masked}`);
+        if (!(await page.locator("main").innerText()).includes("Exit IP")) throw new Error("no Exit IP label");
+        await page.screenshot({ path: path.join(shots, "home-exit-ip-hidden.png") });
+        await go("home");
+        await until(async () => (await value.innerText().catch(() => "")).includes("•"), "the exit IP still hidden after a reload");
+        if ((await page.locator("main").innerText()).includes(ip)) throw new Error("the exit IP shows somewhere else on Home");
+        await page.locator("main [data-exit-ip-toggle]").click();
+        await until(async () => (await value.innerText()) === ip, "the exit IP shown again");
+      } finally {
+        await page.unroute("**/v1/regions", regions);
+        await page.evaluate(() => localStorage.removeItem("linker.hideExitIP")).catch(() => {});
+      }
+    });
+
+    await step(page, problems, shots, "Home: a status chip opens Settings at its row and flashes it", async () => {
+      for (const key of ["ipv6", "lan", "dns"]) {
+        await go("home");
+        const chip = page.locator(`main [data-status-chip="${key}"]`);
+        await chip.waitFor();
+        await chip.click();
+        await until(async () => (await page.evaluate(() => location.hash)) === "#settings", `Settings from the ${key} chip`);
+        const row = page.locator(`main [data-anchor="${key}"]`);
+        await until(async () => (await row.getAttribute("class").catch(() => ""))?.includes("anchor-flash"), `the ${key} row flashing`);
+        // IPv6 lives in the folded Advanced section: it must be opened.
+        await until(async () => row.isVisible(), `the ${key} row visible`);
+        await until(async () => row.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= window.innerHeight;
+        }), `the ${key} row scrolled into view`);
+        if (key === "ipv6" && ALL_SHOTS) await page.screenshot({ path: path.join(shots, "settings-anchor-ipv6.png") });
+      }
+      // The chip says what the setting is: turning IPv6 off shows on Home.
+      const before = await api("GET", "/v1/settings");
+      try {
+        await api("PATCH", "/v1/settings", { ipv6: false });
+        await go("home");
+        await until(async () => (await page.locator('main [data-status-chip="ipv6"]').innerText()).includes("Off"), "IPv6 Off on Home");
+      } finally {
+        await api("PATCH", "/v1/settings", { ipv6: before.ipv6 !== false });
+      }
+    });
+
     await step(page, problems, shots, "Data usage: ranges, dimensions, one Other item, an item's curve", async () => {
       await go("stats");
       const items = page.locator("main [data-item]");
