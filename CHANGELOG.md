@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.20
+
+**Downloads.** `Linker_v0.3.20_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.20_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.20_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.20_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.20_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release brings enhanced mode to Windows, sharper Windows icons, and the app in front in the menu bar on macOS.
+
+- **Enhanced mode on Windows:** turning enhanced mode on asks for administrator rights once (UAC) and restarts Linker as administrator, which then turns enhanced mode on by itself; no background service is installed. Choosing **No** in the UAC prompt changes nothing. While Linker restarts, the switch says so instead of showing an error. Enhanced mode routes traffic once Linker is connected.
+- **Windows icons fill their space:** the taskbar and window icons were drawn with a wide empty margin and looked small; they now fill the icon like other apps.
+- **The app in front, in the menu bar (macOS):** **Apps & sites** starts with the app you are using, with its line choices, even when it follows the home choice. No extra permission is needed.
+
+**中文**
+
+**下载。** `Linker_v0.3.20_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.20_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.20_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.20_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.20_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让 Windows 也能用增强模式，Windows 图标更清晰，macOS 菜单栏可以直接给当前的应用选线路。
+
+- **Windows 支持增强模式：** 打开增强模式时会请求一次管理员权限（UAC），Linker 以管理员身份重启后自动打开增强模式，不安装后台服务。在 UAC 提示里点「否」，什么都不会改变。重启过程中开关显示正在重启，而不是报错。连接后增强模式才会接管流量。
+- **Windows 图标不再偏小：** 任务栏和窗口图标原来四周留白很大，看起来偏小；现在和其他应用一样填满图标。
+- **菜单栏里的当前应用（macOS）：** 「应用和网站」第一项是你正在用的应用，带它的线路选项，即使它跟随首页的选择。不需要额外的权限。
+
 ## v0.3.19
 
 **Downloads.** `Linker_v0.3.19_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.19_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.19_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.19_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.19_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
