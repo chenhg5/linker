@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"os"
 	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -42,6 +44,7 @@ type tray struct {
 	sites    api.Sites
 	regions  map[string]api.Region
 	appsAt   time.Time // when they were read; zero reads them again
+	front    string    // the last app in front other than this one
 }
 
 // routesEvery is how often the tray reads the apps and sites lists.
@@ -77,8 +80,35 @@ func (t *tray) model() traymenu.Model {
 		in.Traffic = t.svc.Traffic()
 	}
 	in.Apps, in.Sites, in.Regions, in.AppsAt = t.routes()
+	in.Front = t.frontApp()
 	return traymenu.Build(in)
 }
+
+// frontApp is the app in front for "Current App". While this app is in
+// front (its window, or the menu if opening it brings this app forward),
+// it is the app that was in front before, so the row does not change
+// under an open menu.
+func (t *tray) frontApp() string {
+	f := frontApp()
+	t.routesMu.Lock()
+	defer t.routesMu.Unlock()
+	if f != "" && f != ownBundle() {
+		t.front = f
+	}
+	return t.front
+}
+
+// ownBundle is this app's bundle path (".../Linker.app"), or "".
+var ownBundle = sync.OnceValue(func() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	if i := strings.Index(exe, ".app/"); i >= 0 {
+		return exe[:i+len(".app")]
+	}
+	return ""
+})
 
 // routes are the apps, sites and line regions, read again when older than
 // routesEvery.

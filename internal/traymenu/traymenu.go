@@ -131,6 +131,10 @@ type Input struct {
 	Sites   *api.Sites
 	Regions map[string]api.Region
 	AppsAt  time.Time
+	// Front is the app in front (macOS: its bundle path, such as
+	// /Applications/Zed.app), empty where unknown. When it is in Apps, it
+	// comes first in "Apps & sites" whatever its choice.
+	Front string
 }
 
 // Limits keep the menu short; the window shows the rest.
@@ -259,8 +263,9 @@ func linesFromItem(st api.Status, t text) (Item, bool) {
 func routesItem(in Input, t text) (Item, bool) {
 	ch := routeChoicesOf(in)
 	var recent, apps, kinds, sites []routeRow
+	front := frontApp(in)
 	for _, a := range in.Apps {
-		if a.Route == "" || a.Route == "follow" {
+		if a.Route == "" || a.Route == "follow" || front != nil && a.Name == front.Name {
 			continue
 		}
 		r := routeRow{label: a.Name, route: a.Route, kind: "app", act: Action{Kind: ActRouteApp, App: a.Name}, page: "apps"}
@@ -296,10 +301,21 @@ func routesItem(in Input, t text) (Item, bool) {
 	byName(apps)
 	byName(sites)
 	all := slices.Concat(recent, apps, kinds, sites)
-	if len(all) == 0 {
+	if len(all) == 0 && front == nil {
 		return Item{}, false
 	}
 	sub := Item{Kind: Submenu, Label: t.routes}
+	if front != nil {
+		route := front.Route
+		if route == "" {
+			route = "follow"
+		}
+		r := routeRow{label: fmt.Sprintf(t.frontApp, front.Name), route: route, kind: "app", act: Action{Kind: ActRouteApp, App: front.Name}, page: "apps"}
+		sub.Items = append(sub.Items, Item{Kind: Submenu, Label: r.label + ": " + ch.label(r.route, t), Items: choiceItems(r, ch, t)})
+		if len(all) > 0 {
+			sub.Items = append(sub.Items, Item{Kind: Separator})
+		}
+	}
 	shown := all[:min(len(all), maxRoutes)]
 	for _, r := range shown {
 		sub.Items = append(sub.Items, Item{Kind: Submenu, Label: r.label + ": " + ch.label(r.route, t), Items: choiceItems(r, ch, t)})
@@ -312,6 +328,28 @@ func routesItem(in Input, t text) (Item, bool) {
 		sub.Items = append(sub.Items, Item{Kind: Separator}, Item{Kind: Button, Label: fmt.Sprintf(t.moreRoutes, len(rest)), Action: Action{Kind: ActOpen, Page: page}})
 	}
 	return sub, true
+}
+
+// frontApp is the app in front among those seen, or nil: the one whose
+// program is inside the front bundle, else the one named after it.
+func frontApp(in Input) *api.AppInfo {
+	f := strings.TrimSuffix(in.Front, "/")
+	if f == "" {
+		return nil
+	}
+	for i, a := range in.Apps {
+		if a.Path == f || strings.HasPrefix(a.Path, f+"/") {
+			return &in.Apps[i]
+		}
+	}
+	name := f[strings.LastIndex(f, "/")+1:]
+	name = strings.TrimSuffix(name, ".app")
+	for i, a := range in.Apps {
+		if strings.EqualFold(a.Name, name) {
+			return &in.Apps[i]
+		}
+	}
+	return nil
 }
 
 // routeRow is one row of "Apps & sites".
@@ -611,7 +649,7 @@ type text struct {
 	linesFrom, allLines, manual                                                     string
 	// Apps & sites
 	routes, moreRoutes, follow, fastest, directRoute, siteOff, allow, block, custom string
-	pickCountry, pickLine                                                           string
+	pickCountry, pickLine, frontApp                                                 string
 	categories                                                                      map[string]string
 }
 
@@ -649,7 +687,7 @@ func texts(lang i18n.Lang, name string) text {
 			linesFrom:   "訂閱：", allLines: "全部", manual: "手動新增",
 			routes: "應用程式和網站", moreRoutes: "更多（%d 個）…", follow: "跟首頁", fastest: "自動最快", directRoute: "直連",
 			siteOff: "預設", allow: "不攔截", block: "攔截（不讓開啟）", custom: "自訂",
-			pickCountry: "固定從這裡出去", pickLine: "或者固定用這一條線路",
+			pickCountry: "固定從這裡出去", pickLine: "或者固定用這一條線路", frontApp: "目前的應用程式 · %s",
 			categories: map[string]string{"ai": "AI 工具", "google": "Google", "streaming": "海外影音", "social": "海外社群", "telegram": "Telegram",
 				"github": "GitHub", "microsoft": "微軟", "apple": "蘋果服務", "games": "Steam", "ads": "廣告和追蹤", "cn": "國內網站"},
 		}
@@ -665,7 +703,7 @@ func texts(lang i18n.Lang, name string) text {
 			linesFrom:   "订阅：", allLines: "全部", manual: "手动添加",
 			routes: "应用和网站", moreRoutes: "更多（%d 个）…", follow: "跟首页", fastest: "自动最快", directRoute: "直连",
 			siteOff: "默认", allow: "不拦截", block: "拦截（不让打开）", custom: "自定义",
-			pickCountry: "固定从这里出去", pickLine: "或者固定用这一条线路",
+			pickCountry: "固定从这里出去", pickLine: "或者固定用这一条线路", frontApp: "当前应用 · %s",
 			categories: map[string]string{"ai": "AI 工具", "google": "Google", "streaming": "海外影音", "social": "海外社交", "telegram": "Telegram",
 				"github": "GitHub", "microsoft": "微软", "apple": "苹果服务", "games": "Steam", "ads": "广告和跟踪", "cn": "国内网站"},
 		}
@@ -680,7 +718,7 @@ func texts(lang i18n.Lang, name string) text {
 		linesFrom:   "Subscription: ", allLines: "All", manual: "Added by hand",
 		routes: "Apps & Sites", moreRoutes: "More (%d)…", follow: "Home choice", fastest: "Fastest", directRoute: "Direct",
 		siteOff: "Default", allow: "Allow", block: "Block (don't open)", custom: "Custom",
-		pickCountry: "Always leave from", pickLine: "Or always this line",
+		pickCountry: "Always leave from", pickLine: "Or always this line", frontApp: "Current App · %s",
 		categories: map[string]string{"ai": "AI tools", "google": "Google", "streaming": "Video and music", "social": "Social", "telegram": "Telegram",
 			"github": "GitHub", "microsoft": "Microsoft", "apple": "Apple services", "games": "Steam", "ads": "Ads and trackers", "cn": "Mainland China sites"},
 	}
