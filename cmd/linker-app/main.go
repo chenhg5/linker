@@ -128,6 +128,7 @@ func run() error {
 		http.Error(w, "Linker is starting", http.StatusServiceUnavailable)
 	})
 	stop := func() {}
+	stopShortcuts := func() {}
 	daemonDone := make(chan error, 1)
 	ns := notifications.New()
 	app := application.New(application.Options{
@@ -162,6 +163,7 @@ func run() error {
 				os.Exit(0)
 			})
 			// Stops the core and restores the system proxy.
+			stopShortcuts()
 			stop()
 			select {
 			case <-daemonDone:
@@ -253,17 +255,6 @@ func run() error {
 	installCLI()
 	registerLinkScheme()
 
-	api := daemon.InProcessHandler(svc)
-	ui := webui.Handler()
-	var withApp http.Handler = appRoutes(svc, links, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if strings.HasPrefix(r.URL.Path, "/v1/") {
-			api.ServeHTTP(w, r)
-			return
-		}
-		ui.ServeHTTP(w, r)
-	}))
-	handler.Store(&withApp)
-
 	quitForUpdate = func() {
 		time.Sleep(300 * time.Millisecond) // let the API answer first
 		app.Quit()
@@ -301,9 +292,6 @@ func run() error {
 		})
 		return hwnd
 	}
-	// Files the UI saves (backups, reports) go through the Save dialog.
-	var withSave http.Handler = saveRoutes(app, win, withApp)
-	handler.Store(&withSave)
 	// Opened at login, Linker starts silently in the tray (menu bar) unless
 	// the person chose to see the window. A silent start in lightweight
 	// mode builds no window at all until it is opened.
@@ -328,12 +316,27 @@ func run() error {
 	show := win.show
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show("") })
 
+	menuTray := newTray(app, svc, show)
+	shortcuts := newHotkeys(app, svc, win.toggle, menuTray.refresh)
+	stopShortcuts = shortcuts.Stop
+	api := daemon.InProcessHandler(svc)
+	ui := webui.Handler()
+	var withApp http.Handler = appRoutes(svc, links, shortcuts, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/v1/") {
+			api.ServeHTTP(w, r)
+			return
+		}
+		ui.ServeHTTP(w, r)
+	}))
+	// Files the UI saves (backups, reports) go through the Save dialog.
+	var withSave http.Handler = saveRoutes(app, win, withApp)
+	handler.Store(&withSave)
+
 	links.ready(svc, show)
-	tm := newTray(app, svc, show)
-	jumps.ready(tm.run)
+	jumps.ready(menuTray.run)
 	go setJumpList(appLang())
 	onLangChange = func() {
-		tm.refresh()
+		menuTray.refresh()
 		setJumpList(appLang())
 	}
 	appNotifier = newNotifier(ns, svc, win.inFront, show)

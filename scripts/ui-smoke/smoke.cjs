@@ -545,6 +545,81 @@ async function sweep(browser, base, theme, width, shots) {
       if (await apply.isEnabled()) throw new Error("checking sources retained a stale preview");
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
     });
+    current = "Global shortcut settings (desktop API fixture)";
+    await step(page, problems, shots, `Global shortcuts: edit, conflict, clear and unsupported (${theme}, ${width})`, async () => {
+      // Only the desktop API is simulated. This verifies UI behavior, not OS
+      // registration; native delivery is checked separately in Linker Preview.
+      let supported = true;
+      let view = { supported: true, ready: true, bindings: {}, active: {}, errors: {} };
+      await page.route("**/v1/app", (route) => route.fulfill({ json: { app: true, restart: false, hotkeys: supported } }));
+      await page.route("**/v1/app/action", (route) => route.fulfill({ status: 204, body: "" }));
+      // Settings now also asks about Clash URL registration. Like Preview,
+      // this fixture has no system URL-handler registration to change.
+      await page.route("**/v1/app/clash-links", (route) => route.fulfill({ json: { supported: false, on: false } }));
+      await page.route("**/v1/app/hotkeys", async (route) => {
+        if (route.request().method() === "PATCH") {
+          const { action, key } = route.request().postDataJSON();
+          if (key && Object.entries(view.bindings).some(([other, value]) => other !== action && value === key)) {
+            await route.fulfill({ status: 409, json: { error: "conflict", message: "Shortcut already assigned to another action", retryable: false } });
+            return;
+          }
+          delete view.bindings[action];
+          delete view.active[action];
+          if (view.action_errors) delete view.action_errors[action];
+          if (view.warnings) delete view.warnings[action];
+          if (key) view.bindings[action] = view.active[action] = key;
+        }
+        await route.fulfill({ json: view });
+      });
+      await page.goto(`${base}/#settings`);
+      await page.reload();
+      const section = page.getByRole("region", { name: "Global shortcuts", exact: true });
+      await section.waitFor();
+      if (await section.locator("input").count() !== 6) throw new Error("missing shortcut actions");
+      for (const value of await section.locator("input").evaluateAll((els) => els.map((el) => el.value))) {
+        if (value) throw new Error("shortcut bound by default");
+      }
+      const window = section.locator('[data-hotkey="window"]');
+      await window.locator("input").fill("Ctrl+Alt+L");
+      await window.getByRole("button", { name: "Apply", exact: true }).click();
+      await window.getByText("Active", { exact: true }).waitFor();
+      const rule = section.locator('[data-hotkey="mode_rule"]');
+      await rule.locator("input").fill("Ctrl+Alt+L");
+      await rule.getByRole("button", { name: "Apply", exact: true }).click();
+      await rule.getByRole("alert").waitFor();
+      if (!/already assigned/.test(await rule.innerText()) || view.bindings.mode_rule || view.bindings.window !== "Ctrl+Alt+L") throw new Error("conflict changed a saved binding");
+      // Incoming native action feedback must not look like registration failure.
+      view.bindings.system_proxy = view.active.system_proxy = "Ctrl+Alt+P";
+      view.bindings.tun = view.active.tun = "Ctrl+Alt+T";
+      view.warnings = { system_proxy: ["The core is not running; start it first."] };
+      view.action_errors = { tun: "Helper unavailable" };
+      const proxy = section.locator('[data-hotkey="system_proxy"]');
+      const tun = section.locator('[data-hotkey="tun"]');
+      await proxy.getByRole("status").waitFor();
+      await tun.getByRole("alert").waitFor();
+      if (await proxy.getByRole("alert").count() || !/Action notice/.test(await proxy.innerText())) throw new Error("warning shown as an error");
+      if (!/The shortcut ran, but the action failed/.test(await tun.innerText()) || /Could not register or save/.test(await tun.innerText())) throw new Error("action failure labeled as registration failure");
+      if (await tun.locator("input").getAttribute("aria-invalid") === "true") throw new Error("action failure invalidated the bound key");
+      await tun.getByText("Active", { exact: true }).waitFor();
+      // The deliberately refused PATCH may produce a browser console line.
+      await sleep(200);
+      problems.length = 0;
+      await section.scrollIntoViewIfNeeded();
+      const sideways = await overflow(page);
+      if (sideways.length) throw new Error(sideways.join("; "));
+      await page.screenshot({ path: path.join(shots, `settings-hotkeys-${theme}-${width}.png`) });
+      await window.getByRole("button", { name: "Clear Show / hide window shortcut", exact: true }).click();
+      await until(async () => !view.bindings.window && await window.locator("input").inputValue() === "", "shortcut cleared");
+      await page.reload();
+      await section.waitFor();
+      if (await window.locator("input").inputValue() !== "") throw new Error("clear did not survive reload");
+      supported = false;
+      await page.reload();
+      await page.waitForLoadState("networkidle");
+      if (await section.count()) throw new Error("unsupported platform exposed shortcut settings");
+      // Keep the app fixture until this context closes: QuickLinkConfirm
+      // continues polling while the desktop page is mounted.
+    });
   } finally {
     await ctx.close();
   }
