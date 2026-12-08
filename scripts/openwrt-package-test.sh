@@ -67,7 +67,8 @@ sleep 5
 running && ok "start again: the core runs" || bad "core not running after start"
 X 'opkg remove linker' > /dev/null 2>&1
 X '[ ! -e /usr/bin/linker ] && [ ! -e /etc/init.d/linker ] && ! ls /etc/rc.d | grep -q linker' && ok "opkg remove: files and boot links gone" || bad "files left after remove"
-X 'pidof linker > /dev/null' && bad "daemon still running after remove" || ok "opkg remove: daemon stopped"
+# The prerm stop can return before the daemon has exited: give it up to 10s.
+X 'i=0; while pidof linker > /dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done; pidof linker > /dev/null' && bad "daemon still running after remove" || ok "opkg remove: daemon stopped"
 
 # A package for another CPU: opkg takes it ("Architecture: all"), postinst
 # finds the binary cannot run and fails the install with what to get instead.
