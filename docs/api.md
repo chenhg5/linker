@@ -79,6 +79,14 @@ profile key: `mode`, `listen`, `dns.remote`, ...). Names only, never values, so 
 shows. At most the first 100 are listed; `changes_more` counts the rest. Changes outside the
 profile (choosing a line, temporary rules, modules, starting) carry none.
 
+Turning things off always works, even when the profile no longer builds (edited by hand, a rule
+set gone, a core that rejects an option): stopping the core and turning the system proxy off never
+build it, and a change that only turns off enhanced mode (`tun`), IPv6 or `allow_lan` is saved
+although the profile fails its checks. A running core that cannot be reloaded without that setting
+is then stopped (system proxy off, DNS put back, as `POST /v1/stop` does), and the change comes
+back `applied` with `warnings` that say so; starting again checks the profile as usual. Changes that
+turn something on, or turn one thing off and change another, are checked as before.
+
 CLI `rule remove`, `group remove`, `node remove`, `sub remove`, `module remove` and `rulelist
 remove` take `--if-exists`, and the MCP remove tools `if_exists`: a `not_found` answer then becomes
 a Change with `changed: false` (exit 0), so they can be run again safely.
