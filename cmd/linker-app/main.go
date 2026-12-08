@@ -219,6 +219,9 @@ func run() error {
 	}
 	// Its own log lines go to app.log and to the Logs page.
 	daemon.CaptureLog(svc)
+	if elevation.IsElevated() {
+		log.Printf("running as administrator (enhanced mode requested: %v)", elevatedTUN)
+	}
 	// A second launch that found this Linker by the instance lock.
 	svc.SetAppShow(func(args []string) { secondLaunch(links, jumps, args) })
 
@@ -238,11 +241,17 @@ func run() error {
 		// The person asked for enhanced mode before the UAC restart; turn it
 		// on now that the core can create the interface. A failure is shown
 		// as the daemon's last error, and the app keeps running normally.
+		log.Printf("enhanced mode after elevation: turning on")
 		go func() {
-			if _, err := svc.SetTUN(api.TUNRequest{Enabled: true}); err != nil {
+			ch, err := svc.SetTUN(api.TUNRequest{Enabled: true})
+			if err != nil {
 				log.Printf("enhanced mode after elevation: %v", err)
+				return
 			}
+			log.Printf("enhanced mode after elevation: on (applied=%v changed=%v)", ch.Applied, ch.Changed)
 		}()
+	} else if elevatedTUN {
+		log.Printf("enhanced mode after elevation: skipped, this process is not elevated")
 	}
 	installCLI()
 	registerLinkScheme()
