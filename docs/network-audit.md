@@ -69,6 +69,62 @@ this first version. The audit does not have privileged access to Tailscale's
 private configuration and cannot conclusively detect its exit-node selection;
 check that setting explicitly. It reports routing clues and running processes.
 
+On macOS, the same preserve setting also protects explicit UDP/TCP DNS servers
+at `100.100.100.100` (Quad100), including when enhanced mode is off. Each exchange
+uses a fresh socket bound to a tunnel interface validated against the current
+route, tailnet addresses and available scoped resolver information. TCP retry
+after a truncated UDP answer repeats discovery. A missing or conflicting path
+fails instead of using a physical interface or public resolver. This is
+conservative network-topology validation, not authenticated interface ownership.
+Route lookups use read-only kernel routing messages, not subprocesses. Scoped
+resolver observations are shared for at most 500 ms; an interface/address change
+or a discovery/binding failure discards them. Route, flags and interface addresses
+are checked at each socket creation, including after reconnection.
+
+No new setting is needed. Existing DNS policies still choose which domains use
+Quad100; loopback or `system` policies are not silently rewritten. Queries
+selecting the protected Quad100 server bypass the core's answer cache, including
+when a primary resolver is selected directly. Other DNS servers retain caching.
+Application and OS caches are outside this transport's control.
+
+This transport belongs to Linker's embedded core. Update the Helper along with
+the application; an older Helper cannot run it and must not be substituted with
+an ordinary unbound DNS transport. The initial implementation supports macOS;
+Windows and Linux keep their existing Quad100 transport and routing, and mobile
+configuration is unchanged. An external Tailscale client must remain connected
+to use the macOS transport.
+
+On macOS, the same underlying interface-selection issue can affect DIRECT TCP/UDP
+connections to tailnet devices. With the preserve option, rules already
+choosing DIRECT get a narrower tailnet-address route through a verified bound
+outbound. Preceding REJECT/proxy rules keep their priority. Normal public and
+corporate DIRECT connections and ICMP keep their existing behavior. Global mode
+retains its existing private-address bypass. The bound outbound checks that the
+device's route uses the same verified interface as Quad100; it does not use an
+arbitrary VPN/physical route. UDP sockets restrict writes to the validated
+destination address and discard replies from other source addresses, while
+allowing replies from different ports on the same peer. Static DIRECT domain
+rules resolve using the existing DNS policy before narrowing; earlier proxy
+and reject rules retain priority. Domain aliases are rewritten first and are
+not captured by a route based on the original name's address. Global mode
+narrows only its existing private-address DIRECT rule: IPv4 CGNAT addresses
+do not gain a new Global bypass. Windows, Linux and mobile retain their existing
+DIRECT routes. Groups dynamically selecting DIRECT remain unchanged.
+For a resolved static DIRECT rule with mixed tailnet and ordinary addresses,
+each tailnet candidate uses verified binding; ordinary candidates retain the
+existing DIRECT dialer and fallback order. A failed tailnet candidate never
+retries that same address through the ordinary dialer. Address-dependent
+static DIRECT rules choose an outbound before resolving any still-unresolved
+TCP/UDP name. A `no-resolve` IP condition does not request DNS for matching;
+when the selected connection needs an address, its DNS policy still applies.
+The answer is used to dial and cannot change the selected rule.
+
+This setting protects tailnet traffic, not the external client's coordination
+or DERP relay connections. If enhanced-mode Fake IP interferes with those
+connections, use `dns.policy` to return real answers for the affected names
+via a resolver that works without the tailnet. The setting does not discover
+or exempt public or custom DERP names automatically.
+
 ## Recorded changes and DNS recovery
 
 The updated Helper stores private, atomic records in its own data directory:

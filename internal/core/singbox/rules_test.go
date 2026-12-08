@@ -112,3 +112,81 @@ rules:
 		t.Fatalf("origins %v", res.RuleOrigin)
 	}
 }
+
+func TestTailnetDirectRuleOrigins(t *testing.T) {
+	p, err := profile.Parse([]byte(`mode: rule
+tun_preserve_tailscale: true
+dns:
+  policy: [{match: tail.test, server: udp://100.100.100.100}]
+  hosts: {alias.tail.test: canonical.tail.test}
+rules:
+  - DOMAIN,initial.tail.test,DIRECT
+  - NOT,((IP-CIDR,10.0.0.0/8,no-resolve)),DIRECT
+  - MATCH,DIRECT
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resolved, err := p.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := compile.SingBox(resolved, compile.Options{Platform: compile.PlatformDarwin})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names, err := New().CheckRules(res.JSON())
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := res.Config["route"].(map[string]any)["rules"].([]any)
+	if len(rules) != len(names) || len(rules) != len(res.RuleOrigin) {
+		t.Fatalf("mismatched route rules, names, and origins: %d / %d / %d", len(rules), len(names), len(res.RuleOrigin))
+	}
+	seen := map[[2]string]bool{}
+	for i, raw := range rules {
+		r := raw.(map[string]any)
+		origin := res.RuleOrigin[i]
+		if r["action"] != "route" {
+			if origin != -1 {
+				t.Fatalf("generated rule %d (%q) assigned to profile rule %d", i, names[i], origin)
+			}
+			continue
+		}
+		outbound, _ := r["outbound"].(string)
+		kind := outbound
+		if r["override_address"] != nil {
+			kind = "alias"
+		}
+		boundTo := "generated"
+		switch origin {
+		case 0:
+			boundTo = "name"
+			if !strings.Contains(names[i], "initial.tail.test") {
+				t.Fatalf("rule %d is attributed to the name rule: %q", i, names[i])
+			}
+		case 1:
+			boundTo = "address"
+			if !strings.Contains(names[i], "10.0.0.0/8") {
+				t.Fatalf("rule %d is attributed to the address rule: %q", i, names[i])
+			}
+		case -1:
+			if strings.Contains(names[i], "initial.tail.test") || strings.Contains(names[i], "10.0.0.0/8") {
+				t.Fatalf("selected rule %d has no origin: %q", i, names[i])
+			}
+		default:
+			t.Fatalf("unexpected origin %d for %q", origin, names[i])
+		}
+		seen[[2]string{boundTo, kind}] = true
+	}
+	for _, pair := range [][2]string{
+		{"name", "alias"}, {"name", compile.TagTailscaleDirect}, {"name", "DIRECT"},
+		{"address", "alias"}, {"address", compile.TagTailscaleDirect}, {"address", "DIRECT"},
+		{"address", compile.TagTailscaleDirect + "-resolve"}, {"address", compile.TagTailscaleDirect + "-policy"},
+		{"generated", "alias"}, {"generated", compile.TagTailscaleDirect},
+	} {
+		if !seen[pair] {
+			t.Errorf("missing origin mapping %v", pair)
+		}
+	}
+}
