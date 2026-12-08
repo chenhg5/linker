@@ -754,6 +754,10 @@ type Request struct {
 	// rules, the final rule, or when not known (the configuration
 	// changed since).
 	Layer string `json:"layer,omitempty"`
+	// Count is how many requests this row stands for with collapse=true:
+	// the same target, app, line and outcome one after another (this is
+	// the newest). Absent for one.
+	Count int `json:"count,omitempty"`
 	// Why the connection failed, if it did, comes from core.Connection:
 	// error (the node and the kind of failure) and error_code (ReasonConn*).
 }
@@ -767,8 +771,11 @@ const (
 
 // RequestList is GET /v1/requests, newest first. Query parameters filter
 // it: app (name or path, substring), host (substring), via (direct, proxy
-// or reject), state (active, closed or failed), q (any of host, app, rule, chain)
-// and limit (default 200, at most 1000). Total counts matches before limit.
+// or reject), state (active, closed or failed), q (search: every word must
+// appear in the host, address, app, rule or route; -word must not; "a
+// phrase" is one word), collapse (true folds repeats next to each other
+// into one row with Count) and limit (default 200, at most 1000). Total
+// counts the rows before limit.
 type RequestList struct {
 	Requests []Request `json:"requests"`
 	Total    int       `json:"total"`

@@ -1,6 +1,7 @@
 import { changeText, connFailure } from "../errors";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Radio, Split, X } from "lucide-react";
+import { ArrowRight, Layers, Pause, Play, Radio, Split, X } from "lucide-react";
+import { collapseRequests, matchQuery, parseQuery } from "../requests";
 import { api, type Request } from "../api";
 import { useApp } from "../state";
 import { useT, type T } from "../i18n";
@@ -77,7 +78,11 @@ export default function Requests() {
   const toast = useToast();
   const running = !!status?.running;
   // The history outlives the core, so it is shown even when Linker is off.
-  const { data, error, reload } = usePoll(() => api.requests({ limit: 1000 }), 1500);
+  // Paused, the list stays as it is (no new rows, nothing moves) until
+  // resumed; repeats next to each other fold into one row with ×N.
+  const [paused, setPaused] = useState(false);
+  const [fold, setFold] = useStored("linker.req.fold", "on", (v) => v === "on" || v === "off");
+  const { data, error, reload } = usePoll(() => api.requests({ limit: 1000 }), 1500, paused);
   // Search and filters, remembered on this device. State is always shown;
   // app, line and rule are in the Filters popover.
   const [q, setQ] = useStored("linker.req.q", "");
@@ -91,11 +96,10 @@ export default function Requests() {
   const [routing, setRouting] = useState<Request>();
 
   const all = useMemo(() => data?.requests ?? [], [data]);
-  const needle = qd.trim().toLowerCase();
-  const bySearch = useMemo(
-    () => (needle ? all.filter((r) => [r.host, r.dest_ip, r.app, r.rule, ...r.chain].some((v) => v?.toLowerCase().includes(needle))) : all),
-    [all, needle],
-  );
+  // Every word must match; -word must not; "a phrase" is one word.
+  const terms = useMemo(() => parseQuery(qd), [qd]);
+  const needle = terms.length > 0;
+  const bySearch = useMemo(() => (needle ? all.filter((r) => matchQuery(terms, r)) : all), [all, terms, needle]);
   const keep = (r: Request, skip: string) =>
     (skip === "state" || state === "all" || stateOf(r) === state) &&
     (skip === "app" || app === "all" || (r.app ?? "") === app) &&
@@ -113,7 +117,8 @@ export default function Requests() {
   const apps = facet("app", (r) => r.app ?? "");
   const lines = facet("line", lineOf);
   const rules = facet("rule", (r) => r.rule);
-  const rows = useMemo(() => bySearch.filter((r) => keep(r, "")), [bySearch, state, app, line, rule]); // eslint-disable-line react-hooks/exhaustive-deps
+  const matched = useMemo(() => bySearch.filter((r) => keep(r, "")), [bySearch, state, app, line, rule]); // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => (fold === "on" ? collapseRequests(matched) : matched), [matched, fold]);
   const lineName = (n: string) => (n === "DIRECT" ? t("req.viaDirect") : n === "REJECT" ? t("sites.r.reject") : n || "—");
   const active = [
     app !== "all" && { key: "app", label: app || t("req.unknownApp"), clear: () => setApp("all") },
@@ -150,6 +155,18 @@ export default function Requests() {
   return (
     <>
       <PageHeader title={t("req.title")} subtitle={t("req.subtitle")}>
+        <button
+          className={`btn-ghost whitespace-nowrap ${fold === "on" ? "text-accent-ink" : ""}`}
+          aria-pressed={fold === "on"}
+          title={t("req.foldHint")}
+          onClick={() => setFold(fold === "on" ? "off" : "on")}
+          data-testid="req-fold"
+        >
+          <Layers size={14} /> {t("req.fold")}
+        </button>
+        <button className="btn-ghost whitespace-nowrap" aria-pressed={paused} onClick={() => setPaused(!paused)} data-testid="req-pause">
+          {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? t("req.resume") : t("req.pause")}
+        </button>
         <button className="btn-ghost whitespace-nowrap" disabled={!running || !anyActive} onClick={() => close()}>
           {t("req.closeAll")}
         </button>
@@ -185,7 +202,12 @@ export default function Requests() {
           </FilterPopover>
         </div>
         <ActiveFilters items={active} />
-        <FilterSummary active={state !== "all" || active.length > 0 || needle !== ""} onClear={clear} text={t("req.shown", { n: rows.length, total: all.length })} />
+        <FilterSummary active={state !== "all" || active.length > 0 || needle} onClear={clear} text={t("req.shown", { n: matched.length, total: all.length })} />
+        {paused && (
+          <div className="text-[12px] text-muted" role="status" data-testid="req-paused">
+            {t("req.pausedNote")}
+          </div>
+        )}
       </div>
       <div className="relative flex min-h-0 flex-1 gap-4 px-10 pb-10">
         <div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
@@ -241,6 +263,11 @@ const Row = memo(
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2">
               <span className="truncate text-[13px] font-medium">{r.host || r.dest_ip}</span>
+              {(r.count ?? 0) > 1 && (
+                <span className="shrink-0 rounded bg-fg/[0.07] px-1 font-mono text-[10.5px] tabular-nums text-muted" title={t("req.repeats", { n: r.count ?? 0 })} data-testid="req-count">
+                  ×{r.count}
+                </span>
+              )}
               {r.active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-good" title={t("req.active")} />}
               {r.error && (
                 <span className="shrink-0 rounded bg-bad/15 px-1 text-[10.5px] text-bad" title={connFailure(r, t)?.text}>
@@ -283,6 +310,7 @@ const Row = memo(
     a.selected === b.selected &&
     a.onPick === b.onPick &&
     a.r.id === b.r.id &&
+    a.r.count === b.r.count &&
     a.r.active === b.r.active &&
     a.r.upload === b.r.upload &&
     a.r.download === b.r.download &&
