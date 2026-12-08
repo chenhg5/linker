@@ -812,20 +812,23 @@ func (s *Service) applyUnbuilt(p *profile.Profile, sm summary, cause error) (api
 	}
 	ch := sm.change(api.Change{Applied: true, Revision: revision(p), Changes: profileChanges(s.prof, p)})
 	ch.Changed = ch.Revision != s.rev
-	s.prof, s.rev = p, ch.Revision
+	// The profile's warnings were the old profile's; this one did not
+	// build, so what is known about it is that it does not.
+	s.prof, s.rev, s.warnings = p, ch.Revision, []string{unbuiltWarning(cause)}
 	s.updateLogSecrets()
 	s.gatewayOn.Store(p.GatewayOn())
-	s.event("stop", "%s, although the profile does not build: %v", sm.text, cause)
 	return s.stopUnbuilt(ch, cause)
 }
 
 // stopUnbuilt finishes a saved safeOff change that the core cannot load:
 // a running core is stopped rather than left with the old setting.
 func (s *Service) stopUnbuilt(ch api.Change, cause error) (api.Change, error) {
-	ch.Warnings = append(ch.Warnings, fmt.Sprintf("saved, but the profile does not build (%v); fix it, then start Linker again (`linker profile check` shows every problem)", cause))
+	ch.Warnings = append(ch.Warnings, unbuiltWarning(cause))
 	if !s.core.Running() {
+		// Nothing ran: like any change to a stopped core, no event.
 		return ch, nil
 	}
+	s.event("stop", "%s, although the profile does not build (%v): the core was stopped", ch.Summary, cause)
 	s.lastErr = cause.Error()
 	proxyOff, perr, err := s.stopCoreLocked()
 	ch.Warnings = append(ch.Warnings, "the core was stopped")
@@ -839,6 +842,10 @@ func (s *Service) stopUnbuilt(ch api.Change, cause error) (api.Change, error) {
 		ch.Warnings = append(ch.Warnings, "stop: "+err.Error())
 	}
 	return ch, nil
+}
+
+func unbuiltWarning(cause error) string {
+	return fmt.Sprintf("saved, but the profile does not build (%v); fix it, then start Linker again (`linker profile check` shows every problem)", cause)
 }
 
 // mobile reports whether the daemon runs inside a phone app.

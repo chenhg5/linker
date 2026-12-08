@@ -163,3 +163,47 @@ func TestSafeOffReloadsWhenTheProfileBuilds(t *testing.T) {
 		t.Fatalf("warnings: %q", ch.Warnings)
 	}
 }
+
+// The status shows the saved profile's state, not the old profile's
+// warnings; an event says the core was stopped, and only when it ran.
+func TestSafeOffStatusAndEvents(t *testing.T) {
+	off := false
+	unbuilt := func(s *Service) int {
+		n := 0
+		for _, e := range s.Events(100).Events {
+			if strings.Contains(e.Text, "does not build") {
+				n++
+				if e.Kind != "stop" || !strings.Contains(e.Text, "core was stopped") {
+					t.Errorf("event %s: %q", e.Kind, e.Text)
+				}
+			}
+		}
+		return n
+	}
+
+	s, _, _ := newBrokenService(t, "profile")
+	if _, err := s.PatchSettings(api.SettingsPatch{IPv6: &off}); err != nil {
+		t.Fatal(err)
+	}
+	if w := strings.Join(s.Status().Warnings, "\n"); !strings.Contains(w, "does not build") {
+		t.Fatalf("status warnings: %q", w)
+	}
+	if n := unbuilt(s); n != 1 {
+		t.Fatalf("%d events about the stopped core, want 1", n)
+	}
+
+	// Stopped first: turning something off stops nothing, so no event.
+	s, _, _ = newBrokenService(t, "profile")
+	if _, err := s.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SetTUN(api.TUNRequest{Enabled: false}); err != nil {
+		t.Fatal(err)
+	}
+	if n := unbuilt(s); n != 0 {
+		t.Fatalf("%d events about stopping a core that was not running", n)
+	}
+	if w := strings.Join(s.Status().Warnings, "\n"); !strings.Contains(w, "does not build") {
+		t.Fatalf("status warnings: %q", w)
+	}
+}
