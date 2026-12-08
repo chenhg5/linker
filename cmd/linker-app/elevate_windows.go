@@ -5,10 +5,12 @@ package main
 import (
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
-
-	"github.com/wailsapp/wails/v3/pkg/application"
+	"runtime"
+	"time"
+	"unsafe"
 
 	"github.com/chenhg5/linker/internal/elevation"
 	"golang.org/x/sys/windows"
@@ -20,9 +22,35 @@ import (
 // flash in the taskbar.
 var elevationOwner func() uintptr
 
-var procAllowSetForegroundWindow = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
+var (
+	procAllowSetForegroundWindow = windows.NewLazySystemDLL("user32.dll").NewProc("AllowSetForegroundWindow")
+	procShellExecuteExW          = windows.NewLazySystemDLL("shell32.dll").NewProc("ShellExecuteExW")
+)
 
-const asfwAny = 0xFFFFFFFF
+const (
+	asfwAny               = 0xFFFFFFFF
+	seeMaskNoCloseProcess = 0x00000040
+	seeMaskNoAsync        = 0x00000100
+)
+
+// shellExecuteInfo mirrors SHELLEXECUTEINFOW (64-bit layout).
+type shellExecuteInfo struct {
+	cbSize       uint32
+	fMask        uint32
+	hwnd         windows.Handle
+	lpVerb       *uint16
+	lpFile       *uint16
+	lpParameters *uint16
+	lpDirectory  *uint16
+	nShow        int32
+	hInstApp     windows.Handle
+	lpIDList     unsafe.Pointer
+	lpClass      *uint16
+	hkeyClass    windows.Handle
+	dwHotKey     uint32
+	hIcon        windows.Handle
+	hProcess     windows.Handle
+}
 
 // elevatedTUN is set in the copy launched with --elevated-tun: once the
 // daemon is ready it turns enhanced mode on (saving the choice).
@@ -63,19 +91,56 @@ func relaunchElevatedForTUN(home, api string) error {
 	if elevationOwner != nil {
 		owner = windows.Handle(elevationOwner())
 	}
-	// Let the elevated copy come to the foreground, then show the consent UI
-	// from the UI thread with our window as its owner.
-	_, _, _ = procAllowSetForegroundWindow.Call(uintptr(asfwAny))
-	err = application.InvokeSyncWithError(func() error {
-		return windows.ShellExecute(owner, verb, file, args, dir, windows.SW_SHOWNORMAL)
-	})
-	if err != nil {
-		if errors.Is(err, windows.ERROR_CANCELLED) {
-			return elevation.ErrCancelled
+	// ShellExecuteEx needs COM on its calling thread; a fresh goroutine with
+	// a locked OS thread and an STA is reliable where a random runtime
+	// thread is not. The owner window keeps the consent UI in front.
+	done := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		_ = windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED|windows.COINIT_DISABLE_OLE1DDE)
+		defer windows.CoUninitialize()
+		_, _, _ = procAllowSetForegroundWindow.Call(uintptr(asfwAny))
+		sei := shellExecuteInfo{
+			fMask:        seeMaskNoCloseProcess | seeMaskNoAsync,
+			hwnd:         owner,
+			lpVerb:       verb,
+			lpFile:       file,
+			lpParameters: args,
+			lpDirectory:  dir,
+			nShow:        windows.SW_SHOWNORMAL,
 		}
-		return fmt.Errorf("start Linker as administrator: %w", err)
+		sei.cbSize = uint32(unsafe.Sizeof(sei))
+		log.Printf("elevation: ShellExecuteEx runas (owner window %#x)", uintptr(owner))
+		r1, _, callErr := procShellExecuteExW.Call(uintptr(unsafe.Pointer(&sei)))
+		if sei.hProcess != 0 {
+			windows.CloseHandle(sei.hProcess)
+		}
+		if r1 == 0 {
+			if errors.Is(callErr, windows.ERROR_CANCELLED) {
+				done <- elevation.ErrCancelled
+				return
+			}
+			if callErr == windows.Errno(0) {
+				callErr = errors.New("ShellExecuteEx failed without an error code")
+			}
+			done <- fmt.Errorf("start Linker as administrator: %w", callErr)
+			return
+		}
+		done <- nil
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			log.Printf("elevation: %v", err)
+		} else {
+			log.Printf("elevation: elevated copy launched")
+		}
+		return err
+	case <-time.After(2 * time.Minute):
+		log.Printf("elevation: UAC prompt did not answer within 2m")
+		return errors.New("the UAC prompt did not answer; enhanced mode is still off")
 	}
-	return nil
 }
 
 // installHelper is Windows enhanced mode: there is no Helper service, so
