@@ -35,7 +35,7 @@ func claimInstance(home string, args []string) (lock *instance.Lock, exit bool) 
 		log.Printf("instance lock: %v", err)
 		return nil, false
 	}
-	t := instanceTexts(systemLang())
+	t := instanceTexts(appLang())
 	self, _ := os.Executable()
 	shown := false
 	v := instance.Decide(h, instance.Probe{

@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.19
+
+**Downloads.** `Linker_v0.3.19_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.19_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.19_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.19_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.19_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes the menu bar menu, lets you switch the line of apps and sites from it, and tidies the sidebar on Windows and Linux.
+
+- **The menu bar menu no longer flickers:** with Linker on, the menu and its submenus were redrawn every second, so they flickered and picking a line often did nothing. The menu now changes only when its contents do; the speed line still updates.
+- **Apps and sites from the menu bar:** a new **Apps & sites** submenu lists the apps, kinds of sites, sites and rule lists that have a line of their own (recent apps first, up to 10), each with the same choices as its page.
+- **The menu bar speaks your language:** the menu, notifications and prompts follow the language chosen in Settings, not only the system's, and switch at once.
+- **Sidebar on Windows and Linux:** no empty band above the logo, and the sidebar's scrollbar is a thin bar shown only while the pointer is over it.
+
+**中文**
+
+**下载。** `Linker_v0.3.19_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.19_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.19_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.19_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.19_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复菜单栏菜单，可以在菜单栏里切换应用和网站的线路，并整理了 Windows 和 Linux 上的侧栏。
+
+- **菜单栏菜单不再闪烁：** Linker 开着时，菜单和子菜单每秒都会重画一次，所以会闪，点选线路也常常没反应。现在只有内容变了菜单才更新，网速那一行照常刷新。
+- **在菜单栏切换应用和网站的线路：** 新的「应用和网站」子菜单列出单独设置了线路的应用、网站分类、网站和规则列表（最近用过的应用在前，最多 10 个），每一项的选项和对应页面一样。
+- **菜单栏跟随你选的语言：** 菜单、通知和提示跟随设置里选的语言，而不只是系统语言，切换后立即生效。
+- **Windows 和 Linux 上的侧栏：** Logo 上方不再有空白，侧栏滚动条改成细条，只在鼠标移到侧栏上时显示。
+
 ## v0.3.18
 
 **Downloads.** `Linker_v0.3.18_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.18_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.18_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.18_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.18_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.

@@ -33,12 +33,36 @@ func appRoutes(svc *daemon.Service, links *linkHandler, next http.Handler) http.
 		}
 		switch {
 		case r.URL.Path == "/v1/app" && r.Method == http.MethodGet:
-			writeAppJSON(w, http.StatusOK, map[string]any{"app": true, "restart": true, "notifications": appNotifier != nil, "save": true})
+			writeAppJSON(w, http.StatusOK, map[string]any{"app": true, "restart": true, "notifications": appNotifier != nil, "save": true, "lang": true})
 		case r.URL.Path == "/v1/app/notifications/authorize" && r.Method == http.MethodPost:
 			// The person turned a kind of notification on: ask the system
 			// for permission now (macOS asks once; elsewhere it is given).
 			ok := appNotifier != nil && appNotifier.authorize()
 			writeAppJSON(w, http.StatusOK, map[string]any{"authorized": ok})
+		case r.URL.Path == "/v1/app/lang" && r.Method == http.MethodPut:
+			// The language chosen in Settings, for the tray menu,
+			// notifications and prompts ("system" follows the system).
+			var req struct {
+				Lang string `json:"lang"`
+			}
+			if err := json.NewDecoder(io.LimitReader(r.Body, 1024)).Decode(&req); err != nil {
+				writeAppJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid", "message": "body: " + err.Error(), "retryable": false})
+				return
+			}
+			home, err := appHome()
+			if err != nil {
+				writeAppJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal", "message": err.Error(), "retryable": true})
+				return
+			}
+			changed, err := setLangPref(home, req.Lang)
+			if err != nil {
+				writeAppJSON(w, http.StatusBadRequest, map[string]any{"error": "invalid", "message": err.Error(), "suggestion": "use en, zh, zh-TW or system", "retryable": false})
+				return
+			}
+			if changed && onLangChange != nil {
+				go onLangChange()
+			}
+			writeAppJSON(w, http.StatusOK, map[string]any{"lang": string(appLang())})
 		case r.URL.Path == "/v1/app/restart" && r.Method == http.MethodPost:
 			if err := restartApp(svc); err != nil {
 				writeAppJSON(w, http.StatusInternalServerError, map[string]any{"error": "internal", "message": "restart: " + err.Error(), "retryable": true})

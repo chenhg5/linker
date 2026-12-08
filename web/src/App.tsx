@@ -99,8 +99,13 @@ export default function App() {
   const [page, setPage] = useState<PageId>(initialPage);
   const [showAdvanced, setShowAdvanced] = useState(() => stored("linker.advanced", false) || advanced.some((p) => p.id === initialPage()));
   const { status, offline, traffic } = useApp();
-  const { t } = useT();
+  const { t, pref } = useT();
   useNotificationToasts();
+  // The desktop app's tray menu, notifications and prompts follow the
+  // language chosen in Settings: tell the app (it keeps a copy).
+  useEffect(() => {
+    api.appInfo().then((v) => (v?.lang ? api.setAppLang(pref).catch(() => undefined) : undefined));
+  }, [pref]);
   // Pages this platform does not offer (status.features): their entries
   // are hidden. An older daemon that does not say keeps them.
   const offered = (id: PageId) => !(id === "audit" && status?.features && !status.features.network_audit);
@@ -196,7 +201,9 @@ export default function App() {
 
   return (
     <div className="flex h-full overflow-hidden">
-      <aside className="drag flex h-full min-h-0 w-[220px] shrink-0 flex-col bg-sidebar pb-4 pt-12">
+      {/* macOS draws its window buttons over the sidebar's top; elsewhere the
+          system title bar sits above it, so no room is kept. */}
+      <aside className={`drag flex h-full min-h-0 w-[220px] shrink-0 flex-col bg-sidebar pb-4 ${mac ? "pt-12" : "pt-5"}`}>
         <div className="mb-6 flex shrink-0 items-center gap-3 px-[22px]">
           <Logo />
           <div className="min-w-0">

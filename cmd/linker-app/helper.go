@@ -49,7 +49,7 @@ func installHelper() error {
 		return errors.New("the app bundle has no linker CLI to install the helper from")
 	}
 	cmd := fmt.Sprintf("%s helper install --label %s --owner-uid %d", shellQuote(cli), shellQuote(helperLabel()), os.Getuid())
-	prompt := i18n.Pick(systemLang(),
+	prompt := i18n.Pick(appLang(),
 		"Linker needs your password once to install its helper for enhanced mode.",
 		"Linker 需要你的密码来安装增强模式的助手（只需一次）。",
 		"Linker 需要你的密碼來安裝增強模式的輔助程式（只需要一次）。")
