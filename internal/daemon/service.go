@@ -699,9 +699,13 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 	prevOv := s.netOv
 	n, known := s.Network()
 	s.netOv = overlayFor(p, n, known, prevOv)
+	safe := !dry && safeOff(s.prof, p)
 	_, res, cfg, err := s.build(p)
 	if err != nil {
 		s.netOv = prevOv
+		if safe {
+			return s.applyUnbuilt(p, sm, err)
+		}
 		return api.Change{}, err
 	}
 	ch := sm.change(api.Change{DryRun: dry, Revision: revision(p), Warnings: res.Warnings, Changes: profileChanges(s.prof, p)})
@@ -750,14 +754,20 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		s.netOv = cur
 		// Selections captured just now go into the reloaded config.
 		_, _, cfg, err = s.build(p)
-		if err != nil {
-			return ch, err
+		if err == nil {
+			err = s.pickCore(p)
 		}
-		if err := s.pickCore(p); err != nil {
+		if err != nil {
+			if safe {
+				return s.stopUnbuilt(ch, err)
+			}
 			return ch, err
 		}
 		if err := s.startCore(cfg); err != nil {
 			s.lastErr = err.Error()
+			if safe {
+				return s.stopUnbuilt(ch, err)
+			}
 			return ch, actFirst(errorf(api.CodeUnavailable, "the profile was saved; run `linker core start` after fixing the cause", "reload: %v", err))
 		}
 		s.reselect()
@@ -767,6 +777,66 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		// New nodes (an import, a subscription update) get located too;
 		// nodes with a recent result are skipped.
 		s.locateInBackground()
+	}
+	return ch, nil
+}
+
+// safeOff reports whether p only turns things off that old has on:
+// enhanced mode, IPv6, other devices' access to the proxy (allow_lan).
+// Such a change goes back to a safe state, so a profile that does not
+// build (edited by hand, a rule set gone, a core that rejects an option)
+// must not block it: see applyUnbuilt.
+func safeOff(old, p *profile.Profile) bool {
+	c := p.Clone()
+	off := false
+	if old.TUN && !p.TUN {
+		c.TUN, off = true, true
+	}
+	if !old.IPv6Off() && p.IPv6Off() {
+		c.IPv6, off = old.IPv6, true
+	}
+	if old.AllowLAN && !p.AllowLAN {
+		c.AllowLAN, off = true, true
+	}
+	return off && revision(c) == revision(old)
+}
+
+// applyUnbuilt saves a safeOff change whose profile does not build, and
+// stops a running core (system proxy off, DNS put back, as core stop
+// does): the core cannot be reloaded without the setting just turned
+// off, and leaving it on would lock the person out. Starting again
+// checks the profile as usual. Callers hold s.mu.
+func (s *Service) applyUnbuilt(p *profile.Profile, sm summary, cause error) (api.Change, error) {
+	if err := p.Save(s.profilePath()); err != nil {
+		return api.Change{}, errorf(api.CodeInternal, "", "save profile: %v", err)
+	}
+	ch := sm.change(api.Change{Applied: true, Revision: revision(p), Changes: profileChanges(s.prof, p)})
+	ch.Changed = ch.Revision != s.rev
+	s.prof, s.rev = p, ch.Revision
+	s.updateLogSecrets()
+	s.gatewayOn.Store(p.GatewayOn())
+	s.event("stop", "%s, although the profile does not build: %v", sm.text, cause)
+	return s.stopUnbuilt(ch, cause)
+}
+
+// stopUnbuilt finishes a saved safeOff change that the core cannot load:
+// a running core is stopped rather than left with the old setting.
+func (s *Service) stopUnbuilt(ch api.Change, cause error) (api.Change, error) {
+	ch.Warnings = append(ch.Warnings, fmt.Sprintf("saved, but the profile does not build (%v); fix it, then start Linker again (`linker profile check` shows every problem)", cause))
+	if !s.core.Running() {
+		return ch, nil
+	}
+	s.lastErr = cause.Error()
+	proxyOff, perr, err := s.stopCoreLocked()
+	ch.Warnings = append(ch.Warnings, "the core was stopped")
+	if proxyOff {
+		ch.Warnings = append(ch.Warnings, "the system proxy was turned off")
+	}
+	if perr != nil {
+		ch.Warnings = append(ch.Warnings, "system proxy: "+perr.Error())
+	}
+	if err != nil {
+		ch.Warnings = append(ch.Warnings, "stop: "+err.Error())
 	}
 	return ch, nil
 }
@@ -1142,28 +1212,40 @@ func (s *Service) Stop() (api.Change, error) {
 	ch := sum(api.SumCoreStopped, "core stopped").change(api.Change{Applied: true, Revision: s.rev})
 	ch.Changed = s.core.Running() || s.st.SystemProxy
 	s.event("stop", "Linker stopped")
-	if s.st.SystemProxy {
-		s.forgetSystemProxy()
-		if err := s.sys.Disable(); err != nil {
-			ch.Warnings = append(ch.Warnings, "system proxy: "+err.Error())
-		} else {
-			s.st.SystemProxy = false
-			sum(api.SumCoreStoppedProxy, "core stopped; system proxy off").set(&ch)
-		}
+	proxyOff, perr, err := s.stopCoreLocked()
+	if perr != nil {
+		ch.Warnings = append(ch.Warnings, "system proxy: "+perr.Error())
 	}
-	if s.core.Running() {
-		s.captureSelection()
+	if proxyOff {
+		sum(api.SumCoreStoppedProxy, "core stopped; system proxy off").set(&ch)
 	}
-	err := s.core.Stop()
-	s.recordNetworkRecovery()
-	s.st.Running = false
-	s.saveState()
 	if err != nil {
 		s.lastErr = err.Error()
 		s.event("network", "stop or DNS recovery incomplete; inspect the network audit")
 		return ch, errorf(api.CodeInternal, "inspect `linker net audit`; retry stop to recover pending DNS", "stop: %v", err)
 	}
 	return ch, nil
+}
+
+// stopCoreLocked turns the system proxy off (proxyOff when it was on and
+// now is not; perr when the OS refused), stops the core and puts the
+// network back, and remembers that the core should not run. Callers
+// hold s.mu.
+func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
+	if s.st.SystemProxy {
+		s.forgetSystemProxy()
+		if perr = s.sys.Disable(); perr == nil {
+			s.st.SystemProxy, proxyOff = false, true
+		}
+	}
+	if s.core.Running() {
+		s.captureSelection()
+	}
+	err = s.core.Stop()
+	s.recordNetworkRecovery()
+	s.st.Running = false
+	s.saveState()
+	return proxyOff, perr, err
 }
 
 // Shutdown is Stop without forgetting that the core should run next time.
