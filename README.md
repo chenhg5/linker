@@ -100,6 +100,8 @@ The system proxy covers apps that honor it (on Linux, Linker sets it on GNOME-fa
 
 Global shortcuts are optional and unbound by default. Set or clear them in **Settings › Global shortcuts**; see [shortcuts and platform support](docs/hotkeys.md).
 
+**Home** shows the line in use with its exit IP, the address its traffic leaves from (from the exit location check). The eye button next to it masks the address for screenshots. The choice is kept on this computer, or in this browser for the LAN web UI, until you press the button again. Under the traffic chart, small chips show the settings that change how traffic flows: system proxy, enhanced mode, DNS server, IPv6 and LAN access. Clicking one opens the row that changes it (Settings, or Diagnostics for the system proxy) and briefly highlights that row.
+
 The desktop app looks for new releases every few hours. **Settings › Version & updates** shows what changed, downloads the release, verifies it against the release checksums (and, on macOS, that Apple notarized it) and restarts into it. Preview builds do not update themselves.
 
 </details>
@@ -126,7 +128,7 @@ Other MCP clients can run `linker mcp` as a stdio server. The [agent setup guide
 | **Share nodes** | `linker node share --name "HK 01"` prints a share link; `linker node export --format clash\|singbox\|links` exports nodes. Secrets are placeholders unless `--secrets`. |
 | **Explain DNS** | `linker dns query --name example.com` shows which DNS server answers, what it answers and whether it is a fake IP. |
 | **Edit rules** | `linker rule check --rule ...` validates a rule without saving it; `linker rule set --index N --rule ...` edits one in place; `linker rule types` lists types and policies. |
-| **Inspect traffic** | `linker traffic show`, `linker conn list`, `linker request list` (history of recent connections), `linker stats show` (data used per day and month, by app and line), `linker network show` (the network you are on and its policy) `linker event list`, and `linker log list` / `linker log tail` (the proxy core's and Linker's log, secrets masked). `linker diag export` saves a report for support with no secrets in it. |
+| **Inspect traffic** | `linker traffic show`, `linker conn list`, `linker request list` (history of recent connections; `--q 'github -chrome'` searches with every word, `-word` excludes, `--collapse` folds repeats into one row with ×N; the Requests page does the same and can be paused), `linker stats show` (data used per day and month, by app and line), `linker network show` (the network you are on and its policy) `linker event list`, and `linker log list` / `linker log tail` (the proxy core's and Linker's log, secrets masked). `linker diag export` saves a report for support with no secrets in it. |
 | **Check exits** | `linker node locate` measures exit country and city. |
 | **Check services** | `linker node unlock --node "JP 01"` asks Netflix, Disney+, YouTube Premium, ChatGPT, Claude and Gemini through a line whether they work there, and in which region; see [Service checks](docs/service-checks.md). |
 | **Preview changes** | State-changing commands support `--dry-run`; profile edits support revision checks. |

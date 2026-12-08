@@ -352,6 +352,9 @@ export interface Request extends Connection {
   // English, and the kind as a code (reason.conn.*).
   error?: string;
   error_code?: string;
+  // How many requests this row stands for with collapse: repeats next to
+  // each other (same target, app, line and outcome). Absent for one.
+  count?: number;
 }
 
 // Usage is GET /v1/stats: data used per day (last N days) and per month,
@@ -489,8 +492,9 @@ export interface RequestQuery {
   app?: string;
   host?: string;
   via?: string;
-  state?: "active" | "closed";
-  q?: string;
+  state?: "active" | "closed" | "failed";
+  q?: string; // every word must match, -word must not, "a phrase" is one word
+  collapse?: boolean;
   limit?: number;
 }
 

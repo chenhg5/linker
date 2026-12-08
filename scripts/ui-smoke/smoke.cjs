@@ -780,6 +780,65 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home: the exit IP hides for screenshots and stays hidden after a reload", async () => {
+      // The fixture's lines reach nothing, so no exit location is ever
+      // found: stand in one for the line in use (a documentation address).
+      const ip = "203.0.113.7";
+      const st = await api("GET", "/v1/status");
+      const proxy = st.groups.find((g) => g.name === "Proxy");
+      const line = proxy.now || proxy.selected;
+      const regions = async (route) => route.fulfill({ json: { [line]: { country: "JP", city: "Tokyo", ip, checked_at: new Date().toISOString() } } });
+      await page.route("**/v1/regions", regions);
+      try {
+        await page.evaluate(() => localStorage.removeItem("linker.hideExitIP"));
+        await go("home");
+        const value = page.locator("main [data-exit-ip-value]");
+        await until(async () => (await value.innerText().catch(() => "")) === ip, "the exit IP on Home");
+        await page.screenshot({ path: path.join(shots, "home-exit-ip-shown.png") });
+        await page.locator("main [data-exit-ip-toggle]").click();
+        const masked = await value.innerText();
+        if (masked.includes("203") || !masked.includes("•")) throw new Error(`hidden exit IP still shows: ${masked}`);
+        if (!(await page.locator("main").innerText()).includes("Exit IP")) throw new Error("no Exit IP label");
+        await page.screenshot({ path: path.join(shots, "home-exit-ip-hidden.png") });
+        await go("home");
+        await until(async () => (await value.innerText().catch(() => "")).includes("•"), "the exit IP still hidden after a reload");
+        if ((await page.locator("main").innerText()).includes(ip)) throw new Error("the exit IP shows somewhere else on Home");
+        await page.locator("main [data-exit-ip-toggle]").click();
+        await until(async () => (await value.innerText()) === ip, "the exit IP shown again");
+      } finally {
+        await page.unroute("**/v1/regions", regions);
+        await page.evaluate(() => localStorage.removeItem("linker.hideExitIP")).catch(() => {});
+      }
+    });
+
+    await step(page, problems, shots, "Home: a status chip opens Settings at its row and flashes it", async () => {
+      for (const key of ["ipv6", "lan", "dns"]) {
+        await go("home");
+        const chip = page.locator(`main [data-status-chip="${key}"]`);
+        await chip.waitFor();
+        await chip.click();
+        await until(async () => (await page.evaluate(() => location.hash)) === "#settings", `Settings from the ${key} chip`);
+        const row = page.locator(`main [data-anchor="${key}"]`);
+        await until(async () => (await row.getAttribute("class").catch(() => ""))?.includes("anchor-flash"), `the ${key} row flashing`);
+        // IPv6 lives in the folded Advanced section: it must be opened.
+        await until(async () => row.isVisible(), `the ${key} row visible`);
+        await until(async () => row.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return r.top >= 0 && r.bottom <= window.innerHeight;
+        }), `the ${key} row scrolled into view`);
+        if (key === "ipv6" && ALL_SHOTS) await page.screenshot({ path: path.join(shots, "settings-anchor-ipv6.png") });
+      }
+      // The chip says what the setting is: turning IPv6 off shows on Home.
+      const before = await api("GET", "/v1/settings");
+      try {
+        await api("PATCH", "/v1/settings", { ipv6: false });
+        await go("home");
+        await until(async () => (await page.locator('main [data-status-chip="ipv6"]').innerText()).includes("Off"), "IPv6 Off on Home");
+      } finally {
+        await api("PATCH", "/v1/settings", { ipv6: before.ipv6 !== false });
+      }
+    });
+
     await step(page, problems, shots, "Data usage: ranges, dimensions, one Other item, an item's curve", async () => {
       await go("stats");
       const items = page.locator("main [data-item]");
@@ -813,7 +872,7 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
-    await step(page, problems, shots, "Requests: search, folded filters with removable tags, remembered; Route… opens the site choice", async () => {
+    await step(page, problems, shots, "Requests: search (every word, -word), folded filters with removable tags, remembered; repeats grouped ×N; pause; Route… opens the site choice", async () => {
       // Requests through Linker's own port; the lines point at a closed
       // port, so nothing leaves the machine, but each request is listed.
       const listen = (await api("GET", "/v1/status")).listen;
@@ -889,6 +948,49 @@ async function interactions(browser, base, api, shots) {
       await page.keyboard.press("Escape");
       await until(async () => (await page.locator("main [data-search]").count()) === 0 && (await shown.count()) === 0, "Esc clears and folds the search");
       await until(async () => page.evaluate(() => document.activeElement?.hasAttribute("data-search-toggle")), "focus back on the search icon");
+      // Every word must match; -word excludes.
+      await page.keyboard.press("Enter");
+      await page.locator("main [data-search]").fill("example.com -a.example");
+      await until(async () => /^2 of /.test(await shown.innerText()), "a search that excludes a.example");
+      await page.keyboard.press("Escape");
+      await until(async () => (await shown.count()) === 0, "search cleared");
+      // Repeats next to each other fold into one row with ×N (on by
+      // default), and the API does the same with collapse=true.
+      for (let i = 0; i < 3; i++) await via("again.test");
+      await until(
+        async () => (await api("GET", "/v1/requests?q=again.test&collapse=true&limit=10")).requests.some((r) => r.count === 3),
+        "the API folds the three requests",
+      );
+      const again = page.locator("main [data-request]", { hasText: "again.test" });
+      await until(async () => (await again.count()) === 1 && (await again.locator("[data-testid=req-count]").innerText()) === "×3", "one row with ×3");
+      await page.locator("main [data-testid=req-fold]").click();
+      await until(async () => (await again.count()) === 3, "three rows with repeats not grouped");
+      await page.locator("main [data-testid=req-fold]").click();
+      await until(async () => (await again.count()) === 1, "grouped again");
+      // For review by eye: grouped rows, light and dark, both widths.
+      for (const theme of THEMES)
+        for (const width of WIDTHS) {
+          const shot = await newPage(browser, base, theme, width, () => `requests grouped ${theme} ${width}`);
+          try {
+            await shot.page.goto(`${base}/#requests`);
+            await shot.page.reload();
+            await shot.page.locator("main [data-testid=req-count]").first().waitFor({ timeout: 10000 });
+            await sleep(300);
+            await shot.page.screenshot({ path: path.join(shots, `requests-grouped-${theme}-${width}.png`) });
+          } finally {
+            await shot.ctx.close();
+          }
+        }
+      // Paused, the list does not change; resumed, it catches up.
+      await page.locator("main [data-testid=req-pause]").click();
+      await page.locator("main [data-testid=req-paused]").waitFor();
+      await via("later.test");
+      await until(async () => (await api("GET", "/v1/requests?q=later.test&limit=10")).requests.length > 0, "later.test recorded");
+      await sleep(2500);
+      const later = page.locator("main [data-request]", { hasText: "later.test" });
+      if (await later.count()) throw new Error("a paused list showed a new request");
+      await page.locator("main [data-testid=req-pause]").click();
+      await until(async () => (await later.count()) > 0 && (await page.locator("main [data-testid=req-paused]").count()) === 0, "resumed list shows the new request");
       for (const width of [860, 1100]) {
         await page.setViewportSize({ width, height: 800 });
         await sleep(150);

@@ -130,6 +130,7 @@ filesystem sandbox. Windows core activation remains disabled.
 - Updating Linker from inside the app keeps the proxy working when the Linker Helper is installed: the core moves into the helper (or is already there), keeps running while Linker is replaced, and the new Linker takes it over. Without the helper the proxy pauses for the few seconds Linker is away.
 - Turning it off is quick: the core stays in the Linker Helper, without the virtual interface, and serves the proxy port as before. It moves back inside Linker the next time the core starts (Linker restarts, or `linker core stop` and `start`). Moving it at once would mean waiting about 30 seconds: macOS keeps a port that root's closed connections used from another user until they expire.
 - If the core cannot start in the helper, Linker goes back to normal mode instead of leaving the computer offline, and says why (`linker event list`).
+- Turning it off works even when the profile no longer builds (a hand edit, a rule set gone): the setting is saved, and the core, which cannot be reloaded without it, stops (system proxy off, DNS put back); fix the profile (`linker profile check`), then start Linker again. The same holds for turning IPv6 and LAN access off.
 - The system proxy setting is independent: with both on, browsers use the proxy port and everything else goes through the interface.
 
 See [Tunnel and route audit](network-audit.md) for read-only inspection, planned changes, optional Tailscale bypass, recovery records and verification limits.

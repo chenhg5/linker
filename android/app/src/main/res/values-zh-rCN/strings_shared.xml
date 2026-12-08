@@ -88,7 +88,7 @@
     <string name="req_empty_off">打开 Linker 后会记录请求。</string>
     <string name="req_empty_on">随便上个网，请求会实时出现在这里。</string>
     <string name="req_no_match">没有符合条件的请求</string>
-    <string name="req_filter">按域名、App 或线路筛选</string>
+    <string name="req_filter">搜索（-词 表示排除）</string>
     <string name="req_error">错误</string>
     <string name="req_rule">规则</string>
     <string name="req_target">地址</string>

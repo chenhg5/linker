@@ -33,6 +33,13 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   nothing that scrolls sideways (the page or any scrolling element).
 - Switching mode on Home (global, direct, rule), checked against
   `GET /v1/status`.
+- Home's exit IP: masked by its eye button and still masked after a
+  reload (the choice is kept in the browser), then shown again; the
+  exit location is a stand-in, as the fixture's lines reach nothing.
+  `home-exit-ip-shown.png` and `home-exit-ip-hidden.png` are always kept.
+- Home's status chips (IPv6, LAN access, DNS) open Settings at their row,
+  scrolled into view, opened out of the folded Advanced section and
+  flashing; turning IPv6 off shows as Off on Home.
 - Migration from a fake foreign application's home: unreadable entries remain
   visible, previews expose no credentials, checking again invalidates the preview,
   Home can apply a migration with a recovery point, and source bytes/mtime remain

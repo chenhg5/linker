@@ -88,7 +88,7 @@
     <string name="req_empty_off">開啟 Linker 後會記錄請求。</string>
     <string name="req_empty_on">隨便上個網，請求會即時出現在這裡。</string>
     <string name="req_no_match">沒有符合條件的請求</string>
-    <string name="req_filter">按網域、App 或線路篩選</string>
+    <string name="req_filter">搜尋（-詞 表示排除）</string>
     <string name="req_error">錯誤</string>
     <string name="req_rule">規則</string>
     <string name="req_target">位址</string>

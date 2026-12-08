@@ -1360,16 +1360,20 @@ func init() {
 				{Name: "host", Kind: KindString, Usage: "only hosts containing this"},
 				{Name: "via", Kind: KindString, Usage: "direct, proxy or reject", Enum: []string{"direct", "proxy", "reject"}},
 				{Name: "state", Kind: KindString, Usage: "active, closed or failed", Enum: []string{"active", "closed", "failed"}},
-				{Name: "q", Kind: KindString, Usage: "search host, app, rule and route"},
+				{Name: "q", Kind: KindString, Usage: "search host, address, app, rule and route: every word must match, -word must not, \"a phrase\" is one word"},
+				{Name: "collapse", Kind: KindBool, Usage: "fold repeats next to each other (same target, app, line and outcome) into one row with a count"},
 				{Name: "limit", Kind: KindInt, Default: "50", Usage: "at most this many (up to 1000)"},
 			},
-			Example: "linker request list --app Chrome --via proxy",
+			Example: "linker request list --q 'github -chrome' --collapse",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				q := url.Values{}
 				for _, k := range []string{"app", "host", "via", "state", "q"} {
 					if v := e.Str(k); v != "" {
 						q.Set(k, v)
 					}
+				}
+				if e.Bool("collapse") {
+					q.Set("collapse", "true")
 				}
 				q.Set("limit", strconv.Itoa(e.Int("limit")))
 				return do[api.RequestList](ctx, e, http.MethodGet, "/v1/requests?"+q.Encode(), nil)
@@ -1383,7 +1387,11 @@ func init() {
 					} else if r.Active {
 						state = "open"
 					}
-					fmt.Fprintf(w, "%s %s %-32s %-16s %-28s ↑%-8s ↓%s\n", r.Start.Local().Format("15:04:05"), state, r.Host, r.App, strings.Join(r.Chain, " → "), bytes(r.Upload), bytes(r.Download))
+					host := r.Host
+					if r.Count > 1 {
+						host = fmt.Sprintf("%s ×%d", host, r.Count)
+					}
+					fmt.Fprintf(w, "%s %s %-32s %-16s %-28s ↑%-8s ↓%s\n", r.Start.Local().Format("15:04:05"), state, host, r.App, strings.Join(r.Chain, " → "), bytes(r.Upload), bytes(r.Download))
 					if r.Error != "" {
 						fmt.Fprintf(w, "         %s\n", r.Error)
 					}

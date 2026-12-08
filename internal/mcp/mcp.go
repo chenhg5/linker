@@ -254,8 +254,10 @@ var tools = []tool{
 	{Name: "list_requests", Description: "Request history: open and recently closed connections (the last 1000), newest first, with app, host, matched rule, route chain (group → node), via (direct/proxy/reject), bytes and start/end time. Use to see what an app connected to and which line it took.",
 		InputSchema: schema(map[string]any{
 			"app": str("only this app (name or path, substring)"), "host": str("only hosts containing this"),
-			"via": str("direct, proxy or reject"), "state": str("active or closed"),
-			"q": str("search host, app, rule and route"), "limit": map[string]any{"type": "integer", "description": "at most this many (default 200, up to 1000)"},
+			"via": str("direct, proxy or reject"), "state": str("active, closed or failed"),
+			"q":        str("search host, address, app, rule and route: every word must match, -word excludes (e.g. \"github -chrome\"), \"a phrase\" is one word"),
+			"collapse": boolean("fold repeats next to each other (same target, app, line and outcome) into one row; count says how many"),
+			"limit":    map[string]any{"type": "integer", "description": "at most this many (default 200, up to 1000)"},
 		}), Annotations: readOnly, call: query("/v1/requests")},
 	{Name: "get_stats", Description: "Data used per day (last N days, default 30) and per month, each split by app and by line (node, DIRECT, REJECT), largest first. Use to answer how much an app or a line used.",
 		InputSchema: schema(map[string]any{"days": map[string]any{"type": "integer", "description": "how many recent days, 1 to 90 (default 30)"}}),
