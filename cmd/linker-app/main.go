@@ -37,9 +37,6 @@ import (
 //go:embed build/tray-template.png
 var trayIcon []byte
 
-//go:embed build/icon-256.png
-var appIcon []byte
-
 // quitForUpdate quits the app so an update can replace it (set once the
 // app exists).
 var quitForUpdate = func() {}
