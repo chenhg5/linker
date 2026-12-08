@@ -19,9 +19,11 @@ subscription/rule-set URLs, module addresses, DNS policy server addresses and ot
 credentials in paths as well as queries. The file still contains configuration
 names, server addresses, rules and network-policy matches.
 
-Selecting the option creates an **unencrypted sensitive file** containing
-credentials and URLs. Store it privately. Full local recovery points can also
-be downloaded; they use the same export option, which defaults to public.
+Selecting the option turns on **Encrypt with a passphrase** (see
+[Encrypted backups](#encrypted-backups)); turned off, it creates an
+**unencrypted sensitive file** containing credentials and URLs. Store it
+privately. Full local recovery points can also be downloaded; they use the
+same export options, which default to public and unencrypted.
 
 CLI exports create a new file with mode `0600` and refuse an existing path
 or stdout. Browser downloads use the browser's file-saving and OS permissions;
@@ -29,8 +31,47 @@ Linker's local recovery-point files are always created with mode `0600`.
 
 ```sh
 linker profile backup --file ./public.linker-backup.json
+linker profile backup --file ./private.linker-backup.enc --include-secrets --passphrase-file ~/.linker-pass
 linker profile backup --file ./private.linker-backup.json --include-secrets
 linker profile backup --file ./test.json --dry-run
+```
+
+## Encrypted backups
+
+**Encrypt with a passphrase** seals the whole file, with or without
+credentials, as `….linker-backup.enc`. Type the passphrase twice (at least
+8 characters), or use the saved backup passphrase (the one WebDAV uploads
+use, when one is saved). The file is the same format as encrypted WebDAV
+uploads: scrypt (N 32768, r 8, p 1) and AES-256-GCM, with a header (format,
+version, KDF and its parameters, salt and a key check) sealed as additional
+data, so a later Linker can raise the parameters and still open older files.
+Nothing in the file is readable without the passphrase, and **Linker cannot
+recover a forgotten passphrase**.
+
+Choosing an encrypted file (or `linker profile restore --file …`) asks for
+its passphrase; the saved one is tried first when there is one. A wrong
+passphrase (`unauthorized`, reason `backup.passphrase`) and a damaged file
+(`invalid`, reason `backup.damaged`) are told apart; neither shows anything
+of the content. Unencrypted backups import as before, and without a
+passphrase nothing changes.
+
+The passphrase is never written to the profile, `state.json`, the log or a
+diagnostics report; it is masked in the log once used. The CLI reads it from
+stdin (`--passphrase -`) or a file's first line (`--passphrase-file`), never
+from the command line; MCP can only use the saved one
+(`use_saved_passphrase`). The saved passphrase is kept as described under
+[WebDAV sync](#webdav-sync) (keychain, Windows data protection or an
+encrypted file).
+
+Scheduled backups and recovery points stay local `0600` snapshots that
+Linker opens without asking, so rollback never needs a passphrase. Copies
+that leave this computer through WebDAV are encrypted whenever they include
+credentials.
+
+```sh
+echo "$PASSPHRASE" | linker profile backup --include-secrets --passphrase - --file ./full.linker-backup.enc
+linker profile backup --include-secrets --saved-passphrase
+linker profile restore --file ./full.linker-backup.enc --passphrase-file ~/.linker-pass
 ```
 
 ## Preview and apply

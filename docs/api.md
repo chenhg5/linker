@@ -114,7 +114,7 @@ codes describe a stored failure: `GET /v1/status` has `last_error_code` and
 subscription's `last_error`, and `POST /v1/subscriptions/update` results have
 `error_code` and `error_args` beside `error`.
 
-Reason codes (values): `sub.http` (status: an HTTP status code), `sub.format`, `sub.network`, `sub.exists` (name), `core.port_busy` (addr), `sysproxy.na`, `admin.cancelled` (the Windows UAC prompt was dismissed), `admin.restarting` (an elevated Linker was launched), `group.in_use` (name, count; details list the references), `group.not_found` (name), `node.not_found` (name), `node.via_cycle`, `rulelist.fetch`, `rulelist.exists` (name), `core.not_running`, `profile.conflict`.
+Reason codes (values): `sub.http` (status: an HTTP status code), `sub.format`, `sub.network`, `sub.exists` (name), `core.port_busy` (addr), `sysproxy.na`, `admin.cancelled` (the Windows UAC prompt was dismissed), `admin.restarting` (an elevated Linker was launched), `group.in_use` (name, count; details list the references), `group.not_found` (name), `node.not_found` (name), `node.via_cycle`, `rulelist.fetch`, `rulelist.exists` (name), `core.not_running`, `profile.conflict`, `backup.encrypted` (an encrypted backup without a passphrase), `backup.passphrase` (the passphrase does not open it), `backup.damaged` (not an intact encrypted backup), `backup.passphrase_short` (min), `backup.no_passphrase` (no saved backup passphrase to encrypt with).
 
 `internal/api/summary.go` lists the codes and their values; new codes may be
 added, so treat an unknown one as absent.
@@ -434,6 +434,20 @@ Nodes restored without credentials carry `missing_credentials: true` and
 `POST /v1/nodes/import` with the same node (name and destination) and those
 fields fills such a node in place and lists it in `filled`.
 `GET /v1/nodes/share` refuses such a node (`invalid`).
+Encrypted backups: `POST /v1/profile/backup` takes `passphrase` (write-only,
+at least 8 characters) or `use_saved_passphrase` (the saved backup
+passphrase, `passphrase_set` in `GET /v1/backups/webdav`) and answers
+`encrypted: true` with the encrypted file in `data` and a
+`.linker-backup.enc` `filename`; `POST /v1/profile/restore/preview` opens
+encrypted `data` with `passphrase`, else the saved one. Without a passphrase
+or with a wrong one it is `unauthorized` (`backup.encrypted`,
+`backup.passphrase`), a damaged file `invalid` (`backup.damaged`); see
+[Encrypted backups](backups.md#encrypted-backups). CLI
+`linker profile backup --passphrase -|--passphrase-file <f>|--saved-passphrase`
+and `linker profile restore --file <f> --passphrase -|--passphrase-file <f>`;
+MCP `export_profile_backup` takes `use_saved_passphrase` (never a
+passphrase), and `preview_profile_restore` opens an encrypted `data` with
+the saved one only.
 `POST /v1/profile/backup`, `GET /v1/profile/backups`,
 `POST /v1/profile/restore/preview` and `POST /v1/profile/restore` use the same
 local authentication as other endpoints. Restores require a reviewed,

@@ -191,6 +191,12 @@ const (
 	ReasonFakeIPFilterTooMany = "settings.fake_ip_filter_too_many" // count, max
 	ReasonFakeIPFilterEntry   = "settings.fake_ip_filter_entry"    // entry
 	ReasonFakeIPFilterRuleSet = "settings.fake_ip_filter_rule_set" // entry, name
+	// Encrypted backups.
+	ReasonBackupEncrypted       = "backup.encrypted"        // the backup is encrypted: give its passphrase
+	ReasonBackupPassphrase      = "backup.passphrase"       // the passphrase does not open it
+	ReasonBackupDamaged         = "backup.damaged"          // not an intact encrypted backup
+	ReasonBackupPassphraseShort = "backup.passphrase_short" // min: fewer characters than that
+	ReasonBackupNoPassphrase    = "backup.no_passphrase"    // no saved passphrase to encrypt with
 )
 
 // Reasons lists every reason code with the names of its values.
@@ -206,4 +212,5 @@ var Reasons = map[string][]string{
 	ReasonListenInvalid: {"setting", "addr"}, ReasonListenConflict: {"setting", "other", "port"}, ReasonListenNotLocal: {"setting", "addr"},
 	ReasonTUNStack: {"value"}, ReasonTUNMTU: {"value", "min", "max"},
 	ReasonFakeIPFilterTooMany: {"count", "max"}, ReasonFakeIPFilterEntry: {"entry"}, ReasonFakeIPFilterRuleSet: {"entry", "name"},
+	ReasonBackupEncrypted: nil, ReasonBackupPassphrase: nil, ReasonBackupDamaged: nil, ReasonBackupPassphraseShort: {"min"}, ReasonBackupNoPassphrase: nil,
 }

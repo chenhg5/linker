@@ -376,6 +376,15 @@
 "reason.admin.cancelled" = "沒有授予管理員權限，增強模式仍未開啟；其他設定沒有變更。";
 "reason.admin.cancelled.hint" = "準備好允許 UAC 彈窗後再試一次。";
 "reason.admin.restarting" = "Linker 正在以管理員身分重新啟動…";
+"reason.backup.damaged" = "加密備份已損毀";
+"reason.backup.damaged.hint" = "請換一份備份。";
+"reason.backup.encrypted" = "這份備份已加密";
+"reason.backup.encrypted.hint" = "請輸入加密時使用的密語。";
+"reason.backup.no_passphrase" = "尚未儲存備份密語";
+"reason.backup.no_passphrase.hint" = "請輸入一個密語，或在 WebDAV 中儲存密語。";
+"reason.backup.passphrase" = "密語不正確";
+"reason.backup.passphrase.hint" = "請使用製作這份備份時設定的密語。";
+"reason.backup.passphrase_short" = "密語至少需要 {min} 個字元";
 "reason.conn.closed" = "連線被中斷";
 "reason.conn.dns" = "網域解析失敗";
 "reason.conn.failed" = "連線失敗";

@@ -376,6 +376,15 @@
 "reason.admin.cancelled" = "Administrator rights were not granted, so enhanced mode is still off. Nothing else was changed.";
 "reason.admin.cancelled.hint" = "Try again when you are ready to allow the UAC prompt.";
 "reason.admin.restarting" = "Linker is restarting with administrator rights…";
+"reason.backup.damaged" = "The encrypted backup is damaged";
+"reason.backup.damaged.hint" = "Choose another copy of the backup.";
+"reason.backup.encrypted" = "This backup is encrypted";
+"reason.backup.encrypted.hint" = "Enter the passphrase it was encrypted with.";
+"reason.backup.no_passphrase" = "No backup passphrase is saved";
+"reason.backup.no_passphrase.hint" = "Type a passphrase, or save one under WebDAV.";
+"reason.backup.passphrase" = "Wrong passphrase";
+"reason.backup.passphrase.hint" = "Use the passphrase chosen when the backup was made.";
+"reason.backup.passphrase_short" = "Use at least {min} characters for the passphrase";
 "reason.conn.closed" = "The connection was closed";
 "reason.conn.dns" = "Could not find the server (DNS)";
 "reason.conn.failed" = "Connection failed";

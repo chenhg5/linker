@@ -126,6 +126,54 @@ func bulkRulesChanged(before, after []string) bool {
 	return backup.BulkRuleEdit(before, after)
 }
 func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, error) {
+	// The passphrase first, outside s.mu: the saved one comes from the
+	// secret store, and encrypting (scrypt) takes a moment.
+	pass, err := s.exportPassphrase(req)
+	if err != nil {
+		return api.BackupExport{}, err
+	}
+	out, err := s.exportBackup(req)
+	if err != nil || pass == "" {
+		return out, err
+	}
+	enc, err := backup.Encrypt([]byte(out.Data), pass)
+	if err != nil {
+		return api.BackupExport{}, errorf(api.CodeInternal, "try again", "cannot encrypt the backup")
+	}
+	out.Data, out.Encrypted = string(enc), true
+	out.Filename = strings.TrimSuffix(out.Filename, ".json") + ".enc"
+	return out, nil
+}
+
+// exportPassphrase is the passphrase an export is encrypted with: the one
+// given, the saved one, or none.
+func (s *Service) exportPassphrase(req api.BackupExportRequest) (string, error) {
+	switch {
+	case req.Passphrase != "" && req.UseSavedPassphrase:
+		return "", errorf(api.CodeBadRequest, "give a passphrase or use the saved one, not both", "two passphrases")
+	case req.Passphrase != "":
+		s.rememberSecret(req.Passphrase)
+		if len(req.Passphrase) < backup.MinPassphrase {
+			return "", reason(errorf(api.CodeBadRequest, "use at least 8 characters", "the passphrase is too short"), api.ReasonBackupPassphraseShort, "min", backup.MinPassphrase)
+		}
+		return req.Passphrase, nil
+	case req.UseSavedPassphrase:
+		s.mu.Lock()
+		set := s.st.WebDAV.PassphraseSet
+		s.mu.Unlock()
+		if !set {
+			return "", reason(errorf(api.CodeBadRequest, "linker webdav set --passphrase-file …, or give a passphrase", "no backup passphrase is saved"), api.ReasonBackupNoPassphrase)
+		}
+		pass, err := s.readSecret(secretPassphrase, "passphrase")
+		if err != nil {
+			return "", err
+		}
+		return pass, nil
+	}
+	return "", nil
+}
+
+func (s *Service) exportBackup(req api.BackupExportRequest) (api.BackupExport, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p, selected, mods := s.prof, s.personalSelectionsLocked(), s.backupModulesLocked()
@@ -145,6 +193,46 @@ func (s *Service) ExportBackup(req api.BackupExportRequest) (api.BackupExport, e
 		return api.BackupExport{}, errorf(api.CodeInvalid, "reduce configuration size", "backup cannot be encoded within 8 MiB")
 	}
 	return api.BackupExport{Data: string(b), Filename: "linker-" + d.CreatedAt.Format("20060102-150405") + ".linker-backup.json", IncludesSecrets: req.IncludeSecrets}, nil
+}
+
+// openBackup returns a backup file's document bytes: a plain backup as
+// it is, an encrypted one opened with passphrase or, when none is given,
+// the saved one. Errors: no passphrase (unauthorized, backup.encrypted),
+// a wrong one (unauthorized, backup.passphrase), a damaged file
+// (invalid, backup.damaged). Callers do not hold s.mu.
+func (s *Service) openBackup(b []byte, passphrase string) ([]byte, error) {
+	if !backup.IsEncrypted(b) {
+		return b, nil
+	}
+	const hint = "give the passphrase the backup was encrypted with"
+	if passphrase != "" {
+		s.rememberSecret(passphrase)
+	} else {
+		s.mu.Lock()
+		set := s.st.WebDAV.PassphraseSet
+		s.mu.Unlock()
+		if set {
+			// The saved one; when it can't be read, ask for it.
+			passphrase, _ = s.readSecret(secretPassphrase, "passphrase")
+		}
+	}
+	if passphrase == "" {
+		return nil, reason(errorf(api.CodeUnauthorized, hint, "this backup is encrypted"), api.ReasonBackupEncrypted)
+	}
+	plain, err := backup.Decrypt(b, passphrase)
+	switch {
+	case errors.Is(err, backup.ErrPassphrase):
+		return nil, reason(errorf(api.CodeUnauthorized, hint, "wrong backup passphrase"), api.ReasonBackupPassphrase)
+	case err != nil:
+		return nil, damagedBackup()
+	}
+	return plain, nil
+}
+
+// damagedBackup: a file that says it is an encrypted backup but is not
+// an intact one.
+func damagedBackup() error {
+	return reason(errorf(api.CodeInvalid, "choose another backup", "the encrypted backup is damaged"), api.ReasonBackupDamaged)
 }
 func (s *Service) ListBackups() (api.BackupList, error) {
 	s.mu.Lock()
@@ -213,6 +301,13 @@ func (s *Service) PreviewRestoreContext(ctx context.Context, req api.RestorePrev
 		out.IssueDetails = backupMessages(out.Issues)
 		out.WarningDetails = backupMessages(out.Warnings)
 	}()
+	if req.Data != "" && backup.IsEncrypted([]byte(req.Data)) {
+		data, err := s.openBackup([]byte(req.Data), req.Passphrase)
+		if err != nil {
+			return api.RestorePreview{}, err
+		}
+		req.Data = string(data)
+	}
 	if (req.Data == "") == (req.BackupID == "") {
 		return api.RestorePreview{}, errorf(api.CodeBadRequest, "provide data or backup_id, not both", "one backup source is required")
 	}

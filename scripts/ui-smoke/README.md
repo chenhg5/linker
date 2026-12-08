@@ -40,6 +40,12 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
 - Surge configuration file detection and dry-run preview in all four display
   combinations, including skipped options, preview invalidation and overflow.
   The four `surge-import-*.png` screenshots are always retained for review.
+- An encrypted backup download: credentials turn encryption on, different
+  passphrases keep Download off, the file is a `.linker-backup.enc` without
+  the node credential or the passphrase in it; importing it asks for the
+  passphrase, a wrong one says so, the right one previews. The four
+  `backup-encrypt-*.png` and `backup-unlock-*.png` screenshots are always
+  retained for review.
 - Adding a rule with the Rules page form (it must land after the device
   rule) and removing it.
 - Routing a site from the Sites page, checked against `GET /v1/sites`.

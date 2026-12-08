@@ -1401,14 +1401,22 @@ type DeviceRoute struct {
 
 // BackupExportRequest defaults to an export without credentials or URLs.
 // BackupID selects a local recovery point; empty exports current configuration.
+// Passphrase (write-only, at least 8 characters) encrypts the file, or
+// UseSavedPassphrase encrypts it with the saved backup passphrase (the
+// one WebDAV uploads use): scrypt and AES-256-GCM, a .linker-backup.enc.
 type BackupExportRequest struct {
-	IncludeSecrets bool   `json:"include_secrets,omitempty"`
-	BackupID       string `json:"backup_id,omitempty"`
+	IncludeSecrets     bool   `json:"include_secrets,omitempty"`
+	BackupID           string `json:"backup_id,omitempty"`
+	Passphrase         string `json:"passphrase,omitempty"`
+	UseSavedPassphrase bool   `json:"use_saved_passphrase,omitempty"`
 }
 type BackupExport struct {
 	Data            string `json:"data"`
 	Filename        string `json:"filename"`
 	IncludesSecrets bool   `json:"includes_secrets"`
+	// Encrypted: Data is an encrypted backup (format
+	// linker-backup-encrypted), opened with the passphrase on restore.
+	Encrypted bool `json:"encrypted,omitempty"`
 }
 
 // Checkpoint is POST /v1/profile/checkpoint: save a recovery point of
@@ -1432,8 +1440,8 @@ type RestorePreviewRequest struct {
 	// also throw away the changes made after it.
 	ExpectRevision string `json:"expect_revision,omitempty"`
 	// WebDAVFile is a backup in the WebDAV folder (GET
-	// /v1/backups/webdav/files); Passphrase opens an encrypted one, else
-	// the saved passphrase does. Write-only.
+	// /v1/backups/webdav/files). Passphrase opens an encrypted backup
+	// (Data or WebDAVFile), else the saved passphrase does. Write-only.
 	WebDAVFile string `json:"webdav_file,omitempty"`
 	Passphrase string `json:"passphrase,omitempty"`
 }

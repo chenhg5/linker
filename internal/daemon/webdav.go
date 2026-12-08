@@ -611,31 +611,16 @@ func (s *Service) webdavBackupData(ctx context.Context, name, passphrase string)
 	if err != nil {
 		return "", err
 	}
-	if passphrase != "" {
-		s.rememberSecret(passphrase)
-	} else if strings.HasSuffix(name, ".enc") && ws.w.PassphraseSet {
-		// The saved one; when it can't be read, ask for it.
-		passphrase, _ = s.readSecret(secretPassphrase, "passphrase")
-	}
 	b, err := c.Get(ctx, name)
 	if err != nil {
 		return "", webdavError(err)
 	}
-	if !backup.IsEncrypted(b) {
-		if strings.HasSuffix(name, ".enc") {
-			return "", errorf(api.CodeInvalid, "choose another backup", "the encrypted backup is damaged")
-		}
-		return string(b), nil
+	if !backup.IsEncrypted(b) && strings.HasSuffix(name, ".enc") {
+		return "", damagedBackup()
 	}
-	if passphrase == "" {
-		return "", errorf(api.CodeUnauthorized, "give the backup passphrase it was encrypted with (not the WebDAV password)", "this backup is encrypted")
-	}
-	plain, err := backup.Decrypt(b, passphrase)
-	switch {
-	case errors.Is(err, backup.ErrPassphrase):
-		return "", errorf(api.CodeUnauthorized, "give the backup passphrase it was encrypted with (not the WebDAV password)", "wrong backup passphrase")
-	case err != nil:
-		return "", errorf(api.CodeInvalid, "choose another backup", "the encrypted backup is damaged")
+	plain, err := s.openBackup(b, passphrase)
+	if err != nil {
+		return "", err
 	}
 	return string(plain), nil
 }

@@ -17,8 +17,17 @@ func exportProfileBackup(ctx context.Context, e *Env) (any, error) {
 			return nil, err
 		}
 	}
+	req := api.BackupExportRequest{IncludeSecrets: e.Bool("include-secrets"), BackupID: e.Str("backup"), UseSavedPassphrase: e.Bool("saved-passphrase")}
+	var stdinUsed bool
+	pass, err := secretInput(e, "passphrase", &stdinUsed)
+	if err != nil {
+		return nil, err
+	}
+	if pass != nil {
+		req.Passphrase = *pass
+	}
 	var out api.BackupExport
-	if err := call(ctx, e, http.MethodPost, "/v1/profile/backup", api.BackupExportRequest{IncludeSecrets: e.Bool("include-secrets"), BackupID: e.Str("backup")}, &out); err != nil {
+	if err := call(ctx, e, http.MethodPost, "/v1/profile/backup", req, &out); err != nil {
 		return nil, err
 	}
 	path := e.Str("file")
@@ -36,8 +45,11 @@ func exportProfileBackup(ctx context.Context, e *Env) (any, error) {
 			return nil, &api.Error{Code: api.CodeInternal, Message: "cannot write backup file", Suggestion: "choose a new writable path; existing files are never overwritten"}
 		}
 	}
-	result := map[string]any{"file": path, "includes_secrets": out.IncludesSecrets, "dry_run": dry(e)}
-	if out.IncludesSecrets {
+	result := map[string]any{"file": path, "includes_secrets": out.IncludesSecrets, "encrypted": out.Encrypted, "dry_run": dry(e)}
+	switch {
+	case out.Encrypted:
+		result["warning"] = "Encrypted with the passphrase: keep it, the file cannot be restored without it."
+	case out.IncludesSecrets:
 		result["warning"] = "This unencrypted file contains credentials and subscription URLs."
 	}
 	return result, nil
@@ -62,11 +74,20 @@ func restoreProfileBackup(ctx context.Context, e *Env) (any, error) {
 			return nil, &api.Error{Code: api.CodeBadRequest, Message: "cannot open backup file"}
 		}
 		defer f.Close()
-		b, err := io.ReadAll(io.LimitReader(f, backup.MaxSize+1))
-		if err != nil || len(b) > backup.MaxSize {
+		// An encrypted backup is bigger than the backup it holds.
+		b, err := io.ReadAll(io.LimitReader(f, 2*backup.MaxSize+1))
+		if err != nil || len(b) > 2*backup.MaxSize || (len(b) > backup.MaxSize && !backup.IsEncrypted(b)) {
 			return nil, &api.Error{Code: api.CodeBadRequest, Message: "cannot read backup within 8 MiB"}
 		}
 		req.Data = string(b)
+		var stdinUsed bool
+		pass, err := secretInput(e, "passphrase", &stdinUsed)
+		if err != nil {
+			return nil, err
+		}
+		if pass != nil {
+			req.Passphrase = *pass
+		}
 	}
 	return do[api.RestorePreview](ctx, e, http.MethodPost, "/v1/profile/restore/preview", req)
 }
