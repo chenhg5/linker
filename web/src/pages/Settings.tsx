@@ -78,9 +78,10 @@ function FakeIPFilter({ value, busy, save }: { value: string[]; busy: boolean; s
   );
 }
 
-function Row({ title, hint, children }: { title: string; hint: React.ReactNode; children: React.ReactNode }) {
+// anchor: links elsewhere (Home's status) open Settings at this row.
+function Row({ title, hint, children, anchor }: { title: string; hint: React.ReactNode; children: React.ReactNode; anchor?: string }) {
   return (
-    <div className="flex items-center justify-between gap-6 border-b border-line/60 px-5 py-3.5 last:border-0">
+    <div className="flex items-center justify-between gap-6 border-b border-line/60 px-5 py-3.5 last:border-0" data-anchor={anchor}>
       <div className="min-w-0">
         <div className="font-medium">{title}</div>
         <div className="mt-0.5 text-[12px] text-muted">{hint}</div>
@@ -387,6 +388,7 @@ export default function Settings() {
           {!server && (
             <>
             <Row
+              anchor="enhanced"
               title={t("tun.title")}
               hint={
                 <>
@@ -410,6 +412,7 @@ export default function Settings() {
             </>
           )}
           <Row
+            anchor="lan"
             title={t("set.lan")}
             hint={
               <>
@@ -446,7 +449,7 @@ export default function Settings() {
 
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.dnsSection")}</div>
-          <Row title={t("set.dnsRemote")} hint={t("set.dnsRemote.hint")}>
+          <Row anchor="dns" title={t("set.dnsRemote")} hint={t("set.dnsRemote.hint")}>
             <Field value={list(s.dns_remote)} width="w-72" label={t("set.dnsRemote")} onCommit={(v) => save({ dns_remote: parse(v) })} />
           </Row>
           <Row title={t("set.dnsDirect")} hint={t("set.dnsDirect.hint")}>
@@ -467,7 +470,7 @@ export default function Settings() {
             <Field value={s.http_listen ?? ""} label={t("set.http")} placeholder="127.0.0.1:7893" onCommit={(v) => save({ http_listen: v })} />
           </Row>
           <FakeIPFilter value={s.fake_ip_filter ?? []} busy={busy} save={(v) => save({ fake_ip_filter: v })} />
-          <Row title={t("set.ipv6")} hint={t("set.ipv6.hint")}>
+          <Row anchor="ipv6" title={t("set.ipv6")} hint={t("set.ipv6.hint")}>
             <Switch label={t("set.ipv6")} on={s.ipv6 !== false} disabled={busy} onChange={(v) => save({ ipv6: v })} />
           </Row>
           {!server && (

@@ -102,7 +102,7 @@ export default function Overview() {
                   {t("ov.server")}
                 </button>
               ) : (
-                <label className="flex items-center gap-2.5" title={spUnsupported ? undefined : t("ov.sysproxy.hint")}>
+                <label className="-mx-2 flex items-center gap-2.5 rounded-lg px-2 py-1" title={spUnsupported ? undefined : t("ov.sysproxy.hint")} data-anchor="sysproxy">
                   <span className="text-[13px]">{t("ov.sysproxy")}</span>
                   {spUnsupported && <span className="max-w-[260px] text-[11.5px] leading-snug text-muted">{t("ov.sysproxyNA", { addr: status.listen })}</span>}
                   <Switch label={t("ov.sysproxy")} on={!!sp?.enabled && status.running} disabled={spUnsupported} onChange={(v) => act(() => api.systemProxy(v))} />
