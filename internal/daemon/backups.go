@@ -153,7 +153,7 @@ func (s *Service) exportPassphrase(req api.BackupExportRequest) (string, error) 
 		return "", errorf(api.CodeBadRequest, "give a passphrase or use the saved one, not both", "two passphrases")
 	case req.Passphrase != "":
 		s.rememberSecret(req.Passphrase)
-		if len(req.Passphrase) < backup.MinPassphrase {
+		if backup.ShortPassphrase(req.Passphrase) {
 			return "", reason(errorf(api.CodeBadRequest, "use at least 8 characters", "the passphrase is too short"), api.ReasonBackupPassphraseShort, "min", backup.MinPassphrase)
 		}
 		return req.Passphrase, nil

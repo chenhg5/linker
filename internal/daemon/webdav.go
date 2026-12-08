@@ -245,7 +245,7 @@ func (s *Service) SetWebDAV(p api.WebDAVPatch) (api.WebDAV, error) {
 	if p.Password != nil && len(*p.Password) > secretstore.MaxValue || p.Passphrase != nil && len(*p.Passphrase) > secretstore.MaxValue {
 		return api.WebDAV{}, errorf(api.CodeBadRequest, "", "too long")
 	}
-	if p.Passphrase != nil && *p.Passphrase != "" && len(*p.Passphrase) < backup.MinPassphrase {
+	if p.Passphrase != nil && *p.Passphrase != "" && backup.ShortPassphrase(*p.Passphrase) {
 		return api.WebDAV{}, errorf(api.CodeBadRequest, "use at least 8 characters", "the passphrase is too short")
 	}
 	if p.Keep != nil && (*p.Keep < 1 || *p.Keep > api.WebDAVMaxKeep) {

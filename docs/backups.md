@@ -39,14 +39,19 @@ linker profile backup --file ./test.json --dry-run
 ## Encrypted backups
 
 **Encrypt with a passphrase** seals the whole file, with or without
-credentials, as `….linker-backup.enc`. Type the passphrase twice (at least
-8 characters), or use the saved backup passphrase (the one WebDAV uploads
+credentials, as `….linker-backup.enc` (recovery points downloaded from the
+list too). Type the passphrase twice (at least 8 characters, counted as
+characters, not bytes), or use the saved backup passphrase (the one WebDAV uploads
 use, when one is saved). The file is the same format as encrypted WebDAV
 uploads: scrypt (N 32768, r 8, p 1) and AES-256-GCM, with a header (format,
 version, KDF and its parameters, salt and a key check) sealed as additional
 data, so a later Linker can raise the parameters and still open older files.
 Nothing in the file is readable without the passphrase, and **Linker cannot
 recover a forgotten passphrase**.
+
+If Linker answers with a file that is not encrypted (an older daemon still
+running after an upgrade), the app and the CLI refuse to save it. Encrypted
+files may be up to 16 MiB (8 MiB for the backup inside).
 
 Choosing an encrypted file (or `linker profile restore --file …`) asks for
 its passphrase; the saved one is tried first when there is one. A wrong

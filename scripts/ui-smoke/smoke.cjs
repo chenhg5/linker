@@ -1003,6 +1003,10 @@ async function interactions(browser, base, api, shots) {
       await actions.locator("[data-backup-passphrase-again]").fill(phrase + "x");
       await actions.locator("text=The two passphrases are not the same.").waitFor();
       if (!(await actions.locator("[data-backup-download]").isDisabled())) throw new Error("Download is on with different passphrases");
+      // Recovery points download with the same options: off as well.
+      const points = page.locator("main [data-backup-point-download]");
+      if ((await points.count()) === 0) await api("POST", "/v1/profile/checkpoint", { reason: "ui-smoke" }), await points.first().waitFor();
+      for (const b of await points.all()) if (!(await b.isDisabled())) throw new Error("a recovery point downloads with different passphrases");
       await actions.locator("[data-backup-passphrase-again]").fill(phrase);
       const theme = (t) => page.evaluate((v) => (v ? document.documentElement.setAttribute("data-theme", v) : document.documentElement.removeAttribute("data-theme")), t);
       const before = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));

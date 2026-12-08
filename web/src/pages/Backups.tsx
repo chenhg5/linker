@@ -63,7 +63,7 @@ export default function Backups() {
   useEffect(() => {
     api.webdav().then((w) => setSavedSet(!!w.passphrase_set), () => {});
   }, []);
-  const passShort = encrypt && !useSaved && pass.length < 8;
+  const passShort = encrypt && !useSaved && [...pass].length < 8;
   const passMismatch = encrypt && !useSaved && pass2 !== "" && pass !== pass2;
   const exportBlocked = encrypt && !useSaved && (passShort || pass !== pass2);
   const label = (name: string): string =>
@@ -171,8 +171,12 @@ export default function Backups() {
     run(async () => {
       setAct(id ?? "export");
       try {
+        if (exportBlocked) return;
         const enc = !encrypt ? undefined : useSaved ? { use_saved_passphrase: true } : { passphrase: pass };
         const result = await api.exportBackup(secrets, id, enc);
+        // Asked for encryption but got a plain file (an older Linker that
+        // does not know the option): never save it.
+        if (encrypt && !result.encrypted) throw new Error(t("backup.notEncrypted"));
         await saveFile(result.filename, result.data);
       } finally {
         setAct("");
@@ -188,7 +192,8 @@ export default function Backups() {
     });
   const chooseFile = async (chosen?: File) => {
     if (!chosen) return;
-    if (chosen.size > 8 * 1024 * 1024) {
+    // An encrypted backup is bigger than the backup inside it.
+    if (chosen.size > 16 * 1024 * 1024) {
       toast.fail(t("backup.tooLarge"));
       return;
     }
@@ -200,6 +205,10 @@ export default function Backups() {
       return;
     } finally {
       if (file.current) file.current.value = "";
+    }
+    if (chosen.size > 8 * 1024 * 1024 && !isEncrypted(text)) {
+      toast.fail(t("backup.tooLarge"));
+      return;
     }
     setLocked(undefined);
     setOpenPass("");
@@ -633,8 +642,9 @@ export default function Backups() {
                   <div className="flex flex-wrap gap-2">
                     <button
                       className="btn-ghost"
-                      disabled={busy}
+                      disabled={busy || exportBlocked}
                       onClick={() => exportFile(point.id)}
+                      data-backup-point-download
                       aria-label={`${t("backup.download")} ${time(point.created_at)}`}
                     >
                       {act === point.id ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}
