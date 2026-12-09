@@ -273,8 +273,11 @@ type Service struct {
 	layerSkipped map[string]bool
 	// mods is each module's content (read once), modView how the last
 	// build used it, modPreviews modules waiting to be added (modules.go).
-	mods        map[string]*profile.Module
-	modView     map[string]modView
+	mods    map[string]*profile.Module
+	modView map[string]modView
+	// fixedFor is layerKey when the last withLayers was layerFixupIfStale's
+	// fixup, else "".
+	fixedFor    string
 	modPreviews map[string]*modPreview
 	// clock is time.Now, or a test's clock.
 	clock func() time.Time

@@ -248,11 +248,26 @@ func (s *Service) Apps() api.AppList {
 	}
 	s.mu.Lock()
 	isNode := s.nodeLookup()
+	// The first PROCESS-NAME rule for each name, parsed once for all apps
+	// rather than once per app (#206).
+	type procRule struct {
+		at     int
+		policy string
+	}
+	procs := map[string]procRule{}
+	for i, line := range s.prof.Rules {
+		if r, err := profile.ParseRule(line); err == nil && r.Type == profile.RuleProcessName {
+			k := strings.ToLower(r.Value)
+			if _, seen := procs[k]; !seen {
+				procs[k] = procRule{i, r.Policy}
+			}
+		}
+	}
 	for i := range out {
-		for _, line := range s.prof.Rules {
-			if r, err := profile.ParseRule(line); err == nil && r.Type == profile.RuleProcessName && slices.ContainsFunc(out[i].Matches, func(m string) bool { return strings.EqualFold(r.Value, m) }) {
-				out[i].Rule = r.Policy
-				break
+		first := -1
+		for _, m := range out[i].Matches {
+			if r, ok := procs[strings.ToLower(m)]; ok && (first < 0 || r.at < first) {
+				first, out[i].Rule = r.at, r.policy
 			}
 		}
 		policy := out[i].Rule

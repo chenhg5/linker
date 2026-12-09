@@ -310,6 +310,13 @@ func linesFromItem(st api.Status, t text) (Item, bool) {
 func routesItem(in Input, t text) (Item, bool) {
 	ch := routeChoicesOf(in)
 	var recent, apps, kinds, sites []routeRow
+	// Sites and lists can be thousands (one per site rule): keep only the
+	// first maxRoutes by name, and count them all (#206).
+	nSites := 0
+	addSite := func(r routeRow) {
+		nSites++
+		sites = keepFirst(sites, r, maxRoutes)
+	}
 	front := frontApp(in)
 	for _, a := range in.Apps {
 		if a.Route == "" || a.Route == "follow" || front != nil && a.Name == front.Name {
@@ -335,19 +342,19 @@ func routesItem(in Input, t text) (Item, bool) {
 			kinds = append(kinds, routeRow{label: t.category(c.ID), route: c.Route, kind: kind, act: Action{Kind: ActRouteSite, Category: c.ID}, page: "sites"})
 		}
 		for _, d := range in.Sites.Sites {
-			sites = append(sites, routeRow{label: d.Domain, route: d.Route, kind: "site", act: Action{Kind: ActRouteSite, Domain: d.Domain, Exact: d.Exact}, page: "sites"})
+			addSite(routeRow{label: d.Domain, route: d.Route, kind: "site", act: Action{Kind: ActRouteSite, Domain: d.Domain, Exact: d.Exact}, page: "sites"})
 		}
 		for _, l := range in.Sites.Lists {
 			if l.Route == "" || l.Route == "off" {
 				continue
 			}
-			sites = append(sites, routeRow{label: l.Name, route: l.Route, kind: "list", act: Action{Kind: ActRouteSite, List: l.Name}, page: "sites"})
+			addSite(routeRow{label: l.Name, route: l.Route, kind: "list", act: Action{Kind: ActRouteSite, List: l.Name}, page: "sites"})
 		}
 	}
 	byName(recent)
 	byName(apps)
-	byName(sites)
-	all := slices.Concat(recent, apps, kinds, sites)
+	all := slices.Concat(recent, apps, kinds, sites) // sites: already the first by name
+	total := len(all) - len(sites) + nSites
 	if len(all) == 0 && front == nil {
 		return Item{}, false
 	}
@@ -367,12 +374,12 @@ func routesItem(in Input, t text) (Item, bool) {
 	for _, r := range shown {
 		sub.Items = append(sub.Items, Item{Kind: Submenu, Label: r.label + ": " + ch.label(r.route, t), Items: choiceItems(r, ch, t)})
 	}
-	if rest := all[len(shown):]; len(rest) > 0 {
+	if rest := all[len(shown):]; total > len(shown) {
 		page := "apps"
 		if !slices.ContainsFunc(rest, func(r routeRow) bool { return r.kind == "app" }) {
 			page = "sites"
 		}
-		sub.Items = append(sub.Items, Item{Kind: Separator}, Item{Kind: Button, Label: fmt.Sprintf(t.moreRoutes, len(rest)), Action: Action{Kind: ActOpen, Page: page}})
+		sub.Items = append(sub.Items, Item{Kind: Separator}, Item{Kind: Button, Label: fmt.Sprintf(t.moreRoutes, total-len(shown)), Action: Action{Kind: ActOpen, Page: page}})
 	}
 	return sub, true
 }
@@ -402,14 +409,36 @@ func frontApp(in Input) *api.AppInfo {
 // routeRow is one row of "Apps & sites".
 type routeRow struct {
 	label string
+	key   string // label in lower case, for byName
 	route string // the current choice
 	kind  string // app, category, ads, site, list
 	act   Action // what a choice sends, without Via
 	page  string // the page with the rest
 }
 
+// keepFirst adds r to rs, which holds at most k rows sorted as byName
+// sorts them, and keeps the first k: the same rows, in the same order, as
+// sorting them all and taking k.
+func keepFirst(rs []routeRow, r routeRow, k int) []routeRow {
+	r.key = strings.ToLower(r.label)
+	i := sort.Search(len(rs), func(i int) bool { return rs[i].key > r.key }) // after equal keys: stable
+	if i >= k {
+		return rs
+	}
+	if len(rs) == k {
+		rs = rs[:k-1]
+	}
+	return slices.Insert(rs, i, r)
+}
+
+// byName sorts rows by label, ignoring case. Each label is lowered once:
+// with thousands of site rules, lowering both sides of every comparison
+// made each tray refresh slow (#206).
 func byName(rs []routeRow) {
-	sort.SliceStable(rs, func(i, j int) bool { return strings.ToLower(rs[i].label) < strings.ToLower(rs[j].label) })
+	for i := range rs {
+		rs[i].key = strings.ToLower(rs[i].label)
+	}
+	slices.SortStableFunc(rs, func(a, b routeRow) int { return strings.Compare(a.key, b.key) })
 }
 
 // routeChoices are the countries and lines a route can name, as the pages
