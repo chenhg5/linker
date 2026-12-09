@@ -2,6 +2,7 @@ package traymenu
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -286,5 +287,43 @@ func TestLinesFromSubmenu(t *testing.T) {
 	in.Lang = i18n.Zh
 	if sub, _ := find(Build(in).Items, "订阅"); sub.Label != "订阅：全部" || !sub.Items[0].Checked {
 		t.Fatalf("zh: %+v", sub)
+	}
+}
+
+// A latency changing relabels items in place: the shape stays, the labels
+// differ, in the order the menu is drawn.
+func TestShapeIgnoresLabels(t *testing.T) {
+	a := Model{Items: []Item{
+		{Kind: Button, Label: "Start"},
+		{Kind: Separator},
+		{Kind: Submenu, Label: "Proxy", Items: []Item{
+			{Kind: Radio, Label: "jp-01  ·  120 ms", Checked: true, Action: Action{Kind: ActSelect, Group: "Proxy", Member: "jp-01"}},
+			{Kind: Radio, Label: "us-01  ·  210 ms", Action: Action{Kind: ActSelect, Group: "Proxy", Member: "us-01"}},
+		}},
+		{Kind: Label, ID: SpeedID, Label: "↑ 1 KB/s"},
+	}}
+	b := Model{Items: slices.Clone(a.Items)}
+	b.Items[2].Items = slices.Clone(a.Items[2].Items)
+	b.Items[2].Items[1].Label = "us-01  ·  198 ms"
+	if a.Key() == b.Key() {
+		t.Fatal("a new latency should change the key")
+	}
+	if a.Shape() != b.Shape() {
+		t.Fatal("a new latency should not change the shape")
+	}
+	if got, want := b.Labels(), []string{"Start", "jp-01  ·  120 ms", "us-01  ·  198 ms", "↑ 1 KB/s"}; !slices.Equal(got, want) {
+		t.Fatalf("labels %q, want %q", got, want)
+	}
+	// A different choice, or a renamed submenu, is a new shape.
+	c := Model{Items: slices.Clone(b.Items)}
+	c.Items[2].Items = slices.Clone(b.Items[2].Items)
+	c.Items[2].Items[0].Checked, c.Items[2].Items[1].Checked = false, true
+	if c.Shape() == b.Shape() {
+		t.Fatal("a new choice should change the shape")
+	}
+	d := Model{Items: slices.Clone(b.Items)}
+	d.Items[2].Label = "Proxy: us-01"
+	if d.Shape() == b.Shape() {
+		t.Fatal("a submenu's label is part of the shape")
 	}
 }
