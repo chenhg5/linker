@@ -133,3 +133,16 @@ type DiagBackups struct {
 	SecretStore     string `json:"secret_store,omitempty"`
 	UploadLastError string `json:"upload_last_error,omitempty"`
 }
+
+// CPUReport is GET /v1/diagnostics/profile: where the daemon's process
+// spends its time, for a report about high CPU use or a hang. It holds
+// code locations only, never a value: no addresses, names or secrets.
+type CPUReport struct {
+	Seconds int `json:"seconds"`
+	// Goroutines is every goroutine's stack at the end
+	// (runtime/pprof "goroutine", debug=2).
+	Goroutines string `json:"goroutines"`
+	// CPU is a CPU profile over Seconds in pprof format (`go tool pprof`);
+	// base64 in JSON.
+	CPU []byte `json:"cpu"`
+}

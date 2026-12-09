@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log"
 	"os"
 	"runtime"
 	"strings"
@@ -22,9 +23,13 @@ import (
 // decided by internal/traymenu from the daemon's state; this only draws it
 // and sends clicks to the Service, the same calls the window makes. It
 // looks again every second, so changes made in the window, the CLI or by
-// an agent show up within a second; the menu is rebuilt only when its
-// content changed (traymenu.Model.Key), and otherwise just the speed line
-// and the title are updated.
+// an agent show up within a second. Drawing runs on the UI thread, so it
+// is kept cheap there: at most one draw waits at a time (it draws the
+// newest model); when only labels changed (a latency, the speed) the
+// drawn items are relabelled in place; and the whole menu, which with
+// many lines and groups is thousands of native items, is rebuilt only when
+// its shape changed (traymenu.Model.Shape), at most every rebuildGap
+// unless a click asked for it.
 //
 // "Apps & sites" needs the apps and sites lists, which cost more to make
 // than the status (open connections, the rules): those are read every
@@ -36,11 +41,17 @@ type tray struct {
 	icon *application.SystemTray
 	show func(page string)
 
-	mu    sync.Mutex // guards the fields below (refresh runs on a ticker and after clicks)
-	key   string
-	title string
-	tip   string
-	speed *application.MenuItem
+	mu     sync.Mutex // guards the fields below (refresh runs on a ticker and after clicks)
+	next   *traymenu.Model
+	queued bool // a draw is waiting on the UI thread; it draws next
+	force  bool // a click asked: rebuild now if needed
+	shape  string
+	labels []string                // the drawn items' labels, as traymenu.Model.Labels lists them
+	items  []*application.MenuItem // the drawn items, in the same order
+	built  time.Time               // the last rebuild
+	cost   time.Duration           // how long it took
+	title  string
+	tip    string
 
 	routesMu sync.Mutex // guards the cached lists below
 	apps     []api.AppInfo
@@ -68,10 +79,17 @@ func newTray(app *application.App, svc *daemon.Service, show func(page string)) 
 	t.refresh()
 	go func() {
 		for range time.Tick(time.Second) {
-			t.refresh()
+			t.update(false)
 		}
 	}()
 	return t
+}
+
+// rebuildGap is the least time between two rebuilds not asked for by a
+// click: ten times what the last one took, at least 3 seconds, at most a
+// minute. Labels are updated in place meanwhile.
+func (t *tray) rebuildGap() time.Duration {
+	return min(max(10*t.cost, 3*time.Second), time.Minute)
 }
 
 // model reads the daemon's state into a menu model.
@@ -125,33 +143,73 @@ func (t *tray) routes() ([]api.AppInfo, *api.Sites, map[string]api.Region, time.
 	return t.apps, &sites, t.regions, t.appsAt
 }
 
-func (t *tray) refresh() {
+// refresh shows the current state at once (after a click, a new language).
+func (t *tray) refresh() { t.update(true) }
+
+// update reads the state and has the UI thread draw it. If a draw is
+// already waiting, that one draws this newer model instead: draws never
+// pile up behind a slow one.
+func (t *tray) update(force bool) {
 	m := t.model()
-	application.InvokeAsync(func() {
-		t.mu.Lock()
-		defer t.mu.Unlock()
-		// Menu.Update rebuilds every native item, which redraws an open menu
-		// and its submenus: once a second that made them flicker and lose the
-		// click. Rebuild only when the items changed; the speed line updates
-		// its own label in place.
-		if k := m.Key(); k != t.key {
-			t.key = k
-			t.menu.Clear()
-			t.speed = nil
-			t.add(t.menu, m.Items)
-			t.menu.Update()
-		} else if it, ok := m.Find(traymenu.SpeedID); ok && t.speed != nil {
-			t.speed.SetLabel(it.Label)
+	t.mu.Lock()
+	t.next = &m
+	t.force = t.force || force
+	if t.queued {
+		t.mu.Unlock()
+		return
+	}
+	t.queued = true
+	t.mu.Unlock()
+	application.InvokeAsync(t.draw)
+}
+
+// draw runs on the UI thread.
+func (t *tray) draw() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	m, force := *t.next, t.force
+	t.next, t.queued, t.force = nil, false, false
+	// Menu.Update rebuilds every native item, which redraws an open menu
+	// and its submenus and, for a large menu, keeps the UI thread busy:
+	// once a second that made menus flicker and lose the click, and could
+	// leave Linker unresponsive. Relabel in place when only labels changed
+	// (the speed, a latency); rebuild when the shape did, not more often
+	// than rebuildGap unless a click asked (a later tick catches up).
+	if shape := m.Shape(); shape == t.shape {
+		t.relabel(m.Labels())
+	} else if force || time.Since(t.built) >= t.rebuildGap() {
+		start := time.Now()
+		t.menu.Clear()
+		t.items = t.items[:0]
+		t.add(t.menu, m.Items)
+		t.menu.Update()
+		t.shape, t.labels = shape, m.Labels()
+		t.built, t.cost = time.Now(), time.Since(start)
+		if t.cost > 500*time.Millisecond {
+			log.Printf("tray: rebuilding the menu (%d items) took %v", len(t.items), t.cost.Round(time.Millisecond))
 		}
-		if m.Title != t.title {
-			t.icon.SetLabel(m.Title)
-			t.title = m.Title
+	}
+	if m.Title != t.title {
+		t.icon.SetLabel(m.Title)
+		t.title = m.Title
+	}
+	if m.Tooltip != t.tip {
+		t.icon.SetTooltip(m.Tooltip)
+		t.tip = m.Tooltip
+	}
+}
+
+// relabel sets the labels that changed on the drawn items.
+func (t *tray) relabel(labels []string) {
+	if len(labels) != len(t.items) || len(labels) != len(t.labels) {
+		return // not drawn from this shape; the next rebuild fixes it
+	}
+	for i, l := range labels {
+		if l != t.labels[i] {
+			t.items[i].SetLabel(l)
+			t.labels[i] = l
 		}
-		if m.Tooltip != t.tip {
-			t.icon.SetTooltip(m.Tooltip)
-			t.tip = m.Tooltip
-		}
-	})
+	}
 }
 
 // add draws items into menu.
@@ -173,9 +231,7 @@ func (t *tray) add(menu *application.Menu, items []traymenu.Item) {
 			mi = menu.Add(it.Label)
 		}
 		mi.SetEnabled(!it.Disabled && it.Kind != traymenu.Label)
-		if it.ID == traymenu.SpeedID {
-			t.speed = mi
-		}
+		t.items = append(t.items, mi)
 		if it.Action.Kind != "" {
 			act := it.Action
 			mi.OnClick(func(*application.Context) { go t.run(act) })

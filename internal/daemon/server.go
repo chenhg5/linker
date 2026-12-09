@@ -504,6 +504,18 @@ func routes(s *Service) http.Handler {
 			writeError(w, errorf(api.CodeBadRequest, "format is json or zip", "unknown format %q", r.URL.Query().Get("format")))
 		}
 	})
+	// GET /v1/diagnostics/profile?seconds=N: a CPU profile and the
+	// goroutine stacks, for a report about high CPU use or a hang.
+	h("GET /v1/diagnostics/profile", func(r *http.Request) (any, error) {
+		n := 0
+		if v := r.URL.Query().Get("seconds"); v != "" {
+			var err error
+			if n, err = strconv.Atoi(v); err != nil || n < 1 {
+				return nil, errorf(api.CodeBadRequest, fmt.Sprintf("use 1 to %d seconds", ProfileMax), "bad seconds %q", v)
+			}
+		}
+		return s.Profile(r.Context(), n)
+	})
 	// GET /v1/logs: the latest lines; with follow=true, new lines as
 	// newline-delimited JSON until the client goes away.
 	mux.HandleFunc("GET /v1/logs", func(w http.ResponseWriter, r *http.Request) {

@@ -104,6 +104,49 @@ func (m Model) Key() string {
 	return string(b)
 }
 
+// Shape identifies the menu apart from the labels of its items (a
+// submenu's own label counts, as do kinds, checks, actions and order).
+// When only labels changed (a latency, the speed) the drawn menu can be
+// relabelled in place instead of rebuilt: rebuilding a large menu (many
+// lines and groups) costs the UI thread far more.
+func (m Model) Shape() string {
+	b, _ := json.Marshal(shapeOf(m.Items))
+	return string(b)
+}
+
+func shapeOf(items []Item) []Item {
+	out := slices.Clone(items)
+	for i := range out {
+		if out[i].Kind == Submenu {
+			out[i].Items = shapeOf(out[i].Items)
+		} else {
+			out[i].Label = ""
+		}
+	}
+	return out
+}
+
+// Labels lists the labels of the items Shape leaves out, in the order a
+// depth-first walk draws them (submenus, separators and their labels are
+// skipped): the order to relabel drawn items in.
+func (m Model) Labels() []string {
+	var out []string
+	var walk func([]Item)
+	walk = func(items []Item) {
+		for _, it := range items {
+			switch it.Kind {
+			case Separator:
+			case Submenu:
+				walk(it.Items)
+			default:
+				out = append(out, it.Label)
+			}
+		}
+	}
+	walk(m.Items)
+	return out
+}
+
 // Find returns the item with id, if any.
 func (m Model) Find(id string) (Item, bool) {
 	for _, it := range m.Items {
