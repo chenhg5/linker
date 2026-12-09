@@ -172,6 +172,7 @@ func (s *Service) moduleLayer(p *profile.Profile, m moduleMeta, mod *profile.Mod
 	for _, rs := range p.RuleSets {
 		lists[rs.Name] = true
 	}
+	isNode := s.nodeLookup()
 	var (
 		v              modView
 		viaPolicy      string
@@ -200,7 +201,7 @@ func (s *Service) moduleLayer(p *profile.Profile, m moduleMeta, mod *profile.Mod
 			policy = profile.PolicyDirect
 		case strings.EqualFold(policy, profile.PolicyReject):
 			policy = profile.PolicyReject
-		case groups[policy] || s.isNode(policy):
+		case groups[policy] || isNode(policy):
 		default:
 			if !viaInitialised {
 				viaInitialised = true

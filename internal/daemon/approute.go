@@ -329,16 +329,29 @@ func migrateAutoGroups(p *profile.Profile) bool {
 }
 
 // isNode reports whether name is a node (not a group). Callers hold s.mu.
-func (s *Service) isNode(name string) bool {
-	if name == "" {
-		return false
+// It resolves the whole profile: in a loop, use one nodeLookup instead.
+func (s *Service) isNode(name string) bool { return s.nodeLookup()(name) }
+
+// nodeLookup is isNode for many names: it resolves the profile once, on its
+// first use, so a loop over the rules stays linear (#206: thousands of rules
+// each resolving every rule kept the tray's refresh spinning). Callers hold
+// s.mu while they use it.
+func (s *Service) nodeLookup() func(string) bool {
+	var nodes map[string]bool
+	return func(name string) bool {
+		if name == "" {
+			return false
+		}
+		if nodes == nil {
+			nodes = map[string]bool{}
+			if r, err := s.resolve(s.prof); err == nil {
+				for _, n := range r.Nodes {
+					nodes[n.Name] = true
+				}
+			}
+		}
+		return nodes[name]
 	}
-	r, err := s.resolve(s.prof)
-	if err != nil {
-		return false
-	}
-	_, ok := r.Node(name)
-	return ok
 }
 
 // routeOf names an app's current choice (see api.AppInfo.Route).

@@ -198,6 +198,7 @@ func (s *Service) Devices() (api.DeviceList, error) {
 		}
 	}
 	out := api.DeviceList{Devices: []api.Device{}, Days: usageDays}
+	isNode := s.nodeLookup()
 	for _, d := range byIP {
 		ip, err := netip.ParseAddr(d.IP)
 		if l, ok := leases[ip]; err == nil && ok {
@@ -210,7 +211,7 @@ func (s *Service) Devices() (api.DeviceList, error) {
 			r, err := profile.ParseRule(line)
 			if err == nil && exactSourceRule(r, d.IP) {
 				d.Policy = r.Policy
-				d.Route = s.routeName(s.prof, r.Policy)
+				d.Route = routeName(s.prof, r.Policy, isNode)
 				break
 			}
 		}
