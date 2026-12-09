@@ -870,8 +870,9 @@ func init() {
 			Summary: "save a report for support: version, system, settings and profile summary (names and counts), recent logs, events and errors; secrets are left out",
 			Flags: []FlagSpec{
 				{Name: "output", Kind: KindString, Usage: "file to write: .zip (diagnostics.json and logs.txt) or .json, mode 0600 (Windows: the folder's permissions); an existing file is replaced; - prints the JSON (default: linker-diagnostics-<time>.zip here)"},
+				{Name: "profile", Kind: KindInt, Usage: "also record where Linker spends its time for this many seconds (1 to 60), for high CPU use or a hang: adds goroutines.txt and cpu.pprof (code locations only) to the .zip"},
 			},
-			Examples: []string{"linker diag export", "linker diag export --output report.json", "linker diag export --output -"},
+			Examples: []string{"linker diag export", "linker diag export --output report.json", "linker diag export --output -", "linker diag export --profile 15"},
 			Run:      exportDiagnostics,
 			Human:    humanDiag,
 		},

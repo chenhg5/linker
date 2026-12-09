@@ -3,16 +3,19 @@ package daemon
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"maps"
 	"net"
 	"net/url"
 	"runtime"
+	"runtime/pprof"
 	"slices"
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -226,7 +229,7 @@ func cleanArgs(args map[string]string, clean func(string) string) map[string]str
 }
 
 // DiagnosticsZip packs d as diagnostics.json and its logs as logs.txt.
-func DiagnosticsZip(d api.Diagnostics) ([]byte, error) {
+func DiagnosticsZip(d api.Diagnostics, extra ...ZipFile) ([]byte, error) {
 	var buf bytes.Buffer
 	z := zip.NewWriter(&buf)
 	add := func(name string, body []byte) error {
@@ -246,6 +249,11 @@ func DiagnosticsZip(d api.Diagnostics) ([]byte, error) {
 	}
 	if err := add("logs.txt", []byte(LogText(d.Logs))); err != nil {
 		return nil, err
+	}
+	for _, f := range extra {
+		if err := add(f.Name, f.Body); err != nil {
+			return nil, err
+		}
 	}
 	if err := z.Close(); err != nil {
 		return nil, err
@@ -274,4 +282,58 @@ func LogText(lines []api.LogEntry) string {
 // DiagnosticsFilename is the name of a report made at t, without extension.
 func DiagnosticsFilename(t time.Time) string {
 	return "linker-diagnostics-" + t.UTC().Format("20060102-150405")
+}
+
+// ZipFile is one more file for DiagnosticsZip.
+type ZipFile struct {
+	Name string
+	Body []byte
+}
+
+// ProfileFiles are a Profile as files for the report: goroutines.txt and
+// cpu.pprof.
+func ProfileFiles(p api.CPUReport) []ZipFile {
+	return []ZipFile{{Name: "goroutines.txt", Body: []byte(p.Goroutines)}, {Name: "cpu.pprof", Body: p.CPU}}
+}
+
+// Profile limits, in seconds of CPU profile.
+const (
+	ProfileDefault = 10
+	ProfileMax     = 60
+)
+
+var profiling sync.Mutex
+
+// Profile records where this process spends its time for seconds (a CPU
+// profile), then every goroutine's stack: for a report about high CPU use
+// or a hang. One runs at a time. It holds code locations only.
+func (s *Service) Profile(ctx context.Context, seconds int) (api.CPUReport, error) {
+	if seconds == 0 {
+		seconds = ProfileDefault
+	}
+	if seconds < 1 || seconds > ProfileMax {
+		return api.CPUReport{}, errorf(api.CodeBadRequest, fmt.Sprintf("use 1 to %d seconds", ProfileMax), "bad seconds %d", seconds)
+	}
+	if !profiling.TryLock() {
+		return api.CPUReport{}, errorf(api.CodeConflict, "wait for the profile being recorded to finish", "a profile is already being recorded")
+	}
+	defer profiling.Unlock()
+	var cpu bytes.Buffer
+	if err := pprof.StartCPUProfile(&cpu); err != nil {
+		return api.CPUReport{}, errorf(api.CodeConflict, "wait for the other profile to finish", "start CPU profile: %v", err)
+	}
+	t := time.NewTimer(time.Duration(seconds) * time.Second)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		pprof.StopCPUProfile()
+		return api.CPUReport{}, ctx.Err()
+	case <-t.C:
+	}
+	pprof.StopCPUProfile()
+	var g bytes.Buffer
+	if err := pprof.Lookup("goroutine").WriteTo(&g, 2); err != nil {
+		return api.CPUReport{}, errorf(api.CodeInternal, "", "goroutine stacks: %v", err)
+	}
+	return api.CPUReport{Seconds: seconds, Goroutines: g.String(), CPU: cpu.Bytes()}, nil
 }
