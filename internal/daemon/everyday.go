@@ -247,13 +247,7 @@ func (s *Service) Apps() api.AppList {
 		out = append(out, *a)
 	}
 	s.mu.Lock()
-	nodes := map[string]bool{}
-	if r, err := s.resolve(s.prof); err == nil {
-		for _, n := range r.Nodes {
-			nodes[n.Name] = true
-		}
-	}
-	isNode := func(n string) bool { return nodes[n] }
+	isNode := s.nodeLookup()
 	for i := range out {
 		for _, line := range s.prof.Rules {
 			if r, err := profile.ParseRule(line); err == nil && r.Type == profile.RuleProcessName && slices.ContainsFunc(out[i].Matches, func(m string) bool { return strings.EqualFold(r.Value, m) }) {

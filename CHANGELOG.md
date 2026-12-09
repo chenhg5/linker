@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.23
+
+**Downloads.** `Linker_v0.3.23_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.23_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.23_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.23_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.23_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes Linker using two CPU cores without pause, and stopping responding, with profiles that have thousands of rules (#206).
+
+- **Large rule lists no longer spin the CPU:** working out each rule's route for the tray menu and the Sites page read the whole profile again for every rule. With about 4,000 rules that was millions of rule parses every few seconds, holding the lock every other request waits on. The profile is now read once per refresh.
+
+**中文**
+
+**下载。** `Linker_v0.3.23_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.23_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.23_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.23_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.23_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了规则有几千条时，Linker 一直占满两个 CPU 核心、而且不再响应的问题（#206）。
+
+- **规则很多也不再空转：** 托盘菜单和站点页算每条规则的走向时，每一条规则都会把整个配置重新解析一遍。约 4000 条规则时，每隔几秒就要解析上百万次规则，而且一直占着其他请求都要等的锁。现在每次刷新只解析一次配置。
+
 ## v0.3.22
 
 **Downloads.** `Linker_v0.3.22_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.22_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.22_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.22_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.22_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
