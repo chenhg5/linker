@@ -151,6 +151,7 @@ func (s *Service) withLayers(p *profile.Profile) *profile.Profile {
 	// Overrides' groups and rules are the person's own: applied first, so
 	// the layers (temporary rules, modules) go before their rules, as they
 	// go before the profile's.
+	s.fixedFor = "" // whatever this lays over, it is not a fixup to reuse
 	p, owner, warns := p.WithOverrideRoutes()
 	s.ovr = overrideView{owner: owner, warnings: warns}
 	// Layers that ended (switched to their fallback, or ran out while

@@ -327,3 +327,46 @@ func TestShapeIgnoresLabels(t *testing.T) {
 		t.Fatal("a submenu's label is part of the shape")
 	}
 }
+
+// TestKeepFirstMatchesSort: keeping the first k rows as they come gives
+// the same rows, in the same order, as sorting them all and taking k.
+func TestKeepFirstMatchesSort(t *testing.T) {
+	labels := []string{"b.test", "A.test", "c.test", "a.test", "B.test", "x", "y", "a.TEST", "z", "m", "n", "b.test", "0"}
+	for k := 1; k <= len(labels)+1; k++ {
+		var kept, all []routeRow
+		for i, l := range labels {
+			r := routeRow{label: l, route: fmt.Sprint(i)}
+			kept = keepFirst(kept, r, k)
+			all = append(all, r)
+		}
+		byName(all)
+		all = all[:min(k, len(all))]
+		if len(kept) != len(all) {
+			t.Fatalf("k=%d: kept %d rows, want %d", k, len(kept), len(all))
+		}
+		for i := range all {
+			if kept[i].label != all[i].label || kept[i].route != all[i].route {
+				t.Fatalf("k=%d row %d: %+v, want %+v", k, i, kept[i], all[i])
+			}
+		}
+	}
+}
+
+// TestRoutesManySites: with thousands of sites the menu shows the first by
+// name and counts the rest.
+func TestRoutesManySites(t *testing.T) {
+	s := &api.Sites{}
+	for i := range 4000 {
+		s.Sites = append(s.Sites, api.SiteRule{Domain: fmt.Sprintf("site%04d.example", 3999-i), SiteRoute: api.SiteRoute{Route: "auto"}})
+	}
+	it, ok := routesItem(Input{Status: api.Status{Running: true}, Sites: s}, texts(i18n.En, "Linker"))
+	if !ok {
+		t.Fatal("no routes item")
+	}
+	if got := it.Items[0].Label; !strings.HasPrefix(got, "site0000.example") {
+		t.Fatalf("first row %q", got)
+	}
+	if last := it.Items[len(it.Items)-1]; last.Kind != Button || !strings.Contains(last.Label, "3990") {
+		t.Fatalf("last item %+v", last)
+	}
+}

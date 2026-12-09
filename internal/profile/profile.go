@@ -539,7 +539,8 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 	} else {
 		nodeOps = newNodeOverrides(nil, warn)
 	}
-	r := &Resolved{Profile: p, Sources: map[string]string{}, OverrideOwner: owner}
+	r := &Resolved{Profile: p, Sources: map[string]string{}, OverrideOwner: owner,
+		Nodes: make([]node.Node, 0, len(p.Proxies)), Rules: make([]Rule, 0, len(p.Rules))}
 	names := map[string]string{PolicyDirect: "built-in", PolicyReject: "built-in"}
 	claim := func(name, what string) {
 		if prev, ok := names[name]; ok {

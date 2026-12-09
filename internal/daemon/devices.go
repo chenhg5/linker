@@ -185,11 +185,13 @@ func (s *Service) Devices() (api.DeviceList, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	// Configured device rules remain editable when the client is idle.
+	var srcRules []profile.Rule // parsed once, not once per device (#206)
 	for _, line := range s.prof.Rules {
 		r, err := profile.ParseRule(line)
 		if err != nil || r.Type != profile.RuleSrcIPCIDR {
 			continue
 		}
+		srcRules = append(srcRules, r)
 		if p, err := netip.ParsePrefix(r.Value); err == nil && p.Bits() == p.Addr().BitLen() {
 			ip, ok := clientIP(p.Addr().String())
 			if ok && !locals[ip] {
@@ -207,9 +209,8 @@ func (s *Service) Devices() (api.DeviceList, error) {
 				d.Name = l.name
 			}
 		}
-		for _, line := range s.prof.Rules {
-			r, err := profile.ParseRule(line)
-			if err == nil && exactSourceRule(r, d.IP) {
+		for _, r := range srcRules {
+			if exactSourceRule(r, d.IP) {
 				d.Policy = r.Policy
 				d.Route = routeName(s.prof, r.Policy, isNode)
 				break
