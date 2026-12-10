@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -80,7 +81,11 @@ func main() {
 	if err := run(); err != nil {
 		log.Fatal(err)
 	}
+	exitApp(0)
 }
+
+// logOut is app.log, when it could be opened.
+var logOut *os.File
 
 func run() error {
 	home, err := appHome()
@@ -94,6 +99,16 @@ func run() error {
 	logFile, err := os.OpenFile(home+"/app.log", os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
 	if err == nil {
 		log.SetOutput(logFile)
+		logOut = logFile
+	}
+	// A fatal Go runtime error ends the process without a word: the
+	// Windows app has no console, and it is not a crash Windows reports.
+	// Keep the traceback in crash.log so diagnostics can show it (#213).
+	if f, err := os.OpenFile(filepath.Join(home, "crash.log"), os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600); err == nil {
+		if err := debug.SetCrashOutput(f, debug.CrashOptions{}); err != nil {
+			log.Printf("crash log: %v", err)
+		}
+		f.Close() // SetCrashOutput keeps its own copy
 	}
 
 	// Restarted by the app itself: wait for the old Linker to quit.

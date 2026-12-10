@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -123,5 +125,20 @@ func TestDiagnosticsHaveNoSecrets(t *testing.T) {
 	InProcessHandler(s).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/diagnostics?format=tar", nil))
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("format=tar: %d", rec.Code)
+	}
+}
+
+func TestReadCrashLogKeepsTheEnd(t *testing.T) {
+	home := t.TempDir()
+	if got := readCrashLog(home); got != "" {
+		t.Fatalf("no crash.log: %q", got)
+	}
+	body := strings.Repeat("x", crashLogMax) + "fatal error: the end\n"
+	if err := os.WriteFile(filepath.Join(home, "crash.log"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := readCrashLog(home)
+	if len(got) != crashLogMax || !strings.HasSuffix(got, "fatal error: the end\n") {
+		t.Fatalf("got %d bytes, suffix ok %v", len(got), strings.HasSuffix(got, "fatal error: the end\n"))
 	}
 }

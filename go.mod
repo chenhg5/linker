@@ -2,6 +2,8 @@ module github.com/chenhg5/linker
 
 go 1.26.0
 
+toolchain go1.26.12
+
 require (
 	github.com/Microsoft/go-winio v0.6.2
 	github.com/godbus/dbus/v5 v5.2.2
