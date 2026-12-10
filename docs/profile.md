@@ -351,7 +351,10 @@ assumes the main port. The Requests page names a sub-rule table's rules as `sub_
 `linker listener list`, `linker listener add --name work --listen 127.0.0.1:7920 --rules work
 --dry-run` (replaces a listener with the same name), `linker listener remove --name work` (refused
 while `IN-NAME` rules name it); MCP `list_listeners`, `set_listener`, `remove_listener`. Edit
-`sub_rules` in the profile (`linker profile get` / `profile set`).
+`sub_rules` with `linker subrule list`, `linker subrule set --name work --rule ... --rule MATCH,Proxy
+--dry-run` (or `--file`, one rule per line) and `linker subrule remove --name work` (refused while a
+listener or a `SUB-RULE` uses it); MCP `list_sub_rules`, `set_sub_rules`, `remove_sub_rules`. In the
+app: Settings › Advanced › Listeners, and the sub-rule tables on the Rules page.
 
 Clash Meta (mihomo) `listeners` of type `mixed`, `socks` and `http` import with their port, `listen`
 (default `0.0.0.0`, as in Clash Meta), `users`, `rule` (a sub-rule) and `proxy`; `sub-rules` import

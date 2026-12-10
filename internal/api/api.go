@@ -391,6 +391,30 @@ type ListenerRemove struct {
 	DryRun bool   `json:"dry_run,omitempty"`
 }
 
+// SubRuleTable is one sub-rule table: its name and rule lines, and what
+// uses it (listeners by name, and how many SUB-RULE rules enter it).
+type SubRuleTable struct {
+	Name      string   `json:"name"`
+	Rules     []string `json:"rules"`
+	Listeners []string `json:"listeners,omitempty"`
+	SubRules  int      `json:"sub_rules,omitempty"`
+}
+
+// SubRuleSet is POST /v1/sub-rules/set: add a sub-rule table or replace
+// the rules of the one with this name.
+type SubRuleSet struct {
+	Name   string   `json:"name"`
+	Rules  []string `json:"rules"`
+	DryRun bool     `json:"dry_run,omitempty"`
+}
+
+// SubRuleRemove is POST /v1/sub-rules/remove. A table a listener or a
+// SUB-RULE rule still uses is not removed: the error's details list them.
+type SubRuleRemove struct {
+	Name   string `json:"name"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
 // Delays is GET /v1/delays: the last latency test of each node or group
 // (POST /v1/test), by name. max_age (seconds, default 600) limits how old;
 // 0 returns all. Results are kept in delays.json across restarts.

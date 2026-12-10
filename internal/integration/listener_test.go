@@ -118,3 +118,44 @@ rules:
 		t.Fatalf("after remove %+v", list)
 	}
 }
+
+// TestSubRulesThroughCLI: sub-rule tables are added, listed with what uses
+// them, checked like rules, and kept while something uses them.
+func TestSubRulesThroughCLI(t *testing.T) {
+	h := newHarness(t)
+	code, out, _ := h.run("subrule", "set", "--name", "work", "--rule", "DOMAIN-SUFFIX,corp.example.com,DIRECT", "--rule", "MATCH,Proxy", "--dry-run")
+	if code != 10 || !strings.Contains(out, "dry_run") {
+		t.Fatalf("dry run: %d %s", code, out)
+	}
+	var ts []api.SubRuleTable
+	h.ok(&ts, "subrule", "list")
+	if len(ts) != 0 {
+		t.Fatalf("a dry run saved %+v", ts)
+	}
+	var ch api.Change
+	h.ok(&ch, "subrule", "set", "--name", "work", "--rule", "DOMAIN-SUFFIX,corp.example.com,DIRECT", "--rule", "MATCH,Proxy")
+	if ch.SummaryCode != api.SumSubRulesSet || ch.SummaryArgs["count"] != "2" {
+		t.Fatalf("set %+v", ch)
+	}
+	code, out, errs := h.run("subrule", "set", "--name", "bad", "--rule", "MATCH,Proxy", "--rule", "NETWORK,udp,Nowhere")
+	if code == 0 || !strings.Contains(out+errs, "MATCH must be the last rule") {
+		t.Fatalf("bad table: %d %s %s", code, out, errs)
+	}
+	h.ok(nil, "listener", "add", "--name", "work", "--listen", "127.0.0.1:"+strconv.Itoa(freePort(t)), "--rules", "work")
+	h.ok(nil, "rule", "add", "--rule", "SUB-RULE,(NETWORK,udp),work", "--position", "0")
+	h.ok(&ts, "subrule", "list")
+	if len(ts) != 1 || ts[0].Name != "work" || len(ts[0].Rules) != 2 || ts[0].Listeners[0] != "work" || ts[0].SubRules != 1 {
+		t.Fatalf("list %+v", ts)
+	}
+	code, out, errs = h.run("subrule", "remove", "--name", "work")
+	if code == 0 || !strings.Contains(out+errs, "listener work") || !strings.Contains(out+errs, "SUB-RULE,(NETWORK,udp),work") {
+		t.Fatalf("remove in use: %d %s %s", code, out, errs)
+	}
+	h.ok(nil, "rule", "remove", "--rule", "SUB-RULE,(NETWORK,udp),work")
+	h.ok(nil, "listener", "remove", "--name", "work")
+	h.ok(&ch, "subrule", "remove", "--name", "work")
+	h.ok(&ts, "subrule", "list")
+	if len(ts) != 0 {
+		t.Fatalf("after remove %+v", ts)
+	}
+}

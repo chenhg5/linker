@@ -174,6 +174,12 @@ func (s *Service) checkRule(p *profile.Profile, line string, index *int) (profil
 	groups, nodes := s.policyNames(p)
 	known := rule.Policy == profile.PolicyDirect || rule.Policy == profile.PolicyReject ||
 		slices.Contains(groups, rule.Policy) || slices.Contains(nodes, rule.Policy)
+	if rule.Type == profile.RuleSubRule {
+		if _, ok := p.SubRules[rule.Sub]; !ok {
+			return rule, errorf(api.CodeBadRequest, "`linker subrule list` shows the tables; `linker subrule set` adds one", "unknown sub-rule table %q", rule.Sub)
+		}
+		known = true
+	}
 	if !known {
 		return rule, errorf(api.CodeBadRequest, "use DIRECT, REJECT, a group or a node (`linker rule types` lists them)", "unknown policy %q", rule.Policy)
 	}

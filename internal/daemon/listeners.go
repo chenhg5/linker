@@ -100,3 +100,94 @@ func inNameRefs(p *profile.Profile, n string) []string {
 	}
 	return refs
 }
+
+// SubRuleTables lists the sub-rule tables, by name, with what uses them.
+func (s *Service) SubRuleTables() []api.SubRuleTable {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	out := []api.SubRuleTable{}
+	for _, name := range slices.Sorted(maps.Keys(p.SubRules)) {
+		t := api.SubRuleTable{Name: name, Rules: p.SubRules[name]}
+		if t.Rules == nil {
+			t.Rules = []string{}
+		}
+		for _, l := range p.Listeners {
+			if l.Rules == name {
+				t.Listeners = append(t.Listeners, l.Name)
+			}
+		}
+		t.SubRules = len(subRuleRefs(p, name))
+		out = append(out, t)
+	}
+	return out
+}
+
+// SetSubRules adds a sub-rule table or replaces its rules. Blank lines
+// are dropped; the profile checks apply (known policies, MATCH last, no
+// SUB-RULE loops).
+func (s *Service) SetSubRules(req api.SubRuleSet) (api.Change, error) {
+	name := strings.TrimSpace(req.Name)
+	if name == "" {
+		return api.Change{}, errorf(api.CodeBadRequest, "pass the table's name", "a sub-rule table needs a name")
+	}
+	rules := []string{}
+	for _, line := range req.Rules {
+		if line = strings.TrimSpace(line); line != "" {
+			rules = append(rules, line)
+		}
+	}
+	return s.ChangeProfileWithBackup(sum(api.SumSubRulesSet, "sub-rule table %s set (%d rules)", "name", name, "count", len(rules)), req.DryRun, func(p *profile.Profile) error {
+		if p.SubRules == nil {
+			p.SubRules = map[string][]string{}
+		}
+		p.SubRules[name] = rules
+		return nil
+	})
+}
+
+// RemoveSubRules removes a sub-rule table nothing uses any more.
+func (s *Service) RemoveSubRules(req api.SubRuleRemove) (api.Change, error) {
+	return s.ChangeProfileWithBackup(sum(api.SumSubRulesRemoved, "sub-rule table %s removed", "name", req.Name), req.DryRun, func(p *profile.Profile) error {
+		if _, ok := p.SubRules[req.Name]; !ok {
+			return errorf(api.CodeNotFound, "`linker subrule list` shows the tables", "no sub-rule table %q", req.Name)
+		}
+		var refs []string
+		for _, l := range p.Listeners {
+			if l.Rules == req.Name {
+				refs = append(refs, "listener "+l.Name)
+			}
+		}
+		refs = append(refs, subRuleRefs(p, req.Name)...)
+		if len(refs) > 0 {
+			e := errorf(api.CodeInvalid, "change or remove these first", "sub-rule table %q is still in use (%d reference(s))", req.Name, len(refs))
+			e.Details = refs
+			return e
+		}
+		delete(p.SubRules, req.Name)
+		return nil
+	})
+}
+
+// subRuleRefs lists the SUB-RULE rules (main and in tables) entering
+// table n.
+func subRuleRefs(p *profile.Profile, n string) []string {
+	var refs []string
+	enters := func(line string) bool {
+		r, err := profile.ParseRule(line)
+		return err == nil && r.Type == profile.RuleSubRule && r.Sub == n
+	}
+	for _, line := range p.Rules {
+		if enters(line) {
+			refs = append(refs, "rule "+line)
+		}
+	}
+	for _, t := range slices.Sorted(maps.Keys(p.SubRules)) {
+		for _, line := range p.SubRules[t] {
+			if enters(line) {
+				refs = append(refs, "sub-rule table "+t+": "+line)
+			}
+		}
+	}
+	return refs
+}

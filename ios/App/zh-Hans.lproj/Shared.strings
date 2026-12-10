@@ -80,6 +80,8 @@
 "chg.sub.changed_renamed" = "已保存订阅 {name}；{count} 个节点改了名";
 "chg.sub.removed" = "已删除订阅：{names}";
 "chg.sub.updated" = "订阅已更新";
+"chg.subrules.removed" = "已删除子规则表 {name}";
+"chg.subrules.set" = "已保存子规则表 {name}（{count} 条规则）";
 "chg.sysproxy.off" = "系统代理已关闭";
 "chg.sysproxy.on" = "系统代理已设为 {addr}";
 "chg.temp.extended" = "{subject} 的临时规则延长到 {until}";
