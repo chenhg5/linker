@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Listeners } from "../components/Listeners";
 import { HotkeySettings } from "../components/HotkeySettings";
 import { NetworkPolicies } from "../components/NetworkPolicies";
 import { api, signedOut, type Settings as S } from "../api";
@@ -469,6 +470,7 @@ export default function Settings() {
           <Row title={t("set.http")} hint={t("set.http.hint")}>
             <Field value={s.http_listen ?? ""} label={t("set.http")} placeholder="127.0.0.1:7893" onCommit={(v) => save({ http_listen: v })} />
           </Row>
+          <Listeners />
           <FakeIPFilter value={s.fake_ip_filter ?? []} busy={busy} save={(v) => save({ fake_ip_filter: v })} />
           <Row anchor="ipv6" title={t("set.ipv6")} hint={t("set.ipv6.hint")}>
             <Switch label={t("set.ipv6")} on={s.ipv6 !== false} disabled={busy} onChange={(v) => save({ ipv6: v })} />

@@ -102,7 +102,8 @@ function CondEditor({
 }) {
   const { t } = useT();
   const info = types.types.find((x) => x.type === cond.type);
-  const choices = types.types.filter((x) => x.type !== "MATCH");
+  // SUB-RULE is written as text: a condition and a table, not a policy.
+  const choices = types.types.filter((x) => x.type !== "MATCH" && x.type !== "SUB-RULE");
   const setType = (type: string) => {
     if (isLogical(type) === isLogical(cond.type)) {
       const keep = type === "NOT" ? cond.children.slice(0, 1) : cond.children;
@@ -217,7 +218,8 @@ export function RuleForm({
   const toast = useToast();
   const isFinal = rule?.type === "MATCH";
   const unreadable = !!rule?.error;
-  const [mode, setMode] = useState<Mode>(unreadable ? "text" : "form");
+  const textOnly = rule?.type === "SUB-RULE";
+  const [mode, setMode] = useState<Mode>(unreadable || textOnly ? "text" : "form");
   const [draft, setDraft] = useState<Draft>(() =>
     rule && !unreadable ? draftOf(rule) : { ...blank("DOMAIN-SUFFIX"), policy: types.groups[0] ?? "DIRECT", noResolve: false },
   );
@@ -242,7 +244,7 @@ export function RuleForm({
   const switchMode = (m: Mode) => {
     if (m === mode) return;
     if (m === "text") setText(formLine);
-    else if (check?.line === line && check.res.ok && check.res.rule) setDraft(draftOf(check.res.rule));
+    else if (check?.line === line && check.res.ok && check.res.rule && check.res.rule.type !== "SUB-RULE") setDraft(draftOf(check.res.rule));
     else {
       toast.fail(new Error(t("rules.fixFirst")));
       return;
@@ -262,7 +264,7 @@ export function RuleForm({
         onSubmit();
       }}
     >
-      {!isFinal && (
+      {!isFinal && !textOnly && (
         <Segmented
           value={mode}
           onChange={switchMode}
