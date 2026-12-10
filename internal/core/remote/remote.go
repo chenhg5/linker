@@ -51,6 +51,7 @@ type (
 		Req      core.ProbeRequest
 	}
 	totalsResp   struct{ Up, Down int64 }
+	countResp    struct{ Connections int }
 	downloadResp struct {
 		N      int64
 		TookNS int64
@@ -186,6 +187,18 @@ func Handler(c core.Core) http.Handler {
 		}
 		return s.Connections()
 	})
+	h("/connection-count", func(*http.Request) (any, error) {
+		s, err := stats()
+		if err != nil {
+			return nil, err
+		}
+		if cc, ok := s.(core.ConnCounter); ok {
+			n, err := cc.ConnectionCount()
+			return countResp{Connections: n}, err
+		}
+		list, err := s.Connections()
+		return countResp{Connections: len(list)}, err
+	})
 	// Read-only: the helper runs this as root, so it takes nothing but a cursor.
 	h("/closed", func(r *http.Request) (any, error) {
 		var q closedReq
@@ -295,6 +308,9 @@ func Handler(c core.Core) http.Handler {
 type Client struct {
 	socket string
 	hc     *http.Client
+	// noCount: the helper is too old to count connections (cleared on Start,
+	// which follows an update of the helper).
+	noCount atomic.Bool
 }
 
 // Dial returns a client for the socket; it does not connect until used.
@@ -410,7 +426,10 @@ func (c *Client) slow(path string, in, out any) error {
 
 func (c *Client) Check(config []byte) error { return c.slow("/check", startReq{Config: config}, nil) }
 
-func (c *Client) Start(config []byte) error { return c.slow("/start", startReq{Config: config}, nil) }
+func (c *Client) Start(config []byte) error {
+	c.noCount.Store(false)
+	return c.slow("/start", startReq{Config: config}, nil)
+}
 
 func (c *Client) Stop() error { return c.quick("/stop", nil, nil) }
 
@@ -448,6 +467,24 @@ func (c *Client) Totals() (int64, int64, error) {
 func (c *Client) Connections() ([]core.Connection, error) {
 	var cs []core.Connection
 	return cs, c.quick("/connections", nil, &cs)
+}
+
+// ConnectionCount implements core.ConnCounter. A helper too old to count
+// gets asked for the list instead, as before.
+func (c *Client) ConnectionCount() (int, error) {
+	if !c.noCount.Load() {
+		var r countResp
+		err := c.quick("/connection-count", nil, &r)
+		if err == nil {
+			return r.Connections, nil
+		}
+		if !errors.Is(err, errNoPath) {
+			return 0, err
+		}
+		c.noCount.Store(true)
+	}
+	list, err := c.Connections()
+	return len(list), err
 }
 
 // ClosedConnections implements core.History. A helper too old to keep

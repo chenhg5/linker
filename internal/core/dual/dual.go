@@ -189,6 +189,15 @@ func (d *Core) Connections() ([]core.Connection, error) {
 	return nil, core.ErrNotRunning
 }
 
+// ConnectionCount implements core.ConnCounter for the current core.
+func (d *Core) ConnectionCount() (int, error) {
+	if cc, ok := d.cur().(core.ConnCounter); ok {
+		return cc.ConnectionCount()
+	}
+	list, err := d.Connections()
+	return len(list), err
+}
+
 // ClosedConnections implements core.History for the current core. Each
 // core numbers its own cursor; one from the other core gets everything the
 // current one remembers.

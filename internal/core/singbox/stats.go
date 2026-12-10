@@ -120,6 +120,18 @@ func (c *Core) Totals() (int64, int64, error) {
 	return s.UploadTotal, s.DownloadTotal, nil
 }
 
+// ConnectionCount implements core.ConnCounter.
+func (c *Core) ConnectionCount() (int, error) {
+	c.mu.Lock()
+	m := c.totals
+	c.mu.Unlock()
+	if m != nil {
+		return len(m.Connections()), nil
+	}
+	list, err := c.Connections()
+	return len(list), err
+}
+
 // Connections implements core.Stats.
 func (c *Core) Connections() ([]core.Connection, error) {
 	c.mu.Lock()

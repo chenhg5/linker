@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.3.24
+
+**Downloads.** `Linker_v0.3.24_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.24_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.24_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.24_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.24_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release follows up on #206 with a performance check-up: other parts of Linker that the tray menu and the window read every few seconds no longer slow down as the profile grows.
+
+- **Modules and many rules:** with a module turned on, working out which site rules a module decides compared every site rule with every module line. With an ad-blocking module of 2,000 lines and 4,000 rules this took about two seconds every few seconds, and held up everything else meanwhile. It now takes a few milliseconds.
+- **Apps and devices:** finding the rule for each app or device no longer reads every rule again per app or device (about 70 times faster with 100 apps).
+- **Tray menu:** **Apps & Sites** no longer builds and sorts a row for every site rule each second to show ten.
+- **Enhanced mode and a slow Linker Helper:** reading Linker's status asked the helper several questions while every other request waited. A helper that stopped answering could hold up the whole app for half a minute at a time. Linker now asks the helper first, so other requests go on meanwhile; the background checks of groups and the helper do the same.
+- **Connection count:** the count shown with the speeds no longer lists every open connection twice a second just to count them. An older Linker Helper still gets the list, as before.
+
+**中文**
+
+**下载。** `Linker_v0.3.24_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.24_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.24_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.24_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`linker_v0.3.24_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版延续 #206，做了一次性能体检：托盘菜单和主窗口每隔几秒就会读取的其他部分，不再随配置变大而变慢。
+
+- **模块和大量规则：** 开着模块时，判断哪些站点规则由模块决定，要把每条站点规则和模块的每一行逐一比较。2000 行的去广告模块加 4000 条规则，每隔几秒就要花大约两秒，而且期间其他操作都要等它。现在只要几毫秒。
+- **应用和设备：** 给每个应用或设备找对应规则时，不再每个都把全部规则重新读一遍（100 个应用时快了约 70 倍）。
+- **托盘菜单：** **应用和网站** 不再为了显示 10 行，每秒给每条站点规则建一行再排序。
+- **增强模式下提权助手变慢：** 读取 Linker 状态时，要问提权助手好几个问题，期间其他所有请求都在等。助手一旦不回应，整个应用每次都会卡住半分钟。现在先问助手，其他请求照常进行；后台检查分组和助手的任务也一样。
+- **连接数：** 和网速一起显示的连接数，不再为了计数每秒两次列出全部连接。旧版提权助手仍按原来的方式取列表。
+
 ## v0.3.23
 
 **Downloads.** `Linker_v0.3.23_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.23_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.23_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.23_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.23_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
