@@ -137,6 +137,7 @@ func (s *Service) Diagnostics() api.Diagnostics {
 	}
 	d.Logs = s.Logs(api.LogQuery{Limit: diagLogLines}).Logs
 	d.Crash = clean(readCrashLog(s.home))
+	d.Hang = clean(readTail(s.home, "hang.log"))
 	for i := range d.Logs {
 		d.Logs[i].Text = servers.Replace(d.Logs[i].Text)
 	}
@@ -259,6 +260,11 @@ func DiagnosticsZip(d api.Diagnostics, extra ...ZipFile) ([]byte, error) {
 			return nil, err
 		}
 	}
+	if d.Hang != "" {
+		if err := add("hang.txt", []byte(d.Hang)); err != nil {
+			return nil, err
+		}
+	}
 	for _, f := range extra {
 		if err := add(f.Name, f.Body); err != nil {
 			return nil, err
@@ -352,11 +358,16 @@ const crashLogMax = 64 << 10
 
 // readCrashLog reads the end of home's crash.log, where the desktop app
 // keeps fatal Go runtime errors ("" when there is none).
-func readCrashLog(home string) string {
+func readCrashLog(home string) string { return readTail(home, "crash.log") }
+
+// readTail reads the end (at most crashLogMax) of one of the desktop app's
+// logs in home: crash.log, or hang.log, where its UI-thread watchdog keeps
+// the goroutine stacks of a hang ("" when there is none).
+func readTail(home, name string) string {
 	if home == "" {
 		return ""
 	}
-	f, err := os.Open(filepath.Join(home, "crash.log"))
+	f, err := os.Open(filepath.Join(home, name))
 	if err != nil {
 		return ""
 	}
