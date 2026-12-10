@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.28
+
+**Downloads.** `Linker_v0.3.28_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.28_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.28_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.28_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.28_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.28_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release follows up on #212 and #213 to keep the desktop app responsive and make any freeze easy to report.
+
+- **No pause when reopening the window:** with **Lightweight Window** on, opening the window right after closing it could freeze the app for up to five seconds while the old window was taken down. It now opens as soon as it can, without holding up the rest of the app.
+- **Tray menu:** updating the menu every second no longer holds up the app while a menu is open on Windows.
+- **Freeze log:** if the app ever stops responding for 30 seconds, Linker writes where it is stuck to `hang.log` in its data folder. Diagnostics reports (`linker diag export`) include it, next to `crash.log`.
+
+**中文**
+
+**下载。** `Linker_v0.3.28_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.28_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.28_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.28_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`Linker_v0.3.28_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.28_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版延续 #212 和 #213，让桌面版保持流畅，并在出现卡顿时方便反馈。
+
+- **重新打开窗口不再停顿：** 开着 **轻量窗口** 时，关闭后马上再打开窗口，可能因为旧窗口还在销毁而让应用卡住最多五秒。现在窗口会尽快打开，不再拖住应用的其他部分。
+- **托盘菜单：** 在 Windows 上菜单打开时，每秒一次的菜单更新不再拖住应用。
+- **卡顿日志：** 如果应用 30 秒没有响应，Linker 会把卡在哪里写进数据文件夹里的 `hang.log`。诊断报告（`linker diag export`）会和 `crash.log` 一起带上它。
+
 ## v0.3.27
 
 **Downloads.** `Linker_v0.3.27_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.27_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.27_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.27_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.27_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.27_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
