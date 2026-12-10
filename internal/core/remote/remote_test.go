@@ -160,3 +160,47 @@ func TestLogRingBounds(t *testing.T) {
 		t.Fatal("two rings share a boot")
 	}
 }
+
+// statsCore has three open connections and lists them on request.
+type statsCore struct {
+	core.Core
+	lists *int
+}
+
+func (statsCore) Totals() (int64, int64, error) { return 0, 0, nil }
+func (c statsCore) Connections() ([]core.Connection, error) {
+	*c.lists++
+	return []core.Connection{{ID: "1"}, {ID: "2"}, {ID: "3"}}, nil
+}
+func (statsCore) CloseConnection(string) error { return nil }
+
+func TestConnectionCount(t *testing.T) {
+	lists := 0
+	c := serve(t, Handler(statsCore{lists: &lists}))
+	if n, err := c.ConnectionCount(); err != nil || n != 3 {
+		t.Fatalf("got %d, %v", n, err)
+	}
+}
+
+func TestConnectionCountOldHelper(t *testing.T) {
+	// A helper from before /connection-count existed answers 404: the
+	// client lists the connections instead, and stops asking for a count.
+	counts := 0
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /connection-count", func(w http.ResponseWriter, r *http.Request) {
+		counts++
+		http.NotFound(w, r)
+	})
+	mux.HandleFunc("POST /connections", func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`[{"id":"1"},{"id":"2"}]`))
+	})
+	c := serve(t, mux)
+	for range 3 {
+		if n, err := c.ConnectionCount(); err != nil || n != 2 {
+			t.Fatalf("got %d, %v", n, err)
+		}
+	}
+	if counts != 1 {
+		t.Fatalf("asked an old helper for a count %d times", counts)
+	}
+}

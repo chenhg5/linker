@@ -36,14 +36,25 @@ func (s *Service) WatchAlerts(ctx context.Context) {
 }
 
 func (s *Service) checkAlerts() {
+	// Ask the core and Linker Helper before taking s.mu for long: each can
+	// be a call to the helper (see Status).
+	running := s.core.Running()
+	s.mu.Lock()
+	tun := s.prof.TUN
+	s.mu.Unlock()
+	var helper string
+	if running && tun {
+		helper = s.helperState()
+	}
+	groups, groupsErr := s.liveGroups(running)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if !s.core.Running() {
+	if !running {
 		s.alerts = alertWatch{}
 		return
 	}
-	if s.prof.TUN {
-		st := s.helperState()
+	if tun {
+		st := helper
 		ok := st == "ready" || st == "outdated"
 		switch {
 		case st == "":
@@ -61,8 +72,7 @@ func (s *Service) checkAlerts() {
 	} else {
 		s.alerts.helperSeen = false
 	}
-	groups, err := s.core.Groups()
-	if err != nil {
+	if groupsErr != nil {
 		return
 	}
 	now := map[string]string{}

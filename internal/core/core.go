@@ -135,6 +135,13 @@ type Stats interface {
 	CloseConnection(id string) error
 }
 
+// ConnCounter is implemented by cores that can count open connections
+// without listing them: the tray and the window ask for the count every
+// second, and a list can be hundreds of connections.
+type ConnCounter interface {
+	ConnectionCount() (int, error)
+}
+
 // Connection is one open connection.
 type Connection struct {
 	SourceIP   string    `json:"source_ip,omitempty"`

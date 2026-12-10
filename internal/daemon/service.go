@@ -1063,16 +1063,25 @@ func (s *Service) reselect() {
 
 // Status reports daemon and core state.
 func (s *Service) Status() api.Status {
+	// Ask the core and Linker Helper first, without s.mu: in enhanced mode
+	// each question is a call to the helper (up to 30 s when it stalls),
+	// and the tray and the window ask for the status every second or two.
+	// Asking under s.mu held up every other request meanwhile.
+	running := s.core.Running()
+	coreName, coreVersion := s.core.Name(), s.core.Version()
+	helper := s.helperState()
+	live, liveErr := s.liveGroups(running)
+	sp := s.systemProxyStatus()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := api.Status{
-		Version: version.Version, Core: s.core.Name(), CoreVersion: s.core.Version(),
-		Running: s.core.Running(), Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
+		Version: version.Version, Core: coreName, CoreVersion: coreVersion,
+		Running: running, Mode: s.effectiveMode(s.prof), Listen: s.prof.Listen, Home: s.home,
 		Features:      api.Features{NetworkAudit: netaudit.Supported && !s.mobile(), Platform: s.platform, AutoBackup: s.autoBackupSupported(), Unlock: !s.mobile()},
 		NetworkPolicy: s.netOv.policy,
-		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(),
+		Revision:      s.rev, LastError: s.lastErr, Warnings: s.warnings, StartIssue: s.currentStartIssue(running),
 	}
-	st.RuleData = s.ruleDataState()
+	st.RuleData = s.ruleDataState(running)
 	if issue := portIssue(s.lastErr, s.prof); issue != nil {
 		st.LastErrorCode, st.LastErrorArgs = api.ReasonPortBusy, map[string]string{"addr": issue.Listen}
 	}
@@ -1083,8 +1092,8 @@ func (s *Service) Status() api.Status {
 			st.LinesFrom = s.prof.LinesFrom
 		}
 	}
-	st.SystemProxy = s.systemProxyStatus()
-	st.Groups, _ = s.groupsLocked()
+	st.SystemProxy = sp
+	st.Groups, _ = s.groupsFrom(running, live, liveErr)
 	st.Nicknames = s.prof.Nicknames
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
@@ -1093,7 +1102,7 @@ func (s *Service) Status() api.Status {
 		st.AdminSupported = true
 		st.Admin = elevation.IsElevated()
 	}
-	st.Helper = s.helperState()
+	st.Helper = helper
 	st.HelperStale = helperStale(st.TUN, st.Running, st.Helper)
 	st.Accent, st.AccentChosen = s.accentLocked()
 	if st.Helper != "" && s.installHelper == nil && s.helperSetup.Command != "" {
@@ -1186,9 +1195,9 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 
 // currentStartIssue is the last start's known problem while it still
 // applies: once the busy setting was changed, the advice is stale.
-func (s *Service) currentStartIssue() *api.StartIssue {
+func (s *Service) currentStartIssue(running bool) *api.StartIssue {
 	i := s.startIssue
-	if i == nil || s.core.Running() {
+	if i == nil || running {
 		return nil
 	}
 	for _, l := range listenSettings(s.prof) {
@@ -1838,10 +1847,27 @@ func (s *Service) RemoveNodes(req api.NamesRequest) (api.Change, error) {
 }
 
 func (s *Service) groupsLocked() ([]core.GroupState, error) {
-	if s.core.Running() {
-		live, err := s.core.Groups()
-		if err != nil {
-			return nil, err
+	running := s.core.Running()
+	live, err := s.liveGroups(running)
+	return s.groupsFrom(running, live, err)
+}
+
+// liveGroups are the running core's groups (nil when it is stopped). It
+// needs no lock: call it before taking s.mu, as it can be a call to Linker
+// Helper.
+func (s *Service) liveGroups(running bool) ([]core.GroupState, error) {
+	if !running {
+		return nil, nil
+	}
+	return s.core.Groups()
+}
+
+// groupsFrom is groupsLocked with the core already asked (liveGroups).
+// Callers hold s.mu.
+func (s *Service) groupsFrom(running bool, live []core.GroupState, liveErr error) ([]core.GroupState, error) {
+	if running {
+		if liveErr != nil {
+			return nil, liveErr
 		}
 		// With an old Linker Helper the core runs fallback and smart
 		// groups as url-test; say what the profile says.
@@ -1887,9 +1913,11 @@ func contains(list []string, v string) bool {
 
 // Groups lists policy groups (live when the core runs).
 func (s *Service) Groups() ([]core.GroupState, error) {
+	running := s.core.Running() // the core first, without s.mu (see Status)
+	live, liveErr := s.liveGroups(running)
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	g, err := s.groupsLocked()
+	g, err := s.groupsFrom(running, live, liveErr)
 	if err != nil {
 		return nil, errorf(api.CodeInvalid, "", "%v", err)
 	}

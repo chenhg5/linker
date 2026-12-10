@@ -301,8 +301,8 @@ func (s *Service) fetchRuleSet(ctx context.Context, t ruleSetTarget) (*ruleset.L
 
 // ruleDataState is Status.RuleData: the sets the running config stands in
 // for that still have no copy. Callers hold s.mu.
-func (s *Service) ruleDataState() *api.RuleDataState {
-	if !s.core.Running() || len(s.runPending) == 0 {
+func (s *Service) ruleDataState(running bool) *api.RuleDataState {
+	if !running || len(s.runPending) == 0 {
 		return nil
 	}
 	var st api.RuleDataState
