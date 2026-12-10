@@ -175,7 +175,7 @@ func run() error {
 			// (and, until now, let a second Linker start beside it).
 			time.AfterFunc(quitDeadline, func() {
 				log.Printf("quit: not done after %v; exiting", quitDeadline)
-				os.Exit(0)
+				exitApp(0)
 			})
 			// Stops the core and restores the system proxy.
 			stopShortcuts()
