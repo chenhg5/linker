@@ -6,9 +6,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"net"
 	"net/url"
+	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/pprof"
 	"slices"
@@ -133,6 +136,7 @@ func (s *Service) Diagnostics() api.Diagnostics {
 		d.Events = append(d.Events, e)
 	}
 	d.Logs = s.Logs(api.LogQuery{Limit: diagLogLines}).Logs
+	d.Crash = clean(readCrashLog(s.home))
 	for i := range d.Logs {
 		d.Logs[i].Text = servers.Replace(d.Logs[i].Text)
 	}
@@ -250,6 +254,11 @@ func DiagnosticsZip(d api.Diagnostics, extra ...ZipFile) ([]byte, error) {
 	if err := add("logs.txt", []byte(LogText(d.Logs))); err != nil {
 		return nil, err
 	}
+	if d.Crash != "" {
+		if err := add("crash.txt", []byte(d.Crash)); err != nil {
+			return nil, err
+		}
+	}
 	for _, f := range extra {
 		if err := add(f.Name, f.Body); err != nil {
 			return nil, err
@@ -336,4 +345,25 @@ func (s *Service) Profile(ctx context.Context, seconds int) (api.CPUReport, erro
 		return api.CPUReport{}, errorf(api.CodeInternal, "", "goroutine stacks: %v", err)
 	}
 	return api.CPUReport{Seconds: seconds, Goroutines: g.String(), CPU: cpu.Bytes()}, nil
+}
+
+// crashLogMax is how much of the end of crash.log a report keeps.
+const crashLogMax = 64 << 10
+
+// readCrashLog reads the end of home's crash.log, where the desktop app
+// keeps fatal Go runtime errors ("" when there is none).
+func readCrashLog(home string) string {
+	if home == "" {
+		return ""
+	}
+	f, err := os.Open(filepath.Join(home, "crash.log"))
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err == nil && fi.Size() > crashLogMax {
+		f.Seek(fi.Size()-crashLogMax, io.SeekStart)
+	}
+	b, _ := io.ReadAll(io.LimitReader(f, crashLogMax))
+	return string(b)
 }

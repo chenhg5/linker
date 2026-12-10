@@ -28,6 +28,15 @@ type mainWindow struct {
 	// gone is closed once a window closed in lightweight mode is really
 	// destroyed: a new one (same name) is built only after that.
 	gone chan struct{}
+	// building is set while a window is being built. Building runs with
+	// mu released: on Windows it pumps the UI thread's messages until the
+	// web view is ready, so a second tray click (or any show dispatched to
+	// the UI thread) re-enters ensure on that same thread (#212).
+	building bool
+	// pending is what show asked for while a window was being built: the
+	// builder shows the new window on that page once it is ready.
+	pending     bool
+	pendingPage string
 }
 
 // trayWait is how long a silent start waits for a tray to show up.
@@ -57,19 +66,24 @@ func (m *mainWindow) current() *application.WebviewWindow {
 }
 
 // ensure returns the window, building it (hidden or not, on page when
-// given) if there is none. built says it was just built.
+// given) if there is none. built says it was just built. While another
+// call is building it (possibly further up this same thread's stack, see
+// building), ensure returns nil at once rather than wait.
 func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWindow, built bool) {
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	for m.w != nil && m.gone != nil { // the last window is still going
 		gone := m.gone
 		m.mu.Unlock()
 		<-gone
 		m.mu.Lock()
 	}
-	if m.w != nil {
-		return m.w, false
+	if m.w != nil || m.building {
+		w = m.w
+		m.mu.Unlock()
+		return w, false
 	}
+	m.building = true
+	m.mu.Unlock()
 	o := m.opts
 	o.Hidden = hidden
 	if page != "" {
@@ -120,7 +134,15 @@ func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWin
 		w.Hide()
 		e.Cancel()
 	})
-	m.w = w
+	m.mu.Lock()
+	m.w, m.building = w, false
+	pending, pendingPage := m.pending, m.pendingPage
+	m.pending, m.pendingPage = false, ""
+	m.mu.Unlock()
+	if pending {
+		// A show arrived while building: it wants the window up.
+		m.present(w, pendingPage == "", pendingPage)
+	}
 	return w, true
 }
 
@@ -129,6 +151,26 @@ func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWin
 // a "linker-go" event.
 func (m *mainWindow) show(page string) {
 	w, built := m.ensure(false, page)
+	if w == nil {
+		// Another call is building the window: it shows it when ready.
+		m.mu.Lock()
+		if m.w == nil {
+			m.pending = true
+			if page != "" {
+				m.pendingPage = page
+			}
+			m.mu.Unlock()
+			return
+		}
+		w = m.w
+		m.mu.Unlock()
+	}
+	m.present(w, built, page)
+}
+
+// present shows and focuses w, switching it to page when given (a window
+// just built opened on its page already).
+func (m *mainWindow) present(w *application.WebviewWindow, built bool, page string) {
 	w.Show()
 	w.Focus()
 	if page != "" && !built {

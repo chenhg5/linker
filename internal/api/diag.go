@@ -37,6 +37,9 @@ type Diagnostics struct {
 	Notifications []Notification `json:"notifications"`
 	Events        []Event        `json:"events"`
 	Logs          []LogEntry     `json:"logs"`
+	// Crash is the end of crash.log: the tracebacks of the app's last
+	// fatal Go runtime errors, kept because they end the process silently.
+	Crash string `json:"crash,omitempty"`
 	// Unlock summarises the service checks; absent where there are none
 	// (the phone apps).
 	Unlock *DiagUnlock `json:"unlock,omitempty"`
