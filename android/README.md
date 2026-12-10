@@ -69,3 +69,11 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 Release APKs are signed only in CI, from repository secrets the owner sets
 (`docs/android-plan.md` §6). Never commit a keystore or put its password in
 a file in this repository.
+
+A release (`release.yml`) builds `Linker_<version>_android_arm64-v8a.apk`,
+`..._x86_64.apk` and `..._universal.apk`, checks their signatures with
+`apksigner` and publishes them with the desktop builds. The version name is
+the tag without its `v`; the version code is `major*1000000 + minor*1000 +
+patch`, so every release can update the one before. Until the four
+`ANDROID_*` secrets are set, releases go out without APKs and the run shows a
+warning. CI builds the same release APKs unsigned on every push.
