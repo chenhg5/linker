@@ -13,8 +13,24 @@ android {
         applicationId = "dev.linker.android"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
+        // release.yml passes both: the name is the release tag without its
+        // "v", the code grows with every release (major*1000000 +
+        // minor*1000 + patch), as Android needs for updates.
+        versionCode = (project.findProperty("linkerVersionCode") as String?)?.toInt() ?: 1
         versionName = (project.findProperty("linkerVersion") as String?) ?: "0.0.0-dev"
+    }
+
+    // Release APKs: one per ABI and a universal one (docs/android-plan.md
+    // §6). Only when asked for, so debug builds in CI stay a single APK.
+    if (project.hasProperty("linkerSplits")) {
+        splits {
+            abi {
+                isEnable = true
+                reset()
+                include("arm64-v8a", "x86_64")
+                isUniversalApk = true
+            }
+        }
     }
 
     // Release signing comes only from CI secrets (docs/android-plan.md §6):

@@ -181,6 +181,14 @@ jobs:
       - name: Build, lint and test the app
         working-directory: android
         run: ./gradlew --no-daemon assembleDebug lintDebug testDebugUnitTest
+      # What release.yml builds, unsigned here (the key is only in release
+      # secrets): the per-ABI and universal APKs and the release lint.
+      - name: Release build (unsigned)
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon assembleRelease -PlinkerVersion=0.0.0-ci -PlinkerVersionCode=1 -PlinkerSplits
+          ls app/build/outputs/apk/release/
+          for abi in arm64-v8a x86_64 universal; do test -f "app/build/outputs/apk/release/app-$abi-release-unsigned.apk"; done
       - uses: actions/upload-artifact@v4
         with:
           name: Linker-android-debug

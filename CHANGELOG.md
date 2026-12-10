@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.25
+
+**Downloads.** `Linker_v0.3.25_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.25_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.25_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.25_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). **New:** `Linker_v0.3.25_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.25_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release brings the Android app to the downloads for the first time.
+
+- **Linker for Android:** download the APK on the phone and open it to install (allow installing from your browser or file manager when Android asks). The app is signed with Linker's own release key, so later versions install over this one and keep your lines. It runs Linker as a VPN: turn it on and accept Android's VPN prompt. Lines, subscriptions, modes, rules, a Quick Settings tile and a home screen widget work as in earlier test builds; subscription overrides are shown read only.
+
+**中文**
+
+**下载。** `Linker_v0.3.25_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.25_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.25_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.25_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。**新增：** `Linker_v0.3.25_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.25_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版首次在下载里提供安卓版。
+
+- **Linker 安卓版：** 在手机上下载 APK，打开即可安装（安卓询问时，允许浏览器或文件管理器安装应用）。安装包用 Linker 自己的发布密钥签名，以后的版本可以直接覆盖安装，线路都会保留。它以 VPN 方式运行：打开开关并同意安卓的 VPN 提示即可。线路、订阅、模式、规则、快捷设置磁贴和桌面小组件和之前的测试版一样可用；订阅覆写只读显示。
+
 ## v0.3.24
 
 **Downloads.** `Linker_v0.3.24_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.24_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.24_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.24_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). The `linker_v0.3.24_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
