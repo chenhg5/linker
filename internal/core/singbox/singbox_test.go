@@ -131,7 +131,25 @@ via:
   SOCKS: TROJAN
   HTTP: Sticky
   Restored: SS # a block outbound takes no detour
+listeners:
+  - {name: work, type: mixed, listen: 127.0.0.1:17894, rules: work}
+  - {name: game, type: socks, listen: 0.0.0.0:17895, policy: Auto, users: [{username: u, password: p}]}
+  - {name: plain, type: http, listen: "[::1]:17896"}
+sub_rules:
+  work:
+    - DOMAIN-SUFFIX,corp.example.com,DIRECT
+    - GEOIP,cn,DIRECT
+    - SUB-RULE,(NETWORK,udp),inner
+    - IN-USER,work,Proxy
+    - MATCH,Backup
+  inner:
+    - IP-CIDR,10.1.0.0/16,DIRECT,no-resolve
+    - RULE-SET,openai,Proxy
 rules:
+  - SUB-RULE,(AND,((DOMAIN-SUFFIX,example.io),(NETWORK,tcp))),inner
+  - IN-NAME,plain,Spread
+  - IN-PORT,17890-17893,Auto
+  - IN-TYPE,socks,Proxy
   - DOMAIN-SUFFIX,example.net,Spread
   - DOMAIN-SUFFIX,example.edu,HTTP
   - PROCESS-NAME,ChatGPT,Auto US
@@ -306,7 +324,7 @@ overrides:
 	// per-app VPN's package lists on the TUN inbound.
 	for _, perApp := range []string{"include", "exclude"} {
 		y := strings.Replace(rich, "mode: rule", "mode: rule\nandroid: {per_app: "+perApp+", apps: [org.telegram.messenger, com.android.chrome]}", 1)
-		y = strings.Replace(y, "rules:\n", "rules:\n  - PROCESS-NAME,org.telegram.messenger,Proxy\n", 1)
+		y = strings.Replace(y, "\nrules:\n", "\nrules:\n  - PROCESS-NAME,org.telegram.messenger,Proxy\n", 1)
 		y = strings.Replace(y, `direct: ["223.5.5.5"]`, `direct: [system]`, 1)
 		ab := compileProfile(t, y, compile.Options{Platform: compile.PlatformAndroid, Network: network, CacheFile: filepath.Join(t.TempDir(), "cache.db"),
 			RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})

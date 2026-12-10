@@ -50,6 +50,7 @@ export function ProfileImportPreview({ result, override, onOverride }: { result:
                   <div className="break-all text-muted">
                     {t(on ? "imp.localTaking" : "imp.localKeeping", { current: shown(s, s.current), imported: shown(s, s.imported) })}
                   </div>
+                  {s.notes?.map((n) => <div key={n} className="break-all text-muted">{n}</div>)}
                 </div>
               </li>
             );

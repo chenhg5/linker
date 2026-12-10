@@ -1665,6 +1665,53 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "listener", Verb: "list", Summary: "list listeners (extra local proxy ports with their own rules or policy); passwords hidden",
+			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "include the users' passwords"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				path := "/v1/listeners"
+				if e.Bool("secrets") {
+					path += "?secrets=true"
+				}
+				return do[api.ListenerList](ctx, e, http.MethodGet, path, nil)
+			},
+			Human: humanListeners,
+		},
+		{
+			Noun: "listener", Verb: "add", DryRun: true,
+			Summary: "add a listener, or replace the one with this name: a local port (mixed, socks or http) whose connections use a sub-rule table (--rules), one policy (--policy) or, with neither, the main rules; saves a recovery point first",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "listener name (letters, digits, - or _); IN-NAME rules use it"},
+				{Name: "type", Kind: KindString, Default: "mixed", Usage: "mixed (HTTP and SOCKS5), socks or http", Enum: profile.ListenerTypes},
+				{Name: "listen", Kind: KindString, Required: true, Usage: "address:port; 127.0.0.1:7920 for this computer, 0.0.0.0:7920 to let other devices use it"},
+				{Name: "rules", Kind: KindString, Usage: "a sub-rule table (sub_rules in the profile); without a MATCH it falls back to the main rules"},
+				{Name: "policy", Kind: KindString, Usage: "send every connection to this node, group, DIRECT or REJECT"},
+				{Name: "user", Kind: KindString, Usage: "ask for this username (with --password)"},
+				{Name: "password", Kind: KindString, Usage: "the user's password"},
+			},
+			Example:  "linker listener add --name work --listen 127.0.0.1:7920 --rules work",
+			Examples: []string{"linker listener add --name game --type socks --listen 0.0.0.0:7921 --policy Auto --user me --password secret --dry-run"},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				l := profile.Listener{Name: e.Str("name"), Type: e.Str("type"), Listen: e.Str("listen"), Rules: e.Str("rules"), Policy: e.Str("policy")}
+				if u, pw := e.Str("user"), e.Str("password"); u != "" || pw != "" {
+					if u == "" || pw == "" {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: "pass both --user and --password"}
+					}
+					l.Users = []profile.ListenerUser{{Username: u, Password: pw}}
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/listeners/set", api.ListenerSet{Listener: l, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "listener", Verb: "remove", DryRun: true,
+			Summary: "remove a listener; refused, listing them, while IN-NAME rules still name it",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "listener name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/listeners/remove", api.ListenerRemove{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "override", Verb: "list", Summary: "list overrides (your changes to subscription nodes, groups and rules, kept through updates and imports): scope, on/off, warnings",
 			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "include the secrets of nodes overrides add, and header values"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -2232,6 +2279,8 @@ func init() {
 				{Name: "network", Kind: KindString, Usage: "tcp or udp", Enum: []string{"tcp", "udp"}},
 				{Name: "process", Kind: KindString, Usage: "process name or path"},
 				{Name: "user", Kind: KindString, Usage: "browser-profile proxy username"},
+				{Name: "listener", Kind: KindString, Usage: "the listener the request comes in on (default: the main port)"},
+				{Name: "in-port", Kind: KindInt, Usage: "the local port the request comes in on (a listener's or Linker's own)"},
 				{Name: "ip", Kind: KindStrings, Usage: "resolved IP of host (instead of --resolve)"},
 				{Name: "resolve", Kind: KindBool, Usage: "resolve host with the system resolver for IP rules"},
 				{Name: "verbose", Kind: KindBool, Usage: "show every rule checked"},
@@ -2240,7 +2289,8 @@ func init() {
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req := api.ExplainRequest{
 					Request: route.Request{Host: e.Str("host"), Port: e.Int("port"), Network: e.Str("network"),
-						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip"), SrcPort: e.Int("src-port"), Protocol: e.Str("protocol")},
+						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip"), SrcPort: e.Int("src-port"), Protocol: e.Str("protocol"),
+						Listener: e.Str("listener"), InPort: e.Int("in-port")},
 					Resolve: e.Bool("resolve"), Verbose: e.Bool("verbose"),
 				}
 				return do[route.Explanation](ctx, e, http.MethodPost, "/v1/route/explain", req)
@@ -2402,7 +2452,7 @@ func init() {
 		},
 		{
 			Noun: "profile", Verb: "migrate", Summary: "import a detected configuration ID, saving a recovery point first", DryRun: true,
-			Flags: []FlagSpec{{Name: "from", Kind: KindString, Required: true, Usage: "configuration ID from profile detect; paths are not accepted"}, {Name: "preview", Kind: KindString, Usage: "optional preview ID from an earlier dry run; verifies the source has not changed"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy or fake_ip_filter (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
+			Flags: []FlagSpec{{Name: "from", Kind: KindString, Required: true, Usage: "configuration ID from profile detect; paths are not accepted"}, {Name: "preview", Kind: KindString, Usage: "optional preview ID from an earlier dry run; verifies the source has not changed"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy, fake_ip_filter or listeners (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
 			Run:   migrateProfile, Human: humanMigratedProfile,
 		},
 		{
@@ -2444,7 +2494,7 @@ func init() {
 		{
 			Noun: "profile", Verb: "import-surge", DryRun: true,
 			Summary: "replace proxies, groups and rules with a converted Surge config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them",
-			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy or fake_ip_filter (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Surge .conf, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy, fake_ip_filter or listeners (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				text, err := readInput(e, "file", "")
 				if err != nil {
@@ -2465,7 +2515,7 @@ func init() {
 		{
 			Noun: "profile", Verb: "import-clash", DryRun: true,
 			Summary: "replace proxies, groups and rules with a converted Clash/mihomo config; this computer's settings (mode, test URL, DNS, listen, ...) are kept unless --override names them",
-			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy or fake_ip_filter (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
+			Flags:   []FlagSpec{{Name: "file", Kind: KindString, Required: true, Usage: "Clash YAML, - for stdin"}, {Name: "override", Kind: KindStrings, Usage: "take this setting from the config instead of keeping this computer's: mode, test_url, dns.direct, dns.hosts, dns.policy, fake_ip_filter or listeners (repeatable or comma-separated; listed in the result's settings)", Enum: profile.LocalKeys}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				text, err := readInput(e, "file", "")
 				if err != nil {
@@ -2907,10 +2957,20 @@ func humanDNSQuery(w io.Writer, v any) {
 
 func humanExplain(w io.Writer, v any) {
 	ex := v.(route.Explanation)
+	if ex.Listener != "" {
+		fmt.Fprintf(w, "in     listener %s\n", ex.Listener)
+	}
 	if ex.Rule != "" {
-		fmt.Fprintf(w, "rule   %s\n", ex.Rule)
+		if ex.SubRule != "" {
+			fmt.Fprintf(w, "rule   %s (sub-rule table %s)\n", ex.Rule, ex.SubRule)
+		} else {
+			fmt.Fprintf(w, "rule   %s\n", ex.Rule)
+		}
 	} else {
 		fmt.Fprintf(w, "mode   %s\n", ex.Mode)
+	}
+	if ex.Note != "" {
+		fmt.Fprintf(w, "note   %s\n", ex.Note)
 	}
 	fmt.Fprintf(w, "route  %s\n", strings.Join(ex.Chain, " → "))
 	if len(ex.Via) > 0 {
@@ -2920,7 +2980,41 @@ func humanExplain(w io.Writer, v any) {
 		fmt.Fprintf(w, "note   rule %d %q not evaluated: %s\n", u.Index, u.Rule, u.Note)
 	}
 	for _, s := range ex.Steps {
-		fmt.Fprintf(w, "  %3d %-9s %s\n", s.Index, s.Result, s.Rule)
+		rule := s.Rule
+		if s.Table != "" {
+			rule = s.Table + ": " + rule
+		}
+		if s.Note != "" {
+			rule += "  (" + s.Note + ")"
+		}
+		fmt.Fprintf(w, "  %3d %-9s %s\n", s.Index, s.Result, rule)
+	}
+}
+
+func humanListeners(w io.Writer, v any) {
+	l := v.(api.ListenerList)
+	if len(l.Listeners) == 0 {
+		fmt.Fprintln(w, "no listeners")
+	}
+	for _, x := range l.Listeners {
+		route := "main rules"
+		switch {
+		case x.Rules != "":
+			route = "sub-rules " + x.Rules
+		case x.Policy != "":
+			route = "policy " + x.Policy
+		}
+		users := ""
+		if n := len(x.Users); n > 0 {
+			users = fmt.Sprintf("  %d user(s)", n)
+		}
+		fmt.Fprintf(w, "%-16s %-6s %-22s %s%s\n", x.Name, x.Type, x.Listen, route, users)
+	}
+	if len(l.SubRules) > 0 {
+		fmt.Fprintf(w, "sub-rule tables: %s\n", strings.Join(l.SubRules, ", "))
+	}
+	for _, wn := range l.Warnings {
+		fmt.Fprintln(w, "warning:", wn)
 	}
 }
 

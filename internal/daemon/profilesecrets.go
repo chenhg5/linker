@@ -34,7 +34,44 @@ func maskedProfile(p *profile.Profile) *profile.Profile {
 	for i := range m.Overrides {
 		maskOverride(&m.Overrides[i])
 	}
+	maskListeners(m.Listeners)
 	return m
+}
+
+// maskListeners replaces listeners' passwords with ***.
+func maskListeners(ls []profile.Listener) {
+	for i := range ls {
+		users := append([]profile.ListenerUser(nil), ls[i].Users...)
+		for j := range users {
+			users[j].Password = secretPlaceholder
+		}
+		ls[i].Users = users
+	}
+}
+
+// mergeListenerSecrets puts saved listener passwords back where ls has
+// placeholders: by listener name and username, from cur. A placeholder
+// with no such password is an error.
+func mergeListenerSecrets(ls, cur []profile.Listener) error {
+	saved := map[[2]string]string{}
+	for _, l := range cur {
+		for _, u := range l.Users {
+			saved[[2]string{l.Name, u.Username}] = u.Password
+		}
+	}
+	for i, l := range ls {
+		for j, u := range l.Users {
+			if u.Password != secretPlaceholder {
+				continue
+			}
+			orig, ok := saved[[2]string{l.Name, u.Username}]
+			if !ok {
+				return placeholderErr("listener "+l.Name, "a new user or a renamed listener needs its own password")
+			}
+			ls[i].Users[j].Password = orig
+		}
+	}
+	return nil
 }
 
 // nodeSecrets lists n's non-empty secrets.
@@ -139,6 +176,9 @@ func mergeSecrets(p, cur *profile.Profile) (keptSecrets, error) {
 		return kept, err
 	}
 	kept.nodes = nodes
+	if err := mergeListenerSecrets(p.Listeners, cur.Listeners); err != nil {
+		return kept, err
+	}
 	for i := range p.Overrides {
 		k, err := mergeOverrideSecrets(&p.Overrides[i], cur.Overrides)
 		if err != nil {

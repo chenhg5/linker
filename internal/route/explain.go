@@ -28,11 +28,20 @@ type Request struct {
 	NetworkSnapshot *netinfo.Snapshot         `json:"-"`
 	// IPs are resolved addresses of Host; IP rules use them unless no-resolve.
 	IPs []string `json:"ips,omitempty"`
+	// Listener and InPort say which local port the connection came in on:
+	// a listener by name, or any of Linker's ports by number. Neither:
+	// the main port (listen).
+	Listener string `json:"listener,omitempty"`
+	InPort   int    `json:"in_port,omitempty"`
+
+	inType string // the inbound's type, for IN-TYPE
 }
 
 // Step is one rule the explainer looked at.
 type Step struct {
-	Index  int    `json:"index"`
+	Index int `json:"index"`
+	// Table is the sub-rule table the rule is in ("" for the main rules).
+	Table  string `json:"table,omitempty"`
 	Rule   string `json:"rule"`
 	Result string `json:"result"` // match, no-match, unknown
 	Note   string `json:"note,omitempty"`
@@ -47,7 +56,21 @@ type Explanation struct {
 	Policy    string `json:"policy"` // policy named by the rule
 	// Layer is the temporary rule (layer id) that matched, when one did;
 	// RuleIndex is then empty.
-	Layer string   `json:"layer,omitempty"`
+	Layer string `json:"layer,omitempty"`
+	// Listener is the listener the connection came in on (Request.Listener
+	// or the one listening on Request.InPort).
+	Listener string `json:"listener,omitempty"`
+	// SubRule is the sub-rule table whose rule matched, SubIndex that
+	// rule's index in it; RuleIndex is then the SUB-RULE that led there
+	// (none for a listener's table).
+	SubRule  string `json:"sub_rule,omitempty"`
+	SubIndex *int   `json:"sub_index,omitempty"`
+	// FellBack: the listener's sub-rule table matched nothing and has no
+	// MATCH, so the main rules decided.
+	FellBack bool `json:"fell_back,omitempty"`
+	// Note says in words how the listener decided (its policy, or the
+	// fall back to the main rules).
+	Note  string   `json:"note,omitempty"`
 	Chain []string `json:"chain,omitempty"` // policy -> selected member -> ... -> node
 	Node  string   `json:"node,omitempty"`  // final node or DIRECT/REJECT
 	// Via lists the proxies the connection to Node goes through (profile
@@ -86,43 +109,116 @@ func Explain(r *profile.Resolved, req Request, sel Selection, verbose bool) (*Ex
 	if req.Network != "tcp" && req.Network != "udp" {
 		return nil, fmt.Errorf("network must be tcp or udp")
 	}
-	ex := &Explanation{Mode: r.Mode}
+	if err := inbound(r, &req); err != nil {
+		return nil, err
+	}
+	ex := &Explanation{Mode: r.Mode, Listener: req.Listener}
 	switch r.Mode {
 	case profile.ModeDirect:
 		ex.Policy = profile.PolicyDirect
+		ex.Note = listenerModeNote(req.Listener, r.Mode)
 	case profile.ModeGlobal:
 		ex.Policy = r.GlobalPolicy()
+		ex.Note = listenerModeNote(req.Listener, r.Mode)
 	default:
 		ex.Policy = profile.PolicyDirect
-		for i, rule := range r.Rules {
-			res, note := match(rule, req)
-			// The compiler disables the whole containing rule until its ASN
-			// data exists, even if another OR condition could match.
-			rule.Walk(func(part profile.Rule) {
-				if part.Type == profile.RuleIPASN {
-					if _, ok := req.ASNPrefixes[part.Value]; !ok {
-						res, note = "unknown", "containing rule skipped until IP-ASN data is cached; run linker rulelist update"
-					}
+		w := &walker{r: r, req: req, ex: ex, verbose: verbose}
+		if l, ok := r.Listener(req.Listener); ok && req.Listener != "" {
+			switch {
+			case l.Policy != "":
+				ex.Policy = l.Policy
+				ex.Note = fmt.Sprintf("listener %s sends every connection to %s", l.Name, l.Policy)
+			case l.Rules != "":
+				if w.table(l.Rules, r.SubRules[l.Rules], -1, 0) {
+					break
 				}
-			})
-			st := Step{Index: i, Rule: rule.Line, Result: res, Note: note}
-			if verbose {
-				ex.Steps = append(ex.Steps, st)
+				ex.FellBack = true
+				ex.Note = fmt.Sprintf("no rule of listener %s's sub-rule table %s matched and it has no MATCH: fell back to the main rules", l.Name, l.Rules)
+				w.table("", r.Rules, -1, 0)
+			default:
+				w.table("", r.Rules, -1, 0)
 			}
-			if res == "unknown" {
-				ex.Uncertain = append(ex.Uncertain, st)
-				continue
-			}
-			if res == "match" {
-				idx := i
-				ex.Rule, ex.Policy, ex.RuleIndex = rule.Line, rule.Policy, &idx
-				break
-			}
+		} else {
+			w.table("", r.Rules, -1, 0)
 		}
 	}
 	ex.Chain, ex.Node = follow(r, ex.Policy, sel)
 	ex.Via = hops(r, ex.Node, sel)
 	return ex, nil
+}
+
+// listenerModeNote says that a listener's own routing waits for rule mode.
+func listenerModeNote(listener, mode string) string {
+	if listener == "" {
+		return ""
+	}
+	return fmt.Sprintf("in %s mode every connection follows the mode; listener %s's rules or policy apply in rule mode only", mode, listener)
+}
+
+// walker walks rule tables for Explain.
+type walker struct {
+	r       *profile.Resolved
+	req     Request
+	ex      *Explanation
+	verbose bool
+}
+
+// table walks rules, the main rules (name "") or a sub-rule table, and
+// reports whether one matched. main is the index of the main rule (a
+// SUB-RULE) that led into a sub-rule table, -1 when none did.
+func (w *walker) table(name string, rules []profile.Rule, main, depth int) bool {
+	for i, rule := range rules {
+		res, note := match(rule, w.req)
+		// The compiler disables the whole containing rule until its ASN
+		// data exists, even if another OR condition could match.
+		rule.Walk(func(part profile.Rule) {
+			if part.Type == profile.RuleIPASN {
+				if _, ok := w.req.ASNPrefixes[part.Value]; !ok {
+					res, note = "unknown", "containing rule skipped until IP-ASN data is cached; run linker rulelist update"
+				}
+			}
+		})
+		st := Step{Index: i, Table: name, Rule: rule.Line, Result: res, Note: note}
+		if rule.Type == profile.RuleSubRule && res == "match" && depth < profile.MaxSubRuleDepth {
+			from := main
+			if name == "" {
+				from = i
+			}
+			st.Note = "entering sub-rule table " + rule.Sub
+			w.step(st)
+			if w.table(rule.Sub, w.r.SubRules[rule.Sub], from, depth+1) {
+				return true
+			}
+			w.step(Step{Index: i, Table: name, Rule: rule.Line, Result: "no-match",
+				Note: fmt.Sprintf("no rule of sub-rule table %s matched and it has no MATCH: back to the next rule", rule.Sub)})
+			continue
+		}
+		w.step(st)
+		if res == "unknown" {
+			w.ex.Uncertain = append(w.ex.Uncertain, st)
+			continue
+		}
+		if res == "match" {
+			w.ex.Rule, w.ex.Policy = rule.Line, rule.Policy
+			idx := i
+			if name != "" {
+				sub := i
+				w.ex.SubRule, w.ex.SubIndex = name, &sub
+				idx = main
+			}
+			if idx >= 0 {
+				w.ex.RuleIndex = &idx
+			}
+			return true
+		}
+	}
+	return false
+}
+
+func (w *walker) step(st Step) {
+	if w.verbose {
+		w.ex.Steps = append(w.ex.Steps, st)
+	}
 }
 
 func follow(r *profile.Resolved, policy string, sel Selection) ([]string, string) {
@@ -183,6 +279,8 @@ func match(rule profile.Rule, req Request) (string, string) {
 		return "match", ""
 	case profile.RuleAnd, profile.RuleOr, profile.RuleNot:
 		return logical(rule, req)
+	case profile.RuleSubRule:
+		return match(rule.Conditions[0], req)
 	case profile.RuleDomain:
 		return b(!hostIsIP && host == v)
 	case profile.RuleDomainSuffix:
@@ -294,6 +392,16 @@ func match(rule profile.Rule, req Request) (string, string) {
 		return b(req.Network == v)
 	case profile.RuleInboundUser:
 		return b(req.User == rule.Value)
+	case profile.RuleInboundName:
+		return b(req.Listener == rule.Value)
+	case profile.RuleInboundPort:
+		lo, hi, _ := profile.PortRange(rule.Value)
+		return b(req.InPort >= lo && req.InPort <= hi)
+	case profile.RuleInboundType:
+		if req.inType == "" {
+			return "unknown", "the port's type is not known; pass --listener or --in-port"
+		}
+		return b(req.inType == v)
 	}
 	return "unknown", "unsupported rule type"
 }
@@ -328,6 +436,52 @@ func logical(rule profile.Rule, req Request) (string, string) {
 		return "no-match", ""
 	}
 	return "match", "" // AND: every condition matched
+}
+
+// inbound fills in which of Linker's local ports the request came in on:
+// the listener and its port, the port's listener, or the main port.
+func inbound(r *profile.Resolved, req *Request) error {
+	if req.InPort < 0 || req.InPort > 65535 {
+		return fmt.Errorf("in_port must be between 1 and 65535")
+	}
+	if req.Listener != "" {
+		l, ok := r.Listener(req.Listener)
+		if !ok {
+			return fmt.Errorf("unknown listener %q", req.Listener)
+		}
+		_, port, _ := profile.ListenerPort(l.Listen)
+		if req.InPort != 0 && req.InPort != port {
+			return fmt.Errorf("listener %s listens on port %d, not %d", l.Name, port, req.InPort)
+		}
+		req.InPort, req.inType = port, l.Type
+		return nil
+	}
+	for _, l := range r.Listeners {
+		if _, port, _ := profile.ListenerPort(l.Listen); req.InPort != 0 && port == req.InPort {
+			req.Listener, req.inType = l.Name, l.Type
+			return nil
+		}
+	}
+	for _, x := range []struct{ addr, typ string }{
+		{r.Listen, profile.ListenerMixed}, {r.SOCKSListen, profile.ListenerSOCKS},
+		{r.HTTPListen, profile.ListenerHTTP}, {r.BrowserListen, profile.ListenerMixed},
+	} {
+		if x.addr == "" {
+			continue
+		}
+		_, port, err := profile.ListenerPort(x.addr)
+		if err != nil {
+			continue
+		}
+		if req.InPort == 0 && x.addr == r.Listen {
+			req.InPort = port // neither given: the main port
+		}
+		if port == req.InPort {
+			req.inType = x.typ
+			return nil
+		}
+	}
+	return nil // a port Linker does not listen on: no IN-TYPE
 }
 
 func parseIP(s string) (netip.Addr, bool) {

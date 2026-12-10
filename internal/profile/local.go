@@ -2,6 +2,7 @@ package profile
 
 import (
 	"fmt"
+	"maps"
 	"net/url"
 	"reflect"
 	"slices"
@@ -20,19 +21,25 @@ const (
 	LocalDNSPolicy = "dns.policy"
 	// LocalFakeIPFilter is fake_ip_filter (Clash's dns.fake-ip-filter).
 	LocalFakeIPFilter = "fake_ip_filter"
+	// LocalListeners are the listeners (Clash Meta's listeners).
+	LocalListeners = "listeners"
 )
 
 // LocalKeys lists the settings ImportLocal can take from an imported config.
-var LocalKeys = []string{LocalMode, LocalTestURL, LocalDNSDirect, LocalDNSHosts, LocalDNSPolicy, LocalFakeIPFilter}
+var LocalKeys = []string{LocalMode, LocalTestURL, LocalDNSDirect, LocalDNSHosts, LocalDNSPolicy, LocalFakeIPFilter, LocalListeners}
 
 // LocalSetting is a setting of this computer that an imported config sets
 // to something else. For dns.hosts and dns.policy the values are entry
-// counts; URLs are shown without user info or query.
+// counts, for listeners their names; URLs are shown without user info or
+// query.
 type LocalSetting struct {
 	Key        string `json:"key"`
 	Current    string `json:"current"`
 	Imported   string `json:"imported"`
 	Overridden bool   `json:"overridden"`
+	// Notes say what the import changed to keep the setting working (for
+	// listeners: sub-rule tables carried over, bindings or rules dropped).
+	Notes []string `json:"notes,omitempty"`
 }
 
 // CheckLocalKeys rejects override keys ImportLocal does not know.
@@ -99,7 +106,142 @@ func ImportLocal(current, imported *Profile, override []string) (*Profile, []Loc
 	if f := imported.FakeIPFilter; len(f) > 0 && !slices.Equal(f, current.FakeIPFilter) {
 		add(LocalFakeIPFilter, strconv.Itoa(len(current.FakeIPFilter)), strconv.Itoa(len(f)), func() { p.FakeIPFilter = slices.Clone(f) })
 	}
+	// Listeners: this computer's, unless the config's are asked for. Either
+	// way the routing they name must exist; notes say what was changed.
+	p.Listeners = cur.Listeners
+	var notes []string
+	if len(imported.Listeners) > 0 && !sameListeners(imported.Listeners, current.Listeners) {
+		add(LocalListeners, listenerNames(current.Listeners), listenerNames(imported.Listeners), func() {
+			p.Listeners = nil
+			taken := p.builtinPorts()
+			for _, l := range imported.Clone().Listeners {
+				_, port, _ := ListenerPort(l.Listen)
+				if other, ok := taken[port]; ok {
+					notes = append(notes, fmt.Sprintf("listener %s left out: port %d is this computer's %s", l.Name, port, other))
+					continue
+				}
+				taken[port] = "listener " + l.Name
+				p.Listeners = append(p.Listeners, l)
+			}
+		})
+	}
+	notes = append(notes, fitListeners(p, current)...)
+	if len(notes) > 0 {
+		if i := slices.IndexFunc(out, func(s LocalSetting) bool { return s.Key == LocalListeners }); i >= 0 {
+			out[i].Notes = notes
+		} else {
+			out = append(out, LocalSetting{Key: LocalListeners, Current: listenerNames(current.Listeners), Imported: listenerNames(imported.Listeners), Notes: notes})
+		}
+	}
 	return p, out
+}
+
+// sameListeners compares listeners by everything but passwords.
+func sameListeners(a, b []Listener) bool {
+	return slices.EqualFunc(a, b, func(x, y Listener) bool {
+		return x.Name == y.Name && x.Type == y.Type && x.Listen == y.Listen && x.Rules == y.Rules && x.Policy == y.Policy &&
+			slices.EqualFunc(x.Users, y.Users, func(u, v ListenerUser) bool { return u.Username == v.Username })
+	})
+}
+
+// listenerNames lists listeners as name (port), "-" for none.
+func listenerNames(ls []Listener) string {
+	if len(ls) == 0 {
+		return "-"
+	}
+	var out []string
+	for _, l := range ls {
+		out = append(out, l.Name+" ("+l.Listen+")")
+	}
+	return strings.Join(out, ", ")
+}
+
+// fitListeners makes p's listeners and its routing agree after an import:
+// a sub-rule table a kept listener uses comes from current when the
+// imported routing lacks it (with the tables its SUB-RULE rules enter); a
+// policy that was one of current's proxies or groups and is gone falls
+// back to the main rules; IN-NAME rules for a listener p does not have are
+// dropped. It returns what it did.
+func fitListeners(p, current *Profile) []string {
+	var notes []string
+	var copyTable func(name string)
+	copyTable = func(name string) {
+		if _, ok := p.SubRules[name]; ok {
+			return
+		}
+		lines, ok := current.SubRules[name]
+		if !ok {
+			return
+		}
+		if p.SubRules == nil {
+			p.SubRules = map[string][]string{}
+		}
+		p.SubRules[name] = slices.Clone(lines)
+		notes = append(notes, fmt.Sprintf("sub-rule table %s kept from this computer", name))
+		for _, line := range lines {
+			if r, err := ParseRule(line); err == nil && r.Type == RuleSubRule {
+				copyTable(r.Sub)
+			}
+		}
+	}
+	before := map[string]bool{}
+	for _, e := range current.Proxies {
+		if n, err := e.Resolve(); err == nil {
+			before[n.Name] = true
+		}
+	}
+	for _, g := range current.Groups {
+		before[g.Name] = true
+	}
+	now := map[string]bool{PolicyDirect: true, PolicyReject: true}
+	for _, e := range p.Proxies {
+		if n, err := e.Resolve(); err == nil {
+			now[n.Name] = true
+		}
+	}
+	for _, g := range p.Groups {
+		now[g.Name] = true
+	}
+	names := map[string]bool{}
+	for i := range p.Listeners {
+		l := &p.Listeners[i]
+		names[l.Name] = true
+		switch {
+		case l.Rules != "":
+			copyTable(l.Rules)
+			if _, ok := p.SubRules[l.Rules]; !ok {
+				notes = append(notes, fmt.Sprintf("listener %s: sub-rule table %s is gone; it uses the main rules", l.Name, l.Rules))
+				l.Rules = ""
+			}
+		case l.Policy != "" && before[l.Policy] && !now[l.Policy]:
+			notes = append(notes, fmt.Sprintf("listener %s: %s is not in the imported config; it uses the main rules", l.Name, l.Policy))
+			l.Policy = ""
+		}
+	}
+	keep := func(where string, lines []string) []string {
+		out := lines[:0:0]
+		for _, line := range lines {
+			missing := ""
+			if r, err := ParseRule(line); err == nil {
+				r.Walk(func(c Rule) {
+					if c.Type == RuleInboundName && !names[c.Value] {
+						missing = c.Value
+					}
+				})
+			}
+			if missing != "" {
+				notes = append(notes, fmt.Sprintf("%s rule %s dropped: no listener %s", where, line, missing))
+				continue
+			}
+			out = append(out, line)
+		}
+		return out
+	}
+	p.Rules = keep("main", p.Rules)
+	for _, name := range slices.Sorted(maps.Keys(p.SubRules)) {
+		p.SubRules[name] = keep("sub-rule table "+name, p.SubRules[name])
+	}
+	return notes
 }
 
 func effectiveTestURL(p *Profile) string {

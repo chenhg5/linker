@@ -3,7 +3,9 @@ package profile
 import (
 	"fmt"
 	"maps"
+	"net"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/chenhg5/linker/internal/node"
@@ -121,27 +123,90 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 		}
 		p.RuleSets = append(p.RuleSets, rs)
 	}
-	for _, line := range c.Rules {
+	listeners, lwarns := clashListeners(c.Listeners)
+	warns = append(warns, lwarns...)
+	listenerNames := map[string]bool{}
+	for _, l := range listeners {
+		listenerNames[l.Name] = true
+	}
+	// checkLine imports one rule line, of the rules or of a sub-rule table
+	// (item names it in warnings), if Linker can carry it over.
+	checkLine := func(item, line string) bool {
 		r, err := ParseRule(line)
 		if err != nil {
-			warns = append(warns, ImportWarning{Item: "rule " + line, Reason: err.Error()})
-			continue
+			warns = append(warns, ImportWarning{Item: item + line, Reason: err.Error()})
+			return false
 		}
-		if !known[r.Policy] {
-			warns = append(warns, ImportWarning{Item: "rule " + line, Reason: fmt.Sprintf("policy %q not imported", r.Policy)})
-			continue
+		if r.Type == RuleSubRule {
+			if _, ok := c.SubRules[r.Sub]; !ok {
+				warns = append(warns, ImportWarning{Item: item + line, Reason: fmt.Sprintf("sub-rule %q not in the config", r.Sub)})
+				return false
+			}
+		} else if !known[r.Policy] {
+			warns = append(warns, ImportWarning{Item: item + line, Reason: fmt.Sprintf("policy %q not imported", r.Policy)})
+			return false
 		}
-		missing := ""
+		missing, listener := "", ""
 		r.Walk(func(c Rule) {
 			if c.Type == RuleRuleSet && missing == "" && !slices.ContainsFunc(p.RuleSets, func(rs RuleSet) bool { return rs.Name == c.Value }) {
 				missing = c.Value
 			}
+			if c.Type == RuleInboundName && !listenerNames[c.Value] {
+				listener = c.Value
+			}
 		})
-		if missing != "" {
-			warns = append(warns, ImportWarning{Item: "rule " + line, Reason: fmt.Sprintf("rule-provider %q not imported", missing)})
+		switch {
+		case missing != "":
+			warns = append(warns, ImportWarning{Item: item + line, Reason: fmt.Sprintf("rule-provider %q not imported", missing)})
+			return false
+		case listener != "":
+			warns = append(warns, ImportWarning{Item: item + line, Reason: fmt.Sprintf("listener %q not imported", listener)})
+			return false
+		}
+		return true
+	}
+	for _, name := range slices.Sorted(maps.Keys(c.SubRules)) {
+		if !listenerName.MatchString(name) || known[name] {
+			warns = append(warns, ImportWarning{Item: "sub-rule " + name, Reason: "name must be letters, digits, - or _, and not a proxy or group's"})
 			continue
 		}
-		p.Rules = append(p.Rules, r.Line)
+		lines := []string{}
+		for _, line := range c.SubRules[name] {
+			if checkLine("sub-rule "+name+": ", line) {
+				r, _ := ParseRule(line)
+				lines = append(lines, r.Line)
+			}
+		}
+		if len(lines) == 0 && len(c.SubRules[name]) > 0 {
+			continue // every line was dropped (and listed)
+		}
+		if p.SubRules == nil {
+			p.SubRules = map[string][]string{}
+		}
+		p.SubRules[name] = lines
+	}
+	// A SUB-RULE whose table was not imported goes with it.
+	dropMissingTables(p, &warns)
+	for _, line := range c.Rules {
+		if checkLine("rule ", line) {
+			r, _ := ParseRule(line)
+			if r.Type == RuleSubRule && p.SubRules[r.Sub] == nil {
+				warns = append(warns, ImportWarning{Item: "rule " + line, Reason: fmt.Sprintf("sub-rule %q not imported", r.Sub)})
+				continue
+			}
+			p.Rules = append(p.Rules, r.Line)
+		}
+	}
+	for _, l := range listeners {
+		switch {
+		case l.Rules != "" && p.SubRules[l.Rules] == nil:
+			warns = append(warns, ImportWarning{Item: "listener " + l.Name, Reason: fmt.Sprintf("sub-rule %q not imported: it uses the main rules", l.Rules)})
+			l.Rules = ""
+		case l.Policy != "" && !known[l.Policy]:
+			warns = append(warns, ImportWarning{Item: "listener " + l.Name, Reason: fmt.Sprintf("proxy %q not imported: it uses the main rules", l.Policy)})
+			l.Policy = ""
+		}
+		p.Listeners = append(p.Listeners, l)
 	}
 	warns = append(warns, importClashDNS(p, c)...)
 	if len(p.Rules) == 0 {
@@ -209,6 +274,93 @@ func clashPolicyMatches(key string) [][2]string {
 		out = append(out, [2]string{m, NormalizeDNSMatch(m)})
 	}
 	return out
+}
+
+// clashListeners converts Clash Meta's listeners: mixed, socks and http
+// ones, on ports Linker does not use itself (Default); the other kinds
+// are dropped with a warning.
+func clashListeners(items []map[string]any) ([]Listener, []ImportWarning) {
+	var out []Listener
+	var warns []ImportWarning
+	taken := Default().builtinPorts()
+	names := map[string]bool{}
+	for i, m := range items {
+		name, _ := m["name"].(string)
+		item := "listener " + name
+		if name == "" {
+			item = fmt.Sprintf("listeners[%d]", i)
+		}
+		typ, _ := m["type"].(string)
+		typ = strings.ToLower(typ)
+		if !slices.Contains(ListenerTypes, typ) {
+			warns = append(warns, ImportWarning{Item: item, Reason: fmt.Sprintf("type %q is not supported: Linker's listeners are mixed, socks or http (enhanced mode replaces tun, redir and tproxy)", typ)})
+			continue
+		}
+		if !listenerName.MatchString(name) || names[name] {
+			warns = append(warns, ImportWarning{Item: item, Reason: "needs a unique name of letters, digits, - or _"})
+			continue
+		}
+		port := 0
+		switch v := m["port"].(type) {
+		case int:
+			port = v
+		case string:
+			port, _ = strconv.Atoi(v)
+		}
+		if port <= 0 || port > 65535 {
+			warns = append(warns, ImportWarning{Item: item, Reason: "needs a port"})
+			continue
+		}
+		if other, ok := taken[port]; ok {
+			warns = append(warns, ImportWarning{Item: item, Reason: fmt.Sprintf("port %d is Linker's %s", port, other)})
+			continue
+		}
+		host, _ := m["listen"].(string)
+		if host == "" {
+			host = "0.0.0.0" // Clash Meta's default
+		}
+		l := Listener{Name: name, Type: typ, Listen: net.JoinHostPort(host, strconv.Itoa(port))}
+		l.Rules, _ = m["rule"].(string)
+		l.Policy, _ = m["proxy"].(string)
+		if l.Rules != "" && l.Policy != "" {
+			l.Policy = "" // Clash Meta: proxy wins over rule; Linker takes one
+			warns = append(warns, ImportWarning{Item: item, Reason: "has rule and proxy: kept the sub-rule"})
+		}
+		users, _ := m["users"].([]any)
+		for _, u := range users {
+			um, _ := u.(map[string]any)
+			user, _ := um["username"].(string)
+			pass := fmt.Sprint(um["password"])
+			if user == "" || um["password"] == nil {
+				continue
+			}
+			l.Users = append(l.Users, ListenerUser{Username: user, Password: pass})
+		}
+		names[name] = true
+		taken[port] = item
+		out = append(out, l)
+	}
+	return out, warns
+}
+
+// dropMissingTables removes, from p's sub-rule tables, SUB-RULE rules
+// that enter a table p does not have, until none is left.
+func dropMissingTables(p *Profile, warns *[]ImportWarning) {
+	for again := true; again; {
+		again = false
+		for _, name := range slices.Sorted(maps.Keys(p.SubRules)) {
+			kept := p.SubRules[name][:0]
+			for _, line := range p.SubRules[name] {
+				if r, err := ParseRule(line); err == nil && r.Type == RuleSubRule && p.SubRules[r.Sub] == nil {
+					*warns = append(*warns, ImportWarning{Item: "sub-rule " + name + ": " + line, Reason: fmt.Sprintf("sub-rule %q not imported", r.Sub)})
+					again = true
+					continue
+				}
+				kept = append(kept, line)
+			}
+			p.SubRules[name] = kept
+		}
+	}
 }
 
 // importClashDNS carries over hosts, dns.nameserver-policy and

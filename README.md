@@ -32,6 +32,7 @@ Linker brings desktop controls and agent automation to the same proxy engine. Se
 | **See your network** | View live traffic and app connections, check network health, explain which rule and node a request uses, and read the core's and Linker's log (secrets masked) on the Logs page. |
 | **Choose how traffic travels** | Route apps and sites through a specific node, a country, the fastest line, DIRECT or REJECT. Use Rule, Global or Direct mode. |
 | **Use measured results** | Identify a node's actual exit country and city; choose automatic routes by real download speed rather than latency alone. |
+| **Extra proxy ports** | Open more local ports ([listeners](docs/profile.md#listeners-and-sub-rules)), each with its own sub-rule table or line, for example one port per project or device. |
 | **Bring your own configuration** | Import share links, subscriptions and Clash/mihomo configurations. Manage rule subscriptions and readable YAML profiles. |
 | **Let an agent help** | Use the same engine through the CLI, local HTTP API, MCP server and installable skill, with structured output and dry-run support. |
 | **Separate browser profiles** | An optional Dia/Chromium extension pins an independent profile to a node and checks a website before opening it. |

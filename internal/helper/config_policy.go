@@ -147,10 +147,11 @@ func helperConfigShape() *configShape {
 		// The isolated Linux TUN acceptance server also uses this basic inbound.
 		"shadowsocks": configObject("type tag listen listen_port method password", nil),
 		"mixed":       configObject("type tag listen listen_port set_system_proxy", map[string]*configShape{"users": configList(configObject("username password", nil))}),
-		"socks":       configObject("type tag listen listen_port", nil),
-		"http":        configObject("type tag listen listen_port", nil),
-		"direct":      configObject("type tag listen listen_port network", nil),
-		"tun":         configObject("type tag interface_name address mtu auto_route strict_route stack route_address route_exclude_address auto_redirect include_interface exclude_interface include_package exclude_package iproute2_table_index iproute2_rule_index", nil),
+		// Listeners: SOCKS- and HTTP-only ports may ask for a password too.
+		"socks":  configObject("type tag listen listen_port", map[string]*configShape{"users": configList(configObject("username password", nil))}),
+		"http":   configObject("type tag listen listen_port", map[string]*configShape{"users": configList(configObject("username password", nil))}),
+		"direct": configObject("type tag listen listen_port network", nil),
+		"tun":    configObject("type tag interface_name address mtu auto_route strict_route stack route_address route_exclude_address auto_redirect include_interface exclude_interface include_package exclude_package iproute2_table_index iproute2_rule_index", nil),
 	})
 	// Rules have recursive logical conditions; no arbitrary options object is a
 	// leaf, even when it occurs in an array or a future rule action.

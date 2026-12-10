@@ -621,6 +621,23 @@ func routes(s *Service) http.Handler {
 		}
 		return s.RemoveGroup(req)
 	})
+	h("GET /v1/listeners", func(r *http.Request) (any, error) {
+		return s.Listeners(r.URL.Query().Get("secrets") == "true"), nil
+	})
+	h("POST /v1/listeners/set", func(r *http.Request) (any, error) {
+		var req api.ListenerSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetListener(req)
+	})
+	h("POST /v1/listeners/remove", func(r *http.Request) (any, error) {
+		var req api.ListenerRemove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveListener(req)
+	})
 	h("GET /v1/overrides", func(r *http.Request) (any, error) {
 		return s.Overrides(r.URL.Query().Get("secrets") == "true"), nil
 	})

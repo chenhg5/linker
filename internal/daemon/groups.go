@@ -84,6 +84,7 @@ func groupRefs(p *profile.Profile, g string) []string {
 			refs = append(refs, "rule "+line)
 		}
 	}
+	refs = append(refs, listenerRefs(p, g)...)
 	if p.Global == g {
 		refs = append(refs, "global policy")
 	}

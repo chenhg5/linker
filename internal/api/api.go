@@ -368,6 +368,29 @@ type GroupRemove struct {
 	DryRun bool   `json:"dry_run,omitempty"`
 }
 
+// ListenerList is GET /v1/listeners: the listeners, with passwords as ***
+// unless ?secrets=true, the sub-rule tables a listener can use, and
+// warnings (a listener open to other devices without a password).
+type ListenerList struct {
+	Listeners []profile.Listener `json:"listeners"`
+	SubRules  []string           `json:"sub_rules"`
+	Warnings  []string           `json:"warnings,omitempty"`
+}
+
+// ListenerSet is POST /v1/listeners/set: add a listener or replace the one
+// with its name. A user password of *** keeps that user's saved password.
+type ListenerSet struct {
+	Listener profile.Listener `json:"listener"`
+	DryRun   bool             `json:"dry_run,omitempty"`
+}
+
+// ListenerRemove is POST /v1/listeners/remove. A listener that rules still
+// name (IN-NAME) is not removed: the error's details list them.
+type ListenerRemove struct {
+	Name   string `json:"name"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
 // Delays is GET /v1/delays: the last latency test of each node or group
 // (POST /v1/test), by name. max_age (seconds, default 600) limits how old;
 // 0 returns all. Results are kept in delays.json across restarts.

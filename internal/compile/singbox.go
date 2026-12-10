@@ -162,6 +162,11 @@ type Result struct {
 	// The daemon uses it to tell which rule (and layer) a connection the
 	// core reports matched.
 	RuleOrigin []int `json:"-"`
+	// RuleLayer is, for each of the config's route rules, the layer it
+	// comes from when the profile's rules do not say: LayerSubRulePrefix
+	// and a sub-rule table's name for the rules of that table (a
+	// listener's or a SUB-RULE's), "" otherwise.
+	RuleLayer []string `json:"-"`
 	// GeoSets are the GeoIP and GeoSite rule sets the config uses, whether
 	// it loads Linker's local copy or the core downloads them itself, so
 	// the daemon can keep copies of them.
@@ -216,6 +221,13 @@ type compiler struct {
 	// ruleOrigin maps route rule indexes to the profile rule they
 	// route for (Result.RuleOrigin).
 	ruleOrigin map[int]int
+	// ruleTable maps route rule indexes to the sub-rule table they come
+	// from (Result.RuleLayer).
+	ruleTable map[int]string
+	// ruleEntries caches entries().
+	ruleEntries []ruleEntry
+	// hasBrowserIn: the config has the browser profiles' inbound.
+	hasBrowserIn bool
 	// ruleSets are the route rule sets that route and DNS rules use.
 	ruleSets []any
 	haveSet  map[string]bool
@@ -381,7 +393,7 @@ func (c *compiler) run() (*Result, error) {
 		}
 		c.tailnetDirectTag = allocate(TagTailscaleDirect)
 		outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.tailnetDirectTag})
-		if r.Mode == profile.ModeRule && hasAddressSensitiveDirect(r.Rules) {
+		if r.Mode == profile.ModeRule && hasAddressSensitiveDirect(c.allRules()) {
 			c.deferredDirectTag = allocate(TagTailscaleDirect + "-resolve")
 			outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.deferredDirectTag, "resolve": TailscaleResolveDirect})
 			for _, policy := range r.DNS.Policy {
@@ -417,6 +429,15 @@ func (c *compiler) run() (*Result, error) {
 			}
 		}
 		c.res.RuleOrigin = origin
+		if len(c.ruleTable) > 0 {
+			layer := make([]string, len(rules))
+			for i, t := range c.ruleTable {
+				if i < len(layer) {
+					layer[i] = LayerSubRulePrefix + t
+				}
+			}
+			c.res.RuleLayer = layer
+		}
 	}
 	dns, err := c.dns()
 	if err != nil {
@@ -528,13 +549,20 @@ func (c *compiler) inbounds() ([]any, error) {
 	}
 	var users []any
 	seen := map[string]bool{}
-	for _, rule := range c.r.Rules {
-		if rule.Type == profile.RuleInboundUser && !seen[rule.Value] {
-			seen[rule.Value] = true
-			// Local-only inbound: the username is the routing key, not a secret.
-			users = append(users, obj{"username": rule.Value, "password": rule.Value})
-		}
+	for _, rule := range c.allRules() {
+		rule.Walk(func(rule profile.Rule) {
+			if rule.Type == profile.RuleInboundUser && !seen[rule.Value] {
+				seen[rule.Value] = true
+				// Local-only inbound: the username is the routing key, not a secret.
+				users = append(users, obj{"username": rule.Value, "password": rule.Value})
+			}
+		})
 	}
+	listeners, err := c.listenerInbounds()
+	if err != nil {
+		return nil, err
+	}
+	ins = append(ins, listeners...)
 	if c.r.TUN {
 		// Enhanced mode. The addresses are private ranges sing-box suggests;
 		// auto_route sends all traffic in, strict_route keeps it from
@@ -593,6 +621,7 @@ func (c *compiler) inbounds() ([]any, error) {
 			return nil, fmt.Errorf("browser_listen %s collides with %s", c.r.BrowserListen, other)
 		}
 		ins = append(ins, obj{"type": "mixed", "tag": TagBrowserIn, "listen": bh, "listen_port": bp, "users": users})
+		c.hasBrowserIn = true
 	}
 	return ins, nil
 }
@@ -719,11 +748,15 @@ func (c *compiler) mobileInbounds() []any {
 			tun["exclude_package"] = append([]string(nil), a.Apps...)
 		}
 	}
-	for _, rule := range c.r.Rules {
-		if rule.Type == profile.RuleInboundUser {
-			c.warn("IN-USER rules never match on phones: there is no browser proxy port")
-			break
-		}
+	inUser := false
+	for _, rule := range c.allRules() {
+		rule.Walk(func(rule profile.Rule) { inUser = inUser || rule.Type == profile.RuleInboundUser })
+	}
+	if inUser {
+		c.warn("IN-USER rules never match on phones: there is no browser proxy port")
+	}
+	if len(c.r.Listeners) > 0 {
+		c.warn("listeners are not opened on phones: their ports, rules and policies apply on computers only (IN-NAME and IN-PORT rules never match)")
 	}
 	return []any{tun}
 }
@@ -976,13 +1009,26 @@ func (c *compiler) route() (obj, error) {
 			m["network"] = rule.Value
 		case profile.RuleInboundUser:
 			m["auth_user"] = rule.Value
+		case profile.RuleInboundName, profile.RuleInboundPort, profile.RuleInboundType:
+			return c.inboundMatcher(rule), nil
 		default:
 			return nil, fmt.Errorf("rule %q: no sing-box mapping", rule.Line)
 		}
 		return m, nil
 	}
-	c.ruleOrigin = map[int]int{}
-	for ri, rule := range r.Rules {
+	c.ruleOrigin, c.ruleTable = map[int]int{}, map[int]string{}
+	for _, e := range c.entries() {
+		rule, ri := e.rule, e.origin
+		if e.table != "" {
+			// The rules of a sub-rule table are that table's, whichever
+			// main rule (SUB-RULE) or listener leads to them.
+			ri = -1
+		}
+		mark := func() {
+			if e.table != "" {
+				c.ruleTable[len(rules)] = e.table
+			}
+		}
 		if rule.Type == profile.RuleMatch {
 			final = rule.Policy
 			continue
@@ -1000,13 +1046,20 @@ func (c *compiler) route() (obj, error) {
 			resolved = true
 		}
 		if rule.Policy == profile.PolicyDirect {
+			before := len(rules)
 			addDirect(m, addressSensitiveDirect(rule), ri)
+			if e.table != "" {
+				for i := before; i < len(rules); i++ {
+					c.ruleTable[i] = e.table
+				}
+			}
 			continue
 		}
 		if len(aliases) > 0 {
 			cond, _ := matcher(rule) // a fresh copy for the alias rules
 			for _, a := range withAliases(aliases, cond, policyAction(rule.Policy)) {
 				c.ruleOrigin[len(rules)] = ri
+				mark()
 				rules = append(rules, a)
 			}
 		}
@@ -1014,6 +1067,7 @@ func (c *compiler) route() (obj, error) {
 			m[k] = v
 		}
 		c.ruleOrigin[len(rules)] = ri
+		mark()
 		rules = append(rules, m)
 	}
 	if final == profile.PolicyDirect {
@@ -1206,7 +1260,7 @@ func (c *compiler) dns() (obj, error) {
 	}
 	// Domains that rules send direct are resolved by the direct resolver.
 	if (final == TagDNSRemote || fake) && r.Mode == profile.ModeRule {
-		for _, rule := range r.Rules {
+		for _, rule := range c.dnsRules() {
 			if rule.Policy != profile.PolicyDirect {
 				continue
 			}
@@ -1229,7 +1283,7 @@ func (c *compiler) dns() (obj, error) {
 		// possibly poisoned, answer.)
 		if r.Mode == profile.ModeRule {
 			var byIP []any
-			for _, rule := range r.Rules {
+			for _, rule := range c.dnsRules() {
 				if m := c.dnsIPMatch(rule); m != nil {
 					matchDNSResponse(m)
 					m["action"] = "respond"

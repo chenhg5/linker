@@ -236,6 +236,10 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `NETWORK` | `tcp` or `udp` | |
 | `RULE-SET` | a `rule_sets` name | IP entries in a list match without resolving domains (Surge `no-resolve`) |
 | `IN-USER` | username on `browser_listen` | per-browser / per-profile routing: point a browser profile at `browser_listen` with that username and password |
+| `IN-NAME` | a listener's name | connections that came in on that [listener](#listeners-and-sub-rules) |
+| `IN-PORT` | `7900` or `7900-7910` | connections that came in on a local port in the range: a listener's, `listen`, `socks_listen`, `http_listen` or `browser_listen` |
+| `IN-TYPE` | `mixed`, `socks`, `http` or `tun` | connections that came in on that kind of local port (`tun`: enhanced mode) |
+| `SUB-RULE` | `(CONDITION),TABLE` | when the condition matches, the rules of [sub-rule table](#listeners-and-sub-rules) TABLE decide; when none of them matches, the next rule does |
 | `AND`, `OR`, `NOT` | conditions in parentheses | see below |
 | `MATCH` | — | final rule |
 
@@ -285,6 +289,76 @@ From the CLI: `linker rule types` (types, policies, rule sets), `linker rule che
 Clash `load-balance` groups import as `load-balance` with their strategy (Clash's default, `consistent-hashing`, when none is set; `sticky-sessions` becomes `consistent-hashing` with a warning). A proxy's `dialer-proxy` imports into `via`.
 
 Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Unsupported Clash rule types such as `SCRIPT` are reported and dropped; `IP-ASN`, source ports, supported protocols and logical conditions are retained. `USER-AGENT` is reported with an explanation and alternatives. HTTP `rule-providers` are imported as `format: list` rule sets (`mrs` ones are reported and dropped).
+
+## Listeners and sub-rules
+
+A listener is an extra local proxy port with routing of its own, next to `listen`. Its connections
+use a sub-rule table (`rules`), go to one policy (`policy`), or, with neither, follow the main rules:
+
+```yaml
+listeners:
+  - {name: work, type: mixed, listen: 127.0.0.1:7920, rules: work}        # the work table first
+  - {name: game, type: socks, listen: 0.0.0.0:7921, policy: Auto,          # everything via Auto
+     users: [{username: me, password: secret}]}
+  - {name: plain, type: http, listen: 127.0.0.1:7922}                      # the main rules
+sub_rules:
+  work:
+    - DOMAIN-SUFFIX,corp.example.com,DIRECT
+    - SUB-RULE,(NETWORK,udp),work-udp
+    - GEOIP,cn,DIRECT
+    # no MATCH: whatever this table does not match falls back to the main rules
+  work-udp:
+    - DST-PORT,443,REJECT
+    - MATCH,DIRECT
+rules:
+  - SUB-RULE,(DOMAIN-SUFFIX,example.io),work   # main-port traffic to example.io uses the work table
+  - IN-NAME,plain,Proxy
+  - MATCH,Proxy
+```
+
+- `name`: letters, digits, `-` or `_`, unique. `IN-NAME` rules use it; the core knows the port as
+  `listener:<name>`.
+- `type`: `mixed` (HTTP and SOCKS5 on one port), `socks` or `http`.
+- `listen`: `address:port`, used as written. `127.0.0.1` keeps the port to this computer; `0.0.0.0`
+  (or `::`) opens it to other devices: `allow_lan` does not apply to listeners. A listener open to
+  other devices without `users` is allowed, with a warning (the build's, `linker listener add`'s and
+  the app's): anyone who can reach the port can use your lines. Its port cannot be one of `listen`,
+  `socks_listen`, `http_listen`, `browser_listen`, the router mode's DNS
+  port, or another listener's.
+- `users`: usernames and passwords the port asks for. Passwords are secrets: the API, `linker
+  listener list` and `linker profile get` show `***` unless asked for secrets, and a profile saved
+  with `***` keeps the saved password.
+- `rules` or `policy`, not both. `rules` names a table of `sub_rules`; `policy` a node, group,
+  `DIRECT` or `REJECT`.
+
+`sub_rules` are named rule tables in the syntax of `rules`: any rule type, `RULE-SET`, `AND`/`OR`/`NOT`,
+and `SUB-RULE` into another table (no loops, at most 8 tables deep). `MATCH` may only be last. A
+table without `MATCH` **falls back to the main rules**: for a listener, its connections that no rule
+of the table matches go through the main rules from the top; for `SUB-RULE`, to the main rule after
+the `SUB-RULE`. Table names cannot be a node's or a group's.
+
+Order: the listeners' own routing comes first, ahead of every rule, temporary rules and modules
+included (those only change the main rules, so a dedicated port is not changed by them). Listeners
+apply in rule mode only: in global and direct mode every connection follows the mode, as in Clash
+Meta. On phones (iOS, Android) listeners are not opened, with a warning; `IN-NAME` and `IN-PORT`
+never match there.
+
+`linker route explain --host H --listener work` (or `--in-port 7920`) says which table and rule
+decided (`sub_rule`, `sub_index`), or that the table matched nothing and the request **fell back to
+the main rules** (`fell_back`, and a `note` saying so). Without `--listener` or `--in-port`, explain
+assumes the main port. The Requests page names a sub-rule table's rules as `sub_rules:<table>`.
+
+`linker listener list`, `linker listener add --name work --listen 127.0.0.1:7920 --rules work
+--dry-run` (replaces a listener with the same name), `linker listener remove --name work` (refused
+while `IN-NAME` rules name it); MCP `list_listeners`, `set_listener`, `remove_listener`. Edit
+`sub_rules` in the profile (`linker profile get` / `profile set`).
+
+Clash Meta (mihomo) `listeners` of type `mixed`, `socks` and `http` import with their port, `listen`
+(default `0.0.0.0`, as in Clash Meta), `users`, `rule` (a sub-rule) and `proxy`; `sub-rules` import
+as `sub_rules`. Other listener types (`tun`, `redir`, `tproxy`, `tunnel`, `shadowsocks`, `vmess`,
+`tuic`, ...) and listeners on Linker's own ports are dropped and listed in the result's `dropped`;
+enhanced mode takes the place of `tun`, `redir` and `tproxy`. A whole-config import keeps this
+computer's listeners unless asked for the config's (see [Settings kept on import](#settings-kept-on-import)).
 
 ## Groups
 
@@ -594,7 +668,7 @@ and [external policy syntax](https://manual.nssurge.com/policy-groups/policy-inc
 Importing a whole Clash or Surge configuration (including migration) replaces the
 routing configuration only: nodes, groups, rules, rule sets and chains. Settings
 that belong to this computer are kept: mode, the global policy, listen and
-browser listen addresses, LAN access, enhanced mode (`tun`, `fake_ip`,
+browser listen addresses, listeners, LAN access, enhanced mode (`tun`, `fake_ip`,
 `tun_preserve_tailscale`), `test_url`, DNS (remote, direct, hosts and policy),
 nicknames, network policies, the current subscription (`lines_from`) and the Android per-app VPN (`android`). Subscriptions are kept too, and so are [overrides](#overrides): they are applied to the imported routing, and the preview lists each with what of it no longer matches (a rule it deletes that the configuration does not have, say). An override that no longer fits at all (a rule naming a group the configuration does not have, a group name it now uses) does not stop the import: it is switched off (`enabled: false`, its operations kept) and the preview says why; fix it and switch it on again.
 
@@ -611,9 +685,19 @@ the `override` field of the API, or the checkbox in the app. Keys that can be ta
 | `dns.direct` | | `dns-server` |
 | `dns.hosts` | `hosts` | `[Host]` addresses and aliases |
 | `dns.policy` | `dns.nameserver-policy` | `[Host]` `server:` entries |
+| `listeners` | `listeners` | |
 
-For `dns.hosts` and `dns.policy` the result shows entry counts; URLs are shown
-without user info or query. Listen addresses and LAN access are never taken from
+For `dns.hosts` and `dns.policy` the result shows entry counts, for `listeners`
+their names and addresses; URLs are shown without user info or query.
+
+Listeners are this computer's: the imported `sub_rules` come with the routing, the
+listeners stay. So that they keep working, the import adjusts and says so in the
+setting's `notes`: a sub-rule table a kept listener uses that the configuration
+lacks is kept from this computer (with the tables it enters); a listener whose
+policy was a node or group the configuration does not have uses the main rules;
+`IN-NAME` rules for listeners that are not kept are dropped. Taking the
+configuration's listeners (`--override listeners`) leaves out those on this
+computer's own ports. Listen addresses and LAN access are never taken from
 another configuration: its ports are rarely right for this computer.
 
 Before this, a Clash import reset mode, enhanced mode, the test URL and other
