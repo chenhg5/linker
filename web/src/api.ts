@@ -1344,10 +1344,11 @@ export interface ProfileImportResult extends Change {
 }
 
 export interface ImportSetting {
-  key: "mode" | "test_url" | "dns.direct" | "dns.hosts" | "dns.policy" | "fake_ip_filter";
+  key: "mode" | "test_url" | "dns.direct" | "dns.hosts" | "dns.policy" | "fake_ip_filter" | "listeners";
   current: string;
   imported: string;
   overridden: boolean;
+  notes?: string[]; // what the import changed to keep the setting working (listeners)
 }
 
 // PendingLink is a linker:// action another program or web page asked for.

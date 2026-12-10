@@ -20,6 +20,8 @@
 "chg.lines.manual_moved" = "只用手動新增的線路，已切換到 {node}";
 "chg.lines.sub" = "只用 {name} 的線路";
 "chg.lines.sub_moved" = "只用 {name} 的線路，已切換到 {node}";
+"chg.listener.removed" = "已刪除監聽連接埠 {name}";
+"chg.listener.set" = "已儲存監聽連接埠 {name}（{listen}）";
 "chg.mode.set" = "模式已改為 {mode}";
 "chg.module.added" = "已新增模組「{name}」（{rules} 條規則）";
 "chg.module.disabled" = "已停用模組「{name}」";
@@ -115,6 +117,7 @@
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "按網域指定 DNS";
 "imp.local.fake_ip_filter" = "Fake IP 過濾";
+"imp.local.listeners" = "監聽連接埠";
 "imp.local.mode" = "模式";
 "imp.local.test_url" = "測速網址";
 "imp.localBody" = "預設保留你現在的設定，勾選後才使用設定檔裡的。";

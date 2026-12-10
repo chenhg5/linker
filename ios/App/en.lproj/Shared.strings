@@ -20,6 +20,8 @@
 "chg.lines.manual_moved" = "Using only the lines added by hand; now on {node}";
 "chg.lines.sub" = "Using only the lines of {name}";
 "chg.lines.sub_moved" = "Using only the lines of {name}; now on {node}";
+"chg.listener.removed" = "Listener {name} removed";
+"chg.listener.set" = "Listener {name} saved on {listen}";
 "chg.mode.set" = "Mode changed to {mode}";
 "chg.module.added" = "Module {name} added ({rules, plural, one {# rule} other {# rules}})";
 "chg.module.disabled" = "Module {name} turned off";
@@ -115,6 +117,7 @@
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "DNS by domain";
 "imp.local.fake_ip_filter" = "Fake IP filter";
+"imp.local.listeners" = "Listeners";
 "imp.local.mode" = "Mode";
 "imp.local.test_url" = "Speed test URL";
 "imp.localBody" = "Linker keeps yours unless you tick one.";

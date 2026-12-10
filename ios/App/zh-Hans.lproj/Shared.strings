@@ -20,6 +20,8 @@
 "chg.lines.manual_moved" = "只用手动添加的线路，已切到 {node}";
 "chg.lines.sub" = "只用 {name} 的线路";
 "chg.lines.sub_moved" = "只用 {name} 的线路，已切到 {node}";
+"chg.listener.removed" = "已删除监听端口 {name}";
+"chg.listener.set" = "已保存监听端口 {name}（{listen}）";
 "chg.mode.set" = "模式已改为 {mode}";
 "chg.module.added" = "已添加模块「{name}」（{rules} 条规则）";
 "chg.module.disabled" = "已停用模块「{name}」";
@@ -115,6 +117,7 @@
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "按域名指定 DNS";
 "imp.local.fake_ip_filter" = "Fake IP 过滤";
+"imp.local.listeners" = "监听端口";
 "imp.local.mode" = "模式";
 "imp.local.test_url" = "测速地址";
 "imp.localBody" = "默认保留你现在的，勾选后才用配置里的。";

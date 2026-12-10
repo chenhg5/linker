@@ -658,7 +658,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "this build may lack a protocol (see build tags) or the config uses an unsupported option", "%v", err)
 	}
-	s.builtRules = ruleLayers(names, res.RuleOrigin, func(i int) string {
+	s.builtRules = ruleLayers(names, res.RuleOrigin, res.RuleLayer, func(i int) string {
 		id, _ := s.layers.layerOf(i, s.ovr.owner)
 		return id
 	})

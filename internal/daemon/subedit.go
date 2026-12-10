@@ -86,6 +86,25 @@ func (s *Service) subMapping(before, after profile.Subscription) (view []profile
 	return view, renamed, dropped, nil
 }
 
+// listenerRefs lists the listeners and sub-rule table rules that send
+// traffic to policy n.
+func listenerRefs(p *profile.Profile, n string) []string {
+	var where []string
+	for _, l := range p.Listeners {
+		if l.Policy == n {
+			where = append(where, "listener "+l.Name)
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(p.SubRules)) {
+		for _, line := range p.SubRules[name] {
+			if r, err := profile.ParseRule(line); err == nil && r.Policy == n {
+				where = append(where, "sub-rule table "+name+": "+line)
+			}
+		}
+	}
+	return where
+}
+
 // nodeRefs lists where p names node n: groups, rules, the global policy,
 // nicknames, network policies, chains (n goes via another, or others via
 // n).
@@ -101,6 +120,7 @@ func nodeRefs(p *profile.Profile, n string) []string {
 			where = append(where, "rule "+line)
 		}
 	}
+	where = append(where, listenerRefs(p, n)...)
 	if p.Global == n {
 		where = append(where, "global policy")
 	}
@@ -126,8 +146,9 @@ func nodeRefs(p *profile.Profile, n string) []string {
 }
 
 // renameRefs points p's references to renamed nodes at their new names:
-// group members, rule policies, the global policy, nicknames, network
-// policies, and chains (via) on either side.
+// group members, rule policies (sub-rule tables' too), listeners'
+// policies, the global policy, nicknames, network policies, and chains
+// (via) on either side.
 func renameRefs(p *profile.Profile, renamed map[string]string) {
 	for i := range p.Groups {
 		for j, m := range p.Groups[i].Proxies {
@@ -136,13 +157,24 @@ func renameRefs(p *profile.Profile, renamed map[string]string) {
 			}
 		}
 	}
-	for i, line := range p.Rules {
-		r, err := profile.ParseRule(line)
-		if err != nil {
-			continue
+	renameRules := func(lines []string) {
+		for i, line := range lines {
+			r, err := profile.ParseRule(line)
+			if err != nil {
+				continue
+			}
+			if n, ok := renamed[r.Policy]; ok {
+				lines[i] = replacePolicy(line, r.Policy, n)
+			}
 		}
-		if n, ok := renamed[r.Policy]; ok {
-			p.Rules[i] = replacePolicy(line, r.Policy, n)
+	}
+	renameRules(p.Rules)
+	for _, lines := range p.SubRules {
+		renameRules(lines)
+	}
+	for i := range p.Listeners {
+		if n, ok := renamed[p.Listeners[i].Policy]; ok {
+			p.Listeners[i].Policy = n
 		}
 	}
 	if n, ok := renamed[p.Global]; ok {

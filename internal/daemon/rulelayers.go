@@ -7,25 +7,31 @@ package daemon
 
 // ruleLayers maps rule text to the layer of the first route rule with that
 // text (the one the core matches first): "override:<name>", a temporary
-// rule's id or "module:<name>", "" for the person's own rules. layerOf
-// gives the layer of an index of the built profile's rules.
+// rule's id, "module:<name>" or "sub_rules:<table>" (a sub-rule table's
+// rules: fixed, from compile.Result.RuleLayer), "" for the person's own
+// rules. layerOf gives the layer of an index of the built profile's rules.
 //
 // names and origin describe the same rules, one for one; when their counts
 // differ (a core that names rules another way), nothing is paired rather
 // than the wrong rules.
-func ruleLayers(names []string, origin []int, layerOf func(int) string) map[string]string {
+func ruleLayers(names []string, origin []int, fixed []string, layerOf func(int) string) map[string]string {
 	out := map[string]string{}
-	if len(names) != len(origin) {
+	if len(names) != len(origin) || (fixed != nil && len(fixed) != len(origin)) {
 		return out
 	}
 	for k, name := range names {
-		if origin[k] < 0 || name == "" {
+		if name == "" {
 			continue
 		}
 		if _, seen := out[name]; seen {
 			continue
 		}
-		out[name] = layerOf(origin[k])
+		switch {
+		case fixed != nil && fixed[k] != "":
+			out[name] = fixed[k]
+		case origin[k] >= 0:
+			out[name] = layerOf(origin[k])
+		}
 	}
 	return out
 }

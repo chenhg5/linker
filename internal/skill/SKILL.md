@@ -133,6 +133,16 @@ or `add_rule`. A chain (node A connects through B): `linker node via --name A --
 `set_node_via`. `group remove` / `remove_group` is refused while something uses the group; the
 error's `details` say what.
 
+**A second proxy port that routes differently (listeners).** A listener is an extra local port
+(mixed, socks or http) whose connections use a sub-rule table (`sub_rules` in the profile, in the
+syntax of the rules; one without MATCH falls back to the main rules), one policy, or the main rules:
+`linker listener add --name work --listen 127.0.0.1:7920 --rules work --dry-run` / `set_listener`.
+`0.0.0.0` opens it to other devices: give `--user` and `--password`, or tell the person the result's
+warning (anyone on the network can use it). Rules can also test the way in: `IN-NAME`, `IN-PORT`,
+`IN-TYPE`, and `SUB-RULE,(CONDITION),TABLE` hands matching traffic to a table. Check with
+`linker route explain --host H --listener work` / `explain_route {listener}`: it says which table and
+rule matched, or that it fell back to the main rules. Listeners apply in rule mode only.
+
 **Changes that survive subscription updates and imports (overrides).**
 Fix a provider's nodes the same way every time (an SNI, certificate checks, a chain), drop or add
 nodes, or keep rules and groups across a Clash/Surge import: an override, not a profile edit.
@@ -172,6 +182,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Install, upgrade or remove Linker as a systemd service on a Linux server without a desktop, managed from a browser (needs root; plan it first with `--dry-run`) | `linker server install --password-stdin` · `linker server uninstall` · `linker server status` | — |
 | Add / edit / preview / update / remove a subscription | `linker sub add/set/preview/update/remove` | `add_subscription` / `set_subscription` / `preview_subscription` / `update_subscriptions` / `remove_subscription` |
 | Switch by network | `linker netpolicy set/remove` | `set_network_policy` / `remove_network_policy` |
+| A separate local port with its own routing (a sub-rule table, one policy, or the main rules; rule mode only) | `linker listener list/add/remove` | `list_listeners` / `set_listener` / `remove_listener` |
 | Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
 | Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
 | Is the Linker Helper (enhanced mode) installed and answering; install or remove it (needs sudo; only when the user asks) | `linker helper status` / `helper install` / `helper uninstall` | `status` (`helper`) |

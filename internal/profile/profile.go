@@ -56,6 +56,9 @@ const (
 	StrategyConsistentHashing = "consistent-hashing"
 )
 
+// DefaultBrowserListen is browser_listen when a profile sets none.
+const DefaultBrowserListen = "127.0.0.1:7891"
+
 // DefaultTestURL is used for latency tests when a group sets none.
 const DefaultTestURL = "https://www.gstatic.com/generate_204"
 
@@ -124,6 +127,13 @@ type Profile struct {
 	BrowserListen string `yaml:"browser_listen,omitempty" json:"browser_listen,omitempty"`
 	// Rules are Surge/Clash-style lines: TYPE,VALUE,POLICY[,OPTION].
 	Rules []string `yaml:"rules" json:"rules"`
+	// Listeners are extra local proxy ports, each with its own routing
+	// (Listener).
+	Listeners []Listener `yaml:"listeners,omitempty" json:"listeners,omitempty"`
+	// SubRules are named rule tables, in the syntax of Rules, that
+	// listeners and SUB-RULE rules use. A table without MATCH falls back
+	// to the main rules.
+	SubRules map[string][]string `yaml:"sub_rules,omitempty" json:"sub_rules,omitempty"`
 	// Nicknames are display names for nodes, by node name. They change
 	// only what people see; rules and groups keep using node names.
 	Nicknames map[string]string `yaml:"nicknames,omitempty" json:"nicknames,omitempty"`
@@ -336,7 +346,7 @@ func (p *Profile) applyDefaults() {
 		p.TestURL = DefaultTestURL
 	}
 	if p.BrowserListen == "" {
-		p.BrowserListen = "127.0.0.1:7891"
+		p.BrowserListen = DefaultBrowserListen
 	}
 	if len(p.DNS.Direct) == 0 {
 		p.DNS.Direct = []string{"system"}
@@ -379,6 +389,8 @@ type Resolved struct {
 	Nodes  []node.Node
 	Groups []ResolvedGroup
 	Rules  []Rule
+	// SubRules are the sub_rules tables, parsed and checked.
+	SubRules map[string][]Rule
 	// Sources is where each node comes from: LinesFromProfile or
 	// "subscription:<name>".
 	Sources map[string]string
@@ -806,32 +818,89 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 	hosts, dnsErrs := p.checkDNS(ruleSets)
 	r.Hosts = hosts
 	errs = append(errs, dnsErrs...)
-	for i, line := range p.Rules {
+	listeners := map[string]bool{}
+	for _, l := range p.Listeners {
+		listeners[l.Name] = true
+	}
+	// checkRule parses and checks one line of the rules (where "rules")
+	// or of a sub-rule table ("sub_rules.NAME").
+	checkRule := func(where string, i int, line string, last bool) (Rule, bool) {
 		rule, err := ParseRule(line)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("rules[%d] %q: %w", i, line, err))
-			continue
+			errs = append(errs, fmt.Errorf("%s[%d] %q: %w", where, i, line, err))
+			return rule, false
 		}
-		missing := ""
+		var bad error
 		rule.Walk(func(c Rule) {
-			if c.Type == RuleRuleSet && !ruleSets[c.Value] && missing == "" {
-				missing = c.Value
+			if bad != nil {
+				return
+			}
+			switch {
+			case c.Type == RuleRuleSet && !ruleSets[c.Value]:
+				bad = fmt.Errorf("unknown rule set %q", c.Value)
+			case c.Type == RuleInboundName && !listeners[c.Value]:
+				bad = fmt.Errorf("unknown listener %q", c.Value)
 			}
 		})
-		if missing != "" {
-			errs = append(errs, fmt.Errorf("rules[%d] %q: unknown rule set %q", i, line, missing))
-			continue
+		switch {
+		case bad != nil:
+		case rule.Type == RuleMatch && !last:
+			bad = errors.New("MATCH must be the last rule")
+		case rule.Type == RuleSubRule:
+			if _, ok := p.SubRules[rule.Sub]; !ok {
+				bad = fmt.Errorf("unknown sub-rule table %q", rule.Sub)
+			}
+		default:
+			if _, ok := names[rule.Policy]; !ok {
+				bad = fmt.Errorf("unknown policy %q", rule.Policy)
+			}
 		}
-		if rule.Type == RuleMatch && i != len(p.Rules)-1 {
-			errs = append(errs, fmt.Errorf("rules[%d] %q: MATCH must be the last rule", i, line))
-			continue
+		if bad != nil {
+			errs = append(errs, fmt.Errorf("%s[%d] %q: %w", where, i, line, bad))
+			return rule, false
 		}
-		if _, ok := names[rule.Policy]; !ok {
-			errs = append(errs, fmt.Errorf("rules[%d] %q: unknown policy %q", i, line, rule.Policy))
-			continue
-		}
-		r.Rules = append(r.Rules, rule)
+		return rule, true
 	}
+	var mainSubs []string
+	for i, line := range p.Rules {
+		if rule, ok := checkRule("rules", i, line, i == len(p.Rules)-1); ok {
+			r.Rules = append(r.Rules, rule)
+			if rule.Type == RuleSubRule {
+				mainSubs = append(mainSubs, rule.Sub)
+			}
+		}
+	}
+	if len(p.SubRules) > 0 {
+		r.SubRules = map[string][]Rule{}
+		edges := map[string][]string{}
+		for _, name := range slices.Sorted(maps.Keys(p.SubRules)) {
+			lines := p.SubRules[name]
+			if !listenerName.MatchString(name) {
+				errs = append(errs, fmt.Errorf("sub_rules %q: name must be 1-64 letters, digits, - or _, starting with a letter or digit", name))
+				continue
+			}
+			if names[name] != "" {
+				// A table and a policy with one name would make a listener's
+				// rules or policy ambiguous to people reading the profile.
+				errs = append(errs, fmt.Errorf("sub_rules %q: name already used by %s", name, names[name]))
+				continue
+			}
+			rules := make([]Rule, 0, len(lines))
+			for i, line := range lines {
+				if rule, ok := checkRule("sub_rules."+name, i, line, i == len(lines)-1); ok {
+					rules = append(rules, rule)
+					if rule.Type == RuleSubRule {
+						edges[name] = append(edges[name], rule.Sub)
+					}
+				}
+			}
+			r.SubRules[name] = rules
+		}
+		if err := subRuleCycle(mainSubs, edges); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	errs = append(errs, p.checkListeners(names)...)
 	errs = append(errs, validatePolicies(p.NetworkPolicies, r.Groups)...)
 	errs = append(errs, validateAndroid(p.Android)...)
 	if len(errs) > 0 {

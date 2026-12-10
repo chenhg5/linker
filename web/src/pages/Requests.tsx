@@ -31,11 +31,12 @@ function AppBadge({ app, size = 20 }: { app?: string; size?: number }) {
 }
 
 // layerText names where the matched rule comes from (an override, a
-// module, a temporary rule); nothing for your own rules.
+// module, a sub-rule table, a temporary rule); nothing for your own rules.
 function layerText(layer: string | undefined, t: T): string | undefined {
   if (!layer) return undefined;
   if (layer.startsWith("override:")) return t("layer.override", { name: layer.slice("override:".length) });
   if (layer.startsWith("module:")) return t("layer.module", { name: layer.slice("module:".length) });
+  if (layer.startsWith("sub_rules:")) return t("layer.subRules", { name: layer.slice("sub_rules:".length) });
   return t("layer.temporary");
 }
 

@@ -86,6 +86,10 @@ type ClashConfig struct {
 	Rules       []string         `yaml:"rules"`
 	// RuleProviders are remote rule lists that RULE-SET rules name.
 	RuleProviders map[string]map[string]any `yaml:"rule-providers"`
+	// Listeners are Clash Meta's extra inbounds; SubRules its named rule
+	// tables (sub-rules), which listeners (rule:) and SUB-RULE rules use.
+	Listeners []map[string]any    `yaml:"listeners"`
+	SubRules  map[string][]string `yaml:"sub-rules"`
 	// Hosts and DNS are kept as YAML nodes: their key order matters.
 	Hosts yaml.Node `yaml:"hosts"`
 	DNS   struct {
