@@ -80,6 +80,8 @@
 "chg.sub.changed_renamed" = "已儲存訂閱 {name}；{count} 個節點改了名";
 "chg.sub.removed" = "已刪除訂閱：{names}";
 "chg.sub.updated" = "訂閱已更新";
+"chg.subrules.removed" = "已刪除子規則表 {name}";
+"chg.subrules.set" = "已儲存子規則表 {name}（{count} 條規則）";
 "chg.sysproxy.off" = "系統代理已關閉";
 "chg.sysproxy.on" = "系統代理已設為 {addr}";
 "chg.temp.extended" = "{subject} 的臨時規則延長到 {until}";
@@ -553,6 +555,7 @@
 "rules.test.module" = "命中模組「{name}」的規則";
 "rules.test.port" = "連接埠";
 "rules.test.run" = "測試";
+"rules.test.subRule" = "在子規則表 {name} 中，第 {n} 條";
 "rules.test.temporary" = "命中臨時規則";
 "rules.test.uncertain" = "可能更早命中（無法離線判斷）：";
 "rules.title" = "規則";

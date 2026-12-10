@@ -183,6 +183,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Add / edit / preview / update / remove a subscription | `linker sub add/set/preview/update/remove` | `add_subscription` / `set_subscription` / `preview_subscription` / `update_subscriptions` / `remove_subscription` |
 | Switch by network | `linker netpolicy set/remove` | `set_network_policy` / `remove_network_policy` |
 | A separate local port with its own routing (a sub-rule table, one policy, or the main rules; rule mode only) | `linker listener list/add/remove` | `list_listeners` / `set_listener` / `remove_listener` |
+| Sub-rule tables for listeners and SUB-RULE (no final MATCH: falls back to the main rules) | `linker subrule list/set/remove` | `list_sub_rules` / `set_sub_rules` / `remove_sub_rules` |
 | Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
 | Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
 | Is the Linker Helper (enhanced mode) installed and answering; install or remove it (needs sudo; only when the user asks) | `linker helper status` / `helper install` / `helper uninstall` | `status` (`helper`) |

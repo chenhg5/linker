@@ -9,6 +9,7 @@ import { RuleEditor } from "../components/RuleEditor";
 import { TemporaryRules } from "../components/TemporaryRules";
 import { Modules } from "../components/Modules";
 import { RuleSets } from "../components/RuleSets";
+import { SubRules } from "../components/SubRules";
 import { EditOverride, OverrideMark } from "../components/Overrides";
 
 // Rule types read as quiet pills; a small dot tells the families apart.
@@ -17,6 +18,10 @@ const dot: Record<string, string> = {
   "PROCESS-NAME": "bg-accent2",
   "PROCESS-PATH": "bg-accent2",
   "IN-USER": "bg-accent2",
+  "IN-NAME": "bg-accent2",
+  "IN-PORT": "bg-accent2",
+  "IN-TYPE": "bg-accent2",
+  "SUB-RULE": "bg-accent",
   GEOIP: "bg-good",
   GEOSITE: "bg-good",
   "RULE-SET": "bg-good",
@@ -26,6 +31,9 @@ const dot: Record<string, string> = {
   OR: "bg-fg/60",
   NOT: "bg-fg/60",
 };
+
+// policyOf is where a rule sends traffic; a SUB-RULE hands it to a table.
+const policyOf = (r: Rule, t: T) => (r.type === "SUB-RULE" && r.sub ? t("sub2.enters", { name: r.sub }) : r.policy);
 
 function SourceTag({ source, t }: { source?: RuleSource; t: T }) {
   if (!source || source === "manual" || source === "final") return null;
@@ -105,6 +113,7 @@ function RuleTest({ onResult }: { onResult: (ex?: Explanation) => void }) {
                   </span>
                   {ex.rule && <span className="selectable break-all font-mono text-[11.5px]">{ex.rule}</span>}
                 </div>
+                {ex.sub_rule && <div className="mt-1 text-[11.5px] text-muted">{t("rules.test.subRule", { name: ex.sub_rule, n: ex.sub_index ?? 0 })}</div>}
                 <div className="mt-1 flex flex-wrap items-center gap-1">
                   {(ex.chain ?? [ex.policy]).map((c, i) => (
                     <span key={i} className="inline-flex items-center gap-1">
@@ -215,7 +224,7 @@ export default function Rules() {
           <OverrideMark text={t("ovr.mark.from", { name: r.override })} title={t("ovr.mark.readOnly", { name: r.override })} />
         </div>
       </td>
-      <td className="truncate whitespace-nowrap px-2 py-1.5 font-medium" title={r.policy}>{r.policy}</td>
+      <td className="truncate whitespace-nowrap px-2 py-1.5 font-medium" title={policyOf(r, t)}>{policyOf(r, t)}</td>
       <td className="whitespace-nowrap px-2 py-1.5 text-right">
         <button
           className="rounded px-1.5 py-0.5 text-[12px] text-accent2 hover:underline"
@@ -309,7 +318,7 @@ export default function Rules() {
           </div>
           {r.error && <div className="truncate text-[11px] text-bad">{r.error}</div>}
         </td>
-        <td className={`truncate whitespace-nowrap px-2 py-1.5 font-medium ${r.removed_by ? "text-muted line-through" : ""}`} title={r.policy}>{r.policy}</td>
+        <td className={`truncate whitespace-nowrap px-2 py-1.5 font-medium ${r.removed_by ? "text-muted line-through" : ""}`} title={policyOf(r, t)}>{policyOf(r, t)}</td>
         <td className="whitespace-nowrap px-2 py-1.5 text-right">
           <button className="btn-icon opacity-0 focus:opacity-100 group-hover:opacity-100" aria-label={`${t("rules.editBtn")} ${i}`} title={t("rules.editBtn")} onClick={() => openEditor({ rule: r, index: i })}>
             <Pencil size={12} />
@@ -385,6 +394,7 @@ export default function Rules() {
           </div>
         )}
         <p className="mt-3 text-[12px] text-muted">{t("rules.footHint")}</p>
+        <SubRules onChanged={reload} />
         <RuleSets onChanged={reload} />
       </div>
       {override && <EditOverride name={override} onClose={() => setOverride(undefined)} onSaved={() => (reload(), refresh())} />}

@@ -638,6 +638,21 @@ func routes(s *Service) http.Handler {
 		}
 		return s.RemoveListener(req)
 	})
+	h("GET /v1/sub-rules", func(r *http.Request) (any, error) { return s.SubRuleTables(), nil })
+	h("POST /v1/sub-rules/set", func(r *http.Request) (any, error) {
+		var req api.SubRuleSet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetSubRules(req)
+	})
+	h("POST /v1/sub-rules/remove", func(r *http.Request) (any, error) {
+		var req api.SubRuleRemove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveSubRules(req)
+	})
 	h("GET /v1/overrides", func(r *http.Request) (any, error) {
 		return s.Overrides(r.URL.Query().Get("secrets") == "true"), nil
 	})

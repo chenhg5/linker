@@ -275,6 +275,7 @@ rules:
     await interactions(browser, base, api, shots);
     await languageAndKeys(browser, base, api, shots);
     await ruleSets(browser, base, api, shots);
+    await listenersAndSubRules(browser, base, api, shots);
     if (fs.readFileSync(sourceFile, "utf8") !== sourceBody || fs.statSync(sourceFile).mtimeMs !== sourceMTime) bad("migration source stays read-only", "source bytes or modification time changed");
     else ok("migration source stays read-only");
     if (ALL_SHOTS) await sidebarShots(browser, base, shots);
@@ -2370,6 +2371,139 @@ async function ruleSets(browser, base, api, shots) {
     const now = await api("GET", "/v1/profile?secrets=true").catch(() => undefined);
     if (now) await api("PUT", "/v1/profile", { yaml: saved.yaml, revision: now.revision }).catch(() => {});
     lists.close();
+  }
+}
+
+// listenersAndSubRules: a sub-rule table made on the Rules page, checked
+// before it is saved; a listener on it made in Settings › Advanced, with
+// the warning for a port open to other devices without a password, and
+// its password never shown.
+async function listenersAndSubRules(browser, base, api, shots) {
+  const PASSWORD = "smk9listenerPw31";
+  const saved = await api("GET", "/v1/profile?secrets=true");
+  const port = await freePort();
+  const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "listeners");
+  const go = async (hash) => {
+    await page.evaluate((h) => (location.hash = h), hash);
+    await page.reload();
+    await page.waitForSelector("main h1");
+  };
+  // Settings loads before it shows the Advanced section: wait for it.
+  const openAdvanced = async (pg = page) => {
+    await pg.waitForSelector("[data-advanced-network]", { state: "attached", timeout: 8000 });
+    await pg.evaluate(() => document.querySelector("[data-advanced-network]")?.setAttribute("open", ""));
+  };
+  try {
+    const card = page.locator("main [data-sub-rules]");
+    await step(page, problems, shots, "sub-rules: a new table without MATCH says it falls back, and saves", async () => {
+      await go("rules");
+      await card.waitFor({ timeout: 8000 });
+      await card.locator("[data-sub-rules-new]").click();
+      await card.getByLabel("Name").fill("smoke-work");
+      await card.locator("[data-sub-rules-text]").fill("DOMAIN-SUFFIX,corp.example.com,DIRECT\nNETWORK,udp,REJECT");
+      await card.locator("[data-sub-rules-fallback]").getByText("falls back to the main rules").waitFor({ timeout: 3000 });
+      await card.locator("[data-sub-rules-save]").click();
+      await card.locator('[data-sub-rules-tab="smoke-work"]').waitFor({ timeout: 8000 });
+      const ts = await api("GET", "/v1/sub-rules");
+      const w = ts.find((x) => x.name === "smoke-work");
+      if (!w || w.rules.length !== 2) throw new Error(`saved ${JSON.stringify(ts)}`);
+    });
+    await step(page, problems, shots, "sub-rules: a wrong line is refused before saving, and said so", async () => {
+      await card.locator('[data-sub-rules-tab="smoke-work"]').click();
+      await card.locator("[data-sub-rules-text]").fill("MATCH,DIRECT\nNETWORK,udp,REJECT");
+      await card.locator("[data-sub-rules-save]").click();
+      await card.locator("[data-sub-rules-problem]").getByText("MATCH must be the last rule").waitFor({ timeout: 5000 });
+      // The refused dry run is expected (422 and its console line).
+      const rest = problems.filter((p) => !/status of 422/.test(p));
+      problems.length = 0;
+      problems.push(...rest);
+      const w = (await api("GET", "/v1/sub-rules")).find((x) => x.name === "smoke-work");
+      if (w.rules[0] !== "DOMAIN-SUFFIX,corp.example.com,DIRECT") throw new Error("the wrong table was saved");
+      await card.getByRole("button", { name: "Cancel" }).click();
+    });
+    const sec = page.locator("main [data-listeners]");
+    await step(page, problems, shots, "listeners: open without a password warns; saved on the sub-rule table", async () => {
+      await go("settings");
+      await openAdvanced();
+      await sec.locator("[data-listener-add]").click();
+      const form = sec.locator("[data-listener-form]");
+      await form.getByLabel("Name").fill("smoke-lis");
+      await form.getByLabel("Address").fill(`0.0.0.0:${port}`);
+      await form.locator("[data-listener-form-warning]").getByText("without a password").waitFor({ timeout: 3000 });
+      // Saved on this computer only: a test opens no port to the network.
+      await form.getByLabel("Address").fill(`127.0.0.1:${port}`);
+      if (await form.locator("[data-listener-form-warning]").count()) throw new Error("warning for a loopback address");
+      await form.getByRole("radio", { name: "Sub-rule table" }).or(form.getByRole("button", { name: "Sub-rule table" })).first().click();
+      await form.getByLabel("Table").selectOption("smoke-work");
+      await form.getByLabel("User").fill("me");
+      await form.getByLabel("Password").fill(PASSWORD);
+      await form.locator("[data-listener-save]").click();
+      await sec.locator('[data-listener="smoke-lis"]').waitFor({ timeout: 8000 });
+      const l = (await api("GET", "/v1/listeners")).listeners.find((x) => x.name === "smoke-lis");
+      if (!l || l.rules !== "smoke-work" || l.users?.[0]?.password !== "***") throw new Error(`saved ${JSON.stringify(l)}`);
+      const real = (await api("GET", "/v1/listeners?secrets=true")).listeners.find((x) => x.name === "smoke-lis");
+      if (real.users[0].password !== PASSWORD) throw new Error("the password was not saved");
+      if ((await page.content()).includes(PASSWORD)) throw new Error("the page shows the password");
+    });
+    await step(page, problems, shots, "listeners: editing keeps the hidden password", async () => {
+      await sec.getByRole("button", { name: "Edit smoke-lis" }).click();
+      const form = sec.locator("[data-listener-form]");
+      await form.getByRole("button", { name: "One policy" }).or(form.getByRole("radio", { name: "One policy" })).first().click();
+      await form.locator("[data-listener-save]").click();
+      await until(async () => (await api("GET", "/v1/listeners")).listeners.find((x) => x.name === "smoke-lis")?.policy, "the policy to be saved");
+      const real = (await api("GET", "/v1/listeners?secrets=true")).listeners.find((x) => x.name === "smoke-lis");
+      if (real.users[0].password !== PASSWORD) throw new Error("editing lost the password");
+      for (const theme of THEMES)
+        for (const width of WIDTHS) {
+          const p2 = await newPage(browser, base, theme, width, () => `listeners ${theme} ${width}`);
+          try {
+            await p2.page.evaluate(() => (location.hash = "settings"));
+            await p2.page.reload();
+            await p2.page.waitForSelector("main h1");
+            await openAdvanced(p2.page);
+            const s2 = p2.page.locator("main [data-listeners]");
+            await s2.locator('[data-listener="smoke-lis"]').waitFor({ timeout: 8000 });
+            await s2.locator("[data-listener-add]").click();
+            await s2.getByLabel("Address").fill("0.0.0.0:7920");
+            await s2.locator("[data-listener-form-warning]").waitFor({ timeout: 3000 });
+            await s2.screenshot({ path: path.join(shots, `listeners-${theme}-${width}.png`) });
+            await p2.page.evaluate(() => (location.hash = "rules"));
+            await p2.page.reload();
+            const c2 = p2.page.locator("main [data-sub-rules]");
+            await c2.locator('[data-sub-rules-tab="smoke-work"]').click();
+            await c2.locator("[data-sub-rules-fallback]").waitFor({ timeout: 5000 });
+            await c2.screenshot({ path: path.join(shots, `sub-rules-${theme}-${width}.png`) });
+            const wide = await overflow(p2.page);
+            if (wide.length) throw new Error(`${theme} ${width}: scrolls sideways: ${wide.join(", ")}`);
+            if (p2.problems.length) throw new Error(`${theme} ${width}: ${p2.problems.join("; ")}`);
+          } finally {
+            await p2.ctx.close();
+          }
+        }
+    });
+    await step(page, problems, shots, "sub-rules: a table a listener uses is not deleted", async () => {
+      await go("settings");
+      await openAdvanced();
+      await sec.getByRole("button", { name: "Edit smoke-lis" }).click();
+      const form = sec.locator("[data-listener-form]");
+      await form.getByRole("button", { name: "Sub-rule table" }).or(form.getByRole("radio", { name: "Sub-rule table" })).first().click();
+      await form.getByLabel("Table").selectOption("smoke-work");
+      await form.locator("[data-listener-save]").click();
+      await until(async () => (await api("GET", "/v1/listeners")).listeners.find((x) => x.name === "smoke-lis")?.rules, "the table to be saved");
+      await go("rules");
+      await card.locator('[data-sub-rules-tab="smoke-work"]').click();
+      await card.getByRole("button", { name: "Delete table" }).click();
+      await card.locator("[data-sub-rules-problem]").getByText("still in use").waitFor({ timeout: 5000 });
+      // The refused removal is expected (422 and its console line).
+      const rest = problems.filter((p) => !/status of 422/.test(p));
+      problems.length = 0;
+      problems.push(...rest);
+      if (!(await api("GET", "/v1/sub-rules")).some((x) => x.name === "smoke-work")) throw new Error("deleted anyway");
+    });
+  } finally {
+    await ctx.close();
+    const now = await api("GET", "/v1/profile?secrets=true").catch(() => undefined);
+    if (now) await api("PUT", "/v1/profile", { yaml: saved.yaml, revision: now.revision }).catch(() => {});
   }
 }
 

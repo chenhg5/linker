@@ -1712,6 +1712,42 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "subrule", Verb: "list", Summary: "list sub-rule tables (named rule tables that listeners and SUB-RULE rules use) with their rules and users",
+			Run: get[[]api.SubRuleTable]("/v1/sub-rules"), Human: humanSubRules,
+		},
+		{
+			Noun: "subrule", Verb: "set", DryRun: true,
+			Summary: "add a sub-rule table or replace its rules (in the syntax of rules; without a final MATCH, what it does not match falls back to the main rules); saves a recovery point first",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "table name (letters, digits, - or _)"},
+				{Name: "rule", Kind: KindStrings, Usage: "a rule line, in order (repeatable)"},
+				{Name: "file", Kind: KindString, Usage: "rule lines, one per line (- for stdin); instead of --rule"},
+			},
+			Example:  "linker subrule set --name work --rule DOMAIN-SUFFIX,corp.example.com,DIRECT --rule MATCH,Proxy --dry-run",
+			Examples: []string{"linker subrule set --name work --file work-rules.txt"},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				rules := e.Strs("rule")
+				if e.Str("file") != "" {
+					text, err := readInput(e, "file", "")
+					if err != nil {
+						return nil, err
+					}
+					rules = append(rules, strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")...)
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/sub-rules/set", api.SubRuleSet{Name: e.Str("name"), Rules: rules, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "subrule", Verb: "remove", DryRun: true,
+			Summary: "remove a sub-rule table; refused, listing them, while listeners or SUB-RULE rules still use it",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "table name"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/sub-rules/remove", api.SubRuleRemove{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "override", Verb: "list", Summary: "list overrides (your changes to subscription nodes, groups and rules, kept through updates and imports): scope, on/off, warnings",
 			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "include the secrets of nodes overrides add, and header values"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
@@ -2988,6 +3024,32 @@ func humanExplain(w io.Writer, v any) {
 			rule += "  (" + s.Note + ")"
 		}
 		fmt.Fprintf(w, "  %3d %-9s %s\n", s.Index, s.Result, rule)
+	}
+}
+
+func humanSubRules(w io.Writer, v any) {
+	ts := v.([]api.SubRuleTable)
+	if len(ts) == 0 {
+		fmt.Fprintln(w, "no sub-rule tables")
+	}
+	for _, t := range ts {
+		used := []string{}
+		for _, l := range t.Listeners {
+			used = append(used, "listener "+l)
+		}
+		if t.SubRules > 0 {
+			used = append(used, fmt.Sprintf("%d SUB-RULE rule(s)", t.SubRules))
+		}
+		if len(used) == 0 {
+			used = append(used, "unused")
+		}
+		fmt.Fprintf(w, "%s (%s)\n", t.Name, strings.Join(used, ", "))
+		for i, r := range t.Rules {
+			fmt.Fprintf(w, "  %3d %s\n", i, r)
+		}
+		if n := len(t.Rules); n == 0 || !strings.HasPrefix(strings.ToUpper(t.Rules[n-1]), "MATCH,") {
+			fmt.Fprintln(w, "      (no MATCH: falls back to the main rules)")
+		}
 	}
 }
 

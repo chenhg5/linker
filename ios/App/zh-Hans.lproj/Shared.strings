@@ -80,6 +80,8 @@
 "chg.sub.changed_renamed" = "已保存订阅 {name}；{count} 个节点改了名";
 "chg.sub.removed" = "已删除订阅：{names}";
 "chg.sub.updated" = "订阅已更新";
+"chg.subrules.removed" = "已删除子规则表 {name}";
+"chg.subrules.set" = "已保存子规则表 {name}（{count} 条规则）";
 "chg.sysproxy.off" = "系统代理已关闭";
 "chg.sysproxy.on" = "系统代理已设为 {addr}";
 "chg.temp.extended" = "{subject} 的临时规则延长到 {until}";
@@ -553,6 +555,7 @@
 "rules.test.module" = "命中模块「{name}」的规则";
 "rules.test.port" = "端口";
 "rules.test.run" = "测试";
+"rules.test.subRule" = "在子规则表 {name} 中，第 {n} 条";
 "rules.test.temporary" = "命中临时规则";
 "rules.test.uncertain" = "可能更早命中（无法离线判断）：";
 "rules.title" = "规则";

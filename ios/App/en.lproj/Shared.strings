@@ -80,6 +80,8 @@
 "chg.sub.changed_renamed" = "Subscription {name} saved; {count, plural, one {# line renamed} other {# lines renamed}}";
 "chg.sub.removed" = "Subscriptions removed: {names}";
 "chg.sub.updated" = "Subscriptions updated";
+"chg.subrules.removed" = "Sub-rule table {name} removed";
+"chg.subrules.set" = "Sub-rule table {name} saved ({count, plural, one {# rule} other {# rules}})";
 "chg.sysproxy.off" = "System proxy off";
 "chg.sysproxy.on" = "System proxy set to {addr}";
 "chg.temp.extended" = "Temporary rule for {subject} now ends {until}";
@@ -553,6 +555,7 @@
 "rules.test.module" = "Matches a rule of module {name}";
 "rules.test.port" = "Port";
 "rules.test.run" = "Test";
+"rules.test.subRule" = "In sub-rule table {name}, rule {n}";
 "rules.test.temporary" = "Matches a temporary rule";
 "rules.test.uncertain" = "Could match earlier (not checked offline):";
 "rules.title" = "Rules";

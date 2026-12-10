@@ -196,7 +196,8 @@ export interface Rule {
   policy: string;
   no_resolve?: boolean;
   line: string;
-  conditions?: Rule[]; // AND, OR, NOT: their parts (rules without policy)
+  conditions?: Rule[]; // AND, OR, NOT: their parts (rules without policy); SUB-RULE: its condition
+  sub?: string; // SUB-RULE: the sub-rule table it enters (policy is empty)
   source?: RuleSource; // which page wrote it
   error?: string; // set when Linker cannot read the line
   removed_by?: string; // an override deletes it from the rules in force
@@ -219,6 +220,32 @@ export interface RuleTypeInfo {
   no_resolve?: boolean;
   logical?: boolean;
   max_conditions?: number;
+}
+
+// Listener: an extra local proxy port with its own routing (rules: a
+// sub-rule table, policy: one policy, neither: the main rules).
+export interface Listener {
+  name: string;
+  type: "mixed" | "socks" | "http";
+  listen: string;
+  users?: { username: string; password: string }[]; // passwords are *** unless secrets
+  rules?: string;
+  policy?: string;
+}
+
+export interface ListenerList {
+  listeners: Listener[];
+  sub_rules: string[]; // table names
+  warnings?: string[]; // open to other devices without a password
+}
+
+// SubRuleTable: a named rule table that listeners and SUB-RULE rules use.
+// Without a final MATCH, what it does not match falls back to the main rules.
+export interface SubRuleTable {
+  name: string;
+  rules: string[];
+  listeners?: string[];
+  sub_rules?: number; // SUB-RULE rules that enter it
 }
 
 export interface RuleTypes {
@@ -302,6 +329,11 @@ export interface Explanation {
   // layer: the temporary rule (its id) or module (module:<name>) whose
   // rule matched; rule_index is then empty.
   layer?: string;
+  listener?: string; // the listener the request came in on
+  sub_rule?: string; // the sub-rule table whose rule matched (sub_index in it)
+  sub_index?: number;
+  fell_back?: boolean; // the listener's table matched nothing: the main rules decided
+  note?: string;
 }
 
 export interface ImportResult extends Change {
@@ -1027,6 +1059,12 @@ export const api = {
   dnsQuery: (name: string, type = "A") => call<DNSQueryResult>("POST", "/v1/dns/query", { name, type }),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
   network: () => call<NetworkInfo>("GET", "/v1/network"),
+  listeners: () => call<ListenerList>("GET", "/v1/listeners"),
+  setListener: (listener: Listener, dry_run = false) => call<Change>("POST", "/v1/listeners/set", { listener, dry_run }),
+  removeListener: (name: string) => call<Change>("POST", "/v1/listeners/remove", { name }),
+  subRules: () => call<SubRuleTable[]>("GET", "/v1/sub-rules"),
+  setSubRules: (name: string, rules: string[], dry_run = false) => call<Change>("POST", "/v1/sub-rules/set", { name, rules, dry_run }),
+  removeSubRules: (name: string) => call<Change>("POST", "/v1/sub-rules/remove", { name }),
   setNetworkPolicy: (policy: NetworkPolicy, here = false) => call<Change>("POST", "/v1/network/policies", { policy, here }),
   removeNetworkPolicy: (name: string) => call<Change>("POST", "/v1/network/policies", { remove: name }),
   setSubscription: (req: SubscriptionSet) => call<Change>("POST", "/v1/subscriptions/set", req),
