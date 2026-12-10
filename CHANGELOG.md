@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.3.26
+
+**Downloads.** `Linker_v0.3.26_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.26_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.26_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.26_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.26_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.26_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release adds extra proxy ports that each route by their own rules.
+
+- **Listeners:** open as many extra local proxy ports as you like (mixed HTTP+SOCKS5, SOCKS5 only or HTTP only) under **Settings › Advanced › Listeners**, or with `linker listener add`. Each port can use the main rules, its own sub-rule table, or send everything to one line or group, and can require a username and password. A port on an address other devices can reach without a password shows a warning. Listener rules apply in rule mode; in global and direct mode every port follows the mode.
+- **Sub-rule tables:** named rule lists, edited on the **Rules** page (switch between tables) or with `linker subrule`. A table without a final `MATCH` falls back to the main rules. New rule types: `IN-NAME` (listener), `IN-PORT`, `IN-TYPE` and `SUB-RULE,(condition),table` as in mihomo.
+- **Import:** Clash/mihomo configs bring their `listeners` (mixed, socks, http) and `sub-rules`; other listener types are listed as dropped with the reason. Listeners count as this computer's settings: an import keeps yours unless you choose the config's.
+- **Rule test** (`linker route explain --listener NAME` or `--in-port N`) shows which listener, sub-rule table and rule a request uses. The API and MCP tools cover listeners and sub-rule tables too.
+
+**中文**
+
+**下载。** `Linker_v0.3.26_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.26_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.26_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.26_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`Linker_v0.3.26_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.26_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版新增可以各自按规则分流的额外代理端口。
+
+- **监听端口：** 在 **设置 › 高级 › 监听端口** 或用 `linker listener add` 开任意多个额外的本地代理端口（HTTP+SOCKS5 混合、仅 SOCKS5、仅 HTTP）。每个端口可以走主规则、自己的子规则表，或把所有连接交给某条线路或分组，也可以设置用户名和密码。其他设备能访问且没有密码的端口会显示警告。端口的规则只在规则模式下生效；全局和直连模式下所有端口都跟随模式。
+- **子规则表：** 命名的规则列表，在 **规则** 页（可在各表之间切换）或用 `linker subrule` 编辑。末尾没有 `MATCH` 的表会落回主规则。新增规则类型：`IN-NAME`（监听端口名）、`IN-PORT`、`IN-TYPE`，以及与 mihomo 相同的 `SUB-RULE,(条件),表名`。
+- **导入：** Clash/mihomo 配置里的 `listeners`（mixed、socks、http）和 `sub-rules` 会一起导入；其他类型的 listener 会列为未导入并说明原因。监听端口属于本机设置：导入时默认保留你现有的，除非你选择采用配置里的。
+- **规则测试**（`linker route explain --listener 名称` 或 `--in-port 端口`）会显示请求经过哪个监听端口、哪张子规则表、哪条规则。API 和 MCP 工具也支持监听端口和子规则表。
+
 ## v0.3.25
 
 **Downloads.** `Linker_v0.3.25_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.25_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.25_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.25_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). **New:** `Linker_v0.3.25_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.25_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
