@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.27
+
+**Downloads.** `Linker_v0.3.27_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.27_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.27_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.27_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.27_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.27_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes two Windows problems reported in #212 and #213.
+
+- **Window no longer freezes after a double click on the tray icon** (#212): with **Lightweight Window** on, clicking the tray icon again while the window was still opening could freeze the window and the tray for good (the core kept running). A click during opening now just brings up the window once it is ready.
+- **Fewer silent exits on Windows** (#213): Linker is now built with Go 1.26.12, which avoids a Go runtime crash seen while testing QUIC (Hysteria2) lines. Quitting and updating no longer crash or hang while the web view shuts down.
+- **Crash log:** if Linker ever ends because of a fatal error, the details are kept in `crash.log` in Linker's data folder, and diagnostics reports (`linker diag export`) include them, so a report can say what happened.
+
+**中文**
+
+**下载。** `Linker_v0.3.27_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.27_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.27_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.27_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`Linker_v0.3.27_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.27_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复 #212 和 #213 报告的两个 Windows 问题。
+
+- **双击托盘图标不再卡死窗口**（#212）：开着 **轻量窗口** 时，窗口还在打开过程中再点一次托盘图标，可能让窗口和托盘永久卡住（内核仍在运行）。现在打开过程中的点击只会在窗口就绪后把它显示出来。
+- **Windows 上更少无声退出**（#213）：Linker 改用 Go 1.26.12 构建，避开了测速 QUIC（Hysteria2）线路时出现的 Go 运行时崩溃。退出和更新时不再因网页视图关闭而崩溃或卡住。
+- **崩溃日志：** 如果 Linker 因严重错误退出，详细信息会保存在 Linker 数据文件夹的 `crash.log` 里，诊断报告（`linker diag export`）也会带上，方便说明发生了什么。
+
 ## v0.3.26
 
 **Downloads.** `Linker_v0.3.26_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.26_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.26_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.26_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.26_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.26_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
