@@ -59,7 +59,7 @@ TEAM=ABCDE12345 ios/scripts/testflight.sh            # archive and upload
 - `BUILD`, the build number, defaults to the UTC time (`YYYYMMDDHHMM`), so each upload is higher than the last. The version (`MARKETING_VERSION` in `project.yml`) is not changed.
 - The app is iPhone only for now (`TARGETED_DEVICE_FAMILY` 1 in `project.yml`); iPad returns once its layouts are tested.
 - Signing is automatic with `-allowProvisioningUpdates`. The script signs in with the Apple ID added in Xcode > Settings > Accounts, or with an App Store Connect API key when `ASC_KEY_ID`, `ASC_ISSUER_ID` and `ASC_KEY_PATH` (the `.p8` file) are set. The key needs the Admin role. Never commit the key.
-- Before uploading, the script checks that the archive holds all three bundles, each with its privacy manifest and the encryption answer. CI has no signing certificate, so it never archives or uploads.
+- Before uploading, the script checks that the archive holds all three bundles, each with its privacy manifest and without an encryption key in its Info.plist (the answer is given in App Store Connect). CI has no signing certificate, so it never archives or uploads.
 
 ### One-time setup (account holder)
 
@@ -95,7 +95,13 @@ External testing (anyone with a link, up to 10,000) needs Beta App Review. That 
 
 ### Export compliance
 
-**The answer:** `ITSAppUsesNonExemptEncryption` is `true` in the Info.plist of the app and both extensions.
+**The answer:** yes, the app uses non-exempt encryption. It is given in App Store Connect for each build, not in the Info.plists: an `ITSAppUsesNonExemptEncryption` of `true` without an approved `ITSEncryptionExportComplianceCode` makes the upload fail ("Invalid Export Compliance Code"). After a build is processed, TestFlight shows it as *Missing Compliance*; open it and answer:
+
+1. Does the app use encryption? **Yes.**
+2. Which algorithms? **Standard encryption algorithms instead of, or in addition to, the encryption within Apple's operating system.**
+3. Will it be available in France? **No** (see below).
+
+Apple then releases the build to testers.
 
 **Why it is not exempt:** Linker's core implements encryption in its own code, not only through Apple's system frameworks: TLS 1.3 and REALITY, QUIC, AES-GCM, ChaCha20-Poly1305, X25519, WireGuard (Noise) and Shadowsocks AEAD. Its purpose is to encrypt and tunnel the user's traffic. Apple's exempt cases cover encryption limited to what Apple's operating system provides, or encryption used only for authentication and similar narrow purposes. A VPN fits neither. Copying `false` from an app that only uses HTTPS would be a wrong declaration.
 
@@ -103,7 +109,7 @@ External testing (anyone with a link, up to 10,000) needs Beta App Review. That 
 
 - **Algorithm type:** every algorithm is a published standard (IETF and similar), none proprietary. In App Store Connect choose *standard encryption algorithms instead of, or in addition to, the encryption within Apple's operating system*. Standard algorithms need no CCATS (US classification ruling).
 - **France:** Apple asks for an approved French encryption declaration (ANSSI) if the app is distributed on the App Store in France. Until one exists, leave France out of the app's availability.
-- **Compliance code:** Apple issues an `ITSEncryptionExportComplianceCode` only after it approves uploaded documentation. Add it to the Info.plists then, not before.
+- **Compliance code:** Apple issues an `ITSEncryptionExportComplianceCode` only after it approves uploaded documentation. Add it, with `ITSAppUsesNonExemptEncryption` `true`, to the three Info.plists then, not before; the upload check in `testflight.sh` must change with it.
 
 **United States (EAR):** the app is a mass-market encryption item (ECCN 5D992.c) exported under License Exception ENC, §740.17(b)(1). BIS requires an [annual self-classification report](https://www.bis.gov/learn-support/encryption-controls/annual-self-classification) for such items, unless a CCATS has been obtained for them:
 
