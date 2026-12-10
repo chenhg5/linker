@@ -555,6 +555,7 @@
 "rules.test.module" = "命中模块「{name}」的规则";
 "rules.test.port" = "端口";
 "rules.test.run" = "测试";
+"rules.test.subRule" = "在子规则表 {name} 中，第 {n} 条";
 "rules.test.temporary" = "命中临时规则";
 "rules.test.uncertain" = "可能更早命中（无法离线判断）：";
 "rules.title" = "规则";

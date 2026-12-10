@@ -555,6 +555,7 @@
 "rules.test.module" = "命中模組「{name}」的規則";
 "rules.test.port" = "連接埠";
 "rules.test.run" = "測試";
+"rules.test.subRule" = "在子規則表 {name} 中，第 {n} 條";
 "rules.test.temporary" = "命中臨時規則";
 "rules.test.uncertain" = "可能更早命中（無法離線判斷）：";
 "rules.title" = "規則";
