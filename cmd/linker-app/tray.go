@@ -44,12 +44,18 @@ type tray struct {
 	mu     sync.Mutex // guards the fields below (refresh runs on a ticker and after clicks)
 	next   *traymenu.Model
 	queued bool // a draw is waiting on the UI thread; it draws next
-	force  bool // a click asked: rebuild now if needed
-	shape  string
+	// drawing: a draw is running (on the UI thread, with mu released
+	// around menu calls); a draw that comes in meanwhile leaves it the
+	// newest model.
+	drawing bool
+	force   bool          // a click asked: rebuild now if needed
+	shape   string        // the drawn menu's shape
+	built   time.Time     // the last rebuild
+	cost    time.Duration // how long it took
+
+	// Owned by the running draw (paint) on the UI thread, not guarded by mu.
 	labels []string                // the drawn items' labels, as traymenu.Model.Labels lists them
 	items  []*application.MenuItem // the drawn items, in the same order
-	built  time.Time               // the last rebuild
-	cost   time.Duration           // how long it took
 	title  string
 	tip    string
 
@@ -163,31 +169,57 @@ func (t *tray) update(force bool) {
 	application.InvokeAsync(t.draw)
 }
 
-// draw runs on the UI thread.
+// draw runs on the UI thread. It holds t.mu only to take the newest model
+// and to note what it drew, never across a menu call: Wails menu calls can
+// run the UI thread's message loop (on Windows while a menu is open), and
+// a draw (or anything else that takes t.mu) handled there must not wait on
+// this one. A draw that comes in meanwhile returns at once; this one draws
+// the model it left.
 func (t *tray) draw() {
 	t.mu.Lock()
-	defer t.mu.Unlock()
-	m, force := *t.next, t.force
-	t.next, t.queued, t.force = nil, false, false
-	// Menu.Update rebuilds every native item, which redraws an open menu
-	// and its submenus and, for a large menu, keeps the UI thread busy:
-	// once a second that made menus flicker and lose the click, and could
-	// leave Linker unresponsive. Relabel in place when only labels changed
-	// (the speed, a latency); rebuild when the shape did, not more often
-	// than rebuildGap unless a click asked (a later tick catches up).
-	if shape := m.Shape(); shape == t.shape {
-		t.relabel(m.Labels())
-	} else if force || time.Since(t.built) >= t.rebuildGap() {
+	if t.drawing {
+		t.mu.Unlock()
+		return
+	}
+	t.drawing = true
+	for t.next != nil {
+		m, force := *t.next, t.force
+		t.next, t.queued, t.force = nil, false, false
+		// Menu.Update rebuilds every native item, which redraws an open
+		// menu and its submenus and, for a large menu, keeps the UI thread
+		// busy: once a second that made menus flicker and lose the click,
+		// and could leave Linker unresponsive. Relabel in place when only
+		// labels changed (the speed, a latency); rebuild when the shape
+		// did, not more often than rebuildGap unless a click asked.
+		step := traymenu.PlanDraw(t.shape, m.Shape(), force, time.Since(t.built), t.rebuildGap())
+		t.mu.Unlock()
+		t.paint(m, step)
+		t.mu.Lock()
+	}
+	t.drawing = false
+	t.mu.Unlock()
+}
+
+// paint draws m on the menu and the icon. Only draw calls it, one at a
+// time on the UI thread (t.drawing), so the drawn state (items, labels,
+// shape, title, tooltip) is its own while it runs.
+func (t *tray) paint(m traymenu.Model, step traymenu.DrawStep) {
+	if step == traymenu.DrawRebuild {
 		start := time.Now()
 		t.menu.Clear()
 		t.items = t.items[:0]
 		t.add(t.menu, m.Items)
 		t.menu.Update()
-		t.shape, t.labels = shape, m.Labels()
-		t.built, t.cost = time.Now(), time.Since(start)
-		if t.cost > 500*time.Millisecond {
-			log.Printf("tray: rebuilding the menu (%d items) took %v", len(t.items), t.cost.Round(time.Millisecond))
+		cost := time.Since(start)
+		if cost > 500*time.Millisecond {
+			log.Printf("tray: rebuilding the menu (%d items) took %v", len(t.items), cost.Round(time.Millisecond))
 		}
+		t.labels = m.Labels()
+		t.mu.Lock()
+		t.shape, t.built, t.cost = m.Shape(), time.Now(), cost
+		t.mu.Unlock()
+	} else {
+		t.relabel(m.Labels())
 	}
 	if m.Title != t.title {
 		t.icon.SetLabel(m.Title)

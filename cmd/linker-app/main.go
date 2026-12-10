@@ -23,6 +23,7 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/services/notifications"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/appshell"
 	"github.com/chenhg5/linker/internal/autostart"
 	"github.com/chenhg5/linker/internal/cli"
 	"github.com/chenhg5/linker/internal/client"
@@ -355,5 +356,17 @@ func run() error {
 		setJumpList(appLang())
 	}
 	appNotifier = newNotifier(ns, svc, win.inFront, show)
+	// A UI thread that stops answering (a deadlock such as #212) leaves
+	// the app frozen without a word: note where it is stuck in hang.log,
+	// which diagnostics include.
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		dog := &appshell.Watchdog{Every: appshell.WatchEvery, Limit: appshell.WatchLimit, Gap: appshell.WatchGap,
+			Post: application.InvokeAsync,
+			Report: func(stuck time.Duration) {
+				err := appshell.WriteHang(filepath.Join(home, "hang.log"), time.Now(), stuck)
+				log.Printf("the UI thread has not answered for %s: goroutine stacks written to hang.log (%v)", stuck.Round(time.Second), err)
+			}}
+		go dog.Run(ctx)
+	})
 	return app.Run()
 }

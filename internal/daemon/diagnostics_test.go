@@ -142,3 +142,36 @@ func TestReadCrashLogKeepsTheEnd(t *testing.T) {
 		t.Fatalf("got %d bytes, suffix ok %v", len(got), strings.HasSuffix(got, "fatal error: the end\n"))
 	}
 }
+
+// The desktop app's hang.log goes into the report like crash.log: its end,
+// cleaned the same way, and hang.txt in the zip.
+func TestDiagnosticsHang(t *testing.T) {
+	s, _ := logService(t)
+	s.mu.Lock()
+	s.updateLogSecrets()
+	s.mu.Unlock()
+	body := "=== 2026-01-02T03:04:05Z: the UI thread has not answered for 31s ===\ngoroutine 1 [semacquire]:\nmain.(*mainWindow).ensure(...) dial 203.0.113.5:443 password " + secretPassword + "\n"
+	if err := os.WriteFile(filepath.Join(s.home, "hang.log"), []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d := s.Diagnostics()
+	if !strings.Contains(d.Hang, "the UI thread has not answered for 31s") || !strings.Contains(d.Hang, "main.(*mainWindow).ensure") {
+		t.Fatalf("hang: %q", d.Hang)
+	}
+	if strings.Contains(d.Hang, secretPassword) || strings.Contains(d.Hang, "203.0.113.5") {
+		t.Fatalf("hang not cleaned: %q", d.Hang)
+	}
+	rec := httptest.NewRecorder()
+	InProcessHandler(s).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/v1/diagnostics?format=zip", nil))
+	z, err := zip.NewReader(bytes.NewReader(rec.Body.Bytes()), int64(rec.Body.Len()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, f := range z.File {
+		found = found || f.Name == "hang.txt"
+	}
+	if !found {
+		t.Fatal("no hang.txt in the zip")
+	}
+}

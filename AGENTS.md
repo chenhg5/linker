@@ -23,6 +23,7 @@ internal/api            JSON contract shared by daemon and clients
 internal/client         Go client for the daemon API
 internal/cli            command table, output, exit codes
 internal/integration    daemon + HTTP + client + CLI + real core in one process
+internal/appshell       the desktop app's logic that needs no Wails: window state, UI-thread watchdog (tested)
 ```
 
 Dependencies point inward: `node` and `profile` know nothing about sing-box; only `core/singbox` and `cmd/linker` import it.
@@ -53,6 +54,7 @@ Test desktop-app changes on a Mac with `make preview-app` ("Linker Preview": sep
 - **Platforms.** CI runs on Linux, macOS and Windows. Keep OS-specific code in `_darwin.go`, `_windows.go`, `_other.go` files.
 - **CLI design.** Commands are `noun verb` with long flags; JSON when stdout is not a terminal; structured errors with code, suggestion and retryable; distinct exit codes; `--dry-run` on state-changing commands. Commands are declared once in `internal/cli/commands.go`, which drives parsing, help and `linker schema`; keep it accurate.
 - **API changes.** Update `internal/api`, `docs/api.md` and the CLI together. Keep old clients working.
+- **Desktop app UI thread.** In `cmd/linker-app`, callbacks on the UI thread never block or wait, and no lock is held across a Wails call (`NewWithOptions`, `InvokeSync`, dialogs, menu updates): on Windows these run the message loop and can re-enter the same code (#212). New OS event handlers hand their work to a goroutine or `application.InvokeAsync`. The process ends only through `exitApp`. Logic that needs no Wails (window state, the UI-thread watchdog) lives in `internal/appshell` and `internal/traymenu`, where it is tested.
 - **sing-box upgrades.** Only `internal/compile` and `internal/core/singbox` should need changes. `TestCheckDefaultAndRichProfiles` runs every construct the compiler emits through the embedded sing-box; extend it when the compiler learns something new.
 - **Tests.** Prefer unit tests next to the code; use `internal/integration` for flows across daemon, API and CLI. Tests must not depend on `LINKER_HOME` or the user's real config (pass `--home` / temp dirs) and must not need internet access.
 - **Secrets.** Node passwords and UUIDs are secrets. Never log them; the API masks them unless asked (`?secrets=true`). Profile and cache files are written with mode 0600.

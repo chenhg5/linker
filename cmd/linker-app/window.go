@@ -5,12 +5,12 @@ import (
 	"log"
 	"net/url"
 	"slices"
-	"sync"
 	"time"
 
 	"github.com/wailsapp/wails/v3/pkg/application"
 	"github.com/wailsapp/wails/v3/pkg/events"
 
+	"github.com/chenhg5/linker/internal/appshell"
 	"github.com/chenhg5/linker/internal/autostart"
 	"github.com/chenhg5/linker/internal/daemon"
 )
@@ -23,20 +23,12 @@ type mainWindow struct {
 	svc  *daemon.Service
 	opts application.WebviewWindowOptions
 
-	mu sync.Mutex
-	w  *application.WebviewWindow
-	// gone is closed once a window closed in lightweight mode is really
-	// destroyed: a new one (same name) is built only after that.
-	gone chan struct{}
-	// building is set while a window is being built. Building runs with
-	// mu released: on Windows it pumps the UI thread's messages until the
-	// web view is ready, so a second tray click (or any show dispatched to
-	// the UI thread) re-enters ensure on that same thread (#212).
-	building bool
-	// pending is what show asked for while a window was being built: the
-	// builder shows the new window on that page once it is ready.
-	pending     bool
-	pendingPage string
+	// st is the window, whether one is being built or the last one is
+	// still being destroyed, and a show that came meanwhile (appshell.WinState). It
+	// never waits: ensure and show run on the UI thread too (tray clicks,
+	// InvokeAsync), where building pumps messages and can re-enter (#212)
+	// and where a closed window is destroyed.
+	st appshell.WinState[*application.WebviewWindow]
 }
 
 // trayWait is how long a silent start waits for a tray to show up.
@@ -59,31 +51,19 @@ func waitForTray(d time.Duration) bool {
 func startHidden(args []string) bool { return slices.Contains(args, autostart.HiddenArg) }
 
 // current is the window if it exists.
-func (m *mainWindow) current() *application.WebviewWindow {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.w
-}
+func (m *mainWindow) current() *application.WebviewWindow { return m.st.Current() }
 
 // ensure returns the window, building it (hidden or not, on page when
 // given) if there is none. built says it was just built. While another
-// call is building it (possibly further up this same thread's stack, see
-// building), ensure returns nil at once rather than wait.
+// call is building it (possibly further up this same thread's stack), or
+// the last one is still being destroyed, ensure returns nil at once rather
+// than wait; a call that wants the window shown (not hidden) is noted and
+// shown by whoever finishes.
 func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWindow, built bool) {
-	m.mu.Lock()
-	for m.w != nil && m.gone != nil { // the last window is still going
-		gone := m.gone
-		m.mu.Unlock()
-		<-gone
-		m.mu.Lock()
-	}
-	if m.w != nil || m.building {
-		w = m.w
-		m.mu.Unlock()
+	w, act := m.st.Begin(!hidden, page)
+	if act != appshell.Build {
 		return w, false
 	}
-	m.building = true
-	m.mu.Unlock()
 	o := m.opts
 	o.Hidden = hidden
 	if page != "" {
@@ -100,20 +80,15 @@ func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWin
 			return
 		}
 		if m.svc.LightweightWindow() {
-			// From here on, showing waits for this window to be gone
-			// rather than build a second one of the same name.
-			gone := make(chan struct{})
-			m.mu.Lock()
-			m.gone = gone
-			m.mu.Unlock()
+			// From here on, a show is noted rather than build a second
+			// window of the same name; it is done once this one is gone.
+			m.st.Closing(w)
 			// Hooks run before Wails destroys the window, off the GTK
 			// thread: end the web process there while the view exists.
 			var ended bool
 			application.InvokeSync(func() { ended = freeWebView(w.NativeWindow()) })
 			log.Printf("window closed (lightweight mode): web view freed (web process ended: %v); the tray and the core keep running", ended)
-			// Wails destroys the window after this hook; until it is gone
-			// from the app's windows, showing waits rather than build a
-			// second window of the same name.
+			// Wails destroys the window after this hook, on the UI thread.
 			go func() {
 				for i := 0; i < 250; i++ {
 					if _, ok := m.app.Window.GetByName(m.opts.Name); !ok {
@@ -121,51 +96,32 @@ func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWin
 					}
 					time.Sleep(20 * time.Millisecond)
 				}
-				m.mu.Lock()
-				if m.w == w {
-					m.w = nil
+				if show, page := m.st.Destroyed(w); show {
+					application.InvokeAsync(func() { m.show(page) })
 				}
-				m.gone = nil
-				m.mu.Unlock()
-				close(gone)
 			}()
 			return
 		}
 		w.Hide()
 		e.Cancel()
 	})
-	m.mu.Lock()
-	m.w, m.building = w, false
-	pending, pendingPage := m.pending, m.pendingPage
-	m.pending, m.pendingPage = false, ""
-	m.mu.Unlock()
-	if pending {
-		// A show arrived while building: it wants the window up.
-		m.present(w, pendingPage == "", pendingPage)
+	if present, page := m.st.Built(w); present {
+		// A show arrived while building (re-entered on this thread, or
+		// from another): it wants the window up, on its page if it named
+		// one (the window opened on the builder's page).
+		m.present(w, page == "", page)
 	}
 	return w, true
 }
 
 // show brings the window up, building it if needed, on page (a page id
 // such as "policies") when given; a window already built switches pages on
-// a "linker-go" event.
+// a "linker-go" event. When the window cannot be had now (being built, or
+// the last one still going) the show is done once it can.
 func (m *mainWindow) show(page string) {
-	w, built := m.ensure(false, page)
-	if w == nil {
-		// Another call is building the window: it shows it when ready.
-		m.mu.Lock()
-		if m.w == nil {
-			m.pending = true
-			if page != "" {
-				m.pendingPage = page
-			}
-			m.mu.Unlock()
-			return
-		}
-		w = m.w
-		m.mu.Unlock()
+	if w, built := m.ensure(false, page); w != nil {
+		m.present(w, built, page)
 	}
-	m.present(w, built, page)
 }
 
 // present shows and focuses w, switching it to page when given (a window
@@ -179,8 +135,7 @@ func (m *mainWindow) present(w *application.WebviewWindow, built bool, page stri
 }
 
 // toggle uses the current window, rebuilding it after lightweight close or
-// silent start when necessary. It runs off the UI thread like show: ensure
-// may wait for the old window to finish being destroyed on that thread.
+// silent start when necessary.
 func (m *mainWindow) toggle() {
 	if w := m.current(); w != nil && w.IsVisible() {
 		w.Hide()
