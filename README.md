@@ -52,6 +52,7 @@ Get packages and `SHA256SUMS` from **[the latest release](https://github.com/che
 | **Linux · x64 / ARM64 (Fedora)** | `Linker_<version>_linux_<arch>.rpm` | `sudo dnf install ./Linker_<version>_linux_<arch>.rpm`. Includes the `linker` CLI; updates come as new packages. Enhanced mode is not yet verified on Fedora (see below). |
 | **Linux · x64 / ARM64 (any distribution)** | `Linker_<version>_linux_<arch>.AppImage` | `chmod +x` it and run it; it updates itself. Use the CLI archive for `linker` on your `PATH`. |
 | **OpenWrt routers · arm64 / armv7 / x86-64** | `linker_<version>_openwrt_<arch>.ipk` | `opkg install` it on the router: it proxies the whole LAN. See [Linker on OpenWrt](docs/openwrt.md). |
+| **Android · phones and tablets (8.0 or newer)** | `Linker_<version>_android_arm64-v8a.apk` | Download it on the phone and open it to install (allow installs from your browser or file manager when asked). `_android_universal.apk` runs on any device. Linker runs as a VPN; newer APKs install over older ones and keep your lines. See [Linker for Android](android/README.md). |
 | **Linux server (no desktop) · x64 / ARM64** | `linker_<version>_linux_<arch>.tar.gz` | `sudo ./linker-linux-<arch> server install`: a systemd service you manage from a browser. See [Linker on a Linux server](docs/linux-server.md). |
 | **CLI · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` archives | Extract the binary and put it on your `PATH`. |
 
