@@ -1,9 +1,9 @@
 import { useState } from "react";
 import { Check, ChevronDown, Copy, MonitorSmartphone, RefreshCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { api, type Device } from "../api";
+import { api, type Device, type LAN } from "../api";
 import { useApp } from "../state";
-import { dateLocale, useT } from "../i18n";
+import { dateLocale, useT, type Key } from "../i18n";
 import { bytes } from "../format";
 import { PageHeader, Switch, usePoll, useToast } from "../components/ui";
 import { RouteControl, useRouteChoices } from "./Apps";
@@ -12,6 +12,66 @@ const load = async () => {
   const [lan, clients] = await Promise.all([api.lan(), api.devices()]);
   return { lan, clients };
 };
+
+// subnet is a.b.c.d/prefix of an IPv4 address's network.
+function subnet(ip: string, prefix: number) {
+  const n = ip.split(".").reduce((v, p) => v * 256 + Number(p), 0);
+  const net = prefix ? n - (n % 2 ** (32 - prefix)) : 0;
+  return `${[24, 16, 8, 0].map(b => Math.floor(net / 2 ** b) % 256).join(".")}/${prefix}`;
+}
+
+const REASONS = ["unsupported", "router_mode", "offline", "public_network", "no_lan_address", "core_stopped", "helper_outdated", "forwarding_failed"];
+
+// GatewayCard is gateway mode on this computer: devices that set it as
+// their gateway and DNS go through enhanced mode (docs/lan-devices.md).
+function GatewayCard({ g, busy, onSet, onTUN }: { g: NonNullable<LAN["desktop_gateway"]>; busy: boolean; onSet: (on: boolean) => void; onTUN: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const [pick, setPick] = useState("");
+  const addr = g.addresses?.find(a => a.ip === pick) ?? g.addresses?.[0];
+  const copy = async (v: string) => {
+    try { await navigator.clipboard.writeText(v); toast.ok(t("devices.copied")); } catch { toast.fail(t("devices.copyFailed")); }
+  };
+  const row = (label: string, value: string, hint?: string) => <div className="flex items-baseline justify-between gap-3 py-2">
+    <span className="text-[12px] text-muted">{label}</span>
+    <span className="min-w-0 text-right"><span className="select-text break-all font-mono text-[13px]">{value}</span>{hint && <span className="block text-[11px] text-muted">{hint}</span>}</span>
+  </div>;
+  return <section className="card overflow-hidden" data-testid="desktop-gateway">
+    <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
+      <h2 className="font-semibold">{t("devices.g.title")}</h2>
+      <Switch label={t("devices.g.title")} on={g.enabled} disabled={busy || !g.supported} onChange={onSet} />
+    </div>
+    <div className="space-y-3 px-5 py-4">
+      {!g.enabled ? <>
+        <p className="text-muted">{t("devices.g.off")}</p>
+        <p className="text-[12px] text-warn">{t("devices.g.trust")}</p>
+        <button className="btn-primary" disabled={busy || !g.supported} onClick={() => onSet(true)}>{t("devices.g.enable")}</button>
+      </> : g.reason === "needs_tun" ? <div className="space-y-2 rounded-xl bg-warn/10 px-3 py-2.5 text-[12px] text-warn" role="status">
+        <p>{t("devices.g.needsTun")}</p>
+        <button className="btn-primary h-8 text-[12px]" disabled={busy} onClick={onTUN}>{t("devices.g.tunOn")}</button>
+      </div> : !g.active ? <p className="rounded-xl bg-warn/10 px-3 py-2 text-[12px] text-warn" role="status">
+        {REASONS.includes(g.reason ?? "") ? t(`devices.g.why.${g.reason}` as Key, { detail: g.detail ?? "" }) : t("devices.g.why.core_stopped")}
+      </p> : addr && <>
+        <p>{t("devices.g.active")}</p>
+        {(g.addresses?.length ?? 0) > 1 && <select className="field max-w-full font-mono text-[12px]" aria-label={t("devices.address")} value={addr.ip} onChange={e => setPick(e.target.value)}>
+          {g.addresses!.map(a => <option key={a.ip} value={a.ip}>{a.ip} · {g.interface}</option>)}
+        </select>}
+        <div className="divide-y divide-line rounded-xl border border-line px-3">
+          {row(t("devices.g.ip"), "", t("devices.g.ipHint", { subnet: subnet(addr.ip, addr.prefix) }))}
+          {row(t("devices.g.mask"), addr.netmask)}
+          {row(t("devices.g.router"), addr.ip)}
+          {g.dns ? row(t("devices.g.dns"), addr.ip) : row(t("devices.g.dns"), "", t("devices.g.dnsOther"))}
+        </div>
+        <button className="btn-ghost" onClick={() => copy(addr.ip)}><Copy size={14} />{t("devices.g.copy")}</button>
+        {g.dns_error && <p className="rounded-xl bg-warn/10 px-3 py-2 text-[12px] text-warn" role="status">{t("devices.g.dnsError", { error: g.dns_error })}</p>}
+      </>}
+      {g.enabled && <>
+        <p className="text-[12px] leading-relaxed text-muted">{t("devices.g.limits")}</p>
+        <p className="text-[12px] leading-relaxed text-warn">{t("devices.g.trust")}</p>
+      </>}
+    </div>
+  </section>;
+}
 
 function endpoint(ip: string, port: number) {
   return `${ip.includes(":") ? `[${ip}]` : ip}:${port}`;
@@ -63,6 +123,23 @@ export default function Devices() {
     setBusy("gateway");
     try {
       const ch = await api.setGateway(on);
+      ch.warnings?.forEach(w => toast.fail(w));
+      reload(); refresh();
+    } catch (e) { toast.fail(e); } finally { setBusy(undefined); }
+  };
+  const dgw = !gw && lan?.desktop_gateway?.supported ? lan.desktop_gateway : undefined;
+  const setDesktopGateway = async (on: boolean) => {
+    setBusy("desktop-gateway");
+    try {
+      const ch = await api.setLANGateway(on);
+      ch.warnings?.forEach(w => toast.fail(w));
+      reload(); refresh();
+    } catch (e) { toast.fail(e); } finally { setBusy(undefined); }
+  };
+  const tunOn = async () => {
+    setBusy("tun");
+    try {
+      const ch = await api.setTUN(true);
       ch.warnings?.forEach(w => toast.fail(w));
       reload(); refresh();
     } catch (e) { toast.fail(e); } finally { setBusy(undefined); }
@@ -120,6 +197,7 @@ export default function Devices() {
           <p className="mt-2 text-[12px] leading-relaxed text-muted">{t("devices.limit")}</p>
         </div>}
       </section>}
+      {dgw && !error && <GatewayCard g={dgw} busy={!!busy} onSet={setDesktopGateway} onTUN={tunOn} />}
       {data && <section className="space-y-3">
         <div className="px-1"><h2 className="font-semibold">{t(gw ? "devices.r.clients" : "devices.clients")} <span className="ml-1 text-muted">{data.clients.devices.length}</span></h2><p className="mt-1 text-[12px] leading-relaxed text-muted">{t(gw ? "devices.r.scope" : "devices.scope")}</p></div>
         {status?.running && status.mode !== "rule" && <p className="px-1 text-[12px] text-warn">{t("devices.mode")}</p>}
