@@ -6,7 +6,7 @@
 
 This release lets you turn off update reminders.
 
-- **Update reminders:** a new switch, **Settings › General › Automatically check for and remind me of new versions**, is on by default. Turn it off and Linker no longer checks for new versions on its own, sends no notification and shows no new-version card; **Check for updates** still finds, downloads and installs a new version when you ask. From the command line: `linker settings set --update-reminders=false`.
+- **Update reminders:** a new switch, **Settings › General › Check for new versions automatically**, is on by default. Turn it off and Linker no longer checks for new versions on its own, sends no notification and shows no new-version card; **Check for updates** still finds, downloads and installs a new version when you ask. From the command line: `linker settings set --update-reminders=false`.
 - **"Don't remind me of this version"** is now remembered by Linker itself rather than by one window, so it holds in every window and in the browser. `linker update dismiss` does the same from the command line.
 
 **中文**
