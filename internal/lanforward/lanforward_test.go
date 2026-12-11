@@ -44,7 +44,7 @@ func TestEnableRestore(t *testing.T) {
 	if !b.on["a"] || !b.on["b"] || !journalExists(dir) {
 		t.Fatalf("enable: %v", b.on)
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, JournalFile)); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(dir, JournalFile)); fi.Mode().Perm() != 0o600 && os.PathSeparator == '/' {
 		t.Fatalf("journal mode %v", fi.Mode())
 	}
 	act, _ := Active(dir)
