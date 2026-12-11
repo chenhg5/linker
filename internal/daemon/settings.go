@@ -42,6 +42,7 @@ func (s *Service) Settings() api.Settings {
 	speed := !s.st.HideMenuBarSpeed
 	trusted := append([]string{}, s.st.QuickLinksTrusted...)
 	silent, light := !s.st.ShowAtLogin, s.st.LightweightWindow
+	out.UpdateReminders = ptrTo(!s.st.NoUpdateReminders)
 	s.mu.Unlock()
 	if s.appExe != "" {
 		out.MenuBarSpeed = &speed
@@ -181,6 +182,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	req := s.Settings()
 	req.LaunchAtLogin, req.MenuBarSpeed, req.QuickLinksTrusted, req.DNSHosts, req.DNSPolicy = p.LaunchAtLogin, p.MenuBarSpeed, p.QuickLinksTrusted, nil, nil
 	req.LaunchSilently, req.LightweightWindow = p.LaunchSilently, p.LightweightWindow
+	req.UpdateReminders = p.UpdateReminders
 	req.LogLevel = ""
 	if p.LogLevel != nil {
 		req.LogLevel = *p.LogLevel
@@ -332,6 +334,14 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		s.mu.Lock()
 		s.st.HideMenuBarSpeed = !*req.MenuBarSpeed
 		s.saveState()
+		s.mu.Unlock()
+	}
+	if req.UpdateReminders != nil && !req.DryRun {
+		s.mu.Lock()
+		if s.st.NoUpdateReminders == *req.UpdateReminders {
+			s.st.NoUpdateReminders = !*req.UpdateReminders
+			s.saveState()
+		}
 		s.mu.Unlock()
 	}
 	if (req.LaunchSilently != nil || req.LightweightWindow != nil) && !req.DryRun {

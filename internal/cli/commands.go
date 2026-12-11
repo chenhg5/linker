@@ -732,6 +732,7 @@ func init() {
 				{Name: "menu-bar-speed", Kind: KindOnOff, Usage: "speed next to the menu-bar icon (only when the Linker app runs)"},
 				{Name: "launch-silently", Kind: KindOnOff, Usage: "opened at login, start in the tray (menu bar) without the window (only when the Linker app runs)"},
 				{Name: "lightweight-window", Kind: KindOnOff, Usage: "closing the window frees it, leaving the tray and the core; opening it builds it again (only when the Linker app runs)"},
+				{Name: "update-reminders", Kind: KindOnOff, Usage: "look for new Linker releases by itself and say when one is out (on by default); off, `linker update check --force` and the app's Check button still look"},
 				{Name: "android-per-app", Kind: KindString, Usage: "Linker for Android: off, include (only --android-app apps use the VPN) or exclude (they go around it)", Enum: []string{"off", "include", "exclude"}},
 				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
 				{Name: "accent", Kind: KindString, Usage: "the accent colour of the app and the LAN web UI on this computer (default mist)", Enum: api.Accents},
@@ -822,7 +823,7 @@ func init() {
 					}
 					req.Android = &a
 				}
-				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "ipv6": &req.IPv6, "tun-strict-route": &req.TUNStrictRoute, "menu-bar-speed": &req.MenuBarSpeed, "launch-silently": &req.LaunchSilently, "lightweight-window": &req.LightweightWindow} {
+				for flag, dst := range map[string]**bool{"launch-at-login": &req.LaunchAtLogin, "tailscale-bypass": &req.TUNPreserveTailscale, "allow-lan": &req.AllowLAN, "ipv6": &req.IPv6, "tun-strict-route": &req.TUNStrictRoute, "menu-bar-speed": &req.MenuBarSpeed, "launch-silently": &req.LaunchSilently, "lightweight-window": &req.LightweightWindow, "update-reminders": &req.UpdateReminders} {
 					if v := e.Str(flag); v != "" {
 						b := v == "true"
 						if !b && v != "false" {
@@ -2065,6 +2066,26 @@ func init() {
 				default:
 					fmt.Fprintf(w, "Linker %s is up to date (latest %s)\n", u.Current, u.Latest)
 				}
+			},
+		},
+		{
+			Noun: "update", Verb: "dismiss", DryRun: true,
+			Summary: "stop reminding of a release (the app's new-version card); a later release reminds again",
+			Flags:   []FlagSpec{{Name: "version", Kind: KindString, Usage: "the release, e.g. v0.4.0 (default: the latest); \"\" stops none"}},
+			Example: "linker update dismiss --version v0.4.0",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				v := e.Str("version")
+				if !e.Has("version") {
+					var u api.UpdateInfo
+					if err := call(ctx, e, http.MethodGet, "/v1/update", nil, &u); err != nil {
+						return nil, err
+					}
+					if u.Latest == "" {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: "no release known yet", Suggestion: "run linker update check --force, or pass --version"}
+					}
+					v = u.Latest
+				}
+				return do[api.UpdateInfo](ctx, e, http.MethodPost, "/v1/update/dismiss", api.UpdateDismiss{Version: v, DryRun: dry(e)})
 			},
 		},
 		{

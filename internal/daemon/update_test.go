@@ -191,3 +191,86 @@ func TestUpdateDownloadProgressCancelAndFailures(t *testing.T) {
 		t.Fatalf("cancel after: %+v", i)
 	}
 }
+
+// With update reminders off Linker looks for releases only when asked
+// (force) and announces nothing; the dismissed release is kept on this
+// computer, across restarts.
+func TestUpdateReminders(t *testing.T) {
+	var asks atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asks.Add(1)
+		w.Write([]byte(`{"tag_name":"v9.0.0","html_url":"https://example/r","body":"notes","published_at":"2026-12-01T00:00:00Z","assets":[]}`))
+	}))
+	defer srv.Close()
+	old := version.Version
+	version.Version = "v0.3.0"
+	defer func() { version.Version = old }()
+	home := t.TempDir()
+	var on bool
+	s, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	announced := func() int {
+		n := 0
+		for _, e := range s.Events(100).Events {
+			if e.Code == api.EvUpdateAvailable {
+				n++
+			}
+		}
+		return n
+	}
+	if !*s.Settings().UpdateReminders {
+		t.Fatal("reminders are off by default")
+	}
+	off := false
+	if _, err := s.PatchSettings(api.SettingsPatch{UpdateReminders: &off}); err != nil {
+		t.Fatal(err)
+	}
+	info := s.UpdateInfo(context.Background(), false)
+	if asks.Load() != 0 || info.Reminders || info.Latest != "" {
+		t.Fatalf("reminders off: asked %d times, %+v", asks.Load(), info)
+	}
+	// Asked for (the Check button): it looks, says what it found, and
+	// announces nothing.
+	info = s.UpdateInfo(context.Background(), true)
+	if asks.Load() != 1 || !info.Newer || info.Latest != "v9.0.0" || announced() != 0 {
+		t.Fatalf("forced check with reminders off: asked %d, %+v, announced %d", asks.Load(), info, announced())
+	}
+	// Dismissed: kept, and a dry run changes nothing.
+	if i, err := s.DismissUpdate(context.Background(), api.UpdateDismiss{Version: "v9.0.0", DryRun: true}); err != nil || i.Dismissed != "v9.0.0" {
+		t.Fatalf("dry run: %+v %v", i, err)
+	}
+	if i := s.UpdateInfo(context.Background(), false); i.Dismissed != "" {
+		t.Fatalf("a dry run dismissed: %+v", i)
+	}
+	if _, err := s.DismissUpdate(context.Background(), api.UpdateDismiss{Version: "v9.0.0"}); err != nil {
+		t.Fatal(err)
+	}
+	s.Shutdown()
+	s2, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if i := s2.UpdateInfo(context.Background(), false); i.Reminders || i.Dismissed != "v9.0.0" || *s2.Settings().UpdateReminders {
+		t.Fatalf("after a restart: %+v", i)
+	}
+	// On again: it looks by itself and announces a new release.
+	yes := true
+	if _, err := s2.PatchSettings(api.SettingsPatch{UpdateReminders: &yes}); err != nil {
+		t.Fatal(err)
+	}
+	before := asks.Load()
+	if i := s2.UpdateInfo(context.Background(), false); !i.Reminders || asks.Load() != before+1 || !i.Newer {
+		t.Fatalf("reminders on: asked %d, %+v", asks.Load()-before, i)
+	}
+	n := 0
+	for _, e := range s2.Events(100).Events {
+		if e.Code == api.EvUpdateAvailable {
+			n++
+		}
+	}
+	if n != 1 {
+		t.Fatalf("announced %d times", n)
+	}
+}

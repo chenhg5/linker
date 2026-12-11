@@ -8,7 +8,7 @@ import { setGuideState } from "../onboarding";
 import { useT, type LangPref } from "../i18n";
 import { PageHeader, PageLoad, Segmented, Switch, useToast } from "../components/ui";
 import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
-import { UpdateRow } from "../components/Update";
+import { reloadUpdate, UpdateRow } from "../components/Update";
 import { DnsHosts, DnsLookup, DnsPolicyList } from "../components/DnsSettings";
 import { accents, chooseAccent, getAccent, getTheme, isAccent, setTheme, type Accent, type Theme } from "../theme";
 
@@ -285,6 +285,18 @@ export default function Settings() {
         <section className="card overflow-hidden">
           <div className="label border-b border-line px-5 py-2.5">{t("set.general")}</div>
           <UpdateRow />
+          {s.update_reminders !== undefined && (
+            <Row title={t("set.updateReminders")} hint={t("set.updateReminders.hint")}>
+              <Switch
+                label={t("set.updateReminders")}
+                on={s.update_reminders}
+                disabled={busy}
+                onChange={async (v) => {
+                  if (await save({ update_reminders: v })) reloadUpdate();
+                }}
+              />
+            </Row>
+          )}
           <Row title={t("set.lang")} hint={t("set.lang.hint")}>
             <Segmented<LangPref>
               value={pref}

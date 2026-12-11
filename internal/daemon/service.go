@@ -149,6 +149,12 @@ type state struct {
 	// window frees it. App preferences, so not in the profile.
 	ShowAtLogin       bool `json:"show_at_login,omitempty"`
 	LightweightWindow bool `json:"lightweight_window,omitempty"`
+	// NoUpdateReminders: the person turned off looking for and announcing
+	// new releases (settings update_reminders). UpdateDismissed is the
+	// release they chose not to be reminded of. Preferences of this
+	// computer, so not in the profile.
+	NoUpdateReminders bool   `json:"no_update_reminders,omitempty"`
+	UpdateDismissed   string `json:"update_dismissed,omitempty"`
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`

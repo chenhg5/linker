@@ -389,6 +389,7 @@ var tools = []tool{
 			"tun_preserve_tailscale": boolean("enhanced mode leaves Tailscale alone"), "launch_at_login": boolean("app only"), "menu_bar_speed": boolean("app only"),
 			"launch_silently":     boolean("app only: opened at login, start in the tray without the window"),
 			"lightweight_window":  boolean("app only: closing the window frees it (only the tray and the core stay)"),
+			"update_reminders":    boolean("look for new Linker releases by itself and announce them (default true); off, only a check asked for looks"),
 			"browser_listen":      str("the browser extension's local address, e.g. 127.0.0.1:7891; empty for none"),
 			"socks_listen":        str("an extra SOCKS5-only port, e.g. 127.0.0.1:7892; empty turns it off (with allow_lan, open to the LAN without a password)"),
 			"http_listen":         str("an extra HTTP-only port, e.g. 127.0.0.1:7893; empty turns it off (with allow_lan, open to the LAN without a password)"),

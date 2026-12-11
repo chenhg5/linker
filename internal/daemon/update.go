@@ -40,18 +40,21 @@ func (s *Service) updatesDir() string { return filepath.Join(s.home, "updates") 
 
 // UpdateInfo reports what Linker knows about releases, checking GitHub
 // first when force is set or the last check is older than UpdateEvery.
+// With update reminders off (settings update_reminders) only force checks.
 func (s *Service) UpdateInfo(ctx context.Context, force bool) api.UpdateInfo {
 	info := api.UpdateInfo{Current: version.Version}
+	reminders, dismissed := s.updateReminders()
+	info.Reminders, info.Dismissed = reminders, dismissed
 	if s.noUpdates != "" {
 		info.Disabled = s.noUpdates
 		return info
 	}
 	u := &s.update
 	u.mu.Lock()
-	due := force || u.checked.IsZero() || time.Since(u.checked) > UpdateEvery
+	due := force || (reminders && (u.checked.IsZero() || time.Since(u.checked) > UpdateEvery))
 	u.mu.Unlock()
 	if due {
-		s.checkUpdate(ctx)
+		s.checkUpdate(ctx, reminders)
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -77,7 +80,36 @@ func (s *Service) UpdateInfo(ctx context.Context, force bool) api.UpdateInfo {
 	return info
 }
 
-func (s *Service) checkUpdate(ctx context.Context) {
+// updateReminders reports the update_reminders setting and the release
+// dismissed.
+func (s *Service) updateReminders() (on bool, dismissed string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.st.NoUpdateReminders, s.st.UpdateDismissed
+}
+
+// DismissUpdate stops reminding of version (empty: of none). It answers
+// the update state.
+func (s *Service) DismissUpdate(ctx context.Context, req api.UpdateDismiss) (api.UpdateInfo, error) {
+	v := strings.TrimSpace(req.Version)
+	if !req.DryRun {
+		s.mu.Lock()
+		if s.st.UpdateDismissed != v {
+			s.st.UpdateDismissed = v
+			s.saveState()
+		}
+		s.mu.Unlock()
+	}
+	info := s.UpdateInfo(ctx, false)
+	if req.DryRun {
+		info.Dismissed = v
+	}
+	return info, nil
+}
+
+// checkUpdate asks GitHub for the latest release; announce says to tell
+// (an event and its notification) when a newer one turns up.
+func (s *Service) checkUpdate(ctx context.Context, announce bool) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	rel, err := update.Latest(cctx, s.downloadAny, s.updateAPI)
@@ -91,7 +123,7 @@ func (s *Service) checkUpdate(ctx context.Context) {
 	}
 	newly := u.rel == nil || u.rel.Tag != rel.Tag
 	u.rel, u.err = rel, ""
-	if newly && update.Newer(version.Version, rel.Tag) {
+	if newly && announce && update.Newer(version.Version, rel.Tag) {
 		s.eventCode("update", sum(api.EvUpdateAvailable, "Linker %s is out (this is %s)", "version", rel.Tag, "current", version.Version))
 	}
 }
