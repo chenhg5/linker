@@ -1859,6 +1859,73 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Settings › Version: reminders off hide the new-version card; a dismissed release is kept by the daemon", async () => {
+      // Releases are answered here; the setting itself is the daemon's.
+      const rel = { current: "v0.3.8", latest: "v9.0.0", notes: "- x", url: "https://example.invalid/r", asset: "Linker_v9.0.0_macos.dmg", can_install: true, newer: true };
+      let dismissedNow = "";
+      const dismissals = [];
+      const upd = async (r) => {
+        const what = new URL(r.request().url()).pathname;
+        if (what.endsWith("/dismiss")) {
+          dismissedNow = r.request().postDataJSON().version;
+          dismissals.push(dismissedNow);
+        }
+        const reminders = (await api("GET", "/v1/settings")).update_reminders;
+        return r.fulfill({ json: { ...rel, reminders, dismissed: dismissedNow } });
+      };
+      await page.route("**/v1/update**", upd);
+      const card = page.locator("[data-update-notice]");
+      const sw = page.getByRole("switch", { name: "Check for new versions automatically" });
+      try {
+        // A release this browser dismissed before is handed to the daemon
+        // once, and the browser forgets it.
+        await page.evaluate(() => localStorage.setItem("linker-update-dismissed", "v9.0.0"));
+        await page.goto(`${base}/#settings`);
+        await page.reload();
+        await until(async () => dismissals.includes("v9.0.0"), "the old dismissal handed over");
+        if (await page.evaluate(() => localStorage.getItem("linker-update-dismissed"))) throw new Error("the browser kept its copy");
+        await sleep(300);
+        if (await card.count()) throw new Error("the card shows for a dismissed release");
+        // Cleared: the card is back; its × dismisses through the daemon.
+        dismissedNow = "";
+        await page.reload();
+        await card.waitFor({ timeout: 8000 });
+        await card.getByRole("button", { name: "Don't remind me of this version" }).click();
+        await until(async () => (await card.count()) === 0, "the card to go");
+        if (dismissals[dismissals.length - 1] !== "v9.0.0") throw new Error(`dismissals: ${dismissals}`);
+        // Reminders off: no card for a newer release, and the setting sticks.
+        dismissedNow = "";
+        await page.reload();
+        await card.waitFor({ timeout: 8000 });
+        if ((await sw.getAttribute("aria-checked")) !== "true") throw new Error("reminders are off by default");
+        await sw.click();
+        await until(async () => (await api("GET", "/v1/settings")).update_reminders === false, "reminders off saved");
+        await until(async () => (await card.count()) === 0, "the card to go with reminders off");
+        // The Version row still says what is known and offers the update.
+        if (!(await page.locator("main [data-update]").innerText()).includes("New version v9.0.0")) throw new Error("the Version row lost the release");
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const p2 = await newPage(browser, base, theme, width, () => `update reminders ${theme} ${width}`);
+            try {
+              await p2.page.route("**/v1/update**", upd);
+              await p2.page.evaluate(() => (location.hash = "settings"));
+              await p2.page.reload();
+              const row = p2.page.getByRole("switch", { name: "Check for new versions automatically" });
+              await row.waitFor({ timeout: 8000 });
+              await p2.page.locator("main [data-update]").locator("..").screenshot({ path: path.join(shots, `update-reminders-${theme}-${width}.png`) });
+              if (await p2.page.locator("[data-update-notice]").count()) throw new Error(`${theme} ${width}: the card shows with reminders off`);
+              const wide = await overflow(p2.page);
+              if (wide.length) throw new Error(`${theme} ${width}: ${wide.join("; ")}`);
+            } finally {
+              await p2.ctx.close();
+            }
+          }
+      } finally {
+        await api("PATCH", "/v1/settings", { update_reminders: true }).catch(() => {});
+        await page.unroute("**/v1/update**", upd);
+      }
+    });
+
     await step(page, problems, shots, "Settings: 繁體中文 switches the pages, font and <html lang>, and back", async () => {
       await go("settings");
       await page.locator("main button", { hasText: /^繁體中文$/ }).click();

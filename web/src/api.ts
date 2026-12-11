@@ -554,6 +554,7 @@ export interface Settings {
   menu_bar_speed?: boolean; // only in the app: speed next to the menu-bar icon
   launch_silently?: boolean; // only in the app: opened at login, start in the tray without the window
   lightweight_window?: boolean; // only in the app: closing the window frees it
+  update_reminders?: boolean; // look for new releases by itself and say so (default true)
   quick_links_trusted?: string[]; // only in the app: linker:// kinds that run without asking
   accent?: string; // the UI's accent colour (mist, sage, mint, clay, mono)
   accent_chosen?: boolean;
@@ -800,6 +801,8 @@ export interface UpdateInfo {
   // Why the last download failed, and its reason code (reason.update.*).
   download_error?: string;
   download_error_code?: string;
+  reminders?: boolean; // update_reminders: off, the new-version card stays away (older daemons: absent, on)
+  dismissed?: string; // the release not to remind of (POST /v1/update/dismiss)
 }
 
 export interface AppInfo {
@@ -1110,6 +1113,7 @@ export const api = {
   installUpdate: () => call<UpdateInfo>("POST", "/v1/update/install", {}),
   downloadUpdate: () => call<UpdateInfo>("POST", "/v1/update/download", {}),
   cancelUpdate: () => call<UpdateInfo>("POST", "/v1/update/cancel", {}),
+  dismissUpdate: (version: string) => call<UpdateInfo>("POST", "/v1/update/dismiss", { version }),
   systemProxy: (enabled: boolean) => call<Change>("POST", "/v1/system-proxy", { enabled }),
   groups: () => call<GroupState[]>("GET", "/v1/groups"),
   select: (group: string, member: string) => call<Change>("POST", "/v1/groups/select", { group, member }),

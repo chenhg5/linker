@@ -966,6 +966,12 @@ type Settings struct {
 	// MenuBarSpeed: nil when unchanged (PUT) or outside the app (GET).
 	LaunchSilently    *bool `json:"launch_silently,omitempty"`
 	LightweightWindow *bool `json:"lightweight_window,omitempty"`
+	// UpdateReminders: Linker checks for new releases by itself and says
+	// when one is out (default true). Off, only a check asked for looks
+	// (GET /v1/update?force=1, the app's Check button) and nothing is
+	// announced. A setting of this computer, not in the profile. Always in
+	// GET; nil in a PUT keeps it.
+	UpdateReminders *bool `json:"update_reminders,omitempty"`
 	// LogLevel is the least important level the log keeps: trace, debug,
 	// info (default), warn or error. Kept on this computer, not in the
 	// profile. GET reports the level in force (LINKER_CORE_LOG wins).
@@ -1009,6 +1015,7 @@ type SettingsPatch struct {
 	QuickLinksTrusted    *[]string                     `json:"quick_links_trusted,omitempty"`
 	LaunchSilently       *bool                         `json:"launch_silently,omitempty"`
 	LightweightWindow    *bool                         `json:"lightweight_window,omitempty"`
+	UpdateReminders      *bool                         `json:"update_reminders,omitempty"`
 	LogLevel             *string                       `json:"log_level,omitempty"`
 	// Android replaces the android section as a whole; per_app "off" with
 	// no apps removes it.
@@ -1363,6 +1370,20 @@ type UpdateInfo struct {
 	// download is not a failure.
 	DownloadError     string `json:"download_error,omitempty"`
 	DownloadErrorCode string `json:"download_error_code,omitempty"`
+	// Reminders: Linker looks for new releases by itself and says when one
+	// is out (settings update_reminders, on by default). Off, only a check
+	// asked for (force) looks; the app shows no new-version card.
+	Reminders bool `json:"reminders"`
+	// Dismissed is the release the person chose not to be reminded of
+	// (POST /v1/update/dismiss); the app's card stays away for it.
+	Dismissed string `json:"dismissed,omitempty"`
+}
+
+// UpdateDismiss is POST /v1/update/dismiss: do not remind of Version (a
+// later release reminds again); empty clears it.
+type UpdateDismiss struct {
+	Version string `json:"version"`
+	DryRun  bool   `json:"dry_run,omitempty"`
 }
 
 // LineSource is a source of lines: the lines added by hand (id "profile")

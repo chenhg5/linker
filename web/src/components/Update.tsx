@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { Fragment, useEffect, useSyncExternalStore, type ReactNode } from "react";
 import { ArrowUpCircle, Check, Loader2, X } from "lucide-react";
 import { api, type UpdateInfo } from "../api";
 import { goTo } from "../state";
@@ -6,15 +6,25 @@ import { updateFailure } from "../errors";
 import { useT } from "../i18n";
 import { Modal, useToast } from "./ui";
 
+// DISMISSED_KEY is where this browser kept the dismissed release before the
+// daemon did (update_dismissed): read once, handed to the daemon, removed.
 const DISMISSED_KEY = "linker-update-dismissed";
 const CHECK_EVERY = 30 * 60 * 1000;
 const WHILE_DOWNLOADING = 500;
 
-function dismissed(): string {
+function oldDismissed(): string {
   try {
     return localStorage.getItem(DISMISSED_KEY) || "";
   } catch {
     return "";
+  }
+}
+
+function forgetOldDismissed() {
+  try {
+    localStorage.removeItem(DISMISSED_KEY);
+  } catch {
+    /* nothing kept */
   }
 }
 
@@ -39,7 +49,15 @@ let users = 0;
 
 async function refresh(force = false) {
   try {
-    set({ info: await api.update(force) });
+    let info = await api.update(force);
+    // A release this browser dismissed before the daemon kept it: hand it
+    // over once (unless the daemon has one already), then forget it here.
+    const old = oldDismissed();
+    if (old && "reminders" in info) {
+      if (!info.dismissed) info = await api.dismissUpdate(old);
+      forgetOldDismissed();
+    }
+    set({ info });
   } catch {
     /* the daemon is away; the offline screen says so */
   }
@@ -59,6 +77,12 @@ function subscribe(l: () => void) {
     listeners.delete(l);
     if (--users === 0) clearTimeout(timer);
   };
+}
+
+// reloadUpdate reads the update state again (after update_reminders
+// changed), without asking GitHub.
+export function reloadUpdate() {
+  void refresh();
 }
 
 // openReleaseNotes shows "What's new in vX" (from the sidebar card, the
@@ -308,16 +332,17 @@ export function UpdateRow() {
 export function UpdateNotice() {
   const { t } = useT();
   const { info: u, step, download, restart } = useUpdate();
-  const [hidden, setHidden] = useState(dismissed);
+  const toast = useToast();
   const phase = phaseOf(u, step);
-  if (!u?.newer || !u.latest || u.disabled || (hidden === u.latest && phase === "newer")) return null;
-  const dismiss = () => {
+  // Reminders off (settings update_reminders): no card until a download
+  // the person started is under way or ready.
+  if (!u?.newer || !u.latest || u.disabled || (phase === "newer" && (u.reminders === false || u.dismissed === u.latest))) return null;
+  const dismiss = async () => {
     try {
-      localStorage.setItem(DISMISSED_KEY, u.latest!);
-    } catch {
-      /* not kept */
+      set({ info: await api.dismissUpdate(u.latest!) });
+    } catch (e) {
+      toast.fail(e);
     }
-    setHidden(u.latest!);
   };
   const pct = percent(u);
   return (

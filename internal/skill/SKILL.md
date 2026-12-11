@@ -208,6 +208,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Restore from a WebDAV backup (preview first; apply only what the person approved) | `linker webdav list` / `webdav restore --file <name>` then `linker profile restore --apply --preview <id>` | `list_webdav_backups` / `preview_profile_restore` (`webdav_file`) then `restore_profile` |
 | Install an update (only when the user asks) | `linker update install` (or `update download` first, which installs nothing) | `install_update {confirm: true}` |
 | Stop the update download under way | `linker update cancel` | `cancel_update` |
+| Stop reminders of new releases: all (`linker settings set --update-reminders=false`; a check asked for still works) or one release | `linker update dismiss --version vX.Y.Z` | `set_settings {update_reminders: false}` |
 
 Rule format: `TYPE,VALUE,POLICY`. `linker rule types` / `rule_types` lists the types (DOMAIN,
 DOMAIN-SUFFIX, PROCESS-NAME, SUBNET, AND/OR/NOT, ...). Policies are group names, node names,
