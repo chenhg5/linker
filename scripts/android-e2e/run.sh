@@ -61,6 +61,19 @@ sleep 2
 
 shot() { adb exec-out screencap -p > "$T/screens/$1.png"; }
 
+# wait_has TEXT [SECONDS]: TEXT shows on screen within SECONDS (default 15).
+# Lists such as Requests refresh on their own schedule: a check that reads
+# the screen once can run before the row it looks for is drawn.
+wait_has() {
+	n=${2:-15}
+	while [ "$n" -gt 0 ]; do
+		python3 "$HERE/ui.py" has "$1" && return 0
+		sleep 1
+		n=$((n - 1))
+	done
+	return 1
+}
+
 # fetch: one HTTP request from adb shell (com.android.shell) to the TEST-NET
 # address; prints the body when it arrived. stdin stays open a few seconds:
 # Android's nc quits when its input ends, before the answer arrives; the
@@ -239,9 +252,9 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 		python3 "$HERE/ui.py" tap "Filter by host, app or line" && adb shell input text "203.0.113.5"
 		# Search closes the keyboard, which would cover the bottom bar.
 		adb shell input keyevent KEYCODE_ENTER; sleep 3
-		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: search finds the request" || bad "Requests: request missing"
+		wait_has "203.0.113.5:18080" && ok "Requests: search finds the request" || bad "Requests: request missing"
 		python3 "$HERE/ui.py" tap Failed && sleep 3
-		python3 "$HERE/ui.py" has "203.0.113.5:18080" && ok "Requests: the failed request is under Failed" || bad "Requests: no failed request"
+		wait_has "203.0.113.5:18080" && ok "Requests: the failed request is under Failed" || bad "Requests: no failed request"
 		shot 6-requests-failed
 		# Close the details sheet with Back only if it opened: Back on the
 		# list would leave the app.
