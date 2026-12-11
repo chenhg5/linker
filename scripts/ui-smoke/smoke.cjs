@@ -276,6 +276,7 @@ rules:
     await languageAndKeys(browser, base, api, shots);
     await ruleSets(browser, base, api, shots);
     await listenersAndSubRules(browser, base, api, shots);
+    await desktopGateway(browser, base, api, shots);
     if (fs.readFileSync(sourceFile, "utf8") !== sourceBody || fs.statSync(sourceFile).mtimeMs !== sourceMTime) bad("migration source stays read-only", "source bytes or modification time changed");
     else ok("migration source stays read-only");
     if (ALL_SHOTS) await sidebarShots(browser, base, shots);
@@ -2438,6 +2439,62 @@ async function ruleSets(browser, base, api, shots) {
     const now = await api("GET", "/v1/profile?secrets=true").catch(() => undefined);
     if (now) await api("PUT", "/v1/profile", { yaml: saved.yaml, revision: now.revision }).catch(() => {});
     lists.close();
+  }
+}
+
+// desktopGateway: gateway mode on the Devices page. Turned on for real it
+// says enhanced mode is needed (the smoke profile has none); the working
+// state, with the values a phone sets, is drawn from a stubbed /v1/lan in
+// both themes and widths. Turned off again at the end.
+async function desktopGateway(browser, base, api, shots) {
+  const lan = await api("GET", "/v1/lan");
+  if (!lan.desktop_gateway?.supported || lan.gateway?.supported) return;
+  const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "desktop-gateway");
+  const card = page.locator('main [data-testid="desktop-gateway"]');
+  try {
+    await step(page, problems, shots, "gateway mode: off, it warns there is no password", async () => {
+      await page.evaluate(() => (location.hash = "devices"));
+      await page.reload();
+      await card.waitFor({ timeout: 8000 });
+      await card.getByText("Turn it on only on a network you trust").waitFor({ timeout: 3000 });
+    });
+    await step(page, problems, shots, "gateway mode: on without enhanced mode asks for it", async () => {
+      await card.getByRole("button", { name: "Turn on gateway mode" }).click();
+      await card.getByText("Gateway mode works through enhanced mode").waitFor({ timeout: 8000 });
+      await card.getByRole("button", { name: "Turn on enhanced mode" }).waitFor({ timeout: 3000 });
+      const g = (await api("GET", "/v1/lan")).desktop_gateway;
+      if (!g.enabled || g.active || g.reason !== "needs_tun") throw new Error(`status ${JSON.stringify(g)}`);
+    });
+    await step(page, problems, shots, "gateway mode: the switch turns it off", async () => {
+      await card.getByRole("switch", { name: "Gateway mode" }).click();
+      await card.getByRole("button", { name: "Turn on gateway mode" }).waitFor({ timeout: 8000 });
+      if ((await api("GET", "/v1/lan")).desktop_gateway.enabled) throw new Error("still on");
+    });
+  } finally {
+    await ctx.close();
+    await api("POST", "/v1/lan/gateway", { enabled: false }).catch(() => {});
+  }
+  const active = {
+    supported: true, enabled: true, active: true, interface: "en0", dns: false, dns_error: "listen udp 192.168.1.20:53: bind: address already in use",
+    addresses: [{ ip: "192.168.1.20", netmask: "255.255.255.0", prefix: 24 }, { ip: "10.0.0.5", netmask: "255.255.0.0", prefix: 16 }],
+  };
+  for (const theme of THEMES) for (const width of WIDTHS) {
+    const { ctx, page, problems } = await newPage(browser, base, theme, width, () => "desktop-gateway-shot");
+    await page.route("**/v1/lan", async (route) => {
+      const res = await route.fetch();
+      route.fulfill({ response: res, json: { ...(await res.json()), desktop_gateway: active } });
+    });
+    await step(page, problems, shots, `gateway mode: working, the values to set (${theme} ${width})`, async () => {
+      await page.evaluate(() => (location.hash = "devices"));
+      await page.reload();
+      const c = page.locator('main [data-testid="desktop-gateway"]');
+      await c.getByText("255.255.255.0").waitFor({ timeout: 8000 });
+      await c.getByText("an unused address in 192.168.1.0/24").waitFor({ timeout: 3000 });
+      await c.getByText("could not start on port 53").waitFor({ timeout: 3000 });
+      await c.scrollIntoViewIfNeeded();
+      await c.screenshot({ path: path.join(shots, `devices-gateway-${theme}-${width}.png`) });
+    });
+    await ctx.close();
   }
 }
 

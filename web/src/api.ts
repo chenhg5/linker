@@ -982,6 +982,7 @@ export const api = {
   lan: () => call<LAN>("GET", "/v1/lan"),
   routeDevice: (ip: string, via: string) => call<Change>("POST", "/v1/devices/route", { ip, via }),
   setGateway: (enabled: boolean) => call<Change>("POST", "/v1/gateway", { enabled }),
+  setLANGateway: (enabled: boolean) => call<Change>("POST", "/v1/lan/gateway", { enabled }),
   networkAudit: (targets: string[] = [], redact = true) => {
     const q = new URLSearchParams({redact: String(redact)});
     targets.forEach(t => q.append("target", t));
