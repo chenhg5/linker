@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.3.29
+
+**Downloads.** `Linker_v0.3.29_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.29_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.29_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.29_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.29_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.29_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release lets you turn off update reminders.
+
+- **Update reminders:** a new switch, **Settings › General › Check for new versions automatically**, is on by default. Turn it off and Linker no longer checks for new versions on its own, sends no notification and shows no new-version card; **Check for updates** still finds, downloads and installs a new version when you ask. From the command line: `linker settings set --update-reminders=false`.
+- **"Don't remind me of this version"** is now remembered by Linker itself rather than by one window, so it holds in every window and in the browser. `linker update dismiss` does the same from the command line.
+
+**中文**
+
+**下载。** `Linker_v0.3.29_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.29_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.29_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.29_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`Linker_v0.3.29_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.29_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版可以关闭更新提醒。
+
+- **更新提醒：** 新增开关 **设置 › 通用 › 自动检查并提醒新版本**，默认开启。关掉后 Linker 不再自己检查新版本，不发通知，也不显示新版本卡片；需要时点 **检查更新** 仍可找到、下载并安装新版本。命令行：`linker settings set --update-reminders=false`。
+- **「这个版本不再提醒」** 现在由 Linker 自己记住，而不是只记在某个窗口里，所有窗口和浏览器里都一致。命令行用 `linker update dismiss`。
+
 ## v0.3.28
 
 **Downloads.** `Linker_v0.3.28_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.28_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.28_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.28_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.28_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.28_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
