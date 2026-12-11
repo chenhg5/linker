@@ -1435,6 +1435,54 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "device", Verb: "gateway status", Summary: "gateway mode on this computer: whether LAN devices that use it as their gateway and DNS go through Linker, and which address they set",
+			Run: get[api.LAN]("/v1/lan"),
+			Human: func(w io.Writer, v any) {
+				g := v.(api.LAN).DesktopGateway
+				if g == nil {
+					fmt.Fprintln(w, "gateway mode is not available here")
+					return
+				}
+				state := "off"
+				switch {
+				case g.Active:
+					state = "on"
+				case g.Enabled:
+					state = "on, not active: " + g.Reason
+					if g.Detail != "" {
+						state += " (" + g.Detail + ")"
+					}
+				}
+				fmt.Fprintf(w, "gateway mode: %s\n", state)
+				for _, a := range g.Addresses {
+					fmt.Fprintf(w, "  devices: gateway and DNS %s, subnet mask %s (%s)\n", a.IP, a.Netmask, g.Interface)
+				}
+				if g.DNSError != "" {
+					fmt.Fprintf(w, "  DNS on port 53 is not served (%s); devices' DNS still works through this computer\n", g.DNSError)
+				}
+				if g.Enabled {
+					fmt.Fprintln(w, "  any device on this network that uses this computer as its gateway goes through Linker, without a password: only on a network you trust")
+				}
+			},
+		},
+		{
+			Noun: "device", Verb: "gateway on", DryRun: true,
+			Summary: "gateway mode: LAN devices (phones, TVs, consoles) that set this computer as their gateway and DNS go through Linker, all their TCP and UDP; needs enhanced mode; any device on the network can use it, so only on a network you trust",
+			Example: "linker device gateway on --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/lan/gateway", api.DesktopGatewaySet{Enabled: true, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
+			Noun: "device", Verb: "gateway off", DryRun: true,
+			Summary: "turn gateway mode off: IP forwarding and the LAN DNS go back as they were",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/lan/gateway", api.DesktopGatewaySet{Enabled: false, DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "gateway", Verb: "on", Summary: "router mode: capture every device on the LAN interfaces (Linux router, daemon as root)", DryRun: true,
 			Flags:   []FlagSpec{{Name: "interface", Kind: KindStrings, Usage: "LAN interface to capture; repeatable (default: the profile's, else br-lan)"}},
 			Example: "linker gateway on --dry-run",

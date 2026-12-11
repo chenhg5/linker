@@ -24,7 +24,17 @@ import (
 
 // Wire types, shared by Client and Handler.
 type (
-	startReq  struct{ Config []byte }
+	startReq struct {
+		Config []byte
+		// LANForwarding asks the Helper to turn IP forwarding on while the
+		// core runs (desktop gateway); older Helpers ignore it.
+		LANForwarding bool `json:"lan_forwarding,omitempty"`
+	}
+	// startResp answers /start: Forwarding is core.ForwardingOn, or why
+	// forwarding is not on, when it was asked for.
+	startResp struct {
+		Forwarding string `json:"forwarding,omitempty"`
+	}
 	selectReq struct{ Group, Member string }
 	testReq   struct {
 		Names     []string
@@ -83,6 +93,11 @@ const (
 
 // requestConfigCore is optional. The ordinary Core interface and wire schema
 // stay unchanged; privileged wrappers can consume connection-bound context.
+// forwardingConfigCore also turns IP forwarding on or back (the Helper).
+type forwardingConfigCore interface {
+	StartForwardingContext(ctx context.Context, config []byte, forward bool) (string, error)
+}
+
 type requestConfigCore interface {
 	CheckContext(context.Context, []byte) error
 	StartContext(context.Context, []byte) error
@@ -139,6 +154,10 @@ func Handler(c core.Core) http.Handler {
 		var q startReq
 		if err := dec(r, &q); err != nil {
 			return nil, err
+		}
+		if fc, ok := c.(forwardingConfigCore); ok {
+			fw, err := fc.StartForwardingContext(r.Context(), q.Config, q.LANForwarding)
+			return startResp{Forwarding: fw}, err
 		}
 		if contextual, ok := c.(requestConfigCore); ok {
 			return struct{}{}, contextual.StartContext(r.Context(), q.Config)
@@ -429,6 +448,14 @@ func (c *Client) Check(config []byte) error { return c.slow("/check", startReq{C
 func (c *Client) Start(config []byte) error {
 	c.noCount.Store(false)
 	return c.slow("/start", startReq{Config: config}, nil)
+}
+
+// StartForwarding implements core.ForwardingStarter.
+func (c *Client) StartForwarding(config []byte, forward bool) (string, error) {
+	c.noCount.Store(false)
+	var out startResp
+	err := c.slow("/start", startReq{Config: config, LANForwarding: forward}, &out)
+	return out.Forwarding, err
 }
 
 func (c *Client) Stop() error { return c.quick("/stop", nil, nil) }

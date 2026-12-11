@@ -53,7 +53,7 @@ func sourceDeviceIP(c core.Connection, locals map[netip.Addr]bool, gateway bool)
 // alter DNS/routes, or expose the controller/browser proxy to the LAN.
 func (s *Service) LAN() (api.LAN, error) {
 	s.mu.Lock()
-	out := api.LAN{AllowLAN: s.prof.AllowLAN, Listen: s.prof.Listen, Running: s.core.Running(), Addresses: []api.LANAddress{}, Gateway: s.gatewayStatus(s.prof)}
+	out := api.LAN{AllowLAN: s.prof.AllowLAN, Listen: s.prof.Listen, Running: s.core.Running(), Addresses: []api.LANAddress{}, Gateway: s.gatewayStatus(s.prof), DesktopGateway: s.lanGatewayStatus()}
 	s.mu.Unlock()
 	_, port, _ := net.SplitHostPort(out.Listen)
 	out.Port, _ = strconv.Atoi(port)
@@ -151,7 +151,7 @@ func (s *Service) Devices() (api.DeviceList, error) {
 		requests[c.ID] = toRequest(c, false)
 	}
 	for _, r := range requests {
-		ip := sourceDeviceIP(r.Connection, locals, s.gatewayOn.Load())
+		ip := sourceDeviceIP(r.Connection, locals, s.gatewayOn.Load() || s.lanGatewayOn.Load())
 		if ip == "" {
 			continue
 		}

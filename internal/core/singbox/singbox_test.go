@@ -300,6 +300,27 @@ overrides:
 		}
 	}
 	checkHelper(tb)
+	// The desktop gateway: LAN DNS listeners, the private-source gate and a
+	// named TUN interface, through the core and the Helper's policy (both
+	// as compiled and with the LAN DNS taken out, port 53 being busy).
+	gwOpt := compile.Options{Network: network, TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}},
+		LANGateway: &compile.LANGateway{DNS: []netip.Addr{netip.MustParseAddr("192.168.77.1"), netip.MustParseAddr("10.9.8.7")}, TUNName: "linker-test"}}
+	gb := compileProfile(t, tun, gwOpt)
+	if !compile.HasLANGateway(gb) {
+		t.Fatalf("no LAN gateway:\n%s", gb)
+	}
+	if err := c.Check(gb); err != nil {
+		t.Fatalf("LAN gateway: %v\n%s", err, gb)
+	}
+	checkHelper(gb)
+	nb, err := compile.WithoutLANDNS(gb)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Check(nb); err != nil {
+		t.Fatalf("LAN gateway without its DNS: %v\n%s", err, nb)
+	}
+	checkHelper(nb)
 	for _, mode := range []string{"rule", "global", "direct"} {
 		y := strings.Replace(tun, "mode: rule", "mode: "+mode+"\ntun_preserve_tailscale: true", 1)
 		if err := c.Check(compileProfile(t, y, compile.Options{Network: network, TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})); err != nil {

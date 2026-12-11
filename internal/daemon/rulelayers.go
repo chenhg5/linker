@@ -43,7 +43,7 @@ func ruleLayers(names []string, origin []int, fixed []string, layerOf func(int) 
 // it, so its lines do not come back failed (and cached so) mid-reload.
 func (s *Service) startCore(cfg []byte) error {
 	s.stopUnlockRun()
-	if err := s.core.Start(cfg); err != nil {
+	if err := s.startWithGateway(cfg); err != nil {
 		return err
 	}
 	s.noteGeoSets(s.builtGeo)

@@ -217,7 +217,7 @@ func (s *Service) sampleUsage(now time.Time) {
 	}
 	day, hour := now.Format(time.DateOnly), now.Format(usageHourLayout)
 	locals := u.localAddrs()
-	gateway := s.gatewayOn.Load()
+	gateway := s.gatewayOn.Load() || s.lanGatewayOn.Load()
 	step := func(c core.Connection) {
 		prev := u.last[c.ID]
 		u.countAt(day, hour, usageApp(c), usageVia(c), c.Upload-prev[0], c.Download-prev[1], sourceDeviceIP(c, locals, gateway))

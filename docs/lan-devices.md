@@ -1,9 +1,10 @@
 # LAN proxy devices
 
 The **Devices** page lets another device use this Mac's HTTP or SOCKS5
-proxy and shows the clients that have used it. This first stage shares a
-proxy port; it does not make the Mac a router or take over every app's
-traffic. Enhanced mode is not required.
+proxy and shows the clients that have used it. Sharing the proxy port
+needs no enhanced mode. For devices that cannot use a proxy (consoles,
+TVs, apps that ignore it, UDP), [gateway mode](#gateway-mode) makes this
+computer their gateway.
 
 ## Connect a device
 
@@ -23,8 +24,8 @@ reachability. If a device cannot connect, check the Mac firewall and
 router client isolation. The Mac must remain awake and connected.
 
 Only traffic sent to this proxy uses Linker. Games, consoles, and apps
-that ignore manual proxies may need a future gateway mode, especially
-for UDP. Do not change the device's router to the Mac for this stage.
+that ignore manual proxies need [gateway mode](#gateway-mode), especially
+for UDP.
 
 ## Profile and rules
 
@@ -93,12 +94,84 @@ outside the recent request window. Device rules remain editable when
 idle. DHCP address changes can split one physical device into multiple
 entries, and a reused address can combine different physical devices.
 
-## Future gateway stage
+## Gateway mode
 
-A real gateway needs a separate reviewed design for the privileged
-Helper: forwarding into TUN, LAN DNS and fake-IP replies, return paths,
-IPv4/IPv6 behavior, and any forwarding or pf changes. Before a Preview
-experiment it must record the original state, scope changes to its own
-interfaces/rules, and restore only settings it still owns after stop,
-failure or crash. Recovery failures must preserve the recovery record.
-This stage changes no forwarding, pf, DNS, DHCP or system proxy settings.
+Gateway mode makes this computer (macOS, Windows or a Linux desktop) the
+gateway of other devices on the LAN. A device whose gateway and DNS are
+this computer sends all its traffic, TCP and UDP, through Linker's
+enhanced mode, with the same rules, per-device routes and statistics as
+proxy clients. Nothing changes on the router: its DHCP keeps handing out
+addresses, and only the devices you set up by hand use this computer.
+
+**Only on a network you trust.** There is no password: once it is on,
+any device on the same LAN that sets this computer as its gateway goes
+through Linker, and through your lines. Turn it off on shared or public
+networks.
+
+Turn it on:
+
+1. Turn on enhanced mode (Settings, or `linker tun on`).
+2. `linker device gateway on` (`--dry-run` previews it), or the switch on
+   the Devices page. `linker device gateway status` shows whether it works
+   and the address devices set.
+3. On the device, set the IP address manually (an unused address in the
+   same subnet), the **router / gateway** and **DNS** to this computer's
+   address shown by `status`, and the subnet mask it shows.
+
+While it is on, Linker:
+
+- turns IPv4 forwarding on (macOS `net.inet.ip.forwarding`, Linux
+  `net.ipv4.ip_forward`, Windows forwarding on the LAN and Linker
+  interfaces only), recording what it was before in
+  `forwarding-backup.json`, and puts it back when gateway mode or enhanced
+  mode turns off, the core stops or fails, or at the next start after a
+  crash. A switch someone else turned off meanwhile is left as it is; a
+  failed restore keeps the record so the next start tries again;
+- listens for DNS on port 53 of this computer's LAN addresses only. When
+  port 53 is taken (another DNS server, Internet Sharing), enhanced mode
+  starts anyway, `status` says why DNS is not served, and devices can use
+  another DNS server: their queries still pass through this computer;
+- refuses traffic entering from non-private source addresses, so a
+  computer with a public address never forwards for the internet; on a
+  public network (this computer's address is not private) gateway mode
+  does not start (`public_network`).
+
+On macOS and Linux the Linker Helper turns forwarding on and off: it
+accepts the request only together with a configuration that has a TUN
+interface, and only changes the forwarding switch. On Windows the
+elevated Linker app does it, per interface. On a Linux router use
+[router mode](openwrt.md) (`linker gateway on`) instead; the two do not
+mix.
+
+Limits: IPv4 only (devices' IPv6 does not go through Linker; turn IPv6
+off on the device or the router if it leaks). The computer must stay
+awake and connected: when it sleeps, changes network or Linker stops,
+the devices lose their internet until they get their router back. No
+DHCP: devices keep their own settings until you change them back.
+
+`status` reasons when it does not work: `needs_tun` (enhanced mode off),
+`router_mode`, `offline`, `public_network`, `no_lan_address`,
+`core_stopped`, `helper_outdated` (the Helper is too old to turn
+forwarding on: `linker helper update`), `forwarding_failed`.
+
+### Checking on a real device
+
+macOS (Linker Preview) and Windows, with a phone on the same Wi-Fi:
+
+1. Enhanced mode on, `linker device gateway on`; `status` shows active,
+   the address and DNS served.
+2. `sysctl net.inet.ip.forwarding` is 1 (macOS); `Get-NetIPInterface
+   -AddressFamily IPv4 | ? Forwarding -eq Enabled` lists only the LAN and
+   Linker interfaces (Windows).
+3. Phone: manual IP, gateway and DNS = this computer. A site the rules
+   proxy opens, `linker device list` shows the phone and its requests, and
+   a per-device route (`linker device route`) takes effect.
+4. A UDP app or game on the phone works (QUIC, voice).
+5. `linker device gateway off`: forwarding is back to what it was, port 53
+   is free (`lsof -i :53` / `netstat -ano | findstr :53`), the phone loses
+   its internet until its settings are put back.
+6. Gateway on, quit Linker by force (kill the process): at the next start
+   forwarding is back to what it was.
+7. Gateway on with port 53 taken: enhanced mode still starts and `status`
+   gives the DNS error.
+

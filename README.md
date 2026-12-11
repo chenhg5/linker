@@ -33,6 +33,7 @@ Linker brings desktop controls and agent automation to the same proxy engine. Se
 | **Choose how traffic travels** | Route apps and sites through a specific node, a country, the fastest line, DIRECT or REJECT. Use Rule, Global or Direct mode. |
 | **Use measured results** | Identify a node's actual exit country and city; choose automatic routes by real download speed rather than latency alone. |
 | **Extra proxy ports** | Open more local ports ([listeners](docs/profile.md#listeners-and-sub-rules)), each with its own sub-rule table or line, for example one port per project or device. |
+| **Gateway for LAN devices** | Phones, TVs and game consoles that set this computer as their gateway and DNS go through Linker, all their TCP and UDP ([gateway mode](docs/lan-devices.md#gateway-mode); enhanced mode, trusted networks only). |
 | **Bring your own configuration** | Import share links, subscriptions and Clash/mihomo configurations. Manage rule subscriptions and readable YAML profiles. |
 | **Let an agent help** | Use the same engine through the CLI, local HTTP API, MCP server and installable skill, with structured output and dry-run support. |
 | **Separate browser profiles** | An optional Dia/Chromium extension pins an independent profile to a node and checks a website before opening it. |

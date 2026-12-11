@@ -31,6 +31,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/remote"
+	"github.com/chenhg5/linker/internal/lanforward"
 )
 
 var errNotUnix = errors.New("not a Unix socket connection")
@@ -94,6 +95,11 @@ func Serve(ctx context.Context, o Options) error {
 	}
 	if err := finishNetwork(o.Dir); err != nil {
 		log.Printf("linker helper: network recovery audit: %v", err)
+	}
+	// IP forwarding left on for the desktop gateway by a helper that did
+	// not stop cleanly goes back off.
+	if err := restoreForwarding(o.Dir); err != nil {
+		log.Printf("linker helper: pending forwarding recovery: %v", err)
 	}
 	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, ownerUID: o.OwnerUID, flush: o.flush, beforeConfig: o.beforeConfig, requireConfigAuth: o.requireConfigAuth, authorizeConfig: o.authorizeConfig}
 	srv := &http.Server{Handler: remote.Handler(fc), ReadHeaderTimeout: 10 * time.Second, ConnContext: configConnContext}
@@ -198,6 +204,44 @@ func (f *filtered) CheckContext(ctx context.Context, config []byte) error {
 
 func (f *filtered) Start(config []byte) error { return f.StartContext(context.Background(), config) }
 func (f *filtered) StartContext(ctx context.Context, config []byte) error {
+	_, err := f.StartForwardingContext(ctx, config, false)
+	return err
+}
+
+// StartForwarding implements core.ForwardingStarter.
+func (f *filtered) StartForwarding(config []byte, forward bool) (string, error) {
+	return f.StartForwardingContext(context.Background(), config, forward)
+}
+
+// StartForwardingContext starts config like StartContext and then, for the
+// desktop gateway, turns IP forwarding on (forward, and the config has a
+// TUN) or puts it back. Forwarding is the only network change this makes
+// beyond DNS: one system switch, from a fixed list (lanforward.Keys),
+// journaled and put back on Stop, on a failed start and when the Helper
+// starts. A failure to turn it on leaves the core running and says why.
+func (f *filtered) StartForwardingContext(ctx context.Context, config []byte, forward bool) (string, error) {
+	var forwarding string
+	err := f.start(ctx, config, func(b []byte) {
+		switch {
+		case !forward:
+			if err := restoreForwarding(f.dir); err != nil {
+				log.Printf("linker helper: forwarding recovery: %v", err)
+			}
+		case !hasTUN(b):
+			_ = restoreForwarding(f.dir)
+			forwarding = "the configuration has no TUN interface"
+		default:
+			if err := enableForwarding(f.dir); err != nil {
+				forwarding = err.Error()
+			} else {
+				forwarding = core.ForwardingOn
+			}
+		}
+	})
+	return forwarding, err
+}
+
+func (f *filtered) start(ctx context.Context, config []byte, after func([]byte)) error {
 	ctx, release, err := leaseConfigContext(ctx, f.requireConfigAuth)
 	if err != nil {
 		return err
@@ -255,7 +299,7 @@ func (f *filtered) StartContext(ctx context.Context, config []byte) error {
 		recoveryErr := restoreDNS(f.dir)
 		journalErr := finishNetwork(f.dir)
 		f.flushCache()
-		return errors.Join(err, inputsErr, recoveryErr, journalErr)
+		return errors.Join(err, inputsErr, recoveryErr, journalErr, restoreForwarding(f.dir))
 	}
 	// Start replaced the previous core: retain only its successor's inputs.
 	if err := f.releaseInputs(); err != nil {
@@ -274,7 +318,7 @@ func (f *filtered) StartContext(ctx context.Context, config []byte) error {
 			}
 			restoreErr := restoreDNS(f.dir)
 			f.flushCache()
-			return errors.Join(err, stopErr, inputsErr, restoreErr, finishNetwork(f.dir))
+			return errors.Join(err, stopErr, inputsErr, restoreErr, finishNetwork(f.dir), restoreForwarding(f.dir))
 		}
 	} else {
 		if err := errors.Join(restoreDNS(f.dir), finishNetwork(f.dir)); err != nil {
@@ -290,6 +334,7 @@ func (f *filtered) StartContext(ctx context.Context, config []byte) error {
 	// Answers the system cached before (on a censored network, poisoned
 	// ones) would keep apps from asking the interface: start afresh.
 	f.flushCache()
+	after(b)
 	return nil
 }
 
@@ -300,7 +345,7 @@ func (f *filtered) Stop() error {
 	if !f.Core.Running() {
 		err = errors.Join(err, f.releaseInputs())
 	}
-	err = errors.Join(err, restoreDNS(f.dir), finishNetwork(f.dir))
+	err = errors.Join(err, restoreDNS(f.dir), finishNetwork(f.dir), restoreForwarding(f.dir))
 	f.flushCache()
 	return err
 }
@@ -327,6 +372,41 @@ func (f *filtered) prepareRequest(ctx context.Context, config []byte) (preparedC
 		return f.prepare(ctx, config)
 	}
 	return prepareConfig(config, f.home, f.dir, f.ownerUID)
+}
+
+// forwardingSystem is the forwarding switch the Helper changes (tests
+// replace it).
+var forwardingSystem lanforward.Backend = lanforward.System{}
+
+// enableForwarding turns IP forwarding on for the desktop gateway, on the
+// fixed switches of this system (no name comes from the request).
+func enableForwarding(dir string) error {
+	keys, err := lanforward.Keys("", "")
+	if err != nil {
+		return err
+	}
+	return lanforward.Enable(dir, forwardingSystem, keys)
+}
+
+// restoreForwarding puts back what enableForwarding turned on.
+func restoreForwarding(dir string) error { return lanforward.Restore(dir, forwardingSystem) }
+
+// hasTUN reports whether config has a TUN inbound (enhanced mode).
+func hasTUN(config []byte) bool {
+	var cfg struct {
+		Inbounds []struct {
+			Type string `json:"type"`
+		} `json:"inbounds"`
+	}
+	if json.Unmarshal(config, &cfg) != nil {
+		return false
+	}
+	for _, in := range cfg.Inbounds {
+		if in.Type == "tun" {
+			return true
+		}
+	}
+	return false
 }
 
 // tunDNS is where the system's DNS should point while config runs: the
@@ -489,6 +569,16 @@ func sanitizeConfig(config []byte, dir string, input func(string) (string, error
 	for _, in := range ins {
 		if m, ok := in.(map[string]any); ok && m["type"] == "tun" {
 			m["iproute2_table_index"], m["iproute2_rule_index"] = table, rule
+		}
+		// A direct inbound (DNS for enhanced mode, and for LAN devices of
+		// the desktop gateway) listens only on this computer or on a
+		// private LAN address: never on every address or a public one.
+		if m, ok := in.(map[string]any); ok && m["type"] == "direct" {
+			listen, _ := m["listen"].(string)
+			a, err := netip.ParseAddr(listen)
+			if err != nil || a.IsUnspecified() || !lanforward.Private(a) {
+				return nil, fmt.Errorf("direct inbound %q: the Linker Helper listens only on loopback or a private LAN address", listen)
+			}
 		}
 	}
 	if route, ok := cfg["route"].(map[string]any); ok {
