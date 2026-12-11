@@ -150,6 +150,9 @@ type Options struct {
 	// url-test, for a core that does not know Linker's own outbounds (an
 	// older Linker Helper).
 	NoLinkerGroups bool
+	// LANGateway, in enhanced mode on a computer, serves LAN devices that
+	// use this computer as their gateway (see LANGateway).
+	LANGateway *LANGateway
 }
 
 // Result is the compiled config plus notes about approximations.
@@ -587,6 +590,9 @@ func (c *compiler) inbounds() ([]any, error) {
 		if c.r.TUNMTU != 0 {
 			tun["mtu"] = c.r.TUNMTU
 		}
+		if g := c.lanGateway(); g != nil && g.TUNName != "" {
+			tun["interface_name"] = g.TUNName // found by name to turn forwarding on (Windows)
+		}
 		if c.r.TUNStrictRoute != nil && !*c.r.TUNStrictRoute {
 			c.warn("strict routing is off: some traffic, DNS included, can go around enhanced mode")
 		}
@@ -602,6 +608,7 @@ func (c *compiler) inbounds() ([]any, error) {
 		}
 		ins = append(ins, gw...)
 	}
+	ins = append(ins, c.lanGatewayInbounds()...)
 	if c.r.TUN && c.opt.TUNDNS != "" {
 		dh, dp, err := splitListen(c.opt.TUNDNS)
 		if err != nil {
@@ -770,6 +777,7 @@ func (c *compiler) route() (obj, error) {
 	if (r.TUN && c.opt.TUNDNS != "") || r.GatewayOn() {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
+	rules = append(rules, c.lanGatewayRules()...)
 	if r.GatewayOn() && len(r.Gateway.ExcludeMAC) > 0 {
 		// Devices left alone connect directly, whatever the rules say.
 		// (The TUN's own exclude_mac_address only skips the TCP redirect;

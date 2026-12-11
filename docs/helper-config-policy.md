@@ -46,3 +46,21 @@ strict RPC dispatch. The broader filesystem-consumer inventory and bounded
 HTTP(S)-only test/download policy remain separate review work. This config
 subset is not a general filesystem sandbox or a completed Windows authorization
 boundary; implicit OS trust-store/resolver/process reads still exist.
+
+## Gateway mode
+
+`POST /start` takes an optional `lan_forwarding` (bool) next to the
+configuration. With it the Helper turns IPv4 forwarding on after the core
+started, only when the configuration has a TUN inbound, records the switch's
+earlier value in `forwarding-backup.json` in the Helper directory, and
+answers `{"forwarding":"on"}` or why it is not on. Without it, at stop, at a
+failed start and when the Helper starts, it puts back only a switch it still
+owns. The Helper changes nothing else (no pf, routes, DNS or DHCP) and runs
+no commands beyond the fixed `sysctl` path on macOS. An older Helper ignores
+the field and answers no `forwarding`; the daemon then reports
+`helper_outdated`.
+
+`direct` inbounds (the gateway's LAN DNS listeners) must listen on a literal
+loopback or private address (10/8, 172.16/12, 192.168/16, 100.64/10,
+169.254/16, fc00::/7, fe80::/10); unspecified (`0.0.0.0`, `::`) and public
+addresses are refused.

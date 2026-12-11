@@ -345,6 +345,14 @@ func printGroupHelp(w io.Writer, noun string, cmds []*Command) {
 }
 
 func find(args []string) (*Command, []string) {
+	// Verbs of two words ("device gateway on").
+	if len(args) >= 3 {
+		for _, c := range commands {
+			if c.Noun == args[0] && c.Verb == args[1]+" "+args[2] {
+				return c, args[3:]
+			}
+		}
+	}
 	if len(args) >= 2 {
 		for _, c := range commands {
 			if c.Noun == args[0] && c.Verb == args[1] {

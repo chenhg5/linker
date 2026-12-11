@@ -258,7 +258,8 @@ func (s *Service) onNetworkLocked(n netinfo.Snapshot) {
 	old := s.netOv
 	ov := overlayFor(s.prof, n, true, old)
 	subnet := usesSubnet(s.prof)
-	if ov.policy == old.policy && ov.def == old.def && !subnet {
+	gateway := s.lanGatewayChanged()
+	if ov.policy == old.policy && ov.def == old.def && !subnet && !gateway {
 		return
 	}
 	oldMode := s.effectiveMode(s.prof)
@@ -266,7 +267,7 @@ func (s *Service) onNetworkLocked(n netinfo.Snapshot) {
 	if newMode == "" {
 		newMode = s.prof.Mode
 	}
-	reload := s.core.Running() && (newMode != oldMode || subnet)
+	reload := s.core.Running() && (newMode != oldMode || subnet || gateway)
 	if reload {
 		// Capture the person's picks while the old overlay still says
 		// which live picks are the policy's, not theirs.

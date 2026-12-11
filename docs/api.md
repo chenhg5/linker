@@ -396,6 +396,19 @@ outbound type, so a user node named `tailscale-direct` retains its proxy identit
   (`gateway.on` / `gateway.off`). On a computer turning it on answers
   `unsupported`; with enhanced mode on, `invalid`. CLI `linker gateway on/off`,
   MCP `set_router_mode`.
+- `GET /v1/lan` also has `desktop_gateway` on computers (gateway mode, see
+  [LAN devices](lan-devices.md#gateway-mode)):
+  `{supported,enabled,active,reason?,detail?,interface?,addresses:[{ip,netmask,prefix}],dns,dns_error?}`.
+  `active` means LAN devices that set this computer as gateway and DNS go
+  through enhanced mode now; otherwise `reason` is `off`, `unsupported`,
+  `needs_tun`, `router_mode`, `offline`, `public_network` (`detail` is the
+  address), `no_lan_address`, `core_stopped`, `helper_outdated` or
+  `forwarding_failed` (`detail` says why). `dns` is false with `dns_error`
+  when port 53 could not be opened; enhanced mode runs anyway.
+- `POST /v1/lan/gateway` accepts `{enabled,dry_run?}` and turns gateway mode
+  on or off (kept on this computer, not in the profile); a running core
+  reloads. Returns the usual Change (`lan_gateway.on` / `lan_gateway.off`).
+  CLI `linker device gateway on/off/status`, MCP `set_gateway_mode`.
 - `GET /v1/devices` → `{days:90,devices:[{ip,name?,up,down,active,last_seen?,recent,route,policy?,mac?}]}`.
   On a router, the DHCP leases (dnsmasq, `/tmp/dhcp.leases`) give `mac` and,
   when the core knows no name, `name`; in router mode every leased device is

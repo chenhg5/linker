@@ -15,6 +15,8 @@
 "chg.group.removed" = "Policy group {name} removed";
 "chg.group.selected" = "{group} now uses {member}";
 "chg.group.set" = "Policy group {name} saved";
+"chg.lan_gateway.off" = "Gateway mode off: LAN devices no longer go through this computer";
+"chg.lan_gateway.on" = "Gateway mode on: LAN devices that use this computer as gateway go through Linker";
 "chg.lines.all" = "Using lines from every source again";
 "chg.lines.manual" = "Using only the lines added by hand";
 "chg.lines.manual_moved" = "Using only the lines added by hand; now on {node}";

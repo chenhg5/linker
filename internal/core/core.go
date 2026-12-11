@@ -34,6 +34,20 @@ type Core interface {
 	Test(ctx context.Context, names []string, url string, timeout time.Duration) ([]Delay, error)
 }
 
+// ForwardingStarter is a Core that can also turn IP forwarding on while it
+// runs, for the desktop gateway (LAN devices that use this computer as
+// their gateway): the Linker Helper, which has the rights to.
+type ForwardingStarter interface {
+	// StartForwarding runs config like Start. With forward set and a TUN
+	// in config it then turns IP forwarding on; without, it puts
+	// forwarding back as it was. forwarding is "on" when it is on, else
+	// why not (empty from a Helper too old to know).
+	StartForwarding(config []byte, forward bool) (forwarding string, err error)
+}
+
+// ForwardingOn is ForwardingStarter's forwarding value when it is on.
+const ForwardingOn = "on"
+
 // RuleChecker is a Core that, while it checks a config, says how it
 // names the config's route rules: for each, in order, the text it gives
 // in Connection.Rule when a connection matched that rule.

@@ -1420,6 +1420,58 @@ type LAN struct {
 	// Gateway is router mode (profile gateway), present where it can run
 	// (Linux as root: a router) or where the profile turns it on.
 	Gateway *GatewayStatus `json:"gateway,omitempty"`
+	// DesktopGateway is the desktop gateway: LAN devices whose gateway
+	// and DNS are this computer go through enhanced mode. Absent on phones.
+	DesktopGateway *DesktopGateway `json:"desktop_gateway,omitempty"`
+}
+
+// DesktopGateway is the state of the desktop gateway (setting
+// lan_gateway, kept on this computer).
+type DesktopGateway struct {
+	Supported bool `json:"supported"`
+	// Enabled is the setting; Active says devices are served now.
+	Enabled bool `json:"enabled"`
+	Active  bool `json:"active"`
+	// Reason says why it is not active (ReasonLANGateway*), Detail more.
+	Reason string `json:"reason,omitempty"`
+	Detail string `json:"detail,omitempty"`
+	// Interface and Addresses: where devices point their gateway and DNS
+	// (this computer's private IPv4 addresses on its network), with the
+	// subnet mask they keep.
+	Interface string                  `json:"interface,omitempty"`
+	Addresses []DesktopGatewayAddress `json:"addresses,omitempty"`
+	// DNS: the core answers DNS on port 53 of those addresses. When port
+	// 53 is taken, DNSError says by what, and devices' DNS still works
+	// through this computer to any server.
+	DNS      bool   `json:"dns"`
+	DNSError string `json:"dns_error,omitempty"`
+}
+
+// DesktopGateway.Reason values: why the desktop gateway is not active.
+const (
+	LANGatewayOff           = "off"               // the setting is off
+	LANGatewayUnsupported   = "unsupported"       // not on this system (phones)
+	LANGatewayNeedsTUN      = "needs_tun"         // enhanced mode is off
+	LANGatewayRouterMode    = "router_mode"       // router mode (profile gateway) is on
+	LANGatewayOffline       = "offline"           // no network
+	LANGatewayPublic        = "public_network"    // this computer has a public address: forwarding stays off
+	LANGatewayNoAddress     = "no_lan_address"    // no private IPv4 address on the network
+	LANGatewayStopped       = "core_stopped"      // Linker is not on
+	LANGatewayHelperOld     = "helper_outdated"   // the Linker Helper cannot turn forwarding on: update it
+	LANGatewayForwardFailed = "forwarding_failed" // the system refused; detail says why
+)
+
+// DesktopGatewayAddress is an address devices use as gateway and DNS.
+type DesktopGatewayAddress struct {
+	IP      string `json:"ip"`
+	Netmask string `json:"netmask"`
+	Prefix  int    `json:"prefix"`
+}
+
+// DesktopGatewaySet is POST /v1/lan/gateway.
+type DesktopGatewaySet struct {
+	Enabled bool `json:"enabled"`
+	DryRun  bool `json:"dry_run,omitempty"`
 }
 
 // GatewayStatus is router mode: Linker captures the traffic of every

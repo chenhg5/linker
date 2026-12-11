@@ -15,6 +15,8 @@
 "chg.group.removed" = "已删除策略组 {name}";
 "chg.group.selected" = "{group} 已切换到 {member}";
 "chg.group.set" = "已保存策略组 {name}";
+"chg.lan_gateway.off" = "网关模式已关：局域网设备不再经过这台电脑";
+"chg.lan_gateway.on" = "网关模式已开：把网关设成这台电脑的局域网设备走 Linker";
 "chg.lines.all" = "已改回使用全部线路";
 "chg.lines.manual" = "只用手动添加的线路";
 "chg.lines.manual_moved" = "只用手动添加的线路，已切到 {node}";

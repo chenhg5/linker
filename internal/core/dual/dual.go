@@ -146,6 +146,25 @@ func (d *Core) Start(config []byte) error {
 	return err
 }
 
+// StartForwarding implements core.ForwardingStarter on the Helper's core;
+// on the local core it starts config and says forwarding is not the
+// Helper's to do ("local").
+func (d *Core) StartForwarding(config []byte, forward bool) (string, error) {
+	fs, ok := d.cur().(core.ForwardingStarter)
+	if !ok {
+		return "local", d.Start(config)
+	}
+	fw, err := fs.StartForwarding(config, forward)
+	d.mu.Lock()
+	deadline := d.switched.Add(SwitchRetry)
+	d.mu.Unlock()
+	for err != nil && busy(err) && time.Now().Before(deadline) {
+		time.Sleep(500 * time.Millisecond)
+		fw, err = fs.StartForwarding(config, forward)
+	}
+	return fw, err
+}
+
 func busy(err error) bool {
 	s := err.Error()
 	return strings.Contains(s, "address already in use") || strings.Contains(s, "Only one usage of each socket address")

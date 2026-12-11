@@ -292,14 +292,15 @@ jobs:
 
   gateway-e2e:
     # Router mode end to end: a LAN device behind a "router" namespace whose
-    # traffic Linker captures with TUN and auto_redirect (scripts/gateway-e2e).
+    # traffic Linker captures with TUN and auto_redirect (scripts/gateway-e2e),
+    # then gateway mode on a desktop: forwarding through the Helper (desktop.sh).
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
-      - name: Router mode end to end
+      - name: Router mode and desktop gateway mode end to end
         run: make gateway-e2e GATEWAY_E2E_DIR="$RUNNER_TEMP/gateway-e2e"
       - name: Make logs readable
         if: failure()
@@ -312,6 +313,7 @@ jobs:
             ${{ runner.temp }}/gateway-e2e/*.log
             ${{ runner.temp }}/gateway-e2e/*.json
             ${{ runner.temp }}/gateway-e2e/*.txt
+            ${{ runner.temp }}/gateway-e2e/desktop/*.log
           if-no-files-found: ignore
 
   linux-server-e2e:

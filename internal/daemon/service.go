@@ -33,6 +33,7 @@ import (
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
 	"github.com/chenhg5/linker/internal/elevation"
+	"github.com/chenhg5/linker/internal/lanforward"
 	"github.com/chenhg5/linker/internal/migration"
 	"github.com/chenhg5/linker/internal/netaudit"
 	"github.com/chenhg5/linker/internal/netinfo"
@@ -153,8 +154,11 @@ type state struct {
 	// new releases (settings update_reminders). UpdateDismissed is the
 	// release they chose not to be reminded of. Preferences of this
 	// computer, so not in the profile.
-	NoUpdateReminders bool   `json:"no_update_reminders,omitempty"`
-	UpdateDismissed   string `json:"update_dismissed,omitempty"`
+	NoUpdateReminders bool `json:"no_update_reminders,omitempty"`
+	// LANGateway: LAN devices may use this computer as their gateway
+	// (desktop gateway, in enhanced mode). A setting of this computer.
+	LANGateway      bool   `json:"lan_gateway,omitempty"`
+	UpdateDismissed string `json:"update_dismissed,omitempty"`
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
@@ -227,13 +231,16 @@ type Service struct {
 	// gatewayOn mirrors prof.GatewayOn() for readers that do not hold mu
 	// (usage sampling): LAN devices then arrive through the TUN inbound.
 	gatewayOn atomic.Bool
-	noUpdates string
-	server    bool // runs as a server's service (Config.Server)
-	updateAPI string
-	update    updateState
-	core      core.Core
-	sys       SystemProxy
-	http      *http.Client
+	// lanGatewayOn: the running core serves the desktop gateway, so TUN
+	// connections from LAN addresses are devices (like router mode).
+	lanGatewayOn atomic.Bool
+	noUpdates    string
+	server       bool // runs as a server's service (Config.Server)
+	updateAPI    string
+	update       updateState
+	core         core.Core
+	sys          SystemProxy
+	http         *http.Client
 
 	// ctrl and secret address the core's private stats API.
 	ctrl, secret string
@@ -262,12 +269,18 @@ type Service struct {
 	// platform is Config.Platform.
 	platform string
 	netOv    netOverlay
-	regions  regionCache
-	unlock   unlockState
-	icons    *appicon.Cache
-	speed    speedState
-	events   eventLog
-	notes    noteStore
+	// lanGW is the desktop gateway as the last build planned it and the
+	// last start left it.
+	lanGW lanGatewayRun
+	// forwardSys turns IP forwarding on and off when the core runs in this
+	// (privileged) process; tests replace it.
+	forwardSys lanforward.Backend
+	regions    regionCache
+	unlock     unlockState
+	icons      *appicon.Cache
+	speed      speedState
+	events     eventLog
+	notes      noteStore
 	// layers is what the last build laid over the profile (layers.go);
 	// layerSkipped notes layers left out, so it is said once.
 	layers layerView
@@ -507,6 +520,12 @@ func New(cfg Config) (*Service, error) {
 	if ls, ok := cfg.Core.(core.LogSource); ok {
 		ls.SetLogSink(s.coreLogSink)
 	}
+	// IP forwarding this process turned on for the desktop gateway and did
+	// not put back (a crash, a power cut) goes back now; the Helper does
+	// its own.
+	if err := lanforward.Restore(cfg.Home, s.forwarding()); err != nil {
+		log.Printf("desktop gateway: pending IP forwarding recovery: %v", err)
+	}
 	return s, nil
 }
 
@@ -628,7 +647,8 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if platform == "" {
 		platform = runtime.GOOS
 	}
-	res, err := compile.SingBox(r, compile.Options{Platform: platform, Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && !hasIPv6(), TUNDNS: tunDNSListen,
+	s.lanGW.plan = s.lanGatewayPlanFor(p)
+	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANGateway: lanGatewayOptions(s.lanGW.plan), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && !hasIPv6(), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"),
@@ -1267,6 +1287,7 @@ func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
 		s.captureSelection()
 	}
 	err = s.core.Stop()
+	s.stopLocalForwarding()
 	s.recordNetworkRecovery()
 	s.st.Running = false
 	s.saveState()

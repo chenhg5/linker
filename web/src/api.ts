@@ -486,6 +486,11 @@ export interface LAN {
   addresses: { ip: string; interface: string }[];
   // Router mode (a Linux router running Linker as root).
   gateway?: { supported: boolean; enabled: boolean; interfaces: string[]; dns_listen: string; lan_dns: boolean };
+  /** Gateway mode on this computer (docs/lan-devices.md#gateway-mode). */
+  desktop_gateway?: {
+    supported: boolean; enabled: boolean; active: boolean; reason?: string; detail?: string; interface?: string;
+    addresses?: { ip: string; netmask: string; prefix: number }[]; dns: boolean; dns_error?: string;
+  };
 }
 export interface Device {
   ip: string;

@@ -575,6 +575,13 @@ func routes(s *Service) http.Handler {
 	h("GET /v1/requests", func(r *http.Request) (any, error) { return s.Requests(r.URL.Query()) })
 	h("GET /v1/devices", func(r *http.Request) (any, error) { return s.Devices() })
 	h("GET /v1/lan", func(r *http.Request) (any, error) { return s.LAN() })
+	h("POST /v1/lan/gateway", func(r *http.Request) (any, error) {
+		var req api.DesktopGatewaySet
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SetLANGateway(req)
+	})
 	h("POST /v1/gateway", func(r *http.Request) (any, error) {
 		var req api.GatewaySet
 		if err := decode(r, &req); err != nil {
