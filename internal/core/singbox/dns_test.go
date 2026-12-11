@@ -90,7 +90,11 @@ func isFake(s string) bool {
 func TestDNSHostsAndPolicyWithFakeIP(t *testing.T) {
 	direct := dnsStub(t, "10.2.2.2")
 	corp := dnsStub(t, "10.9.8.7")
-	y := fmt.Sprintf(`
+	// Packages test at the same time: a port FreePort found can be taken
+	// before the core binds it; then it tries other ports.
+	var c *Core
+	for try := 0; ; try++ {
+		y := fmt.Sprintf(`
 mode: rule
 tun: true
 listen: 127.0.0.1:%d
@@ -114,13 +118,18 @@ rules:
   - IP-CIDR,10.1.1.0/24,DIRECT
   - MATCH,Proxy
 `, freePort(t), direct, corp, corp)
-	cfg := compileProfile(t, y, compile.Options{Controller: fmt.Sprintf("127.0.0.1:%d", freePort(t)), Secret: "s", TUNIPv4Only: false})
-	c := New()
-	if err := c.Check(cfg); err != nil {
-		t.Fatalf("check: %v\n%s", err, cfg)
-	}
-	if err := c.Start(withoutTUN(t, cfg)); err != nil {
-		t.Fatalf("start: %v\n%s", err, cfg)
+		cfg := compileProfile(t, y, compile.Options{Controller: fmt.Sprintf("127.0.0.1:%d", freePort(t)), Secret: "s", TUNIPv4Only: false})
+		c = New()
+		if err := c.Check(cfg); err != nil {
+			t.Fatalf("check: %v\n%s", err, cfg)
+		}
+		err := c.Start(withoutTUN(t, cfg))
+		if err == nil {
+			break
+		}
+		if try >= 3 || !portBusy(err) {
+			t.Fatalf("start: %v\n%s", err, cfg)
+		}
 	}
 	defer c.Stop()
 
