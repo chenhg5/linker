@@ -1,7 +1,8 @@
 // Package revgen computes the Linker Helper's revision (internal/helperrev)
 // from the source tree: the files of every package of this module the
-// Helper is built from, on every platform it runs on, and the versions of
-// the other modules it uses. Tests and generated files do not count.
+// Helper is built from, on every platform it runs on, the versions of the
+// other modules it uses, and the Go release (go.mod's go and toolchain
+// lines). Tests and generated files do not count.
 package revgen
 
 import (
@@ -69,11 +70,36 @@ func Compute(dir string) (string, error) {
 			mods[m] = true
 		}
 	}
-	return Hash(dir, slices.Sorted(maps.Keys(pkgs)), slices.Sorted(maps.Keys(mods)))
+	toolchain, err := GoLines(filepath.Join(dir, "go.mod"))
+	if err != nil {
+		return "", err
+	}
+	return Hash(dir, slices.Sorted(maps.Keys(pkgs)), append(toolchain, slices.Sorted(maps.Keys(mods))...))
+}
+
+// GoLines are go.mod's go and toolchain lines: the Go release the Helper
+// is built with (its runtime runs in the Helper too, and a Go upgrade can
+// fix it, as 1.26.12 did a Windows crash).
+func GoLines(gomod string) ([]string, error) {
+	b, err := os.ReadFile(gomod)
+	if err != nil {
+		return nil, err
+	}
+	var out []string
+	for _, l := range strings.Split(strings.ReplaceAll(string(b), "\r\n", "\n"), "\n") {
+		l = strings.TrimSpace(l)
+		if f := strings.Fields(l); len(f) == 2 && (f[0] == "go" || f[0] == "toolchain") {
+			out = append(out, f[0]+" "+f[1])
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%s has no go line", gomod)
+	}
+	return out, nil
 }
 
 // Hash fingerprints the package directories pkgs (relative to dir, with
-// slashes) and the module versions mods. Every regular file directly in a
+// slashes) and the module versions and go.mod go/toolchain lines in mods. Every regular file directly in a
 // package directory counts except tests; line endings are normalized, so
 // a Windows checkout gives the same revision.
 func Hash(dir string, pkgs, mods []string) (string, error) {

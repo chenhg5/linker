@@ -81,3 +81,44 @@ func TestHash(t *testing.T) {
 		t.Fatal("a new Helper file did not change the revision")
 	}
 }
+
+// The Go release counts: changing go.mod's go (or toolchain) line changes
+// the revision.
+func TestGoLines(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "a"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "a", "a.go"), []byte("package a\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rev := func(gomod string) string {
+		t.Helper()
+		p := filepath.Join(dir, "go.mod")
+		if err := os.WriteFile(p, []byte(gomod), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		lines, err := GoLines(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := Hash(dir, []string{"a"}, lines)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	base := rev("module m\n\ngo 1.26.0\n\nrequire x v1.0.0\n")
+	if rev("module m\r\n\r\ngo 1.26.0\r\n\r\nrequire x v1.0.0\r\n") != base {
+		t.Fatal("line endings changed the revision")
+	}
+	if rev("module m\n\ngo 1.26.12\n\nrequire x v1.0.0\n") == base {
+		t.Fatal("a new go line did not change the revision")
+	}
+	if rev("module m\n\ngo 1.26.0\n\ntoolchain go1.26.12\n\nrequire x v1.0.0\n") == base {
+		t.Fatal("a toolchain line did not change the revision")
+	}
+	if _, err := GoLines(filepath.Join(dir, "missing.mod")); err == nil {
+		t.Fatal("no error for a missing go.mod")
+	}
+}

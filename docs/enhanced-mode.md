@@ -61,7 +61,8 @@ The preview app and its bundled `linker-preview` CLI use `dev.linker.helper.prev
 
 A Linker update does not always need a new Helper. The Helper carries a
 revision: a fingerprint of the code that runs in it (the Helper, the
-embedded proxy core and sing-box, and the packages they use). The app
+embedded proxy core and sing-box, the packages they use, and the Go
+release they are built with). The app
 compares that revision, not its version number, so a release that changes
 only the app, the web UI or the docs keeps the installed Helper, and asks
 for no password. When the code that runs in the Helper changed, `linker
