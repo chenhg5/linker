@@ -55,7 +55,8 @@ func TestSkillCommandsExist(t *testing.T) {
 
 // notInSkill are commands an agent never runs itself.
 var notInSkill = map[string]string{
-	"helper run": "the Linker Helper service's own entry point, started by launchd or systemd",
+	"helper run":       "the Linker Helper service's own entry point, started by launchd or systemd",
+	"helper set-owner": "an administrator's command (sudo) for a Mac shared by several users",
 }
 
 // The skill names every command, so an agent that reads it knows they

@@ -57,6 +57,31 @@ The first time you turn enhanced mode on, the app installs the helper; macOS ask
 
 The preview app and its bundled `linker-preview` CLI use `dev.linker.helper.preview` instead, with a separate `linker-preview` data directory and API port 9098. Explicit `--home`, `LINKER_HOME`, and daemon/helper flags still override these defaults for isolated tests. A renamed symlink to an official CLI is not a preview build.
 
+### The Helper in the app bundle (macOS 13 and later)
+
+The app also carries its Helper: `Contents/Library/LaunchDaemons/<label>.daemon.plist`
+runs the bundled `linker` CLI as `helper run --label <label> --managed`
+(`dev.linker.helper.daemon`; the preview's is `dev.linker.helper.preview.daemon`,
+so the two never meet). Registered with SMAppService, it is approved once in
+System Settings › General › Login Items & Extensions, and from then on it is
+the Helper in the app: replacing the app replaces it, without the
+administrator password. The plist is the same for every user, so this Helper
+finds its owner (the only user it serves) itself:
+
+- a Helper installed the old way names its owner (`--owner-uid` in
+  `/Library/LaunchDaemons/<label>.plist`): that owner is kept;
+- otherwise the owner kept in its folder (`owner`, root's);
+- otherwise, on its very first start, the user logged in at the screen. The
+  helper log says which uid it took. `sudo linker helper set-owner` gives it
+  to another user (it restarts).
+
+On its first start it also replaces a Helper installed the old way: it stops
+that service (which puts DNS and forwarding back as it stops), removes its
+plist and binary, and keeps the folder with its recovery records, which it
+finishes itself. Its owner can ask it to restart into the build now in the
+app (after an update), at most once a minute. The socket, the folder and the
+checks on what it runs are the same as before.
+
 ### When the Helper needs an update
 
 A Linker update does not always need a new Helper. The Helper carries a

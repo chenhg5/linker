@@ -131,6 +131,9 @@ web:
 # the official app without touching it.
 APP_NAME ?= Linker
 APP_ID ?= dev.linker.app
+# HELPER_LABEL is the Linker Helper the app registers (SMAppService): its
+# socket and folder, and launchd label HELPER_LABEL.daemon. The preview has its own.
+HELPER_LABEL ?= dev.linker.helper
 # The URL scheme the app opens (linker://…); the preview app has its own.
 APP_SCHEME ?= linker
 FLAVOR ?=
@@ -143,10 +146,11 @@ app:
 	CGO_ENABLED=1 CGO_CFLAGS=-mmacosx-version-min=12.0 CGO_LDFLAGS=-mmacosx-version-min=12.0 \
 		go build -tags "production,$(TAGS)" -trimpath -ldflags "$(LDFLAGS) -X main.flavor=$(FLAVOR)" -o bin/linker-app ./cmd/linker-app
 	rm -rf $(APP) bin/Linker.iconset
-	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources bin/Linker.iconset
+	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources $(APP)/Contents/Library/LaunchDaemons bin/Linker.iconset
 	cp bin/linker-app $(APP)/Contents/MacOS/linker-app
 	CGO_ENABLED=0 go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o $(APP)/Contents/Resources/linker ./cmd/linker
 	sed -e 's/@VERSION@/$(APP_VERSION)/g' -e 's/@NAME@/$(APP_NAME)/g' -e 's/@ID@/$(APP_ID)/g' -e 's/@SCHEME@/$(APP_SCHEME)/g' cmd/linker-app/build/Info.plist > $(APP)/Contents/Info.plist
+	sed -e 's/@DAEMON_LABEL@/$(HELPER_LABEL).daemon/g' -e 's/@HELPER_LABEL@/$(HELPER_LABEL)/g' -e 's/@ID@/$(APP_ID)/g' cmd/linker-app/build/helper-daemon.plist > $(APP)/Contents/Library/LaunchDaemons/$(HELPER_LABEL).daemon.plist
 	for s in 16 32 128 256 512; do \
 		sips -z $$s $$s cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}.png >/dev/null; \
 		d=$$((s*2)); sips -z $$d $$d cmd/linker-app/build/icon-1024.png --out bin/Linker.iconset/icon_$${s}x$${s}@2x.png >/dev/null; \
@@ -160,7 +164,7 @@ app:
 		codesign --force --sign - $(APP)/Contents/Resources/linker && \
 		codesign --force --sign - $(APP); \
 	fi
-	codesign --verify --strict $(APP) && echo "built $(APP)"
+	codesign --verify --strict $(APP) && sh scripts/check-mac-bundle.sh $(APP) && echo "built $(APP)"
 
 # OpenWrt routers: bin/openwrt/linker-<arch> (static, no gVisor: routers
 # use the system stack) and dist/linker_<version>_openwrt_<arch>.ipk for
@@ -217,7 +221,7 @@ windows-resource-check:
 		python3 scripts/check-windows-resources.py "$(EXE)" "$$tmp/winres.json" "$(VERSION)" "$(KIND)" "$${GOARCH:-amd64}"
 
 preview-app:
-	$(MAKE) app APP_NAME="Linker Preview" APP_ID=dev.linker.app.preview APP_SCHEME=linker-preview FLAVOR=preview
+	$(MAKE) app APP_NAME="Linker Preview" APP_ID=dev.linker.app.preview APP_SCHEME=linker-preview FLAVOR=preview HELPER_LABEL=dev.linker.helper.preview
 
 clean:
 	rm -rf bin

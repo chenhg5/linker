@@ -397,6 +397,13 @@ func (c *Client) quick(path string, in, out any) error {
 // LinkerVersion is the helper's Linker version ("" when it does not answer).
 func (c *Client) LinkerVersion() string { return c.info().Linker }
 
+// Restart asks a managed Linker Helper (macOS SMAppService) to restart
+// into the build now in the app bundle: it stops its core, putting the
+// network back, and exits; launchd starts it again. Refused within a
+// minute of the last restart. Helpers installed the old way do not have
+// it (errNoPath).
+func (c *Client) Restart(ctx context.Context) error { return c.call(ctx, "/restart", nil, nil) }
+
 // HelperRevision is the helper's revision (internal/helperrev; "" when it
 // does not answer or is older than revisions).
 func (c *Client) HelperRevision() string { return c.info().Revision }

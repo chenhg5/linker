@@ -94,6 +94,7 @@ sign dist/Linker.app
 mv dist/Linker.app dist/universal.app
 for a in universal arm64 amd64; do
   codesign --verify --strict --deep "dist/$a.app"
+  sh scripts/check-mac-bundle.sh "dist/$a.app"
 done
 
 if [ -n "$ID" ] && [ -n "$PROFILE" ]; then
