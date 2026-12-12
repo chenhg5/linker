@@ -412,6 +412,7 @@
 "reason.group.in_use" = "策略群組 {name} 仍在使用中（{count} 處）";
 "reason.group.in_use.hint" = "先修改或刪除用到它的地方。";
 "reason.group.not_found" = "沒有名為 {name} 的策略群組";
+"reason.helper.approval" = "請在 系統設定 › 一般 › 登入項目與延伸功能 裡允許 Linker Helper（已為你打開），然後再開啟增強模式。";
 "reason.module.fetch" = "讀取模組失敗";
 "reason.module.fetch.hint" = "檢查網址（須以 https:// 開頭），或稍後再試。";
 "reason.module.invalid" = "這不是 Linker 能用的模組";

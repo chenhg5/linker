@@ -90,6 +90,8 @@ func (s *Service) InstallHelper() error {
 	s.mu.Unlock()
 	if err := s.installHelper(); err != nil {
 		switch {
+		case errors.Is(err, elevation.ErrApprovalNeeded):
+			return reason(errorf(api.CodeUnavailable, "allow the Linker Helper in System Settings › General › Login Items & Extensions (now open), then turn enhanced mode on again", "the Linker Helper waits for your approval in System Settings"), api.ReasonHelperApproval)
 		case errors.Is(err, elevation.ErrRestarting):
 			// The app launched an elevated copy and is quitting; the new one
 			// turns enhanced mode on after it starts.
@@ -134,6 +136,18 @@ func (s *Service) reconnectAfterHelperLocked(wasRunning bool) error {
 		s.saveState()
 	}
 	s.event("start", "Linker Helper updated; connected again")
+	return nil
+}
+
+// OpenHelperApproval opens System Settings where the Linker Helper bundled
+// in the app is allowed (macOS 13+; POST /v1/helper/approve).
+func (s *Service) OpenHelperApproval() error {
+	if s.helperApprove == nil {
+		return errorf(api.CodeUnsupported, "on macOS 13 or later, use the Linker app", "approving the Linker Helper is for the macOS app")
+	}
+	if err := s.helperApprove(); err != nil {
+		return errorf(api.CodeUnsupported, "", "%v", err)
+	}
 	return nil
 }
 

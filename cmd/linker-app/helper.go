@@ -1,14 +1,19 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
+	"github.com/chenhg5/linker/internal/appshell"
+	"github.com/chenhg5/linker/internal/core/remote"
 	"github.com/chenhg5/linker/internal/helper"
 	"github.com/chenhg5/linker/internal/i18n"
 )
@@ -37,6 +42,58 @@ func installHelper() error {
 	if runtime.GOOS != "darwin" {
 		return errors.New("enhanced mode's helper is available on macOS and Linux")
 	}
+	return macHelper().Install()
+}
+
+// macHelper installs the Linker Helper on macOS: the one in this app,
+// registered with SMAppService (macOS 13+; approved once in System
+// Settings, then updated with the app, no password), else with the
+// administrator password.
+func macHelper() appshell.HelperInstall {
+	h := appshell.HelperInstall{Legacy: installHelperPassword, Restart: restartHelper, Logf: log.Printf}
+	if d := bundledHelper(helperLabel()); d != nil {
+		h.Service = d
+	}
+	return h
+}
+
+// helperRegistrationFunc is the bundled Helper's SMAppService state for
+// status helper_registration; nil where there is none (before macOS 13,
+// Linux, Windows).
+func helperRegistrationFunc() func() string {
+	d := bundledHelper(helperLabel())
+	if d == nil {
+		return nil
+	}
+	return d.Status
+}
+
+// openHelperApprovalFunc opens System Settings where the bundled Helper
+// is allowed (Login Items & Extensions); nil where there is none.
+func openHelperApprovalFunc() func() error {
+	d := bundledHelper(helperLabel())
+	if d == nil {
+		return nil
+	}
+	return func() error { d.OpenSettings(); return nil }
+}
+
+// restartHelper asks the running bundled Helper to restart into the build
+// now in this app (after an update): no password.
+func restartHelper() error {
+	c := remote.Dial(helper.PathsFor(helperLabel()).Socket)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if c.Ping(ctx) != nil {
+		return appshell.ErrHelperNotAnswering
+	}
+	return c.Restart(ctx)
+}
+
+// installHelperPassword installs (or upgrades) the Linker Helper the old
+// way, with the CLI in the app bundle, as root: macOS asks for the
+// administrator password.
+func installHelperPassword() error {
 	exe, err := os.Executable()
 	if err != nil {
 		return err

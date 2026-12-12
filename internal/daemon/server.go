@@ -410,6 +410,12 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Status(), nil
 	})
+	h("POST /v1/helper/approve", func(r *http.Request) (any, error) {
+		if err := s.OpenHelperApproval(); err != nil {
+			return nil, err
+		}
+		return s.Status(), nil
+	})
 	h("GET /v1/sites", func(r *http.Request) (any, error) { return s.Sites(), nil })
 	h("POST /v1/sites/route", func(r *http.Request) (any, error) {
 		var req api.SiteRouteRequest

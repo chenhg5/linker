@@ -410,6 +410,14 @@ func init() {
 			},
 		},
 		{
+			Noun: "helper", Verb: "approve",
+			Summary: "macOS 13+: open System Settings › General › Login Items & Extensions in the Linker app, where the Linker Helper bundled in the app is allowed (once); for when `linker status` says it waits for approval",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Status](ctx, e, http.MethodPost, "/v1/helper/approve", nil)
+			},
+			Human: humanStatus,
+		},
+		{
 			Noun: "helper", Verb: "update",
 			Summary: "have the Linker app install or update the Linker Helper (the system asks for the administrator password), then start the core in it again when enhanced mode is on; for when `linker status` says the helper is outdated",
 			Run: func(ctx context.Context, e *Env) (any, error) {

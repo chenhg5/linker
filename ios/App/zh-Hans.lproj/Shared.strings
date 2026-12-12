@@ -412,6 +412,7 @@
 "reason.group.in_use" = "策略组 {name} 仍在使用中（{count} 处）";
 "reason.group.in_use.hint" = "先修改或删除用到它的地方。";
 "reason.group.not_found" = "没有名为 {name} 的策略组";
+"reason.helper.approval" = "请在 系统设置 › 通用 › 登录项与扩展 里允许 Linker Helper（已为你打开），然后再开启增强模式。";
 "reason.module.fetch" = "读取模块失败";
 "reason.module.fetch.hint" = "检查地址（须以 https:// 开头），或稍后再试。";
 "reason.module.invalid" = "这不是 Linker 能用的模块";

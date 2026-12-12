@@ -84,6 +84,11 @@ type Config struct {
 	// InstallHelper installs or upgrades the Linker Helper for enhanced
 	// mode (the app sets it; it asks for the administrator password).
 	InstallHelper func() error
+	// HelperRegistration is the bundled Linker Helper's SMAppService state
+	// (macOS app; status helper_registration), and OpenHelperApproval opens
+	// System Settings where it is allowed. nil elsewhere.
+	HelperRegistration func() string
+	OpenHelperApproval func() error
 	// HelperSetup is how a person starts the Linker Helper when this
 	// daemon cannot install it (no InstallHelper): the command to run and
 	// whether it installs a service or runs in the foreground.
@@ -225,6 +230,8 @@ type Service struct {
 	appExe         string
 	// installHelper installs the Linker Helper (Config.InstallHelper).
 	installHelper func() error
+	helperReg     func() string
+	helperApprove func() error
 	// appShow shows the desktop app's window for a second launch (SetAppShow).
 	appShow       func(args []string)
 	helperSetup   api.HelperSetup
@@ -416,7 +423,7 @@ func New(cfg Config) (*Service, error) {
 	if cfg.Core == nil {
 		return nil, errors.New("daemon: no core")
 	}
-	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
+	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperReg: cfg.HelperRegistration, helperApprove: cfg.OpenHelperApproval, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
 		noUpdates: cfg.NoUpdates, server: cfg.Server, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing(),
 		secrets: cfg.Secrets}
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
@@ -1133,6 +1140,9 @@ func (s *Service) Status() api.Status {
 	st.Helper = helper
 	st.HelperStale = helperStale(st.TUN, st.Running, st.Helper)
 	st.Accent, st.AccentChosen = s.accentLocked()
+	if s.helperReg != nil && st.Helper != "" {
+		st.HelperRegistration = s.helperReg()
+	}
 	if st.Helper != "" && s.installHelper == nil && s.helperSetup.Command != "" {
 		hs := s.helperSetup
 		st.HelperSetup = &hs

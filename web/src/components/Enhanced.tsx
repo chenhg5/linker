@@ -116,6 +116,7 @@ export function EnhancedState({ busy }: { busy?: boolean }) {
   if (status?.admin) return <span>{t("tun.adminReady")}</span>;
   if (status?.admin_supported) return <span>{t("tun.needsAdminState")}</span>;
   if (!status?.helper) return <span>{t("tun.na")}</span>;
+  if (status.helper_registration === "requires_approval" && status.helper !== "ready") return <HelperApproval />;
   if (needsManualHelper(status) && status.helper_setup) {
     const setup = status.helper_setup;
     return (
@@ -128,6 +129,28 @@ export function EnhancedState({ busy }: { busy?: boolean }) {
   }
   const key = status.helper === "ready" ? "tun.helperReady" : status.helper === "outdated" ? "tun.helperOutdated" : "tun.helperMissing";
   return <span>{t(key)}</span>;
+}
+
+// HelperApproval (macOS 13+): the Linker Helper in the app is registered
+// but waits for the person to allow it in System Settings, once.
+function HelperApproval() {
+  const { refresh } = useApp();
+  const { t } = useT();
+  const toast = useToast();
+  const open = async () => {
+    try {
+      await api.approveHelper();
+      refresh();
+    } catch (e) {
+      toast.fail(e);
+    }
+  };
+  return (
+    <span className="block" data-testid="helper-approval">
+      <span className="block">{t("tun.approval")}</span>
+      <button type="button" className="btn-ghost mt-1.5 h-7 px-2.5 text-[12px]" onClick={open}>{t("tun.approvalOpen")}</button>
+    </span>
+  );
 }
 
 // ElevateBanner: on Windows, enhanced mode was saved but Linker is not

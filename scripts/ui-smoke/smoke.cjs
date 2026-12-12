@@ -2781,6 +2781,36 @@ async function languageAndKeys(browser, base, api, shots) {
         await page.unroute("**/v1/helper/install", install);
       }
     });
+    await step(page, problems, shots, "macOS 13+: the Linker Helper in the app waits for approval; Settings says where and opens System Settings", async () => {
+      // Simulated: the smoke daemon has no SMAppService.
+      let approves = 0;
+      const status = async (r) => {
+        const res = await r.fetch();
+        const json = await res.json();
+        Object.assign(json, { helper: "missing", helper_registration: "requires_approval" });
+        return r.fulfill({ response: res, json });
+      };
+      const approve = async (r) => {
+        const res = await r.fetch({ url: r.request().url().replace("/v1/helper/approve", "/v1/status"), method: "GET" });
+        await r.fulfill({ response: res, json: await res.json() });
+        approves++; // after answering: the route goes once this is seen
+      };
+      await page.route("**/v1/status", status);
+      await page.route("**/v1/helper/approve", approve);
+      try {
+        await page.goto(`${base}/#settings`);
+        await page.reload();
+        const line = page.locator("main [data-testid=helper-approval]");
+        await line.getByText("Login Items & Extensions", { exact: false }).waitFor({ timeout: 10000 });
+        await line.scrollIntoViewIfNeeded();
+        if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "helper-approval-settings.png") });
+        await line.getByRole("button", { name: "Open System Settings" }).click();
+        await until(async () => approves === 1, "the approve call");
+      } finally {
+        await page.unroute("**/v1/status", status);
+        await page.unroute("**/v1/helper/approve", approve);
+      }
+    });
     await step(page, problems, shots, "linker:// links: the app asks first; allow with remember, Esc cancels, Settings revokes", async () => {
       // The desktop app's routes, simulated: the CLI daemon has none.
       let pending = { id: "smoke1", expires: new Date(Date.now() + 60000).toISOString(), action: { kind: "mode", mode: "global" } };
