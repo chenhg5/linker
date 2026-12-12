@@ -42,7 +42,8 @@ func TestHelperInstall(t *testing.T) {
 		legacy, register, open, rst int
 	}{
 		{name: "older macOS: password install", sm: nil, legacy: 1},
-		{name: "no Helper in the app: password install", sm: &fakeSM{status: HelperNotFound}, legacy: 1},
+		{name: "never registered, reported not found: registers", sm: &fakeSM{status: HelperNotFound, next: HelperRequiresApproval}, want: elevation.ErrApprovalNeeded, register: 1, open: 1},
+		{name: "not found and registering fails: password install", sm: &fakeSM{status: HelperNotFound, registerErr: errors.New("Invalid argument")}, legacy: 1, register: 1},
 		{name: "first time, approved at once", sm: &fakeSM{status: HelperNotRegistered, next: HelperEnabled}, register: 1},
 		{name: "first time, waits for approval", sm: &fakeSM{status: HelperNotRegistered, next: HelperRequiresApproval}, want: elevation.ErrApprovalNeeded, register: 1, open: 1},
 		{name: "registering refused: password install", sm: &fakeSM{status: HelperNotRegistered, registerErr: errors.New("Operation not permitted")}, legacy: 1, register: 1},

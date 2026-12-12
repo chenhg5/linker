@@ -248,8 +248,24 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	if python3 "$HERE/ui.py" tap Requests && sleep 3; then
 		shot 6-requests
 		# The emulator's own background traffic fills the list: find ours
-		# with search, as a person would (the icon opens a focused field).
-		python3 "$HERE/ui.py" tap "Filter by host, app or line" && adb shell input text "203.0.113.5"
+		# with search, as a person would.
+		# The search icon and the field's placeholder share one label
+		# (req_filter, copied from the desktop's req.filter). The first tap
+		# opens the field; a later one focuses it. Text typed while the
+		# field is still opening is lost: the search stays empty and our
+		# row ends up under the keyboard, so check that it landed.
+		search_typed=no
+		for try in 1 2 3; do
+			python3 "$HERE/ui.py" tap "Search (-word excludes)" && sleep 1
+			adb shell input text "203.0.113.5"
+			if wait_has "203.0.113.5" 3; then
+				search_typed=yes
+				break
+			fi
+			echo "search text did not land (try $try)"
+			adb shell input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 24))
+		done
+		echo "search typed: $search_typed"
 		# Search closes the keyboard, which would cover the bottom bar.
 		adb shell input keyevent KEYCODE_ENTER; sleep 3
 		wait_has "203.0.113.5:18080" && ok "Requests: search finds the request" || bad "Requests: request missing"
