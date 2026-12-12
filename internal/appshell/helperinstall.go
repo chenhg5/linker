@@ -13,7 +13,7 @@ const (
 	HelperNotRegistered    = "not_registered"    // registering is the next step
 	HelperEnabled          = "enabled"           // launchd runs it from the app bundle
 	HelperRequiresApproval = "requires_approval" // System Settings › Login Items & Extensions
-	HelperNotFound         = "not_found"         // the app bundle has no (valid) Helper plist
+	HelperNotFound         = "not_found"         // never registered (as macOS often says), or no valid Helper plist
 )
 
 // HelperService is SMAppService.daemon for the bundled Helper plist.
@@ -46,9 +46,11 @@ var ErrHelperNotAnswering = errors.New("the Linker Helper does not answer")
 // Install registers, approves, restarts or falls back, by the bundled
 // Helper's state:
 //
-//   - unavailable or not found: the password install;
-//   - not registered: register it (refused for another reason than
-//     approval: the password install, logged); then as below;
+//   - unavailable: the password install;
+//   - not registered, or not found: register it (refused for another
+//     reason than approval: the password install, logged); then as
+//     below. macOS reports a daemon that was never registered as not
+//     found as often as not registered, so not found is tried too;
 //   - requires approval: open System Settings and say so
 //     (elevation.ErrApprovalNeeded);
 //   - enabled: ask the running Helper to restart into this build (an
@@ -59,13 +61,15 @@ func (h HelperInstall) Install() error {
 		st = h.Service.Status()
 	}
 	switch st {
-	case HelperNotRegistered:
+	case HelperNotRegistered, HelperNotFound:
 		// Registering answers an error when the person must approve it
 		// first ("Operation not permitted"): the state after says which.
 		err := h.Service.Register()
 		st = h.Service.Status()
 		if err != nil && st != HelperRequiresApproval && st != HelperEnabled {
-			h.logf("linker: registering the Linker Helper with SMAppService failed (%v); installing it with the administrator password instead", err)
+			// Not found again: this app has no Helper for SMAppService, or
+			// macOS refuses its signature.
+			h.logf("linker: registering the Linker Helper with SMAppService failed (%v, now %s); installing it with the administrator password instead", err, st)
 			return h.Legacy()
 		}
 		h.logf("linker: Linker Helper registered with SMAppService (%s)", st)
@@ -89,8 +93,6 @@ func (h HelperInstall) Install() error {
 			return fmt.Errorf("restarting the Linker Helper: %w", err)
 		}
 		return nil
-	case HelperNotFound:
-		h.logf("linker: this app has no Linker Helper for SMAppService (or macOS refuses its signature); installing it with the administrator password")
 	}
 	return h.Legacy()
 }
