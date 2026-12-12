@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/elevation"
 	"github.com/chenhg5/linker/internal/helperrev"
 )
 
@@ -145,5 +146,44 @@ func TestSetTUNWithOutdatedHelperStaysConnected(t *testing.T) {
 	}
 	if st := h.s.Status(); !st.Running || !st.TUN || st.Helper != "ready" {
 		t.Fatalf("status: running %v tun %v helper %q", st.Running, st.TUN, st.Helper)
+	}
+}
+
+// macOS 13+: the bundled Helper waits for approval. Installing says so
+// with its reason; status shows the registration; approve opens System
+// Settings (the app's hook), and is unsupported without one.
+func TestHelperApproval(t *testing.T) {
+	home := t.TempDir()
+	if err := os.WriteFile(filepath.Join(home, "profile.yaml"), []byte(groupProfile), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	rev := "old"
+	on := false
+	c := swapHelperCore{fakeCore: fakeCore{on: &on}, rev: &rev, starts: new(int), fail: new(error)}
+	opened := 0
+	s, err := New(Config{Home: home, Core: c, SystemProxy: nopProxy{},
+		InstallHelper:      func() error { return elevation.ErrApprovalNeeded },
+		HelperRegistration: func() string { return "requires_approval" },
+		OpenHelperApproval: func() error { opened++; return nil }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = s.InstallHelper()
+	var ae *api.Error
+	if !errors.As(err, &ae) || ae.ReasonCode != api.ReasonHelperApproval || !strings.Contains(ae.Suggestion, "Login Items") {
+		t.Fatalf("install: %#v", err)
+	}
+	if st := s.Status(); st.HelperRegistration != "requires_approval" {
+		t.Fatalf("status helper_registration %q", st.HelperRegistration)
+	}
+	if err := s.OpenHelperApproval(); err != nil || opened != 1 {
+		t.Fatalf("approve: %v, opened %d", err, opened)
+	}
+	plain := newSwapHelper(t, false)
+	if err := plain.s.OpenHelperApproval(); err == nil {
+		t.Fatal("approve without the app's hook")
+	}
+	if st := plain.s.Status(); st.HelperRegistration != "" {
+		t.Fatalf("no hook, helper_registration %q", st.HelperRegistration)
 	}
 }

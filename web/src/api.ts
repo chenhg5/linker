@@ -88,6 +88,9 @@ export interface Status {
   // Enhanced mode is on and the core runs in an outdated Linker Helper:
   // this version's core changes are not active until it is updated.
   helper_stale?: boolean;
+  // macOS 13+: the Linker Helper bundled in the app, as SMAppService sees it.
+  // requires_approval: allow it in System Settings (POST /v1/helper/approve opens it).
+  helper_registration?: "not_registered" | "enabled" | "requires_approval" | "not_found";
   // Set when this Linker cannot install the helper itself (CLI daemon, Linux):
   // the command a person runs, and whether it installs a service or keeps running.
   helper_setup?: { command: string; mode: "install" | "run" };
@@ -1113,6 +1116,7 @@ export const api = {
   // Installs or updates the Linker Helper (the system asks for the
   // administrator password) and starts the core in it again.
   installHelper: () => call<Status>("POST", "/v1/helper/install"),
+  approveHelper: () => call<Status>("POST", "/v1/helper/approve"),
   // Windows: ask for UAC and restart Linker elevated; enhanced mode follows.
   restartAsAdmin: () => call<{ restarting: boolean }>("POST", "/v1/app/restart-as-admin"),
   update: (force = false) => call<UpdateInfo>("GET", force ? "/v1/update?force=1" : "/v1/update"),

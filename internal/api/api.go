@@ -103,6 +103,12 @@ type Status struct {
 	// /v1/helper/install updates it (the system asks for the
 	// administrator password) and connects again in the new one.
 	HelperStale bool `json:"helper_stale,omitempty"`
+	// HelperRegistration (macOS 13+, the app): the Linker Helper bundled
+	// in the app, as SMAppService sees it: "not_registered", "enabled",
+	// "requires_approval" (allow it in System Settings › General › Login
+	// Items & Extensions; POST /v1/helper/approve opens it) or "not_found".
+	// Absent elsewhere.
+	HelperRegistration string `json:"helper_registration,omitempty"`
 	// HelperSetup is set where enhanced mode is possible but this Linker
 	// cannot install the helper itself (the CLI daemon, Linux): what a
 	// person runs to start it. Clients ask for it while Helper is not

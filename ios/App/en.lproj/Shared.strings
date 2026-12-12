@@ -412,6 +412,7 @@
 "reason.group.in_use" = "Policy group {name} is still in use ({count, plural, one {# place} other {# places}})";
 "reason.group.in_use.hint" = "Change or remove what uses it first.";
 "reason.group.not_found" = "There is no policy group {name}";
+"reason.helper.approval" = "Allow the Linker Helper in System Settings › General › Login Items & Extensions (now open), then turn enhanced mode on again.";
 "reason.module.fetch" = "Could not read the module";
 "reason.module.fetch.hint" = "Check the address (it must start with https://), or try again later.";
 "reason.module.invalid" = "This is not a module Linker can use";

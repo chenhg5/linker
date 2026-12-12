@@ -59,7 +59,30 @@ The preview app and its bundled `linker-preview` CLI use `dev.linker.helper.prev
 
 ### The Helper in the app bundle (macOS 13 and later)
 
-The app also carries its Helper: `Contents/Library/LaunchDaemons/<label>.daemon.plist`
+On macOS 13 and later, turning enhanced mode on registers the Linker
+Helper that comes inside the app (SMAppService) instead of installing one
+with the administrator password:
+
+1. The first time, macOS asks you to allow it: the app opens **System
+   Settings › General › Login Items & Extensions**, where you switch on
+   Linker (under "Allow in the Background"). Settings › Enhanced mode says
+   the Helper waits for approval and has an **Open System Settings** button;
+   `linker status` says `helper_registration: requires_approval`, and
+   `linker helper approve` opens the page. Then turn enhanced mode on again.
+2. From then on launchd runs the Helper from the app. Updating Linker
+   updates it: when the new version's Helper differs (see below), the app
+   asks the running Helper to restart into the new build, with no password,
+   and connects again by itself.
+3. If macOS will not register it (the app is not signed with a Developer
+   ID, as in a local build, or the plist is missing), or on macOS 12, the
+   app installs the Helper with the administrator password as before; the
+   app's log says why.
+
+To remove it, switch Linker off in System Settings › General › Login Items
+& Extensions, or move the app to the Trash. A Helper installed the old way
+is removed with `sudo linker helper uninstall`.
+
+How it works: the app also carries its Helper: `Contents/Library/LaunchDaemons/<label>.daemon.plist`
 runs the bundled `linker` CLI as `helper run --label <label> --managed`
 (`dev.linker.helper.daemon`; the preview's is `dev.linker.helper.preview.daemon`,
 so the two never meet). Registered with SMAppService, it is approved once in
@@ -81,6 +104,39 @@ plist and binary, and keeps the folder with its recovery records, which it
 finishes itself. Its owner can ask it to restart into the build now in the
 app (after an update), at most once a minute. The socket, the folder and the
 checks on what it runs are the same as before.
+
+#### Checking on a real Mac
+
+With the Linker Preview from the **Signed Mac preview** workflow (Developer
+ID signed and notarized; a local `make preview-app` is signed ad hoc, which
+macOS may refuse to register):
+
+1. **First approval.** A Mac with no Linker Helper: turn enhanced mode on.
+   System Settings opens at Login Items & Extensions; Settings › Enhanced
+   mode says it waits for approval. Allow Linker, turn enhanced mode on
+   again: it works, without a password prompt. `sudo launchctl print
+   system/dev.linker.helper.preview.daemon` shows it running from the app;
+   `/Library/Application Support/dev.linker.helper.preview/helper.log` says
+   which uid claimed it, and `owner` holds that uid.
+2. **Update without a password.** Replace the app with a build whose
+   Helper revision differs, connected in enhanced mode. Home shows Update
+   now; press it: no password, the Helper restarts (its log says so) and
+   Linker connects again. A second press within a minute is refused.
+3. **Migration from the old Helper.** On a Mac with a Helper installed the
+   old way (`/Library/LaunchDaemons/dev.linker.helper.preview.plist`), with
+   enhanced mode on: update and approve as in 1. The old plist and
+   `/Library/PrivilegedHelperTools/dev.linker.helper.preview` are gone, the
+   folder stays, the owner is the old `--owner-uid`, DNS settings are
+   normal after stopping, and `dns-backup.json`/`forwarding-backup.json`
+   are not left behind.
+4. **Preview beside the official app.** Both installed, each with its own
+   Helper (`dev.linker.helper.daemon`, `dev.linker.helper.preview.daemon`):
+   approving or updating one does not touch the other.
+5. **Declined.** Switch Linker off in Login Items & Extensions: enhanced
+   mode says it waits for approval again; nothing else changes.
+6. **Removal.** Move the Preview app to the Trash: its Helper stops;
+   enhanced mode in the official app keeps working.
+7. **macOS 12** (if available): the password install, as before.
 
 ### When the Helper needs an update
 
