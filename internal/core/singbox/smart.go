@@ -21,7 +21,6 @@ import (
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/service"
 
-	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 )
 
@@ -88,7 +87,7 @@ func newSmart(ctx context.Context, _ adapter.Router, logger log.ContextLogger, t
 		}
 	}
 	s := &smart{
-		Adapter:  outbound.NewAdapter(compile.TypeSmart, tag, []string{N.NetworkTCP, N.NetworkUDP}, opt.Outbounds),
+		Adapter:  outbound.NewAdapter(core.TypeSmart, tag, []string{N.NetworkTCP, N.NetworkUDP}, opt.Outbounds),
 		ctx:      ctx,
 		manager:  service.FromContext[adapter.OutboundManager](ctx),
 		logger:   logger,

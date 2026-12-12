@@ -33,6 +33,7 @@ import (
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
 	"github.com/chenhg5/linker/internal/elevation"
+	"github.com/chenhg5/linker/internal/helperrev"
 	"github.com/chenhg5/linker/internal/lanforward"
 	"github.com/chenhg5/linker/internal/migration"
 	"github.com/chenhg5/linker/internal/netaudit"
@@ -1026,8 +1027,8 @@ func (s *Service) effectiveProfile(p *profile.Profile) *profile.Profile {
 	return c
 }
 
-// helperState is "ready", "outdated" (answering, but another Linker
-// version: installing again upgrades it), "missing" (enhanced mode
+// helperState is "ready", "outdated" (answering, but of another Helper
+// revision, internal/helperrev: installing again upgrades it), "missing" (enhanced mode
 // possible, helper not answering) or "" (not available in this build).
 // Callers hold s.mu.
 func (s *Service) helperState() string {
@@ -1040,10 +1041,11 @@ func (s *Service) helperState() string {
 	if !sw.HelperReady(ctx) {
 		return "missing"
 	}
-	if v, ok := s.core.(interface{ HelperVersion() string }); ok {
-		// A helper from before versions were reported says nothing: it is
-		// older than this Linker too.
-		if v.HelperVersion() != version.Version {
+	if v, ok := s.core.(interface{ HelperRevision() string }); ok {
+		// Only Helper code decides (helperrev): a Linker release that
+		// changes the app alone keeps the Helper. A Helper from before
+		// revisions says nothing: it is outdated.
+		if v.HelperRevision() != helperrev.Revision {
 			return "outdated"
 		}
 	}

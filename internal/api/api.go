@@ -94,15 +94,14 @@ type Status struct {
 	// (Windows), so turning it on can restart Linker as administrator.
 	AdminSupported bool `json:"admin_supported,omitempty"`
 	// Helper is the Linker Helper that enhanced mode needs: "ready",
-	// "outdated" (it runs another Linker version; turning enhanced mode on
-	// upgrades it), "missing" (not installed or not running), or empty
+	// "outdated" (its revision, internal/helperrev, differs from this
+	// Linker's: turning enhanced mode on upgrades it), "missing" (not installed or not running), or empty
 	// where enhanced mode is not available.
 	Helper string `json:"helper,omitempty"`
-	// HelperStale: enhanced mode is on and the core runs in a Linker Helper
-	// from another Linker version, so this version's core changes (Auto
-	// choosing a line per site, among others) are not active. POST
+	// HelperStale: enhanced mode is on and the core runs in an outdated
+	// Linker Helper, so this version's changes to it are not active. POST
 	// /v1/helper/install updates it (the system asks for the
-	// administrator password) and reloads the core into it.
+	// administrator password) and connects again in the new one.
 	HelperStale bool `json:"helper_stale,omitempty"`
 	// HelperSetup is set where enhanced mode is possible but this Linker
 	// cannot install the helper itself (the CLI daemon, Linux): what a

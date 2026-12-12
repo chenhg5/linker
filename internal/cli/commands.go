@@ -2766,7 +2766,7 @@ func humanStatus(w io.Writer, v any) {
 		fmt.Fprintf(w, "  %-16s %-9s %s\n", g.Name, g.Type, now)
 	}
 	if s.HelperStale {
-		fmt.Fprintln(w, "helper: outdated: the core runs in a Linker Helper from another Linker version, so this version's core changes (Auto choosing a line per site, among others) are not active; update it with `linker helper update` (the system asks for the administrator password)")
+		fmt.Fprintln(w, "helper: outdated: the core runs in a Linker Helper whose code differs from this Linker's, so this version's changes to it are not active; update it with `linker helper update` (the system asks for the administrator password; Linker connects again by itself)")
 	}
 	if rd := s.RuleData; rd != nil && len(rd.Pending) > 0 {
 		names := strings.Join(rd.Pending, ", ")

@@ -46,7 +46,7 @@ as v2rayN or Clash Verge Rev without service mode.
 
 On macOS and Linux, creating a network interface needs administrator rights while Linker itself runs as you. A small service, the Linker Helper, runs the proxy core as root, and Linker drives it over a local socket. Everything else (profile, rules, the app, the API) stays in your user account.
 
-The first time you turn enhanced mode on, the app installs the helper; macOS asks for your administrator password once. Installing again (after an update) replaces it. On macOS the helper is a launchd service:
+The first time you turn enhanced mode on, the app installs the helper; macOS asks for your administrator password once. Installing again replaces it. On macOS the helper is a launchd service:
 
 | | |
 |---|---|
@@ -56,6 +56,30 @@ The first time you turn enhanced mode on, the app installs the helper; macOS ask
 | Folder and log | `/Library/Application Support/dev.linker.helper/` |
 
 The preview app and its bundled `linker-preview` CLI use `dev.linker.helper.preview` instead, with a separate `linker-preview` data directory and API port 9098. Explicit `--home`, `LINKER_HOME`, and daemon/helper flags still override these defaults for isolated tests. A renamed symlink to an official CLI is not a preview build.
+
+### When the Helper needs an update
+
+A Linker update does not always need a new Helper. The Helper carries a
+revision: a fingerprint of the code that runs in it (the Helper, the
+embedded proxy core and sing-box, the packages they use, and the Go
+release they are built with). The app
+compares that revision, not its version number, so a release that changes
+only the app, the web UI or the docs keeps the installed Helper, and asks
+for no password. When the code that runs in the Helper changed, `linker
+status` says `helper: outdated`, Home shows **Update now**, and the tray
+menu shows **Update Linker Helper**. A Helper from before revisions is
+always outdated once.
+
+Updating replaces the Helper process, which stops the core running in it.
+Linker connects again in the new Helper by itself when it was connected
+before (in enhanced or normal mode); when it was off, it stays off. If it
+cannot connect again, it says so (a notification, and the error in
+`linker event list`); press Connect on Home.
+
+For developers: `internal/helperrev/revision.txt` is the revision. After
+changing code that runs in the Helper, run `make helper-revision` and
+commit the file; a test (`internal/helperrev/revgen`) fails while it is
+stale.
 
 From a terminal:
 

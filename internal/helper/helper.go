@@ -410,7 +410,7 @@ func hasTUN(config []byte) bool {
 }
 
 // tunDNS is where the system's DNS should point while config runs: the
-// loopback DNS listener of an enhanced-mode config (compile.TagDNSIn), or ""
+// loopback DNS listener of an enhanced-mode config (core.TagDNSIn), or ""
 // when the config has none.
 func tunDNS(config []byte) string {
 	var cfg struct {

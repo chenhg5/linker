@@ -2,9 +2,8 @@ package helper
 
 import (
 	"errors"
+	"github.com/chenhg5/linker/internal/core"
 	"strings"
-
-	"github.com/chenhg5/linker/internal/compile"
 )
 
 // Reviewed against sing-box v1.14.6 and Linker's compiler. This is an explicit
@@ -126,8 +125,8 @@ func helperConfigShape() *configShape {
 		"direct": configObject("type tag detour", nil), "block": configObject("type tag", nil), "dns": configObject("type tag", nil),
 		// This adapter can only select a built-in resolver mode. It has no
 		// configurable dialer, executable, or file input.
-		compile.TypeTailscaleDirect: configObject("type tag resolve", nil),
-		"socks":                     outbound("version username password"), "http": outbound("username password"),
+		core.TypeTailscaleDirect: configObject("type tag resolve", nil),
+		"socks":                  outbound("version username password"), "http": outbound("username password"),
 		"shadowsocks": outbound("method password plugin plugin_opts udp_over_tcp"),
 		"shadowtls":   outbound("version password"),
 		"vmess":       outbound("uuid security alter_id packet_encoding global_padding authenticated_length"),
@@ -169,7 +168,7 @@ func helperConfigShape() *configShape {
 	// The custom transport accepts only UDP/TCP Quad100 in its constructor.
 	// Unlike the general DNS dialers, it takes no detour or other dialer options.
 	dnsServers := map[string]*configShape{
-		compile.TypeTailscaleDNS: configObject("type tag server server_port network", nil),
+		core.TypeTailscaleDNS: configObject("type tag server server_port network", nil),
 	}
 	for _, typ := range strings.Fields("udp tcp tls https quic h3 local dhcp fakeip") {
 		dnsServers[typ] = configObject("type tag server server_port path detour inet4_range inet6_range interface", map[string]*configShape{"tls": tls, "domain_resolver": &dnsResolver})

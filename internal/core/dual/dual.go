@@ -89,11 +89,11 @@ func (d *Core) Remoted() bool {
 	return d.remote
 }
 
-// HelperVersion is the Linker version the helper runs ("" when it does
-// not answer or cannot say).
-func (d *Core) HelperVersion() string {
-	if v, ok := d.Remote.(interface{ LinkerVersion() string }); ok {
-		return v.LinkerVersion()
+// HelperRevision is the revision of the helper (internal/helperrev; ""
+// when it does not answer or predates revisions).
+func (d *Core) HelperRevision() string {
+	if v, ok := d.Remote.(interface{ HelperRevision() string }); ok {
+		return v.HelperRevision()
 	}
 	return ""
 }

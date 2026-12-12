@@ -28,6 +28,7 @@ var rules = map[string]rule{
 	api.EvUpdateAvailable: {api.NoteUpdate, "whats-new"}, // Settings, with the release notes open
 	api.EvTUNFailed:       {api.NoteEnhanced, "home"},
 	api.EvHelperLost:      {api.NoteEnhanced, "home"},
+	api.EvHelperReconnect: {api.NoteEnhanced, "home"},
 	api.EvNetPolicy:       {api.NoteNetwork, "settings"},
 	api.EvTempExpired:     {api.NoteTemporary, "rules"},
 	api.EvModuleUpdate:    {api.NoteModules, "rules"},
@@ -92,6 +93,7 @@ var texts = map[string][3][2]string{
 	api.EvUpdateAvailable: {{"Linker {version} is out", "Open Linker to update."}, {"Linker {version} 已发布", "打开 Linker 即可更新。"}, {"Linker {version} 已發布", "開啟 Linker 即可更新。"}},
 	api.EvTUNFailed:       {{"Enhanced mode could not start", "Linker went back to normal mode."}, {"增强模式无法启动", "Linker 已回到普通模式。"}, {"增強模式無法啟動", "Linker 已回到普通模式。"}},
 	api.EvHelperLost:      {{"Linker Helper stopped", "Enhanced mode is not working until the Helper answers again."}, {"Linker Helper 已停止", "在 Helper 恢复之前，增强模式不起作用。"}, {"Linker Helper 已停止", "在 Helper 恢復之前，增強模式不起作用。"}},
+	api.EvHelperReconnect: {{"Linker did not reconnect", "The Linker Helper was updated, but Linker could not connect again. Press Connect on Home."}, {"Linker 没能重新连接", "Linker Helper 已更新，但 Linker 没能重新连接。请在首页点连接。"}, {"Linker 沒能重新連線", "Linker Helper 已更新，但 Linker 沒能重新連線。請在首頁點連線。"}},
 	api.EvNetPolicy:       {{"Network policy applied", "{name} is in effect on this network."}, {"网络策略已生效", "当前网络已启用「{name}」。"}, {"網路策略已生效", "目前網路已啟用「{name}」。"}},
 	api.EvTempExpired:     {{"Temporary rule ended", "{subject} goes the usual way again."}, {"临时规则已到期", "{subject} 恢复按原来的规则走。"}, {"臨時規則已到期", "{subject} 恢復按原來的規則走。"}},
 	api.EvModuleUpdate:    {{"Module update", "{name} has a newer version. Look at the changes before applying it."}, {"模块有更新", "「{name}」有新版本，看过改动后再应用。"}, {"模組有更新", "「{name}」有新版本，看過變更後再套用。"}},

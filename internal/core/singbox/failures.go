@@ -20,7 +20,6 @@ import (
 	"github.com/sagernet/sing/common"
 	N "github.com/sagernet/sing/common/network"
 
-	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 )
 
@@ -117,7 +116,7 @@ func (t *noteTracker) RoutedPacketConnection(_ context.Context, conn N.PacketCon
 		ip := md.DestinationAddresses[0].String()
 		t.notes.update(id, func(v *connNote) { v.destIP = ip })
 	}
-	return &notePacketConn{PacketConn: conn, notes: t.notes, id: id, node: lastHop(md), direct: typ == compile.TypeTailscaleDirect}
+	return &notePacketConn{PacketConn: conn, notes: t.notes, id: id, node: lastHop(md), direct: typ == core.TypeTailscaleDirect}
 }
 
 // TUN flows that are forwarded without a connection have nothing to note.
@@ -150,7 +149,7 @@ func lastHopType(md adapter.InboundContext) string {
 
 func isDirect(md adapter.InboundContext) bool {
 	typ := lastHopType(md)
-	return typ == C.TypeDirect || typ == compile.TypeTailscaleDirect
+	return typ == C.TypeDirect || typ == core.TypeTailscaleDirect
 }
 
 type noteConn struct {

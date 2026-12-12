@@ -167,10 +167,10 @@ export function ElevateBanner() {
 // Dismissed until the app starts again: it comes back on the next start.
 let staleDismissed = false;
 
-// HelperStaleBanner: enhanced mode is on and the core runs in a Linker
-// Helper from an older Linker, so this version's fixes (Auto choosing a
-// line per site, among others) are not active. Updating asks for the
-// administrator password, then starts the core in the new Helper.
+// HelperStaleBanner: enhanced mode is on and the core runs in an outdated
+// Linker Helper (another Helper revision), so this version's changes to it
+// are not active. Updating asks for the administrator password, then
+// connects again in the new Helper.
 export function HelperStaleBanner() {
   const { status, refresh } = useApp();
   const { t } = useT();
