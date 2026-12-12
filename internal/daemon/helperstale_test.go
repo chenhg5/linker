@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chenhg5/linker/internal/version"
+	"github.com/chenhg5/linker/internal/helperrev"
 )
 
 // versionedHelperCore runs in a Linker Helper of version *ver, counting
@@ -21,7 +21,7 @@ type versionedHelperCore struct {
 func (versionedHelperCore) UseRemote(bool) error             { return nil }
 func (versionedHelperCore) Remoted() bool                    { return true }
 func (versionedHelperCore) HelperReady(context.Context) bool { return true }
-func (c versionedHelperCore) HelperVersion() string          { return *c.ver }
+func (c versionedHelperCore) HelperRevision() string         { return *c.ver }
 func (c versionedHelperCore) Start(b []byte) error {
 	*c.starts++
 	return c.fakeCore.Start(b)
@@ -40,7 +40,7 @@ func newStaleService(t *testing.T, tun bool, helperVersion string) (*Service, *s
 	on := true
 	ver, starts := helperVersion, 0
 	c := versionedHelperCore{fakeCore: fakeCore{on: &on}, ver: &ver, starts: &starts}
-	install := func() error { ver = version.Version; return nil }
+	install := func() error { ver = helperrev.Revision; return nil }
 	s, err := New(Config{Home: home, Core: c, SystemProxy: nopProxy{}, InstallHelper: install})
 	if err != nil {
 		t.Fatal(err)
@@ -59,7 +59,7 @@ func TestStatusHelperStale(t *testing.T) {
 		want    bool
 	}{
 		{"enhanced mode, outdated helper", true, "0.0.1", false, true},
-		{"enhanced mode, helper of this version", true, version.Version, false, false},
+		{"enhanced mode, helper of this revision", true, helperrev.Revision, false, false},
 		{"normal mode, outdated helper", false, "0.0.1", false, false},
 		{"stopped", true, "0.0.1", true, false},
 	} {
@@ -82,7 +82,7 @@ func TestOutdatedHelperEventOnce(t *testing.T) {
 	s.checkAlerts()
 	n := 0
 	for _, e := range s.Events(0).Events {
-		if strings.Contains(e.Text, "Linker Helper is from another Linker version") {
+		if strings.Contains(e.Text, "Linker Helper's code differs from this Linker's") {
 			n++
 		}
 	}

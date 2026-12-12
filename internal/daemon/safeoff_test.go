@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/helperrev"
 	"github.com/chenhg5/linker/internal/profile"
-	"github.com/chenhg5/linker/internal/version"
 )
 
 // rejectingCore runs in a Linker Helper and rejects every config while
@@ -24,7 +24,7 @@ type rejectingCore struct {
 func (rejectingCore) UseRemote(bool) error             { return nil }
 func (rejectingCore) Remoted() bool                    { return true }
 func (rejectingCore) HelperReady(context.Context) bool { return true }
-func (rejectingCore) HelperVersion() string            { return version.Version }
+func (rejectingCore) HelperRevision() string           { return helperrev.Revision }
 func (c rejectingCore) Check([]byte) error {
 	if *c.reject {
 		return errors.New("unknown field \"bogus\"")

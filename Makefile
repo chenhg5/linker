@@ -19,7 +19,7 @@ LDFLAGS := -s -w \
 # Everything except the desktop app, which needs cgo + WebKit (macOS) to build.
 PKGS = $(shell go list ./... | grep -v /cmd/linker-app)
 
-.PHONY: build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package openwrt tun-e2e gateway-e2e server-e2e ui-smoke ios-framework ios-project ios-build ios-archive android-aar
+.PHONY: helper-revision build vet test check cross clean web app preview-app windows-app windows-resource-check linux-app linux-package openwrt tun-e2e gateway-e2e server-e2e ui-smoke ios-framework ios-project ios-build ios-archive android-aar
 
 build:
 	go build -tags "$(TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/linker ./cmd/linker
@@ -74,6 +74,11 @@ SUDO = $(shell [ "$$(id -u)" = 0 ] || echo sudo)
 
 tun-e2e: build
 	$(SUDO) env TUN_E2E_DIR="$(TUN_E2E_DIR)" unshare -n sh scripts/tun-e2e/run.sh
+
+# The Linker Helper's revision (internal/helperrev/revision.txt): run after
+# changing code that runs in the Helper; a test fails while it is stale.
+helper-revision:
+	go run ./internal/helperrev/gen
 
 # Router mode (profile gateway) end to end: a LAN device namespace behind a
 # "router" namespace running Linker (scripts/gateway-e2e). Linux, root.

@@ -2,6 +2,7 @@ package singbox
 
 import (
 	"context"
+	"github.com/chenhg5/linker/internal/core"
 	"hash/fnv"
 	"net"
 	"slices"
@@ -26,20 +27,18 @@ import (
 	"golang.org/x/net/publicsuffix"
 
 	box "github.com/sagernet/sing-box"
-
-	"github.com/chenhg5/linker/internal/compile"
 )
 
 // boxContext is include.Context plus Linker's own outbound types, and the
 // platform's "local" DNS server when it answers one (localDNS may be nil).
 func boxContext(ctx context.Context, localDNS LocalDNS) context.Context {
 	outbounds := include.OutboundRegistry()
-	outbound.Register[loadBalanceOptions](outbounds, compile.TypeLoadBalance, newLoadBalance)
-	outbound.Register[fallbackOptions](outbounds, compile.TypeFallback, newFallback)
-	outbound.Register[smartOptions](outbounds, compile.TypeSmart, newSmart)
-	outbound.Register[tailscaleDirectOptions](outbounds, compile.TypeTailscaleDirect, newTailscaleDirect)
+	outbound.Register[loadBalanceOptions](outbounds, core.TypeLoadBalance, newLoadBalance)
+	outbound.Register[fallbackOptions](outbounds, core.TypeFallback, newFallback)
+	outbound.Register[smartOptions](outbounds, core.TypeSmart, newSmart)
+	outbound.Register[tailscaleDirectOptions](outbounds, core.TypeTailscaleDirect, newTailscaleDirect)
 	dnsTransports := include.DNSTransportRegistry()
-	sbdns.RegisterTransport[tailscaleDNSOptions](dnsTransports, compile.TypeTailscaleDNS, newTailscaleDNS)
+	sbdns.RegisterTransport[tailscaleDNSOptions](dnsTransports, core.TypeTailscaleDNS, newTailscaleDNS)
 	if localDNS != nil && localDNS.AnswersLocalDNS() {
 		sbdns.RegisterTransport[option.LocalDNSServerOptions](dnsTransports, C.DNSTypeLocal,
 			func(ctx context.Context, logger log.ContextLogger, tag string, options option.LocalDNSServerOptions) (adapter.DNSTransport, error) {
@@ -94,17 +93,17 @@ func newLoadBalance(ctx context.Context, _ adapter.Router, logger log.ContextLog
 		}
 	}
 	switch opt.Strategy {
-	case "", compile.StrategyRoundRobin, compile.StrategyConsistentHashing:
+	case "", core.StrategyRoundRobin, core.StrategyConsistentHashing:
 	default:
 		return nil, E.New("strategy ", opt.Strategy, ": want round-robin or consistent-hashing")
 	}
 	return &loadBalance{
-		Adapter:  outbound.NewAdapter(compile.TypeLoadBalance, tag, []string{N.NetworkTCP, N.NetworkUDP}, opt.Outbounds),
+		Adapter:  outbound.NewAdapter(core.TypeLoadBalance, tag, []string{N.NetworkTCP, N.NetworkUDP}, opt.Outbounds),
 		ctx:      ctx,
 		manager:  service.FromContext[adapter.OutboundManager](ctx),
 		logger:   logger,
 		tags:     opt.Outbounds,
-		hashing:  opt.Strategy == compile.StrategyConsistentHashing,
+		hashing:  opt.Strategy == core.StrategyConsistentHashing,
 		link:     opt.URL,
 		interval: time.Duration(opt.Interval),
 	}, nil

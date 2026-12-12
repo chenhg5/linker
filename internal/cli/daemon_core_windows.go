@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"github.com/chenhg5/linker/internal/helperrev"
 	"time"
 
 	"github.com/chenhg5/linker/internal/core"
@@ -26,11 +27,11 @@ var (
 
 func (r inProcessRemote) Ping(context.Context) error { return nil }
 
-// dual.Core.HelperVersion asks its Remote for LinkerVersion; both names are
-// implemented so helperState sees this version (not "outdated").
+// LinkerVersion and HelperRevision are this process's: the core runs here,
+// so helperState never sees it "outdated".
 func (r inProcessRemote) LinkerVersion() string { return version.Version }
 
-func (r inProcessRemote) HelperVersion() string { return version.Version }
+func (r inProcessRemote) HelperRevision() string { return helperrev.Revision }
 
 // The optional interfaces the daemon and the app use (traffic, requests,
 // exit-IP probes, speed tests) are forwarded to the real core; embedding

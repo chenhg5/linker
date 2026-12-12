@@ -4,12 +4,12 @@ package cli
 
 import (
 	"context"
+	"github.com/chenhg5/linker/internal/helperrev"
 	"testing"
 	"time"
 
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
-	"github.com/chenhg5/linker/internal/version"
 )
 
 type fakeCore struct{}
@@ -41,16 +41,16 @@ func TestPlatformRemoteElevation(t *testing.T) {
 	if err := r.Ping(context.Background()); err != nil {
 		t.Fatalf("in-process core does not answer: %v", err)
 	}
-	v, ok := r.(interface{ HelperVersion() string })
+	v, ok := r.(interface{ HelperRevision() string })
 	if !ok {
-		t.Fatal("in-process core reports no Linker version")
+		t.Fatal("in-process core reports no Helper revision")
 	}
-	if v.HelperVersion() != version.Version {
-		t.Fatalf("helper version = %q, want %q", v.HelperVersion(), version.Version)
+	if v.HelperRevision() != helperrev.Revision {
+		t.Fatalf("helper revision = %q, want %q", v.HelperRevision(), helperrev.Revision)
 	}
 	d := dual.New(fakeCore{}, r)
-	if got := d.HelperVersion(); got != version.Version {
-		t.Fatalf("dual helper version = %q; helperState would report outdated", got)
+	if got := d.HelperRevision(); got != helperrev.Revision {
+		t.Fatalf("dual helper revision = %q; helperState would report outdated", got)
 	}
 	if !d.HelperReady(context.Background()) {
 		t.Fatal("dual does not see the elevated core as ready")

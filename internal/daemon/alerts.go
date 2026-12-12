@@ -67,7 +67,7 @@ func (s *Service) checkAlerts() {
 		s.alerts.helperSeen, s.alerts.helperOK = st != "", ok
 		if helperStale(true, true, st) && !s.alerts.staleNoted {
 			s.alerts.staleNoted = true
-			s.event("start", "the Linker Helper is from another Linker version: this version's core changes (Auto choosing a line per site, among others) are not active until it is updated (the app's Update button, or `linker helper update`)")
+			s.event("start", "the Linker Helper's code differs from this Linker's (another Helper revision): this version's changes to it are not active until it is updated (the app's Update button, or `linker helper update`); Linker connects again by itself afterwards")
 		}
 	} else {
 		s.alerts.helperSeen = false

@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/node"
 	"github.com/chenhg5/linker/internal/profile"
@@ -38,19 +39,19 @@ const (
 	TagSOCKSIn   = "socks-in"
 	TagHTTPIn    = "http-in"
 	TagTUNIn     = "tun-in"
-	TagDNSIn     = "dns-in"
+	TagDNSIn     = core.TagDNSIn
 	TagDNSFake   = "dns-fake"
 	// FakeIPv4 and FakeIPv6 are the ranges fake IPs come from.
 	FakeIPv4 = "198.18.0.0/15"
 	FakeIPv6 = "fc00::/18"
 	// TUNIPv4Address and TUNIPv6Address identify Linker's own tunnel.
-	TUNIPv4Address = "172.19.0.1"
-	TUNIPv6Address = "fdfe:dcba:9876::1"
+	TUNIPv4Address = core.TUNIPv4Address
+	TUNIPv6Address = core.TUNIPv6Address
 	// fakeIPTTL is how long apps may keep a fake answer (seconds): short,
 	// so stale ones are gone soon after enhanced mode stops.
 	fakeIPTTL    = 30
 	TagDNSRemote = "dns-remote"
-	TagDNSDirect = "dns-direct"
+	TagDNSDirect = core.TagDNSDirect
 	geoIPURL     = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-%s.srs"
 	geoSiteURL   = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-%s.srs"
 )
@@ -58,27 +59,27 @@ const (
 // TypeLoadBalance is Linker's own sing-box outbound type for load-balance
 // groups, registered by the embedded core (internal/core/singbox). Stock
 // sing-box has no such type.
-const TypeLoadBalance = "linker-load-balance"
+const TypeLoadBalance = core.TypeLoadBalance
 
 // TypeFallback is Linker's own sing-box outbound type for fallback groups:
 // the first member that is up, in order, switching back when an earlier
 // one recovers. Like TypeLoadBalance, only Linker's core knows it.
-const TypeFallback = "linker-fallback"
+const TypeFallback = core.TypeFallback
 
 // TypeSmart is Linker's smart outbound: the member that scores best on
 // recent real connections and health checks.
-const TypeSmart = "linker-smart"
+const TypeSmart = core.TypeSmart
 
 // TypeTailscaleDNS queries an external Tailscale client's Quad100 resolver
 // through a verified interface. Only Linker's embedded core implements it.
-const TypeTailscaleDNS = "linker-tailscale-dns"
+const TypeTailscaleDNS = core.TypeTailscaleDNS
 
-const TypeTailscaleDirect = "linker-tailscale-direct"
+const TypeTailscaleDirect = core.TypeTailscaleDirect
 
 // Deferred DIRECT resolves only after the route matcher has chosen DIRECT.
 const (
-	TailscaleResolveDirect = "direct"
-	TailscaleResolvePolicy = "policy"
+	TailscaleResolveDirect = core.TailscaleResolveDirect
+	TailscaleResolvePolicy = core.TailscaleResolvePolicy
 )
 
 // TagTailscaleDirect is the allocation base; user objects may require a suffix.

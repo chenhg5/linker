@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/helperrev"
 	"github.com/chenhg5/linker/internal/version"
 )
 
@@ -69,9 +70,12 @@ type (
 	infoResp struct {
 		Name, Version string
 		Running       bool
-		// Linker is the helper's Linker version: an app of another
-		// version reinstalls it.
+		// Linker is the helper's Linker version (shown in status).
 		Linker string
+		// Revision is the Helper's revision (internal/helperrev): an app
+		// with another one reinstalls it. Helpers from before it say
+		// nothing, and are reinstalled.
+		Revision string `json:",omitempty"`
 	}
 	errResp struct{ Error string }
 	logsReq struct {
@@ -130,7 +134,7 @@ func Handler(c core.Core) http.Handler {
 		return s, nil
 	}
 	h("/info", func(*http.Request) (any, error) {
-		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running(), Linker: version.Version}, nil
+		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running(), Linker: version.Version, Revision: helperrev.Revision}, nil
 	})
 	h("/network-state", func(*http.Request) (any, error) {
 		if n, ok := c.(interface {
@@ -392,6 +396,10 @@ func (c *Client) quick(path string, in, out any) error {
 
 // LinkerVersion is the helper's Linker version ("" when it does not answer).
 func (c *Client) LinkerVersion() string { return c.info().Linker }
+
+// HelperRevision is the helper's revision (internal/helperrev; "" when it
+// does not answer or is older than revisions).
+func (c *Client) HelperRevision() string { return c.info().Revision }
 
 // LinkerVersionContext bounds a lifecycle health check by its install/stop
 // deadline rather than the normal RPC timeout.
