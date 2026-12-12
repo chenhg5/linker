@@ -57,6 +57,10 @@ type Options struct {
 	Dir string
 	// Core runs the configs.
 	Core core.Core
+	// Managed: the Helper the app registered with SMAppService (macOS):
+	// the owner may restart it (POST /restart, at most once a minute), and
+	// launchd starts the build now in the app bundle.
+	Managed bool
 	// flush is overridden by isolated tests so they never flush the host DNS cache.
 	flush func()
 	// beforeConfig can disable privileged config handling during a staged
@@ -102,9 +106,19 @@ func Serve(ctx context.Context, o Options) error {
 		log.Printf("linker helper: pending forwarding recovery: %v", err)
 	}
 	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, ownerUID: o.OwnerUID, flush: o.flush, beforeConfig: o.beforeConfig, requireConfigAuth: o.requireConfigAuth, authorizeConfig: o.authorizeConfig}
-	srv := &http.Server{Handler: remote.Handler(fc), ReadHeaderTimeout: 10 * time.Second, ConnContext: configConnContext}
 	serveCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var handler http.Handler = remote.Handler(fc)
+	if o.Managed {
+		mux := http.NewServeMux()
+		mux.Handle("POST /restart", restartHandler(&restartGate{dir: o.Dir, now: time.Now}, func() {
+			log.Printf("linker helper: restarting, as the owner asked (a new build)")
+			cancel()
+		}))
+		mux.Handle("/", handler)
+		handler = mux
+	}
+	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, ConnContext: configConnContext}
 	go func() {
 		<-serveCtx.Done()
 		_ = srv.Close()

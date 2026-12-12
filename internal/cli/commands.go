@@ -300,10 +300,14 @@ func init() {
 				{Name: "socket", Kind: KindString, Usage: "override the socket path"},
 				{Name: "dir", Kind: KindString, Usage: "override the helper's folder"},
 				{Name: "owner-home", Kind: KindString, Usage: "override the owner's home folder (config files must be inside it)"},
+				{Name: "managed", Kind: KindBool, Usage: "macOS: run as the Helper the app registered with SMAppService (from the app bundle): it finds its owner itself, replaces a Helper installed the old way, and can be restarted by its owner"},
 			},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				if NewCore == nil {
 					return nil, &api.Error{Code: api.CodeUnsupported, Message: "this build has no proxy core"}
+				}
+				if e.Bool("managed") {
+					return nil, runManagedHelper(ctx, e.Str("label"))
 				}
 				uid := e.Int("owner-uid")
 				if uid < 0 {
@@ -348,6 +352,28 @@ func init() {
 					return nil, &api.Error{Code: api.CodeUnavailable, Message: err.Error(), Suggestion: "run it with sudo, or turn on enhanced mode in the app (it asks for the administrator password)"}
 				}
 				return map[string]any{"installed": true, "label": e.Str("label"), "owner_uid": uid, "socket": helper.PathsFor(e.Str("label")).Socket}, nil
+			},
+		},
+		{
+			Noun: "helper", Verb: "set-owner", Local: true,
+			Summary: "macOS, the Helper registered by the app: make another user its owner (the only user it serves; needs sudo); it restarts",
+			Flags: []FlagSpec{
+				{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label"},
+				{Name: "uid", Kind: KindInt, Default: "-1", Usage: "the new owner's user id (default: the user who ran sudo)"},
+			},
+			Example: "sudo linker helper set-owner",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				uid := e.Int("uid")
+				if uid < 0 {
+					uid = sudoUID()
+				}
+				if uid <= 0 {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "the owner must be a user, not root", Suggestion: "pass --uid, or run it with sudo from that user's account"}
+				}
+				if err := helper.SetOwner(e.Str("label"), uid); err != nil {
+					return nil, &api.Error{Code: api.CodeUnavailable, Message: err.Error(), Suggestion: "run it with sudo"}
+				}
+				return map[string]any{"label": e.Str("label"), "owner_uid": uid}, nil
 			},
 		},
 		{
