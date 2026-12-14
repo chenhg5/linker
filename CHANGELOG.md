@@ -8,7 +8,7 @@ This release lets other devices on your network go through Linker, and makes upd
 
 - **Gateway mode (Mac, Windows, Linux):** on the **Devices** page, turn on gateway mode with enhanced mode on. On a phone, TV or game console, set the gateway and DNS to the address Linker shows: everything that device sends, games and UDP included, then goes through your rules. It is for trusted networks only (there is no password), IPv4 only, and the devices lose their connection while this computer sleeps. Linker turns IP forwarding on only while gateway mode works and puts it back afterwards, also after a crash or restart. Command line: `linker device gateway on`.
 - **Fewer Linker Helper updates:** the Helper now asks to be updated only when its own code changed, not with every Linker release. After an update Linker connects again by itself if it was connected before.
-- **Mac: the Helper updates with the app (macOS 13 or newer):** the Linker Helper now comes inside the app. The first time, macOS asks you to allow Linker in **System Settings › General › Login Items & Extensions**; after that, updating Linker updates the Helper too, with no password. On macOS 12, or if macOS refuses it, Linker installs the Helper with the administrator password as before. Your first update to this version still asks for the password once.
+- **Mac: the Helper updates with the app (macOS 13 or newer):** the Linker Helper now comes inside the app. The first time, macOS asks you to allow Linker in **System Settings › General › Login Items & Extensions**; after that, updating Linker updates the Helper too, with no password. On macOS 12, or if macOS refuses it, Linker installs the Helper with the administrator password as before.
 
 **中文**
 
@@ -18,7 +18,7 @@ This release lets other devices on your network go through Linker, and makes upd
 
 - **网关模式（Mac、Windows、Linux）：** 开着增强模式，在 **设备** 页打开网关模式。在手机、电视或游戏机上把网关和 DNS 改成 Linker 显示的地址，这台设备的所有流量（包括游戏和 UDP）就会按你的规则走。只适合可信网络（没有密码），只支持 IPv4，这台电脑睡眠时这些设备会断网。Linker 只在网关模式生效时打开 IP 转发，结束后恢复原样，崩溃或重启后也会恢复。命令行：`linker device gateway on`。
 - **Linker Helper 更新更少：** Helper 只在它自己的代码变了时才要求更新，不再每个版本都要。更新后，如果之前是连着的，Linker 会自动重新连接。
-- **Mac：Helper 随 App 一起更新（macOS 13 及以上）：** Linker Helper 现在放在 App 里。第一次 macOS 会让你在 **系统设置 › 通用 › 登录项与扩展** 里允许 Linker；之后更新 Linker 时 Helper 一起更新，不用再输密码。macOS 12，或者 macOS 不允许时，照旧用管理员密码安装 Helper。升级到这一版时还需要输一次密码。
+- **Mac：Helper 随 App 一起更新（macOS 13 及以上）：** Linker Helper 现在放在 App 里。第一次 macOS 会让你在 **系统设置 › 通用 › 登录项与扩展** 里允许 Linker；之后更新 Linker 时 Helper 一起更新，不用再输密码。macOS 12，或者 macOS 不允许时，照旧用管理员密码安装 Helper。
 
 ## v0.3.29
 
