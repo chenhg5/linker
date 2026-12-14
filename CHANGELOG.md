@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.30
+
+**Downloads.** `Linker_v0.3.30_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.30_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.30_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.30_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.30_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.30_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release lets other devices on your network go through Linker, and makes updating the Linker Helper much less of a chore.
+
+- **Gateway mode (Mac, Windows, Linux):** on the **Devices** page, turn on gateway mode with enhanced mode on. On a phone, TV or game console, set the gateway and DNS to the address Linker shows: everything that device sends, games and UDP included, then goes through your rules. It is for trusted networks only (there is no password), IPv4 only, and the devices lose their connection while this computer sleeps. Linker turns IP forwarding on only while gateway mode works and puts it back afterwards, also after a crash or restart. Command line: `linker device gateway on`.
+- **Fewer Linker Helper updates:** the Helper now asks to be updated only when its own code changed, not with every Linker release. After an update Linker connects again by itself if it was connected before.
+- **Mac: the Helper updates with the app (macOS 13 or newer):** the Linker Helper now comes inside the app. The first time, macOS asks you to allow Linker in **System Settings › General › Login Items & Extensions**; after that, updating Linker updates the Helper too, with no password. On macOS 12, or if macOS refuses it, Linker installs the Helper with the administrator password as before. Your first update to this version still asks for the password once.
+
+**中文**
+
+**下载。** `Linker_v0.3.30_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.30_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.30_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.30_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`Linker_v0.3.30_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.30_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让局域网里的其他设备也能走 Linker，并让 Linker Helper 的更新省心很多。
+
+- **网关模式（Mac、Windows、Linux）：** 开着增强模式，在 **设备** 页打开网关模式。在手机、电视或游戏机上把网关和 DNS 改成 Linker 显示的地址，这台设备的所有流量（包括游戏和 UDP）就会按你的规则走。只适合可信网络（没有密码），只支持 IPv4，这台电脑睡眠时这些设备会断网。Linker 只在网关模式生效时打开 IP 转发，结束后恢复原样，崩溃或重启后也会恢复。命令行：`linker device gateway on`。
+- **Linker Helper 更新更少：** Helper 只在它自己的代码变了时才要求更新，不再每个版本都要。更新后，如果之前是连着的，Linker 会自动重新连接。
+- **Mac：Helper 随 App 一起更新（macOS 13 及以上）：** Linker Helper 现在放在 App 里。第一次 macOS 会让你在 **系统设置 › 通用 › 登录项与扩展** 里允许 Linker；之后更新 Linker 时 Helper 一起更新，不用再输密码。macOS 12，或者 macOS 不允许时，照旧用管理员密码安装 Helper。升级到这一版时还需要输一次密码。
+
 ## v0.3.29
 
 **Downloads.** `Linker_v0.3.29_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.29_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.29_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.29_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.29_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.29_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
