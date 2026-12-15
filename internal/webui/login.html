@@ -38,7 +38,7 @@
   </form>
   <div id="none" class="hidden">
     <p data-t="none">No password is set yet. On the router's console (SSH), run:</p>
-    <p><code>linker web password</code></p>
+    <p><code id="cmd">linker web password</code></p>
     <p data-t="then">Then reload this page.</p>
   </div>
   <div id="msg" role="alert"></div>
@@ -73,7 +73,10 @@
     if (state.signed_in) { home(); return; }
     try { sessionStorage.removeItem(KEY); } catch (e) {}
     if (state.password_set) { form.classList.remove("hidden"); document.getElementById("pw").focus(); }
-    else { document.getElementById("none").classList.remove("hidden"); document.getElementById("sub").classList.add("hidden"); }
+    else {
+      if (state.password_command) document.getElementById("cmd").textContent = state.password_command;
+      document.getElementById("none").classList.remove("hidden"); document.getElementById("sub").classList.add("hidden");
+    }
   }
   fetch("/v1/web/state", { headers: headers() }).then(function (r) { return r.json(); }).then(show, function () { msg.textContent = t("fail"); });
   form.addEventListener("submit", function (ev) {

@@ -85,6 +85,16 @@ func SetWebPassword(home, password string) error {
 	return os.Rename(tmp, path)
 }
 
+// webPasswordCommand is the command that sets the web password for a
+// daemon using home: plain when home is the CLI's default folder, else
+// with --home, so the password lands where this daemon reads it (#235).
+func webPasswordCommand(home string) string {
+	if d, err := DefaultHome(); err == nil && filepath.Clean(d) == filepath.Clean(home) {
+		return "linker web password"
+	}
+	return "linker --home " + home + " web password"
+}
+
 func readWebPassword(home string) []byte {
 	b, err := os.ReadFile(WebPasswordPath(home))
 	if err != nil {
@@ -159,7 +169,11 @@ func (w *webServer) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		_, _ = rw.Write(webui.Login())
 		return
 	case "/v1/web/state":
-		writeJSON(rw, http.StatusOK, api.WebState{PasswordSet: len(readWebPassword(w.s.home)) > 0, SignedIn: w.session(r) != ""})
+		st := api.WebState{PasswordSet: len(readWebPassword(w.s.home)) > 0, SignedIn: w.session(r) != ""}
+		if !st.PasswordSet {
+			st.PasswordCommand = webPasswordCommand(w.s.home)
+		}
+		writeJSON(rw, http.StatusOK, st)
 		return
 	case "/v1/web/login":
 		if r.Method != http.MethodPost {
@@ -317,7 +331,7 @@ func (w *webServer) login(rw http.ResponseWriter, r *http.Request) {
 	}
 	w.mu.Unlock()
 	if len(hash) == 0 {
-		writeError(rw, &api.Error{Code: api.CodeUnauthorized, Message: "no password is set", Suggestion: "on the router's console run: linker web password", ReasonCode: "web.no_password"})
+		writeError(rw, &api.Error{Code: api.CodeUnauthorized, Message: "no password is set", Suggestion: "on the router's console run: " + webPasswordCommand(w.s.home), ReasonCode: "web.no_password"})
 		return
 	}
 	if !ok {
@@ -406,7 +420,7 @@ func serveWeb(ctx context.Context, s *Service, addr string) {
 		if err == nil {
 			log.Printf("linkerd: web UI on http://%s", ln.Addr())
 			if len(readWebPassword(s.home)) == 0 {
-				log.Printf("linkerd: web UI: no password yet; set one with `linker web password`")
+				log.Printf("linkerd: web UI: no password yet; set one with `%s`", webPasswordCommand(s.home))
 			}
 			if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 				log.Printf("linkerd: web UI: %v", err)

@@ -177,7 +177,7 @@ openwrt:
 	@set -e; for a in $(OPENWRT_TARGETS); do \
 		case $$a in armv7) env="GOARCH=arm GOARM=7";; mipsle|mips) env="GOARCH=$$a GOMIPS=softfloat";; *) env="GOARCH=$$a";; esac; \
 		echo "build openwrt $$a"; \
-		env $$env GOOS=linux CGO_ENABLED=0 go build -tags "$(OPENWRT_TAGS)" -trimpath -ldflags "$(LDFLAGS)" -o bin/openwrt/linker-$$a ./cmd/linker; \
+		env $$env GOOS=linux CGO_ENABLED=0 go build -tags "$(OPENWRT_TAGS)" -trimpath -ldflags "$(LDFLAGS) -X github.com/chenhg5/linker/internal/daemon.BuiltinHome=/etc/linker" -o bin/openwrt/linker-$$a ./cmd/linker; \
 		sh scripts/openwrt-package.sh "$(VERSION)" $$a bin/openwrt/linker-$$a; \
 	done
 
