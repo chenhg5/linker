@@ -11,6 +11,10 @@ type WebState struct {
 	// can sign in before that.
 	PasswordSet bool `json:"password_set"`
 	SignedIn    bool `json:"signed_in"`
+	// PasswordCommand is the command that sets the password for this
+	// daemon (with --home when its data folder is not the CLI's default),
+	// given while none is set.
+	PasswordCommand string `json:"password_command,omitempty"`
 	// Session is the new session's id, in the answer to a sign-in: a
 	// browser behind a proxy that drops cookies (a myco page) sends it
 	// back in the X-Linker-Session header instead.

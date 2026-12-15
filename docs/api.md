@@ -289,7 +289,7 @@ refused (`Origin` or `Sec-Fetch-Site`), and pages may not be framed.
 | Method and path | Body | Result |
 | --- | --- | --- |
 | `GET /login` | | The sign-in page (HTML) |
-| `GET /v1/web/state` | | `{"password_set", "signed_in"}`; needs no session |
+| `GET /v1/web/state` | | `{"password_set", "signed_in", "password_command"?}`; `password_command`, while no password is set, is the command that sets one for this daemon (with `--home` when its data folder is not the CLI's default); needs no session |
 | `POST /v1/web/login` | `{"password"}` | `{"password_set": true, "signed_in": true, "session"}` and the cookie. Otherwise 401 with `reason_code` `web.wrong_password`, `web.no_password`, or `web.wait` (`reason_args.seconds`, `Retry-After`, `retryable: true`): after 5 wrong passwords from one address each try waits 2 s, 4 s, ... up to 5 minutes; one address has one try checked at a time (another meanwhile waits 1 s); all addresses together get 30 tries a minute |
 | `POST /v1/web/logout` | | `{"signed_in": false}`; ends the session |
 | `GET /v1/app` | | `{"app": false, "restart": false, "web": true}`, plus `"server": true` when the daemon runs as a server's service (`daemon run --server`, written by `linker server install`; see [Linux server](linux-server.md)): the UI then hides what needs a desktop (system proxy, open at login, menu bar, enhanced mode) |

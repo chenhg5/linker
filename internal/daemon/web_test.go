@@ -345,3 +345,34 @@ func TestWebHeaderSession(t *testing.T) {
 		t.Fatalf("after logout: %d", res.StatusCode)
 	}
 }
+
+// While no password is set, the state names the command that sets it for
+// this daemon's folder: with --home unless it is the CLI's default (#235:
+// a router's service keeps its data in /etc/linker).
+func TestWebPasswordCommand(t *testing.T) {
+	t.Setenv("LINKER_HOME", "")
+	defer func(b string) { BuiltinHome = b }(BuiltinHome)
+
+	w, srv, _ := webTestServer(t)
+	_, st := webDo(t, webClient(t), http.MethodGet, srv.URL+"/v1/web/state", "")
+	want := "linker --home " + w.s.home + " web password"
+	if st["password_set"] != false || st["password_command"] != want {
+		t.Fatalf("state %v, want password_command %q", st, want)
+	}
+	res, m := webDo(t, webClient(t), http.MethodPost, srv.URL+"/v1/web/login", `{"password":"whatever-123"}`)
+	if res.StatusCode != http.StatusUnauthorized || !strings.Contains(fmt.Sprint(m), want) {
+		t.Fatalf("login without a password: %d %v", res.StatusCode, m)
+	}
+
+	BuiltinHome = w.s.home
+	if got := webPasswordCommand(w.s.home); got != "linker web password" {
+		t.Fatalf("default folder: %q", got)
+	}
+	if err := SetWebPassword(w.s.home, "a-good-password"); err != nil {
+		t.Fatal(err)
+	}
+	_, st = webDo(t, webClient(t), http.MethodGet, srv.URL+"/v1/web/state", "")
+	if st["password_set"] != true || st["password_command"] != nil {
+		t.Fatalf("state with a password: %v", st)
+	}
+}

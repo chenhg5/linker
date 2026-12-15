@@ -407,9 +407,18 @@ func safeName(name string) string {
 }
 
 // DefaultHome is the per-user data directory (LINKER_HOME overrides it).
+// BuiltinHome is the data folder this build uses when neither --home nor
+// LINKER_HOME says another: set at build time for routers, whose service
+// keeps its data in /etc/linker, so that `linker web password` over SSH
+// reaches the service's folder (#235). Empty: the user's config folder.
+var BuiltinHome string
+
 func DefaultHome() (string, error) {
 	if h := os.Getenv("LINKER_HOME"); h != "" {
 		return h, nil
+	}
+	if BuiltinHome != "" {
+		return BuiltinHome, nil
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {

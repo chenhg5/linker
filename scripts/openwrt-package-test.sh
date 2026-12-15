@@ -38,7 +38,7 @@ sleep 5
 running && ok "after restart the core runs" || bad "core not running after restart"
 X 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr br-lan:9099"' && ok "web page on the lan network's device by default (br-lan:9099)" || bad "web not on br-lan by default"
 # No br-lan in this container: the page on loopback instead.
-X 'printf "openwrt-test-pw\n" | linker --home /etc/linker web password > /dev/null; ls -l /etc/linker/web-password | grep -q "^-rw-------"' && ok "linker web password: stored, private (600)" || bad "web password file"
+X 'printf "openwrt-test-pw\n" | linker web password > /dev/null; ls -l /etc/linker/web-password | grep -q "^-rw-------"' && ok "linker web password (no --home): stored in /etc/linker, private (600)" || bad "web password file"
 X 'uci set linker.main.lan_dns=1; uci set linker.main.web=127.0.0.1:9099; uci commit linker; /etc/init.d/linker restart'
 sleep 5
 X 'wget -q -O - http://127.0.0.1:9099/login' | grep -q '<title>Linker</title>' && ok "web: sign-in page served" || bad "web: no sign-in page"

@@ -33,6 +33,8 @@ Set a password once, over SSH:
 linker web password        # asks twice; or: printf '%s\n' "$PW" | linker web password
 ```
 
+On packages before v0.3.31 the command needs the service's data folder: `linker --home /etc/linker web password` (without it the password went to `/root/.config/linker` and the page kept asking for one). The sign-in page shows the exact command for your router.
+
 Then open `http://<router address>:9099` (for example `http://192.168.1.1:9099`) on a computer or phone on the LAN and sign in. The pages are the desktop app's; **Settings** has **Sign out**.
 
 - The page is served on the LAN network's address only (`br-lan`), not on the WAN. `option web` changes that (below).
