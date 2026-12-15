@@ -80,7 +80,8 @@ func main() {
 		return
 	}
 	if err := run(); err != nil {
-		log.Fatal(err)
+		startFailed(err)
+		exitApp(1)
 	}
 	exitApp(0)
 }
