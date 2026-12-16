@@ -46,6 +46,19 @@ type Diagnostics struct {
 	// Unlock summarises the service checks; absent where there are none
 	// (the phone apps).
 	Unlock *DiagUnlock `json:"unlock,omitempty"`
+	// Memory is the daemon process's Go memory when the report was made.
+	Memory *DiagMemory `json:"memory,omitempty"`
+}
+
+// DiagMemory is the daemon process's Go runtime memory, in bytes: enough
+// to tell memory in use from memory not yet given back to the system.
+type DiagMemory struct {
+	HeapInUse    uint64 `json:"heap_in_use"`   // live objects and their spans
+	HeapIdle     uint64 `json:"heap_idle"`     // free heap still held
+	HeapReleased uint64 `json:"heap_released"` // of the idle, given back to the system
+	Sys          uint64 `json:"sys"`           // everything the runtime got from the system
+	Goroutines   int    `json:"goroutines"`
+	GCs          uint32 `json:"gcs"`
 }
 
 // DiagUnlock is the service checks in counts and the time of the latest
@@ -141,7 +154,8 @@ type DiagBackups struct {
 }
 
 // CPUReport is GET /v1/diagnostics/profile: where the daemon's process
-// spends its time, for a report about high CPU use or a hang. It holds
+// spends its time and holds its memory, for a report about high CPU use,
+// high memory use or a hang. It holds
 // code locations only, never a value: no addresses, names or secrets.
 type CPUReport struct {
 	Seconds int `json:"seconds"`
@@ -151,4 +165,8 @@ type CPUReport struct {
 	// CPU is a CPU profile over Seconds in pprof format (`go tool pprof`);
 	// base64 in JSON.
 	CPU []byte `json:"cpu"`
+	// Heap is a heap profile taken at the end, after a garbage collection,
+	// in pprof format: where the memory in use was allocated. Base64 in
+	// JSON; absent from older daemons.
+	Heap []byte `json:"heap,omitempty"`
 }

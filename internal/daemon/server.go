@@ -497,14 +497,19 @@ func routes(s *Service) http.Handler {
 		_, _ = w.Write(b)
 	})
 	// GET /v1/diagnostics: a report for support with no secret in it;
-	// format=zip packs it as diagnostics.json and logs.txt.
+	// format=zip packs it as diagnostics.json and logs.txt, with a heap
+	// profile (heap.pprof) for reports about memory use.
 	mux.HandleFunc("GET /v1/diagnostics", func(w http.ResponseWriter, r *http.Request) {
 		d := s.Diagnostics()
 		switch r.URL.Query().Get("format") {
 		case "", "json":
 			writeJSON(w, http.StatusOK, d)
 		case "zip":
-			b, err := DiagnosticsZip(d)
+			var extra []ZipFile
+			if h := heapProfile(); len(h) > 0 {
+				extra = append(extra, ZipFile{Name: "heap.pprof", Body: h})
+			}
+			b, err := DiagnosticsZip(d, extra...)
 			if err != nil {
 				writeError(w, err)
 				return

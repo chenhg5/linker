@@ -56,8 +56,13 @@ type tray struct {
 	// Owned by the running draw (paint) on the UI thread, not guarded by mu.
 	labels []string                // the drawn items' labels, as traymenu.Model.Labels lists them
 	items  []*application.MenuItem // the drawn items, in the same order
-	title  string
-	tip    string
+	// subs are the submenus of the drawn menu and old those of the menu
+	// before it, kept until the next rebuild like Wails keeps the old
+	// top-level items (a click on a row of a menu that was just replaced
+	// still finds its item). See releaseSubmenus.
+	subs, old []*application.Menu
+	title     string
+	tip       string
 
 	routesMu sync.Mutex // guards the cached lists below
 	apps     []api.AppInfo
@@ -206,6 +211,8 @@ func (t *tray) draw() {
 func (t *tray) paint(m traymenu.Model, step traymenu.DrawStep) {
 	if step == traymenu.DrawRebuild {
 		start := time.Now()
+		releaseSubmenus(t.old)
+		t.old, t.subs = t.subs, nil
 		t.menu.Clear()
 		t.items = t.items[:0]
 		t.add(t.menu, m.Items)
@@ -231,6 +238,21 @@ func (t *tray) paint(m traymenu.Model, step traymenu.DrawStep) {
 	}
 }
 
+// releaseSubmenus lets go of the items of submenus no longer drawn.
+// Menu.Clear on the tray menu releases only its own items: Wails keeps
+// every item in a global table by ID, and a submenu's items stayed there
+// for good, so each rebuild of a menu with many lines and groups leaked
+// thousands of items (#239: the Windows app grew past 1.3 GB in a day).
+// Clear on a submenu removes its items from that table. A submenu with a
+// native menu of its own (Linux) only sets them aside on the first Clear,
+// so it is cleared twice; Clear makes no native calls.
+func releaseSubmenus(subs []*application.Menu) {
+	for _, m := range subs {
+		m.Clear()
+		m.Clear()
+	}
+}
+
 // relabel sets the labels that changed on the drawn items.
 func (t *tray) relabel(labels []string) {
 	if len(labels) != len(t.items) || len(labels) != len(t.labels) {
@@ -253,7 +275,9 @@ func (t *tray) add(menu *application.Menu, items []traymenu.Item) {
 			menu.AddSeparator()
 			continue
 		case traymenu.Submenu:
-			t.add(menu.AddSubmenu(it.Label), it.Items)
+			sub := menu.AddSubmenu(it.Label)
+			t.subs = append(t.subs, sub)
+			t.add(sub, it.Items)
 			continue
 		case traymenu.Check:
 			mi = menu.AddCheckbox(it.Label, it.Checked)

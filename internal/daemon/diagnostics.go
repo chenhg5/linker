@@ -142,6 +142,7 @@ func (s *Service) Diagnostics() api.Diagnostics {
 		d.Logs[i].Text = servers.Replace(d.Logs[i].Text)
 	}
 	d.Unlock = s.diagUnlock()
+	d.Memory = memoryReport()
 	return d
 }
 
@@ -305,10 +306,34 @@ type ZipFile struct {
 	Body []byte
 }
 
-// ProfileFiles are a Profile as files for the report: goroutines.txt and
-// cpu.pprof.
+// ProfileFiles are a Profile as files for the report: goroutines.txt,
+// cpu.pprof and, from daemons that send one, heap.pprof.
 func ProfileFiles(p api.CPUReport) []ZipFile {
-	return []ZipFile{{Name: "goroutines.txt", Body: []byte(p.Goroutines)}, {Name: "cpu.pprof", Body: p.CPU}}
+	files := []ZipFile{{Name: "goroutines.txt", Body: []byte(p.Goroutines)}, {Name: "cpu.pprof", Body: p.CPU}}
+	if len(p.Heap) > 0 {
+		files = append(files, ZipFile{Name: "heap.pprof", Body: p.Heap})
+	}
+	return files
+}
+
+// heapProfile is where this process's memory in use was allocated, in
+// pprof format (nil if the runtime cannot write it). It collects garbage
+// first, so the profile shows what is live. Code locations only.
+func heapProfile() []byte {
+	runtime.GC()
+	var b bytes.Buffer
+	if err := pprof.Lookup("heap").WriteTo(&b, 0); err != nil {
+		return nil
+	}
+	return b.Bytes()
+}
+
+// memoryReport is this process's Go memory now.
+func memoryReport() *api.DiagMemory {
+	var m runtime.MemStats
+	runtime.ReadMemStats(&m)
+	return &api.DiagMemory{HeapInUse: m.HeapInuse, HeapIdle: m.HeapIdle, HeapReleased: m.HeapReleased,
+		Sys: m.Sys, Goroutines: runtime.NumGoroutine(), GCs: m.NumGC}
 }
 
 // Profile limits, in seconds of CPU profile.
@@ -320,7 +345,8 @@ const (
 var profiling sync.Mutex
 
 // Profile records where this process spends its time for seconds (a CPU
-// profile), then every goroutine's stack: for a report about high CPU use
+// profile), then every goroutine's stack and where its memory in use was
+// allocated (a heap profile): for a report about high CPU or memory use,
 // or a hang. One runs at a time. It holds code locations only.
 func (s *Service) Profile(ctx context.Context, seconds int) (api.CPUReport, error) {
 	if seconds == 0 {
@@ -350,7 +376,7 @@ func (s *Service) Profile(ctx context.Context, seconds int) (api.CPUReport, erro
 	if err := pprof.Lookup("goroutine").WriteTo(&g, 2); err != nil {
 		return api.CPUReport{}, errorf(api.CodeInternal, "", "goroutine stacks: %v", err)
 	}
-	return api.CPUReport{Seconds: seconds, Goroutines: g.String(), CPU: cpu.Bytes()}, nil
+	return api.CPUReport{Seconds: seconds, Goroutines: g.String(), CPU: cpu.Bytes(), Heap: heapProfile()}, nil
 }
 
 // crashLogMax is how much of the end of crash.log a report keeps.
