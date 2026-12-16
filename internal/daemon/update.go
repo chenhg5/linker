@@ -112,7 +112,7 @@ func (s *Service) DismissUpdate(ctx context.Context, req api.UpdateDismiss) (api
 func (s *Service) checkUpdate(ctx context.Context, announce bool) {
 	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	rel, err := update.Latest(cctx, s.downloadAny, s.updateAPI)
+	rel, err := update.Latest(cctx, s.updateGet, s.updateAPI)
 	u := &s.update
 	u.mu.Lock()
 	defer u.mu.Unlock()
@@ -178,7 +178,7 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 		return s.UpdateInfo(ctx, false), e
 	}
 
-	sums, err := s.downloadAny(dctx, rel.Assets["SHA256SUMS"])
+	sums, err := s.updateGet(dctx, rel.Assets["SHA256SUMS"])
 	if err != nil {
 		return fail(err, "try again later", "SHA256SUMS: %s", shortError(err))
 	}
@@ -186,8 +186,7 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 	if err != nil {
 		return fail(err, "", "%v", err)
 	}
-	// Directly first, then through Linker's own proxy (GitHub's download
-	// host is slow or blocked on some networks).
+	// Through Linker's own proxy first, then directly (see updateClients).
 	var path string
 	for _, c := range s.updateClients() {
 		cctx, ccancel := context.WithTimeout(dctx, 15*time.Minute)
@@ -247,19 +246,41 @@ func updateReason(err error) string {
 	return api.ReasonUpdateNetwork
 }
 
+// updateClients are the ways to download an update, in order: through
+// Linker's own proxy while it runs, so GitHub is reached the way the
+// user's rules send it, then directly. Linker's own requests do not go
+// through the system proxy, so with only the system proxy on (no enhanced
+// mode) a direct download of GitHub failed or crawled on networks where
+// it is blocked or slow, and the update never finished. A server that
+// stops sending is given up on (update.StallTimeout) for the next way.
 func (s *Service) updateClients() []*http.Client {
-	// Directly first, but give up waiting for the server's answer after
-	// 20 seconds so a blocked network moves on to the proxy quickly.
-	direct := http.DefaultTransport.(*http.Transport).Clone()
-	direct.ResponseHeaderTimeout = 20 * time.Second
-	out := []*http.Client{{Timeout: 15 * time.Minute, Transport: direct}}
+	var out []*http.Client
 	if s.core.Running() {
 		if host, port, err := s.listenHostPort(); err == nil {
 			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
-			out = append(out, &http.Client{Timeout: 15 * time.Minute, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}})
+			out = append(out, &http.Client{Timeout: 15 * time.Minute, Transport: &http.Transport{Proxy: http.ProxyURL(pu), ResponseHeaderTimeout: 20 * time.Second}})
 		}
 	}
-	return out
+	// Give up waiting for the server's answer after 20 seconds so a
+	// blocked network moves on quickly.
+	direct := http.DefaultTransport.(*http.Transport).Clone()
+	direct.ResponseHeaderTimeout = 20 * time.Second
+	return append(out, &http.Client{Timeout: 15 * time.Minute, Transport: direct})
+}
+
+// updateGet fetches the release information and checksums the way
+// updateClients downloads: through Linker's own proxy first while it
+// runs, then directly.
+func (s *Service) updateGet(ctx context.Context, u string) ([]byte, error) {
+	via := s.viaLinker()
+	if via == nil {
+		return s.download(ctx, u, noDowngrade(s.http))
+	}
+	body, err := s.download(ctx, u, noDowngrade(via))
+	if err != nil && ctx.Err() == nil {
+		body, err = s.download(ctx, u, noDowngrade(s.http))
+	}
+	return body, err
 }
 
 // InstallUpdate installs the downloaded update (the app does this: it

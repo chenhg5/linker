@@ -162,6 +162,13 @@ func DownloadProgress(ctx context.Context, client *http.Client, url, dir, name, 
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
+	// A server that stops sending (a throttled or half-blocked host) is
+	// given up on after StallTimeout without data, so the caller can try
+	// another way instead of waiting for the whole timeout.
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	stall := time.AfterFunc(StallTimeout, func() { cancel(errStalled) })
+	defer stall.Stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return "", err
@@ -187,7 +194,10 @@ func DownloadProgress(ctx context.Context, client *http.Client, url, dir, name, 
 		progress(0, total)
 		w = &counter{w: w, total: total, report: progress}
 	}
-	_, err = io.Copy(w, io.LimitReader(resp.Body, 512<<20))
+	_, err = io.Copy(w, io.LimitReader(&alive{r: resp.Body, t: stall}, 512<<20))
+	if cause := context.Cause(ctx); err != nil && errors.Is(cause, errStalled) {
+		err = cause
+	}
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
@@ -200,6 +210,25 @@ func DownloadProgress(ctx context.Context, client *http.Client, url, dir, name, 
 		return "", fmt.Errorf("%s: checksum %s does not match SHA256SUMS (%s): %w", name, got[:12], want[:12], ErrChecksum)
 	}
 	return path, os.Rename(tmp, path)
+}
+
+// StallTimeout is how long a download may go without receiving data.
+var StallTimeout = 30 * time.Second
+
+var errStalled = errors.New("the server stopped sending")
+
+// alive restarts t's countdown whenever data arrives.
+type alive struct {
+	r io.Reader
+	t *time.Timer
+}
+
+func (a *alive) Read(p []byte) (int, error) {
+	n, err := a.r.Read(p)
+	if n > 0 {
+		a.t.Reset(StallTimeout)
+	}
+	return n, err
 }
 
 // counter reports the bytes written through it.
