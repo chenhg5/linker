@@ -190,22 +190,12 @@ export default function Policies() {
                       </div>
                     </td>
                     <td className="px-2 py-1.5">
-                      <select
-                        className={`field h-7 max-w-[11rem] py-0 text-[12px] ${n.via ? "" : "text-muted"}`}
+                      <ViaSelect
+                        name={n.name}
                         value={n.via ?? ""}
-                        onChange={(e) => setVia(n.name, e.target.value)}
-                        aria-label={`${t("pol.via")}: ${n.name}`}
-                        title={t("pol.viaHint")}
-                      >
-                        <option value="">
-                          {t("pol.via")}: {t("pol.viaDirect")}
-                        </option>
-                        {viaChoices(n.name).map((v) => (
-                          <option key={v} value={v}>
-                            {t("pol.via")}: {v}
-                          </option>
-                        ))}
-                      </select>
+                        choices={viaChoices}
+                        onChange={(v) => setVia(n.name, v)}
+                      />
                     </td>
                     <td className="w-20 whitespace-nowrap px-2 py-2 text-right">
                       <button
@@ -255,6 +245,38 @@ export default function Policies() {
         />
       )}
     </>
+  );
+}
+
+// ViaSelect is a line's "via" menu. Its choices are every line and group
+// that does not lead back to it, so a page of N lines would hold N×N
+// options, each found by walking the groups: with hundreds of lines that
+// froze the window for seconds whenever the page drew. The choices are
+// listed only once the menu is pointed at or focused.
+function ViaSelect({ name, value, choices, onChange }: { name: string; value: string; choices: (name: string) => string[]; onChange: (v: string) => void }) {
+  const { t } = useT();
+  const [open, setOpen] = useState(false);
+  const list = open ? choices(name) : value ? [value] : [];
+  return (
+    <select
+      className={`field h-7 max-w-[11rem] py-0 text-[12px] ${value ? "" : "text-muted"}`}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      onMouseEnter={() => setOpen(true)}
+      onFocus={() => setOpen(true)}
+      onPointerDown={() => setOpen(true)}
+      aria-label={`${t("pol.via")}: ${name}`}
+      title={t("pol.viaHint")}
+    >
+      <option value="">
+        {t("pol.via")}: {t("pol.viaDirect")}
+      </option>
+      {list.map((v) => (
+        <option key={v} value={v}>
+          {t("pol.via")}: {v}
+        </option>
+      ))}
+    </select>
   );
 }
 
