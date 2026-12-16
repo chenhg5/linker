@@ -7,7 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestNewer(t *testing.T) {
@@ -132,5 +134,33 @@ func TestLatestKeepsAssetSizes(t *testing.T) {
 	}
 	if _, ok := r.Sizes["SHA256SUMS"]; ok {
 		t.Fatal("an asset without a size should have no entry")
+	}
+}
+
+// A server that stops sending is given up on after StallTimeout, not
+// waited on until the client's timeout.
+func TestDownloadGivesUpOnStall(t *testing.T) {
+	old := StallTimeout
+	StallTimeout = 200 * time.Millisecond
+	defer func() { StallTimeout = old }()
+	release := make(chan struct{})
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		w.Write([]byte("partial"))
+		w.(http.Flusher).Flush()
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+	}))
+	defer srv.Close()
+	defer close(release)
+	start := time.Now()
+	_, err := Download(context.Background(), srv.Client(), srv.URL, t.TempDir(), "f", "00")
+	if err == nil || !strings.Contains(err.Error(), "stopped sending") {
+		t.Fatalf("err = %v", err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Fatalf("took %v", d)
 	}
 }
