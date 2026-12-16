@@ -124,8 +124,9 @@ func TestNodeShareAndExport(t *testing.T) {
 		t.Fatalf("report on stdout: %+v", stdout)
 	}
 
-	// --profile adds where the time goes to the zip: goroutines.txt and
-	// cpu.pprof, with no node password in them.
+	// --profile adds where the time and memory go to the zip:
+	// goroutines.txt, cpu.pprof and heap.pprof, with no node password in
+	// them.
 	profiled := filepath.Join(dir, "profiled.zip")
 	h.ok(&diag, "diag", "export", "--output", profiled, "--profile", "1")
 	zr, err := zip.OpenReader(profiled)
@@ -142,8 +143,12 @@ func TestNodeShareAndExport(t *testing.T) {
 		rc.Close()
 	}
 	zr.Close()
-	if !strings.Contains(string(files["goroutines.txt"]), "goroutine ") || len(files["cpu.pprof"]) == 0 || files["diagnostics.json"] == nil {
-		t.Fatalf("profiled report holds %d files: goroutines %d bytes, cpu %d bytes", len(files), len(files["goroutines.txt"]), len(files["cpu.pprof"]))
+	if !strings.Contains(string(files["goroutines.txt"]), "goroutine ") || len(files["cpu.pprof"]) == 0 || len(files["heap.pprof"]) == 0 || files["diagnostics.json"] == nil {
+		t.Fatalf("profiled report holds %d files: goroutines %d bytes, cpu %d bytes, heap %d bytes", len(files), len(files["goroutines.txt"]), len(files["cpu.pprof"]), len(files["heap.pprof"]))
+	}
+	var withMem api.Diagnostics
+	if err := json.Unmarshal(files["diagnostics.json"], &withMem); err != nil || withMem.Memory == nil || withMem.Memory.HeapInUse == 0 || withMem.Memory.Goroutines == 0 {
+		t.Fatalf("report memory: %+v (%v)", withMem.Memory, err)
 	}
 	if strings.Contains(string(files["goroutines.txt"]), ssSecret) {
 		t.Fatal("a node password is in the goroutine stacks")

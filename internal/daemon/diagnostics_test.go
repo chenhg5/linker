@@ -77,7 +77,7 @@ func TestDiagnosticsHaveNoSecrets(t *testing.T) {
 		r.Close()
 		files[f.Name] = string(b)
 	}
-	if len(files) != 2 || files["diagnostics.json"] == "" || !strings.Contains(files["logs.txt"], "ERROR [core] outbound/shadowsocks[hk]: password *** rejected by server#1") ||
+	if len(files) != 3 || files["diagnostics.json"] == "" || files["heap.pprof"] == "" || !strings.Contains(files["logs.txt"], "ERROR [core] outbound/shadowsocks[hk]: password *** rejected by server#1") ||
 		!strings.Contains(files["logs.txt"], "dial tcp server#3: i/o timeout") {
 		t.Fatalf("zip files: %v", files)
 	}

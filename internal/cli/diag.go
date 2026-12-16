@@ -106,7 +106,7 @@ func humanDiag(w io.Writer, v any) {
 		}
 		fmt.Fprintf(w, "%s %s (%s, %d bytes): %d log lines, %d events; no passwords, UUIDs, tokens or subscription URLs\n", verb, r.Output, r.Format, r.Bytes, r.Logs, r.Events)
 		if r.Profile > 0 {
-			fmt.Fprintf(w, "with %ds of CPU profile (cpu.pprof) and the goroutine stacks (goroutines.txt): code locations only\n", r.Profile)
+			fmt.Fprintf(w, "with %ds of CPU profile (cpu.pprof), the goroutine stacks (goroutines.txt) and a heap profile (heap.pprof): code locations only\n", r.Profile)
 		}
 	default:
 		b, _ := json.MarshalIndent(v, "", "  ")
