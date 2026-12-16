@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.3.33
+
+**Downloads.** `Linker_v0.3.33_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.33_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.33_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.33_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.33_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.33_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes updating Linker with only the system proxy on.
+
+- **Updates with the system proxy:** Linker's own downloads do not use the system proxy, so with only the system proxy on (enhanced mode off) an update went to GitHub directly first. Where GitHub is blocked or slow, the download crawled until it timed out and the update never finished. While Linker is on, updates now go through Linker's own proxy first, following your rules, and then directly. A download that receives nothing for 30 seconds moves on to the next way.
+
+**中文**
+
+**下载。** `Linker_v0.3.33_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.33_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.33_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.33_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`Linker_v0.3.33_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.33_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了只开系统代理时无法更新 Linker 的问题。
+
+- **系统代理下的更新：** Linker 自己下载东西不走系统代理，所以只开系统代理（没开增强模式）时，更新会先直连 GitHub。在 GitHub 被墙或很慢的网络下，下载会一直卡到超时，更新始终完成不了。现在 Linker 开着时，更新先走 Linker 自己的代理（按你的规则），再直连；下载 30 秒收不到数据就换下一种方式。
+
 ## v0.3.32
 
 **Downloads.** `Linker_v0.3.32_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.32_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.32_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.32_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.32_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.32_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
