@@ -462,6 +462,11 @@ done
 sleep 1
 if python3 "$HERE/ui.py" tap "Connect at startup"; then
 	sleep 2
+	# The Always-on state is under the switch: scroll until it shows.
+	for _ in 1 2 3; do
+		python3 "$HERE/ui.py" has "Always-on VPN is off." && break
+		adb shell input swipe 540 1600 540 1100 300; sleep 1
+	done
 	python3 "$HERE/ui.py" has "Always-on VPN is off." && ok "Settings: says whether Always-on VPN is on" || bad "Settings: Always-on state missing"
 	shot 9-auto-connect
 else
