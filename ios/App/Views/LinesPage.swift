@@ -18,6 +18,13 @@ struct LinesView: View {
     @State private var shownOnce = false
     @State private var renaming: Row?
     @State private var draft = ""
+    @State private var adding: AddSheet?
+    @State private var scanning = false
+
+    private enum AddSheet: String, Identifiable {
+        case subscription, paste
+        var id: String { rawValue }
+    }
 
     private static let manual = "manual"
     private static let unknown = "?"
@@ -139,7 +146,7 @@ struct LinesView: View {
 
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 12) {
+                    LazyVStack(alignment: .leading, spacing: Space.m) {
                         choiceCards
                         if !members.isEmpty {
                             if regionOpts.count > 1 {
@@ -176,11 +183,10 @@ struct LinesView: View {
                                 section(s)
                             }
                         }
-                        policyGroupsLink
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, tabBarClearance + 12)
+                    .padding(.horizontal, Space.l)
+                    .padding(.top, Space.xs)
+                    .padding(.bottom, tabBarClearance + Space.m)
                 }
                 .background(Palette.bg)
                 .sensoryFeedback(.selection, trigger: group?.selected)
@@ -201,6 +207,7 @@ struct LinesView: View {
                             }
                         }
                         filterMenu(srcOpts: srcOpts, srcOn: srcOn)
+                        addMenu
                     }
                 }
                 .navigationTitle(Words.ui("loc.title"))
@@ -217,8 +224,17 @@ struct LinesView: View {
                 }
                 .alert(Words.ui("loc.nickname"), isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
                     TextField(renaming?.place.label ?? "", text: $draft)
-                    Button("Cancel", role: .cancel) {}
-                    Button("OK") { saveNickname() }
+                    Button(Words.ui("phone.cancel"), role: .cancel) {}
+                    Button(Words.ui("phone.ok")) { saveNickname() }
+                }
+                .sheet(item: $adding) { which in
+                    switch which {
+                    case .subscription: AddSubscriptionView()
+                    case .paste: PasteLinesView()
+                    }
+                }
+                .fullScreenCover(isPresented: $scanning) {
+                    ScanQRView { model.addText($0) }
                 }
             }
         }
@@ -351,36 +367,29 @@ struct LinesView: View {
         }
     }
 
-    /// Every policy group (Advanced), as before.
-    @ViewBuilder
-    private var policyGroupsLink: some View {
-        let others = (model.status?.groups ?? []).filter { $0.name != group?.name }
-        if !others.isEmpty {
-            VStack(alignment: .leading, spacing: Space.s) {
-                SectionLabel(text: String(localized: "Advanced: policy groups"))
-                    .padding(.top, Space.m)
-                VStack(spacing: 0) {
-                    ForEach(Array(others.enumerated()), id: \.element.id) { i, g in
-                        if i > 0 { Divider().overlay(Palette.line).padding(.leading, Space.l) }
-                        NavigationLink {
-                            GroupView(name: g.name)
-                        } label: {
-                            HStack {
-                                GroupSummaryRow(group: g)
-                                Spacer()
-                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.soft)
-                            }
-                            .padding(.horizontal, Space.l)
-                            .padding(.vertical, Space.m - 2)
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                    }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-                .card(padding: 0)
+    /// Lines > Add, as the desktop's: a subscription, pasted links or a
+    /// config, or a scanned QR code.
+    private var addMenu: some View {
+        Menu {
+            Button {
+                adding = .subscription
+            } label: {
+                Label(Words.ui("home.addSub"), systemImage: "dot.radiowaves.up.forward")
             }
+            Button {
+                adding = .paste
+            } label: {
+                Label(Words.ui("imp.title"), systemImage: "doc.on.clipboard")
+            }
+            Button {
+                scanning = true
+            } label: {
+                Label(Words.ui("phone.scanQR"), systemImage: "qrcode.viewfinder")
+            }
+        } label: {
+            Label(Words.ui("loc.add"), systemImage: "plus")
         }
+        .disabled(model.busy)
     }
 
     private func filterMenu(srcOpts: [(String, String)], srcOn: String) -> some View {
@@ -409,7 +418,7 @@ struct LinesView: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label("Filter", systemImage: srcOn == "all" ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Label(Words.ui("phone.filter"), systemImage: srcOn == "all" ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
         }
     }
 

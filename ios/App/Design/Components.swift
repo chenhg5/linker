@@ -287,7 +287,7 @@ struct LatencyView: View {
                 if let ms = d.ms {
                     Text("\(ms) ms").font(font).foregroundStyle(stale ? Palette.muted : latencyColor(ms))
                 } else {
-                    Text(Words.delayFailure(d)?.label ?? String(localized: "Timeout"))
+                    Text(Words.delayFailure(d)?.label ?? Words.ui("q.timeout"))
                         .font(.lkCaption)
                         .foregroundStyle(stale ? Palette.muted : Palette.bad)
                 }
@@ -358,19 +358,25 @@ struct LinkerSegmented<Value: Hashable>: View {
     }
 }
 
-/// The desktop's btn-primary: the accent with page-coloured text, rounded
-/// 10, full width.
+/// The desktop's btn-primary: the accent with page-coloured text, radius
+/// 10. 36 pt and as wide as its label by default; fullWidth (44 pt, the
+/// whole width) only for the single action of a sheet, an empty state or
+/// the guide (ui-standard.md, Buttons).
 struct PrimaryButtonStyle: ButtonStyle {
+    var fullWidth = false
+
     @Environment(\.linkerAccent) private var accent
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
+            .font(fullWidth ? .body.weight(.semibold) : .subheadline.weight(.semibold))
             .foregroundStyle(accent.onAccent)
-            .frame(maxWidth: .infinity, minHeight: 48)
+            .padding(.horizontal, fullWidth ? 0 : Space.l)
+            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: fullWidth ? 44 : 36)
             .background(configuration.isPressed ? accent.color2 : accent.color,
-                        in: RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous))
+                        in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             .opacity(enabled ? 1 : 0.5)
     }
 }
@@ -382,12 +388,13 @@ struct SecondaryButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.medium))
+            .font(.subheadline.weight(.medium))
             .foregroundStyle(Palette.fg)
-            .frame(maxWidth: .infinity, minHeight: 44)
+            .padding(.horizontal, Space.l)
+            .frame(minHeight: 36)
             .background(configuration.isPressed ? Palette.inset : Palette.panel,
-                        in: RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous).strokeBorder(Palette.line, lineWidth: 1 / scale))
+                        in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control, style: .continuous).strokeBorder(Palette.line, lineWidth: 1 / scale))
             .opacity(enabled ? 1 : 0.5)
     }
 }
@@ -413,7 +420,7 @@ struct SmallButtonStyle: ButtonStyle {
     @Environment(\.displayScale) private var scale
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Radius.control - 2, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
         return configuration.label
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)
@@ -481,5 +488,130 @@ struct Sparkline: View {
         p.addLine(to: CGPoint(x: 0, y: h))
         p.closeSubpath()
         return p
+    }
+}
+
+// MARK: Page states
+
+/// While a page's data loads, one muted "Loading…" line; when it failed, a
+/// card with the reason and Try again (ui-standard.md, Empty, loading and
+/// error states). For a List row: no row background.
+struct PageLoad: View {
+    let error: String?
+    let retry: () -> Void
+
+    var body: some View {
+        Group {
+            if let error {
+                VStack(alignment: .leading, spacing: Space.s) {
+                    Text(Words.ui("page.loadFailed", ["reason": error]))
+                        .font(.lkBody)
+                        .foregroundStyle(Palette.fg)
+                    Button(Words.ui("page.retry"), action: retry)
+                        .buttonStyle(SecondaryButtonStyle())
+                }
+                .card()
+                .accessibilityElement(children: .contain)
+            } else {
+                Text(Words.ui("page.loading"))
+                    .font(.lkBody)
+                    .foregroundStyle(Palette.muted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
+    }
+}
+
+// MARK: Toasts
+
+/// Toasts as the desktop's: a panel card above the tab bar. Success: one
+/// line with a tick, 2.5 s. Error: red title with a 3 pt bad edge and the
+/// hint below, 6 s. Failed actions are toasts, not system alerts; alerts are
+/// kept for confirming destruction.
+private struct ToastHost: ViewModifier {
+    @EnvironmentObject private var model: AppModel
+    let bottom: CGFloat
+    let haptics: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .bottom) {
+                Group {
+                    if let error = model.errorMessage {
+                        ToastCard(text: error, error: true)
+                            .task(id: error) {
+                                try? await Task.sleep(for: .seconds(6))
+                                if model.errorMessage == error { model.errorMessage = nil }
+                            }
+                            .onTapGesture { model.errorMessage = nil }
+                    } else if let notice = model.notice {
+                        ToastCard(text: notice, error: false)
+                            .task(id: notice) {
+                                try? await Task.sleep(for: .seconds(2.5))
+                                if model.notice == notice { model.notice = nil }
+                            }
+                            .onTapGesture { model.notice = nil }
+                    }
+                }
+                .padding(.horizontal, Space.l)
+                .padding(.bottom, bottom)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+            .animation(.snappy, value: model.notice)
+            .animation(.snappy, value: model.errorMessage)
+            .sensoryFeedback(.success, trigger: haptics ? model.notice : nil) { _, new in new != nil }
+            .sensoryFeedback(.error, trigger: haptics ? model.errorMessage : nil) { _, new in new != nil }
+    }
+}
+
+extension View {
+    /// Shows the model's notice and error as toasts. The tab view hosts
+    /// them above the tab bar; a sheet hosts its own, since a sheet covers
+    /// the tab view's.
+    func toastHost(bottom: CGFloat = Space.l, haptics: Bool = false) -> some View {
+        modifier(ToastHost(bottom: bottom, haptics: haptics))
+    }
+}
+
+private struct ToastCard: View {
+    let text: String
+    let error: Bool
+
+    var body: some View {
+        // An error's first line is what failed, the rest its next step.
+        let lines = text.split(separator: "\n", maxSplits: 1).map(String.init)
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            if !error {
+                Image(systemName: "checkmark.circle.fill")
+                    .foregroundStyle(Palette.good)
+                    .accessibilityHidden(true)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(lines.first ?? text)
+                    .font(.callout.weight(error ? .medium : .regular))
+                    .foregroundStyle(error ? Palette.bad : Palette.fg)
+                if error, lines.count > 1 {
+                    Text(lines[1]).font(.lkCaption).foregroundStyle(Palette.muted)
+                }
+            }
+            .multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Space.l)
+        .padding(.vertical, Space.m)
+        .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(alignment: .leading) {
+            if error {
+                Rectangle()
+                    .fill(Palette.bad)
+                    .frame(width: 3)
+            }
+        }
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.line, lineWidth: 0.5))
+        .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .shadow(color: .black.opacity(0.12), radius: 16, x: 0, y: 6)
+        .accessibilityElement(children: .combine)
     }
 }

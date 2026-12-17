@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// The tab bar: Home, Lines, Requests, Settings (docs/ios-plan.md §5),
-/// in the accent colour Linker keeps (docs/ios-design.md).
+/// The tab bar: the desktop's main pages, Home, Lines, Sites and Settings
+/// (docs/design/ui-standard.md §5.2; Requests and the other Advanced pages
+/// are rows in Settings), in the accent colour Linker keeps.
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(ThemeChoice.key) private var theme = ThemeChoice.system.rawValue
@@ -15,65 +16,18 @@ struct ContentView: View {
             LinesView()
                 .tabItem { Label(Words.ui("nav.locations"), systemImage: "globe") }
                 .tag(AppTab.lines)
-            RequestsView()
-                .tabItem { Label(Words.ui("nav.requests"), systemImage: "list.bullet.rectangle") }
-                .tag(AppTab.requests)
+            NavigationStack { SitesView() }
+                .tabItem { Label(Words.ui("nav.sites"), systemImage: "signpost.right.and.left") }
+                .tag(AppTab.sites)
             SettingsView()
                 .tabItem { Label(Words.ui("nav.settings"), systemImage: "gearshape") }
                 .tag(AppTab.settings)
         }
         // Above the tab bar, clear of every page's navigation bar buttons.
-        .overlay(alignment: .bottom) {
-            if let notice = model.notice {
-                Toast(text: notice)
-                    .padding(.horizontal, Space.l)
-                    .padding(.bottom, tabBarClearance + Space.s)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
-                    .task(id: notice) {
-                        try? await Task.sleep(for: .seconds(3))
-                        if model.notice == notice { model.notice = nil }
-                    }
-                    .onTapGesture { model.notice = nil }
-            }
-        }
-        .animation(.snappy, value: model.notice)
-        .sensoryFeedback(.success, trigger: model.notice) { _, new in new != nil }
-        .alert(
-            "Something went wrong",
-            isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } }),
-            presenting: model.errorMessage
-        ) { _ in
-            Button("OK", role: .cancel) {}
-        } message: { message in
-            Text(message)
-        }
-        .sensoryFeedback(.error, trigger: model.errorMessage) { _, new in new != nil }
+        .toastHost(bottom: tabBarClearance + Space.s, haptics: true)
         .environment(\.linkerAccent, accent)
         .tint(accent.color)
         .preferredColorScheme(ThemeChoice(rawValue: theme)?.colorScheme)
-    }
-}
-
-/// A short confirmation, as the desktop's toast: a card with a tick.
-private struct Toast: View {
-    let text: String
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
-            Image(systemName: "checkmark.circle.fill")
-                .foregroundStyle(Palette.good)
-                .accessibilityHidden(true)
-            Text(text)
-                .font(.callout)
-                .foregroundStyle(Palette.fg)
-                .multilineTextAlignment(.leading)
-        }
-        .padding(.horizontal, Space.l)
-        .padding(.vertical, Space.m)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.line, lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.12), radius: 16, x: 0, y: 6)
-        .accessibilityElement(children: .combine)
     }
 }
 

@@ -3,64 +3,12 @@ import SwiftUI
 /// Settings: lines and rules, import, appearance, and about.
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var importText = ""
     @AppStorage(OnboardingView.key) private var guide = ""
     @AppStorage(ThemeChoice.key) private var theme = ThemeChoice.system.rawValue
 
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    NavigationLink {
-                        SubscriptionsView()
-                    } label: {
-                        SettingsLabel(Words.ui("sub.title"), icon: "dot.radiowaves.up.forward")
-                    }
-                    NavigationLink {
-                        SitesView()
-                    } label: {
-                        SettingsLabel(Words.ui("sites.title"), icon: "signpost.right.and.left")
-                    }
-                    NavigationLink {
-                        RulesView()
-                    } label: {
-                        SettingsLabel(Words.ui("rules.title"), icon: "list.number")
-                    }
-                    NavigationLink {
-                        ModulesView()
-                    } label: {
-                        SettingsLabel(Words.ui("mod.title"), icon: "puzzlepiece.extension")
-                    }
-                }
-                .panelRows()
-
-                Section {
-                    TextEditor(text: $importText)
-                        .frame(minHeight: 100)
-                        .font(.footnote.monospaced())
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .scrollContentBackground(.hidden)
-                    HStack {
-                        Button("Paste") {
-                            importText = UIPasteboard.general.string ?? ""
-                        }
-                        Spacer()
-                        Button("Import") {
-                            model.importText(importText)
-                            importText = ""
-                        }
-                        .fontWeight(.semibold)
-                        .disabled(importText.isEmpty || model.busy)
-                    }
-                    .buttonStyle(.borderless)
-                } header: {
-                    Text("Import nodes")
-                } footer: {
-                    Text("Share links (vless://, vmess://, ss://, trojan://, hy2://, tuic://), a base64 list, or a Clash or Surge config.")
-                }
-                .panelRows()
-
                 Section {
                     LinkerSegmented(
                         options: ThemeChoice.allCases.map { SegmentOption(value: $0.rawValue, label: $0.name) },
@@ -86,12 +34,46 @@ struct SettingsView: View {
                 }
                 .panelRows()
 
-                Section("About") {
-                    LabeledContent("Nodes", value: "\(model.status?.nodes ?? 0)")
+                // The desktop's Advanced pages (ui-standard.md §5.2, §5.5).
+                Section {
+                    NavigationLink {
+                        SubscriptionsView()
+                    } label: {
+                        SettingsLabel(Words.ui("nav.subscriptions"), icon: "dot.radiowaves.up.forward")
+                    }
+                    NavigationLink {
+                        RequestsView()
+                    } label: {
+                        SettingsLabel(Words.ui("nav.requests"), icon: "dot.radiowaves.left.and.right")
+                    }
+                    NavigationLink {
+                        PolicyGroupsView()
+                    } label: {
+                        SettingsLabel(Words.ui("nav.policies"), icon: "square.3.layers.3d")
+                    }
+                    NavigationLink {
+                        RulesView()
+                    } label: {
+                        SettingsLabel(Words.ui("nav.rules"), icon: "list.number")
+                    }
+                    NavigationLink {
+                        ModulesView()
+                    } label: {
+                        SettingsLabel(Words.ui("mod.title"), icon: "puzzlepiece.extension")
+                    }
+                } header: {
+                    Text(Words.ui("nav.advanced"))
+                }
+                .panelRows()
+
+                Section {
+                    LabeledContent(Words.ui("phone.lineCount"), value: "\(model.status?.nodes ?? 0)")
                     #if targetEnvironment(simulator)
                     LabeledContent("Simulator", value: "proxy on 127.0.0.1:\(Shared.simulatorProxyPort)")
                     #endif
-                    Link("Source code (GPL-3.0)", destination: URL(string: "https://github.com/chenhg5/linker")!)
+                    Link(Words.ui("phone.source"), destination: URL(string: "https://github.com/chenhg5/linker")!)
+                } header: {
+                    Text(Words.ui("phone.about"))
                 }
                 .panelRows()
             }

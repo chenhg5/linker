@@ -27,15 +27,15 @@ struct ScanQRView: View {
     var body: some View {
         ZStack {
             if !hasCamera {
-                message(icon: "camera", title: String(localized: "No camera available"), detail: nil, settings: false)
+                message(icon: "camera", title: Words.ui("phone.noCamera"), detail: nil, settings: false)
             } else {
                 switch access {
                 case .authorized: camera
                 case .notDetermined: Palette.bg.ignoresSafeArea().overlay(ProgressView())
                 default:
                     message(icon: "camera.fill",
-                            title: String(localized: "Camera access is off"),
-                            detail: String(localized: "Allow Linker to use the camera in Settings to scan QR codes."),
+                            title: Words.ui("phone.cameraOff"),
+                            detail: Words.ui("phone.cameraOffBody"),
                             settings: true)
                 }
             }
@@ -71,14 +71,14 @@ struct ScanQRView: View {
                 .frame(width: 250, height: 250)
                 .allowsHitTesting(false)
             VStack(spacing: Space.s) {
-                Text("Scan QR code")
+                Text(Words.ui("phone.scanQR"))
                     .font(.lkHeadline)
                     .foregroundStyle(.white)
                     .padding(.top, Space.l)
                 Spacer()
                 Text(rejected == nil
-                    ? String(localized: "Point the camera at a subscription's or a line's QR code.")
-                    : String(localized: "This QR code has no subscription address or share link."))
+                    ? Words.ui("phone.scanHint")
+                    : Words.ui("phone.scanNoLink"))
                     .font(.lkBody)
                     .multilineTextAlignment(.center)
                     .foregroundStyle(rejected == nil ? Color.white : Palette.bad)
@@ -135,8 +135,7 @@ struct ScanQRView: View {
                 Button {
                     openURL(url)
                 } label: {
-                    Label(String(localized: "Open Settings"), systemImage: "gear")
-                        .padding(.horizontal, Space.xl)
+                    Label(Words.ui("phone.openSettings"), systemImage: "gear")
                 }
                 .buttonStyle(PrimaryButtonStyle())
                 .fixedSize()
@@ -167,7 +166,7 @@ struct ScanQRView: View {
         .buttonStyle(.plain)
         .padding(.trailing, Space.m)
         .padding(.top, Space.xs)
-        .accessibilityLabel(Text("Cancel"))
+        .accessibilityLabel(Text(Words.ui("phone.cancel")))
     }
 }
 

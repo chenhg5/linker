@@ -261,7 +261,7 @@ struct HomeView: View {
     }
 
     private var lineSubtitle: String {
-        guard group != nil else { return String(localized: "Add a subscription or nodes in Settings.") }
+        guard group != nil else { return Words.ui("phone.addLinesHint") }
         if direct { return Words.ui("home.noLineHint") }
         guard let node else { return "" }
         return model.status?.nicknames?[node] ?? place?.label ?? node

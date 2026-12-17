@@ -20,7 +20,6 @@ struct SubscriptionsView: View {
                             adding = true
                         } label: {
                             Label(Words.ui("sub.add"), systemImage: "plus")
-                                .padding(.horizontal, Space.xl)
                         }
                         .buttonStyle(PrimaryButtonStyle())
                         .fixedSize()
@@ -36,7 +35,7 @@ struct SubscriptionsView: View {
                                     Button(role: .destructive) {
                                         model.removeSubscription(sub.name)
                                     } label: {
-                                        Label("Remove", systemImage: "trash")
+                                        Label(Words.ui("phone.remove"), systemImage: "trash")
                                     }
                                     Button {
                                         model.updateSubscriptions(sub.name)
@@ -56,8 +55,7 @@ struct SubscriptionsView: View {
                     .panelRows()
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                PageLoad(error: model.loadErrors["subscriptions"]) { model.loadSubscriptions() }
             }
         }
         .linkerList()
@@ -348,7 +346,7 @@ struct AddSubscriptionView: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button("Paste") {
+                    Button(Words.ui("phone.paste")) {
                         url = UIPasteboard.general.string ?? url
                     }
                     // A subscription's QR code (the desktop shows one) is
@@ -356,7 +354,7 @@ struct AddSubscriptionView: View {
                     Button {
                         scanning = true
                     } label: {
-                        Label(String(localized: "Scan QR code"), systemImage: "qrcode.viewfinder")
+                        Label(Words.ui("phone.scanQR"), systemImage: "qrcode.viewfinder")
                     }
                     .disabled(model.busy)
                 } header: {
@@ -380,11 +378,12 @@ struct AddSubscriptionView: View {
                     model.addText(text, name: name) { dismiss() }
                 }
             }
+            .toastHost()
             .navigationTitle(Words.ui("sub.addTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(Words.ui("phone.cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     if model.busy {

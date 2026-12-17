@@ -17,6 +17,36 @@ struct GroupSummaryRow: View {
     }
 }
 
+/// Settings > Advanced > Policy groups: every group, each opening its page
+/// (the desktop's Policy groups page).
+struct PolicyGroupsView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        List {
+            let groups = model.status?.groups ?? []
+            if groups.isEmpty {
+                Text(Words.ui("pol.empty")).font(.lkBody).foregroundStyle(Palette.muted)
+                    .panelRows()
+            } else {
+                Section {
+                    ForEach(groups) { g in
+                        NavigationLink {
+                            GroupView(name: g.name)
+                        } label: {
+                            GroupSummaryRow(group: g)
+                        }
+                    }
+                }
+                .panelRows()
+            }
+        }
+        .linkerList()
+        .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
+        .navigationTitle(Words.ui("nav.policies"))
+    }
+}
+
 /// One policy group, as a card on the desktop's Policies page: kind,
 /// members, the current member and the exit it leads to, why a fallback
 /// group is on a backup, a smart group's last switch and member scores.
@@ -24,7 +54,8 @@ struct GroupView: View {
     @EnvironmentObject private var model: AppModel
     let name: String
     @State private var query = ""
-    @State private var byLatency = false
+    /// "default" or "speed", as the Lines page's sort.
+    @State private var sort = "default"
 
     private var group: GroupState? { model.status?.groups?.first { $0.name == name } }
 
@@ -49,7 +80,7 @@ struct GroupView: View {
                     }
                 }
                 .panelRows()
-                GroupMembers(group: g, query: query, byLatency: byLatency)
+                GroupMembers(group: g, query: query, byLatency: sort == "speed")
                     .panelRows()
             } else {
                 Text(Words.ui("pol.empty")).foregroundStyle(Palette.muted)
@@ -62,11 +93,19 @@ struct GroupView: View {
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(name)
         .toolbar {
-            Toggle(isOn: $byLatency) {
-                Label(Words.ui("pol.sort"), systemImage: "arrow.up.arrow.down")
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Menu {
+                    Picker(Words.ui("loc.sort"), selection: $sort) {
+                        Text(Words.ui("loc.sortDefault")).tag("default")
+                        Text(Words.ui("loc.sortSpeed")).tag("speed")
+                    }
+                    .pickerStyle(.inline)
+                } label: {
+                    Label(Words.ui("loc.sort"), systemImage: "arrow.up.arrow.down")
+                }
+                Button(Words.ui("pol.test")) { model.test(group: name) }
+                    .disabled(model.busy)
             }
-            Button(Words.ui("pol.test")) { model.test(group: name) }
-                .disabled(model.busy)
         }
         .onAppear { model.loadNodes() }
     }

@@ -1,13 +1,2 @@
 /* Linker for iOS: Traditional Chinese, for texts not taken from the desktop (Shared.strings). */
 
-"Cancel" = "取消";
-"Paste" = "貼上";
-"Scan QR code" = "掃描 QR Code";
-"A subscription's QR code from Linker on your computer, or a line's." = "電腦上 Linker 顯示的訂閱 QR Code，或某條線路的 QR Code。";
-"Point the camera at a subscription's or a line's QR code." = "將相機對準訂閱或線路的 QR Code。";
-"This QR code has no subscription address or share link." = "這個 QR Code 裡沒有訂閱位址或分享連結。";
-"No camera available" = "沒有可用的相機";
-"Camera access is off" = "相機權限已關閉";
-"Allow Linker to use the camera in Settings to scan QR codes." = "請在「設定」中允許 Linker 使用相機，以掃描 QR Code。";
-"Open Settings" = "開啟設定";
-"iPhone can't tell which app made a connection, so route by site or service here." = "iPhone 無法知道連線來自哪個 App，所以在這裡按網站或服務分流。";
