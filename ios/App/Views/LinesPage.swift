@@ -7,6 +7,7 @@ import SwiftUI
 /// list, a button finds it, and the page scrolls to it when it opens.
 struct LinesView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.linkerAccent) private var accent
     @AppStorage("linker.loc.src") private var src = "all"
     @AppStorage("linker.loc.region") private var region = "all"
     @AppStorage("linker.loc.by") private var by = "place"
@@ -149,20 +150,27 @@ struct LinesView: View {
                             if isFiltered || !query.isEmpty {
                                 HStack {
                                     Text(Words.ui("loc.shown", ["n": String(rows.count), "total": String(lines.count)]))
-                                        .font(.caption).foregroundStyle(.secondary)
+                                        .font(.lkCaption.monospacedDigit()).foregroundStyle(Palette.muted)
                                     Spacer()
-                                    Button(Words.ui("loc.clear"), action: clear).font(.caption)
+                                    Button(Words.ui("loc.clear"), action: clear)
+                                        .font(.lkCaption.weight(.medium))
+                                        .foregroundStyle(accent.ink)
                                 }
-                                .padding(.horizontal, 4)
+                                .padding(.horizontal, Space.xs)
                             }
                             if rows.isEmpty {
-                                VStack(spacing: 8) {
-                                    Text(Words.ui("loc.noMatch")).foregroundStyle(.secondary)
+                                VStack(spacing: Space.s) {
+                                    Image(systemName: "line.3.horizontal.decrease.circle")
+                                        .font(.title2)
+                                        .foregroundStyle(Palette.muted)
+                                    Text(Words.ui("loc.noMatch")).font(.lkBody).foregroundStyle(Palette.muted)
                                     Button(Words.ui("loc.clear"), action: clear)
+                                        .font(.lkBodyEmphasis)
+                                        .foregroundStyle(accent.ink)
                                 }
                                 .frame(maxWidth: .infinity)
-                                .padding(24)
-                                .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                                .padding(Space.l)
+                                .card()
                             }
                             ForEach(sections(rows), id: \.key) { s in
                                 section(s)
@@ -174,7 +182,8 @@ struct LinesView: View {
                     .padding(.top, 4)
                     .padding(.bottom, tabBarClearance + 12)
                 }
-                .background(Color(.systemGroupedBackground))
+                .background(Palette.bg)
+                .sensoryFeedback(.selection, trigger: group?.selected)
                 .quietSearch(text: $query, prompt: Words.ui("loc.search"))
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
@@ -262,15 +271,10 @@ struct LinesView: View {
 
     @ViewBuilder
     private func section(_ s: LineSection) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: Space.s) {
             if !s.label.isEmpty {
-                HStack(spacing: 6) {
-                    if !s.code.isEmpty { Text(flagEmoji(s.code)) }
-                    Text(s.label).font(.footnote.weight(.semibold))
-                    Text("\(s.rows.count)").font(.footnote).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 4)
-                .padding(.top, 6)
+                SectionLabel(text: s.label, count: s.rows.count, flag: s.code.isEmpty ? nil : s.code)
+                    .padding(.top, Space.s)
             }
             if view == "card" {
                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 10), GridItem(.flexible(), spacing: 10)], spacing: 10) {
@@ -284,15 +288,15 @@ struct LinesView: View {
             } else {
                 VStack(spacing: 0) {
                     ForEach(Array(s.rows.enumerated()), id: \.element.id) { i, r in
-                        if i > 0 { Divider().padding(.leading, 56) }
+                        if i > 0 { Divider().overlay(Palette.line).padding(.leading, 58) }
                         LineRow(row: r, tag: currentTag(for: r.name), flash: flash == r.name, showSource: by != "sub")
                             .id(r.name)
                             .onTapGesture { model.choose(r.name) }
                             .contextMenu { renameButton(r) }
                     }
                 }
-                .background(.background, in: RoundedRectangle(cornerRadius: 14))
-                .clipShape(RoundedRectangle(cornerRadius: 14))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .card(padding: 0)
             }
         }
     }
@@ -320,16 +324,17 @@ struct LinesView: View {
     private var choiceCards: some View {
         if group?.selected == "DIRECT", !members.isEmpty {
             HStack(spacing: 0) {
-                Rectangle().fill(Color.accentColor).frame(width: 3)
+                Rectangle().fill(accent.color).frame(width: 3)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(Words.ui("loc.directNow")).font(.subheadline.weight(.medium))
-                    Text(Words.ui("loc.directNowHint")).font(.caption).foregroundStyle(.secondary)
+                    Text(Words.ui("loc.directNow")).font(.lkBodyEmphasis).foregroundStyle(Palette.fg)
+                    Text(Words.ui("loc.directNowHint")).font(.lkCaption).foregroundStyle(Palette.muted)
                 }
-                .padding(12)
+                .padding(Space.m)
                 Spacer(minLength: 0)
             }
-            .background(.background, in: RoundedRectangle(cornerRadius: 14))
-            .clipShape(RoundedRectangle(cornerRadius: 14))
+            .background(accent.color.opacity(0.08))
+            .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .card(padding: 0)
         }
         if let auto {
             ChoiceCard(icon: "sparkles", title: Words.ui("home.auto"), detail: Words.ui("loc.autoBody"), on: group?.selected == auto, large: true)
@@ -351,27 +356,29 @@ struct LinesView: View {
     private var policyGroupsLink: some View {
         let others = (model.status?.groups ?? []).filter { $0.name != group?.name }
         if !others.isEmpty {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Advanced: policy groups").font(.footnote.weight(.semibold)).padding(.horizontal, 4).padding(.top, 10)
+            VStack(alignment: .leading, spacing: Space.s) {
+                SectionLabel(text: String(localized: "Advanced: policy groups"))
+                    .padding(.top, Space.m)
                 VStack(spacing: 0) {
                     ForEach(Array(others.enumerated()), id: \.element.id) { i, g in
-                        if i > 0 { Divider().padding(.leading, 16) }
+                        if i > 0 { Divider().overlay(Palette.line).padding(.leading, Space.l) }
                         NavigationLink {
                             GroupView(name: g.name)
                         } label: {
                             HStack {
                                 GroupSummaryRow(group: g)
                                 Spacer()
-                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary)
+                                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Palette.soft)
                             }
-                            .padding(.horizontal, 16)
-                            .padding(.vertical, 10)
+                            .padding(.horizontal, Space.l)
+                            .padding(.vertical, Space.m - 2)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                     }
                 }
-                .background(.background, in: RoundedRectangle(cornerRadius: 14))
+                .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+                .card(padding: 0)
             }
         }
     }
@@ -438,32 +445,39 @@ struct LinesView: View {
 // MARK: Rows and cards
 
 /// "🇯🇵 Japan 01  [Current]" / "Japan · 1.2.3.4 · Checked from its real exit IP · Sub" / bars and ms.
+/// The line in use has the desktop's accent bar and tint.
 private struct LineRow: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.linkerAccent) private var accent
     let row: LinesView.Row
     let tag: String?
     let flash: Bool
     let showSource: Bool
 
     var body: some View {
-        HStack(spacing: 12) {
-            Text(row.place.flag).font(.title2).frame(width: 28)
+        HStack(spacing: Space.m) {
+            FlagView(code: row.place.code, size: .title2)
+                .frame(width: 30)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(row.nick ?? row.place.label).font(.subheadline.weight(.medium)).lineLimit(1)
-                    if let tag { CurrentTag(text: tag) }
+                    Text(row.nick ?? row.place.label)
+                        .font(.lkBodyEmphasis)
+                        .foregroundStyle(Palette.fg)
+                        .lineLimit(1)
+                    if let tag { Badge(text: tag, tone: .accent, filled: true) }
                 }
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(detail).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(1)
             }
-            Spacer(minLength: 4)
-            DelayCell(delay: model.delays[row.name])
+            Spacer(minLength: Space.xs)
+            LatencyView(delay: model.delays[row.name], bars: true)
         }
         .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(flash ? Color.accentColor.opacity(0.2) : tag != nil ? Color.accentColor.opacity(0.08) : Color.clear)
+        .padding(.vertical, Space.m - 1)
+        .background(flash ? accent.color.opacity(0.2) : tag != nil ? accent.color.opacity(0.08) : Color.clear)
         .overlay(alignment: .leading) {
-            if tag != nil { Rectangle().fill(Color.accentColor).frame(width: 3) }
+            if tag != nil { Rectangle().fill(accent.color).frame(width: 3) }
         }
+        .animation(.easeOut(duration: 0.3), value: flash)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(tag != nil ? [.isButton, .isSelected] : .isButton)
@@ -480,91 +494,46 @@ private struct LineRow: View {
     }
 }
 
+/// A line as a card (the Cards view): ringed in the accent when in use.
 private struct LineCard: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.linkerAccent) private var accent
+    @Environment(\.displayScale) private var scale
     let row: LinesView.Row
     let tag: String?
     let flash: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: Space.xs) {
             HStack {
-                Text(row.place.flag).font(.title3)
+                FlagView(code: row.place.code, size: .title3)
                 Spacer()
-                if let tag { CurrentTag(text: tag) }
+                if let tag { Badge(text: tag, tone: .accent, filled: true) }
             }
-            Text(row.nick ?? row.place.label).font(.subheadline.weight(.medium)).lineLimit(1)
-            Text(row.place.place).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            DelayCell(delay: model.delays[row.name])
+            Text(row.nick ?? row.place.label)
+                .font(.lkBodyEmphasis)
+                .foregroundStyle(Palette.fg)
+                .lineLimit(1)
+            Text(row.place.place).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(1)
+            LatencyView(delay: model.delays[row.name], bars: true)
+                .padding(.top, 2)
         }
-        .padding(12)
+        .padding(Space.m)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(flash ? Color.accentColor.opacity(0.2) : Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14))
+        .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .background {
+            if flash || tag != nil {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .fill(accent.color.opacity(flash ? 0.2 : 0.08))
+            }
+        }
         .overlay {
-            if tag != nil { RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor, lineWidth: 1.5) }
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(tag != nil ? accent.color : Palette.line, lineWidth: tag != nil ? 1.5 : 1 / scale)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(tag != nil ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-private struct CurrentTag: View {
-    let text: String
-
-    var body: some View {
-        Text(text)
-            .font(.caption2.weight(.medium))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 1)
-            .background(Color.accentColor, in: Capsule())
-            .foregroundStyle(.white)
-            .lineLimit(1)
-            .fixedSize()
-    }
-}
-
-/// Bars and milliseconds, or why the test failed; a day old is greyed out.
-private struct DelayCell: View {
-    let delay: Delay?
-
-    private var stale: Bool {
-        guard let at = delay?.at else { return false }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        guard let d = f.date(from: at) ?? ISO8601DateFormatter().date(from: at) else { return false }
-        return Date.now.timeIntervalSince(d) > 24 * 3600
-    }
-
-    var body: some View {
-        let q = Quality(delay)
-        HStack(spacing: 6) {
-            HStack(alignment: .bottom, spacing: 2) {
-                ForEach(1 ... 3, id: \.self) { i in
-                    Capsule()
-                        .fill(i <= q.bars ? (stale ? Color.secondary : barColor(q)) : Color.secondary.opacity(0.2))
-                        .frame(width: 3, height: CGFloat(4 + i * 3))
-                }
-            }
-            if let d = delay {
-                if let ms = d.ms {
-                    Text("\(ms) ms").font(.caption.monospacedDigit()).foregroundStyle(stale ? Color.secondary : latencyColor(ms))
-                } else {
-                    Text(Words.delayFailure(d)?.label ?? String(localized: "Timeout")).font(.caption).foregroundStyle(stale ? Color.secondary : Color.red)
-                }
-            } else {
-                Text("—").font(.caption).foregroundStyle(.tertiary)
-            }
-        }
-        .accessibilityHint(stale ? Words.ui("loc.stale") : "")
-    }
-
-    private func barColor(_ q: Quality) -> Color {
-        switch q {
-        case .great: return .green
-        case .ok: return .yellow
-        default: return .red
-        }
     }
 }
 
@@ -576,26 +545,40 @@ private struct ChoiceCard: View {
     let on: Bool
     let large: Bool
 
+    @Environment(\.linkerAccent) private var accent
+    @Environment(\.displayScale) private var scale
+
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Space.m) {
             Image(systemName: icon)
-                .font(large ? .body : .subheadline)
-                .foregroundStyle(large ? Color.accentColor : Color.secondary)
-                .frame(width: large ? 36 : 30, height: large ? 36 : 30)
-                .background((large ? Color.accentColor : Color.secondary).opacity(0.12), in: Circle())
+                .font(large ? .body.weight(.medium) : .subheadline)
+                .foregroundStyle(large ? accent.ink : Palette.muted)
+                .frame(width: large ? 38 : 32, height: large ? 38 : 32)
+                .background((large ? accent.color.opacity(0.14) : Palette.fg.opacity(0.06)),
+                            in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(large ? .headline : .subheadline.weight(.medium)).lineLimit(1)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(title)
+                    .font(large ? .lkHeadline : .lkBodyEmphasis)
+                    .foregroundStyle(Palette.fg)
+                    .lineLimit(1)
+                Text(detail).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(2)
             }
             Spacer(minLength: 0)
+            Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                .font(.title3)
+                .foregroundStyle(on ? accent.color : Palette.line)
+                .accessibilityHidden(true)
+        }
+        .padding(large ? 14 : Space.m)
+        .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .background {
             if on {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Color.accentColor)
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(accent.color.opacity(0.08))
             }
         }
-        .padding(large ? 14 : 12)
-        .background(.background, in: RoundedRectangle(cornerRadius: 14))
         .overlay {
-            if on { RoundedRectangle(cornerRadius: 14).stroke(Color.accentColor, lineWidth: 1.5) }
+            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                .strokeBorder(on ? accent.color : Palette.line, lineWidth: on ? 1.5 : 1 / scale)
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -604,7 +587,7 @@ private struct ChoiceCard: View {
 }
 
 /// "All 24  🇯🇵 Japan 8  🇭🇰 Hong Kong 6 …  3 more": the most used regions,
-/// the rest in a menu.
+/// the rest in a menu. The desktop's filter chips.
 private struct RegionChips: View {
     let options: [(String, String)]
     let counts: [String: Int]
@@ -616,10 +599,17 @@ private struct RegionChips: View {
 
     var body: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chip("all", Words.ui("loc.all"), count: total)
+            HStack(spacing: Space.s) {
+                Chip(on: selected == "all", count: total, action: { pick("all") }) {
+                    Text(Words.ui("loc.all"))
+                }
                 ForEach(Array(options.prefix(max)), id: \.0) { o in
-                    chip(o.0, o.1, count: counts[o.0] ?? 0)
+                    Chip(on: selected == o.0, count: counts[o.0] ?? 0, action: { pick(o.0) }) {
+                        HStack(spacing: Space.xs) {
+                            FlagView(code: o.0, size: .subheadline)
+                            Text(o.1)
+                        }
+                    }
                 }
                 let rest = Array(options.dropFirst(max))
                 if !rest.isEmpty {
@@ -633,37 +623,18 @@ private struct RegionChips: View {
                         }
                     } label: {
                         let on = rest.contains { $0.0 == selected }
-                        Text(on ? (rest.first { $0.0 == selected }?.1 ?? "") : Words.ui("loc.moreRegions", ["n": String(rest.count)]))
-                            .font(.subheadline)
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
-                            .background(on ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
-                            .foregroundStyle(on ? Color.white : Color.primary)
+                        ChipFace(on: on) {
+                            HStack(spacing: 3) {
+                                Text(on ? (rest.first { $0.0 == selected }?.1 ?? "") : Words.ui("loc.moreRegions", ["n": String(rest.count)]))
+                                Image(systemName: "chevron.down").imageScale(.small)
+                            }
+                        }
                     }
                 }
             }
-            .padding(.horizontal, 2)
+            .padding(.horizontal, 1)
+            .padding(.vertical, 1)
         }
         .accessibilityLabel(Words.ui("loc.filterRegion"))
-    }
-
-    private func chip(_ key: String, _ label: String, count: Int) -> some View {
-        let on = key == selected
-        return Button {
-            pick(key)
-        } label: {
-            HStack(spacing: 4) {
-                if key != "all" { Text(key == "?" ? "🌐" : flagEmoji(key)) }
-                Text(label)
-                Text("\(count)").foregroundStyle(on ? Color.white.opacity(0.8) : Color.secondary)
-            }
-            .font(.subheadline)
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
-            .background(on ? Color.accentColor : Color(.secondarySystemGroupedBackground), in: Capsule())
-            .foregroundStyle(on ? Color.white : Color.primary)
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

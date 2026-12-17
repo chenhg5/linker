@@ -6,17 +6,12 @@ struct GroupSummaryRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack {
-                Text(group.name)
-                Text(groupKind(group))
-                    .font(.caption2)
-                    .padding(.horizontal, 5)
-                    .padding(.vertical, 1)
-                    .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
-                    .foregroundStyle(.secondary)
+            HStack(spacing: 6) {
+                Text(group.name).font(.lkBodyEmphasis).foregroundStyle(Palette.fg).lineLimit(1)
+                Badge(text: groupKind(group))
             }
             if let current = currentText(group) {
-                Text(current).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(current).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(1)
             }
         }
     }
@@ -43,23 +38,26 @@ struct GroupView: View {
                     }
                     if g.type == "fallback", !g.members.isEmpty, g.selected != g.members[0] {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(Words.ui("pol.onBackup"))
-                                .font(.caption.weight(.medium))
-                                .foregroundStyle(.orange)
-                            Text(fallbackWhy(g)).font(.caption).foregroundStyle(.secondary)
+                            Badge(text: Words.ui("pol.onBackup"), tone: .warn)
+                            Text(fallbackWhy(g)).font(.lkCaption).foregroundStyle(Palette.muted)
                         }
                     }
                     if let sw = g.lastSwitch {
                         Text(Words.ui("pol.lastSwitch", ["time": shortTime(sw.at), "from": sw.from, "to": sw.to]) + " · " + switchWhy(sw))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.lkCaption)
+                            .foregroundStyle(Palette.muted)
                     }
                 }
+                .panelRows()
                 GroupMembers(group: g, query: query, byLatency: byLatency)
+                    .panelRows()
             } else {
-                Text(Words.ui("pol.empty"))
+                Text(Words.ui("pol.empty")).foregroundStyle(Palette.muted)
+                    .panelRows()
             }
         }
+        .linkerList()
+        .sensoryFeedback(.selection, trigger: group?.selected)
         .quietSearch(text: $query, prompt: Words.ui("pol.searchGroup", ["group": name]))
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(name)
@@ -170,26 +168,24 @@ private struct MemberRow: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(member).fontWeight(current ? .semibold : .regular).lineLimit(1)
+                    Text(member)
+                        .font(current ? .lkBody.weight(.semibold) : .lkBody)
+                        .foregroundStyle(Palette.fg)
+                        .lineLimit(1)
                     if current {
-                        Text(Words.ui("loc.current"))
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(Color.accentColor)
+                        Badge(text: Words.ui("loc.current"), tone: .accent, filled: true)
                     }
                     if let scores = group.scores {
                         ScoreBadge(score: scores[member])
                     }
                 }
-                Text(subtitle).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                Text(subtitle).font(.caption2).foregroundStyle(Palette.muted).lineLimit(1)
                 if let scores = group.scores, let line = scoreLine(scores[member]) {
-                    Text(line).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                    Text(line).font(.lkNumber(.caption2)).foregroundStyle(Palette.muted).lineLimit(1)
                 }
             }
             Spacer()
-            DelayLabel(delay: model.delays[member])
+            LatencyView(delay: model.delays[member])
         }
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -259,30 +255,7 @@ private struct ScoreBadge: View {
         let untested = score == nil || score?.samples == 0
         let few = score?.few == true
         let text = untested ? Words.ui("pol.scoreUntested") : Words.ui("pol.score", ["n": String(score?.score ?? 0)])
-        let tone: Color = down ? .red : untested || few ? .secondary : .accentColor
-        Text(text)
-            .font(.caption2.weight(.medium).monospacedDigit())
-            .padding(.horizontal, 5)
-            .padding(.vertical, 1)
-            .background(tone.opacity(0.12), in: RoundedRectangle(cornerRadius: 4))
-            .foregroundStyle(tone)
-    }
-}
-
-/// A latency result: "82 ms" in green, yellow or red, or why it failed.
-struct DelayLabel: View {
-    let delay: Delay?
-
-    var body: some View {
-        if let d = delay {
-            if let ms = d.ms {
-                Text("\(ms) ms").font(.caption.monospacedDigit()).foregroundStyle(latencyColor(ms))
-            } else {
-                Text(Words.delayFailure(d)?.label ?? String(localized: "Timeout"))
-                    .font(.caption)
-                    .foregroundStyle(.red)
-            }
-        }
+        Badge(text: text, tone: down ? .bad : untested || few ? .neutral : .accent)
     }
 }
 

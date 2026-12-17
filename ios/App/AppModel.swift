@@ -29,6 +29,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var modules: [ModuleInfo]?
     /// A short confirmation, shown for a moment (ContentView).
     @Published var notice: String?
+    /// The tab on screen (Home's line card opens Lines).
+    @Published var tab: AppTab = .home
+    /// An accent colour chosen here, shown while it is saved and until the
+    /// status says the same (the desktop's chooseAccent does the same).
+    @Published private var pendingAccent: AccentChoice?
+    private var savingAccent = false
 
     private var client: LinkerClient?
     private var timer: Timer?
@@ -42,6 +48,37 @@ final class AppModel: ObservableObject {
     }
 
     var running: Bool { status?.running ?? false }
+
+    /// UserDefaults key: the last accent Linker reported, only to paint
+    /// the right colour before the first status arrives.
+    static let accentKey = "linker.accent"
+
+    /// The accent colour: Linker's setting (status.accent), shared with
+    /// the desktop app; until the first status, the one seen last time.
+    var accent: AccentChoice {
+        if let pendingAccent { return pendingAccent }
+        if let a = status?.accent, let choice = AccentChoice(rawValue: a) { return choice }
+        return AccentChoice(rawValue: UserDefaults.standard.string(forKey: Self.accentKey) ?? "") ?? .mist
+    }
+
+    /// Paints the accent at once and saves it in Linker's settings; on
+    /// failure the colour Linker has comes back.
+    func setAccent(_ choice: AccentChoice) {
+        guard let client, choice != accent else { return }
+        pendingAccent = choice
+        savingAccent = true
+        Task {
+            do {
+                _ = try await Task.detached { try client.patch("/v1/settings", AccentPatch(accent: choice.rawValue)) }.value
+                UserDefaults.standard.set(choice.rawValue, forKey: Self.accentKey)
+            } catch {
+                pendingAccent = nil
+                errorMessage = error.localizedDescription
+            }
+            savingAccent = false
+            refresh()
+        }
+    }
 
     func open() {
         guard client == nil else { return }
@@ -78,6 +115,10 @@ final class AppModel: ObservableObject {
             if let result {
                 status = result.0
                 traffic = result.1
+                if let a = result.0.accent, AccentChoice(rawValue: a) != nil {
+                    if !savingAccent, pendingAccent?.rawValue == a { pendingAccent = nil }
+                    if pendingAccent == nil { UserDefaults.standard.set(a, forKey: Self.accentKey) }
+                }
                 publishWidgetState()
             }
         }
@@ -398,6 +439,11 @@ final class AppModel: ObservableObject {
     private func background<T>(_ work: @escaping () throws -> T) async -> T? {
         try? await Task.detached { try work() }.value
     }
+}
+
+/// The tabs (ContentView).
+enum AppTab: Hashable {
+    case home, lines, requests, settings
 }
 
 extension WidgetState {

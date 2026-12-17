@@ -4,6 +4,7 @@ import SwiftUI
 /// (web/src/pages/Subscriptions.tsx). Words come from Shared.strings.
 struct SubscriptionsView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.linkerAccent) private var accent
     @State private var adding = false
 
     var body: some View {
@@ -15,8 +16,14 @@ struct SubscriptionsView: View {
                     } description: {
                         Text(Words.ui("sub.emptyBody"))
                     } actions: {
-                        Button(Words.ui("sub.add")) { adding = true }
-                            .buttonStyle(.borderedProminent)
+                        Button {
+                            adding = true
+                        } label: {
+                            Label(Words.ui("sub.add"), systemImage: "plus")
+                                .padding(.horizontal, Space.xl)
+                        }
+                        .buttonStyle(PrimaryButtonStyle())
+                        .fixedSize()
                     }
                     .listRowBackground(Color.clear)
                     overridesSection(subs)
@@ -36,7 +43,7 @@ struct SubscriptionsView: View {
                                     } label: {
                                         Label(Words.ui("sub.updateOne", ["name": sub.name]), systemImage: "arrow.clockwise")
                                     }
-                                    .tint(.accentColor)
+                                    .tint(accent.solid)
                                 }
                             let mine = overrides(scope: "subscription:" + sub.name)
                             if !mine.isEmpty {
@@ -46,11 +53,14 @@ struct SubscriptionsView: View {
                     } footer: {
                         Text(Words.ui("sub.subtitle"))
                     }
+                    .panelRows()
                 }
             } else {
                 ProgressView().frame(maxWidth: .infinity)
+                    .listRowBackground(Color.clear)
             }
         }
+        .linkerList()
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("sub.title"))
         .toolbar {
@@ -104,6 +114,7 @@ extension SubscriptionsView {
                     OverridesLink(title: Words.ui("ovr.subTitle", ["name": name]), items: overrides(scope: "subscription:" + name), label: name, orphan: true)
                 }
             }
+            .panelRows()
         }
     }
 }
@@ -124,19 +135,19 @@ private struct OverridesLink: View {
         } label: {
             HStack(spacing: 8) {
                 if label == nil {
-                    Image(systemName: "arrow.turn.down.right").font(.caption).foregroundStyle(.secondary)
+                    Image(systemName: "arrow.turn.down.right").font(.caption).foregroundStyle(Palette.muted)
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    if let label { Text(label).font(.body.weight(.medium)) }
-                    Text(count).font(label == nil ? .caption : .subheadline).foregroundStyle(.secondary)
+                    if let label { Text(label).font(.body.weight(.medium)).foregroundStyle(Palette.fg) }
+                    Text(count).font(label == nil ? .lkCaption : .lkBody).foregroundStyle(Palette.muted)
                     if orphan {
-                        Text(Words.ui("ovr.orphan")).font(.caption2).foregroundStyle(.orange)
+                        Text(Words.ui("ovr.orphan")).font(.caption2).foregroundStyle(Palette.warn)
                     }
                 }
                 Spacer(minLength: 0)
                 if items.contains(where: { !($0.warnings ?? []).isEmpty }) {
                     Image(systemName: "exclamationmark.triangle.fill")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(Palette.warn)
                         .accessibilityLabel(Words.ui("ovr.hasWarnings"))
                 }
             }
@@ -162,12 +173,12 @@ struct OverridesList: View {
             Section {
                 ForEach(items) { o in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(o.name).font(.body.weight(.medium))
-                        Text(status(o)).font(.caption).foregroundStyle(o.on ? Color.secondary : Color.orange)
+                        Text(o.name).font(.body.weight(.medium)).foregroundStyle(Palette.fg)
+                        Text(status(o)).font(.lkCaption).foregroundStyle(o.on ? Palette.muted : Palette.warn)
                         ForEach(Array((o.warnings ?? []).enumerated()), id: \.offset) { _, w in
                             Label(warning(w), systemImage: "exclamationmark.triangle.fill")
                                 .font(.caption2)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Palette.warn)
                         }
                     }
                     .padding(.vertical, 2)
@@ -176,7 +187,9 @@ struct OverridesList: View {
             } footer: {
                 Text(Words.ui("ovr.phoneReadOnly"))
             }
+            .panelRows()
         }
+        .linkerList()
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(title)
         // A small title: "Overrides for all subscriptions" is cut off as a
@@ -221,24 +234,29 @@ private struct SubscriptionRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(sub.name).font(.body.weight(.medium))
+            HStack(spacing: 6) {
+                Text(sub.name).font(.body.weight(.medium)).foregroundStyle(Palette.fg)
+                if let error = sub.lastError, !error.isEmpty {
+                    Badge(text: Words.ui("req.failed"), tone: .bad)
+                }
+            }
             Text(detail)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.lkCaption)
+                .foregroundStyle(Palette.muted)
                 .lineLimit(2)
             if let usage = sub.usage, usage.total > 0 || usage.expire != nil {
                 PlanBar(usage: usage)
             }
             if let error = sub.lastError, !error.isEmpty {
                 Text(Words.ui("sub.failing", ["n": String(sub.failures ?? 1), "error": Words.reason(sub.lastErrorCode, sub.lastErrorArgs)?.text ?? error]))
-                    .font(.caption)
-                    .foregroundStyle(.red)
+                    .font(.lkCaption)
+                    .foregroundStyle(Palette.bad)
                     .lineLimit(3)
                 Text(sub.updatedAt != nil
                     ? Words.ui("sub.usingCache", ["n": String(sub.nodes), "ago": ago(sub.updatedAt)])
                     : Words.ui("sub.neverOk"))
                     .font(.caption2)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Palette.muted)
             }
         }
         .padding(.vertical, 2)
@@ -260,16 +278,25 @@ private struct SubscriptionRow: View {
 /// Data used against the plan, and its expiry; warning colours on alerts.
 struct PlanBar: View {
     let usage: SubscriptionUsage
+    @Environment(\.linkerAccent) private var accent
 
     var body: some View {
         let bad = usage.alert == "expired" || usage.alert == "exhausted"
         let warn = usage.alert == "expiring" || usage.alert == "low"
-        let tone: Color = bad ? .red : warn ? .orange : .accentColor
-        VStack(alignment: .leading, spacing: 2) {
+        let tone: Color = bad ? Palette.bad : warn ? Palette.warn : accent.color
+        VStack(alignment: .leading, spacing: 3) {
             if usage.total > 0 {
-                ProgressView(value: Double(min(usage.used, usage.total)), total: Double(usage.total))
-                    .tint(tone)
-                    .accessibilityLabel(Words.ui("plan.used"))
+                let share = usage.total > 0 ? min(Double(usage.used) / Double(usage.total), 1) : 0
+                GeometryReader { g in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Palette.fg.opacity(0.08))
+                        Capsule().fill(tone).frame(width: max(4, g.size.width * share))
+                    }
+                }
+                .frame(height: 4)
+                .accessibilityElement()
+                .accessibilityLabel(Words.ui("plan.used"))
+                .accessibilityValue(Text("\(Int((share * 100).rounded()))%"))
             }
             HStack(spacing: 4) {
                 if bad || warn {
@@ -278,7 +305,7 @@ struct PlanBar: View {
                 Text(planText)
             }
             .font(.caption2)
-            .foregroundStyle(bad ? Color.red : warn ? Color.orange : Color.secondary)
+            .foregroundStyle(bad ? Palette.bad : warn ? Palette.warn : Palette.muted)
         }
     }
 
@@ -328,6 +355,7 @@ struct AddSubscriptionView: View {
                 } footer: {
                     Text(Words.ui("sub.urlHint"))
                 }
+                .panelRows()
                 Section {
                     TextField(url.isEmpty ? Words.ui("sub.namePlaceholder") : fallback, text: $name)
                 } header: {
@@ -335,7 +363,9 @@ struct AddSubscriptionView: View {
                 } footer: {
                     Text(Words.ui("sub.nameOptional"))
                 }
+                .panelRows()
             }
+            .linkerList()
             .navigationTitle(Words.ui("sub.addTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
