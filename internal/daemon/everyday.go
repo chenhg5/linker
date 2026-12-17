@@ -276,7 +276,9 @@ func (s *Service) Apps() api.AppList {
 			policy = s.st.Selected[policy]
 		}
 		out[i].Route = routeOf(s.prof, policy, isNode)
-		out[i].Background = isBackground(out[i].Path)
+		// On Android every app is a package; the app tells apps people
+		// open from the rest itself (it knows the launcher's list).
+		out[i].Background = s.platform != PlatformAndroid && isBackground(out[i].Path)
 	}
 	s.mu.Unlock()
 	// Where each app's open connections go right now: one app often talks

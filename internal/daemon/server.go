@@ -921,8 +921,9 @@ type RunOptions struct {
 func (s *Service) Background(ctx context.Context) {
 	loops := []func(context.Context){s.SampleTraffic, s.TrackRequests, s.WatchNetwork,
 		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.AutoBackupLoop, s.LoadWebDAVSecrets}
-	if !s.mobile() {
-		// Phone VPNs learn no process for a connection.
+	if !s.mobile() || s.platform == PlatformAndroid {
+		// The iPhone's VPN learns no process for a connection; Android's
+		// names the app (its package).
 		loops = append(loops, s.TrackApps)
 	}
 	for _, loop := range loops {

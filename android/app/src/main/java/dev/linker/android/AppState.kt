@@ -109,6 +109,9 @@ class AppState(private val manager: Deferred<Manager>) {
     suspend fun requests(state: String?, q: String?): List<Request> =
         runCatching { api().requests(state, q) }.getOrDefault(emptyList())
 
+    /** Apps seen online with their route choice ([] while they cannot be read). */
+    suspend fun apps(): List<SeenApp> = runCatching { api().apps() }.getOrDefault(emptyList())
+
     /** The rules, or null while they cannot be read. */
     suspend fun rules(): RuleList? = runCatching { api().rules() }.getOrNull()
 

@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.linker.android.ui.Accent
 import dev.linker.android.ui.Appearance
+import dev.linker.android.ui.AppsScreen
 import dev.linker.android.ui.HomeScreen
 import dev.linker.android.ui.GroupScreen
 import dev.linker.android.ui.LinesScreen
@@ -84,7 +85,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab { Home, Lines, Requests, Settings }
+private enum class Tab { Home, Lines, Apps, Requests, Settings }
 
 @Composable
 private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (ThemeMode) -> Unit) {
@@ -149,6 +150,7 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
                     for ((t, icon, label) in listOf(
                         Triple(Tab.Home, R.drawable.lc_house, R.string.nav_home),
                         Triple(Tab.Lines, R.drawable.lc_globe, R.string.nav_lines),
+                        Triple(Tab.Apps, R.drawable.lc_app_window, R.string.nav_apps),
                         Triple(Tab.Requests, R.drawable.lc_radio, R.string.nav_requests),
                         Triple(Tab.Settings, R.drawable.lc_settings, R.string.nav_settings),
                     )) {
@@ -213,6 +215,7 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
                         onOpenGroup = { openGroup = it },
                     )
                 }
+                Tab.Apps -> AppsScreen(state, labels)
                 Tab.Requests -> RequestsScreen(state, labels)
                 Tab.Settings -> SettingsScreen(state, labels, mode = mode, onMode = onMode, onOpenGuide = {
                     onboarding.set("active")

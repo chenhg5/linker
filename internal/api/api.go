@@ -1082,7 +1082,10 @@ type CheckRequest struct {
 	Sites []Site `json:"sites,omitempty"`
 }
 
-// AppInfo is one app that used the network recently.
+// AppInfo is one app that used the network recently. On Android, Name,
+// Path and Match are the app's package name (org.telegram.messenger): the
+// phone app shows its label and icon, and a PROCESS-NAME rule with a
+// package name matches the app there.
 type AppInfo struct {
 	Name  string `json:"name"`  // display name, e.g. "Google Chrome"
 	Path  string `json:"path"`  // executable path
