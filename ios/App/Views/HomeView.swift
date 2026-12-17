@@ -59,6 +59,7 @@ struct HomeView: View {
                 hero
                 lineCard
                 modeCard
+                sitesCard
                 fastestCard
             }
             .padding(.horizontal, Space.l)
@@ -277,6 +278,40 @@ struct HomeView: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .card()
+        .disabled(model.status == nil)
+    }
+
+    // MARK: Sites & services
+
+    /// Routing by site and service: on iPhone it takes the place of the
+    /// desktop's per-app choices (a Packet Tunnel cannot tell apps apart).
+    private var sitesCard: some View {
+        NavigationLink {
+            SitesView()
+        } label: {
+            HStack(spacing: Space.m) {
+                Image(systemName: "signpost.right.and.left")
+                    .font(.body.weight(.medium))
+                    .foregroundStyle(Palette.fg.opacity(0.7))
+                    .frame(width: 36, height: 36)
+                    .background(Palette.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Words.ui("sites.title"))
+                        .font(.lkHeadline)
+                        .foregroundStyle(Palette.fg)
+                    Text(Words.ui("sites.subtitle"))
+                        .font(.lkCaption)
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(2)
+                }
+                Spacer(minLength: Space.s)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(Palette.soft)
+            }
+            .card()
+        }
+        .buttonStyle(PressableStyle())
         .disabled(model.status == nil)
     }
 

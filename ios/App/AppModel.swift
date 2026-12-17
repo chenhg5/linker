@@ -27,6 +27,8 @@ final class AppModel: ObservableObject {
     /// The overrides, read only (edited in Linker on a computer).
     @Published private(set) var overrides: [OverrideInfo]?
     @Published private(set) var modules: [ModuleInfo]?
+    /// Routing by site and service (Sites & services).
+    @Published private(set) var sites: SitesInfo?
     /// A short confirmation, shown for a moment (ContentView).
     @Published var notice: String?
     /// The tab on screen (Home's line card opens Lines).
@@ -338,6 +340,71 @@ final class AppModel: ObservableObject {
             return Words.ui("home.auto")
         }
         return member
+    }
+
+    // MARK: Sites & services (web/src/pages/Sites.tsx)
+
+    func loadSites() {
+        guard let client else { return }
+        Task {
+            if let s: SitesInfo = await background({ try client.get("/v1/sites", as: SitesInfo.self) }) {
+                sites = s
+            }
+        }
+    }
+
+    /// Routes a kind of site, a site, a rule list or everything else; says
+    /// what changed ("AI tools: Fastest"), or done is the message.
+    func routeSite(_ request: SiteRouteRequest, notice: String) {
+        perform { client in
+            try client.post("/v1/sites/route", request)
+            let s = try client.get("/v1/sites", as: SitesInfo.self)
+            return { model in
+                model.sites = s
+                model.notice = notice
+            }
+        }
+    }
+
+    /// Subscribes to a rule list (Surge, Clash or sing-box); it goes
+    /// through the Home choice until routed otherwise, as on the desktop.
+    func addRuleList(_ url: String, done: @escaping @MainActor () -> Void) {
+        let u = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        perform { client in
+            try client.post("/v1/rulelists", RuleListAdd(url: u, via: "proxy"))
+            let s = try client.get("/v1/sites", as: SitesInfo.self)
+            return { model in
+                model.sites = s
+                model.notice = Words.ui("sites.listAdded")
+                done()
+            }
+        }
+    }
+
+    func updateRuleList(_ name: String) {
+        perform { client in
+            let results = try client.post("/v1/rulelists/update", NamesRequest(names: [name]), as: [RuleListUpdateResult].self)
+            let s = try client.get("/v1/sites", as: SitesInfo.self)
+            return { model in
+                model.sites = s
+                if let error = results.first?.error, !error.isEmpty {
+                    model.errorMessage = Words.ui("sites.listError", ["error": error])
+                } else {
+                    model.notice = Words.ui("sites.listUpdated", ["what": name])
+                }
+            }
+        }
+    }
+
+    func removeRuleList(_ name: String) {
+        perform { client in
+            try client.post("/v1/rulelists/remove", NamesRequest(names: [name]))
+            let s = try client.get("/v1/sites", as: SitesInfo.self)
+            return { model in
+                model.sites = s
+                model.notice = Words.ui("sites.removed", ["what": name])
+            }
+        }
     }
 
     // MARK: Subscriptions (web/src/pages/Subscriptions.tsx)

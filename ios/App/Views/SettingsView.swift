@@ -17,6 +17,11 @@ struct SettingsView: View {
                         SettingsLabel(Words.ui("sub.title"), icon: "dot.radiowaves.up.forward")
                     }
                     NavigationLink {
+                        SitesView()
+                    } label: {
+                        SettingsLabel(Words.ui("sites.title"), icon: "signpost.right.and.left")
+                    }
+                    NavigationLink {
                         RulesView()
                     } label: {
                         SettingsLabel(Words.ui("rules.title"), icon: "list.number")

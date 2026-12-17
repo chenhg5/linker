@@ -116,6 +116,17 @@ alerts and anything drawn before the accent is known.
   accent (warn or bad on alerts).
 - **Settings > Appearance:** System, Light or Dark (kept on this phone) and
   the accent colour as swatches (kept by Linker, shared with the desktop).
+- **Sites & services** (a Home card under the mode, and Settings): the
+  desktop's Sites page with the same API (`GET /v1/sites`,
+  `POST /v1/sites/route`, `/v1/rulelists`). Kinds of sites with SF Symbol
+  tiles, Everything else, My sites (add, swipe to remove) and rule lists
+  (add, swipe to update or remove). Each row's route is a native menu with
+  the desktop route control's choices: Default (kinds and lists), Home
+  choice, Fastest, Direct, a country, a line, Block; ads is Allow or Block.
+  The menu's capsule is grey for Default, accent for a route, red for
+  Block. A Packet Tunnel is not told which app made a connection, so on
+  iPhone this page stands in for per-app choices, and says so. Temporary
+  routes stay on the desktop.
 - **Scan QR code** (Add subscription, and the guide's add-lines step): a
   full-screen camera with a dimmed surround and a rounded viewfinder. A
   subscription address is added as a subscription, share links are
