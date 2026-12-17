@@ -46,6 +46,17 @@ X 'wget -q -O - http://127.0.0.1:9099/v1/web/state' | grep -q '"password_set":tr
 X 'wget -q -O /dev/null http://127.0.0.1:9099/v1/status' && bad "web: API answered without signing in" || ok "web: API refuses a browser that has not signed in"
 X 'wget -q -O - --header="Content-Type: application/json" --post-data="{\"password\":\"nope\"}" http://127.0.0.1:9099/v1/web/login' && bad "web: wrong password accepted" || ok "web: wrong password refused"
 X 'wget -q -O - --header="Content-Type: application/json" --post-data="{\"password\":\"openwrt-test-pw\"}" http://127.0.0.1:9099/v1/web/login' | grep -q '"signed_in":true' && ok "web: right password signs in" || bad "web: right password refused"
+# LuCI's Services > Linker: the menu, its ACL, the view, and the rpcd plugin
+# that makes a one-time sign-in link (this image has rpcd, not LuCI).
+X '[ "$(jsonfilter -i /usr/share/luci/menu.d/luci-app-linker.json -e "@[\"admin/services/linker\"].action.path")" = linker ] && [ -s /www/luci-static/resources/view/linker.js ]' && ok "luci: Services > Linker menu entry and view" || bad "luci: no menu entry or view"
+X '[ "$(jsonfilter -i /usr/share/rpcd/acl.d/luci-app-linker.json -e "@[\"luci-app-linker\"].write.ubus[\"luci.linker\"][0]")" = login_link ] && [ -x /usr/libexec/rpcd/luci.linker ]' && ok "luci: ACL and rpcd plugin" || bad "luci: no ACL or rpcd plugin"
+code=$(X 'ubus call luci.linker login_link' | sed -n 's/.*"code": "\([0-9a-f]*\)".*/\1/p')
+X 'ubus call luci.linker login_link' | grep -q '"port": "9099"' && ok "luci: the plugin gives the web port" || bad "luci: no web port"
+[ ${#code} = 64 ] && ok "luci: the plugin makes a sign-in code" || bad "luci: no sign-in code"
+X "wget -q -O - --header='Content-Type: application/json' --post-data='{\"code\":\"$code\"}' http://127.0.0.1:9099/v1/web/login" | grep -q '"signed_in":true' && ok "web: the sign-in link signs in" || bad "web: sign-in link refused"
+X "wget -q -O - --header='Content-Type: application/json' --post-data='{\"code\":\"$code\"}' http://127.0.0.1:9099/v1/web/login" && bad "web: a sign-in link worked twice" || ok "web: a sign-in link works once"
+X 'wget -q -O - --header="Content-Type: application/json" --post-data="{}" http://127.0.0.1:9099/v1/web/login-link' && bad "web: the LAN address made a sign-in link" || ok "web: the LAN address cannot make sign-in links"
+X 'uci set linker.main.web=off; ubus call luci.linker login_link; uci revert linker' | grep -q '"error": "web_off"' && ok "luci: web page off is reported" || bad "luci: web off not reported"
 X 'grep -q "^server=127.0.0.1#1053$" /tmp/dnsmasq*.d/linker.conf' && ok "lan_dns: dnsmasq forwards to Linker" || bad "no dnsmasq drop-in"
 X '/etc/init.d/dnsmasq running' && ok "dnsmasq still runs" || bad "dnsmasq stopped"
 X 'linker --home /etc/linker --json update check --force' | grep -q '"disabled": "this Linker is updated by its package manager"' && ok "no update checks: opkg updates this Linker" || bad "update checks not off"
@@ -67,6 +78,7 @@ sleep 5
 running && ok "start again: the core runs" || bad "core not running after start"
 X 'opkg remove linker' > /dev/null 2>&1
 X '[ ! -e /usr/bin/linker ] && [ ! -e /etc/init.d/linker ] && ! ls /etc/rc.d | grep -q linker' && ok "opkg remove: files and boot links gone" || bad "files left after remove"
+X '[ ! -e /usr/share/luci/menu.d/luci-app-linker.json ] && [ ! -e /usr/libexec/rpcd/luci.linker ] && ! ubus list luci.linker > /dev/null 2>&1' && ok "opkg remove: LuCI entry and rpcd plugin gone" || bad "LuCI files left after remove"
 # The prerm stop can return before the daemon has exited: give it up to 10s.
 X 'i=0; while pidof linker > /dev/null && [ $i -lt 10 ]; do sleep 1; i=$((i+1)); done; pidof linker > /dev/null' && bad "daemon still running after remove" || ok "opkg remove: daemon stopped"
 

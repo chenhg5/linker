@@ -376,3 +376,94 @@ func TestWebPasswordCommand(t *testing.T) {
 		t.Fatalf("state with a password: %v", st)
 	}
 }
+
+// A one-time sign-in link (OpenWrt's LuCI menu entry): made only with the
+// API token, works once, within webLinkTTL, with or without a password.
+func TestWebLoginLink(t *testing.T) {
+	w, srv, now := webTestServer(t)
+	apiSrv := httptest.NewServer(Handler(w.s, "tok"))
+	t.Cleanup(apiSrv.Close)
+	anon := webClient(t)
+
+	// Only the API address with its token makes links.
+	if res, _ := webDo(t, anon, "POST", apiSrv.URL+"/v1/web/login-link", ""); res.StatusCode != 401 {
+		t.Fatalf("login-link without the token: %d", res.StatusCode)
+	}
+	if _, m := webDo(t, anon, "POST", apiSrv.URL+"/v1/web/login-link", `{"dry_run":true}`, "Authorization", "Bearer tok"); m["code"] != nil || m["dry_run"] != true || m["expires_in"] != float64(60) {
+		t.Fatalf("dry run: %v", m)
+	}
+	res, m := webDo(t, anon, "POST", apiSrv.URL+"/v1/web/login-link", "", "Authorization", "Bearer tok")
+	code, _ := m["code"].(string)
+	if res.StatusCode != 200 || len(code) != 64 || m["path"] != "/login#code="+code {
+		t.Fatalf("login-link: %d %v", res.StatusCode, m)
+	}
+	// The web address never makes one, signed in or not.
+	if res, m := webDo(t, anon, "POST", srv.URL+"/v1/web/login-link", ""); res.StatusCode != 401 || m["code"] != nil {
+		t.Fatalf("login-link on the web address: %d %v", res.StatusCode, m)
+	}
+
+	// No password set yet: the link still lets the browser in.
+	c := webClient(t)
+	res, m = webDo(t, c, "POST", srv.URL+"/v1/web/login", `{"code":"`+code+`"}`)
+	if res.StatusCode != 200 || m["signed_in"] != true || m["password_set"] != false || len(res.Cookies()) != 1 {
+		t.Fatalf("sign-in with a link: %d %v", res.StatusCode, m)
+	}
+	if res, _ := webDo(t, c, "GET", srv.URL+"/v1/status", ""); res.StatusCode != 200 {
+		t.Fatalf("/v1/status after a link: %d", res.StatusCode)
+	}
+	if res, m := webDo(t, c, "POST", srv.URL+"/v1/web/login-link", "", "Origin", srv.URL); res.StatusCode != 401 || m["code"] != nil {
+		t.Fatalf("login-link from a signed-in browser: %d %v", res.StatusCode, m)
+	}
+	// Once only.
+	if res, m := webDo(t, webClient(t), "POST", srv.URL+"/v1/web/login", `{"code":"`+code+`"}`); res.StatusCode != 401 || m["reason_code"] != "web.link_invalid" {
+		t.Fatalf("a used link: %d %v", res.StatusCode, m)
+	}
+	if res, m := webDo(t, webClient(t), "POST", srv.URL+"/v1/web/login", `{"code":"`+strings.Repeat("0", 64)+`"}`); res.StatusCode != 401 || m["reason_code"] != "web.link_invalid" {
+		t.Fatalf("a made-up link: %d %v", res.StatusCode, m)
+	}
+	// Still nobody gets in with a password while none is set.
+	if res, m := webDo(t, webClient(t), "POST", srv.URL+"/v1/web/login", `{"password":""}`); res.StatusCode != 401 || m["reason_code"] != "web.no_password" {
+		t.Fatalf("empty password with none set: %d %v", res.StatusCode, m)
+	}
+
+	// Setting a password ends the session the link opened.
+	if err := SetWebPassword(w.s.home, "correct horse"); err != nil {
+		t.Fatal(err)
+	}
+	if res, _ := webDo(t, c, "GET", srv.URL+"/v1/status", ""); res.StatusCode != 401 {
+		t.Fatalf("link session after a password was set: %d", res.StatusCode)
+	}
+	// With a password: links still work, and the password is unchanged.
+	c = webClient(t)
+	if res, m := webDo(t, c, "POST", srv.URL+"/v1/web/login", `{"code":"`+w.s.webLinks.newCode(*now)+`"}`); res.StatusCode != 200 || m["password_set"] != true {
+		t.Fatalf("link with a password set: %d %v", res.StatusCode, m)
+	}
+	if res, _ := webDo(t, c, "GET", srv.URL+"/v1/status", ""); res.StatusCode != 200 {
+		t.Fatalf("/v1/status after a link: %d", res.StatusCode)
+	}
+	if res, m := webDo(t, webClient(t), "POST", srv.URL+"/v1/web/login", `{"password":"wrong one"}`); res.StatusCode != 401 || m["reason_code"] != "web.wrong_password" {
+		t.Fatalf("wrong password: %d %v", res.StatusCode, m)
+	}
+	if res, _ := webDo(t, webClient(t), "POST", srv.URL+"/v1/web/login", `{"password":"correct horse"}`); res.StatusCode != 200 {
+		t.Fatalf("right password: %d", res.StatusCode)
+	}
+
+	// Expired.
+	old := w.s.webLinks.newCode(*now)
+	*now = now.Add(webLinkTTL)
+	if res, m := webDo(t, webClient(t), "POST", srv.URL+"/v1/web/login", `{"code":"`+old+`"}`); res.StatusCode != 401 || m["reason_code"] != "web.link_invalid" {
+		t.Fatalf("an expired link: %d %v", res.StatusCode, m)
+	}
+	// Only so many open at a time: the oldest goes.
+	first := w.s.webLinks.newCode(*now)
+	for i := 0; i < webMaxLinks; i++ {
+		*now = now.Add(time.Millisecond)
+		w.s.webLinks.newCode(*now)
+	}
+	if w.s.webLinks.take(first, *now) {
+		t.Fatal("the oldest link was kept past the limit")
+	}
+	if n := len(w.s.webLinks.codes); n != webMaxLinks {
+		t.Fatalf("%d links open, want %d", n, webMaxLinks)
+	}
+}

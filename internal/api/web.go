@@ -22,9 +22,31 @@ type WebState struct {
 }
 
 // WebLogin is POST /v1/web/login. A right password sets the session
-// cookie; wrong ones are slowed down per client address.
+// cookie; wrong ones are slowed down per client address. Code, in place
+// of the password, is a one-time sign-in code from POST
+// /v1/web/login-link (OpenWrt's LuCI menu entry uses it).
 type WebLogin struct {
-	Password string `json:"password"`
+	Password string `json:"password,omitempty"`
+	Code     string `json:"code,omitempty"`
+}
+
+// WebLoginLinkRequest is POST /v1/web/login-link, on the API address
+// (bearer token) only: never on the web address.
+type WebLoginLinkRequest struct {
+	DryRun bool `json:"dry_run,omitempty"`
+}
+
+// WebLoginLink is a one-time sign-in code for the LAN web UI: the
+// browser that opens Path on the web address within ExpiresIn seconds is
+// signed in, without the web password. A code works once.
+type WebLoginLink struct {
+	// Code is empty in a dry run.
+	Code      string `json:"code,omitempty"`
+	ExpiresIn int    `json:"expires_in"`
+	// Path is "/login#code=<code>": the code is in the fragment, so it
+	// never reaches a server log or a Referer.
+	Path   string `json:"path,omitempty"`
+	DryRun bool   `json:"dry_run,omitempty"`
 }
 
 // WebPasswordInfo is what `linker web password` reports. It never holds

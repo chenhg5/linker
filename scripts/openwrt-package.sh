@@ -13,7 +13,10 @@
 # Contents: /usr/bin/linker, /etc/init.d/linker (procd) and the
 # /usr/libexec/linker-run it runs, /etc/config/linker
 # (UCI settings, kept on upgrade), /etc/linker (Linker's data: the profile,
-# kept across package upgrades and sysupgrade), docs in /usr/share/doc.
+# kept across package upgrades and sysupgrade), docs in /usr/share/doc, and
+# LuCI's Services > Linker entry (packaging/openwrt/luci: the menu, its ACL,
+# the view and the rpcd plugin that makes a one-time sign-in link; inert on
+# a router without LuCI).
 # OPENWRT_DEPENDS overrides the dependencies (tests in a container, which
 # has no kernel module packages).
 set -eu
@@ -40,6 +43,11 @@ install -m 0644 packaging/openwrt/linker.config "$d/etc/config/linker"
 chmod 0700 "$d/etc/linker"
 printf '/etc/linker/\n' > "$d/lib/upgrade/keep.d/linker"
 install -m 0644 LICENSE "$d/usr/share/doc/linker/LICENSE"
+mkdir -p "$d/usr/libexec/rpcd" "$d/usr/share/rpcd/acl.d" "$d/usr/share/luci/menu.d" "$d/www/luci-static/resources/view"
+install -m 0755 packaging/openwrt/luci/luci.linker "$d/usr/libexec/rpcd/luci.linker"
+install -m 0644 packaging/openwrt/luci/luci-app-linker.acl.json "$d/usr/share/rpcd/acl.d/luci-app-linker.json"
+install -m 0644 packaging/openwrt/luci/luci-app-linker.menu.json "$d/usr/share/luci/menu.d/luci-app-linker.json"
+install -m 0644 packaging/openwrt/luci/linker.js "$d/www/luci-static/resources/view/linker.js"
 
 c="$work/control"
 mkdir -p "$c"
@@ -71,7 +79,10 @@ if ! /usr/bin/linker version > /dev/null 2>&1; then
 fi
 /etc/init.d/linker enable
 /etc/init.d/linker restart
-[ -s /etc/linker/web-password ] || echo "linker: set a password for the web page with: linker web password; then open http://<router>:9099 on the LAN"
+# LuCI's Services > Linker: rpcd loads the plugin and ACL, LuCI rebuilds its menu.
+[ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd reload
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
+[ -s /etc/linker/web-password ] || echo "linker: open the web page from LuCI (Services, Linker), or set a password with: linker web password; then open http://<router>:9099 on the LAN"
 exit 0
 SCRIPT
 cat > "$c/prerm" <<'SCRIPT'
@@ -81,7 +92,14 @@ cat > "$c/prerm" <<'SCRIPT'
 /etc/init.d/linker disable
 exit 0
 SCRIPT
-chmod 0755 "$c/postinst" "$c/prerm"
+cat > "$c/postrm" <<'SCRIPT'
+#!/bin/sh
+[ -n "$IPKG_INSTROOT" ] && exit 0
+[ -x /etc/init.d/rpcd ] && /etc/init.d/rpcd reload
+rm -rf /tmp/luci-indexcache* /tmp/luci-modulecache
+exit 0
+SCRIPT
+chmod 0755 "$c/postinst" "$c/prerm" "$c/postrm"
 
 # An ipk is a gzip'd tar of debian-binary, control.tar.gz and data.tar.gz.
 echo "2.0" > "$work/debian-binary"

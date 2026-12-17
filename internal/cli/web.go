@@ -80,3 +80,12 @@ func humanWebPassword(w io.Writer, v any) {
 		fmt.Fprintf(w, "web password removed (%s); nobody can sign in to the web UI\n", i.File)
 	}
 }
+
+func humanWebLoginLink(w io.Writer, v any) {
+	l := v.(api.WebLoginLink)
+	if l.DryRun {
+		fmt.Fprintf(w, "would make a sign-in link that works once within %d s\n", l.ExpiresIn)
+		return
+	}
+	fmt.Fprintf(w, "open http://<router>:<web port>%s within %d s; it works once\n", l.Path, l.ExpiresIn)
+}
