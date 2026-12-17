@@ -296,7 +296,7 @@ struct PlanBar: View {
                 .frame(height: 4)
                 .accessibilityElement()
                 .accessibilityLabel(Words.ui("plan.used"))
-                .accessibilityValue(Text("\(Int((share * 100).rounded()))%"))
+                .accessibilityValue(Text(verbatim: "\(Int((share * 100).rounded()))%"))
             }
             HStack(spacing: 4) {
                 if bad || warn {
