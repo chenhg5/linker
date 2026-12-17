@@ -8,6 +8,7 @@ struct OnboardingView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(OnboardingView.key) private var state = ""
     @State private var sheet: Sheet?
+    @State private var scanning = false
 
     /// UserDefaults key: "active" while the guide runs (or after Settings
     /// reopens it), "done" or "skipped" afterwards; never set before.
@@ -34,12 +35,17 @@ struct OnboardingView: View {
             Section {
                 StepsRow(current: step)
             }
-            switch step {
-            case 1: addLines
-            case 2: pickAndTurnOn
-            default: turnedOn
+            .panelRows()
+            Group {
+                switch step {
+                case 1: addLines
+                case 2: pickAndTurnOn
+                default: turnedOn
+                }
             }
+            .panelRows()
         }
+        .linkerList()
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("onb.title"))
         .navigationBarTitleDisplayMode(.inline)
@@ -47,6 +53,9 @@ struct OnboardingView: View {
             Button(Words.ui("onb.skip")) { state = "skipped" }
         }
         .onAppear { if state.isEmpty { state = "active" } }
+        .fullScreenCover(isPresented: $scanning) {
+            ScanQRView { model.addText($0) }
+        }
         .sheet(item: $sheet) { which in
             switch which {
             case .subscription: AddSubscriptionView()
@@ -68,6 +77,11 @@ struct OnboardingView: View {
                 sheet = .paste
             } label: {
                 GuideCard(icon: "doc.on.clipboard", title: Words.ui("onb.paste"), detail: Words.ui("onb.pasteBody"))
+            }
+            Button {
+                scanning = true
+            } label: {
+                GuideCard(icon: "qrcode.viewfinder", title: String(localized: "Scan QR code"), detail: String(localized: "A subscription's QR code from Linker on your computer, or a line's."))
             }
             // PasteButton reads the clipboard without iOS asking each time.
             HStack(alignment: .center, spacing: 12) {
@@ -101,7 +115,7 @@ struct OnboardingView: View {
                         LabeledContent(Words.ui("onb.chosen"), value: model.lineName(group.selected))
                     }
                 } else {
-                    Text(Words.ui("home.noLine")).foregroundStyle(.secondary)
+                    Text(Words.ui("home.noLine")).foregroundStyle(Palette.muted)
                 }
             } header: {
                 Text(Words.ui("onb.step2"))
@@ -113,10 +127,9 @@ struct OnboardingView: View {
                 Button {
                     model.toggle()
                 } label: {
-                    Text(Words.ui("onb.step3")).frame(maxWidth: .infinity)
+                    Label(Words.ui("onb.step3"), systemImage: "power")
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
+                .buttonStyle(PrimaryButtonStyle())
                 .disabled(model.busy)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
@@ -129,15 +142,24 @@ struct OnboardingView: View {
     // MARK: Step 3: on
 
     private var turnedOn: some View {
-        Section {
-            Label(Words.ui("onb.turnedOn"), systemImage: "checkmark.circle.fill")
-                .font(.headline)
-                .foregroundStyle(.green)
-            if let group = model.mainGroup {
-                LabeledContent(Words.ui("loc.current"), value: model.lineName(group.now ?? group.selected))
+        Group {
+            Section {
+                Label {
+                    Text(Words.ui("onb.turnedOn")).foregroundStyle(Palette.fg)
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(Palette.good)
+                }
+                .font(.lkHeadline)
+                if let group = model.mainGroup {
+                    LabeledContent(Words.ui("loc.current"), value: model.lineName(group.now ?? group.selected))
+                }
             }
-            Button(Words.ui("onb.finish")) { state = "done" }
-                .buttonStyle(.borderedProminent)
+            Section {
+                Button(Words.ui("onb.finish")) { state = "done" }
+                    .buttonStyle(PrimaryButtonStyle())
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+            }
         }
     }
 }
@@ -145,6 +167,7 @@ struct OnboardingView: View {
 /// "1 Add lines  2 Pick a line  3 Turn on", the current step in colour.
 private struct StepsRow: View {
     let current: Int
+    @Environment(\.linkerAccent) private var accent
 
     var body: some View {
         HStack(spacing: 6) {
@@ -153,17 +176,17 @@ private struct StepsRow: View {
                 let past = n < current
                 HStack(spacing: 4) {
                     ZStack {
-                        Circle().fill(on || past ? Color.accentColor : Color.secondary.opacity(0.2))
+                        Circle().fill(on || past ? accent.color : Palette.fg.opacity(0.08))
                         if past {
-                            Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(.white)
+                            Image(systemName: "checkmark").font(.caption2.weight(.bold)).foregroundStyle(accent.onAccent)
                         } else {
-                            Text("\(n)").font(.caption2.weight(.semibold)).foregroundStyle(on ? .white : .secondary)
+                            Text("\(n)").font(.caption2.weight(.semibold)).foregroundStyle(on ? accent.onAccent : Palette.muted)
                         }
                     }
                     .frame(width: 20, height: 20)
                     Text(Words.ui("onb.step\(n)"))
                         .font(.caption.weight(on ? .semibold : .regular))
-                        .foregroundStyle(on ? .primary : .secondary)
+                        .foregroundStyle(on ? Palette.fg : Palette.muted)
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -183,25 +206,23 @@ private struct GuideCard: View {
     let detail: String
     var badge: String?
 
+    @Environment(\.linkerAccent) private var accent
+
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
+        HStack(alignment: .top, spacing: Space.m) {
             Image(systemName: icon)
-                .font(.body)
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 24)
+                .font(.body.weight(.medium))
+                .foregroundStyle(accent.ink)
+                .frame(width: 36, height: 36)
+                .background(accent.color.opacity(0.14), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 6) {
-                    Text(title).fontWeight(.medium)
+                    Text(title).font(.body.weight(.medium)).foregroundStyle(Palette.fg)
                     if let badge {
-                        Text(badge)
-                            .font(.caption2.weight(.medium))
-                            .padding(.horizontal, 5)
-                            .padding(.vertical, 1)
-                            .background(Color.accentColor.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
-                            .foregroundStyle(Color.accentColor)
+                        Badge(text: badge, tone: .accent)
                     }
                 }
-                Text(detail).font(.caption).foregroundStyle(.secondary)
+                Text(detail).font(.lkCaption).foregroundStyle(Palette.muted)
             }
             Spacer(minLength: 0)
         }
@@ -229,6 +250,7 @@ struct PasteLinesView: View {
                 } footer: {
                     Text(Words.ui("imp.body"))
                 }
+                .panelRows()
                 if let url = AppModel.subscriptionURL(text) {
                     Section {
                         Button {
@@ -241,8 +263,10 @@ struct PasteLinesView: View {
                     } footer: {
                         Text(Words.ui("imp.looksLikeSubHint"))
                     }
+                    .panelRows()
                 }
             }
+            .linkerList()
             .navigationTitle(Words.ui("imp.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
