@@ -112,6 +112,7 @@
 "home.autoPlace" = "{place} (picked automatically)";
 "home.change" = "Change";
 "home.connected" = "Connected";
+"home.disconnect" = "Disconnect";
 "home.fastest" = "Fastest lines";
 "home.how" = "How should Linker work?";
 "home.location" = "Line";

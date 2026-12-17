@@ -112,6 +112,7 @@
 "home.autoPlace" = "{place}（自动选择）";
 "home.change" = "更换";
 "home.connected" = "已连接";
+"home.disconnect" = "断开";
 "home.fastest" = "最快的线路";
 "home.how" = "你希望 Linker 怎么工作？";
 "home.location" = "当前线路";

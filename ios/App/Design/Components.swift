@@ -402,48 +402,29 @@ struct PressableStyle: ButtonStyle {
     }
 }
 
-/// Home's connect control: a large round button. Off, a panel with the
-/// power symbol in the accent; on, filled with the accent and a soft halo.
-struct ConnectButton: View {
-    let on: Bool
-    let busy: Bool
-    let action: () -> Void
+/// A small button as the desktop's btn (h-8): prominent is btn-primary (the
+/// accent with page-coloured text), otherwise btn-ghost (the panel with a
+/// hairline). Home's Turn on / Disconnect.
+struct SmallButtonStyle: ButtonStyle {
+    var prominent = true
 
     @Environment(\.linkerAccent) private var accent
     @Environment(\.isEnabled) private var enabled
     @Environment(\.displayScale) private var scale
 
-    private let size: CGFloat = 116
-
-    var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(accent.color.opacity(on ? 0.14 : 0))
-                    .frame(width: size + 28, height: size + 28)
-                Circle()
-                    .fill(on ? accent.color : Palette.panel)
-                    .overlay(Circle().strokeBorder(on ? Color.clear : Palette.line, lineWidth: 1 / scale))
-                    .shadow(color: .black.opacity(on ? 0.12 : 0.06), radius: on ? 10 : 4, x: 0, y: on ? 4 : 2)
-                    .frame(width: size, height: size)
-                if busy {
-                    ProgressView()
-                        .controlSize(.large)
-                        .tint(on ? accent.onAccent : accent.color)
-                } else {
-                    Image(systemName: "power")
-                        .font(.system(size: 40, weight: .medium))
-                        .foregroundStyle(on ? accent.onAccent : accent.color)
-                }
-            }
-            .frame(width: size + 28, height: size + 28)
-            .contentShape(Circle())
-        }
-        .buttonStyle(PressableStyle())
-        .opacity(enabled || busy ? 1 : 0.5)
-        .animation(.easeInOut(duration: 0.25), value: on)
-        .accessibilityLabel(Text("Linker"))
-        .accessibilityValue(Text(Words.ui(on ? "home.connected" : "home.notConnected")))
-        .accessibilityAddTraits(.isToggle)
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.control - 2, style: .continuous)
+        return configuration.label
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(prominent ? accent.onAccent : Palette.fg)
+            .padding(.horizontal, Space.m + 2)
+            .frame(minHeight: 34)
+            .background(prominent
+                ? (configuration.isPressed ? accent.color2 : accent.color)
+                : (configuration.isPressed ? Palette.inset : Palette.panel), in: shape)
+            .overlay(shape.strokeBorder(prominent ? Color.clear : Palette.line, lineWidth: 1 / scale))
+            .contentShape(shape)
+            .opacity(enabled ? 1 : 0.5)
     }
 }

@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Home, after the desktop's Home page (web/src/pages/Home.tsx): the
-/// connection with a large connect control and live traffic, the line in
-/// use, the mode, and the fastest lines. The connect control turns the VPN
-/// on and off, as before.
+/// Home, after the desktop's Home page (web/src/pages/Home.tsx): a compact
+/// status card (state, a small Turn on / Disconnect button, live traffic),
+/// the line in use, the mode, and the fastest lines, on one screen. The
+/// button turns the VPN on and off, as before.
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(OnboardingView.key) private var guide = ""
@@ -55,7 +55,7 @@ struct HomeView: View {
 
     private var home: some View {
         ScrollView {
-            VStack(spacing: 14) {
+            VStack(spacing: Space.m) {
                 hero
                 lineCard
                 modeCard
@@ -68,6 +68,8 @@ struct HomeView: View {
         }
         .background(Palette.bg)
         .navigationTitle("Linker")
+        // A small title: Home fits one screen without scrolling.
+        .navigationBarTitleDisplayMode(.inline)
         .onAppear {
             model.loadRegions()
             model.loadDelays()
@@ -90,44 +92,63 @@ struct HomeView: View {
 
     // MARK: Connection
 
+    /// The desktop's status card: the state and a small Turn on /
+    /// Disconnect button on one row, what the connection is doing under
+    /// it, and live traffic. No oversized control: it wasted space and was
+    /// easy to hit by accident.
     private var hero: some View {
-        VStack(spacing: Space.l) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.m) {
+            HStack(spacing: Space.s + 2) {
                 StatusDot(state: active ? .on : paused ? .paused : .off)
                 Text(Words.ui(paused ? "home.paused" : model.running ? "home.connected" : "home.notConnected"))
-                    .font(.lkTitle)
+                    .font(.title3.weight(.semibold))
                     .foregroundStyle(Palette.fg)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Space.s)
+                toggleButton
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
-
-            ConnectButton(on: model.running, busy: toggling && model.busy) {
-                guard !model.busy else { return }
-                toggling = true
-                model.toggle()
-            }
-            .disabled(model.status == nil)
 
             statusLines
-                .frame(maxWidth: .infinity)
 
-            Rectangle().fill(Palette.line).frame(height: 0.5).padding(.horizontal, -Space.xl)
+            Rectangle().fill(Palette.line).frame(height: 0.5)
 
-            HStack(spacing: 0) {
-                trafficColumn(icon: "arrow.up", label: Words.ui("ov.upload"), bps: model.traffic?.upBps, total: model.traffic?.upTotal)
-                Rectangle().fill(Palette.line).frame(width: 0.5, height: 40)
-                trafficColumn(icon: "arrow.down", label: Words.ui("ov.download"), bps: model.traffic?.downBps, total: model.traffic?.downTotal)
+            HStack(spacing: Space.l) {
+                trafficItem(icon: "arrow.up", label: Words.ui("ov.upload"), bps: model.traffic?.upBps, total: model.traffic?.upTotal)
+                trafficItem(icon: "arrow.down", label: Words.ui("ov.download"), bps: model.traffic?.downBps, total: model.traffic?.downTotal)
             }
         }
-        .frame(maxWidth: .infinity)
-        .card(padding: Space.xl)
+        .card(padding: Space.l)
+    }
+
+    /// Turn on (the accent, as the desktop's btn-primary) or Disconnect (a
+    /// quiet button); a spinner while its own action runs.
+    private var toggleButton: some View {
+        let on = model.running
+        return Button {
+            guard !model.busy else { return }
+            toggling = true
+            model.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                if toggling && model.busy {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "power").imageScale(.small)
+                }
+                Text(Words.ui(on ? "home.disconnect" : "home.turnOn"))
+            }
+        }
+        .buttonStyle(SmallButtonStyle(prominent: !on))
+        .disabled(model.status == nil)
     }
 
     /// What the connection is doing, in the desktop's words; why the last
     /// start failed when Linker is off.
     @ViewBuilder
     private var statusLines: some View {
-        VStack(spacing: Space.xs) {
+        VStack(alignment: .leading, spacing: 2) {
             if paused {
                 Text(Words.ui("home.pausedBodyMode"))
                     .font(.lkBody)
@@ -159,7 +180,8 @@ struct HomeView: View {
                     .foregroundStyle(Palette.muted)
             }
         }
-        .multilineTextAlignment(.center)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .multilineTextAlignment(.leading)
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -187,26 +209,30 @@ struct HomeView: View {
         d?.ms.map { " · \($0) ms" } ?? ""
     }
 
-    private func trafficColumn(icon: String, label: String, bps: Int64?, total: Int64?) -> some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 3) {
-                Image(systemName: icon).imageScale(.small)
-                Text(label)
-            }
-            .font(.lkCaption)
-            .foregroundStyle(Palette.muted)
+    /// "↑ 1.2 MB/s  340 MB": the speed now and the total since Linker
+    /// started.
+    private func trafficItem(icon: String, label: String, bps: Int64?, total: Int64?) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Image(systemName: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.muted)
             Text(model.running && bps != nil ? formatSpeed(bps ?? 0) : "—")
-                .font(.lkNumber(.title3, weight: .semibold))
+                .font(.lkNumber(.subheadline, weight: .semibold))
                 .foregroundStyle(Palette.fg)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.75)
                 .contentTransition(.numericText())
-            Text(total.map(formatBytes) ?? " ")
-                .font(.lkNumber(.caption2))
-                .foregroundStyle(Palette.muted)
+            if let total {
+                Text(formatBytes(total))
+                    .font(.lkNumber(.caption2))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+            }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(label))
+        .accessibilityValue(Text(verbatim: model.running && bps != nil ? formatSpeed(bps ?? 0) : "—"))
     }
 
     // MARK: Line
@@ -215,10 +241,10 @@ struct HomeView: View {
         Button {
             model.tab = group == nil ? .settings : .lines
         } label: {
-            VStack(alignment: .leading, spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.s) {
                 CardHeader(title: Words.ui("home.location"), action: Words.ui("home.change"))
                 HStack(spacing: Space.m) {
-                    FlagView(code: direct || group == nil ? nil : place?.code, size: .largeTitle)
+                    FlagView(code: direct || group == nil ? nil : place?.code, size: .title)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(lineTitle)
                             .font(.lkHeadline)
@@ -227,7 +253,7 @@ struct HomeView: View {
                         Text(lineSubtitle)
                             .font(.lkCaption)
                             .foregroundStyle(Palette.muted)
-                            .lineLimit(2)
+                            .lineLimit(1)
                     }
                     Spacer(minLength: Space.s)
                     if let node, !direct {
@@ -235,7 +261,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .card()
+            .card(padding: Space.m + 2)
         }
         .buttonStyle(PressableStyle())
         .accessibilityElement(children: .combine)
@@ -266,7 +292,7 @@ struct HomeView: View {
             SegmentOption(value: "direct", label: Words.ui("home.mode.pause")),
         ]
         let explain = ["rule": "home.mode.smartBody", "global": "home.mode.allBody", "direct": "home.mode.pauseBody"][mode] ?? "home.mode.smartBody"
-        return VStack(alignment: .leading, spacing: Space.m) {
+        return VStack(alignment: .leading, spacing: Space.s) {
             CardHeader(title: Words.ui("home.how"))
             LinkerSegmented(options: options, selection: mode) { m in
                 pendingMode = m
@@ -277,7 +303,7 @@ struct HomeView: View {
                 .foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .card()
+        .card(padding: Space.m + 2)
         .disabled(model.status == nil)
     }
 
@@ -293,23 +319,23 @@ struct HomeView: View {
                 Image(systemName: "signpost.right.and.left")
                     .font(.body.weight(.medium))
                     .foregroundStyle(Palette.fg.opacity(0.7))
-                    .frame(width: 36, height: 36)
-                    .background(Palette.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
+                    .frame(width: 32, height: 32)
+                    .background(Palette.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control - 2, style: .continuous))
+                VStack(alignment: .leading, spacing: 1) {
                     Text(Words.ui("sites.title"))
-                        .font(.lkHeadline)
+                        .font(.lkBodyEmphasis)
                         .foregroundStyle(Palette.fg)
                     Text(Words.ui("sites.subtitle"))
                         .font(.lkCaption)
                         .foregroundStyle(Palette.muted)
-                        .lineLimit(2)
+                        .lineLimit(1)
                 }
                 Spacer(minLength: Space.s)
                 Image(systemName: "chevron.right")
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Palette.soft)
             }
-            .card()
+            .card(padding: Space.m)
         }
         .buttonStyle(PressableStyle())
         .disabled(model.status == nil)
@@ -326,12 +352,12 @@ struct HomeView: View {
             .filter { !groups.contains($0) && $0 != "DIRECT" && $0 != "REJECT" }
             .filter { model.delays[$0]?.ms != nil && (model.delays[$0]?.error ?? "").isEmpty }
             .sorted { (model.delays[$0]?.ms ?? 0) < (model.delays[$1]?.ms ?? 0) }
-            .prefix(4)
+            .prefix(3)
         if !lines.isEmpty {
             Button {
                 model.tab = .lines
             } label: {
-                VStack(alignment: .leading, spacing: Space.s) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     CardHeader(title: Words.ui("home.fastest"), action: Words.ui("home.all"))
                     VStack(spacing: 0) {
                         ForEach(Array(lines), id: \.self) { m in
@@ -339,7 +365,7 @@ struct HomeView: View {
                         }
                     }
                 }
-                .card()
+                .card(padding: Space.m + 2)
             }
             .buttonStyle(PressableStyle())
         }
@@ -366,7 +392,7 @@ struct HomeView: View {
                 .foregroundStyle(Palette.fg)
                 .frame(minWidth: 52, alignment: .trailing)
         }
-        .frame(minHeight: 40)
+        .frame(minHeight: 34)
         .accessibilityElement(children: .combine)
     }
 }

@@ -112,6 +112,7 @@
 "home.autoPlace" = "{place}（自動選擇）";
 "home.change" = "更換";
 "home.connected" = "已連線";
+"home.disconnect" = "中斷連線";
 "home.fastest" = "最快的線路";
 "home.how" = "你希望 Linker 怎麼工作？";
 "home.location" = "目前線路";
