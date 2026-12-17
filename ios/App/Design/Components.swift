@@ -428,3 +428,58 @@ struct SmallButtonStyle: ButtonStyle {
             .opacity(enabled ? 1 : 0.5)
     }
 }
+
+/// Home's traffic sparkline, as the desktop's Spark: download as a line in
+/// the accent over a light fill, upload as a muted line, scaled to the
+/// busiest second shown; a flat dashed line when there is nothing (off).
+struct Sparkline: View {
+    let points: [TrafficPoint]
+
+    @Environment(\.linkerAccent) private var accent
+
+    var body: some View {
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            if points.count < 2 {
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: h - 1))
+                    p.addLine(to: CGPoint(x: w, y: h - 1))
+                }
+                .stroke(Palette.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            } else {
+                let peak = max(1, points.map { max($0.up, $0.down) }.max() ?? 1)
+                let down = line(points.map(\.down), peak: peak, w: w, h: h)
+                let up = line(points.map(\.up), peak: peak, w: w, h: h)
+                ZStack {
+                    area(points.map(\.down), peak: peak, w: w, h: h)
+                        .fill(LinearGradient(colors: [accent.color.opacity(0.18), accent.color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    up.stroke(Palette.muted.opacity(0.7), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+                    down.stroke(accent.color, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func y(_ v: Int64, peak: Int64, h: CGFloat) -> CGFloat {
+        h - 1 - (h - 2) * CGFloat(Double(v) / Double(peak))
+    }
+
+    private func line(_ values: [Int64], peak: Int64, w: CGFloat, h: CGFloat) -> Path {
+        Path { p in
+            let step = w / CGFloat(max(values.count - 1, 1))
+            for (i, v) in values.enumerated() {
+                let pt = CGPoint(x: CGFloat(i) * step, y: y(v, peak: peak, h: h))
+                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+            }
+        }
+    }
+
+    private func area(_ values: [Int64], peak: Int64, w: CGFloat, h: CGFloat) -> Path {
+        var p = line(values, peak: peak, w: w, h: h)
+        p.addLine(to: CGPoint(x: w, y: h))
+        p.addLine(to: CGPoint(x: 0, y: h))
+        p.closeSubpath()
+        return p
+    }
+}

@@ -112,7 +112,6 @@
 "home.autoPlace" = "{place}（自动选择）";
 "home.change" = "更换";
 "home.connected" = "已连接";
-"home.disconnect" = "断开";
 "home.fastest" = "最快的线路";
 "home.how" = "你希望 Linker 怎么工作？";
 "home.location" = "当前线路";
@@ -130,6 +129,7 @@
 "home.pickLine" = "选一条线路";
 "home.switchLine" = "换一条线路";
 "home.tapToConnect" = "点一下按钮就能连接";
+"home.turnOff" = "关闭";
 "home.turnOn" = "开启";
 "home.using" = "正在通过 {place} 上网";
 "home.usingDirect" = "正在直连上网，没有走线路";

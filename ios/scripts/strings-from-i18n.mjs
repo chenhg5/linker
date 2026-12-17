@@ -18,7 +18,7 @@ const KEYS = ["q.timeout", "q.down", "subEdit.manual", "home.auto", "home.addSub
   // Subscription overrides, shown read-only (LNK-86); the editor's texts stay desktop-only.
   // Home, the tab bar and Settings > Appearance, in the desktop's words (docs/ios-design.md).
   "nav.home", "nav.locations", "nav.requests", "nav.settings",
-  "home.connected", "home.notConnected", "home.paused", "home.pausedBodyMode", "home.turnOn", "home.disconnect", "home.tapToConnect",
+  "home.connected", "home.notConnected", "home.paused", "home.pausedBodyMode", "home.turnOn", "home.turnOff", "home.tapToConnect",
   "home.using", "home.autoPlace", "home.usingDirect", "home.usingUnknown", "home.pickLine", "home.switchLine",
   "home.location", "home.change", "home.noLineHint", "home.how", "home.fastest", "home.all",
   "home.mode.smart", "home.mode.smartBody", "home.mode.allShort", "home.mode.allBody", "home.mode.pause", "home.mode.pauseBody",

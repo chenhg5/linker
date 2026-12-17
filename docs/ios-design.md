@@ -90,25 +90,22 @@ alerts and anything drawn before the accent is known.
 | `StatusDot` | Home's status dot | good and breathing when on (steady with Reduce Motion), warn in direct mode, grey when off |
 | `LinkerSegmented` | `Segmented` | grey track, raised panel thumb that slides, selection haptic |
 | `PrimaryButtonStyle`, `SecondaryButtonStyle` | `btn-primary`, `btn-ghost` | |
-| `SmallButtonStyle` | `btn` (h-8): `btn-primary` / `btn-ghost` | Home's Turn on (prominent) and Disconnect (quiet) |
+| `SmallButtonStyle` | `btn` (h-8): `btn-primary` / `btn-ghost` | Home's Turn on (prominent) and Turn off (quiet) |
+| `Sparkline` | `Spark` | download in the accent over a light fill, upload muted; dashed flat line when off |
 | `FlagView` | `Flag` | |
 
 ## Screens
 
 - **Tab bar:** the desktop's page names (`nav.*`), so Traditional Chinese no
   longer shows English tabs; tinted with the accent.
-- **Home:** compact, on one screen without scrolling (iPhone 15/16) in the
-  common state, as the desktop's Home: a status card with the state (dot
-  and title) and a small Turn on / Disconnect button on one row, what the
-  connection is doing in the desktop's words ("You're online through
-  Japan", "Connection is great · 82 ms", why the last start failed with
-  its hint) and upload and download speeds with totals on one line. Then
-  the line card (flag, place, nickname, latency; opens Lines), the mode
-  card ("How should Linker work?": Rule, Global, Direct with what each
-  does), Sites & services, and the three fastest tested lines. The title is
-  inline to save height. No oversized connect control: the desktop dropped
-  it (it wasted space and was easy to hit by accident). Haptics when Linker
-  turns on or off and on mode changes.
+- **Home:** as [ui-standard.md §5.4](design/ui-standard.md#54-phone-home):
+  no navigation title; a status card (dot, state, a small Turn on / Turn off
+  button, one muted sentence or the start error with its hint, speeds and
+  the total on one line, a 36 pt sparkline), the line card (bars and
+  latency carry the quality; opens Lines), the mode card, and as many
+  Fastest lines rows as fit (current row on a `soft` tint, neutral
+  latency). It does not scroll at default text sizes; Sites is reached from
+  Settings. Haptics on turning on or off and on mode changes.
 - **Lines:** cards on the page colour; region chips in the desktop's chip
   style; the line in use with the accent bar, tint and filled tag; Auto and
   group choices as cards with a ring and a check; latency bars in the

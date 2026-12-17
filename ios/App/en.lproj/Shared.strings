@@ -112,7 +112,6 @@
 "home.autoPlace" = "{place} (picked automatically)";
 "home.change" = "Change";
 "home.connected" = "Connected";
-"home.disconnect" = "Disconnect";
 "home.fastest" = "Fastest lines";
 "home.how" = "How should Linker work?";
 "home.location" = "Line";
@@ -130,6 +129,7 @@
 "home.pickLine" = "Pick a line";
 "home.switchLine" = "Try another line";
 "home.tapToConnect" = "Tap the button to connect";
+"home.turnOff" = "Turn off";
 "home.turnOn" = "Turn on";
 "home.using" = "You're online through {place}";
 "home.usingDirect" = "Online directly, without a line";
