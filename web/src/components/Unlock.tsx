@@ -62,7 +62,13 @@ function tagOf(target: UnlockTarget, r: UnlockResult, t: T, lang: Lang): { text:
       break;
     case "error":
       text = t("unl.tag.error", { name });
-      what = t("unl.st.error", { kind: (r.error && known(t, `unl.err.${r.error}`)) || r.error || "" });
+      {
+        // The cause (where a failed check broke down) is a fixed word from
+        // the daemon, never an address; an unknown one shows as it is.
+        const kind = (r.error && known(t, `unl.err.${r.error}`)) || r.error || "";
+        const cause = r.cause ? known(t, `unl.cause.${r.cause}`) || r.cause : "";
+        what = cause ? t("unl.st.errorCause", { kind, cause }) : t("unl.st.error", { kind });
+      }
       tone = "border-dashed";
       break;
     default:

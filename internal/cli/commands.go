@@ -484,6 +484,15 @@ func init() {
 			Run:     webPassword, Human: humanWebPassword,
 		},
 		{
+			Noun: "web", Verb: "login-link", DryRun: true,
+			Summary: "make a one-time sign-in link for the LAN web UI (daemon run --web-addr): opened within 60 s, it signs a browser in without the web password, once",
+			Example: "linker web login-link",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.WebLoginLink](ctx, e, http.MethodPost, "/v1/web/login-link", api.WebLoginLinkRequest{DryRun: dry(e)})
+			},
+			Human: humanWebLoginLink,
+		},
+		{
 			Noun: "server", Verb: "install", Local: true, DryRun: true,
 			Summary: "install Linker as a systemd service on a Linux server without a desktop, managed from a browser (needs root); run it again from a newer release to upgrade",
 			Flags: []FlagSpec{

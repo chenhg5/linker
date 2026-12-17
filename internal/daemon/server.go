@@ -94,6 +94,15 @@ func routes(s *Service) http.Handler {
 	// The desktop app answers /v1/app itself ({"app": true}, before this
 	// handler): here, a daemon outside the app says so.
 	h("GET /v1/app", func(r *http.Request) (any, error) { return appInfo(s, false), nil })
+	// The web address answers this path itself (refused there): only a
+	// holder of the API token makes sign-in links.
+	h("POST /v1/web/login-link", func(r *http.Request) (any, error) {
+		var req api.WebLoginLinkRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.WebLoginLink(req), nil
+	})
 	h("POST /v1/core/start", func(r *http.Request) (any, error) {
 		var req api.StartRequest
 		if err := decode(r, &req); err != nil {

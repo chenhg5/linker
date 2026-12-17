@@ -1,0 +1,58 @@
+#!/bin/sh
+# rpcd plugin (/usr/libexec/rpcd/luci.linker) behind LuCI's Services ›
+# Linker entry. rpcd runs it as root for a LuCI session that holds the
+# luci-app-linker ACL (/usr/share/rpcd/acl.d/luci-app-linker.json), so the
+# router's LuCI sign-in is what lets a browser in here.
+#
+#   ubus call luci.linker login_link
+#   -> {"port": "9099", "code": "<64 hex>", "expires_in": 60}
+#   or {"port": "9099", "error": "web_off" | "not_running", "message": "..."}
+#
+# The code comes from `linker web login-link` (the daemon's API token in
+# /etc/linker/daemon.json): it signs one browser in to Linker's web page
+# once, within 60 s. The page opens http://<the host LuCI was opened
+# with>:<port>/login#code=<code>. Nothing here logs the code.
+. /usr/share/libubox/jshn.sh
+
+HOME_DIR=/etc/linker
+
+# web_port: the port of Linker's web page from /etc/config/linker
+# ("option web": lan, off, or address:port; "option web_port" for lan).
+web_port() {
+	local web
+	web=$(uci -q get linker.main.web)
+	case "${web:-lan}" in
+	off | 0) return 1 ;;
+	lan) uci -q get linker.main.web_port || echo 9099 ;;
+	*) echo "${web##*:}" ;;
+	esac
+}
+
+case "$1" in
+list)
+	echo '{ "login_link": {} }'
+	;;
+call)
+	case "$2" in
+	login_link)
+		json_init
+		if ! port=$(web_port); then
+			json_add_string error web_off
+			json_add_string message "Linker's web page is off (option web in /etc/config/linker)"
+			json_dump
+			exit 0
+		fi
+		json_add_string port "$port"
+		if out=$(/usr/bin/linker --home "$HOME_DIR" --json web login-link 2> /dev/null) &&
+			code=$(jsonfilter -s "$out" -e '@.code') && [ -n "$code" ]; then
+			json_add_string code "$code"
+			json_add_int expires_in "$(jsonfilter -s "$out" -e '@.expires_in')"
+		else
+			json_add_string error not_running
+			json_add_string message "Linker is not running (/etc/init.d/linker start)"
+		fi
+		json_dump
+		;;
+	esac
+	;;
+esac

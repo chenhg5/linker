@@ -136,10 +136,10 @@ func TestFailuresAreKindsOnly(t *testing.T) {
 	e := fast(p)
 	e.Timeout = 200 * time.Millisecond
 	got := run(t, e, &unlock.List{Version: 1, Targets: []*unlock.Target{l.Target("chatgpt")}}, "slow", "gone")
-	if r := got["slow"]["chatgpt"]; r.Status != "error" || r.Error != api.UnlockTimeout {
+	if r := got["slow"]["chatgpt"]; r.Status != "error" || r.Error != api.UnlockTimeout || r.Cause != "" {
 		t.Fatalf("slow: %+v", r)
 	}
-	if r := got["gone"]["chatgpt"]; r.Status != "error" || r.Error != api.UnlockFailed {
+	if r := got["gone"]["chatgpt"]; r.Status != "error" || r.Error != api.UnlockFailed || r.Cause != api.UnlockCauseConnect {
 		t.Fatalf("gone: %+v", r)
 	}
 }

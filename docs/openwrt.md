@@ -2,11 +2,11 @@
 
 Linker runs on OpenWrt routers as a package: a background service that routes the traffic of every device on the LAN by your rules, with nothing to install on the devices. Phones, TVs and consoles just join the Wi-Fi.
 
-Manage it in a browser on the LAN (Linker's own pages, the same as in the desktop app, behind a password) or over SSH with the `linker` command, the same CLI as on a computer. See [the research](research-openwrt.md) for the design and measurements.
+Manage it in a browser on the LAN (Linker's own pages, the same as in the desktop app: open them from LuCI's **Services › Linker**, or sign in with a password) or over SSH with the `linker` command, the same CLI as on a computer. See [the research](research-openwrt.md) for the design and measurements.
 
 ## Requirements
 
-- OpenWrt 23.05 or 24.10 (opkg packages).
+- OpenWrt 23.05 or 24.10 (opkg packages). There is no `.apk` package yet for the apk-based releases after 24.10.
 - 256 MB of RAM or more. 128 MB works with small rule lists.
 - About 45 MB of free flash (the package is 15 MB; the program 43–45 MB once installed). Most routers with 128 MB or more of NAND flash have room; 16/32 MB NOR flash routers do not.
 - arm64 (aarch64), armv7 or x86-64.
@@ -27,7 +27,21 @@ The service starts at once and at every boot. Its data, including the profile, i
 
 ## The web page
 
-Set a password once, over SSH:
+### From LuCI
+
+With LuCI (the router's own web admin), the package adds **Services › Linker** (服务 › Linker). Signed in to LuCI, click it: Linker's web page opens, signed in, with no Linker password to set or type.
+
+- The page opens on the address you opened LuCI with and the port from `/etc/config/linker` (`web_port`, or the port of `option web address:port`), always over `http://`, since Linker's page is plain HTTP even when LuCI uses HTTPS. With `option web off` the entry says the page is off; when Linker is not running it says so.
+- How it works: LuCI asks the router (an rpcd call, `luci.linker` `login_link`, allowed by the `luci-app-linker` ACL; LuCI's `root` has it) for a one-time sign-in code, which the router gets from `linker web login-link` over Linker's local API token. The code is random (256 bits), works once, within 60 seconds, and travels in the link's `#fragment`, so it never reaches a server log or another site. Nothing logs it. A browser on the LAN cannot make one: only root on the router can, through LuCI or SSH.
+- It works before any Linker password is set. Such a session lasts until you set one (then sign in again, from LuCI or with the password); **Settings** has **Sign out**.
+- LuCI users with only read access (no `write` on `luci-app-linker`) do not see the entry: opening Linker gives full control of it.
+- Over SSH, `linker web login-link` prints a code and a path; open `http://<router>:9099/login#code=<code>` within 60 seconds.
+
+The files (inert without LuCI): `/usr/share/luci/menu.d/luci-app-linker.json`, `/usr/share/rpcd/acl.d/luci-app-linker.json`, `/www/luci-static/resources/view/linker.js` and `/usr/libexec/rpcd/luci.linker`. Installing or removing the package reloads rpcd and LuCI's menu cache; if the entry does not show at once, sign out of LuCI and in again.
+
+### With a password
+
+To open the page without LuCI (from any device on the LAN, by its address), set a password once, over SSH:
 
 ```bash
 linker web password        # asks twice; or: printf '%s\n' "$PW" | linker web password
@@ -40,7 +54,7 @@ Then open `http://<router address>:9099` (for example `http://192.168.1.1:9099`)
 - The page is served on the LAN network's address only (`br-lan`), not on the WAN. `option web` changes that (below).
 - It is plain HTTP, like LuCI without HTTPS: the password and the pages cross the LAN unencrypted. Use it only on a LAN you trust, and **do not forward port 9099 to the WAN** (no port forward, no firewall rule opening it): from the internet, use a VPN into your network instead.
 - A wrong password is slowed down: after 5 from one address each try waits longer (2 s, 4 s, ... up to 5 minutes), one address can have only one try checked at a time, and at most 30 tries a minute are taken from all addresses together.
-- A session ends after 12 hours without use, after 7 days in any case, when you sign out, or when the password changes (`linker web password` again). `linker web password --clear` removes the password: nobody can sign in.
+- A session ends after 12 hours without use, after 7 days in any case, when you sign out, or when the password changes (`linker web password` again, or the first password is set). `linker web password --clear` removes the password: nobody can sign in with one, only from LuCI (above).
 - The password is stored as a bcrypt hash in `/etc/linker/web-password` (mode 600). The API token in `/etc/linker/daemon.json` stays on the router's loopback for `linker` and agents; it does not work on the web address.
 
 ## Set it up

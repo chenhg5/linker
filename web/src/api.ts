@@ -845,6 +845,8 @@ export interface UnlockResult {
   region?: string; // ISO 3166 code, when the service says which
   checked_at: string;
   error?: "rate_limited" | "timeout" | "failed" | "canceled" | string;
+  // With error "failed": where it broke down. A fixed word, never an address.
+  cause?: "core" | "dns" | "connect" | "tls" | "closed" | "http" | "request" | "other" | string;
 }
 export interface UnlockTarget {
   id: string;

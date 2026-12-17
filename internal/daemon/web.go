@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
@@ -52,7 +53,81 @@ const (
 	// Shorter or longer passwords are refused (bcrypt reads 72 bytes).
 	webMinPassword = 8
 	webMaxPassword = 72
+	// A sign-in link's code works once, within webLinkTTL; at most
+	// webMaxLinks are open at a time (a new one drops the oldest).
+	webLinkTTL  = 60 * time.Second
+	webMaxLinks = 16
 )
+
+// webLinks holds the open one-time sign-in codes, by their SHA-256: the
+// codes themselves are kept nowhere and never logged. The API address
+// (bearer token, so root or the daemon's user on the device) makes them;
+// the web address takes each once. The zero value is ready to use.
+type webLinks struct {
+	mu    sync.Mutex
+	codes map[[sha256.Size]byte]time.Time // expiry
+}
+
+// newCode makes a code that works once until now+webLinkTTL.
+func (l *webLinks) newCode(now time.Time) string {
+	code := newSessionID()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.dropExpired(now)
+	if l.codes == nil {
+		l.codes = map[[sha256.Size]byte]time.Time{}
+	}
+	if len(l.codes) >= webMaxLinks {
+		var oldest [sha256.Size]byte
+		var at time.Time
+		for k, exp := range l.codes {
+			if at.IsZero() || exp.Before(at) {
+				oldest, at = k, exp
+			}
+		}
+		delete(l.codes, oldest)
+	}
+	l.codes[sha256.Sum256([]byte(code))] = now.Add(webLinkTTL)
+	return code
+}
+
+// take reports whether code is open and unexpired, and closes it.
+func (l *webLinks) take(code string, now time.Time) bool {
+	if code == "" {
+		return false
+	}
+	k := sha256.Sum256([]byte(code))
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.dropExpired(now)
+	if _, ok := l.codes[k]; !ok {
+		return false
+	}
+	delete(l.codes, k)
+	return true
+}
+
+func (l *webLinks) dropExpired(now time.Time) {
+	for k, exp := range l.codes {
+		if !now.Before(exp) {
+			delete(l.codes, k)
+		}
+	}
+}
+
+// WebLoginLink makes a one-time sign-in code for the LAN web UI (POST
+// /v1/web/login-link, `linker web login-link`). It works whether or not
+// a web password is set: without one, the session it opens lasts until a
+// password is set.
+func (s *Service) WebLoginLink(req api.WebLoginLinkRequest) api.WebLoginLink {
+	out := api.WebLoginLink{ExpiresIn: int(webLinkTTL / time.Second), DryRun: req.DryRun}
+	if req.DryRun {
+		return out
+	}
+	out.Code = s.webLinks.newCode(time.Now())
+	out.Path = "/login#code=" + out.Code
+	return out
+}
 
 // WebPasswordPath is the file with the web UI password's bcrypt hash.
 func WebPasswordPath(home string) string { return filepath.Join(home, "web-password") }
@@ -182,6 +257,11 @@ func (w *webServer) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		}
 		w.login(rw, r)
 		return
+	case "/v1/web/login-link":
+		// Only the API address (bearer token) makes sign-in links: a
+		// browser on the LAN never can, signed in or not.
+		writeError(rw, errorf(api.CodeUnauthorized, "run `linker web login-link` on the router", "sign-in links are made on the router only"))
+		return
 	case "/v1/web/logout":
 		if id := w.session(r); id != "" {
 			w.mu.Lock()
@@ -248,7 +328,10 @@ func (w *webServer) session(r *http.Request) string {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	for id, se := range w.sessions {
-		if hash == "" || se.hash != hash || now.Sub(se.seen) > webIdle || now.Sub(se.created) > webMaxAge {
+		// A new or removed password ends the sessions of the old one. A
+		// session from a sign-in link made while none was set has hash ""
+		// and lasts until one is set.
+		if se.hash != hash || now.Sub(se.seen) > webIdle || now.Sub(se.created) > webMaxAge {
 			delete(w.sessions, id)
 		}
 	}
@@ -273,6 +356,17 @@ func (w *webServer) login(rw http.ResponseWriter, r *http.Request) {
 	var req api.WebLogin
 	if err := decode(r, &req); err != nil {
 		writeError(rw, err)
+		return
+	}
+	if req.Code != "" {
+		// A code is 256 random bits, single use and short-lived: no
+		// guessing to slow down, and it says nothing about the password.
+		now := w.now()
+		if !w.s.webLinks.take(req.Code, now) {
+			writeError(rw, &api.Error{Code: api.CodeUnauthorized, Message: "this sign-in link has expired or was used", Suggestion: "open Linker from the router's menu again, or run `linker web login-link`", ReasonCode: "web.link_invalid"})
+			return
+		}
+		w.startSession(rw, readWebPassword(w.s.home), now)
 		return
 	}
 	ip := webClientIP(r)
@@ -339,9 +433,17 @@ func (w *webServer) login(rw http.ResponseWriter, r *http.Request) {
 		writeError(rw, &api.Error{Code: api.CodeUnauthorized, Message: "wrong password", ReasonCode: "web.wrong_password"})
 		return
 	}
-	id := newSessionID()
 	w.mu.Lock()
 	delete(w.fails, ip)
+	w.mu.Unlock()
+	w.startSession(rw, hash, now)
+}
+
+// startSession opens a session signed in against hash (the password's,
+// or "" when none is set) and answers with its cookie.
+func (w *webServer) startSession(rw http.ResponseWriter, hash []byte, now time.Time) {
+	id := newSessionID()
+	w.mu.Lock()
 	if len(w.sessions) >= webMaxSessions {
 		var oldest string
 		for k, se := range w.sessions {
@@ -354,7 +456,7 @@ func (w *webServer) login(rw http.ResponseWriter, r *http.Request) {
 	w.sessions[id] = &webSession{created: now, seen: now, hash: string(hash)}
 	w.mu.Unlock()
 	http.SetCookie(rw, &http.Cookie{Name: webCookie, Value: id, Path: "/", MaxAge: int(webMaxAge / time.Second), HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	writeJSON(rw, http.StatusOK, api.WebState{PasswordSet: true, SignedIn: true, Session: id})
+	writeJSON(rw, http.StatusOK, api.WebState{PasswordSet: len(hash) > 0, SignedIn: true, Session: id})
 }
 
 func newSessionID() string {

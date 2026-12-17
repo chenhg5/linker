@@ -244,11 +244,13 @@ type Service struct {
 	lanGatewayOn atomic.Bool
 	noUpdates    string
 	server       bool // runs as a server's service (Config.Server)
-	updateAPI    string
-	update       updateState
-	core         core.Core
-	sys          SystemProxy
-	http         *http.Client
+	// webLinks are the one-time sign-in codes for the LAN web UI (web.go).
+	webLinks  webLinks
+	updateAPI string
+	update    updateState
+	core      core.Core
+	sys       SystemProxy
+	http      *http.Client
 
 	// ctrl and secret address the core's private stats API.
 	ctrl, secret string
