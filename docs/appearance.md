@@ -1,5 +1,9 @@
 # Appearance
 
+The colour tokens below are one part of the design standard for every
+Linker client; type, spacing, components, page layouts and the rules the
+phone apps follow are in [design/ui-standard.md](design/ui-standard.md).
+
 Settings → **Appearance** sets light, dark or the computer's choice, and the
 **Accent colour**: the one colour on top of black, white and grey. It colours
 primary buttons, links, switches, the current item and the keyboard focus
