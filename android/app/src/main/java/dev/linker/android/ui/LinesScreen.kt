@@ -1,75 +1,65 @@
 package dev.linker.android.ui
 
-import androidx.compose.foundation.clickable
 import android.content.Context
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.PlainTooltip
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.material3.IconButton
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.pluralStringResource
-import dev.linker.android.ALL
-import dev.linker.android.LineGrouping
-import dev.linker.android.LineInfo
-import dev.linker.android.MANUAL_SOURCE
-import dev.linker.android.UNKNOWN_REGION
-import dev.linker.android.activeFilter
-import dev.linker.android.arrangeLines
-import dev.linker.android.regionChips
-import androidx.compose.runtime.snapshotFlow
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Badge
+import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.linker.android.ALL
 import dev.linker.android.Delay
 import dev.linker.android.Exit
+import dev.linker.android.LineGrouping
+import dev.linker.android.LineInfo
+import dev.linker.android.MANUAL_SOURCE
 import dev.linker.android.R
 import dev.linker.android.Status
+import dev.linker.android.UNKNOWN_REGION
+import dev.linker.android.activeFilter
+import dev.linker.android.arrangeLines
 import dev.linker.android.countryName
 import dev.linker.android.linkerLang
 import dev.linker.android.placeOf
+import dev.linker.android.regionChips
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 
 /** One line in the list, with what the filters and sections need. */
 data class LineRow(
@@ -135,7 +125,8 @@ private sealed interface Entry {
         override val key get() = "t:$text"
     }
 
-    data class Line(val row: LineRow) : Entry {
+    /** A row of a section's card: the first has its top corners, the last its bottom ones. */
+    data class Line(val row: LineRow, val first: Boolean, val last: Boolean) : Entry {
         override val key get() = "l:${row.name}"
     }
 
@@ -165,6 +156,7 @@ fun LinesScreen(
     onTest: (List<String>) -> Unit,
     onOpenGroup: (String) -> Unit = {},
 ) {
+    val c = linkerColors
     val lang = remember { linkerLang() }
     val manual = stringResource(R.string.lines_manual)
     var query by rememberSaveable { mutableStateOf("") }
@@ -213,8 +205,11 @@ fun LinesScreen(
                 val first = byInfo.getValue(s.lines.first().name)
                 add(Entry.Title(if (LineGrouping.of(grouping) == LineGrouping.Place) "${first.flag} ${first.regionLabel} · ${s.lines.size}" else "${first.sourceLabel} · ${s.lines.size}"))
             }
-            if (view == "cards") s.lines.chunked(2).forEach { add(Entry.Cards(it[0], it.getOrNull(1))) }
-            else s.lines.forEach { add(Entry.Line(it)) }
+            if (view == "cards") {
+                s.lines.chunked(2).forEach { add(Entry.Cards(it[0], it.getOrNull(1))) }
+            } else {
+                s.lines.forEachIndexed { i, r -> add(Entry.Line(r, i == 0, i == s.lines.lastIndex)) }
+            }
         }
     }
     val fixed = 1 + (if (direct) 1 else 0) + (if (group != null && auto != null) 1 else 0) + (if (shown.isEmpty() && all.isNotEmpty()) 1 else 0)
@@ -257,33 +252,27 @@ fun LinesScreen(
 
     LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item(key = "top") {
-            Column(Modifier.padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.nav_lines), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.lines_subtitle), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PageHeader(stringResource(R.string.nav_lines), subtitle = stringResource(R.string.lines_subtitle)) {
                     // Test speed: the lines shown (a count on it when filtered).
                     val testLabel = if (shown.size < all.size) pluralStringResource(R.plurals.loc_test_n, shown.size, shown.size) else stringResource(R.string.lines_test)
-                    IconAction(testLabel, enabled = !testing && shown.isNotEmpty(), onClick = { onTest(shown.map { it.name }) }) {
+                    IconAction(testLabel, R.drawable.lc_gauge, enabled = !testing && shown.isNotEmpty(), onClick = { onTest(shown.map { it.name }) }) {
                         if (testing) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
                         } else {
-                            BadgedBox(badge = { if (shown.size < all.size) Badge { Text(shown.size.toString()) } }) {
-                                Icon(painterResource(R.drawable.ic_speed), contentDescription = null)
+                            BadgedBox(badge = { if (shown.size < all.size) Badge(containerColor = c.accent, contentColor = c.onAccent) { Text(shown.size.toString()) } }) {
+                                Icon(painterResource(R.drawable.lc_gauge), contentDescription = null, modifier = Modifier.size(22.dp))
                             }
                         }
                     }
                     if (exit != null) {
-                        IconAction(stringResource(R.string.loc_locate_current, status.label(exit)), onClick = {
+                        IconAction(stringResource(R.string.loc_locate_current, status.label(exit)), R.drawable.lc_locate_fixed, onClick = {
                             // Clear what hides it, then scroll to it.
                             if (shown.none { it.name == exit }) {
                                 query = ""; searching = false; region = ALL; source = ALL
                             }
                             locate = true
-                        }) {
-                            Icon(painterResource(R.drawable.ic_locate), contentDescription = null)
-                        }
+                        })
                     }
                     SearchButton(stringResource(R.string.lines_search)) { searching = true }
                     FilterMenu(
@@ -324,63 +313,92 @@ fun LinesScreen(
                     )
                 }
                 if (searching || query.isNotEmpty()) {
-                    SearchField(query, { query = it }, stringResource(R.string.lines_search), onClose = { query = ""; searching = false })
+                    SearchField(
+                        query, { query = it }, stringResource(R.string.lines_search),
+                        onClose = { query = ""; searching = false },
+                        modifier = Modifier.padding(horizontal = PageGutter),
+                    )
                 }
                 // The whole row for regions; it scrolls, "N more" last.
                 if (regionCounts.size > 1) {
                     val names = all.associate { it.region to it.regionLabel }
+                    val flags = all.associate { it.region to it.flag }
                     val showing = if (moreRegions) regionCounts.keys.sortedByDescending { regionCounts[it] } else chips
-                    LazyRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        item { FilterChip(selected = regionOn == ALL, onClick = { region = ALL }, label = { Text(stringResource(R.string.all)) }) }
+                    LazyRow(
+                        Modifier.fillMaxWidth(),
+                        contentPadding = PaddingValues(horizontal = PageGutter),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        item { FilterPill(stringResource(R.string.all), regionOn == ALL, { region = ALL }) }
                         items(showing, key = { it }) { r ->
-                            FilterChip(selected = regionOn == r, onClick = { region = r }, label = { Text("${names[r] ?: r} ${regionCounts[r]}") })
+                            val flag = flags[r]?.takeIf { it.isNotEmpty() }?.let { "$it " }.orEmpty()
+                            FilterPill("$flag${names[r] ?: r}", regionOn == r, { region = r }, count = regionCounts[r])
                         }
                         if (hidden > 0 || moreRegions) {
                             item {
-                                FilterChip(
-                                    selected = false,
-                                    onClick = { moreRegions = !moreRegions },
-                                    label = { Text(if (moreRegions) stringResource(R.string.loc_fewer) else stringResource(R.string.loc_more_regions, hidden.toString())) },
+                                LinkButton(
+                                    if (moreRegions) stringResource(R.string.loc_fewer) else stringResource(R.string.loc_more_regions, hidden.toString()),
+                                    { moreRegions = !moreRegions },
                                 )
                             }
                         }
                     }
                 }
+                Spacer(Modifier.size(4.dp))
             }
         }
         if (direct) {
             item(key = "direct") {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer), modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp)) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                // The desktop's notice: a card with the accent edge.
+                LinkerCard(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp)) {
+                    Column(
+                        Modifier.drawBehind { drawRect(c.accent, size = Size(3.dp.toPx(), size.height)) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
                         Text(stringResource(R.string.loc_direct_now), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.loc_direct_now_hint), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.loc_direct_now_hint), style = MaterialTheme.typography.bodySmall, color = c.muted)
                     }
                 }
             }
         }
         if (group != null && auto != null) {
             item(key = "auto") {
-                LineItem(
-                    flag = "⚡",
-                    title = stringResource(R.string.home_auto),
-                    // The Auto group's own pick, whether or not it is in use.
-                    subtitle = status.groups.firstOrNull { it.name == auto }?.let { it.now ?: it.selected.ifEmpty { null } }
-                        ?.let { "${stringResource(R.string.lines_auto_using)} ${status.label(it)}" }
-                        ?: stringResource(R.string.lines_auto_body),
-                    delay = delays[auto],
-                    tag = if (group.selected == auto) stringResource(R.string.lines_current) else null,
-                    highlight = false,
-                    enabled = !busy,
+                val on = group.selected == auto
+                LinkerCard(
+                    Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp).semantics { selected = on },
+                    selected = on,
                     onClick = { onSelect(group.name, auto) },
-                )
-                HorizontalDivider()
+                    enabled = !busy,
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        IconBadge(R.drawable.lc_sparkles)
+                        Column(Modifier.weight(1f)) {
+                            Text(stringResource(R.string.home_auto), style = MaterialTheme.typography.titleMedium)
+                            // The Auto group's own pick, whether or not it is in use.
+                            Text(
+                                status.groups.firstOrNull { it.name == auto }?.let { it.now ?: it.selected.ifEmpty { null } }
+                                    ?.let { "${stringResource(R.string.lines_auto_using)} ${status.label(it)}" }
+                                    ?: stringResource(R.string.lines_auto_body),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = c.muted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        DelayText(delays[auto])
+                        if (on) ChosenCheck()
+                    }
+                }
             }
         }
         if (shown.isEmpty() && all.isNotEmpty()) {
             item(key = "none") {
-                Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(stringResource(R.string.lines_no_match))
-                    TextButton(onClick = { query = ""; searching = false; region = ALL; source = ALL }) { Text(stringResource(R.string.lines_clear)) }
+                EmptyState(
+                    R.drawable.lc_search,
+                    stringResource(R.string.lines_no_match),
+                    modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp),
+                ) {
+                    GhostButton(stringResource(R.string.lines_clear), { query = ""; searching = false; region = ALL; source = ALL })
                 }
             }
         }
@@ -389,20 +407,21 @@ fun LinesScreen(
                 is Entry.Title -> Text(
                     e.text,
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(start = 20.dp, top = 16.dp, bottom = 4.dp),
+                    color = c.muted,
+                    modifier = Modifier.padding(start = PageGutter + 4.dp, top = 18.dp, bottom = 8.dp),
                 )
                 is Entry.Line -> LineItem(
-                    flag = e.row.flag,
-                    title = e.row.title,
+                    row = e.row,
                     subtitle = if (sourceOptions.size > 1) "${e.row.place} · ${e.row.sourceLabel}" else e.row.place,
                     delay = delays[e.row.name],
                     tag = tagFor(e.row.name),
                     highlight = flash == e.row.name,
                     enabled = !busy && group != null,
+                    first = e.first,
+                    last = e.last,
                     onClick = { group?.let { onSelect(it.name, e.row.name) } },
                 )
-                is Entry.Cards -> Row(Modifier.padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                is Entry.Cards -> Row(Modifier.padding(horizontal = PageGutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     for (r in listOfNotNull(e.a, e.b)) {
                         LineCard(
                             r, delays[r.name], tagFor(r.name), highlight = flash == r.name, enabled = !busy && group != null,
@@ -418,80 +437,82 @@ fun LinesScreen(
     }
 }
 
-/** An icon in the title row; a long press shows what it does. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** A line in a section's card: flag, name and the current tag, place; bars and latency. */
 @Composable
-private fun IconAction(description: String, enabled: Boolean = true, onClick: () -> Unit, icon: @Composable () -> Unit) {
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
-        tooltip = { PlainTooltip { Text(description) } },
-        state = rememberTooltipState(),
-    ) {
-        IconButton(onClick = onClick, enabled = enabled, modifier = Modifier.semantics { contentDescription = description }) { icon() }
-    }
-}
-
-@Composable
-private fun LineItem(flag: String, title: String, subtitle: String, delay: Delay?, tag: String?, highlight: Boolean, enabled: Boolean, onClick: () -> Unit) {
+private fun LineItem(
+    row: LineRow,
+    subtitle: String,
+    delay: Delay?,
+    tag: String?,
+    highlight: Boolean,
+    enabled: Boolean,
+    first: Boolean,
+    last: Boolean,
+    onClick: () -> Unit,
+) {
+    val c = linkerColors
     val current = tag != null
-    Surface(
-        color = when {
-            highlight -> MaterialTheme.colorScheme.tertiaryContainer
-            current -> MaterialTheme.colorScheme.primaryContainer
-            else -> MaterialTheme.colorScheme.surface
-        },
-        modifier = Modifier.fillMaxWidth().clickable(enabled = enabled, onClick = onClick),
-    ) {
-        Row(Modifier.padding(horizontal = 20.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text(flag, style = MaterialTheme.typography.titleLarge)
+    val fill = when {
+        highlight -> c.tint(0.2f)
+        current -> c.tint(0.08f)
+        else -> c.panel
+    }
+    Column(Modifier.padding(horizontal = PageGutter).cardItem(first, last, fill, c.line)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                .semantics { selected = current }
+                .clickable(enabled = enabled, onClick = onClick)
+                // The desktop's current bar: the accent on the row's start edge.
+                .drawBehind { if (current) drawRect(c.accent, size = Size(3.dp.toPx(), size.height)) }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Flag(row.flag.ifEmpty { "🌐" }, 24.sp)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                    if (tag != null) AssistChip(onClick = onClick, label = { Text(tag, style = MaterialTheme.typography.labelSmall) }, modifier = Modifier.padding(0.dp))
+                    Text(
+                        row.title,
+                        style = MaterialTheme.typography.bodyLarge,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (tag != null) CurrentTag(tag)
                 }
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            SignalBars(delay)
             DelayText(delay)
         }
+        if (!last) RowDivider(start = 54.dp)
     }
 }
 
 /** A line in the cards view: flag and latency, name, place, the current tag. */
 @Composable
 private fun LineCard(r: LineRow, delay: Delay?, tag: String?, highlight: Boolean, enabled: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = when {
-                highlight -> MaterialTheme.colorScheme.tertiaryContainer
-                tag != null -> MaterialTheme.colorScheme.primaryContainer
-                else -> MaterialTheme.colorScheme.surfaceContainer
-            },
-        ),
-        modifier = modifier.clickable(enabled = enabled, onClick = onClick),
+    val c = linkerColors
+    LinkerCard(
+        modifier.semantics { selected = tag != null },
+        selected = tag != null,
+        color = when {
+            highlight -> c.tint(0.2f)
+            tag != null -> c.tint(0.08f)
+            else -> c.panel
+        },
+        onClick = onClick,
+        enabled = enabled,
     ) {
-        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(r.flag, style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                Flag(r.flag.ifEmpty { "🌐" }, 20.sp, Modifier.weight(1f))
                 DelayText(delay)
             }
-            Text(r.title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(r.place, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            if (tag != null) Tag(tag, MaterialTheme.colorScheme.primary)
+            Text(r.title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(r.place, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (tag != null) CurrentTag(tag)
         }
-    }
-}
-
-/** A line's latency at the end of its row, in the desktop's colours. */
-@Composable
-internal fun DelayText(d: Delay?) {
-    val tones = LocalTones.current
-    when {
-        d == null -> Text(stringResource(R.string.lines_not_tested), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        d.error != null -> Text(stringResource(R.string.quality_down), style = MaterialTheme.typography.bodySmall, color = tones.bad)
-        d.ms != null -> Text(
-            stringResource(R.string.latency_ms, d.ms.toString()),
-            style = MaterialTheme.typography.bodyMedium,
-            color = when { d.ms < 200 -> tones.good; d.ms < 500 -> tones.warn; else -> tones.bad },
-        )
     }
 }

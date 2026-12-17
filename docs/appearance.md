@@ -86,7 +86,13 @@ browser's old choice is dropped.
 
 Not affected: the tray or menu-bar icon and menu, and the native parts of the
 window (title bar, system dialogs) follow the operating system, not the
-accent colour. The phone apps have their own appearance.
+accent colour.
+
+The Android app uses the same colours (`android/app/src/main/java/dev/linker/android/ui/Theme.kt`,
+checked against `index.css` by `ThemeTest`) and follows the accent its
+Linker keeps, as the desktop app does; Settings → Appearance there sets it
+and chooses light, dark or the phone's setting. Its home screen widget
+uses the accent last seen.
 
 Light, dark or system stays a choice of each browser or window: a phone
 using the LAN web UI can follow its own dark mode while the computer stays

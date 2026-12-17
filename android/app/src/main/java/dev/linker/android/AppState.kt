@@ -115,6 +115,22 @@ class AppState(private val manager: Deferred<Manager>) {
     /** The modules, or null while they cannot be read. */
     suspend fun modules(): List<Module>? = runCatching { api().modules() }.getOrNull()
 
+    /**
+     * The accent colour just chosen here, shown at once while Linker saves
+     * it (the status may still say the old one); null otherwise.
+     */
+    var choosingAccent by mutableStateOf<String?>(null)
+        private set
+
+    /** Saves the accent colour in Linker (it keeps it, docs/appearance.md); on failure the old one comes back. */
+    suspend fun chooseAccent(id: String) {
+        choosingAccent = id
+        error = null
+        runCatching { api().setAccent(id) }.onFailure { error = it.message }
+        refresh()
+        choosingAccent = null
+    }
+
     /** Refreshes every second until cancelled (the screen went away). */
     suspend fun poll() {
         while (true) {

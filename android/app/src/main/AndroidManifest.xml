@@ -10,6 +10,9 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- "Connect at startup" (BootReceiver). -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <!-- Scan a subscription's or a line's QR code (asked for when used). -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- Per-app VPN names other apps (VpnService.Builder.addAllowedApplication,
          the app picker). Android 11+ hides apps unless declared: apps people
@@ -25,10 +28,12 @@
     <application
         android:name=".LinkerApplication"
         android:allowBackup="false"
-        android:icon="@drawable/ic_linker"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:enableOnBackInvokedCallback="true"
+        android:theme="@style/Theme.Linker">
 
         <activity
             android:name=".MainActivity"

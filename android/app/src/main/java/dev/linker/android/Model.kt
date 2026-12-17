@@ -85,6 +85,8 @@ data class Status(
     val groups: List<Group>,
     val nicknames: Map<String, String>,
     val lastError: String?,
+    /** The UI's accent colour Linker keeps (mist, sage, mint, clay, mono); null from an older Linker. */
+    val accent: String? = null,
 ) {
     /** The group a beginner's "line" choice controls: the first select group. */
     val mainGroup: Group? get() = groups.firstOrNull { it.type == "select" }
@@ -120,6 +122,7 @@ data class Status(
             groups = o.optJSONArray("groups").objects().map { Group.parse(it) },
             nicknames = o.optJSONObject("nicknames")?.let { n -> n.keys().asSequence().associateWith { n.optString(it) } } ?: emptyMap(),
             lastError = o.optString("last_error").ifEmpty { null },
+            accent = o.optString("accent").ifEmpty { null },
         )
     }
 }

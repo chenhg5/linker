@@ -51,4 +51,12 @@
     <string name="shortcut_mode_rule">Rule mode</string>
     <string name="shortcut_mode_global">Global mode</string>
     <string name="shortcut_mode_direct">Direct mode</string>
+    <!-- Scanning a QR code: a subscription address or share links. -->
+    <string name="scan_qr">Scan QR code</string>
+    <string name="scan_hint">Point the camera at the QR code of a subscription or a line.</string>
+    <string name="scan_camera_needed">Linker needs the camera to scan a QR code. Nothing is recorded or sent anywhere.</string>
+    <string name="scan_allow">Allow camera</string>
+    <string name="scan_open_settings">Open settings</string>
+    <string name="scan_no_camera">This phone has no camera Linker can use.</string>
+    <string name="scan_not_linker">This QR code holds no subscription address or line.</string>
 </resources>
