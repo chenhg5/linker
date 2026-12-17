@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.3.35
+
+**Downloads.** `Linker_v0.3.35_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.35_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.35_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.35_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.35_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.35_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release makes in-app updates work again on Windows, says why a service check failed, and adds Linker to the OpenWrt router menu.
+
+- **Windows updates install again (#242):** **Install update** downloaded the new Linker and quit, but the installer never ran, so Linker was neither replaced nor opened again. It now runs, and if it ever fails to start, Linker stays open and says so instead of quitting. If updating from inside the app did nothing on your Windows computer, download this version from the release page once; later updates then work from the app.
+- **Why a service check failed (#245):** a failed service check now says where it broke down: the core, DNS, connecting to the line, TLS, the connection being closed, or the HTTP answer. Hover a result to see it; `linker unlock` shows it too, and the log sums up each run. It never includes a line's address.
+- **OpenWrt: Linker in the router menu (#247):** after installing, LuCI has **Services › Linker**. It opens Linker's web page already signed in, with no separate Linker password, using a one-time code the router makes (it works once, for 60 seconds). Signing in with a password works as before. On the command line: `linker web login-link`.
+
+**中文**
+
+**下载。** `Linker_v0.3.35_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.35_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.35_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.35_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 路由器版（按路由器的 CPU 选）。`Linker_v0.3.35_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.35_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了 Windows 应用内更新，服务检测失败时会说明原因，OpenWrt 路由器菜单里也有了 Linker。
+
+- **Windows 应用内更新恢复正常（#242）：** 之前点「安装更新」后 Linker 下载完就退出了，但安装程序没有运行，所以既没替换也没重新打开。现在安装程序能正常运行；万一它没能启动，Linker 会留着并提示，而不是直接退出。如果你的 Windows 电脑之前在应用里更新没反应，请从发布页手动下载这一版一次，之后就能在应用里更新了。
+- **服务检测失败时说明原因（#245）：** 检测失败时会写明卡在哪一步：核心、DNS、连接线路、TLS、连接被断开，或 HTTP 响应。鼠标悬停在结果上可以看到，`linker unlock` 也会显示，日志里每轮检测有一行汇总。不会包含线路地址。
+- **OpenWrt：路由器菜单里的 Linker（#247）：** 安装后 LuCI 的「服务」菜单里会出现 **Linker**，点击直接打开 Linker 网页并自动登录，不需要另设 Linker 密码；用的是路由器生成的一次性登录码（只能用一次，60 秒内有效）。原来的密码登录不变。命令行：`linker web login-link`。
+
 ## v0.3.34
 
 **Downloads.** `Linker_v0.3.34_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.34_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.34_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.34_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.34_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.34_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
