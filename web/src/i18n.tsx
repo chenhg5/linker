@@ -1931,6 +1931,15 @@ const en = {
   "unl.err.timeout": "timed out",
   "unl.err.failed": "the line failed",
   "unl.err.canceled": "the check was stopped",
+  "unl.st.errorCause": "no answer ({kind}: {cause})",
+  "unl.cause.core": "Linker's core is not running, or the line is not in it",
+  "unl.cause.dns": "a name lookup failed (usually the node's server)",
+  "unl.cause.connect": "could not connect to the node",
+  "unl.cause.tls": "a TLS handshake failed (certificate or protocol)",
+  "unl.cause.closed": "the connection was closed before an answer (often the node refused it)",
+  "unl.cause.http": "the answer was not readable HTTP",
+  "unl.cause.request": "the service list asks for a request a check may not make",
+  "unl.cause.other": "another error",
   "unl.listSep": ", ",
 };
 
@@ -3865,6 +3874,15 @@ const zh: Record<Key, string> = {
   "unl.err.timeout": "超时",
   "unl.err.failed": "线路连接失败",
   "unl.err.canceled": "检测已停止",
+  "unl.st.errorCause": "没有回应（{kind}：{cause}）",
+  "unl.cause.core": "Linker 核心未运行，或核心中没有这条线路",
+  "unl.cause.dns": "域名解析失败（通常是节点服务器的域名）",
+  "unl.cause.connect": "无法连接到节点",
+  "unl.cause.tls": "TLS 握手失败（证书或协议）",
+  "unl.cause.closed": "连接在收到回应前被关闭（常见于节点拒绝）",
+  "unl.cause.http": "收到的回应不是可读的 HTTP",
+  "unl.cause.request": "服务列表要求了检测不允许的请求",
+  "unl.cause.other": "其他错误",
   "unl.listSep": "、",
 };
 
@@ -5798,6 +5816,15 @@ const zhTW: Record<Key, string> = {
   "unl.err.timeout": "逾時",
   "unl.err.failed": "線路連線失敗",
   "unl.err.canceled": "檢測已停止",
+  "unl.st.errorCause": "沒有回應（{kind}：{cause}）",
+  "unl.cause.core": "Linker 核心未執行，或核心中沒有這條線路",
+  "unl.cause.dns": "網域名稱解析失敗（通常是節點伺服器的網域）",
+  "unl.cause.connect": "無法連線到節點",
+  "unl.cause.tls": "TLS 交握失敗（憑證或協定）",
+  "unl.cause.closed": "連線在收到回應前被關閉（常見於節點拒絕）",
+  "unl.cause.http": "收到的回應不是可讀的 HTTP",
+  "unl.cause.request": "服務清單要求了檢測不允許的請求",
+  "unl.cause.other": "其他錯誤",
   "unl.listSep": "、",
 };
 

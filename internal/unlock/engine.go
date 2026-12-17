@@ -411,9 +411,10 @@ func capture(re interface {
 }
 
 // failed is the result of a check that got no answer: the kind of
-// failure only, never the error's text (it can hold an address).
+// failure and, for "failed", where it broke down (Cause), never the
+// error's text (it can hold an address).
 func failed(ctx context.Context, err error) api.UnlockResult {
-	kind := api.UnlockFailed
+	kind, cause := api.UnlockFailed, ""
 	var ne net.Error
 	switch {
 	case errors.Is(err, errRateLimited):
@@ -422,6 +423,8 @@ func failed(ctx context.Context, err error) api.UnlockResult {
 		kind = api.UnlockCanceled
 	case errors.Is(err, context.DeadlineExceeded), errors.As(err, &ne) && ne.Timeout():
 		kind = api.UnlockTimeout
+	default:
+		cause = Cause(err)
 	}
-	return api.UnlockResult{Status: api.UnlockError, Error: kind}
+	return api.UnlockResult{Status: api.UnlockError, Error: kind, Cause: cause}
 }
