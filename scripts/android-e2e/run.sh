@@ -319,7 +319,12 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 	[ $i -lt 15 ] && ok "Settings: the subscription is added and updated" || bad "Settings: subscription"
 	shot 7-settings
 	# Per-app VPN: "Only these" with nothing chosen opens the picker;
-	# choose Chrome and save.
+	# choose Chrome and save. It is under the subscriptions: scroll until
+	# it shows.
+	for _ in 1 2 3; do
+		python3 "$HERE/ui.py" has "Only these" && break
+		adb shell input swipe 540 1600 540 1000 300; sleep 1
+	done
 	if python3 "$HERE/ui.py" tap "Only these" && sleep 2 && python3 "$HERE/ui.py" tap Chrome && python3 "$HERE/ui.py" tap Save; then
 		sleep 3
 		python3 "$HERE/ui.py" has "Choose apps (1 selected)" && ok "Settings: per-app VPN with one app" || bad "Settings: per-app choice not saved"
@@ -327,6 +332,40 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 	else
 		bad "Settings: per-app picker"
 	fi
+	# Scan QR code opens the camera (allowed beforehand: the system's
+	# permission dialog is not the app's), or says the phone has none.
+	adb shell pm grant $PKG android.permission.CAMERA
+	for _ in 1 2 3; do
+		python3 "$HERE/ui.py" has "Scan QR code" && break
+		adb shell input swipe 540 900 540 1500 300; sleep 1
+	done
+	if python3 "$HERE/ui.py" tap "Scan QR code" && sleep 3; then
+		python3 "$HERE/ui.py" has "Point the camera at the QR code of a subscription or a line." "This phone has no camera Linker can use." \
+			&& ok "Settings: Scan QR code opens the scanner" || bad "Settings: scanner"
+		shot 7-scan
+		adb shell input keyevent KEYCODE_BACK; sleep 2
+	else
+		bad "Settings: no Scan QR code button"
+	fi
+	# Appearance: the accent colour Linker keeps; Sage, then back to Mist blue.
+	for _ in 1 2 3 4 5 6; do
+		python3 "$HERE/ui.py" has "Accent colour" && break
+		adb shell input swipe 540 1600 540 900 300; sleep 1
+	done
+	if python3 "$HERE/ui.py" tap Sage && sleep 3; then
+		shot 7-appearance-sage
+		python3 "$HERE/ui.py" tap Home && sleep 2 && shot 7-home-sage
+		python3 "$HERE/ui.py" tap Settings && sleep 2
+		for _ in 1 2 3 4 5 6; do
+			python3 "$HERE/ui.py" has "Mist blue" && break
+			adb shell input swipe 540 1600 540 900 300; sleep 1
+		done
+		python3 "$HERE/ui.py" tap "Mist blue" && sleep 2 && ok "Settings: accent colour" || bad "Settings: accent back to Mist blue"
+	else
+		bad "Settings: Appearance accent colours"
+	fi
+	# Back to the top, where the subscriptions are.
+	for _ in 1 2 3 4 5 6; do adb shell input swipe 540 700 540 1900 200; done; sleep 1
 else
 	bad "Settings: page or Add a subscription"
 fi
@@ -416,10 +455,18 @@ adb shell cmd statusbar collapse; sleep 1
 # receiver): the VPN comes back by itself.
 timeout 30 adb shell am start -W -n $PKG/.MainActivity > /dev/null; sleep 2
 python3 "$HERE/ui.py" tap Settings; sleep 2
-adb shell input swipe 540 1900 540 500 300; sleep 1
-adb shell input swipe 540 1900 540 500 300; sleep 2
+for _ in 1 2 3 4 5 6; do
+	python3 "$HERE/ui.py" has "Connect at startup" && break
+	adb shell input swipe 540 1600 540 900 300; sleep 1
+done
+sleep 1
 if python3 "$HERE/ui.py" tap "Connect at startup"; then
 	sleep 2
+	# The Always-on state is under the switch: scroll until it shows.
+	for _ in 1 2 3; do
+		python3 "$HERE/ui.py" has "Always-on VPN is off." && break
+		adb shell input swipe 540 1600 540 1100 300; sleep 1
+	done
 	python3 "$HERE/ui.py" has "Always-on VPN is off." && ok "Settings: says whether Always-on VPN is on" || bad "Settings: Always-on state missing"
 	shot 9-auto-connect
 else

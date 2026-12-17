@@ -10,19 +10,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,7 +34,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import dev.linker.android.ui.Accent
+import dev.linker.android.ui.Appearance
 import dev.linker.android.ui.HomeScreen
 import dev.linker.android.ui.GroupScreen
 import dev.linker.android.ui.LinesScreen
@@ -41,6 +46,8 @@ import dev.linker.android.ui.OnboardingScreen
 import dev.linker.android.ui.RequestsScreen
 import dev.linker.android.ui.SettingsScreen
 import dev.linker.android.ui.LinkerTheme
+import dev.linker.android.ui.ThemeMode
+import dev.linker.android.ui.linkerColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,17 +58,36 @@ import kotlinx.coroutines.withContext
  */
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Edge to edge: the app draws behind the system bars and pads its
+        // content (LinkerTheme sets the bars' icons for light or dark).
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         val state = AppState((application as LinkerApplication).manager)
         val labels = AppLabels(this)
-        setContent { LinkerTheme { App(state, labels) } }
+        setContent {
+            // The accent Linker keeps (GET /v1/status), as the desktop app and
+            // the web UI show it; the last one seen paints until it answers.
+            val context = LocalContext.current
+            var mode by remember { mutableStateOf(Appearance.theme(context)) }
+            val cached = remember { Appearance.cachedAccent(context) }
+            val accent = Accent.of(state.choosingAccent ?: state.status?.accent ?: cached.id)
+            LaunchedEffect(state.status?.accent) {
+                state.status?.accent?.let { Appearance.cacheAccent(context, Accent.of(it)) }
+            }
+            LinkerTheme(accent, mode) {
+                App(state, labels, mode) { m ->
+                    mode = m
+                    Appearance.setTheme(context, m)
+                }
+            }
+        }
     }
 }
 
 private enum class Tab { Home, Lines, Requests, Settings }
 
 @Composable
-private fun App(state: AppState, labels: AppLabels) {
+private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (ThemeMode) -> Unit) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
@@ -100,29 +126,45 @@ private fun App(state: AppState, labels: AppLabels) {
         if (ask != null) consent.launch(ask) else connect()
     }
 
+    // Back on another tab returns Home, as most Android apps do; on Home it
+    // leaves the app (predictive back shows where it goes).
+    BackHandler(enabled = tab != Tab.Home && openGroup == null) { tab = Tab.Home }
+
+    val c = linkerColors
     Scaffold(
+        containerColor = c.bg,
         bottomBar = {
-            NavigationBar {
-                NavigationBarItem(
-                    selected = tab == Tab.Home, onClick = { tab = Tab.Home },
-                    icon = { Icon(Icons.Filled.Home, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_home)) },
-                )
-                NavigationBarItem(
-                    selected = tab == Tab.Lines, onClick = { tab = Tab.Lines },
-                    icon = { Icon(Icons.Filled.Menu, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_lines)) },
-                )
-                NavigationBarItem(
-                    selected = tab == Tab.Requests, onClick = { tab = Tab.Requests },
-                    icon = { Icon(Icons.AutoMirrored.Filled.List, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_requests)) },
-                )
-                NavigationBarItem(
-                    selected = tab == Tab.Settings, onClick = { tab = Tab.Settings },
-                    icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-                    label = { Text(stringResource(R.string.nav_settings)) },
-                )
+            // The desktop's sidebar: its grey, the page in use raised in the
+            // panel colour, the others muted.
+            Column {
+                HorizontalDivider(thickness = 1.dp, color = c.line)
+                NavigationBar(containerColor = c.sidebar, tonalElevation = 0.dp) {
+                    val item = NavigationBarItemDefaults.colors(
+                        selectedIconColor = c.fg,
+                        selectedTextColor = c.fg,
+                        indicatorColor = c.panel,
+                        unselectedIconColor = c.muted,
+                        unselectedTextColor = c.muted,
+                    )
+                    for ((t, icon, label) in listOf(
+                        Triple(Tab.Home, R.drawable.lc_house, R.string.nav_home),
+                        Triple(Tab.Lines, R.drawable.lc_globe, R.string.nav_lines),
+                        Triple(Tab.Requests, R.drawable.lc_radio, R.string.nav_requests),
+                        Triple(Tab.Settings, R.drawable.lc_settings, R.string.nav_settings),
+                    )) {
+                        NavigationBarItem(
+                            selected = tab == t,
+                            onClick = {
+                                // Tapping Lines again leaves a group's page.
+                                if (tab == t && t == Tab.Lines) openGroup = null
+                                tab = t
+                            },
+                            icon = { Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(22.dp)) },
+                            label = { Text(stringResource(label)) },
+                            colors = item,
+                        )
+                    }
+                }
             }
         },
     ) { padding ->
@@ -134,6 +176,7 @@ private fun App(state: AppState, labels: AppLabels) {
                     status = state.status,
                     traffic = state.traffic,
                     delays = state.delays,
+                    regions = state.regions,
                     busy = state.busy,
                     error = state.error,
                     onToggle = {
@@ -171,7 +214,7 @@ private fun App(state: AppState, labels: AppLabels) {
                     )
                 }
                 Tab.Requests -> RequestsScreen(state, labels)
-                Tab.Settings -> SettingsScreen(state, labels, onOpenGuide = {
+                Tab.Settings -> SettingsScreen(state, labels, mode = mode, onMode = onMode, onOpenGuide = {
                     onboarding.set("active")
                     tab = Tab.Home
                 })

@@ -39,6 +39,10 @@ Each case starts from fresh app data with its own `profile.yaml`.
 6. `PROCESS-NAME,com.android.shell,Proxy`: the package rule matches the shell.
 7. The same rule for another package does not match.
 8. The node's log shows the connections.
+9. The screens a person uses (Lines, policy groups, Requests, Settings,
+   the guide, the tile, shortcuts, the widget), with screenshots; in
+   Settings, Scan QR code opens the scanner (the camera allowed
+   beforehand) and Appearance switches the accent colour and back.
 
 Output is one `PASS` or `FAIL` line per check and `RESULT pass=N fail=M`;
 the exit code is 0 when everything passes, 1 when anything fails and 2 when

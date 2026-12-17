@@ -92,6 +92,10 @@ class LinkerApi(private val manager: Manager) {
     suspend fun setPerApp(p: PerApp) =
         call("PATCH", "/v1/settings", JSONObject().put("android", JSONObject().put("per_app", p.mode).put("apps", JSONArray(p.apps))))
 
+    /** Sets the UI's accent colour, which Linker keeps (docs/appearance.md). */
+    suspend fun setAccent(accent: String) =
+        call("PATCH", "/v1/settings", JSONObject().put("accent", accent))
+
     /** Tests latency of the named nodes (or a group's members). */
     suspend fun test(names: List<String>) =
         call("POST", "/v1/test", JSONObject().put("names", JSONArray(names)))

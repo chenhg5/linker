@@ -37,10 +37,13 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `AppState.kt` | What the screens show, polled from the daemon while visible; runs changes |
 | `Model.kt` | The API's status, traffic and latency, parsed; the line in use (as `web/src/simple.ts`) |
 | `NetworkInfo.kt` | The physical network for the daemon, and a callback when it changes |
-| `ui/Theme.kt` | The desktop's colours (`web/src/index.css`), light and dark |
+| `ui/Theme.kt` | The desktop's look as a Material 3 theme: its colour tokens (`web/src/index.css`) light and dark, the five accent colours following Linker's `accent` (GET /v1/status, as the desktop app and the web UI), the type scale and corners; `ThemeTest` checks the colours against `index.css` |
+| `ui/Components.kt` | The desktop's building blocks (`web/src/index.css` components, `components/ui.tsx`, `filters.tsx`): card, card rows in lists, page header, primary and ghost buttons, segmented control, filter chips, tags, status dot, latency bars, empty state, switch rows, dialogs, text fields |
+| `ui/QrScanner.kt` | Scan QR code: CameraX shows the camera, ZXing's core decodes on the phone (no Google Play services); the camera permission is asked for when used |
+| `Scan.kt` | What a scanned code holds: a subscription address (also Clash's install links), share links or a config as lines, or something else |
 | `ui/HomeScreen.kt` | Home: Connect, mode, the line and its latency, speed (`web/src/pages/Home.tsx`) |
 | `ui/OnboardingScreen.kt` | The first-run guide on Home: add lines, pick a line and turn on, done (`web/src/components/Onboarding.tsx`); Settings opens it again |
-| `ui/AddLines.kt` | Adding lines from Settings and the guide: subscription, pasted links or config, what was copied |
+| `ui/AddLines.kt` | Adding lines from Settings and the guide: subscription, pasted links or config, a scanned QR code, what was copied |
 | `Onboarding.kt` | Whether the guide shows, and its step |
 | `ui/RulesScreen.kt` | Settings → Rules and Modules, read only: rules in match order with source tags and search; each module's counts, address, rules, rules not used now and skipped parts (`web/src/pages/Rules.tsx`, `web/src/components/Modules.tsx`) |
 | `Rules.kt` | The rules and modules API, parsed, and the rule row and search rules |
@@ -52,7 +55,7 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `ui/LinesScreen.kt` | Lines, as the desktop's v0.3.9 page (`web/src/pages/Locations.tsx`): one row of region chips, search, a Filters menu (source, grouping, sort, list or cards, remembered), the line in use marked and located, test the lines shown, pick a line |
 | `Lines.kt` | How the Lines page filters, groups and sorts lines, and which region chips it shows |
 | `ui/RequestsScreen.kt` | Requests: open and recent connections, app, rule, line, traffic, why one failed; close (`web/src/pages/Requests.tsx`) |
-| `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links, about (`web/src/pages/Subscriptions.tsx`, the import dialog) |
+| `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links or a QR code, appearance (light, dark or the system's; the accent colour Linker keeps), about (`web/src/pages/Subscriptions.tsx`, `Settings.tsx`, the import dialog) |
 | `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all except them, and the app picker |
 | `ui/AutoConnectSection.kt` | Connect automatically in Settings: connect at startup, Always-on VPN and lockdown state, the system's VPN settings |
 | `QuickActions.kt` | Connect, disconnect and switch the mode without the app's screen (shortcuts, widget); what the widget shows (`widget.json`) |
@@ -63,6 +66,16 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `VpnState.kt` | What the VPN process tells the app: whether the person wants the VPN on, Always-on and lockdown |
 | `AppLabels.kt` | Names and icons of the apps behind connections |
 | `Region.kt` | Where a node is: its measured exit, else a guess from its name (a port of `web/src/region.ts`) |
+
+## Look
+
+The app is the desktop app's design on a phone, in Material 3: black,
+white and neutral grey with one accent colour (docs/appearance.md), cards
+with a hairline ring, the desktop's Lucide icons (`res/drawable/lc_*.xml`,
+ISC licence) and the Linker mark as the launcher icon. Screens use the
+pieces in `ui/Components.kt` and the tokens in `ui/Theme.kt`
+(`linkerColors`) rather than Material's defaults; the accent is the one
+Linker keeps, chosen in Settings → Appearance here or on the desktop.
 
 ## Release signing
 

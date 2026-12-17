@@ -1,51 +1,59 @@
 package dev.linker.android.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.linker.android.Delay
+import dev.linker.android.Exit
 import dev.linker.android.Quality
 import dev.linker.android.R
 import dev.linker.android.Status
 import dev.linker.android.Traffic
+import dev.linker.android.linkerLang
+import dev.linker.android.placeOf
 import dev.linker.android.qualityOf
 
 /**
- * Home: the Connect switch, the mode, the line in use and its latency, and
- * the speed. Desktop counterpart: web/src/pages/Home.tsx.
+ * Home, as the desktop's (web/src/pages/Home.tsx) on a phone: the state
+ * with its dot and the line in use, live speed, the Connect button; then
+ * the line ("Change" opens Lines) and how Linker works (the mode).
  */
 @Composable
 fun HomeScreen(
     status: Status?,
     traffic: Traffic?,
     delays: Map<String, Delay>,
+    regions: Map<String, Exit> = emptyMap(),
     busy: Boolean,
     error: String?,
     onToggle: () -> Unit,
@@ -54,172 +62,229 @@ fun HomeScreen(
 ) {
     val running = status?.running == true
     Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = PageGutter).padding(top = 8.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        Brand()
 
         if (status != null && status.nodes == 0) Welcome()
 
-        ConnectCard(status, running, busy, onToggle)
+        ConnectionCard(status, traffic, delays, regions, running, busy, onToggle)
+
+        LineCard(status, delays, regions, onChangeLine)
 
         ModeCard(status?.mode ?: "rule", enabled = status != null && !busy, onMode)
 
-        LineCard(status, delays, onChangeLine)
+        error?.let { ErrorNote(stringResource(R.string.start_failed, it)) }
+    }
+}
 
-        if (running && traffic != null) SpeedRow(traffic)
-
-        error?.let { Text(stringResource(R.string.start_failed, it), color = MaterialTheme.colorScheme.error) }
+/** The mark and the name, as the desktop's sidebar shows them. */
+@Composable
+private fun Brand() {
+    val c = linkerColors
+    Row(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Box(Modifier.size(30.dp).background(c.fg, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.ic_logo_mark), contentDescription = null, tint = c.bg, modifier = Modifier.size(16.dp))
+        }
+        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
     }
 }
 
 @Composable
 private fun Welcome() {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(stringResource(R.string.home_welcome), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(R.string.home_welcome_body), style = MaterialTheme.typography.bodyMedium)
+    val c = linkerColors
+    LinkerCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            IconBadge(R.drawable.lc_power)
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(stringResource(R.string.home_welcome), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.home_welcome_body), style = MaterialTheme.typography.bodySmall, color = c.muted)
+            }
         }
     }
 }
 
 @Composable
-private fun ConnectCard(status: Status?, running: Boolean, busy: Boolean, onToggle: () -> Unit) {
-    val tones = LocalTones.current
-    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        val ring = if (running) tones.good else MaterialTheme.colorScheme.outlineVariant
-        // One big round switch; its label is the action, as on the desktop.
-        Surface(
-            shape = CircleShape,
-            color = if (running) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainer,
-            border = androidx.compose.foundation.BorderStroke(3.dp, ring),
-            modifier = Modifier.size(150.dp).clip(CircleShape)
-                .clickable(enabled = !busy && status != null, role = Role.Switch, onClick = onToggle),
-        ) {
-            Box(contentAlignment = Alignment.Center) {
+private fun ConnectionCard(
+    status: Status?,
+    traffic: Traffic?,
+    delays: Map<String, Delay>,
+    regions: Map<String, Exit>,
+    running: Boolean,
+    busy: Boolean,
+    onToggle: () -> Unit,
+) {
+    val c = linkerColors
+    val lang = remember { linkerLang() }
+    val direct = status?.mode == "direct"
+    val exit = status?.exitNode
+    LinkerCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; heading() },
+            ) {
+                StatusDot(
+                    color = when {
+                        running && direct -> c.warn
+                        running -> c.good
+                        else -> c.fg.copy(alpha = 0.25f)
+                    },
+                    pulse = running && !direct,
+                )
                 Text(
-                    stringResource(if (running) R.string.disconnect else R.string.connect),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (running) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                    stringResource(if (running) R.string.connected else R.string.not_connected),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+            }
+            Spacer(Modifier.height(4.dp))
+            // What traffic uses now, and how good it is (the desktop's line
+            // under the title), wrapping as one sentence.
+            val using = when {
+                !running -> stringResource(R.string.tap_to_connect)
+                direct -> stringResource(R.string.home_using_direct)
+                exit != null && exit != "DIRECT" -> {
+                    val p = placeOf(exit, lang, regions[exit]?.country, regions[exit]?.city)
+                    val name = status.nicknames[exit] ?: p.place.ifEmpty { exit }
+                    val auto = status.mainGroup?.selected == status.autoMember
+                    stringResource(R.string.home_using, if (auto) stringResource(R.string.home_auto_place, name) else name)
+                }
+                else -> stringResource(R.string.home_using_unknown)
+            }
+            val quality = if (running && !direct && exit != null && exit != "DIRECT") qualityText(delays[exit]) else null
+            Text(
+                buildAnnotatedString {
+                    append(using)
+                    quality?.let { (text, tone) ->
+                        withStyle(SpanStyle(color = tone, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")) { append(" · $text") }
+                    }
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = c.muted,
+            )
+            Spacer(Modifier.height(20.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Speed(R.drawable.lc_arrow_up, stringResource(R.string.upload), if (running && traffic != null) rate(traffic.upBps) else "—", Modifier.weight(1f))
+                Speed(R.drawable.lc_arrow_down, stringResource(R.string.download), if (running && traffic != null) rate(traffic.downBps) else "—", Modifier.weight(1f))
+            }
+            Spacer(Modifier.height(20.dp))
+            // Its label is the action, as on the desktop ("Turn on"); on a
+            // phone, connecting is turning the VPN on or off.
+            if (running) {
+                GhostButton(
+                    stringResource(R.string.disconnect), onToggle, Modifier.fillMaxWidth(),
+                    enabled = status != null, busy = busy, icon = R.drawable.lc_power, large = true,
+                )
+            } else {
+                PrimaryButton(
+                    stringResource(R.string.connect), onToggle, Modifier.fillMaxWidth(),
+                    enabled = status != null, busy = busy, icon = R.drawable.lc_power, large = true,
                 )
             }
         }
-        Spacer(Modifier.size(14.dp))
-        Text(
-            stringResource(if (running) R.string.connected else R.string.not_connected),
-            style = MaterialTheme.typography.headlineSmall,
-        )
-        Text(
-            when {
-                !running -> stringResource(R.string.tap_to_connect)
-                status?.mode == "direct" -> stringResource(R.string.home_using_direct)
-                else -> status?.exitNode?.let { stringResource(R.string.home_using, status.label(it)) }
-                    ?: stringResource(R.string.home_using_unknown)
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
+/** "Fast 120 ms" for the line in use, in its latency colour; null before it is tested. */
 @Composable
-private fun ModeCard(mode: String, enabled: Boolean, onMode: (String) -> Unit) {
-    val modes = listOf("rule" to R.string.mode_rule, "global" to R.string.mode_global, "direct" to R.string.mode_direct)
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-            modes.forEachIndexed { i, (m, label) ->
-                SegmentedButton(
-                    selected = mode == m,
-                    onClick = { if (mode != m) onMode(m) },
-                    enabled = enabled,
-                    shape = SegmentedButtonDefaults.itemShape(i, modes.size),
-                ) { Text(stringResource(label)) }
-            }
+private fun qualityText(d: Delay?): Pair<String, androidx.compose.ui.graphics.Color>? {
+    val c = linkerColors
+    val q = qualityOf(d)
+    if (q == Quality.Unknown) return null
+    val (word, tone) = when (q) {
+        Quality.Great -> R.string.quality_great to c.good
+        Quality.Ok -> R.string.quality_ok to c.warn
+        Quality.Slow -> R.string.quality_slow to c.bad
+        else -> R.string.quality_down to c.bad
+    }
+    val ms = d?.ms?.takeIf { q != Quality.Down }?.let { " " + stringResource(R.string.latency_ms, it.toString()) }.orEmpty()
+    // One piece when the line wraps.
+    return (stringResource(word) + ms).replace(' ', '\u00A0') to tone
+}
+
+@Composable
+private fun Speed(icon: Int, label: String, value: String, modifier: Modifier) {
+    val c = linkerColors
+    Column(modifier.semantics(mergeDescendants = true) {}) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Icon(painterResource(icon), contentDescription = null, tint = c.muted, modifier = Modifier.size(13.dp))
+            Text(label, style = MaterialTheme.typography.labelMedium, color = c.muted)
         }
-        Text(
-            stringResource(
-                when (mode) {
-                    "global" -> R.string.mode_global_body
-                    "direct" -> R.string.mode_direct_body
-                    else -> R.string.mode_rule_body
-                },
-            ),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        Text(value, style = MaterialTheme.typography.titleLarge.merge(Numeric).copy(fontSize = 22.sp), maxLines = 1)
     }
 }
 
+/** The line (the desktop's Location card): flag, place, the line's name; Change opens Lines. */
 @Composable
-private fun LineCard(status: Status?, delays: Map<String, Delay>, onChangeLine: () -> Unit) {
+private fun LineCard(status: Status?, delays: Map<String, Delay>, regions: Map<String, Exit>, onChangeLine: () -> Unit) {
+    val c = linkerColors
+    val lang = remember { linkerLang() }
     val group = status?.mainGroup
     val exit = status?.exitNode
     val auto = group != null && group.selected == status.autoMember
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.home_line), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (exit == null || exit == "DIRECT") {
-                    Text(stringResource(R.string.home_no_line), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(R.string.home_no_line_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                } else {
-                    val name = status.label(exit)
-                    Text(
-                        if (auto) stringResource(R.string.home_auto_place, name) else name,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Latency(delays[exit])
+    LinkerCard(Modifier.fillMaxWidth(), onClick = if (group != null) onChangeLine else null) {
+        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.home_line), style = MaterialTheme.typography.labelLarge, color = c.muted, modifier = Modifier.weight(1f))
+                if (group != null) LinkButton(stringResource(R.string.home_change), onChangeLine, chevron = true)
+            }
+            Spacer(Modifier.height(4.dp))
+            if (exit == null || exit == "DIRECT") {
+                Text(stringResource(R.string.home_no_line), style = MaterialTheme.typography.titleMedium)
+                Text(stringResource(R.string.home_no_line_hint), style = MaterialTheme.typography.bodySmall, color = c.muted)
+            } else {
+                val p = placeOf(exit, lang, regions[exit]?.country, regions[exit]?.city)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(end = 8.dp)) {
+                    Flag(p.flag.ifEmpty { "🌐" }, 28.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (auto) stringResource(R.string.home_auto) else p.place.ifEmpty { status.label(exit) },
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            status.nicknames[exit] ?: p.label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = c.muted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    SignalBars(delays[exit])
+                    DelayText(delays[exit])
                 }
             }
-            if (group != null) TextButton(onClick = onChangeLine) { Text(stringResource(R.string.home_change)) }
         }
     }
 }
 
-/** A node's last latency: a coloured dot, the time and how good it is. */
+/** How Linker works (the desktop's mode card): rule, global, direct, and what the choice means. */
 @Composable
-fun Latency(d: Delay?) {
-    val q = qualityOf(d)
-    if (q == Quality.Unknown) return
-    val tones = LocalTones.current
-    val color = when (q) {
-        Quality.Great -> tones.good
-        Quality.Ok -> tones.warn
-        else -> tones.bad
-    }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-        val text = when (q) {
-            Quality.Down -> stringResource(R.string.quality_down)
-            else -> stringResource(R.string.latency_ms, d?.ms.toString()) + " · " + stringResource(
-                when (q) {
-                    Quality.Great -> R.string.quality_great
-                    Quality.Ok -> R.string.quality_ok
-                    else -> R.string.quality_slow
-                },
+private fun ModeCard(mode: String, enabled: Boolean, onMode: (String) -> Unit) {
+    val c = linkerColors
+    val modes = listOf(
+        "rule" to stringResource(R.string.mode_rule),
+        "global" to stringResource(R.string.mode_global),
+        "direct" to stringResource(R.string.mode_direct),
+    )
+    LinkerCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text(stringResource(R.string.home_how), style = MaterialTheme.typography.labelLarge, color = c.muted)
+            Segmented(modes, mode, onMode, enabled = enabled)
+            Text(
+                stringResource(
+                    when (mode) {
+                        "global" -> R.string.mode_global_body
+                        "direct" -> R.string.mode_direct_body
+                        else -> R.string.mode_rule_body
+                    },
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = c.muted,
             )
-        }
-        Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
-@Composable
-private fun SpeedRow(t: Traffic) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Speed(stringResource(R.string.upload), "↑ " + rate(t.upBps), Modifier.weight(1f))
-        Speed(stringResource(R.string.download), "↓ " + rate(t.downBps), Modifier.weight(1f))
-    }
-}
-
-@Composable
-private fun Speed(label: String, value: String, modifier: Modifier) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer), modifier = modifier) {
-        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(value, style = MaterialTheme.typography.titleMedium)
         }
     }
 }
@@ -230,4 +295,3 @@ fun rate(bps: Long): String = when {
     bps < 1_000_000 -> "%.1f KB/s".format(bps / 1000.0)
     else -> "%.1f MB/s".format(bps / 1_000_000.0)
 }
-

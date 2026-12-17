@@ -91,6 +91,12 @@ way and can change it in Settings > Appearance
 ([ios-design.md](ios-design.md)); light or dark is its own choice there,
 as in each browser or window.
 
+The Android app uses the same colours (`android/app/src/main/java/dev/linker/android/ui/Theme.kt`,
+checked against `index.css` by `ThemeTest`) and follows the accent its
+Linker keeps, as the desktop app does; Settings → Appearance there sets it
+and chooses light, dark or the phone's setting. Its home screen widget
+uses the accent last seen.
+
 Light, dark or system stays a choice of each browser or window: a phone
 using the LAN web UI can follow its own dark mode while the computer stays
 light.
