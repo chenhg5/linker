@@ -33,7 +33,7 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `LinkerApi.kt` | Calls the daemon's HTTP API in process (`Manager.call`), see `docs/api.md` |
 | `LinkerHost.kt` | What the daemon asks of the app: start and stop the VPN service |
 | `LinkerVpnService.kt` | The VPN, in its own `:vpn` process: runs the core (`Linkerkit.startTunnel`) from `tunnel.json` and implements `Platform` (tun, `protect`, connection owner, network monitor) |
-| `MainActivity.kt` | The app shell: bottom bar (Home, Lines), VPN consent, notification permission |
+| `MainActivity.kt` | The app shell: bottom bar (Home, Lines, Apps, Requests, Settings), the theme from Linker's accent, VPN consent, notification permission |
 | `AppState.kt` | What the screens show, polled from the daemon while visible; runs changes |
 | `Model.kt` | The API's status, traffic and latency, parsed; the line in use (as `web/src/simple.ts`) |
 | `NetworkInfo.kt` | The physical network for the daemon, and a callback when it changes |
@@ -54,6 +54,8 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `Policy.kt` | The policy group rules apart from the words (current member, down reasons, score state, search and sort) |
 | `ui/LinesScreen.kt` | Lines, as the desktop's v0.3.9 page (`web/src/pages/Locations.tsx`): one row of region chips, search, a Filters menu (source, grouping, sort, list or cards, remembered), the line in use marked and located, test the lines shown, pick a line |
 | `Lines.kt` | How the Lines page filters, groups and sorts lines, and which region chips it shows |
+| `ui/AppsScreen.kt` | Apps: each app's route as the desktop's Apps page (`web/src/pages/Apps.tsx`): the Home choice, Fastest, a country, a line or Direct; launcher apps and apps seen online; the route menu |
+| `Apps.kt` | The Apps page apart from the screen: `GET /v1/apps` parsed (apps by package), which apps it lists and in what order, search, how a route choice reads |
 | `ui/RequestsScreen.kt` | Requests: open and recent connections, app, rule, line, traffic, why one failed; close (`web/src/pages/Requests.tsx`) |
 | `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links or a QR code, appearance (light, dark or the system's; the accent colour Linker keeps), about (`web/src/pages/Subscriptions.tsx`, `Settings.tsx`, the import dialog) |
 | `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all except them, and the app picker |
