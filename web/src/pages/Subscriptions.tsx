@@ -1,6 +1,6 @@
 import { changeText, reasonText } from "../errors";
 import { useState } from "react";
-import { Layers, Loader2, Plus, RefreshCw, Rss, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Layers, Link, Loader2, Plus, QrCode, RefreshCw, Rss, SlidersHorizontal, Trash2 } from "lucide-react";
 import { OverridesDialog, OverridesLink, SCOPE_ALL, subScope } from "../components/Overrides";
 import { api, type Subscription } from "../api";
 import { useApp } from "../state";
@@ -9,6 +9,8 @@ import { AddSubscriptionDialog } from "../components/dialogs";
 import { PlanBar } from "../components/SubPlan";
 import { SubscriptionEditor } from "../components/SubscriptionEditor";
 import { useT, type T } from "../i18n";
+import { copyText } from "../clipboard";
+import { SubscriptionQR } from "../components/SubscriptionQR";
 
 function ago(t: T, iso?: string) {
   if (!iso) return t("sub.never");
@@ -36,6 +38,7 @@ export default function Subscriptions() {
   const [adding, setAdding] = useState(false);
   const [updating, setUpdating] = useState<string>();
   const [editing, setEditing] = useState<Subscription>();
+  const [qr, setQR] = useState<string>();
   const ovr = usePoll(api.overrides, 10000);
   const [scope, setScope] = useState<string>();
   const overrides = ovr.data?.overrides ?? [];
@@ -43,6 +46,16 @@ export default function Subscriptions() {
   // Overrides whose subscription is gone wait for it; list them so they can be removed.
   const orphans = [...new Set(overrides.map((o) => o.scope))].filter((s) => s !== SCOPE_ALL && !data?.some((x) => subScope(x.name) === s));
   const scopeTitle = (s: string) => (s === SCOPE_ALL ? t("ovr.allTitle") : t("ovr.subTitle", { name: s.replace(/^subscription:/, "") }));
+
+  // The real address is read only now, straight onto the clipboard.
+  const copyLink = async (name: string) => {
+    try {
+      if (!(await copyText(await api.subscriptionURL(name)))) throw new Error(t("sub.copyFailed"));
+      toast.ok(t("sub.linkCopied"));
+    } catch (e) {
+      toast.fail(e);
+    }
+  };
 
   const update = async (name?: string) => {
     setUpdating(name ?? "*");
@@ -130,6 +143,12 @@ export default function Subscriptions() {
             <button className="btn-icon" aria-label={t("sub.updateOne", { name: s.name })} title={t("sub.updateOne", { name: s.name })} onClick={() => update(s.name)} disabled={!!updating}>
               {updating === s.name ? <Loader2 size={14} className="animate-spin" /> : <RefreshCw size={14} />}
             </button>
+            <button className="btn-icon" aria-label={t("sub.copyLink", { name: s.name })} title={t("sub.copyLink", { name: s.name })} onClick={() => copyLink(s.name)}>
+              <Link size={14} />
+            </button>
+            <button className="btn-icon" aria-label={t("sub.qr", { name: s.name })} title={t("sub.qr", { name: s.name })} onClick={() => setQR(s.name)}>
+              <QrCode size={14} />
+            </button>
             <button className="btn-icon" aria-label={t("sub.edit", { name: s.name })} title={t("sub.edit", { name: s.name })} onClick={() => setEditing(s)}>
               <SlidersHorizontal size={14} />
             </button>
@@ -151,6 +170,7 @@ export default function Subscriptions() {
           </div>
         ))}
       </div>
+      {qr && <SubscriptionQR name={qr} onClose={() => setQR(undefined)} />}
       {editing && (
         <SubscriptionEditor
           sub={editing}

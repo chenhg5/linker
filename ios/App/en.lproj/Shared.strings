@@ -685,6 +685,8 @@
 "sub.addUpdate" = "Add and update";
 "sub.addedSelected" = "Added subscription “{name}” and chose {line}";
 "sub.addedToast" = "Added subscription “{name}”";
+"sub.copyFailed" = "Could not copy the link";
+"sub.copyLink" = "Copy link of {name}";
 "sub.customized" = "filtered or renamed";
 "sub.day" = "{n} d ago";
 "sub.defaultName" = "Subscription";
@@ -697,6 +699,7 @@
 "sub.hour" = "{n} h ago";
 "sub.justNow" = "just now";
 "sub.line" = "{nodes, plural, one {# line} other {# lines}} · updated {ago}";
+"sub.linkCopied" = "Link copied. It contains the subscription's access token: share it only with your own devices.";
 "sub.min" = "{n} min ago";
 "sub.name" = "Name";
 "sub.nameOptional" = "Optional: named after the address if left empty.";
@@ -704,6 +707,11 @@
 "sub.never" = "never";
 "sub.neverOk" = "It has not updated successfully yet.";
 "sub.nodesResult" = "{name}: {n, plural, one {# line} other {# lines}}";
+"sub.qr" = "Show QR code of {name}";
+"sub.qrHint" = "Scan it with your phone to add this subscription there.";
+"sub.qrShow" = "Show QR code";
+"sub.qrTitle" = "QR code: {name}";
+"sub.qrWarn" = "This QR code contains the subscription's access token. Scan it only with your own devices.";
 "sub.subtitle" = "Line lists from your providers, refreshed automatically.";
 "sub.title" = "Subscriptions";
 "sub.updateAll" = "Update all";

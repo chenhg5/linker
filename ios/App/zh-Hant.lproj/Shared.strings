@@ -685,6 +685,8 @@
 "sub.addUpdate" = "新增並更新";
 "sub.addedSelected" = "已新增訂閱「{name}」，已選好 {line}";
 "sub.addedToast" = "已新增訂閱「{name}」";
+"sub.copyFailed" = "沒能複製連結";
+"sub.copyLink" = "複製 {name} 的連結";
 "sub.customized" = "已設定過濾或改名";
 "sub.day" = "{n} 天前";
 "sub.defaultName" = "訂閱";
@@ -697,6 +699,7 @@
 "sub.hour" = "{n} 小時前";
 "sub.justNow" = "剛剛";
 "sub.line" = "{nodes} 條線路 · {ago}更新";
+"sub.linkCopied" = "連結已複製。它包含訂閱的存取權杖，只在你自己的裝置之間使用。";
 "sub.min" = "{n} 分鐘前";
 "sub.name" = "名稱";
 "sub.nameOptional" = "可不填：不填就用網址裡的網域命名。";
@@ -704,6 +707,11 @@
 "sub.never" = "從未";
 "sub.neverOk" = "還沒有成功更新過。";
 "sub.nodesResult" = "{name}：{n} 條線路";
+"sub.qr" = "顯示 {name} 的 QR 碼";
+"sub.qrHint" = "用手機掃描，在手機上加入這個訂閱。";
+"sub.qrShow" = "顯示 QR 碼";
+"sub.qrTitle" = "QR 碼：{name}";
+"sub.qrWarn" = "這個 QR 碼包含訂閱的存取權杖，只用你自己的裝置掃描。";
 "sub.subtitle" = "服務商提供的線路列表，自動更新。";
 "sub.title" = "訂閱";
 "sub.updateAll" = "全部更新";
