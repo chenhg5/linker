@@ -29,6 +29,8 @@ func TestCause(t *testing.T) {
 		want string
 	}{
 		{core.ErrNotRunning, api.UnlockCauseCore},
+		{get(errors.New("read tcp 127.0.0.1:50000->127.0.0.1:443: wsarecv: An established connection was aborted by the software in your host machine.")), api.UnlockCauseClosed},
+		{get(errors.New("write tcp 127.0.0.1:50000->127.0.0.1:443: wsasend: An existing connection was forcibly closed by the remote host.")), api.UnlockCauseClosed},
 		{fmt.Errorf("outbound %q not found", "HK 01"), api.UnlockCauseCore},
 		{errors.New(`outbound "lookup dns" not found`), api.UnlockCauseCore}, // the name does not steer it
 		{errors.New("Linker Helper: dial unix /var/run/linker.sock: connect: no such file or directory"), api.UnlockCauseCore},

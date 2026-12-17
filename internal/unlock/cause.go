@@ -78,7 +78,9 @@ func Cause(err error) string {
 		return api.UnlockCauseConnect
 	}
 	if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) || errors.Is(err, net.ErrClosed) ||
-		has("connection reset", "forcibly closed", "broken pipe", "eof", "use of closed", "connection aborted", "closed pipe") {
+		has("connection reset", "connection was reset", "forcibly closed", "broken pipe", "eof", "use of closed",
+			"connection aborted", "connection was aborted", "established connection was", "closed pipe", "pipe is being closed",
+			"wsarecv", "wsasend") {
 		return api.UnlockCauseClosed
 	}
 	var op *net.OpError

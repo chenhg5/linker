@@ -94,7 +94,8 @@ rules:
 		"Ghost":    api.UnlockCauseCore,
 	} {
 		if got := cause(line); got != want {
-			t.Errorf("%s: %q, want %q", line, got, want)
+			_, err := c.Probe(context.Background(), line, req)
+			t.Errorf("%s: %q, want %q (error: %v)", line, got, want, err)
 		}
 	}
 	// The service's certificate is not trusted: TLS.
