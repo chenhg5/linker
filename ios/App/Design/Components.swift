@@ -1,0 +1,449 @@
+import SwiftUI
+
+// Reusable pieces in the desktop app's style (web/src/index.css .card,
+// web/src/components/ui.tsx, web/src/components/filters.tsx), built from
+// the tokens in Theme.swift.
+
+// MARK: Surfaces
+
+/// The desktop's .card: the panel colour, rounded 16, a hairline border and
+/// a very light shadow.
+private struct CardStyle: ViewModifier {
+    var padding: CGFloat
+    @Environment(\.displayScale) private var scale
+
+    func body(content: Content) -> some View {
+        content
+            .padding(padding)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
+                    .strokeBorder(Palette.line, lineWidth: 1 / scale)
+            }
+            .shadow(color: .black.opacity(0.04), radius: 1, x: 0, y: 1)
+    }
+}
+
+extension View {
+    /// A card, with padding inside (0 for a card of rows).
+    func card(padding: CGFloat = Space.l) -> some View {
+        modifier(CardStyle(padding: padding))
+    }
+
+    /// A List or Form on the desktop's page colour; give its sections
+    /// panelRows() so rows sit on cards.
+    func linkerList() -> some View {
+        scrollContentBackground(.hidden)
+            .background(Palette.bg)
+    }
+
+    /// List rows on the panel colour with hairlines in the line colour.
+    func panelRows() -> some View {
+        listRowBackground(Palette.panel)
+            .listRowSeparatorTint(Palette.line)
+    }
+}
+
+// MARK: Labels
+
+/// A card's header as on the desktop's Home: a small muted title and, on
+/// the right, an action in the accent ("Change ›").
+struct CardHeader: View {
+    let title: String
+    var action: String?
+
+    @Environment(\.linkerAccent) private var accent
+
+    var body: some View {
+        HStack(spacing: Space.xs) {
+            Text(title)
+                .font(.lkLabel)
+                .foregroundStyle(Palette.muted)
+            Spacer(minLength: Space.s)
+            if let action {
+                HStack(spacing: 2) {
+                    Text(action)
+                    Image(systemName: "chevron.right").imageScale(.small)
+                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(accent.ink)
+            }
+        }
+    }
+}
+
+/// A section's title above a group of cards or rows.
+struct SectionLabel: View {
+    let text: String
+    var count: Int?
+    var flag: String?
+
+    var body: some View {
+        HStack(spacing: Space.xs + 2) {
+            if let flag { FlagView(code: flag, size: .footnote) }
+            Text(text).font(.lkLabel).foregroundStyle(Palette.fg)
+            if let count {
+                Text("\(count)").font(.lkNumber(.footnote)).foregroundStyle(Palette.muted)
+            }
+        }
+        .padding(.horizontal, Space.xs)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
+// MARK: Badges and chips
+
+/// What a badge says by its colour.
+enum Tone {
+    case accent, neutral, good, warn, bad
+
+    func color(_ accent: AccentChoice) -> Color {
+        switch self {
+        case .accent: return accent.color
+        case .neutral: return Palette.muted
+        case .good: return Palette.good
+        case .warn: return Palette.warn
+        case .bad: return Palette.bad
+        }
+    }
+
+    /// Text on the tone's tint: the accent's ink (4.5:1 on a tint), else
+    /// the tone itself.
+    func ink(_ accent: AccentChoice) -> Color {
+        self == .accent ? accent.ink : color(accent)
+    }
+}
+
+/// A small label on a tint ("Recommended", "Failed", "score 87"); filled
+/// is the desktop's CurrentTag: a capsule in the accent.
+struct Badge: View {
+    let text: String
+    var tone: Tone = .neutral
+    var filled = false
+
+    @Environment(\.linkerAccent) private var accent
+
+    var body: some View {
+        Group {
+            if filled {
+                Text(text)
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 1)
+                    .background(tone.color(accent), in: Capsule())
+                    .foregroundStyle(accent.onAccent)
+            } else {
+                Text(text)
+                    .padding(.horizontal, 5)
+                    .padding(.vertical, 1)
+                    .background(tone.color(accent).opacity(tone == .neutral ? 0.12 : 0.15), in: RoundedRectangle(cornerRadius: Radius.badge - 1, style: .continuous))
+                    .foregroundStyle(tone.ink(accent))
+            }
+        }
+        .font(.lkBadge)
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+/// The desktop's filter chip: a capsule with a hairline; chosen, it takes
+/// the accent's border and a light accent tint.
+struct Chip<Label: View>: View {
+    let on: Bool
+    var count: Int?
+    let action: () -> Void
+    let label: Label
+
+    init(on: Bool, count: Int? = nil, action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
+        self.on = on
+        self.count = count
+        self.action = action
+        self.label = label()
+    }
+
+    var body: some View {
+        Button(action: action) {
+            ChipFace(on: on, count: count) { label }
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A chip's look, for chips that are a Menu's label rather than a button.
+struct ChipFace<Label: View>: View {
+    let on: Bool
+    var count: Int?
+    let label: Label
+
+    init(on: Bool, count: Int? = nil, @ViewBuilder label: () -> Label) {
+        self.on = on
+        self.count = count
+        self.label = label()
+    }
+
+    @Environment(\.linkerAccent) private var accent
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        HStack(spacing: 5) {
+            label.lineLimit(1)
+            if let count {
+                Text("\(count)").font(.lkNumber(.caption)).opacity(0.7)
+            }
+        }
+        .font(.subheadline.weight(on ? .medium : .regular))
+        .foregroundStyle(on ? Palette.fg : Palette.muted)
+        .padding(.horizontal, Space.m)
+        .frame(minHeight: 32)
+        .background(on ? accent.color.opacity(0.12) : Palette.panel, in: Capsule())
+        .overlay(Capsule().strokeBorder(on ? accent.color : Palette.line, lineWidth: on ? 1 : 1 / scale))
+        .contentShape(Capsule())
+    }
+}
+
+// MARK: Status
+
+/// A country flag, softened as the desktop's .flag filter does, so flags
+/// sit quietly in the grey interface; a globe when the place is unknown.
+struct FlagView: View {
+    let code: String?
+    var size: Font = .title3
+
+    var body: some View {
+        Text(code.map { $0.isEmpty || $0 == "?" ? "🌐" : flagEmoji($0) } ?? "🌐")
+            .font(size)
+            .saturation(0.42)
+            .contrast(0.92)
+            .accessibilityHidden(true)
+    }
+}
+
+/// The connection dot: green and breathing while connected, amber in
+/// direct mode, grey when off.
+struct StatusDot: View {
+    enum Kind { case on, paused, off }
+    let state: Kind
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var pulse = false
+
+    private var color: Color {
+        switch state {
+        case .on: return Palette.good
+        case .paused: return Palette.warn
+        case .off: return Palette.fg.opacity(0.25)
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if state == .on, !reduceMotion {
+                Circle()
+                    .fill(Palette.good.opacity(0.4))
+                    .scaleEffect(pulse ? 2.4 : 1)
+                    .opacity(pulse ? 0 : 1)
+                    .animation(.easeOut(duration: 1.6).repeatForever(autoreverses: false), value: pulse)
+            }
+            Circle().fill(color)
+        }
+        .frame(width: 10, height: 10)
+        .onAppear { pulse = true }
+        .accessibilityHidden(true)
+    }
+}
+
+/// A latency result: "82 ms" in the latency colours, why the test failed,
+/// or a dash; a result over a day old is greyed out. bars adds the
+/// three-step signal the Lines page shows.
+struct LatencyView: View {
+    let delay: Delay?
+    var bars = false
+    var font: Font = .lkNumber(.caption)
+
+    private var stale: Bool {
+        guard let at = delay?.at else { return false }
+        let f = ISO8601DateFormatter()
+        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        guard let d = f.date(from: at) ?? ISO8601DateFormatter().date(from: at) else { return false }
+        return Date.now.timeIntervalSince(d) > 24 * 3600
+    }
+
+    var body: some View {
+        let q = Quality(delay)
+        HStack(spacing: 6) {
+            if bars {
+                HStack(alignment: .bottom, spacing: 2) {
+                    ForEach(1 ... 3, id: \.self) { i in
+                        Capsule()
+                            .fill(i <= q.bars ? (stale ? Palette.muted : tone(q)) : Palette.fg.opacity(0.12))
+                            .frame(width: 3, height: CGFloat(4 + i * 3))
+                    }
+                }
+                .accessibilityHidden(true)
+            }
+            if let d = delay {
+                if let ms = d.ms {
+                    Text("\(ms) ms").font(font).foregroundStyle(stale ? Palette.muted : latencyColor(ms))
+                } else {
+                    Text(Words.delayFailure(d)?.label ?? String(localized: "Timeout"))
+                        .font(.lkCaption)
+                        .foregroundStyle(stale ? Palette.muted : Palette.bad)
+                }
+            } else if bars {
+                Text("—").font(.lkCaption).foregroundStyle(Palette.muted.opacity(0.6))
+            }
+        }
+        .accessibilityHint(stale ? Words.ui("loc.stale") : "")
+    }
+
+    private func tone(_ q: Quality) -> Color {
+        switch q {
+        case .great: return Palette.good
+        case .ok: return Palette.warn
+        default: return Palette.bad
+        }
+    }
+}
+
+// MARK: Controls
+
+/// The desktop's Segmented control: a grey track with the chosen option on
+/// a raised panel that slides.
+struct SegmentOption<Value: Hashable>: Identifiable {
+    let value: Value
+    let label: String
+    var id: Value { value }
+}
+
+struct LinkerSegmented<Value: Hashable>: View {
+    let options: [SegmentOption<Value>]
+    let selection: Value
+    let onChange: (Value) -> Void
+
+    @Namespace private var thumb
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options) { o in
+                let on = o.value == selection
+                Button {
+                    guard !on else { return }
+                    withAnimation(.snappy(duration: 0.25)) { onChange(o.value) }
+                } label: {
+                    Text(o.label)
+                        .font(.subheadline.weight(.medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .foregroundStyle(on ? Palette.fg : Palette.muted)
+                        .frame(maxWidth: .infinity, minHeight: 32)
+                        .background {
+                            if on {
+                                RoundedRectangle(cornerRadius: Radius.control - 2, style: .continuous)
+                                    .fill(Palette.panel)
+                                    .shadow(color: .black.opacity(0.08), radius: 1.5, x: 0, y: 1)
+                                    .matchedGeometryEffect(id: "thumb", in: thumb)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(2)
+        .background(Palette.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+        .sensoryFeedback(.selection, trigger: selection)
+    }
+}
+
+/// The desktop's btn-primary: the accent with page-coloured text, rounded
+/// 10, full width.
+struct PrimaryButtonStyle: ButtonStyle {
+    @Environment(\.linkerAccent) private var accent
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(accent.onAccent)
+            .frame(maxWidth: .infinity, minHeight: 48)
+            .background(configuration.isPressed ? accent.color2 : accent.color,
+                        in: RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous))
+            .opacity(enabled ? 1 : 0.5)
+    }
+}
+
+/// The desktop's btn-ghost: the panel with a hairline.
+struct SecondaryButtonStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.displayScale) private var scale
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.body.weight(.medium))
+            .foregroundStyle(Palette.fg)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(configuration.isPressed ? Palette.inset : Palette.panel,
+                        in: RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Radius.control + 2, style: .continuous).strokeBorder(Palette.line, lineWidth: 1 / scale))
+            .opacity(enabled ? 1 : 0.5)
+    }
+}
+
+/// A card or row that dims a little under the finger.
+struct PressableStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .scaleEffect(configuration.isPressed ? 0.985 : 1)
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+    }
+}
+
+/// Home's connect control: a large round button. Off, a panel with the
+/// power symbol in the accent; on, filled with the accent and a soft halo.
+struct ConnectButton: View {
+    let on: Bool
+    let busy: Bool
+    let action: () -> Void
+
+    @Environment(\.linkerAccent) private var accent
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.displayScale) private var scale
+
+    private let size: CGFloat = 116
+
+    var body: some View {
+        Button(action: action) {
+            ZStack {
+                Circle()
+                    .fill(accent.color.opacity(on ? 0.14 : 0))
+                    .frame(width: size + 28, height: size + 28)
+                Circle()
+                    .fill(on ? accent.color : Palette.panel)
+                    .overlay(Circle().strokeBorder(on ? Color.clear : Palette.line, lineWidth: 1 / scale))
+                    .shadow(color: .black.opacity(on ? 0.12 : 0.06), radius: on ? 10 : 4, x: 0, y: on ? 4 : 2)
+                    .frame(width: size, height: size)
+                if busy {
+                    ProgressView()
+                        .controlSize(.large)
+                        .tint(on ? accent.onAccent : accent.color)
+                } else {
+                    Image(systemName: "power")
+                        .font(.system(size: 40, weight: .medium))
+                        .foregroundStyle(on ? accent.onAccent : accent.color)
+                }
+            }
+            .frame(width: size + 28, height: size + 28)
+            .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .opacity(enabled || busy ? 1 : 0.5)
+        .animation(.easeInOut(duration: 0.25), value: on)
+        .accessibilityLabel(Text("Linker"))
+        .accessibilityValue(Text(Words.ui(on ? "home.connected" : "home.notConnected")))
+        .accessibilityAddTraits(.isToggle)
+    }
+}

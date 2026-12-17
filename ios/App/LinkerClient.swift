@@ -64,6 +64,12 @@ final class LinkerClient {
         try call("POST", path, body: try encoder.encode(body), as: type)
     }
 
+    /// PATCH: changes only the fields in body (PATCH /v1/settings).
+    @discardableResult
+    func patch(_ path: String, _ body: some Encodable) throws -> Change {
+        try call("PATCH", path, body: try encoder.encode(body), as: Change.self)
+    }
+
     private func call<T: Decodable>(_ method: String, _ path: String, body: Data?, as type: T.Type) throws -> T {
         let response = try manager.call(method, path: path, body: body)
         let data = response.body ?? Data()
@@ -144,9 +150,15 @@ struct Status: Decodable {
     var nodes: Int?
     var groups: [GroupState]?
     var lastError: String?
+    /// Which known problem lastError is, for the person's language (Words).
+    var lastErrorCode: String?
+    var lastErrorArgs: [String: String]?
     var warnings: [String]?
     /// Names people gave lines, by line.
     var nicknames: [String: String]?
+    /// The accent colour chosen in Linker's settings (mist, sage, mint,
+    /// clay or mono), shared with the desktop app; nil from an older Linker.
+    var accent: String?
 }
 
 struct GroupState: Decodable, Identifiable {
@@ -219,6 +231,9 @@ struct Traffic: Decodable {
     var running: Bool
     var upBps: Int64
     var downBps: Int64
+    /// Bytes since Linker started.
+    var upTotal: Int64?
+    var downTotal: Int64?
     var connections: Int
 }
 
@@ -294,6 +309,11 @@ struct SelectRequest: Encodable {
 
 struct ModeRequest: Encodable {
     var mode: String
+}
+
+/// PATCH /v1/settings with only the accent colour.
+struct AccentPatch: Encodable {
+    var accent: String
 }
 
 struct TestRequest: Encodable {

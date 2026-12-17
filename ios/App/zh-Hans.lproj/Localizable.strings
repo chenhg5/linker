@@ -63,3 +63,12 @@
 "Filter" = "筛选";
 "Once Linker is on, you can test each line's speed on the Lines page." = "开启后可以在线路页测速。";
 "Group" = "策略组";
+
+"Scan QR code" = "扫描二维码";
+"A subscription's QR code from Linker on your computer, or a line's." = "电脑上 Linker 显示的订阅二维码，或某条线路的二维码。";
+"Point the camera at a subscription's or a line's QR code." = "将相机对准订阅或线路的二维码。";
+"This QR code has no subscription address or share link." = "这个二维码里没有订阅地址或分享链接。";
+"No camera available" = "没有可用的相机";
+"Camera access is off" = "相机权限已关闭";
+"Allow Linker to use the camera in Settings to scan QR codes." = "请在“设置”中允许 Linker 使用相机，以扫描二维码。";
+"Open Settings" = "打开设置";
