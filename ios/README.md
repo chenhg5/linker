@@ -128,7 +128,7 @@ Apple then releases the build to testers.
 
 ## First run
 
-With no lines yet, Home shows the getting-started guide, as the desktop does: add lines (a subscription, pasted links or a config, or whatever was copied), pick a line, turn on. A phone tests speed only while Linker is on (that is the VPN), so the guide picks a line without a test; the Lines page tests once Linker is on. Skip leaves it; Settings > Getting started guide opens it again. People who already have lines never see it unasked.
+With no lines yet, Home shows the getting-started guide, as the desktop does: add lines (a subscription, pasted links or a config, whatever was copied, or a scanned QR code), pick a line, turn on. Add subscription also scans QR codes: the desktop shows one for each subscription; a subscription address is added as a subscription and share links are imported as lines. The camera is used only for this (`NSCameraUsageDescription`). A phone tests speed only while Linker is on (that is the VPN), so the guide picks a line without a test; the Lines page tests once Linker is on. Skip leaves it; Settings > Getting started guide opens it again. People who already have lines never see it unasked.
 
 ## Lines
 

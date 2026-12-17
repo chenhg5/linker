@@ -311,10 +311,20 @@ final class AppModel: ObservableObject {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             errorMessage = String(localized: "The clipboard has no text.")
-        } else if let url = Self.subscriptionURL(trimmed) {
-            addSubscription(name: "", url: url) {}
         } else {
-            importText(trimmed)
+            addText(trimmed)
+        }
+    }
+
+    /// Copied or scanned text (ScanQRView): a subscription address becomes
+    /// a subscription, anything else is imported as lines. done runs once
+    /// it worked.
+    func addText(_ text: String, name: String = "", done: @escaping @MainActor () -> Void = {}) {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let url = Self.subscriptionURL(trimmed) {
+            addSubscription(name: name, url: url, done: done)
+        } else {
+            importText(trimmed, done: done)
         }
     }
 

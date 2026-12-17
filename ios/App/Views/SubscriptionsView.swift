@@ -334,6 +334,7 @@ struct AddSubscriptionView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var url = ""
     @State private var name = ""
+    @State private var scanning = false
 
     private var fallback: String {
         AppModel.subscriptionName(url.trimmingCharacters(in: .whitespacesAndNewlines)) ?? Words.ui("sub.defaultName")
@@ -350,6 +351,14 @@ struct AddSubscriptionView: View {
                     Button("Paste") {
                         url = UIPasteboard.general.string ?? url
                     }
+                    // A subscription's QR code (the desktop shows one) is
+                    // added at once; share links are imported as lines.
+                    Button {
+                        scanning = true
+                    } label: {
+                        Label(String(localized: "Scan QR code"), systemImage: "qrcode.viewfinder")
+                    }
+                    .disabled(model.busy)
                 } header: {
                     Text(Words.ui("sub.url"))
                 } footer: {
@@ -366,6 +375,11 @@ struct AddSubscriptionView: View {
                 .panelRows()
             }
             .linkerList()
+            .fullScreenCover(isPresented: $scanning) {
+                ScanQRView { text in
+                    model.addText(text, name: name) { dismiss() }
+                }
+            }
             .navigationTitle(Words.ui("sub.addTitle"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

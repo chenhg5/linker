@@ -116,6 +116,12 @@ alerts and anything drawn before the accent is known.
   accent (warn or bad on alerts).
 - **Settings > Appearance:** System, Light or Dark (kept on this phone) and
   the accent colour as swatches (kept by Linker, shared with the desktop).
+- **Scan QR code** (Add subscription, and the guide's add-lines step): a
+  full-screen camera with a dimmed surround and a rounded viewfinder. A
+  subscription address is added as a subscription, share links are
+  imported as lines (`AppModel.addText`, as pasted text); other codes say so
+  and scanning goes on. Without camera access: a message with an Open
+  Settings button; without a camera: a message.
 - **Toasts:** a panel card with a tick and a success haptic; errors stay a
   system alert, with an error haptic.
 

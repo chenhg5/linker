@@ -8,6 +8,7 @@ struct OnboardingView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(OnboardingView.key) private var state = ""
     @State private var sheet: Sheet?
+    @State private var scanning = false
 
     /// UserDefaults key: "active" while the guide runs (or after Settings
     /// reopens it), "done" or "skipped" afterwards; never set before.
@@ -52,6 +53,9 @@ struct OnboardingView: View {
             Button(Words.ui("onb.skip")) { state = "skipped" }
         }
         .onAppear { if state.isEmpty { state = "active" } }
+        .fullScreenCover(isPresented: $scanning) {
+            ScanQRView { model.addText($0) }
+        }
         .sheet(item: $sheet) { which in
             switch which {
             case .subscription: AddSubscriptionView()
@@ -73,6 +77,11 @@ struct OnboardingView: View {
                 sheet = .paste
             } label: {
                 GuideCard(icon: "doc.on.clipboard", title: Words.ui("onb.paste"), detail: Words.ui("onb.pasteBody"))
+            }
+            Button {
+                scanning = true
+            } label: {
+                GuideCard(icon: "qrcode.viewfinder", title: String(localized: "Scan QR code"), detail: String(localized: "A subscription's QR code from Linker on your computer, or a line's."))
             }
             // PasteButton reads the clipboard without iOS asking each time.
             HStack(alignment: .center, spacing: 12) {
