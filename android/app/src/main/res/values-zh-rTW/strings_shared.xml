@@ -24,6 +24,28 @@
     <string name="home_no_line_hint">現在直連，點這裡選</string>
     <string name="home_welcome">歡迎使用 Linker</string>
     <string name="home_how">你希望 Linker 怎麼工作？</string>
+    <string name="nav_apps">應用程式</string>
+    <string name="apps_title">應用程式</string>
+    <string name="apps_subtitle">選擇哪些 App 走 Linker。</string>
+    <string name="apps_follow">跟首頁</string>
+    <string name="apps_fastest">自動最快</string>
+    <string name="apps_country">指定地區/線路</string>
+    <string name="apps_direct">直連</string>
+    <string name="apps_pick_country">固定從這裡出去</string>
+    <string name="apps_pick_line">或者固定用這一條線路</string>
+    <string name="apps_now">現在：</string>
+    <string name="apps_via_direct">直連</string>
+    <string name="apps_empty">還沒有 App</string>
+    <string name="apps_empty_on">隨便用一會兒 App，上網的 App 會出現在這裡。</string>
+    <string name="apps_empty_off">先連線，上網的 App 會出現在這裡。</string>
+    <string name="apps_mode_global">目前是全域模式：所有 App 都走首頁選的線路，下面的單獨設定暫不生效，切回規則模式後恢復。</string>
+    <string name="apps_mode_direct">目前是直連模式：所有網站都不走線路，下面的單獨設定暫不生效，切回規則模式後恢復。</string>
+    <string name="apps_back_to_rule">切回規則模式</string>
+    <string name="apps_back_to_rule_done">已切回規則模式，各 App 的單獨設定重新生效。</string>
+    <string name="apps_set_follow">%1$s 跟隨首頁的選擇</string>
+    <string name="apps_set_auto">%1$s 現在自動走最快的線路</string>
+    <string name="apps_set_country">%1$s 現在固定從%2$s出去</string>
+    <string name="apps_set_direct">%1$s 現在直連</string>
     <string name="set_theme">外觀</string>
     <string name="set_theme_system">跟隨系統</string>
     <string name="set_theme_light">淺色</string>
@@ -257,6 +279,9 @@
     </plurals>
     <plurals name="loc_test_n">
         <item quantity="other">測速 · %1$d 條</item>
+    </plurals>
+    <plurals name="apps_nodes">
+        <item quantity="other">%1$d 條線路</item>
     </plurals>
     <plurals name="pol_members">
         <item quantity="other">%1$d 個成員</item>

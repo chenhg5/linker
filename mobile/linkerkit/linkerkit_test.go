@@ -270,7 +270,7 @@ func TestPlatformAdapter(t *testing.T) {
 		t.Fatal("owner finder not used")
 	}
 	o, err := w.FindConnectionOwner(&adapter.FindConnectionOwnerRequest{IpProtocol: 6, SourceAddress: "10.0.0.2", SourcePort: 40000, DestinationAddress: "1.1.1.1", DestinationPort: 443})
-	if err != nil || o.UserId != 10123 || len(o.AndroidPackageNames) != 1 || o.AndroidPackageNames[0] != "org.example.app" {
+	if err != nil || o.UserId != 10123 || len(o.AndroidPackageNames) != 1 || o.AndroidPackageNames[0] != "org.example.app" || o.ProcessPath != "org.example.app" {
 		t.Fatalf("owner: %v %+v", err, o)
 	}
 	if ws := w.ReadWIFIState(context.Background()); ws.SSID != "Home" || ws.BSSID != "aa:bb" {

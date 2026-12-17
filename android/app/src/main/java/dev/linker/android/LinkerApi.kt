@@ -92,6 +92,17 @@ class LinkerApi(private val manager: Manager) {
     suspend fun setPerApp(p: PerApp) =
         call("PATCH", "/v1/settings", JSONObject().put("android", JSONObject().put("per_app", p.mode).put("apps", JSONArray(p.apps))))
 
+    /** Apps seen online, by package (GET /v1/apps), with their route choice. */
+    suspend fun apps(): List<SeenApp> = parseApps(call("GET", "/v1/apps"))
+
+    /**
+     * How one app's traffic goes (POST /v1/apps/route): follow, auto,
+     * direct, a country code or node:<name>. The app is its package; one
+     * not seen yet is routed by it all the same.
+     */
+    suspend fun routeApp(pkg: String, via: String) =
+        call("POST", "/v1/apps/route", JSONObject().put("name", pkg).put("matches", JSONArray(listOf(pkg))).put("via", via))
+
     /** Sets the UI's accent colour, which Linker keeps (docs/appearance.md). */
     suspend fun setAccent(accent: String) =
         call("PATCH", "/v1/settings", JSONObject().put("accent", accent))

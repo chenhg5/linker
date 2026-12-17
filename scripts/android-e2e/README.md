@@ -39,7 +39,9 @@ Each case starts from fresh app data with its own `profile.yaml`.
 6. `PROCESS-NAME,com.android.shell,Proxy`: the package rule matches the shell.
 7. The same rule for another package does not match.
 8. The node's log shows the connections.
-9. The screens a person uses (Lines, policy groups, Requests, Settings,
+9. Apps: the shell, routed through a line of its own, reaches the server
+   while the Home choice does not; back on the Home choice it does not.
+10. The screens a person uses (Lines, policy groups, Requests, Settings,
    the guide, the tile, shortcuts, the widget), with screenshots; in
    Settings, Scan QR code opens the scanner (the camera allowed
    beforehand) and Appearance switches the accent colour and back.

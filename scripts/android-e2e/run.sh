@@ -287,6 +287,30 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 else
 	bad "Lines: page or Test speed button"
 fi
+# Apps: one app's own route (the desktop's Apps page). The shell's request
+# fails through Tokyo, the Home choice now; routed through SS by itself it
+# works, and back on the Home choice it fails again. The shell has no
+# launcher entry: it is listed once it has been online.
+if python3 "$HERE/ui.py" tap Apps && sleep 3; then
+	i=0
+	until python3 "$HERE/ui.py" has com.android.shell Shell; do
+		i=$((i + 1)); [ $i -ge 10 ] && break; fetch > /dev/null; sleep 1
+	done
+	shot 14-apps
+	if python3 "$HERE/ui.py" tap com.android.shell Shell && sleep 2 && python3 "$HERE/ui.py" has "Or always this line" && python3 "$HERE/ui.py" tap SS && sleep 5; then
+		[ -n "$(fetch)" ] && ok "Apps: an app routed through a line of its own" || bad "Apps: the shell's own route"
+		shot 14-apps-routed
+		if python3 "$HERE/ui.py" tap com.android.shell Shell && sleep 2 && python3 "$HERE/ui.py" tap "Home choice" && sleep 5; then
+			[ -z "$(fetch)" ] && ok "Apps: back on the Home choice" || bad "Apps: still on its own route"
+		else
+			bad "Apps: route menu again"
+		fi
+	else
+		bad "Apps: the shell or its route menu"
+	fi
+else
+	bad "Apps: page"
+fi
 python3 "$HERE/ui.py" tap Home; sleep 2
 
 # 2. Disconnect: nothing goes through any more.

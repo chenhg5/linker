@@ -234,9 +234,15 @@ func (s *Service) sampleUsage(now time.Time) {
 			}
 		}
 	}
-	for _, c := range s.pollClosed() {
+	closed := s.pollClosed()
+	for _, c := range closed {
 		step(c)
 		delete(u.last, c.ID)
+	}
+	if s.platform == PlatformAndroid {
+		// A phone's apps make many short connections the Apps page's own
+		// samples miss: closed ones count as seen too.
+		s.apps.observe(closed, now)
 	}
 	// A failed snapshot must not discard counters: the next successful
 	// sample would count all of an open connection again.
