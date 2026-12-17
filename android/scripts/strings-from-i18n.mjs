@@ -36,6 +36,10 @@ const KEYS = {
   "home.noLineHint": "home_no_line_hint",
   "home.welcome": "home_welcome",
   "home.how": "home_how",
+  "home.turnOn": "home_turn_on",
+  "home.paused": "home_paused",
+  "home.fastest": "home_fastest",
+  "home.welcomeHint": "home_welcome_hint",
   // Apps: each app's route (web/src/pages/Apps.tsx).
   "nav.apps": "nav_apps",
   "apps.title": "apps_title",

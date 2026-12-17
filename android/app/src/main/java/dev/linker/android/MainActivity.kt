@@ -39,6 +39,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.linker.android.ui.Accent
 import dev.linker.android.ui.Appearance
+import dev.linker.android.ui.AddLines
+import dev.linker.android.ui.AddLinesDialogs
 import dev.linker.android.ui.AppsScreen
 import dev.linker.android.ui.HomeScreen
 import dev.linker.android.ui.GroupScreen
@@ -96,6 +98,9 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
     var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
     val denied = stringResource(R.string.vpn_permission_denied)
     val onboarding = remember { Onboarding(context.applicationContext) }
+    // Home's welcome state adds lines with the same dialogs as Settings.
+    var adding by remember { mutableStateOf<AddLines?>(null) }
+    AddLinesDialogs(state, adding) { adding = it }
 
     LaunchedEffect(Unit) { state.poll() }
     // The widget and the Connect/Disconnect shortcut follow what Home shows.
@@ -190,6 +195,7 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
                     },
                     onMode = { m -> scope.launch { state.act { setMode(m) } } },
                     onChangeLine = { tab = Tab.Lines },
+                    onAddLines = { adding = it },
                 )
                 Tab.Lines -> {
                     val open = openGroup
