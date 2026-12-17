@@ -244,7 +244,16 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	# Requests: Tokyo is unreachable, so a request through it fails and the
 	# Failed filter shows it with its reason.
 	fetch > /dev/null
-	if python3 "$HERE/ui.py" tap Requests && sleep 3; then
+	# Requests is under Settings → Advanced, as on the desktop.
+	open_requests() {
+		python3 "$HERE/ui.py" tap Settings && sleep 2 || return 1
+		for _ in 1 2 3 4 5 6; do
+			python3 "$HERE/ui.py" has Requests && break
+			adb shell input swipe 540 1600 540 900 300; sleep 1
+		done
+		python3 "$HERE/ui.py" tap Requests && sleep 3
+	}
+	if open_requests; then
 		shot 6-requests
 		# The emulator's own background traffic fills the list: find ours
 		# with search, as a person would.
@@ -280,6 +289,9 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 		else
 			bad "Requests: details"
 		fi
+		# Back to Settings (the page has Back, as a subpage).
+		adb shell input keyevent KEYCODE_BACK; sleep 2
+		python3 "$HERE/ui.py" has ADVANCED && ok "Requests: Back returns to Settings" || bad "Requests: Back"
 	else
 		bad "Requests: page"
 	fi

@@ -1,6 +1,5 @@
 package dev.linker.android.ui
 
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -148,7 +147,7 @@ fun AppsScreen(state: AppState, labels: AppLabels) {
                             GhostButton(stringResource(R.string.apps_back_to_rule), {
                                 scope.launch {
                                     state.act { setMode("rule") }
-                                    if (state.error == null) Toast.makeText(context, done, Toast.LENGTH_SHORT).show()
+                                    if (state.error == null) Toasts.ok(done)
                                 }
                             }, enabled = !state.busy)
                         }
@@ -193,7 +192,7 @@ fun AppsScreen(state: AppState, labels: AppLabels) {
             scope.launch {
                 if (state.run { routeApp(app.pkg, via) } != null) {
                     seen = state.apps()
-                    Toast.makeText(context, setTexts[via] ?: countryText(place ?: via), Toast.LENGTH_SHORT).show()
+                    Toasts.ok(setTexts[via] ?: countryText(place ?: via))
                 }
             }
         }

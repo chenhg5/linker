@@ -88,18 +88,23 @@ private fun durationOf(r: Request): Duration? = runCatching {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RequestsScreen(state: AppState, labels: AppLabels) {
+fun RequestsScreen(state: AppState, labels: AppLabels, onBack: (() -> Unit)? = null) {
     val scope = rememberCoroutineScope()
     var filter by rememberSaveable { mutableStateOf("all") } // all | active | failed
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var list by remember { mutableStateOf<List<Request>?>(null) }
+    // Why the list could not be read, until it can; "Try again" reads it now.
+    var failed by remember { mutableStateOf<String?>(null) }
+    var attempt by remember { mutableStateOf(0) }
     var open by remember { mutableStateOf<Request?>(null) }
     val running = state.status?.running == true
 
-    LaunchedEffect(filter, query) {
+    LaunchedEffect(filter, query, attempt) {
         while (true) {
-            list = state.requests(filter.takeIf { it != "all" }, query)
+            state.requests(filter.takeIf { it != "all" }, query)
+                .onSuccess { list = it; failed = null }
+                .onFailure { failed = it.message ?: it.toString() }
             delay(2000)
         }
     }
@@ -108,7 +113,7 @@ fun RequestsScreen(state: AppState, labels: AppLabels) {
     LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PageHeader(stringResource(R.string.nav_requests), subtitle = stringResource(R.string.req_subtitle)) {
+                PageHeader(stringResource(R.string.nav_requests), subtitle = stringResource(R.string.req_subtitle), onBack = onBack) {
                     SearchButton(stringResource(R.string.req_filter)) { searching = true }
                     if (list.orEmpty().any { it.active }) {
                         LinkButton(stringResource(R.string.req_close_all), { scope.launch { state.act { closeConnection(null) } } })
@@ -131,6 +136,22 @@ fun RequestsScreen(state: AppState, labels: AppLabels) {
             }
         }
         val rows = list
+        // Loading: one muted line; failed: the reason and Try again (the desktop's PageLoad).
+        if (rows == null) {
+            item {
+                val why = failed
+                if (why == null) {
+                    Text(stringResource(R.string.page_loading), style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(horizontal = PageGutter + 4.dp, vertical = 8.dp))
+                } else {
+                    LinkerCard(Modifier.fillMaxWidth().padding(horizontal = PageGutter)) {
+                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(stringResource(R.string.page_load_failed, why), style = MaterialTheme.typography.bodyMedium)
+                            GhostButton(stringResource(R.string.page_retry), { attempt++ })
+                        }
+                    }
+                }
+            }
+        }
         if (rows != null && rows.isEmpty()) {
             item {
                 val filtered = query.isNotBlank() || filter != "all"

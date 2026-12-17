@@ -2,7 +2,6 @@ package dev.linker.android.ui
 
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -67,7 +66,7 @@ fun AddLinesDialogs(state: AppState, open: AddLines?, onOpen: (AddLines?) -> Uni
                 is Scanned.Lines -> { onOpen(null); importLines(context, scope, state, s.text) }
                 Scanned.Unknown -> {
                     onOpen(null)
-                    Toast.makeText(context, context.getString(R.string.scan_not_linker), Toast.LENGTH_SHORT).show()
+                    Toasts.fail(context.getString(R.string.scan_not_linker))
                 }
             }
         }
@@ -80,7 +79,7 @@ private fun addSubscription(context: Context, scope: CoroutineScope, state: AppS
         // Its lines join the main group (a new profile's "Proxy").
         val group = state.status?.mainGroup?.name ?: "Proxy"
         if (state.run { addSubscription(name, url, group) } != null) {
-            Toast.makeText(context, context.getString(R.string.sub_added, name), Toast.LENGTH_SHORT).show()
+            Toasts.ok(context.getString(R.string.sub_added, name))
         }
     }
 }
@@ -88,7 +87,7 @@ private fun addSubscription(context: Context, scope: CoroutineScope, state: AppS
 private fun importLines(context: Context, scope: CoroutineScope, state: AppState, text: String) {
     scope.launch {
         state.run { importNodes(text) }?.let { n ->
-            Toast.makeText(context, context.resources.getQuantityString(R.plurals.imp_done, n, n), Toast.LENGTH_SHORT).show()
+            Toasts.ok(context.resources.getQuantityString(R.plurals.imp_done, n, n))
         }
     }
 }
@@ -106,7 +105,7 @@ fun clipboardText(context: Context): String {
 fun addFromClipboard(context: Context, scope: CoroutineScope, state: AppState, onOpen: (AddLines?) -> Unit) {
     val text = clipboardText(context)
     when {
-        text.isEmpty() -> Toast.makeText(context, context.getString(R.string.onb_clip_empty), Toast.LENGTH_SHORT).show()
+        text.isEmpty() -> Toasts.fail(context.getString(R.string.onb_clip_empty))
         looksLikeSubscription(text) -> onOpen(AddLines.Sub(text))
         else -> importLines(context, scope, state, text)
     }
@@ -144,7 +143,7 @@ private fun AddSubscriptionDialog(url0: String, onDismiss: () -> Unit, onLines: 
             when (val s = classifyScan(text)) {
                 is Scanned.Subscription -> url = s.url
                 is Scanned.Lines -> onLines(s.text)
-                Scanned.Unknown -> Toast.makeText(context, context.getString(R.string.scan_not_linker), Toast.LENGTH_SHORT).show()
+                Scanned.Unknown -> Toasts.fail(context.getString(R.string.scan_not_linker))
             }
         }
     }

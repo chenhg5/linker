@@ -46,10 +46,12 @@ import dev.linker.android.ui.HomeScreen
 import dev.linker.android.ui.GroupScreen
 import dev.linker.android.ui.LinesScreen
 import dev.linker.android.ui.OnboardingScreen
-import dev.linker.android.ui.RequestsScreen
 import dev.linker.android.ui.SettingsScreen
 import dev.linker.android.ui.LinkerTheme
 import dev.linker.android.ui.ThemeMode
+import dev.linker.android.ui.ToastHost
+import dev.linker.android.ui.Toasts
+import androidx.compose.ui.Alignment
 import dev.linker.android.ui.linkerColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -87,7 +89,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Tab { Home, Lines, Apps, Requests, Settings }
+private enum class Tab { Home, Lines, Apps, Settings }
 
 @Composable
 private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (ThemeMode) -> Unit) {
@@ -132,6 +134,13 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
         if (ask != null) consent.launch(ask) else connect()
     }
 
+    // A failed action says so in a toast; on Home, a failed start is in the
+    // status line instead.
+    val error = state.error
+    LaunchedEffect(error) {
+        if (error != null && !(tab == Tab.Home && state.status?.running != true)) Toasts.fail(error)
+    }
+
     // Back on another tab returns Home, as most Android apps do; on Home it
     // leaves the app (predictive back shows where it goes).
     BackHandler(enabled = tab != Tab.Home && openGroup == null) { tab = Tab.Home }
@@ -156,7 +165,6 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
                         Triple(Tab.Home, R.drawable.lc_house, R.string.nav_home),
                         Triple(Tab.Lines, R.drawable.lc_globe, R.string.nav_lines),
                         Triple(Tab.Apps, R.drawable.lc_app_window, R.string.nav_apps),
-                        Triple(Tab.Requests, R.drawable.lc_radio, R.string.nav_requests),
                         Triple(Tab.Settings, R.drawable.lc_settings, R.string.nav_settings),
                     )) {
                         NavigationBarItem(
@@ -222,12 +230,13 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
                     )
                 }
                 Tab.Apps -> AppsScreen(state, labels)
-                Tab.Requests -> RequestsScreen(state, labels)
                 Tab.Settings -> SettingsScreen(state, labels, mode = mode, onMode = onMode, onOpenGuide = {
                     onboarding.set("active")
                     tab = Tab.Home
                 })
             }
+            // Action results, above the bottom bar (ui-standard: Toasts).
+            ToastHost(Modifier.align(Alignment.BottomCenter))
         }
     }
 }

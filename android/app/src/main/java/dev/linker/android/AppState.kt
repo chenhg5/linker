@@ -105,9 +105,9 @@ class AppState(private val manager: Deferred<Manager>) {
         return r
     }
 
-    /** The request history with these filters ([] while it cannot be read). */
-    suspend fun requests(state: String?, q: String?): List<Request> =
-        runCatching { api().requests(state, q) }.getOrDefault(emptyList())
+    /** The request history with these filters, or why it cannot be read. */
+    suspend fun requests(state: String?, q: String?): Result<List<Request>> =
+        runCatching { api().requests(state, q) }
 
     /** Apps seen online with their route choice ([] while they cannot be read). */
     suspend fun apps(): List<SeenApp> = runCatching { api().apps() }.getOrDefault(emptyList())
