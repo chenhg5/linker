@@ -53,13 +53,15 @@ struct RequestsView: View {
                     } footer: {
                         HStack {
                             Text(Words.ui("req.shown", ["n": String(shown.count), "total": String(all.count)]))
+                                .monospacedDigit()
                             Spacer()
                             if filtering {
                                 Button(Words.ui("loc.clear")) { clear() }
-                                    .font(.footnote)
+                                    .font(.footnote.weight(.medium))
                             }
                         }
                     }
+                    .panelRows()
                 }
                 Section {
                     ForEach(shown) { r in
@@ -71,7 +73,9 @@ struct RequestsView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .panelRows()
             }
+            .linkerList()
             .overlay {
                 if shown.isEmpty {
                     if all.isEmpty {
@@ -142,30 +146,42 @@ private struct FilterPicker: View {
 private struct RequestRow: View {
     let r: RequestEntry
 
+    /// Open in green, failed in red, ended in grey: the desktop's dots.
+    private var dot: Color {
+        if r.state == "failed" { return Palette.bad }
+        return r.active == true ? Palette.good : Palette.soft
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 6) {
-                Text(r.host.isEmpty ? (r.destIp ?? "—") : r.host).font(.body).lineLimit(1)
-                Spacer()
-                if r.state == "failed" {
-                    Text(Words.ui("req.failed"))
-                        .font(.caption2)
-                        .padding(.horizontal, 4)
-                        .background(Color.red.opacity(0.15), in: RoundedRectangle(cornerRadius: 3))
-                        .foregroundStyle(.red)
-                } else if r.active == true {
-                    Circle().fill(.green).frame(width: 6, height: 6)
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Circle()
+                .fill(dot)
+                .frame(width: 7, height: 7)
+                .alignmentGuide(.firstTextBaseline) { d in d[VerticalAlignment.center] + 5 }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                HStack(spacing: 6) {
+                    Text(r.host.isEmpty ? (r.destIp ?? "—") : r.host)
+                        .font(.lkBodyEmphasis)
+                        .foregroundStyle(Palette.fg)
+                        .lineLimit(1)
+                    Spacer(minLength: Space.xs)
+                    if r.state == "failed" {
+                        Badge(text: Words.ui("req.failed"), tone: .bad)
+                    }
                 }
+                Text("\(r.rule) → \(lineName(r.line))")
+                    .font(.lkCaption)
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+                Text("↑ \(formatBytes(r.upload))  ↓ \(formatBytes(r.download))")
+                    .font(.lkNumber(.caption2))
+                    .foregroundStyle(Palette.muted)
             }
-            Text("\(r.rule) → \(lineName(r.line))")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-            Text("↑ \(formatBytes(r.upload))  ↓ \(formatBytes(r.download))")
-                .font(.caption2.monospacedDigit())
-                .foregroundStyle(.secondary)
         }
+        .padding(.vertical, 2)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -178,24 +194,32 @@ private struct RequestDetail: View {
     var body: some View {
         NavigationStack {
             List {
-                LabeledContent(Words.ui("req.rule"), value: r.rule)
-                LabeledContent(Words.ui("req.fLine"), value: (r.chain ?? []).map(lineName).joined(separator: " → "))
-                LabeledContent(Words.ui("req.state"), value: Words.ui(r.active == true ? "req.openFor" : "req.closedAfter", ["d": r.duration]))
-                if let start = r.start { LabeledContent(Words.ui("req.started"), value: clock(start)) }
-                if let end = r.end { LabeledContent(Words.ui("req.ended"), value: clock(end)) }
-                LabeledContent(Words.ui("req.traffic"), value: "↑ \(formatBytes(r.upload))  ↓ \(formatBytes(r.download))")
-                LabeledContent(Words.ui("req.target"), value: target)
-                if let inbound = r.inbound, !inbound.isEmpty { LabeledContent(Words.ui("req.inbound"), value: inbound) }
-                if let error = r.error, !error.isEmpty {
-                    LabeledContent(Words.ui("req.error")) { Text(error).foregroundStyle(.red) }
-                }
-                if r.active == true {
-                    Button(Words.ui("req.close"), role: .destructive) {
-                        model.closeConnection(r.id)
-                        dismiss()
+                Section {
+                    LabeledContent(Words.ui("req.rule"), value: r.rule)
+                    LabeledContent(Words.ui("req.fLine"), value: (r.chain ?? []).map(lineName).joined(separator: " → "))
+                    LabeledContent(Words.ui("req.state"), value: Words.ui(r.active == true ? "req.openFor" : "req.closedAfter", ["d": r.duration]))
+                    if let start = r.start { LabeledContent(Words.ui("req.started"), value: clock(start)) }
+                    if let end = r.end { LabeledContent(Words.ui("req.ended"), value: clock(end)) }
+                    LabeledContent(Words.ui("req.traffic"), value: "↑ \(formatBytes(r.upload))  ↓ \(formatBytes(r.download))")
+                    LabeledContent(Words.ui("req.target"), value: target)
+                    if let inbound = r.inbound, !inbound.isEmpty { LabeledContent(Words.ui("req.inbound"), value: inbound) }
+                    if let error = r.error, !error.isEmpty {
+                        LabeledContent(Words.ui("req.error")) { Text(error).foregroundStyle(Palette.bad) }
                     }
                 }
+                .panelRows()
+                if r.active == true {
+                    Section {
+                        Button(Words.ui("req.close"), role: .destructive) {
+                            model.closeConnection(r.id)
+                            dismiss()
+                        }
+                        .foregroundStyle(Palette.bad)
+                    }
+                    .panelRows()
+                }
             }
+            .linkerList()
             .navigationTitle(r.host.isEmpty ? (r.destIp ?? "") : r.host)
             .navigationBarTitleDisplayMode(.inline)
         }

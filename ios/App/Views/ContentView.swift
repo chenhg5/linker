@@ -1,30 +1,33 @@
 import SwiftUI
 
-/// The tab bar: Home, Lines, Requests, Settings (docs/ios-plan.md §5).
+/// The tab bar: Home, Lines, Requests, Settings (docs/ios-plan.md §5),
+/// in the accent colour Linker keeps (docs/ios-design.md).
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
+    @AppStorage(ThemeChoice.key) private var theme = ThemeChoice.system.rawValue
 
     var body: some View {
-        TabView {
+        let accent = model.accent
+        TabView(selection: $model.tab) {
             HomeView()
-                .tabItem { Label("Home", systemImage: "house") }
+                .tabItem { Label(Words.ui("nav.home"), systemImage: "house") }
+                .tag(AppTab.home)
             LinesView()
-                .tabItem { Label("Lines", systemImage: "globe") }
+                .tabItem { Label(Words.ui("nav.locations"), systemImage: "globe") }
+                .tag(AppTab.lines)
             RequestsView()
-                .tabItem { Label("Requests", systemImage: "list.bullet.rectangle") }
+                .tabItem { Label(Words.ui("nav.requests"), systemImage: "list.bullet.rectangle") }
+                .tag(AppTab.requests)
             SettingsView()
-                .tabItem { Label("Settings", systemImage: "gearshape") }
+                .tabItem { Label(Words.ui("nav.settings"), systemImage: "gearshape") }
+                .tag(AppTab.settings)
         }
         // Above the tab bar, clear of every page's navigation bar buttons.
         .overlay(alignment: .bottom) {
             if let notice = model.notice {
-                Text(notice)
-                    .font(.callout)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(.regularMaterial, in: Capsule())
-                    .padding(.horizontal, 16)
-                    .padding(.bottom, tabBarClearance + 8)
+                Toast(text: notice)
+                    .padding(.horizontal, Space.l)
+                    .padding(.bottom, tabBarClearance + Space.s)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
                     .task(id: notice) {
                         try? await Task.sleep(for: .seconds(3))
@@ -33,7 +36,8 @@ struct ContentView: View {
                     .onTapGesture { model.notice = nil }
             }
         }
-        .animation(.default, value: model.notice)
+        .animation(.snappy, value: model.notice)
+        .sensoryFeedback(.success, trigger: model.notice) { _, new in new != nil }
         .alert(
             "Something went wrong",
             isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } }),
@@ -43,6 +47,33 @@ struct ContentView: View {
         } message: { message in
             Text(message)
         }
+        .sensoryFeedback(.error, trigger: model.errorMessage) { _, new in new != nil }
+        .environment(\.linkerAccent, accent)
+        .tint(accent.color)
+        .preferredColorScheme(ThemeChoice(rawValue: theme)?.colorScheme)
+    }
+}
+
+/// A short confirmation, as the desktop's toast: a card with a tick.
+private struct Toast: View {
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Image(systemName: "checkmark.circle.fill")
+                .foregroundStyle(Palette.good)
+                .accessibilityHidden(true)
+            Text(text)
+                .font(.callout)
+                .foregroundStyle(Palette.fg)
+                .multilineTextAlignment(.leading)
+        }
+        .padding(.horizontal, Space.l)
+        .padding(.vertical, Space.m)
+        .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.line, lineWidth: 0.5))
+        .shadow(color: .black.opacity(0.12), radius: 16, x: 0, y: 6)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -66,12 +97,3 @@ private let byteFormatter: ByteCountFormatter = {
 /// Room below scrolling content for the floating tab bar (iOS 26), so the
 /// last rows can be scrolled clear of it.
 let tabBarClearance: CGFloat = 72
-
-/// Latency colours as on the desktop: green, yellow, red.
-func latencyColor(_ ms: Int) -> Color {
-    switch ms {
-    case ..<300: return .green
-    case ..<800: return .yellow
-    default: return .red
-    }
-}

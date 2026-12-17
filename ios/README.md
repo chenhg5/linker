@@ -2,7 +2,7 @@
 
 The SwiftUI app and its Packet Tunnel. The Go side (daemon, compiler,
 sing-box) is `mobile/linkerkit`, bound with gomobile into
-`Frameworks/Linkerkit.xcframework`. Design: [docs/ios-plan.md](../docs/ios-plan.md).
+`Frameworks/Linkerkit.xcframework`. Design: [docs/ios-plan.md](../docs/ios-plan.md). Look and feel: [docs/ios-design.md](../docs/ios-design.md) (the desktop's colours, accent and components in SwiftUI).
 
 Status: phase 1b skeleton. It builds for the simulator. The real tunnel has not run on a device yet.
 
@@ -11,6 +11,7 @@ Status: phase 1b skeleton. It builds for the simulator. The real tunnel has not 
 ```
 project.yml      XcodeGen spec (Linker.xcodeproj is generated, not committed)
 App/             the app: SwiftUI screens, AppModel, LinkerClient (the API), VPNController (starts the tunnel)
+App/Design/      design tokens and shared components (docs/ios-design.md)
 Tunnel/          the Packet Tunnel: PacketTunnelProvider, TunnelPlatform (tunnel settings, utun fd, default network)
 Widgets/         the home screen widget and Control Center control (WidgetKit)
 Shared/          code the targets share (App Group paths, widget state)
@@ -127,7 +128,7 @@ Apple then releases the build to testers.
 
 ## First run
 
-With no lines yet, Home shows the getting-started guide, as the desktop does: add lines (a subscription, pasted links or a config, or whatever was copied), pick a line, turn on. A phone tests speed only while Linker is on (that is the VPN), so the guide picks a line without a test; the Lines page tests once Linker is on. Skip leaves it; Settings > Getting started guide opens it again. People who already have lines never see it unasked.
+With no lines yet, Home shows the getting-started guide, as the desktop does: add lines (a subscription, pasted links or a config, whatever was copied, or a scanned QR code), pick a line, turn on. Add subscription also scans QR codes: the desktop shows one for each subscription; a subscription address is added as a subscription and share links are imported as lines. The camera is used only for this (`NSCameraUsageDescription`). A phone tests speed only while Linker is on (that is the VPN), so the guide picks a line without a test; the Lines page tests once Linker is on. Skip leaves it; Settings > Getting started guide opens it again. People who already have lines never see it unasked.
 
 ## Lines
 

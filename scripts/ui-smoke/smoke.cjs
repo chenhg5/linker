@@ -1625,6 +1625,26 @@ async function interactions(browser, base, api, shots) {
         const link = card.locator("[data-overrides-link]");
         await link.waitFor();
         if ((await link.innerText()).trim() !== "Overrides") throw new Error(`card link: ${await link.innerText()}`);
+        // Copy link: the real address goes to the clipboard (fetched on click,
+        // never shown); the toast warns it holds the access token.
+        const subURL = `http://127.0.0.1:${srv.address().port}/sub`;
+        await page.context().grantPermissions(["clipboard-read", "clipboard-write"], { origin: new URL(base).origin });
+        await page.evaluate(() => navigator.clipboard.writeText(""));
+        if (await card.getByText("/sub", { exact: false }).count()) throw new Error("the card shows the subscription's path");
+        await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
+        await page.getByText("Link copied. It contains the subscription's access token", { exact: false }).waitFor();
+        if ((await page.evaluate(() => navigator.clipboard.readText())) !== subURL) throw new Error("the clipboard does not hold the subscription's full address");
+        // QR code: a warning first, the code only after a click, never the
+        // address as text; closing the dialog drops it.
+        await card.getByRole("button", { name: "Show QR code of Smoke Ovr" }).click();
+        const qrd = page.locator("[data-sub-qr]");
+        await qrd.getByText("contains the subscription's access token", { exact: false }).waitFor();
+        if (await qrd.locator("svg title").count()) throw new Error("the QR code was drawn before the click");
+        await qrd.getByRole("button", { name: "Show QR code", exact: true }).click();
+        await qrd.locator("svg title", { hasText: "QR code: Smoke Ovr" }).waitFor({ state: "attached" });
+        if ((await qrd.innerText()).includes("/sub")) throw new Error("the dialog shows the subscription's address as text");
+        await page.getByRole("dialog").getByRole("button", { name: "Close", exact: true }).click();
+        await qrd.waitFor({ state: "detached" });
         const all = page.locator(`main [data-overrides-scope="all"]`);
         if ((await all.innerText()).trim() !== "Overrides for all subscriptions" || (await all.evaluate((e) => e.classList.contains("card")))) throw new Error("the all-subscriptions row is not a quiet link");
         // Create one with a rule through the editor.

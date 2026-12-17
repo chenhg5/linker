@@ -86,7 +86,10 @@ browser's old choice is dropped.
 
 Not affected: the tray or menu-bar icon and menu, and the native parts of the
 window (title bar, system dialogs) follow the operating system, not the
-accent colour.
+accent colour. The iPhone app reads the accent from its Linker the same
+way and can change it in Settings > Appearance
+([ios-design.md](ios-design.md)); light or dark is its own choice there,
+as in each browser or window.
 
 The Android app uses the same colours (`android/app/src/main/java/dev/linker/android/ui/Theme.kt`,
 checked against `index.css` by `ThemeTest`) and follows the accent its
