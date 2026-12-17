@@ -55,6 +55,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -396,8 +397,13 @@ fun IconBadge(@DrawableRes icon: Int, tint: Color = linkerColors.accent, size: D
 /** The state dot before "Connected": green and breathing when on, amber when paused, grey when off. */
 @Composable
 fun StatusDot(color: Color, pulse: Boolean) {
+    // No ping when the system's animations are off (reduced motion).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val motion = remember {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }
     Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-        if (pulse) {
+        if (pulse && motion) {
             val t = rememberInfiniteTransition(label = "ping")
             val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600), RepeatMode.Restart), label = "ping")
             Box(Modifier.size(10.dp).scale(1f + p * 0.9f).background(color.copy(alpha = 0.4f * (1f - p)), CircleShape))
