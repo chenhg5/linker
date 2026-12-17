@@ -1162,6 +1162,13 @@ export const api = {
   explain: (host: string, process?: string, port?: number) =>
     call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined, port: port || undefined }),
   subscriptions: () => call<Subscription[]>("GET", "/v1/subscriptions"),
+  // subscriptionURL is one subscription's real address (it holds its access
+  // token): fetched only when asked, never kept in page state.
+  subscriptionURL: async (name: string) => {
+    const s = (await call<Subscription[]>("GET", "/v1/subscriptions?secrets=true")).find((x) => x.name === name);
+    if (!s?.url) throw new Error(`no subscription named ${name}`);
+    return s.url;
+  },
   addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string }) =>
     call<Change>("POST", "/v1/subscriptions/add", { ...s, update: true }),
   updateSubscriptions: (names?: string[]) =>

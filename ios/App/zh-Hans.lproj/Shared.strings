@@ -577,6 +577,8 @@
 "sub.addUpdate" = "添加并更新";
 "sub.addedSelected" = "已添加订阅「{name}」，已选好 {line}";
 "sub.addedToast" = "已添加订阅「{name}」";
+"sub.copyFailed" = "没能复制链接";
+"sub.copyLink" = "复制 {name} 的链接";
 "sub.customized" = "已设置过滤或改名";
 "sub.day" = "{n} 天前";
 "sub.defaultName" = "订阅";
@@ -589,6 +591,7 @@
 "sub.hour" = "{n} 小时前";
 "sub.justNow" = "刚刚";
 "sub.line" = "{nodes} 条线路 · {ago}更新";
+"sub.linkCopied" = "链接已复制。它包含订阅的访问令牌，只在你自己的设备之间使用。";
 "sub.min" = "{n} 分钟前";
 "sub.name" = "名称";
 "sub.nameOptional" = "可不填：不填就用地址里的域名命名。";
@@ -596,6 +599,11 @@
 "sub.never" = "从未";
 "sub.neverOk" = "还没有成功更新过。";
 "sub.nodesResult" = "{name}：{n} 条线路";
+"sub.qr" = "显示 {name} 的二维码";
+"sub.qrHint" = "用手机扫描，在手机上添加这个订阅。";
+"sub.qrShow" = "显示二维码";
+"sub.qrTitle" = "二维码：{name}";
+"sub.qrWarn" = "这个二维码包含订阅的访问令牌，只用你自己的设备扫描。";
 "sub.subtitle" = "服务商提供的线路列表，自动更新。";
 "sub.title" = "订阅";
 "sub.updateAll" = "全部更新";
