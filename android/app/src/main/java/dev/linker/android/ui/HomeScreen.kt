@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -120,26 +121,40 @@ private fun ConnectionCard(
     val direct = status?.mode == "direct"
     val exit = status?.exitNode
     LinkerCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; heading() },
-            ) {
-                StatusDot(
-                    color = when {
-                        running && direct -> c.warn
-                        running -> c.good
-                        else -> c.fg.copy(alpha = 0.25f)
-                    },
-                    pulse = running && !direct,
-                )
-                Text(
-                    stringResource(if (running) R.string.connected else R.string.not_connected),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
+        Column(Modifier.padding(start = 18.dp, end = 14.dp, top = 14.dp, bottom = 16.dp)) {
+            // The desktop's status card: the state with its dot, and a small
+            // button beside it, never a big switch (it took the screen and
+            // was easy to tap by mistake). Its label is the action; on a
+            // phone, connecting turns the VPN on or off.
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f).semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; heading() },
+                ) {
+                    StatusDot(
+                        color = when {
+                            running && direct -> c.warn
+                            running -> c.good
+                            else -> c.fg.copy(alpha = 0.25f)
+                        },
+                        pulse = running && !direct,
+                    )
+                    Text(
+                        stringResource(if (running) R.string.connected else R.string.not_connected),
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                if (running) {
+                    GhostButton(stringResource(R.string.disconnect), onToggle, enabled = status != null, busy = busy, icon = R.drawable.lc_power)
+                } else {
+                    PrimaryButton(stringResource(R.string.connect), onToggle, enabled = status != null, busy = busy, icon = R.drawable.lc_power)
+                }
             }
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
             // What traffic uses now, and how good it is (the desktop's line
             // under the title), wrapping as one sentence.
             val using = when {
@@ -164,24 +179,10 @@ private fun ConnectionCard(
                 style = MaterialTheme.typography.bodyMedium,
                 color = c.muted,
             )
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                 Speed(R.drawable.lc_arrow_up, stringResource(R.string.upload), if (running && traffic != null) rate(traffic.upBps) else "—", Modifier.weight(1f))
                 Speed(R.drawable.lc_arrow_down, stringResource(R.string.download), if (running && traffic != null) rate(traffic.downBps) else "—", Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(20.dp))
-            // Its label is the action, as on the desktop ("Turn on"); on a
-            // phone, connecting is turning the VPN on or off.
-            if (running) {
-                GhostButton(
-                    stringResource(R.string.disconnect), onToggle, Modifier.fillMaxWidth(),
-                    enabled = status != null, busy = busy, icon = R.drawable.lc_power, large = true,
-                )
-            } else {
-                PrimaryButton(
-                    stringResource(R.string.connect), onToggle, Modifier.fillMaxWidth(),
-                    enabled = status != null, busy = busy, icon = R.drawable.lc_power, large = true,
-                )
             }
         }
     }
@@ -212,7 +213,7 @@ private fun Speed(icon: Int, label: String, value: String, modifier: Modifier) {
             Icon(painterResource(icon), contentDescription = null, tint = c.muted, modifier = Modifier.size(13.dp))
             Text(label, style = MaterialTheme.typography.labelMedium, color = c.muted)
         }
-        Text(value, style = MaterialTheme.typography.titleLarge.merge(Numeric).copy(fontSize = 22.sp), maxLines = 1)
+        Text(value, style = MaterialTheme.typography.titleLarge.merge(Numeric).copy(fontSize = 19.sp, lineHeight = 24.sp), maxLines = 1)
     }
 }
 
