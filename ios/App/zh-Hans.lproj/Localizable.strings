@@ -72,3 +72,4 @@
 "Camera access is off" = "相机权限已关闭";
 "Allow Linker to use the camera in Settings to scan QR codes." = "请在“设置”中允许 Linker 使用相机，以扫描二维码。";
 "Open Settings" = "打开设置";
+"iPhone can't tell which app made a connection, so route by site or service here." = "iPhone 无法知道连接来自哪个 App，所以在这里按网站或服务分流。";

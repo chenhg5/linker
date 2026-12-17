@@ -541,3 +541,74 @@ struct ModuleSkip: Decodable {
         return "\(where_): \(why)"
     }
 }
+
+// MARK: Sites & services (GET /v1/sites, POST /v1/sites/route, /v1/rulelists)
+
+/// Where traffic for a kind of site, a site or a rule list goes: off (no
+/// rule of its own), proxy (the Home choice), auto, a country code,
+/// node:<name>, direct, reject or custom.
+struct SitesInfo: Decodable {
+    var categories: [SiteCategoryInfo]
+    var sites: [SiteRuleInfo]
+    var lists: [RuleListInfo]
+    var `final`: SiteRouteInfo
+}
+
+struct SiteRouteInfo: Decodable {
+    var route: String
+    var policy: String?
+    /// The enabled module whose rules decide this first.
+    var overriddenBy: String?
+}
+
+struct SiteCategoryInfo: Decodable, Identifiable {
+    var id: String
+    var route: String
+    var policy: String?
+    var overriddenBy: String?
+}
+
+struct SiteRuleInfo: Decodable, Identifiable {
+    var domain: String
+    /// Only this name; otherwise subdomains match too.
+    var exact: Bool?
+    var route: String
+    var policy: String?
+    var overriddenBy: String?
+    var id: String { "\(domain):\(exact == true)" }
+}
+
+struct RuleListInfo: Decodable, Identifiable {
+    var name: String
+    var url: String
+    var rules: Int?
+    var updatedAt: String?
+    var error: String?
+    var route: String
+    var policy: String?
+    var overriddenBy: String?
+    var id: String { name }
+}
+
+/// POST /v1/sites/route: one of category, domain, list or final.
+struct SiteRouteRequest: Encodable {
+    var category: String?
+    var domain: String?
+    var list: String?
+    var `final`: Bool?
+    var exact: Bool?
+    var via: String
+}
+
+/// POST /v1/rulelists.
+struct RuleListAdd: Encodable {
+    var url: String
+    var via: String
+}
+
+/// One list's result from POST /v1/rulelists/update.
+struct RuleListUpdateResult: Decodable {
+    var name: String
+    var rules: Int?
+    var error: String?
+}
