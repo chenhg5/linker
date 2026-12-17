@@ -297,16 +297,20 @@ if python3 "$HERE/ui.py" tap Apps && sleep 3; then
 		i=$((i + 1)); [ $i -ge 10 ] && break; fetch > /dev/null; sleep 1
 	done
 	shot 14-apps
-	if python3 "$HERE/ui.py" tap com.android.shell Shell && sleep 2 && python3 "$HERE/ui.py" has "Or always this line" && python3 "$HERE/ui.py" tap SS && sleep 5; then
+	# The route menu's section labels are in capitals, as the desktop's.
+	if python3 "$HERE/ui.py" tap com.android.shell Shell && sleep 2 && python3 "$HERE/ui.py" has "OR ALWAYS THIS LINE" && python3 "$HERE/ui.py" tap SS && sleep 5; then
 		[ -n "$(fetch)" ] && ok "Apps: an app routed through a line of its own" || bad "Apps: the shell's own route"
 		shot 14-apps-routed
 		if python3 "$HERE/ui.py" tap com.android.shell Shell && sleep 2 && python3 "$HERE/ui.py" tap "Home choice" && sleep 5; then
 			[ -z "$(fetch)" ] && ok "Apps: back on the Home choice" || bad "Apps: still on its own route"
 		else
 			bad "Apps: route menu again"
+			adb shell input keyevent KEYCODE_BACK; sleep 1
 		fi
 	else
 		bad "Apps: the shell or its route menu"
+		# Close the menu, if open, so the later steps see the app.
+		adb shell input keyevent KEYCODE_BACK; sleep 1
 	fi
 else
 	bad "Apps: page"
