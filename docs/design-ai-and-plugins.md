@@ -1,6 +1,6 @@
 # Design: AI assistant and plugins
 
-Status: proposal for review. No code yet. Phase 1 is built after review; Phase 2 after Phase 1 ships; Phase 3 is designed here and built later.
+Status: reviewed 2026-12-18 (decisions at the end). Phase 1 is being built; Phase 2 after Phase 1 ships; Phase 3 is designed here and built later.
 
 A user asked: "Can an AI assistant optimise my network and write rules for me? And something plugin-like, so I can customise Linker with AI. Every proxy app has its own pain points; I'd love AI to solve mine." The owner approved three phases:
 
@@ -59,7 +59,7 @@ Three ways, chosen on the setup card:
 | `openai` | Base URL (default `https://api.openai.com/v1`), API key (may be empty for a local server), model name | The Chat Completions wire format with `tools`, over plain `net/http` (no SDK). Covers OpenAI, DeepSeek, Qwen/DashScope, Moonshot, OpenRouter, Ollama, LM Studio and other compatible servers |
 | `delegate` | Nothing: picks a local **Claude Code** (`claude`) or **Codex** (`codex`) found on this computer | Runs it as a child process with Linker's MCP server in *propose* mode (§1.4.4); the person's own subscription pays |
 
-Defaults: `anthropic` with model `claude-opus-5-5` at effort `medium` (set explicitly; the person can choose `claude-sonnet-5-5` or `claude-haiku-5-5` in the model menu, which shows the per-million-token price next to each). The `openai` provider has no default model: the person types it, or picks from `GET {base}/models` when the server answers it.
+Defaults: `anthropic` with model `claude-sonnet-5-5` at effort `medium` (set explicitly; people pay with their own key, so the default is the everyday model; the person can choose `claude-opus-5-5` or `claude-haiku-5-5` in the model menu, which shows the per-million-token price next to each). The `openai` provider has no default model: the person types it, or picks from `GET {base}/models` when the server answers it.
 
 **The key.** Kept with `internal/secretstore` under the name `assistant-<provider>` (macOS keychain, Windows DPAPI, else the encrypted file). The daemon keeps only `key_set: true` in `state.json`. The key is never returned by the API, never logged (it is added to `extraSecrets`, so the log masking replaces it even if a provider echoes it in an error), never in backups or diagnostics. The CLI reads it from stdin or a file only (`--key -`, `--key-file`), as `webdav set --password-file` does.
 
@@ -689,7 +689,18 @@ New: `docs/assistant.md` (user-facing), `docs/plugins.md` (format reference, wri
 
 ---
 
-## Open questions
+## Decisions (review of #267)
+
+1. **Default model:** `claude-sonnet-5-5` at effort `medium`; Opus 5.5 and Haiku 5.5 one click away with prices shown.
+2. **Anthropic Go SDK:** used for the `anthropic` provider.
+3. **LAN web UI:** the assistant is allowed there but off by default (`lan_web` setting on the router); the key is kept on the router.
+4. **Untrusted-data notice:** kept, on destructive proposals only.
+5. **Plugin index:** later, after the format has shipped and settled.
+6. **Signatures:** ed25519, minisign-compatible (people can sign with existing tools), trust on first use.
+7. **Scripted group fallback:** `url-test`.
+8. **Script runtime:** goja with the heap watchdog; QuickJS in wazero stays the fallback if memory limits prove necessary.
+
+The questions as asked:
 
 1. **Default model and who pays.** Proposed default `claude-opus-5-5` at effort `medium`, with Sonnet 5.5 and Haiku 5.5 one click away and prices shown. Should the default be a cheaper model, given people pay with their own key?
 2. **Anthropic SDK dependency.** The official Go SDK adds a dependency to the one binary. Acceptable, or call the Messages API over `net/http` like the OpenAI-compatible provider?
