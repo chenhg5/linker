@@ -159,12 +159,29 @@ fun RowDivider(start: Dp = 16.dp) {
 
 /** The page's title and what it is for, with its actions at the end (the desktop's PageHeader). */
 @Composable
-fun PageHeader(title: String, modifier: Modifier = Modifier, subtitle: String? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(start = PageGutter + 4.dp, end = 8.dp, top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+fun PageHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+) {
+    // A page reached from Settings (Requests) has Back; the system's back does the same.
+    onBack?.let { androidx.activity.compose.BackHandler(onBack = it) }
+    Row(
+        modifier.fillMaxWidth().padding(start = if (onBack != null) 4.dp else PageGutter + 4.dp, end = 8.dp, top = 12.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        onBack?.let {
+            IconButton(onClick = it) {
+                Icon(painterResource(R.drawable.lc_arrow_left), contentDescription = stringResource(R.string.close), modifier = Modifier.size(22.dp))
+            }
+        }
         Column(Modifier.weight(1f)) {
+            // 24 sp: the page title is the largest text on a page (ui-standard §2.2).
             Text(
                 title,
-                style = MaterialTheme.typography.headlineMedium,
+                style = MaterialTheme.typography.headlineSmall,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() },

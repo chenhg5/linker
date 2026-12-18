@@ -26,6 +26,10 @@
     <string name="home_how">How should Linker work?</string>
     <string name="home_turn_on">Turn on</string>
     <string name="home_turn_off">Turn off</string>
+    <string name="page_loading">Loading…</string>
+    <string name="page_load_failed">Couldn\'t load this page: %1$s</string>
+    <string name="page_retry">Try again</string>
+    <string name="nav_advanced">Advanced</string>
     <string name="home_paused">Direct mode</string>
     <string name="home_fastest">Fastest lines</string>
     <string name="home_welcome_hint">Don\'t have one? Ask your provider for a \"subscription link\" or a \"Clash link\".</string>

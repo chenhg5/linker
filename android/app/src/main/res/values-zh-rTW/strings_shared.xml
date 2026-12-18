@@ -26,6 +26,10 @@
     <string name="home_how">你希望 Linker 怎麼工作？</string>
     <string name="home_turn_on">開啟</string>
     <string name="home_turn_off">關閉</string>
+    <string name="page_loading">正在載入…</string>
+    <string name="page_load_failed">這一頁沒有載入成功：%1$s</string>
+    <string name="page_retry">重新載入</string>
+    <string name="nav_advanced">進階</string>
     <string name="home_paused">直連模式</string>
     <string name="home_fastest">最快的線路</string>
     <string name="home_welcome_hint">還沒有？向你的服務商要一個「訂閱連結」或「Clash 連結」。</string>

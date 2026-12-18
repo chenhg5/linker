@@ -90,6 +90,7 @@ fun SettingsScreen(
     when (page) {
         "rules" -> return RulesScreen(state) { page = null }
         "modules" -> return ModulesScreen(state) { page = null }
+        "requests" -> return RequestsScreen(state, labels) { page = null }
     }
     page?.takeIf { it.startsWith("ovr:") }?.let { return OverridesScreen(state, it.removePrefix("ovr:")) { page = null } }
 
@@ -100,8 +101,6 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         PageHeader(stringResource(R.string.nav_settings))
-
-        state.error?.let { ErrorNote(stringResource(R.string.start_failed, it), Modifier.padding(horizontal = PageGutter)) }
 
         Section(stringResource(R.string.sub_title), stringResource(R.string.sub_subtitle)) {
             val subs = state.subscriptions
@@ -152,17 +151,21 @@ fun SettingsScreen(
 
         Section(stringResource(R.string.per_app_title)) { PerAppSection(state, labels) }
 
-        // Rules and modules, read only: edited on the desktop.
-        Section(null) {
-            NavRow(stringResource(R.string.rules_title), icon = R.drawable.lc_list_ordered) { page = "rules" }
-            RowDivider(50.dp)
-            NavRow(stringResource(R.string.mod_title), icon = R.drawable.lc_puzzle) { page = "modules" }
-        }
 
         Section(stringResource(R.string.auto_title)) { AutoConnectSection(state) }
 
         Section(stringResource(R.string.set_theme)) {
             AppearanceSection(state, mode, onMode)
+        }
+
+        // Advanced, as on the desktop: Requests, and the rules and modules,
+        // read only (edited on a computer).
+        Section(stringResource(R.string.nav_advanced)) {
+            NavRow(stringResource(R.string.nav_requests), icon = R.drawable.lc_radio) { page = "requests" }
+            RowDivider(50.dp)
+            NavRow(stringResource(R.string.rules_title), icon = R.drawable.lc_list_ordered) { page = "rules" }
+            RowDivider(50.dp)
+            NavRow(stringResource(R.string.mod_title), icon = R.drawable.lc_puzzle) { page = "modules" }
         }
 
         Section(stringResource(R.string.onb_reopen)) {

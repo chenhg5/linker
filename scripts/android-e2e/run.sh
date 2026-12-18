@@ -247,7 +247,16 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 	# Requests: Tokyo is unreachable, so a request through it fails and the
 	# Failed filter shows it with its reason.
 	fetch > /dev/null
-	if python3 "$HERE/ui.py" tap Requests && sleep 3; then
+	# Requests is under Settings → Advanced, as on the desktop.
+	open_requests() {
+		python3 "$HERE/ui.py" tap Settings && sleep 2 || return 1
+		for _ in 1 2 3 4 5 6; do
+			python3 "$HERE/ui.py" has Requests && break
+			adb shell input swipe 540 1600 540 900 300; sleep 1
+		done
+		python3 "$HERE/ui.py" tap Requests && sleep 3
+	}
+	if open_requests; then
 		shot 6-requests
 		# The emulator's own background traffic fills the list: find ours
 		# with search, as a person would.
@@ -268,8 +277,13 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 			adb shell input keyevent KEYCODE_MOVE_END $(printf 'KEYCODE_DEL %.0s' $(seq 24))
 		done
 		echo "search typed: $search_typed"
-		# Search closes the keyboard, which would cover the bottom bar.
-		adb shell input keyevent KEYCODE_ENTER; sleep 3
+		# Close the keyboard, which would cover the list, with Back only
+		# while it shows: Enter could press the focused Back arrow, and Back
+		# without a keyboard leaves the page.
+		if adb shell dumpsys input_method 2> /dev/null | grep -q "mInputShown=true"; then
+			adb shell input keyevent KEYCODE_BACK
+		fi
+		sleep 3
 		wait_has "203.0.113.5:18080" && ok "Requests: search finds the request" || bad "Requests: request missing"
 		python3 "$HERE/ui.py" tap Failed && sleep 3
 		wait_has "203.0.113.5:18080" && ok "Requests: the failed request is under Failed" || bad "Requests: no failed request"
@@ -283,6 +297,9 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 		else
 			bad "Requests: details"
 		fi
+		# Back to Settings (the page has Back, as a subpage), at its top.
+		adb shell input keyevent KEYCODE_BACK; sleep 2
+		python3 "$HERE/ui.py" has SUBSCRIPTIONS && ok "Requests: Back returns to Settings" || bad "Requests: Back"
 	else
 		bad "Requests: page"
 	fi
@@ -378,15 +395,16 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 		bad "Settings: no Scan QR code button"
 	fi
 	# Appearance: the accent colour Linker keeps; Sage, then back to Mist blue.
-	for _ in 1 2 3 4 5 6; do
-		python3 "$HERE/ui.py" has "Accent colour" && break
+	# Scroll until the swatches themselves show, not only the title above them.
+	for _ in 1 2 3 4 5 6 7 8; do
+		python3 "$HERE/ui.py" has Sage && break
 		adb shell input swipe 540 1600 540 900 300; sleep 1
 	done
 	if python3 "$HERE/ui.py" tap Sage && sleep 3; then
 		shot 7-appearance-sage
 		python3 "$HERE/ui.py" tap Home && sleep 2 && shot 7-home-sage
 		python3 "$HERE/ui.py" tap Settings && sleep 2
-		for _ in 1 2 3 4 5 6; do
+		for _ in 1 2 3 4 5 6 7 8; do
 			python3 "$HERE/ui.py" has "Mist blue" && break
 			adb shell input swipe 540 1600 540 900 300; sleep 1
 		done
@@ -426,7 +444,7 @@ else
 	bad "Settings: no row for the gone subscription"
 fi
 # Rules and modules, read only, from Settings: scroll until the row shows.
-for _ in 1 2 3 4 5; do
+for _ in 1 2 3 4 5 6 7 8; do
 	python3 "$HERE/ui.py" has Rules && break
 	adb shell input swipe 540 1600 540 900 300; sleep 1
 done
@@ -442,7 +460,8 @@ if python3 "$HERE/ui.py" tap Rules && sleep 3; then
 else
 	bad "Settings: no Rules entry"
 fi
-for _ in 1 2 3; do
+# Settings is back at its top after a subpage: scroll down to Advanced.
+for _ in 1 2 3 4 5 6 7 8; do
 	python3 "$HERE/ui.py" has Modules && break
 	adb shell input swipe 540 1600 540 900 300; sleep 1
 done
