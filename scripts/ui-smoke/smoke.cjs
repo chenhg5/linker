@@ -193,10 +193,15 @@ rules:
     const set = require("node:child_process").spawnSync(BIN, ["--home", home, "web", "password"], { input: `${WEB_PASSWORD}\n` });
     if (set.status !== 0) die(`linker web password failed: ${set.stdout}${set.stderr}`);
   }
+  // A stand-in for Claude Code, found on PATH like the real one: the
+  // assistant can hand chats to it (Linux and macOS only).
+  const fakeBin = path.join(OUT, "fake-bin");
+  fs.mkdirSync(fakeBin, { recursive: true });
+  fs.writeFileSync(path.join(fakeBin, "claude"), FAKE_CLAUDE.replace("ARGS_FILE", JSON.stringify(path.join(OUT, "fake-claude-args.json"))), { mode: 0o755 });
   const daemonArgs = ["--home", home, "daemon", "run", "--addr", `127.0.0.1:${apiPort}`];
   if (WEB) daemonArgs.push("--web-addr", `127.0.0.1:${webPort}`);
   const daemon = spawn(BIN, daemonArgs, {
-    env: { ...process.env, HOME: sourceHome, USERPROFILE: sourceHome, APPDATA: sourceData, XDG_CONFIG_HOME: path.join(sourceHome, ".config"), LINKER_HOME: "", LINKER_SECRETS: "file" /* never a real keychain */, LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest` },
+    env: { ...process.env, HOME: sourceHome, USERPROFILE: sourceHome, APPDATA: sourceData, XDG_CONFIG_HOME: path.join(sourceHome, ".config"), LINKER_HOME: "", LINKER_SECRETS: "file" /* never a real keychain */, LINKER_UPDATE_API: `http://127.0.0.1:${updatesPort}/latest`, PATH: `${fakeBin}${path.delimiter}${process.env.PATH}` },
     stdio: ["ignore", daemonLog, daemonLog],
   });
   let daemonExit;
@@ -2512,6 +2517,21 @@ async function fakeModel() {
 // The setup card first; then, in light and dark at both widths, a question
 // gives tool steps, a reply and a proposal card that changes nothing until
 // applied; once: apply, Undo, and the history.
+// FAKE_CLAUDE answers like `claude -p --output-format stream-json` and
+// keeps its arguments, so the check can see Claude Code's own tools denied.
+const FAKE_CLAUDE = `#!/usr/bin/env node
+const fs = require("fs");
+fs.writeFileSync(ARGS_FILE, JSON.stringify(process.argv.slice(2)));
+let input = "";
+process.stdin.on("data", (d) => (input += d));
+process.stdin.on("end", () => {
+  const line = (v) => process.stdout.write(JSON.stringify(v) + "\\n");
+  line({ type: "system", subtype: "init", session_id: "smoke-session" });
+  line({ type: "assistant", session_id: "smoke-session", message: { content: [{ type: "text", text: "Claude Code here: your rules look fine." }] } });
+  line({ type: "result", subtype: "success", is_error: false, result: "done", session_id: "smoke-session", total_cost_usd: 0.01 });
+});
+`;
+
 async function assistantChecks(browser, base, api, shots) {
   if (WEB) {
     const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "assistant-web");
@@ -2603,6 +2623,39 @@ async function assistantChecks(browser, base, api, shots) {
           await ctx.close();
         }
       }
+    if (process.platform !== "win32") {
+      const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "assistant-claude-code");
+      try {
+        await step(page, problems, shots, "AI assistant: hand chats to Claude Code found on this computer", async () => {
+          await api("DELETE", "/v1/assistant/conversations/all");
+          const st = await api("GET", "/v1/assistant");
+          if (!st.delegates?.some((d) => d.kind === "claude-code")) throw new Error(`Claude Code not found: ${JSON.stringify(st.delegates ?? [])}`);
+          await page.evaluate(() => (location.hash = "agents"));
+          await page.reload();
+          await page.getByRole("button", { name: "Assistant settings" }).first().click();
+          await page.getByText("Set up the assistant").waitFor();
+          await page.getByRole("button", { name: "Claude Code", exact: true }).click();
+          await page.getByText("Linker needs no key").waitFor();
+          await page.getByText(/^Found at .*fake-bin/).waitFor();
+          if (await page.getByText("API key", { exact: true }).isVisible()) throw new Error("Claude Code asks for a key");
+          await page.waitForTimeout(400); // the segmented control's transition
+          await page.screenshot({ path: path.join(shots, "assistant-claude-code-setup.png") });
+          await page.getByRole("button", { name: "Save", exact: true }).click();
+          const box = page.getByRole("textbox", { name: "Ask about your network…" });
+          await box.waitFor();
+          await page.getByText("Claude Code · Claude Code's default").waitFor();
+          await box.fill("Are my rules fine?");
+          await box.press("Enter");
+          await page.getByText("Claude Code here: your rules look fine.").waitFor({ timeout: 15000 });
+          const args = JSON.parse(fs.readFileSync(path.join(OUT, "fake-claude-args.json"), "utf8"));
+          for (const want of ["--disallowedTools", "Bash", "--permission-mode", "dontAsk", "mcp__linker"]) {
+            if (!args.includes(want)) throw new Error(`Claude Code started without ${want}: ${args.join(" ")}`);
+          }
+        });
+      } finally {
+        await ctx.close();
+      }
+    }
   } finally {
     await api("DELETE", "/v1/assistant/conversations/all").catch(() => {});
     await api("PATCH", "/v1/assistant", { provider: "anthropic", model: "", base_url: "" }).catch(() => {});
