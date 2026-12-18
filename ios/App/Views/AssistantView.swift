@@ -497,6 +497,7 @@ private struct ProposalCard: View {
                 footer
             }
             .padding(Space.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.card))
         .clipShape(RoundedRectangle(cornerRadius: Radius.card))

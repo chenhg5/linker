@@ -463,6 +463,7 @@ if python3 "$HERE/ui.py" tap "AI assistant" && wait_has "Set up the assistant" 1
 			if wait_has Applied 15; then
 				sleep 1
 				[ "$(assistant_rule)" -ge 1 ] && ok "assistant: Apply adds the rule" || bad "assistant: Applied but no rule in the profile"
+				python3 "$HERE/ui.py" has "Rule added at position 0" && ok "assistant: the applied card says what was done" || bad "assistant: applied card title"
 				shot 13-assistant-applied-light
 				night yes; shot 13-assistant-applied-dark; night no
 			else

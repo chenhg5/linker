@@ -47,11 +47,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -162,18 +169,60 @@ private fun named(context: Context, name: String, vararg args: Any): String? {
 // A card's title: past tense once applied; until then what Apply will do
 // (as on the desktop's card: proposedText in web/src/errors.ts).
 private fun proposalTitle(context: Context, p: AsstProposal): String {
-    val past = if (p.titleCode.isNotEmpty()) named(context, "chg_" + p.titleCode.replace('.', '_')) ?: p.title else p.title
+    val past = if (p.titleCode.isNotEmpty()) filled(context, "chg_" + p.titleCode.replace('.', '_'), p.titleArgs) ?: p.title else p.title
     if (p.status == "applied") return past
     var code = p.titleCode
     if ((code == "rule.added" || code == "rule.added_replacing") && p.titleArgs["pos"] == "0") code += "_top"
     if (code.isNotEmpty()) {
-        val res = "asst_will_" + code.replace('.', '_')
-        val names = named(context, res + "__args")?.split(',') ?: emptyList()
-        if (names.all { it in p.titleArgs }) {
-            named(context, res, *names.map { p.titleArgs.getValue(it) }.toTypedArray())?.let { return it }
-        }
+        filled(context, "asst_will_" + code.replace('.', '_'), p.titleArgs)?.let { return it }
     }
     return context.getString(R.string.asst_will_other, past)
+}
+
+// filled is the text named res with the named arguments it takes (their
+// names come with it, as res__args), or null without one of them.
+private fun filled(context: Context, res: String, args: Map<String, String>): String? {
+    val names = named(context, res + "__args")?.split(',')?.filter { it.isNotEmpty() } ?: emptyList()
+    if (!names.all { it in args }) return null
+    return named(context, res, *names.map { args.getValue(it) }.toTypedArray())
+}
+
+// markdown is the little Markdown the assistant writes (as the desktop's
+// Markdownish): **bold**, *italic*, `code`, and "- " list items.
+private fun markdown(text: String, codeBg: Color): AnnotatedString = buildAnnotatedString {
+    text.lines().forEachIndexed { i, raw ->
+        if (i > 0) append('\n')
+        var line = raw
+        val bullet = Regex("""^(\s*)[-*] (.*)$""").find(line)
+        if (bullet != null) {
+            append(bullet.groupValues[1] + "• ")
+            line = bullet.groupValues[2]
+        }
+        var k = 0
+        while (k < line.length) {
+            when {
+                line.startsWith("**", k) && line.indexOf("**", k + 2) > k + 2 -> {
+                    val end = line.indexOf("**", k + 2)
+                    withStyle(SpanStyle(fontWeight = FontWeight.SemiBold)) { append(line.substring(k + 2, end)) }
+                    k = end + 2
+                }
+                line[k] == '`' && line.indexOf('`', k + 1) > k + 1 -> {
+                    val end = line.indexOf('`', k + 1)
+                    withStyle(SpanStyle(fontFamily = FontFamily.Monospace, background = codeBg)) { append(line.substring(k + 1, end)) }
+                    k = end + 1
+                }
+                line[k] == '*' && k + 1 < line.length && line[k + 1] != ' ' && line.indexOf('*', k + 1) > k + 1 -> {
+                    val end = line.indexOf('*', k + 1)
+                    withStyle(SpanStyle(fontStyle = FontStyle.Italic)) { append(line.substring(k + 1, end)) }
+                    k = end + 1
+                }
+                else -> {
+                    append(line[k])
+                    k++
+                }
+            }
+        }
+    }
 }
 
 private fun lang(): String {
@@ -375,7 +424,7 @@ private fun EventRow(e: AsstEvent, primary: Boolean, onApply: (AsstProposal) -> 
                 modifier = Modifier.widthIn(max = 300.dp).background(c.panel, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
-        "text" -> Text(e.text, style = MaterialTheme.typography.bodyMedium)
+        "text" -> Text(markdown(e.text, c.soft.copy(alpha = 0.25f)), style = MaterialTheme.typography.bodyMedium)
         "tool" -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Box(Modifier.size(5.dp).background(if (e.toolStatus == "error") c.bad else c.soft, CircleShape))
             Text(
