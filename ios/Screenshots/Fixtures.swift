@@ -155,4 +155,36 @@ extension Fixtures {
         }
         return events
     }
+
+    /// Data usage: 31 days and three months, and a week's series by line.
+    static let usage: UsageInfo = {
+        let days = (0 ..< 31).map { i -> String in
+            let date = DataUsageView.localDate(i - 30)
+            let down = 300_000_000 + (i * 7919 % 9) * 120_000_000
+            let up = down / 12
+            return "{\"date\": \"\(date)\", \"up\": \(up), \"down\": \(down)}"
+        }.joined(separator: ",")
+        let month = String(DataUsageView.localDate().prefix(7))
+        return decode("""
+        {"days": [\(days)],
+         "months": [{"date": "2026-10", "up": 1800000000, "down": 21000000000},
+                    {"date": "2026-11", "up": 2100000000, "down": 26500000000},
+                    {"date": "\(month)", "up": 1400000000, "down": 17200000000}]}
+        """)
+    }()
+
+    static let usageSeries: UsageSeries = {
+        let buckets = (0 ..< 7).map { "\"\(DataUsageView.localDate($0 - 6))\"" }.joined(separator: ",")
+        let points = (0 ..< 7).map { i in "{\"up\": \(60_000_000 + i * 9_000_000), \"down\": \(700_000_000 + (i * 37 % 5) * 210_000_000)}" }.joined(separator: ",")
+        let series = "[" + points + "]"
+        return decode("""
+        {"by": "line", "range": "7d", "buckets": [\(buckets)], "total": \(series), "up": 620000000, "down": 7400000000,
+         "items": [
+           {"name": "🇯🇵 Tokyo 01", "up": 310000000, "down": 3900000000, "series": \(series)},
+           {"name": "🇺🇸 Los Angeles 01", "up": 140000000, "down": 1700000000, "series": \(series)},
+           {"name": "DIRECT", "up": 90000000, "down": 1100000000, "series": \(series)},
+           {"name": "🇭🇰 Hong Kong 01", "up": 50000000, "down": 480000000, "series": \(series)},
+           {"name": "other", "other": true, "up": 30000000, "down": 220000000, "series": \(series)}]}
+        """)
+    }()
 }

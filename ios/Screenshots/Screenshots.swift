@@ -33,7 +33,8 @@ final class Screenshots: XCTestCase {
         case .connected:
             m.useFixture(status: Fixtures.status(running: true), traffic: Fixtures.traffic(running: true), delays: Fixtures.delays,
                          regions: Fixtures.regions, nodes: Fixtures.nodes, subscriptions: Fixtures.subscriptions, requests: Fixtures.requests,
-                         sites: Fixtures.sites, rules: Fixtures.rules, modules: [], tab: tab)
+                         sites: Fixtures.sites, rules: Fixtures.rules, modules: [], usage: Fixtures.usage,
+                         usageSeries: Fixtures.usageSeries, tab: tab)
         case .untested:
             m.useFixture(status: Fixtures.status(running: true), traffic: Fixtures.traffic(running: true), regions: Fixtures.regions,
                          nodes: Fixtures.nodes, tab: tab)
@@ -112,6 +113,7 @@ final class Screenshots: XCTestCase {
         try await shoot("12-policy-groups", { _ in NavigationStack { PolicyGroupsView() } }, model: { self.model(.connected) })
         try await shoot("13-group", { _ in NavigationStack { GroupView(name: "Auto") } }, model: { self.model(.connected) })
         try await shoot("14-rules", { _ in NavigationStack { RulesView() } }, model: { self.model(.connected) })
+        try await shoot("18-data-usage", { _ in NavigationStack { DataUsageView() } }, model: { self.model(.connected) })
         try await shoot("15-add-subscription", { _ in AddSubscriptionView() }, model: { self.model(.connected) })
         try await shoot("16-add-lines", { _ in PasteLinesView() }, model: { self.model(.connected) })
         try await shoot("17-scan-qr", { _ in ScanQRView { _ in } }, model: { self.model(.connected) })

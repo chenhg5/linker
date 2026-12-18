@@ -52,6 +52,11 @@ struct SettingsView: View {
                 // The desktop's AI assistant page, as a row (docs/assistant.md).
                 Section {
                     NavigationLink {
+                        DataUsageView()
+                    } label: {
+                        SettingsLabel(Words.ui("nav.stats"), icon: "chart.bar")
+                    }
+                    NavigationLink {
                         AssistantView()
                     } label: {
                         SettingsLabel(Words.ui("ag.title"), icon: "sparkles")

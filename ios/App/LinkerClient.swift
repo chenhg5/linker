@@ -619,3 +619,53 @@ struct RuleListUpdateResult: Decodable {
     var rules: Int?
     var error: String?
 }
+
+// MARK: Data usage (GET /v1/stats, GET /v1/stats/series)
+
+/// Data used per day (the last N days) and per month, oldest first.
+struct UsageInfo: Decodable {
+    var days: [UsageDay]
+    var months: [UsageDay]
+}
+
+/// One day (2006-01-02) or month (2006-01), split by line (vias).
+struct UsageDay: Decodable {
+    var date: String
+    var up: Int64
+    var down: Int64
+    var vias: [UsageItem]?
+}
+
+struct UsageItem: Decodable {
+    var name: String
+    var up: Int64
+    var down: Int64
+}
+
+/// Data used over time by line: buckets are hours of today
+/// (2006-01-02T15) or days (2006-01-02), oldest first; total and each
+/// item's series line up with them. Items are largest first, then at most
+/// one with other: true (the rest).
+struct UsageSeries: Decodable {
+    var by: String
+    var range: String
+    var buckets: [String]
+    var total: [UsagePoint]
+    var up: Int64
+    var down: Int64
+    var items: [UsageSeriesItem]
+}
+
+struct UsagePoint: Decodable {
+    var up: Int64
+    var down: Int64
+}
+
+struct UsageSeriesItem: Decodable {
+    var name: String
+    var label: String?
+    var up: Int64
+    var down: Int64
+    var series: [UsagePoint]
+    var other: Bool?
+}
