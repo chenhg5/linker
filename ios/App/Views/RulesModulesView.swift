@@ -57,6 +57,7 @@ struct RulesView: View {
         .quietSearch(text: $query, prompt: Words.ui("phone.searchRules"))
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("rules.title"))
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.loadRules() }
         .onAppear { model.loadRules() }
     }
@@ -173,6 +174,7 @@ struct ModulesView: View {
         .linkerList()
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("mod.title"))
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.loadModules() }
         .onAppear { model.loadModules() }
     }
@@ -245,6 +247,7 @@ private struct ModuleDetail: View {
         .linkerList()
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(module.name)
+        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// Where rules naming a policy Linker does not have go.

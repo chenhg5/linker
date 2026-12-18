@@ -212,6 +212,7 @@ struct LinesView: View {
                     }
                 }
                 .navigationTitle(Words.ui("loc.title"))
+                .navigationBarTitleDisplayMode(.inline)
                 .onAppear {
                     model.loadNodes()
                     model.loadRegions()

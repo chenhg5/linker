@@ -97,6 +97,7 @@ alerts and anything drawn before the accent is known.
 
 ## Screens
 
+- **Titles:** every page has an inline navigation title (Home has none), with its toolbar buttons on the same row; no large titles, which looked out of place next to the compact Home ([ui-standard.md §5.2](design/ui-standard.md#52-what-adapts)).
 - **Tab bar:** Home, Lines, Sites, Settings, the desktop's main pages and
   names (`nav.*`), tinted with the accent. Requests, Subscriptions, Policy
   groups, Rules and Modules are rows in Settings > Advanced
