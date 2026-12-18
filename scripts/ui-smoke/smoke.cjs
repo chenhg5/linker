@@ -277,6 +277,7 @@ rules:
     await ruleSets(browser, base, api, shots);
     await listenersAndSubRules(browser, base, api, shots);
     await desktopGateway(browser, base, api, shots);
+    await assistantChecks(browser, base, api, shots);
     if (fs.readFileSync(sourceFile, "utf8") !== sourceBody || fs.statSync(sourceFile).mtimeMs !== sourceMTime) bad("migration source stays read-only", "source bytes or modification time changed");
     else ok("migration source stays read-only");
     if (ALL_SHOTS) await sidebarShots(browser, base, shots);
@@ -2471,6 +2472,140 @@ async function ruleSets(browser, base, api, shots) {
 // says enhanced mode is needed (the smoke profile has none); the working
 // state, with the values a phone sets, is drawn from a stubbed /v1/lan in
 // both themes and widths. Turned off again at the end.
+// fakeModel is an OpenAI-compatible model service on a local port for the
+// assistant checks: asked something, it looks where the site goes
+// (explain_route), proposes a rule (add_rule), then says to apply the card.
+async function fakeModel() {
+  const server = http.createServer((req, res) => {
+    let body = "";
+    req.on("data", (c) => (body += c));
+    req.on("end", () => {
+      let msgs = [];
+      try {
+        msgs = JSON.parse(body).messages || [];
+      } catch {
+        // an empty request is answered like a first one
+      }
+      const last = msgs[msgs.length - 1] || {};
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      const send = (v) => res.write(`data: ${JSON.stringify(v)}\n\n`);
+      const call = (name, args) =>
+        send({ choices: [{ index: 0, delta: { tool_calls: [{ index: 0, id: `call_${Date.now()}`, type: "function", function: { name, arguments: JSON.stringify(args) } }] } }] });
+      if (last.role === "user") {
+        send({ choices: [{ index: 0, delta: { content: "Let me check where it goes." } }] });
+        call("explain_route", { host: "assist-smoke.example" });
+      } else if (last.role === "tool" && String(last.content).includes('"proposal"')) {
+        send({ choices: [{ index: 0, delta: { content: "**Checked.** Apply the card to send `assist-smoke.example` direct:\n\n- it adds one rule\n- Undo puts it back" } }] });
+      } else {
+        call("add_rule", { rule: "DOMAIN-SUFFIX,assist-smoke.example,DIRECT" });
+      }
+      send({ choices: [{ index: 0, delta: {}, finish_reason: "stop" }] });
+      send({ choices: [], usage: { prompt_tokens: 1200, completion_tokens: 40 } });
+      res.end("data: [DONE]\n\n");
+    });
+  });
+  const port = await listen(server);
+  return { server, base: `http://127.0.0.1:${port}/v1` };
+}
+
+// assistantChecks: the AI assistant page against a local stand-in model.
+// The setup card first; then, in light and dark at both widths, a question
+// gives tool steps, a reply and a proposal card that changes nothing until
+// applied; once: apply, Undo, and the history.
+async function assistantChecks(browser, base, api, shots) {
+  if (WEB) {
+    const { ctx, page, problems } = await newPage(browser, base, "light", 1100, () => "assistant-web");
+    await step(page, problems, shots, "AI assistant on the LAN web page: off until the router allows it", async () => {
+      await page.evaluate(() => (location.hash = "agents"));
+      await page.reload();
+      await page.getByText("The assistant is off on this web page").waitFor();
+    });
+    await ctx.close();
+    return;
+  }
+  const model = await fakeModel();
+  const rules = async () => JSON.stringify(await api("GET", "/v1/rules"));
+  try {
+    for (const theme of THEMES)
+      for (const width of WIDTHS) {
+        const first = theme === THEMES[0] && width === WIDTHS[0];
+        const { ctx, page, problems } = await newPage(browser, base, theme, width, () => `assistant-${theme}-${width}`);
+        try {
+          if (first)
+            await step(page, problems, shots, "AI assistant: the setup card until a model is set; then the chat", async () => {
+              await api("DELETE", "/v1/assistant/conversations/all");
+              await api("PATCH", "/v1/assistant", { provider: "anthropic", model: "" });
+              await page.evaluate(() => (location.hash = "agents"));
+              await page.reload();
+              await page.getByText("Set up the assistant").waitFor();
+              await page.screenshot({ path: path.join(shots, `assistant-setup-${theme}-${width}.png`) });
+              await api("PATCH", "/v1/assistant", { provider: "openai", base_url: model.base, model: "smoke-model" });
+              const st = await api("GET", "/v1/assistant");
+              if (!st.ready || st.key_set) throw new Error(`not ready: ${JSON.stringify(st)}`);
+            });
+          await step(page, problems, shots, `AI assistant: a question gives steps, a reply and a proposal that changes nothing yet (${theme}, ${width})`, async () => {
+            await api("DELETE", "/v1/assistant/conversations/all");
+            await page.evaluate(() => localStorage.removeItem("linker.assistant.conversation"));
+            await page.evaluate(() => (location.hash = "agents"));
+            await page.reload();
+            const box = page.getByRole("textbox", { name: "Ask about your network…" });
+            await box.waitFor();
+            await page.getByText("What can I help with?").waitFor();
+            await box.fill("Send assist-smoke.example direct, my key is sk-test-0123456789abcdefABCDEF");
+            await box.press("Enter");
+            const card = page.locator("[data-proposal]");
+            await card.waitFor({ timeout: 15000 });
+            await page.getByText("Apply the card to send").waitFor();
+            await page.getByText("1 link or key kept on this computer").waitFor();
+            if (!(await card.textContent()).includes("assist-smoke.example")) throw new Error("the card does not show the rule");
+            if ((await rules()).includes("assist-smoke.example")) throw new Error("the proposal changed the rules before it was applied");
+            const o = await overflow(page);
+            if (o.length) throw new Error(`sideways scroll: ${o.join(", ")}`);
+            await page.screenshot({ path: path.join(shots, `assistant-proposal-${theme}-${width}.png`) });
+          });
+          if (first)
+            await step(page, problems, shots, "AI assistant: apply the card, Undo it; the history lists the chat", async () => {
+              const card = page.locator("[data-proposal]");
+              await card.getByRole("button", { name: "Apply", exact: true }).click();
+              await card.getByText("Applied").waitFor();
+              await until(async () => (await rules()).includes("DOMAIN-SUFFIX,assist-smoke.example,DIRECT"), "rule applied");
+              await page.screenshot({ path: path.join(shots, `assistant-applied-${theme}-${width}.png`) });
+              // Undo restores the recovery point saved before the change. A
+              // restore is checked as a whole, and earlier checks leave state
+              // it refuses (a saved choice a group no longer has): then Undo
+              // says why it can't, which counts too.
+              const seen = [];
+              page.on("response", (r) => r.url().includes("/v1/profile/restore") && seen.push(`${r.status()} ${new URL(r.url()).pathname}`));
+              await card.getByRole("button", { name: "Undo" }).click();
+              const undone = await until(async () => {
+                if (!(await rules()).includes("assist-smoke.example")) return "undone";
+                const why = await page.locator(".border-bad").allTextContents().catch(() => []);
+                return why.find((x) => x.trim() !== "");
+              }, "Undo removes the rule or says why it can't", 60000).catch((e) => {
+                throw new Error(`${e.message} (restore requests: ${seen.join(", ") || "none"})`);
+              });
+              if (undone !== "undone") await api("POST", "/v1/rules/remove", { rule: "DOMAIN-SUFFIX,assist-smoke.example,DIRECT", if_exists: true });
+              await page.getByRole("button", { name: "History" }).click();
+              const dialog = page.getByRole("dialog");
+              await dialog.getByText("Send assist-smoke.example direct").waitFor();
+              if ((await dialog.textContent()).includes("0123456789abcdef")) throw new Error("the history shows the pasted key");
+              await page.keyboard.press("Escape");
+              await page.getByRole("button", { name: "Assistant settings" }).first().click();
+              await page.getByText("Set up the assistant").waitFor();
+              await page.getByRole("button", { name: "Cancel" }).click();
+              await page.getByRole("textbox", { name: "Ask about your network…" }).waitFor();
+            });
+        } finally {
+          await ctx.close();
+        }
+      }
+  } finally {
+    await api("DELETE", "/v1/assistant/conversations/all").catch(() => {});
+    await api("PATCH", "/v1/assistant", { provider: "anthropic", model: "", base_url: "" }).catch(() => {});
+    model.server.close();
+  }
+}
+
 async function desktopGateway(browser, base, api, shots) {
   const lan = await api("GET", "/v1/lan");
   if (!lan.desktop_gateway?.supported || lan.gateway?.supported) return;

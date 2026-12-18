@@ -909,6 +909,104 @@ function blobBase64(b: Blob): Promise<string> {
 
 // timeoutMs, when set, gives up on a request that gets no answer (a stuck
 // daemon), failing with a TypeError like a network error.
+
+// ---- AI assistant (docs/assistant.md) ----
+
+export interface AssistantModel {
+  provider: string;
+  id: string;
+  name: string;
+  input_usd_mtok?: number;
+  output_usd_mtok?: number;
+  default?: boolean;
+}
+
+export interface AssistantUsage {
+  month?: string;
+  input: number;
+  output: number;
+  cache_read?: number;
+  cache_write?: number;
+  cost_estimate?: number;
+}
+
+export interface AssistantInfo {
+  enabled: boolean;
+  provider: "anthropic" | "openai" | string;
+  model: string;
+  base_url?: string;
+  effort?: string;
+  key_set: boolean;
+  key_sets: Record<string, boolean>;
+  ready: boolean;
+  budget_usd_month?: number;
+  lan_web: boolean;
+  usage: AssistantUsage;
+  models: AssistantModel[];
+  store?: string;
+}
+
+export interface AssistantSettings {
+  enabled?: boolean;
+  provider?: string;
+  model?: string;
+  base_url?: string;
+  effort?: string;
+  budget_usd_month?: number;
+  lan_web?: boolean;
+}
+
+export interface AssistantProposal {
+  id: string;
+  conversation: string;
+  tool: string;
+  args: Record<string, unknown>;
+  class: "change" | "destructive" | string;
+  title: string;
+  title_code?: string;
+  title_args?: Record<string, string>;
+  preview?: Change & { changes?: { action: string; kind: string; name: string }[]; changes_more?: number; [k: string]: unknown };
+  dry_run: boolean;
+  untrusted?: boolean;
+  status: "pending" | "applied" | "rejected" | "expired" | "failed" | string;
+  result?: Change & { [k: string]: unknown };
+  error?: ApiError;
+  backup_id?: string;
+  created_at: string;
+  done_at?: string;
+}
+
+export interface AssistantEvent {
+  id: number;
+  seq: number;
+  time: string;
+  type: "user" | "text" | "tool" | "proposal" | "usage" | "note" | "error" | "done" | string;
+  text?: string;
+  tool?: { id: string; name: string; args?: Record<string, unknown>; status: "running" | "done" | "error" | string; error?: string };
+  proposal?: AssistantProposal;
+  usage?: AssistantUsage;
+  code?: string;
+  args?: Record<string, string>;
+  message?: string;
+  stop?: string;
+}
+
+export interface AssistantConversationInfo {
+  id: string;
+  title: string;
+  provider: string;
+  model: string;
+  created_at: string;
+  updated_at: string;
+  running: boolean;
+  pending: number;
+}
+
+export interface AssistantConversation extends AssistantConversationInfo {
+  events: AssistantEvent[];
+  seq: number;
+}
+
 async function call<T>(method: string, path: string, body?: unknown, timeoutMs?: number): Promise<T> {
   const ctl = timeoutMs ? new AbortController() : undefined;
   const timer = ctl && setTimeout(() => ctl.abort(), timeoutMs);
@@ -1049,6 +1147,19 @@ export const api = {
   setVia: (name: string, via: string) => call<Change>("POST", "/v1/nodes/via", { name, via }),
   routeApp: (name: string, via: string, tmp: Temporary = {}) => call<Change>("POST", "/v1/apps/route", { name, via, ...tmp }),
   temporary: () => call<{ rules: TempRule[] }>("GET", "/v1/temporary"),
+  assistant: () => call<AssistantInfo>("GET", "/v1/assistant"),
+  setAssistant: (p: AssistantSettings) => call<Change>("PATCH", "/v1/assistant", p),
+  setAssistantKey: (provider: string, key: string, dry_run = false) => call<Change>("POST", "/v1/assistant/key", { provider, key, dry_run }, 90000),
+  removeAssistantKey: (provider: string) => call<Change>("DELETE", `/v1/assistant/key?provider=${encodeURIComponent(provider)}`),
+  assistantConversations: () => call<AssistantConversationInfo[]>("GET", "/v1/assistant/conversations"),
+  askAssistant: (text: string, lang: string, conversation?: string) =>
+    call<{ conversation: string; seq: number; handles?: number }>("POST", "/v1/assistant/conversations", { text, lang, conversation }),
+  assistantConversation: (id: string, after = 0, wait = 0) =>
+    call<AssistantConversation>("GET", `/v1/assistant/conversations/${encodeURIComponent(id)}?after=${after}&wait=${wait}`, undefined, (wait + 15) * 1000),
+  cancelAssistant: (id: string) => call<{ cancelled: boolean }>("POST", `/v1/assistant/conversations/${encodeURIComponent(id)}/cancel`, {}),
+  removeAssistantConversation: (id: string) => call<{ removed: number }>("DELETE", `/v1/assistant/conversations/${encodeURIComponent(id)}`),
+  applyProposal: (id: string) => call<{ proposal: AssistantProposal; result?: Change }>("POST", `/v1/assistant/proposals/${encodeURIComponent(id)}/apply`, {}, 120000),
+  rejectProposal: (id: string) => call<AssistantProposal>("POST", `/v1/assistant/proposals/${encodeURIComponent(id)}/reject`, {}),
   modules: () => call<{ modules: ModuleInfo[] }>("GET", "/v1/modules"),
   previewModule: (src: ModuleSource) => call<ModulePreview>("POST", "/v1/modules/preview", src),
   applyModule: (preview_id: string) => call<Change>("POST", "/v1/modules/apply", { preview_id }),

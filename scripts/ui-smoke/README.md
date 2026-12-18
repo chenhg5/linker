@@ -61,6 +61,14 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   starts it, the switch cannot turn on, and Home points to Settings. (Where
   the app can install it but fails, a message says why and the switch
   settles off.)
+- The AI assistant against a stand-in model on a local port (OpenAI-compatible,
+  so no key): the setup card until a model is set; in light and dark at both
+  widths a question gives a tool step, a reply and a proposal card that
+  changes no rule until applied, with a pasted key kept on this computer;
+  once: Apply adds the rule, Undo removes it, History lists the chat without
+  the key, and the settings open and close. With `UI_SMOKE_WEB=1` the page
+  says the assistant is off on the router's web page. `assistant-setup-*.png`,
+  `assistant-proposal-*.png` and `assistant-applied-*.png` are always kept.
 
 Output: one `PASS`/`FAIL` line per check and `RESULT pass=N fail=M`; exit
 code 1 on any failure, 2 when it cannot start. `UI_SMOKE_DIR` gets
