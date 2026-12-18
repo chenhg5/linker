@@ -297,9 +297,9 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 		else
 			bad "Requests: details"
 		fi
-		# Back to Settings (the page has Back, as a subpage).
+		# Back to Settings (the page has Back, as a subpage), at its top.
 		adb shell input keyevent KEYCODE_BACK; sleep 2
-		python3 "$HERE/ui.py" has ADVANCED && ok "Requests: Back returns to Settings" || bad "Requests: Back"
+		python3 "$HERE/ui.py" has SUBSCRIPTIONS && ok "Requests: Back returns to Settings" || bad "Requests: Back"
 	else
 		bad "Requests: page"
 	fi
