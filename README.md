@@ -16,7 +16,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/linker-home-en.png" width="1000" alt="Linker desktop home showing live traffic, the selected route, network health and app connections." />
+  <img src="docs/assets/linker-hero-en.webp" width="1000" alt="Linker on the desktop and on iPhone: the desktop home with live traffic, the selected route, network health and app connections, beside the iPhone home and data usage screens." />
   <br />
   <sub>Linker home · demo data</sub>
 </p>
