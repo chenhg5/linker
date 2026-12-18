@@ -31,6 +31,11 @@
 "asst.card.notNow" = "暫不";
 "asst.card.rejected" = "已拒絕";
 "asst.card.untrusted" = "這是助手在讀取訂閱、請求記錄或記錄中的資料後提出的建議。請確認這是你要的。";
+"asst.cc.body" = "把對話交給這台電腦上的 Claude Code。它使用你在 Claude Code 中的登入和方案，Linker 不需要金鑰。Claude Code 只能使用 Linker 的工具（不能執行指令、不能讀寫檔案），每個變更仍是一張由你套用的卡片。";
+"asst.cc.found" = "位於 {path}";
+"asst.cc.missing" = "這台電腦上沒有安裝 Claude Code。用它自己的安裝程式安裝，在終端機執行 claude 登入，然後回到這裡。";
+"asst.cc.modelDefault" = "Claude Code 的預設模型";
+"asst.cc.privacy" = "你輸入的內容和 Linker 的狀態（線路和策略群組名稱、規則、請求記錄中的網站、延遲、記錄）會透過 Claude Code 傳送給 Anthropic。密碼、金鑰、伺服器位址和訂閱位址絕不會傳送。Claude Code 也會載入你自己的 hooks、CLAUDE.md 檔案和外掛。";
 "asst.checkKey" = "檢查金鑰";
 "asst.deleteAll" = "刪除所有對話";
 "asst.deleteChat" = "刪除對話";
@@ -60,6 +65,7 @@
 "asst.placeholder" = "問問你的網路…";
 "asst.privacy" = "你輸入的內容和 Linker 的狀態（線路和策略群組名稱、規則、請求記錄中的網站、延遲、記錄）會傳送給模型服務。密碼、金鑰、伺服器位址和訂閱位址絕不會傳送。";
 "asst.providerAnthropic" = "Anthropic（Claude）";
+"asst.providerClaudeCode" = "Claude Code";
 "asst.providerOpenAI" = "OpenAI 相容";
 "asst.removeKey" = "刪除金鑰";
 "asst.save" = "儲存";

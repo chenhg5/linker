@@ -31,6 +31,11 @@
 "asst.card.notNow" = "暂不";
 "asst.card.rejected" = "已拒绝";
 "asst.card.untrusted" = "这是助手在读取订阅、请求记录或日志中的数据后提出的建议。请确认这是你要的。";
+"asst.cc.body" = "把对话交给这台电脑上的 Claude Code。它使用你在 Claude Code 中的登录和套餐，Linker 不需要密钥。Claude Code 只能使用 Linker 的工具（不能运行命令、不能读写文件），每个更改仍是一张由你应用的卡片。";
+"asst.cc.found" = "位于 {path}";
+"asst.cc.missing" = "这台电脑上没有安装 Claude Code。用它自己的安装程序安装，在终端运行 claude 登录，然后回到这里。";
+"asst.cc.modelDefault" = "Claude Code 的默认模型";
+"asst.cc.privacy" = "你输入的内容和 Linker 的状态（线路和策略组名称、规则、请求记录中的网站、延迟、日志）会通过 Claude Code 发送给 Anthropic。密码、密钥、服务器地址和订阅地址绝不会发送。Claude Code 也会加载你自己的 hooks、CLAUDE.md 文件和插件。";
 "asst.checkKey" = "检查密钥";
 "asst.deleteAll" = "删除所有对话";
 "asst.deleteChat" = "删除对话";
@@ -60,6 +65,7 @@
 "asst.placeholder" = "问问你的网络…";
 "asst.privacy" = "你输入的内容和 Linker 的状态（线路和策略组名称、规则、请求记录中的网站、延迟、日志）会发送给模型服务。密码、密钥、服务器地址和订阅地址绝不会发送。";
 "asst.providerAnthropic" = "Anthropic（Claude）";
+"asst.providerClaudeCode" = "Claude Code";
 "asst.providerOpenAI" = "OpenAI 兼容";
 "asst.removeKey" = "删除密钥";
 "asst.save" = "保存";

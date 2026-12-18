@@ -285,6 +285,12 @@
     <string name="asst_setup_body">它使用你選擇的模型服務和你自己的 API 金鑰，費用由該服務向你收取。</string>
     <string name="asst_provider_anthropic">Anthropic（Claude）</string>
     <string name="asst_provider_open_ai">OpenAI 相容</string>
+    <string name="asst_provider_claude_code">Claude Code</string>
+    <string name="asst_cc_body">把對話交給這台電腦上的 Claude Code。它使用你在 Claude Code 中的登入和方案，Linker 不需要金鑰。Claude Code 只能使用 Linker 的工具（不能執行指令、不能讀寫檔案），每個變更仍是一張由你套用的卡片。</string>
+    <string name="asst_cc_found">位於 %1$s</string>
+    <string name="asst_cc_missing">這台電腦上沒有安裝 Claude Code。用它自己的安裝程式安裝，在終端機執行 claude 登入，然後回到這裡。</string>
+    <string name="asst_cc_model_default">Claude Code 的預設模型</string>
+    <string name="asst_cc_privacy">你輸入的內容和 Linker 的狀態（線路和策略群組名稱、規則、請求記錄中的網站、延遲、記錄）會透過 Claude Code 傳送給 Anthropic。密碼、金鑰、伺服器位址和訂閱位址絕不會傳送。Claude Code 也會載入你自己的 hooks、CLAUDE.md 檔案和外掛。</string>
     <string name="asst_base_url">位址</string>
     <string name="asst_base_url_hint">例如 https://api.deepseek.com/v1，或本機 Ollama 的 http://127.0.0.1:11434/v1。</string>
     <string name="asst_model">模型</string>

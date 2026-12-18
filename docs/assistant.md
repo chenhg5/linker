@@ -31,6 +31,8 @@ Calls to the model service go through Linker's own proxy while Linker is on, so 
 
 If Claude Code is installed on this computer, the assistant can hand chats to it instead: it uses Claude Code's own sign-in and plan, so Linker needs no key.
 
+In the app: **AI assistant → Set up** (or the settings button in the chat) shows a **Claude Code** choice once Linker finds it, with the model (Claude Code's default, Sonnet, Opus or Haiku). Or from a terminal:
+
 ```bash
 linker assistant set --provider claude-code
 ```

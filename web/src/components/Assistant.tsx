@@ -113,7 +113,9 @@ function SetupCard({ info, onSaved, onClose }: { info: AssistantInfo; onSaved: (
   const [budget, setBudget] = useState(info.budget_usd_month ? String(info.budget_usd_month) : "");
   const [busy, setBusy] = useState(false);
   const keySet = !!info.key_sets?.[provider];
-  const pickModel = provider === "anthropic" ? model || anthropicModels.find((m) => m.default)?.id || "" : model;
+  const cc = provider === "claude-code";
+  const claude = info.delegates?.find((d) => d.kind === "claude-code");
+  const pickModel = provider === "anthropic" ? model || anthropicModels.find((m) => m.default)?.id || "" : cc ? model || "default" : model;
 
   const check = async () => {
     if (!key.trim()) return;
@@ -135,7 +137,7 @@ function SetupCard({ info, onSaved, onClose }: { info: AssistantInfo; onSaved: (
     try {
       const b = budget.trim() === "" ? 0 : Number(budget);
       if (Number.isNaN(b) || b < 0) throw new Error(t("asst.budgetBad"));
-      await api.setAssistant({ provider, model: pickModel, base_url: provider === "openai" ? baseURL.trim() : undefined, budget_usd_month: b, enabled: true });
+      await api.setAssistant({ provider, model: pickModel, base_url: provider === "openai" ? baseURL.trim() : undefined, budget_usd_month: cc ? undefined : b, enabled: true });
       if (key.trim()) await api.setAssistantKey(provider, key.trim());
       setKey("");
       toast.ok(t("chg.assistant.saved"));
@@ -146,7 +148,7 @@ function SetupCard({ info, onSaved, onClose }: { info: AssistantInfo; onSaved: (
       setBusy(false);
     }
   };
-  const canSave = !busy && !!pickModel && (keySet || !!key.trim() || (provider === "openai" && !!baseURL.trim()));
+  const canSave = !busy && !!pickModel && (cc ? !!claude : keySet || !!key.trim() || (provider === "openai" && !!baseURL.trim()));
 
   return (
     <section className="card p-5">
@@ -154,19 +156,31 @@ function SetupCard({ info, onSaved, onClose }: { info: AssistantInfo; onSaved: (
         <Sparkles size={16} className="text-accent" />
         <h2 className="text-[15px] font-semibold">{t("asst.setupTitle")}</h2>
       </div>
-      <p className="mt-1 text-[12px] text-muted">{t("asst.setupBody")}</p>
+      {!cc && <p className="mt-1 text-[12px] text-muted">{t("asst.setupBody")}</p>}
       <div className="mt-4 space-y-3">
         <Segmented
           value={provider}
           options={[
             { value: "anthropic", label: t("asst.providerAnthropic") },
             { value: "openai", label: t("asst.providerOpenAI") },
+            // Offered where Claude Code is found, or already chosen.
+            ...(claude || info.provider === "claude-code" ? [{ value: "claude-code", label: t("asst.providerClaudeCode") }] : []),
           ]}
           onChange={(v) => {
             setProvider(v);
             setModel(info.provider === v ? info.model : "");
           }}
         />
+        {cc && (
+          <div className="text-[12px]">
+            <p className="text-muted">{t("asst.cc.body")}</p>
+            {claude ? (
+              <p className="selectable mt-1 break-all font-mono text-[11px] text-muted">{t("asst.cc.found", { path: claude.path })}</p>
+            ) : (
+              <p className="mt-1 text-bad">{t("asst.cc.missing")}</p>
+            )}
+          </div>
+        )}
         {provider === "openai" && (
           <label className="block">
             <span className="text-[12px] text-muted">{t("asst.baseURL")}</span>
@@ -176,7 +190,14 @@ function SetupCard({ info, onSaved, onClose }: { info: AssistantInfo; onSaved: (
         )}
         <label className="block">
           <span className="text-[12px] text-muted">{t("asst.model")}</span>
-          {provider === "anthropic" ? (
+          {cc ? (
+            <select className="field mt-1 w-full" value={pickModel} onChange={(e) => setModel(e.target.value)}>
+              <option value="default">{t("asst.cc.modelDefault")}</option>
+              <option value="sonnet">Sonnet</option>
+              <option value="opus">Opus</option>
+              <option value="haiku">Haiku</option>
+            </select>
+          ) : provider === "anthropic" ? (
             <select className="field mt-1 w-full" value={pickModel} onChange={(e) => setModel(e.target.value)}>
               {anthropicModels.map((m) => (
                 <option key={m.id} value={m.id}>
@@ -188,29 +209,33 @@ function SetupCard({ info, onSaved, onClose }: { info: AssistantInfo; onSaved: (
             <input className="field mt-1 w-full font-mono text-[12px]" value={model} onChange={(e) => setModel(e.target.value)} placeholder="gpt-5, deepseek-chat, qwen3:14b" spellCheck={false} />
           )}
         </label>
-        <label className="block">
-          <span className="text-[12px] text-muted">{t("asst.key")}</span>
-          <input
-            className="field mt-1 w-full font-mono text-[12px]"
-            type="password"
-            autoComplete="off"
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder={keySet ? t("asst.keySaved") : provider === "openai" ? t("asst.keyOptional") : t("asst.keyPlaceholder")}
-          />
-          <span className="mt-1 flex items-center gap-1 text-[11px] text-muted">
-            <Lock size={11} /> {t("asst.keyStore")}
-          </span>
-        </label>
-        <label className="block">
-          <span className="text-[12px] text-muted">{t("asst.budget")}</span>
-          <input className="field mt-1 w-40" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="—" />
-          <span className="mt-1 block text-[11px] text-muted">{t("asst.budgetHint")}</span>
-        </label>
+        {!cc && (
+          <>
+            <label className="block">
+              <span className="text-[12px] text-muted">{t("asst.key")}</span>
+              <input
+                className="field mt-1 w-full font-mono text-[12px]"
+                type="password"
+                autoComplete="off"
+                value={key}
+                onChange={(e) => setKey(e.target.value)}
+                placeholder={keySet ? t("asst.keySaved") : provider === "openai" ? t("asst.keyOptional") : t("asst.keyPlaceholder")}
+              />
+              <span className="mt-1 flex items-center gap-1 text-[11px] text-muted">
+                <Lock size={11} /> {t("asst.keyStore")}
+              </span>
+            </label>
+            <label className="block">
+              <span className="text-[12px] text-muted">{t("asst.budget")}</span>
+              <input className="field mt-1 w-40" inputMode="decimal" value={budget} onChange={(e) => setBudget(e.target.value)} placeholder="—" />
+              <span className="mt-1 block text-[11px] text-muted">{t("asst.budgetHint")}</span>
+            </label>
+          </>
+        )}
       </div>
-      <p className="mt-4 border-l-[3px] border-accent pl-3 text-[12px] text-muted">{t("asst.privacy")}</p>
+      <p className="mt-4 border-l-[3px] border-accent pl-3 text-[12px] text-muted">{t(cc ? "asst.cc.privacy" : "asst.privacy")}</p>
       <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-        {keySet && (
+        {keySet && !cc && (
           <button
             className="btn-ghost mr-auto"
             disabled={busy}
@@ -232,9 +257,11 @@ function SetupCard({ info, onSaved, onClose }: { info: AssistantInfo; onSaved: (
             {t("asst.cancel")}
           </button>
         )}
-        <button className="btn-ghost" disabled={busy || !key.trim()} onClick={check}>
-          {t("asst.checkKey")}
-        </button>
+        {!cc && (
+          <button className="btn-ghost" disabled={busy || !key.trim()} onClick={check}>
+            {t("asst.checkKey")}
+          </button>
+        )}
         <button className="btn-primary" disabled={!canSave} onClick={save}>
           {t("asst.save")}
         </button>
@@ -650,7 +677,10 @@ export function AssistantChat({ web }: { web?: boolean }) {
   const pendingIds = list.filter((e) => e.proposal?.status === "pending").map((e) => e.proposal!.id);
   const newestPending = pendingIds[pendingIds.length - 1];
   const examples = [t("asst.ex1"), t("asst.ex2"), t("asst.ex3"), t("asst.ex4")];
-  const modelName = info.models.find((m) => m.id === info.model)?.name ?? info.model;
+  const modelName =
+    info.provider === "claude-code"
+      ? `${t("asst.providerClaudeCode")} · ${info.model === "default" || !info.model ? t("asst.cc.modelDefault") : info.model}`
+      : (info.models.find((m) => m.id === info.model)?.name ?? info.model);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">

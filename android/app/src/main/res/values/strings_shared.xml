@@ -285,6 +285,12 @@
     <string name="asst_setup_body">It uses a model service you choose, with your own API key. You pay the service for what it uses.</string>
     <string name="asst_provider_anthropic">Anthropic (Claude)</string>
     <string name="asst_provider_open_ai">OpenAI-compatible</string>
+    <string name="asst_provider_claude_code">Claude Code</string>
+    <string name="asst_cc_body">Hands chats to Claude Code on this computer. It uses your Claude Code sign-in and plan, so Linker needs no key. Claude Code gets only Linker\'s tools (no shell, no files), and every change is still a card you apply.</string>
+    <string name="asst_cc_found">Found at %1$s</string>
+    <string name="asst_cc_missing">Claude Code is not installed on this computer. Install it with its own installer, sign in by running claude in a terminal, then come back.</string>
+    <string name="asst_cc_model_default">Claude Code\'s default</string>
+    <string name="asst_cc_privacy">What you type and Linker\'s state (names of lines and groups, rules, the sites in your request history, latencies, logs) go to Anthropic through Claude Code. Passwords, keys, server addresses and subscription addresses never do. Claude Code also loads your own hooks, CLAUDE.md files and plugins.</string>
     <string name="asst_base_url">Address</string>
     <string name="asst_base_url_hint">For example https://api.deepseek.com/v1, or http://127.0.0.1:11434/v1 for Ollama on this computer.</string>
     <string name="asst_model">Model</string>

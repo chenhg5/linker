@@ -31,6 +31,11 @@
 "asst.card.notNow" = "Not now";
 "asst.card.rejected" = "Declined";
 "asst.card.untrusted" = "Suggested after reading data from your subscriptions, history or logs. Check it's what you asked for.";
+"asst.cc.body" = "Hands chats to Claude Code on this computer. It uses your Claude Code sign-in and plan, so Linker needs no key. Claude Code gets only Linker's tools (no shell, no files), and every change is still a card you apply.";
+"asst.cc.found" = "Found at {path}";
+"asst.cc.missing" = "Claude Code is not installed on this computer. Install it with its own installer, sign in by running claude in a terminal, then come back.";
+"asst.cc.modelDefault" = "Claude Code's default";
+"asst.cc.privacy" = "What you type and Linker's state (names of lines and groups, rules, the sites in your request history, latencies, logs) go to Anthropic through Claude Code. Passwords, keys, server addresses and subscription addresses never do. Claude Code also loads your own hooks, CLAUDE.md files and plugins.";
 "asst.checkKey" = "Check key";
 "asst.deleteAll" = "Delete all chats";
 "asst.deleteChat" = "Delete chat";
@@ -60,6 +65,7 @@
 "asst.placeholder" = "Ask about your network…";
 "asst.privacy" = "What you type and Linker's state (names of lines and groups, rules, the sites in your request history, latencies, logs) go to the model service. Passwords, keys, server addresses and subscription addresses never do.";
 "asst.providerAnthropic" = "Anthropic (Claude)";
+"asst.providerClaudeCode" = "Claude Code";
 "asst.providerOpenAI" = "OpenAI-compatible";
 "asst.removeKey" = "Remove key";
 "asst.save" = "Save";
