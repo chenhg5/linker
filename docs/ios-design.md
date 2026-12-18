@@ -139,6 +139,13 @@ alerts and anything drawn before the accent is known.
   Block. A Packet Tunnel is not told which app made a connection, so on
   iPhone this page stands in for per-app choices, and says so. Temporary
   routes stay on the desktop.
+- **Data usage** (Settings, and Home's total ›): the desktop's Data usage
+  page with the same API (`GET /v1/stats`, `/v1/stats/series?by=line`):
+  Today / 7 days / 30 days; three total tiles (the range, today or
+  yesterday, this month); a bar chart per hour or day (download in the
+  accent, upload `soft`, Swift Charts); the lines that used the most with
+  their share; per month. By line only: iOS does not say which app made a
+  connection.
 - **Scan QR code** (Add subscription, and the guide's add-lines step): a
   full-screen camera with a dimmed surround and a rounded viewfinder. A
   subscription address is added as a subscription, share links are

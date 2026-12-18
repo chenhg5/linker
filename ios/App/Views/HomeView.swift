@@ -134,12 +134,26 @@ struct HomeView: View {
                 speed("arrow.up", Words.ui("ov.upload"), model.traffic?.upBps)
                 speed("arrow.down", Words.ui("ov.download"), model.traffic?.downBps)
                 Spacer(minLength: Space.s)
-                if let t = model.traffic, let up = t.upTotal, let down = t.downTotal {
-                    Text(formatBytes(up + down))
-                        .font(.lkNumber(.caption))
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
+                // The total since Linker started; opens Data usage, as the
+                // desktop's "Usage ›".
+                NavigationLink {
+                    DataUsageView()
+                } label: {
+                    HStack(spacing: 2) {
+                        if let t = model.traffic, let up = t.upTotal, let down = t.downTotal {
+                            Text(formatBytes(up + down)).font(.lkNumber(.caption))
+                        } else {
+                            Text(Words.ui("home.usage")).font(.lkCaption)
+                        }
+                        Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
+                    }
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+                    .frame(minHeight: 32)
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(Words.ui("home.usage")))
             }
 
             Sparkline(points: model.running ? model.traffic?.history ?? [] : [])

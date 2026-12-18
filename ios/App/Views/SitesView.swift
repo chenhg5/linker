@@ -18,15 +18,9 @@ struct SitesView: View {
 
     var body: some View {
         List {
-            Section {
-                Label {
-                    Text(Words.ui("phone.noPerApp"))
-                        .font(.lkCaption)
-                        .foregroundStyle(Palette.muted)
-                } icon: {
-                    Image(systemName: "iphone").foregroundStyle(Palette.muted)
-                }
-                if setAside, let mode = model.status?.mode {
+            // Only when Global or Direct mode sets the routes aside.
+            if setAside, let mode = model.status?.mode {
+                Section {
                     VStack(alignment: .leading, spacing: Space.s) {
                         Text(Words.ui("sites.modeNotice.\(mode == "direct" ? "direct" : "global")"))
                             .font(.lkBody)
@@ -36,10 +30,9 @@ struct SitesView: View {
                             .buttonStyle(.borderless)
                     }
                     .padding(.vertical, Space.xs)
-                    .listRowBackground(Palette.warn.opacity(0.12))
                 }
+                .listRowBackground(Palette.warn.opacity(0.12))
             }
-            .panelRows()
 
             if let s = model.sites {
                 Group {

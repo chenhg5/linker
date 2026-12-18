@@ -142,6 +142,10 @@ The Sites tab is the desktop's Sites page: where kinds of sites (AI tools, Googl
 
 Home, Lines, Sites and Settings: the desktop's main pages ([docs/design/ui-standard.md](../docs/design/ui-standard.md) §5.2). Requests, Subscriptions, Policy groups, Rules and Modules are Advanced on the desktop, so they are rows in Settings > Advanced. Failed actions show as toasts (red title and the next step), not system alerts.
 
+## Data usage
+
+Settings > Data usage (also Home's total in the status card) shows what Linker counted, as the desktop's Data usage page: today, the last 7 or 30 days and this month, a chart per hour or day, the lines that used the most, and per month (`GET /v1/stats`, `GET /v1/stats/series`). A phone breaks usage down by line only: iOS does not say which app made a connection.
+
 ## Overrides
 
 Overrides already apply on the phone, resolved as on a desktop. The app shows them read only; they are edited in Linker on a computer:

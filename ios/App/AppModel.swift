@@ -29,6 +29,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var modules: [ModuleInfo]?
     /// Routing by site and service (Sites & services).
     @Published private(set) var sites: SitesInfo?
+    /// Data usage: per day and month, and the series of the chosen range.
+    @Published private(set) var usage: UsageInfo?
+    @Published private(set) var usageSeries: UsageSeries?
     /// A short confirmation, shown for a moment (ContentView).
     @Published var notice: String?
     /// Why a page's data did not load, by page (sites, subscriptions,
@@ -337,6 +340,16 @@ final class AppModel: ObservableObject {
         return member
     }
 
+    // MARK: Data usage (web/src/pages/Stats.tsx)
+
+    /// The days (for the totals) and months; the series of range (today,
+    /// 7d, 30d) by line. iOS does not say which app made a connection, so a
+    /// phone shows lines only.
+    func loadUsage(range: String) {
+        load("usage", "/v1/stats?days=31", as: UsageInfo.self) { model, u in model.usage = u }
+        load("usageSeries", "/v1/stats/series?by=line&range=\(range)&top=10", as: UsageSeries.self) { model, s in model.usageSeries = s }
+    }
+
     // MARK: Sites & services (web/src/pages/Sites.tsx)
 
     func loadSites() {
@@ -527,7 +540,8 @@ extension AppModel {
     /// do nothing and the fixture stays.
     func useFixture(status: Status?, traffic: Traffic? = nil, delays: [String: Delay] = [:], regions: [String: RegionInfo] = [:],
                     nodes: [String: NodeBrief] = [:], subscriptions: [SubscriptionInfo]? = nil, requests: [RequestEntry] = [],
-                    sites: SitesInfo? = nil, rules: [RuleInfo]? = nil, modules: [ModuleInfo]? = nil, tab: AppTab = .home) {
+                    sites: SitesInfo? = nil, rules: [RuleInfo]? = nil, modules: [ModuleInfo]? = nil,
+                    usage: UsageInfo? = nil, usageSeries: UsageSeries? = nil, tab: AppTab = .home) {
         self.status = status
         self.traffic = traffic
         self.delays = delays
@@ -539,6 +553,8 @@ extension AppModel {
         self.sites = sites
         self.rules = rules
         self.modules = modules
+        self.usage = usage
+        self.usageSeries = usageSeries
         self.tab = tab
         self.notice = nil
         self.errorMessage = nil
