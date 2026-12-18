@@ -2655,6 +2655,20 @@ async function assistantChecks(browser, base, api, shots) {
       } finally {
         await ctx.close();
       }
+      // The same card in dark, for a look (no further checks).
+      const dark = await newPage(browser, base, "dark", 1100, () => "assistant-claude-code-dark");
+      try {
+        await step(dark.page, dark.problems, shots, "AI assistant: the Claude Code setup card (dark)", async () => {
+          await dark.page.evaluate(() => (location.hash = "agents"));
+          await dark.page.reload();
+          await dark.page.getByRole("button", { name: "Assistant settings" }).first().click();
+          await dark.page.getByText("Linker needs no key").waitFor();
+          await dark.page.waitForTimeout(400);
+          await dark.page.screenshot({ path: path.join(shots, "assistant-claude-code-setup-dark.png") });
+        });
+      } finally {
+        await dark.ctx.close();
+      }
     }
   } finally {
     await api("DELETE", "/v1/assistant/conversations/all").catch(() => {});
