@@ -45,6 +45,10 @@ Each case starts from fresh app data with its own `profile.yaml`.
    the guide, the tile, shortcuts, the widget), with screenshots; in
    Settings, Scan QR code opens the scanner (the camera allowed
    beforehand) and Appearance switches the accent colour and back.
+11. The AI assistant, from Settings, against a stand-in model service on
+   this machine (`fakemodel.py`, OpenAI-compatible, port 18081): the setup
+   card, then a question gives a tool step, a reply and a card that changes
+   nothing until Apply adds the rule. Screenshots in light and dark.
 
 Output is one `PASS` or `FAIL` line per check and `RESULT pass=N fail=M`;
 the exit code is 0 when everything passes, 1 when anything fails and 2 when

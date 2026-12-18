@@ -52,6 +52,14 @@ final class Screenshots: XCTestCase {
         return m
     }
 
+    /// The AI assistant's state: settings only (the setup card), or a chat
+    /// with a pending or an applied card.
+    private func chat(ready: Bool, applied: Bool = false) -> AssistantChat {
+        let c = AssistantChat()
+        c.useFixture(info: Fixtures.assistantInfo(ready: ready), events: ready ? Fixtures.assistantChat(applied: applied) : [])
+        return c
+    }
+
     /// Draws content in a window of the screen's size and writes name-light.png
     /// and name-dark.png.
     private func shoot<V: View>(_ name: String, guide: String = "done", _ content: @escaping (AppModel) -> V, model makeModel: @escaping () -> AppModel) async throws {
@@ -107,5 +115,8 @@ final class Screenshots: XCTestCase {
         try await shoot("15-add-subscription", { _ in AddSubscriptionView() }, model: { self.model(.connected) })
         try await shoot("16-add-lines", { _ in PasteLinesView() }, model: { self.model(.connected) })
         try await shoot("17-scan-qr", { _ in ScanQRView { _ in } }, model: { self.model(.connected) })
+        try await shoot("18-assistant-setup", { _ in NavigationStack { AssistantView(chat: self.chat(ready: false)) } }, model: { self.model(.connected) })
+        try await shoot("19-assistant-chat", { _ in NavigationStack { AssistantView(chat: self.chat(ready: true)) } }, model: { self.model(.connected) })
+        try await shoot("20-assistant-applied", { _ in NavigationStack { AssistantView(chat: self.chat(ready: true, applied: true)) } }, model: { self.model(.connected) })
     }
 }

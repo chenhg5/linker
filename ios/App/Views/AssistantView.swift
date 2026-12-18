@@ -124,6 +124,8 @@ final class AssistantChat: ObservableObject {
     @AppStorage("linker.assistant.conversation") var conversation = ""
     private var seq = 0
     private var following: Task<Void, Never>?
+    /// Set by useFixture (the screenshot tests): nothing is loaded.
+    private var fixture = false
 
     var list: [AssistantEvent] { events.values.sorted { $0.id < $1.id } }
 
@@ -132,6 +134,7 @@ final class AssistantChat: ObservableObject {
     }
 
     func load() async {
+        if fixture { return }
         do {
             let c = try await client()
             info = try await Task.detached { try c.get("/v1/assistant", as: AssistantInfo.self) }.value
@@ -240,14 +243,30 @@ final class AssistantChat: ObservableObject {
     }
 }
 
+#if DEBUG
+extension AssistantChat {
+    /// For the screenshot tests (ios/Screenshots): shows the assistant's
+    /// settings and a conversation as Linker would report them.
+    func useFixture(info: AssistantInfo, events: [AssistantEvent] = []) {
+        fixture = true
+        self.info = info
+        self.events = Dictionary(uniqueKeysWithValues: events.map { ($0.id, $0) })
+    }
+}
+#endif
+
 // MARK: Screens
 
 struct AssistantView: View {
     @EnvironmentObject private var app: AppModel
-    @StateObject private var chat = AssistantChat()
+    @StateObject private var chat: AssistantChat
     @State private var text = ""
     @State private var settings = false
     @FocusState private var typing: Bool
+
+    init(chat: AssistantChat? = nil) {
+        _chat = StateObject(wrappedValue: chat ?? AssistantChat())
+    }
 
     private var lang: String {
         let l = Locale.preferredLanguages.first ?? "en"
