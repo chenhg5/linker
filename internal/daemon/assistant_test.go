@@ -280,3 +280,13 @@ func profRules(s *Service) []string {
 	defer s.mu.Unlock()
 	return slices.Clone(s.prof.Rules)
 }
+
+// An answer that cannot be encoded is a 500 with an error, not a 200
+// with an empty body.
+func TestWriteJSONUnencodable(t *testing.T) {
+	rec := httptest.NewRecorder()
+	writeJSON(rec, http.StatusOK, map[string]any{"x": json.RawMessage(`{"a":`)})
+	if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), `"internal"`) {
+		t.Fatalf("%d %q", rec.Code, rec.Body.String())
+	}
+}

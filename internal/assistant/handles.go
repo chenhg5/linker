@@ -111,7 +111,7 @@ func (h Handles) Mask(text string) (string, int) {
 	})
 	text = keyedSecret.ReplaceAllStringFunc(text, func(m string) string {
 		sub := keyedSecret.FindStringSubmatch(m)
-		if strings.HasPrefix(sub[2], "⟨") {
+		if strings.HasPrefix(sub[2], "⟨") || !keyedValue(sub[2]) {
 			return m
 		}
 		return sub[1] + repl(sub[2])
@@ -181,7 +181,7 @@ func (h Handles) replacer() *strings.Replacer {
 	type pair struct{ v, h string }
 	var ps []pair
 	for n, v := range h {
-		if len(v) >= 4 {
+		if len(v) >= MinRemembered {
 			ps = append(ps, pair{v, handleText(n)})
 		}
 		// The secrets inside a link (its UUID, user part, a token) stand
@@ -253,6 +253,29 @@ func newKey() string {
 	return hex.EncodeToString(b)
 }
 
+var partToken = regexp.MustCompile(`[A-Za-z0-9+/_=-]{8,}`)
+
+// plainWords are values after "auth:", "token:" and the like that are
+// settings, not secrets ("auth: true").
+var plainWords = []string{"true", "false", "yes", "no", "on", "off", "none", "null", "nil", "empty", "required", "optional", "enabled", "disabled", "default", "auto", "basic", "bearer"}
+
+// keyedValue says a value after a secret's name is worth keeping local:
+// at least 4 characters, not a plain word, and a number only when it has
+// 6 digits or more (a PIN-like password, not a port or a count).
+func keyedValue(v string) bool {
+	if len(v) < 4 || slices.Contains(plainWords, strings.ToLower(v)) {
+		return false
+	}
+	if _, err := strconv.ParseFloat(v, 64); err == nil {
+		return len(v) >= 6
+	}
+	return true
+}
+
+// MinRemembered is the shortest value given to the log masking: a short
+// one would mask ordinary words everywhere.
+const MinRemembered = 6
+
 // secretParts are the secrets inside a pasted value: UUIDs, the user part
 // of a link, and random-looking tokens (at least 8 characters).
 func secretParts(v string) []string {
@@ -268,7 +291,7 @@ func secretParts(v string) []string {
 			}
 		}
 	}
-	for _, m := range regexp.MustCompile(`[A-Za-z0-9+/_=-]{8,}`).FindAllString(v, -1) {
+	for _, m := range partToken.FindAllString(v, -1) {
 		if looksRandom(m) {
 			out = append(out, m)
 		}

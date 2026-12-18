@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -196,6 +197,20 @@ func (e *Engine) loadLocked() {
 			continue
 		}
 		c.changed = make(chan struct{})
+		// Linker stopped while a proposal was applied: whether it was is
+		// unknown, so it is not offered again.
+		for _, p := range c.Proposals {
+			if p.Status == api.ProposalApplying {
+				p.Status = api.ProposalFailed
+				p.Error = &api.Error{Code: api.CodeInternal, Message: "Linker stopped while this was applied; check whether it took effect, then ask again"}
+				for i := range c.Events {
+					if ev := c.Events[i].Proposal; ev != nil && ev.ID == p.ID {
+						cp := *p
+						c.Events[i].Proposal = &cp
+					}
+				}
+			}
+		}
 		if c.RawArgs == nil {
 			c.RawArgs = map[string]json.RawMessage{}
 		}
@@ -256,8 +271,10 @@ func (e *Engine) saveConvLocked(c *conv) {
 		return
 	}
 	b, err := json.Marshal(c)
-	if err == nil {
-		_ = writeFile(filepath.Join(e.dir(), "conversations", c.ID+".json"), b)
+	if err != nil {
+		log.Printf("linkerd: assistant: conversation %s not saved: %v", c.ID, err)
+	} else if err := writeFile(filepath.Join(e.dir(), "conversations", c.ID+".json"), b); err != nil {
+		log.Printf("linkerd: assistant: conversation %s not saved: %v", c.ID, err)
 	}
 	if len(c.handles) > 0 {
 		if key, err := e.handleKey(); err == nil {
@@ -775,8 +792,11 @@ func (e *Engine) Send(m api.AssistantMessage) (api.AssistantTurn, error) {
 	h := e.handlesLocked(c)
 	masked, n := h.Mask(text)
 	for _, v := range h {
-		remember = append(remember, v)
-		remember = append(remember, secretParts(v)...)
+		for _, x := range append([]string{v}, secretParts(v)...) {
+			if len(x) >= MinRemembered {
+				remember = append(remember, x)
+			}
+		}
 	}
 	if c.Title == "" {
 		c.Title = title(masked)
@@ -1083,11 +1103,13 @@ func (e *Engine) caller(client string) mcp.Caller {
 // cut to MaxResultBytes.
 func (e *Engine) resultText(rep *strings.Replacer, v any, err error) (string, bool) {
 	mask := func(s string) string {
-		s = e.d.Redact(s)
-		if rep != nil {
-			s = rep.Replace(s)
-		}
-		return s
+		return maskJSON(s, func(x string) string {
+			x = e.d.Redact(x)
+			if rep != nil {
+				x = rep.Replace(x)
+			}
+			return x
+		})
 	}
 	if err != nil {
 		body := map[string]any{"error": "internal", "message": err.Error()}
@@ -1111,6 +1133,43 @@ func (e *Engine) resultText(rep *strings.Replacer, v any, err error) (string, bo
 	return clip(mask(string(b))), false
 }
 
+// maskJSON applies f to the strings of a JSON document (values and keys),
+// so masking never touches numbers, true, false or null and the result
+// stays valid JSON. Text that is not JSON is masked as a whole.
+func maskJSON(s string, f func(string) string) string {
+	dec := json.NewDecoder(strings.NewReader(s))
+	dec.UseNumber()
+	var v any
+	if err := dec.Decode(&v); err != nil || dec.More() {
+		return f(s)
+	}
+	var walk func(any) any
+	walk = func(v any) any {
+		switch x := v.(type) {
+		case string:
+			return f(x)
+		case []any:
+			for i := range x {
+				x[i] = walk(x[i])
+			}
+			return x
+		case map[string]any:
+			out := make(map[string]any, len(x))
+			for k, val := range x {
+				out[f(k)] = walk(val)
+			}
+			return out
+		}
+		return v
+	}
+	b, err := json.Marshal(walk(v))
+	if err != nil {
+		q, _ := json.Marshal(f(s))
+		return string(q)
+	}
+	return string(b)
+}
+
 func clip(s string) string {
 	if len(s) <= MaxResultBytes {
 		return s
@@ -1126,7 +1185,7 @@ func clip(s string) string {
 // maskedArgs is a call's arguments as shown to the person and stored:
 // with handles, masked.
 func (e *Engine) maskedArgs(raw json.RawMessage) json.RawMessage {
-	s := e.d.Redact(string(raw))
+	s := maskJSON(string(raw), e.d.Redact)
 	if !json.Valid([]byte(s)) {
 		return json.RawMessage("{}")
 	}
