@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -82,7 +83,11 @@ func TestDelegateClaudeCode(t *testing.T) {
 	}
 	b, _ := os.ReadFile(log)
 	_ = json.Unmarshal(b, &got)
-	for _, want := range [][]string{{"--tools", ""}, {"--disallowedTools", "Agent"}, {"--permission-mode", "dontAsk"}, {"--strict-mcp-config"}, {"--allowedTools", "mcp__linker"}, {"--output-format", "stream-json"}} {
+	wants := [][]string{{"--disallowedTools", "Agent"}, {"--permission-mode", "dontAsk"}, {"--strict-mcp-config"}, {"--allowedTools", "mcp__linker"}, {"--output-format", "stream-json"}}
+	if runtime.GOOS != "windows" {
+		wants = append(wants, []string{"--tools", ""})
+	}
+	for _, want := range wants {
 		i := slices.Index(got.Args, want[0])
 		if i < 0 || len(want) > 1 && (i+1 >= len(got.Args) || got.Args[i+1] != want[1]) {
 			t.Errorf("args %q lack %q", got.Args, want)
