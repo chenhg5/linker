@@ -1298,9 +1298,14 @@ async function interactions(browser, base, api, shots) {
           ["US West", "youtube-premium", "YouTube Premium · limited", "partial"],
           ["US West", "gemini", "Gemini !", "error"],
         ];
+        // Sections off screen are not rendered (content-visibility: auto),
+        // and innerText of what is not rendered is "": read the tag's text
+        // from the DOM, after bringing its row into view.
         for (const [line, svc, text, status] of want) {
           const el = tag(line, svc);
-          if ((await el.innerText()).trim() !== text) throw new Error(`${line} ${svc} tag: ${await el.innerText()}`);
+          await el.scrollIntoViewIfNeeded();
+          const shown = ((await el.textContent()) || "").trim();
+          if (shown !== text) throw new Error(`${line} ${svc} tag: ${shown}`);
           if ((await el.getAttribute("data-unlock-status")) !== status) throw new Error(`${line} ${svc} status`);
         }
         // Works first: the blocked one after them.
