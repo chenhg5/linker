@@ -117,12 +117,12 @@ private fun AddSubscriptionDialog(url0: String, onDismiss: () -> Unit, onLines: 
     var name by remember { mutableStateOf("") }
     var url by remember { mutableStateOf(url0) }
     var scanning by remember { mutableStateOf(false) }
-    LinkerDialog(
+    LinkerSheet(
         onDismiss = onDismiss,
         title = stringResource(R.string.sub_add_title),
-        confirm = stringResource(R.string.sub_add_update),
-        onConfirm = { onAdd(name.trim(), url.trim()) },
-        confirmEnabled = name.isNotBlank() && looksLikeSubscription(url),
+        action = stringResource(R.string.sub_add_update),
+        onAction = { onAdd(name.trim(), url.trim()) },
+        actionEnabled = name.isNotBlank() && looksLikeSubscription(url),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             LinkerTextField(name, { name = it }, label = stringResource(R.string.sub_name), placeholder = stringResource(R.string.sub_name_placeholder), modifier = Modifier.fillMaxWidth())
@@ -155,12 +155,12 @@ private fun PasteDialog(onDismiss: () -> Unit, onAsSubscription: (String) -> Uni
     // Start from the clipboard when it holds text, as people usually copy first.
     var text by remember { mutableStateOf(clipboardText(context)) }
     val isSub = looksLikeSubscription(text)
-    LinkerDialog(
+    LinkerSheet(
         onDismiss = onDismiss,
         title = stringResource(R.string.imp_title),
-        confirm = stringResource(if (isSub) R.string.imp_add_as_sub else R.string.imp_import),
-        onConfirm = { if (isSub) onAsSubscription(text.trim()) else onImport(text) },
-        confirmEnabled = text.isNotBlank(),
+        action = stringResource(if (isSub) R.string.imp_add_as_sub else R.string.imp_import),
+        onAction = { if (isSub) onAsSubscription(text.trim()) else onImport(text) },
+        actionEnabled = text.isNotBlank(),
     ) {
         val c = linkerColors
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {

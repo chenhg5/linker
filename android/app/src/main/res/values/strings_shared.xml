@@ -32,6 +32,7 @@
     <string name="nav_advanced">Advanced</string>
     <string name="home_paused">Direct mode</string>
     <string name="home_fastest">Fastest lines</string>
+    <string name="home_fastest_empty">Test speeds on the Lines page to see the fastest here.</string>
     <string name="home_welcome_hint">Don\'t have one? Ask your provider for a \"subscription link\" or a \"Clash link\".</string>
     <string name="nav_apps">Apps</string>
     <string name="apps_title">Apps</string>

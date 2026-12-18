@@ -73,6 +73,8 @@ fun HomeScreen(
     onMode: (String) -> Unit,
     onChangeLine: () -> Unit,
     onAddLines: (AddLines) -> Unit = {},
+    testing: Boolean = false,
+    onTest: () -> Unit = {},
 ) {
     if (status != null && status.nodes == 0) {
         Welcome(onAddLines)
@@ -89,7 +91,9 @@ fun HomeScreen(
         StatusCard(status, traffic, regions, busy, error, onToggle)
         LineCard(status, delays, regions, onChangeLine)
         ModeCard(status?.mode ?: "rule", enabled = status != null && !busy, onMode)
-        FastestCard(status, delays, regions, onChangeLine, Modifier.then(if (scrolls) Modifier else Modifier.weight(1f, fill = false)))
+        // The rest of the screen: the fastest lines, so Home's lower part is
+        // never empty (ui-standard §5.4).
+        FastestCard(status, delays, regions, testing, onChangeLine, onTest, Modifier.then(if (scrolls) Modifier else Modifier.weight(1f)))
     }
 }
 
@@ -181,10 +185,12 @@ private fun StatusCard(status: Status?, traffic: Traffic?, regions: Map<String, 
                     )
                 }
                 Spacer(Modifier.width(8.dp))
+                val haptic = rememberHaptic()
+                val toggle = { haptic(); onToggle() }
                 if (running) {
-                    GhostButton(stringResource(R.string.home_turn_off), onToggle, enabled = status != null, busy = busy, icon = R.drawable.lc_power)
+                    GhostButton(stringResource(R.string.home_turn_off), toggle, enabled = status != null, busy = busy, icon = R.drawable.lc_power)
                 } else {
-                    PrimaryButton(stringResource(R.string.home_turn_on), onToggle, enabled = status != null, busy = busy, icon = R.drawable.lc_power)
+                    PrimaryButton(stringResource(R.string.home_turn_on), toggle, enabled = status != null, busy = busy, icon = R.drawable.lc_power)
                 }
             }
             // A failed start says so here, in place of where traffic goes.
@@ -327,7 +333,15 @@ private fun ModeCard(mode: String, enabled: Boolean, onMode: (String) -> Unit) {
  * cannot change the line. Hidden until a line has been tested.
  */
 @Composable
-private fun FastestCard(status: Status?, delays: Map<String, Delay>, regions: Map<String, Exit>, onOpen: () -> Unit, modifier: Modifier) {
+private fun FastestCard(
+    status: Status?,
+    delays: Map<String, Delay>,
+    regions: Map<String, Exit>,
+    testing: Boolean,
+    onOpen: () -> Unit,
+    onTest: () -> Unit,
+    modifier: Modifier,
+) {
     val c = linkerColors
     val lang = remember { linkerLang() }
     val group = status?.mainGroup ?: return
@@ -336,14 +350,22 @@ private fun FastestCard(status: Status?, delays: Map<String, Delay>, regions: Ma
         .filter { it !in groups && it != "DIRECT" && it != "REJECT" }
         .filter { delays[it]?.ms != null && delays[it]?.error == null }
         .sortedBy { delays[it]?.ms }
-        .take(8)
-    if (fastest.isEmpty()) return
+        .take(10)
     val current = status.exitNode
     LinkerCard(modifier.fillMaxWidth(), onClick = onOpen) {
         Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.home_fastest), style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.weight(1f))
                 LinkButton(stringResource(R.string.all), onOpen, chevron = true)
+            }
+            if (fastest.isEmpty()) {
+                // Nothing measured yet (or every test failed): say how to
+                // get the list, with the test right here.
+                Column(Modifier.padding(end = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(stringResource(R.string.home_fastest_empty), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    GhostButton(stringResource(R.string.lines_test), onTest, busy = testing, icon = R.drawable.lc_gauge)
+                }
+                return@Column
             }
             FitRows(Modifier.padding(end = 10.dp)) {
                 for (m in fastest) {

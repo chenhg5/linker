@@ -128,12 +128,16 @@ fun SettingsScreen(
                 }
             } else {
                 subs.forEach { s ->
-                    SubscriptionRow(
-                        s,
-                        enabled = !state.busy,
-                        onUpdate = { scope.launch { state.run { updateSubscriptions(listOf(s.name)) } } },
-                        onRemove = { dialog = Dialog.Remove(s.name) },
-                    )
+                    val update = { scope.launch { state.run { updateSubscriptions(listOf(s.name)) } }; Unit }
+                    val remove = { dialog = Dialog.Remove(s.name) }
+                    // Swipe right to update, left to remove (it asks first), as
+                    // the phone spec has it; the row's own button stays.
+                    SwipeRow(
+                        start = SwipeAction(stringResource(R.string.sub_update_one, s.name), R.drawable.lc_refresh_cw, c.accent2, update),
+                        end = SwipeAction(stringResource(R.string.sub_remove), R.drawable.lc_trash_2, c.bad, remove),
+                    ) {
+                        SubscriptionRow(s, enabled = !state.busy, onUpdate = update, onRemove = remove)
+                    }
                     // Its overrides (read only), when it has some.
                     val sub = SCOPE_SUB + s.name
                     overrideScope(state.overrides, sub)?.let { o -> OverrideScopeRow(null, o, indent = true) { page = "ovr:$sub" } }
