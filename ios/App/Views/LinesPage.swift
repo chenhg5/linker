@@ -200,6 +200,14 @@ struct LinesView: View {
                     if model.running, !rows.isEmpty { model.test(names: rows.map(\.name)) }
                 }
                 .toolbar {
+                    // Centred, as on every other page: with three trailing
+                    // icons iOS 26 otherwise moves the inline title to the
+                    // leading edge.
+                    ToolbarItem(placement: .principal) {
+                        Text(Words.ui("loc.title"))
+                            .font(.headline)
+                            .accessibilityAddTraits(.isHeader)
+                    }
                     ToolbarItemGroup(placement: .topBarTrailing) {
                         Button {
                             model.test(names: rows.map(\.name))
