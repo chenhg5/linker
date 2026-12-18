@@ -144,6 +144,26 @@ func TestFailuresAreKindsOnly(t *testing.T) {
 	}
 }
 
+// A prober that answers only once the request's time is up (an empty
+// page, as a server can when the client hangs up) gets a timeout, not a
+// check of that page.
+func TestAnswerAfterTheDeadlineIsATimeout(t *testing.T) {
+	l := builtin(t)
+	e := fast(lateProber{})
+	e.Timeout = 20 * time.Millisecond
+	got := run(t, e, &unlock.List{Version: 1, Targets: []*unlock.Target{l.Target("chatgpt")}}, "late")
+	if r := got["late"]["chatgpt"]; r.Status != "error" || r.Error != api.UnlockTimeout {
+		t.Fatalf("late: %+v", r)
+	}
+}
+
+type lateProber struct{}
+
+func (lateProber) Probe(ctx context.Context, _ string, _ core.ProbeRequest) (core.ProbeResponse, error) {
+	<-ctx.Done()
+	return core.ProbeResponse{Status: http.StatusOK}, nil
+}
+
 // A service that answers 429, or whose own rule says to slow down, is not
 // asked again in the run; its other checks are rate_limited.
 func TestRateLimitStopsTheService(t *testing.T) {
