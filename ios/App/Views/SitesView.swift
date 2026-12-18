@@ -391,18 +391,21 @@ struct RouteMenu: View {
         let set = route != "off" && route != "custom"
         let blocked = route == "reject"
         let tone: Color = blocked ? Palette.bad : set ? accent.ink : Palette.muted
-        return HStack(spacing: 3) {
+        // One width for every row, so the menus line up in a column.
+        return HStack(spacing: 4) {
             Text(model.routeLabel(route))
                 .lineLimit(1)
-            Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                .truncationMode(.tail)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.up.chevron.down")
+                .font(.caption2.weight(.semibold))
         }
         .font(.footnote.weight(.medium))
         .foregroundStyle(tone)
         .padding(.horizontal, 10)
-        .frame(minHeight: 30)
+        .frame(width: 134, height: 30)
         .background((blocked ? Palette.bad : set ? accent.color : Palette.fg).opacity(set ? 0.12 : 0.06), in: Capsule())
-        .frame(maxWidth: 150, alignment: .trailing)
-        .fixedSize(horizontal: false, vertical: true)
+        .contentShape(Capsule())
     }
 
     /// A choice with a check when it is the route now.

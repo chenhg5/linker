@@ -25,8 +25,23 @@ struct SettingsView: View {
                 .panelRows()
 
                 Section {
-                    Button(Words.ui("onb.reopenButton")) { guide = "active" }
-                        .disabled(guide == "active")
+                    // A row that opens the guide on Home, like the rows that
+                    // open pages: icon, title and a chevron.
+                    Button {
+                        guide = "active"
+                        model.tab = .home
+                    } label: {
+                        HStack {
+                            SettingsLabel(Words.ui("onb.reopenButton"), icon: "map")
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(Palette.soft)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(guide == "active")
                 } header: {
                     Text(Words.ui("onb.reopen"))
                 } footer: {
@@ -102,6 +117,7 @@ private struct SettingsLabel: View {
             Text(title).foregroundStyle(Palette.fg)
         } icon: {
             Image(systemName: icon)
+                .symbolRenderingMode(.hierarchical)
                 .foregroundStyle(accent.ink)
         }
     }

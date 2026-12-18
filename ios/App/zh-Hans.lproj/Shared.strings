@@ -117,6 +117,7 @@
 "home.change" = "更换";
 "home.connected" = "已连接";
 "home.fastest" = "最快的线路";
+"home.fastestEmpty" = "在线路页测一下速度，最快的会显示在这里。";
 "home.how" = "你希望 Linker 怎么工作？";
 "home.location" = "当前线路";
 "home.mode.allBody" = "所有网站都走首页选的线路；规则和各 App 的单独设置暂不生效。";
@@ -386,6 +387,7 @@
 "phone.scanQRBody" = "电脑上 Linker 显示的订阅二维码，或某条线路的二维码。";
 "phone.search" = "搜索";
 "phone.searchRules" = "搜索规则";
+"phone.sitesOnline" = "正在访问的网站";
 "phone.source" = "源代码（GPL-3.0）";
 "phone.testWhenOn" = "开启后可以在线路页测速。";
 "phone.vpnOnce" = "iOS 会请你允许一次 Linker 的 VPN 配置。";

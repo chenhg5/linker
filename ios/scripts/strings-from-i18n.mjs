@@ -20,7 +20,7 @@ const KEYS = ["q.timeout", "q.down", "subEdit.manual", "home.auto", "home.addSub
   "nav.home", "nav.locations", "nav.requests", "nav.settings",
   "home.connected", "home.notConnected", "home.paused", "home.pausedBodyMode", "home.turnOn", "home.turnOff", "home.tapToConnect",
   "home.using", "home.autoPlace", "home.usingDirect", "home.usingUnknown", "home.pickLine", "home.switchLine",
-  "home.location", "home.change", "home.noLineHint", "home.how", "home.fastest", "home.all",
+  "home.location", "home.change", "home.noLineHint", "home.how", "home.fastest", "home.fastestEmpty", "home.all",
   "home.mode.smart", "home.mode.smartBody", "home.mode.allShort", "home.mode.allBody", "home.mode.pause", "home.mode.pauseBody",
   "q.great", "q.ok", "q.slow", "q.unknown", "ov.upload", "ov.download",
   // Sites & services: the route menu's words, shared with the desktop's Apps page.
