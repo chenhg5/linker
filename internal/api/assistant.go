@@ -183,6 +183,7 @@ type AssistantToolStep struct {
 // Proposal states.
 const (
 	ProposalPending  = "pending"
+	ProposalApplying = "applying" // being applied now: a second apply is refused
 	ProposalApplied  = "applied"
 	ProposalRejected = "rejected"
 	ProposalExpired  = "expired"

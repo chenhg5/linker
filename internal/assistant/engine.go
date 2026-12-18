@@ -35,6 +35,8 @@ const (
 	KeepConversations = 30 * 24 * time.Hour
 	ProposalLifetime  = 30 * time.Minute
 	MaxMessageBytes   = 32 << 10
+	MaxEvents         = 3000 // events in one conversation
+	MaxHistory        = 600  // messages kept for the model in one conversation
 	findToolsName     = "find_tools"
 )
 
@@ -249,6 +251,10 @@ func (e *Engine) saveSettingsLocked() error {
 // saveConvLocked writes the conversation and, when it has handles, its
 // sealed .secrets file.
 func (e *Engine) saveConvLocked(c *conv) {
+	// A conversation removed while a turn still ran stays removed.
+	if e.convs[c.ID] != c {
+		return
+	}
 	b, err := json.Marshal(c)
 	if err == nil {
 		_ = writeFile(filepath.Join(e.dir(), "conversations", c.ID+".json"), b)
@@ -441,6 +447,13 @@ func (e *Engine) Set(p api.AssistantSettings) (bool, error) {
 	changed := string(a) != string(b)
 	if p.DryRun || !changed {
 		return changed, nil
+	}
+	// The OpenAI-compatible key goes with its address: a new address must
+	// not receive the key given for the old one.
+	if st.BaseURL != e.st.BaseURL && e.d.Secrets != nil {
+		if err := e.d.Secrets.Delete(keyName(ProviderOpenAI)); err != nil {
+			return false, apiErr(api.CodeInternal, "", "try again", "the old key could not be removed")
+		}
 	}
 	e.st = st
 	return true, e.saveSettingsLocked()
@@ -725,6 +738,14 @@ func (e *Engine) Send(m api.AssistantMessage) (api.AssistantTurn, error) {
 		return api.AssistantTurn{}, withArgs(apiErr(api.CodeBadRequest, api.ReasonAssistantBudget, "raise the budget in the assistant's settings, or wait for next month", "this month's budget of $%.2f is used up", st.BudgetUSDMonth), "budget", fmt.Sprintf("%.2f", st.BudgetUSDMonth))
 	}
 
+	var remember []string
+	defer func() { // after e.mu is released: Remember takes the daemon's lock
+		for _, v := range remember {
+			if e.d.Remember != nil {
+				e.d.Remember(v)
+			}
+		}
+	}()
 	e.mu.Lock()
 	defer e.mu.Unlock()
 	var c *conv
@@ -742,6 +763,9 @@ func (e *Engine) Send(m api.AssistantMessage) (api.AssistantTurn, error) {
 			changed: make(chan struct{}), handles: Handles{}, RawArgs: map[string]json.RawMessage{}}
 		e.convs[c.ID] = c
 	}
+	if len(c.Events) >= MaxEvents || len(c.History) >= MaxHistory {
+		return api.AssistantTurn{}, apiErr(api.CodeBadRequest, api.ReasonAssistantLimit, "start a new chat", "this chat is too long; start a new one")
+	}
 	if c.running {
 		return api.AssistantTurn{}, apiErr(api.CodeConflict, api.ReasonAssistantBusy, "wait for the answer, or stop it", "the assistant is still answering in this chat")
 	}
@@ -750,6 +774,10 @@ func (e *Engine) Send(m api.AssistantMessage) (api.AssistantTurn, error) {
 	}
 	h := e.handlesLocked(c)
 	masked, n := h.Mask(text)
+	for _, v := range h {
+		remember = append(remember, v)
+		remember = append(remember, secretParts(v)...)
+	}
 	if c.Title == "" {
 		c.Title = title(masked)
 	}
@@ -773,6 +801,7 @@ func (e *Engine) Send(m api.AssistantMessage) (api.AssistantTurn, error) {
 	c.cancel = cancel
 	seq := c.Seq
 	e.saveConvLocked(c)
+	e.pruneLocked()
 	go e.runTurn(ctx, c, key)
 	return api.AssistantTurn{Conversation: c.ID, Seq: seq - 1, Handles: n}, nil
 }
@@ -858,6 +887,13 @@ func (e *Engine) loop(ctx context.Context, t *turn) string {
 			return "limit"
 		}
 		e.mu.Lock()
+		e.monthLocked()
+		if e.st.Budget > 0 && e.st.Usage.CostEstimate >= e.st.Budget {
+			budget := e.st.Budget
+			e.mu.Unlock()
+			e.errorEvent(c, withArgs(apiErr(api.CodeBadRequest, api.ReasonAssistantBudget, "raise the budget in the assistant's settings, or wait for next month", "this month's budget of $%.2f is used up", budget), "budget", fmt.Sprintf("%.2f", budget)))
+			return "limit"
+		}
 		req := request{Model: c.Model, Effort: e.effort(), System: systemPrompt(), Tools: e.toolDefsLocked(c), Messages: slices.Clone(c.History), MaxTokens: MaxTokens}
 		textEv := -1
 		e.mu.Unlock()
@@ -1041,9 +1077,18 @@ func (e *Engine) caller(client string) mcp.Caller {
 	}
 }
 
-// resultText is a tool result as the model sees it: JSON, masked, cut to
-// MaxResultBytes.
-func (e *Engine) resultText(v any, err error) (string, bool) {
+// resultText is a tool result as the model sees it: JSON, masked like a
+// diagnostics report and, with rep, with the conversation's handle values
+// turned back into handles (a result that echoes a value it was given);
+// cut to MaxResultBytes.
+func (e *Engine) resultText(rep *strings.Replacer, v any, err error) (string, bool) {
+	mask := func(s string) string {
+		s = e.d.Redact(s)
+		if rep != nil {
+			s = rep.Replace(s)
+		}
+		return s
+	}
 	if err != nil {
 		body := map[string]any{"error": "internal", "message": err.Error()}
 		var ae *api.Error
@@ -1057,13 +1102,13 @@ func (e *Engine) resultText(v any, err error) (string, bool) {
 			}
 		}
 		b, _ := json.Marshal(body)
-		return clip(e.d.Redact(string(b))), true
+		return clip(mask(string(b))), true
 	}
 	b, merr := json.Marshal(v)
 	if merr != nil {
 		return `{"error":"internal","message":"the result could not be encoded"}`, true
 	}
-	return clip(e.d.Redact(string(b))), false
+	return clip(mask(string(b))), false
 }
 
 func clip(s string) string {
@@ -1088,8 +1133,16 @@ func (e *Engine) maskedArgs(raw json.RawMessage) json.RawMessage {
 	return json.RawMessage(s)
 }
 
+// forced are arguments the assistant always sends, whatever the model
+// asked: the masked form of answers that can be unmasked.
+var forced = map[string]map[string]any{
+	"audit_network": {"redact": true},
+}
+
 // runTool runs one tool call: read tools and actions now, changes as
-// proposals.
+// proposals. Handles stay handles here: their values are put in only when
+// the person applies a proposal (Apply), so no tool the model runs by
+// itself ever gets a secret the person pasted.
 func (e *Engine) runTool(ctx context.Context, t *turn, call toolCall) toolResult {
 	c := t.c
 	res := func(s string, isErr bool) toolResult { return toolResult{ID: call.ID, Content: s, IsError: isErr} }
@@ -1114,20 +1167,20 @@ func (e *Engine) runTool(ctx context.Context, t *turn, call toolCall) toolResult
 	}
 	stripArgs(args)
 	delete(args, "dry_run")
+	for k, v := range forced[call.Name] {
+		args[k] = v
+	}
 	shown, _ := json.Marshal(args)
 	e.mu.Lock()
-	h := e.handlesLocked(c)
+	rep := e.handlesLocked(c).replacer()
 	e.mu.Unlock()
-	if err := h.Fill(args); err != nil {
-		return res(fmt.Sprintf(`{"error":"bad_request","message":%q}`, err.Error()), true)
-	}
 	class := Class(tool)
 	if class == ClassRead || class == ClassAction {
 		e.mu.Lock()
 		i := e.addEventLocked(c, api.AssistantEvent{Type: api.AssistantEventTool, Tool: &api.AssistantToolStep{ID: call.ID, Name: call.Name, Args: e.maskedArgs(shown), Status: "running"}})
 		e.mu.Unlock()
 		out, err := tool.Call(ctx, e.caller(ClientPrefix+c.ID), args)
-		text, isErr := e.resultText(out, err)
+		text, isErr := e.resultText(rep, out, err)
 		t.readData = true
 		e.mu.Lock()
 		e.updateEventLocked(c, i, func(ev *api.AssistantEvent) {
@@ -1135,12 +1188,15 @@ func (e *Engine) runTool(ctx context.Context, t *turn, call toolCall) toolResult
 			if isErr {
 				ev.Tool.Status = "error"
 				ev.Tool.Error = errText(err, e.d.Redact)
+				if rep != nil {
+					ev.Tool.Error = rep.Replace(ev.Tool.Error)
+				}
 			}
 		})
 		e.mu.Unlock()
 		return res(text, isErr)
 	}
-	return e.propose(ctx, t, call, tool, class, args, shown)
+	return e.propose(ctx, t, call, tool, class, args, shown, rep)
 }
 
 func errText(err error, redact func(string) string) string {
@@ -1159,22 +1215,34 @@ type changeInfo struct {
 	BackupID    string            `json:"backup_id"`
 }
 
-// propose checks a change with a dry run and files a proposal.
-func (e *Engine) propose(ctx context.Context, t *turn, call toolCall, tool mcp.Tool, class string, args map[string]any, shown []byte) toolResult {
+// propose checks a change with a dry run and files a proposal. A change
+// that uses a handle gets no dry run (the dry run would need the secret
+// before the person said yes): its card shows the arguments, with the
+// handle, and the value is put in only when it is applied.
+func (e *Engine) propose(ctx context.Context, t *turn, call toolCall, tool mcp.Tool, class string, args map[string]any, shown []byte, rep *strings.Replacer) toolResult {
 	c := t.c
-	p := &api.AssistantProposal{ID: newID("p-"), Conversation: c.ID, Tool: call.Name, Args: e.maskedArgs(shown), Class: class, Status: api.ProposalPending, CreatedAt: e.d.Now().UTC(), DryRun: tool.DryRun()}
+	if HasHandle(args) {
+		check := cloneArgs(args)
+		e.mu.Lock()
+		err := e.handlesLocked(c).Fill(check)
+		e.mu.Unlock()
+		if err != nil {
+			return toolResult{ID: call.ID, Content: fmt.Sprintf(`{"error":"bad_request","message":%q}`, err.Error()), IsError: true}
+		}
+	}
+	p := &api.AssistantProposal{ID: newID("p-"), Conversation: c.ID, Tool: call.Name, Args: e.maskedArgs(shown), Class: class, Status: api.ProposalPending, CreatedAt: e.d.Now().UTC(), DryRun: tool.DryRun() && !HasHandle(args)}
 	if class == ClassDestructive && t.readData {
 		p.Untrusted = true
 	}
-	if tool.DryRun() {
+	if p.DryRun {
 		dry := cloneArgs(args)
 		dry["dry_run"] = true
 		out, err := tool.Call(ctx, e.caller(ClientPrefix+c.ID), dry)
 		if err != nil {
-			text, _ := e.resultText(nil, err)
+			text, _ := e.resultText(rep, nil, err)
 			return toolResult{ID: call.ID, Content: text, IsError: true}
 		}
-		preview, _ := e.resultText(out, nil)
+		preview, _ := e.resultText(rep, out, nil)
 		p.Preview = json.RawMessage(preview)
 		var ci changeInfo
 		if json.Unmarshal([]byte(preview), &ci) == nil {
@@ -1185,6 +1253,10 @@ func (e *Engine) propose(ctx context.Context, t *turn, call toolCall, tool mcp.T
 		p.Title = strings.ReplaceAll(call.Name, "_", " ")
 	}
 	e.mu.Lock()
+	if e.convs[c.ID] != c {
+		e.mu.Unlock()
+		return toolResult{ID: call.ID, Content: `{"error":"not_found","message":"the conversation was deleted"}`, IsError: true}
+	}
 	c.Proposals = append(c.Proposals, p)
 	c.RawArgs[p.ID] = shown
 	cp := *p
@@ -1195,7 +1267,7 @@ func (e *Engine) propose(ctx context.Context, t *turn, call toolCall, tool mcp.T
 	if len(p.Preview) > 0 {
 		body["preview"] = p.Preview
 	} else {
-		body["note"] = "this tool has no dry run: the card shows its arguments"
+		body["note"] = "no dry run (the tool has none, or it uses a link kept on this computer): the card shows its arguments"
 	}
 	b, _ := json.Marshal(body)
 	return toolResult{ID: call.ID, Content: clip(string(b))}
@@ -1235,7 +1307,8 @@ func (e *Engine) setProposalLocked(c *conv, p *api.AssistantProposal) {
 
 // Apply is POST /v1/assistant/proposals/{id}/apply: the person applies a
 // proposal. client is the requester's ClientHeader; the assistant itself
-// is refused.
+// is refused. While it is applied the proposal is "applying", so a second
+// click (or the CLI at the same time) is refused instead of applying twice.
 func (e *Engine) Apply(ctx context.Context, id, client string, dryRun bool) (api.AssistantApplied, error) {
 	if strings.HasPrefix(client, ClientPrefix) {
 		return api.AssistantApplied{}, apiErr(api.CodeBadRequest, api.ReasonAssistantSelfApply, "the person applies proposals in Linker", "the assistant can't apply its own proposals")
@@ -1254,21 +1327,37 @@ func (e *Engine) Apply(ctx context.Context, id, client string, dryRun bool) (api
 		return api.AssistantApplied{}, withArgs(apiErr(api.CodeConflict, api.ReasonAssistantProposalGone, "ask the assistant again", "the proposal is %s", st), "status", st)
 	}
 	tool, ok := e.tools[p.Tool]
-	raw := c.RawArgs[p.ID]
-	h := e.handlesLocked(c)
-	e.mu.Unlock()
 	if !ok || Class(tool) == ClassNever {
+		e.mu.Unlock()
 		return api.AssistantApplied{}, apiErr(api.CodeNotFound, api.ReasonAssistantProposalGone, "ask the assistant again", "the tool %q is gone", p.Tool)
 	}
 	var args map[string]any
-	if err := json.Unmarshal(raw, &args); err != nil || args == nil {
+	if err := json.Unmarshal(c.RawArgs[p.ID], &args); err != nil || args == nil {
 		args = map[string]any{}
 	}
+	h := e.handlesLocked(c)
+	rep := h.replacer()
 	if err := h.Fill(args); err != nil {
+		e.mu.Unlock()
 		return api.AssistantApplied{}, apiErr(api.CodeBadRequest, api.ReasonAssistantProposalGone, "ask the assistant again", "a link the proposal needs is no longer kept")
 	}
+	p.Status = api.ProposalApplying
+	e.setProposalLocked(c, p)
+	e.mu.Unlock()
 	stripArgs(args)
+	for k, v := range forced[p.Tool] {
+		args[k] = v
+	}
 	call := e.caller("app")
+	// back puts the proposal back to pending (a check, not an apply).
+	back := func() {
+		e.mu.Lock()
+		if p.Status == api.ProposalApplying {
+			p.Status = api.ProposalPending
+			e.setProposalLocked(c, p)
+		}
+		e.mu.Unlock()
+	}
 	// The profile changed since the dry run: check again and show the new
 	// preview instead of applying something the person did not see.
 	if p.Revision != "" && e.d.Revision != nil && e.d.Revision() != p.Revision && tool.DryRun() {
@@ -1278,7 +1367,7 @@ func (e *Engine) Apply(ctx context.Context, id, client string, dryRun bool) (api
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		if err != nil {
-			text, _ := e.resultText(nil, err)
+			text, _ := e.resultText(rep, nil, err)
 			p.Status, p.DoneAt = api.ProposalFailed, e.d.Now().UTC()
 			p.Result = json.RawMessage(text)
 			p.Error = asAPIError(err, e.d.Redact)
@@ -1286,24 +1375,26 @@ func (e *Engine) Apply(ctx context.Context, id, client string, dryRun bool) (api
 			e.saveConvLocked(c)
 			return api.AssistantApplied{Proposal: *p}, p.Error
 		}
-		preview, _ := e.resultText(out, nil)
+		preview, _ := e.resultText(rep, out, nil)
 		p.Preview = json.RawMessage(preview)
 		var ci changeInfo
 		if json.Unmarshal([]byte(preview), &ci) == nil {
 			p.Title, p.TitleCode, p.TitleArgs, p.Revision = ci.Summary, ci.SummaryCode, ci.SummaryArgs, ci.Revision
 		}
+		p.Status = api.ProposalPending
 		e.setProposalLocked(c, p)
 		e.saveConvLocked(c)
 		return api.AssistantApplied{Proposal: *p}, apiErr(api.CodeConflict, api.ReasonAssistantPreviewStale, "look at the new preview and apply again", "Linker's settings changed since this was checked; the preview is updated")
 	}
 	if dryRun {
+		defer back()
 		if !tool.DryRun() {
 			return api.AssistantApplied{Proposal: *p}, nil
 		}
 		dry := cloneArgs(args)
 		dry["dry_run"] = true
 		out, err := tool.Call(ctx, call, dry)
-		text, _ := e.resultText(out, err)
+		text, _ := e.resultText(rep, out, err)
 		if err != nil {
 			return api.AssistantApplied{Proposal: *p}, asAPIError(err, e.d.Redact)
 		}
@@ -1315,7 +1406,7 @@ func (e *Engine) Apply(ctx context.Context, id, client string, dryRun bool) (api
 	var pv struct {
 		Changes []json.RawMessage `json:"changes"`
 	}
-	if json.Unmarshal(p.Preview, &pv) == nil && len(pv.Changes) > 0 {
+	if json.Unmarshal(p.Preview, &pv) == nil && len(pv.Changes) > 0 || !p.DryRun {
 		var info struct {
 			ID string `json:"id"`
 		}
@@ -1328,17 +1419,20 @@ func (e *Engine) Apply(ctx context.Context, id, client string, dryRun bool) (api
 	defer e.mu.Unlock()
 	p.DoneAt = e.d.Now().UTC()
 	if err != nil {
-		text, _ := e.resultText(nil, err)
+		text, _ := e.resultText(rep, nil, err)
 		p.Status = api.ProposalFailed
 		p.Result = json.RawMessage(text)
 		p.Error = asAPIError(err, e.d.Redact)
+		if rep != nil {
+			p.Error.Message = rep.Replace(p.Error.Message)
+		}
 		c.Notes = append(c.Notes, fmt.Sprintf("[Linker: applying proposal %s (%s) failed: %s]", p.ID, p.Tool, p.Error.Message))
 		e.setProposalLocked(c, p)
 		e.addEventLocked(c, api.AssistantEvent{Type: api.AssistantEventNote, Code: "assistant.failed", Args: map[string]string{"proposal": p.ID}, Message: p.Error.Message})
 		e.saveConvLocked(c)
 		return api.AssistantApplied{Proposal: *p}, p.Error
 	}
-	text, _ := e.resultText(out, nil)
+	text, _ := e.resultText(rep, out, nil)
 	p.Status = api.ProposalApplied
 	p.Result = json.RawMessage(text)
 	var ci changeInfo

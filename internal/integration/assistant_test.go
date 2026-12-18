@@ -38,10 +38,11 @@ func TestAssistantThroughCLI(t *testing.T) {
 	if code, _, _ := h.run("assistant", "set-key", "--provider", "openai", "--key", "sk-on-the-command-line"); code == 0 {
 		t.Fatal("a key on the command line was taken")
 	}
+	// The key goes with the address: set the address first.
+	h.ok(nil, "assistant", "set", "--provider", "openai", "--base-url", srv.URL+"/v1", "--model", "fake-model")
 	if code, out, errs := h.runIn("sk-openai-fixture-key-123456\n", "assistant", "set-key", "--provider", "openai", "--key", "-"); code != 0 {
 		t.Fatalf("set-key: %d %s %s", code, out, errs)
 	}
-	h.ok(nil, "assistant", "set", "--provider", "openai", "--base-url", srv.URL+"/v1", "--model", "fake-model")
 	var st api.Assistant
 	h.ok(&st, "assistant", "show")
 	if !st.Ready || !st.KeySet || st.Provider != "openai" {

@@ -384,8 +384,10 @@ func TestPastedLinkStaysLocal(t *testing.T) {
 	if p == nil {
 		t.Fatal("no proposal")
 	}
-	if dry := h.apiCalls()[0]; dry.Body["url"] != sub {
-		t.Fatalf("dry run url = %v", dry.Body["url"])
+	// A change that uses a pasted link is not dry-run: the secret goes to
+	// no tool before the person applies it.
+	if calls := h.apiCalls(); len(calls) != 0 || p.DryRun {
+		t.Fatalf("calls before apply: %+v (dry_run %v)", calls, p.DryRun)
 	}
 	// A new engine (Linker restarted) still has the handles.
 	h.e = h.engine()
