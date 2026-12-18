@@ -50,6 +50,9 @@ struct DataUsageView: View {
             }
         }
         .linkerList()
+        // The range switch right under the title, cards close together.
+        .listSectionSpacing(.compact)
+        .contentMargins(.top, Space.s, for: .scrollContent)
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("stats.title"))
         .navigationBarTitleDisplayMode(.inline)
@@ -97,7 +100,7 @@ struct DataUsageView: View {
     /// Download in the accent, upload muted, stacked per hour or day.
     private func chart(_ s: UsageSeries) -> some View {
         Section {
-            VStack(alignment: .leading, spacing: Space.s) {
+            VStack(alignment: .leading, spacing: Space.m) {
                 HStack(alignment: .firstTextBaseline) {
                     Text(Words.ui("stats.all")).font(.lkBodyEmphasis).foregroundStyle(Palette.fg)
                     Text(Words.ui(range == "today" ? "stats.perHour" : "stats.perDay")).font(.lkCaption).foregroundStyle(Palette.muted)
