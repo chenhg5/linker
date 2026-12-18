@@ -144,7 +144,16 @@ var Summaries = map[string][]string{
 	SumRuleAddedTemp: {"rule"},
 	SumModuleAdded:   {"name", "rules"}, SumModuleUpdated: {"name", "rules"}, SumModuleEnabled: {"name"},
 	SumModuleDisabled: {"name"}, SumModuleRemoved: {"name"}, SumModuleSet: {"name"}, SumTempExtended: {"subject", "until"}, SumTempRemoved: {"subject"},
+	SumAssistantSaved: nil, SumAssistantKeySet: {"provider"}, SumAssistantKeyOK: {"provider"}, SumAssistantKeyRemoved: {"provider"},
 }
+
+// Summary codes of the AI assistant's settings (docs/assistant.md).
+const (
+	SumAssistantSaved      = "assistant.saved"       //
+	SumAssistantKeySet     = "assistant.key_set"     // provider
+	SumAssistantKeyOK      = "assistant.key_ok"      // provider: the key works (dry run)
+	SumAssistantKeyRemoved = "assistant.key_removed" // provider
+)
 
 // Reason codes say which known problem an error, or a stored last_error,
 // is: Error.reason_code (or last_error_code) with reason_args. The error
@@ -223,4 +232,26 @@ var Reasons = map[string][]string{
 	ReasonTUNStack: {"value"}, ReasonTUNMTU: {"value", "min", "max"},
 	ReasonFakeIPFilterTooMany: {"count", "max"}, ReasonFakeIPFilterEntry: {"entry"}, ReasonFakeIPFilterRuleSet: {"entry", "name"},
 	ReasonBackupEncrypted: nil, ReasonBackupPassphrase: nil, ReasonBackupDamaged: nil, ReasonBackupPassphraseShort: {"min"}, ReasonBackupNoPassphrase: nil,
+	ReasonAssistantNotSetup: nil, ReasonAssistantDisabled: nil, ReasonAssistantLANOff: nil, ReasonAssistantKeyInvalid: {"status"},
+	ReasonAssistantProvider: {"status"}, ReasonAssistantNetwork: nil, ReasonAssistantBudget: {"budget"}, ReasonAssistantLimit: {"limit"},
+	ReasonAssistantRefused: nil, ReasonAssistantBusy: nil, ReasonAssistantModelChanged: nil, ReasonAssistantPreviewStale: nil,
+	ReasonAssistantProposalGone: {"status"}, ReasonAssistantSelfApply: nil,
 }
+
+// Reason codes of the AI assistant (docs/assistant.md).
+const (
+	ReasonAssistantNotSetup     = "assistant.not_setup"     // no key or model yet
+	ReasonAssistantDisabled     = "assistant.disabled"      // turned off
+	ReasonAssistantLANOff       = "assistant.lan_off"       // not allowed on the LAN web page (lan_web)
+	ReasonAssistantKeyInvalid   = "assistant.key_invalid"   // status: the model service refused the key
+	ReasonAssistantProvider     = "assistant.provider"      // status: the model service answered with an error
+	ReasonAssistantNetwork      = "assistant.network"       // the model service could not be reached
+	ReasonAssistantBudget       = "assistant.budget"        // budget: this month's budget is used up
+	ReasonAssistantLimit        = "assistant.limit"         // limit (optional): an answer reached a limit
+	ReasonAssistantRefused      = "assistant.refused"       // the model declined
+	ReasonAssistantBusy         = "assistant.busy"          // an answer is running
+	ReasonAssistantModelChanged = "assistant.model_changed" // the chat used another model
+	ReasonAssistantPreviewStale = "assistant.preview_stale" // settings changed since the dry run; the preview is new
+	ReasonAssistantProposalGone = "assistant.proposal_gone" // status (optional): not pending any more
+	ReasonAssistantSelfApply    = "assistant.self_apply"    // the assistant tried to apply its own proposal
+)

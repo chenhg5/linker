@@ -212,6 +212,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Install an update (only when the user asks) | `linker update install` (or `update download` first, which installs nothing) | `install_update {confirm: true}` |
 | Stop the update download under way | `linker update cancel` | `cancel_update` |
 | Stop reminders of new releases: all (`linker settings set --update-reminders=false`; a check asked for still works) or one release | `linker update dismiss --version vX.Y.Z` | `set_settings {update_reminders: false}` |
+| Linker's built-in AI assistant (the person's own API key; its changes are proposals the person applies). Set up and ask only when the user asks; keys go on stdin, never on the command line; never apply a proposal for the person | `linker assistant show` / `assistant set --provider anthropic --model claude-sonnet-5-5` / `assistant set-key --provider anthropic --key -` / `assistant remove-key` / `assistant ask --text "…"` / `assistant list` / `assistant get --id ID` / `assistant cancel --id ID` / `assistant remove --id ID` / `assistant apply --proposal ID` / `assistant reject --proposal ID` | — |
 
 Rule format: `TYPE,VALUE,POLICY`. `linker rule types` / `rule_types` lists the types (DOMAIN,
 DOMAIN-SUFFIX, PROCESS-NAME, SUBNET, AND/OR/NOT, ...). Policies are group names, node names,

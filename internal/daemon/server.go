@@ -76,6 +76,7 @@ func routes(s *Service) http.Handler {
 			writeJSON(w, http.StatusOK, v)
 		})
 	}
+	assistantRoutes(s, h)
 	h("GET /v1/net/audit", func(r *http.Request) (any, error) {
 		v := r.URL.Query().Get("redact")
 		if v != "" && v != "true" && v != "false" {
@@ -870,10 +871,18 @@ func decode(r *http.Request, v any) error {
 	return nil
 }
 
+// writeJSON answers with v; a value that cannot be encoded is an
+// internal error (500), never a 200 with an empty body.
 func writeJSON(w http.ResponseWriter, code int, v any) {
+	b, err := json.Marshal(v)
+	if err != nil {
+		log.Printf("linkerd: answer not encoded: %v", err)
+		code = http.StatusInternalServerError
+		b, _ = json.Marshal(&api.Error{Code: api.CodeInternal, Message: "the answer could not be encoded", Suggestion: "try again; report it if it repeats"})
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
-	_ = json.NewEncoder(w).Encode(v)
+	_, _ = w.Write(append(b, '\n'))
 }
 
 var statusForCode = map[string]int{

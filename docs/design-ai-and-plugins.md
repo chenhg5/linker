@@ -700,6 +700,19 @@ New: `docs/assistant.md` (user-facing), `docs/plugins.md` (format reference, wri
 7. **Scripted group fallback:** `url-test`.
 8. **Script runtime:** goja with the heap watchdog; QuickJS in wazero stays the fallback if memory limits prove necessary.
 
+## As built (Phase 1a)
+
+Where the backend differs from the text above (user docs: [assistant.md](assistant.md); API: [api.md](api.md#ai-assistant)):
+
+- **CLI verbs** are flat under `assistant`: `show`, `set`, `set-key`, `remove-key`, `ask`, `list`, `get`, `remove`, `cancel`, `apply`, `reject` (proposals by `--proposal p-…`, conversations by `--id c-…`).
+- **Following a turn** is a long poll for every client: `GET /v1/assistant/conversations/{id}?after=<seq>&wait=<s>` (at most 30 s). Events carry a stable `id` and a `seq` that moves when the event changes (a reply growing, a proposal applied); clients merge by `id`. No NDJSON stream.
+- **Tool search** is the local `find_tools` for both providers (no server-side tool search), so the two behave alike. The core set is in `internal/assistant/policy.go`.
+- **Classes** add `action`: tools that change no setting run freely (`update_subscriptions`, `update_rule_lists`, `save_recovery_point`, `cancel_unlock`). `never` is `export_profile_backup` and `set_webdav`.
+- **Proposals** expire after 30 minutes only, not when the person writes again (a follow-up question would otherwise void a card they were about to apply).
+- **Undo:** applying a proposal whose preview changes the profile saves a recovery point first (most single edits save none themselves), so every applied profile change has `backup_id`.
+- **The Anthropic base URL** is always passed to the SDK, so an `ANTHROPIC_BASE_URL` in Linker's environment (set for another tool) never redirects the key.
+- **Delegates** (§1.4.4) come in step 1c.
+
 The questions as asked:
 
 1. **Default model and who pays.** Proposed default `claude-opus-5-5` at effort `medium`, with Sonnet 5.5 and Haiku 5.5 one click away and prices shown. Should the default be a cheaper model, given people pay with their own key?

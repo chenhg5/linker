@@ -251,6 +251,28 @@ Service checks ask each service, through the line, whether it works there (desig
 
 Subscriptions are fetched with a User-Agent containing `clash.meta`, so providers return Clash YAML when they can. If a direct fetch fails while the core is running, Linker retries through its own proxy.
 
+## AI assistant
+
+The built-in assistant ([assistant.md](assistant.md)). It reads with the same tools as the MCP server and turns every change into a proposal the person applies. Its own API requests carry `X-Linker-Client: assistant/<conversation>`; `POST /v1/assistant/proposals/{id}/apply` refuses those (`assistant.self_apply`).
+
+| Method and path | Body | Returns |
+|---|---|---|
+| `GET /v1/assistant` | | `{"enabled", "provider", "model", "base_url"?, "effort"?, "key_set", "key_sets", "ready", "budget_usd_month"?, "lan_web", "usage": {"month", "input", "output", "cache_read", "cache_write", "cost_estimate"}, "models": [{"provider", "id", "name", "input_usd_mtok", "output_usd_mtok", "default"}], "store"}`. Never the key |
+| `PATCH /v1/assistant` | `{"enabled"?, "provider"?, "model"?, "base_url"?, "effort"?, "budget_usd_month"?, "lan_web"?, "dry_run"?}` | Change (`assistant.saved`). Changing the provider without a model clears the model; a new `base_url` forgets the OpenAI-compatible key |
+| `POST /v1/assistant/key` | `{"provider", "key", "dry_run"?}` | Change (`assistant.key_set`); with `dry_run` the key is checked with one small model call and not saved (`assistant.key_ok`, or reason `assistant.key_invalid`) |
+| `DELETE /v1/assistant/key?provider=&dry_run=` | | Change (`assistant.key_removed`; `changed` false when none was saved) |
+| `GET /v1/assistant/conversations` | | `[{"id", "title", "provider", "model", "created_at", "updated_at", "running", "pending"}]`, newest first |
+| `POST /v1/assistant/conversations` | `{"text", "conversation"?, "lang"?}` | `{"conversation", "seq", "handles"?}` at once; the answer is written in the background. Links and keys in `text` are kept on this computer (`handles` counts them). Refused with `assistant.not_setup`, `assistant.disabled`, `assistant.budget`, `assistant.busy` (an answer is running) or `assistant.model_changed` |
+| `GET /v1/assistant/conversations/{id}?after=<seq>&wait=<s>` | | `{"id", "title", …, "running", "seq", "events"}`: the events changed after `seq` (all without it); with `wait` (at most 30 seconds) the answer waits for a change while an answer is running. Events: `{"id", "seq", "time", "type", …}` with `type` `user` (`text`), `text` (`text`, growing as it streams: merge events by `id`), `tool` (`tool`: `{"id", "name", "args", "status": running/done/error, "error"?}`), `proposal` (`proposal`), `usage` (`usage`: this chat so far), `note` (`code` `assistant.applied`, `assistant.rejected` or `assistant.failed`, `args.proposal`), `error` (`code`, `args`, `message`) and `done` (`stop`: `end`, `limit`, `cancelled`, `error`) |
+| `POST /v1/assistant/conversations/{id}/cancel` | | `{"cancelled"}` |
+| `DELETE /v1/assistant/conversations/{id}` (`all`: every one not running) | | `{"removed"}` |
+| `POST /v1/assistant/proposals/{id}/apply` | `{"dry_run"?}` | `{"proposal", "result"}`: the tool's own answer (a Change, with `backup_id` for profile changes: what Undo restores). When the profile changed since the proposal's dry run, nothing is applied: the proposal gets a new `preview` and the answer is `conflict` with reason `assistant.preview_stale`. A proposal that is not pending (also while another apply of it runs: `applying`): `assistant.proposal_gone` |
+| `POST /v1/assistant/proposals/{id}/reject` | | the proposal |
+
+A proposal: `{"id", "conversation", "tool", "args" (masked), "class": change/destructive, "title", "title_code"?, "title_args"?, "preview"? (the dry run's answer, masked), "dry_run" (false: the tool has none, the card shows `args`), "untrusted"?, "revision"?, "status": pending/applying/applied/rejected/expired/failed, "result"?, "error"?, "backup_id"?, "created_at", "done_at"?}`. Pending proposals expire after 30 minutes.
+
+On the LAN web address, everything but `GET /v1/assistant` is refused (`assistant.lan_off`) unless `lan_web` is on.
+
 ## Desktop app only
 
 The Linker app answers these paths itself, beside the daemon's API, so they

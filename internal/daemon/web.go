@@ -294,6 +294,9 @@ func (w *webServer) ServeHTTP(rw http.ResponseWriter, r *http.Request) {
 		// The UI asks what it runs in: here, a browser on the LAN.
 		writeJSON(rw, http.StatusOK, appInfo(w.s, true))
 	case strings.HasPrefix(r.URL.Path, "/v1/"):
+		if w.s.assistantFromWeb(rw, r) {
+			return
+		}
 		w.api.ServeHTTP(rw, r)
 	default:
 		w.ui.ServeHTTP(rw, r)
