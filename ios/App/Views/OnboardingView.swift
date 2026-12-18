@@ -58,8 +58,8 @@ struct OnboardingView: View {
         }
         .sheet(item: $sheet) { which in
             switch which {
-            case .subscription: AddSubscriptionView()
-            case .paste: PasteLinesView()
+            case .subscription: AddSubscriptionView().presentationDetents([.medium, .large])
+            case .paste: PasteLinesView().presentationDetents([.medium, .large])
             }
         }
     }
@@ -247,6 +247,11 @@ struct PasteLinesView: View {
                         .font(.footnote.monospaced())
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
+                    Button {
+                        text = UIPasteboard.general.string ?? text
+                    } label: {
+                        Label(Words.ui("phone.paste"), systemImage: "doc.on.clipboard")
+                    }
                 } footer: {
                     Text(Words.ui("imp.body"))
                 }

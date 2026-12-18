@@ -97,6 +97,7 @@ fun RequestsScreen(state: AppState, labels: AppLabels, onBack: (() -> Unit)? = n
     // Why the list could not be read, until it can; "Try again" reads it now.
     var failed by remember { mutableStateOf<String?>(null) }
     var attempt by remember { mutableStateOf(0) }
+    var refreshing by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf<Request?>(null) }
     val running = state.status?.running == true
 
@@ -105,69 +106,80 @@ fun RequestsScreen(state: AppState, labels: AppLabels, onBack: (() -> Unit)? = n
             state.requests(filter.takeIf { it != "all" }, query)
                 .onSuccess { list = it; failed = null }
                 .onFailure { failed = it.message ?: it.toString() }
+            refreshing = false
             delay(2000)
         }
     }
 
     val c = linkerColors
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                PageHeader(stringResource(R.string.nav_requests), subtitle = stringResource(R.string.req_subtitle), onBack = onBack) {
-                    SearchButton(stringResource(R.string.req_filter)) { searching = true }
-                    if (list.orEmpty().any { it.active }) {
-                        LinkButton(stringResource(R.string.req_close_all), { scope.launch { state.act { closeConnection(null) } } })
-                    }
-                }
-                Segmented(
-                    listOf(
-                        "all" to stringResource(R.string.all),
-                        "active" to stringResource(R.string.req_active),
-                        "failed" to stringResource(R.string.req_failed),
-                    ),
-                    filter,
-                    { filter = it },
-                    Modifier.padding(horizontal = PageGutter),
-                )
-                if (searching || query.isNotEmpty()) {
-                    SearchField(query, { query = it }, stringResource(R.string.req_filter), onClose = { query = ""; searching = false }, Modifier.padding(horizontal = PageGutter))
-                }
-                Spacer(Modifier.size(2.dp))
-            }
-        }
-        val rows = list
-        // Loading: one muted line; failed: the reason and Try again (the desktop's PageLoad).
-        if (rows == null) {
+    // Pull down to read the requests again now.
+    Refreshable(refreshing, { refreshing = true; attempt++ }) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
             item {
-                val why = failed
-                if (why == null) {
-                    Text(stringResource(R.string.page_loading), style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(horizontal = PageGutter + 4.dp, vertical = 8.dp))
-                } else {
-                    LinkerCard(Modifier.fillMaxWidth().padding(horizontal = PageGutter)) {
-                        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(stringResource(R.string.page_load_failed, why), style = MaterialTheme.typography.bodyMedium)
-                            GhostButton(stringResource(R.string.page_retry), { attempt++ })
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    PageHeader(stringResource(R.string.nav_requests), subtitle = stringResource(R.string.req_subtitle), onBack = onBack) {
+                        SearchButton(stringResource(R.string.req_filter)) { searching = true }
+                        if (list.orEmpty().any { it.active }) {
+                            LinkButton(stringResource(R.string.req_close_all), { scope.launch { state.act { closeConnection(null) } } })
+                        }
+                    }
+                    Segmented(
+                        listOf(
+                            "all" to stringResource(R.string.all),
+                            "active" to stringResource(R.string.req_active),
+                            "failed" to stringResource(R.string.req_failed),
+                        ),
+                        filter,
+                        { filter = it },
+                        Modifier.padding(horizontal = PageGutter),
+                    )
+                    if (searching || query.isNotEmpty()) {
+                        SearchField(query, { query = it }, stringResource(R.string.req_filter), onClose = { query = ""; searching = false }, Modifier.padding(horizontal = PageGutter))
+                    }
+                    Spacer(Modifier.size(2.dp))
+                }
+            }
+            val rows = list
+            // Loading: one muted line; failed: the reason and Try again (the desktop's PageLoad).
+            if (rows == null) {
+                item {
+                    val why = failed
+                    if (why == null) {
+                        Text(stringResource(R.string.page_loading), style = MaterialTheme.typography.bodyMedium, color = c.muted, modifier = Modifier.padding(horizontal = PageGutter + 4.dp, vertical = 8.dp))
+                    } else {
+                        LinkerCard(Modifier.fillMaxWidth().padding(horizontal = PageGutter)) {
+                            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(stringResource(R.string.page_load_failed, why), style = MaterialTheme.typography.bodyMedium)
+                                GhostButton(stringResource(R.string.page_retry), { attempt++ })
+                            }
                         }
                     }
                 }
             }
-        }
-        if (rows != null && rows.isEmpty()) {
-            item {
-                val filtered = query.isNotBlank() || filter != "all"
-                EmptyState(
-                    if (filtered) R.drawable.lc_search else R.drawable.lc_radio,
-                    stringResource(if (filtered) R.string.req_no_match else R.string.req_empty),
-                    Modifier.padding(horizontal = PageGutter, vertical = 4.dp),
-                    body = if (filtered) null else stringResource(if (running) R.string.req_empty_on else R.string.req_empty_off),
-                )
+            if (rows != null && rows.isEmpty()) {
+                item {
+                    val filtered = query.isNotBlank() || filter != "all"
+                    EmptyState(
+                        if (filtered) R.drawable.lc_search else R.drawable.lc_radio,
+                        stringResource(if (filtered) R.string.req_no_match else R.string.req_empty),
+                        Modifier.padding(horizontal = PageGutter, vertical = 4.dp),
+                        body = if (filtered) null else stringResource(if (running) R.string.req_empty_on else R.string.req_empty_off),
+                    )
+                }
             }
-        }
-        val shown = rows.orEmpty()
-        itemsIndexed(shown, key = { _, r -> r.id }) { i, r ->
-            Column(Modifier.padding(horizontal = PageGutter).cardItem(i == 0, i == shown.lastIndex, c.panel, c.line)) {
-                RequestRow(r, labels) { open = r }
-                if (i != shown.lastIndex) RowDivider(64.dp)
+            val shown = rows.orEmpty()
+            itemsIndexed(shown, key = { _, r -> r.id }) { i, r ->
+                Column(Modifier.padding(horizontal = PageGutter).cardItem(i == 0, i == shown.lastIndex, c.panel, c.line)) {
+                    // Swipe an open connection left to close it, as the details' button does.
+                    SwipeRow(
+                        end = if (r.active) SwipeAction(stringResource(R.string.req_close), R.drawable.lc_x, c.bad) {
+                            scope.launch { state.act { closeConnection(r.id) } }
+                        } else null,
+                    ) {
+                        RequestRow(r, labels) { open = r }
+                    }
+                    if (i != shown.lastIndex) RowDivider(64.dp)
+                }
             }
         }
     }

@@ -61,6 +61,14 @@ sleep 2
 
 shot() { adb exec-out screencap -p > "$T/screens/$1.png"; }
 
+# hide_keyboard: closes the on-screen keyboard if it shows (Back without a
+# keyboard would close a sheet or leave a page).
+hide_keyboard() {
+	if adb shell dumpsys input_method 2> /dev/null | grep -q "mInputShown=true"; then
+		adb shell input keyevent KEYCODE_BACK; sleep 1
+	fi
+}
+
 # wait_has TEXT [SECONDS]: TEXT shows on screen within SECONDS (default 15).
 # Lists such as Requests refresh on their own schedule: a check that reads
 # the screen once can run before the row it looks for is drawn.
@@ -358,6 +366,7 @@ shot 3-disconnected
 if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "Add a subscription" && sleep 1; then
 	python3 "$HERE/ui.py" tap Name && adb shell input text Test
 	python3 "$HERE/ui.py" tap URL && adb shell input text "http://10.0.2.2:18080/sub"
+	hide_keyboard
 	python3 "$HERE/ui.py" tap "Add and update"
 	i=0
 	until python3 "$HERE/ui.py" has "2 lines · updated just now"; do
@@ -593,6 +602,7 @@ if [ $i -lt 20 ]; then
 	python3 "$HERE/ui.py" tap "Add a subscription" && sleep 1
 	python3 "$HERE/ui.py" tap Name && adb shell input text Guide
 	python3 "$HERE/ui.py" tap URL && adb shell input text "http://10.0.2.2:18080/sub"
+	hide_keyboard
 	python3 "$HERE/ui.py" tap "Add and update"
 	i=0
 	until python3 "$HERE/ui.py" has "Linker chose"; do

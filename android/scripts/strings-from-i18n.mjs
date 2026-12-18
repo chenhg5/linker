@@ -19,7 +19,6 @@ const KEYS = {
   "home.notConnected": "not_connected",
   "home.connect": "connect",
   "home.disconnect": "disconnect",
-  "home.tapToConnect": "tap_to_connect",
   "home.using": "home_using",
   "home.usingDirect": "home_using_direct",
   "home.usingUnknown": "home_using_unknown",
@@ -44,6 +43,7 @@ const KEYS = {
   "nav.advanced": "nav_advanced",
   "home.paused": "home_paused",
   "home.fastest": "home_fastest",
+  "home.fastestEmpty": "home_fastest_empty",
   "home.welcomeHint": "home_welcome_hint",
   // Apps: each app's route (web/src/pages/Apps.tsx).
   "nav.apps": "nav_apps",

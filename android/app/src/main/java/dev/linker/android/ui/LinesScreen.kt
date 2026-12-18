@@ -159,6 +159,7 @@ fun LinesScreen(
     val c = linkerColors
     val lang = remember { linkerLang() }
     val manual = stringResource(R.string.lines_manual)
+    val haptic = rememberHaptic()
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var region by rememberLinesPref("region", ALL)
@@ -250,190 +251,193 @@ fun LinesScreen(
         }
     }
 
-    LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
-        item(key = "top") {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PageHeader(stringResource(R.string.nav_lines), subtitle = stringResource(R.string.lines_subtitle)) {
-                    // Test speed: the lines shown (a count on it when filtered).
-                    val testLabel = if (shown.size < all.size) pluralStringResource(R.plurals.loc_test_n, shown.size, shown.size) else stringResource(R.string.lines_test)
-                    IconAction(testLabel, R.drawable.lc_gauge, enabled = !testing && shown.isNotEmpty(), onClick = { onTest(shown.map { it.name }) }) {
-                        if (testing) {
-                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
-                        } else {
-                            BadgedBox(badge = { if (shown.size < all.size) Badge(containerColor = c.accent, contentColor = c.onAccent) { Text(shown.size.toString()) } }) {
-                                Icon(painterResource(R.drawable.lc_gauge), contentDescription = null, modifier = Modifier.size(22.dp))
-                            }
-                        }
-                    }
-                    if (exit != null) {
-                        IconAction(stringResource(R.string.loc_locate_current, status.label(exit)), R.drawable.lc_locate_fixed, onClick = {
-                            // Clear what hides it, then scroll to it.
-                            if (shown.none { it.name == exit }) {
-                                query = ""; searching = false; region = ALL; source = ALL
-                            }
-                            locate = true
-                        })
-                    }
-                    SearchButton(stringResource(R.string.lines_search)) { searching = true }
-                    FilterMenu(
-                        listOfNotNull(
-                            if (sourceOptions.size > 1) {
-                                MenuSection(
-                                    stringResource(R.string.loc_filter_source),
-                                    listOf(MenuChoice(stringResource(R.string.all), sourceOn == ALL) { source = ALL }) +
-                                        sourceOptions.map { (key, label, n) -> MenuChoice("$label $n", sourceOn == key) { source = key } },
-                                )
+    // Pull down to test the lines shown, as the gauge does.
+    Refreshable(testing, { if (shown.isNotEmpty()) onTest(shown.map { it.name }) }) {
+        LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
+            item(key = "top") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PageHeader(stringResource(R.string.nav_lines), subtitle = stringResource(R.string.lines_subtitle)) {
+                        // Test speed: the lines shown (a count on it when filtered).
+                        val testLabel = if (shown.size < all.size) pluralStringResource(R.plurals.loc_test_n, shown.size, shown.size) else stringResource(R.string.lines_test)
+                        IconAction(testLabel, R.drawable.lc_gauge, enabled = !testing && shown.isNotEmpty(), onClick = { onTest(shown.map { it.name }) }) {
+                            if (testing) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = c.accent)
                             } else {
-                                null
-                            },
-                            MenuSection(
-                                stringResource(R.string.loc_group),
-                                listOf(
-                                    LineGrouping.Place to R.string.loc_by_place,
-                                    LineGrouping.Subscription to R.string.loc_by_sub,
-                                    LineGrouping.None to R.string.loc_no_group,
-                                ).map { (g, label) -> MenuChoice(stringResource(label), LineGrouping.of(grouping) == g) { grouping = g.key } },
-                            ),
-                            MenuSection(
-                                stringResource(R.string.sort),
-                                listOf(
-                                    MenuChoice(stringResource(R.string.lines_sort_default), !bySpeed) { sort = "default" },
-                                    MenuChoice(stringResource(R.string.lines_sort_speed), bySpeed) { sort = "speed" },
-                                ),
-                            ),
-                            MenuSection(
-                                stringResource(R.string.loc_view),
-                                listOf(
-                                    MenuChoice(stringResource(R.string.loc_view_list), view != "cards") { view = "list" },
-                                    MenuChoice(stringResource(R.string.loc_view_cards), view == "cards") { view = "cards" },
-                                ),
-                            ),
-                        ),
-                        filtered = sourceOn != ALL,
-                    )
-                }
-                if (searching || query.isNotEmpty()) {
-                    SearchField(
-                        query, { query = it }, stringResource(R.string.lines_search),
-                        onClose = { query = ""; searching = false },
-                        modifier = Modifier.padding(horizontal = PageGutter),
-                    )
-                }
-                // The whole row for regions; it scrolls, "N more" last.
-                if (regionCounts.size > 1) {
-                    val names = all.associate { it.region to it.regionLabel }
-                    val flags = all.associate { it.region to it.flag }
-                    val showing = if (moreRegions) regionCounts.keys.sortedByDescending { regionCounts[it] } else chips
-                    LazyRow(
-                        Modifier.fillMaxWidth(),
-                        contentPadding = PaddingValues(horizontal = PageGutter),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        item { FilterPill(stringResource(R.string.all), regionOn == ALL, { region = ALL }) }
-                        items(showing, key = { it }) { r ->
-                            val flag = flags[r]?.takeIf { it.isNotEmpty() }?.let { "$it " }.orEmpty()
-                            FilterPill("$flag${names[r] ?: r}", regionOn == r, { region = r }, count = regionCounts[r])
+                                BadgedBox(badge = { if (shown.size < all.size) Badge(containerColor = c.accent, contentColor = c.onAccent) { Text(shown.size.toString()) } }) {
+                                    Icon(painterResource(R.drawable.lc_gauge), contentDescription = null, modifier = Modifier.size(22.dp))
+                                }
+                            }
                         }
-                        if (hidden > 0 || moreRegions) {
-                            item {
-                                LinkButton(
-                                    if (moreRegions) stringResource(R.string.loc_fewer) else stringResource(R.string.loc_more_regions, hidden.toString()),
-                                    { moreRegions = !moreRegions },
-                                )
+                        if (exit != null) {
+                            IconAction(stringResource(R.string.loc_locate_current, status.label(exit)), R.drawable.lc_locate_fixed, onClick = {
+                                // Clear what hides it, then scroll to it.
+                                if (shown.none { it.name == exit }) {
+                                    query = ""; searching = false; region = ALL; source = ALL
+                                }
+                                locate = true
+                            })
+                        }
+                        SearchButton(stringResource(R.string.lines_search)) { searching = true }
+                        FilterMenu(
+                            listOfNotNull(
+                                if (sourceOptions.size > 1) {
+                                    MenuSection(
+                                        stringResource(R.string.loc_filter_source),
+                                        listOf(MenuChoice(stringResource(R.string.all), sourceOn == ALL) { source = ALL }) +
+                                            sourceOptions.map { (key, label, n) -> MenuChoice("$label $n", sourceOn == key) { source = key } },
+                                    )
+                                } else {
+                                    null
+                                },
+                                MenuSection(
+                                    stringResource(R.string.loc_group),
+                                    listOf(
+                                        LineGrouping.Place to R.string.loc_by_place,
+                                        LineGrouping.Subscription to R.string.loc_by_sub,
+                                        LineGrouping.None to R.string.loc_no_group,
+                                    ).map { (g, label) -> MenuChoice(stringResource(label), LineGrouping.of(grouping) == g) { grouping = g.key } },
+                                ),
+                                MenuSection(
+                                    stringResource(R.string.sort),
+                                    listOf(
+                                        MenuChoice(stringResource(R.string.lines_sort_default), !bySpeed) { sort = "default" },
+                                        MenuChoice(stringResource(R.string.lines_sort_speed), bySpeed) { sort = "speed" },
+                                    ),
+                                ),
+                                MenuSection(
+                                    stringResource(R.string.loc_view),
+                                    listOf(
+                                        MenuChoice(stringResource(R.string.loc_view_list), view != "cards") { view = "list" },
+                                        MenuChoice(stringResource(R.string.loc_view_cards), view == "cards") { view = "cards" },
+                                    ),
+                                ),
+                            ),
+                            filtered = sourceOn != ALL,
+                        )
+                    }
+                    if (searching || query.isNotEmpty()) {
+                        SearchField(
+                            query, { query = it }, stringResource(R.string.lines_search),
+                            onClose = { query = ""; searching = false },
+                            modifier = Modifier.padding(horizontal = PageGutter),
+                        )
+                    }
+                    // The whole row for regions; it scrolls, "N more" last.
+                    if (regionCounts.size > 1) {
+                        val names = all.associate { it.region to it.regionLabel }
+                        val flags = all.associate { it.region to it.flag }
+                        val showing = if (moreRegions) regionCounts.keys.sortedByDescending { regionCounts[it] } else chips
+                        LazyRow(
+                            Modifier.fillMaxWidth(),
+                            contentPadding = PaddingValues(horizontal = PageGutter),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            item { FilterPill(stringResource(R.string.all), regionOn == ALL, { region = ALL }) }
+                            items(showing, key = { it }) { r ->
+                                val flag = flags[r]?.takeIf { it.isNotEmpty() }?.let { "$it " }.orEmpty()
+                                FilterPill("$flag${names[r] ?: r}", regionOn == r, { region = r }, count = regionCounts[r])
+                            }
+                            if (hidden > 0 || moreRegions) {
+                                item {
+                                    LinkButton(
+                                        if (moreRegions) stringResource(R.string.loc_fewer) else stringResource(R.string.loc_more_regions, hidden.toString()),
+                                        { moreRegions = !moreRegions },
+                                    )
+                                }
                             }
                         }
                     }
-                }
-                Spacer(Modifier.size(4.dp))
-            }
-        }
-        if (direct) {
-            item(key = "direct") {
-                // The desktop's notice: a card with the accent edge.
-                LinkerCard(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp)) {
-                    Column(
-                        Modifier.drawBehind { drawRect(c.accent, size = Size(3.dp.toPx(), size.height)) }.padding(horizontal = 16.dp, vertical = 14.dp),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(stringResource(R.string.loc_direct_now), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(R.string.loc_direct_now_hint), style = MaterialTheme.typography.bodySmall, color = c.muted)
-                    }
+                    Spacer(Modifier.size(4.dp))
                 }
             }
-        }
-        if (group != null && auto != null) {
-            item(key = "auto") {
-                val on = group.selected == auto
-                LinkerCard(
-                    Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp).semantics { selected = on },
-                    selected = on,
-                    onClick = { onSelect(group.name, auto) },
-                    enabled = !busy,
-                ) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        IconBadge(R.drawable.lc_sparkles)
-                        Column(Modifier.weight(1f)) {
-                            Text(stringResource(R.string.home_auto), style = MaterialTheme.typography.titleMedium)
-                            // The Auto group's own pick, whether or not it is in use.
-                            Text(
-                                status.groups.firstOrNull { it.name == auto }?.let { it.now ?: it.selected.ifEmpty { null } }
-                                    ?.let { "${stringResource(R.string.lines_auto_using)} ${status.label(it)}" }
-                                    ?: stringResource(R.string.lines_auto_body),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = c.muted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+            if (direct) {
+                item(key = "direct") {
+                    // The desktop's notice: a card with the accent edge.
+                    LinkerCard(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp)) {
+                        Column(
+                            Modifier.drawBehind { drawRect(c.accent, size = Size(3.dp.toPx(), size.height)) }.padding(horizontal = 16.dp, vertical = 14.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Text(stringResource(R.string.loc_direct_now), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.loc_direct_now_hint), style = MaterialTheme.typography.bodySmall, color = c.muted)
                         }
-                        DelayText(delays[auto])
-                        if (on) ChosenCheck()
                     }
                 }
             }
-        }
-        if (shown.isEmpty() && all.isNotEmpty()) {
-            item(key = "none") {
-                EmptyState(
-                    R.drawable.lc_search,
-                    stringResource(R.string.lines_no_match),
-                    modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp),
-                ) {
-                    GhostButton(stringResource(R.string.lines_clear), { query = ""; searching = false; region = ALL; source = ALL })
-                }
-            }
-        }
-        items(entries, key = { it.key }) { e ->
-            when (e) {
-                is Entry.Title -> Text(
-                    e.text,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = c.muted,
-                    modifier = Modifier.padding(start = PageGutter + 4.dp, top = 18.dp, bottom = 8.dp),
-                )
-                is Entry.Line -> LineItem(
-                    row = e.row,
-                    subtitle = if (sourceOptions.size > 1) "${e.row.place} · ${e.row.sourceLabel}" else e.row.place,
-                    delay = delays[e.row.name],
-                    tag = tagFor(e.row.name),
-                    highlight = flash == e.row.name,
-                    enabled = !busy && group != null,
-                    first = e.first,
-                    last = e.last,
-                    onClick = { group?.let { onSelect(it.name, e.row.name) } },
-                )
-                is Entry.Cards -> Row(Modifier.padding(horizontal = PageGutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (r in listOfNotNull(e.a, e.b)) {
-                        LineCard(
-                            r, delays[r.name], tagFor(r.name), highlight = flash == r.name, enabled = !busy && group != null,
-                            modifier = Modifier.weight(1f),
-                        ) { group?.let { onSelect(it.name, r.name) } }
+            if (group != null && auto != null) {
+                item(key = "auto") {
+                    val on = group.selected == auto
+                    LinkerCard(
+                        Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp).semantics { selected = on },
+                        selected = on,
+                        onClick = { haptic(); onSelect(group.name, auto) },
+                        enabled = !busy,
+                    ) {
+                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                            IconBadge(R.drawable.lc_sparkles)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.home_auto), style = MaterialTheme.typography.titleMedium)
+                                // The Auto group's own pick, whether or not it is in use.
+                                Text(
+                                    status.groups.firstOrNull { it.name == auto }?.let { it.now ?: it.selected.ifEmpty { null } }
+                                        ?.let { "${stringResource(R.string.lines_auto_using)} ${status.label(it)}" }
+                                        ?: stringResource(R.string.lines_auto_body),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = c.muted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            DelayText(delays[auto])
+                            if (on) ChosenCheck()
+                        }
                     }
-                    if (e.b == null) Spacer(Modifier.weight(1f))
                 }
             }
+            if (shown.isEmpty() && all.isNotEmpty()) {
+                item(key = "none") {
+                    EmptyState(
+                        R.drawable.lc_search,
+                        stringResource(R.string.lines_no_match),
+                        modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp),
+                    ) {
+                        GhostButton(stringResource(R.string.lines_clear), { query = ""; searching = false; region = ALL; source = ALL })
+                    }
+                }
+            }
+            items(entries, key = { it.key }) { e ->
+                when (e) {
+                    is Entry.Title -> Text(
+                        e.text,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = c.muted,
+                        modifier = Modifier.padding(start = PageGutter + 4.dp, top = 18.dp, bottom = 8.dp),
+                    )
+                    is Entry.Line -> LineItem(
+                        row = e.row,
+                        subtitle = if (sourceOptions.size > 1) "${e.row.place} · ${e.row.sourceLabel}" else e.row.place,
+                        delay = delays[e.row.name],
+                        tag = tagFor(e.row.name),
+                        highlight = flash == e.row.name,
+                        enabled = !busy && group != null,
+                        first = e.first,
+                        last = e.last,
+                        onClick = { group?.let { haptic(); onSelect(it.name, e.row.name) } },
+                    )
+                    is Entry.Cards -> Row(Modifier.padding(horizontal = PageGutter, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (r in listOfNotNull(e.a, e.b)) {
+                            LineCard(
+                                r, delays[r.name], tagFor(r.name), highlight = flash == r.name, enabled = !busy && group != null,
+                                modifier = Modifier.weight(1f),
+                            ) { group?.let { haptic(); onSelect(it.name, r.name) } }
+                        }
+                        if (e.b == null) Spacer(Modifier.weight(1f))
+                    }
+                }
+            }
+            // Advanced: every other policy group, as the desktop's Policies page.
+            if (status != null) policyGroupItems(status, onOpenGroup)
         }
-        // Advanced: every other policy group, as the desktop's Policies page.
-        if (status != null) policyGroupItems(status, onOpenGroup)
     }
 }
 

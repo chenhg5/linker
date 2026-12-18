@@ -520,6 +520,32 @@ final class AppModel: ObservableObject {
     }
 }
 
+#if DEBUG
+extension AppModel {
+    /// For the screenshot tests (ios/Screenshots): shows fixture data as if
+    /// Linker had reported it. No Linker is opened, so the screens' loads
+    /// do nothing and the fixture stays.
+    func useFixture(status: Status?, traffic: Traffic? = nil, delays: [String: Delay] = [:], regions: [String: RegionInfo] = [:],
+                    nodes: [String: NodeBrief] = [:], subscriptions: [SubscriptionInfo]? = nil, requests: [RequestEntry] = [],
+                    sites: SitesInfo? = nil, rules: [RuleInfo]? = nil, modules: [ModuleInfo]? = nil, tab: AppTab = .home) {
+        self.status = status
+        self.traffic = traffic
+        self.delays = delays
+        self.regions = regions
+        self.nodes = nodes
+        self.subscriptions = subscriptions
+        self.overrides = []
+        self.requests = requests
+        self.sites = sites
+        self.rules = rules
+        self.modules = modules
+        self.tab = tab
+        self.notice = nil
+        self.errorMessage = nil
+    }
+}
+#endif
+
 /// The tabs (ContentView).
 enum AppTab: Hashable {
     case home, lines, sites, settings

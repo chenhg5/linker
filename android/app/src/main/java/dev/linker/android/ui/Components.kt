@@ -15,6 +15,12 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
@@ -74,6 +80,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -307,7 +314,9 @@ fun LinkButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier,
 
 /**
  * The desktop's segmented control: a quiet track, the chosen option a
- * raised panel. Screen readers hear a group of selectable tabs.
+ * raised panel that slides to the new choice (the desktop's selection
+ * slide, 260 ms; instant when the system's animations are off). Screen
+ * readers hear a group of selectable tabs; a choice ticks the haptics.
  */
 @Composable
 fun <T> Segmented(
@@ -318,29 +327,69 @@ fun <T> Segmented(
     enabled: Boolean = true,
 ) {
     val c = linkerColors
-    Row(
-        modifier.fillMaxWidth().background(c.wash(if (c.dark) 0.08f else 0.06f), ControlShape).padding(3.dp).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    val haptic = rememberHaptic()
+    val index = options.indexOfFirst { it.first == selected }.coerceAtLeast(0)
+    val slide by androidx.compose.animation.core.animateFloatAsState(
+        index.toFloat(),
+        androidx.compose.animation.core.tween(260, easing = androidx.compose.animation.core.CubicBezierEasing(0.22f, 1f, 0.36f, 1f)),
+        label = "segment",
+    )
+    val n = options.size.coerceAtLeast(1)
+    Box(
+        modifier.fillMaxWidth().background(c.wash(if (c.dark) 0.08f else 0.06f), ControlShape).padding(3.dp)
+            // The thumb, drawn under the labels where the choice slides to.
+            .drawBehind {
+                val gap = 3.dp.toPx()
+                val w = (size.width - gap * (n - 1)) / n
+                val r = CornerRadius(8.dp.toPx())
+                val at = Offset((w + gap) * slide, 0f)
+                drawRoundRect(c.panel, at, Size(w, size.height), r)
+                val sw = 1.dp.toPx()
+                drawRoundRect(c.line, at + Offset(sw / 2, sw / 2), Size(w - sw, size.height - sw), r, style = Stroke(sw))
+            },
     ) {
-        for ((value, label) in options) {
-            val on = value == selected
-            Box(
-                Modifier.weight(1f).heightIn(min = 38.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .then(if (on) Modifier.background(c.panel).border(1.dp, c.line, RoundedCornerShape(8.dp)) else Modifier)
-                    .selectable(selected = on, enabled = enabled, role = Role.Tab, onClick = { if (!on) onSelect(value) })
-                    .padding(horizontal = 6.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = (if (on) c.fg else c.muted).copy(alpha = if (enabled) 1f else 0.5f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                )
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            for ((value, label) in options) {
+                val on = value == selected
+                Box(
+                    Modifier.weight(1f).heightIn(min = 36.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .selectable(selected = on, enabled = enabled, role = Role.Tab, onClick = {
+                            if (!on) {
+                                haptic()
+                                onSelect(value)
+                            }
+                        })
+                        .padding(horizontal = 6.dp, vertical = 7.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = (if (on) c.fg else c.muted).copy(alpha = if (enabled) 1f else 0.5f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                    )
+                }
             }
+        }
+    }
+}
+
+/**
+ * A light haptic tick for a choice that takes effect (a mode, a line, a
+ * route, Turn on): the system's confirm feedback, which follows the
+ * person's touch-feedback setting.
+ */
+@Composable
+fun rememberHaptic(): () -> Unit {
+    val view = androidx.compose.ui.platform.LocalView.current
+    return remember(view) {
+        {
+            view.performHapticFeedback(
+                if (Build.VERSION.SDK_INT >= 30) android.view.HapticFeedbackConstants.CONFIRM else android.view.HapticFeedbackConstants.VIRTUAL_KEY,
+            )
         }
     }
 }
@@ -667,5 +716,120 @@ internal fun DelayText(d: Delay?, colored: Boolean = true) {
                 d.ms < 200 -> c.good; d.ms < 500 -> c.warn; else -> c.bad
             },
         )
+    }
+}
+
+/**
+ * Pull to refresh, as Android lists do: the indicator in the panel colour
+ * with the accent, over the list. What a pull does is the page's own
+ * refresh (Lines: test the lines shown; Apps and Requests: read again).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Refreshable(refreshing: Boolean, onRefresh: () -> Unit, modifier: Modifier = Modifier, content: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit) {
+    val c = linkerColors
+    val state = androidx.compose.material3.pulltorefresh.rememberPullToRefreshState()
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = onRefresh,
+        modifier = modifier,
+        state = state,
+        indicator = {
+            androidx.compose.material3.pulltorefresh.PullToRefreshDefaults.Indicator(
+                state = state,
+                isRefreshing = refreshing,
+                modifier = Modifier.align(Alignment.TopCenter),
+                containerColor = c.panel,
+                color = c.accent,
+            )
+        },
+        content = content,
+    )
+}
+
+/** An action a row reveals when swiped: its words, icon and colour. */
+data class SwipeAction(val label: String, @DrawableRes val icon: Int, val tone: Color, val run: () -> Unit)
+
+/**
+ * A row with swipe actions, as Android lists have them (the desktop's
+ * hover actions): swiping right runs [start], left runs [end], and the row
+ * springs back. TalkBack offers the same actions by name.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SwipeRow(start: SwipeAction? = null, end: SwipeAction? = null, content: @Composable () -> Unit) {
+    val haptic = rememberHaptic()
+    val state = androidx.compose.material3.rememberSwipeToDismissBoxState(
+        confirmValueChange = { v ->
+            when (v) {
+                androidx.compose.material3.SwipeToDismissBoxValue.StartToEnd -> start?.let { haptic(); it.run() }
+                androidx.compose.material3.SwipeToDismissBoxValue.EndToStart -> end?.let { haptic(); it.run() }
+                else -> {}
+            }
+            false // never dismissed: the row stays and springs back
+        },
+        positionalThreshold = { it * 0.35f },
+    )
+    androidx.compose.material3.SwipeToDismissBox(
+        state = state,
+        enableDismissFromStartToEnd = start != null,
+        enableDismissFromEndToStart = end != null,
+        modifier = Modifier.semantics {
+            customActions = listOfNotNull(start, end).map { a ->
+                androidx.compose.ui.semantics.CustomAccessibilityAction(a.label) { a.run(); true }
+            }
+        },
+        backgroundContent = {
+            val toStart = state.dismissDirection == androidx.compose.material3.SwipeToDismissBoxValue.EndToStart
+            val a = if (toStart) end else start
+            if (a != null && state.dismissDirection != androidx.compose.material3.SwipeToDismissBoxValue.Settled) {
+                Row(
+                    Modifier.fillMaxSize().background(a.tone.copy(alpha = 0.14f)).padding(horizontal = 20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = if (toStart) Arrangement.End else Arrangement.Start,
+                ) {
+                    Icon(painterResource(a.icon), contentDescription = null, tint = a.tone, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(a.label, style = MaterialTheme.typography.labelLarge, color = a.tone)
+                }
+            }
+        },
+    ) {
+        // The row keeps its own background, so the action shows only where it moved.
+        Box(Modifier.background(linkerColors.panel)) { content() }
+    }
+}
+
+/**
+ * A task in a bottom sheet (the desktop's dialog on a phone, ui-standard
+ * §5.2): a title, the content, and its one action full width. Swiping it
+ * down, Back or the scrim cancels; an alert dialog is kept for confirming
+ * something destructive.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun LinkerSheet(
+    onDismiss: () -> Unit,
+    title: String?,
+    action: String? = null,
+    onAction: () -> Unit = {},
+    actionEnabled: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val c = linkerColors
+    androidx.compose.material3.ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = c.panel,
+        tonalElevation = 0.dp,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 24.dp, end = 24.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            title?.let { Text(it, style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() }) }
+            content()
+            action?.let { PrimaryButton(it, onAction, Modifier.fillMaxWidth().padding(top = 4.dp), enabled = actionEnabled, large = true) }
+        }
     }
 }
