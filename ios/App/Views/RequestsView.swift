@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Requests: open connections and the recent closed ones, with search and
+/// Requests (Settings > Advanced): open connections and the recent closed ones, with search and
 /// filters as on the desktop (web/src/pages/Requests.tsx). iOS does not say
 /// which app made a connection, so there is no app filter.
 struct RequestsView: View {
@@ -44,64 +44,62 @@ struct RequestsView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            let shown = rows
-            List {
-                if filtering || !all.isEmpty {
-                    Section {
-                        filterMenus
-                    } footer: {
-                        HStack {
-                            Text(Words.ui("req.shown", ["n": String(shown.count), "total": String(all.count)]))
-                                .monospacedDigit()
-                            Spacer()
-                            if filtering {
-                                Button(Words.ui("loc.clear")) { clear() }
-                                    .font(.footnote.weight(.medium))
-                            }
-                        }
-                    }
-                    .panelRows()
-                }
+        let shown = rows
+        List {
+            if filtering || !all.isEmpty {
                 Section {
-                    ForEach(shown) { r in
-                        Button {
-                            selected = r
-                        } label: {
-                            RequestRow(r: r)
+                    filterMenus
+                } footer: {
+                    HStack {
+                        Text(Words.ui("req.shown", ["n": String(shown.count), "total": String(all.count)]))
+                            .monospacedDigit()
+                        Spacer()
+                        if filtering {
+                            Button(Words.ui("loc.clear")) { clear() }
+                                .font(.footnote.weight(.medium))
                         }
-                        .buttonStyle(.plain)
                     }
                 }
                 .panelRows()
             }
-            .linkerList()
-            .overlay {
-                if shown.isEmpty {
-                    if all.isEmpty {
-                        ContentUnavailableView(Words.ui("req.empty"), systemImage: "list.bullet.rectangle",
-                                               description: Text(Words.ui(model.running ? "req.emptyOn" : "req.emptyOff")))
-                    } else {
-                        ContentUnavailableView(Words.ui("req.noMatch"), systemImage: "line.3.horizontal.decrease.circle",
-                                               description: Text(Words.ui("req.noMatchHint")))
+            Section {
+                ForEach(shown) { r in
+                    Button {
+                        selected = r
+                    } label: {
+                        RequestRow(r: r)
                     }
+                    .buttonStyle(.plain)
                 }
             }
-            .quietSearch(text: $query, prompt: Words.ui("req.filter"))
-            .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
-            .navigationTitle(Words.ui("req.title"))
-            .refreshable { await model.loadRequests() }
-            // The history outlives the core: shown even when Linker is off.
-            .task {
-                while !Task.isCancelled {
-                    model.loadRequests()
-                    try? await Task.sleep(for: .seconds(2))
+            .panelRows()
+        }
+        .linkerList()
+        .overlay {
+            if shown.isEmpty {
+                if all.isEmpty {
+                    ContentUnavailableView(Words.ui("req.empty"), systemImage: "dot.radiowaves.left.and.right",
+                                           description: Text(Words.ui(model.running ? "req.emptyOn" : "req.emptyOff")))
+                } else {
+                    ContentUnavailableView(Words.ui("req.noMatch"), systemImage: "line.3.horizontal.decrease.circle",
+                                           description: Text(Words.ui("req.noMatchHint")))
                 }
             }
-            .sheet(item: $selected) { r in
-                RequestDetail(r: model.requests.first { $0.id == r.id } ?? r)
-                    .presentationDetents([.medium, .large])
+        }
+        .quietSearch(text: $query, prompt: Words.ui("req.filter"))
+        .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
+        .navigationTitle(Words.ui("req.title"))
+        .refreshable { await model.loadRequests() }
+        // The history outlives the core: shown even when Linker is off.
+        .task {
+            while !Task.isCancelled {
+                model.loadRequests()
+                try? await Task.sleep(for: .seconds(2))
             }
+        }
+        .sheet(item: $selected) { r in
+            RequestDetail(r: model.requests.first { $0.id == r.id } ?? r)
+                .presentationDetents([.medium, .large])
         }
     }
 
@@ -131,7 +129,7 @@ private struct FilterPicker: View {
 
     var body: some View {
         Picker(label, selection: $value) {
-            Text(String(localized: "All")).tag("all")
+            Text(Words.ui("req.all")).tag("all")
             ForEach(options, id: \.key) { o in
                 Text("\(o.label) (\(o.count))").tag(o.key)
             }

@@ -31,6 +31,9 @@ final class AppModel: ObservableObject {
     @Published private(set) var sites: SitesInfo?
     /// A short confirmation, shown for a moment (ContentView).
     @Published var notice: String?
+    /// Why a page's data did not load, by page (sites, subscriptions,
+    /// rules, modules): the page shows it with Try again (PageLoad).
+    @Published private(set) var loadErrors: [String: String] = [:]
     /// The tab on screen (Home's line card opens Lines).
     @Published var tab: AppTab = .home
     /// An accent colour chosen here, shown while it is saved and until the
@@ -152,12 +155,9 @@ final class AppModel: ObservableObject {
 
     /// Read-only views of the rules and modules (edited on the desktop).
     func loadRules() {
-        guard let client else { return }
-        Task {
-            if let list: RuleList = await background({ try client.get("/v1/rules", as: RuleList.self) }) {
-                rules = list.rules
-                ruleOverrides = list.overrides ?? []
-            }
+        load("rules", "/v1/rules", as: RuleList.self) { model, list in
+            model.rules = list.rules
+            model.ruleOverrides = list.overrides ?? []
         }
     }
 
@@ -172,12 +172,7 @@ final class AppModel: ObservableObject {
     }
 
     func loadModules() {
-        guard let client else { return }
-        Task {
-            if let list: ModuleList = await background({ try client.get("/v1/modules", as: ModuleList.self) }) {
-                modules = list.modules
-            }
-        }
+        load("modules", "/v1/modules", as: ModuleList.self) { model, list in model.modules = list.modules }
     }
 
     func closeConnection(_ id: String) {
@@ -312,7 +307,7 @@ final class AppModel: ObservableObject {
     func addFromClipboard(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            errorMessage = String(localized: "The clipboard has no text.")
+            errorMessage = Words.ui("phone.clipboardEmpty")
         } else {
             addText(trimmed)
         }
@@ -345,12 +340,7 @@ final class AppModel: ObservableObject {
     // MARK: Sites & services (web/src/pages/Sites.tsx)
 
     func loadSites() {
-        guard let client else { return }
-        Task {
-            if let s: SitesInfo = await background({ try client.get("/v1/sites", as: SitesInfo.self) }) {
-                sites = s
-            }
-        }
+        load("sites", "/v1/sites", as: SitesInfo.self) { model, s in model.sites = s }
     }
 
     /// Routes a kind of site, a site, a rule list or everything else; says
@@ -410,10 +400,7 @@ final class AppModel: ObservableObject {
     // MARK: Subscriptions (web/src/pages/Subscriptions.tsx)
 
     func loadSubscriptions() {
-        perform { client in
-            let list = try client.get("/v1/subscriptions", as: [SubscriptionInfo].self)
-            return { model in model.subscriptions = list }
-        }
+        load("subscriptions", "/v1/subscriptions", as: [SubscriptionInfo].self) { model, list in model.subscriptions = list }
     }
 
     /// Adds and fetches a subscription. Its lines join the main group, it
@@ -513,6 +500,21 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Reads a page's data without marking the app busy; a failure is kept
+    /// in loadErrors for the page to show, and cleared by the next success.
+    private func load<T: Decodable>(_ key: String, _ path: String, as type: T.Type, apply: @escaping @MainActor (AppModel, T) -> Void) {
+        guard let client else { return }
+        Task {
+            do {
+                let value = try await Task.detached { try client.get(path, as: T.self) }.value
+                loadErrors[key] = nil
+                apply(self, value)
+            } catch {
+                loadErrors[key] = error.localizedDescription
+            }
+        }
+    }
+
     private func background<T>(_ work: @escaping () throws -> T) async -> T? {
         try? await Task.detached { try work() }.value
     }
@@ -520,7 +522,7 @@ final class AppModel: ObservableObject {
 
 /// The tabs (ContentView).
 enum AppTab: Hashable {
-    case home, lines, requests, settings
+    case home, lines, sites, settings
 }
 
 extension WidgetState {

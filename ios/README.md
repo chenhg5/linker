@@ -132,11 +132,15 @@ With no lines yet, Home shows the getting-started guide, as the desktop does: ad
 
 ## Lines
 
-The Lines tab follows the desktop's Lines page (v0.3.9): Auto and nested groups as choices at the top, then the main group's lines with their place (measured from the real exit IP, else guessed from the name), latency and source. One row of region chips; search and a filter menu (source, grouping by place or subscription, sort, list or cards) in the navigation bar, remembered on the device. The line in use is marked; the scope button finds it, and the page scrolls to it when it opens. Long-press a line to rename it. Every policy group stays below, under Advanced.
+The Lines tab follows the desktop's Lines page (v0.3.9): Auto and nested groups as choices at the top, then the main group's lines with their place (measured from the real exit IP, else guessed from the name), latency and source. One row of region chips; search and a filter menu (source, grouping by place or subscription, sort, list or cards) in the navigation bar, remembered on the device. The line in use is marked; the scope button finds it, and the page scrolls to it when it opens. Long-press a line to rename it. Add (+) in the toolbar adds a subscription, pasted links or a config, or a scanned QR code (the import box no longer sits in Settings). Every policy group is in Settings > Advanced > Policy groups.
 
 ## Sites & services
 
-Home (below the mode) and Settings open Sites & services, the desktop's Sites page: where kinds of sites (AI tools, Google, streaming, social, Telegram, GitHub, Microsoft, Apple, games, ads, mainland China), your own sites, subscribed rule lists and everything else go. Each row has a menu with the desktop's choices: Default, Home choice, Fastest, Direct, a country, a line, Block. iOS does not tell a Packet Tunnel which app made a connection, so per-app choices are not possible on iPhone; this page is how to route by service. It uses the desktop's API (`GET /v1/sites`, `POST /v1/sites/route`, `/v1/rulelists`); temporary routes are set on a computer.
+The Sites tab is the desktop's Sites page: where kinds of sites (AI tools, Google, streaming, social, Telegram, GitHub, Microsoft, Apple, games, ads, mainland China), your own sites, subscribed rule lists and everything else go. Each row has a menu with the desktop's choices: Default, Home choice, Fastest, Direct, a country, a line, Block. iOS does not tell a Packet Tunnel which app made a connection, so per-app choices are not possible on iPhone; this page is how to route by service. It uses the desktop's API (`GET /v1/sites`, `POST /v1/sites/route`, `/v1/rulelists`); temporary routes are set on a computer.
+
+## Tabs
+
+Home, Lines, Sites and Settings: the desktop's main pages ([docs/design/ui-standard.md](../docs/design/ui-standard.md) §5.2). Requests, Subscriptions, Policy groups, Rules and Modules are Advanced on the desktop, so they are rows in Settings > Advanced. Failed actions show as toasts (red title and the next step), not system alerts.
 
 ## Overrides
 

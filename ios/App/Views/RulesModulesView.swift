@@ -38,8 +38,7 @@ struct RulesView: View {
     var body: some View {
         List {
             if model.rules == nil {
-                ProgressView().frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                PageLoad(error: model.loadErrors["rules"]) { model.loadRules() }
             } else {
                 Section {
                     ForEach(Array(shown.enumerated()), id: \.offset) { _, row in
@@ -49,13 +48,13 @@ struct RulesView: View {
                         }
                     }
                 } footer: {
-                    Text("Read only here. Edit rules in Linker on your computer.")
+                    Text(Words.ui("phone.rulesReadOnly"))
                 }
                 .panelRows()
             }
         }
         .linkerList()
-        .quietSearch(text: $query, prompt: String(localized: "Search rules"))
+        .quietSearch(text: $query, prompt: Words.ui("phone.searchRules"))
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("rules.title"))
         .refreshable { await model.loadRules() }
@@ -168,8 +167,7 @@ struct ModulesView: View {
                     .panelRows()
                 }
             } else {
-                ProgressView().frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                PageLoad(error: model.loadErrors["modules"]) { model.loadModules() }
             }
         }
         .linkerList()
@@ -191,7 +189,7 @@ private struct ModuleRow: View {
                 Spacer()
                 Image(systemName: module.enabled ? "checkmark.circle.fill" : "circle")
                     .foregroundStyle(module.enabled ? accent.color : Palette.soft)
-                    .accessibilityLabel(module.enabled ? "On" : "Off")
+                    .accessibilityLabel(Words.ui(module.enabled ? "ovr.on" : "ovr.off"))
             }
             if let d = module.description, !d.isEmpty {
                 Text(d).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(2)

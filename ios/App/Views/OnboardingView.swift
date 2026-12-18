@@ -81,11 +81,11 @@ struct OnboardingView: View {
             Button {
                 scanning = true
             } label: {
-                GuideCard(icon: "qrcode.viewfinder", title: String(localized: "Scan QR code"), detail: String(localized: "A subscription's QR code from Linker on your computer, or a line's."))
+                GuideCard(icon: "qrcode.viewfinder", title: Words.ui("phone.scanQR"), detail: Words.ui("phone.scanQRBody"))
             }
             // PasteButton reads the clipboard without iOS asking each time.
             HStack(alignment: .center, spacing: 12) {
-                GuideCard(icon: "list.clipboard", title: String(localized: "Add what you copied"), detail: String(localized: "A subscription address, share links or a config you copied."))
+                GuideCard(icon: "list.clipboard", title: Words.ui("phone.addCopied"), detail: Words.ui("phone.addCopiedBody"))
                 PasteButton(payloadType: String.self) { strings in
                     let text = strings.joined(separator: "\n")
                     Task { @MainActor in model.addFromClipboard(text) }
@@ -121,7 +121,7 @@ struct OnboardingView: View {
                 Text(Words.ui("onb.step2"))
             } footer: {
                 // A phone tests speed only while Linker is on (the VPN).
-                Text("Once Linker is on, you can test each line's speed on the Lines page.")
+                Text(Words.ui("phone.testWhenOn"))
             }
             Section {
                 Button {
@@ -129,12 +129,12 @@ struct OnboardingView: View {
                 } label: {
                     Label(Words.ui("onb.step3"), systemImage: "power")
                 }
-                .buttonStyle(PrimaryButtonStyle())
+                .buttonStyle(PrimaryButtonStyle(fullWidth: true))
                 .disabled(model.busy)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets())
             } footer: {
-                Text("iOS asks once to allow Linker's VPN configuration.")
+                Text(Words.ui("phone.vpnOnce"))
             }
         }
     }
@@ -156,7 +156,7 @@ struct OnboardingView: View {
             }
             Section {
                 Button(Words.ui("onb.finish")) { state = "done" }
-                    .buttonStyle(PrimaryButtonStyle())
+                    .buttonStyle(PrimaryButtonStyle(fullWidth: true))
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets())
             }
@@ -267,11 +267,12 @@ struct PasteLinesView: View {
                 }
             }
             .linkerList()
+            .toastHost()
             .navigationTitle(Words.ui("imp.title"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(Words.ui("phone.cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(Words.ui("imp.import")) {

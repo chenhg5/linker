@@ -89,15 +89,18 @@ alerts and anything drawn before the accent is known.
 | `LatencyView` | `Latency`, `latencyTone` | under 200 ms good, under 500 warn, else bad; failures in bad; over a day old in muted; optional three bars |
 | `StatusDot` | Home's status dot | good and breathing when on (steady with Reduce Motion), warn in direct mode, grey when off |
 | `LinkerSegmented` | `Segmented` | grey track, raised panel thumb that slides, selection haptic |
-| `PrimaryButtonStyle`, `SecondaryButtonStyle` | `btn-primary`, `btn-ghost` | |
+| `PrimaryButtonStyle`, `SecondaryButtonStyle` | `btn-primary`, `btn-ghost` | 36 pt, as wide as the label, radius 10; `fullWidth` (44 pt) only for the single action of a sheet, an empty state or the guide |
+| `PageLoad` | `PageLoad` | muted "Loading…", or a card with the reason and Try again |
 | `SmallButtonStyle` | `btn` (h-8): `btn-primary` / `btn-ghost` | Home's Turn on (prominent) and Turn off (quiet) |
 | `Sparkline` | `Spark` | download in the accent over a light fill, upload muted; dashed flat line when off |
 | `FlagView` | `Flag` | |
 
 ## Screens
 
-- **Tab bar:** the desktop's page names (`nav.*`), so Traditional Chinese no
-  longer shows English tabs; tinted with the accent.
+- **Tab bar:** Home, Lines, Sites, Settings, the desktop's main pages and
+  names (`nav.*`), tinted with the accent. Requests, Subscriptions, Policy
+  groups, Rules and Modules are rows in Settings > Advanced
+  ([ui-standard.md §5.2](design/ui-standard.md#52-what-adapts)).
 - **Home:** as [ui-standard.md §5.4](design/ui-standard.md#54-phone-home):
   no navigation title; a status card (dot, state, a small Turn on / Turn off
   button, one muted sentence or the start error with its hint, speeds and
@@ -117,7 +120,7 @@ alerts and anything drawn before the accent is known.
   accent (warn or bad on alerts).
 - **Settings > Appearance:** System, Light or Dark (kept on this phone) and
   the accent colour as swatches (kept by Linker, shared with the desktop).
-- **Sites & services** (a Home card under the mode, and Settings): the
+- **Sites & services** (the Sites tab): the
   desktop's Sites page with the same API (`GET /v1/sites`,
   `POST /v1/sites/route`, `/v1/rulelists`). Kinds of sites with SF Symbol
   tiles, Everything else, My sites (add, swipe to remove) and rule lists
@@ -134,7 +137,17 @@ alerts and anything drawn before the accent is known.
   imported as lines (`AppModel.addText`, as pasted text); other codes say so
   and scanning goes on. Without camera access: a message with an Open
   Settings button; without a camera: a message.
-- **Toasts:** a panel card with a tick and a success haptic; errors stay a
-  system alert, with an error haptic.
+- **Toasts:** a panel card above the tab bar (and in sheets): success with
+  a tick, 2.5 s, success haptic; errors with a red title, a 3 pt `bad` edge
+  and the next step below, 6 s, error haptic. No "Something went wrong"
+  system alerts; alerts only to confirm destruction.
+- **Lines > Add (+):** add a subscription, paste links or a config, or scan
+  a QR code; the import box no longer sits in Settings.
+- **Words:** every text comes from `web/src/i18n.tsx`; texts only the
+  phones need are `phone.*` keys there, copied by
+  `ios/scripts/strings-from-i18n.mjs`.
 
 The widgets and the Control Center control are unchanged.
+
+The rules this system follows across the desktop and both phones are in
+[design/ui-standard.md](design/ui-standard.md); this page is the iOS side.

@@ -20,7 +20,7 @@ struct SitesView: View {
         List {
             Section {
                 Label {
-                    Text("iPhone can't tell which app made a connection, so route by site or service here.")
+                    Text(Words.ui("phone.noPerApp"))
                         .font(.lkCaption)
                         .foregroundStyle(Palette.muted)
                 } icon: {
@@ -49,9 +49,7 @@ struct SitesView: View {
                 }
                 .opacity(setAside ? 0.55 : 1)
             } else {
-                ProgressView()
-                    .frame(maxWidth: .infinity)
-                    .listRowBackground(Color.clear)
+                PageLoad(error: model.loadErrors["sites"]) { model.loadSites() }
             }
         }
         .linkerList()
