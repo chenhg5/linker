@@ -114,6 +114,11 @@ final class Screenshots: XCTestCase {
         try await shoot("13-group", { _ in NavigationStack { GroupView(name: "Auto") } }, model: { self.model(.connected) })
         try await shoot("14-rules", { _ in NavigationStack { RulesView() } }, model: { self.model(.connected) })
         try await shoot("18-data-usage", { _ in NavigationStack { DataUsageView() } }, model: { self.model(.connected) })
+        // The README hero's Chinese phones (scripts/readme-hero.py).
+        Words.useLanguage("zh-Hans")
+        try await shoot("31-zh-home-connected", { _ in ContentView() }, model: { self.model(.connected) })
+        try await shoot("32-zh-data-usage", { _ in NavigationStack { DataUsageView() } }, model: { self.model(.connected) })
+        Words.useLanguage(nil)
         try await shoot("15-add-subscription", { _ in AddSubscriptionView() }, model: { self.model(.connected) })
         try await shoot("16-add-lines", { _ in PasteLinesView() }, model: { self.model(.connected) })
         try await shoot("17-scan-qr", { _ in ScanQRView { _ in } }, model: { self.model(.connected) })

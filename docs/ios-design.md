@@ -172,5 +172,12 @@ job uploads them as the `ios-screenshots` artifact. Look at them before a
 UI change goes in: `ios/Screenshots/Screenshots.swift` lists the screens
 and states, `Fixtures.swift` the data.
 
+The README's hero picture is composed from them:
+`scripts/readme-hero.py` puts two phone screens (Home and Data usage, in
+a drawn device frame) beside the desktop window screenshot in
+`docs/assets`. The `31-zh-*` and `32-zh-*` scenes render the same screens
+in Simplified Chinese for the Chinese READMEs (`Words.useLanguage`, Debug
+only). Fixture data only: no real names, addresses or subscriptions.
+
 The rules this system follows across the desktop and both phones are in
 [design/ui-standard.md](design/ui-standard.md); this page is the iOS side.
