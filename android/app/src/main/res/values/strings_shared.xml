@@ -421,6 +421,8 @@
     <string name="reason_assistant_preview_stale">Linker\'s settings changed since this was checked. Look at the new preview and apply again.</string>
     <string name="reason_assistant_proposal_gone">This suggestion can\'t be applied any more</string>
     <string name="reason_assistant_self_apply">Only you can apply the assistant\'s suggestions</string>
+    <string name="reason_assistant_delegate">Claude Code couldn\'t answer</string>
+    <string name="reason_assistant_delegate_hint">Run claude in a terminal to check that it works and is signed in.</string>
     <string name="chg_assistant_saved">Assistant settings saved</string>
     <string name="chg_assistant_key_set">API key saved</string>
     <string name="chg_assistant_key_ok">The API key works</string>

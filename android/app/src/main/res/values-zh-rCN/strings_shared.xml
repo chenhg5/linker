@@ -421,6 +421,8 @@
     <string name="reason_assistant_preview_stale">检查之后 Linker 的设置有变化。请查看新的预览后再应用。</string>
     <string name="reason_assistant_proposal_gone">这条建议已无法应用</string>
     <string name="reason_assistant_self_apply">助手的建议只能由你来应用</string>
+    <string name="reason_assistant_delegate">Claude Code 未能回答</string>
+    <string name="reason_assistant_delegate_hint">请在终端运行 claude，确认它能正常使用并已登录。</string>
     <string name="chg_assistant_saved">助手设置已保存</string>
     <string name="chg_assistant_key_set">API 密钥已保存</string>
     <string name="chg_assistant_key_ok">API 密钥可以使用</string>
