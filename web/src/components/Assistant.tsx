@@ -2,7 +2,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { ArrowUp, Check, ChevronRight, History, KeyRound, Lock, MessageSquarePlus, Settings2, Sparkles, Square, Trash2, TriangleAlert } from "lucide-react";
 import { api, LinkerError, type AssistantEvent, type AssistantInfo, type AssistantProposal, type AssistantConversationInfo, type Change } from "../api";
 import { useT, dateLocale, type Key, type T } from "../i18n";
-import { changeText, errorText, reasonText } from "../errors";
+import { changeText, errorText, proposedText, reasonText } from "../errors";
 import { Modal, Segmented, useToast } from "./ui";
 import { useApp } from "../state";
 
@@ -250,7 +250,9 @@ function ProposalCard({ p, primary, onDone }: { p: AssistantProposal; primary: b
   const toast = useToast();
   const { refresh } = useApp();
   const [busy, setBusy] = useState(false);
-  const title = p.title_code ? changeText({ summary: p.title, summary_code: p.title_code, summary_args: p.title_args }, t) : p.title;
+  // Past tense only once applied; until then the card says what Apply will do.
+  const titleChange = { summary: p.title, summary_code: p.title_code, summary_args: p.title_args };
+  const title = p.status === "applied" ? (p.title_code ? changeText(titleChange, t) : p.title) : proposedText(titleChange, t);
   const destructive = p.class === "destructive";
   const changes = p.preview?.changes ?? [];
   const warnings = p.preview?.warnings ?? [];
