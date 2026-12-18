@@ -944,6 +944,7 @@ export interface AssistantInfo {
   usage: AssistantUsage;
   models: AssistantModel[];
   store?: string;
+  delegates?: { kind: string; path: string }[];
 }
 
 export interface AssistantSettings {
