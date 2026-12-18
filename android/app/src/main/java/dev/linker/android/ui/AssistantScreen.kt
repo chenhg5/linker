@@ -82,6 +82,7 @@ private data class AsstProposal(
     val destructive: Boolean,
     val title: String,
     val titleCode: String,
+    val titleArgs: Map<String, String>,
     val changes: List<AsstChange>,
     val warnings: List<String>,
     val dryRun: Boolean,
@@ -126,6 +127,7 @@ private fun parseProposal(p: JSONObject): AsstProposal {
         destructive = p.optString("class") == "destructive",
         title = p.optString("title"),
         titleCode = p.optString("title_code"),
+        titleArgs = p.optJSONObject("title_args")?.let { a -> a.keys().asSequence().associateWith { a.optString(it) } } ?: emptyMap(),
         changes = (0 until (changes?.length() ?: 0)).map { i -> changes!!.getJSONObject(i).let { AsstChange(it.optString("action"), it.optString("name")) } },
         warnings = (0 until (warnings?.length() ?: 0)).map { i -> warnings!!.optString(i) },
         dryRun = p.optBoolean("dry_run"),
@@ -155,6 +157,23 @@ private fun named(context: Context, name: String, vararg args: Any): String? {
     val s = context.getString(id, *args)
     // A text that needs values this caller does not have: the daemon's own words instead.
     return if (args.isEmpty() && s.contains("%1\$")) null else s
+}
+
+// A card's title: past tense once applied; until then what Apply will do
+// (as on the desktop's card: proposedText in web/src/errors.ts).
+private fun proposalTitle(context: Context, p: AsstProposal): String {
+    val past = if (p.titleCode.isNotEmpty()) named(context, "chg_" + p.titleCode.replace('.', '_')) ?: p.title else p.title
+    if (p.status == "applied") return past
+    var code = p.titleCode
+    if ((code == "rule.added" || code == "rule.added_replacing") && p.titleArgs["pos"] == "0") code += "_top"
+    if (code.isNotEmpty()) {
+        val res = "asst_will_" + code.replace('.', '_')
+        val names = named(context, res + "__args")?.split(',') ?: emptyList()
+        if (names.all { it in p.titleArgs }) {
+            named(context, res, *names.map { p.titleArgs.getValue(it) }.toTypedArray())?.let { return it }
+        }
+    }
+    return context.getString(R.string.asst_will_other, past)
 }
 
 private fun lang(): String {
@@ -391,7 +410,7 @@ private fun EventRow(e: AsstEvent, primary: Boolean, onApply: (AsstProposal) -> 
 private fun ProposalCard(p: AsstProposal, primary: Boolean, onApply: (AsstProposal) -> Unit, onReject: (AsstProposal) -> Unit) {
     val c = linkerColors
     val context = LocalContext.current
-    val title = if (p.titleCode.isNotEmpty()) named(context, "chg_" + p.titleCode.replace('.', '_')) ?: p.title else p.title
+    val title = proposalTitle(context, p)
     val edge = if (p.status == "pending") (if (p.destructive) c.bad else c.accent) else c.line
     LinkerCard(Modifier.fillMaxWidth()) {
         Row {

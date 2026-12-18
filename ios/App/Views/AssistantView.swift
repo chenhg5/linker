@@ -434,8 +434,16 @@ private struct ProposalCard: View {
     let chat: AssistantModel
     @State private var busy = false
 
+    /// Past tense once applied; until then what Apply will do (as on the
+    /// desktop's card: proposedText in web/src/errors.ts).
     private var title: String {
-        Words.change(proposal.titleCode, proposal.titleArgs) ?? proposal.title
+        let past = Words.change(proposal.titleCode, proposal.titleArgs) ?? proposal.title
+        if proposal.status == "applied" { return past }
+        let args = proposal.titleArgs ?? [:]
+        var code = proposal.titleCode ?? ""
+        if (code == "rule.added" || code == "rule.added_replacing") && args["pos"] == "0" { code += "_top" }
+        if !code.isEmpty, let will = Words.text("asst.will.\(code)", args) { return will }
+        return Words.ui("asst.will.other", ["what": past])
     }
 
     private var destructive: Bool { proposal.class == "destructive" }

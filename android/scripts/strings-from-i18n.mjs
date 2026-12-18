@@ -427,6 +427,15 @@ for (const d of DICTS) {
     if (!(key in words)) throw new Error(`i18n.tsx (${d.name}): no ${key}`);
     xml += `    <string name="${res}" formatted="false">${escape(words[key])}</string>\n`;
   }
+  // A proposal card's title (asst.will.*) is filled from the proposal's
+  // named arguments: the names, in %1$s, %2$s order, go with it.
+  if (d === DICTS[0]) {
+    for (const [key, res] of Object.entries(KEYS)) {
+      if (key.startsWith("asst.will.") && names(enWords[key]).length) {
+        xml += `    <string name="${res}__args" translatable="false">${names(enWords[key]).join(",")}</string>\n`;
+      }
+    }
+  }
   xml += "</resources>\n";
   const file = join(root, "android/app/src/main/res", d.dir, "strings_shared.xml");
   if (check) {

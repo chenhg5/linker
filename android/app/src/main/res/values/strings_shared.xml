@@ -346,6 +346,51 @@
     <string name="asst_card_apply_destructive">Apply anyway</string>
     <string name="asst_card_not_now">Not now</string>
     <string name="asst_card_applied">Applied</string>
+    <string name="asst_will_rule_added">Add a rule as rule %1$s</string>
+    <string name="asst_will_rule_added_top">Add a rule at the top</string>
+    <string name="asst_will_rule_added_replacing">Add a rule as rule %1$s, replacing the old one</string>
+    <string name="asst_will_rule_added_replacing_top">Add a rule at the top, replacing the old one</string>
+    <string name="asst_will_rule_added_temp">Add a temporary rule before your rules</string>
+    <string name="asst_will_rule_moved">Move a rule to position %1$s</string>
+    <string name="asst_will_rule_removed">Remove a rule</string>
+    <string name="asst_will_rule_replaced">Change rule %1$s</string>
+    <string name="asst_will_site_domain">Send %1$s through %2$s</string>
+    <string name="asst_will_site_domain_clear">Remove the rule of its own for %1$s</string>
+    <string name="asst_will_site_category">Send %1$s through %2$s</string>
+    <string name="asst_will_site_category_clear">Remove the rule of its own for %1$s</string>
+    <string name="asst_will_site_list">Send rule list %1$s through %2$s</string>
+    <string name="asst_will_site_list_off">Turn off rule list %1$s</string>
+    <string name="asst_will_site_final">Send everything else through %1$s</string>
+    <string name="asst_will_app_route">Send %1$s through %2$s</string>
+    <string name="asst_will_app_follow">Let %1$s follow the Home page choice</string>
+    <string name="asst_will_group_selected">Use %1$s in %2$s</string>
+    <string name="asst_will_group_set">Save policy group %1$s</string>
+    <string name="asst_will_group_removed">Remove policy group %1$s</string>
+    <string name="asst_will_mode_set">Change the mode to %1$s</string>
+    <string name="asst_will_sub_added">Add subscription %1$s</string>
+    <string name="asst_will_sub_added_nodes">Add subscription %1$s</string>
+    <string name="asst_will_sub_changed">Save subscription %1$s</string>
+    <string name="asst_will_sub_changed_renamed">Save subscription %1$s</string>
+    <string name="asst_will_sub_removed">Remove subscriptions: %1$s</string>
+    <string name="asst_will_override_set">Save override %1$s</string>
+    <string name="asst_will_override_removed">Remove override %1$s</string>
+    <string name="asst_will_override_enabled">Switch on override %1$s</string>
+    <string name="asst_will_override_disabled">Switch off override %1$s</string>
+    <string name="asst_will_module_added">Add module %1$s</string>
+    <string name="asst_will_module_set">Change module %1$s</string>
+    <string name="asst_will_module_enabled">Turn on module %1$s</string>
+    <string name="asst_will_module_disabled">Turn off module %1$s</string>
+    <string name="asst_will_module_removed">Remove module %1$s</string>
+    <string name="asst_will_restore_done">Restore the configuration</string>
+    <string name="asst_will_tun_on">Turn on enhanced mode</string>
+    <string name="asst_will_tun_off">Turn off enhanced mode</string>
+    <string name="asst_will_sysproxy_on">Set the system proxy</string>
+    <string name="asst_will_sysproxy_off">Turn off the system proxy</string>
+    <string name="asst_will_core_started">Turn Linker on</string>
+    <string name="asst_will_core_started_proxy">Turn Linker on and set the system proxy</string>
+    <string name="asst_will_core_stopped">Turn Linker off</string>
+    <string name="asst_will_core_stopped_proxy">Turn Linker off and restore the system proxy</string>
+    <string name="asst_will_other">Proposed: %1$s</string>
     <string name="asst_card_rejected">Declined</string>
     <string name="asst_card_expired">Expired: ask again if you still want it</string>
     <string name="asst_card_failed">Couldn\'t apply</string>
@@ -465,4 +510,36 @@
         <item quantity="other">%1$d steps…</item>
     </plurals>
     <string name="mod_counts" formatted="false">{rules, plural, one {# rule} other {# rules}} · {hosts, plural, one {# host} other {# hosts}} · {dns, plural, one {# DNS server} other {# DNS servers}}</string>
+    <string name="asst_will_rule_added__args" translatable="false">pos</string>
+    <string name="asst_will_rule_added_replacing__args" translatable="false">pos</string>
+    <string name="asst_will_rule_moved__args" translatable="false">to</string>
+    <string name="asst_will_rule_replaced__args" translatable="false">index</string>
+    <string name="asst_will_site_domain__args" translatable="false">domain,via</string>
+    <string name="asst_will_site_domain_clear__args" translatable="false">domain</string>
+    <string name="asst_will_site_category__args" translatable="false">category,via</string>
+    <string name="asst_will_site_category_clear__args" translatable="false">category</string>
+    <string name="asst_will_site_list__args" translatable="false">list,via</string>
+    <string name="asst_will_site_list_off__args" translatable="false">list</string>
+    <string name="asst_will_site_final__args" translatable="false">via</string>
+    <string name="asst_will_app_route__args" translatable="false">app,via</string>
+    <string name="asst_will_app_follow__args" translatable="false">app</string>
+    <string name="asst_will_group_selected__args" translatable="false">member,group</string>
+    <string name="asst_will_group_set__args" translatable="false">name</string>
+    <string name="asst_will_group_removed__args" translatable="false">name</string>
+    <string name="asst_will_mode_set__args" translatable="false">mode</string>
+    <string name="asst_will_sub_added__args" translatable="false">name</string>
+    <string name="asst_will_sub_added_nodes__args" translatable="false">name</string>
+    <string name="asst_will_sub_changed__args" translatable="false">name</string>
+    <string name="asst_will_sub_changed_renamed__args" translatable="false">name</string>
+    <string name="asst_will_sub_removed__args" translatable="false">names</string>
+    <string name="asst_will_override_set__args" translatable="false">name</string>
+    <string name="asst_will_override_removed__args" translatable="false">name</string>
+    <string name="asst_will_override_enabled__args" translatable="false">name</string>
+    <string name="asst_will_override_disabled__args" translatable="false">name</string>
+    <string name="asst_will_module_added__args" translatable="false">name</string>
+    <string name="asst_will_module_set__args" translatable="false">name</string>
+    <string name="asst_will_module_enabled__args" translatable="false">name</string>
+    <string name="asst_will_module_disabled__args" translatable="false">name</string>
+    <string name="asst_will_module_removed__args" translatable="false">name</string>
+    <string name="asst_will_other__args" translatable="false">what</string>
 </resources>
