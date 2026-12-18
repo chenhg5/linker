@@ -68,11 +68,11 @@ struct HomeView: View {
                         modeCard
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
-                    fastestCard
+                    lowerCard
                 }
                 .padding(.horizontal, Space.l)
                 .padding(.top, Space.s)
-                .padding(.bottom, tabBarClearance)
+                .padding(.bottom, Space.l)
             }
             // Scrolls only when it must (accessibility text sizes).
             .scrollBounceBehavior(.basedOnSize)
@@ -85,6 +85,13 @@ struct HomeView: View {
         .onAppear {
             model.loadRegions()
             model.loadDelays()
+        }
+        // Sites online: the requests, every 2 s while Linker is on.
+        .task(id: model.running) {
+            while model.running, !Task.isCancelled {
+                model.loadRequests()
+                try? await Task.sleep(for: .seconds(2))
+            }
         }
         // The exit IP is measured once the line carries traffic.
         .onChange(of: model.running) { _, on in
@@ -175,7 +182,7 @@ struct HomeView: View {
             } else if model.running {
                 Text(usingText)
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
+                    .lineLimit(2)
             } else if let error = model.status?.lastError, !error.isEmpty {
                 let known = Words.reason(model.status?.lastErrorCode, model.status?.lastErrorArgs)
                 (Text(known?.text ?? error).foregroundStyle(Palette.bad)
@@ -293,47 +300,157 @@ struct HomeView: View {
         .disabled(model.status == nil)
     }
 
-    // MARK: Fastest lines
+    // MARK: Lower card
 
-    private static let fastestRow: CGFloat = 40
-    /// The card's padding, header and gap around its rows.
-    private static let fastestChrome: CGFloat = 14 * 2 + 20 + Space.xs
+    private static let rowHeight: CGFloat = 40
+    /// The card's padding and header.
+    private static let cardChrome: CGFloat = 14 * 2 + 20 + Space.xs
 
-    /// As many rows as fit below the other cards, so Home does not scroll;
-    /// at least one (at accessibility text sizes Home scrolls instead).
-    private var fastestFit: Int {
-        guard pageHeight > 0, topHeight > 0 else { return 3 }
-        let free = pageHeight - Space.s - topHeight - Space.m - tabBarClearance - Self.fastestChrome
-        return max(1, Int(free / Self.fastestRow))
+    /// The height left below the line and mode cards: the lower card takes
+    /// all of it, so Home has no empty half and does not scroll.
+    private var freeHeight: CGFloat {
+        guard pageHeight > 0, topHeight > 0 else { return 0 }
+        return pageHeight - Space.s - topHeight - Space.m - Space.l
     }
 
-    /// The quickest tested lines of the main group, the current one on a
-    /// soft tint. Display only, as on the desktop: the card opens Lines.
-    /// Hidden when no line has been tested.
+    private func rowsFit(reserve: CGFloat = 0) -> Int {
+        guard freeHeight > 0 else { return 3 }
+        return max(1, Int((freeHeight - Self.cardChrome - reserve) / Self.rowHeight))
+    }
+
+    /// Never empty: the fastest tested lines; before any test, the sites in
+    /// use while Linker is on, or the lines when it is off.
     @ViewBuilder
-    private var fastestCard: some View {
+    private var lowerCard: some View {
+        let tested = testedLines
+        Group {
+            if !tested.isEmpty {
+                fastestCard(Array(tested.prefix(rowsFit())))
+            } else if model.running, !model.requests.isEmpty {
+                sitesOnlineCard
+            } else {
+                linesCard
+            }
+        }
+    }
+
+    /// The main group's lines (not groups, not DIRECT or REJECT).
+    private var mainLines: [String] {
         let groups = Set((model.status?.groups ?? []).map(\.name))
-        let lines = (group?.members ?? [])
-            .filter { !groups.contains($0) && $0 != "DIRECT" && $0 != "REJECT" }
+        return (group?.members ?? []).filter { !groups.contains($0) && $0 != "DIRECT" && $0 != "REJECT" }
+    }
+
+    private var testedLines: [String] {
+        mainLines
             .filter { model.delays[$0]?.ms != nil && (model.delays[$0]?.error ?? "").isEmpty }
             .sorted { (model.delays[$0]?.ms ?? 0) < (model.delays[$1]?.ms ?? 0) }
-            .prefix(fastestFit)
-        if !lines.isEmpty {
-            Button {
-                model.tab = .lines
-            } label: {
-                VStack(alignment: .leading, spacing: Space.xs) {
-                    CardHeader(title: Words.ui("home.fastest"), action: Words.ui("home.all"))
+    }
+
+    /// A card that fills the lower half, opening Lines (or the given page).
+    private func lowerCardShell<Rows: View>(title: String, @ViewBuilder rows: () -> Rows) -> some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            CardHeader(title: title, action: Words.ui("home.all"))
+            rows()
+        }
+        // Down to the bottom of the screen (inside the card's padding).
+        .frame(minHeight: max(0, freeHeight - 2 * (Space.m + 2)), alignment: .top)
+        .card(padding: Space.m + 2)
+    }
+
+    /// The quickest tested lines, the current one on a soft tint. Display
+    /// only, as on the desktop: the card opens Lines.
+    private func fastestCard(_ lines: [String]) -> some View {
+        Button {
+            model.tab = .lines
+        } label: {
+            lowerCardShell(title: Words.ui("home.fastest")) {
+                VStack(spacing: 0) {
+                    ForEach(lines, id: \.self) { m in fastestRow(m) }
+                }
+            }
+        }
+        .buttonStyle(PressableStyle())
+    }
+
+    /// Before any speed test, while Linker is on: the sites in use now and
+    /// the line each goes through (the phone's "Apps online": iOS does not
+    /// say which app). Opens Requests.
+    private var sitesOnlineCard: some View {
+        var seen = Set<String>()
+        let recent = model.requests
+            .sorted { ($0.active == true ? 0 : 1) < ($1.active == true ? 0 : 1) }
+            .filter { r in
+                let host = r.host.isEmpty ? (r.destIp ?? "") : r.host
+                return !host.isEmpty && seen.insert(host).inserted
+            }
+            .prefix(rowsFit())
+        return NavigationLink {
+            RequestsView()
+        } label: {
+            lowerCardShell(title: Words.ui("phone.sitesOnline")) {
+                if recent.isEmpty {
+                    Text(Words.ui("req.emptyOn"))
+                        .font(.lkBody)
+                        .foregroundStyle(Palette.muted)
+                        .padding(.top, Space.xs)
+                } else {
                     VStack(spacing: 0) {
-                        ForEach(Array(lines), id: \.self) { m in
-                            fastestRow(m)
-                        }
+                        ForEach(Array(recent)) { r in siteRow(r) }
                     }
                 }
-                .card(padding: Space.m + 2)
             }
-            .buttonStyle(PressableStyle())
         }
+        .buttonStyle(PressableStyle())
+    }
+
+    private func siteRow(_ r: RequestEntry) -> some View {
+        let host = r.host.isEmpty ? (r.destIp ?? "—") : r.host
+        let via = r.line
+        let line: String = via == "DIRECT" ? Words.ui("req.viaDirect") : via == "REJECT" ? Words.ui("sites.r.reject") : (model.status?.nicknames?[via] ?? placeOf(via, country: model.regions[via]?.country, city: model.regions[via]?.city).label)
+        return HStack(spacing: Space.m) {
+            Text(host.prefix(1).uppercased())
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(Palette.fg.opacity(0.7))
+                .frame(width: 26, height: 26)
+                .background(Palette.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+            VStack(alignment: .leading, spacing: 0) {
+                Text(host)
+                    .font(.lkBody)
+                    .foregroundStyle(Palette.fg)
+                    .lineLimit(1)
+                Text(line)
+                    .font(.lkCaption)
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: Space.s)
+            Text(formatBytes(r.download))
+                .font(.lkNumber(.caption))
+                .foregroundStyle(Palette.muted)
+        }
+        .frame(height: Self.rowHeight)
+        .accessibilityElement(children: .combine)
+    }
+
+    /// Off and not tested yet: the lines, with where each leaves from, and
+    /// that speeds are tested once Linker is on.
+    private var linesCard: some View {
+        Button {
+            model.tab = .lines
+        } label: {
+            lowerCardShell(title: Words.ui("loc.title")) {
+                VStack(spacing: 0) {
+                    ForEach(Array(mainLines.prefix(rowsFit(reserve: 36))), id: \.self) { m in fastestRow(m) }
+                }
+                if !mainLines.isEmpty {
+                    Text(Words.ui(model.running ? "home.fastestEmpty" : "phone.testWhenOn"))
+                        .font(.lkCaption)
+                        .foregroundStyle(Palette.muted)
+                        .padding(.top, Space.s)
+                }
+            }
+        }
+        .buttonStyle(PressableStyle())
     }
 
     private func fastestRow(_ m: String) -> some View {
@@ -352,13 +469,13 @@ struct HomeView: View {
                 .foregroundStyle(Palette.muted)
                 .lineLimit(1)
             // Neutral: Fastest has no bars, so the number is not coloured.
-            Text("\(model.delays[m]?.ms ?? 0) ms")
+            Text(model.delays[m]?.ms.map { "\($0) ms" } ?? "—")
                 .font(.lkNumber(.caption))
-                .foregroundStyle(Palette.fg)
+                .foregroundStyle(model.delays[m]?.ms == nil ? Palette.muted : Palette.fg)
                 .frame(minWidth: 52, alignment: .trailing)
         }
         .padding(.horizontal, Space.s)
-        .frame(height: Self.fastestRow)
+        .frame(height: Self.rowHeight)
         .background {
             if current {
                 RoundedRectangle(cornerRadius: Radius.control - 2, style: .continuous)

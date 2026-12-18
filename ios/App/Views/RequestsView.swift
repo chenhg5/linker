@@ -48,13 +48,14 @@ struct RequestsView: View {
         List {
             if filtering || !all.isEmpty {
                 Section {
-                    filterMenus
+                    stateFilter
+                        .listRowInsets(EdgeInsets(top: Space.s, leading: Space.l, bottom: Space.s, trailing: Space.l))
                 } footer: {
-                    HStack {
-                        Text(Words.ui("req.shown", ["n": String(shown.count), "total": String(all.count)]))
-                            .monospacedDigit()
-                        Spacer()
-                        if filtering {
+                    if filtering {
+                        HStack {
+                            Text(Words.ui("req.shown", ["n": String(shown.count), "total": String(all.count)]))
+                                .monospacedDigit()
+                            Spacer()
                             Button(Words.ui("loc.clear")) { clear() }
                                 .font(.footnote.weight(.medium))
                         }
@@ -86,7 +87,16 @@ struct RequestsView: View {
                 }
             }
         }
-        .quietSearch(text: $query, prompt: Words.ui("req.filter"))
+        .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Words.ui("req.filter"))
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu {
+                    filterMenus
+                } label: {
+                    Label(Words.ui("phone.filter"), systemImage: line == "all" && rule == "all" ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
+                }
+            }
+        }
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("req.title"))
         .refreshable { await model.loadRequests() }
@@ -103,10 +113,20 @@ struct RequestsView: View {
         }
     }
 
-    @ViewBuilder private var filterMenus: some View {
+    /// All / Open / Ended / Failed with counts, as the desktop's chips
+    /// (ui-standard.md §5.5).
+    private var stateFilter: some View {
         let states = Dictionary(uniqueKeysWithValues: facet("state", \.state))
-        FilterPicker(label: Words.ui("req.fState"), value: $state,
-                     options: ["active", "closed", "failed"].map { (key: $0, label: stateLabel($0), count: states[$0] ?? 0) })
+        let total = states.values.reduce(0, +)
+        let options = [SegmentOption(value: "all", label: "\(Words.ui("req.all")) \(total)")]
+            + ["active", "closed", "failed"].map { SegmentOption(value: $0, label: "\(stateLabel($0)) \(states[$0] ?? 0)") }
+        return LinkerSegmented(options: options, selection: state) { state = $0 }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel(Words.ui("req.fState"))
+    }
+
+    /// Line and rule, in the toolbar's filter menu.
+    @ViewBuilder private var filterMenus: some View {
         FilterPicker(label: Words.ui("req.fLine"), value: $line,
                      options: facet("line", \.line).map { (key: $0.0, label: lineName($0.0), count: $0.1) })
         FilterPicker(label: Words.ui("req.fRule"), value: $rule,
@@ -138,6 +158,7 @@ private struct FilterPicker: View {
                 Text(value).tag(value)
             }
         }
+        .pickerStyle(.menu)
     }
 }
 

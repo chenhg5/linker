@@ -113,6 +113,7 @@
 "home.change" = "更換";
 "home.connected" = "已連線";
 "home.fastest" = "最快的線路";
+"home.fastestEmpty" = "在線路頁測一下速度，最快的會顯示在這裡。";
 "home.how" = "你希望 Linker 怎麼工作？";
 "home.location" = "目前線路";
 "home.mode.allBody" = "所有網站都走首頁選的線路；規則和各 App 的單獨設定暫不生效。";
@@ -382,6 +383,7 @@
 "phone.scanQRBody" = "電腦上 Linker 顯示的訂閱 QR Code，或某條線路的 QR Code。";
 "phone.search" = "搜尋";
 "phone.searchRules" = "搜尋規則";
+"phone.sitesOnline" = "正在造訪的網站";
 "phone.source" = "原始碼（GPL-3.0）";
 "phone.testWhenOn" = "開啟後可以在線路頁測速。";
 "phone.vpnOnce" = "iOS 會請你允許一次 Linker 的 VPN 設定。";
