@@ -361,8 +361,14 @@ private fun FastestCard(
             if (fastest.isEmpty()) {
                 // Nothing measured yet (or every test failed): say how to
                 // get the list, with the test right here.
-                Column(Modifier.padding(end = 10.dp, top = 4.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(stringResource(R.string.home_fastest_empty), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                // Centred in the room the card has, as the desktop's Empty.
+                Column(
+                    Modifier.fillMaxSize().padding(end = 10.dp, bottom = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+                ) {
+                    Icon(painterResource(R.drawable.lc_gauge), contentDescription = null, tint = c.muted, modifier = Modifier.size(28.dp))
+                    Text(stringResource(R.string.home_fastest_empty), style = MaterialTheme.typography.bodySmall, color = c.muted, textAlign = TextAlign.Center)
                     GhostButton(stringResource(R.string.lines_test), onTest, busy = testing, icon = R.drawable.lc_gauge)
                 }
                 return@Column
