@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
+	"sort"
 	"strconv"
 	"strings"
 )
@@ -29,6 +31,9 @@ var (
 	// A path segment that looks like a token.
 	tokenSegment = regexp.MustCompile(`[A-Za-z0-9_-]{16,}`)
 	handleRe     = regexp.MustCompile(`⟨secret:(\d+)⟩`)
+	// "password: x", "uuid = x", "token": "x" (YAML, JSON, INI, prose):
+	// the value is a secret whatever it looks like, even short.
+	keyedSecret = regexp.MustCompile(`(?i)(\b(?:password|passwd|pass|uuid|token|secret|api[_-]?key|apikey|private[_-]?key|psk|pre[_-]?shared[_-]?key|auth|authorization)"?\s*[:=]\s*"?)([^\s",}\]'<>]{3,})`)
 )
 
 func handleText(n int) string { return "⟨secret:" + strconv.Itoa(n) + "⟩" }
@@ -104,6 +109,13 @@ func (h Handles) Mask(text string) (string, int) {
 		kept = append(kept, u)
 		return "\x00" + strconv.Itoa(len(kept)-1) + "\x00"
 	})
+	text = keyedSecret.ReplaceAllStringFunc(text, func(m string) string {
+		sub := keyedSecret.FindStringSubmatch(m)
+		if strings.HasPrefix(sub[2], "⟨") {
+			return m
+		}
+		return sub[1] + repl(sub[2])
+	})
 	text = uuidRe.ReplaceAllStringFunc(text, repl)
 	text = tokenRe.ReplaceAllStringFunc(text, func(s string) string {
 		if !looksRandom(s) || strings.Count(s, ".") >= 2 {
@@ -117,23 +129,29 @@ func (h Handles) Mask(text string) (string, int) {
 	return text, count
 }
 
-// Fill puts the values back for the handles in a tool call's arguments.
-// An unknown handle is an error: the model made one up.
+// Fill puts the values back for the handles in a proposal's arguments,
+// when the person applies it. A handle counts only as a whole argument
+// value: one inside a longer string (an address with a handle in its
+// query) would send the secret somewhere else, and is refused. An unknown
+// handle is refused too: the model made it up.
 func (h Handles) Fill(args map[string]any) error {
 	var bad error
 	var walk func(v any) any
 	walk = func(v any) any {
 		switch x := v.(type) {
 		case string:
-			return handleRe.ReplaceAllStringFunc(x, func(m string) string {
-				n, _ := strconv.Atoi(handleRe.FindStringSubmatch(m)[1])
-				val, ok := h[n]
-				if !ok {
-					bad = fmt.Errorf("%s is not a link or key the person gave in this conversation", m)
-					return m
+			if m := handleRe.FindStringSubmatch(x); m != nil && m[0] == x {
+				n, _ := strconv.Atoi(m[1])
+				if val, ok := h[n]; ok {
+					return val
 				}
-				return val
-			})
+				bad = fmt.Errorf("%s is not a link or key the person gave in this conversation", x)
+				return x
+			}
+			if handleRe.MatchString(x) {
+				bad = errors.New("a link or key kept on this computer can only be passed alone, as a whole argument")
+			}
+			return x
 		case []any:
 			for i := range x {
 				x[i] = walk(x[i])
@@ -149,6 +167,38 @@ func (h Handles) Fill(args map[string]any) error {
 	}
 	walk(args)
 	return bad
+}
+
+// HasHandle says the arguments mention a handle anywhere.
+func HasHandle(args map[string]any) bool {
+	b, _ := json.Marshal(args)
+	return handleRe.Match(b) || strings.Contains(string(b), `\u27e8secret:`)
+}
+
+// replacer turns the handles' values back into handles, for text that
+// goes to the model (a tool result that echoes a value it was given).
+func (h Handles) replacer() *strings.Replacer {
+	type pair struct{ v, h string }
+	var ps []pair
+	for n, v := range h {
+		if len(v) >= 4 {
+			ps = append(ps, pair{v, handleText(n)})
+		}
+		// The secrets inside a link (its UUID, user part, a token) stand
+		// for the same handle: a result may echo one alone.
+		for _, part := range secretParts(v) {
+			ps = append(ps, pair{part, handleText(n)})
+		}
+	}
+	if len(ps) == 0 {
+		return nil
+	}
+	sort.Slice(ps, func(i, j int) bool { return len(ps[i].v) > len(ps[j].v) })
+	var old []string
+	for _, p := range ps {
+		old = append(old, p.v, p.h)
+	}
+	return strings.NewReplacer(old...)
 }
 
 // seal encrypts the handles with key (32 bytes, hex) for the
@@ -201,4 +251,27 @@ func newKey() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
 	return hex.EncodeToString(b)
+}
+
+// secretParts are the secrets inside a pasted value: UUIDs, the user part
+// of a link, and random-looking tokens (at least 8 characters).
+func secretParts(v string) []string {
+	var out []string
+	out = append(out, uuidRe.FindAllString(v, -1)...)
+	if i := strings.Index(v, "://"); i >= 0 {
+		rest := v[i+3:]
+		if at := strings.Index(rest, "@"); at > 0 {
+			user := rest[:at]
+			out = append(out, user)
+			if u, p, ok := strings.Cut(user, ":"); ok {
+				out = append(out, u, p)
+			}
+		}
+	}
+	for _, m := range regexp.MustCompile(`[A-Za-z0-9+/_=-]{8,}`).FindAllString(v, -1) {
+		if looksRandom(m) {
+			out = append(out, m)
+		}
+	}
+	return slices.DeleteFunc(out, func(s string) bool { return len(s) < 6 })
 }

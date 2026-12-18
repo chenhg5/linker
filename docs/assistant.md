@@ -23,7 +23,7 @@ linker assistant set --provider openai --base-url http://127.0.0.1:11434/v1 --mo
 linker assistant show
 ```
 
-The key is kept in the system keychain (macOS), with Windows data protection, or in an encrypted file elsewhere. Linker never shows it again, never logs it and never puts it in backups or diagnostics. `linker assistant remove-key --provider anthropic` forgets it.
+The key is kept in the system keychain (macOS), with Windows data protection, or in an encrypted file elsewhere. Changing the address of an OpenAI-compatible service forgets its key, so a new address never receives the key given for the old one. Linker never shows it again, never logs it and never puts it in backups or diagnostics. `linker assistant remove-key --provider anthropic` forgets it.
 
 Calls to the model service go through Linker's own proxy while Linker is on, so your rules decide the route; a service on your own computer or network is called directly.
 
@@ -51,7 +51,7 @@ linker assistant reject --proposal p-0a1b2c3d4e5f
 ```
 
 - If Linker's settings changed after the card was made, applying shows a fresh preview instead (`assistant.preview_stale`); apply again after looking at it.
-- A suggestion is valid for 30 minutes.
+- A suggestion is valid for 30 minutes, and is applied once: while it is being applied, a second Apply (another click, the CLI) is refused.
 - Changes to the profile save a recovery point first; the applied card has **Undo** (CLI: `linker profile restore --backup <backup_id>`). Choosing a line, modules and other changes outside the profile have no recovery point.
 - Suggestions that cut traffic or remove things (turning Linker off, closing connections, removing a group) have a red button. When the assistant made one after reading data that others wrote (line names from a subscription, your request history, logs), the card says so: check it is what you asked for.
 - The assistant itself cannot apply its suggestions: Linker refuses that (`assistant.self_apply`).
@@ -64,7 +64,9 @@ Sent: what you type, and Linker's state as the assistant reads it: names of line
 
 Never sent: passwords, UUIDs and keys of your lines, server addresses (the model sees `server#1`, `server#2`, ...), subscription, module and rule-list addresses (masked), the API token, your model API key. The masking is the same as for a diagnostics report.
 
-Links and keys you paste into the chat (a share link, a subscription address with a token, a key) stay on your computer: the model sees `⟨secret:1⟩`, and when it passes that back in a suggestion, Linker puts the real value in. The app shows "1 link kept on this computer" under your message.
+Links and keys you paste into the chat stay on your computer: the model sees `⟨secret:1⟩`. Recognised are share links (`ss://`, `vless://`, …), web addresses with a query, user part or token-like path, UUIDs, long random-looking strings (24 characters or more), and any value after a word like `password`, `uuid`, `token`, `secret`, `key` or `psk` (`password: abc123`, `"uuid": "…"`). A short password typed on its own in a sentence ("it's abc123") is **not** recognised: write it as `password: abc123`, or don't paste it. The app shows "1 link or key kept on this computer" under your message.
+
+The real value is used only in a suggestion you apply, and only where the handle is a whole setting (a subscription address, say): no tool the assistant runs by itself ever receives it, and a handle inside a longer value (an address with the handle in its query) is refused. A suggestion that uses one has no preview, since the preview would already need the secret; the card shows its settings with the handle. Anything a tool echoes back is masked again before the model sees it.
 
 ## Conversations
 
@@ -72,9 +74,9 @@ Kept on this computer in Linker's data folder (`assistant/`, readable only by yo
 
 ## Cost and limits
 
-You pay the model service for what the assistant uses. The app shows an estimate for each chat and for the month (from list prices; your bill is what counts). To cap it: `linker assistant set --budget 5` refuses new questions once the month's estimate reaches $5.
+You pay the model service for what the assistant uses. The app shows an estimate for each chat and for the month (from list prices; your bill is what counts). To cap it: `linker assistant set --budget 5` refuses new questions once the month's estimate reaches $5, and stops an answer at its next model call when the estimate gets there mid-answer.
 
-One answer uses at most 20 model calls and 40 tool calls; a tool result sent to the model is cut at 24 KB. Two answers can run at once.
+One answer uses at most 20 model calls and 40 tool calls; a tool result sent to the model is cut at 24 KB. Two answers can run at once. A very long chat (3000 steps) asks you to start a new one.
 
 ## On a router (LAN web page)
 
