@@ -55,6 +55,25 @@
     <string name="apps_set_auto">%1$s 现在自动走最快的线路</string>
     <string name="apps_set_country">%1$s 现在固定从%2$s出去</string>
     <string name="apps_set_direct">%1$s 现在直连</string>
+    <string name="stats_title">流量统计</string>
+    <string name="stats_today">今天</string>
+    <string name="stats_this_month">本月</string>
+    <string name="stats_down_up">下载、上传</string>
+    <string name="stats_per_day">每天</string>
+    <string name="stats_by_app">按 App</string>
+    <string name="stats_by_line">按线路</string>
+    <string name="stats_yesterday">昨天</string>
+    <string name="stats_per_hour">每小时</string>
+    <string name="stats_all">全部流量</string>
+    <string name="stats_other">其他</string>
+    <string name="stats_show_all">显示全部</string>
+    <string name="stats_ranking">排行</string>
+    <string name="stats_per_month">每月</string>
+    <string name="stats_month">月份</string>
+    <string name="stats_total">合计</string>
+    <string name="stats_none">这段时间没有用量。</string>
+    <string name="stats_empty">还没有统计数据</string>
+    <string name="stats_empty_hint">Linker 开着的时候会开始统计，上一会儿网再来看。</string>
     <string name="set_theme">外观</string>
     <string name="set_theme_system">跟随系统</string>
     <string name="set_theme_light">浅色</string>
@@ -534,6 +553,12 @@
     </plurals>
     <plurals name="apps_nodes">
         <item quantity="other">%1$d 条线路</item>
+    </plurals>
+    <plurals name="stats_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="stats_in_range">
+        <item quantity="other">最近 %1$d 天</item>
     </plurals>
     <plurals name="pol_members">
         <item quantity="other">%1$d 个成员</item>

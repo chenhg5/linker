@@ -116,6 +116,11 @@ class AppState(private val manager: Deferred<Manager>) {
     suspend fun assistantCall(method: String, path: String, body: org.json.JSONObject? = null): org.json.JSONObject =
         api().raw(method, path, body)
 
+    /** Data used, or why it cannot be read. */
+    suspend fun usage(): Result<Usage> = runCatching { api().usage() }
+
+    suspend fun usageSeries(by: String, range: String): Result<UsageSeries> = runCatching { api().usageSeries(by, range) }
+
     /** The rules, or null while they cannot be read. */
     suspend fun rules(): RuleList? = runCatching { api().rules() }.getOrNull()
 
