@@ -115,8 +115,8 @@ alerts and anything drawn before the accent is known.
 - **Lines:** cards on the page colour; region chips in the desktop's chip
   style; the line in use with the accent bar, tint and filled tag; Auto and
   group choices as cards with a ring and a check; latency bars in the
-  latency colours. A standard search field under the title and one toolbar
-  group (Test speed, ⋯ with Locate and filters, Add); pull to refresh tests
+  latency colours. A standard search field under the title; Test speed leading,
+  ⋯ (Locate, filters) and Add trailing; pull to refresh tests
   the lines shown; one-line row details (place, then exit IP).
 - **Requests:** a segmented All / Open / Ended / Failed control with
   counts, search, and Line and Rule in the toolbar's filter menu.

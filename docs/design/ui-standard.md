@@ -612,8 +612,9 @@ same and nothing is hidden except Fastest lines rows.
   chips (scrolling sideways), "Shown n of N", grouped rows. Toolbar: Test
   speed, locate, search, filters. Tap a row to choose; rename by context
   menu / long press. Cards view is optional on phones. **iPhone:**
-  the platform's search field under the title, and one toolbar group of
-  icons (Test speed, a ⋯ menu with Locate and the filters, Add): five
+  the platform's search field under the title; Test speed on the leading
+  side, and a ⋯ menu (Locate, filters) and Add on the trailing side, so the
+  inline title stays centred: five
   floating buttons above a large title looked heavy. Pull to refresh tests
   the lines shown. Row details stay on one line: the place, then the exit
   IP (or "Guessed from the name").
