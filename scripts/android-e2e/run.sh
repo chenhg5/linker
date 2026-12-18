@@ -180,7 +180,10 @@ if start_with "$T/p1.yaml" 0-home; then ok "connect"; else bad "connect"; fi
 shot 1-connected
 # Home fits one screen (docs/design/ui-standard.md §5.4): the state, a
 # small Turn off button and the speeds, then the line and the mode.
-python3 "$HERE/ui.py" has Download && python3 "$HERE/ui.py" has "How should Linker work?" && ok "Home: the common state fits one screen" || bad "Home: the speeds or the mode need scrolling"
+# (The speeds read as one sentence, "Upload …, Download …", so the line
+# card and the mode card stand for what comes after them.)
+python3 "$HERE/ui.py" has "Turn off" && python3 "$HERE/ui.py" has Change && python3 "$HERE/ui.py" has "How should Linker work?" \
+	&& ok "Home: the common state fits one screen" || bad "Home: the line or the mode need scrolling"
 # tun_up: the VPN's interface (tun0, tun1, ...) exists. Only a running VPN
 # has one (VPN permission alone does not). tunl0, the kernel's IPIP device,
 # is always there and is not it.
