@@ -72,7 +72,7 @@ case "$OS" in
   # Every Mac zip, whatever this Mac is: Gatekeeper and the ticket can be
   # checked for another architecture's app too.
   darwin) FILES="$FILES Linker_${VERSION}_macos.dmg Linker_${VERSION}_macos_universal.zip Linker_${VERSION}_macos_arm64.zip Linker_${VERSION}_macos_amd64.zip" ;;
-  linux) FILES="$FILES Linker_${VERSION}_linux_${ARCH}.deb Linker_${VERSION}_linux_${ARCH}.rpm Linker_${VERSION}_linux_${ARCH}.AppImage linker_${VERSION}_openwrt_${ARCH}.ipk" ;;
+  linux) FILES="$FILES Linker_${VERSION}_linux_${ARCH}.deb Linker_${VERSION}_linux_${ARCH}.rpm Linker_${VERSION}_linux_${ARCH}.AppImage linker_${VERSION}_openwrt_${ARCH}.ipk linker_${VERSION}_openwrt_${ARCH}.apk" ;;
   windows) FILES="$FILES Linker_${VERSION}_windows_${ARCH}.exe" ;;
 esac
 
@@ -283,6 +283,26 @@ case "$OS" in
         version_of "$WORK/ipk/data/usr/bin/linker" "ipk CLI"
       else
         result fail "ipk" "not an OpenWrt package (debian-binary, control.tar.gz, data.tar.gz)"
+      fi
+    fi
+    # The apk (OpenWrt 25.12): an APKv3 file (it starts with "ADB"); with
+    # apk-tools 3 at hand, also its version and that it holds the binary.
+    apk="linker_${VERSION}_openwrt_${ARCH}.apk"
+    if have "$apk"; then
+      if [ "$(head -c 3 "$DIR/$apk")" = ADB ]; then
+        result ok "$apk" "an APKv3 package"
+        if command -v apk > /dev/null 2>&1 && apk adbdump --help > /dev/null 2>&1; then
+          dump=$(apk adbdump "$DIR/$apk" 2>/dev/null)
+          v=$(echo "$dump" | sed -n 's/^  version: //p' | head -1)
+          if [ "$v" = "$PLAIN" ]; then result ok "apk version" "$v"; else result fail "apk version" "'$v', want $PLAIN"; fi
+          if echo "$dump" | grep -q "name: linker$" && echo "$dump" | grep -q "name: linker.conffiles_static$"; then
+            result ok "apk contents" "the binary, UCI config listed for sysupgrade"
+          else
+            result fail "apk contents" "linker or linker.conffiles_static missing"
+          fi
+        fi
+      else
+        result fail "$apk" "not an APKv3 package"
       fi
     fi
     ;;
