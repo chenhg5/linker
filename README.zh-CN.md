@@ -51,7 +51,7 @@ Linker 让桌面操作和 Agent 自动化共用同一个代理引擎。你可以
 | **Linux · x64 / ARM64（Debian、Ubuntu）** | `Linker_<version>_linux_<arch>.deb` | `sudo apt install ./Linker_<version>_linux_<arch>.deb`。包含 `linker` 命令行；更新通过新的安装包。 |
 | **Linux · x64 / ARM64（Fedora）** | `Linker_<version>_linux_<arch>.rpm` | `sudo dnf install ./Linker_<version>_linux_<arch>.rpm`。包含 `linker` 命令行；更新通过新的安装包。Fedora 上的增强模式尚未验证。 |
 | **Linux · x64 / ARM64（任意发行版）** | `Linker_<version>_linux_<arch>.AppImage` | `chmod +x` 后运行，可自动更新。需要把 `linker` 放进 `PATH` 时请用命令行压缩包。 |
-| **OpenWrt 路由器 · arm64 / armv7 / x86-64** | `linker_<version>_openwrt_<arch>.ipk` | 在路由器上 `opkg install`，为整个局域网代理。见 [在 OpenWrt 上运行 Linker](docs/openwrt.md)（英文）。 |
+| **OpenWrt 路由器 · arm64 / armv7 / x86-64** | `linker_<version>_openwrt_<arch>.ipk`（OpenWrt 24.10 及更早）或 `.apk`（25.12 及以后） | 在路由器上 `opkg install` 或 `apk add`，为整个局域网代理。见 [在 OpenWrt 上运行 Linker](docs/openwrt.md)（英文）。 |
 | **安卓 · 手机和平板（Android 8.0 及以上）** | `Linker_<version>_android_arm64-v8a.apk` | 在手机上下载后打开即可安装（系统询问时允许浏览器或文件管理器安装应用）。`_android_universal.apk` 所有设备都能装。Linker 以 VPN 方式运行；新版 APK 可直接覆盖安装，线路会保留。见 [Linker 安卓版](android/README.md)（英文）。 |
 | **Linux 服务器（无桌面）· x64 / ARM64** | `linker_<version>_linux_<arch>.tar.gz` | `sudo ./linker-linux-<arch> server install`：安装为 systemd 服务，用浏览器管理。见 [在 Linux 服务器上运行 Linker](docs/linux-server.md)（英文）。 |
 | **命令行 · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` 压缩包 | 解压程序，将其所在目录加入 `PATH`。 |

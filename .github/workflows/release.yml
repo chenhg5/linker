@@ -283,8 +283,9 @@ jobs:
           name: linux-app-${{ matrix.arch }}
           path: dist/*
 
-  # OpenWrt routers: an ipk per CPU (arm64, armv7, amd64), checked by
-  # installing the amd64 one in the official OpenWrt image.
+  # OpenWrt routers: an ipk (opkg, OpenWrt 24.10 and older) and an apk (apk,
+  # OpenWrt 25.12 and later) per CPU (arm64, armv7, amd64), checked by
+  # installing the amd64 ones in the official OpenWrt images.
   openwrt:
     if: ${{ !inputs.verify_only }}
     runs-on: ubuntu-latest
@@ -295,18 +296,21 @@ jobs:
           go-version-file: go.mod
       - name: Build packages
         run: |
-          make openwrt VERSION=${{ env.VERSION }}
+          make openwrt VERSION=${{ env.VERSION }} OPENWRT_APK=required
           ls -l dist
-      - name: Install and run in OpenWrt 24.10
+      - name: Install and run in OpenWrt 24.10 and 25.12
         run: |
           mkdir -p check
-          OPENWRT_DEPENDS=libc sh scripts/openwrt-package.sh ${{ env.VERSION }}-check amd64 bin/openwrt/linker-amd64
-          mv dist/linker_${{ env.VERSION }}-check_openwrt_amd64.ipk check/
+          OPENWRT_APK=required OPENWRT_DEPENDS=libc sh scripts/openwrt-package.sh ${{ env.VERSION }}-check amd64 bin/openwrt/linker-amd64
+          mv dist/linker_${{ env.VERSION }}-check_openwrt_amd64.ipk dist/linker_${{ env.VERSION }}-check_openwrt_amd64.apk check/
           sh scripts/openwrt-package-test.sh check/linker_${{ env.VERSION }}-check_openwrt_amd64.ipk
+          sh scripts/openwrt-package-test.sh check/linker_${{ env.VERSION }}-check_openwrt_amd64.apk
       - uses: actions/upload-artifact@v4
         with:
           name: openwrt
-          path: dist/*.ipk
+          path: |
+            dist/*.ipk
+            dist/*.apk
 
   # The Android app: an APK per ABI and a universal one, signed with the
   # release key from repository secrets (docs/android-plan.md §6). The key

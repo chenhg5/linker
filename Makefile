@@ -172,9 +172,10 @@ app:
 	codesign --verify --strict $(APP) && sh scripts/check-mac-bundle.sh $(APP) && echo "built $(APP)"
 
 # OpenWrt routers: bin/openwrt/linker-<arch> (static, no gVisor: routers
-# use the system stack) and dist/linker_<version>_openwrt_<arch>.ipk for
-# each of OPENWRT_TARGETS. See packaging/openwrt and docs/profile.md
-# ("Router mode").
+# use the system stack) and dist/linker_<version>_openwrt_<arch>.ipk and
+# .apk (OpenWrt 25.12; needs apk-tools 3 or Docker, else skipped with a note)
+# for each of OPENWRT_TARGETS. See packaging/openwrt, scripts/openwrt-package.sh,
+# docs/openwrt.md and docs/profile.md ("Router mode").
 OPENWRT_TAGS ?= with_quic,with_utls,with_clash_api,with_dhcp
 OPENWRT_TARGETS ?= arm64 armv7 amd64
 openwrt:

@@ -6,22 +6,33 @@ Manage it in a browser on the LAN (Linker's own pages, the same as in the deskto
 
 ## Requirements
 
-- OpenWrt 23.05 or 24.10 (opkg packages). There is no `.apk` package yet for the apk-based releases after 24.10.
+- OpenWrt 23.05 or 24.10 (`.ipk`, for opkg), or OpenWrt 25.12 and later (`.apk`, for apk).
 - 256 MB of RAM or more. 128 MB works with small rule lists.
 - About 45 MB of free flash (the package is 15 MB; the program 43–45 MB once installed). Most routers with 128 MB or more of NAND flash have room; 16/32 MB NOR flash routers do not.
 - arm64 (aarch64), armv7 or x86-64.
-- Kernel modules `kmod-tun`, `kmod-nft-core` and `kmod-nft-nat`, which opkg installs with the package from OpenWrt's feed.
+- Kernel modules `kmod-tun`, `kmod-nft-core` and `kmod-nft-nat`, which opkg or apk installs with the package from OpenWrt's feed.
 
 ## Install
 
-Download `linker_<version>_openwrt_<arch>.ipk` for your router's CPU from the release (`arm64` for aarch64 routers such as MediaTek Filogic or Qualcomm IPQ60xx, `armv7` for older ARM routers, `amd64` for x86 boxes) and check it against `SHA256SUMS`. Then either upload it in LuCI (System, Software, Upload Package) or:
+Each release has two packages per CPU: `linker_<version>_openwrt_<arch>.ipk` for OpenWrt 24.10 and older (opkg), and `linker_<version>_openwrt_<arch>.apk` for OpenWrt 25.12 and later (apk). Both hold the same files. Pick the file for your router's CPU (`arm64` for aarch64 routers such as MediaTek Filogic or Qualcomm IPQ60xx, `armv7` for older ARM routers, `amd64` for x86 boxes), copy it to the router's `/tmp` and check it against `SHA256SUMS`.
+
+On OpenWrt 24.10 and older, upload the `.ipk` in LuCI (System, Software, Upload Package), or over SSH:
 
 ```bash
 opkg update
 opkg install /tmp/linker_<version>_openwrt_arm64.ipk
 ```
 
-The package installs on any CPU, so pick the right file: if it is for another CPU, the install stops with a message saying which file this router needs (remove it with `opkg remove linker` and install that one).
+On OpenWrt 25.12 and later, over SSH:
+
+```bash
+apk update
+apk add --allow-untrusted /tmp/linker_<version>_openwrt_arm64.apk
+```
+
+`--allow-untrusted` is needed because the package is not signed with an OpenWrt feed key: check the file against `SHA256SUMS` first. `apk update` fetches the feed index, so apk can install the kernel modules the package depends on.
+
+The package installs on any CPU, so pick the right file: if it is for another CPU, the install stops with a message saying which file this router needs (remove it with `opkg remove linker` or `apk del linker`, and install that one).
 
 The service starts at once and at every boot. Its data, including the profile, is in `/etc/linker`; it is kept across package upgrades and sysupgrade.
 
@@ -106,4 +117,4 @@ If the daemon exits, procd starts it again and it resumes the core. Stopping the
 
 ## Updates and removal
 
-Install a newer `.ipk` the same way; the profile stays. Linker does not update itself on a router and does not look for new releases (the service runs `linker daemon run --no-updates`). `opkg remove linker` stops it and removes the program; `/etc/linker` and an edited `/etc/config/linker` remain until you delete them.
+Install a newer `.ipk` or `.apk` the same way; the profile and your settings stay. If you edited `/etc/config/linker`, apk keeps your file and puts the new default beside it as `/etc/config/linker.apk-new` (opkg: `linker-opkg`). Linker does not update itself on a router and does not look for new releases (the service runs `linker daemon run --no-updates`). `opkg remove linker` or `apk del linker` stops it and removes the program; `/etc/linker` and an edited `/etc/config/linker` remain until you delete them.
