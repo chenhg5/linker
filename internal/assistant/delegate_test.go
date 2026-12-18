@@ -82,7 +82,7 @@ func TestDelegateClaudeCode(t *testing.T) {
 	}
 	b, _ := os.ReadFile(log)
 	_ = json.Unmarshal(b, &got)
-	for _, want := range [][]string{{"--tools", ""}, {"--strict-mcp-config"}, {"--allowedTools", "mcp__linker"}, {"--output-format", "stream-json"}} {
+	for _, want := range [][]string{{"--tools", ""}, {"--disallowedTools", "Agent"}, {"--permission-mode", "dontAsk"}, {"--strict-mcp-config"}, {"--allowedTools", "mcp__linker"}, {"--output-format", "stream-json"}} {
 		i := slices.Index(got.Args, want[0])
 		if i < 0 || len(want) > 1 && (i+1 >= len(got.Args) || got.Args[i+1] != want[1]) {
 			t.Errorf("args %q lack %q", got.Args, want)
@@ -308,5 +308,58 @@ func TestDelegateDeadline(t *testing.T) {
 		if _, err := os.Stat(p); !os.IsNotExist(err) {
 			t.Fatalf("%s still there: %v", p, err)
 		}
+	}
+}
+
+// On Windows no argument is empty (a launcher could drop it, and with it
+// the setting that turns Claude Code's own tools off), and every built-in
+// tool is denied by name anyway.
+func TestDelegateArgs(t *testing.T) {
+	for _, goos := range []string{"windows", "darwin", "linux"} {
+		args := delegateArgs(goos, `C:\Users\a b\run\x.mcp.json`, `C:\Users\a b\run\x.prompt.txt`, "sonnet", "sess-1")
+		if goos == "windows" && slices.Contains(args, "") {
+			t.Errorf("%s: an empty argument: %q", goos, args)
+		}
+		i := slices.Index(args, "--disallowedTools")
+		if i < 0 {
+			t.Fatalf("%s: no deny list: %q", goos, args)
+		}
+		for _, tool := range []string{"Bash", "PowerShell", "Edit", "Write", "NotebookEdit", "Read", "WebFetch", "WebSearch", "Agent", "Task"} {
+			if !slices.Contains(args[i+1:], tool) {
+				t.Errorf("%s: %s not denied", goos, tool)
+			}
+		}
+		for _, want := range [][2]string{{"--allowedTools", "mcp__linker"}, {"--permission-mode", "dontAsk"}, {"--resume", "sess-1"}, {"--model", "sonnet"}} {
+			if j := slices.Index(args, want[0]); j < 0 || args[j+1] != want[1] {
+				t.Errorf("%s: no %s %s: %q", goos, want[0], want[1], args)
+			}
+		}
+	}
+	if !isShim(`C:\npm\claude.cmd`) || !isShim(`C:\x\CLAUDE.BAT`) || isShim(`C:\x\claude.exe`) {
+		t.Error("isShim")
+	}
+}
+
+// On Windows Linker finds claude.exe, not npm's claude.cmd.
+func TestFindClaudeWindows(t *testing.T) {
+	home := t.TempDir()
+	npm := filepath.Join(home, "AppData", "Roaming", "npm")
+	touch := func(p string) {
+		_ = os.MkdirAll(filepath.Dir(p), 0o700)
+		_ = os.WriteFile(p, nil, 0o600)
+	}
+	touch(filepath.Join(npm, "claude.cmd"))
+	if got := findClaudeWindows(home, []string{npm}); got != "" {
+		t.Fatalf("found %q with only a script", got)
+	}
+	exe := filepath.Join(npm, "node_modules", "@anthropic-ai", "claude-code", "bin", "claude.exe")
+	touch(exe)
+	if got := findClaudeWindows(home, []string{npm}); got != exe {
+		t.Fatalf("npm: %q", got)
+	}
+	native := filepath.Join(home, ".local", "bin", "claude.exe")
+	touch(native)
+	if got := findClaudeWindows(home, nil); got != native {
+		t.Fatalf("native: %q", got)
 	}
 }

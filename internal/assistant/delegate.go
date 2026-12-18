@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -27,6 +28,48 @@ const ProviderClaudeCode = "claude-code"
 // Codex is not offered yet: its shell cannot be switched off from the
 // command line, and with a shell it could change Linker through the CLI
 // without a proposal.
+
+// builtinTools are Claude Code's own tools, all denied by name: Claude
+// Code gets Linker's tools and nothing else, without relying on one
+// setting alone.
+var builtinTools = []string{
+	"Agent", "Task", "AskUserQuestion", "Bash", "PowerShell", "REPL", "Monitor", "Workflow",
+	"Read", "Write", "Edit", "NotebookEdit", "Glob", "Grep", "LSP", "WebFetch", "WebSearch",
+	"Skill", "TodoWrite", "TaskCreate", "TaskGet", "TaskList", "TaskUpdate", "TaskStop", "TaskOutput",
+	"CronCreate", "CronDelete", "CronList", "RemoteTrigger", "ScheduleWakeup",
+	"EnterWorktree", "EnterPlanMode", "ExitPlanMode", "SendMessage", "PushNotification", "CodeHost",
+}
+
+// delegateArgs is how Claude Code is started for one turn. Its built-in
+// tools are turned off three ways: --tools "" (not on Windows, where an
+// empty argument is the kind of thing a launcher can drop), a deny rule
+// for each by name, and the dontAsk mode, which refuses any call not
+// allowed; only mcp__linker is allowed. No argument is empty.
+func delegateArgs(goos, cfgPath, promptPath, model, session string) []string {
+	args := []string{"-p", "--output-format", "stream-json", "--verbose"}
+	if goos != "windows" {
+		args = append(args, "--tools", "")
+	}
+	args = append(args, "--disallowedTools")
+	args = append(args, builtinTools...)
+	args = append(args, "--allowedTools", "mcp__linker", "--permission-mode", "dontAsk",
+		"--strict-mcp-config", "--mcp-config", cfgPath, "--append-system-prompt-file", promptPath)
+	if model != "" && model != "default" {
+		args = append(args, "--model", model)
+	}
+	if session != "" {
+		args = append(args, "--resume", session)
+	}
+	return args
+}
+
+// isShim says p is a Windows script (claude.cmd from npm): it would run
+// through cmd.exe, whose quoting Linker does not trust with these
+// arguments.
+func isShim(p string) bool {
+	ext := strings.ToLower(filepath.Ext(p))
+	return ext == ".cmd" || ext == ".bat" || ext == ".ps1"
+}
 
 // DelegateTurnLimit is the longest one answer from Claude Code may take.
 var DelegateTurnLimit = 15 * time.Minute
@@ -146,15 +189,11 @@ func (e *Engine) runDelegate(ctx context.Context, c *conv) string {
 		e.errorEvent(c, apiErr(api.CodeInternal, api.ReasonAssistantDelegate, "try again", "can't prepare Claude Code's settings"))
 		return "error"
 	}
-	args := []string{"-p", "--output-format", "stream-json", "--verbose",
-		"--tools", "", "--strict-mcp-config", "--mcp-config", cfgPath, "--allowedTools", "mcp__linker",
-		"--append-system-prompt-file", promptPath}
-	if model != "" && model != "default" {
-		args = append(args, "--model", model)
+	if isShim(claude) {
+		e.errorEvent(c, apiErr(api.CodeUnavailable, api.ReasonAssistantDelegate, "install Claude Code with its own installer (claude.exe)", "Claude Code at %s is a script, which Linker does not run", claude))
+		return "error"
 	}
-	if session != "" {
-		args = append(args, "--resume", session)
-	}
+	args := delegateArgs(runtime.GOOS, cfgPath, promptPath, model, session)
 	// A turn has a deadline, so a stuck Claude Code never holds a slot.
 	ctx, cancel := context.WithTimeout(ctx, DelegateTurnLimit)
 	defer cancel()
@@ -303,20 +342,59 @@ func (l *limited) Write(p []byte) (int, error) {
 // FindClaude looks for the claude command: on PATH, then where its
 // installers put it. Empty when there is none.
 func FindClaude() string {
+	home, _ := os.UserHomeDir()
+	if runtime.GOOS == "windows" {
+		return findClaudeWindows(home, filepath.SplitList(os.Getenv("PATH")))
+	}
 	if p, err := exec.LookPath("claude"); err == nil {
 		return p
 	}
-	home, _ := os.UserHomeDir()
 	for _, p := range []string{
 		filepath.Join(home, ".claude", "local", "claude"),
 		filepath.Join(home, ".local", "bin", "claude"),
 		"/opt/homebrew/bin/claude",
 		"/usr/local/bin/claude",
-		filepath.Join(home, "AppData", "Roaming", "npm", "claude.cmd"),
 	} {
-		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+		if isFile(p) {
 			return p
 		}
 	}
 	return ""
+}
+
+// findClaudeWindows finds claude.exe, never a script: on PATH, where
+// the native installer puts it, or the binary an npm install links
+// (next to a claude.cmd on PATH or in the npm folder).
+func findClaudeWindows(home string, path []string) string {
+	npm := filepath.Join(home, "AppData", "Roaming", "npm")
+	for _, dir := range path {
+		if p := filepath.Join(dir, "claude.exe"); isFile(p) {
+			return p
+		}
+	}
+	if p := filepath.Join(home, ".local", "bin", "claude.exe"); isFile(p) {
+		return p
+	}
+	for _, dir := range append(path, npm) {
+		if !isFile(filepath.Join(dir, "claude.cmd")) && dir != npm {
+			continue
+		}
+		pkg := filepath.Join(dir, "node_modules", "@anthropic-ai")
+		for _, pattern := range []string{
+			filepath.Join(pkg, "claude-code", "bin", "claude.exe"),
+			filepath.Join(pkg, "claude-code*", "claude.exe"),
+			filepath.Join(pkg, "claude-code*", "bin", "claude.exe"),
+			filepath.Join(pkg, "claude-code", "node_modules", "@anthropic-ai", "*", "claude.exe"),
+		} {
+			if m, _ := filepath.Glob(pattern); len(m) > 0 {
+				return m[0]
+			}
+		}
+	}
+	return ""
+}
+
+func isFile(p string) bool {
+	fi, err := os.Stat(p)
+	return err == nil && !fi.IsDir()
 }
