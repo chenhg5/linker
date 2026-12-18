@@ -107,7 +107,6 @@ private struct AssistantKey: Encodable {
     var key: String
 }
 
-private struct Empty: Encodable {}
 
 private struct Applied: Decodable {
     var proposal: AssistantProposal
@@ -116,7 +115,7 @@ private struct Applied: Decodable {
 // MARK: The chat's state
 
 @MainActor
-final class AssistantModel: ObservableObject {
+final class AssistantChat: ObservableObject {
     @Published var info: AssistantInfo?
     @Published var loadError: String?
     @Published private(set) var events: [Int: AssistantEvent] = [:]
@@ -245,7 +244,7 @@ final class AssistantModel: ObservableObject {
 
 struct AssistantView: View {
     @EnvironmentObject private var app: AppModel
-    @StateObject private var chat = AssistantModel()
+    @StateObject private var chat = AssistantChat()
     @State private var text = ""
     @State private var settings = false
     @FocusState private var typing: Bool
@@ -431,7 +430,7 @@ private struct ProposalCard: View {
     @EnvironmentObject private var app: AppModel
     let proposal: AssistantProposal
     let primary: Bool
-    let chat: AssistantModel
+    let chat: AssistantChat
     @State private var busy = false
 
     /// Past tense once applied; until then what Apply will do (as on the
@@ -531,7 +530,7 @@ private struct ProposalCard: View {
 private struct AssistantSetup: View {
     @EnvironmentObject private var app: AppModel
     let info: AssistantInfo
-    let chat: AssistantModel
+    let chat: AssistantChat
     let done: () -> Void
     @State private var provider = "anthropic"
     @State private var model = ""
