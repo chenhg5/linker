@@ -15,7 +15,7 @@
 ---
 
 <p align="center">
-  <img src="docs/assets/linker-home.png" width="1000" alt="Linker 桌面首頁：即時流量、目前線路、網路健檢與應用程式連線。" />
+  <img src="docs/assets/linker-hero-zh.webp" width="1000" alt="Linker 桌面版與 iPhone 版：桌面首頁的即時流量、目前線路、網路健檢與應用程式連線，旁邊是 iPhone 的首頁與流量統計。" />
   <br />
   <sub>Linker macOS 版 · 簡體中文介面</sub>
 </p>

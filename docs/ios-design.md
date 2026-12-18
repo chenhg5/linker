@@ -173,7 +173,7 @@ UI change goes in: `ios/Screenshots/Screenshots.swift` lists the screens
 and states, `Fixtures.swift` the data.
 
 The README's hero picture is composed from them:
-`scripts/readme-hero.py` puts two phone screens (Home and Data usage, in
+`scripts/readme-hero/compose.py` puts two phone screens (Home and Data usage, in
 a drawn device frame) beside the desktop window screenshot in
 `docs/assets`. The `31-zh-*` and `32-zh-*` scenes render the same screens
 in Simplified Chinese for the Chinese READMEs (`Words.useLanguage`, Debug
