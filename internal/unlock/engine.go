@@ -247,10 +247,13 @@ func (r *run) probe(ctx context.Context, line string, t *Target, req Request, re
 		h[k] = v
 	}
 	resp, err := r.e.Prober.Probe(pctx, line, core.ProbeRequest{Method: req.Method, URL: req.URL, Header: h, FollowRedirects: req.FollowRedirects, MaxBody: req.MaxBody})
+	// An answer that comes back only after the request's time ran out is a
+	// timeout too: Go's HTTP client can still hand over a response read
+	// while it hangs up, such as a server's empty reply to the hang-up.
+	if pctx.Err() != nil && ctx.Err() == nil {
+		return context.DeadlineExceeded
+	}
 	if err != nil {
-		if pctx.Err() != nil && ctx.Err() == nil {
-			return context.DeadlineExceeded
-		}
 		return err
 	}
 	if resp.Status == http.StatusTooManyRequests {
