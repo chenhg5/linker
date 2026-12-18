@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -370,7 +371,7 @@ func TestPastedLinkStaysLocal(t *testing.T) {
 		if strings.Contains(string(b), "abcdef0123456789") {
 			t.Fatal("a pasted secret was stored in clear text")
 		}
-		if fi, _ := os.Stat(f); fi.Mode().Perm() != 0o600 {
+		if fi, _ := os.Stat(f); runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 			t.Errorf("%s mode %v", f, fi.Mode().Perm())
 		}
 	}
