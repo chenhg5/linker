@@ -68,6 +68,12 @@ type Config struct {
 	// platform's (secretstore.Open), or the file store with
 	// LINKER_SECRETS=file. Tests pass a file store.
 	Secrets secretstore.Store
+	// ClaudeCode is the claude command the assistant hands chats to;
+	// empty: looked up on this computer. Tests pass a stand-in.
+	ClaudeCode string
+	// LinkerCLI is the linker command Claude Code starts as its MCP server
+	// (linker mcp --propose); empty: found next to this program.
+	LinkerCLI string
 	// MigrationSources overrides the source locations for isolated tests.
 	// It is independent of Home, which holds Linker's own configuration.
 	MigrationSources *migration.Detector
@@ -320,6 +326,13 @@ type Service struct {
 	assistant     *assistant.Engine
 	assistantOnce sync.Once
 	assistantBase string
+	// Claude Code for the assistant (assistant.go), looked up once a
+	// minute; claudeOverride replaces the lookup (tests).
+	claudeMu       sync.Mutex
+	claudeAt       time.Time
+	claudeFound    string
+	claudeOverride func() string
+	linkerCLI      string
 	// extraSecrets are secrets known only at run time (the WebDAV password
 	// and passphrase once used), masked in the log too.
 	extraSecrets []string
@@ -443,6 +456,11 @@ func New(cfg Config) (*Service, error) {
 	s := &Service{collectNetwork: cfg.NetworkAudit, home: cfg.Home, appExe: cfg.AppExe, installHelper: cfg.InstallHelper, helperReg: cfg.HelperRegistration, helperApprove: cfg.OpenHelperApproval, helperSetup: cfg.HelperSetup, installUpdate: cfg.InstallUpdate,
 		noUpdates: cfg.NoUpdates, server: cfg.Server, updateAPI: cfg.UpdateAPI, core: cfg.Core, sys: cfg.SystemProxy, http: cfg.HTTPClient, subs: map[string]*subCache{}, logs: newLogRing(),
 		secrets: cfg.Secrets}
+	if cfg.ClaudeCode != "" {
+		path := cfg.ClaudeCode
+		s.claudeOverride = func() string { return path }
+	}
+	s.linkerCLI = cfg.LinkerCLI
 	s.platform, s.netRead = cfg.Platform, cfg.ReadNetwork
 	s.netChanged = make(chan struct{}, 1)
 	if s.mobile() {

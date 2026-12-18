@@ -77,6 +77,10 @@ type Deps struct {
 	Tools []mcp.Tool
 	// AnthropicBase overrides the Anthropic API address (tests).
 	AnthropicBase string
+	// ClaudePath finds the claude command (Claude Code); CLIPath the
+	// linker command Claude Code starts as its MCP server. Empty: none.
+	ClaudePath func() string
+	CLIPath    func() string
 }
 
 // Engine runs conversations.
@@ -120,8 +124,11 @@ type conv struct {
 	// handles, before masking), to call the tool with when applied.
 	RawArgs map[string]json.RawMessage `json:"raw_args,omitempty"`
 	Usage   api.AssistantUsage         `json:"usage"`
+	// Delegate is Claude Code's session, for a delegated conversation.
+	Delegate delegateState `json:"delegate,omitzero"`
 
 	handles Handles
+	turn    *turn
 	running bool
 	cancel  context.CancelFunc
 	changed chan struct{}
@@ -304,8 +311,11 @@ func (e *Engine) model() string {
 	if e.st.Model != "" {
 		return e.st.Model
 	}
-	if e.provider() == ProviderAnthropic {
+	switch e.provider() {
+	case ProviderAnthropic:
 		return DefaultModel
+	case ProviderClaudeCode:
+		return "default" // Claude Code's own choice
 	}
 	return ""
 }
@@ -358,6 +368,14 @@ func (e *Engine) Status() api.Assistant {
 	}
 	out.KeySet = out.KeySets[prov]
 	out.Ready = out.Enabled && model != "" && (out.KeySet || prov == ProviderOpenAI && st.BaseURL != "" && st.BaseURL != DefaultOpenAIBase)
+	if e.d.ClaudePath != nil && e.d.CLIPath != nil {
+		if p := e.d.ClaudePath(); p != "" && e.d.CLIPath() != "" {
+			out.Delegates = append(out.Delegates, api.AssistantDelegate{Kind: ProviderClaudeCode, Path: p})
+		}
+	}
+	if isDelegate(prov) {
+		out.Ready = out.Enabled && len(out.Delegates) > 0
+	}
 	return out
 }
 
@@ -378,8 +396,8 @@ func (e *Engine) Set(p api.AssistantSettings) (bool, error) {
 	e.loadLocked()
 	st := e.st
 	if p.Provider != nil {
-		if *p.Provider != ProviderAnthropic && *p.Provider != ProviderOpenAI {
-			return false, apiErr(api.CodeBadRequest, "", "use anthropic or openai", "unknown provider %q", *p.Provider)
+		if !knownProvider(*p.Provider) {
+			return false, apiErr(api.CodeBadRequest, "", "use anthropic, openai or claude-code", "unknown provider %q", *p.Provider)
 		}
 		if *p.Provider != e.provider() && p.Model == nil {
 			st.Model = "" // the other provider's model would not work
@@ -693,7 +711,7 @@ func (e *Engine) Send(m api.AssistantMessage) (api.AssistantTurn, error) {
 		return api.AssistantTurn{}, apiErr(api.CodeBadRequest, api.ReasonAssistantNotSetup, "linker assistant key set --provider "+st.Provider+" --key -", "the assistant has no key or model yet")
 	}
 	var key string
-	if st.KeySet {
+	if st.KeySet && !isDelegate(st.Provider) {
 		k, ok, err := e.d.Secrets.Get(keyName(st.Provider))
 		if err != nil || !ok {
 			return api.AssistantTurn{}, apiErr(api.CodeInternal, api.ReasonAssistantNotSetup, "save the key again", "the key can't be read")
@@ -749,6 +767,7 @@ func (e *Engine) Send(m api.AssistantMessage) (api.AssistantTurn, error) {
 	e.addEventLocked(c, api.AssistantEvent{Type: api.AssistantEventUser, Text: masked})
 	c.History = append(c.History, histMsg{Role: "user", Text: modelText})
 	c.running = true
+	c.turn = &turn{c: c}
 	e.running++
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
@@ -793,11 +812,20 @@ type turn struct {
 
 func (e *Engine) runTurn(ctx context.Context, c *conv, key string) {
 	e.mu.Lock()
-	t := &turn{c: c, p: e.newProvider(c.Provider, key, c.BaseURL)}
+	t := c.turn
+	if !isDelegate(c.Provider) {
+		t.p = e.newProvider(c.Provider, key, c.BaseURL)
+	}
 	e.mu.Unlock()
-	stop := e.loop(ctx, t)
+	var stop string
+	if isDelegate(c.Provider) {
+		stop = e.runDelegate(ctx, c)
+	} else {
+		stop = e.loop(ctx, t)
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	c.turn = nil
 	if ctx.Err() != nil && stop != "error" {
 		stop = "cancelled"
 	}

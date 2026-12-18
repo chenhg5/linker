@@ -9,6 +9,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -43,6 +47,13 @@ func (s *Service) assistantEngine() *assistant.Engine {
 				s.events.add("assistant", text, "", nil)
 			},
 			AnthropicBase: s.assistantBase,
+			ClaudePath:    s.claudePath,
+			CLIPath: func() string {
+				if s.linkerCLI != "" {
+					return s.linkerCLI
+				}
+				return linkerCLI()
+			},
 		})
 	})
 	return s.assistant
@@ -205,6 +216,14 @@ func assistantRoutes(s *Service, h func(pattern string, fn func(r *http.Request)
 		n, err := s.assistantEngine().Remove(r.PathValue("id"))
 		return api.AssistantRemoved{Removed: n}, err
 	})
+	h("POST /v1/assistant/conversations/{id}/tool", func(r *http.Request) (any, error) {
+		var t api.AssistantTool
+		if err := decode(r, &t); err != nil {
+			return nil, err
+		}
+		text, isErr, err := s.assistantEngine().RunTool(r.Context(), r.PathValue("id"), t.Name, t.Args)
+		return api.AssistantToolResult{Content: text, IsError: isErr}, err
+	})
 	h("POST /v1/assistant/proposals/{id}/apply", func(r *http.Request) (any, error) {
 		var a api.AssistantApply
 		if err := decode(r, &a); err != nil {
@@ -231,4 +250,54 @@ func (s *Service) assistantFromWeb(rw http.ResponseWriter, r *http.Request) bool
 	}
 	writeError(rw, reason(errorf(api.CodeBadRequest, "on the router: linker assistant set --lan-web", "the assistant is off for the web page"), api.ReasonAssistantLANOff))
 	return true
+}
+
+// claudePath finds Claude Code, looked up again at most once a minute
+// (it may be installed while Linker runs).
+func (s *Service) claudePath() string {
+	if s.claudeOverride != nil {
+		return s.claudeOverride()
+	}
+	s.claudeMu.Lock()
+	defer s.claudeMu.Unlock()
+	if time.Since(s.claudeAt) > time.Minute {
+		s.claudeAt, s.claudeFound = time.Now(), assistant.FindClaude()
+	}
+	return s.claudeFound
+}
+
+// linkerCLI is the linker command a delegate starts as its MCP server:
+// this program when it is the CLI, else the CLI next to the app (macOS:
+// Contents/Resources/linker), else the one the app links into
+// ~/.local/bin, else linker on PATH.
+func linkerCLI() string {
+	name := "linker"
+	if runtime.GOOS == "windows" {
+		name = "linker.exe"
+	}
+	exe, err := os.Executable()
+	if err == nil {
+		if real, err := filepath.EvalSymlinks(exe); err == nil {
+			exe = real
+		}
+		if filepath.Base(exe) == name {
+			return exe
+		}
+		dir := filepath.Dir(exe)
+		for _, p := range []string{filepath.Join(dir, name), filepath.Join(dir, "..", "Resources", name)} {
+			if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+				return p
+			}
+		}
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		p := filepath.Join(home, ".local", "bin", name)
+		if fi, err := os.Stat(p); err == nil && !fi.IsDir() {
+			return p
+		}
+	}
+	if p, err := exec.LookPath(name); err == nil {
+		return p
+	}
+	return ""
 }

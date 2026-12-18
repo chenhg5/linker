@@ -235,7 +235,7 @@ var Reasons = map[string][]string{
 	ReasonAssistantNotSetup: nil, ReasonAssistantDisabled: nil, ReasonAssistantLANOff: nil, ReasonAssistantKeyInvalid: {"status"},
 	ReasonAssistantProvider: {"status"}, ReasonAssistantNetwork: nil, ReasonAssistantBudget: {"budget"}, ReasonAssistantLimit: {"limit"},
 	ReasonAssistantRefused: nil, ReasonAssistantBusy: nil, ReasonAssistantModelChanged: nil, ReasonAssistantPreviewStale: nil,
-	ReasonAssistantProposalGone: {"status"}, ReasonAssistantSelfApply: nil,
+	ReasonAssistantProposalGone: {"status"}, ReasonAssistantSelfApply: nil, ReasonAssistantDelegate: nil,
 }
 
 // Reason codes of the AI assistant (docs/assistant.md).
@@ -254,4 +254,5 @@ const (
 	ReasonAssistantPreviewStale = "assistant.preview_stale" // settings changed since the dry run; the preview is new
 	ReasonAssistantProposalGone = "assistant.proposal_gone" // status (optional): not pending any more
 	ReasonAssistantSelfApply    = "assistant.self_apply"    // the assistant tried to apply its own proposal
+	ReasonAssistantDelegate     = "assistant.delegate"      // Claude Code could not run, or a tool call came outside a turn
 )

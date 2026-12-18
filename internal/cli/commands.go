@@ -22,6 +22,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/assistant"
 	"github.com/chenhg5/linker/internal/backup"
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core"
@@ -452,7 +453,28 @@ func init() {
 		{
 			Noun: "mcp", Local: true,
 			Summary: "serve Linker to MCP clients over stdio (claude mcp add linker -- linker mcp)",
+			Flags: []FlagSpec{
+				{Name: "propose", Kind: KindBool, Usage: "for Linker's own chat (the AI assistant handing a chat to Claude Code): changes become proposals the person applies in Linker, secrets are never shown"},
+				{Name: "conversation", Kind: KindString, Usage: "with --propose: the assistant conversation the tools work in"},
+			},
 			Run: func(ctx context.Context, e *Env) (any, error) {
+				if e.Bool("propose") {
+					conv := e.Str("conversation")
+					if conv == "" {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: "--propose needs --conversation", Suggestion: "Linker starts this itself for the AI assistant"}
+					}
+					run := func(ctx context.Context, name string, args map[string]any) (string, bool, error) {
+						c, err := client.New(e.Home)
+						if err != nil {
+							return "", false, err
+						}
+						b, _ := json.Marshal(args)
+						var out api.AssistantToolResult
+						err = c.Do(ctx, http.MethodPost, "/v1/assistant/conversations/"+url.PathEscape(conv)+"/tool", api.AssistantTool{Name: name, Args: b}, &out)
+						return out.Content, out.IsError, err
+					}
+					return nil, mcp.ServeTools(ctx, e.Stdin, e.Stdout, assistant.ProposeInstructions, assistant.ToolDefs(), run)
+				}
 				// The daemon may start after the client: connect per call.
 				call := func(ctx context.Context, method, path string, in, out any) error {
 					c, err := client.New(e.Home)
