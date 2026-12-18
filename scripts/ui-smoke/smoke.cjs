@@ -2532,8 +2532,8 @@ async function assistantChecks(browser, base, api, shots) {
         const first = theme === THEMES[0] && width === WIDTHS[0];
         const { ctx, page, problems } = await newPage(browser, base, theme, width, () => `assistant-${theme}-${width}`);
         try {
-          if (first)
-            await step(page, problems, shots, "AI assistant: the setup card until a model is set; then the chat", async () => {
+          if (width === WIDTHS[0])
+            await step(page, problems, shots, `AI assistant: the setup card until a model is set; then the chat (${theme})`, async () => {
               await api("DELETE", "/v1/assistant/conversations/all");
               await api("PATCH", "/v1/assistant", { provider: "anthropic", model: "" });
               await page.evaluate(() => (location.hash = "agents"));
@@ -2560,6 +2560,8 @@ async function assistantChecks(browser, base, api, shots) {
             await page.getByText("1 link or key kept on this computer").waitFor();
             if (!(await card.textContent()).includes("assist-smoke.example")) throw new Error("the card does not show the rule");
             if ((await rules()).includes("assist-smoke.example")) throw new Error("the proposal changed the rules before it was applied");
+            const pending = await card.locator(".font-semibold").first().textContent();
+            if (!/^Add a rule (at the top|as rule \d+)/.test(pending)) throw new Error(`the pending card reads "${pending}", not what Apply will do`);
             const o = await overflow(page);
             if (o.length) throw new Error(`sideways scroll: ${o.join(", ")}`);
             await page.screenshot({ path: path.join(shots, `assistant-proposal-${theme}-${width}.png`) });
@@ -2569,6 +2571,7 @@ async function assistantChecks(browser, base, api, shots) {
               const card = page.locator("[data-proposal]");
               await card.getByRole("button", { name: "Apply", exact: true }).click();
               await card.getByText("Applied").waitFor();
+              await card.getByText(/^Rule added/).waitFor();
               await until(async () => (await rules()).includes("DOMAIN-SUFFIX,assist-smoke.example,DIRECT"), "rule applied");
               await page.screenshot({ path: path.join(shots, `assistant-applied-${theme}-${width}.png`) });
               // Undo restores the recovery point saved before the change. A
