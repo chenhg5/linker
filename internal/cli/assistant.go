@@ -64,12 +64,16 @@ func humanAssistant(w io.Writer, v any) {
 		fmt.Fprintf(w, " at %s", a.BaseURL)
 	}
 	fmt.Fprintln(w)
-	fmt.Fprintf(w, "key: %s", setOrNot(a.KeySet))
-	if a.Store != "" {
-		fmt.Fprintf(w, " (kept in %s)", a.Store)
+	if a.Provider != "claude-code" {
+		fmt.Fprintf(w, "key: %s", setOrNot(a.KeySet))
+		if a.Store != "" {
+			fmt.Fprintf(w, " (kept in %s)", a.Store)
+		}
+		fmt.Fprintln(w)
 	}
-	fmt.Fprintln(w)
-	if !a.Ready {
+	if !a.Ready && a.Provider == "claude-code" {
+		fmt.Fprintln(w, "not ready: Claude Code (claude) or the linker command was not found")
+	} else if !a.Ready {
 		fmt.Fprintf(w, "not ready: linker assistant set-key --provider %s --key -\n", a.Provider)
 	}
 	fmt.Fprintf(w, "this month (%s): %d tokens in, %d out", a.Usage.Month, a.Usage.Input+a.Usage.CacheRead+a.Usage.CacheWrite, a.Usage.Output)
@@ -82,6 +86,9 @@ func humanAssistant(w io.Writer, v any) {
 	fmt.Fprintln(w)
 	if a.LANWeb {
 		fmt.Fprintln(w, "available on the LAN web page")
+	}
+	for _, d := range a.Delegates {
+		fmt.Fprintf(w, "found %s: %s (linker assistant set --provider %s)\n", d.Kind, d.Path, d.Kind)
 	}
 }
 
@@ -198,7 +205,7 @@ func assistantCommands() []*Command {
 			Noun: "assistant", Verb: "set", DryRun: true,
 			Summary: "set up the AI assistant: provider, model, effort, monthly budget (unset flags keep their value)",
 			Flags: []FlagSpec{
-				{Name: "provider", Kind: KindString, Enum: []string{"anthropic", "openai"}, Usage: "anthropic (Claude) or openai (any OpenAI-compatible service: OpenAI, DeepSeek, OpenRouter, Ollama, ...)"},
+				{Name: "provider", Kind: KindString, Enum: []string{"anthropic", "openai", "claude-code"}, Usage: "anthropic (Claude), openai (any OpenAI-compatible service: OpenAI, DeepSeek, OpenRouter, Ollama, ...) or claude-code (hand chats to Claude Code on this computer: its own sign-in and plan, no key here)"},
 				{Name: "model", Kind: KindString, Usage: "the model's id (default for anthropic: claude-sonnet-5-5)"},
 				{Name: "base-url", Kind: KindString, Usage: "openai only: the service's address, e.g. http://127.0.0.1:11434/v1 for Ollama"},
 				{Name: "effort", Kind: KindString, Enum: []string{"", "low", "medium", "high", "xhigh", "max"}, Usage: "anthropic only: how hard the model thinks (default medium)"},

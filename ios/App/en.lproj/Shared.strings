@@ -600,6 +600,8 @@
 "reason.admin.restarting" = "Linker is restarting with administrator rights…";
 "reason.assistant.budget" = "This month's budget of ${budget} is used up";
 "reason.assistant.busy" = "The assistant is still answering";
+"reason.assistant.delegate" = "Claude Code couldn't answer";
+"reason.assistant.delegate.hint" = "Run claude in a terminal to check that it works and is signed in.";
 "reason.assistant.disabled" = "The assistant is turned off";
 "reason.assistant.key_invalid" = "The model service refused the API key (HTTP {status})";
 "reason.assistant.key_invalid.hint" = "Check the key in the assistant's settings.";

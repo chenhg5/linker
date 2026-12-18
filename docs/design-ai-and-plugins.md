@@ -711,7 +711,7 @@ Where the backend differs from the text above (user docs: [assistant.md](assista
 - **Proposals** expire after 30 minutes only, not when the person writes again (a follow-up question would otherwise void a card they were about to apply).
 - **Undo:** applying a proposal whose preview changes the profile saves a recovery point first (most single edits save none themselves), so every applied profile change has `backup_id`.
 - **The Anthropic base URL** is always passed to the SDK, so an `ANTHROPIC_BASE_URL` in Linker's environment (set for another tool) never redirects the key.
-- **Delegates** (§1.4.4) come in step 1c.
+- **Delegates** (§1.4.4, step 1c): provider `claude-code` only. Claude Code runs with `--tools ""` (no built-in tools), `--strict-mcp-config` and `--allowedTools mcp__linker`; `linker mcp --propose` forwards each call to `POST /v1/assistant/conversations/{id}/tool`, so the delegate gets the same policy, masking, handles and proposals as the built-in loop, and only during a turn. **Codex is left out** for now: its shell cannot be switched off from the command line, and a shell could run `linker` and change things without a proposal.
 
 The questions as asked:
 

@@ -27,6 +27,20 @@ The key is kept in the system keychain (macOS), with Windows data protection, or
 
 Calls to the model service go through Linker's own proxy while Linker is on, so your rules decide the route; a service on your own computer or network is called directly.
 
+## Hand chats to Claude Code
+
+If Claude Code is installed on this computer, the assistant can hand chats to it instead: it uses Claude Code's own sign-in and plan, so Linker needs no key.
+
+```bash
+linker assistant set --provider claude-code
+```
+
+Linker runs `claude -p` with **no built-in tools** (no shell, no files: they are switched off, denied by name, and the `dontAsk` permission mode refuses anything not allowed) and only Linker's tools, served by `linker mcp --propose`. Those follow the assistant's rules exactly: reading runs, every change becomes a card you apply, nothing secret is shown, links you pasted stay on this computer. The tools work only while Linker is waiting for an answer in that chat. Later messages in the chat continue the same Claude Code session. `linker assistant show` lists the Claude Code it found.
+
+Claude Code still loads your own setup: hooks, `CLAUDE.md` files and plugins in your Claude Code settings run as they would in a terminal (Linker turns off only its built-in tools and other MCP servers). If a hook of yours runs commands, it runs them for these chats too. One answer may take at most 15 minutes; after that Linker stops Claude Code. On Windows Linker runs `claude.exe` (the native installer's, or the one an npm install links), never the `claude.cmd` script. Linker's instructions are passed in a file (`--append-system-prompt-file`), and its folder and settings under `assistant/run` are removed with the chat.
+
+Codex is not offered yet: its shell can't be switched off from the command line, and with a shell it could change Linker through the `linker` command without asking you.
+
 ## Ask
 
 In the app, type in the chat. With the CLI:
@@ -105,3 +119,4 @@ The key is then kept on the router.
 | `assistant.refused` | The model declined |
 | `assistant.model_changed` | The chat used another model: start a new one |
 | `assistant.lan_off` | Not allowed on the LAN web page |
+| `assistant.delegate` | Claude Code could not run or answer (run `claude` in a terminal to check it is signed in), or a tool call came outside an answer |

@@ -600,6 +600,8 @@
 "reason.admin.restarting" = "Linker 正在以管理員身分重新啟動…";
 "reason.assistant.budget" = "本月 ${budget} 的預算已用完";
 "reason.assistant.busy" = "助手還在回答";
+"reason.assistant.delegate" = "Claude Code 未能回答";
+"reason.assistant.delegate.hint" = "請在終端機執行 claude，確認它能正常使用並已登入。";
 "reason.assistant.disabled" = "AI 助手已關閉";
 "reason.assistant.key_invalid" = "模型服務拒絕了 API 金鑰（HTTP {status}）";
 "reason.assistant.key_invalid.hint" = "請在助手設定中檢查金鑰。";
