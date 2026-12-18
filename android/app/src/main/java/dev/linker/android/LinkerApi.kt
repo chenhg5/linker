@@ -17,12 +17,15 @@ class LinkerApi(private val manager: Manager) {
             val json = if (r.body.isEmpty()) JSONObject() else JSONObject(String(r.body))
             if (r.status !in 200..299) {
                 // Errors are {"code", "message", "suggestion", "retryable"}.
-                throw ApiException(json.optString("message", "HTTP ${r.status}"), json.optString("code"))
+                throw ApiException(json.optString("message", "HTTP ${r.status}"), json.optString("code"), json.optString("reason_code"))
             }
             json
         }
 
     suspend fun status(): Status = Status.parse(call("GET", "/v1/status"))
+
+    /** Any call, for screens that read the answer themselves (the AI assistant). */
+    suspend fun raw(method: String, path: String, body: JSONObject? = null): JSONObject = call(method, path, body)
 
     suspend fun traffic(): Traffic = Traffic.parse(call("GET", "/v1/traffic"))
 
@@ -125,4 +128,4 @@ class LinkerApi(private val manager: Manager) {
         call("POST", "/v1/test", JSONObject().put("group", group))
 }
 
-class ApiException(message: String, val code: String) : Exception(message)
+class ApiException(message: String, val code: String, val reasonCode: String = "") : Exception(message)

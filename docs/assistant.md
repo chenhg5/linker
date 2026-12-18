@@ -78,6 +78,10 @@ You pay the model service for what the assistant uses. The app shows an estimate
 
 One answer uses at most 20 model calls and 40 tool calls; a tool result sent to the model is cut at 24 KB. Two answers can run at once. A very long chat (3000 steps) asks you to start a new one.
 
+## On iPhone and Android
+
+Settings → **AI assistant** opens the same chat: set up a provider and key, ask, apply or decline the cards. The key is kept in the app's own protected storage. Calls to the model service go through the VPN when Linker is on, like any other app's. Handing chats to Claude Code is desktop only.
+
 ## On a router (LAN web page)
 
 On a router or server where Linker's web page is served to the LAN, the assistant is off for that page until you allow it on the router:

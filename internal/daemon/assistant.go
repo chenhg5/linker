@@ -65,11 +65,13 @@ func (s *Service) redactForModel(text string) string {
 // modelHTTP is the HTTP client for calls to a model service: through
 // Linker's own proxy while the core runs (the person's rules decide the
 // route, and some services are blocked directly), except for a service
-// on this computer or the LAN (Ollama, LM Studio).
+// on this computer or the LAN (Ollama, LM Studio), and on phones, where
+// the app's traffic goes through the VPN anyway.
 func (s *Service) modelHTTP(base string) *http.Client {
 	tr := http.DefaultTransport.(*http.Transport).Clone()
 	tr.ResponseHeaderTimeout, tr.TLSHandshakeTimeout = 90*time.Second, 15*time.Second
-	if u, err := url.Parse(base); err == nil && !localHost(u.Hostname()) {
+	// On a phone the app's own traffic already goes through the VPN.
+	if u, err := url.Parse(base); err == nil && !localHost(u.Hostname()) && !s.mobile() {
 		s.mu.Lock()
 		running := s.core.Running()
 		host, port, perr := s.listenHostPort()

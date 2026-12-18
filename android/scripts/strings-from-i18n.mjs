@@ -397,6 +397,16 @@ function escape(s) {
 const check = process.argv.includes("--check");
 let stale = false;
 const enWords = dict(DICTS[0].start);
+// The AI assistant's screen (docs/assistant.md) uses every asst.* text and
+// the assistant's reason and change codes, named by key: asst.card.apply
+// is asst_card_apply, reason.assistant.key_invalid reason_assistant_key_invalid.
+const resName = (k) => k.replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2").replace(/([a-z])([A-Z])/g, "$1_$2").replace(/[.\-]/g, "_").toLowerCase();
+KEYS["ag.title"] = "ag_title";
+for (const k of Object.keys(enWords)) {
+  if (!(k.startsWith("asst.") || k.startsWith("reason.assistant.") || k.startsWith("chg.assistant."))) continue;
+  if (/\{n, plural/.test(enWords[k])) PLURALS[k] = [resName(k), "n"];
+  else KEYS[k] = resName(k);
+}
 for (const d of DICTS) {
   const words = dict(d.start);
   let xml = '<?xml version="1.0" encoding="utf-8"?>\n';
