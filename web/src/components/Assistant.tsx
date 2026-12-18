@@ -413,6 +413,16 @@ function rows(events: AssistantEvent[]): Row[] {
   return out;
 }
 
+function LANOff() {
+  const { t } = useT();
+  return (
+    <div className="card p-5 text-[13px] text-muted">
+      {t("asst.lanOff")}
+      <code className="selectable mt-2 block rounded-lg bg-fg/[0.04] px-3 py-2 font-mono text-[12px] text-fg">linker assistant set --lan-web</code>
+    </div>
+  );
+}
+
 function HistoryDialog({ current, onPick, onClose }: { current: string; onPick: (id: string) => void; onClose: () => void }) {
   const { t, lang } = useT();
   const toast = useToast();
@@ -613,7 +623,7 @@ export function AssistantChat({ web }: { web?: boolean }) {
   };
 
   if (!info) {
-    if (infoErr instanceof LinkerError && infoErr.body.reason_code === "assistant.lan_off") return <p className="card p-5 text-[13px] text-muted">{t("asst.lanOff")}</p>;
+    if (infoErr instanceof LinkerError && infoErr.body.reason_code === "assistant.lan_off") return <LANOff />;
     return infoErr ? (
       <div className="card p-5 text-[13px]">
         {errorText((infoErr as LinkerError).body ?? { error: "internal", message: String(infoErr), retryable: true }, t).text}
@@ -622,7 +632,7 @@ export function AssistantChat({ web }: { web?: boolean }) {
       <p className="text-[13px] text-muted">{t("page.loading")}</p>
     );
   }
-  if (web && !info.lan_web) return <p className="card p-5 text-[13px] text-muted">{t("asst.lanOff")}</p>;
+  if (web && !info.lan_web) return <LANOff />;
   if (!info.ready || settings)
     return (
       <SetupCard

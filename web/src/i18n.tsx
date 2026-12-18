@@ -976,7 +976,7 @@ const en = {
   "asst.undone": "Undone",
   "asst.ask": "Ask the assistant",
   "asst.askRequest": "Explain this request: {app} connected to {host}, matched rule {rule}, went {route}. Is that right, and is it the best route?",
-  "asst.lanOff": "The assistant is off on this web page. To allow it, run on the router: linker assistant set --lan-web",
+  "asst.lanOff": "The assistant is off on this web page. To allow it, run this on the router:",
 
   "prof.subtitle": "profile.yaml · revision {rev}",
   "prof.yamlLabel": "Profile YAML",
@@ -3060,7 +3060,7 @@ const zh: Record<Key, string> = {
   "asst.undone": "已撤销",
   "asst.ask": "问 AI 助手",
   "asst.askRequest": "解释这个请求：{app} 连接了 {host}，匹配规则 {rule}，走了 {route}。这样对吗？是最好的路线吗？",
-  "asst.lanOff": "此网页未开启 AI 助手。如需开启，请在路由器上运行：linker assistant set --lan-web",
+  "asst.lanOff": "此网页未开启 AI 助手。如需开启，请在路由器上运行：",
 
   "prof.subtitle": "profile.yaml · 版本 {rev}",
   "prof.yamlLabel": "配置文件 YAML",
@@ -5142,7 +5142,7 @@ const zhTW: Record<Key, string> = {
   "asst.undone": "已復原",
   "asst.ask": "問 AI 助手",
   "asst.askRequest": "解釋這個請求：{app} 連線到 {host}，符合規則 {rule}，走了 {route}。這樣對嗎？是最好的路線嗎？",
-  "asst.lanOff": "此網頁未開啟 AI 助手。如需開啟，請在路由器上執行：linker assistant set --lan-web",
+  "asst.lanOff": "此網頁未開啟 AI 助手。如需開啟，請在路由器上執行：",
 
   "prof.subtitle": "profile.yaml · 版本 {rev}",
   "prof.yamlLabel": "設定檔 YAML",

@@ -2519,6 +2519,7 @@ async function assistantChecks(browser, base, api, shots) {
       await page.evaluate(() => (location.hash = "agents"));
       await page.reload();
       await page.getByText("The assistant is off on this web page").waitFor();
+      await page.getByText("linker assistant set --lan-web").waitFor();
     });
     await ctx.close();
     return;
