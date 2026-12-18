@@ -578,7 +578,7 @@ between cards.
 4. **Fastest lines** (fills the rest, ≈ 200 pt): "Fastest lines" + "All ›";
    rows of 40 pt (flag, name, place, latency), as many as fit, the current
    one on a `soft` tint; display only, "All ›" or the card opens Lines.
-   **Phones (proposed with the iPhone design pass):** the card always takes
+   **Phones:** the card always takes
    the rest of the screen and is never empty. A phone tests speed only
    while its VPN is on, so "no line tested yet" is common there, and an
    empty lower half read as unfinished in testing. Before any test it shows
@@ -611,7 +611,7 @@ same and nothing is hidden except Fastest lines rows.
 - **Lines:** same order as desktop: Automatic card, group choices, region
   chips (scrolling sideways), "Shown n of N", grouped rows. Toolbar: Test
   speed, locate, search, filters. Tap a row to choose; rename by context
-  menu / long press. Cards view is optional on phones. **iPhone (proposed):**
+  menu / long press. Cards view is optional on phones. **iPhone:**
   the platform's search field under the title, and one toolbar group of
   icons (Test speed, a ⋯ menu with Locate and the filters, Add): five
   floating buttons above a large title looked heavy. Pull to refresh tests
@@ -692,6 +692,8 @@ Audited on `main` at `7ba5341`. Ordered by impact. Each item names the file
 and what to change; the platform owners turn them into tasks.
 
 ### iPhone (`ios/App`)
+
+**Status:** all twelve items are done (#258, #262, #265); kept for the record.
 
 1. **Big round connect button on Home.** `ConnectButton`
    (`Design/Components.swift`, 116 pt circle in a 144 pt frame with a halo,
