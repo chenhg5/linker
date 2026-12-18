@@ -403,7 +403,7 @@ struct RouteMenu: View {
         .font(.footnote.weight(.medium))
         .foregroundStyle(tone)
         .padding(.horizontal, 10)
-        .frame(width: 118, height: 30)
+        .frame(width: 134, height: 30)
         .background((blocked ? Palette.bad : set ? accent.color : Palette.fg).opacity(set ? 0.12 : 0.06), in: Capsule())
         .contentShape(Capsule())
     }

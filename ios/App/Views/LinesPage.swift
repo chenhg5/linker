@@ -204,7 +204,7 @@ struct LinesView: View {
                         Button {
                             model.test(names: rows.map(\.name))
                         } label: {
-                            Label(isFiltered ? Words.ui("loc.testN", ["n": String(rows.count)]) : Words.ui("loc.test"), systemImage: "gauge.with.needle")
+                            Label(isFiltered ? Words.ui("loc.testN", ["n": String(rows.count)]) : Words.ui("loc.test"), systemImage: "speedometer")
                         }
                         .disabled(model.busy || !model.running || rows.isEmpty)
                         filterMenu(srcOpts: srcOpts, srcOn: srcOn, locate: current == nil ? nil : { locate(proxy, all: lines, rows: rows, auto: false) })
@@ -501,9 +501,11 @@ private struct LineRow: View {
     private var detail: String {
         // Short enough for one line: the place, then the exit IP when it
         // was measured (else that the place is guessed from the name).
+        // A renamed line shows its own name first and drops the IP.
         var parts = [row.place.place]
-        if row.nick != nil { parts.insert(row.place.label, at: 0) }
-        if row.place.measured, let ip = model.regions[row.name]?.ip, !ip.isEmpty {
+        if row.nick != nil {
+            parts.insert(row.place.label, at: 0)
+        } else if row.place.measured, let ip = model.regions[row.name]?.ip, !ip.isEmpty {
             parts.append(ip)
         } else if !row.place.measured {
             parts.append(Words.ui("loc.guessed"))
