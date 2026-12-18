@@ -1,6 +1,6 @@
 # Privacy policy
 
-Linker for macOS, Windows, Linux, iOS and Android. Last updated: December 3, 2026.
+Linker for macOS, Windows, Linux, iOS and Android. Last updated: December 18, 2026.
 
 **Short version:** Linker collects nothing about you. It has no account, no analytics, no ads and no tracking, and it sends nothing to us. It sends your traffic through the servers you choose, and you can read every line of its source code.
 
@@ -25,6 +25,8 @@ Linker connects only where your setup tells it to:
 - **Exit location:** after it starts, Linker asks a public IP service through each line where that line's traffic leaves the internet (`ipinfo.io`, else `api.ip.sb` or Cloudflare's trace page). Those services see the line's address, not yours.
 - **Rule lists and modules** you add are downloaded from their addresses.
 - **Updates (desktop only):** the desktop app checks GitHub for a new version. The phone apps do not; the App Store updates them.
+
+- **The AI assistant (only if you set it up):** what you type in its chat, and Linker's state as it reads it (names of lines, groups and subscriptions, rules, the sites and apps in your request history, latencies, log lines), go to the model service you chose (Anthropic, or an OpenAI-compatible service), with your own API key. Passwords, keys, server addresses and subscription addresses are masked first; links you paste stay on your device. See [the assistant](assistant.md). That service's own privacy policy applies to what it receives.
 
 None of these requests carry an identifier for you or your device.
 

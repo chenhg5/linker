@@ -1,0 +1,101 @@
+# AI assistant
+
+Linker has an AI assistant built in. Ask it about your network in your own words ("why is ChatGPT slow?", "send Cursor through Japan", "make a group that always uses the fastest US line"). It looks at Linker's state, explains what it finds, and suggests changes. **It never changes anything by itself:** every change it suggests shows up as a card with exactly what would change, and nothing happens until you apply it.
+
+It uses a model service you choose, with your own API key. Design: [design-ai-and-plugins.md](design-ai-and-plugins.md).
+
+## Set it up
+
+You need one of:
+
+| Provider | What you give | Notes |
+| --- | --- | --- |
+| Anthropic (Claude) | An API key from the Claude Console | Default model `claude-sonnet-5-5`; `claude-opus-5-5` and `claude-haiku-5-5` are in the model menu with their prices |
+| OpenAI-compatible | The service's address, a model name, and a key if it needs one | OpenAI, DeepSeek, Qwen, Moonshot, OpenRouter, or a model on your own computer (Ollama `http://127.0.0.1:11434/v1`, LM Studio) |
+
+In the app: **AI assistant** → **Set up**. With the CLI:
+
+```bash
+linker assistant set-key --provider anthropic --key - < key.txt       # the key on stdin, never on the command line
+linker assistant set-key --provider anthropic --key-file key.txt --dry-run   # check a key with one small call; saves nothing
+linker assistant set --model claude-opus-5-5 --effort high
+linker assistant set --provider openai --base-url http://127.0.0.1:11434/v1 --model qwen3:14b
+linker assistant show
+```
+
+The key is kept in the system keychain (macOS), with Windows data protection, or in an encrypted file elsewhere. Linker never shows it again, never logs it and never puts it in backups or diagnostics. `linker assistant remove-key --provider anthropic` forgets it.
+
+Calls to the model service go through Linker's own proxy while Linker is on, so your rules decide the route; a service on your own computer or network is called directly.
+
+## Ask
+
+In the app, type in the chat. With the CLI:
+
+```bash
+linker assistant ask --text "why does github.com go through Proxy?"
+linker assistant ask --conversation c-0a1b2c3d4e5f --text "and api.github.com?"
+linker assistant list
+linker assistant get --id c-0a1b2c3d4e5f
+```
+
+The assistant answers in the app's language (`--lang zh` on the CLI).
+
+## Suggestions you apply
+
+When the assistant wants to change something, Linker first checks the change with a dry run and shows a card: what would be added, removed or changed, and any warnings (for example that a change closes connections). The card's button names the change. Apply it, or leave it:
+
+```bash
+linker assistant apply --proposal p-0a1b2c3d4e5f --dry-run   # check it again
+linker assistant apply --proposal p-0a1b2c3d4e5f
+linker assistant reject --proposal p-0a1b2c3d4e5f
+```
+
+- If Linker's settings changed after the card was made, applying shows a fresh preview instead (`assistant.preview_stale`); apply again after looking at it.
+- A suggestion is valid for 30 minutes.
+- Changes to the profile save a recovery point first; the applied card has **Undo** (CLI: `linker profile restore --backup <backup_id>`). Choosing a line, modules and other changes outside the profile have no recovery point.
+- Suggestions that cut traffic or remove things (turning Linker off, closing connections, removing a group) have a red button. When the assistant made one after reading data that others wrote (line names from a subscription, your request history, logs), the card says so: check it is what you asked for.
+- The assistant itself cannot apply its suggestions: Linker refuses that (`assistant.self_apply`).
+
+What it may do without asking: read Linker's state (status, routes, requests, latency, rules, logs, ...), and refresh things that change no setting (update subscriptions and rule lists, save a recovery point).
+
+## What is sent to the model service
+
+Sent: what you type, and Linker's state as the assistant reads it: names of lines, groups and subscriptions, rules, the sites and apps in your request history, latencies, and log lines.
+
+Never sent: passwords, UUIDs and keys of your lines, server addresses (the model sees `server#1`, `server#2`, ...), subscription, module and rule-list addresses (masked), the API token, your model API key. The masking is the same as for a diagnostics report.
+
+Links and keys you paste into the chat (a share link, a subscription address with a token, a key) stay on your computer: the model sees `⟨secret:1⟩`, and when it passes that back in a suggestion, Linker puts the real value in. The app shows "1 link kept on this computer" under your message.
+
+## Conversations
+
+Kept on this computer in Linker's data folder (`assistant/`, readable only by you): the last 50, for up to 30 days. Links you pasted are kept encrypted beside them. They are not in backups, WebDAV uploads or diagnostics. Delete them with `linker assistant remove --id all`, or in the app's chat history.
+
+## Cost and limits
+
+You pay the model service for what the assistant uses. The app shows an estimate for each chat and for the month (from list prices; your bill is what counts). To cap it: `linker assistant set --budget 5` refuses new questions once the month's estimate reaches $5.
+
+One answer uses at most 20 model calls and 40 tool calls; a tool result sent to the model is cut at 24 KB. Two answers can run at once.
+
+## On a router (LAN web page)
+
+On a router or server where Linker's web page is served to the LAN, the assistant is off for that page until you allow it on the router:
+
+```bash
+linker assistant set --lan-web
+```
+
+The key is then kept on the router.
+
+## Troubleshooting
+
+| Reason code | Meaning |
+| --- | --- |
+| `assistant.not_setup` | No key or model yet |
+| `assistant.key_invalid` | The service refused the key (`status`) |
+| `assistant.provider` | The service answered with an error (`status`); 429 and 5xx are worth retrying |
+| `assistant.network` | The service could not be reached: check the route for it in Linker, or your connection |
+| `assistant.budget` | This month's budget is used up |
+| `assistant.limit` | An answer reached its limits; ask more narrowly |
+| `assistant.refused` | The model declined |
+| `assistant.model_changed` | The chat used another model: start a new one |
+| `assistant.lan_off` | Not allowed on the LAN web page |

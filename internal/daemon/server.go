@@ -76,6 +76,7 @@ func routes(s *Service) http.Handler {
 			writeJSON(w, http.StatusOK, v)
 		})
 	}
+	assistantRoutes(s, h)
 	h("GET /v1/net/audit", func(r *http.Request) (any, error) {
 		v := r.URL.Query().Get("redact")
 		if v != "" && v != "true" && v != "false" {

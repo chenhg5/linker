@@ -29,6 +29,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/appicon"
+	"github.com/chenhg5/linker/internal/assistant"
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/dual"
@@ -314,6 +315,11 @@ type Service struct {
 	// (secretsStore opens it on first use).
 	secrets     secretstore.Store
 	secretsOnce sync.Once
+	// assistant is the built-in AI assistant (assistant.go); assistantBase
+	// overrides the Anthropic API address (tests).
+	assistant     *assistant.Engine
+	assistantOnce sync.Once
+	assistantBase string
 	// extraSecrets are secrets known only at run time (the WebDAV password
 	// and passphrase once used), masked in the log too.
 	extraSecrets []string

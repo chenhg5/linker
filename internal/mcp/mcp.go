@@ -800,3 +800,45 @@ func ToolNames() []string {
 	}
 	return out
 }
+
+// Tool is one MCP tool, for the built-in assistant (internal/assistant),
+// which offers the same tools as this server.
+type Tool struct{ t *tool }
+
+// Tools returns every tool, in the order tools/list gives them.
+func Tools() []Tool {
+	out := make([]Tool, len(tools))
+	for i := range tools {
+		out[i] = Tool{&tools[i]}
+	}
+	return out
+}
+
+// Name, Description and InputSchema are as tools/list gives them.
+func (t Tool) Name() string                { return t.t.Name }
+func (t Tool) Description() string         { return t.t.Description }
+func (t Tool) InputSchema() map[string]any { return t.t.InputSchema }
+
+// ReadOnly says the tool changes nothing (readOnlyHint).
+func (t Tool) ReadOnly() bool { return t.t.Annotations["readOnlyHint"] == true }
+
+// Destructive says the tool may cut traffic or remove things (destructiveHint).
+func (t Tool) Destructive() bool { return t.t.Annotations["destructiveHint"] == true }
+
+// HasArg says the tool's schema has this argument.
+func (t Tool) HasArg(name string) bool {
+	props, _ := t.t.InputSchema["properties"].(map[string]any)
+	_, ok := props[name]
+	return ok
+}
+
+// DryRun says the tool takes dry_run.
+func (t Tool) DryRun() bool { return t.HasArg("dry_run") }
+
+// Call runs the tool with these arguments through c.
+func (t Tool) Call(ctx context.Context, c Caller, args map[string]any) (any, error) {
+	if args == nil {
+		args = map[string]any{}
+	}
+	return t.t.call(ctx, c, args)
+}

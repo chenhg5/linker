@@ -2707,6 +2707,7 @@ func init() {
 		},
 	}
 	commands = append(commands, webdavCommands()...)
+	commands = append(commands, assistantCommands()...)
 	addIfExists()
 	addExamples()
 }
