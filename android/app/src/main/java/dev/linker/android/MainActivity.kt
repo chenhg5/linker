@@ -184,56 +184,67 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
         },
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
-            when (tab) {
-                Tab.Home -> if (Onboarding.shows(onboarding.state, state.status?.nodes)) {
-                    OnboardingScreen(state, onboarding, onTurnOn = { turnOn() }, onPickLine = { tab = Tab.Lines })
-                } else HomeScreen(
-                    status = state.status,
-                    traffic = state.traffic,
-                    delays = state.delays,
-                    regions = state.regions,
-                    busy = state.busy,
-                    error = state.error,
-                    onToggle = {
-                        if (state.status?.running == true) {
-                            scope.launch { state.act { stop() } }
-                        } else {
-                            turnOn()
-                        }
-                    },
-                    onMode = { m -> scope.launch { state.act { setMode(m) } } },
-                    onChangeLine = { tab = Tab.Lines },
-                    onAddLines = { adding = it },
-                )
-                Tab.Lines -> {
-                    val open = openGroup
-                    if (open != null) GroupScreen(
-                        name = open,
+            // Tabs fade through, as Material's bottom navigation does
+            // (instant when the system's animations are off).
+            androidx.compose.animation.Crossfade(tab, animationSpec = androidx.compose.animation.core.tween(150), label = "tab") { shownTab ->
+                when (shownTab) {
+                    Tab.Home -> if (Onboarding.shows(onboarding.state, state.status?.nodes)) {
+                        OnboardingScreen(state, onboarding, onTurnOn = { turnOn() }, onPickLine = { tab = Tab.Lines })
+                    } else HomeScreen(
                         status = state.status,
-                        delays = state.delays,
-                        nodeKinds = state.nodeKinds,
-                        testing = state.testing,
-                        busy = state.busy,
-                        onBack = { openGroup = null },
-                        onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
-                        onTest = { g -> scope.launch { state.testGroup(g) } },
-                    ) else LinesScreen(
-                        status = state.status,
+                        traffic = state.traffic,
                         delays = state.delays,
                         regions = state.regions,
-                        sources = state.sources,
-                        testing = state.testing,
                         busy = state.busy,
-                        onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
-                        onTest = { names -> scope.launch { state.test(names) } },
-                        onOpenGroup = { openGroup = it },
+                        error = state.error,
+                        onToggle = {
+                            if (state.status?.running == true) {
+                                scope.launch { state.act { stop() } }
+                            } else {
+                                turnOn()
+                            }
+                        },
+                        onMode = { m -> scope.launch { state.act { setMode(m) } } },
+                        onChangeLine = { tab = Tab.Lines },
+                        onAddLines = { adding = it },
+                        testing = state.testing,
+                        onTest = {
+                            val st = state.status
+                            val groups = st?.groups?.map { it.name }?.toSet().orEmpty()
+                            val names = st?.mainGroup?.members?.filter { it !in groups && it != "DIRECT" && it != "REJECT" }.orEmpty()
+                            scope.launch { state.test(names) }
+                        },
                     )
+                    Tab.Lines -> {
+                        val open = openGroup
+                        if (open != null) GroupScreen(
+                            name = open,
+                            status = state.status,
+                            delays = state.delays,
+                            nodeKinds = state.nodeKinds,
+                            testing = state.testing,
+                            busy = state.busy,
+                            onBack = { openGroup = null },
+                            onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
+                            onTest = { g -> scope.launch { state.testGroup(g) } },
+                        ) else LinesScreen(
+                            status = state.status,
+                            delays = state.delays,
+                            regions = state.regions,
+                            sources = state.sources,
+                            testing = state.testing,
+                            busy = state.busy,
+                            onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
+                            onTest = { names -> scope.launch { state.test(names) } },
+                            onOpenGroup = { openGroup = it },
+                        )
+                    }
+                    Tab.Apps -> AppsScreen(state, labels)
+                    Tab.Settings -> SettingsScreen(state, labels, mode = mode, onMode = onMode, onOpenGuide = {
+                        onboarding.set("active")
+                        tab = Tab.Home
+                    })
                 }
-                Tab.Apps -> AppsScreen(state, labels)
-                Tab.Settings -> SettingsScreen(state, labels, mode = mode, onMode = onMode, onOpenGuide = {
-                    onboarding.set("active")
-                    tab = Tab.Home
-                })
             }
             // Action results, above the bottom bar (ui-standard: Toasts).
             ToastHost(Modifier.align(Alignment.BottomCenter))

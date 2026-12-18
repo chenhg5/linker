@@ -185,8 +185,9 @@ fun GroupScreen(
     }
 
     detail?.let { text ->
-        LinkerDialog(onDismiss = { detail = null }, title = null, confirm = stringResource(R.string.close), onConfirm = { detail = null }, dismiss = null) {
-            Text(text, style = MaterialTheme.typography.bodyMedium)
+        // A smart member's score in full sentences, in a sheet.
+        LinkerSheet(onDismiss = { detail = null }, title = text.substringBefore("\n\n")) {
+            Text(text.substringAfter("\n\n"), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

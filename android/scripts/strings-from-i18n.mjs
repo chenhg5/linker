@@ -44,6 +44,7 @@ const KEYS = {
   "nav.advanced": "nav_advanced",
   "home.paused": "home_paused",
   "home.fastest": "home_fastest",
+  "home.fastestEmpty": "home_fastest_empty",
   "home.welcomeHint": "home_welcome_hint",
   // Apps: each app's route (web/src/pages/Apps.tsx).
   "nav.apps": "nav_apps",
