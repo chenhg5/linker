@@ -1,6 +1,6 @@
 import { changeText, connFailure } from "../errors";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Layers, Pause, Play, Radio, Split, X } from "lucide-react";
+import { ArrowRight, Layers, Pause, Play, Radio, Sparkles, Split, X } from "lucide-react";
 import { collapseRequests, matchQuery, parseQuery } from "../requests";
 import { api, type Request } from "../api";
 import { useApp } from "../state";
@@ -9,6 +9,7 @@ import { age, bytes, siteOf } from "../format";
 import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { ActiveFilters, count, FilterChips, FilterPopover, FilterSection, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
 import { RouteDialog } from "../components/RouteDialog";
+import { askAssistant } from "../components/Assistant";
 import { RouteControl, useRouteChoices, type RouteSeg } from "./Apps";
 
 // A stable pastel per app name, so the same app is easy to spot in the list.
@@ -456,6 +457,15 @@ function Detail({
         <button className="btn-ghost" onClick={onMore}>
           <Split size={13} />
           {t("route.title")}
+        </button>
+        <button
+          className="btn-ghost"
+          onClick={() =>
+            askAssistant(t("asst.askRequest", { app: r.app || r.process || t("req.unknownApp"), host: r.host || r.dest_ip || "—", rule: r.rule || "—", route: r.chain.join(" → ") || "—" }))
+          }
+        >
+          <Sparkles size={13} />
+          {t("asst.ask")}
         </button>
         {r.active && running && (
           <button className="btn-ghost" onClick={onDisconnect}>

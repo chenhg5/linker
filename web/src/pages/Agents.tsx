@@ -1,8 +1,10 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { copyText } from "../clipboard";
 import { Bot, Check, Copy, Plug, Sparkles, Terminal } from "lucide-react";
 import { useT, type Lang } from "../i18n";
-import { PageHeader } from "../components/ui";
+import { PageHeader, Segmented } from "../components/ui";
+import { AssistantChat } from "../components/Assistant";
+import { api } from "../api";
 
 // [English, Simplified, Traditional, command]
 const examples: [string, string, string, string][] = [
@@ -77,11 +79,56 @@ function ConnectCard() {
   );
 }
 
+const tabKey = "linker.assistant.tab";
+
 export default function Agents() {
+  const { t } = useT();
+  const [tab, setTab] = useState<"chat" | "connect">(() => {
+    try {
+      return localStorage.getItem(tabKey) === "connect" ? "connect" : "chat";
+    } catch {
+      return "chat";
+    }
+  });
+  const [web, setWeb] = useState(false);
+  useEffect(() => {
+    api.appInfo().then((a) => setWeb(!!a?.web));
+  }, []);
+  const pick = (v: "chat" | "connect") => {
+    setTab(v);
+    try {
+      localStorage.setItem(tabKey, v);
+    } catch {
+      // the tab is a convenience; it just isn't remembered
+    }
+  };
+  return (
+    <>
+      <PageHeader title={t("ag.title")} subtitle={tab === "chat" ? t("asst.subtitle") : t("ag.subtitle")}>
+        <Segmented
+          value={tab}
+          options={[
+            { value: "chat", label: t("asst.tabChat") },
+            { value: "connect", label: t("asst.tabConnect") },
+          ]}
+          onChange={pick}
+        />
+      </PageHeader>
+      {tab === "chat" ? (
+        <div className="mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col px-10 pb-6">
+          <AssistantChat web={web} />
+        </div>
+      ) : (
+        <ConnectAgents />
+      )}
+    </>
+  );
+}
+
+function ConnectAgents() {
   const { t, lang } = useT();
   return (
     <>
-      <PageHeader title={t("ag.title")} subtitle={t("ag.subtitle")} />
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         <ConnectCard />
         <section className="card p-5">
