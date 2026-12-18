@@ -59,7 +59,4 @@
     <string name="scan_open_settings">Open settings</string>
     <string name="scan_no_camera">This phone has no camera Linker can use.</string>
     <string name="scan_not_linker">This QR code holds no subscription address or line.</string>
-    <!-- Home's button while on (docs/design/ui-standard.md §5.4); becomes the
-         shared home.turnOff once the desktop dictionary has it. -->
-    <string name="home_turn_off">Turn off</string>
 </resources>

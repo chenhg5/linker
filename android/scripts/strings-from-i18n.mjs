@@ -37,6 +37,7 @@ const KEYS = {
   "home.welcome": "home_welcome",
   "home.how": "home_how",
   "home.turnOn": "home_turn_on",
+  "home.turnOff": "home_turn_off",
   "home.paused": "home_paused",
   "home.fastest": "home_fastest",
   "home.welcomeHint": "home_welcome_hint",
