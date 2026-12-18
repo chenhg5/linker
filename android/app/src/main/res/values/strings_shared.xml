@@ -55,6 +55,25 @@
     <string name="apps_set_auto">%1$s now takes the fastest line</string>
     <string name="apps_set_country">%1$s now always leaves from %2$s</string>
     <string name="apps_set_direct">%1$s now goes direct</string>
+    <string name="stats_title">Data usage</string>
+    <string name="stats_today">Today</string>
+    <string name="stats_this_month">This month</string>
+    <string name="stats_down_up">download, upload</string>
+    <string name="stats_per_day">per day</string>
+    <string name="stats_by_app">By app</string>
+    <string name="stats_by_line">By line</string>
+    <string name="stats_yesterday">Yesterday</string>
+    <string name="stats_per_hour">per hour</string>
+    <string name="stats_all">All traffic</string>
+    <string name="stats_other">Other</string>
+    <string name="stats_show_all">Show all</string>
+    <string name="stats_ranking">Ranking</string>
+    <string name="stats_per_month">Per month</string>
+    <string name="stats_month">Month</string>
+    <string name="stats_total">Total</string>
+    <string name="stats_none">Nothing used in this period.</string>
+    <string name="stats_empty">Nothing counted yet</string>
+    <string name="stats_empty_hint">Linker counts data from now on while it is on; check back after browsing a while.</string>
     <string name="set_theme">Appearance</string>
     <string name="set_theme_system">System</string>
     <string name="set_theme_light">Light</string>
@@ -539,6 +558,14 @@
     <plurals name="apps_nodes">
         <item quantity="one">%1$d line</item>
         <item quantity="other">%1$d lines</item>
+    </plurals>
+    <plurals name="stats_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="stats_in_range">
+        <item quantity="one">Last day</item>
+        <item quantity="other">Last %1$d days</item>
     </plurals>
     <plurals name="pol_members">
         <item quantity="one">%1$d member</item>

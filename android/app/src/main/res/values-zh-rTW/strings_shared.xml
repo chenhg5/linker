@@ -55,6 +55,25 @@
     <string name="apps_set_auto">%1$s 現在自動走最快的線路</string>
     <string name="apps_set_country">%1$s 現在固定從%2$s出去</string>
     <string name="apps_set_direct">%1$s 現在直連</string>
+    <string name="stats_title">流量統計</string>
+    <string name="stats_today">今天</string>
+    <string name="stats_this_month">本月</string>
+    <string name="stats_down_up">下載、上傳</string>
+    <string name="stats_per_day">每天</string>
+    <string name="stats_by_app">按 App</string>
+    <string name="stats_by_line">按線路</string>
+    <string name="stats_yesterday">昨天</string>
+    <string name="stats_per_hour">每小時</string>
+    <string name="stats_all">全部流量</string>
+    <string name="stats_other">其他</string>
+    <string name="stats_show_all">顯示全部</string>
+    <string name="stats_ranking">排行</string>
+    <string name="stats_per_month">每月</string>
+    <string name="stats_month">月份</string>
+    <string name="stats_total">合計</string>
+    <string name="stats_none">這段時間沒有用量。</string>
+    <string name="stats_empty">還沒有統計資料</string>
+    <string name="stats_empty_hint">Linker 開著的時候會開始統計，上網一陣子再來看。</string>
     <string name="set_theme">外觀</string>
     <string name="set_theme_system">跟隨系統</string>
     <string name="set_theme_light">淺色</string>
@@ -534,6 +553,12 @@
     </plurals>
     <plurals name="apps_nodes">
         <item quantity="other">%1$d 條線路</item>
+    </plurals>
+    <plurals name="stats_days">
+        <item quantity="other">%1$d 天</item>
+    </plurals>
+    <plurals name="stats_in_range">
+        <item quantity="other">最近 %1$d 天</item>
     </plurals>
     <plurals name="pol_members">
         <item quantity="other">%1$d 個成員</item>

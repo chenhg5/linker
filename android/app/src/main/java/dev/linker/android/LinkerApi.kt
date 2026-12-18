@@ -106,6 +106,13 @@ class LinkerApi(private val manager: Manager) {
     suspend fun routeApp(pkg: String, via: String) =
         call("POST", "/v1/apps/route", JSONObject().put("name", pkg).put("matches", JSONArray(listOf(pkg))).put("via", via))
 
+    /** Data used per day and month (GET /v1/stats). */
+    suspend fun usage(days: Int = 31): Usage = Usage.parse(call("GET", "/v1/stats?days=$days"))
+
+    /** Data used over time by app or line (GET /v1/stats/series); range is today, 7d or 30d. */
+    suspend fun usageSeries(by: String, range: String): UsageSeries =
+        UsageSeries.parse(call("GET", "/v1/stats/series?by=$by&range=$range"))
+
     /** Sets the UI's accent colour, which Linker keeps (docs/appearance.md). */
     suspend fun setAccent(accent: String) =
         call("PATCH", "/v1/settings", JSONObject().put("accent", accent))

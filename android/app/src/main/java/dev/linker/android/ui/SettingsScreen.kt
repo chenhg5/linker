@@ -91,6 +91,7 @@ fun SettingsScreen(
         "rules" -> return RulesScreen(state) { page = null }
         "modules" -> return ModulesScreen(state) { page = null }
         "requests" -> return RequestsScreen(state, labels) { page = null }
+        "usage" -> return UsageScreen(state, labels) { page = null }
         "assistant" -> return AssistantScreen(state) { page = null }
     }
     page?.takeIf { it.startsWith("ovr:") }?.let { return OverridesScreen(state, it.removePrefix("ovr:")) { page = null } }
@@ -171,6 +172,8 @@ fun SettingsScreen(
         // Advanced, as on the desktop: Requests, and the rules and modules,
         // read only (edited on a computer).
         Section(stringResource(R.string.nav_advanced)) {
+            NavRow(stringResource(R.string.stats_title), icon = R.drawable.lc_bar_chart) { page = "usage" }
+            RowDivider(50.dp)
             NavRow(stringResource(R.string.nav_requests), icon = R.drawable.lc_radio) { page = "requests" }
             RowDivider(50.dp)
             NavRow(stringResource(R.string.rules_title), icon = R.drawable.lc_list_ordered) { page = "rules" }

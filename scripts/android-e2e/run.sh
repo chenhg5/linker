@@ -551,6 +551,25 @@ if python3 "$HERE/ui.py" tap Modules && sleep 3; then
 else
 	bad "Settings: no Modules entry"
 fi
+# Data usage, under Settings → Advanced: the requests above were counted.
+for _ in 1 2 3 4 5 6 7 8; do
+	python3 "$HERE/ui.py" has "Data usage" && break
+	adb shell input swipe 540 1600 540 900 300; sleep 1
+done
+if python3 "$HERE/ui.py" tap "Data usage" && sleep 3; then
+	# Totals once something was counted, else its empty state.
+	python3 "$HERE/ui.py" has "This month" "Nothing counted yet" && ok "Settings: Data usage page" || bad "Settings: Data usage page"
+	python3 "$HERE/ui.py" has "This month" && echo "NOTE usage: totals shown" || echo "NOTE usage: nothing counted"
+	shot 15-usage
+	adb shell input swipe 540 1600 540 800 300; sleep 1
+	shot 15-usage-ranking
+	adb shell cmd uimode night yes; sleep 3
+	shot 15-usage-dark
+	adb shell cmd uimode night no; sleep 3
+	adb shell input keyevent KEYCODE_BACK; sleep 2
+else
+	bad "Settings: no Data usage entry"
+fi
 python3 "$HERE/ui.py" tap Home; sleep 1
 
 # The Quick Settings tile connects and disconnects (the VPN is off here).
