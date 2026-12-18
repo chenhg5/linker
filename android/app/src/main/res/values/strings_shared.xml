@@ -7,7 +7,6 @@
     <string name="not_connected">Not connected</string>
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
-    <string name="tap_to_connect">Tap the button to connect</string>
     <string name="home_using">You\'re online through %1$s</string>
     <string name="home_using_direct">Online directly, without a line</string>
     <string name="home_using_unknown">You\'re online through Linker</string>

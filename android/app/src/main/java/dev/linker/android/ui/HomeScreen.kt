@@ -144,8 +144,11 @@ private fun StatusCard(status: Status?, traffic: Traffic?, regions: Map<String, 
             else -> R.string.not_connected
         },
     )
+    // Off, the Turn on button beside the title says what to do, so no
+    // sentence repeats it ("Tap the button to connect"); the line card below
+    // says which line Linker will use.
     val using = when {
-        !running -> stringResource(R.string.tap_to_connect)
+        !running -> null
         direct -> stringResource(R.string.home_using_direct)
         exit != null && exit != "DIRECT" -> {
             val p = placeOf(exit, lang, regions[exit]?.country, regions[exit]?.city)
@@ -166,7 +169,7 @@ private fun StatusCard(status: Status?, traffic: Traffic?, regions: Map<String, 
                     modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {
                         liveRegion = LiveRegionMode.Polite
                         heading()
-                        contentDescription = "$title. ${error ?: using}"
+                        contentDescription = listOfNotNull(title, error ?: using).joinToString(". ")
                     },
                 ) {
                     StatusDot(
@@ -196,7 +199,7 @@ private fun StatusCard(status: Status?, traffic: Traffic?, regions: Map<String, 
             // A failed start says so here, in place of where traffic goes.
             if (error != null) {
                 Text(stringResource(R.string.start_failed, error), style = MaterialTheme.typography.bodySmall, color = c.bad, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            } else {
+            } else if (using != null) {
                 Text(using, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(12.dp))
