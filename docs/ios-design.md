@@ -97,6 +97,7 @@ alerts and anything drawn before the accent is known.
 
 ## Screens
 
+- **Titles:** every page has an inline navigation title (Home has none), with its toolbar buttons on the same row; no large titles, which looked out of place next to the compact Home ([ui-standard.md §5.2](design/ui-standard.md#52-what-adapts)).
 - **Tab bar:** Home, Lines, Sites, Settings, the desktop's main pages and
   names (`nav.*`), tinted with the accent. Requests, Subscriptions, Policy
   groups, Rules and Modules are rows in Settings > Advanced
@@ -114,8 +115,8 @@ alerts and anything drawn before the accent is known.
 - **Lines:** cards on the page colour; region chips in the desktop's chip
   style; the line in use with the accent bar, tint and filled tag; Auto and
   group choices as cards with a ring and a check; latency bars in the
-  latency colours. A standard search field under the title and one toolbar
-  group (Test speed, ⋯ with Locate and filters, Add); pull to refresh tests
+  latency colours. A standard search field under the title; Test speed leading,
+  ⋯ (Locate, filters) and Add trailing; pull to refresh tests
   the lines shown; one-line row details (place, then exit IP).
 - **Requests:** a segmented All / Open / Ended / Failed control with
   counts, search, and Line and Rule in the toolbar's filter menu.

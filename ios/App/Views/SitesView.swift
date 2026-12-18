@@ -55,6 +55,7 @@ struct SitesView: View {
         .linkerList()
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("sites.title"))
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { model.loadSites() }
         .onAppear {
             model.loadSites()

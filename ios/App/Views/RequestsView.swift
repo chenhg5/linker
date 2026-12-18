@@ -99,6 +99,7 @@ struct RequestsView: View {
         }
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("req.title"))
+        .navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.loadRequests() }
         // The history outlives the core: shown even when Linker is off.
         .task {

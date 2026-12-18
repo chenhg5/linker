@@ -44,6 +44,7 @@ struct PolicyGroupsView: View {
         .linkerList()
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("nav.policies"))
+        .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -92,6 +93,7 @@ struct GroupView: View {
         .quietSearch(text: $query, prompt: Words.ui("pol.searchGroup", ["group": name]))
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(name)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Menu {

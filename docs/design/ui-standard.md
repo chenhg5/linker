@@ -150,7 +150,7 @@ bytes, IPs, ports) use the mono font with tabular figures.
 
 | Role | Desktop (px, weight) | iPhone (text style) | Android (sp) |
 | --- | --- | --- | --- |
-| Page title | 24, semibold | large title in lists; none on Home | 22–24, semibold |
+| Page title | 24, semibold | inline navigation title (17, semibold) on every page; none on Home | 22–24, semibold |
 | Home status title | 22, semibold | `title2` semibold | 22, semibold |
 | Card main value (line, verdict) | 14–15, semibold | `headline` | 16, semibold |
 | Row title | 13–14, medium | `subheadline` medium / `body` | 14–16, medium |
@@ -507,7 +507,7 @@ action per screen, the absence of big switches, the tone.
 | --- | --- | --- |
 | Sidebar (main pages) | Tab bar, at most 5 tabs | Bottom navigation bar, at most 5 |
 | Advanced section | Rows in Settings that push pages | Same |
-| Page header (title + subtitle + buttons) | Navigation title (large on list pages, inline or none on Home); buttons in the toolbar; subtitle as the first muted line of the list | Header row: title + icon actions; subtitle under it |
+| Page header (title + subtitle + buttons) | Inline navigation title on every page (none on Home), no large titles: compact like the desktop's header and Home; buttons in the toolbar on the same row; subtitle as the first muted line of the list | Header row: title + icon actions; subtitle under it |
 | Dialog | Sheet (medium/large detents); alert only to confirm destruction | Modal bottom sheet; AlertDialog only to confirm destruction |
 | Popover / menu | `Menu` | Dropdown menu |
 | Hover reveals (edit pencil, row actions) | Swipe actions and context menu | Long press / overflow |
@@ -612,8 +612,9 @@ same and nothing is hidden except Fastest lines rows.
   chips (scrolling sideways), "Shown n of N", grouped rows. Toolbar: Test
   speed, locate, search, filters. Tap a row to choose; rename by context
   menu / long press. Cards view is optional on phones. **iPhone:**
-  the platform's search field under the title, and one toolbar group of
-  icons (Test speed, a ⋯ menu with Locate and the filters, Add): five
+  the platform's search field under the title; Test speed on the leading
+  side, and a ⋯ menu (Locate, filters) and Add on the trailing side, so the
+  inline title stays centred: five
   floating buttons above a large title looked heavy. Pull to refresh tests
   the lines shown. Row details stay on one line: the place, then the exit
   IP (or "Guessed from the name").

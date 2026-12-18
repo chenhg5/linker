@@ -200,18 +200,25 @@ struct LinesView: View {
                     if model.running, !rows.isEmpty { model.test(names: rows.map(\.name)) }
                 }
                 .toolbar {
-                    ToolbarItemGroup(placement: .topBarTrailing) {
+                    // Test speed on the leading side, filters and Add on the
+                    // trailing side: with all three trailing there is no
+                    // room for a centred title, and iOS 26 moves it to the
+                    // leading edge (Lines only, unlike every other page).
+                    ToolbarItem(placement: .topBarLeading) {
                         Button {
                             model.test(names: rows.map(\.name))
                         } label: {
                             Label(isFiltered ? Words.ui("loc.testN", ["n": String(rows.count)]) : Words.ui("loc.test"), systemImage: "speedometer")
                         }
                         .disabled(model.busy || !model.running || rows.isEmpty)
+                    }
+                    ToolbarItemGroup(placement: .topBarTrailing) {
                         filterMenu(srcOpts: srcOpts, srcOn: srcOn, locate: current == nil ? nil : { locate(proxy, all: lines, rows: rows, auto: false) })
                         addMenu
                     }
                 }
                 .navigationTitle(Words.ui("loc.title"))
+                .navigationBarTitleDisplayMode(.inline)
                 .onAppear {
                     model.loadNodes()
                     model.loadRegions()

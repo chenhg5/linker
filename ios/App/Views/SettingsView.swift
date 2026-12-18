@@ -95,6 +95,7 @@ struct SettingsView: View {
             .linkerList()
             .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
             .navigationTitle(Words.ui("nav.settings"))
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 }

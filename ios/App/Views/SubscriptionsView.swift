@@ -61,6 +61,7 @@ struct SubscriptionsView: View {
         .linkerList()
         .contentMargins(.bottom, tabBarClearance, for: .scrollContent)
         .navigationTitle(Words.ui("sub.title"))
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let subs = model.subscriptions, !subs.isEmpty {
                 Button {
