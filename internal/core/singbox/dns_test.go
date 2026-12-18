@@ -185,28 +185,33 @@ func TestHostsKeepRuleMatching(t *testing.T) {
 	}))
 	defer backend.Close()
 	_, port, _ := net.SplitHostPort(strings.TrimPrefix(backend.URL, "http://"))
+	// The alias target is resolved by the direct DNS server: a stub here.
+	// It once was localhost through the system resolver, which on Windows
+	// (no localhost in its hosts file) asks the network's DNS server and
+	// could outlast the client's timeout.
+	direct := dnsStub(t, "127.0.0.1")
 	mixed := freePort(t)
 	y := fmt.Sprintf(`
 mode: rule
 listen: 127.0.0.1:%d
 dns:
   remote: []
-  direct: [system]   # resolves the alias target, localhost, offline
+  direct: ["%s"]   # resolves the alias target, backend.test
   hosts:
     svc.test: 127.0.0.1
     "*.wild.test": 127.0.0.1
-    old.test: localhost
+    old.test: backend.test
     chain.test: svc.test
 groups:
   - {name: Proxy, type: select, proxies: [REJECT]}
 rules:
-  - DOMAIN,localhost,REJECT
+  - DOMAIN,backend.test,REJECT
   - AND,((SRC-IP-CIDR,127.0.0.1/32),(DOMAIN,svc.test)),DIRECT
   - DOMAIN-SUFFIX,wild.test,DIRECT
   - DOMAIN,old.test,DIRECT
   - DOMAIN,chain.test,DIRECT
   - MATCH,Proxy
-`, mixed)
+`, mixed, direct)
 	cfg := compileProfile(t, y, compile.Options{})
 	c := New()
 	if err := c.Start(cfg); err != nil {
