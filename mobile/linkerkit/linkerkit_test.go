@@ -30,6 +30,31 @@ type fakeHost struct {
 	tunnel *Tunnel
 	starts int
 	stops  int
+	// secrets is the phone's own store (Keychain, Keystore).
+	secrets map[string]string
+}
+
+func (h *fakeHost) SecretGet(name string) string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.secrets[name]
+}
+
+func (h *fakeHost) SecretSet(name, value string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.secrets == nil {
+		h.secrets = map[string]string{}
+	}
+	h.secrets[name] = value
+	return nil
+}
+
+func (h *fakeHost) SecretDelete(name string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.secrets, name)
+	return nil
 }
 
 func (h *fakeHost) StartVPN() error {

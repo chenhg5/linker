@@ -78,7 +78,7 @@ import java.util.Locale
  * desktop's (asst.*, copied by android/scripts/strings-from-i18n.mjs).
  */
 
-private data class AsstInfo(val ready: Boolean, val provider: String, val model: String, val baseUrl: String, val keySet: Boolean, val models: List<AsstModel>)
+private data class AsstInfo(val ready: Boolean, val provider: String, val model: String, val baseUrl: String, val keySet: Boolean, val models: List<AsstModel>, val store: String = "")
 
 private data class AsstModel(val id: String, val name: String, val input: Double, val output: Double, val default: Boolean)
 
@@ -118,6 +118,7 @@ private fun parseInfo(j: JSONObject): AsstInfo {
         model = j.optString("model"),
         baseUrl = j.optString("base_url"),
         keySet = j.optBoolean("key_set"),
+        store = j.optString("store"),
         models = (0 until (models?.length() ?: 0)).map { i ->
             val m = models!!.getJSONObject(i)
             AsstModel(m.optString("id"), m.optString("name"), m.optDouble("input_usd_mtok", 0.0), m.optDouble("output_usd_mtok", 0.0), m.optBoolean("default"))
@@ -594,7 +595,7 @@ private fun Setup(state: AppState, info: AsstInfo, onDone: () -> Unit, onCancel:
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(stringResource(R.string.asst_key_store_phone), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Text(stringResource(if (info.store == "keystore") R.string.asst_key_store_android else R.string.asst_key_store_phone), style = MaterialTheme.typography.bodySmall, color = c.muted)
                 Text(stringResource(R.string.asst_privacy), style = MaterialTheme.typography.bodySmall, color = c.muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     onCancel?.let { GhostButton(stringResource(R.string.asst_cancel), it) }

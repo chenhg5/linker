@@ -96,7 +96,7 @@ One answer uses at most 20 model calls and 40 tool calls; a tool result sent to 
 
 ## On iPhone and Android
 
-Settings → **AI assistant** opens the same chat: set up a provider and key, ask, apply or decline the cards. The key is kept in the app's own protected storage. Calls to the model service go through the VPN when Linker is on, like any other app's. Handing chats to Claude Code is desktop only.
+Settings → **AI assistant** opens the same chat: set up a provider and key, ask, apply or decline the cards. The key is kept in the iPhone's Keychain (this device only, readable after the first unlock), or on Android encrypted with an AES key that never leaves the phone's Android Keystore; a key an earlier version kept in Linker's encrypted file moves there the first time it is used. The same goes for the WebDAV password and the backup passphrase. Calls to the model service go through the VPN when Linker is on, like any other app's. Handing chats to Claude Code is desktop only.
 
 ## On a router (LAN web page)
 

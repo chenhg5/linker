@@ -301,6 +301,8 @@
     <string name="asst_key_saved">已保存密钥。粘贴新的密钥即可替换。</string>
     <string name="asst_key_store">保存在本机的系统钥匙串中，Linker 不会再显示它。</string>
     <string name="asst_key_store_phone">加密保存在本手机上 Linker 的存储中，Linker 不会再显示它。</string>
+    <string name="asst_key_store_i_phone">保存在这台 iPhone 的钥匙串中，Linker 不会再显示它。</string>
+    <string name="asst_key_store_android">用本手机 Android Keystore 中的密钥加密保存，Linker 不会再显示它。</string>
     <string name="asst_budget">每月预算（美元）</string>
     <string name="asst_budget_hint">本月估算费用达到预算后，不再接受新的提问。留空表示不限。</string>
     <string name="asst_budget_bad">预算必须是美元金额。</string>
