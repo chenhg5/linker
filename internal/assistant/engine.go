@@ -73,6 +73,9 @@ type Deps struct {
 	HTTP func(baseURL string) *http.Client
 	// Revision is the profile's current revision.
 	Revision func() string
+	// ProfileWarnings are the warnings the profile has now (its build's),
+	// so a card shows only the ones its change brings.
+	ProfileWarnings func() []string
 	// Event logs a coded event (optional).
 	Event func(code string, args map[string]string, text string)
 	Now   func() time.Time
@@ -1304,12 +1307,13 @@ func (e *Engine) propose(ctx context.Context, t *turn, call toolCall, tool mcp.T
 		dry := cloneArgs(args)
 		dry["dry_run"] = true
 		out, err := tool.Call(ctx, e.caller(ClientPrefix+c.ID), dry)
+		base := e.profileWarnings()
 		if err != nil {
 			text, _ := e.resultText(rep, nil, err)
 			return toolResult{ID: call.ID, Content: text, IsError: true}
 		}
 		preview, _ := e.resultText(rep, out, nil)
-		p.Preview = json.RawMessage(preview)
+		p.Preview = json.RawMessage(e.newWarningsOnly(preview, base))
 		var ci changeInfo
 		if json.Unmarshal([]byte(preview), &ci) == nil {
 			p.Title, p.TitleCode, p.TitleArgs, p.Revision = ci.Summary, ci.SummaryCode, ci.SummaryArgs, ci.Revision
@@ -1436,6 +1440,7 @@ func (e *Engine) Apply(ctx context.Context, id, client string, dryRun bool) (api
 		dry := cloneArgs(args)
 		dry["dry_run"] = true
 		out, err := tool.Call(ctx, call, dry)
+		base := e.profileWarnings() // before e.mu: it takes the daemon's lock
 		e.mu.Lock()
 		defer e.mu.Unlock()
 		if err != nil {
@@ -1448,7 +1453,7 @@ func (e *Engine) Apply(ctx context.Context, id, client string, dryRun bool) (api
 			return api.AssistantApplied{Proposal: *p}, p.Error
 		}
 		preview, _ := e.resultText(rep, out, nil)
-		p.Preview = json.RawMessage(preview)
+		p.Preview = json.RawMessage(e.newWarningsOnly(preview, base))
 		var ci changeInfo
 		if json.Unmarshal([]byte(preview), &ci) == nil {
 			p.Title, p.TitleCode, p.TitleArgs, p.Revision = ci.Summary, ci.SummaryCode, ci.SummaryArgs, ci.Revision
@@ -1556,4 +1561,55 @@ func asAPIError(err error, redact func(string) string) *api.Error {
 		return &cp
 	}
 	return &api.Error{Code: api.CodeInternal, Message: redact(err.Error())}
+}
+
+// newWarningsOnly keeps, in a dry run's answer, only the warnings the
+// change brings: those the profile has already (a group type that is a
+// Linker extension, say) are not the card's to show.
+func (e *Engine) newWarningsOnly(preview string, base []string) string {
+	if len(base) == 0 {
+		return preview
+	}
+	var m map[string]json.RawMessage
+	if json.Unmarshal([]byte(preview), &m) != nil {
+		return preview
+	}
+	var ws []string
+	if raw, ok := m["warnings"]; !ok || json.Unmarshal(raw, &ws) != nil || len(ws) == 0 {
+		return preview
+	}
+	have := map[string]bool{}
+	for _, w := range base {
+		have[w] = true
+		if e.d.Redact != nil {
+			have[e.d.Redact(w)] = true
+		}
+	}
+	var kept []string
+	for _, w := range ws {
+		if !have[w] {
+			kept = append(kept, w)
+		}
+	}
+	if len(kept) == len(ws) {
+		return preview
+	}
+	if len(kept) == 0 {
+		delete(m, "warnings")
+	} else {
+		m["warnings"], _ = json.Marshal(kept)
+	}
+	out, err := json.Marshal(m)
+	if err != nil {
+		return preview
+	}
+	return string(out)
+}
+
+// profileWarnings are the profile's warnings now (none without the hook).
+func (e *Engine) profileWarnings() []string {
+	if e.d.ProfileWarnings == nil {
+		return nil
+	}
+	return e.d.ProfileWarnings()
 }

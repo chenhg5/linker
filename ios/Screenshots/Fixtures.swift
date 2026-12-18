@@ -117,3 +117,42 @@ enum Fixtures {
      {"type": "MATCH", "policy": "Proxy", "line": "MATCH", "source": "final"}]
     """)
 }
+
+// The AI assistant: its settings, and a chat with a tool step, a reply and
+// a card (pending, or applied).
+extension Fixtures {
+    static func assistantInfo(ready: Bool) -> AssistantInfo {
+        decode("""
+        {"enabled": true, "provider": "anthropic", "model": "claude-sonnet-5-5", "key_set": \(ready), "ready": \(ready),
+         "usage": {"input": 0, "output": 0},
+         "models": [
+           {"provider": "anthropic", "id": "claude-sonnet-5-5", "name": "Claude Sonnet 5.5", "input_usd_mtok": 2, "output_usd_mtok": 10, "default": true},
+           {"provider": "anthropic", "id": "claude-opus-5-5", "name": "Claude Opus 5.5", "input_usd_mtok": 4, "output_usd_mtok": 20},
+           {"provider": "anthropic", "id": "claude-haiku-5-5", "name": "Claude Haiku 5.5", "input_usd_mtok": 0.1, "output_usd_mtok": 0.5}
+         ]}
+        """)
+    }
+
+    static func assistantChat(applied: Bool) -> [AssistantEvent] {
+        let status = applied ? "applied" : "pending"
+        var events: [AssistantEvent] = decode("""
+        [
+         {"id": 1, "seq": 1, "type": "user", "text": "Why does github.com go through Tokyo? Send it direct."},
+         {"id": 2, "seq": 2, "type": "text", "text": "Let me check where it goes."},
+         {"id": 3, "seq": 3, "type": "tool", "tool": {"name": "explain_route", "status": "ok"}},
+         {"id": 4, "seq": 4, "type": "proposal", "proposal": {
+           "id": "p-1", "tool": "add_rule", "class": "change", "title": "rule added at 0",
+           "title_code": "rule.added", "title_args": {"pos": "0", "rule": "DOMAIN-SUFFIX,github.com,DIRECT"},
+           "preview": {"changes": [{"action": "add", "kind": "rule", "name": "DOMAIN-SUFFIX,github.com,DIRECT"}]},
+           "dry_run": true, "status": "\(status)"}},
+         {"id": 5, "seq": 5, "type": "text", "text": "**Your rules** send github.com through *Proxy* (rule 12, GEOSITE,github), which uses Tokyo 01 now. Apply the card to send it direct: it adds one rule at the top, and Undo puts it back."}
+        ]
+        """)
+        if applied {
+            events.append(decode("""
+            {"id": 6, "seq": 6, "type": "note", "code": "assistant.applied"}
+            """))
+        }
+        return events
+    }
+}

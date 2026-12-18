@@ -49,6 +49,16 @@ struct SettingsView: View {
                 }
                 .panelRows()
 
+                // The desktop's AI assistant page, as a row (docs/assistant.md).
+                Section {
+                    NavigationLink {
+                        AssistantView()
+                    } label: {
+                        SettingsLabel(Words.ui("ag.title"), icon: "sparkles")
+                    }
+                }
+                .panelRows()
+
                 // The desktop's Advanced pages (ui-standard.md §5.2, §5.5).
                 Section {
                     NavigationLink {

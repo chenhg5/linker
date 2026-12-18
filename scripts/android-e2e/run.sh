@@ -44,6 +44,9 @@ printf '%s\n%s\n' \
 	base64 | tr -d '\n' > "$T/www/sub"
 (cd "$T/www" && exec python3 -m http.server 18080 --bind 127.0.0.1 > "$T/http.log" 2>&1) &
 HTTP_PID=$!
+# A stand-in model service for the AI assistant (OpenAI-compatible).
+python3 "$HERE/fakemodel.py" 18081 > "$T/fakemodel.log" 2>&1 &
+MODEL_PID=$!
 # Built outside $T, which CI uploads.
 SS_BIN="$(mktemp -d)/ssserver"
 (cd "$ROOT" && go build -tags "$TAGS" -o "$SS_BIN" ./scripts/android-e2e/ssserver) || { echo "build ssserver"; exit 2; }
@@ -51,7 +54,7 @@ SS_BIN="$(mktemp -d)/ssserver"
 SS_PID=$!
 # On any exit (a time limit included): stop the servers, keep the logs.
 cleanup() {
-	kill $HTTP_PID $SS_PID 2> /dev/null
+	kill $HTTP_PID $SS_PID $MODEL_PID 2> /dev/null
 	adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"
 	adb exec-out screencap -p > "$T/screens/last.png" 2> /dev/null
 }
@@ -425,6 +428,59 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 	for _ in 1 2 3 4 5 6; do adb shell input swipe 540 700 540 1900 200; done; sleep 1
 else
 	bad "Settings: page or Add a subscription"
+fi
+# The AI assistant (docs/assistant.md), from Settings, against the stand-in
+# model on this machine: set up, a question gives a tool step, a reply and a
+# card that changes nothing until applied; Apply adds the rule. Light and
+# dark screenshots.
+night() { adb shell cmd uimode night "$1" > /dev/null 2>&1; sleep 2; }
+assistant_rule() { adb shell "run-as $PKG cat files/linker/profile.yaml" 2> /dev/null | grep -c "assist-e2e.example"; }
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+	python3 "$HERE/ui.py" has "AI assistant" && break
+	adb shell input swipe 540 1600 540 900 300; sleep 1
+done
+if python3 "$HERE/ui.py" tap "AI assistant" && wait_has "Set up the assistant" 10; then
+	ok "assistant: the setup card until a model is set"
+	shot 13-assistant-setup-light
+	night yes; shot 13-assistant-setup-dark; night no
+	python3 "$HERE/ui.py" tap "OpenAI-compatible" && sleep 1
+	python3 "$HERE/ui.py" tap Address && adb shell input text "http://10.0.2.2:18081/v1"
+	python3 "$HERE/ui.py" tap Model && adb shell input text "e2e-model"
+	hide_keyboard
+	python3 "$HERE/ui.py" tap Save
+	if wait_has "Ask about your network…" 15; then
+		ok "assistant: saved; the chat opens"
+		python3 "$HERE/ui.py" tap "Ask about your network…" && adb shell input text "Send%sassist-e2e.example%sdirect"
+		hide_keyboard
+		python3 "$HERE/ui.py" tap Send
+		if wait_has Apply 30; then
+			sleep 2
+			[ "$(assistant_rule)" = 0 ] && ok "assistant: the card changes nothing before Apply" || bad "assistant: the rule was added before Apply"
+			python3 "$HERE/ui.py" has "Add a rule at the top" && ok "assistant: the pending card says what Apply will do" || bad "assistant: pending card title"
+			shot 13-assistant-chat-light
+			night yes; shot 13-assistant-chat-dark; night no
+			python3 "$HERE/ui.py" tap Apply
+			if wait_has Applied 15; then
+				sleep 1
+				[ "$(assistant_rule)" -ge 1 ] && ok "assistant: Apply adds the rule" || bad "assistant: Applied but no rule in the profile"
+				python3 "$HERE/ui.py" has "Rule added at position 0" && ok "assistant: the applied card says what was done" || bad "assistant: applied card title"
+				shot 13-assistant-applied-light
+				night yes; shot 13-assistant-applied-dark; night no
+			else
+				bad "assistant: Apply"
+			fi
+		else
+			bad "assistant: no proposal card"
+		fi
+	else
+		bad "assistant: setup not saved"
+	fi
+	hide_keyboard
+	adb shell input keyevent KEYCODE_BACK; sleep 2
+	# Back to the top, where the subscriptions are.
+	for _ in 1 2 3 4 5 6; do adb shell input swipe 540 700 540 1900 200; done; sleep 1
+else
+	bad "assistant: no AI assistant page in Settings"
 fi
 # Subscription overrides, read only, under the subscriptions.
 for _ in 1 2 3 4 5; do

@@ -397,6 +397,22 @@ function escape(s) {
 const check = process.argv.includes("--check");
 let stale = false;
 const enWords = dict(DICTS[0].start);
+// The AI assistant's screen (docs/assistant.md) uses every asst.* text and
+// the assistant's reason and change codes, named by key: asst.card.apply
+// is asst_card_apply, reason.assistant.key_invalid reason_assistant_key_invalid.
+const resName = (k) => k.replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2").replace(/([a-z])([A-Z])/g, "$1_$2").replace(/[.\-]/g, "_").toLowerCase();
+KEYS["ag.title"] = "ag_title";
+for (const k of Object.keys(enWords)) {
+  // What a change did (chg.*), for the assistant's applied cards; the few
+  // with a plural other than {n} stay the daemon's words.
+  if (k.startsWith("chg.") && !/, plural/.test(enWords[k])) {
+    KEYS[k] = resName(k);
+    continue;
+  }
+  if (!(k.startsWith("asst.") || k.startsWith("reason.assistant.") || k.startsWith("chg.assistant."))) continue;
+  if (/\{n, plural/.test(enWords[k])) PLURALS[k] = [resName(k), "n"];
+  else KEYS[k] = resName(k);
+}
 for (const d of DICTS) {
   const words = dict(d.start);
   let xml = '<?xml version="1.0" encoding="utf-8"?>\n';
@@ -416,6 +432,15 @@ for (const d of DICTS) {
   for (const [key, res] of Object.entries(ICU)) {
     if (!(key in words)) throw new Error(`i18n.tsx (${d.name}): no ${key}`);
     xml += `    <string name="${res}" formatted="false">${escape(words[key])}</string>\n`;
+  }
+  // A proposal card's title (asst.will.*, chg.*) is filled from the
+  // proposal's named arguments: the names, in %1$s, %2$s order, go with it.
+  if (d === DICTS[0]) {
+    for (const [key, res] of Object.entries(KEYS)) {
+      if ((key.startsWith("asst.will.") || key.startsWith("chg.")) && names(enWords[key]).length) {
+        xml += `    <string name="${res}__args" translatable="false">${names(enWords[key]).join(",")}</string>\n`;
+      }
+    }
   }
   xml += "</resources>\n";
   const file = join(root, "android/app/src/main/res", d.dir, "strings_shared.xml");

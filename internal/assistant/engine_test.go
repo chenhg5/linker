@@ -291,6 +291,34 @@ func TestChangeBecomesProposal(t *testing.T) {
 	}
 }
 
+// A card shows only the warnings its change brings, not the ones the
+// profile has already.
+func TestProposalShowsNewWarningsOnly(t *testing.T) {
+	h := newHarness(t, func(n int, body []byte) fakemodel.Reply {
+		if n == 0 {
+			return fakemodel.Reply{Calls: []fakemodel.Call{{Name: "add_rule", Input: map[string]any{"rule": "DOMAIN-SUFFIX,a.com,DIRECT"}}}}
+		}
+		return fakemodel.Reply{Text: "ok"}
+	})
+	h.e.d.ProfileWarnings = func() []string { return []string{`group "Smart": a Linker extension`} }
+	h.answer = func(c apiCall) (any, error) {
+		return map[string]any{"summary": "rule added", "summary_code": "rule.added", "revision": "r1", "dry_run": true,
+			"warnings": []string{`group "Smart": a Linker extension`, "rule 3 is never reached"}}, nil
+	}
+	c := h.send("", "send a.com direct")
+	for _, ev := range c.Events {
+		if ev.Proposal != nil {
+			var pv struct{ Warnings []string }
+			_ = json.Unmarshal(ev.Proposal.Preview, &pv)
+			if len(pv.Warnings) != 1 || pv.Warnings[0] != "rule 3 is never reached" {
+				t.Fatalf("warnings = %q", pv.Warnings)
+			}
+			return
+		}
+	}
+	t.Fatal("no proposal")
+}
+
 func TestDestructiveAfterReadingIsMarked(t *testing.T) {
 	h := newHarness(t, func(n int, body []byte) fakemodel.Reply {
 		switch n {

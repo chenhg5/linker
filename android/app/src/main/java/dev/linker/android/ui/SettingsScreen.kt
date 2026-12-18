@@ -91,6 +91,7 @@ fun SettingsScreen(
         "rules" -> return RulesScreen(state) { page = null }
         "modules" -> return ModulesScreen(state) { page = null }
         "requests" -> return RequestsScreen(state, labels) { page = null }
+        "assistant" -> return AssistantScreen(state) { page = null }
     }
     page?.takeIf { it.startsWith("ovr:") }?.let { return OverridesScreen(state, it.removePrefix("ovr:")) { page = null } }
 
@@ -160,6 +161,11 @@ fun SettingsScreen(
 
         Section(stringResource(R.string.set_theme)) {
             AppearanceSection(state, mode, onMode)
+        }
+
+        // The desktop's AI assistant page (docs/assistant.md).
+        Section(stringResource(R.string.ag_title)) {
+            NavRow(stringResource(R.string.ag_title), icon = R.drawable.lc_sparkles) { page = "assistant" }
         }
 
         // Advanced, as on the desktop: Requests, and the rules and modules,
