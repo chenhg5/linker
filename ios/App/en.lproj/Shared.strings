@@ -382,6 +382,7 @@
 "phone.scanQRBody" = "A subscription's QR code from Linker on your computer, or a line's.";
 "phone.search" = "Search";
 "phone.searchRules" = "Search rules";
+"phone.sitesOnline" = "Sites online";
 "phone.source" = "Source code (GPL-3.0)";
 "phone.testWhenOn" = "Once Linker is on, you can test each line's speed on the Lines page.";
 "phone.vpnOnce" = "iOS asks once to allow Linker's VPN configuration.";
