@@ -583,15 +583,23 @@ private struct AssistantSetup: View {
                 }
             } else {
                 field(Words.ui("asst.model"), hint: nil) {
-                    Picker(Words.ui("asst.model"), selection: $model) {
-                        ForEach(anthropic) { m in
-                            Text("\(m.name) · $\(price(m.inputUsdMtok)) / $\(price(m.outputUsdMtok))").tag(m.id)
+                    // A menu drawn like the fields: one column, one height.
+                    Menu {
+                        Picker(Words.ui("asst.model"), selection: $model) {
+                            ForEach(anthropic) { m in
+                                Text("\(m.name) · $\(price(m.inputUsdMtok)) / $\(price(m.outputUsdMtok))").tag(m.id)
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(anthropic.first { $0.id == model }?.name ?? model).foregroundStyle(Palette.fg)
+                            Spacer()
+                            Image(systemName: "chevron.up.chevron.down").font(.caption).foregroundStyle(Palette.muted)
                         }
                     }
-                    .pickerStyle(.menu)
                 }
             }
-            field(Words.ui("asst.key"), hint: Words.ui("asst.keyStore")) {
+            field(Words.ui("asst.key"), hint: Words.ui("asst.keyStorePhone")) {
                 SecureField(info.keySet && info.provider == provider ? Words.ui("asst.keySaved") : Words.ui("asst.keyPlaceholder"), text: $key)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -630,6 +638,7 @@ private struct AssistantSetup: View {
             Text(label).font(.lkCaption).foregroundStyle(Palette.muted)
             content()
                 .font(.lkBody)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, Space.m)
                 .padding(.vertical, Space.s)
                 .background(Palette.inset, in: RoundedRectangle(cornerRadius: Radius.control))

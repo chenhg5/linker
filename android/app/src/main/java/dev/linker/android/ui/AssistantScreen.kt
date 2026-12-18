@@ -594,7 +594,7 @@ private fun Setup(state: AppState, info: AsstInfo, onDone: () -> Unit, onCancel:
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                Text(stringResource(R.string.asst_key_store), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Text(stringResource(R.string.asst_key_store_phone), style = MaterialTheme.typography.bodySmall, color = c.muted)
                 Text(stringResource(R.string.asst_privacy), style = MaterialTheme.typography.bodySmall, color = c.muted)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     onCancel?.let { GhostButton(stringResource(R.string.asst_cancel), it) }

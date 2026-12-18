@@ -47,6 +47,7 @@
 "asst.keyPlaceholder" = "貼上金鑰";
 "asst.keySaved" = "已儲存金鑰。貼上新的金鑰即可取代。";
 "asst.keyStore" = "儲存在本機的系統鑰匙圈中，Linker 不會再顯示它。";
+"asst.keyStorePhone" = "加密儲存在這支手機上 Linker 的儲存空間中，Linker 不會再顯示它。";
 "asst.lanOff" = "此網頁未開啟 AI 助手。如需開啟，請在路由器上執行：";
 "asst.model" = "模型";
 "asst.month" = "本月約 ${cost}";

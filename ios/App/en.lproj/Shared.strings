@@ -47,6 +47,7 @@
 "asst.keyPlaceholder" = "Paste the key";
 "asst.keySaved" = "A key is saved. Paste a new one to replace it.";
 "asst.keyStore" = "Kept in the system keychain on this computer. Linker never shows it again.";
+"asst.keyStorePhone" = "Kept encrypted in Linker's storage on this phone. Linker never shows it again.";
 "asst.lanOff" = "The assistant is off on this web page. To allow it, run this on the router:";
 "asst.model" = "Model";
 "asst.month" = "about ${cost} this month";

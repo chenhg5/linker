@@ -294,6 +294,7 @@
     <string name="asst_key_optional">Paste the key (not needed for a model on this computer)</string>
     <string name="asst_key_saved">A key is saved. Paste a new one to replace it.</string>
     <string name="asst_key_store">Kept in the system keychain on this computer. Linker never shows it again.</string>
+    <string name="asst_key_store_phone">Kept encrypted in Linker\'s storage on this phone. Linker never shows it again.</string>
     <string name="asst_budget">Monthly budget (US dollars)</string>
     <string name="asst_budget_hint">New questions are refused once this month\'s estimate reaches it. Empty: no budget.</string>
     <string name="asst_budget_bad">The budget must be a number of dollars.</string>

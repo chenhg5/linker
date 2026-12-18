@@ -47,7 +47,16 @@ func (s *Service) assistantEngine() *assistant.Engine {
 				s.events.add("assistant", text, "", nil)
 			},
 			AnthropicBase: s.assistantBase,
-			ClaudePath:    s.claudePath,
+			ProfileWarnings: func() []string {
+				s.mu.Lock()
+				defer s.mu.Unlock()
+				_, res, _, err := s.build(s.prof)
+				if err != nil {
+					return nil
+				}
+				return res.Warnings
+			},
+			ClaudePath: s.claudePath,
 			CLIPath: func() string {
 				if s.linkerCLI != "" {
 					return s.linkerCLI
