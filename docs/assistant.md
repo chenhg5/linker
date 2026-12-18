@@ -37,6 +37,8 @@ linker assistant set --provider claude-code
 
 Linker runs `claude -p` with **no built-in tools** (no shell, no files) and only Linker's tools, served by `linker mcp --propose`. Those follow the assistant's rules exactly: reading runs, every change becomes a card you apply, nothing secret is shown, links you pasted stay on this computer. The tools work only while Linker is waiting for an answer in that chat. Later messages in the chat continue the same Claude Code session. `linker assistant show` lists the Claude Code it found.
 
+Claude Code still loads your own setup: hooks, `CLAUDE.md` files and plugins in your Claude Code settings run as they would in a terminal (Linker turns off only its built-in tools and other MCP servers). If a hook of yours runs commands, it runs them for these chats too. One answer may take at most 15 minutes; after that Linker stops Claude Code. Linker's instructions are passed in a file (`--append-system-prompt-file`), and its folder and settings under `assistant/run` are removed with the chat.
+
 Codex is not offered yet: its shell can't be switched off from the command line, and with a shell it could change Linker through the `linker` command without asking you.
 
 ## Ask

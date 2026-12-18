@@ -242,6 +242,11 @@ func (e *Engine) removeLocked(id string) {
 	base := filepath.Join(e.dir(), "conversations", id)
 	_ = os.Remove(base + ".json")
 	_ = os.Remove(base + ".secrets")
+	// A delegate's folder and MCP settings (delegate.go).
+	run := filepath.Join(e.dir(), "run", id)
+	_ = os.RemoveAll(run)
+	_ = os.Remove(run + ".mcp.json")
+	_ = os.Remove(run + ".prompt.txt")
 }
 
 func writeFile(path string, b []byte) error {
@@ -1240,8 +1245,8 @@ func (e *Engine) runTool(ctx context.Context, t *turn, call toolCall) toolResult
 		e.mu.Unlock()
 		out, err := tool.Call(ctx, e.caller(ClientPrefix+c.ID), args)
 		text, isErr := e.resultText(rep, out, err)
-		t.readData = true
 		e.mu.Lock()
+		t.readData = true
 		e.updateEventLocked(c, i, func(ev *api.AssistantEvent) {
 			ev.Tool.Status = "done"
 			if isErr {
@@ -1290,9 +1295,11 @@ func (e *Engine) propose(ctx context.Context, t *turn, call toolCall, tool mcp.T
 		}
 	}
 	p := &api.AssistantProposal{ID: newID("p-"), Conversation: c.ID, Tool: call.Name, Args: e.maskedArgs(shown), Class: class, Status: api.ProposalPending, CreatedAt: e.d.Now().UTC(), DryRun: tool.DryRun() && !HasHandle(args)}
+	e.mu.Lock()
 	if class == ClassDestructive && t.readData {
 		p.Untrusted = true
 	}
+	e.mu.Unlock()
 	if p.DryRun {
 		dry := cloneArgs(args)
 		dry["dry_run"] = true
@@ -1315,6 +1322,12 @@ func (e *Engine) propose(ctx context.Context, t *turn, call toolCall, tool mcp.T
 	if e.convs[c.ID] != c {
 		e.mu.Unlock()
 		return toolResult{ID: call.ID, Content: `{"error":"not_found","message":"the conversation was deleted"}`, IsError: true}
+	}
+	// A call that comes in after the answer ended (a delegate's late
+	// call) files nothing: the person is no longer asked about this turn.
+	if c.turn != t {
+		e.mu.Unlock()
+		return toolResult{ID: call.ID, Content: `{"error":"conflict","message":"the answer already ended; nothing was proposed"}`, IsError: true}
 	}
 	c.Proposals = append(c.Proposals, p)
 	c.RawArgs[p.ID] = shown

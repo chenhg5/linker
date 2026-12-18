@@ -5,11 +5,14 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/mcp"
@@ -24,6 +27,9 @@ const ProviderClaudeCode = "claude-code"
 // Codex is not offered yet: its shell cannot be switched off from the
 // command line, and with a shell it could change Linker through the CLI
 // without a proposal.
+
+// DelegateTurnLimit is the longest one answer from Claude Code may take.
+var DelegateTurnLimit = 15 * time.Minute
 
 func isDelegate(provider string) bool { return provider == ProviderClaudeCode }
 
@@ -77,11 +83,10 @@ func (e *Engine) RunTool(ctx context.Context, convID, name string, args json.Raw
 		return "", false, notFound(convID)
 	}
 	t := c.turn
-	e.mu.Unlock()
 	if t == nil || !c.running {
+		e.mu.Unlock()
 		return "", false, apiErr(api.CodeConflict, api.ReasonAssistantDelegate, "ask in Linker's chat", "no answer is being written in this conversation")
 	}
-	e.mu.Lock()
 	t.toolUses++
 	over := t.toolUses > MaxToolCalls
 	e.mu.Unlock()
@@ -134,15 +139,25 @@ func (e *Engine) runDelegate(ctx context.Context, c *conv) string {
 		e.errorEvent(c, apiErr(api.CodeInternal, api.ReasonAssistantDelegate, "try again", "can't prepare Claude Code's settings"))
 		return "error"
 	}
+	// The prompt goes in a file: a long, multi-line argument does not
+	// survive cmd.exe (claude.cmd on Windows) intact.
+	promptPath := filepath.Join(run, c.ID+".prompt.txt")
+	if err := writeFile(promptPath, []byte(delegatePrompt())); err != nil {
+		e.errorEvent(c, apiErr(api.CodeInternal, api.ReasonAssistantDelegate, "try again", "can't prepare Claude Code's settings"))
+		return "error"
+	}
 	args := []string{"-p", "--output-format", "stream-json", "--verbose",
 		"--tools", "", "--strict-mcp-config", "--mcp-config", cfgPath, "--allowedTools", "mcp__linker",
-		"--append-system-prompt", delegatePrompt()}
+		"--append-system-prompt-file", promptPath}
 	if model != "" && model != "default" {
 		args = append(args, "--model", model)
 	}
 	if session != "" {
 		args = append(args, "--resume", session)
 	}
+	// A turn has a deadline, so a stuck Claude Code never holds a slot.
+	ctx, cancel := context.WithTimeout(ctx, DelegateTurnLimit)
+	defer cancel()
 	cmd := exec.CommandContext(ctx, claude, args...)
 	cmd.Dir = work
 	cmd.Stdin = strings.NewReader(text)
@@ -161,7 +176,14 @@ func (e *Engine) runDelegate(ctx context.Context, c *conv) string {
 		return "error"
 	}
 	res := e.readClaudeStream(c, out)
+	// Whatever the reader left (a line too long, a read error) is drained,
+	// so Claude Code never blocks on a full pipe and Wait returns.
+	_, _ = io.Copy(io.Discard, out)
 	werr := cmd.Wait()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		e.errorEvent(c, withArgs(apiErr(api.CodeUnavailable, api.ReasonAssistantLimit, "ask again, more narrowly", "Claude Code took longer than %s and was stopped", DelegateTurnLimit), "limit", DelegateTurnLimit.String()))
+		return "limit"
+	}
 	if ctx.Err() != nil {
 		return "cancelled"
 	}

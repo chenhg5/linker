@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -189,6 +190,123 @@ func TestDelegateRunTool(t *testing.T) {
 		}
 		if props, _ := d.InputSchema["properties"].(map[string]any); props["secrets"] != nil || props["dry_run"] != nil {
 			t.Errorf("%s offers secrets or dry_run", d.Name)
+		}
+	}
+}
+
+// Claude Code may call several tools at once: the engine's state stays
+// consistent (run with -race).
+func TestDelegateParallelRunTool(t *testing.T) {
+	h, _ := delegateHarness(t, "hang")
+	h.answer = func(c apiCall) (any, error) {
+		if c.Path == "/v1/rules/add" {
+			return map[string]any{"summary": "rule added", "summary_code": "rule.added", "revision": "r1", "dry_run": true,
+				"changes": []map[string]string{{"action": "add", "kind": "rule", "name": "DOMAIN,a.com,DIRECT"}}}, nil
+		}
+		return map[string]any{"running": true}, nil
+	}
+	turn, err := h.e.Send(api.AssistantMessage{Text: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := turn.Conversation
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			name, args := "status", json.RawMessage(`{}`)
+			if i%2 == 1 {
+				name, args = "remove_rule", json.RawMessage(`{"index":0}`)
+				if i%4 == 1 {
+					name, args = "add_rule", json.RawMessage(`{"rule":"DOMAIN,a.com,DIRECT"}`)
+				}
+			}
+			if _, _, err := h.e.RunTool(context.Background(), id, name, args); err != nil {
+				t.Error(name, err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	if _, err := h.e.Cancel(id); err != nil {
+		t.Fatal(err)
+	}
+	h.wait(id)
+}
+
+// A change whose dry run returns after the answer ended is not filed.
+func TestDelegateLateProposal(t *testing.T) {
+	h, _ := delegateHarness(t, "hang")
+	release := make(chan struct{})
+	started := make(chan struct{})
+	h.answer = func(c apiCall) (any, error) {
+		if c.Path == "/v1/rules/add" {
+			close(started)
+			<-release
+			return map[string]any{"summary": "rule added", "summary_code": "rule.added", "revision": "r1", "dry_run": true,
+				"changes": []map[string]string{{"action": "add", "kind": "rule", "name": "DOMAIN,a.com,DIRECT"}}}, nil
+		}
+		return map[string]any{}, nil
+	}
+	turn, err := h.e.Send(api.AssistantMessage{Text: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	id := turn.Conversation
+	type res struct {
+		text  string
+		isErr bool
+	}
+	done := make(chan res, 1)
+	go func() {
+		text, isErr, _ := h.e.RunTool(context.Background(), id, "add_rule", json.RawMessage(`{"rule":"DOMAIN,a.com,DIRECT"}`))
+		done <- res{text, isErr}
+	}()
+	<-started
+	if _, err := h.e.Cancel(id); err != nil {
+		t.Fatal(err)
+	}
+	c := h.wait(id)
+	close(release)
+	r := <-done
+	if !r.isErr || !strings.Contains(r.text, "already ended") {
+		t.Fatalf("late change: %q %v", r.text, r.isErr)
+	}
+	c, _ = h.e.Get(context.Background(), id, 0, 0)
+	for _, ev := range c.Events {
+		if ev.Proposal != nil {
+			t.Fatal("a late proposal was filed")
+		}
+	}
+}
+
+// A stuck Claude Code is stopped at the turn's deadline, and removing the
+// conversation removes its files.
+func TestDelegateDeadline(t *testing.T) {
+	old := DelegateTurnLimit
+	DelegateTurnLimit = 300 * time.Millisecond
+	t.Cleanup(func() { DelegateTurnLimit = old })
+	h, _ := delegateHarness(t, "hang")
+	turn, err := h.e.Send(api.AssistantMessage{Text: "hi"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := h.wait(turn.Conversation)
+	if lastDone(c) != "limit" {
+		t.Fatalf("stop = %q, events %v", lastDone(c), types(c))
+	}
+	run := filepath.Join(h.home, "assistant", "run", turn.Conversation)
+	for _, p := range []string{run, run + ".mcp.json", run + ".prompt.txt"} {
+		if _, err := os.Stat(p); err != nil {
+			t.Fatalf("%s: %v", p, err)
+		}
+	}
+	if _, err := h.e.Remove(turn.Conversation); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{run, run + ".mcp.json", run + ".prompt.txt"} {
+		if _, err := os.Stat(p); !os.IsNotExist(err) {
+			t.Fatalf("%s still there: %v", p, err)
 		}
 	}
 }
