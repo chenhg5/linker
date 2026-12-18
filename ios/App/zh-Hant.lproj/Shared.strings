@@ -113,6 +113,7 @@
 "home.change" = "更換";
 "home.connected" = "已連線";
 "home.fastest" = "最快的線路";
+"home.fastestEmpty" = "在線路頁測一下速度，最快的會顯示在這裡。";
 "home.how" = "你希望 Linker 怎麼工作？";
 "home.location" = "目前線路";
 "home.mode.allBody" = "所有網站都走首頁選的線路；規則和各 App 的單獨設定暫不生效。";

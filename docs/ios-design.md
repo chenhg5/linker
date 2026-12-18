@@ -101,7 +101,9 @@ alerts and anything drawn before the accent is known.
   names (`nav.*`), tinted with the accent. Requests, Subscriptions, Policy
   groups, Rules and Modules are rows in Settings > Advanced
   ([ui-standard.md §5.2](design/ui-standard.md#52-what-adapts)).
-- **Home:** as [ui-standard.md §5.4](design/ui-standard.md#54-phone-home):
+- **Home:** as [ui-standard.md §5.4](design/ui-standard.md#54-phone-home)
+  (the lower card is never empty: Fastest lines, else Sites online while
+  connected, else the lines):
   no navigation title; a status card (dot, state, a small Turn on / Turn off
   button, one muted sentence or the start error with its hint, speeds and
   the total on one line, a 36 pt sparkline), the line card (bars and
@@ -112,7 +114,12 @@ alerts and anything drawn before the accent is known.
 - **Lines:** cards on the page colour; region chips in the desktop's chip
   style; the line in use with the accent bar, tint and filled tag; Auto and
   group choices as cards with a ring and a check; latency bars in the
-  latency colours.
+  latency colours. A standard search field under the title and one toolbar
+  group (Test speed, ⋯ with Locate and filters, Add); pull to refresh tests
+  the lines shown; one-line row details (place, then exit IP).
+- **Requests:** a segmented All / Open / Ended / Failed control with
+  counts, search, and Line and Rule in the toolbar's filter menu.
+- **Sites:** every route menu has the same width, so they line up.
 - **Policy group, Subscriptions, Rules, Modules, Requests, Settings,
   onboarding, sheets:** native lists on the page colour with panel rows and
   palette colours for states (good, warn, bad) and badges. Requests rows
@@ -148,6 +155,14 @@ alerts and anything drawn before the accent is known.
   `ios/scripts/strings-from-i18n.mjs`.
 
 The widgets and the Control Center control are unchanged.
+
+## Screenshots
+
+`make ios-screenshots` (Mac) renders every screen from fixture data at
+iPhone 16 size, light and dark, into `ios/build/screenshots`; the CI `ios`
+job uploads them as the `ios-screenshots` artifact. Look at them before a
+UI change goes in: `ios/Screenshots/Screenshots.swift` lists the screens
+and states, `Fixtures.swift` the data.
 
 The rules this system follows across the desktop and both phones are in
 [design/ui-standard.md](design/ui-standard.md); this page is the iOS side.

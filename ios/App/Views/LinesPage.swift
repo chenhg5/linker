@@ -190,23 +190,24 @@ struct LinesView: View {
                 }
                 .background(Palette.bg)
                 .sensoryFeedback(.selection, trigger: group?.selected)
-                .quietSearch(text: $query, prompt: Words.ui("loc.search"))
+                // A standard search field under the title, and one group of
+                // toolbar actions: test, more (find the current line,
+                // filters), add.
+                .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .automatic), prompt: Words.ui("loc.search"))
+                // Pull down to test the lines shown (a phone tests only
+                // while Linker is on: that is the VPN).
+                .refreshable {
+                    if model.running, !rows.isEmpty { model.test(names: rows.map(\.name)) }
+                }
                 .toolbar {
-                    ToolbarItem(placement: .topBarLeading) {
-                        Button(isFiltered ? Words.ui("loc.testN", ["n": String(rows.count)]) : Words.ui("loc.test")) {
+                    ToolbarItemGroup(placement: .topBarTrailing) {
+                        Button {
                             model.test(names: rows.map(\.name))
+                        } label: {
+                            Label(isFiltered ? Words.ui("loc.testN", ["n": String(rows.count)]) : Words.ui("loc.test"), systemImage: "gauge.with.needle")
                         }
                         .disabled(model.busy || !model.running || rows.isEmpty)
-                    }
-                    ToolbarItemGroup(placement: .topBarTrailing) {
-                        if current != nil {
-                            Button {
-                                locate(proxy, all: lines, rows: rows, auto: false)
-                            } label: {
-                                Label(Words.ui("loc.locate"), systemImage: "scope")
-                            }
-                        }
-                        filterMenu(srcOpts: srcOpts, srcOn: srcOn)
+                        filterMenu(srcOpts: srcOpts, srcOn: srcOn, locate: current == nil ? nil : { locate(proxy, all: lines, rows: rows, auto: false) })
                         addMenu
                     }
                 }
@@ -229,8 +230,8 @@ struct LinesView: View {
                 }
                 .sheet(item: $adding) { which in
                     switch which {
-                    case .subscription: AddSubscriptionView()
-                    case .paste: PasteLinesView()
+                    case .subscription: AddSubscriptionView().presentationDetents([.medium, .large])
+                    case .paste: PasteLinesView().presentationDetents([.medium, .large])
                     }
                 }
                 .fullScreenCover(isPresented: $scanning) {
@@ -392,8 +393,13 @@ struct LinesView: View {
         .disabled(model.busy)
     }
 
-    private func filterMenu(srcOpts: [(String, String)], srcOn: String) -> some View {
+    private func filterMenu(srcOpts: [(String, String)], srcOn: String, locate: (() -> Void)?) -> some View {
         Menu {
+            if let locate {
+                Button(action: locate) {
+                    Label(Words.ui("loc.locate"), systemImage: "scope")
+                }
+            }
             if srcOpts.count > 1 {
                 Picker(Words.ui("loc.filterSource"), selection: $src) {
                     Text(Words.ui("loc.all")).tag("all")
@@ -418,7 +424,7 @@ struct LinesView: View {
             }
             .pickerStyle(.inline)
         } label: {
-            Label(Words.ui("phone.filter"), systemImage: srcOn == "all" ? "line.3.horizontal.decrease.circle" : "line.3.horizontal.decrease.circle.fill")
+            Label(Words.ui("phone.filter"), systemImage: srcOn == "all" ? "line.3.horizontal.decrease" : "line.3.horizontal.decrease.circle.fill")
         }
     }
 
@@ -493,11 +499,15 @@ private struct LineRow: View {
     }
 
     private var detail: String {
+        // Short enough for one line: the place, then the exit IP when it
+        // was measured (else that the place is guessed from the name).
         var parts = [row.place.place]
-        if row.place.measured, let ip = model.regions[row.name]?.ip, !ip.isEmpty { parts.append(ip) }
-        parts.append(Words.ui(row.place.measured ? "loc.measured" : "loc.guessed"))
-        if showSource { parts.append(row.sourceLabel) }
-        if row.nick != nil { parts.append(row.place.label) }
+        if row.nick != nil { parts.insert(row.place.label, at: 0) }
+        if row.place.measured, let ip = model.regions[row.name]?.ip, !ip.isEmpty {
+            parts.append(ip)
+        } else if !row.place.measured {
+            parts.append(Words.ui("loc.guessed"))
+        }
         if let d = model.delays[row.name], let cause = Words.delayFailure(d)?.cause { parts.append(cause) }
         return parts.joined(separator: " · ")
     }

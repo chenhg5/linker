@@ -182,7 +182,7 @@ struct HomeView: View {
             } else if model.running {
                 Text(usingText)
                     .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
+                    .lineLimit(2)
             } else if let error = model.status?.lastError, !error.isEmpty {
                 let known = Words.reason(model.status?.lastErrorCode, model.status?.lastErrorArgs)
                 (Text(known?.text ?? error).foregroundStyle(Palette.bad)
@@ -326,7 +326,7 @@ struct HomeView: View {
         Group {
             if !tested.isEmpty {
                 fastestCard(Array(tested.prefix(rowsFit())))
-            } else if model.running {
+            } else if model.running, !model.requests.isEmpty {
                 sitesOnlineCard
             } else {
                 linesCard
@@ -443,7 +443,7 @@ struct HomeView: View {
                     ForEach(Array(mainLines.prefix(rowsFit(reserve: 36))), id: \.self) { m in fastestRow(m) }
                 }
                 if !mainLines.isEmpty {
-                    Text(Words.ui("phone.testWhenOn"))
+                    Text(Words.ui(model.running ? "home.fastestEmpty" : "phone.testWhenOn"))
                         .font(.lkCaption)
                         .foregroundStyle(Palette.muted)
                         .padding(.top, Space.s)
