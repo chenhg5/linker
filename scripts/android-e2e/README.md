@@ -1,7 +1,7 @@
 # Linker for Android end to end (emulator)
 
 `run.sh` installs the debug APK on a running emulator, connects the VPN the
-way a person does (VPN permission, then the Connect button) and checks where
+way a person does (VPN permission, then Turn on) and checks where
 the emulator's traffic goes. CI runs it in the `android-e2e` job on an
 x86_64 API 34 emulator and uploads the screenshots and logs.
 

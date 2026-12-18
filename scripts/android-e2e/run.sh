@@ -137,9 +137,9 @@ start_with() {
 	for try in 1 2; do
 		step "launch ($try)"
 		timeout 30 adb shell am start -W -n $PKG/.MainActivity > /dev/null
-		step "wait for Connect"
+		step "wait for Turn on"
 		i=0
-		until python3 "$HERE/ui.py" has Connect; do
+		until python3 "$HERE/ui.py" has "Turn on"; do
 			i=$((i + 1)); [ $i -ge 15 ] && break; sleep 1
 		done
 		[ $i -lt 15 ] && break
@@ -147,14 +147,14 @@ start_with() {
 		adb shell am force-stop $PKG; sleep 3
 	done
 	[ -n "${2:-}" ] && sleep 2 && shot "$2"
-	step "tap Connect"
+	step "tap Turn on"
 	i=0
-	until python3 "$HERE/ui.py" tap Connect; do
+	until python3 "$HERE/ui.py" tap "Turn on"; do
 		i=$((i + 1)); [ $i -ge 10 ] && return 1; sleep 1
 	done
-	step "wait for Disconnect"
+	step "wait for Turn off"
 	i=0
-	until python3 "$HERE/ui.py" has Disconnect; do
+	until python3 "$HERE/ui.py" has "Turn off"; do
 		i=$((i + 1)); [ $i -ge 30 ] && return 1; sleep 1
 	done
 	sleep 2
@@ -178,10 +178,12 @@ profile "  - IP-CIDR,203.0.113.0/24,Proxy
   - DOMAIN-SUFFIX,old.example,DIRECT" "$OVERRIDES" > "$T/p1.yaml"
 if start_with "$T/p1.yaml" 0-home; then ok "connect"; else bad "connect"; fi
 shot 1-connected
-# Home scrolls: the speed cards below the line card come into view.
-adb shell input swipe 540 1700 540 700 300; sleep 1
-python3 "$HERE/ui.py" has Download && ok "Home scrolls to the speed cards" || bad "Home: speed cards not reachable"
-shot 1-connected-scrolled
+# Home fits one screen (docs/design/ui-standard.md §5.4): the state, a
+# small Turn off button and the speeds, then the line and the mode.
+# (The speeds read as one sentence, "Upload …, Download …", so the line
+# card and the mode card stand for what comes after them.)
+python3 "$HERE/ui.py" has "Turn off" && python3 "$HERE/ui.py" has Change && python3 "$HERE/ui.py" has "How should Linker work?" \
+	&& ok "Home: the common state fits one screen" || bad "Home: the line or the mode need scrolling"
 # tun_up: the VPN's interface (tun0, tun1, ...) exists. Only a running VPN
 # has one (VPN permission alone does not). tunl0, the kernel's IPIP device,
 # is always there and is not it.
@@ -324,7 +326,7 @@ tun_gone() {
 		i=$((i + 1)); [ $i -ge 15 ] && return 1; sleep 1
 	done
 }
-if python3 "$HERE/ui.py" tap Disconnect && sleep 2 && python3 "$HERE/ui.py" has Connect; then
+if python3 "$HERE/ui.py" tap "Turn off" && sleep 2 && python3 "$HERE/ui.py" has "Turn on"; then
 	ok "disconnect: the app says not connected"
 else
 	bad "disconnect: the app"
@@ -589,7 +591,7 @@ if [ $i -lt 20 ]; then
 	[ $i -lt 30 ] && ok "guide: Turn on connects" || bad "guide: Turn on"
 	shot 11-guide-3
 	python3 "$HERE/ui.py" tap Done && sleep 2
-	python3 "$HERE/ui.py" has Disconnect && ok "guide: Done leaves Home connected" || bad "guide: Done"
+	python3 "$HERE/ui.py" has "Turn off" && ok "guide: Done leaves Home connected" || bad "guide: Done"
 else
 	bad "guide: not shown with no lines"
 fi

@@ -24,6 +24,11 @@
     <string name="home_no_line_hint">Direct for now: pick one</string>
     <string name="home_welcome">Welcome to Linker</string>
     <string name="home_how">How should Linker work?</string>
+    <string name="home_turn_on">Turn on</string>
+    <string name="home_turn_off">Turn off</string>
+    <string name="home_paused">Direct mode</string>
+    <string name="home_fastest">Fastest lines</string>
+    <string name="home_welcome_hint">Don\'t have one? Ask your provider for a \"subscription link\" or a \"Clash link\".</string>
     <string name="nav_apps">Apps</string>
     <string name="apps_title">Apps</string>
     <string name="apps_subtitle">Choose which apps go through Linker.</string>

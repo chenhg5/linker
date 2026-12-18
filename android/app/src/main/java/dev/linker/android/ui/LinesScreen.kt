@@ -484,7 +484,7 @@ private fun LineItem(
                 Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             SignalBars(delay)
-            DelayText(delay)
+            DelayText(delay, colored = false)
         }
         if (!last) RowDivider(start = 54.dp)
     }

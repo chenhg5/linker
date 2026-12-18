@@ -1,15 +1,20 @@
 package dev.linker.android.ui
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,33 +25,41 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.linker.android.Delay
 import dev.linker.android.Exit
-import dev.linker.android.Quality
 import dev.linker.android.R
 import dev.linker.android.Status
 import dev.linker.android.Traffic
 import dev.linker.android.linkerLang
 import dev.linker.android.placeOf
-import dev.linker.android.qualityOf
 
 /**
- * Home, as the desktop's (web/src/pages/Home.tsx) on a phone: the state
- * with its dot and the line in use, live speed, the Connect button; then
- * the line ("Change" opens Lines) and how Linker works (the mode).
+ * Home, as the phone Home of docs/design/ui-standard.md §5.4 (the desktop's
+ * web/src/pages/Home.tsx, stacked): the status card (dot, state, a small
+ * Turn on / Turn off button, what traffic uses, speeds and a sparkline),
+ * the line, how Linker works, and the fastest lines in the room left. It
+ * fits one screen; only at large font sizes does it scroll. With no lines
+ * yet it is the welcome state.
  */
 @Composable
 fun HomeScreen(
@@ -59,164 +72,187 @@ fun HomeScreen(
     onToggle: () -> Unit,
     onMode: (String) -> Unit,
     onChangeLine: () -> Unit,
+    onAddLines: (AddLines) -> Unit = {},
 ) {
-    val running = status?.running == true
+    if (status != null && status.nodes == 0) {
+        Welcome(onAddLines)
+        return
+    }
+    // Large text may not fit: then the page scrolls, in the same order.
+    val scrolls = LocalDensity.current.fontScale > 1.3f
     Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(horizontal = PageGutter).padding(top = 8.dp, bottom = 24.dp),
+        Modifier.fillMaxSize()
+            .then(if (scrolls) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+            .padding(horizontal = PageGutter).padding(top = 12.dp, bottom = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Brand()
-
-        if (status != null && status.nodes == 0) Welcome()
-
-        ConnectionCard(status, traffic, delays, regions, running, busy, onToggle)
-
+        StatusCard(status, traffic, regions, busy, error, onToggle)
         LineCard(status, delays, regions, onChangeLine)
-
         ModeCard(status?.mode ?: "rule", enabled = status != null && !busy, onMode)
-
-        error?.let { ErrorNote(stringResource(R.string.start_failed, it)) }
+        FastestCard(status, delays, regions, onChangeLine, Modifier.then(if (scrolls) Modifier else Modifier.weight(1f, fill = false)))
     }
 }
 
-/** The mark and the name, as the desktop's sidebar shows them. */
+/** No lines yet: the desktop's welcome text and the ways to add lines. */
 @Composable
-private fun Brand() {
+private fun Welcome(onAddLines: (AddLines) -> Unit) {
     val c = linkerColors
-    Row(Modifier.padding(start = 4.dp, top = 8.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(30.dp).background(c.fg, RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-            Icon(painterResource(R.drawable.ic_logo_mark), contentDescription = null, tint = c.bg, modifier = Modifier.size(16.dp))
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 32.dp, vertical = 24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        IconBadge(R.drawable.lc_power, size = 64.dp)
+        Spacer(Modifier.height(20.dp))
+        Text(stringResource(R.string.home_welcome), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center, modifier = Modifier.semantics { heading() })
+        Spacer(Modifier.height(8.dp))
+        Text(stringResource(R.string.home_welcome_body), style = MaterialTheme.typography.bodyMedium, color = c.muted, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(24.dp))
+        // One primary action, the others as ghosts, one width, stacked so
+        // no label is cut at 360 dp.
+        Column(Modifier.widthIn(max = 320.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(stringResource(R.string.paste_links), { onAddLines(AddLines.Paste) }, Modifier.fillMaxWidth(), icon = R.drawable.lc_clipboard_paste, large = true)
+            GhostButton(stringResource(R.string.add_subscription), { onAddLines(AddLines.Sub()) }, Modifier.fillMaxWidth(), icon = R.drawable.lc_rss)
+            GhostButton(stringResource(R.string.scan_qr), { onAddLines(AddLines.Scan) }, Modifier.fillMaxWidth(), icon = R.drawable.lc_scan_line)
         }
-        Text(stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge, modifier = Modifier.semantics { heading() })
+        Spacer(Modifier.height(20.dp))
+        Text(stringResource(R.string.home_welcome_hint), style = MaterialTheme.typography.bodySmall, color = c.muted, textAlign = TextAlign.Center)
     }
 }
 
+/**
+ * The status card: dot and state with a small Turn on (primary) or Turn
+ * off (ghost) button, never a big switch; one muted line (where traffic
+ * goes, or why starting failed); speeds on one line with the session total;
+ * the last minute as a sparkline.
+ */
 @Composable
-private fun Welcome() {
-    val c = linkerColors
-    LinkerCard(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            IconBadge(R.drawable.lc_power)
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(stringResource(R.string.home_welcome), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.home_welcome_body), style = MaterialTheme.typography.bodySmall, color = c.muted)
-            }
-        }
-    }
-}
-
-@Composable
-private fun ConnectionCard(
-    status: Status?,
-    traffic: Traffic?,
-    delays: Map<String, Delay>,
-    regions: Map<String, Exit>,
-    running: Boolean,
-    busy: Boolean,
-    onToggle: () -> Unit,
-) {
+private fun StatusCard(status: Status?, traffic: Traffic?, regions: Map<String, Exit>, busy: Boolean, error: String?, onToggle: () -> Unit) {
     val c = linkerColors
     val lang = remember { linkerLang() }
-    val direct = status?.mode == "direct"
+    val running = status?.running == true
+    val direct = running && status?.mode == "direct"
     val exit = status?.exitNode
+    val title = stringResource(
+        when {
+            direct -> R.string.home_paused
+            running -> R.string.connected
+            else -> R.string.not_connected
+        },
+    )
+    val using = when {
+        !running -> stringResource(R.string.tap_to_connect)
+        direct -> stringResource(R.string.home_using_direct)
+        exit != null && exit != "DIRECT" -> {
+            val p = placeOf(exit, lang, regions[exit]?.country, regions[exit]?.city)
+            val line = status.nicknames[exit] ?: p.label
+            val auto = status.mainGroup?.selected == status.autoMember
+            val place = listOf(p.place, line).filter { it.isNotEmpty() }.distinct().joinToString(" · ")
+            stringResource(R.string.home_using, if (auto) stringResource(R.string.home_auto_place, place) else place)
+        }
+        else -> stringResource(R.string.home_using_unknown)
+    }
     LinkerCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite; heading() },
-            ) {
-                StatusDot(
-                    color = when {
-                        running && direct -> c.warn
-                        running -> c.good
-                        else -> c.fg.copy(alpha = 0.25f)
+        Column(Modifier.padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // The status line reads as one sentence: state, then where traffic goes.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f).semantics(mergeDescendants = true) {
+                        liveRegion = LiveRegionMode.Polite
+                        heading()
+                        contentDescription = "$title. ${error ?: using}"
                     },
-                    pulse = running && !direct,
-                )
-                Text(
-                    stringResource(if (running) R.string.connected else R.string.not_connected),
-                    style = MaterialTheme.typography.headlineSmall,
-                )
-            }
-            Spacer(Modifier.height(4.dp))
-            // What traffic uses now, and how good it is (the desktop's line
-            // under the title), wrapping as one sentence.
-            val using = when {
-                !running -> stringResource(R.string.tap_to_connect)
-                direct -> stringResource(R.string.home_using_direct)
-                exit != null && exit != "DIRECT" -> {
-                    val p = placeOf(exit, lang, regions[exit]?.country, regions[exit]?.city)
-                    val name = status.nicknames[exit] ?: p.place.ifEmpty { exit }
-                    val auto = status.mainGroup?.selected == status.autoMember
-                    stringResource(R.string.home_using, if (auto) stringResource(R.string.home_auto_place, name) else name)
+                ) {
+                    StatusDot(
+                        color = when {
+                            direct -> c.warn
+                            running -> c.good
+                            else -> c.fg.copy(alpha = 0.25f)
+                        },
+                        pulse = running && !direct,
+                    )
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                else -> stringResource(R.string.home_using_unknown)
+                Spacer(Modifier.width(8.dp))
+                if (running) {
+                    GhostButton(stringResource(R.string.home_turn_off), onToggle, enabled = status != null, busy = busy, icon = R.drawable.lc_power)
+                } else {
+                    PrimaryButton(stringResource(R.string.home_turn_on), onToggle, enabled = status != null, busy = busy, icon = R.drawable.lc_power)
+                }
             }
-            val quality = if (running && !direct && exit != null && exit != "DIRECT") qualityText(delays[exit]) else null
-            Text(
-                buildAnnotatedString {
-                    append(using)
-                    quality?.let { (text, tone) ->
-                        withStyle(SpanStyle(color = tone, fontWeight = FontWeight.Medium, fontFeatureSettings = "tnum")) { append(" · $text") }
-                    }
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = c.muted,
-            )
-            Spacer(Modifier.height(20.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                Speed(R.drawable.lc_arrow_up, stringResource(R.string.upload), if (running && traffic != null) rate(traffic.upBps) else "—", Modifier.weight(1f))
-                Speed(R.drawable.lc_arrow_down, stringResource(R.string.download), if (running && traffic != null) rate(traffic.downBps) else "—", Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(20.dp))
-            // Its label is the action, as on the desktop ("Turn on"); on a
-            // phone, connecting is turning the VPN on or off.
-            if (running) {
-                GhostButton(
-                    stringResource(R.string.disconnect), onToggle, Modifier.fillMaxWidth(),
-                    enabled = status != null, busy = busy, icon = R.drawable.lc_power, large = true,
-                )
+            // A failed start says so here, in place of where traffic goes.
+            if (error != null) {
+                Text(stringResource(R.string.start_failed, error), style = MaterialTheme.typography.bodySmall, color = c.bad, maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else {
-                PrimaryButton(
-                    stringResource(R.string.connect), onToggle, Modifier.fillMaxWidth(),
-                    enabled = status != null, busy = busy, icon = R.drawable.lc_power, large = true,
-                )
+                Text(using, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Spacer(Modifier.height(12.dp))
+            Speeds(running, traffic)
+            Spacer(Modifier.height(8.dp))
+            Sparkline(if (running) traffic?.history.orEmpty() else emptyList(), Modifier.fillMaxWidth().height(36.dp))
         }
     }
 }
 
-/** "Fast 120 ms" for the line in use, in its latency colour; null before it is tested. */
+/** ↑ and ↓ speed in tabular figures on one line, the session's total on the right. */
 @Composable
-private fun qualityText(d: Delay?): Pair<String, androidx.compose.ui.graphics.Color>? {
+private fun Speeds(running: Boolean, t: Traffic?) {
     val c = linkerColors
-    val q = qualityOf(d)
-    if (q == Quality.Unknown) return null
-    val (word, tone) = when (q) {
-        Quality.Great -> R.string.quality_great to c.good
-        Quality.Ok -> R.string.quality_ok to c.warn
-        Quality.Slow -> R.string.quality_slow to c.bad
-        else -> R.string.quality_down to c.bad
-    }
-    val ms = d?.ms?.takeIf { q != Quality.Down }?.let { " " + stringResource(R.string.latency_ms, it.toString()) }.orEmpty()
-    // One piece when the line wraps.
-    return (stringResource(word) + ms).replace(' ', '\u00A0') to tone
-}
-
-@Composable
-private fun Speed(icon: Int, label: String, value: String, modifier: Modifier) {
-    val c = linkerColors
-    Column(modifier.semantics(mergeDescendants = true) {}) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            Icon(painterResource(icon), contentDescription = null, tint = c.muted, modifier = Modifier.size(13.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, color = c.muted)
+    val on = running && t != null
+    val number = MaterialTheme.typography.titleMedium.merge(Numeric).copy(fontSize = 17.sp, fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+    val up = stringResource(R.string.upload)
+    val down = stringResource(R.string.download)
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.semantics(mergeDescendants = true) {
+            contentDescription = "$up ${if (on) rate(t!!.upBps) else "—"}, $down ${if (on) rate(t!!.downBps) else "—"}"
+        },
+    ) {
+        Icon(painterResource(R.drawable.lc_arrow_up), contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
+        Text(if (on) rate(t!!.upBps) else "—", style = number, maxLines = 1, modifier = Modifier.padding(start = 2.dp).widthIn(min = 92.dp))
+        Spacer(Modifier.width(10.dp))
+        Icon(painterResource(R.drawable.lc_arrow_down), contentDescription = null, tint = c.muted, modifier = Modifier.size(14.dp))
+        Text(if (on) rate(t!!.downBps) else "—", style = number, maxLines = 1, modifier = Modifier.padding(start = 2.dp))
+        Spacer(Modifier.weight(1f))
+        if (t != null && t.upTotal + t.downTotal > 0) {
+            Text(bytes(t.upTotal + t.downTotal), style = MaterialTheme.typography.labelSmall.merge(Numeric), color = c.muted, maxLines = 1)
         }
-        Text(value, style = MaterialTheme.typography.titleLarge.merge(Numeric).copy(fontSize = 22.sp), maxLines = 1)
     }
 }
 
-/** The line (the desktop's Location card): flag, place, the line's name; Change opens Lines. */
+/** The last minute of traffic, as the desktop's Spark: download filled, upload dashed; flat and dashed when off. */
+@Composable
+private fun Sparkline(history: List<Pair<Long, Long>>, modifier: Modifier) {
+    val c = linkerColors
+    Canvas(modifier.clearAndSetSemantics {}) {
+        val n = 60
+        val pts = List(n) { i -> history.getOrNull(history.size - n + i) ?: (0L to 0L) }
+        val max = maxOf(1024L, pts.maxOf { maxOf(it.first, it.second) }).toFloat()
+        val w = size.width
+        val h = size.height
+        fun x(i: Int) = i / (n - 1f) * w
+        fun y(v: Long) = h - v / max * (h - 2f) - 1f
+        if (history.isEmpty()) {
+            drawLine(c.line, Offset(0f, h - 1f), Offset(w, h - 1f), 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
+            return@Canvas
+        }
+        val down = Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(x(i), y(p.second)) else lineTo(x(i), y(p.second)) } }
+        val fill = Path().apply { addPath(down); lineTo(w, h); lineTo(0f, h); close() }
+        drawPath(fill, Brush.verticalGradient(listOf(c.accent.copy(alpha = 0.28f), c.accent.copy(alpha = 0f))))
+        drawPath(down, c.accent, style = Stroke(1.5.dp.toPx()))
+        val up = Path().apply { pts.forEachIndexed { i, p -> if (i == 0) moveTo(x(i), y(p.first)) else lineTo(x(i), y(p.first)) } }
+        drawPath(up, c.accent2, style = Stroke(1.2.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx()))))
+    }
+}
+
+/** The line (the desktop's Line card): flag, place, the line's name; bars and latency. Change opens Lines. */
 @Composable
 private fun LineCard(status: Status?, delays: Map<String, Delay>, regions: Map<String, Exit>, onChangeLine: () -> Unit) {
     val c = linkerColors
@@ -225,19 +261,18 @@ private fun LineCard(status: Status?, delays: Map<String, Delay>, regions: Map<S
     val exit = status?.exitNode
     val auto = group != null && group.selected == status.autoMember
     LinkerCard(Modifier.fillMaxWidth(), onClick = if (group != null) onChangeLine else null) {
-        Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 16.dp)) {
+        Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.home_line), style = MaterialTheme.typography.labelLarge, color = c.muted, modifier = Modifier.weight(1f))
+                Text(stringResource(R.string.home_line), style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.weight(1f))
                 if (group != null) LinkButton(stringResource(R.string.home_change), onChangeLine, chevron = true)
             }
-            Spacer(Modifier.height(4.dp))
             if (exit == null || exit == "DIRECT") {
                 Text(stringResource(R.string.home_no_line), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(R.string.home_no_line_hint), style = MaterialTheme.typography.bodySmall, color = c.muted)
+                Text(stringResource(R.string.home_no_line_hint), style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 2)
             } else {
                 val p = placeOf(exit, lang, regions[exit]?.country, regions[exit]?.city)
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(end = 8.dp)) {
-                    Flag(p.flag.ifEmpty { "🌐" }, 28.sp)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(end = 10.dp)) {
+                    Flag(p.flag.ifEmpty { "🌐" }, 26.sp)
                     Column(Modifier.weight(1f)) {
                         Text(
                             if (auto) stringResource(R.string.home_auto) else p.place.ifEmpty { status.label(exit) },
@@ -245,23 +280,18 @@ private fun LineCard(status: Status?, delays: Map<String, Delay>, regions: Map<S
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            status.nicknames[exit] ?: p.label,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = c.muted,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                        Text(status.nicknames[exit] ?: p.label, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
+                    // The bars carry the quality colour; the number stays neutral.
                     SignalBars(delays[exit])
-                    DelayText(delays[exit])
+                    DelayText(delays[exit], colored = false)
                 }
             }
         }
     }
 }
 
-/** How Linker works (the desktop's mode card): rule, global, direct, and what the choice means. */
+/** How Linker works (the desktop's mode card): Rule, Global, Direct, and what the choice means. */
 @Composable
 private fun ModeCard(mode: String, enabled: Boolean, onMode: (String) -> Unit) {
     val c = linkerColors
@@ -271,8 +301,8 @@ private fun ModeCard(mode: String, enabled: Boolean, onMode: (String) -> Unit) {
         "direct" to stringResource(R.string.mode_direct),
     )
     LinkerCard(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(stringResource(R.string.home_how), style = MaterialTheme.typography.labelLarge, color = c.muted)
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.home_how), style = MaterialTheme.typography.bodySmall, color = c.muted)
             Segmented(modes, mode, onMode, enabled = enabled)
             Text(
                 stringResource(
@@ -284,7 +314,83 @@ private fun ModeCard(mode: String, enabled: Boolean, onMode: (String) -> Unit) {
                 ),
                 style = MaterialTheme.typography.bodySmall,
                 color = c.muted,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
+        }
+    }
+}
+
+/**
+ * The fastest lines right now, as many rows as fit (the desktop's Fastest
+ * card). Display only: the card and All open Lines, so a stray tap here
+ * cannot change the line. Hidden until a line has been tested.
+ */
+@Composable
+private fun FastestCard(status: Status?, delays: Map<String, Delay>, regions: Map<String, Exit>, onOpen: () -> Unit, modifier: Modifier) {
+    val c = linkerColors
+    val lang = remember { linkerLang() }
+    val group = status?.mainGroup ?: return
+    val groups = status.groups.map { it.name }.toSet()
+    val fastest = group.members
+        .filter { it !in groups && it != "DIRECT" && it != "REJECT" }
+        .filter { delays[it]?.ms != null && delays[it]?.error == null }
+        .sortedBy { delays[it]?.ms }
+        .take(8)
+    if (fastest.isEmpty()) return
+    val current = status.exitNode
+    LinkerCard(modifier.fillMaxWidth(), onClick = onOpen) {
+        Column(Modifier.padding(start = 16.dp, end = 6.dp, top = 2.dp, bottom = 8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.home_fastest), style = MaterialTheme.typography.bodySmall, color = c.muted, modifier = Modifier.weight(1f))
+                LinkButton(stringResource(R.string.all), onOpen, chevron = true)
+            }
+            FitRows(Modifier.padding(end = 10.dp)) {
+                for (m in fastest) {
+                    val p = placeOf(m, lang, regions[m]?.country, regions[m]?.city)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 40.dp)
+                            .background(if (m == current) c.soft.copy(alpha = 0.2f) else androidx.compose.ui.graphics.Color.Transparent, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Flag(p.flag.ifEmpty { "🌐" }, 18.sp)
+                        Text(status.nicknames[m] ?: p.label, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Text(p.place, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1)
+                        Text(
+                            stringResource(R.string.latency_ms, delays[m]?.ms.toString()),
+                            style = MaterialTheme.typography.bodySmall.merge(Numeric).copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                            color = c.muted,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.widthIn(min = 56.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Places its rows top to bottom while they fit the height it is given (the desktop's useFit); the rest are left out. */
+@Composable
+private fun FitRows(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Layout(content, modifier) { measurables, constraints ->
+        val loose = constraints.copy(minHeight = 0)
+        val placeables = mutableListOf<androidx.compose.ui.layout.Placeable>()
+        var height = 0
+        for (m in measurables) {
+            val p = m.measure(loose.copy(maxHeight = androidx.compose.ui.unit.Constraints.Infinity))
+            if (constraints.hasBoundedHeight && height + p.height > constraints.maxHeight) break
+            placeables += p
+            height += p.height
+        }
+        layout(constraints.maxWidth, height) {
+            var y = 0
+            for (p in placeables) {
+                p.place(0, y)
+                y += p.height
+            }
         }
     }
 }

@@ -24,6 +24,11 @@
     <string name="home_no_line_hint">现在直连，点这里选</string>
     <string name="home_welcome">欢迎使用 Linker</string>
     <string name="home_how">你希望 Linker 怎么工作？</string>
+    <string name="home_turn_on">开启</string>
+    <string name="home_turn_off">关闭</string>
+    <string name="home_paused">直连模式</string>
+    <string name="home_fastest">最快的线路</string>
+    <string name="home_welcome_hint">还没有？向你的服务商要一个「订阅链接」或「Clash 链接」。</string>
     <string name="nav_apps">应用</string>
     <string name="apps_title">应用</string>
     <string name="apps_subtitle">选择哪些 App 走 Linker。</string>

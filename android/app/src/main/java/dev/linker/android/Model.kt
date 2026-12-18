@@ -127,9 +127,20 @@ data class Status(
     }
 }
 
-data class Traffic(val upBps: Long, val downBps: Long) {
+data class Traffic(
+    val upBps: Long,
+    val downBps: Long,
+    /** Bytes up and down since Linker started. */
+    val upTotal: Long = 0,
+    val downTotal: Long = 0,
+    /** The last minute, a point a second, oldest first: up and down bytes. */
+    val history: List<Pair<Long, Long>> = emptyList(),
+) {
     companion object {
-        fun parse(o: JSONObject) = Traffic(o.optLong("up_bps"), o.optLong("down_bps"))
+        fun parse(o: JSONObject) = Traffic(
+            o.optLong("up_bps"), o.optLong("down_bps"), o.optLong("up_total"), o.optLong("down_total"),
+            o.optJSONArray("history").objects().map { it.optLong("up") to it.optLong("down") },
+        )
     }
 }
 

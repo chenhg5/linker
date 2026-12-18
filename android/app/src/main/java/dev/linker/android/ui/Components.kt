@@ -55,6 +55,7 @@ import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -204,7 +205,11 @@ fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     )
 }
 
-/** The main action (`.btn-primary`): the accent with page-coloured text. */
+/**
+ * The main action (`.btn-primary`): the accent with page-coloured text.
+ * 36 dp tall in a 48 dp touch area; large (48 dp) only for the single
+ * action of a sheet or an empty state (docs/design/ui-standard.md §5.3).
+ */
 @Composable
 fun PrimaryButton(
     text: String,
@@ -226,8 +231,8 @@ fun PrimaryButton(
             disabledContainerColor = c.accent.copy(alpha = 0.5f),
             disabledContentColor = c.onAccent.copy(alpha = 0.85f),
         ),
-        contentPadding = PaddingValues(horizontal = 18.dp),
-        modifier = modifier.heightIn(min = if (large) 52.dp else 44.dp),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        modifier = modifier.heightIn(min = if (large) 48.dp else 36.dp),
     ) { ButtonContent(text, icon, busy, c.onAccent) }
 }
 
@@ -250,8 +255,8 @@ fun GhostButton(
         shape = ControlShape,
         border = BorderStroke(1.dp, c.line),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = c.panel, contentColor = tone, disabledContentColor = tone.copy(alpha = 0.45f)),
-        contentPadding = PaddingValues(horizontal = 16.dp),
-        modifier = modifier.heightIn(min = if (large) 52.dp else 44.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        modifier = modifier.heightIn(min = if (large) 48.dp else 36.dp),
     ) { ButtonContent(text, icon, busy, tone) }
 }
 
@@ -261,8 +266,8 @@ private fun ButtonContent(text: String, @DrawableRes icon: Int?, busy: Boolean, 
         CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = tone)
         Spacer(Modifier.width(8.dp))
     } else if (icon != null) {
-        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
+        Icon(painterResource(icon), contentDescription = null, modifier = Modifier.size(16.dp))
+        Spacer(Modifier.width(6.dp))
     }
     Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
@@ -392,8 +397,13 @@ fun IconBadge(@DrawableRes icon: Int, tint: Color = linkerColors.accent, size: D
 /** The state dot before "Connected": green and breathing when on, amber when paused, grey when off. */
 @Composable
 fun StatusDot(color: Color, pulse: Boolean) {
+    // No ping when the system's animations are off (reduced motion).
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val motion = remember {
+        android.provider.Settings.Global.getFloat(context.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+    }
     Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
-        if (pulse) {
+        if (pulse && motion) {
             val t = rememberInfiniteTransition(label = "ping")
             val p by t.animateFloat(0f, 1f, infiniteRepeatable(tween(1600), RepeatMode.Restart), label = "ping")
             Box(Modifier.size(10.dp).scale(1f + p * 0.9f).background(color.copy(alpha = 0.4f * (1f - p)), CircleShape))
@@ -624,7 +634,9 @@ fun LinkerDialog(
 
 /** A line's latency, in the desktop's colours and tabular figures; "not tested" or why it failed. */
 @Composable
-internal fun DelayText(d: Delay?) {
+internal fun DelayText(d: Delay?, colored: Boolean = true) {
+    // Next to signal bars the bars carry the colour and the number stays
+    // neutral (docs/design/ui-standard.md, Latency).
     val c = linkerColors
     val style = MaterialTheme.typography.bodySmall.merge(Numeric)
     when {
@@ -634,6 +646,7 @@ internal fun DelayText(d: Delay?) {
             stringResource(R.string.latency_ms, d.ms.toString()),
             style = style.copy(fontWeight = FontWeight.Medium),
             color = when {
+                !colored -> c.muted
                 d.ms < 200 -> c.good; d.ms < 500 -> c.warn; else -> c.bad
             },
         )
