@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Composes the README hero: the desktop window screenshot with two iPhone
-screens from the iOS screenshot pipeline (fixture data only) in a drawn
-device frame, overlapping its lower right corner.
+"""Composes the README hero: the desktop window screenshot and, beside it,
+two iPhone screens from the iOS screenshot pipeline (fixture data only) in
+a drawn device frame. The phones cover none of the window.
 
     python3 scripts/readme-hero.py --mac docs/assets/linker-home-en.png \
         --phones ios/build/screenshots/01-home-connected-light.png \
@@ -16,9 +16,11 @@ import argparse
 
 from PIL import Image, ImageDraw, ImageFilter
 
-WIDTH = 2000          # output width
-MAC_WIDTH = 1640      # the desktop window, from the left edge
-PHONE_HEIGHT = 900    # each phone, frame included
+WIDTH = 2000          # output width at most
+MAC_WIDTH = 1640      # the desktop window, before scaling to WIDTH
+PHONE_HEIGHT = 1000   # each phone, frame included, before scaling
+GAP = 44              # between the window and a phone, and between phones
+STAGGER = 70          # the right phone sits this much lower
 BEZEL = 0.022         # bezel, as a share of the phone's height
 RADIUS = 0.115        # outer corner radius, as a share of the phone's width
 FRAME = (28, 28, 30, 255)
@@ -67,30 +69,37 @@ def with_shadow(img, blur=28, offset=(0, 18), alpha=70):
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--mac", required=True)
-    p.add_argument("--phones", nargs=2, required=True, help="front phone, then the one behind it")
+    p.add_argument("--phones", nargs=2, required=True, help="the left phone, then the right one")
     p.add_argument("--out", required=True)
     p.add_argument("--quality", type=int, default=86)
     a = p.parse_args()
 
     mac = Image.open(a.mac).convert("RGBA")
     mac = mac.resize((MAC_WIDTH, round(mac.height * MAC_WIDTH / mac.width)), Image.LANCZOS)
-    front, front_pad = with_shadow(phone(a.phones[0]))
-    back, back_pad = with_shadow(phone(a.phones[1]), alpha=55)
+    # The window itself, without its shadow: where the phones may start.
+    win = mac.split()[3].point(lambda v: 255 if v > 200 else 0).getbbox()
+    left, left_pad = with_shadow(phone(a.phones[0]))
+    right, right_pad = with_shadow(phone(a.phones[1]))
+    pw = left.width - 2 * left_pad
 
-    pw = front.width - 2 * front_pad
-    # The back phone peeks out on the right, a little higher; the front
-    # phone overlaps the window's lower right corner.
-    back_x = WIDTH - pw - 10
-    front_x = back_x - round(pw * 0.62)
-    back_y = round(mac.height * 0.18)
-    front_y = back_y + 70
-    height = max(mac.height, front_y + PHONE_HEIGHT + 40)
+    # Side by side to the right of the window, covering none of it; the
+    # right phone a little lower.
+    x1 = win[2] + GAP
+    x2 = x1 + pw + GAP
+    mid = (win[1] + win[3]) // 2
+    y1 = mid - PHONE_HEIGHT // 2 - STAGGER // 2
+    y2 = y1 + STAGGER
+    top = min(0, y1 - left_pad)
+    width = x2 + pw + right_pad
+    height = max(mac.height, y2 + PHONE_HEIGHT + right_pad) - top
 
-    canvas = Image.new("RGBA", (WIDTH, height), (0, 0, 0, 0))
-    canvas.alpha_composite(mac, (0, 0))
-    canvas.alpha_composite(back, (back_x - back_pad, back_y - back_pad))
-    canvas.alpha_composite(front, (front_x - front_pad, front_y - front_pad))
+    canvas = Image.new("RGBA", (width, height), (0, 0, 0, 0))
+    canvas.alpha_composite(mac, (0, -top))
+    canvas.alpha_composite(left, (x1 - left_pad, y1 - left_pad - top))
+    canvas.alpha_composite(right, (x2 - right_pad, y2 - right_pad - top))
     canvas = canvas.crop(canvas.getbbox())
+    if canvas.width > WIDTH:
+        canvas = canvas.resize((WIDTH, round(canvas.height * WIDTH / canvas.width)), Image.LANCZOS)
 
     if a.out.endswith(".webp"):
         canvas.save(a.out, "WEBP", quality=a.quality, method=6)
