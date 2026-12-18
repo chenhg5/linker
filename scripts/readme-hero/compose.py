@@ -3,7 +3,7 @@
 two iPhone screens from the iOS screenshot pipeline (fixture data only) in
 a drawn device frame. The phones cover none of the window.
 
-    python3 scripts/readme-hero.py --mac docs/assets/linker-home-en.png \
+    python3 scripts/readme-hero/compose.py --mac docs/assets/linker-home-en.png \
         --phones ios/build/screenshots/01-home-connected-light.png \
                  ios/build/screenshots/18-data-usage-light.png \
         --out docs/assets/linker-hero-en.webp
