@@ -52,7 +52,7 @@ Derived, as on the desktop:
 - `ink` (`--accent-ink`): text on an accent tint, such as a badge: `color2`
   in light mode, `color` in dark mode.
 - `onAccent`: text and icons on a solid accent (primary button, current-line
-  tag, connect control when on) are `Palette.bg`, as the desktop's
+  tag, Home's Turn on button) are `Palette.bg`, as the desktop's
   `btn-primary` (`text-bg`). White text on a dark-mode accent would be too
   faint, so the app does not use `.borderedProminent`.
 - `solid`: the light-mode tone in both modes, for fills on which iOS draws
@@ -90,21 +90,22 @@ alerts and anything drawn before the accent is known.
 | `StatusDot` | Home's status dot | good and breathing when on (steady with Reduce Motion), warn in direct mode, grey when off |
 | `LinkerSegmented` | `Segmented` | grey track, raised panel thumb that slides, selection haptic |
 | `PrimaryButtonStyle`, `SecondaryButtonStyle` | `btn-primary`, `btn-ghost` | |
-| `ConnectButton` | the welcome screen's power circle | large round control; accent fill and halo when on; spinner while its own action runs |
+| `SmallButtonStyle` | `btn` (h-8): `btn-primary` / `btn-ghost` | Home's Turn on (prominent) and Turn off (quiet) |
+| `Sparkline` | `Spark` | download in the accent over a light fill, upload muted; dashed flat line when off |
 | `FlagView` | `Flag` | |
 
 ## Screens
 
 - **Tab bar:** the desktop's page names (`nav.*`), so Traditional Chinese no
   longer shows English tabs; tinted with the accent.
-- **Home:** one card with the state (dot and title), the connect control,
-  what the connection is doing in the desktop's words ("You're online through
-  Japan", "Connection is great · 82 ms", why the last start failed with its
-  hint, "Tap the button to connect") and upload and download speeds with
-  totals. Then the line card (flag, place, nickname, latency; opens Lines),
-  the mode card ("How should Linker work?": Rule, Global, Direct with what
-  each does), and the fastest tested lines. Haptics when Linker turns on or
-  off and on mode changes.
+- **Home:** as [ui-standard.md §5.4](design/ui-standard.md#54-phone-home):
+  no navigation title; a status card (dot, state, a small Turn on / Turn off
+  button, one muted sentence or the start error with its hint, speeds and
+  the total on one line, a 36 pt sparkline), the line card (bars and
+  latency carry the quality; opens Lines), the mode card, and as many
+  Fastest lines rows as fit (current row on a `soft` tint, neutral
+  latency). It does not scroll at default text sizes; Sites is reached from
+  Settings. Haptics on turning on or off and on mode changes.
 - **Lines:** cards on the page colour; region chips in the desktop's chip
   style; the line in use with the accent bar, tint and filled tag; Auto and
   group choices as cards with a ring and a check; latency bars in the

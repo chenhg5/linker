@@ -235,6 +235,13 @@ struct Traffic: Decodable {
     var upTotal: Int64?
     var downTotal: Int64?
     var connections: Int
+    /// One point a second, oldest first (Home's sparkline).
+    var history: [TrafficPoint]?
+}
+
+struct TrafficPoint: Decodable {
+    var up: Int64
+    var down: Int64
 }
 
 struct RequestList: Decodable {

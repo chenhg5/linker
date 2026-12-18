@@ -52,5 +52,4 @@
     <string name="scan_open_settings">打开设置</string>
     <string name="scan_no_camera">这台手机没有可用的相机。</string>
     <string name="scan_not_linker">这个二维码里没有订阅地址或线路。</string>
-    <string name="home_turn_off">关闭</string>
 </resources>

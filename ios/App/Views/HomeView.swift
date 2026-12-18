@@ -1,9 +1,11 @@
 import SwiftUI
 
-/// Home, after the desktop's Home page (web/src/pages/Home.tsx): the
-/// connection with a large connect control and live traffic, the line in
-/// use, the mode, and the fastest lines. The connect control turns the VPN
-/// on and off, as before.
+/// Home, as docs/design/ui-standard.md §5.4 specifies after the desktop's
+/// Home (web/src/pages/Home.tsx): a status card (state, a small Turn on /
+/// Turn off button, one status sentence, speeds and a sparkline), the line
+/// in use, the mode, and as many of the fastest lines as fit. No navigation
+/// title, no big controls, no shortcut cards; it does not scroll at the
+/// default text size. The button turns the VPN on and off.
 struct HomeView: View {
     @EnvironmentObject private var model: AppModel
     @AppStorage(OnboardingView.key) private var guide = ""
@@ -12,6 +14,9 @@ struct HomeView: View {
     @State private var toggling = false
     /// A mode just picked, shown until the status says it.
     @State private var pendingMode: String?
+    /// Heights for fitting Fastest lines: the page and the cards above it.
+    @State private var pageHeight: CGFloat = 0
+    @State private var topHeight: CGFloat = 0
 
     var body: some View {
         NavigationStack {
@@ -54,20 +59,29 @@ struct HomeView: View {
     // MARK: Page
 
     private var home: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                hero
-                lineCard
-                modeCard
-                sitesCard
-                fastestCard
+        GeometryReader { geo in
+            ScrollView {
+                VStack(spacing: Space.m) {
+                    VStack(spacing: Space.m) {
+                        hero
+                        lineCard
+                        modeCard
+                    }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { topHeight = $0 }
+                    fastestCard
+                }
+                .padding(.horizontal, Space.l)
+                .padding(.top, Space.s)
+                .padding(.bottom, tabBarClearance)
             }
-            .padding(.horizontal, Space.l)
-            .padding(.top, Space.xs)
-            .padding(.bottom, tabBarClearance + Space.l)
+            // Scrolls only when it must (accessibility text sizes).
+            .scrollBounceBehavior(.basedOnSize)
+            .onAppear { pageHeight = geo.size.height }
+            .onChange(of: geo.size.height) { _, h in pageHeight = h }
         }
         .background(Palette.bg)
-        .navigationTitle("Linker")
+        // The status title is Home's header: no navigation title.
+        .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             model.loadRegions()
             model.loadDelays()
@@ -88,79 +102,94 @@ struct HomeView: View {
         }
     }
 
-    // MARK: Connection
+    // MARK: Status card
 
+    /// Dot, state and the small button on one row; one muted sentence (or
+    /// the start error and its hint); speeds and the total on one line; a
+    /// 36 pt sparkline.
     private var hero: some View {
-        VStack(spacing: Space.l) {
-            HStack(spacing: 10) {
+        VStack(alignment: .leading, spacing: Space.s + 2) {
+            HStack(spacing: Space.s + 2) {
                 StatusDot(state: active ? .on : paused ? .paused : .off)
                 Text(Words.ui(paused ? "home.paused" : model.running ? "home.connected" : "home.notConnected"))
                     .font(.lkTitle)
                     .foregroundStyle(Palette.fg)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer(minLength: Space.s)
+                toggleButton
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityAddTraits(.isHeader)
 
-            ConnectButton(on: model.running, busy: toggling && model.busy) {
-                guard !model.busy else { return }
-                toggling = true
-                model.toggle()
+            statusLine
+
+            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                speed("arrow.up", Words.ui("ov.upload"), model.traffic?.upBps)
+                speed("arrow.down", Words.ui("ov.download"), model.traffic?.downBps)
+                Spacer(minLength: Space.s)
+                if let t = model.traffic, let up = t.upTotal, let down = t.downTotal {
+                    Text(formatBytes(up + down))
+                        .font(.lkNumber(.caption))
+                        .foregroundStyle(Palette.muted)
+                        .lineLimit(1)
+                }
             }
-            .disabled(model.status == nil)
 
-            statusLines
-                .frame(maxWidth: .infinity)
-
-            Rectangle().fill(Palette.line).frame(height: 0.5).padding(.horizontal, -Space.xl)
-
-            HStack(spacing: 0) {
-                trafficColumn(icon: "arrow.up", label: Words.ui("ov.upload"), bps: model.traffic?.upBps, total: model.traffic?.upTotal)
-                Rectangle().fill(Palette.line).frame(width: 0.5, height: 40)
-                trafficColumn(icon: "arrow.down", label: Words.ui("ov.download"), bps: model.traffic?.downBps, total: model.traffic?.downTotal)
-            }
+            Sparkline(points: model.running ? model.traffic?.history ?? [] : [])
+                .frame(height: 36)
         }
-        .frame(maxWidth: .infinity)
-        .card(padding: Space.xl)
+        .card(padding: Space.l)
     }
 
-    /// What the connection is doing, in the desktop's words; why the last
-    /// start failed when Linker is off.
-    @ViewBuilder
-    private var statusLines: some View {
-        VStack(spacing: Space.xs) {
-            if paused {
-                Text(Words.ui("home.pausedBodyMode"))
-                    .font(.lkBody)
-                    .foregroundStyle(Palette.muted)
-            } else if model.running {
-                Text(usingText)
-                    .font(.lkBody)
-                    .foregroundStyle(Palette.muted)
-                if let q = qualityText {
-                    Text(q.text)
-                        .font(.lkBodyEmphasis)
-                        .foregroundStyle(q.tone)
+    /// Turn on (primary) when off, Turn off (ghost) when on; a spinner while
+    /// its own action runs. Turning off stops the VPN; Direct mode is the
+    /// pause, as on the desktop.
+    private var toggleButton: some View {
+        let on = model.running
+        return Button {
+            guard !model.busy else { return }
+            toggling = true
+            model.toggle()
+        } label: {
+            HStack(spacing: 5) {
+                if toggling && model.busy {
+                    ProgressView().controlSize(.small)
                 }
-                if direct || Quality(node.flatMap { model.delays[$0] }) == .down {
-                    Button(Words.ui(direct ? "home.pickLine" : "home.switchLine")) { model.tab = .lines }
-                        .font(.lkBodyEmphasis)
-                }
-            } else if let error = model.status?.lastError, !error.isEmpty {
-                let known = Words.reason(model.status?.lastErrorCode, model.status?.lastErrorArgs)
-                Text(known?.text ?? error)
-                    .font(.lkBody)
-                    .foregroundStyle(Palette.bad)
-                if let hint = known?.hint, !hint.isEmpty {
-                    Text(hint).font(.lkCaption).foregroundStyle(Palette.muted)
-                }
-            } else {
-                Text(Words.ui("home.tapToConnect"))
-                    .font(.lkBody)
-                    .foregroundStyle(Palette.muted)
+                Text(Words.ui(on ? "home.turnOff" : "home.turnOn"))
             }
         }
-        .multilineTextAlignment(.center)
-        .fixedSize(horizontal: false, vertical: true)
+        .buttonStyle(SmallButtonStyle(prominent: !on))
+        .disabled(model.status == nil)
+    }
+
+    /// One muted sentence, as the desktop's status line: where traffic goes
+    /// out, or why the last start failed with its hint (two lines at most).
+    /// The line's quality is in the line card's bars, not repeated here.
+    @ViewBuilder
+    private var statusLine: some View {
+        Group {
+            if paused {
+                Text(Words.ui("home.pausedBodyMode"))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(2)
+            } else if model.running {
+                Text(usingText)
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+            } else if let error = model.status?.lastError, !error.isEmpty {
+                let known = Words.reason(model.status?.lastErrorCode, model.status?.lastErrorArgs)
+                (Text(known?.text ?? error).foregroundStyle(Palette.bad)
+                    + Text((known?.hint).map { $0.isEmpty ? "" : " " + $0 } ?? "").foregroundStyle(Palette.muted))
+                    .lineLimit(2)
+            } else {
+                Text(Words.ui("home.tapToConnect"))
+                    .foregroundStyle(Palette.muted)
+                    .lineLimit(1)
+            }
+        }
+        .font(.lkBody)
+        .truncationMode(.tail)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var usingText: String {
@@ -170,56 +199,38 @@ struct HomeView: View {
         return Words.ui("home.using", ["place": name])
     }
 
-    /// "Connection is great · 82 ms", once the line has been tested.
-    private var qualityText: (text: String, tone: Color)? {
-        guard let node, !direct else { return nil }
-        let d = model.delays[node]
-        switch Quality(d) {
-        case .great: return (Words.ui("q.great") + ms(d), Palette.good)
-        case .ok: return (Words.ui("q.ok") + ms(d), Palette.warn)
-        case .slow: return (Words.ui("q.slow") + ms(d), Palette.bad)
-        case .down: return (Words.ui("q.down"), Palette.bad)
-        case .unknown: return nil
-        }
-    }
-
-    private func ms(_ d: Delay?) -> String {
-        d?.ms.map { " · \($0) ms" } ?? ""
-    }
-
-    private func trafficColumn(icon: String, label: String, bps: Int64?, total: Int64?) -> some View {
-        VStack(spacing: 3) {
-            HStack(spacing: 3) {
-                Image(systemName: icon).imageScale(.small)
-                Text(label)
-            }
-            .font(.lkCaption)
-            .foregroundStyle(Palette.muted)
-            Text(model.running && bps != nil ? formatSpeed(bps ?? 0) : "—")
-                .font(.lkNumber(.title3, weight: .semibold))
+    /// "↑ 1.2 MB/s" in mono 17 semibold.
+    private func speed(_ icon: String, _ label: String, _ bps: Int64?) -> some View {
+        let value = model.running && bps != nil ? formatSpeed(bps ?? 0) : "—"
+        return HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: icon)
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(Palette.muted)
+            Text(value)
+                .font(.lkNumber(.body, weight: .semibold))
                 .foregroundStyle(Palette.fg)
                 .lineLimit(1)
-                .minimumScaleFactor(0.7)
+                .minimumScaleFactor(0.75)
                 .contentTransition(.numericText())
-            Text(total.map(formatBytes) ?? " ")
-                .font(.lkNumber(.caption2))
-                .foregroundStyle(Palette.muted)
         }
-        .frame(maxWidth: .infinity)
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(label))
+        .accessibilityValue(Text(verbatim: value))
     }
 
     // MARK: Line
 
+    /// "Line · Change ›"; the flag, the place (or Automatic) and the line's
+    /// name; signal bars and latency carry the quality. Opens Lines.
     private var lineCard: some View {
         Button {
             model.tab = group == nil ? .settings : .lines
         } label: {
-            VStack(alignment: .leading, spacing: Space.m) {
+            VStack(alignment: .leading, spacing: Space.s) {
                 CardHeader(title: Words.ui("home.location"), action: Words.ui("home.change"))
                 HStack(spacing: Space.m) {
-                    FlagView(code: direct || group == nil ? nil : place?.code, size: .largeTitle)
-                    VStack(alignment: .leading, spacing: 2) {
+                    FlagView(code: direct || group == nil ? nil : place?.code, size: .system(size: 28))
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(lineTitle)
                             .font(.lkHeadline)
                             .foregroundStyle(Palette.fg)
@@ -227,7 +238,7 @@ struct HomeView: View {
                         Text(lineSubtitle)
                             .font(.lkCaption)
                             .foregroundStyle(Palette.muted)
-                            .lineLimit(2)
+                            .lineLimit(1)
                     }
                     Spacer(minLength: Space.s)
                     if let node, !direct {
@@ -235,7 +246,7 @@ struct HomeView: View {
                     }
                 }
             }
-            .card()
+            .card(padding: Space.m + 2)
         }
         .buttonStyle(PressableStyle())
         .accessibilityElement(children: .combine)
@@ -266,7 +277,7 @@ struct HomeView: View {
             SegmentOption(value: "direct", label: Words.ui("home.mode.pause")),
         ]
         let explain = ["rule": "home.mode.smartBody", "global": "home.mode.allBody", "direct": "home.mode.pauseBody"][mode] ?? "home.mode.smartBody"
-        return VStack(alignment: .leading, spacing: Space.m) {
+        return VStack(alignment: .leading, spacing: Space.s) {
             CardHeader(title: Words.ui("home.how"))
             LinkerSegmented(options: options, selection: mode) { m in
                 pendingMode = m
@@ -275,50 +286,30 @@ struct HomeView: View {
             Text(Words.ui(explain))
                 .font(.lkCaption)
                 .foregroundStyle(Palette.muted)
+                .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .card()
-        .disabled(model.status == nil)
-    }
-
-    // MARK: Sites & services
-
-    /// Routing by site and service: on iPhone it takes the place of the
-    /// desktop's per-app choices (a Packet Tunnel cannot tell apps apart).
-    private var sitesCard: some View {
-        NavigationLink {
-            SitesView()
-        } label: {
-            HStack(spacing: Space.m) {
-                Image(systemName: "signpost.right.and.left")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Palette.fg.opacity(0.7))
-                    .frame(width: 36, height: 36)
-                    .background(Palette.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Words.ui("sites.title"))
-                        .font(.lkHeadline)
-                        .foregroundStyle(Palette.fg)
-                    Text(Words.ui("sites.subtitle"))
-                        .font(.lkCaption)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(2)
-                }
-                Spacer(minLength: Space.s)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(Palette.soft)
-            }
-            .card()
-        }
-        .buttonStyle(PressableStyle())
+        .card(padding: Space.m + 2)
         .disabled(model.status == nil)
     }
 
     // MARK: Fastest lines
 
-    /// The quickest tested lines of the main group. Display only, as on the
-    /// desktop: lines are chosen on the Lines page.
+    private static let fastestRow: CGFloat = 40
+    /// The card's padding, header and gap around its rows.
+    private static let fastestChrome: CGFloat = 14 * 2 + 20 + Space.xs
+
+    /// As many rows as fit below the other cards, so Home does not scroll;
+    /// at least one (at accessibility text sizes Home scrolls instead).
+    private var fastestFit: Int {
+        guard pageHeight > 0, topHeight > 0 else { return 3 }
+        let free = pageHeight - Space.s - topHeight - Space.m - tabBarClearance - Self.fastestChrome
+        return max(1, Int(free / Self.fastestRow))
+    }
+
+    /// The quickest tested lines of the main group, the current one on a
+    /// soft tint. Display only, as on the desktop: the card opens Lines.
+    /// Hidden when no line has been tested.
     @ViewBuilder
     private var fastestCard: some View {
         let groups = Set((model.status?.groups ?? []).map(\.name))
@@ -326,12 +317,12 @@ struct HomeView: View {
             .filter { !groups.contains($0) && $0 != "DIRECT" && $0 != "REJECT" }
             .filter { model.delays[$0]?.ms != nil && (model.delays[$0]?.error ?? "").isEmpty }
             .sorted { (model.delays[$0]?.ms ?? 0) < (model.delays[$1]?.ms ?? 0) }
-            .prefix(4)
+            .prefix(fastestFit)
         if !lines.isEmpty {
             Button {
                 model.tab = .lines
             } label: {
-                VStack(alignment: .leading, spacing: Space.s) {
+                VStack(alignment: .leading, spacing: Space.xs) {
                     CardHeader(title: Words.ui("home.fastest"), action: Words.ui("home.all"))
                     VStack(spacing: 0) {
                         ForEach(Array(lines), id: \.self) { m in
@@ -339,7 +330,7 @@ struct HomeView: View {
                         }
                     }
                 }
-                .card()
+                .card(padding: Space.m + 2)
             }
             .buttonStyle(PressableStyle())
         }
@@ -355,18 +346,27 @@ struct HomeView: View {
                 .font(.lkBody)
                 .foregroundStyle(Palette.fg)
                 .lineLimit(1)
-            if current { Badge(text: Words.ui("loc.current"), tone: .accent, filled: true) }
             Spacer(minLength: Space.s)
             Text(p.place)
                 .font(.lkCaption)
                 .foregroundStyle(Palette.muted)
                 .lineLimit(1)
+            // Neutral: Fastest has no bars, so the number is not coloured.
             Text("\(model.delays[m]?.ms ?? 0) ms")
                 .font(.lkNumber(.caption))
                 .foregroundStyle(Palette.fg)
                 .frame(minWidth: 52, alignment: .trailing)
         }
-        .frame(minHeight: 40)
+        .padding(.horizontal, Space.s)
+        .frame(height: Self.fastestRow)
+        .background {
+            if current {
+                RoundedRectangle(cornerRadius: Radius.control - 2, style: .continuous)
+                    .fill(Palette.soft.opacity(0.2))
+            }
+        }
+        .padding(.horizontal, -Space.s)
         .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(current ? .isSelected : [])
     }
 }

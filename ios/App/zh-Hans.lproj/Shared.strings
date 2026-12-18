@@ -129,6 +129,7 @@
 "home.pickLine" = "选一条线路";
 "home.switchLine" = "换一条线路";
 "home.tapToConnect" = "点一下按钮就能连接";
+"home.turnOff" = "关闭";
 "home.turnOn" = "开启";
 "home.using" = "正在通过 {place} 上网";
 "home.usingDirect" = "正在直连上网，没有走线路";

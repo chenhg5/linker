@@ -129,6 +129,7 @@
 "home.pickLine" = "Pick a line";
 "home.switchLine" = "Try another line";
 "home.tapToConnect" = "Tap the button to connect";
+"home.turnOff" = "Turn off";
 "home.turnOn" = "Turn on";
 "home.using" = "You're online through {place}";
 "home.usingDirect" = "Online directly, without a line";

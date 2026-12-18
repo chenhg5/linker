@@ -402,48 +402,84 @@ struct PressableStyle: ButtonStyle {
     }
 }
 
-/// Home's connect control: a large round button. Off, a panel with the
-/// power symbol in the accent; on, filled with the accent and a soft halo.
-struct ConnectButton: View {
-    let on: Bool
-    let busy: Bool
-    let action: () -> Void
+/// A small button as the desktop's btn (h-8): prominent is btn-primary (the
+/// accent with page-coloured text), otherwise btn-ghost (the panel with a
+/// hairline). Home's Turn on / Disconnect.
+struct SmallButtonStyle: ButtonStyle {
+    var prominent = true
 
     @Environment(\.linkerAccent) private var accent
     @Environment(\.isEnabled) private var enabled
     @Environment(\.displayScale) private var scale
 
-    private let size: CGFloat = 116
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.control - 2, style: .continuous)
+        return configuration.label
+            .font(.subheadline.weight(.semibold))
+            .lineLimit(1)
+            .foregroundStyle(prominent ? accent.onAccent : Palette.fg)
+            .padding(.horizontal, Space.m + 2)
+            .frame(minHeight: 34)
+            .background(prominent
+                ? (configuration.isPressed ? accent.color2 : accent.color)
+                : (configuration.isPressed ? Palette.inset : Palette.panel), in: shape)
+            .overlay(shape.strokeBorder(prominent ? Color.clear : Palette.line, lineWidth: 1 / scale))
+            .contentShape(shape)
+            .opacity(enabled ? 1 : 0.5)
+    }
+}
+
+/// Home's traffic sparkline, as the desktop's Spark: download as a line in
+/// the accent over a light fill, upload as a muted line, scaled to the
+/// busiest second shown; a flat dashed line when there is nothing (off).
+struct Sparkline: View {
+    let points: [TrafficPoint]
+
+    @Environment(\.linkerAccent) private var accent
 
     var body: some View {
-        Button(action: action) {
-            ZStack {
-                Circle()
-                    .fill(accent.color.opacity(on ? 0.14 : 0))
-                    .frame(width: size + 28, height: size + 28)
-                Circle()
-                    .fill(on ? accent.color : Palette.panel)
-                    .overlay(Circle().strokeBorder(on ? Color.clear : Palette.line, lineWidth: 1 / scale))
-                    .shadow(color: .black.opacity(on ? 0.12 : 0.06), radius: on ? 10 : 4, x: 0, y: on ? 4 : 2)
-                    .frame(width: size, height: size)
-                if busy {
-                    ProgressView()
-                        .controlSize(.large)
-                        .tint(on ? accent.onAccent : accent.color)
-                } else {
-                    Image(systemName: "power")
-                        .font(.system(size: 40, weight: .medium))
-                        .foregroundStyle(on ? accent.onAccent : accent.color)
+        GeometryReader { g in
+            let w = g.size.width, h = g.size.height
+            if points.count < 2 {
+                Path { p in
+                    p.move(to: CGPoint(x: 0, y: h - 1))
+                    p.addLine(to: CGPoint(x: w, y: h - 1))
+                }
+                .stroke(Palette.line, style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
+            } else {
+                let peak = max(1, points.map { max($0.up, $0.down) }.max() ?? 1)
+                let down = line(points.map(\.down), peak: peak, w: w, h: h)
+                let up = line(points.map(\.up), peak: peak, w: w, h: h)
+                ZStack {
+                    area(points.map(\.down), peak: peak, w: w, h: h)
+                        .fill(LinearGradient(colors: [accent.color.opacity(0.18), accent.color.opacity(0)], startPoint: .top, endPoint: .bottom))
+                    up.stroke(Palette.muted.opacity(0.7), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
+                    down.stroke(accent.color, style: StrokeStyle(lineWidth: 1.5, lineJoin: .round))
                 }
             }
-            .frame(width: size + 28, height: size + 28)
-            .contentShape(Circle())
         }
-        .buttonStyle(PressableStyle())
-        .opacity(enabled || busy ? 1 : 0.5)
-        .animation(.easeInOut(duration: 0.25), value: on)
-        .accessibilityLabel(Text("Linker"))
-        .accessibilityValue(Text(Words.ui(on ? "home.connected" : "home.notConnected")))
-        .accessibilityAddTraits(.isToggle)
+        .accessibilityHidden(true)
+    }
+
+    private func y(_ v: Int64, peak: Int64, h: CGFloat) -> CGFloat {
+        h - 1 - (h - 2) * CGFloat(Double(v) / Double(peak))
+    }
+
+    private func line(_ values: [Int64], peak: Int64, w: CGFloat, h: CGFloat) -> Path {
+        Path { p in
+            let step = w / CGFloat(max(values.count - 1, 1))
+            for (i, v) in values.enumerated() {
+                let pt = CGPoint(x: CGFloat(i) * step, y: y(v, peak: peak, h: h))
+                if i == 0 { p.move(to: pt) } else { p.addLine(to: pt) }
+            }
+        }
+    }
+
+    private func area(_ values: [Int64], peak: Int64, w: CGFloat, h: CGFloat) -> Path {
+        var p = line(values, peak: peak, w: w, h: h)
+        p.addLine(to: CGPoint(x: w, y: h))
+        p.addLine(to: CGPoint(x: 0, y: h))
+        p.closeSubpath()
+        return p
     }
 }
