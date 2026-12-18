@@ -1,5 +1,55 @@
 # Changelog
 
+## v0.3.37
+
+**Downloads.** `Linker_v0.3.37_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.37_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.37_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.37_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.3.37_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.3.37_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.37_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release adds an AI assistant that explains your network and suggests changes you approve, packages for OpenWrt 25.12, and redesigned phone apps.
+
+- **AI assistant:** ask about your network in your own words ("why is ChatGPT slow?", "send Cursor through Japan") on the new **Chat** tab of the AI assistant page. It reads Linker's state, explains what it finds, and suggests changes. It never changes anything by itself: each suggestion is a card showing exactly what would change, and nothing happens until you click **Apply**. Profile changes save a recovery point first, so an applied card has **Undo**.
+  - Use Anthropic (Claude) or any OpenAI-compatible service (OpenAI, DeepSeek, OpenRouter, Ollama and others) with your own key, or hand chats to Claude Code if it is installed on this computer (no key needed).
+  - Your secrets stay on your computer. The key is kept in the system keychain. Line passwords, server addresses and subscription addresses are masked before anything is sent, and links or keys you paste into the chat are kept locally and never sent to the model.
+  - A monthly budget caps the cost, and conversations stay on this computer.
+  - On iPhone and Android, the same chat is in **Settings → AI assistant**. See [docs/assistant.md](https://github.com/chenhg5/linker/blob/main/docs/assistant.md).
+- **OpenWrt 25.12:** OpenWrt 25.12 replaced opkg with apk, so each release now also has `.apk` packages for it, with the same contents as the `.ipk` packages, including LuCI's Services › Linker page. Install with `apk add --allow-untrusted` after checking the file against `SHA256SUMS` (see [docs/openwrt.md](https://github.com/chenhg5/linker/blob/main/docs/openwrt.md)). Thanks to the reporter of #275.
+- **iPhone app redesign:**
+  - Home is compact, with a small **Turn on** button in place of the big round one.
+  - The tabs are Home, Lines, Sites and Settings, and every page has a compact title.
+  - A new **Sites & services** page routes kinds of sites and single sites. On iPhone this is how you route by service, because iOS does not tell an app which app opened a connection.
+  - **Scan QR code** adds a subscription or lines.
+  - Notices appear as short messages instead of alerts.
+- **Android app redesign:**
+  - The app now matches the desktop app's look, with your theme and accent colour.
+  - Home is compact and always filled.
+  - Pull down to refresh, swipe a row for its actions, and use bottom sheets in place of dialogs. Light haptics follow your touch-feedback setting.
+  - **Scan QR code** adds a subscription or lines.
+  - A new **Apps** page sends each app the way you choose, as on the desktop: the Home choice, the fastest line, always a country, always one line, or direct.
+
+**中文**
+
+**下载。** `Linker_v0.3.37_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.37_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.37_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.37_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.3.37_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.3.37_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.37_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版加入了 AI 助手（解释你的网络，并提出由你确认的修改）、OpenWrt 25.12 的安装包，以及重新设计的手机版。
+
+- **AI 助手：** 在「AI 助手」页新的「聊天」标签里，用自己的话问网络的事（「为什么 ChatGPT 很慢？」「让 Cursor 走日本」）。它会读取 Linker 的状态，解释发现的问题，并提出修改建议。它从不自行修改：每条建议都是一张卡片，列出具体会改什么，你点「应用」之前什么都不会发生。修改配置前会先保存恢复点，所以已应用的卡片可以「撤销」。
+  - 可以用 Anthropic（Claude）或任何兼容 OpenAI 的服务（OpenAI、DeepSeek、OpenRouter、Ollama 等），用你自己的密钥；如果这台电脑装了 Claude Code，也可以把对话交给它（不需要密钥）。
+  - 你的秘密留在本机。密钥存在系统钥匙串里。发送前会遮蔽线路密码、服务器地址和订阅地址，你粘贴到聊天里的链接或密钥只保存在本机，不会发给模型。
+  - 可以设置每月预算来控制花费，对话只保存在这台电脑上。
+  - 在 iPhone 和安卓上，同样的聊天在「设置 → AI 助手」里。见 [docs/assistant.md](https://github.com/chenhg5/linker/blob/main/docs/assistant.md)（英文）。
+- **OpenWrt 25.12：** OpenWrt 25.12 用 apk 取代了 opkg，所以每个版本现在也提供适用于它的 `.apk` 包，内容和 `.ipk` 相同，包括 LuCI 的「服务 › Linker」页面。用 `SHA256SUMS` 校验文件后，用 `apk add --allow-untrusted` 安装（见 [docs/openwrt.md](https://github.com/chenhg5/linker/blob/main/docs/openwrt.md)，英文）。感谢 #275 的反馈。
+- **iPhone 版重新设计：**
+  - 首页更紧凑，用一个小的「开启」按钮取代原来的大圆按钮。
+  - 标签栏改为首页、线路、网站和设置，每个页面都用紧凑的标题。
+  - 新的「网站与服务」页可以按网站类别或单个网站分流。在 iPhone 上要按服务分流就用它，因为 iOS 不会告诉应用某个连接是哪个应用发起的。
+  - 「扫描二维码」可以添加订阅或线路。
+  - 提示改为简短的消息，不再弹窗。
+- **安卓版重新设计：**
+  - 外观和桌面版一致，跟随你选的主题和强调色。
+  - 首页更紧凑，不再留空白。
+  - 下拉刷新，在行上滑动显示操作，用底部弹出面板代替对话框。轻微的触感反馈跟随系统的触感设置。
+  - 「扫描二维码」可以添加订阅或线路。
+  - 新的「应用」页可以像桌面版一样给每个应用选择走法：跟随首页、最快线路、固定国家、固定线路或直连。
+
 ## v0.3.36
 
 **Downloads.** `Linker_v0.3.36_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.36_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.36_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.36_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt routers (pick your router's CPU). `Linker_v0.3.36_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.36_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
