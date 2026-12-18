@@ -215,3 +215,74 @@ func TestKeyedSecrets(t *testing.T) {
 	}
 	_ = os.Getenv
 }
+
+// Settings after a secret's name are not secrets ("auth: true"), and
+// masking never breaks a JSON result, so conversations keep saving.
+func TestKeyedPlainWordsAndValidJSON(t *testing.T) {
+	for _, in := range []string{"auth: true", "token: none", "pass: on", "auth = basic", "password: 1234"} {
+		h := Handles{}
+		if out, n := h.Mask(in); n != 0 {
+			t.Errorf("%q masked to %q", in, out)
+		}
+	}
+	h := newHarness(t, func(n int, body []byte) fakemodel.Reply {
+		if n == 0 {
+			return fakemodel.Reply{Calls: []fakemodel.Call{{Name: "status"}, {Name: "add_rule", Input: map[string]any{"rule": "DOMAIN,a.com,DIRECT"}}}}
+		}
+		return fakemodel.Reply{Text: "ok"}
+	})
+	// A pasted 6-digit password that also appears as a number in results.
+	h.answer = func(c apiCall) (any, error) {
+		return map[string]any{"enabled": true, "port": 123456, "note": "pin 123456 here", "summary": "rule added", "revision": "r1",
+			"changes": []map[string]string{{"action": "add", "kind": "rule", "name": "DOMAIN,a.com,DIRECT"}}}, nil
+	}
+	c := h.send("", "auth: true, password: 123456")
+	b := string(h.model.Bodies()[1])
+	if !strings.Contains(b, `\"enabled\":true`) || !strings.Contains(b, `\"port\":123456`) || strings.Contains(b, "pin 123456") {
+		t.Fatalf("result as sent: %s", b)
+	}
+	var p *api.AssistantProposal
+	for _, ev := range c.Events {
+		if ev.Proposal != nil {
+			p = ev.Proposal
+		}
+	}
+	if p == nil || !json.Valid(p.Preview) {
+		t.Fatalf("preview not valid JSON: %+v", p)
+	}
+	// It is saved: a new engine reads it back.
+	got, err := h.engine().Get(context.Background(), c.ID, 0, 0)
+	if err != nil || len(got.Events) != len(c.Events) {
+		t.Fatalf("saved %d of %d events: %v", len(got.Events), len(c.Events), err)
+	}
+	if m := maskJSON(`{"a":true,"b":"x hunter2"}`, func(s string) string { return strings.ReplaceAll(s, "hunter2", "***") }); m != `{"a":true,"b":"x ***"}` {
+		t.Errorf("maskJSON = %s", m)
+	}
+}
+
+// A proposal left "applying" when Linker stopped is not offered again.
+func TestApplyingAfterRestart(t *testing.T) {
+	h := newHarness(t, func(n int, body []byte) fakemodel.Reply {
+		if n == 0 {
+			return fakemodel.Reply{Calls: []fakemodel.Call{{Name: "add_rule", Input: map[string]any{"rule": "DOMAIN,a.com,DIRECT"}}}}
+		}
+		return fakemodel.Reply{Text: "ok"}
+	})
+	c := h.send("", "x")
+	h.e.mu.Lock()
+	conv := h.e.convs[c.ID]
+	conv.Proposals[0].Status = api.ProposalApplying
+	h.e.saveConvLocked(conv)
+	id := conv.Proposals[0].ID
+	h.e.mu.Unlock()
+	e2 := h.engine()
+	if _, err := e2.Apply(context.Background(), id, "app", false); err == nil {
+		t.Fatal("applied again after a restart mid-apply")
+	}
+	got, _ := e2.Get(context.Background(), c.ID, 0, 0)
+	for _, ev := range got.Events {
+		if ev.Proposal != nil && ev.Proposal.Status != api.ProposalFailed {
+			t.Fatalf("status %q", ev.Proposal.Status)
+		}
+	}
+}
