@@ -404,7 +404,7 @@ if python3 "$HERE/ui.py" tap Settings && sleep 2 && python3 "$HERE/ui.py" tap "A
 		shot 7-appearance-sage
 		python3 "$HERE/ui.py" tap Home && sleep 2 && shot 7-home-sage
 		python3 "$HERE/ui.py" tap Settings && sleep 2
-		for _ in 1 2 3 4 5 6; do
+		for _ in 1 2 3 4 5 6 7 8; do
 			python3 "$HERE/ui.py" has "Mist blue" && break
 			adb shell input swipe 540 1600 540 900 300; sleep 1
 		done
