@@ -7,7 +7,6 @@
     <string name="not_connected">Not connected</string>
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
-    <string name="tap_to_connect">Tap the button to connect</string>
     <string name="home_using">You\'re online through %1$s</string>
     <string name="home_using_direct">Online directly, without a line</string>
     <string name="home_using_unknown">You\'re online through Linker</string>
@@ -32,6 +31,7 @@
     <string name="nav_advanced">Advanced</string>
     <string name="home_paused">Direct mode</string>
     <string name="home_fastest">Fastest lines</string>
+    <string name="home_fastest_empty">Test speeds on the Lines page to see the fastest here.</string>
     <string name="home_welcome_hint">Don\'t have one? Ask your provider for a \"subscription link\" or a \"Clash link\".</string>
     <string name="nav_apps">Apps</string>
     <string name="apps_title">Apps</string>

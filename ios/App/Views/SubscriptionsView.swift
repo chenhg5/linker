@@ -81,6 +81,7 @@ struct SubscriptionsView: View {
         .onAppear { model.loadSubscriptions() }
         .sheet(isPresented: $adding) {
             AddSubscriptionView()
+                .presentationDetents([.medium, .large])
         }
     }
 }
@@ -346,8 +347,10 @@ struct AddSubscriptionView: View {
                         .keyboardType(.URL)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
-                    Button(Words.ui("phone.paste")) {
+                    Button {
                         url = UIPasteboard.general.string ?? url
+                    } label: {
+                        Label(Words.ui("phone.paste"), systemImage: "doc.on.clipboard")
                     }
                     // A subscription's QR code (the desktop shows one) is
                     // added at once; share links are imported as lines.

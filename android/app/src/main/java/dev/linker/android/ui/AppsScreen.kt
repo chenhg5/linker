@@ -91,6 +91,7 @@ fun AppsScreen(state: AppState, labels: AppLabels) {
     var query by rememberSaveable { mutableStateOf("") }
     var searching by rememberSaveable { mutableStateOf(false) }
     var open by remember { mutableStateOf<AppRow?>(null) }
+    var refreshing by remember { mutableStateOf(false) }
     val status = state.status
 
     LaunchedEffect(Unit) { installed = withContext(Dispatchers.IO) { labels.launchable(context.packageName) } }
@@ -122,60 +123,63 @@ fun AppsScreen(state: AppState, labels: AppLabels) {
         RouteKind.Custom -> stringResource(R.string.apps_country)
     }
 
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PageHeader(stringResource(R.string.apps_title), subtitle = stringResource(R.string.apps_subtitle)) {
-                    SearchButton(stringResource(R.string.per_app_search)) { searching = true }
-                }
-                if (searching || query.isNotEmpty()) {
-                    SearchField(query, { query = it }, stringResource(R.string.per_app_search), onClose = { query = ""; searching = false }, Modifier.padding(horizontal = PageGutter))
-                }
-                // Global and direct set every app's choice aside, as on the desktop.
-                val mode = status?.mode
-                if (mode == "global" || mode == "direct") {
-                    val done = stringResource(R.string.apps_back_to_rule_done)
-                    LinkerCard(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp)) {
-                        Column(
-                            Modifier.padding(16.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Text(
-                                stringResource(if (mode == "global") R.string.apps_mode_global else R.string.apps_mode_direct),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            GhostButton(stringResource(R.string.apps_back_to_rule), {
-                                scope.launch {
-                                    state.act { setMode("rule") }
-                                    if (state.error == null) Toasts.ok(done)
-                                }
-                            }, enabled = !state.busy)
+    // Pull down to read the apps again.
+    Refreshable(refreshing, { scope.launch { refreshing = true; seen = state.apps(); refreshing = false } }) {
+        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PageHeader(stringResource(R.string.apps_title), subtitle = stringResource(R.string.apps_subtitle)) {
+                        SearchButton(stringResource(R.string.per_app_search)) { searching = true }
+                    }
+                    if (searching || query.isNotEmpty()) {
+                        SearchField(query, { query = it }, stringResource(R.string.per_app_search), onClose = { query = ""; searching = false }, Modifier.padding(horizontal = PageGutter))
+                    }
+                    // Global and direct set every app's choice aside, as on the desktop.
+                    val mode = status?.mode
+                    if (mode == "global" || mode == "direct") {
+                        val done = stringResource(R.string.apps_back_to_rule_done)
+                        LinkerCard(Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp)) {
+                            Column(
+                                Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Text(
+                                    stringResource(if (mode == "global") R.string.apps_mode_global else R.string.apps_mode_direct),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                GhostButton(stringResource(R.string.apps_back_to_rule), {
+                                    scope.launch {
+                                        state.act { setMode("rule") }
+                                        if (state.error == null) Toasts.ok(done)
+                                    }
+                                }, enabled = !state.busy)
+                            }
                         }
                     }
+                    Spacer(Modifier.size(4.dp))
                 }
-                Spacer(Modifier.size(4.dp))
             }
-        }
-        if (installed != null && rows.isEmpty()) {
-            item {
-                EmptyState(
-                    R.drawable.lc_app_window,
-                    stringResource(R.string.apps_empty),
-                    Modifier.padding(horizontal = PageGutter),
-                    body = stringResource(if (status?.running == true) R.string.apps_empty_on else R.string.apps_empty_off),
-                )
+            if (installed != null && rows.isEmpty()) {
+                item {
+                    EmptyState(
+                        R.drawable.lc_app_window,
+                        stringResource(R.string.apps_empty),
+                        Modifier.padding(horizontal = PageGutter),
+                        body = stringResource(if (status?.running == true) R.string.apps_empty_on else R.string.apps_empty_off),
+                    )
+                }
             }
-        }
-        if (rows.isNotEmpty() && shown.isEmpty()) {
-            item { EmptyState(R.drawable.lc_search, stringResource(R.string.lines_no_match), Modifier.padding(horizontal = PageGutter)) }
-        }
-        itemsIndexed(shown, key = { _, r -> r.pkg }) { i, r ->
-            Column(Modifier.padding(horizontal = PageGutter).cardItem(i == 0, i == shown.lastIndex, c.panel, c.line)) {
-                AppItem(r, labels, routeText(r.route), now = r.via?.let { v ->
-                    if (v == "DIRECT") stringResource(R.string.apps_via_direct)
-                    else placeOf(v, lang, state.regions[v]?.country, state.regions[v]?.city).place.ifEmpty { status?.label(v) ?: v }
-                }) { open = r }
-                if (i != shown.lastIndex) RowDivider(66.dp)
+            if (rows.isNotEmpty() && shown.isEmpty()) {
+                item { EmptyState(R.drawable.lc_search, stringResource(R.string.lines_no_match), Modifier.padding(horizontal = PageGutter)) }
+            }
+            itemsIndexed(shown, key = { _, r -> r.pkg }) { i, r ->
+                Column(Modifier.padding(horizontal = PageGutter).cardItem(i == 0, i == shown.lastIndex, c.panel, c.line)) {
+                    AppItem(r, labels, routeText(r.route), now = r.via?.let { v ->
+                        if (v == "DIRECT") stringResource(R.string.apps_via_direct)
+                        else placeOf(v, lang, state.regions[v]?.country, state.regions[v]?.city).place.ifEmpty { status?.label(v) ?: v }
+                    }) { open = r }
+                    if (i != shown.lastIndex) RowDivider(66.dp)
+                }
             }
         }
     }
@@ -187,7 +191,9 @@ fun AppsScreen(state: AppState, labels: AppLabels) {
             "direct" to stringResource(R.string.apps_set_direct, app.label),
         )
         val countryText = { place: String -> context.getString(R.string.apps_set_country, app.label, place) }
+        val haptic = rememberHaptic()
         RouteSheet(app, labels, countries, lineChoices, onDismiss = { open = null }) { via, place ->
+            haptic()
             open = null
             scope.launch {
                 if (state.run { routeApp(app.pkg, via) } != null) {

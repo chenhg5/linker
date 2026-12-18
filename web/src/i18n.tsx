@@ -1267,6 +1267,7 @@ const en = {
   "home.turnOff": "Turn off",
   // Phone apps only (iOS copies phone.* with ios/scripts/strings-from-i18n.mjs).
   "phone.paste": "Paste",
+  "phone.sitesOnline": "Sites online",
   "phone.cancel": "Cancel",
   "phone.ok": "OK",
   "phone.remove": "Remove",
@@ -3268,6 +3269,7 @@ const zh: Record<Key, string> = {
   "home.turnOn": "开启",
   "home.turnOff": "关闭",
   "phone.paste": "粘贴",
+  "phone.sitesOnline": "正在访问的网站",
   "phone.cancel": "取消",
   "phone.ok": "好",
   "phone.remove": "移除",
@@ -5268,6 +5270,7 @@ const zhTW: Record<Key, string> = {
   "home.turnOn": "開啟",
   "home.turnOff": "關閉",
   "phone.paste": "貼上",
+  "phone.sitesOnline": "正在造訪的網站",
   "phone.cancel": "取消",
   "phone.ok": "好",
   "phone.remove": "移除",

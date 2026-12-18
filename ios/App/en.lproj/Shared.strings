@@ -117,6 +117,7 @@
 "home.change" = "Change";
 "home.connected" = "Connected";
 "home.fastest" = "Fastest lines";
+"home.fastestEmpty" = "Test speeds on the Lines page to see the fastest here.";
 "home.how" = "How should Linker work?";
 "home.location" = "Line";
 "home.mode.allBody" = "Every site goes through the line chosen on Home; rules and per-app choices are set aside.";
@@ -386,6 +387,7 @@
 "phone.scanQRBody" = "A subscription's QR code from Linker on your computer, or a line's.";
 "phone.search" = "Search";
 "phone.searchRules" = "Search rules";
+"phone.sitesOnline" = "Sites online";
 "phone.source" = "Source code (GPL-3.0)";
 "phone.testWhenOn" = "Once Linker is on, you can test each line's speed on the Lines page.";
 "phone.vpnOnce" = "iOS asks once to allow Linker's VPN configuration.";

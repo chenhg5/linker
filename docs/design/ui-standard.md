@@ -578,7 +578,14 @@ between cards.
 4. **Fastest lines** (fills the rest, ≈ 200 pt): "Fastest lines" + "All ›";
    rows of 40 pt (flag, name, place, latency), as many as fit, the current
    one on a `soft` tint; display only, "All ›" or the card opens Lines.
-   Hidden when no line has been tested.
+   **Phones:** the card always takes
+   the rest of the screen and is never empty. A phone tests speed only
+   while its VPN is on, so "no line tested yet" is common there, and an
+   empty lower half read as unfinished in testing. Before any test it shows
+   **Sites online** while connected (the sites in use now and the line each
+   goes through: the phone's "Apps online", since iOS does not say which
+   app) or, when off or before the first request, the lines with their
+   places and "Test speeds on the Lines page…".
 
 **Not on phone Home:** a big round or full-width connect button, a brand
 header or logo row, a large navigation title, status chips (IPv6, DNS, LAN
@@ -604,7 +611,12 @@ same and nothing is hidden except Fastest lines rows.
 - **Lines:** same order as desktop: Automatic card, group choices, region
   chips (scrolling sideways), "Shown n of N", grouped rows. Toolbar: Test
   speed, locate, search, filters. Tap a row to choose; rename by context
-  menu / long press. Cards view is optional on phones.
+  menu / long press. Cards view is optional on phones. **iPhone:**
+  the platform's search field under the title, and one toolbar group of
+  icons (Test speed, a ⋯ menu with Locate and the filters, Add): five
+  floating buttons above a large title looked heavy. Pull to refresh tests
+  the lines shown. Row details stay on one line: the place, then the exit
+  IP (or "Guessed from the name").
 - **Sites / Apps:** rows with the current route as a small capsule menu on
   the right (the segmented route does not fit), the same choices in the same
   order as the desktop's segmented control.
@@ -680,6 +692,8 @@ Audited on `main` at `7ba5341`. Ordered by impact. Each item names the file
 and what to change; the platform owners turn them into tasks.
 
 ### iPhone (`ios/App`)
+
+**Status:** all twelve items are done (#258, #262, #265); kept for the record.
 
 1. **Big round connect button on Home.** `ConnectButton`
    (`Design/Components.swift`, 116 pt circle in a 144 pt frame with a halo,
