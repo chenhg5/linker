@@ -129,6 +129,7 @@
 "home.pickLine" = "選一條線路";
 "home.switchLine" = "換一條線路";
 "home.tapToConnect" = "點一下按鈕就能連線";
+"home.turnOff" = "關閉";
 "home.turnOn" = "開啟";
 "home.using" = "正在透過 {place} 上網";
 "home.usingDirect" = "正在直連上網，沒有走線路";
