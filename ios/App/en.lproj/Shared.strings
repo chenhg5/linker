@@ -52,6 +52,8 @@
 "asst.keyPlaceholder" = "Paste the key";
 "asst.keySaved" = "A key is saved. Paste a new one to replace it.";
 "asst.keyStore" = "Kept in the system keychain on this computer. Linker never shows it again.";
+"asst.keyStoreAndroid" = "Kept encrypted with a key in this phone's Android Keystore. Linker never shows it again.";
+"asst.keyStoreIPhone" = "Kept in this iPhone's Keychain. Linker never shows it again.";
 "asst.keyStorePhone" = "Kept encrypted in Linker's storage on this phone. Linker never shows it again.";
 "asst.lanOff" = "The assistant is off on this web page. To allow it, run this on the router:";
 "asst.model" = "Model";

@@ -447,9 +447,23 @@ if python3 "$HERE/ui.py" tap "AI assistant" && wait_has "Set up the assistant" 1
 	python3 "$HERE/ui.py" tap Address && adb shell input text "http://10.0.2.2:18081/v1"
 	python3 "$HERE/ui.py" tap Model && adb shell input text "e2e-model"
 	hide_keyboard
+	python3 "$HERE/ui.py" has "Kept encrypted with a key in this phone's Android Keystore. Linker never shows it again." \
+		&& ok "assistant: the key note names the Android Keystore" || bad "assistant: key note"
+	python3 "$HERE/ui.py" tap "API key" && adb shell input text "sk-e2e-0123456789abcdef"
+	hide_keyboard
 	python3 "$HERE/ui.py" tap Save
 	if wait_has "Ask about your network…" 15; then
 		ok "assistant: saved; the chat opens"
+		# The key is sealed with the Keystore key in the app's preferences:
+		# not in plain text anywhere in the app's data, not in a file store.
+		prefs=$(adb shell "run-as $PKG cat shared_prefs/linker-secrets.xml" 2> /dev/null)
+		plain=$(adb shell "run-as $PKG sh -c 'grep -rl sk-e2e-0123456789abcdef . 2> /dev/null'" 2> /dev/null | tr -d '\r')
+		files=$(adb shell "run-as $PKG sh -c 'ls -R files 2> /dev/null'" 2> /dev/null | grep -c "\.secret")
+		if echo "$prefs" | grep -q 'name="assistant-openai"' && [ -z "$plain" ] && [ "$files" = 0 ]; then
+			ok "assistant: the key is kept with the Android Keystore, never in plain text"
+		else
+			bad "assistant: key storage (prefs: $(echo "$prefs" | grep -c assistant-openai), plain: $plain, secret files: $files)"
+		fi
 		python3 "$HERE/ui.py" tap "Ask about your network…" && adb shell input text "Send%sassist-e2e.example%sdirect"
 		hide_keyboard
 		python3 "$HERE/ui.py" tap Send

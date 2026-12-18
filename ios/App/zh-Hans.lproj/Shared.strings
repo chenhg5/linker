@@ -52,6 +52,8 @@
 "asst.keyPlaceholder" = "粘贴密钥";
 "asst.keySaved" = "已保存密钥。粘贴新的密钥即可替换。";
 "asst.keyStore" = "保存在本机的系统钥匙串中，Linker 不会再显示它。";
+"asst.keyStoreAndroid" = "用本手机 Android Keystore 中的密钥加密保存，Linker 不会再显示它。";
+"asst.keyStoreIPhone" = "保存在这台 iPhone 的钥匙串中，Linker 不会再显示它。";
 "asst.keyStorePhone" = "加密保存在本手机上 Linker 的存储中，Linker 不会再显示它。";
 "asst.lanOff" = "此网页未开启 AI 助手。如需开启，请在路由器上运行：";
 "asst.model" = "模型";

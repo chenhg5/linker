@@ -17,6 +17,8 @@ struct AssistantInfo: Decodable {
     var budgetUsdMonth: Double?
     var usage: AssistantUsage
     var models: [AssistantModel]
+    /// Where the key is kept: keychain (this iPhone's Keychain) or file.
+    var store: String?
 }
 
 struct AssistantModel: Decodable, Identifiable, Hashable {
@@ -599,7 +601,7 @@ private struct AssistantSetup: View {
                     }
                 }
             }
-            field(Words.ui("asst.key"), hint: Words.ui("asst.keyStorePhone")) {
+            field(Words.ui("asst.key"), hint: Words.ui(info.store == "keychain" ? "asst.keyStoreIPhone" : "asst.keyStorePhone")) {
                 SecureField(info.keySet && info.provider == provider ? Words.ui("asst.keySaved") : Words.ui("asst.keyPlaceholder"), text: $key)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
