@@ -19,7 +19,6 @@ const KEYS = {
   "home.notConnected": "not_connected",
   "home.connect": "connect",
   "home.disconnect": "disconnect",
-  "home.tapToConnect": "tap_to_connect",
   "home.using": "home_using",
   "home.usingDirect": "home_using_direct",
   "home.usingUnknown": "home_using_unknown",
