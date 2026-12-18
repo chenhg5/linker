@@ -80,6 +80,10 @@ type Deps struct {
 	Tools []mcp.Tool
 	// AnthropicBase overrides the Anthropic API address (tests).
 	AnthropicBase string
+	// ClaudePath finds the claude command (Claude Code); CLIPath the
+	// linker command Claude Code starts as its MCP server. Empty: none.
+	ClaudePath func() string
+	CLIPath    func() string
 }
 
 // Engine runs conversations.
@@ -123,8 +127,11 @@ type conv struct {
 	// handles, before masking), to call the tool with when applied.
 	RawArgs map[string]json.RawMessage `json:"raw_args,omitempty"`
 	Usage   api.AssistantUsage         `json:"usage"`
+	// Delegate is Claude Code's session, for a delegated conversation.
+	Delegate delegateState `json:"delegate,omitzero"`
 
 	handles Handles
+	turn    *turn
 	running bool
 	cancel  context.CancelFunc
 	changed chan struct{}
@@ -235,6 +242,11 @@ func (e *Engine) removeLocked(id string) {
 	base := filepath.Join(e.dir(), "conversations", id)
 	_ = os.Remove(base + ".json")
 	_ = os.Remove(base + ".secrets")
+	// A delegate's folder and MCP settings (delegate.go).
+	run := filepath.Join(e.dir(), "run", id)
+	_ = os.RemoveAll(run)
+	_ = os.Remove(run + ".mcp.json")
+	_ = os.Remove(run + ".prompt.txt")
 }
 
 func writeFile(path string, b []byte) error {
@@ -327,8 +339,11 @@ func (e *Engine) model() string {
 	if e.st.Model != "" {
 		return e.st.Model
 	}
-	if e.provider() == ProviderAnthropic {
+	switch e.provider() {
+	case ProviderAnthropic:
 		return DefaultModel
+	case ProviderClaudeCode:
+		return "default" // Claude Code's own choice
 	}
 	return ""
 }
@@ -381,6 +396,14 @@ func (e *Engine) Status() api.Assistant {
 	}
 	out.KeySet = out.KeySets[prov]
 	out.Ready = out.Enabled && model != "" && (out.KeySet || prov == ProviderOpenAI && st.BaseURL != "" && st.BaseURL != DefaultOpenAIBase)
+	if e.d.ClaudePath != nil && e.d.CLIPath != nil {
+		if p := e.d.ClaudePath(); p != "" && e.d.CLIPath() != "" {
+			out.Delegates = append(out.Delegates, api.AssistantDelegate{Kind: ProviderClaudeCode, Path: p})
+		}
+	}
+	if isDelegate(prov) {
+		out.Ready = out.Enabled && len(out.Delegates) > 0
+	}
 	return out
 }
 
@@ -401,8 +424,8 @@ func (e *Engine) Set(p api.AssistantSettings) (bool, error) {
 	e.loadLocked()
 	st := e.st
 	if p.Provider != nil {
-		if *p.Provider != ProviderAnthropic && *p.Provider != ProviderOpenAI {
-			return false, apiErr(api.CodeBadRequest, "", "use anthropic or openai", "unknown provider %q", *p.Provider)
+		if !knownProvider(*p.Provider) {
+			return false, apiErr(api.CodeBadRequest, "", "use anthropic, openai or claude-code", "unknown provider %q", *p.Provider)
 		}
 		if *p.Provider != e.provider() && p.Model == nil {
 			st.Model = "" // the other provider's model would not work
@@ -723,7 +746,7 @@ func (e *Engine) Send(m api.AssistantMessage) (api.AssistantTurn, error) {
 		return api.AssistantTurn{}, apiErr(api.CodeBadRequest, api.ReasonAssistantNotSetup, "linker assistant key set --provider "+st.Provider+" --key -", "the assistant has no key or model yet")
 	}
 	var key string
-	if st.KeySet {
+	if st.KeySet && !isDelegate(st.Provider) {
 		k, ok, err := e.d.Secrets.Get(keyName(st.Provider))
 		if err != nil || !ok {
 			return api.AssistantTurn{}, apiErr(api.CodeInternal, api.ReasonAssistantNotSetup, "save the key again", "the key can't be read")
@@ -797,6 +820,7 @@ func (e *Engine) Send(m api.AssistantMessage) (api.AssistantTurn, error) {
 	e.addEventLocked(c, api.AssistantEvent{Type: api.AssistantEventUser, Text: masked})
 	c.History = append(c.History, histMsg{Role: "user", Text: modelText})
 	c.running = true
+	c.turn = &turn{c: c}
 	e.running++
 	ctx, cancel := context.WithCancel(context.Background())
 	c.cancel = cancel
@@ -842,11 +866,20 @@ type turn struct {
 
 func (e *Engine) runTurn(ctx context.Context, c *conv, key string) {
 	e.mu.Lock()
-	t := &turn{c: c, p: e.newProvider(c.Provider, key, c.BaseURL)}
+	t := c.turn
+	if !isDelegate(c.Provider) {
+		t.p = e.newProvider(c.Provider, key, c.BaseURL)
+	}
 	e.mu.Unlock()
-	stop := e.loop(ctx, t)
+	var stop string
+	if isDelegate(c.Provider) {
+		stop = e.runDelegate(ctx, c)
+	} else {
+		stop = e.loop(ctx, t)
+	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
+	c.turn = nil
 	if ctx.Err() != nil && stop != "error" {
 		stop = "cancelled"
 	}
@@ -1212,8 +1245,8 @@ func (e *Engine) runTool(ctx context.Context, t *turn, call toolCall) toolResult
 		e.mu.Unlock()
 		out, err := tool.Call(ctx, e.caller(ClientPrefix+c.ID), args)
 		text, isErr := e.resultText(rep, out, err)
-		t.readData = true
 		e.mu.Lock()
+		t.readData = true
 		e.updateEventLocked(c, i, func(ev *api.AssistantEvent) {
 			ev.Tool.Status = "done"
 			if isErr {
@@ -1262,9 +1295,11 @@ func (e *Engine) propose(ctx context.Context, t *turn, call toolCall, tool mcp.T
 		}
 	}
 	p := &api.AssistantProposal{ID: newID("p-"), Conversation: c.ID, Tool: call.Name, Args: e.maskedArgs(shown), Class: class, Status: api.ProposalPending, CreatedAt: e.d.Now().UTC(), DryRun: tool.DryRun() && !HasHandle(args)}
+	e.mu.Lock()
 	if class == ClassDestructive && t.readData {
 		p.Untrusted = true
 	}
+	e.mu.Unlock()
 	if p.DryRun {
 		dry := cloneArgs(args)
 		dry["dry_run"] = true
@@ -1287,6 +1322,12 @@ func (e *Engine) propose(ctx context.Context, t *turn, call toolCall, tool mcp.T
 	if e.convs[c.ID] != c {
 		e.mu.Unlock()
 		return toolResult{ID: call.ID, Content: `{"error":"not_found","message":"the conversation was deleted"}`, IsError: true}
+	}
+	// A call that comes in after the answer ended (a delegate's late
+	// call) files nothing: the person is no longer asked about this turn.
+	if c.turn != t {
+		e.mu.Unlock()
+		return toolResult{ID: call.ID, Content: `{"error":"conflict","message":"the answer already ended; nothing was proposed"}`, IsError: true}
 	}
 	c.Proposals = append(c.Proposals, p)
 	c.RawArgs[p.ID] = shown

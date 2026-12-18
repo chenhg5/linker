@@ -10,7 +10,7 @@ import (
 // models it knows. See docs/assistant.md.
 type Assistant struct {
 	Enabled  bool   `json:"enabled"`
-	Provider string `json:"provider"` // anthropic or openai
+	Provider string `json:"provider"` // anthropic, openai or claude-code
 	Model    string `json:"model"`
 	BaseURL  string `json:"base_url,omitempty"` // openai only
 	Effort   string `json:"effort,omitempty"`   // anthropic only: low, medium, high
@@ -29,6 +29,28 @@ type Assistant struct {
 	Models []AssistantModel `json:"models"`
 	// Store is where keys are kept (keychain, dpapi or file).
 	Store string `json:"store,omitempty"`
+	// Delegates are local agents the assistant can hand a chat to
+	// (provider claude-code), found on this computer.
+	Delegates []AssistantDelegate `json:"delegates,omitempty"`
+}
+
+// AssistantDelegate is a local agent found on this computer.
+type AssistantDelegate struct {
+	Kind string `json:"kind"` // claude-code
+	Path string `json:"path"`
+}
+
+// AssistantTool is POST /v1/assistant/conversations/{id}/tool: one tool
+// call from a delegate's `linker mcp --propose`.
+type AssistantTool struct {
+	Name string          `json:"name"`
+	Args json.RawMessage `json:"args,omitempty"`
+}
+
+// AssistantToolResult answers it: the text the agent gets.
+type AssistantToolResult struct {
+	Content string `json:"content"`
+	IsError bool   `json:"is_error,omitempty"`
 }
 
 // AssistantModel is a model the app offers, with its price per million

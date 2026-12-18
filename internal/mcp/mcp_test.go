@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -382,5 +383,24 @@ func TestSetWebDAVDropsSecrets(t *testing.T) {
 	}, `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"set_webdav","arguments":{"url":"https://dav.example.com/x","password":"pw","passphrase":"pp","clear_password":true}}}`)
 	if got["url"] != "https://dav.example.com/x" || got["password"] != nil || got["passphrase"] != nil || got["clear_password"] != nil {
 		t.Fatalf("sent %v", got)
+	}
+}
+
+// ServeTools serves another tool list and runs calls through its function.
+func TestServeTools(t *testing.T) {
+	in := strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}` + "\n" +
+		`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"x","arguments":{"a":1}}}` + "\n")
+	var out bytes.Buffer
+	var got string
+	err := ServeTools(context.Background(), in, &out, "hi", []ToolDef{{Name: "x", Description: "d", InputSchema: map[string]any{"type": "object"}}},
+		func(ctx context.Context, name string, args map[string]any) (string, bool, error) {
+			got = fmt.Sprint(name, args)
+			return `{"proposal":"p-1"}`, false, nil
+		})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got != "xmap[a:1]" || !strings.Contains(out.String(), `"name":"x"`) || !strings.Contains(out.String(), `p-1`) {
+		t.Fatalf("got %q, out %s", got, out.String())
 	}
 }

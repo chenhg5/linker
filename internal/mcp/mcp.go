@@ -705,6 +705,66 @@ type response struct {
 
 // Serve answers MCP requests from r on w until r ends or ctx is done.
 func Serve(ctx context.Context, r io.Reader, w io.Writer, call Caller) error {
+	return serve(ctx, r, w, server{
+		instructions: "Linker is the user's proxy client. Read status first. Prefer explain_route before changing rules. " +
+			"Use dry_run to preview changes. Do not stop Linker or close connections unless the user asked.",
+		list: func() any { return tools },
+		call: func(ctx context.Context, name string, args map[string]any) (any, *rpcError) {
+			for _, t := range tools {
+				if t.Name != name {
+					continue
+				}
+				out, err := t.call(ctx, call, args)
+				if err != nil {
+					return toolError(err), nil
+				}
+				text, _ := json.Marshal(out)
+				return textResult(string(text), false), nil
+			}
+			return nil, &rpcError{Code: -32602, Message: fmt.Sprintf("unknown tool %q", name)}
+		},
+	})
+}
+
+// ToolDef is a tool as tools/list gives it, for ServeTools.
+type ToolDef struct {
+	Name        string         `json:"name"`
+	Description string         `json:"description"`
+	InputSchema map[string]any `json:"inputSchema"`
+	Annotations map[string]any `json:"annotations,omitempty"`
+}
+
+// ToolFunc runs one tool for ServeTools: the result's text and whether
+// it is an error result. An error ends the call as a JSON-RPC error.
+type ToolFunc func(ctx context.Context, name string, args map[string]any) (text string, isError bool, err error)
+
+// ServeTools is Serve with another tool list and another way to run the
+// tools (the assistant's propose mode: linker mcp --propose).
+func ServeTools(ctx context.Context, r io.Reader, w io.Writer, instructions string, defs []ToolDef, run ToolFunc) error {
+	return serve(ctx, r, w, server{
+		instructions: instructions,
+		list:         func() any { return defs },
+		call: func(ctx context.Context, name string, args map[string]any) (any, *rpcError) {
+			text, isErr, err := run(ctx, name, args)
+			if err != nil {
+				return toolError(err), nil
+			}
+			return textResult(text, isErr), nil
+		},
+	})
+}
+
+func textResult(text string, isErr bool) map[string]any {
+	return map[string]any{"content": []map[string]any{{"type": "text", "text": text}}, "isError": isErr}
+}
+
+type server struct {
+	instructions string
+	list         func() any
+	call         func(ctx context.Context, name string, args map[string]any) (any, *rpcError)
+}
+
+func serve(ctx context.Context, r io.Reader, w io.Writer, srv server) error {
 	in := bufio.NewScanner(r)
 	in.Buffer(make([]byte, 1<<20), 32<<20)
 	var mu sync.Mutex
@@ -730,27 +790,26 @@ func Serve(ctx context.Context, r io.Reader, w io.Writer, call Caller) error {
 		if len(req.ID) == 0 {
 			continue // notification (e.g. notifications/initialized)
 		}
-		result, rerr := handle(ctx, req, call)
+		result, rerr := handle(ctx, req, srv)
 		resp := response{JSONRPC: "2.0", ID: req.ID, Result: result, Error: rerr}
 		send(resp)
 	}
 	return in.Err()
 }
 
-func handle(ctx context.Context, req request, call Caller) (any, *rpcError) {
+func handle(ctx context.Context, req request, srv server) (any, *rpcError) {
 	switch req.Method {
 	case "initialize":
 		return map[string]any{
 			"protocolVersion": ProtocolVersion,
 			"capabilities":    map[string]any{"tools": map[string]any{}},
 			"serverInfo":      map[string]any{"name": "linker", "version": version.Version},
-			"instructions": "Linker is the user's proxy client. Read status first. Prefer explain_route before changing rules. " +
-				"Use dry_run to preview changes. Do not stop Linker or close connections unless the user asked.",
+			"instructions":    srv.instructions,
 		}, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": tools}, nil
+		return map[string]any{"tools": srv.list()}, nil
 	case "tools/call":
 		var p struct {
 			Name      string         `json:"name"`
@@ -759,21 +818,10 @@ func handle(ctx context.Context, req request, call Caller) (any, *rpcError) {
 		if err := json.Unmarshal(req.Params, &p); err != nil {
 			return nil, &rpcError{Code: -32602, Message: "invalid params"}
 		}
-		for _, t := range tools {
-			if t.Name != p.Name {
-				continue
-			}
-			if p.Arguments == nil {
-				p.Arguments = map[string]any{}
-			}
-			out, err := t.call(ctx, call, p.Arguments)
-			if err != nil {
-				return toolError(err), nil
-			}
-			text, _ := json.Marshal(out)
-			return map[string]any{"content": []map[string]any{{"type": "text", "text": string(text)}}, "isError": false}, nil
+		if p.Arguments == nil {
+			p.Arguments = map[string]any{}
 		}
-		return nil, &rpcError{Code: -32602, Message: fmt.Sprintf("unknown tool %q", p.Name)}
+		return srv.call(ctx, p.Name, p.Arguments)
 	}
 	return nil, &rpcError{Code: -32601, Message: "method not found: " + req.Method}
 }
@@ -787,9 +835,12 @@ func toolError(err error) map[string]any {
 		if len(ae.Details) > 0 {
 			body["details"] = ae.Details
 		}
+		if ae.ReasonCode != "" {
+			body["reason_code"] = ae.ReasonCode
+		}
 	}
 	text, _ := json.Marshal(body)
-	return map[string]any{"content": []map[string]any{{"type": "text", "text": string(text)}}, "isError": true}
+	return textResult(string(text), true)
 }
 
 // ToolNames lists the tools, for docs and tests.
