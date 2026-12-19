@@ -698,6 +698,10 @@
 "req.age" = "時長";
 "req.all" = "全部";
 "req.app" = "App";
+"req.appCounts" = "{open} 個活躍 · {n} 個請求";
+"req.appOpenList" = "查看 {app} 的連線";
+"req.appTotal" = "總計";
+"req.appsNote" = "每個應用程式：活躍連線、目前速度，以及所顯示請求的流量";
 "req.close" = "斷開連線";
 "req.closeAll" = "全部斷開";
 "req.closeDetails" = "關閉詳情";
@@ -736,6 +740,9 @@
 "req.shown" = "顯示 {n} / {total} 條";
 "req.siteFrom" = "以後 {site} 走…";
 "req.siteHint" = "儲存為網站規則（在「網站」頁也能看到）。選「預設」就按規則走。";
+"req.sortSpeed" = "速度";
+"req.sortTotal" = "總量";
+"req.speedNow" = "目前速度（上傳、下載）";
 "req.started" = "開始";
 "req.state" = "狀態";
 "req.subtitle" = "每個連線：哪個 App、命中哪條規則、走哪條線路，包括正在進行的和最近結束的 1000 條。";
@@ -744,6 +751,8 @@
 "req.traffic" = "流量";
 "req.unknownApp" = "未知 App";
 "req.viaDirect" = "直連";
+"req.viewApps" = "依應用程式";
+"req.viewList" = "連線";
 "rules.add" = "新增到最前";
 "rules.addBtn" = "新增規則";
 "rules.addCond" = "新增條件";
