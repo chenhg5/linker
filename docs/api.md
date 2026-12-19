@@ -8,6 +8,8 @@
 
 Every request needs `Authorization: Bearer <token>`. The CLI reads this file for you; other clients (the app, agents' own tools) should do the same. The file is removed when the daemon exits.
 
+If another program already holds the default address (port 9097 is also Clash Verge's controller, and on Windows a program in WSL listening on it is forwarded by `wslrelay`), the app and `linker daemon run` listen on a free loopback port instead, log `cannot use 127.0.0.1:9097 (…); using 127.0.0.1:<port> instead`, and `addr` in this file says which. So read `addr` here rather than assuming 9097. An address given with `--addr` (or `LINKER_API_ADDR` for the app) other than the default is used as given, and the start fails if it is taken.
+
 One Linker runs per home. The app and `linker daemon run` lock `<home>/instance.lock` before they bind anything (flock; LockFileEx and a named mutex on Windows) and keep it until their process ends; `<home>/instance.json` says which process holds it (`pid`, `exe`, `start`). The OS frees the lock when that process ends, however it ends. When another Linker holds it:
 
 - **It answers.** `linker daemon run` prints `{"already_running": true, "pid", "message"}` and exits 0. A second app launch asks the running app to show its window (`POST /v1/app/show`) and exits. If the holder is the CLI daemon, which has no window, the app says so.

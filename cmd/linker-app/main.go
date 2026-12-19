@@ -245,7 +245,7 @@ func run() error {
 	stop = cancel
 	ready := make(chan struct{})
 	go func() {
-		daemonDone <- daemon.Run(ctx, svc, daemon.RunOptions{Addr: apiAddr(), Ready: ready})
+		daemonDone <- daemon.Run(ctx, svc, daemon.RunOptions{Addr: apiAddr(), Ready: ready, FallbackPort: apiAddr() == defaultAPIAddr()})
 	}()
 	select {
 	case <-ready:
