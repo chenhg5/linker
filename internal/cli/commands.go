@@ -258,7 +258,7 @@ func init() {
 			Noun: "daemon", Verb: "run", Local: true,
 			Summary: "run linkerd in the foreground: owns the profile, drives the core, serves the local API",
 			Flags: []FlagSpec{
-				{Name: "addr", Kind: KindString, Default: defaultAPIAddr(), Usage: "API listen address (loopback)"},
+				{Name: "addr", Kind: KindString, Default: defaultAPIAddr(), Usage: "API listen address (loopback); if another program holds the default one, a free port is used (daemon.json records it)"},
 				{Name: "helper-label", Kind: KindString, Default: defaultHelperLabel(), Usage: "the Linker Helper to use for enhanced mode"},
 				{Name: "no-updates", Kind: KindBool, Usage: "never look for Linker releases (a package manager updates this Linker, as on OpenWrt)"},
 				{Name: "web-addr", Kind: KindString, Usage: "also serve the web UI here for browsers on the LAN, behind `linker web password`: address:port, or interface:port for that interface's address (a router: br-lan:9099)"},
@@ -289,7 +289,9 @@ func init() {
 				}
 				log.SetOutput(os.Stderr)
 				daemon.CaptureLog(s)
-				return nil, daemon.Run(ctx, s, daemon.RunOptions{Addr: e.Str("addr"), WebAddr: e.Str("web-addr")})
+				// The default address moves to a free port when another program
+				// holds it; one given with --addr is used as given.
+				return nil, daemon.Run(ctx, s, daemon.RunOptions{Addr: e.Str("addr"), WebAddr: e.Str("web-addr"), FallbackPort: e.Str("addr") == defaultAPIAddr()})
 			},
 		},
 		{

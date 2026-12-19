@@ -919,6 +919,12 @@ type RunOptions struct {
 	// WebAddr, if set, also serves the web UI and the API there, for
 	// browsers that sign in with the web password (a router's LAN).
 	WebAddr string
+	// FallbackPort: when Addr cannot be listened on (another program holds
+	// the port, or the system reserves it), listen on a free port of the
+	// same host instead. Clients find the daemon through daemon.json, which
+	// records the address in use. Set it for the default address only: an
+	// address someone chose should fail clearly.
+	FallbackPort bool
 }
 
 // Background starts the loops a running daemon keeps going until ctx
@@ -968,9 +974,9 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	if addr == "" {
 		addr = "127.0.0.1:9097"
 	}
-	ln, err := net.Listen("tcp", addr)
+	ln, err := listenAPI(addr, opt.FallbackPort)
 	if err != nil {
-		return fmt.Errorf("listen %s: %w (is another linker daemon running?)", addr, err)
+		return err
 	}
 	token := opt.Token
 	if token == "" {
@@ -1014,6 +1020,27 @@ func Run(ctx context.Context, s *Service, opt RunOptions) error {
 	_ = srv.Shutdown(sctx)
 	s.Shutdown()
 	return nil
+}
+
+// listenAPI listens on addr or, with fallback, on a free port of the same
+// host when addr cannot be used. Another Linker on the same home is not
+// the cause: the instance lock (internal/instance) keeps it out before
+// this runs. Port 9097 is also Clash Verge's controller (#237), and on
+// Windows a program in WSL listening on it is forwarded by wslrelay.
+func listenAPI(addr string, fallback bool) (net.Listener, error) {
+	ln, err := net.Listen("tcp", addr)
+	if err == nil {
+		return ln, nil
+	}
+	if fallback {
+		if host, _, herr := net.SplitHostPort(addr); herr == nil {
+			if ln2, err2 := net.Listen("tcp", net.JoinHostPort(host, "0")); err2 == nil {
+				log.Printf("linkerd: cannot use %s (%v); using %s instead (recorded in daemon.json, where the CLI and agents find it)", addr, err, ln2.Addr())
+				return ln2, nil
+			}
+		}
+	}
+	return nil, fmt.Errorf("listen %s: %w (is another linker daemon running?)", addr, err)
 }
 
 // logQuery reads GET /v1/logs's parameters.
