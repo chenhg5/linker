@@ -370,9 +370,9 @@ Policy groups page and the **Edit** and **Delete** buttons on each group your pr
 type, members picked from your lines, groups and subscriptions, a name filter for subscriptions, and
 the test URL and interval for automatic groups); from the CLI, `linker group set`, `linker group
 rename --name Old --to New` and `linker group remove`. Renaming a group carries everything that names
-it along: other groups, rules, listeners, chains, network policies and its saved choice. A group
-still used by rules, other groups, chains, the global policy or network policies is not deleted:
-Linker names what uses it, so you can change those first. Groups that overrides add and per-app
+it along: other groups, rules, listeners, chains, network policies, overrides and its saved choice.
+A group still used by rules, other groups, chains, the global policy, network policies or overrides
+is not deleted: Linker names what uses it, so you can change those first. Groups that overrides add and per-app
 groups are not editable there.
 
 - `select`: you or an agent pick the member (`linker group select`); the choice survives reloads and restarts.

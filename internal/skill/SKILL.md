@@ -135,7 +135,7 @@ or `add_rule`. A chain (node A connects through B): `linker node via --name A --
 error's `details` say what. `set_group` replaces the whole group, so to change one setting read it
 first with `linker group config` / `group_config` and send it back changed. `linker group rename
 --name Old --to New` (`set_group` with `old_name`) renames a group, and the groups, rules,
-listeners, chains, network policies and saved choice that name it follow.
+listeners, chains, network policies, overrides and saved choice that name it follow.
 
 **A second proxy port that routes differently (listeners).** A listener is an extra local port
 (mixed, socks or http) whose connections use a sub-rule table (`sub_rules` in the profile, in the

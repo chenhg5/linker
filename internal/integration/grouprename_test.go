@@ -28,6 +28,22 @@ func TestGroupRename(t *testing.T) {
 	h.ok(nil, "rule", "add", "--rule", "DOMAIN-SUFFIX,pick.test,Pick")
 	h.ok(nil, "node", "via", "--name", "solo", "--via", "Pick")
 	h.ok(nil, "group", "select", "--group", "Pick", "--member", "jp")
+	// An override that names the group: a rule, a members change and a
+	// chain. A rename must carry them along, and Delete name them.
+	ovr := `name: Group refs
+scope: all
+rules:
+  prepend: ["DOMAIN-SUFFIX,ovr.test,Pick"]
+groups:
+  members:
+    Pick: {append: [DIRECT]}
+nodes:
+  patch:
+    - {match: "^solo$", via: Pick}
+`
+	if code, out, errs := h.runIn(ovr, "override", "set", "--file", "-"); code != 0 {
+		t.Fatalf("override set: %d %s %s", code, out, errs)
+	}
 
 	var cfg api.GroupConfigList
 	h.ok(&cfg, "group", "config")
@@ -50,7 +66,7 @@ func TestGroupRename(t *testing.T) {
 	for _, c := range dry.Changes {
 		kinds[c.Action+" "+c.Kind+":"+c.Name] = true
 	}
-	for _, want := range []string{"update group:Proxy", "add rule:DOMAIN-SUFFIX,pick.test,Main", "update via:solo"} {
+	for _, want := range []string{"update group:Proxy", "add rule:DOMAIN-SUFFIX,pick.test,Main", "update via:solo", "update override:Group refs"} {
 		if !kinds[want] {
 			t.Errorf("dry run does not list %q: %+v", want, dry.Changes)
 		}
@@ -76,7 +92,7 @@ func TestGroupRename(t *testing.T) {
 		t.Fatal(err)
 	}
 	y := string(b)
-	for _, want := range []string{"name: Main", "DOMAIN-SUFFIX,pick.test,Main", "solo: Main", "- Main"} {
+	for _, want := range []string{"name: Main", "DOMAIN-SUFFIX,pick.test,Main", "solo: Main", "- Main", "DOMAIN-SUFFIX,ovr.test,Main", "Main:", "via: Main"} {
 		if !strings.Contains(y, want) {
 			t.Errorf("profile lacks %q:\n%s", want, y)
 		}
@@ -97,7 +113,8 @@ func TestGroupRename(t *testing.T) {
 	if code == 0 || code == 10 {
 		t.Fatalf("removing a group in use: exit %d %s", code, out)
 	}
-	for _, want := range []string{"group Proxy", "rule DOMAIN-SUFFIX,pick.test,Main", "solo goes via it"} {
+	for _, want := range []string{"group Proxy", "rule DOMAIN-SUFFIX,pick.test,Main", "solo goes via it",
+		"override Group refs: rule DOMAIN-SUFFIX,ovr.test,Main", "override Group refs: changes its members", `override Group refs: nodes matching \"^solo$\" go via it`} {
 		if !strings.Contains(out+errs, want) {
 			t.Errorf("refusal does not name %q: %s %s", want, out, errs)
 		}

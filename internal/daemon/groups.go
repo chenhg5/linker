@@ -108,6 +108,16 @@ func groupNameFree(p *profile.Profile, name, self string) error {
 	if name != self && slices.ContainsFunc(p.Groups, func(x profile.Group) bool { return x.Name == name }) {
 		return errorf(api.CodeConflict, "pick another name", "a group is already named %q", name)
 	}
+	for _, o := range p.Overrides {
+		if o.Groups == nil {
+			continue
+		}
+		for _, x := range append(slices.Clone(o.Groups.Prepend), o.Groups.Append...) {
+			if x.Name == name {
+				return errorf(api.CodeConflict, "pick another name", "override %s adds a group named %q", o.Name, name)
+			}
+		}
+	}
 	return nil
 }
 
@@ -133,6 +143,116 @@ func renameGroupRefs(p *profile.Profile, old, name string) {
 			p.NetworkPolicies[i].Select[name] = m
 		}
 	}
+	for i := range p.Overrides {
+		renameOverrideGroup(&p.Overrides[i], old, name)
+	}
+}
+
+// renameOverrideGroup points what override o says about group old at
+// name: rule policies (prepend, append, and the profile rules it deletes,
+// which are renamed too), the groups whose members it changes, members it
+// adds or deletes, groups it deletes, the members of groups it adds, and
+// chains (via) of the nodes it adds or patches.
+func renameOverrideGroup(o *profile.Override, old, name string) {
+	ren := func(xs []string) {
+		for i, x := range xs {
+			if x == old {
+				xs[i] = name
+			}
+		}
+	}
+	if r := o.Rules; r != nil {
+		for _, lines := range [][]string{r.Prepend, r.Append, r.Delete} {
+			for i, line := range lines {
+				if rule, err := profile.ParseRule(line); err == nil && rule.Policy == old {
+					lines[i] = replacePolicy(line, old, name)
+				}
+			}
+		}
+	}
+	if g := o.Groups; g != nil {
+		ren(g.Delete)
+		for i := range g.Prepend {
+			ren(g.Prepend[i].Proxies)
+		}
+		for i := range g.Append {
+			ren(g.Append[i].Proxies)
+		}
+		if ops, ok := g.Members[old]; ok {
+			delete(g.Members, old)
+			g.Members[name] = ops
+		}
+		for k, ops := range g.Members {
+			ren(ops.Prepend)
+			ren(ops.Append)
+			ren(ops.Delete)
+			g.Members[k] = ops
+		}
+	}
+	if n := o.Nodes; n != nil {
+		for k, v := range n.Via {
+			if v == old {
+				n.Via[k] = name
+			}
+		}
+		for i := range n.Patch {
+			if n.Patch[i].Via == old {
+				n.Patch[i].Via = name
+			}
+		}
+	}
+}
+
+// overrideGroupRefs lists what the overrides in p say about group g, each
+// naming its override.
+func overrideGroupRefs(p *profile.Profile, g string) []string {
+	var refs []string
+	for _, o := range p.Overrides {
+		add := func(format string, args ...any) {
+			refs = append(refs, fmt.Sprintf("override %s: ", o.Name)+fmt.Sprintf(format, args...))
+		}
+		if r := o.Rules; r != nil {
+			for _, lines := range [][]string{r.Prepend, r.Append, r.Delete} {
+				for _, line := range lines {
+					if rule, err := profile.ParseRule(line); err == nil && rule.Policy == g {
+						add("rule %s", line)
+					}
+				}
+			}
+		}
+		if gr := o.Groups; gr != nil {
+			if slices.Contains(gr.Delete, g) {
+				add("deletes it")
+			}
+			if _, ok := gr.Members[g]; ok {
+				add("changes its members")
+			}
+			for _, k := range slices.Sorted(maps.Keys(gr.Members)) {
+				ops := gr.Members[k]
+				if k != g && (slices.Contains(ops.Prepend, g) || slices.Contains(ops.Append, g) || slices.Contains(ops.Delete, g)) {
+					add("member of group %s", k)
+				}
+			}
+			for _, x := range append(slices.Clone(gr.Prepend), gr.Append...) {
+				if slices.Contains(x.Proxies, g) {
+					add("member of group %s", x.Name)
+				}
+			}
+		}
+		if n := o.Nodes; n != nil {
+			for _, k := range slices.Sorted(maps.Keys(n.Via)) {
+				if n.Via[k] == g {
+					add("%s goes via it", k)
+				}
+			}
+			for _, pt := range n.Patch {
+				if pt.Via == g {
+					add("nodes matching %q go via it", pt.Match)
+				}
+			}
+		}
+	}
+	return refs
 }
 
 // GroupConfig returns the profile's policy groups as written, for editing.
@@ -168,7 +288,8 @@ func (s *Service) RemoveGroup(req api.GroupRemove) (api.Change, error) {
 	})
 }
 
-// groupRefs lists what in p refers to group g by name.
+// groupRefs lists what in p refers to group g by name, overrides
+// included (each named).
 func groupRefs(p *profile.Profile, g string) []string {
 	var refs []string
 	for _, o := range p.Groups {
@@ -188,6 +309,7 @@ func groupRefs(p *profile.Profile, g string) []string {
 		}
 	}
 	refs = append(refs, listenerRefs(p, g)...)
+	refs = append(refs, overrideGroupRefs(p, g)...)
 	if p.Global == g {
 		refs = append(refs, "global policy")
 	}
