@@ -73,6 +73,14 @@ func main() {
 	// Windows elevated mode runs a second core in this process: cli.DaemonCore
 	// asks NewCore for it, the same constructor the CLI's daemon uses.
 	cli.NewCore = func() core.Core { return singbox.New() }
+	// `--uninstall` (the uninstall entry's command) removes the install and
+	// exits before a window or the daemon exists (#294).
+	if handled, err := dispatchUninstall(os.Args[1:]); handled {
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if handled, err := dispatchHelper(os.Args[1:]); handled {
 		if err != nil {
 			log.Fatal(err)
@@ -111,6 +119,21 @@ func run() error {
 			log.Printf("crash log: %v", err)
 		}
 		f.Close() // SetCrashOutput keeps its own copy
+	}
+
+	// Windows: the app lives at a fixed install location with a Start menu
+	// shortcut and an uninstall entry (#294). Started from a download or an
+	// old update file, it installs itself there and continues as that copy.
+	if exe, err := os.Executable(); err == nil {
+		if to, err := ensureInstalled(exe, home, isPreview()); err != nil {
+			log.Printf("install: %v", err)
+		} else if to != "" {
+			if err := startInstalled(to); err != nil {
+				log.Printf("install: start installed Linker: %v", err)
+			} else {
+				return nil
+			}
+		}
 	}
 
 	// Restarted by the app itself: wait for the old Linker to quit.

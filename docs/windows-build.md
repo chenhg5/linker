@@ -44,6 +44,39 @@ The check requires Python 3 and inspects the PE architecture/subsystem,
 extracted version fields, execution manifest and all five embedded icon sizes.
 CI checks both executables on both architectures and rejects leftover objects.
 
+## Installing on Windows
+
+The desktop app installs itself to a fixed location the first time a
+downloaded `Linker_v<version>_windows_amd64.exe` runs (#294):
+
+- **Program**: `%LOCALAPPDATA%\Programs\Linker\Linker.exe`. The running
+  executable is copied there (through a temporary file, so a half-written
+  copy never replaces a good one) and the app starts again from that path.
+  Started from an old update file in `%APPDATA%\linker\updates` or from
+  `Downloads`, the same migration happens on that first start.
+- **Start menu**: a `Linker` shortcut in
+  `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Linker.lnk`, pointing
+  at the fixed `Linker.exe`.
+- **Uninstall**: an entry under
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Linker`,
+  shown in Settings → Apps → Installed apps. Its Uninstall runs
+  `"…\Linker.exe" --uninstall`, which removes the shortcut, the uninstall
+  entry, the CLI shim, the installed files and finally itself; the data
+  folder (`%APPDATA%\linker`: profile, subscriptions, logs) is kept.
+- **Updates**: an in-app update replaces the installed `Linker.exe` in
+  place after the old process exits, then deletes the downloaded
+  `Linker_v*.exe` files from `%APPDATA%\linker\updates` (and the
+  installer removes the previous backup). Nothing versioned stays behind.
+- **Login item**: when Linker opened at login, the Run entry is moved to
+  the installed `Linker.exe`, keeping whether it starts hidden (that entry
+  is `dev.linker.app`; the preview build uses its own).
+- **CLI**: `linker` stays at `%USERPROFILE%\.local\bin\linker.exe`; the
+  app never moves or replaces an existing shim. When the download came with
+  the CLI beside the app (the `linker_v<version>_windows_amd64.zip` has
+  `linker-windows-amd64.exe`), a copy is put there if the path is empty.
+- The preview build (`FLAVOR=preview`) is not installed: it keeps to its
+  own folder, data folder and API port, beside the official app.
+
 ## Taskbar jump list
 
 Right-clicking Linker's taskbar button (or a pinned Linker) shows a jump list

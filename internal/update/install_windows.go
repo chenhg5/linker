@@ -39,16 +39,24 @@ func InstallWindows(newExe, exe string, pid int, relaunch bool) error {
 	script := filepath.Join(filepath.Dir(newExe), "install.ps1")
 	started := script + ".started"
 	os.Remove(started)
+	// Once the copy is in place, the downloaded update executable and
+	// older ones in the same folder are stale: the installed Linker.exe
+	// is the one that runs now (#294).
 	body := fmt.Sprintf(`Set-Content -LiteralPath %s -Value $PID
 $exe = %s
 $new = %s
+$updates = Split-Path -Parent $new
 Wait-Process -Id %d -ErrorAction SilentlyContinue
 Remove-Item "$exe.old" -Force -ErrorAction SilentlyContinue
 Move-Item $exe "$exe.old" -Force
-try { Copy-Item $new $exe -Force -ErrorAction Stop; Remove-Item "$exe.old" -Force -ErrorAction SilentlyContinue }
+try {
+  Copy-Item $new $exe -Force -ErrorAction Stop
+  Remove-Item "$exe.old" -Force -ErrorAction SilentlyContinue
+  Get-ChildItem -LiteralPath $updates -Filter '%s' -File -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
+}
 catch { Move-Item "$exe.old" $exe -Force }
 %s
-`, q(started), q(exe), q(newExe), pid, start)
+`, q(started), q(exe), q(newExe), pid, UpdateExePattern, start)
 	if err := os.WriteFile(script, []byte(body), 0o600); err != nil {
 		return err
 	}
