@@ -7,6 +7,7 @@
 package wininstall
 
 import (
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -135,3 +136,69 @@ func containsArg(args []string, arg string) bool {
 // its installation (`Linker.exe --uninstall`, what the uninstall entry
 // runs).
 func IsUninstallArgs(args []string) bool { return containsArg(args, "--uninstall") }
+
+// ProxyPointsAtListen reports whether an OS proxy server ("host:port")
+// points at Linker's listen address. Only a proxy pointing at Linker is
+// Linker's to turn off when uninstalling: another program's proxy is left
+// alone (#287, #294). 127.0.0.1, localhost and ::1 are the same loopback
+// host, and an unspecified listen host (0.0.0.0, ::) means loopback.
+func ProxyPointsAtListen(server, listen string) bool {
+	sh, sp, err := net.SplitHostPort(strings.TrimSpace(server))
+	if err != nil {
+		return false
+	}
+	lh, lp, err := net.SplitHostPort(strings.TrimSpace(listen))
+	if err != nil || sp == "" || sp != lp {
+		return false
+	}
+	loop := func(h string) bool { return h == "127.0.0.1" || h == "localhost" || h == "::1" }
+	if loop(sh) {
+		return loop(lh) || lh == "" || lh == "0.0.0.0" || lh == "::"
+	}
+	return sh == lh
+}
+
+// parseRunCommand reads a Windows Run registry value (the login item):
+// the executable it starts and whether it passes autostart.HiddenArg.
+// The executable is quoted when its path has spaces; unquoted, the first
+// token is the executable.
+func parseRunCommand(cmd string) (exe string, hidden bool, ok bool) {
+	cmd = strings.TrimSpace(cmd)
+	if cmd == "" {
+		return "", false, false
+	}
+	var rest string
+	if strings.HasPrefix(cmd, `"`) {
+		i := strings.Index(cmd[1:], `"`)
+		if i < 0 {
+			return "", false, false
+		}
+		exe, rest = cmd[1:1+i], cmd[2+i:]
+	} else if i := strings.IndexAny(cmd, " \t"); i >= 0 {
+		exe, rest = cmd[:i], cmd[i:]
+	} else {
+		exe = cmd
+	}
+	if exe == "" {
+		return "", false, false
+	}
+	for _, a := range strings.Fields(rest) {
+		if a == hiddenArg {
+			hidden = true
+		}
+	}
+	return exe, hidden, true
+}
+
+// hiddenArg is autostart.HiddenArg, kept here so parsing a Run value can
+// be tested without the autostart package.
+const hiddenArg = "--hidden"
+
+// cliVersionNameIsLinkers decides from the three version-resource strings
+// whether a file is Linker's `linker` CLI: ProductName "Linker",
+// FileDescription "Linker CLI", OriginalFilename "linker.exe". The app
+// has the same ProductName but FileDescription "Linker", and another
+// program's file has its own.
+func cliVersionNameIsLinkers(product, desc, original string) bool {
+	return product == "Linker" && desc == "Linker CLI" && strings.EqualFold(original, "linker.exe")
+}

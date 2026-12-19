@@ -1,6 +1,7 @@
 package main
 
 import (
+	"log"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -43,11 +44,18 @@ func dispatchUninstall(args []string) (bool, error) {
 	}
 	home, err := appHome()
 	if err != nil {
+		nativeAlert(appName(), err.Error())
 		return true, err
 	}
 	exe, err := os.Executable()
 	if err != nil {
+		nativeAlert(appName(), err.Error())
 		return true, err
 	}
-	return true, wininstall.Uninstall(exe, home)
+	if err := uninstallApp(exe, home); err != nil {
+		log.Printf("uninstall: %v", err)
+		nativeAlert(appName(), err.Error())
+		return true, err
+	}
+	return true, nil
 }

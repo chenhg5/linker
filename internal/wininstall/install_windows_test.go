@@ -6,10 +6,14 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/chenhg5/linker/internal/autostart"
+	"github.com/chenhg5/linker/internal/sysproxy"
 )
 
 // testLayout is a layout whose folders are under a temporary directory and
@@ -157,8 +161,10 @@ func TestUninstallRemovesInstall(t *testing.T) {
 	if _, err := os.Stat(l.StartMenuShortcut()); !os.IsNotExist(err) {
 		t.Errorf("shortcut left: %v", err)
 	}
-	if _, err := os.Stat(l.CLIShim()); !os.IsNotExist(err) {
-		t.Errorf("CLI shim left: %v", err)
+	// The shim in this test is not Linker's CLI (no version resource
+	// saying so): it is kept, not deleted as a user-provided file.
+	if _, err := os.Stat(l.CLIShim()); err != nil {
+		t.Errorf("non-Linker CLI shim removed: %v", err)
 	}
 	if _, err := os.Stat(extra); !os.IsNotExist(err) {
 		t.Errorf("stray install file left: %v", err)
@@ -187,5 +193,114 @@ func TestWriteShortcut(t *testing.T) {
 	}
 	if len(b) == 0 {
 		t.Error("shortcut file is empty")
+	}
+}
+
+// TestDisableProxyIfLinkers: the uninstaller turns the system proxy off
+// only when it still points at Linker; another program's proxy is left
+// alone (#287, #294).
+func TestDisableProxyIfLinkers(t *testing.T) {
+	cases := []struct {
+		name     string
+		st       sysproxy.Status
+		listen   string
+		disabled bool
+	}{
+		{"points at Linker", sysproxy.Status{Enabled: true, Server: "127.0.0.1:7890"}, "127.0.0.1:7890", true},
+		{"localhost alias", sysproxy.Status{Enabled: true, Server: "localhost:7890"}, "127.0.0.1:7890", true},
+		{"other program's", sysproxy.Status{Enabled: true, Server: "127.0.0.1:8080"}, "127.0.0.1:7890", false},
+		{"already off", sysproxy.Status{Enabled: false, Server: "127.0.0.1:7890"}, "127.0.0.1:7890", false},
+		{"no listen", sysproxy.Status{Enabled: true, Server: "127.0.0.1:7890"}, "", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			disabled := false
+			off, err := disableProxyIfLinkers(
+				func() (sysproxy.Status, error) { return c.st, nil },
+				func() error { disabled = true; return nil },
+				c.listen)
+			if err != nil {
+				t.Fatalf("disableProxyIfLinkers: %v", err)
+			}
+			if off != c.disabled || disabled != c.disabled {
+				t.Errorf("off=%v disabled=%v, want %v", off, disabled, c.disabled)
+			}
+		})
+	}
+}
+
+// TestRemoveLoginItemIfOurs: the login item Linker set up is removed on
+// uninstall; one pointing at another program is left alone.
+func TestRemoveLoginItemIfOurs(t *testing.T) {
+	old := autostart.Label
+	autostart.Label = "dev.linker.app.test-" + strconv.Itoa(os.Getpid())
+	t.Cleanup(func() {
+		_ = autostart.Set(false, "", false)
+		autostart.Label = old
+	})
+	l := testLayout(t)
+	writeFile(t, l.InstallExe(), "bytes")
+	// Ours: starts the installed Linker (hidden), removed.
+	if err := autostart.Set(true, l.InstallExe(), true); err != nil {
+		t.Fatalf("set login item: %v", err)
+	}
+	removed, err := RemoveLoginItemIfOurs(l, filepath.Join(t.TempDir(), "elsewhere.exe"))
+	if err != nil || !removed {
+		t.Fatalf("RemoveLoginItemIfOurs = (%v, %v), want removed", removed, err)
+	}
+	if on, _ := autostart.Enabled(); on {
+		t.Error("login item still enabled after removal")
+	}
+	// Another program's: kept.
+	other := filepath.Join(t.TempDir(), "other.exe")
+	if err := autostart.Set(true, other, false); err != nil {
+		t.Fatalf("set other login item: %v", err)
+	}
+	removed, err = RemoveLoginItemIfOurs(l, l.InstallExe())
+	if err != nil || removed {
+		t.Fatalf("RemoveLoginItemIfOurs(other) = (%v, %v), want kept", removed, err)
+	}
+	if on, _ := autostart.Enabled(); !on {
+		t.Error("another program's login item removed")
+	}
+}
+
+// TestRemoveCLIShimIfOurs: a CLI shim that is not Linker's CLI is kept.
+func TestRemoveCLIShimIfOurs(t *testing.T) {
+	l := testLayout(t)
+	if removed, err := RemoveCLIShimIfOurs(l); err != nil || removed {
+		t.Fatalf("missing shim: (%v, %v), want (false, nil)", removed, err)
+	}
+	writeFile(t, l.CLIShim(), "the person's own linker.exe")
+	if CLIShimIsLinkers(l.CLIShim()) {
+		t.Fatal("a text file taken for Linker's CLI")
+	}
+	removed, err := RemoveCLIShimIfOurs(l)
+	if err != nil || removed {
+		t.Fatalf("RemoveCLIShimIfOurs = (%v, %v), want the user's file kept", removed, err)
+	}
+	if _, err := os.Stat(l.CLIShim()); err != nil {
+		t.Errorf("user's CLI shim deleted: %v", err)
+	}
+}
+
+// TestFileVersionStringReadsSystemBinary checks the version-resource
+// reader on a binary Windows ships: its description is not empty, and it
+// is not mistaken for Linker's CLI.
+func TestFileVersionStringReadsSystemBinary(t *testing.T) {
+	root := os.Getenv("SystemRoot")
+	if root == "" {
+		root = `C:\Windows`
+	}
+	p := filepath.Join(root, "System32", "notepad.exe")
+	if _, err := os.Stat(p); err != nil {
+		t.Skip("no notepad.exe")
+	}
+	desc, err := fileVersionString(p, "FileDescription")
+	if err != nil || desc == "" {
+		t.Fatalf("fileVersionString(notepad) = %q, %v", desc, err)
+	}
+	if CLIShimIsLinkers(p) {
+		t.Error("notepad.exe taken for Linker's CLI")
 	}
 }

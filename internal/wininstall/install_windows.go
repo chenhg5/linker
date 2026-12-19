@@ -12,10 +12,13 @@ import (
 	"path/filepath"
 	"strings"
 	"syscall"
+	"unsafe"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/chenhg5/linker/internal/autostart"
+	"github.com/chenhg5/linker/internal/sysproxy"
 	"github.com/chenhg5/linker/internal/update"
 	"github.com/chenhg5/linker/internal/version"
 )
@@ -99,13 +102,19 @@ func Uninstall(exe, home string) error {
 func uninstall(l Layout, exe string, removeSelf bool) error {
 	var errs []error
 	if l.Valid() {
+		// The login item this Linker set up goes with it.
+		if _, err := RemoveLoginItemIfOurs(l, exe); err != nil {
+			errs = append(errs, fmt.Errorf("login item: %w", err))
+		}
 		if err := os.Remove(l.StartMenuShortcut()); err != nil && !os.IsNotExist(err) {
 			errs = append(errs, fmt.Errorf("shortcut: %w", err))
 		}
 		if err := removeUninstallEntry(l); err != nil {
 			errs = append(errs, fmt.Errorf("uninstall entry: %w", err))
 		}
-		if err := os.Remove(l.CLIShim()); err != nil && !os.IsNotExist(err) {
+		// Only Linker's own CLI shim is removed; a file the person put
+		// there themselves is kept.
+		if _, err := RemoveCLIShimIfOurs(l); err != nil {
 			errs = append(errs, fmt.Errorf("CLI shim: %w", err))
 		}
 		// Everything in the install folder except the running executable.
@@ -125,6 +134,181 @@ func uninstall(l Layout, exe string, removeSelf bool) error {
 		}
 	}
 	return errors.Join(errs...)
+}
+
+// DisableProxyIfLinkers turns the Windows system proxy off when it still
+// points at Linker (listen, host:port): the uninstaller only cleans up
+// what Linker set up, and another program's proxy is left alone (#287,
+// #294). It returns whether it turned the proxy off.
+func DisableProxyIfLinkers(listen string) (bool, error) {
+	return disableProxyIfLinkers(sysproxy.Get, sysproxy.Disable, listen)
+}
+
+// disableProxyIfLinkers is DisableProxyIfLinkers with the system proxy
+// reading and writing supplied, so it can be tested without touching the
+// user's settings.
+func disableProxyIfLinkers(get func() (sysproxy.Status, error), disable func() error, listen string) (bool, error) {
+	if listen == "" {
+		return false, nil
+	}
+	st, err := get()
+	if err != nil {
+		return false, err
+	}
+	if !st.Enabled || !ProxyPointsAtListen(st.Server, listen) {
+		return false, nil
+	}
+	if err := disable(); err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// loginEntryTarget reads Linker's login item (the Run value) and returns
+// the executable it starts and whether it starts hidden. ok is false
+// when there is no entry.
+func loginEntryTarget() (exe string, hidden, ok bool) {
+	k, err := registry.OpenKey(registry.CURRENT_USER, `Software\Microsoft\Windows\CurrentVersion\Run`, registry.QUERY_VALUE)
+	if err != nil {
+		return "", false, false
+	}
+	defer k.Close()
+	v, _, err := k.GetStringValue(autostart.Label)
+	if err != nil {
+		return "", false, false
+	}
+	return parseRunCommand(v)
+}
+
+// RemoveLoginItemIfOurs removes Linker's login item when it starts this
+// Linker (exe) or the installed Linker.exe. Someone else's program in
+// Linker's value, or a login item of another app, is left alone.
+func RemoveLoginItemIfOurs(l Layout, exe string) (bool, error) {
+	target, _, ok := loginEntryTarget()
+	if !ok {
+		return false, nil
+	}
+	if !SamePath(target, exe) && !(l.Valid() && SamePath(target, l.InstallExe())) {
+		return false, nil
+	}
+	if err := autostart.Set(false, exe, false); err != nil {
+		return true, err
+	}
+	return true, nil
+}
+
+// CLIShimIsLinkers reports whether the file at path is Linker's `linker`
+// CLI, by its embedded version resource (not by its name). A file without
+// version information, or one that is not Linker's CLI, is not ours to
+// delete.
+func CLIShimIsLinkers(path string) bool {
+	fi, err := os.Stat(path)
+	if err != nil || fi.IsDir() {
+		return false
+	}
+	product, err := fileVersionString(path, "ProductName")
+	if err != nil {
+		return false
+	}
+	desc, err := fileVersionString(path, "FileDescription")
+	if err != nil {
+		return false
+	}
+	original, err := fileVersionString(path, "OriginalFilename")
+	if err != nil {
+		return false
+	}
+	return cliVersionNameIsLinkers(product, desc, original)
+}
+
+// RemoveCLIShimIfOurs removes ~/.local/bin/linker.exe only when it is
+// Linker's CLI (CLIShimIsLinkers); a shim the person made or another
+// program's file stays.
+func RemoveCLIShimIfOurs(l Layout) (bool, error) {
+	shim := l.CLIShim()
+	if !l.Valid() {
+		return false, nil
+	}
+	if _, err := os.Stat(shim); err != nil {
+		return false, nil
+	}
+	if !CLIShimIsLinkers(shim) {
+		return false, nil
+	}
+	if err := os.Remove(shim); err != nil {
+		return true, err
+	}
+	return true, nil
+}
+
+var (
+	versionDLL                  = windows.NewLazySystemDLL("version.dll")
+	procGetFileVersionInfoSizeW = versionDLL.NewProc("GetFileVersionInfoSizeW")
+	procGetFileVersionInfoW     = versionDLL.NewProc("GetFileVersionInfoW")
+	procVerQueryValueW          = versionDLL.NewProc("VerQueryValueW")
+)
+
+// fileVersionString reads one string from a PE file's version resource
+// (for example FileDescription).
+func fileVersionString(path, key string) (string, error) {
+	p, err := windows.UTF16PtrFromString(path)
+	if err != nil {
+		return "", err
+	}
+	var ignored uint32
+	size, _, callErr := procGetFileVersionInfoSizeW.Call(uintptr(unsafe.Pointer(p)), uintptr(unsafe.Pointer(&ignored)))
+	if size == 0 {
+		if callErr != syscall.Errno(0) {
+			return "", callErr
+		}
+		return "", errors.New("no version information")
+	}
+	buf := make([]byte, size)
+	ok, _, callErr := procGetFileVersionInfoW.Call(uintptr(unsafe.Pointer(p)), 0, size, uintptr(unsafe.Pointer(&buf[0])))
+	if ok == 0 {
+		return "", callErr
+	}
+	// The version resource holds one string table per language and code
+	// page; the translation table lists them.
+	trans, _, err := queryVersion(buf, `\VarFileInfo\Translation`)
+	if err != nil || len(trans) < 4 {
+		return "", errors.New("no version translation table")
+	}
+	for i := 0; i+4 <= len(trans); i += 4 {
+		lang := uint16(trans[i]) | uint16(trans[i+1])<<8
+		cp := uint16(trans[i+2]) | uint16(trans[i+3])<<8
+		sub := fmt.Sprintf(`\StringFileInfo\%04x%04x\%s`, lang, cp, key)
+		b, _, err := queryVersion(buf, sub)
+		if err != nil || len(b) < 2 {
+			continue
+		}
+		u := make([]uint16, 0, len(b)/2)
+		for j := 0; j+1 < len(b); j += 2 {
+			c := uint16(b[j]) | uint16(b[j+1])<<8
+			if c == 0 {
+				break
+			}
+			u = append(u, c)
+		}
+		return windows.UTF16ToString(u), nil
+	}
+	return "", fmt.Errorf("version resource has no %s", key)
+}
+
+// queryVersion returns the bytes VerQueryValue points at inside a loaded
+// version resource.
+func queryVersion(buf []byte, sub string) ([]byte, uint32, error) {
+	sp, err := windows.UTF16PtrFromString(sub)
+	if err != nil {
+		return nil, 0, err
+	}
+	var ptr unsafe.Pointer
+	var n uint32
+	ok, _, callErr := procVerQueryValueW.Call(uintptr(unsafe.Pointer(&buf[0])), uintptr(unsafe.Pointer(sp)), uintptr(unsafe.Pointer(&ptr)), uintptr(unsafe.Pointer(&n)))
+	if ok == 0 || ptr == nil {
+		return nil, 0, callErr
+	}
+	return unsafe.Slice((*byte)(ptr), n), n, nil
 }
 
 // removeSelfAfterExit deletes the executable once the process has ended.

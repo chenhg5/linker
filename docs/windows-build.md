@@ -60,9 +60,22 @@ downloaded `Linker_v<version>_windows_amd64.exe` runs (#294):
 - **Uninstall**: an entry under
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Uninstall\Linker`,
   shown in Settings → Apps → Installed apps. Its Uninstall runs
-  `"…\Linker.exe" --uninstall`, which removes the shortcut, the uninstall
-  entry, the CLI shim, the installed files and finally itself; the data
-  folder (`%APPDATA%\linker`: profile, subscriptions, logs) is kept.
+  `"…\Linker.exe" --uninstall`, which removes what the app set up:
+  1. a running Linker for this profile is asked to quit through its API
+     (the same path a second launch uses) and waited for; if it does not
+     quit, the person is asked to quit it and nothing is deleted;
+  2. the system proxy is turned off only when it still points at
+     Linker's listen address; another program's proxy is left alone;
+  3. the login item is removed when it starts this Linker;
+  4. the Linker Helper service (enhanced mode), when installed, is
+     removed — it needs administrator rights, so from a normal account
+     the person is told to run `"…\Linker.exe" --uninstall-helper` in an
+     administrator terminal;
+  5. the Start menu shortcut, the uninstall entry, `~/.local/bin/linker.exe`
+     (only when its version resource says it is Linker's CLI; a shim the
+     person put there stays), the installed files and finally the running
+     executable are removed. The data folder (`%APPDATA%\linker`:
+     profile, subscriptions, logs) is kept.
 - **Updates**: an in-app update replaces the installed `Linker.exe` in
   place after the old process exits, then deletes the downloaded
   `Linker_v*.exe` files from `%APPDATA%\linker\updates` (and the

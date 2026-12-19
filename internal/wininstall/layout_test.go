@@ -62,3 +62,73 @@ func TestIsUninstallArgs(t *testing.T) {
 		t.Error("--uninstall beside other arguments not recognised")
 	}
 }
+
+func TestProxyPointsAtListen(t *testing.T) {
+	yes := [][2]string{
+		{"127.0.0.1:7890", "127.0.0.1:7890"},
+		{"localhost:7890", "127.0.0.1:7890"},
+		{"127.0.0.1:7890", "localhost:7890"},
+		{"[::1]:7890", "127.0.0.1:7890"},
+		{"127.0.0.1:7890", "0.0.0.0:7890"},
+		{"127.0.0.1:7890", ":7890"},
+		{"10.0.0.5:7890", "10.0.0.5:7890"},
+	}
+	for _, c := range yes {
+		if !ProxyPointsAtListen(c[0], c[1]) {
+			t.Errorf("ProxyPointsAtListen(%q, %q) = false, want true", c[0], c[1])
+		}
+	}
+	no := [][2]string{
+		{"127.0.0.1:7891", "127.0.0.1:7890"}, // another port
+		{"127.0.0.1:8080", "127.0.0.1:7890"}, // another program's proxy
+		{"10.0.0.9:7890", "127.0.0.1:7890"},  // another host
+		{"", "127.0.0.1:7890"},
+		{"proxy.example:7890", "127.0.0.1:7890"},
+		{"127.0.0.1", "127.0.0.1:7890"},
+		{"127.0.0.1:7890", ""},
+	}
+	for _, c := range no {
+		if ProxyPointsAtListen(c[0], c[1]) {
+			t.Errorf("ProxyPointsAtListen(%q, %q) = true, want false", c[0], c[1])
+		}
+	}
+}
+
+func TestParseRunCommand(t *testing.T) {
+	cases := []struct {
+		cmd    string
+		exe    string
+		hidden bool
+		ok     bool
+	}{
+		{`"C:\Users\Me\AppData\Local\Programs\Linker\Linker.exe"`, `C:\Users\Me\AppData\Local\Programs\Linker\Linker.exe`, false, true},
+		{`"C:\Users\Me\AppData\Local\Programs\Linker\Linker.exe" --hidden`, `C:\Users\Me\AppData\Local\Programs\Linker\Linker.exe`, true, true},
+		{`C:\Tools\Linker.exe --hidden`, `C:\Tools\Linker.exe`, true, true},
+		{`C:\Tools\Linker.exe`, `C:\Tools\Linker.exe`, false, true},
+		{`"C:\Program Files\Linker\Linker.exe" --hidden `, `C:\Program Files\Linker\Linker.exe`, true, true},
+		{``, "", false, false},
+		{`"unterminated`, "", false, false},
+	}
+	for _, c := range cases {
+		exe, hidden, ok := parseRunCommand(c.cmd)
+		if exe != c.exe || hidden != c.hidden || ok != c.ok {
+			t.Errorf("parseRunCommand(%q) = (%q, %v, %v), want (%q, %v, %v)", c.cmd, exe, hidden, ok, c.exe, c.hidden, c.ok)
+		}
+	}
+}
+
+func TestCLIVersionIsLinkers(t *testing.T) {
+	if !cliVersionNameIsLinkers("Linker", "Linker CLI", "linker.exe") {
+		t.Error("the CLI's own version strings not recognised")
+	}
+	for _, c := range [][3]string{
+		{"Linker", "Linker", "Linker.exe"},    // the app, not the CLI
+		{"Other", "Linker CLI", "linker.exe"}, // another product
+		{"Linker", "Linker CLI", "other.exe"}, // not Linker's CLI name
+		{"", "", ""},
+	} {
+		if cliVersionNameIsLinkers(c[0], c[1], c[2]) {
+			t.Errorf("cliVersionNameIsLinkers(%q, %q, %q) = true, want false", c[0], c[1], c[2])
+		}
+	}
+}
