@@ -40,8 +40,27 @@
     ],
     "servers": [
       {
-        "tag": "dns-direct",
+        "tag": "dns-direct-dhcp",
         "type": "dhcp"
+      },
+      {
+        "server": "223.5.5.5",
+        "tag": "dns-direct-fallback1",
+        "type": "udp"
+      },
+      {
+        "server": "1.1.1.1",
+        "tag": "dns-direct-fallback2",
+        "type": "udp"
+      },
+      {
+        "servers": [
+          "dns-direct-dhcp",
+          "dns-direct-fallback1",
+          "dns-direct-fallback2"
+        ],
+        "tag": "dns-direct",
+        "type": "linker-dns-fallback"
       },
       {
         "detour": "Proxy",

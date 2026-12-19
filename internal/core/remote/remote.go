@@ -312,6 +312,14 @@ func Handler(c core.Core) http.Handler {
 		}
 		return d.QueryDNS(r.Context(), q.Name, q.Type)
 	})
+	// Read-only: how the direct DNS server's first server answers.
+	h("/dns-health", func(r *http.Request) (any, error) {
+		d, ok := c.(core.DNSHealthReporter)
+		if !ok {
+			return core.DNSHealth{}, nil
+		}
+		return d.DNSHealth()
+	})
 	h("/download", func(r *http.Request) (any, error) {
 		var q fetchReq
 		if err := dec(r, &q); err != nil {
@@ -580,14 +588,30 @@ func (c *Client) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSRes
 	return &d, nil
 }
 
+// DNSHealth implements core.DNSHealthReporter. A Helper from before it
+// reports nothing (no fallback known).
+func (c *Client) DNSHealth() (core.DNSHealth, error) {
+	var h core.DNSHealth
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if err := c.call(ctx, "/dns-health", struct{}{}, &h); err != nil {
+		if errors.Is(err, errNoPath) {
+			return core.DNSHealth{}, nil
+		}
+		return core.DNSHealth{}, err
+	}
+	return h, nil
+}
+
 var (
-	_ core.DNSResolver = (*Client)(nil)
-	_ core.Core        = (*Client)(nil)
-	_ core.Stats       = (*Client)(nil)
-	_ core.History     = (*Client)(nil)
-	_ core.Fetcher     = (*Client)(nil)
-	_ core.Downloader  = (*Client)(nil)
-	_ core.Prober      = (*Client)(nil)
+	_ core.DNSHealthReporter = (*Client)(nil)
+	_ core.DNSResolver       = (*Client)(nil)
+	_ core.Core              = (*Client)(nil)
+	_ core.Stats             = (*Client)(nil)
+	_ core.History           = (*Client)(nil)
+	_ core.Fetcher           = (*Client)(nil)
+	_ core.Downloader        = (*Client)(nil)
+	_ core.Prober            = (*Client)(nil)
 )
 
 // NetworkState retrieves only the helper's own network-change journal.

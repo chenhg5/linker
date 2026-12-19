@@ -90,6 +90,10 @@ type Status struct {
 	// use Linker's address go through it). Empty when Linker is off, on a
 	// server or router, and on phones.
 	Capture string `json:"capture,omitempty"`
+	// DirectDNS is how the direct DNS server answers when it falls back:
+	// in enhanced or gateway mode, "system" asks the network's DNS server
+	// (DHCP) with public servers behind it (#290). Absent otherwise.
+	DirectDNS *DirectDNS `json:"direct_dns,omitempty"`
 	// TUNNeedsAdmin: the profile wants enhanced mode, but this Windows app
 	// is not elevated, so the core is running in normal mode. The app shows
 	// a "Restart as administrator" action; there is no Helper on Windows.
@@ -1746,3 +1750,13 @@ const (
 	CaptureSystemProxy = "system_proxy"
 	CaptureNone        = "none"
 )
+
+// DirectDNS is Status.DirectDNS.
+type DirectDNS struct {
+	// Failing: the network's DNS server missed its last few lookups, so
+	// the fallback servers answer (Fallbacks) since Since.
+	Failing         bool      `json:"failing,omitempty"`
+	Since           time.Time `json:"since,omitzero"`
+	Fallbacks       []string  `json:"fallbacks"`
+	FallbackAnswers int64     `json:"fallback_answers,omitempty"`
+}

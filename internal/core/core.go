@@ -263,6 +263,27 @@ type DNSRecord struct {
 	Data string `json:"data"`
 }
 
+// DNSHealthReporter is implemented by cores whose direct DNS server can
+// fall back (TypeDNSFallback): they say whether its first server answers.
+type DNSHealthReporter interface {
+	DNSHealth() (DNSHealth, error)
+}
+
+// DNSHealth is how the direct DNS server's first server (the network's,
+// from DHCP) has been answering. Zero when the core has no fallback
+// server (direct DNS is set explicitly, or enhanced mode is off).
+type DNSHealth struct {
+	// Fallback: the direct DNS server has fallback servers.
+	Fallback bool `json:"fallback,omitempty"`
+	// Failing: its first server missed its last few lookups, so the
+	// fallback servers answered them. Since is when that began.
+	Failing bool      `json:"failing,omitempty"`
+	Since   time.Time `json:"since,omitzero"`
+	// FallbackAnswers counts lookups a fallback server answered since the
+	// core started.
+	FallbackAnswers int64 `json:"fallback_answers,omitempty"`
+}
+
 // GroupProber is a Core that can probe one destination through every
 // member of a smart group (linker group probe).
 type GroupProber interface {

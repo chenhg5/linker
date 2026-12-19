@@ -264,6 +264,14 @@ func (d *Core) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSRespo
 	return nil, errors.New("this core cannot answer DNS queries")
 }
 
+// DNSHealth implements core.DNSHealthReporter on the core in use.
+func (d *Core) DNSHealth() (core.DNSHealth, error) {
+	if r, ok := d.cur().(core.DNSHealthReporter); ok {
+		return r.DNSHealth()
+	}
+	return core.DNSHealth{}, nil
+}
+
 // NetworkState remains readable after stopping enhanced mode.
 func (d *Core) NetworkState() (json.RawMessage, error) {
 	if n, ok := d.Remote.(interface {

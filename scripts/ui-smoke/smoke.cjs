@@ -872,6 +872,44 @@ async function interactions(browser, base, api, shots) {
       if (await page.locator("main [data-capture-notice]").count()) throw new Error("notice shown where there is no system proxy");
     });
 
+    await step(page, problems, shots, "Home: the network check says when the network's DNS server stopped answering and public servers took over", async () => {
+      // As in enhanced mode on a network whose router DNS is down (#290):
+      // the status is stubbed; this run is not in enhanced mode.
+      const stub = async (route) => {
+        const res = await route.fetch();
+        const st = await res.json();
+        st.running = true;
+        st.direct_dns = { failing: true, since: new Date(Date.now() - 120000).toISOString(), fallbacks: ["223.5.5.5", "1.1.1.1"], fallback_answers: 12 };
+        await route.fulfill({ response: res, json: st });
+      };
+      await page.route("**/v1/status", stub);
+      try {
+        await go("home");
+        const row = page.locator("main [data-dns-down]");
+        await row.waitFor({ timeout: 8000 });
+        const text = (await row.textContent()) || "";
+        if (!text.includes("Network's DNS server") || !text.includes("223.5.5.5, 1.1.1.1")) throw new Error(`DNS row: ${text}`);
+        for (const theme of THEMES) {
+          const shot = await newPage(browser, base, theme, 1100, () => `dns down ${theme}`);
+          try {
+            await shot.page.route("**/v1/status", stub);
+            await shot.page.reload();
+            await shot.page.locator("main [data-dns-down]").waitFor({ timeout: 8000 });
+            await sleep(300);
+            await shot.page.screenshot({ path: path.join(shots, `home-dns-down-${theme}.png`) });
+          } finally {
+            await shot.ctx.close();
+          }
+        }
+      } finally {
+        await page.unroute("**/v1/status", stub);
+      }
+      await page.reload();
+      await page.waitForSelector("main h1");
+      await sleep(500);
+      if (await page.locator("main [data-dns-down]").count()) throw new Error("DNS warning without a failing DNS server");
+    });
+
     await step(page, problems, shots, "Home: a status chip opens Settings at its row and flashes it", async () => {
       for (const key of ["ipv6", "lan", "dns"]) {
         await go("home");

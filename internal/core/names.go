@@ -13,12 +13,21 @@ const (
 	TUNIPv4Address = "172.19.0.1"
 	TUNIPv6Address = "fdfe:dcba:9876::1"
 
+	// DNS servers a DHCP server falls back to in enhanced mode (#290):
+	// AliDNS answers fast in mainland China, Cloudflare elsewhere; both
+	// are asked at once, so the nearer one wins.
+	FallbackDNS1 = "223.5.5.5"
+	FallbackDNS2 = "1.1.1.1"
+
 	// Linker's own sing-box outbound types, which only the embedded core
 	// registers.
-	TypeLoadBalance     = "linker-load-balance"
-	TypeFallback        = "linker-fallback"
-	TypeSmart           = "linker-smart"
-	TypeTailscaleDNS    = "linker-tailscale-dns"
+	TypeLoadBalance  = "linker-load-balance"
+	TypeFallback     = "linker-fallback"
+	TypeSmart        = "linker-smart"
+	TypeTailscaleDNS = "linker-tailscale-dns"
+	// TypeDNSFallback asks its first server, and its other servers when the
+	// first does not answer in time (core/singbox dnsfallback.go).
+	TypeDNSFallback     = "linker-dns-fallback"
 	TypeTailscaleDirect = "linker-tailscale-direct"
 
 	// Deferred DIRECT resolves only after the route matcher has chosen

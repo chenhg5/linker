@@ -2862,6 +2862,9 @@ func humanStatus(w io.Writer, v any) {
 		}
 		fmt.Fprintf(w, "system proxy %s\n", sp)
 	}
+	if d := s.DirectDNS; d != nil && d.Failing {
+		fmt.Fprintf(w, "note: the network's DNS server is not answering (since %s); direct lookups use %s instead. Check the router, or set one: linker settings set --dns-direct %s\n", d.Since.Local().Format("15:04"), strings.Join(d.Fallbacks, " and "), d.Fallbacks[0])
+	}
 	if s.Capture == api.CaptureNone && s.SystemProxy != nil {
 		fmt.Fprintf(w, "note: neither the system proxy nor enhanced mode sends traffic to Linker; only apps set to use %s go through it (linker sysproxy enable, or linker tun on)\n", s.Listen)
 	}
