@@ -698,6 +698,10 @@
 "req.age" = "Age";
 "req.all" = "All";
 "req.app" = "App";
+"req.appCounts" = "{open} open · {n, plural, one {# request} other {# requests}}";
+"req.appOpenList" = "Show {app}'s connections";
+"req.appTotal" = "total";
+"req.appsNote" = "Per app: open connections, speed now, and the data of the requests shown";
 "req.close" = "Close connection";
 "req.closeAll" = "Close all";
 "req.closeDetails" = "Close details";
@@ -736,6 +740,9 @@
 "req.shown" = "{n} of {total, plural, one {# request} other {# requests}}";
 "req.siteFrom" = "From now on, {site} goes…";
 "req.siteHint" = "Saved as a site rule (also on the Sites page). Default follows your rules.";
+"req.sortSpeed" = "Speed";
+"req.sortTotal" = "Total";
+"req.speedNow" = "Speed now (upload, download)";
 "req.started" = "Started";
 "req.state" = "Status";
 "req.subtitle" = "Every connection: which app, which rule, which line — open now and the last 1000 closed.";
@@ -744,6 +751,8 @@
 "req.traffic" = "Traffic";
 "req.unknownApp" = "Unknown app";
 "req.viaDirect" = "Direct";
+"req.viewApps" = "By app";
+"req.viewList" = "Connections";
 "rules.add" = "Add to top";
 "rules.addBtn" = "Add rule";
 "rules.addCond" = "Add condition";

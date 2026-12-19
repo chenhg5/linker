@@ -257,6 +257,8 @@ type Service struct {
 	update    updateState
 	core      core.Core
 	sys       SystemProxy
+	// connSpeed: each open connection's live speed (sampleUsage feeds it).
+	connSpeed connSpeed
 	// proxyReapplied: when checkSystemProxy turned the OS proxy back on.
 	proxyReapplied []time.Time
 	http           *http.Client

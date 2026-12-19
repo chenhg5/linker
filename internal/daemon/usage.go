@@ -227,6 +227,7 @@ func (s *Service) sampleUsage(now time.Time) {
 	if st, ok := s.core.(core.Stats); ok && s.core.Running() {
 		if conns, err := st.Connections(); err == nil {
 			sampled = true
+			s.connSpeed.observe(conns, now)
 			for _, c := range conns {
 				step(c)
 				u.last[c.ID] = [2]int64{max(c.Upload, u.last[c.ID][0]), max(c.Download, u.last[c.ID][1])}
@@ -248,6 +249,9 @@ func (s *Service) sampleUsage(now time.Time) {
 	// sample would count all of an open connection again.
 	if !sampled && s.core.Running() {
 		return
+	}
+	if !sampled {
+		s.connSpeed.forgetAll() // the core is off: nothing is open
 	}
 	// Connections gone without a close report (the core stopped) are
 	// counted up to their last sample.

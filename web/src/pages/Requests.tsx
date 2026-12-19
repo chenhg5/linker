@@ -1,12 +1,12 @@
 import { changeText, connFailure } from "../errors";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
-import { ArrowRight, Layers, Pause, Play, Radio, Sparkles, Split, X } from "lucide-react";
+import { ArrowRight, ChevronRight, Layers, Pause, Play, Radio, Sparkles, Split, X } from "lucide-react";
 import { collapseRequests, matchQuery, parseQuery } from "../requests";
 import { api, type Request } from "../api";
 import { useApp } from "../state";
 import { useT, type T } from "../i18n";
-import { age, bytes, siteOf } from "../format";
-import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
+import { age, bytes, siteOf, speed } from "../format";
+import { Empty, PageHeader, PageLoad, Segmented, usePoll, useToast } from "../components/ui";
 import { ActiveFilters, count, FilterChips, FilterPopover, FilterSection, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
 import { RouteDialog } from "../components/RouteDialog";
 import { askAssistant } from "../components/Assistant";
@@ -84,6 +84,10 @@ export default function Requests() {
   // resumed; repeats next to each other fold into one row with ×N.
   const [paused, setPaused] = useState(false);
   const [fold, setFold] = useStored("linker.req.fold", "on", (v) => v === "on" || v === "off");
+  // Connections lists each request; By app sums them per app with live
+  // speeds, fastest first, and a click opens that app's connections.
+  const [view, setView] = useStored("linker.req.view", "list", (v) => v === "list" || v === "apps");
+  const [appSort, setAppSort] = useStored("linker.req.appSort", "speed", (v) => v === "speed" || v === "total");
   const { data, error, reload } = usePoll(() => api.requests({ limit: 1000 }), 1500, paused);
   // Search and filters, remembered on this device. State is always shown;
   // app, line and rule are in the Filters popover.
@@ -157,7 +161,16 @@ export default function Requests() {
   return (
     <>
       <PageHeader title={t("req.title")} subtitle={t("req.subtitle")}>
-        <button
+        <Segmented
+          compact
+          value={view as "list" | "apps"}
+          onChange={setView}
+          options={[
+            { value: "list", label: t("req.viewList") },
+            { value: "apps", label: t("req.viewApps") },
+          ]}
+        />
+        {view === "list" && <button
           className={`btn-ghost whitespace-nowrap ${fold === "on" ? "text-accent-ink" : ""}`}
           aria-pressed={fold === "on"}
           title={t("req.foldHint")}
@@ -165,7 +178,7 @@ export default function Requests() {
           data-testid="req-fold"
         >
           <Layers size={14} /> {t("req.fold")}
-        </button>
+        </button>}
         <button className="btn-ghost whitespace-nowrap" aria-pressed={paused} onClick={() => setPaused(!paused)} data-testid="req-pause">
           {paused ? <Play size={14} /> : <Pause size={14} />} {paused ? t("req.resume") : t("req.pause")}
         </button>
@@ -215,6 +228,8 @@ export default function Requests() {
         <div className="min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
           {!data ? (
             <PageLoad error={error} onRetry={reload} />
+          ) : view === "apps" && matched.length > 0 ? (
+            <AppList rows={matched} sort={appSort as "speed" | "total"} onSort={setAppSort} onPick={(a) => (setApp(a), setView("list"))} />
           ) : rows.length === 0 ? (
             <Empty icon={<Radio size={28} />} title={all.length ? t("req.noMatch") : t("req.empty")}>
               {all.length ? t("req.noMatchHint") : running ? t("req.emptyOn") : t("req.emptyOff")}
@@ -271,6 +286,7 @@ const Row = memo(
                 </span>
               )}
               {r.active && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-good" title={t("req.active")} />}
+              {r.active && ((r.up_bps ?? 0) > 0 || (r.down_bps ?? 0) > 0) && <LiveSpeed up={r.up_bps ?? 0} down={r.down_bps ?? 0} />}
               {r.error && (
                 <span className="shrink-0 rounded bg-bad/15 px-1 text-[10.5px] text-bad" title={connFailure(r, t)?.text}>
                   {t("req.failed")}
@@ -475,5 +491,97 @@ function Detail({
         )}
       </div>
     </aside>
+  );
+}
+
+// LiveSpeed is an open connection's current upload and download speed.
+function LiveSpeed({ up, down }: { up: number; down: number }) {
+  const { t } = useT();
+  return (
+    <span className="shrink-0 font-mono text-[10.5px] tabular-nums text-muted" title={t("req.speedNow")} data-testid="req-speed">
+      ↑{speed(up)} ↓{speed(down)}
+    </span>
+  );
+}
+
+type AppRow = { app: string; active: number; requests: number; up: number; down: number; upBps: number; downBps: number };
+
+// AppList sums the requests the filters leave by app: open connections,
+// live speed (the open ones' speeds added up) and bytes. Sorted by speed
+// (then open connections, then bytes) or by bytes.
+function AppList({ rows, sort, onSort, onPick }: { rows: Request[]; sort: "speed" | "total"; onSort: (v: "speed" | "total") => void; onPick: (app: string) => void }) {
+  const { t } = useT();
+  const apps = useMemo(() => {
+    const by = new Map<string, AppRow>();
+    for (const r of rows) {
+      const k = r.app ?? "";
+      let a = by.get(k);
+      if (!a) by.set(k, (a = { app: k, active: 0, requests: 0, up: 0, down: 0, upBps: 0, downBps: 0 }));
+      a.requests++;
+      a.up += r.upload;
+      a.down += r.download;
+      if (r.active) {
+        a.active++;
+        a.upBps += r.up_bps ?? 0;
+        a.downBps += r.down_bps ?? 0;
+      }
+    }
+    const total = (a: AppRow) => a.up + a.down;
+    const now = (a: AppRow) => a.upBps + a.downBps;
+    return [...by.values()].sort((a, b) =>
+      sort === "total" ? total(b) - total(a) || now(b) - now(a) : now(b) - now(a) || b.active - a.active || total(b) - total(a),
+    );
+  }, [rows, sort]);
+  return (
+    <div className="space-y-2" data-testid="req-apps">
+      <div className="flex items-center justify-between gap-3 text-[12px] text-muted">
+        <span>{t("req.appsNote")}</span>
+        <Segmented
+          compact
+          value={sort}
+          onChange={onSort}
+          options={[
+            { value: "speed", label: t("req.sortSpeed") },
+            { value: "total", label: t("req.sortTotal") },
+          ]}
+        />
+      </div>
+      <div className="card overflow-hidden" role="list">
+        {apps.map((a) => (
+          <button
+            key={a.app}
+            role="listitem"
+            onClick={() => onPick(a.app)}
+            title={t("req.appOpenList", { app: a.app || t("req.unknownApp") })}
+            className="flex w-full items-center gap-3 border-b border-line/60 py-2.5 pl-4 pr-4 text-left last:border-0 hover:bg-fg/[0.02]"
+            data-req-app={a.app}
+          >
+            <AppBadge app={a.app} />
+            <div className="min-w-0 flex-1">
+              <div className="truncate text-[13px] font-medium">{a.app || t("req.unknownApp")}</div>
+              <div className="flex items-center gap-1.5 text-[11px] text-muted">
+                {a.active > 0 && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-good" />}
+                <span>{t("req.appCounts", { open: a.active, n: a.requests })}</span>
+              </div>
+            </div>
+            <div className="w-36 shrink-0 text-right font-mono text-[11.5px] tabular-nums" data-testid="req-app-speed">
+              {a.upBps + a.downBps > 0 ? (
+                <>
+                  <div className="text-fg">↓{speed(a.downBps)}</div>
+                  <div className="text-muted">↑{speed(a.upBps)}</div>
+                </>
+              ) : (
+                <div className="text-muted">—</div>
+              )}
+            </div>
+            <div className="w-20 shrink-0 text-right font-mono text-[11px] tabular-nums text-muted">
+              <div>{bytes(a.up + a.down)}</div>
+              <div className="text-[10.5px]">{t("req.appTotal")}</div>
+            </div>
+            <ChevronRight size={14} className="shrink-0 text-muted" />
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }

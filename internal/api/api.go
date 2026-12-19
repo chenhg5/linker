@@ -812,6 +812,12 @@ type Request struct {
 	// rules, the final rule, or when not known (the configuration
 	// changed since).
 	Layer string `json:"layer,omitempty"`
+	// UpBps and DownBps are an open connection's live speed in bytes per
+	// second: the change in its byte counters between the daemon's
+	// samples (every two seconds), smoothed over about three of them.
+	// Absent for closed connections and before a first measurement.
+	UpBps   int64 `json:"up_bps,omitempty"`
+	DownBps int64 `json:"down_bps,omitempty"`
 	// Count is how many requests this row stands for with collapse=true:
 	// the same target, app, line and outcome one after another (this is
 	// the newest). Absent for one.
@@ -826,6 +832,28 @@ const (
 	ViaProxy  = "proxy"
 	ViaReject = "reject"
 )
+
+// RequestAppList is GET /v1/requests/apps: the request rows summed by
+// app, fastest first (sort=total: most bytes first).
+type RequestAppList struct {
+	Apps []RequestApp `json:"apps"`
+}
+
+// RequestApp is one app's share of the request rows. App is its display
+// name ("" when unknown); Process its path. Active counts its open
+// connections and UpBps / DownBps their live speeds added up; Upload and
+// Download are the bytes of all its rows (open, and the last closed
+// connections the history keeps); Requests counts those rows.
+type RequestApp struct {
+	App      string `json:"app,omitempty"`
+	Process  string `json:"process,omitempty"`
+	Active   int    `json:"active"`
+	UpBps    int64  `json:"up_bps"`
+	DownBps  int64  `json:"down_bps"`
+	Upload   int64  `json:"upload"`
+	Download int64  `json:"download"`
+	Requests int    `json:"requests"`
+}
 
 // RequestList is GET /v1/requests, newest first. Query parameters filter
 // it: app (name or path, substring), host (substring), via (direct, proxy
