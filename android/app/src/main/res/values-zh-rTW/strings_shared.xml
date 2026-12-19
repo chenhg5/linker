@@ -494,6 +494,7 @@
     <string name="chg_site_final">其餘流量改走 %1$s</string>
     <string name="chg_sub_added">已新增訂閱 %1$s</string>
     <string name="chg_sub_changed">已儲存訂閱 %1$s</string>
+    <string name="chg_sub_renamed">訂閱 %1$s 已改名為 %2$s</string>
     <string name="chg_sub_removed">已刪除訂閱：%1$s</string>
     <string name="chg_lines_all">已改回使用全部線路</string>
     <string name="chg_lines_manual">只用手動新增的線路</string>

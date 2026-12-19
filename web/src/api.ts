@@ -162,6 +162,15 @@ export interface Change {
   selected?: { group: string; member: string }; // a line the change picked on its own
   backup_id?: string; // the recovery point saved just before the change: what Undo restores
   backup_at?: string;
+  // What a change to the profile adds, removes or updates, item by item (a dry run: would).
+  changes?: ChangeItem[];
+  changes_more?: number;
+}
+
+export interface ChangeItem {
+  action: "add" | "remove" | "update" | string;
+  kind: string;
+  name: string;
 }
 
 export interface StartIssue {
@@ -316,6 +325,8 @@ export interface SubscriptionSet {
   exclude?: string;
   rename?: RenameRule[];
   flag?: boolean;
+  // Renames the subscription; groups, the lines setting and overrides that name it follow.
+  new_name?: string;
   dry_run?: boolean;
 }
 

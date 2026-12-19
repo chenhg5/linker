@@ -74,6 +74,7 @@ const (
 	SumSubAddedNodes      = "sub.added_nodes"      // name, count
 	SumSubChanged         = "sub.changed"          // name
 	SumSubChangedRenamed  = "sub.changed_renamed"  // name, count
+	SumSubRenamed         = "sub.renamed"          // name, to
 	SumSubsRemoved        = "sub.removed"          // names
 	SumLinesAll           = "lines.all"            // every line again
 	SumLinesManual        = "lines.manual"         // only the lines added by hand
@@ -136,7 +137,7 @@ var Summaries = map[string][]string{
 	SumSiteDomain: {"domain", "via"}, SumSiteDomainClear: {"domain"},
 	SumSiteList: {"list", "via"}, SumSiteListOff: {"list"}, SumSiteFinal: {"via"},
 	SumSubAdded: {"name"}, SumSubAddedNodes: {"name", "count"},
-	SumSubChanged: {"name"}, SumSubChangedRenamed: {"name", "count"},
+	SumSubChanged: {"name"}, SumSubChangedRenamed: {"name", "count"}, SumSubRenamed: {"name", "to"},
 	SumSubsRemoved: {"names"}, SumSubsUpdated: nil,
 	SumLinesAll: nil, SumLinesManual: nil, SumLinesManualMoved: {"node"}, SumLinesSub: {"name"}, SumLinesSubMoved: {"name", "node"},
 	SumSysProxyOn: {"addr"}, SumSysProxyOff: nil,

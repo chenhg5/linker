@@ -1879,6 +1879,49 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: renaming one in its edit dialog lists what follows (group, lines setting) and saves it all at once", async () => {
+      const body = lines(["Ren HK 1", "Ren JP 1"], 25200);
+      const srv = http.createServer((_, res) => res.end(body));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const has = async (n) => (await api("GET", "/v1/subscriptions")).some((x) => x.name === n);
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Ren", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await api("POST", "/v1/lines/from", { source: "subscription:Smoke Ren" });
+        await go("subscriptions");
+        await page.getByRole("button", { name: "Edit Smoke Ren" }).click();
+        const dialog = page.locator("[role=dialog]", { hasText: "Edit Smoke Ren" });
+        const field = dialog.locator("[data-sub-name]");
+        await field.fill("Smoke Renamed");
+        const follows = dialog.locator("[data-sub-follows]");
+        await follows.waitFor();
+        await until(async () => /Proxy/.test(await follows.textContent()) && /lines_from/.test(await follows.textContent()), "the group and the lines setting listed");
+        // A dry run: nothing changed yet.
+        if (!(await has("Smoke Ren"))) throw new Error("renamed before Save");
+        await dialog.screenshot({ path: path.join(shots, "subscription-rename.png") });
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await until(async () => (await has("Smoke Renamed")) && !(await has("Smoke Ren")), "renamed");
+        if ((await api("GET", "/v1/status")).lines_from !== "subscription:Smoke Renamed") throw new Error("lines_from did not follow");
+        await page.locator("main", { hasText: "Smoke Renamed" }).waitFor();
+        // A taken name is refused in the dialog before saving.
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Taken", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await go("subscriptions");
+        await page.getByRole("button", { name: "Edit Smoke Renamed" }).click();
+        const again = page.locator("[role=dialog]", { hasText: "Edit Smoke Renamed" });
+        await again.locator("[data-sub-name]").fill("Smoke Taken");
+        await again.getByText("already named").waitFor();
+        if (!(await again.getByRole("button", { name: "Save", exact: true }).isDisabled())) throw new Error("Save enabled with a taken name");
+        await page.keyboard.press("Escape");
+        // The dry run's 409 is the expected answer, not a problem.
+        const rest = problems.filter((p) => !/status of 409/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
+      } finally {
+        await api("POST", "/v1/lines/from", { source: "" }).catch(() => {});
+        for (const n of ["Smoke Ren", "Smoke Renamed", "Smoke Taken"]) if (await has(n)) await api("POST", "/v1/subscriptions/remove", { names: [n] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Overrides elsewhere: Lines and Policy groups tag added and changed nodes; Rules lists override rules read only in place, struck-through deletions; Edit opens the override", async () => {
       const body = lines(["Mark HK 1", "Mark JP 1"], 25100);
       const srv = http.createServer((_, res) => res.end(body));

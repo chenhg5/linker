@@ -133,7 +133,7 @@ func netPolicy(remove bool) func(context.Context, Caller, map[string]any) (any, 
 
 func subEditSchema() map[string]any {
 	return schema(map[string]any{
-		"name": str("subscription name"), "interval": str("e.g. 12h; \"0\" for manual"),
+		"name": str("subscription name"), "new_name": str("rename the subscription (set_subscription); groups, the current subscription and overrides that use it follow"), "interval": str("e.g. 12h; \"0\" for manual"),
 		"filter": str("keep nodes whose name matches this regex"), "exclude": str("drop nodes whose name matches this regex"),
 		"rename": map[string]any{"type": "array", "description": "regex renames in order; replace may use $1",
 			"items": map[string]any{"type": "object", "properties": map[string]any{"pattern": str("regex"), "replace": str("replacement")}, "required": []string{"pattern"}}},
@@ -294,7 +294,7 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{"names": strs("subscription names; empty = all")}), Annotations: changes, call: post("/v1/subscriptions/update")},
 	{Name: "preview_subscription", Description: "Show, without saving, how filter/exclude regexes, renames and flags would name and filter a subscription's cached nodes, which references (groups, rules, nicknames, network policies, selections) would follow renamed nodes, and which would lose dropped ones. Use before set_subscription.",
 		InputSchema: subEditSchema(), Annotations: readOnly, call: post("/v1/subscriptions/preview")},
-	{Name: "set_subscription", Description: "Change a subscription: interval (e.g. 12h; \"0\" for manual), filter (keep matching names; \"\" for all), exclude (drop matching names), rename (ordered regex replacements, e.g. remove a provider prefix), flag (put the country flag before names). Omitted fields stay. Renamed nodes keep their place in groups, rules and selections.",
+	{Name: "set_subscription", Description: "Change a subscription: new_name (rename it; groups, the current subscription and overrides using it follow; dry_run lists them), interval (e.g. 12h; \"0\" for manual), filter (keep matching names; \"\" for all), exclude (drop matching names), rename (ordered regex replacements, e.g. remove a provider prefix), flag (put the country flag before names). Omitted fields stay. Renamed nodes keep their place in groups, rules and selections.",
 		InputSchema: subEditSchema(), Annotations: changes, call: post("/v1/subscriptions/set")},
 	{Name: "set_group", Description: "Add a policy group, or replace the one with this name (everything not given is cleared). type: select (pick by hand or with select_node), url-test (follows the lowest latency), fallback (first member that works), load-balance (spreads connections; strategy round-robin or consistent-hashing, which keeps a site on one member) or smart (the member with the best recent connection success and speed; list_groups shows the scores). Members come from proxies (node, group, DIRECT, REJECT names), use (whole subscriptions, with filter), include_all or country. Saves a recovery point first; reloads the core. Use list_nodes and list_groups for names; then route traffic to it with route_site, route_app, add_rule or set_node_via (chains).",
 		InputSchema: schema(map[string]any{

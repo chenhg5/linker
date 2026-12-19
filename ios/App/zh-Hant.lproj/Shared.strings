@@ -231,6 +231,7 @@
 "chg.sub.changed" = "已儲存訂閱 {name}";
 "chg.sub.changed_renamed" = "已儲存訂閱 {name}；{count} 個節點改了名";
 "chg.sub.removed" = "已刪除訂閱：{names}";
+"chg.sub.renamed" = "訂閱 {name} 已改名為 {to}";
 "chg.sub.updated" = "訂閱已更新";
 "chg.subrules.removed" = "已刪除子規則表 {name}";
 "chg.subrules.set" = "已儲存子規則表 {name}（{count} 條規則）";
