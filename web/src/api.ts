@@ -80,6 +80,10 @@ export interface Status {
   // What sends this computer's traffic to a running Linker; "none": neither
   // the system proxy nor enhanced mode (only apps set to use its address).
   capture?: "tun" | "system_proxy" | "none";
+  // The direct DNS server when it falls back (enhanced or gateway mode,
+  // direct DNS "system"): failing while the network's DNS server does not
+  // answer and the fallbacks do.
+  direct_dns?: { failing?: boolean; since?: string; fallbacks: string[]; fallback_answers?: number };
   // Windows: enhanced mode is saved, but this app is not elevated, so the
   // core runs in normal mode until the person restarts as administrator.
   tun_needs_admin?: boolean;

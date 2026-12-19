@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/profile"
 )
 
@@ -203,10 +204,14 @@ func directAddress(r *profile.Resolved) string {
 		d = r.DNS.Direct[0]
 	}
 	if r.TUN && (d == "system" || d == "local") {
-		return "the network's DNS server (DHCP)"
+		return dhcpWithFallback
 	}
 	return d
 }
+
+// dhcpWithFallback is what "system" means in enhanced mode: the network's
+// DNS server, with public servers answering when it does not (#290).
+var dhcpWithFallback = "the network's DNS server (DHCP), with " + core.FallbackDNS1 + " and " + core.FallbackDNS2 + " when it does not answer"
 
 // remoteServer is the final resolver: remote when configured (and not in
 // direct mode), else direct.
@@ -216,7 +221,7 @@ func remoteServer(r *profile.Resolved) (server, address, via string) {
 	}
 	a := r.DNS.Remote[0]
 	if r.TUN && (a == "system" || a == "local") {
-		return "remote", "the network's DNS server (DHCP)", ""
+		return "remote", dhcpWithFallback, ""
 	}
 	if a == "system" || a == "local" {
 		return "remote", a, ""

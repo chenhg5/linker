@@ -503,7 +503,17 @@ func (f *filtered) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSR
 	return nil, errors.New("core cannot answer DNS queries")
 }
 
-var _ core.DNSResolver = (*filtered)(nil)
+func (f *filtered) DNSHealth() (core.DNSHealth, error) {
+	if d, ok := f.Core.(core.DNSHealthReporter); ok {
+		return d.DNSHealth()
+	}
+	return core.DNSHealth{}, nil
+}
+
+var (
+	_ core.DNSResolver       = (*filtered)(nil)
+	_ core.DNSHealthReporter = (*filtered)(nil)
+)
 
 // Sanitize filters config fields and validates referenced inputs. The running
 // helper additionally snapshots those inputs with prepareConfig so the core

@@ -284,6 +284,11 @@ overrides:
 	if !strings.Contains(string(tb), `"type": "dhcp"`) || !strings.Contains(string(tb), `"type": "tun"`) || !strings.Contains(string(tb), `"tag": "dns-in"`) {
 		t.Fatalf("tun profile: no dhcp DNS or tun inbound:\n%s", tb)
 	}
+	// The DHCP server has public fallbacks (#290), here for the direct
+	// server and dns.policy's "system" entry, through the real core.
+	if strings.Count(string(tb), `"type": "`+compile.TypeDNSFallback+`"`) < 2 {
+		t.Fatalf("tun profile: DHCP DNS without fallback:\n%s", tb)
+	}
 	if err := c.Check(tb); err != nil {
 		t.Fatalf("tun profile: %v\n%s", err, tb)
 	}

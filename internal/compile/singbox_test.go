@@ -472,7 +472,8 @@ rules:
 	}
 	// The router's own resolver is dnsmasq, which forwards to Linker:
 	// asking "system" would loop.
-	if servers[TagDNSDirect] != "dhcp" || servers[TagDNSFake] != "fakeip" {
+	// (The DHCP server, with public fallbacks: dhcpWithFallback, #290.)
+	if servers[TagDNSDirect] != TypeDNSFallback || servers[TagDNSDirect+"-dhcp"] != "dhcp" || servers[TagDNSFake] != "fakeip" {
 		t.Fatalf("dns servers %v", servers)
 	}
 }
@@ -696,5 +697,42 @@ func TestTUNOptions(t *testing.T) {
 		if _, err := SingBox(r, Options{}); err == nil {
 			t.Errorf("accepted %s", y)
 		}
+	}
+}
+
+// Enhanced mode with direct DNS "system": the network's DHCP server with
+// public fallbacks, wrapped as the direct server (#290); an explicit
+// direct server is used as given, with no fallback.
+func TestEnhancedDirectDNSFallsBack(t *testing.T) {
+	servers := func(y string) map[string]map[string]any {
+		out := map[string]map[string]any{}
+		for _, s := range build(t, y, Options{})["dns"].(map[string]any)["servers"].([]any) {
+			m := s.(map[string]any)
+			out[m["tag"].(string)] = m
+		}
+		return out
+	}
+	got := servers("mode: rule\ntun: true\ndns: {direct: [system], remote: [system]}\nrules:\n  - MATCH,DIRECT\n")
+	for _, tag := range []string{TagDNSDirect, TagDNSRemote} {
+		w := got[tag]
+		if w["type"] != TypeDNSFallback {
+			t.Fatalf("%s: %v", tag, w)
+		}
+		names := w["servers"].([]any)
+		if len(names) != 1+len(FallbackDNS) || got[names[0].(string)]["type"] != "dhcp" {
+			t.Fatalf("%s servers %v", tag, names)
+		}
+		for i, addr := range FallbackDNS {
+			s := got[names[i+1].(string)]
+			if s["type"] != "udp" || s["server"] != addr || s["detour"] != nil {
+				t.Fatalf("%s fallback %d: %v", tag, i, s)
+			}
+		}
+	}
+	if s := servers("mode: rule\ntun: true\ndns: {direct: [223.6.6.6]}\nrules:\n  - MATCH,DIRECT\n")[TagDNSDirect]; s["type"] != "udp" || s["server"] != "223.6.6.6" {
+		t.Fatalf("explicit direct server: %v", s)
+	}
+	if s := servers("mode: rule\ndns: {direct: [system]}\nrules:\n  - MATCH,DIRECT\n")[TagDNSDirect]; s["type"] != "local" {
+		t.Fatalf("without enhanced mode: %v", s)
 	}
 }

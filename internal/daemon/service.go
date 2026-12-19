@@ -257,6 +257,10 @@ type Service struct {
 	update    updateState
 	core      core.Core
 	sys       SystemProxy
+	// dnsHealth: the core's last DNSHealth, read at dnsAt (directDNS).
+	dnsMu     sync.Mutex
+	dnsHealth core.DNSHealth
+	dnsAt     time.Time
 	// connSpeed: each open connection's live speed (sampleUsage feeds it).
 	connSpeed connSpeed
 	// proxyReapplied: when checkSystemProxy turned the OS proxy back on.
@@ -1146,6 +1150,7 @@ func (s *Service) Status() api.Status {
 	helper := s.helperState()
 	live, liveErr := s.liveGroups(running)
 	sp := s.systemProxyStatus()
+	directDNS := s.directDNS(running)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	st := api.Status{
@@ -1172,6 +1177,7 @@ func (s *Service) Status() api.Status {
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
 	st.Capture = s.captureLocked(running, sp)
+	st.DirectDNS = directDNS
 	st.TUNNeedsAdmin = s.tunNeedsAdmin(s.prof)
 	if elevation.Supported() {
 		st.AdminSupported = true

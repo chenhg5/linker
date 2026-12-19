@@ -486,6 +486,10 @@ let lastCheck: Diagnosis | undefined;
 // (Wi-Fi, mobile data) or from the node, so people know what to change.
 function NetCheck({ on, lineDown }: { on: boolean; lineDown?: boolean }) {
   const { t } = useT();
+  const { status } = useApp();
+  // The network's DNS server (DHCP) not answering: direct lookups fall
+  // back to public servers (#290); said here so it can be traced.
+  const dnsDown = on && status?.direct_dns?.failing ? status.direct_dns : undefined;
   const [d, setD] = useState<Diagnosis | undefined>(lastCheck);
   const [busy, setBusy] = useState(false);
   const run = useCallback(async () => {
@@ -550,6 +554,15 @@ function NetCheck({ on, lineDown }: { on: boolean; lineDown?: boolean }) {
         </div>
       ) : (
         <p className="mt-1.5 text-[11.5px] leading-snug text-muted">{t("net.body")}</p>
+      )}
+      {dnsDown && (
+        <div className="mt-1.5 text-[11.5px] text-muted" title={t("net.dnsDownHint", { fallback: dnsDown.fallbacks[0] })} data-dns-down>
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="truncate">{t("net.dns")}</span>
+            <span className="shrink-0 text-warn">{t("net.noReply")}</span>
+          </div>
+          <div className="truncate text-[10.5px]">{t("net.dnsDown", { servers: dnsDown.fallbacks.join(", ") })}</div>
+        </div>
       )}
     </section>
   );

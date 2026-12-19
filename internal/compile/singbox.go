@@ -74,6 +74,30 @@ const TypeSmart = core.TypeSmart
 // through a verified interface. Only Linker's embedded core implements it.
 const TypeTailscaleDNS = core.TypeTailscaleDNS
 
+// TypeDNSFallback is Linker's DNS server that asks its first server and,
+// when that does not answer in time, the others (core/singbox).
+const TypeDNSFallback = core.TypeDNSFallback
+
+// FallbackDNS are the public DNS servers a DHCP server falls back to in
+// enhanced mode (core.FallbackDNS1 and 2).
+var FallbackDNS = []string{core.FallbackDNS1, core.FallbackDNS2}
+
+// dhcpWithFallback is the DNS server the network hands out (DHCP) under
+// tag, with FallbackDNS behind it: a router whose DNS server has stopped
+// answering would otherwise stall every lookup that is not cached (#290).
+// The servers dial over the physical interface (auto_detect_interface), so
+// they never loop through the TUN interface.
+func dhcpWithFallback(tag string) []any {
+	servers := []any{obj{"type": "dhcp", "tag": tag + "-dhcp"}}
+	names := []string{tag + "-dhcp"}
+	for i, addr := range FallbackDNS {
+		t := fmt.Sprintf("%s-fallback%d", tag, i+1)
+		servers = append(servers, obj{"type": "udp", "tag": t, "server": addr})
+		names = append(names, t)
+	}
+	return append(servers, obj{"type": TypeDNSFallback, "tag": tag, "servers": names})
+}
+
 const TypeTailscaleDirect = core.TypeTailscaleDirect
 
 // Deferred DIRECT resolves only after the route matcher has chosen DIRECT.
@@ -1201,10 +1225,14 @@ func (c *compiler) dns() (obj, error) {
 		// Ask the DNS server the network hands out (DHCP) instead, over
 		// the real interface. On phones the VPN's own lookups never
 		// enter its tunnel (iOS keeps them out, Android protects the
-		// sockets), so the system resolver is safe there.
-		ds = obj{"type": "dhcp", "tag": TagDNSDirect}
+		// sockets), so the system resolver is safe there. Public servers
+		// back it up (dhcpWithFallback).
+		ds = nil
 	}
 	servers := []any{ds}
+	if ds == nil {
+		servers = dhcpWithFallback(TagDNSDirect)
+	}
 	final := TagDNSDirect
 	if len(r.DNS.Remote) > 0 && r.Mode != profile.ModeDirect {
 		if len(r.DNS.Remote) > 1 {
@@ -1214,10 +1242,8 @@ func (c *compiler) dns() (obj, error) {
 		if err != nil {
 			return nil, err
 		}
-		if (r.TUN || r.GatewayOn()) && rs["type"] == "local" && !c.mobile() {
-			rs = obj{"type": "dhcp", "tag": TagDNSRemote} // see the direct server
-		}
-		if rs["type"] != "local" && rs["type"] != TypeTailscaleDNS {
+		dhcpRemote := (r.TUN || r.GatewayOn()) && rs["type"] == "local" && !c.mobile()
+		if !dhcpRemote && rs["type"] != "local" && rs["type"] != TypeTailscaleDNS {
 			// Remote DNS goes through the same policy as unmatched traffic.
 			detour := r.GlobalPolicy()
 			if r.Mode == profile.ModeRule {
@@ -1227,7 +1253,11 @@ func (c *compiler) dns() (obj, error) {
 				rs["detour"] = detour
 			}
 		}
-		servers = append(servers, rs)
+		if dhcpRemote {
+			servers = append(servers, dhcpWithFallback(TagDNSRemote)...) // see the direct server
+		} else {
+			servers = append(servers, rs)
+		}
 		final = TagDNSRemote
 	}
 	fake := r.UsesFakeIP()

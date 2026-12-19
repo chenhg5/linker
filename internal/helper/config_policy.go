@@ -169,6 +169,9 @@ func helperConfigShape() *configShape {
 	// Unlike the general DNS dialers, it takes no detour or other dialer options.
 	dnsServers := map[string]*configShape{
 		core.TypeTailscaleDNS: configObject("type tag server server_port network", nil),
+		// Only tags of other DNS servers in the same config, and a delay:
+		// it dials nothing itself.
+		core.TypeDNSFallback: configObject("type tag servers delay", nil),
 	}
 	for _, typ := range strings.Fields("udp tcp tls https quic h3 local dhcp fakeip") {
 		dnsServers[typ] = configObject("type tag server server_port path detour inet4_range inet6_range interface", map[string]*configShape{"tls": tls, "domain_resolver": &dnsResolver})
