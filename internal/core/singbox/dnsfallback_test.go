@@ -108,14 +108,73 @@ func TestDNSFallbackDeadFirstServer(t *testing.T) {
 		t.Fatalf("health after %d misses: %+v", dnsFallbackFailing, h)
 	}
 
-	// The router's DNS server is back: answered by it, at once.
+	// The router's DNS server is back: a background probe sees it, and
+	// it answers again.
 	dhcp.hang.Store(false)
+	f.mu.Lock()
+	f.probedAt = time.Time{} // let the next lookup probe
+	f.mu.Unlock()
+	lookup(t, f)
+	deadline := time.Now().Add(2 * time.Second)
+	for f.health().Failing && time.Now().Before(deadline) {
+		time.Sleep(10 * time.Millisecond)
+	}
+	if h := f.health(); h.Failing {
+		t.Fatalf("still failing after it answered a probe: %+v", h)
+	}
 	addr, took := lookup(t, f)
 	if addr != "10.0.0.1" || took > 100*time.Millisecond {
 		t.Fatalf("first server back: %s in %v", addr, took)
 	}
-	if h := f.health(); h.Failing {
-		t.Fatalf("still failing after it answered: %+v", h)
+}
+
+// While the first server is failing, lookups do not wait for its head
+// start: the fallbacks are asked at once (#290 follow-up). The first server
+// is probed in the background, one probe per dnsProbeEvery at most.
+func TestDNSFallbackFailingSkipsTheDelay(t *testing.T) {
+	dhcp := newFakeDNS("dhcp", "10.0.0.1", 0)
+	dhcp.hang.Store(true)
+	ali := newFakeDNS("ali", "10.0.0.2", 5*time.Millisecond)
+	f := fallbackFor(t, dhcp, ali)
+	for range dnsFallbackFailing {
+		lookup(t, f)
+	}
+	if !f.health().Failing {
+		t.Fatal("not failing after the misses")
+	}
+	before := dhcp.calls.Load()
+	for i := range 20 {
+		addr, took := lookup(t, f)
+		if addr != "10.0.0.2" || took > 100*time.Millisecond {
+			t.Fatalf("lookup %d while failing: %s in %v (waited for the dead server)", i, addr, took)
+		}
+	}
+	// 20 lookups within a few hundred ms: one background probe.
+	if probes := dhcp.calls.Load() - before; probes != 1 {
+		t.Fatalf("%d probes of the first server, want 1", probes)
+	}
+	if h := f.health(); h.FallbackAnswers < int64(dnsFallbackFailing+20) {
+		t.Fatalf("fallback answers not counted: %+v", h)
+	}
+}
+
+// While failing and every fallback fails too, the first server is still
+// asked: it is all there is.
+func TestDNSFallbackFailingAllFallbacksFail(t *testing.T) {
+	dhcp := newFakeDNS("dhcp", "10.0.0.1", 0)
+	dhcp.hang.Store(true)
+	ali := newFakeDNS("ali", "10.0.0.2", 0)
+	f := fallbackFor(t, dhcp, ali)
+	for range dnsFallbackFailing {
+		lookup(t, f)
+	}
+	dhcp.hang.Store(false)
+	ali.fail.Store(true)
+	if addr, _ := lookup(t, f); addr != "10.0.0.1" {
+		t.Fatalf("answered by %s", addr)
+	}
+	if f.health().Failing {
+		t.Fatal("still failing after the first server answered")
 	}
 }
 
