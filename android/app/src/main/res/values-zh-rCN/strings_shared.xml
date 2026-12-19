@@ -494,6 +494,7 @@
     <string name="chg_site_final">其余流量改走 %1$s</string>
     <string name="chg_sub_added">已添加订阅 %1$s</string>
     <string name="chg_sub_changed">已保存订阅 %1$s</string>
+    <string name="chg_sub_renamed">订阅 %1$s 已改名为 %2$s</string>
     <string name="chg_sub_removed">已删除订阅：%1$s</string>
     <string name="chg_lines_all">已改回使用全部线路</string>
     <string name="chg_lines_manual">只用手动添加的线路</string>

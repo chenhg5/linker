@@ -2078,9 +2078,9 @@ func init() {
 		},
 		{
 			Noun: "sub", Verb: "set", DryRun: true, Aliases: []string{"subscription set"},
-			Summary: "change a subscription: update interval, filter/exclude regexes, renames and flags; nodes renamed keep their place in groups, rules and selections",
-			Flags:   subEditFlags(),
-			Example: `linker sub set --name airport --exclude "剩余|到期" --rename "^【.*?】=>" --flag`,
+			Summary: "change a subscription: its name, update interval, filter/exclude regexes, renames and flags; nodes renamed keep their place in groups, rules and selections, and a new name is followed by the groups, the current subscription and the overrides that use it",
+			Flags:   append(subEditFlags(), FlagSpec{Name: "new-name", Kind: KindString, Usage: "rename the subscription; groups, the current subscription and overrides that use it follow (--dry-run lists them)"}),
+			Example: `linker sub set --name airport --exclude "剩余|到期" --rename "^【.*?】=>" --flag; linker sub set --name airport --new-name "Air Cloud"`,
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req, err := subEdit(e)
 				if err != nil {
@@ -3283,6 +3283,10 @@ func subEditFlags() []FlagSpec {
 // subEdit builds a SubscriptionSet from the flags given.
 func subEdit(e *Env) (api.SubscriptionSet, error) {
 	req := api.SubscriptionSet{Name: e.Str("name")}
+	if e.Has("new-name") {
+		n := e.Str("new-name")
+		req.NewName = &n
+	}
 	for _, k := range []string{"interval", "filter", "exclude"} {
 		if e.Has(k) {
 			v := e.Str(k)

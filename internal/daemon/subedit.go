@@ -1,11 +1,14 @@
 package daemon
 
 import (
+	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/profile"
@@ -297,11 +300,26 @@ func (s *Service) SetSubscription(req api.SubscriptionSet) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, err
 	}
+	newName := ""
+	if req.NewName != nil && strings.TrimSpace(*req.NewName) != req.Name {
+		newName = strings.TrimSpace(*req.NewName)
+		if err := checkSubName(p, newName); err != nil {
+			return api.Change{}, err
+		}
+		after.Name = newName
+		renameSubRefs(p, req.Name, newName)
+	}
 	p.Subscriptions[i] = after
 	if p.Nicknames != nil {
 		p.Nicknames = maps.Clone(p.Nicknames)
 	}
 	renameRefs(p, renamed)
+	if newName != "" {
+		// The profile names the subscription anew before it is applied:
+		// its cached nodes must answer to the new name for the reload, and
+		// go back if the change fails or was only a dry run.
+		s.subs[newName] = s.loadSub(req.Name)
+	}
 	var lost []string
 	for _, old := range dropped {
 		if where := s.refsWithSelection(old); len(where) > 0 {
@@ -312,9 +330,22 @@ func (s *Service) SetSubscription(req api.SubscriptionSet) (api.Change, error) {
 	if len(renamed) > 0 {
 		sm = sum(api.SumSubChangedRenamed, "subscription %s changed; %d node(s) renamed", "name", req.Name, "count", len(renamed))
 	}
+	if newName != "" {
+		sm = sum(api.SumSubRenamed, "subscription %s renamed to %s", "name", req.Name, "to", newName)
+	}
 	ch, err := s.apply(p, req.DryRun, sm)
+	if newName != "" && (err != nil || req.DryRun) {
+		delete(s.subs, newName) // not renamed (after all)
+	}
 	if err != nil {
 		return ch, err
+	}
+	if newName != "" && !req.DryRun {
+		// Saved: the cache file follows the name too.
+		if err := os.Rename(s.subPath(req.Name), s.subPath(newName)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			ch.Warnings = append(ch.Warnings, "the cached nodes could not be moved; `linker sub update` fetches them again")
+		}
+		delete(s.subs, req.Name)
 	}
 	if !req.DryRun {
 		// Selections are the person's picks: they follow the new names
@@ -340,4 +371,39 @@ func (s *Service) SetSubscription(req api.SubscriptionSet) (api.Change, error) {
 	}
 	ch.Warnings = append(ch.Warnings, lost...)
 	return ch, nil
+}
+
+// checkSubName: name can be a subscription's new name in p.
+func checkSubName(p *profile.Profile, name string) error {
+	if name == "" {
+		return errorf(api.CodeBadRequest, "give the subscription a name", "empty subscription name")
+	}
+	if strings.ContainsAny(name, "\n\r") || utf8.RuneCountInString(name) > 64 {
+		return errorf(api.CodeBadRequest, "one line, at most 64 characters", "subscription name %q", name)
+	}
+	if slices.ContainsFunc(p.Subscriptions, func(x profile.Subscription) bool { return x.Name == name }) {
+		return errorf(api.CodeConflict, "pick another name", "a subscription is already named %q", name)
+	}
+	return nil
+}
+
+// renameSubRefs points p's references to subscription old at name: groups
+// that use it, the current subscription (lines_from) and overrides scoped
+// to it.
+func renameSubRefs(p *profile.Profile, old, name string) {
+	for i := range p.Groups {
+		for j, u := range p.Groups[i].Use {
+			if u == old {
+				p.Groups[i].Use[j] = name
+			}
+		}
+	}
+	if p.LinesFrom == profile.LinesFromSubscription+old {
+		p.LinesFrom = profile.LinesFromSubscription + name
+	}
+	for i := range p.Overrides {
+		if p.Overrides[i].Scope == profile.OverrideScopeSubscription+old {
+			p.Overrides[i].Scope = profile.OverrideScopeSubscription + name
+		}
+	}
 }

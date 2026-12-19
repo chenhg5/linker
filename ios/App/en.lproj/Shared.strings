@@ -231,6 +231,7 @@
 "chg.sub.changed" = "Subscription {name} saved";
 "chg.sub.changed_renamed" = "Subscription {name} saved; {count, plural, one {# line renamed} other {# lines renamed}}";
 "chg.sub.removed" = "Subscriptions removed: {names}";
+"chg.sub.renamed" = "Subscription {name} renamed to {to}";
 "chg.sub.updated" = "Subscriptions updated";
 "chg.subrules.removed" = "Sub-rule table {name} removed";
 "chg.subrules.set" = "Sub-rule table {name} saved ({count, plural, one {# rule} other {# rules}})";

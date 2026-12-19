@@ -492,9 +492,13 @@ type SubscriptionInfo struct {
 // SubscriptionSet is POST /v1/subscriptions/set (and, without saving,
 // /v1/subscriptions/preview): change one subscription; nil fields stay.
 // Interval "0" means update by hand only. Renamed nodes keep their place
-// in groups, rules, nicknames, network policies and selections.
+// in groups, rules, nicknames, network policies and selections. NewName
+// renames the subscription itself: groups that use it, the current
+// subscription (lines_from) and overrides scoped to it follow, in the same
+// change (a dry run lists them in Changes).
 type SubscriptionSet struct {
 	Name     string                `json:"name"`
+	NewName  *string               `json:"new_name,omitempty"`
 	Interval *string               `json:"interval,omitempty"`
 	Filter   *string               `json:"filter,omitempty"`
 	Exclude  *string               `json:"exclude,omitempty"`

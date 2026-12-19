@@ -494,6 +494,7 @@
     <string name="chg_site_final">Everything else now goes through %1$s</string>
     <string name="chg_sub_added">Subscription %1$s added</string>
     <string name="chg_sub_changed">Subscription %1$s saved</string>
+    <string name="chg_sub_renamed">Subscription %1$s renamed to %2$s</string>
     <string name="chg_sub_removed">Subscriptions removed: %1$s</string>
     <string name="chg_lines_all">Using lines from every source again</string>
     <string name="chg_lines_manual">Using only the lines added by hand</string>
@@ -705,6 +706,7 @@
     <string name="chg_site_final__args" translatable="false">via</string>
     <string name="chg_sub_added__args" translatable="false">name</string>
     <string name="chg_sub_changed__args" translatable="false">name</string>
+    <string name="chg_sub_renamed__args" translatable="false">name,to</string>
     <string name="chg_sub_removed__args" translatable="false">names</string>
     <string name="chg_lines_manual_moved__args" translatable="false">node</string>
     <string name="chg_lines_sub__args" translatable="false">name</string>

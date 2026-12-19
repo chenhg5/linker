@@ -231,6 +231,7 @@
 "chg.sub.changed" = "已保存订阅 {name}";
 "chg.sub.changed_renamed" = "已保存订阅 {name}；{count} 个节点改了名";
 "chg.sub.removed" = "已删除订阅：{names}";
+"chg.sub.renamed" = "订阅 {name} 已改名为 {to}";
 "chg.sub.updated" = "订阅已更新";
 "chg.subrules.removed" = "已删除子规则表 {name}";
 "chg.subrules.set" = "已保存子规则表 {name}（{count} 条规则）";
