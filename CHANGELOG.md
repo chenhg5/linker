@@ -1,5 +1,35 @@
 # Changelog
 
+## v0.4.0
+
+**Downloads.** `Linker_v0.4.0_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.0_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.0_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.0_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.0_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.0_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.0_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release lets you build and change policy groups and rename subscriptions from the app, installs Linker properly on Windows, and keeps direct sites fast in enhanced mode when your router's DNS server stops answering.
+
+- **Policy groups from the page:** the Policy groups page has **New group**, and **Edit** and **Delete** on every group your profile defines: name, type, members (lines, other groups, DIRECT, REJECT), subscriptions with a name filter, the test URL and interval, and the load-balance strategy. Each change is checked as you type. Renaming a group moves everything that names it, overrides included (rules, other groups, chains, listeners, network policies and the group's current choice), and the dialog lists them before you save. A group that is still in use is not deleted; Linker says what uses it. Also `linker group rename` and `linker group config`, and for AI agents. (#295)
+- **Rename a subscription:** the subscription dialog has a **Name** field. Groups that use the subscription, the current subscription and overrides scoped to it follow the new name, and its nodes are kept, so nothing is downloaded again. Also `linker sub set --new-name`. (#296)
+- **Windows:**
+  - Linker installs itself to a fixed place (`%LOCALAPPDATA%\Programs\Linker\Linker.exe`), with a Start menu shortcut and an entry in Settings → Apps, so you can find it and uninstall it like other apps. The first time you open a downloaded or updated Linker, it moves itself there; your settings and data stay where they are. Updates no longer leave old `Linker_v*.exe` files behind. (#294)
+  - Uninstalling first asks a running Linker to quit, turns off the system proxy and the login item only if they are Linker's, removes the Linker Helper when you have administrator rights (otherwise it tells you how), and keeps your data folder. (#294)
+  - The window opens at the size and place you left it (on a screen that is still there). It also opens taller by default, so Home's bottom cards show on a 1080p screen. This applies on macOS and Linux too. (#292)
+- **Many warnings no longer bury the result:** warnings of one kind become one line ("12 override warnings") that opens to the list, at most four notices show at once, and the Profile page keeps the result of Check and Save above the editor. (#293)
+- **Enhanced mode, direct sites:** when the network's DNS server (usually your router) stops answering, direct sites no longer stall for seconds. Linker also asks 223.5.5.5 and 1.1.1.1 when the router has not answered within 400 ms. Once the router is marked as failing, Linker asks those servers straight away and keeps checking the router in the background. Home and `linker status` say when it is failing. (#290)
+
+**中文**
+
+**下载。** `Linker_v0.4.0_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.4.0_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.4.0_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.4.0_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.4.0_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.4.0_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.4.0_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版可以在应用里新建和修改策略组、给订阅改名；Windows 版有了正式的安装方式；增强模式下路由器 DNS 没有响应时，直连网站也不会再卡。
+
+- **在页面上管理策略组：** 策略组页新增「新建策略组」，配置文件里定义的每个组都可以「编辑」和「删除」：名称、类型、成员（线路、其他组、DIRECT、REJECT）、订阅及名称筛选、测速地址和间隔、负载均衡策略。改动会边输入边检查。给组改名时，所有引用它的地方都会跟着改，包括覆写（规则、其他组、链式代理、监听、网络策略和该组当前的选择），保存前会列出来。仍在使用的组不会被删除，Linker 会说明是谁在用。命令行 `linker group rename`、`linker group config` 和 AI 助手也能用。(#295)
+- **订阅改名：** 订阅编辑框新增「名称」。使用该订阅的策略组、当前订阅和作用于它的覆写都会跟着用新名字，节点保留，不会重新下载。命令行：`linker sub set --new-name`。(#296)
+- **Windows：**
+  - Linker 会安装到固定位置（`%LOCALAPPDATA%\Programs\Linker\Linker.exe`），有开始菜单快捷方式，并出现在「设置 → 应用」里，可以像其他软件一样找到和卸载。第一次打开下载或更新后的 Linker 时，它会自动移到那里；设置和数据保持不变。更新后不再留下旧的 `Linker_v*.exe` 文件。(#294)
+  - 卸载时会先让正在运行的 Linker 退出；只有系统代理和开机启动项是 Linker 设置的才会关闭；有管理员权限时会移除 Linker Helper（否则会提示怎么做）；数据文件夹保留。(#294)
+  - 窗口会按上次的大小和位置打开（前提是那个屏幕还在）。默认窗口也更高了，1080p 屏幕上能直接看到首页底部的卡片。macOS 和 Linux 同样适用。(#292)
+- **警告多了也不会挡住结果：** 同一类警告合并成一条（如「12 条覆写警告」），点开可看列表；同时最多显示 4 条提示；配置页的「检查」和「保存」结果固定显示在编辑器上方。(#293)
+- **增强模式下的直连网站：** 网络的 DNS 服务器（通常是路由器）没有响应时，直连网站不会再卡好几秒。路由器 400 毫秒内没有应答，Linker 会同时询问 223.5.5.5 和 1.1.1.1；路由器被判定为失联后，直接询问这两个服务器，并在后台继续检查路由器。失联时首页和 `linker status` 会提示。(#290)
+
 ## v0.3.38
 
 **Downloads.** `Linker_v0.3.38_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.38_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.38_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.38_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.3.38_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.3.38_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.38_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
