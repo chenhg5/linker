@@ -32,6 +32,17 @@ const dnsFallbackDelay = 400 * time.Millisecond
 // not answer (in time, or at all) make it "failing", until it answers one.
 const dnsFallbackFailing = 3
 
+// While the first server is failing, lookups go to the other servers at
+// once (no head start to wait out: a page load expiring dozens of cached
+// names would wait the delay for each), and the first server is asked in
+// the background, at most one probe at a time and one every
+// dnsProbeEvery, each with dnsProbeTimeout; its first answer ends
+// "failing" (suggested in #290).
+var (
+	dnsProbeEvery   = 5 * time.Second
+	dnsProbeTimeout = 3 * time.Second
+)
+
 // dnsFallback asks its first server (in enhanced mode, the DNS server the
 // network hands out by DHCP) and, when that has not answered within the
 // delay or has failed, its other servers as well, in parallel; the first
@@ -49,6 +60,8 @@ type dnsFallback struct {
 	misses    int // first-server misses in a row
 	failingAt time.Time
 	answers   atomic.Int64 // lookups a fallback server answered
+	probing   bool         // a background probe of the first server runs
+	probedAt  time.Time    // when the last one started
 }
 
 var _ adapter.DNSTransport = (*dnsFallback)(nil)
@@ -115,6 +128,10 @@ func (f *dnsFallback) Exchange(ctx context.Context, q *dns.Msg) (*dns.Msg, error
 	if len(servers) == 0 {
 		return nil, errors.New("linker-dns-fallback: not started")
 	}
+	if f.isFailing() {
+		f.probe(servers[0], q)
+		return f.exchangeOthers(ctx, servers, q)
+	}
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	results := make(chan dnsResult, len(servers))
@@ -165,6 +182,82 @@ func (f *dnsFallback) Exchange(ctx context.Context, q *dns.Msg) (*dns.Msg, error
 		return nil, errors.New("linker-dns-fallback: no server answered")
 	}
 	return last.msg, nil
+}
+
+// exchangeOthers asks every server but the first at once (the first is
+// failing); the first good answer wins. Only when they all fail is the
+// first server asked too, and waited for.
+func (f *dnsFallback) exchangeOthers(ctx context.Context, servers []adapter.DNSTransport, q *dns.Msg) (*dns.Msg, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	others := servers[1:]
+	results := make(chan dnsResult, len(others))
+	for _, t := range others {
+		go func() {
+			m, err := t.Exchange(ctx, q.Copy())
+			results <- dnsResult{msg: m, err: err}
+		}()
+	}
+	var last dnsResult
+	for range others {
+		select {
+		case r := <-results:
+			if good(r) {
+				f.answers.Add(1)
+				return r.msg, nil
+			}
+			last = r
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	// Every fallback failed: the first server is all there is.
+	m, err := servers[0].Exchange(ctx, q.Copy())
+	if good(dnsResult{msg: m, err: err}) {
+		f.note(true)
+		return m, nil
+	}
+	if last.err != nil {
+		return nil, last.err
+	}
+	if err != nil {
+		return nil, err
+	}
+	if m != nil {
+		return m, nil
+	}
+	return nil, errors.New("linker-dns-fallback: no server answered")
+}
+
+// isFailing: the first server missed its last few lookups.
+func (f *dnsFallback) isFailing() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return !f.failingAt.IsZero()
+}
+
+// probe asks the first server q in the background, unless a probe runs or
+// one started less than dnsProbeEvery ago; an answer ends "failing".
+func (f *dnsFallback) probe(first adapter.DNSTransport, q *dns.Msg) {
+	f.mu.Lock()
+	if f.probing || time.Since(f.probedAt) < dnsProbeEvery {
+		f.mu.Unlock()
+		return
+	}
+	f.probing, f.probedAt = true, time.Now()
+	f.mu.Unlock()
+	q = q.Copy()
+	go func() {
+		ctx, cancel := context.WithTimeout(f.ctx, dnsProbeTimeout)
+		defer cancel()
+		m, err := first.Exchange(ctx, q)
+		f.mu.Lock()
+		f.probing = false
+		f.mu.Unlock()
+		if good(dnsResult{msg: m, err: err}) {
+			f.note(true)
+		}
+	}()
 }
 
 func (f *dnsFallback) ExchangeAsync(ctx context.Context, q *dns.Msg, callback func(*dns.Msg, error)) {
