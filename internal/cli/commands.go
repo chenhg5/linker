@@ -1471,6 +1471,42 @@ func init() {
 			},
 		},
 		{
+			Noun: "request", Verb: "apps", Summary: "requests summed by app: open connections, live upload and download speed, and the bytes of the kept history; fastest first",
+			Aliases: []string{"req apps"},
+			Flags: []FlagSpec{
+				{Name: "sort", Kind: KindString, Default: "speed", Usage: "speed (live, fastest first) or total (most bytes first)", Enum: []string{"speed", "total"}},
+				{Name: "app", Kind: KindString, Usage: "only this app (name or path, substring)"},
+				{Name: "host", Kind: KindString, Usage: "only hosts containing this"},
+				{Name: "via", Kind: KindString, Usage: "direct, proxy or reject", Enum: []string{"direct", "proxy", "reject"}},
+				{Name: "state", Kind: KindString, Usage: "active, closed or failed", Enum: []string{"active", "closed", "failed"}},
+				{Name: "q", Kind: KindString, Usage: "search, as request list --q"},
+			},
+			Example: "linker request apps --sort total",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := url.Values{}
+				for _, k := range []string{"sort", "app", "host", "via", "state", "q"} {
+					if v := e.Str(k); v != "" {
+						q.Set(k, v)
+					}
+				}
+				return do[api.RequestAppList](ctx, e, http.MethodGet, "/v1/requests/apps?"+q.Encode(), nil)
+			},
+			Human: func(w io.Writer, v any) {
+				l := v.(api.RequestAppList)
+				fmt.Fprintf(w, "%-28s %5s %10s %10s %9s %9s\n", "APP", "OPEN", "↑ NOW", "↓ NOW", "↑ TOTAL", "↓ TOTAL")
+				for _, a := range l.Apps {
+					name := a.App
+					if name == "" {
+						name = a.Process
+					}
+					if name == "" {
+						name = "(unknown)"
+					}
+					fmt.Fprintf(w, "%-28s %5d %10s %10s %9s %9s\n", name, a.Active, bytes(a.UpBps)+"/s", bytes(a.DownBps)+"/s", bytes(a.Upload), bytes(a.Download))
+				}
+			},
+		},
+		{
 			Noun: "device", Verb: "list", Summary: "LAN proxy clients, recent requests and traffic retained for 90 days",
 			Run: get[api.DeviceList]("/v1/devices"),
 			Human: func(w io.Writer, v any) {

@@ -393,6 +393,10 @@ export interface Request extends Connection {
   // How many requests this row stands for with collapse: repeats next to
   // each other (same target, app, line and outcome). Absent for one.
   count?: number;
+  // An open connection's live speed in bytes per second, smoothed over a
+  // few seconds by the daemon; absent when closed or not measured yet.
+  up_bps?: number;
+  down_bps?: number;
 }
 
 // Usage is GET /v1/stats: data used per day (last N days) and per month,

@@ -259,6 +259,11 @@ var tools = []tool{
 			"collapse": boolean("fold repeats next to each other (same target, app, line and outcome) into one row; count says how many"),
 			"limit":    map[string]any{"type": "integer", "description": "at most this many (default 200, up to 1000)"},
 		}), Annotations: readOnly, call: query("/v1/requests")},
+	{Name: "list_request_apps", Description: "Requests summed by app: open connections, live upload/download speed (bytes/s, smoothed over a few seconds) and the bytes of the kept history. Fastest first, or sort total. Use to see which app is using the bandwidth right now; then list_requests with app= for its connections.",
+		InputSchema: schema(map[string]any{
+			"sort": str("speed (default) or total"), "app": str("only this app (name or path, substring)"), "host": str("only hosts containing this"),
+			"via": str("direct, proxy or reject"), "state": str("active, closed or failed"), "q": str("search, as list_requests"),
+		}), Annotations: readOnly, call: query("/v1/requests/apps")},
 	{Name: "get_stats", Description: "Data used per day (last N days, default 30) and per month, each split by app and by line (node, DIRECT, REJECT), largest first. Use to answer how much an app or a line used.",
 		InputSchema: schema(map[string]any{"days": map[string]any{"type": "integer", "description": "how many recent days, 1 to 90 (default 30)"}}),
 		Annotations: readOnly, call: query("/v1/stats")},

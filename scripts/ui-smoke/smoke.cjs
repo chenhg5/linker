@@ -933,6 +933,79 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Requests: By app sums open connections and live speed per app, sorts by speed or total, and a click shows that app's connections with their speed", async () => {
+      // Live speeds need traffic that lasts; this run has none, so the
+      // history is a fixture: Chrome downloading fast on two connections,
+      // Telegram slowly on one, curl done (most bytes, no speed).
+      const now = Date.now();
+      const iso = (ms) => new Date(now - ms).toISOString();
+      const fixture = {
+        total: 5,
+        requests: [
+          { id: "c1", network: "tcp", host: "video.example", app: "Google Chrome", process: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", rule: "MATCH", chain: ["Proxy", "Tokyo 01"], upload: 52000, download: 31000000, start: iso(40000), active: true, via: "proxy", up_bps: 6200, down_bps: 2400000 },
+          { id: "c2", network: "tcp", host: "api.example", app: "Google Chrome", process: "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", rule: "MATCH", chain: ["Proxy", "Tokyo 01"], upload: 9000, download: 120000, start: iso(30000), active: true, via: "proxy", up_bps: 800, down_bps: 15000 },
+          { id: "t1", network: "tcp", host: "149.154.167.51", app: "Telegram", process: "/Applications/Telegram.app/Contents/MacOS/Telegram", rule: "IP-CIDR,149.154.160.0/20", chain: ["Proxy", "Tokyo 01"], upload: 4000, download: 90000, start: iso(90000), active: true, via: "proxy", up_bps: 300, down_bps: 2100 },
+          { id: "u1", network: "tcp", host: "mirror.example", app: "curl", process: "/usr/bin/curl", rule: "DOMAIN-SUFFIX,example", chain: ["DIRECT"], upload: 1000, download: 480000000, start: iso(600000), end: iso(300000), via: "direct" },
+          { id: "u2", network: "tcp", host: "mirror.example", app: "curl", process: "/usr/bin/curl", rule: "DOMAIN-SUFFIX,example", chain: ["DIRECT"], upload: 1000, download: 1000, start: iso(700000), end: iso(690000), via: "direct" },
+        ],
+      };
+      const stub = (route) => route.fulfill({ json: fixture });
+      await page.route("**/v1/requests?*", stub);
+      try {
+        await page.evaluate(() => {
+          for (const k of ["linker.req.q", "linker.req.state", "linker.req.app", "linker.req.line", "linker.req.rule", "linker.req.appSort"]) localStorage.removeItem(k);
+          localStorage.setItem("linker.req.view", "apps");
+        });
+        await go("requests");
+        const list = page.locator("main [data-testid=req-apps]");
+        await list.waitFor({ timeout: 8000 });
+        const order = async () => list.locator("[data-req-app]").evaluateAll((els) => els.map((e) => e.getAttribute("data-req-app")));
+        let got = await order();
+        if (got.join(",") !== "Google Chrome,Telegram,curl") throw new Error(`by speed: ${got}`);
+        const chrome = list.locator('[data-req-app="Google Chrome"]');
+        const chromeText = await chrome.innerText();
+        if (!chromeText.includes("2 open · 2 requests") || !chromeText.includes("/s")) throw new Error(`Chrome row: ${chromeText}`);
+        const curlSpeed = await list.locator('[data-req-app="curl"] [data-testid=req-app-speed]').innerText();
+        if (curlSpeed.trim() !== "—") throw new Error(`curl (closed) shows a speed: ${curlSpeed}`);
+        // For review by eye: By app, light and dark, both widths.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `requests by app ${theme} ${width}`);
+            try {
+              await shot.page.route("**/v1/requests?*", stub);
+              await shot.page.evaluate(() => localStorage.setItem("linker.req.view", "apps"));
+              await shot.page.goto(`${base}/#requests`);
+              await shot.page.reload();
+              await shot.page.locator("main [data-testid=req-apps] [data-req-app]").first().waitFor({ timeout: 10000 });
+              await sleep(300);
+              await shot.page.screenshot({ path: path.join(shots, `requests-by-app-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        await page.getByRole("button", { name: "Total", exact: true }).click();
+        await until(async () => (await order())[0] === "curl", "curl first by total");
+        await page.getByRole("button", { name: "Speed", exact: true }).click();
+        await until(async () => (await order())[0] === "Google Chrome", "Chrome first by speed again");
+        // A click shows the app's connections, filtered, each with its speed.
+        await chrome.click();
+        await page.locator("main [data-request=c1]").waitFor({ timeout: 8000 });
+        if (await page.locator("main [data-request=t1]").count()) throw new Error("the list is not filtered to Chrome");
+        // textContent, not innerText: rows are in content-visibility:auto
+        // blocks, and innerText of a block not yet painted is "".
+        const speedEl = page.locator("main [data-request=c1] [data-testid=req-speed]");
+        await speedEl.waitFor({ timeout: 8000 });
+        const sp = (await speedEl.textContent()) || "";
+        if (!sp.includes("↓2.3 MB/s")) throw new Error(`connection speed: ${sp}`);
+        if (await page.locator("main [data-request=u1] [data-testid=req-speed]").count()) throw new Error("a closed connection shows a speed");
+      } finally {
+        await page.unroute("**/v1/requests?*", stub);
+        await page.evaluate(() => {
+          for (const k of ["linker.req.app", "linker.req.view", "linker.req.appSort"]) localStorage.removeItem(k);
+        });
+      }
+    });
+
     await step(page, problems, shots, "Requests: search (every word, -word), folded filters with removable tags, remembered; repeats grouped ×N; pause; Route… opens the site choice", async () => {
       // Requests through Linker's own port; the lines point at a closed
       // port, so nothing leaves the machine, but each request is listed.

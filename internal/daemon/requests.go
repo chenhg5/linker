@@ -301,11 +301,30 @@ func (f requestFilter) match(r api.Request) bool {
 }
 
 // Requests lists open and recently closed connections, newest first.
+// Open ones carry their live speed (up_bps, down_bps) once it is known.
 func (s *Service) Requests(v url.Values) (api.RequestList, error) {
 	f, err := parseRequestFilter(v)
 	if err != nil {
 		return api.RequestList{}, err
 	}
+	out := s.requestRows(f)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].Start.After(out[j].Start) })
+	if f.collapse {
+		out = collapseRequests(out)
+	}
+	list := api.RequestList{Total: len(out), Requests: out}
+	if len(out) > f.limit {
+		list.Requests = out[:f.limit]
+	}
+	if list.Requests == nil {
+		list.Requests = []api.Request{}
+	}
+	return list, nil
+}
+
+// requestRows is every open and kept closed connection that f matches,
+// newest first, open ones with their speed.
+func (s *Service) requestRows(f requestFilter) []api.Request {
 	var all []api.Request
 	if st, ok := s.core.(core.Stats); ok && s.core.Running() {
 		if conns, err := st.Connections(); err == nil {
@@ -339,16 +358,75 @@ func (s *Service) Requests(v url.Values) (api.RequestList, error) {
 		byID[r.ID] = len(out)
 		out = append(out, r)
 	}
+	for i := range out {
+		if out[i].Active {
+			if up, down, ok := s.connSpeed.of(out[i].ID); ok {
+				out[i].UpBps, out[i].DownBps = up, down
+			}
+		}
+	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].Start.After(out[j].Start) })
-	if f.collapse {
-		out = collapseRequests(out)
+	return out
+}
+
+// RequestApps sums the request rows by app (GET /v1/requests/apps): open
+// connections and their live speed, and the bytes of every row kept (open
+// and the last closed ones), sorted by speed (the default) or total. It
+// takes the same app, host, via, state and q filters as GET /v1/requests.
+func (s *Service) RequestApps(v url.Values) (api.RequestAppList, error) {
+	f, err := parseRequestFilter(v)
+	if err != nil {
+		return api.RequestAppList{}, err
 	}
-	list := api.RequestList{Total: len(out), Requests: out}
-	if len(out) > f.limit {
-		list.Requests = out[:f.limit]
+	by := v.Get("sort")
+	switch by {
+	case "", "speed", "total":
+	default:
+		return api.RequestAppList{}, errorf(api.CodeBadRequest, "use speed or total", "unknown sort %q", by)
 	}
-	if list.Requests == nil {
-		list.Requests = []api.Request{}
+	idx := map[string]int{}
+	var apps []api.RequestApp
+	for _, r := range s.requestRows(f) {
+		key := r.App
+		if key == "" {
+			key = r.Process
+		}
+		i, ok := idx[key]
+		if !ok {
+			i = len(apps)
+			idx[key] = i
+			apps = append(apps, api.RequestApp{App: r.App, Process: r.Process})
+		}
+		a := &apps[i]
+		a.Requests++
+		a.Upload += r.Upload
+		a.Download += r.Download
+		if r.Active {
+			a.Active++
+			a.UpBps += r.UpBps
+			a.DownBps += r.DownBps
+		}
 	}
-	return list, nil
+	total := func(a api.RequestApp) int64 { return a.Upload + a.Download }
+	speed := func(a api.RequestApp) int64 { return a.UpBps + a.DownBps }
+	sort.SliceStable(apps, func(i, j int) bool {
+		x, y := apps[i], apps[j]
+		if by == "total" {
+			if total(x) != total(y) {
+				return total(x) > total(y)
+			}
+			return speed(x) > speed(y)
+		}
+		if speed(x) != speed(y) {
+			return speed(x) > speed(y)
+		}
+		if x.Active != y.Active {
+			return x.Active > y.Active
+		}
+		return total(x) > total(y)
+	})
+	if apps == nil {
+		apps = []api.RequestApp{}
+	}
+	return api.RequestAppList{Apps: apps}, nil
 }
