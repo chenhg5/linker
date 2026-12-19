@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.3.38
+
+**Downloads.** `Linker_v0.3.38_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.38_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.38_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.38_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.3.38_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.3.38_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.38_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release shows which app is using your bandwidth right now, makes Linker sturdier on Windows, and brings Data usage to the phones.
+
+- **Which app is using the bandwidth:** the Requests page has a new **By app** view, with one row per app showing its open connections, its speed right now and its total data. Sort by speed or by total; click an app to see its connections. Each open connection also shows its own live speed. The same is available as `linker request apps` and to AI agents. (#285)
+- **Traffic that isn't going through Linker is now flagged:** if Linker is on but neither the system proxy nor enhanced mode sends traffic to it, Home says so and offers **Turn on system proxy** in one click.
+  - After Windows signs out or shuts down while Linker is running, the system proxy now comes back with Linker. Before, Linker could come back on with nothing sending it traffic.
+  - If something else turns the system proxy off, Linker turns it back on (a few times at most). If another program points it at its own proxy, Linker leaves it alone.
+- **Linker starts even when port 9097 is taken:** when another program already uses Linker's control port (Clash Verge, or a program in WSL on Windows), Linker uses a free port instead of refusing to start. The command line and AI agents find it automatically. ([details](https://github.com/chenhg5/linker/blob/main/docs/api.md))
+- **Phones:**
+  - iPhone and Android get a **Data usage** page: today, 7 or 30 days, with totals, a chart, and data by app or by line.
+  - The AI assistant's key, the WebDAV password and the backup passphrase are now kept in the iPhone's Keychain and Android's Keystore.
+  - The iPhone's Sites page no longer shows its notice at the top.
+- The README now shows the desktop app and the iPhone side by side.
+
+**中文**
+
+**下载。** `Linker_v0.3.38_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.3.38_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.3.38_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.3.38_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.3.38_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.3.38_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.3.38_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版能看出哪个应用正在占用带宽，让 Linker 在 Windows 上更可靠，并为手机版加入「流量统计」。
+
+- **哪个应用在占带宽：** 请求页新增「按应用」视图，每个应用一行，显示它的活跃连接、当前速度和总流量。可按速度或总量排序，点击应用即可查看它的连接。每条活跃连接也会显示自己的实时速度。命令行 `linker request apps` 和 AI 助手也能用。(#285)
+- **流量没有经过 Linker 时会提示：** 如果 Linker 已开启，但系统代理和增强模式都没有把流量交给它，首页会提示，并可一键「开启系统代理」。
+  - Linker 运行时 Windows 注销或关机后，系统代理现在会随 Linker 一起恢复。以前 Linker 重新开启后可能没有任何流量经过它。
+  - 如果系统代理被其他东西关掉，Linker 会把它重新打开（最多几次）；如果另一个程序把它指向自己的代理，Linker 不会干预。
+- **9097 端口被占用时 Linker 也能启动：** 如果其他程序（Clash Verge，或 Windows 上 WSL 里的程序）已占用 Linker 的控制端口，Linker 会改用一个空闲端口，而不是拒绝启动。命令行和 AI 助手会自动找到它。([详情](https://github.com/chenhg5/linker/blob/main/docs/api.md)，英文)
+- **手机版：**
+  - iPhone 和安卓新增「流量统计」页面：今天、7 天或 30 天，含总计、图表，以及按应用或按线路的流量。
+  - AI 助手的密钥、WebDAV 密码和备份口令现在保存在 iPhone 的钥匙串和安卓的 Keystore 中。
+  - iPhone 的网站页面顶部不再显示提示。
+- README 现在同时展示桌面版和 iPhone 版。
+
 ## v0.3.37
 
 **Downloads.** `Linker_v0.3.37_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.3.37_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.3.37_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.3.37_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.3.37_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.3.37_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.3.37_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
