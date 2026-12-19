@@ -58,6 +58,11 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   that opens to the list, unknown keys as another, and no warning toasts
   appear (#293). `profile-result-check.png` and `profile-result-saved.png`
   are always kept.
+- Policy groups from the page (#295): **New group** makes a fallback group
+  of two lines tested every 5 minutes; **Edit** renames it and lists the
+  rule that follows; **Delete** is refused while that rule uses it, naming
+  the rule, and deletes it once nothing does. `group-editor-new.png`,
+  `group-editor-rename.png` and `group-delete-in-use.png` are kept.
 - Adding a rule with the Rules page form (it must land after the device
   rule) and removing it.
 - Routing a site from the Sites page, checked against `GET /v1/sites`.

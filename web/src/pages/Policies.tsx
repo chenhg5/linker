@@ -1,7 +1,7 @@
 import { changeText } from "../errors";
 import { useState } from "react";
-import { ArrowDownUp, Download, Layers, Loader2, Plus, Share2, Trash2, Zap } from "lucide-react";
-import { api, type GroupState, type NodeInfo } from "../api";
+import { ArrowDownUp, Download, Layers, Loader2, Pencil, Plus, Share2, Trash2, Zap } from "lucide-react";
+import { api, type GroupState, type NodeInfo, type ProfileGroup } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
@@ -12,6 +12,7 @@ import { countryName, placeOf } from "../region";
 import { ImportDialog } from "../components/dialogs";
 import { ExportDialog, ShareDialog } from "../components/NodeExport";
 import { EditOverride, nodeMarks, OverrideMark } from "../components/Overrides";
+import { DeleteGroup, GroupEditor } from "../components/GroupEditor";
 
 // Groups with more members than this get their own search and region filter.
 const MANY = 12;
@@ -32,6 +33,10 @@ export default function Policies() {
   const toast = useToast();
   const { t } = useT();
   const { data: nodes, reload } = usePoll(api.nodes, 10000);
+  const { data: groupConfig, reload: reloadConfig } = usePoll(api.groupConfig, 10000);
+  // The group being edited ("new" for a new one) or deleted.
+  const [editing, setEditing] = useState<ProfileGroup | "new">();
+  const [deleting, setDeleting] = useState<string>();
   const [importing, setImporting] = useState(false);
   const [sharing, setSharing] = useState<string>();
   const [exporting, setExporting] = useState(false);
@@ -127,6 +132,9 @@ export default function Policies() {
         >
           <ArrowDownUp size={13} /> {t("pol.sort")}
         </button>
+        <button className="btn-ghost shrink-0 whitespace-nowrap" disabled={!groupConfig} onClick={() => setEditing("new")}>
+          <Plus size={14} /> {t("grp.new")}
+        </button>
         <button className="btn-ghost shrink-0 whitespace-nowrap" onClick={() => setImporting(true)}>
           <Plus size={14} /> {t("pol.import")}
         </button>
@@ -149,6 +157,9 @@ export default function Policies() {
               fallbackWhy={fallbackWhy}
               onSelect={(m) => select(g, m)}
               onTest={() => testGroup(g)}
+              config={groupConfig?.groups.find((c) => c.name === g.name)}
+              onEdit={setEditing}
+              onDelete={() => setDeleting(g.name)}
             />
           ))}
 
@@ -234,6 +245,31 @@ export default function Policies() {
       {sharing && <ShareDialog name={sharing} onClose={() => setSharing(undefined)} />}
       {exporting && <ExportDialog onClose={() => setExporting(false)} />}
       {override && <EditOverride name={override} onClose={() => setOverride(undefined)} onSaved={() => (reload(), refresh())} />}
+      {editing && groupConfig && (
+        <GroupEditor
+          group={editing === "new" ? undefined : editing}
+          config={groupConfig}
+          lines={(nodes?.nodes ?? []).map((n) => n.name)}
+          groups={groups.map((g) => g.name)}
+          onClose={() => setEditing(undefined)}
+          onDone={() => {
+            setEditing(undefined);
+            reloadConfig();
+            refresh();
+          }}
+        />
+      )}
+      {deleting && (
+        <DeleteGroup
+          name={deleting}
+          onClose={() => setDeleting(undefined)}
+          onDone={() => {
+            setDeleting(undefined);
+            reloadConfig();
+            refresh();
+          }}
+        />
+      )}
       {importing && (
         <ImportDialog
           onClose={() => setImporting(false)}
@@ -290,6 +326,9 @@ function GroupCard({
   fallbackWhy,
   onSelect,
   onTest,
+  config,
+  onEdit,
+  onDelete,
 }: {
   g: GroupState;
   members: string[];
@@ -297,6 +336,11 @@ function GroupCard({
   fallbackWhy: (g: GroupState) => string;
   onSelect: (m: string) => void;
   onTest: () => void;
+  // The group as the profile writes it; absent for groups overrides add
+  // and per-app groups, which are not edited here.
+  config?: ProfileGroup;
+  onEdit: (g: ProfileGroup) => void;
+  onDelete: () => void;
 }) {
   const { status, delays, testing, regions } = useApp();
   const { t, lang } = useT();
@@ -396,9 +440,21 @@ function GroupCard({
             </p>
           )}
         </div>
-        <button className="btn-ghost shrink-0" onClick={onTest}>
-          <Zap size={13} /> {t("pol.test")}
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {config && (
+            <>
+              <button className="btn-icon" aria-label={t("grp.editName", { name: g.name })} title={t("grp.edit")} onClick={() => onEdit(config)}>
+                <Pencil size={13} />
+              </button>
+              <button className="btn-icon" aria-label={t("grp.deleteName", { name: g.name })} title={t("grp.delete")} onClick={onDelete}>
+                <Trash2 size={13} />
+              </button>
+            </>
+          )}
+          <button className="btn-ghost ml-1" onClick={onTest}>
+            <Zap size={13} /> {t("pol.test")}
+          </button>
+        </div>
       </div>
       {g.last_switch && (
         <p className="-mt-1.5 mb-3 truncate text-[12px] text-muted" title={g.last_switch.reason} data-group-switch>

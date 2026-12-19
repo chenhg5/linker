@@ -371,8 +371,24 @@ type TestResult struct {
 // GroupSet is POST /v1/groups/set: add a policy group or replace the one
 // with the same name.
 type GroupSet struct {
-	Group  profile.Group `json:"group"`
-	DryRun bool          `json:"dry_run,omitempty"`
+	Group profile.Group `json:"group"`
+	// OldName renames a group: the group named OldName becomes Group, and
+	// everything that names it (other groups, rules and sub-rule tables,
+	// listeners, chains, the global policy, network policies and its saved
+	// choice) follows in the same change. Empty, or Group.Name: add the
+	// group or replace the one with its name.
+	OldName string `json:"old_name,omitempty"`
+	DryRun  bool   `json:"dry_run,omitempty"`
+}
+
+// GroupConfigList is GET /v1/groups/config: the policy groups as the
+// profile defines them (members, subscriptions, filter, test settings),
+// for editing one with POST /v1/groups/set. Groups that overrides add and
+// Linker's per-app groups ("App: …", made by `linker app route`) are not
+// in it. Subscriptions are the names a group can use.
+type GroupConfigList struct {
+	Groups        []profile.Group `json:"groups"`
+	Subscriptions []string        `json:"subscriptions"`
 }
 
 // GroupRemove is POST /v1/groups/remove. A group still referred to (by

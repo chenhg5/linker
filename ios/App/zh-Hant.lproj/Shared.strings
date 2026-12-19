@@ -163,6 +163,7 @@
 "chg.gateway.off" = "路由器模式已關：不再接管區域網路裝置";
 "chg.gateway.on" = "路由器模式已開：{interfaces} 上所有裝置的流量由 Linker 接管";
 "chg.group.removed" = "已刪除策略群組 {name}";
+"chg.group.renamed" = "策略群組 {name} 已改名為 {to}";
 "chg.group.selected" = "{group} 已切換到 {member}";
 "chg.group.set" = "已儲存策略群組 {name}";
 "chg.lan_gateway.off" = "閘道模式已關：區域網路裝置不再經過這台電腦";

@@ -365,6 +365,16 @@ computer's listeners unless asked for the config's (see [Settings kept on import
 
 ## Groups
 
+Groups can be edited one at a time without touching the YAML: in the app, **New group** on the
+Policy groups page and the **Edit** and **Delete** buttons on each group your profile defines (name,
+type, members picked from your lines, groups and subscriptions, a name filter for subscriptions, and
+the test URL and interval for automatic groups); from the CLI, `linker group set`, `linker group
+rename --name Old --to New` and `linker group remove`. Renaming a group carries everything that names
+it along: other groups, rules, listeners, chains, network policies and its saved choice. A group
+still used by rules, other groups, chains, the global policy or network policies is not deleted:
+Linker names what uses it, so you can change those first. Groups that overrides add and per-app
+groups are not editable there.
+
 - `select`: you or an agent pick the member (`linker group select`); the choice survives reloads and restarts.
 - `url-test`: picks the fastest member automatically (`interval`, `tolerance` in ms, `url`).
 - `fallback`: uses the first member, in order, that works. A member is down when its health check fails (every `interval`, default 3m, against `url` or `test_url`, each check limited to `timeout` milliseconds, default 5000) or after 3 connections through it fail in a row; traffic then moves to the next member at once, and back to an earlier one as soon as its check passes again. Open connections stay where they are. When every member is down, the group keeps trying the one that went down first rather than refusing traffic. Checks pause while the group is unused (30 minutes, or the interval if longer) and run again on the next connection. The Policy groups page marks a group that is not on its first member ("On backup") and says why; `linker event list` records each switch. Clash and Surge `fallback` groups import as this type, with their `timeout` (Surge's in seconds). It is a Linker extension to sing-box (`linker-fallback`): with an older Linker Helper it runs as `url-test` until the Helper is updated.

@@ -636,6 +636,7 @@ func routes(s *Service) http.Handler {
 		return s.CloseConnections(req)
 	})
 	h("GET /v1/groups", func(r *http.Request) (any, error) { return s.Groups() })
+	h("GET /v1/groups/config", func(r *http.Request) (any, error) { return s.GroupConfig(), nil })
 	h("POST /v1/groups/set", func(r *http.Request) (any, error) {
 		var req api.GroupSet
 		if err := decode(r, &req); err != nil {

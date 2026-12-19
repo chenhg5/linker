@@ -1794,6 +1794,33 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "group", Verb: "config", Summary: "the policy groups as the profile defines them (members, subscriptions, filter, test settings), and the subscriptions a group can use",
+			Run: get[api.GroupConfigList]("/v1/groups/config"), Human: humanGroupConfig,
+		},
+		{
+			Noun: "group", Verb: "rename", DryRun: true,
+			Summary: "rename a policy group; other groups, rules, listeners, chains, the global policy, network policies and its saved choice follow (--dry-run lists them); saves a recovery point first",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "the group's current name"},
+				{Name: "to", Kind: KindString, Required: true, Usage: "its new name"},
+			},
+			Example: "linker group rename --name Proxy --to Main",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				var cfg api.GroupConfigList
+				if err := call(ctx, e, http.MethodGet, "/v1/groups/config", nil, &cfg); err != nil {
+					return nil, err
+				}
+				i := slices.IndexFunc(cfg.Groups, func(g profile.Group) bool { return g.Name == e.Str("name") })
+				if i < 0 {
+					return nil, &api.Error{Code: api.CodeNotFound, Message: fmt.Sprintf("no group %q in the profile", e.Str("name")), Suggestion: "`linker group config` lists the profile's groups"}
+				}
+				g := cfg.Groups[i]
+				g.Name = e.Str("to")
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/set", api.GroupSet{Group: g, OldName: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "group", Verb: "probe", DryRun: true,
 			Summary: "for one site, time a TLS handshake through every member of a smart (Auto) group, next to the member Auto uses for it now and why; records nothing",
 			Flags: []FlagSpec{
@@ -2929,6 +2956,43 @@ func nodeSource(v string) string {
 		return v
 	default:
 		return "subscription:" + v
+	}
+}
+
+// humanGroupConfig prints each group as the profile defines it: type,
+// members and where they come from, and its test settings.
+func humanGroupConfig(w io.Writer, v any) {
+	cfg := v.(api.GroupConfigList)
+	for _, g := range cfg.Groups {
+		fmt.Fprintf(w, "%s (%s)\n", g.Name, g.Type)
+		if len(g.Proxies) > 0 {
+			fmt.Fprintf(w, "    members: %s\n", strings.Join(g.Proxies, ", "))
+		}
+		if len(g.Use) > 0 {
+			line := "    subscriptions: " + strings.Join(g.Use, ", ")
+			if g.Filter != "" {
+				line += " (filter " + g.Filter + ")"
+			}
+			fmt.Fprintln(w, line)
+		}
+		if g.IncludeAll {
+			fmt.Fprintln(w, "    every line")
+		}
+		if g.Country != "" {
+			fmt.Fprintf(w, "    lines that exit in %s\n", g.Country)
+		}
+		var test []string
+		for _, kv := range [][2]string{{"strategy", g.Strategy}, {"url", g.URL}, {"interval", g.Interval}} {
+			if kv[1] != "" {
+				test = append(test, kv[0]+" "+kv[1])
+			}
+		}
+		if len(test) > 0 {
+			fmt.Fprintf(w, "    %s\n", strings.Join(test, " · "))
+		}
+	}
+	if len(cfg.Groups) == 0 {
+		fmt.Fprintln(w, "no policy groups in the profile")
 	}
 }
 
