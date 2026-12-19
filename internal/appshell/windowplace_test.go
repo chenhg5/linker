@@ -3,6 +3,7 @@ package appshell
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
@@ -110,7 +111,9 @@ func TestWindowPlaceFileRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if fi.Mode().Perm() != 0o600 {
+	// Windows has no POSIX permission bits: os.WriteFile leaves the
+	// file with its default attributes there.
+	if runtime.GOOS != "windows" && fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode = %v, want 0600", fi.Mode().Perm())
 	}
 	if got := LoadWindowPlace(path); got != want {
