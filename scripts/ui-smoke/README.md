@@ -53,6 +53,11 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   passphrase, a wrong one says so, the right one previews. The four
   `backup-encrypt-*.png` and `backup-unlock-*.png` screenshots are always
   retained for review.
+- The Profile page's Check and Save result is pinned above the editor, not a
+  toast: twelve override warnings show as one "12 override warnings" line
+  that opens to the list, unknown keys as another, and no warning toasts
+  appear (#293). `profile-result-check.png` and `profile-result-saved.png`
+  are always kept.
 - Adding a rule with the Rules page form (it must land after the device
   rule) and removing it.
 - Routing a site from the Sites page, checked against `GET /v1/sites`.
