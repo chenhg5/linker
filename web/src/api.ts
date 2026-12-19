@@ -77,6 +77,9 @@ export interface Status {
   nicknames?: Record<string, string>;
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
   tun?: boolean; // enhanced mode (the saved choice)
+  // What sends this computer's traffic to a running Linker; "none": neither
+  // the system proxy nor enhanced mode (only apps set to use its address).
+  capture?: "tun" | "system_proxy" | "none";
   // Windows: enhanced mode is saved, but this app is not elevated, so the
   // core runs in normal mode until the person restarts as administrator.
   tun_needs_admin?: boolean;

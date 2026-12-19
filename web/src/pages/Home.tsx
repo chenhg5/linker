@@ -171,6 +171,7 @@ export default function Home() {
       <div className="drag h-8 shrink-0" />
       <div className="mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col gap-3.5 px-8 pb-6">
         <HelperStaleBanner />
+        <CaptureNotice />
         {/* Connection and live traffic */}
         <section className="card shrink-0 px-5 pb-3 pt-5">
           <div className="flex items-center gap-5">
@@ -654,6 +655,43 @@ function StatusChips({ server }: { server: boolean }) {
           <span className="truncate font-medium text-fg">{c.value}</span>
         </button>
       ))}
+    </div>
+  );
+}
+
+// CaptureNotice: Linker is on, but neither the system proxy nor enhanced
+// mode sends traffic to it, so browsers and most apps go around it (a
+// system proxy turned off outside Linker, or one that never came back on).
+// One click turns the system proxy on. Where the system has no proxy
+// setting Linker can use (status.system_proxy absent), Overview already
+// says so, and there is nothing to turn on here.
+function CaptureNotice() {
+  const { status, refresh } = useApp();
+  const { t } = useT();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  if (!status || status.capture !== "none" || !status.system_proxy) return null;
+  const fix = async () => {
+    setBusy(true);
+    try {
+      await api.systemProxy(true);
+      toast.ok(t("home.capture.fixed"));
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setBusy(false);
+      refresh();
+    }
+  };
+  return (
+    <div className="card flex shrink-0 items-center gap-4 border-l-[3px] border-warn px-5 py-3.5" role="status" data-capture-notice>
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-medium">{t("home.capture.title")}</p>
+        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{t("home.capture.body", { addr: status.listen })}</p>
+      </div>
+      <button className="btn-primary shrink-0" onClick={fix} disabled={busy} data-capture-fix>
+        {busy && <Loader2 size={13} className="animate-spin" />} {t("home.capture.fix")}
+      </button>
     </div>
   );
 }

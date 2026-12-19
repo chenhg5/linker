@@ -819,6 +819,59 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home: on, but neither the system proxy nor enhanced mode takes traffic: a notice turns the system proxy on", async () => {
+      // This Linux has no system proxy Linker can set, so the status is
+      // stubbed as on a Mac or Windows PC whose system proxy was turned
+      // off: capture "none", system proxy off. Turning it on is stubbed too.
+      let fixed = false;
+      const stubStatus = async (route) => {
+        const res = await route.fetch();
+        const st = await res.json();
+        st.running = true;
+        st.system_proxy = fixed ? { enabled: true, server: st.listen } : { enabled: false };
+        st.capture = fixed ? "system_proxy" : "none";
+        await route.fulfill({ response: res, json: st });
+      };
+      const stubFix = (route) => {
+        fixed = true;
+        return route.fulfill({ json: { applied: true, changed: true, summary_code: "sysproxy.on", summary: "system proxy on" } });
+      };
+      await page.route("**/v1/status", stubStatus);
+      await page.route("**/v1/system-proxy", stubFix);
+      try {
+        await go("home");
+        const notice = page.locator("main [data-capture-notice]");
+        await notice.waitFor({ timeout: 8000 });
+        const text = await notice.innerText();
+        if (!text.includes("Traffic isn't going through Linker")) throw new Error(`notice: ${text}`);
+        // For review by eye: the notice, light and dark, both widths.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `capture notice ${theme} ${width}`);
+            try {
+              await shot.page.route("**/v1/status", stubStatus);
+              await shot.page.reload();
+              await shot.page.locator("main [data-capture-notice]").waitFor({ timeout: 8000 });
+              await sleep(300);
+              await shot.page.screenshot({ path: path.join(shots, `home-capture-notice-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        await notice.locator("[data-capture-fix]").click();
+        await page.getByText("System proxy on: traffic now goes through Linker").waitFor({ timeout: 8000 });
+        await until(async () => (await page.locator("main [data-capture-notice]").count()) === 0, "the notice goes once the system proxy is on");
+      } finally {
+        await page.unroute("**/v1/status", stubStatus);
+        await page.unroute("**/v1/system-proxy", stubFix);
+      }
+      // The real daemon here: no system proxy to turn on, so no notice.
+      await page.reload();
+      await page.waitForSelector("main h1");
+      await sleep(500);
+      if (await page.locator("main [data-capture-notice]").count()) throw new Error("notice shown where there is no system proxy");
+    });
+
     await step(page, problems, shots, "Home: a status chip opens Settings at its row and flashes it", async () => {
       for (const key of ["ipv6", "lan", "dns"]) {
         await go("home");
