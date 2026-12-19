@@ -148,7 +148,7 @@ func wrapped(path, key string) func(context.Context, Caller, map[string]any) (an
 		inner := map[string]any{}
 		body := map[string]any{key: inner}
 		for k, v := range args {
-			if k == "dry_run" {
+			if k == "dry_run" || k == "old_name" {
 				body[k] = v
 				continue
 			}
@@ -296,15 +296,17 @@ var tools = []tool{
 		InputSchema: subEditSchema(), Annotations: readOnly, call: post("/v1/subscriptions/preview")},
 	{Name: "set_subscription", Description: "Change a subscription: new_name (rename it; groups, the current subscription and overrides using it follow; dry_run lists them), interval (e.g. 12h; \"0\" for manual), filter (keep matching names; \"\" for all), exclude (drop matching names), rename (ordered regex replacements, e.g. remove a provider prefix), flag (put the country flag before names). Omitted fields stay. Renamed nodes keep their place in groups, rules and selections.",
 		InputSchema: subEditSchema(), Annotations: changes, call: post("/v1/subscriptions/set")},
-	{Name: "set_group", Description: "Add a policy group, or replace the one with this name (everything not given is cleared). type: select (pick by hand or with select_node), url-test (follows the lowest latency), fallback (first member that works), load-balance (spreads connections; strategy round-robin or consistent-hashing, which keeps a site on one member) or smart (the member with the best recent connection success and speed; list_groups shows the scores). Members come from proxies (node, group, DIRECT, REJECT names), use (whole subscriptions, with filter), include_all or country. Saves a recovery point first; reloads the core. Use list_nodes and list_groups for names; then route traffic to it with route_site, route_app, add_rule or set_node_via (chains).",
+	{Name: "set_group", Description: "Add a policy group, or replace the one with this name (everything not given is cleared). type: select (pick by hand or with select_node), url-test (follows the lowest latency), fallback (first member that works), load-balance (spreads connections; strategy round-robin or consistent-hashing, which keeps a site on one member) or smart (the member with the best recent connection success and speed; list_groups shows the scores). Members come from proxies (node, group, DIRECT, REJECT names), use (whole subscriptions, with filter), include_all or country. Saves a recovery point first; reloads the core. Use list_nodes and list_groups for names, and group_config for a group's saved settings before changing it; then route traffic to it with route_site, route_app, add_rule or set_node_via (chains). To rename a group give old_name: groups, rules, listeners, chains, the global policy, network policies and its saved choice follow (dry_run lists them).",
 		InputSchema: schema(map[string]any{
-			"name": str("group name"), "type": str("select, url-test, fallback, load-balance or smart"),
+			"name": str("group name"), "old_name": str("rename: the group's current name; what names it follows"), "type": str("select, url-test, fallback, load-balance or smart"),
 			"proxies": strs("members: node or group names, DIRECT, REJECT"), "use": strs("subscriptions whose nodes are added"),
 			"filter": str("with use: keep node names matching this regex"), "include_all": boolean("add every node"),
 			"country": str("add nodes that exit in this country (ISO code, measured)"), "strategy": str("load-balance: round-robin or consistent-hashing"),
 			"url": str("health check URL (url-test, fallback, load-balance, smart)"), "interval": str("health check interval, e.g. 5m"), "timeout": map[string]any{"type": "integer", "description": "fallback, smart: milliseconds one health check may take (default 5000)"},
 			"dry_run": boolean("validate only"),
 		}, "name", "type"), Annotations: changes, call: wrapped("/v1/groups/set", "group")},
+	{Name: "group_config", Description: "The policy groups as the profile defines them (members, subscriptions used, filter, type, test URL and interval), and the subscriptions a group can use: what set_group takes, for editing one group without clearing its other settings. Groups added by overrides and per-app groups are not in it.",
+		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/groups/config")},
 	{Name: "remove_group", Description: "Remove a policy group. Refused while other groups, chains (via), rules, the global policy or network policies use it; the error's details list them, so change those first. Saves a recovery point first.",
 		InputSchema: schema(map[string]any{"name": str("group name"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "name"),
 		Annotations: destructive, call: ifExists(post("/v1/groups/remove"))},

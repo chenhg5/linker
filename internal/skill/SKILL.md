@@ -132,7 +132,10 @@ passwords, UUIDs, tokens or subscription addresses, so it can be shared.
 / `set_group {name, type, proxies, strategy}`; send traffic to it with `route_site`, `route_app`
 or `add_rule`. A chain (node A connects through B): `linker node via --name A --via B` /
 `set_node_via`. `group remove` / `remove_group` is refused while something uses the group; the
-error's `details` say what.
+error's `details` say what. `set_group` replaces the whole group, so to change one setting read it
+first with `linker group config` / `group_config` and send it back changed. `linker group rename
+--name Old --to New` (`set_group` with `old_name`) renames a group, and the groups, rules,
+listeners, chains, network policies, overrides and saved choice that name it follow.
 
 **A second proxy port that routes differently (listeners).** A listener is an extra local port
 (mixed, socks or http) whose connections use a sub-rule table (`sub_rules` in the profile, in the
@@ -169,7 +172,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Add / check / change / move / remove a rule | `linker rule add/check/set/move/remove` | `add_rule` / `check_rule` / `update_rule` / `move_rule` / `remove_rule` |
 | Subscribe to a rule list; update; remove | `linker rulelist add/update/remove` | `add_rule_list` / `update_rule_lists` / `remove_rule_list` |
 | Downloaded rule sets and GeoIP/GeoSite data: when updated, size, last error; update now (a failed download keeps the old copy) | `linker ruleset list`, `linker ruleset update [--name …] [--dry-run]` | `list_rule_sets` / `update_rule_sets` |
-| Add, replace or remove a policy group | `linker group set/remove` | `set_group` / `remove_group` |
+| Add, replace, rename or remove a policy group | `linker group set/rename/remove`, `linker group config` | `set_group` (`old_name` renames) / `remove_group`, `group_config` |
 | Chain a node through another | `linker node via --name A --via B` | `set_node_via` |
 | Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |
 | Import nodes (links, base64, Clash YAML) | `linker node import --text "vless://..."` | `import_nodes` |

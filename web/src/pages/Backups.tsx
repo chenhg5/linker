@@ -278,6 +278,14 @@ export default function Backups() {
     const code = { saved: "set", removed: "removed", "switched on": "enabled", "switched off": "disabled" }[m[2]] ?? "moved";
     return t("backup.reason.override", { change: t(`chg.override.${code}` as "chg.override.set", { name: m[1], to: m[3] ?? "" }) });
   };
+  // A policy group change (set, renamed, removed) likewise.
+  const groupReason = (reason: string) => {
+    const renamed = /^group (.+) renamed to (.+)$/.exec(reason);
+    if (renamed) return t("backup.reason.override", { change: t("chg.group.renamed", { name: renamed[1], to: renamed[2] }) });
+    const m = /^group (.+) (set|removed)$/.exec(reason);
+    if (!m) return "";
+    return t("backup.reason.override", { change: t(m[2] === "set" ? "chg.group.set" : "chg.group.removed", { name: m[1] }) });
+  };
   const sections: Record<string, string> = {
     nodes: t("backup.s.nodes"),
     subscriptions: t("backup.s.subs"),
@@ -635,7 +643,7 @@ export default function Backups() {
                       )}
                     </p>
                     <p className="mt-1 break-all text-[11px] text-muted">
-                      {reasons[point.reason] || overrideReason(point.reason) || point.reason} ·{" "}
+                      {reasons[point.reason] || overrideReason(point.reason) || groupReason(point.reason) || point.reason} ·{" "}
                       {bytes(point.size)}
                     </p>
                   </div>

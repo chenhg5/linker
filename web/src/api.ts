@@ -6,7 +6,7 @@ export interface ApiError {
   message: string;
   suggestion?: string;
   retryable: boolean;
-  details?: Record<string, string>; // e.g. a busy port: reason, setting, listen, free_listen
+  details?: string[]; // specifics, e.g. what still uses a group that cannot be removed
   reason_code?: string; // which known problem (docs/api.md, reason codes)
   reason_args?: Record<string, string>;
 }
@@ -15,6 +15,29 @@ export class LinkerError extends Error {
   constructor(public body: ApiError) {
     super(body.message);
   }
+}
+
+// ProfileGroup is a policy group as the profile writes it (POST
+// /v1/groups/set, GET /v1/groups/config).
+export interface ProfileGroup {
+  name: string;
+  type: string;
+  proxies?: string[];
+  use?: string[];
+  filter?: string;
+  include_all?: boolean;
+  country?: string;
+  pick?: string;
+  strategy?: string;
+  url?: string;
+  interval?: string;
+  tolerance?: number;
+  timeout?: number;
+}
+
+export interface GroupConfigList {
+  groups: ProfileGroup[];
+  subscriptions: string[];
 }
 
 export interface GroupState {
@@ -1263,6 +1286,10 @@ export const api = {
   systemProxy: (enabled: boolean) => call<Change>("POST", "/v1/system-proxy", { enabled }),
   groups: () => call<GroupState[]>("GET", "/v1/groups"),
   select: (group: string, member: string) => call<Change>("POST", "/v1/groups/select", { group, member }),
+  groupConfig: () => call<GroupConfigList>("GET", "/v1/groups/config"),
+  // Adds or replaces a group; with old_name, renames that one (what names it follows).
+  setGroup: (group: ProfileGroup, opts: { old_name?: string; dry_run?: boolean } = {}) => call<Change>("POST", "/v1/groups/set", { group, ...opts }),
+  removeGroup: (name: string, dry_run = false) => call<Change>("POST", "/v1/groups/remove", { name, dry_run }),
   linesFrom: (source: string) => call<Change>("POST", "/v1/lines/from", { source }),
   // The last latency per node or group from the daemon (ten minutes), so
   // tests made elsewhere (the menu bar, the CLI, an agent) show here too.

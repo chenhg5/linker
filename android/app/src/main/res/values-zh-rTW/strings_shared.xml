@@ -457,6 +457,7 @@
     <string name="chg_override_disabled">已關閉覆寫 %1$s</string>
     <string name="chg_override_moved">已把覆寫 %1$s 移到第 %2$s 位</string>
     <string name="chg_group_removed">已刪除策略群組 %1$s</string>
+    <string name="chg_group_renamed">策略群組 %1$s 已改名為 %2$s</string>
     <string name="chg_mode_set">模式已改為 %1$s</string>
     <string name="chg_netpolicy_set">已儲存網路策略 %1$s</string>
     <string name="chg_netpolicy_removed">已刪除網路策略 %1$s</string>

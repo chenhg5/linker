@@ -2383,6 +2383,75 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    // #295: a policy group is created, renamed and deleted from the Policy
+    // groups page; a rename lists what follows it; deleting a group a rule
+    // uses is refused, naming the rule.
+    await step(page, problems, shots, "Policy groups: create, rename and delete a group", async () => {
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const config = async (name) => (await api("GET", "/v1/groups/config")).groups.find((g) => g.name === name);
+      const rule = "DOMAIN-SUFFIX,group-smoke.example,Smoke group";
+      try {
+        await go("policies");
+        await page.locator("main button", { hasText: "New group" }).click();
+        const dlg = page.locator("[role=dialog]");
+        await dlg.locator("[data-group-name]").fill("Smoke group");
+        await dlg.locator("select[aria-label=Type]").selectOption("fallback");
+        await dlg.locator("select[aria-label='Test every']").selectOption("5m");
+        for (const m of ["Tokyo 01", "US West"]) await dlg.locator("label", { hasText: m }).locator("input[type=checkbox]").check();
+        const save = dlg.locator("button.btn-primary", { hasText: "Save" });
+        await until(async () => !(await save.isDisabled()), "Save on once the group checks out");
+        await page.screenshot({ path: path.join(shots, "group-editor-new.png") });
+        await save.click();
+        await dlg.waitFor({ state: "detached" });
+        const made = await until(() => config("Smoke group"), "the new group in the profile");
+        if (made.type !== "fallback" || made.proxies.join(",") !== "Tokyo 01,US West" || made.interval !== "5m") throw new Error(`saved as ${JSON.stringify(made)}`);
+        const card = page.locator('main [data-group="Smoke group"]');
+        await card.waitFor();
+
+        // A rule uses it: renaming lists the rule, and the rule follows.
+        await api("POST", "/v1/rules/add", { rule, position: 0 });
+        await card.locator("button[aria-label='Edit group Smoke group']").click();
+        await dlg.locator("[data-group-name]").fill("Smoke renamed");
+        await until(async () => (await dlg.locator("[data-group-follows]").count()) && (await dlg.locator("[data-group-follows]").innerText()).includes("group-smoke.example"), "the rule listed under the rename");
+        await page.screenshot({ path: path.join(shots, "group-editor-rename.png") });
+        await until(async () => !(await save.isDisabled()), "Save on for the rename");
+        await save.click();
+        await dlg.waitFor({ state: "detached" });
+        await until(() => config("Smoke renamed"), "renamed in the profile");
+        const rules = (await api("GET", "/v1/profile")).yaml;
+        if (!rules.includes("group-smoke.example,Smoke renamed") || rules.includes("Smoke group")) throw new Error("the rule did not follow the rename");
+
+        // Still used by the rule: Delete names it and deletes nothing.
+        const renamed = page.locator('main [data-group="Smoke renamed"]');
+        await renamed.waitFor();
+        await renamed.locator("button[aria-label='Delete group Smoke renamed']").click();
+        await until(async () => (await dlg.locator("[data-group-delete=in-use]").count()) === 1, "in-use answer");
+        if (!(await dlg.innerText()).includes("rule DOMAIN-SUFFIX,group-smoke.example,Smoke renamed")) throw new Error("the rule using it is not named");
+        if (await dlg.locator("button", { hasText: "Delete" }).count()) throw new Error("Delete offered for a group in use");
+        // The refused dry run is expected (422 and its console line).
+        const rest = problems.filter((p) => !/status of 422/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
+        await page.screenshot({ path: path.join(shots, "group-delete-in-use.png") });
+        await dlg.locator("button", { hasText: "Close" }).last().click();
+        await dlg.waitFor({ state: "detached" });
+
+        // Once nothing uses it, Delete asks and deletes.
+        await api("POST", "/v1/rules/remove", { rule: "DOMAIN-SUFFIX,group-smoke.example,Smoke renamed" });
+        await renamed.locator("button[aria-label='Delete group Smoke renamed']").click();
+        await until(async () => (await dlg.locator("[data-group-delete=ok]").count()) === 1, "ok to delete");
+        await dlg.locator("button", { hasText: "Delete" }).click();
+        await dlg.waitFor({ state: "detached" });
+        await until(async () => !(await config("Smoke renamed")), "group deleted");
+        // Groups that overrides add or Linker's own have no Edit button;
+        // the profile's own do.
+        if (!(await page.locator("main button[aria-label='Edit group Proxy']").count())) throw new Error("no Edit on the profile's Proxy group");
+      } finally {
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+      }
+    });
+
     await step(page, problems, shots, "add and remove a rule on the Rules page", async () => {
       await go("rules");
       await page.click("main button:has-text('New rule')");
