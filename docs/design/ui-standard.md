@@ -355,8 +355,13 @@ Global, so these choices wait"), `accent` (information: "Direct for now") or
 
 Bottom right, 320 px wide, a card with a large shadow. Success: one line,
 2.5 s. Error: red title, a 3 px `bad` left edge, the hint below, 6 s.
-With an action (Undo): 12 s. Toasts confirm what just happened; they are
+With an action (Undo): 12 s. Warning: a 3 px `warn` left edge and an ×,
+8 s; warnings of one kind are one toast ("12 override warnings") that opens
+to the list and then stays until closed. At most four show at once; older
+ones fold into a "N more" line. Toasts confirm what just happened; they are
 not used for state that lasts (that belongs in the status line or a notice).
+The result of saving or checking a whole file (the Profile page) is not a
+toast: it stays above the editor, with its warnings grouped the same way.
 
 ### Dialogs and sheets
 

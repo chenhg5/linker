@@ -2341,6 +2341,48 @@ async function interactions(browser, base, api, shots) {
       if ((await area.inputValue()).includes("password: ui-smoke")) throw new Error("secrets still shown after leaving the page");
     });
 
+    // #293: many warnings of one kind are one expandable line, and the
+    // Check/Save result stays pinned above the editor instead of being a
+    // toast the warnings push away.
+    await step(page, problems, shots, "Profile result pinned above the editor, warnings grouped", async () => {
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      try {
+        await go("profile");
+        const area = page.locator("main textarea");
+        await until(async () => (await area.inputValue()).includes("Tokyo 01"), "profile YAML");
+        const extra = [
+          "overrides:",
+          "  - name: Smoke fixes",
+          "    scope: all",
+          "    nodes:",
+          `      remove: [${Array.from({ length: 12 }, (_, i) => `"^nomatch${i}"`).join(", ")}]`,
+          "smoke_unknown_a: 1",
+          "smoke_unknown_b: 2",
+        ].join("\n");
+        await area.fill(`${(await area.inputValue()).trimEnd()}\n${extra}\n`);
+        await page.click("main button:has-text('Check')");
+        const bar = page.locator("main [data-result]");
+        await bar.waitFor();
+        if ((await bar.getAttribute("data-result")) !== "ok") throw new Error(`check failed: ${await bar.innerText()}`);
+        await until(async () => (await bar.innerText()).includes("12 override warnings"), "12 override warnings in one line");
+        if (!(await bar.innerText()).includes("2 unknown profile keys")) throw new Error("unknown keys not grouped");
+        if (await page.locator("[data-toast=warn], [data-toast=error]").count()) throw new Error("warnings shown as toasts");
+        await bar.locator("button", { hasText: "12 override warnings" }).click();
+        await until(async () => (await bar.locator("li").count()) === 12, "the 12 warnings listed when opened");
+        await page.screenshot({ path: path.join(shots, "profile-result-check.png") });
+        await page.click("main button:has-text('Save')");
+        await until(async () => (await bar.innerText()).startsWith("Saved"), "Saved pinned above the editor");
+        if (!(await bar.innerText()).includes("12 override warnings")) throw new Error("save result lost its warnings");
+        if (await page.locator("[data-toast=warn], [data-toast=error]").count()) throw new Error("save warnings shown as toasts");
+        await page.screenshot({ path: path.join(shots, "profile-result-saved.png") });
+        await bar.locator("button[aria-label=Close]").click();
+        await until(async () => (await bar.count()) === 0, "result closed");
+      } finally {
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+      }
+    });
+
     await step(page, problems, shots, "add and remove a rule on the Rules page", async () => {
       await go("rules");
       await page.click("main button:has-text('New rule')");

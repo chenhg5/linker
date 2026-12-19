@@ -74,7 +74,7 @@ export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription
     try {
       const ch = await api.setSubscription(req());
       toast.ok(changeText(ch, t));
-      for (const w of ch.warnings ?? []) toast.fail(w);
+      toast.warn(ch.warnings);
       onDone();
     } catch (e) {
       toast.fail(e);

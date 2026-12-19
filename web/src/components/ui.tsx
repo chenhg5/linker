@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { LinkerError } from "../api";
 import { useT, type T } from "../i18n";
 import { delayFailure, errorText } from "../errors";
+import { groupWarnings, type WarningGroup, type WarningKind } from "../warnings";
 
 export function Switch({ on, onChange, disabled, label }: { on: boolean; onChange: (v: boolean) => void; disabled?: boolean; label: string }) {
   return (
@@ -186,13 +187,17 @@ export function Modal({ title, onClose, children, footer, wide }: { title: strin
 }
 
 // Toasts: short confirmations and structured API errors (message + hint).
+// Warnings of one kind come as one toast ("12 override warnings") that
+// opens to the list, and at most MAX_TOASTS show at once: the rest fold
+// into a "N more" line (#293).
 interface Toast {
   id: number;
-  kind: "ok" | "error" | "info";
+  kind: "ok" | "error" | "info" | "warn";
   text: string;
   hint?: string;
   raw?: string; // the daemon's own message, on hover, when it was reworded
   action?: ToastAction;
+  items?: string[]; // a warning group's lines, shown when opened
 }
 // ToastAction is a button in a toast (Undo): the toast stays longer and
 // goes away once it is pressed.
@@ -200,22 +205,55 @@ export interface ToastAction {
   label: string;
   run: () => void;
 }
+const MAX_TOASTS = 4;
 // info is a notification from Linker (a title and a line), shown a little
 // longer than ok. ok with an action (Undo) also says what it does (hint).
-const ToastCtx = createContext<{ ok: (t: string, more?: { hint?: string; action?: ToastAction }) => void; fail: (e: unknown) => void; info: (title: string, body?: string) => void }>({
+// warn takes a save's or check's warnings and groups them by kind.
+const ToastCtx = createContext<{
+  ok: (t: string, more?: { hint?: string; action?: ToastAction }) => void;
+  fail: (e: unknown) => void;
+  info: (title: string, body?: string) => void;
+  warn: (warnings?: readonly string[]) => void;
+}>({
   ok: () => {},
   fail: () => {},
   info: () => {},
+  warn: () => {},
 });
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<Toast[]>([]);
+  const [all, setAll] = useState(false);
+  const [open, setOpen] = useState<Set<number>>(new Set());
   const seq = useRef(0);
-  const push = useCallback((t: Omit<Toast, "id">) => {
-    const id = ++seq.current;
-    setItems((xs) => [...xs, { ...t, id }]);
-    setTimeout(() => setItems((xs) => xs.filter((x) => x.id !== id)), t.action ? 12000 : t.kind === "ok" ? 2500 : 6000);
+  const timers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
+  const drop = useCallback((id: number) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    setItems((xs) => xs.filter((x) => x.id !== id));
   }, []);
+  const push = useCallback(
+    (t: Omit<Toast, "id">) => {
+      const id = ++seq.current;
+      setItems((xs) => [...xs, { ...t, id }]);
+      timers.current.set(id, setTimeout(() => drop(id), t.action ? 12000 : t.kind === "ok" ? 2500 : t.kind === "warn" ? 8000 : 6000));
+    },
+    [drop],
+  );
+  // An opened warning list stays until it is closed.
+  const toggle = (id: number) => {
+    clearTimeout(timers.current.get(id));
+    timers.current.delete(id);
+    setOpen((s) => {
+      const n = new Set(s);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  };
+  useEffect(() => {
+    if (items.length <= MAX_TOASTS) setAll(false);
+  }, [items.length]);
   const { t } = useT();
   const ok = useCallback((text: string, more?: { hint?: string; action?: ToastAction }) => push({ kind: "ok", text, ...more }), [push]);
   const info = useCallback((title: string, body?: string) => push({ kind: "info", text: title, hint: body }), [push]);
@@ -230,33 +268,134 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     },
     [push, t],
   );
+  const warn = useCallback(
+    (ws?: readonly string[]) => {
+      for (const g of groupWarnings(ws ?? [])) {
+        if (g.items.length === 1) push({ kind: "warn", text: g.items[0] });
+        else push({ kind: "warn", text: warningGroupTitle(g, t), items: g.items });
+      }
+    },
+    [push, t],
+  );
+  const hidden = all ? 0 : Math.max(0, items.length - MAX_TOASTS);
   return (
-    <ToastCtx.Provider value={{ ok, fail, info }}>
+    <ToastCtx.Provider value={{ ok, fail, info, warn }}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex w-80 flex-col gap-2">
-        {items.map((t) => (
+      <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-h-[calc(100vh-2rem)] w-80 flex-col gap-2 overflow-y-auto" aria-live="polite">
+        {hidden > 0 && (
+          <button className="card pointer-events-auto self-end px-3 py-1 text-[12px] text-muted shadow" onClick={() => setAll(true)}>
+            {t("toast.more", { n: hidden })}
+          </button>
+        )}
+        {items.slice(hidden).map((m) => (
           <div
-            key={t.id}
-            className={`card pointer-events-auto px-3.5 py-2.5 text-[13px] shadow-lg ${t.kind === "error" ? "border-l-[3px] border-bad" : ""}`}
-            title={t.raw}
+            key={m.id}
+            className={`card pointer-events-auto px-3.5 py-2.5 text-[13px] shadow-lg ${m.kind === "error" ? "border-l-[3px] border-bad" : m.kind === "warn" ? "border-l-[3px] border-warn" : ""}`}
+            title={m.raw}
+            data-toast={m.kind}
           >
-            <div className={t.kind === "error" ? "font-medium text-bad" : t.kind === "info" ? "font-medium" : ""}>{t.text}</div>
-            {t.hint && <div className="mt-0.5 text-[12px] text-muted">{t.hint}</div>}
-            {t.action && (
+            <div className="flex items-start gap-2">
+              <div className={`min-w-0 flex-1 break-words ${m.kind === "error" ? "font-medium text-bad" : m.kind === "info" ? "font-medium" : ""}`}>{m.text}</div>
+              {(m.kind === "warn" || m.kind === "error") && <ToastClose onClick={() => drop(m.id)} />}
+            </div>
+            {m.hint && <div className="mt-0.5 text-[12px] text-muted">{m.hint}</div>}
+            {m.items && (
+              <>
+                <button className="mt-1 text-[12px] text-accent hover:underline" aria-expanded={open.has(m.id)} onClick={() => toggle(m.id)}>
+                  {open.has(m.id) ? t("toast.hide") : t("toast.show")}
+                </button>
+                {open.has(m.id) && <WarningList items={m.items} />}
+              </>
+            )}
+            {m.action && (
               <button
                 className="btn-ghost mt-2 h-7 px-2.5 text-[12px]"
                 onClick={() => {
-                  setItems((xs) => xs.filter((x) => x.id !== t.id));
-                  t.action?.run();
+                  drop(m.id);
+                  m.action?.run();
                 }}
               >
-                {t.action.label}
+                {m.action.label}
               </button>
             )}
           </div>
         ))}
       </div>
     </ToastCtx.Provider>
+  );
+}
+
+function ToastClose({ onClick }: { onClick: () => void }) {
+  const { t } = useT();
+  return (
+    <button className="-mr-1 shrink-0 rounded p-0.5 text-muted hover:bg-fg/10" aria-label={t("toast.close")} onClick={onClick}>
+      <X size={13} />
+    </button>
+  );
+}
+
+// warningGroupTitle is the one line for a group: "12 override warnings".
+export function warningGroupTitle(g: WarningGroup, t: T): string {
+  const n = g.items.length;
+  switch (g.kind) {
+    case "override":
+      return t("warn.override", { n });
+    case "unknownKey":
+      return t("warn.unknownKey", { n });
+    case "systemProxy":
+      return t("warn.systemProxy", { n });
+    default:
+      return t("warn.other", { n });
+  }
+}
+
+function WarningList({ items }: { items: string[] }) {
+  return (
+    <ul className="mt-1.5 max-h-48 list-disc space-y-0.5 overflow-y-auto pl-4 text-[12px] text-muted">
+      {items.map((w, i) => (
+        <li key={i} className="break-words">
+          {w}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// WarningGroups lists a result's warnings, a group for each kind; a group
+// of more than one opens to its lines. For results shown in place (the
+// Profile page) rather than as toasts.
+export function WarningGroups({ warnings }: { warnings: readonly string[] }) {
+  const { t } = useT();
+  const [open, setOpen] = useState<Set<WarningKind>>(new Set());
+  const groups = groupWarnings(warnings);
+  return (
+    <div className="space-y-1">
+      {groups.map((g) =>
+        g.items.length === 1 ? (
+          <div key={g.kind} className="break-words text-warn">
+            {g.items[0]}
+          </div>
+        ) : (
+          <div key={g.kind}>
+            <button
+              className="text-warn hover:underline"
+              aria-expanded={open.has(g.kind)}
+              onClick={() =>
+                setOpen((s) => {
+                  const n = new Set(s);
+                  if (n.has(g.kind)) n.delete(g.kind);
+                  else n.add(g.kind);
+                  return n;
+                })
+              }
+            >
+              {open.has(g.kind) ? "▾" : "▸"} {warningGroupTitle(g, t)}
+            </button>
+            {open.has(g.kind) && <WarningList items={g.items} />}
+          </div>
+        ),
+      )}
+    </div>
   );
 }
 
