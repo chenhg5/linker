@@ -280,10 +280,10 @@ func run() error {
 	win := &mainWindow{app: app, svc: svc, opts: application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            appName(),
-		Width:            1120,
-		Height:           740,
-		MinWidth:         860,
-		MinHeight:        560,
+		Width:            defaultWinW,
+		Height:           defaultWinH,
+		MinWidth:         minWinW,
+		MinHeight:        minWinH,
 		URL:              "/",
 		BackgroundColour: application.NewRGB(246, 246, 248),
 		Mac: application.MacWindow{
@@ -292,6 +292,10 @@ func run() error {
 			Backdrop:                application.MacBackdropTranslucent,
 		},
 	}}
+	// The size, position and maximised state the window was last left at
+	// (#292); the default height fits Home's bottom cards on a 1080p
+	// screen.
+	win.place = newWindowPlace(home, defaultWinW, defaultWinH, minWinW, minWinH)
 	// UAC's consent UI needs our window as its owner: make sure one exists,
 	// show it, and hand its HWND to the relaunch helper on the UI thread.
 	elevationOwner = func() uintptr {

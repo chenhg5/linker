@@ -22,6 +22,9 @@ type mainWindow struct {
 	app  *application.App
 	svc  *daemon.Service
 	opts application.WebviewWindowOptions
+	// place remembers the window's size, position and maximised state
+	// between launches (#292); nil leaves the default geometry.
+	place *windowPlace
 
 	// st is the window, whether one is being built or the last one is
 	// still being destroyed, and a show that came meanwhile (appshell.WinState). It
@@ -30,6 +33,17 @@ type mainWindow struct {
 	// and where a closed window is destroyed.
 	st appshell.WinState[*application.WebviewWindow]
 }
+
+// The main window's size before it has been resized, and its minimum. The
+// default height fits Home's bottom cards (the quickest lines and the
+// apps online, #292) on a 1080p screen; the size the window is left at is
+// remembered from then on.
+const (
+	defaultWinW = 1120
+	defaultWinH = 860
+	minWinW     = 860
+	minWinH     = 560
+)
 
 // trayWait is how long a silent start waits for a tray to show up.
 const trayWait = 5 * time.Second
@@ -69,7 +83,13 @@ func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWin
 	if page != "" {
 		o.URL = "/#" + url.PathEscape(page) // the UI opens the page in the hash
 	}
+	if m.place != nil {
+		o = m.place.options(o, m.place.screens(m.app))
+	}
 	w = m.app.Window.NewWithOptions(o)
+	if m.place != nil {
+		m.place.watch(w, func() bool { return m.current() == w })
+	}
 	// Closing the window keeps Linker running in the tray (menu bar): it
 	// hides, or in lightweight mode it goes, freeing its web view. A Linux
 	// desktop that shows no tray icons (plain GNOME) would leave no way

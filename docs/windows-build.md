@@ -74,6 +74,18 @@ the running preview again to get its jump list. Windows keeps the lists under
 `*.customDestinations-ms` file there that changed when Linker last started
 clears a stale list.
 
+## Window size, position and maximised state
+
+The app remembers the main window's size, maximised state and position in
+`window.json` beside the profile (`%APPDATA%\linker\window.json` for the
+release app, `%APPDATA%\linker-preview\window.json` for the preview) and
+opens the next window that way (#292). The position is only put back when
+its top-left corner is on a screen that exists now: after a monitor is
+unplugged, the window opens centred on the primary screen with the
+remembered size instead of off screen. The default size is 1120 × 860, tall
+enough for Home's bottom cards (the quickest lines and the apps online) on
+a 1080p screen.
+
 ## Signing options (research, 2026-12-01)
 
 These builds remain unsigned. An icon and version information do not
