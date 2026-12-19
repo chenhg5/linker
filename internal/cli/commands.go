@@ -2826,6 +2826,9 @@ func humanStatus(w io.Writer, v any) {
 		}
 		fmt.Fprintf(w, "system proxy %s\n", sp)
 	}
+	if s.Capture == api.CaptureNone && s.SystemProxy != nil {
+		fmt.Fprintf(w, "note: neither the system proxy nor enhanced mode sends traffic to Linker; only apps set to use %s go through it (linker sysproxy enable, or linker tun on)\n", s.Listen)
+	}
 	for _, g := range s.Groups {
 		now := g.Selected
 		if g.Now != "" && g.Now != g.Selected {

@@ -257,7 +257,9 @@ type Service struct {
 	update    updateState
 	core      core.Core
 	sys       SystemProxy
-	http      *http.Client
+	// proxyReapplied: when checkSystemProxy turned the OS proxy back on.
+	proxyReapplied []time.Time
+	http           *http.Client
 
 	// ctrl and secret address the core's private stats API.
 	ctrl, secret string
@@ -1167,6 +1169,7 @@ func (s *Service) Status() api.Status {
 	st.Nicknames = s.prof.Nicknames
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
+	st.Capture = s.captureLocked(running, sp)
 	st.TUNNeedsAdmin = s.tunNeedsAdmin(s.prof)
 	if elevation.Supported() {
 		st.AdminSupported = true
@@ -1380,7 +1383,10 @@ func (s *Service) Shutdown() {
 // Resume starts the core if it was running when the daemon last stopped.
 func (s *Service) Resume() error {
 	s.mu.Lock()
-	want, proxy := s.st.Running, s.st.ResumeSystemProxy
+	// SystemProxy too: a Linker the system ended without a clean quit
+	// (Windows at sign-out or shutdown, a crash) never set
+	// ResumeSystemProxy, and came back on with nothing sending it traffic.
+	want, proxy := s.st.Running, s.st.ResumeSystemProxy || s.st.SystemProxy
 	s.st.ResumeSystemProxy = false
 	s.mu.Unlock()
 	var err error

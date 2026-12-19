@@ -84,6 +84,12 @@ type Status struct {
 	// TUN: enhanced mode is on in the profile (a virtual network interface
 	// takes every app's traffic).
 	TUN bool `json:"tun,omitempty"`
+	// Capture says what sends this computer's traffic to Linker while it
+	// runs: CaptureTUN (enhanced mode), CaptureSystemProxy (the OS proxy
+	// points at Linker's port) or CaptureNone (neither: only apps set to
+	// use Linker's address go through it). Empty when Linker is off, on a
+	// server or router, and on phones.
+	Capture string `json:"capture,omitempty"`
 	// TUNNeedsAdmin: the profile wants enhanced mode, but this Windows app
 	// is not elevated, so the core is running in normal mode. The app shows
 	// a "Restart as administrator" action; there is no Helper on Windows.
@@ -1705,3 +1711,10 @@ type LogList struct {
 	// again, so a reader with a different boot starts over from since=0.
 	Boot string `json:"boot"`
 }
+
+// Status.Capture values.
+const (
+	CaptureTUN         = "tun"
+	CaptureSystemProxy = "system_proxy"
+	CaptureNone        = "none"
+)
