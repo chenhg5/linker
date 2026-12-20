@@ -3330,6 +3330,71 @@ async function languageAndKeys(browser, base, api, shots) {
         await page.unroute("**/v1/helper/install", install);
       }
     });
+    await step(page, problems, shots, "enhanced mode saved but not elevated: a slim notice above the status card keeps Home on one screen", async () => {
+      // Simulated: Windows' elevated app model after an install or a start
+      // at login: enhanced mode is saved (tun) but this process is not
+      // elevated, so the core runs in normal mode.
+      let restarts = 0;
+      const status = async (r) => {
+        const res = await r.fetch();
+        const json = await res.json();
+        Object.assign(json, { tun: true, tun_needs_admin: true, admin_supported: true, helper: "missing", capture: "tun" });
+        delete json.admin;
+        delete json.helper_setup;
+        return r.fulfill({ response: res, json });
+      };
+      const restart = async (r) => {
+        restarts++;
+        return r.fulfill({ json: { restarting: true } });
+      };
+      await page.route("**/v1/status", status);
+      await page.route("**/v1/app/restart-as-admin", restart);
+      try {
+        await page.goto(`${base}/#home`);
+        await page.reload();
+        const banner = page.locator("[data-testid=tun-needs-admin]");
+        await banner.waitFor({ timeout: 10000 });
+        await banner.getByText("Enhanced mode needs administrator rights", { exact: true }).waitFor();
+        await banner.getByText("Restart as administrator once to turn it on (UAC asks).", { exact: true }).waitFor();
+        const m = await banner.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const lines = [...el.querySelectorAll("p")].map((p) => Math.round(p.getBoundingClientRect().height));
+          const status = document.querySelector("main section.card");
+          const grid = document.querySelector("main .grid.grid-cols-3");
+          return {
+            h: Math.round(r.height), w: Math.round(r.width), lines, top: Math.round(r.top),
+            statusTop: status ? Math.round(status.getBoundingClientRect().top) : -1,
+            gridKids: grid ? grid.children.length : -1,
+          };
+        });
+        if (m.lines.length !== 2 || m.lines[0] > 24 || m.lines[1] > 22) throw new Error(`the notice text wraps: ${JSON.stringify(m.lines)}`);
+        if (m.h > 64) throw new Error(`the notice is ${m.h}px tall; a slim notice is at most 64`);
+        if (m.statusTop < 0 || m.top >= m.statusTop) throw new Error(`the notice is not above the status card: top ${m.top}, status ${m.statusTop}`);
+        if (m.gridKids !== 3) throw new Error(`the row of three cards has ${m.gridKids} items (the notice was put in the grid)`);
+        // The longer why lives in the tooltip and in Settings.
+        const tip = (await banner.getAttribute("title")) || "";
+        if (!/elevated process create the virtual network interface/.test(tip)) throw new Error("the notice's tooltip lost the explanation");
+        // The lower cards still on screen: not pushed out of the window.
+        const lower = await page.evaluate(() => {
+          const home = [...document.querySelectorAll("main section")].find((s) => /Fastest lines/.test(s.textContent));
+          if (!home) return null;
+          const r = home.getBoundingClientRect();
+          return { bottom: Math.round(r.bottom), height: Math.round(r.height), inner: window.innerHeight };
+        });
+        if (!lower || lower.height < 60 || lower.bottom > lower.inner + 1) throw new Error(`Fastest lines squeezed out: ${JSON.stringify(lower)}`);
+        await page.screenshot({ path: path.join(shots, "tun-needs-admin-home.png") });
+        // The one restart button asks for the UAC restart.
+        await banner.getByRole("button", { name: "Restart as administrator" }).click();
+        await page.getByText("Restarting Linker as administrator…").first().waitFor({ timeout: 5000 });
+        if (restarts !== 1) throw new Error(`restart-as-admin called ${restarts} times, want 1`);
+        await page.locator("aside button", { hasText: "Settings" }).first().click();
+        await page.getByText("Windows only lets an elevated process create the virtual network interface", { exact: false }).first().waitFor({ timeout: 10000 });
+        await page.screenshot({ path: path.join(shots, "tun-needs-admin-settings.png") });
+      } finally {
+        await page.unroute("**/v1/status", status);
+        await page.unroute("**/v1/app/restart-as-admin", restart);
+      }
+    });
     await step(page, problems, shots, "macOS 13+: the Linker Helper in the app waits for approval; Settings says where and opens System Settings", async () => {
       // Simulated: the smoke daemon has no SMAppService.
       let approves = 0;

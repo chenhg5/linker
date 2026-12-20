@@ -409,6 +409,7 @@ export default function Settings() {
                   <span className="mt-1 block">
                     <EnhancedState />
                   </span>
+                  {status?.tun_needs_admin && <span className="mt-1 block">{t("tun.needsAdminBody")}</span>}
                 </>
               }
             >
