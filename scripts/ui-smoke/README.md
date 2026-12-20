@@ -71,6 +71,12 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   everything else direct (checked against `GET /v1/status` and
   `GET /v1/sites`); an app without a choice then shows as Direct, and
   **Home choice** sends `proxy` (`apps-direct-except-chosen.png`).
+- Policy groups in the route menu (#311): `route_groups` in `GET /v1/status`
+  lists the fixture's own group, a site rule naming it reads as
+  `group:<name>` and its button shows the group; the menu lists groups
+  before lines, its search (focused on opening) matches line names and
+  subscription names, the subscription is shown beside each line, and an
+  app picked onto the group sends `group:<name>` (`route-menu-groups.png`).
 - The enhanced mode switch where the Linker Helper is not running and this
   Linker cannot install it (Linux CI): Settings shows the command that
   starts it, the switch cannot turn on, and Home points to Settings. (Where

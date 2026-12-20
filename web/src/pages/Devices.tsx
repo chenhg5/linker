@@ -82,7 +82,7 @@ export default function Devices() {
   const { t, lang } = useT();
   const toast = useToast();
   const { data, error, reload } = usePoll(load, 4000);
-  const { countries, lines } = useRouteChoices();
+  const { countries, lines, groups } = useRouteChoices();
   const [selected, setSelected] = useState("");
   const [busy, setBusy] = useState<string>();
   const [expanded, setExpanded] = useState<string>();
@@ -211,7 +211,7 @@ export default function Devices() {
               <div className="shrink-0 text-right"><div className="text-[12px] tabular-nums">↑ {bytes(d.up)} <span className="ml-2">↓ {bytes(d.down)}</span></div><p className="mt-1 text-[10px] text-muted">{t("devices.retained")}</p></div>
             </div>
             <div className={`mt-3 ${busy ? "pointer-events-none opacity-60" : ""}`} aria-busy={busy === d.ip}>
-              <RouteControl route={d.route} countries={countries} lines={lines} onChange={v => route(d, v)} wrap before={[{ value: "follow", label: t("devices.follow") }, { value: "proxy", label: t("devices.proxy") }, { value: "auto", label: t("apps.fastest"), disabled: countries.length === 0 }]} after={[{ value: "direct", label: t("apps.direct") }, { value: "reject", label: t("sites.r.reject") }]} />
+              <RouteControl route={d.route} countries={countries} lines={lines} groups={groups} onChange={v => route(d, v)} wrap before={[{ value: "follow", label: t("devices.follow") }, { value: "proxy", label: t("devices.proxy") }, { value: "auto", label: t("apps.fastest"), disabled: countries.length === 0 }]} after={[{ value: "direct", label: t("apps.direct") }, { value: "reject", label: t("sites.r.reject") }]} />
             </div>
             {d.route === "custom" && <p className="mt-2 break-all text-[11px] text-muted">{t("devices.custom")}: {d.policy}</p>}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">

@@ -756,6 +756,71 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "route menu: policy groups first, search by line and subscription (#311)", async () => {
+      // The fixture's AI group is the person's own; a site already pointing
+      // at it reads as the group, the menu lists it before places and
+      // lines, and the search matches a subscription's name.
+      const body = lines(["Grp Line A", "Grp Line B", "Other Line"], 26000);
+      const srv = http.createServer((_, res) => res.end(body));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const endpoint = "**/v1/apps";
+      const iconEndpoint = "**/v1/apps/icon?*";
+      const routeEndpoint = "**/v1/apps/route";
+      const sent = [];
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Groups", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        const st = await api("GET", "/v1/status");
+        if (JSON.stringify(st.route_groups) !== JSON.stringify(["AI"])) throw new Error(`route_groups ${JSON.stringify(st.route_groups)}`);
+        const site = (await api("GET", "/v1/sites")).sites.find((x) => x.domain === "example.com");
+        if (site?.route !== "group:AI") throw new Error(`example.com reads ${site?.route}`);
+        await go("sites");
+        const row = page.locator("main div.flex-wrap", { has: page.getByText("example.com", { exact: true }) }).last();
+        const button = row.locator("button[aria-haspopup=menu]");
+        await until(async () => (await button.innerText()).trim() === "AI", "the site's button names the group");
+        await button.click();
+        const menu = page.locator("[role=menu]");
+        const texts = async () => (await menu.locator("[role=menuitem], div.text-muted").allInnerTexts()).map((x) => x.trim());
+        await until(async () => (await texts()).includes("Through a policy group"), "the group section");
+        const all = await texts();
+        if (all.indexOf("Through a policy group") > all.indexOf("Or always this line")) throw new Error(`order: ${all.join(" | ")}`);
+        const search = menu.getByRole("textbox", { name: "Search groups, places, lines, subscriptions" });
+        if (!(await search.evaluate((e) => e === document.activeElement))) throw new Error("the search is not focused");
+        await search.fill("smoke groups");
+        await until(async () => (await menu.locator("[role=menuitem]").count()) === 3, "only the subscription's lines");
+        const sub = await menu.locator("[role=menuitem]").first().innerText();
+        if (!sub.includes("Smoke Groups")) throw new Error(`no subscription beside the line: ${sub}`);
+        await search.fill("grp line b");
+        await until(async () => (await menu.locator("[role=menuitem]").count()) === 1, "one line by name");
+        await search.fill("zzz");
+        await menu.getByText("Nothing matches").waitFor({ timeout: 4000 });
+        await search.fill("ai");
+        await page.screenshot({ path: path.join(shots, "route-menu-groups.png") });
+        await page.keyboard.press("Escape");
+
+        // An app chosen onto the group: the request names the group.
+        await page.route(iconEndpoint, (route) => route.fulfill({ status: 204 }));
+        await page.route(endpoint, (route) => route.fulfill({
+          json: { apps: [{ name: "Group App", path: "/fixtures/Group App", match: "Group App", route: "follow", last_seen: new Date().toISOString() }] },
+        }));
+        await page.route(routeEndpoint, (route) => {
+          sent.push(route.request().postDataJSON());
+          return route.fulfill({ json: { changed: true, applied: true, revision: "x" } });
+        });
+        await go("apps");
+        const appRow = page.locator("main .card > div", { hasText: "Group App" });
+        await appRow.locator("button[aria-haspopup=menu]").click();
+        await page.locator("[role=menu] [role=menuitem]", { hasText: "AI" }).first().click();
+        await until(() => sent.length > 0, "the route request");
+        if (sent[0].via !== "group:AI") throw new Error(`sent ${sent[0].via}, want group:AI`);
+      } finally {
+        await page.unroute(endpoint).catch(() => {});
+        await page.unroute(iconEndpoint).catch(() => {});
+        await page.unroute(routeEndpoint).catch(() => {});
+        srv.close();
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Groups")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Groups"] });
+      }
+    });
+
     await step(page, problems, shots, "sidebar: Advanced opens into labelled groups", async () => {
       await go("home");
       for (const label of ["Routing", "Monitoring", "Configuration"]) {

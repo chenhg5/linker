@@ -356,7 +356,7 @@ function Detail({
 }) {
   const { t } = useT();
   const toast = useToast();
-  const { countries, lines } = useRouteChoices();
+  const { countries, lines, groups } = useRouteChoices();
   const site = siteOf(r.host);
   const { data: sites, reload } = usePoll(api.sites, 8000);
   const route = sites?.sites.find((s) => s.domain === site)?.route ?? "off";
@@ -427,6 +427,7 @@ function Detail({
             route={route}
             countries={countries}
             lines={lines}
+            groups={groups}
             onChange={change}
             before={[seg("off", t("sites.r.off")), seg("proxy", t("apps.follow")), { ...seg("auto", t("apps.fastest")), disabled: countries.length === 0 }]}
             after={[seg("direct", t("apps.direct"))]}
