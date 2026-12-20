@@ -43,20 +43,59 @@ trap 'docker rm -f "$NAME" > /dev/null 2>&1; docker network rm "$NAME" > /dev/nu
 # no way out.
 docker network create --internal "$NAME" > /dev/null || exit 2
 docker run -d --name "$NAME" --privileged --network "$NAME" -v "$DIR:/dist:ro" "$IMAGE" /sbin/init > /dev/null || exit 2
-sleep 6
 X() { docker exec "$NAME" sh -c "$1"; }
 pass=0; fail=0
 ok()  { echo "PASS $1"; pass=$((pass+1)); }
-bad() { echo "FAIL $1"; fail=$((fail+1)); }
-running() { X 'linker --home /etc/linker --json status 2>/dev/null' | grep -q '"running": true'; }
+# The first FAIL also prints the system log and the processes, to tell a
+# Linker fault from a stuck procd, ubusd or netifd.
+bad() {
+	echo "FAIL $1"; fail=$((fail+1))
+	[ "$fail" = 1 ] || return 0
+	echo "--- logread (last 60 lines) and ps after the first FAIL"
+	X 'logread 2>/dev/null | tail -n 60; ps w' 2>&1 | sed 's/^/| /'
+	echo "---"
+}
+# Waits up to $2 seconds (default 20) for the shell command $1 to succeed in
+# the container, instead of sleeping for a fixed time: CI machines differ.
+# ubus calls in $1 should pass -t, or one stuck call takes 30 s.
+wait_for() {
+	i=0
+	while [ $i -lt "${2:-20}" ]; do
+		X "$1" > /dev/null 2>&1 && return 0
+		sleep 1
+		i=$((i+1))
+	done
+	return 1
+}
+pid() { X 'pidof linker' 2>/dev/null; }
+# Waits for a daemon other than PID $1, the one before a restart ("" for
+# any): the old one can still answer for a moment after `restart` returns.
+new_daemon() {
+	i=0
+	while [ $i -lt "${2:-20}" ]; do
+		p=$(pid)
+		[ -n "$p" ] && ! echo " $p " | grep -q " ${1:-none} " && return 0
+		sleep 1
+		i=$((i+1))
+	done
+	return 1
+}
+# ... and for its core to run.
+core_up() { new_daemon "$1" "${2:-20}" && wait_for "linker --home /etc/linker --json status 2>/dev/null | grep -q '\"running\": true'" "${2:-20}"; }
+# procd runs the linker instance (the daemon itself, not yet the core).
+svc_up() { wait_for "ubus -t 3 call service list '{\"name\":\"$1\"}' | grep -q '\"running\": true'" "${2:-20}"; }
+lan_up() { wait_for "ip addr show eth0 | grep -q 'inet $1/' && ubus -t 3 call network.interface.lan status | grep -q '\"up\": true'" "${2:-20}"; }
 
-X 'pidof procd > /dev/null' || { echo "procd did not start" >&2; exit 2; }
+# procd's boot first: it logs "init complete" once the boot scripts have
+# run, and netifd answers. Before that, the first-boot scripts may not have
+# written /etc/config/network yet (uci set fails), and a network restart
+# races S20network: the LAN never comes up, or procd and netifd get stuck
+# and every ubus call times out (seen on CI with OpenWrt 25.12).
+wait_for 'logread | grep -q "procd: - init complete -" && ubus -t 3 call network.interface.lan status' 60 || { echo "procd did not finish booting" >&2; X 'logread 2>/dev/null | tail -n 60; ps w' >&2; exit 2; }
 # The LAN on eth0 (as on a one-port x86 box: no bridge here), at OpenWrt's
 # usual address.
 X 'uci set network.lan.device=eth0; uci set network.lan.ipaddr=192.168.1.1/24; uci commit network; /etc/init.d/network restart'
-sleep 5
-lan_up() { X "ip addr show eth0 | grep -q 'inet $1/'"; }
-lan_up 192.168.1.1 || { echo "the LAN did not come up on eth0" >&2; exit 2; }
+lan_up 192.168.1.1 30 || { echo "the LAN did not come up on eth0" >&2; X 'logread 2>/dev/null | tail -n 60; ps w' >&2; exit 2; }
 # The web page answers (sign-in page) on an address, within a few seconds.
 web_on() {
 	i=0
@@ -68,36 +107,35 @@ web_on() {
 	return 1
 }
 X "$INSTALL /dist/$(basename "$PKG")" > /dev/null 2>&1 && ok "$PM install" || bad "$PM install"
-sleep 5
 X '/etc/init.d/linker enabled' && ok "service enabled at boot" || bad "not enabled"
-X '/etc/init.d/linker running' && ok "service running under procd" || bad "not running"
+svc_up linker && X '/etc/init.d/linker running' && ok "service running under procd" || bad "not running"
 X 'ls -ld /etc/linker | grep -q "^drwx------"' && ok "/etc/linker is private (700)" || bad "/etc/linker mode"
 X 'tr "\0" "\n" < /proc/$(pidof linker)/environ | grep -q "^GOMEMLIMIT=[0-9]*MiB$"' && ok "GOMEMLIMIT set from the RAM" || bad "no GOMEMLIMIT"
 # Nothing beyond the LAN here: a profile that needs no downloads.
+old=$(pid)
 X 'printf "mode: rule\nlisten: 127.0.0.1:7890\ndns: {direct: [system], remote: []}\nrules:\n  - MATCH,DIRECT\n" > /etc/linker/profile.yaml; /etc/init.d/linker restart'
-sleep 5
-running && ok "after restart the core runs" || bad "core not running after restart"
+core_up "$old" && ok "after restart the core runs" || bad "core not running after restart"
 X 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr eth0:9099"' && ok "web page on the lan network's device by default (eth0:9099 here)" || bad "web not on the lan device by default"
 web_on 192.168.1.1 && ok "web: the page answers on the LAN address" || bad "web: no page on the LAN address"
 X 'ubus call luci.linker login_link' | tr -d ' \n\t' | grep -q '"hosts":\["192.168.1.1"' && ok "luci: the plugin lists the LAN address the page is on" || bad "luci: no LAN address listed"
 # #317: the LAN address changes while Linker runs (a setup wizard, LuCI):
 # the page moves with it.
 X 'uci set network.lan.ipaddr=192.168.2.1/24; uci commit network; /etc/init.d/network restart'
-sleep 3
-lan_up 192.168.2.1 || bad "the LAN did not move to 192.168.2.1"
+lan_up 192.168.2.1 30 || bad "the LAN did not move to 192.168.2.1"
 web_on 192.168.2.1 && ok "web: the page follows a new LAN address" || bad "web: the page stayed on the old LAN address"
 X 'wget -T 2 -q -O /dev/null http://192.168.1.1:9099/login 2>/dev/null' && bad "web: still served on the old LAN address" || ok "web: the old LAN address let go"
 # #317: Linker starts while the LAN is down (a boot): the device comes
 # from UCI, and the page comes once the LAN is up.
+old=$(pid)
 X 'ifdown lan; sleep 1; /etc/init.d/linker restart'
-sleep 4
-X 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr eth0:9099"' && ok "LAN down at start: the lan device from UCI (eth0)" || bad "LAN down at start: not the lan device"
+new_daemon "$old" && wait_for 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr eth0:9099"' && ok "LAN down at start: the lan device from UCI (eth0)" || bad "LAN down at start: not the lan device"
 X 'ifup lan'
 web_on 192.168.2.1 && ok "LAN up later: the page answers on it" || bad "LAN up later: no page"
 # Loopback for the rest: the page given as address:port.
 X 'printf "openwrt-test-pw\n" | linker web password > /dev/null; ls -l /etc/linker/web-password | grep -q "^-rw-------"' && ok "linker web password (no --home): stored in /etc/linker, private (600)" || bad "web password file"
+old=$(pid)
 X 'uci set linker.main.lan_dns=1; uci set linker.main.web=127.0.0.1:9099; uci commit linker; /etc/init.d/linker restart'
-sleep 5
+core_up "$old" && wait_for 'wget -q -O /dev/null http://127.0.0.1:9099/login' || bad "web: the page did not come back on 127.0.0.1:9099"
 X 'wget -q -O - http://127.0.0.1:9099/login' | grep -q '<title>Linker</title>' && ok "web: sign-in page served" || bad "web: no sign-in page"
 X 'wget -q -O - http://127.0.0.1:9099/v1/web/state' | grep -q '"password_set":true' && ok "web: the daemon sees the password" || bad "web: password not seen"
 X 'wget -q -O /dev/null http://127.0.0.1:9099/v1/status' && bad "web: API answered without signing in" || ok "web: API refuses a browser that has not signed in"
@@ -114,7 +152,7 @@ X "wget -q -O - --header='Content-Type: application/json' --post-data='{\"code\"
 X "wget -q -O - --header='Content-Type: application/json' --post-data='{\"code\":\"$code\"}' http://127.0.0.1:9099/v1/web/login" && bad "web: a sign-in link worked twice" || ok "web: a sign-in link works once"
 X 'wget -q -O - --header="Content-Type: application/json" --post-data="{}" http://127.0.0.1:9099/v1/web/login-link' && bad "web: the LAN address made a sign-in link" || ok "web: the LAN address cannot make sign-in links"
 X 'uci set linker.main.web=off; ubus call luci.linker login_link; uci revert linker' | grep -q '"error": "web_off"' && ok "luci: web page off is reported" || bad "luci: web off not reported"
-X 'grep -q "^server=127.0.0.1#1053$" /tmp/dnsmasq*.d/linker.conf' && ok "lan_dns: dnsmasq forwards to Linker" || bad "no dnsmasq drop-in"
+wait_for 'grep -q "^server=127.0.0.1#1053$" /tmp/dnsmasq*.d/linker.conf' && ok "lan_dns: dnsmasq forwards to Linker" || bad "no dnsmasq drop-in"
 X '/etc/init.d/dnsmasq running' && ok "dnsmasq still runs" || bad "dnsmasq stopped"
 X 'linker --home /etc/linker --json update check --force' | grep -q '"disabled": "this Linker is updated by its package manager"' && ok "no update checks: $PM updates this Linker" || bad "update checks not off"
 # sysupgrade keeps the changed UCI settings (listed as the package's
@@ -123,20 +161,20 @@ X 'linker --home /etc/linker --json update check --force' | grep -q '"disabled":
 X 'sysupgrade -l | grep -qx /etc/config/linker && sysupgrade -l | grep -qx /etc/linker/profile.yaml' && ok "sysupgrade keeps /etc/config/linker and /etc/linker" || bad "sysupgrade would drop the settings or data"
 # The daemon dies: dnsmasq goes back to its usual upstream at once (procd
 # restarts the daemon after 5 seconds, and then the forwarding is back).
-X 'kill -9 $(pidof linker)'
+old=$(pid)
+X "kill -9 $old"
 sleep 2
 X 'ls /tmp/dnsmasq*.d/linker.conf > /dev/null 2>&1' && bad "dnsmasq still forwards to a dead Linker" || ok "daemon gone: dnsmasq forwarding removed"
 X '/etc/init.d/dnsmasq running' && ok "dnsmasq runs on its own upstream" || bad "dnsmasq stopped"
-sleep 8
-running && ok "kill -9: procd restarts the daemon and the core runs again" || bad "core not back after kill -9"
-X 'grep -q "^server=127.0.0.1#1053$" /tmp/dnsmasq*.d/linker.conf' && ok "daemon back: dnsmasq forwards to Linker again" || bad "forwarding not back"
+# procd waits 5 s (respawn timeout) before it starts the daemon again.
+core_up "$old" 30 && ok "kill -9: procd restarts the daemon and the core runs again" || bad "core not back after kill -9"
+wait_for 'grep -q "^server=127.0.0.1#1053$" /tmp/dnsmasq*.d/linker.conf' && ok "daemon back: dnsmasq forwards to Linker again" || bad "forwarding not back"
 X '/etc/init.d/linker stop'
-sleep 2
+wait_for '! pidof linker' 10
 X 'pidof linker > /dev/null' && bad "daemon still running after stop" || ok "stop: no daemon left"
 X 'ls /tmp/dnsmasq*.d/linker.conf > /dev/null 2>&1' && bad "dnsmasq drop-in left after stop" || ok "stop: dnsmasq forwarding removed"
 X '/etc/init.d/linker start'
-sleep 5
-running && ok "start again: the core runs" || bad "core not running after start"
+core_up "" && ok "start again: the core runs" || bad "core not running after start"
 X "$REMOVE" > /dev/null 2>&1
 X '[ ! -e /usr/bin/linker ] && [ ! -e /etc/init.d/linker ] && ! ls /etc/rc.d | grep -q linker' && ok "$PM remove: files and boot links gone" || bad "files left after remove"
 X '[ ! -e /usr/share/luci/menu.d/luci-app-linker.json ] && [ ! -e /usr/libexec/rpcd/luci.linker ] && ! ubus list luci.linker > /dev/null 2>&1' && ok "$PM remove: LuCI entry and rpcd plugin gone" || bad "LuCI files left after remove"
