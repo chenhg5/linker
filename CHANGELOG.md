@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.1
+
+**Downloads.** `Linker_v0.4.1_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.1_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.1_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.1_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.1_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.1_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.1_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release makes updating reach the newest version in one go, and fixes the Windows Home page when enhanced mode needs administrator rights.
+
+- **One update gets you the newest version:** clicking Update asks GitHub again first, so Linker downloads the release that is out now, not one it looked up hours earlier. Before, people often updated twice or more because several releases came out in a day. If a newer release appears after the download, **Restart to update** downloads that one first (with progress) instead of installing the older file, and older downloads are removed. Linker also looks for new releases every hour instead of every 6 hours, and when you open its window. Updating from an older Linker to this one still goes through the old way once.
+- **Windows, enhanced mode needs administrator rights:** the notice on Home was squeezed into a narrow column that pushed **Fastest lines** and **Apps online** out of the window. It is now one slim line above the status card with the **Restart as administrator** button; the full explanation is in its tooltip and under Settings → Enhanced mode.
+
+**中文**
+
+**下载。** `Linker_v0.4.1_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.4.1_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.4.1_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.4.1_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.4.1_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.4.1_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.4.1_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让更新一次就到最新版本，并修复了 Windows 上增强模式需要管理员权限时首页的样式。
+
+- **一次更新到最新版：** 点「更新」时会先重新询问 GitHub，下载的是当前真正的最新版，而不是几个小时前查到的版本。以前一天发好几版时，经常要更新两次甚至更多次。下载后如果又出了更新的版本，「重启更新」会先下载新的（显示进度）再安装，旧的下载文件会被清掉。Linker 现在每小时检查一次新版本（以前是 6 小时），打开窗口时也会检查。从旧版本更新到这一版时，还会按旧方式走最后一次。
+- **Windows：增强模式需要管理员权限时：** 首页上的这条提示被挤成很窄的一列，把「最快的线路」和「在上网的 App」挤出了窗口。现在它是状态卡上方的一行，右侧是「以管理员身份重新启动」按钮；完整说明在悬停提示和「设置 → 增强模式」里。
+
 ## v0.4.0
 
 **Downloads.** `Linker_v0.4.0_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.0_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.0_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.0_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.0_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.0_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.0_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
