@@ -550,6 +550,7 @@
 "pol.backupUsing" = "Using {name} because the members before it are unavailable:";
 "pol.backupWhy" = "{name}: {reason}";
 "pol.builtin" = "built-in";
+"pol.checkHint" = "Ask Netflix, ChatGPT and the other services whether they work through this group's {n, plural, one {# line} other {# lines}}; results show on its members";
 "pol.detailDownCheck" = "Down: its latest health check failed.";
 "pol.detailDownFailures" = "Down: {n, plural, one {# connection} other {# connections in a row}} failed.";
 "pol.detailFew" = "Just started: too few recent results for a success rate.";

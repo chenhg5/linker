@@ -550,6 +550,7 @@
 "pol.backupUsing" = "正在用 {name}，排在前面的成員不可用：";
 "pol.backupWhy" = "{name}：{reason}";
 "pol.builtin" = "內建";
+"pol.checkHint" = "透過這個群組的 {n} 條線路詢問 Netflix、ChatGPT 等服務是否可用，結果顯示在成員上";
 "pol.detailDownCheck" = "無法使用：最近一次測速失敗。";
 "pol.detailDownFailures" = "無法使用：連續 {n} 次連線失敗。";
 "pol.detailFew" = "剛開始統計：最近的結果太少，還算不出成功率。";
