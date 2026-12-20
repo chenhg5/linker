@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.2
+
+**Downloads.** `Linker_v0.4.2_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.2_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.2_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.2_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.2_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.2_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.2_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release stops enhanced mode from failing to start while the Linker Helper restarts after an update.
+
+- **Turning Linker on no longer fails right after an update (enhanced mode):** after the app updates, the Linker Helper restarts into the new version, and for a few seconds nothing answered. Turning Linker on then failed with `connection refused`, and worked if you waited and tried again. Linker now waits up to 20 seconds for the Helper to come back, and only then says it is still restarting. Errors the Helper itself reports are shown at once, as before.
+- **Better records when the Helper stops unexpectedly (macOS):** the Helper now writes crashes to `crash.log` and the reason it stopped to `helper.log`, both in its own folder and private to administrators, so an unexpected restart can be traced. This version updates the Linker Helper.
+
+**中文**
+
+**下载。** `Linker_v0.4.2_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.4.2_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.4.2_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.4.2_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.4.2_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.4.2_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.4.2_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了更新后 Linker Helper 重启期间，增强模式开启失败的问题。
+
+- **更新后开启 Linker 不再失败（增强模式）：** App 更新后，Linker Helper 会重启成新版本，有几秒钟没有响应。这时点「开启」会报 `connection refused`，等一下再点才成功。现在 Linker 会等 Helper 恢复（最多 20 秒），超时才提示它仍在重启。Helper 自己返回的错误照常立即显示。
+- **Helper 意外退出时有记录可查（macOS）：** Helper 现在会把崩溃信息写进 `crash.log`、把退出原因写进 `helper.log`，都在它自己的文件夹里，只有管理员能读，便于排查意外重启。这一版会更新 Linker Helper。
+
 ## v0.4.1
 
 **Downloads.** `Linker_v0.4.1_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.1_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.1_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.1_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.1_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.1_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.1_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
