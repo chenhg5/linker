@@ -66,6 +66,11 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
 - Adding a rule with the Rules page form (it must land after the device
   rule) and removing it.
 - Routing a site from the Sites page, checked against `GET /v1/sites`.
+- Direct by default, chosen apps on a line (#314): in Direct mode the Apps
+  page's **Direct, except the apps I choose** switches to Rule mode with
+  everything else direct (checked against `GET /v1/status` and
+  `GET /v1/sites`); an app without a choice then shows as Direct, and
+  **Home choice** sends `proxy` (`apps-direct-except-chosen.png`).
 - The enhanced mode switch where the Linker Helper is not running and this
   Linker cannot install it (Linux CI): Settings shows the command that
   starts it, the switch cannot turn on, and Home points to Settings. (Where

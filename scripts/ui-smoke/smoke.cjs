@@ -717,6 +717,45 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Apps: direct, except the apps I choose (#314)", async () => {
+      // Direct mode sets per-app choices aside; the notice offers Rule
+      // mode with everything else direct, and then "Home choice" names the
+      // Home line itself instead of following everything else.
+      const endpoint = "**/v1/apps";
+      const iconEndpoint = "**/v1/apps/icon?*";
+      const routeEndpoint = "**/v1/apps/route";
+      const sent = [];
+      await page.route(iconEndpoint, (route) => route.fulfill({ status: 204 }));
+      await page.route(endpoint, (route) => route.fulfill({
+        json: { apps: [{ name: "Chosen App", path: "/fixtures/Chosen App", match: "Chosen App", route: "follow", last_seen: new Date().toISOString() }] },
+      }));
+      await page.route(routeEndpoint, (route) => {
+        sent.push(route.request().postDataJSON());
+        return route.fulfill({ json: { changed: true, applied: true, revision: "x" } });
+      });
+      try {
+        await api("POST", "/v1/mode", { mode: "direct" });
+        await go("apps");
+        await page.getByRole("button", { name: "Direct, except the apps I choose" }).click();
+        await until(async () => (await api("GET", "/v1/status")).mode === "rule", "rule mode");
+        const sites = await api("GET", "/v1/sites");
+        if (sites.final.route !== "direct") throw new Error(`everything else goes ${sites.final.route}, want direct`);
+        const row = page.locator("main .card > div", { hasText: "Chosen App" });
+        await until(async () => (await row.getByRole("button", { name: "Direct", exact: true }).getAttribute("class"))?.includes("bg-panel"), "the app shown as direct");
+        await page.getByText("Everything else (Sites page) is set to Direct").waitFor({ timeout: 8000 });
+        await page.screenshot({ path: path.join(shots, "apps-direct-except-chosen.png") });
+        await row.getByRole("button", { name: "Home choice", exact: true }).click();
+        await until(() => sent.length > 0, "the route request");
+        if (sent[0].via !== "proxy") throw new Error(`Home choice sent ${sent[0].via}, want proxy`);
+      } finally {
+        await page.unroute(endpoint);
+        await page.unroute(iconEndpoint);
+        await page.unroute(routeEndpoint);
+        await api("POST", "/v1/sites/route", { final: true, via: "proxy" });
+        await api("POST", "/v1/mode", { mode: "rule" });
+      }
+    });
+
     await step(page, problems, shots, "sidebar: Advanced opens into labelled groups", async () => {
       await go("home");
       for (const label of ["Routing", "Monitoring", "Configuration"]) {

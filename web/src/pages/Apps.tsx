@@ -253,11 +253,34 @@ export default function Apps() {
 
   const { countries, lines } = useRouteChoices();
 
+  // Where an app without a choice of its own goes: "Everything else" on
+  // the Sites page (the final rule). Usually the Home line; when it is
+  // Direct or another line, "Home choice" must name the Home line itself,
+  // or it would quietly send the app wherever everything else goes (#314).
+  const [finalRoute, setFinalRoute] = useState<{ route: string; policy?: string }>();
+  useEffect(() => {
+    api.sites().then((s) => setFinalRoute(s.final), () => setFinalRoute(undefined));
+  }, [status?.revision]);
+  const final = finalRoute?.route;
+  const finalHome = !final || final === "proxy";
+  const finalLabel = (r: string) =>
+    r === "direct"
+      ? t("apps.direct")
+      : r === "auto"
+        ? t("apps.fastest")
+        : r.startsWith("node:")
+          ? lines.find((l) => `node:${l.name}` === r)?.label ?? r.slice(5)
+          : countries.find((c) => c.code === r)?.place ?? finalRoute?.policy ?? r;
+
   // Temporary routes in force, shown on their rows.
   const temps = useTempRules();
 
+  // The choice an app's row shows: with everything else not on the Home
+  // line, an app without a choice shows where it really goes.
+  const shown = (a: AppInfo) => (!finalHome && (a.route ?? "follow") === "follow" ? final! : a.route ?? "follow");
+
   const set = async (a: AppInfo, via: string) => {
-    if (via === a.route) return;
+    if (via === shown(a)) return;
     try {
       await api.routeApp(a.name, via);
       const c = countries.find((x) => x.code === via);
@@ -267,7 +290,7 @@ export default function Apps() {
           ? t("apps.set.country", { app: a.name, place: l.label })
           : c
             ? t("apps.set.country", { app: a.name, place: c.place })
-            : t(`apps.set.${via as "follow" | "auto" | "direct"}`, { app: a.name }),
+            : t(`apps.set.${via as "follow" | "proxy" | "auto" | "direct"}`, { app: a.name }),
       );
       reload();
       temps.reload();
@@ -293,8 +316,23 @@ export default function Apps() {
         <HelperStaleNote />
         {setAside && (
           // Per-app choices are rules; Global and Direct set rules aside.
-          <div className="card flex items-center gap-4 border-l-2 border-warn px-5 py-3.5">
-            <p className="flex-1 text-[13px] leading-relaxed">{t(`apps.modeNotice.${status!.mode as "global" | "direct"}`)}</p>
+          <div className="card flex flex-wrap items-center gap-x-4 gap-y-2 border-l-2 border-warn px-5 py-3.5">
+            <p className="min-w-[16rem] flex-1 text-[13px] leading-relaxed">{t(`apps.modeNotice.${status!.mode as "global" | "direct"}`)}</p>
+            {status!.mode === "direct" && (
+              // Direct for everything but the apps given a line: Rule mode
+              // with everything else direct (#314).
+              <button
+                className="btn-ghost shrink-0"
+                onClick={() =>
+                  api
+                    .routeSite({ final: true, via: "direct" })
+                    .then(() => api.setMode("rule"))
+                    .then(() => (refresh(), reload(), toast.ok(t("apps.onlyChosenDone"))), toast.fail)
+                }
+              >
+                {t("apps.onlyChosen")}
+              </button>
+            )}
             <button
               className="btn-ghost shrink-0"
               onClick={() =>
@@ -355,12 +393,20 @@ export default function Apps() {
                   </div>
                   {temps.find(`app:${a.name}`) && <TempTag rule={temps.find(`app:${a.name}`)!} onChanged={() => (reload(), temps.reload())} />}
                   <RouteControl
-                    route={a.route ?? "follow"}
+                    route={shown(a)}
                     countries={countries}
                     lines={lines}
                     onChange={(v) => set(a, v)}
                     onTemporary={(v, tmp) => setTemp(a, v, tmp)}
                     noTemporary={["follow"]}
+                    before={
+                      finalHome
+                        ? undefined
+                        : [
+                            { value: "proxy", label: t("apps.follow") },
+                            { value: "auto", label: t("apps.fastest"), disabled: countries.length === 0 },
+                          ]
+                    }
                   />
                 </div>
               );
@@ -372,7 +418,7 @@ export default function Apps() {
             {showBackground ? t("apps.hideBackground") : t("apps.showBackground", { n: hidden })}
           </button>
         )}
-        <p className="px-1 text-[12px] leading-relaxed text-muted">{t("apps.note")}</p>
+        <p className="px-1 text-[12px] leading-relaxed text-muted">{finalHome ? t("apps.note") : t("apps.noteFinal", { final: finalLabel(final!) })}</p>
       </div>
     </>
   );
