@@ -27,7 +27,7 @@ func WithManagedDiagnostics(dir string, run func() error) error {
 		}
 		return f, nil
 	}
-	f, err := open("helper.log")
+	f, err := openCappedLog(filepath.Join(dir, "helper.log"), HelperLogMax)
 	if err != nil {
 		log.Printf("linker helper: opening Helper log: %v", err)
 		return run() // Diagnostics must not prevent the core from starting.

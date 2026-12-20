@@ -114,7 +114,10 @@ checks on what it runs are the same as before.
 The bundled Helper records its PID and Helper revision at startup in
 `helper.log`, and logs returned errors before exiting. Unrecovered Go panics
 and fatal runtime errors are saved separately in `crash.log` in the same
-Helper folder (both files are private, mode `0600`). These runtime messages
+Helper folder (both files are private, mode `0600`). `helper.log` is capped:
+at 10 MB it becomes `helper.log.1` (replacing the one before) and a new one
+starts, and a larger log left by an earlier Helper is cut to its last 10 MB
+when the Helper starts. These runtime messages
 would otherwise go to launchd's unrecorded stderr, rather than through Go's
 ordinary logger. When investigating an unexpected restart, keep these files
 and the PID/timestamps from `launchctl print system/<label>.daemon` and the
