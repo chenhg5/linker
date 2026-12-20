@@ -8,6 +8,8 @@
 
 Every request needs `Authorization: Bearer <token>`. The CLI reads this file for you; other clients (the app, agents' own tools) should do the same. The file is removed when the daemon exits.
 
+Every answer carries `Linker-Version: <version>`, the daemon's version. A client older than the daemon leaves out fields it does not know: the `linker` command reads the header and, when it is much older (an older minor version, or 5 patch releases or more), says so on stderr after the command's output: `warning: this linker command is v0.3.30 and Linker is v0.4.3: …` with a `hint:`, or with `--json` one line `{"warning": "cli_outdated", "message", "suggestion"}`. Standard output and the exit code stay as they are.
+
 If another program already holds the default address (port 9097 is also Clash Verge's controller, and on Windows a program in WSL listening on it is forwarded by `wslrelay`), the app and `linker daemon run` listen on a free loopback port instead, log `cannot use 127.0.0.1:9097 (…); using 127.0.0.1:<port> instead`, and `addr` in this file says which. So read `addr` here rather than assuming 9097. An address given with `--addr` (or `LINKER_API_ADDR` for the app) other than the default is used as given, and the start fails if it is taken.
 
 One Linker runs per home. The app and `linker daemon run` lock `<home>/instance.lock` before they bind anything (flock; LockFileEx and a named mutex on Windows) and keep it until their process ends; `<home>/instance.json` says which process holds it (`pid`, `exe`, `start`). The OS frees the lock when that process ends, however it ends. When another Linker holds it:

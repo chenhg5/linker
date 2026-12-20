@@ -54,7 +54,7 @@ Linker 让桌面操作和 Agent 自动化共用同一个代理引擎。你可以
 | **OpenWrt 路由器 · arm64 / armv7 / x86-64** | `linker_<version>_openwrt_<arch>.ipk`（OpenWrt 24.10 及更早）或 `.apk`（25.12 及以后） | 在路由器上 `opkg install` 或 `apk add`，为整个局域网代理。见 [在 OpenWrt 上运行 Linker](docs/openwrt.md)（英文）。 |
 | **安卓 · 手机和平板（Android 8.0 及以上）** | `Linker_<version>_android_arm64-v8a.apk` | 在手机上下载后打开即可安装（系统询问时允许浏览器或文件管理器安装应用）。`_android_universal.apk` 所有设备都能装。Linker 以 VPN 方式运行；新版 APK 可直接覆盖安装，线路会保留。见 [Linker 安卓版](android/README.md)（英文）。 |
 | **Linux 服务器（无桌面）· x64 / ARM64** | `linker_<version>_linux_<arch>.tar.gz` | `sudo ./linker-linux-<arch> server install`：安装为 systemd 服务，用浏览器管理。见 [在 Linux 服务器上运行 Linker](docs/linux-server.md)（英文）。 |
-| **命令行 · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` 压缩包 | 解压程序，将其所在目录加入 `PATH`。 |
+| **命令行 · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` 压缩包 | 解压程序，将其所在目录加入 `PATH`。它不会随 App 更新；比 App 旧很多时，命令会在 stderr 提示。 |
 
 部分 macOS 构建使用 ad-hoc 签名，部分 Windows 构建尚未签名。安装前请查看发布说明、核对校验和，并认真阅读操作系统的安全提示。Linker 提供客户端软件，节点或订阅需由你自行合法获取。
 

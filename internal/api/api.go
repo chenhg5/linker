@@ -18,6 +18,10 @@ import (
 	"github.com/chenhg5/linker/internal/sysproxy"
 )
 
+// VersionHeader carries the answering Linker's version on every API
+// response, so a client can tell it is older than the daemon.
+const VersionHeader = "Linker-Version"
+
 // Error codes. Each maps to a CLI exit code.
 const (
 	CodeBadRequest   = "bad_request"  // exit 2
