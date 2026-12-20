@@ -98,6 +98,9 @@ export interface Status {
   last_error_args?: Record<string, string>;
   warnings?: string[];
   nicknames?: Record<string, string>;
+  // The person's own policy groups that app, site and device routes can
+  // name as group:<name> (not the main group, automatic ones or apps' own).
+  route_groups?: string[];
   via?: Record<string, string>; // proxy chains: node -> node or group it connects through
   tun?: boolean; // enhanced mode (the saved choice)
   // What sends this computer's traffic to a running Linker; "none": neither

@@ -76,6 +76,11 @@ type Status struct {
 	Groups    []core.GroupState `json:"groups,omitempty"`
 	// Nicknames are display names for nodes, by node name.
 	Nicknames map[string]string `json:"nicknames,omitempty"`
+	// RouteGroups are the person's own policy groups, in profile order,
+	// that app, site and device routes can name as "group:<name>": every
+	// group but the main one (the home page choice, "proxy"), the
+	// automatic ones ("auto", a country) and apps' own groups.
+	RouteGroups []string `json:"route_groups,omitempty"`
 	// Via is the profile's proxy chains: by node name, the node or group
 	// it connects through.
 	Via       map[string]string `json:"via,omitempty"`
@@ -1176,8 +1181,8 @@ type AppInfo struct {
 	Via      string    `json:"via,omitempty"`  // node or DIRECT it last used
 	Rule     string    `json:"rule,omitempty"` // policy of its PROCESS-NAME rule, if any
 	// Route is the app's choice in AppRoute terms: "follow", "auto",
-	// "direct", "proxy", a country code, "node:<name>", or "custom" for
-	// another policy.
+	// "direct", "proxy", a country code, "node:<name>", "group:<name>"
+	// (one of Status.RouteGroups), or "custom" for another policy.
 	Route string `json:"route"`
 	// Routes summarizes the app's open connections by where they go (last
 	// hop: a node or DIRECT), busiest first.
@@ -1291,7 +1296,9 @@ type Via struct {
 // Via is "follow" (no per-app rule: the mode and rules decide), "auto"
 // (fastest of all nodes), "direct", "proxy" (the main group, i.e. the
 // location picked on the home page), a country code such as "US"
-// (fastest node that exits there) or one node: "node:<name>" or its name.
+// (fastest node that exits there), one node: "node:<name>" or its name,
+// or one of the person's policy groups: "group:<name>", which the app's
+// rules then name directly (no "App: <name>" group).
 type AppRoute struct {
 	// Name is the app as GET /v1/apps names it, e.g. "ChatGPT".
 	Name string `json:"name"`
@@ -1339,8 +1346,9 @@ type Sites struct {
 
 // SiteRoute says where traffic goes. Route is off (no rule: the rules
 // below decide), proxy (the home page choice), auto, a country code,
-// node:<name>, direct, reject or custom (rules Linker did not write, or
-// that disagree); Policy is the group or node the rule names.
+// node:<name>, group:<name> (one of the person's policy groups), direct,
+// reject or custom (rules Linker did not write, or that disagree); Policy
+// is the group or node the rule names.
 type SiteRoute struct {
 	Route  string `json:"route"`
 	Policy string `json:"policy,omitempty"`

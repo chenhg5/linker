@@ -72,7 +72,7 @@ export default function Sites() {
   const { t, lang } = useT();
   const toast = useToast();
   const { data, error, reload } = usePoll(api.sites, 8000);
-  const { countries, lines } = useRouteChoices();
+  const { countries, lines, groups } = useRouteChoices();
   const [domain, setDomain] = useState("");
   const [listURL, setListURL] = useState("");
   const [busy, setBusy] = useState<string>();
@@ -115,6 +115,7 @@ export default function Sites() {
     if (via === "direct") return t("apps.direct");
     if (via === "reject") return t("sites.r.reject");
     if (via.startsWith("node:")) return lines.find((l) => `node:${l.name}` === via)?.label ?? via.slice(5);
+    if (via.startsWith("group:")) return via.slice(6);
     return countries.find((c) => c.code === via)?.place ?? via;
   };
 
@@ -143,6 +144,7 @@ export default function Sites() {
         route={r.route}
         countries={countries}
         lines={lines}
+        groups={groups}
         onChange={change}
         onTemporary={setTemp}
         noTemporary={["off"]}

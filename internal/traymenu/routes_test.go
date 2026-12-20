@@ -340,3 +340,34 @@ func TestFrontApp(t *testing.T) {
 		}
 	}
 }
+
+// The person's own policy groups are choices of their own, before the
+// countries; a row on a group reads and checks it by name (#311).
+func TestRoutesPolicyGroups(t *testing.T) {
+	x := routesIn()
+	x.Status.RouteGroups = []string{"Japan", "Backup"}
+	x.Apps = append(x.Apps, api.AppInfo{Name: "Slack", Route: "group:Backup", LastSeen: now})
+	sub := routesMenu(t, x)
+	var row Item
+	for _, it := range sub.Items {
+		if it.Label == "Slack: Backup" {
+			row = it
+		}
+	}
+	if row.Label == "" {
+		t.Fatalf("no Slack row: %q", labels(sub.Items))
+	}
+	got := labels(row.Items)
+	at := slices.Index(got, "Through a policy group")
+	if at < 0 || !slices.Equal(got[at+1:at+3], []string{"Japan", "Backup"}) || slices.Index(got, "Always leave from") < at {
+		t.Fatalf("choices %q", got)
+	}
+	for _, it := range row.Items {
+		if it.Kind == Radio && it.Checked != (it.Label == "Backup") {
+			t.Fatalf("%q checked=%v", it.Label, it.Checked)
+		}
+		if it.Label == "Japan" && it.Action.Via != "group:Japan" {
+			t.Fatalf("Japan sends %q", it.Action.Via)
+		}
+	}
+}

@@ -444,6 +444,7 @@ func byName(rs []routeRow) {
 // routeChoices are the countries and lines a route can name, as the pages
 // offer them: the main group's lines, and the countries they exit in.
 type routeChoices struct {
+	groups    []string // the person's own policy groups (Status.RouteGroups)
 	countries []country
 	lines     []string
 	nick      map[string]string
@@ -456,7 +457,7 @@ type country struct {
 }
 
 func routeChoicesOf(in Input) routeChoices {
-	ch := routeChoices{nick: in.Status.Nicknames, delays: in.Delays}
+	ch := routeChoices{groups: in.Status.RouteGroups, nick: in.Status.Nicknames, delays: in.Delays}
 	groups := menuGroups(in.Status)
 	if len(groups) == 0 {
 		return ch
@@ -503,6 +504,9 @@ func (ch routeChoices) label(route string, t text) string {
 	}
 	if n, ok := strings.CutPrefix(route, "node:"); ok {
 		return ch.lineLabel(n)
+	}
+	if g, ok := strings.CutPrefix(route, "group:"); ok {
+		return g
 	}
 	if len(route) == 2 {
 		return countryLabel(route)
@@ -553,6 +557,14 @@ func choiceItems(r routeRow, ch routeChoices, t text) []Item {
 	}
 	pick(t.follow, follow, false)
 	pick(t.fastest, "auto", len(ch.countries) == 0)
+	if len(ch.groups) > 0 {
+		// The person's own groups first, as on the pages (#311).
+		sep()
+		out = append(out, Item{Kind: Label, Label: t.pickGroup, Disabled: true})
+		for _, g := range ch.groups {
+			pick(g, "group:"+g, false)
+		}
+	}
 	if len(ch.countries) > 0 {
 		sep()
 		out = append(out, Item{Kind: Label, Label: t.pickCountry, Disabled: true})
@@ -732,7 +744,7 @@ type text struct {
 	linesFrom, allLines, manual                                                     string
 	// Apps & sites
 	routes, moreRoutes, follow, fastest, directRoute, siteOff, allow, block, custom string
-	pickCountry, pickLine, frontApp                                                 string
+	pickGroup, pickCountry, pickLine, frontApp                                      string
 	categories                                                                      map[string]string
 }
 
@@ -771,7 +783,7 @@ func texts(lang i18n.Lang, name string) text {
 			linesFrom:   "訂閱：", allLines: "全部", manual: "手動新增",
 			routes: "應用程式和網站", moreRoutes: "更多（%d 個）…", follow: "跟首頁", fastest: "自動最快", directRoute: "直連",
 			siteOff: "預設", allow: "不攔截", block: "攔截（不讓開啟）", custom: "自訂",
-			pickCountry: "固定從這裡出去", pickLine: "或者固定用這一條線路", frontApp: "目前的應用程式 · %s",
+			pickGroup: "走這個策略群組", pickCountry: "固定從這裡出去", pickLine: "或者固定用這一條線路", frontApp: "目前的應用程式 · %s",
 			categories: map[string]string{"ai": "AI 工具", "google": "Google", "streaming": "海外影音", "social": "海外社群", "telegram": "Telegram",
 				"github": "GitHub", "microsoft": "微軟", "apple": "蘋果服務", "games": "Steam", "ads": "廣告和追蹤", "cn": "國內網站"},
 		}
@@ -788,7 +800,7 @@ func texts(lang i18n.Lang, name string) text {
 			linesFrom:   "订阅：", allLines: "全部", manual: "手动添加",
 			routes: "应用和网站", moreRoutes: "更多（%d 个）…", follow: "跟首页", fastest: "自动最快", directRoute: "直连",
 			siteOff: "默认", allow: "不拦截", block: "拦截（不让打开）", custom: "自定义",
-			pickCountry: "固定从这里出去", pickLine: "或者固定用这一条线路", frontApp: "当前应用 · %s",
+			pickGroup: "走这个策略组", pickCountry: "固定从这里出去", pickLine: "或者固定用这一条线路", frontApp: "当前应用 · %s",
 			categories: map[string]string{"ai": "AI 工具", "google": "Google", "streaming": "海外影音", "social": "海外社交", "telegram": "Telegram",
 				"github": "GitHub", "microsoft": "微软", "apple": "苹果服务", "games": "Steam", "ads": "广告和跟踪", "cn": "国内网站"},
 		}
@@ -804,7 +816,7 @@ func texts(lang i18n.Lang, name string) text {
 		linesFrom:   "Subscription: ", allLines: "All", manual: "Added by hand",
 		routes: "Apps & Sites", moreRoutes: "More (%d)…", follow: "Home choice", fastest: "Fastest", directRoute: "Direct",
 		siteOff: "Default", allow: "Allow", block: "Block (don't open)", custom: "Custom",
-		pickCountry: "Always leave from", pickLine: "Or always this line", frontApp: "Current App · %s",
+		pickGroup: "Through a policy group", pickCountry: "Always leave from", pickLine: "Or always this line", frontApp: "Current App · %s",
 		categories: map[string]string{"ai": "AI tools", "google": "Google", "streaming": "Video and music", "social": "Social", "telegram": "Telegram",
 			"github": "GitHub", "microsoft": "Microsoft", "apple": "Apple services", "games": "Steam", "ads": "Ads and trackers", "cn": "Mainland China sites"},
 	}

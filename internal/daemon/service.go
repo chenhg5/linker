@@ -1175,6 +1175,7 @@ func (s *Service) Status() api.Status {
 	st.SystemProxy = sp
 	st.Groups, _ = s.groupsFrom(running, live, liveErr)
 	st.Nicknames = s.prof.Nicknames
+	st.RouteGroups = routeGroups(s.prof)
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
 	st.Capture = s.captureLocked(running, sp)

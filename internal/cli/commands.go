@@ -1384,10 +1384,10 @@ func init() {
 		},
 		{
 			Noun: "app", Verb: "route", DryRun: true,
-			Summary: "choose how one app's traffic goes: follow (home page and rules), auto (fastest node), a country code (fastest node exiting there), node:<name> (that node), proxy or direct",
+			Summary: "choose how one app's traffic goes: follow (home page and rules), auto (fastest node), a country code (fastest node exiting there), node:<name> (that node), group:<name> (one of your policy groups), proxy or direct",
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindString, Required: true, Usage: "app name as `linker app list` shows it"},
-				{Name: "via", Kind: KindString, Required: true, Usage: "follow, auto, proxy, direct, a country code such as US, or one node: node:<name>"},
+				{Name: "via", Kind: KindString, Required: true, Usage: "follow, auto, proxy, direct, a country code such as US, one node: node:<name>, or a policy group: group:<name> (route_groups in `linker status`)"},
 				{Name: "for", Kind: KindString, Usage: "temporary: for how long (30m, 2h, 1d); undone by itself, without changing your rules"},
 				{Name: "until", Kind: KindString, Usage: "temporary: until this time (RFC 3339, e.g. 2026-12-01T23:59:00+08:00)"},
 			},
@@ -1530,7 +1530,7 @@ func init() {
 		},
 		{
 			Noun: "device", Verb: "route", Summary: "put an exact SRC-IP-CIDR rule first, overriding existing site and app rules", DryRun: true,
-			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Required: true, Usage: "device IPv4 or IPv6 address"}, {Name: "via", Kind: KindString, Required: true, Usage: "follow, proxy, auto, direct, reject, country code or node:<name>"}},
+			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Required: true, Usage: "device IPv4 or IPv6 address"}, {Name: "via", Kind: KindString, Required: true, Usage: "follow, proxy, auto, direct, reject, country code, node:<name> or group:<name>"}},
 			Example: "linker device route --ip 192.168.1.50 --via direct --dry-run",
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/devices/route", api.DeviceRoute{IP: e.Str("ip"), Via: e.Str("via"), DryRun: dry(e)})
@@ -2349,7 +2349,7 @@ func init() {
 				{Name: "exact", Kind: KindBool, Usage: "with --domain: only this exact name, not subdomains"},
 				{Name: "list", Kind: KindString, Usage: "a rule list name from `linker site list`"},
 				{Name: "final", Kind: KindBool, Usage: "everything no other rule matches"},
-				{Name: "via", Kind: KindString, Required: true, Usage: "proxy (home page choice), auto, a country code such as US, node:<name>, direct, reject, or off (remove the rule)"},
+				{Name: "via", Kind: KindString, Required: true, Usage: "proxy (home page choice), auto, a country code such as US, node:<name>, group:<name>, direct, reject, or off (remove the rule)"},
 				{Name: "for", Kind: KindString, Usage: "temporary: for how long (30m, 2h, 1d); undone by itself, without changing your rules"},
 				{Name: "until", Kind: KindString, Usage: "temporary: until this time (RFC 3339, e.g. 2026-12-01T23:59:00+08:00)"},
 			},
@@ -2368,7 +2368,7 @@ func init() {
 				{Name: "url", Kind: KindString, Usage: "the list's address; - reads it from stdin; required unless --url-file"},
 				urlFlags[0],
 				{Name: "name", Kind: KindString, Usage: "default: taken from the address"},
-				{Name: "via", Kind: KindString, Default: "proxy", Usage: "where matches go: proxy, auto, a country code, node:<name>, direct or reject"},
+				{Name: "via", Kind: KindString, Default: "proxy", Usage: "where matches go: proxy, auto, a country code, node:<name>, group:<name>, direct or reject"},
 				{Name: "interval", Kind: KindString, Usage: "how often to update, e.g. 12h (default 24h)"},
 			},
 			Example: "linker rulelist add --url https://example.com/OpenAI.list --via US",

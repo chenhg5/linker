@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { AppWindow, Check, ChevronDown } from "lucide-react";
+import { AppWindow, Check, ChevronDown, Layers, Search } from "lucide-react";
 import { api, type AppInfo, type Temporary } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
@@ -54,6 +54,7 @@ export interface Line {
   label: string; // nickname or name
   code: string;
   ms?: number;
+  sub?: string; // the subscription it comes from
 }
 
 export interface RouteSeg {
@@ -65,7 +66,9 @@ export interface RouteSeg {
 
 // RouteControl: a row of choices (by default: follow the home page /
 // fastest / one country or line / direct). The country button opens a menu
-// of countries, then lines; extras go at the top of that menu. With
+// of the person's policy groups, countries, then lines, with a search box
+// that matches group, place, line and subscription names (#311); extras go
+// at the top of that menu. With
 // onTemporary the menu starts with how long the choice lasts (for good by
 // default, or temporarily) and lists every choice that can be temporary;
 // the buttons in the row are always for good.
@@ -73,6 +76,7 @@ export function RouteControl({
   route,
   countries,
   lines,
+  groups = [],
   onChange,
   onTemporary,
   noTemporary = [],
@@ -85,6 +89,9 @@ export function RouteControl({
   route: string;
   countries: Country[];
   lines: Line[];
+  // The person's own policy groups (Status.route_groups): chosen as
+  // group:<name>, the rule names the group itself.
+  groups?: string[];
   onChange: (via: string) => void;
   // onTemporary takes a choice made with a temporary duration.
   onTemporary?: (via: string, tmp: Temporary) => void;
@@ -101,9 +108,10 @@ export function RouteControl({
   const { t } = useT();
   const p = usePopover();
   const [dur, setDur] = useState<Duration>("always");
-  // Every opening starts at "for good".
+  const [q, setQ] = useState("");
+  // Every opening starts at "for good", with nothing searched.
   useEffect(() => {
-    if (p.open) setDur("always");
+    if (p.open) (setDur("always"), setQ(""));
   }, [p.open]);
   const temp = dur !== "always" && !!onTemporary;
   const head = before ?? [
@@ -115,6 +123,16 @@ export function RouteControl({
   const picked = countries.find((c) => c.code === route);
   const line = route.startsWith("node:") ? lines.find((l) => `node:${l.name}` === route) : undefined;
   const extra = extras.find((x) => x.value === route);
+  const group = route.startsWith("group:") ? route.slice(6) : undefined;
+  // The search matches group names, places, line names and nicknames, and
+  // subscription names, as the group editor's filter does: a plain
+  // substring, any case.
+  const needle = q.trim().toLowerCase();
+  const has = (...xs: (string | undefined)[]) => !needle || xs.some((x) => x?.toLowerCase().includes(needle));
+  const shownGroups = groups.filter((g) => has(g));
+  const shownCountries = countries.filter((c) => has(c.place, c.code));
+  const shownLines = lines.filter((l) => has(l.label, l.name, l.sub));
+  const searchable = groups.length + countries.length + lines.length >= 6;
   const seg = (active: boolean) =>
     `flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-all ${active ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`;
   const button = (s: RouteSeg) => (
@@ -132,22 +150,23 @@ export function RouteControl({
   const on = (via: string) => !temp && route === via;
   const item = "flex w-full items-center gap-2.5 rounded-md px-3 py-2 text-left text-[13px] hover:bg-fg/[0.05] focus:bg-fg/[0.05] focus:outline-none";
   const segItems = temp ? [...head, ...tail].filter((s) => !s.disabled && !noTemporary.includes(s.value)) : [];
-  const extraItems = temp ? extras.filter((x) => !noTemporary.includes(x.value)) : extras;
+  const extraItems = (temp ? extras.filter((x) => !noTemporary.includes(x.value)) : extras).filter((x) => has(x.label));
   return (
     <div ref={p.wrapRef} onBlur={p.onBlur} className={`relative inline-flex rounded-lg bg-fg/[0.06] p-0.5 ${wrap ? "max-w-full flex-wrap" : "shrink-0"}`}>
       {head.map(button)}
       {!hideMenu && (
         <button
           ref={p.buttonRef}
-          className={seg(isCountry || !!line || !!extra)}
+          className={seg(isCountry || !!line || !!extra || !!group)}
           onClick={p.toggle}
           aria-haspopup="menu"
           aria-expanded={p.open}
-          disabled={lines.length === 0 && extras.length === 0 && !onTemporary}
+          disabled={lines.length === 0 && groups.length === 0 && extras.length === 0 && !onTemporary}
         >
           {isCountry && <Flag code={route} size={14} />}
           {line && <Flag code={line.code} size={14} />}
-          <span className="max-w-[9rem] truncate">{extra ? extra.label : line ? line.label : isCountry ? picked?.place ?? route : t("apps.country")}</span>
+          {group && <Layers size={13} className="shrink-0" aria-hidden />}
+          <span className="max-w-[9rem] truncate">{extra ? extra.label : group ? group : line ? line.label : isCountry ? picked?.place ?? route : t("apps.country")}</span>
           <ChevronDown size={12} />
         </button>
       )}
@@ -167,6 +186,23 @@ export function RouteControl({
             items[(i + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
           }}
         >
+          {searchable && (
+            <label className="mb-1 flex items-center gap-2 border-b border-line/70 px-3 pb-2 pt-1.5">
+              <Search size={13} className="shrink-0 text-muted" aria-hidden />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-[13px] placeholder:text-muted/70 focus:outline-none"
+                placeholder={t("apps.searchRoute")}
+                aria-label={t("apps.searchRoute")}
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                onKeyDown={(e) => {
+                  // Enter takes the only match.
+                  const only = [...shownGroups.map((g) => `group:${g}`), ...shownCountries.map((c) => c.code), ...shownLines.map((l) => `node:${l.name}`)];
+                  if (e.key === "Enter" && needle && only.length === 1) pick(only[0]);
+                }}
+              />
+            </label>
+          )}
           {onTemporary && <DurationChoice value={dur} onChange={setDur} />}
           {temp && segItems.length > 0 && <div className="px-3 pb-1 pt-2 text-[12px] text-muted">{t("dur.pick")}</div>}
           {segItems.map((s) => (
@@ -180,12 +216,24 @@ export function RouteControl({
               {on(x.value) && <Check size={13} className="text-accent" />}
             </button>
           ))}
-          {countries.length > 0 && (
+          {shownGroups.length > 0 && (
             <div className={`px-3 pb-1 pt-2 text-[12px] text-muted ${extraItems.length || segItems.length ? "mt-1 border-t border-line/70 pt-2.5" : ""}`}>
+              {temp ? t("apps.pickGroupFor") : t("apps.pickGroup")}
+            </div>
+          )}
+          {shownGroups.map((g) => (
+            <button key={g} role="menuitem" onClick={() => pick(`group:${g}`)} className={item} title={g}>
+              <Layers size={15} className="shrink-0 text-muted" aria-hidden />
+              <span className="flex-1 truncate">{g}</span>
+              {on(`group:${g}`) && <Check size={13} className="text-accent" />}
+            </button>
+          ))}
+          {shownCountries.length > 0 && (
+            <div className={`px-3 pb-1 pt-2 text-[12px] text-muted ${extraItems.length || segItems.length || shownGroups.length ? "mt-1 border-t border-line/70 pt-2.5" : ""}`}>
               {temp ? t("apps.pickCountryFor") : t("apps.pickCountry")}
             </div>
           )}
-          {countries.map((c) => (
+          {shownCountries.map((c) => (
             <button key={c.code} role="menuitem" onClick={() => pick(c.code)} className={item}>
               <Flag code={c.code} size={16} />
               <span className="flex-1 truncate">{c.place}</span>
@@ -193,13 +241,17 @@ export function RouteControl({
               {on(c.code) && <Check size={13} className="text-accent" />}
             </button>
           ))}
-          {lines.length > 0 && (
+          {shownLines.length > 0 && (
             <div className="mt-1 border-t border-line/70 px-3 pb-1 pt-2.5 text-[12px] text-muted">{temp ? t("apps.pickLineFor") : t("apps.pickLine")}</div>
           )}
-          {lines.map((l) => (
-            <button key={l.name} role="menuitem" onClick={() => pick(`node:${l.name}`)} className={item} title={l.name}>
+          {needle && !shownGroups.length && !shownCountries.length && !shownLines.length && !extraItems.length && (
+            <p className="px-3 py-2 text-[13px] text-muted">{t("apps.searchNone")}</p>
+          )}
+          {shownLines.map((l) => (
+            <button key={l.name} role="menuitem" onClick={() => pick(`node:${l.name}`)} className={item} title={l.sub ? `${l.name} · ${l.sub}` : l.name}>
               <Flag code={l.code} size={16} />
-              <span className="flex-1 truncate">{l.label}</span>
+              <span className="min-w-0 flex-1 truncate">{l.label}</span>
+              {l.sub && <span className="max-w-[7rem] shrink-0 truncate text-[11px] text-muted">{l.sub}</span>}
               {l.ms ? <span className="text-[12px] tabular-nums text-muted">{l.ms} ms</span> : null}
               {on(`node:${l.name}`) && <Check size={13} className="text-accent" />}
             </button>
@@ -211,11 +263,17 @@ export function RouteControl({
 }
 
 // useRouteChoices: the countries (measured exit) and lines of the main
-// group, for RouteControl.
+// group, each line with its subscription, and the person's own policy
+// groups, for RouteControl.
 export function useRouteChoices() {
   const { status, regions, delays } = useApp();
   const { lang } = useT();
   const group = mainGroup(status);
+  const nodes = usePoll(api.nodes, 60000).data?.nodes;
+  const subOf = useMemo(
+    () => new Map((nodes ?? []).filter((n) => n.source.startsWith("subscription:")).map((n) => [n.name, n.source.slice("subscription:".length)])),
+    [nodes],
+  );
   const countries = useMemo(() => {
     const n = new Map<string, number>();
     for (const m of group?.members ?? []) {
@@ -232,11 +290,12 @@ export function useRouteChoices() {
         .filter((m) => m !== "DIRECT" && m !== "REJECT" && !status?.groups?.some((g) => g.name === m))
         .map((m) => {
           const p = placeOf(m, lang, regions[m]?.country, regions[m]?.city);
-          return { name: m, label: status?.nicknames?.[m] || p.label, code: p.code, ms: delays[m]?.ms };
+          return { name: m, label: status?.nicknames?.[m] || p.label, code: p.code, ms: delays[m]?.ms, sub: subOf.get(m) };
         }),
-    [group, status, regions, delays, lang],
+    [group, status, regions, delays, lang, subOf],
   );
-  return { countries, lines };
+  const groups = status?.route_groups ?? [];
+  return { countries, lines, groups };
 }
 
 export default function Apps() {
@@ -251,7 +310,7 @@ export default function Apps() {
   const hidden = all.filter((a) => a.background).length;
   const apps = showBackground ? all : all.filter((a) => !a.background);
 
-  const { countries, lines } = useRouteChoices();
+  const { countries, lines, groups } = useRouteChoices();
 
   // Where an app without a choice of its own goes: "Everything else" on
   // the Sites page (the final rule). Usually the Home line; when it is
@@ -286,7 +345,9 @@ export default function Apps() {
       const c = countries.find((x) => x.code === via);
       const l = lines.find((x) => `node:${x.name}` === via);
       toast.ok(
-        l
+        via.startsWith("group:")
+          ? t("apps.set.group", { app: a.name, group: via.slice(6) })
+          : l
           ? t("apps.set.country", { app: a.name, place: l.label })
           : c
             ? t("apps.set.country", { app: a.name, place: c.place })
@@ -396,6 +457,7 @@ export default function Apps() {
                     route={shown(a)}
                     countries={countries}
                     lines={lines}
+                    groups={groups}
                     onChange={(v) => set(a, v)}
                     onTemporary={(v, tmp) => setTemp(a, v, tmp)}
                     noTemporary={["follow"]}
