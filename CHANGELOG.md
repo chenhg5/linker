@@ -1,5 +1,23 @@
 # Changelog
 
+## v0.4.3
+
+**Downloads.** `Linker_v0.4.3_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.3_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.3_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.3_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.3_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.3_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.3_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release keeps enhanced mode connected when the Linker Helper restarts, for example after the Mac wakes from sleep or right after an update.
+
+- **Linker reconnects by itself after the Helper restarts (enhanced mode):** if the Linker Helper restarts while Linker is on, Linker now starts the connection in it again within a few seconds, and right away after the computer wakes. Before, Linker stayed disconnected until you turned it on again. It tries up to five times, waiting longer each time; if it still can't connect, Home says why and Linker tries again the next time the computer wakes. A Stop you pressed or a mode you switched is never undone. Home shows a notice while it reconnects, and a notification says when it is back.
+- **The Helper's log no longer grows without limit (macOS):** `helper.log` now starts a new file at 10 MB and keeps one older file. A log already larger is cut down to its last 10 MB. This version updates the Linker Helper, and Linker reconnects to it by itself after the update.
+
+**中文**
+
+**下载。** `Linker_v0.4.3_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.4.3_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.4.3_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.4.3_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.4.3_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.4.3_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.4.3_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让增强模式在 Linker Helper 重启后保持连接，比如 Mac 从睡眠中唤醒后，或刚更新完。
+
+- **Helper 重启后自动重连（增强模式）：** Linker 开着时如果 Linker Helper 重启了，Linker 会在几秒内自动在它里面重新连上，电脑唤醒后会立即重连。以前要你手动再点一次「开启」。最多重试 5 次，间隔逐渐加长；仍连不上时首页会说明原因，下次电脑唤醒时再试。你主动点的「停止」或切换的模式不会被撤销。重连时首页有提示，连上后会发通知。
+- **Helper 日志不再无限增长（macOS）：** `helper.log` 到 10 MB 就换新文件，保留一份旧的；已经很大的日志会只保留最后 10 MB。这一版会更新 Linker Helper，更新后 Linker 会自动重新连上。
+
 ## v0.4.2
 
 **Downloads.** `Linker_v0.4.2_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.2_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.2_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.2_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.2_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.2_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.2_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
