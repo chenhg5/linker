@@ -72,7 +72,11 @@ with the administrator password:
 2. From then on launchd runs the Helper from the app. Updating Linker
    updates it: when the new version's Helper differs (see below), the app
    asks the running Helper to restart into the new build, with no password,
-   and connects again by itself.
+   and connects again by itself. A start (or a config check) made while the
+   Helper is between processes waits up to 20 seconds for it to answer
+   instead of failing at once with "connection refused" (Linker's log says
+   it is waiting); if it does not come back, the error says the Linker
+   Helper is restarting: try again in a moment.
 3. If macOS will not register it (the app is not signed with a Developer
    ID, as in a local build, or the plist is missing), or on macOS 12, the
    app installs the Helper with the administrator password as before; the

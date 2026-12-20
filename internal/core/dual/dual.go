@@ -8,8 +8,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
+	"log"
+	"net"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/chenhg5/linker/internal/core"
@@ -104,12 +109,18 @@ func (d *Core) HelperReady(ctx context.Context) bool {
 }
 
 func (d *Core) cur() core.Core {
+	c, _ := d.current()
+	return c
+}
+
+// current is the current core, and whether it is the Helper's.
+func (d *Core) current() (core.Core, bool) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if d.remote && d.Remote != nil {
-		return d.Remote
+		return d.Remote, true
 	}
-	return d.Local
+	return d.Local, false
 }
 
 func (d *Core) Name() string              { return d.cur().Name() }
@@ -132,37 +143,91 @@ func (d *Core) CheckRules(config []byte) ([]string, error) {
 // served (the proxy port, say) can stay busy that long.
 var SwitchRetry = 45 * time.Second
 
+// HelperRestartWait is how long a start on the Linker Helper waits for a
+// Helper that is not there to come back. While it restarts (into a new
+// build after an app update, or launchd starting it again) its socket is
+// there with nothing listening, or not there at all, for a few seconds.
+var HelperRestartWait = 20 * time.Second
+
+// ErrHelperRestarting begins the error of a start given up on after
+// HelperRestartWait.
+var ErrHelperRestarting = errors.New("the Linker Helper is restarting; try again in a moment")
+
 // Start runs config on the current core, retrying a busy address for up
-// to SwitchRetry right after a switch.
+// to SwitchRetry right after a switch, and waiting for a restarting
+// Helper (see startLoop).
 func (d *Core) Start(config []byte) error {
-	err := d.cur().Start(config)
-	d.mu.Lock()
-	deadline := d.switched.Add(SwitchRetry)
-	d.mu.Unlock()
-	for err != nil && busy(err) && time.Now().Before(deadline) {
-		time.Sleep(500 * time.Millisecond)
-		err = d.cur().Start(config)
-	}
-	return err
+	return d.startLoop(func(c core.Core) error { return c.Start(config) })
 }
 
 // StartForwarding implements core.ForwardingStarter on the Helper's core;
 // on the local core it starts config and says forwarding is not the
 // Helper's to do ("local").
 func (d *Core) StartForwarding(config []byte, forward bool) (string, error) {
-	fs, ok := d.cur().(core.ForwardingStarter)
-	if !ok {
+	if _, ok := d.cur().(core.ForwardingStarter); !ok {
 		return "local", d.Start(config)
 	}
-	fw, err := fs.StartForwarding(config, forward)
-	d.mu.Lock()
-	deadline := d.switched.Add(SwitchRetry)
-	d.mu.Unlock()
-	for err != nil && busy(err) && time.Now().Before(deadline) {
-		time.Sleep(500 * time.Millisecond)
-		fw, err = fs.StartForwarding(config, forward)
-	}
+	fw := "local"
+	err := d.startLoop(func(c core.Core) (err error) {
+		if f, ok := c.(core.ForwardingStarter); ok {
+			fw, err = f.StartForwarding(config, forward)
+			return err
+		}
+		fw = "local"
+		return c.Start(config)
+	})
 	return fw, err
+}
+
+// startLoop runs start on the current core, and again while it fails:
+//   - on an address still busy, up to SwitchRetry after a switch;
+//   - on the Helper's core, while the Helper refuses the connection or its
+//     socket is not there (helperAway), up to HelperRestartWait, with a
+//     short backoff. A start right after an app update meets the Helper
+//     restarting into the new build. That is safe to repeat: the
+//     connection failed, so the Helper never had the request. An answer
+//     from the Helper, an error included, is not tried again.
+func (d *Core) startLoop(start func(core.Core) error) error {
+	c, remote := d.current()
+	err := start(c)
+	d.mu.Lock()
+	busyUntil := d.switched.Add(SwitchRetry)
+	d.mu.Unlock()
+	var awayUntil time.Time
+	wait := 100 * time.Millisecond
+	for err != nil {
+		switch {
+		case busy(err) && time.Now().Before(busyUntil):
+			time.Sleep(500 * time.Millisecond)
+		case remote && helperAway(err):
+			if awayUntil.IsZero() {
+				awayUntil = time.Now().Add(HelperRestartWait)
+				log.Printf("linkerd: the Linker Helper is not answering (%v); waiting up to %s for it to come back", err, HelperRestartWait)
+			}
+			if time.Until(awayUntil) < wait {
+				return fmt.Errorf("%w (%w)", ErrHelperRestarting, err)
+			}
+			time.Sleep(wait)
+			wait = min(wait*2, time.Second)
+		default:
+			return err
+		}
+		c, remote = d.current() // the core in use now, should it have changed
+		err = start(c)
+	}
+	return nil
+}
+
+// helperAway reports whether err is a connection to the Helper that could
+// not be made because nothing listens on its socket or the socket is not
+// there: the Helper is between processes. Its answers are not, nor any
+// other network error.
+func helperAway(err error) bool {
+	var oe *net.OpError
+	if !errors.As(err, &oe) || oe.Op != "dial" {
+		return false
+	}
+	return errors.Is(err, syscall.ECONNREFUSED) || errors.Is(err, fs.ErrNotExist)
 }
 
 func busy(err error) bool {
