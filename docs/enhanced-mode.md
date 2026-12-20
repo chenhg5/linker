@@ -107,6 +107,16 @@ checks on what it runs are the same as before.
 
 #### Checking on a real Mac
 
+The bundled Helper records its PID and Helper revision at startup in
+`helper.log`, and logs returned errors before exiting. Unrecovered Go panics
+and fatal runtime errors are saved separately in `crash.log` in the same
+Helper folder (both files are private, mode `0600`). These runtime messages
+would otherwise go to launchd's unrecorded stderr, rather than through Go's
+ordinary logger. When investigating an unexpected restart, keep these files
+and the PID/timestamps from `launchctl print system/<label>.daemon` and the
+launchd unified log. A missing crash log does not rule out a crash in an
+older Helper that did not capture runtime output.
+
 With the Linker Preview from the **Signed Mac preview** workflow (Developer
 ID signed and notarized; a local `make preview-app` is signed ad hoc, which
 macOS may refuse to register):
