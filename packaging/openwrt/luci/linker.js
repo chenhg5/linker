@@ -5,6 +5,8 @@
 // LuCI's Services › Linker: asks the router (rpcd, luci.linker) for a
 // one-time sign-in link and opens Linker's web page with it, on the host
 // this LuCI page was opened with and the port from /etc/config/linker.
+// When LuCI was opened on an address the page is not served on (the WAN,
+// a VPN), it opens the page on one it is served on (the LAN's) instead.
 // Linker serves plain HTTP, so the link is http:// even under HTTPS LuCI.
 
 var callLoginLink = rpc.declare({
@@ -12,8 +14,21 @@ var callLoginLink = rpc.declare({
 	method: 'login_link'
 });
 
+// linkerHost: LuCI's own host, unless that is an address the page is not
+// served on (res.hosts lists those it is; none: any address). A name is
+// kept: it may well resolve to one of them.
+function linkerHost(res) {
+	var host = window.location.hostname;
+	var bare = host.replace(/^\[|\]$/g, '').toLowerCase();
+	var hosts = (res && Array.isArray(res.hosts)) ? res.hosts : [];
+	var literal = /^[0-9.]+$/.test(bare) || bare.indexOf(':') >= 0;
+	if (!hosts.length || !literal || hosts.indexOf(bare) >= 0)
+		return host;
+	return hosts[0].indexOf(':') >= 0 ? '[' + hosts[0] + ']' : hosts[0];
+}
+
 function linkerURL(res) {
-	return 'http://' + window.location.hostname + ':' + res.port + '/login#code=' + res.code;
+	return 'http://' + linkerHost(res) + ':' + res.port + '/login#code=' + res.code;
 }
 
 // openLinker: a fresh link each time (a code works once).

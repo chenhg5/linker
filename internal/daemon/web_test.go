@@ -1,7 +1,9 @@
 package daemon
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -9,6 +11,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -242,25 +245,150 @@ func TestWebSlowsWrongPasswords(t *testing.T) {
 	}
 }
 
-func TestWebListenAddr(t *testing.T) {
+func TestWebListenAddrs(t *testing.T) {
 	for in, want := range map[string]string{"192.168.1.1:9099": "192.168.1.1:9099", ":9099": ":9099", "[::1]:9099": "[::1]:9099", "localhost:9099": "localhost:9099"} {
-		if got, err := webListenAddr(in); err != nil || got != want {
-			t.Errorf("%s: %q %v, want %q", in, got, err, want)
+		if got, iface, err := webListenAddrs(in); err != nil || iface || len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %q %v %v, want %q", in, got, iface, err, want)
 		}
 	}
-	// An interface name stands for its address (loopback is up everywhere).
+	lo := loopbackInterface(t)
+	// An interface name stands for every address it has: IPv4 first,
+	// then IPv6, link-local ones left out.
+	fake := func(list ...string) {
+		webIfaceAddrs = func(*net.Interface) ([]net.Addr, error) {
+			var out []net.Addr
+			for _, c := range list {
+				ip, ipn, err := net.ParseCIDR(c)
+				if err != nil {
+					t.Fatal(err)
+				}
+				out = append(out, &net.IPNet{IP: ip, Mask: ipn.Mask})
+			}
+			return out, nil
+		}
+	}
+	t.Cleanup(func() { webIfaceAddrs = func(ifc *net.Interface) ([]net.Addr, error) { return ifc.Addrs() } })
+	fake("fe80::1/64", "fd12:3456::1/60", "192.168.1.1/24", "10.0.0.1/8")
+	got, iface, err := webListenAddrs(lo + ":9099")
+	if want := []string{"192.168.1.1:9099", "10.0.0.1:9099", "[fd12:3456::1]:9099"}; err != nil || !iface || !slices.Equal(got, want) {
+		t.Fatalf("interface: %q %v %v, want %q", got, iface, err, want)
+	}
+	fake("fe80::1/64")
+	if got, iface, err := webListenAddrs(lo + ":9099"); !errors.Is(err, errWebNoAddress) || !iface || got != nil {
+		t.Fatalf("no address: %q %v %v", got, iface, err)
+	}
+}
+
+// loopbackInterface is the name of the loopback interface (up everywhere).
+func loopbackInterface(t *testing.T) string {
+	t.Helper()
 	ifs, _ := net.Interfaces()
 	for _, ifc := range ifs {
-		if ifc.Flags&net.FlagLoopback == 0 {
-			continue
+		if ifc.Flags&net.FlagLoopback != 0 {
+			return ifc.Name
 		}
-		got, err := webListenAddr(ifc.Name + ":9099")
-		if err != nil || (got != "127.0.0.1:9099" && got != "[::1]:9099") {
-			t.Errorf("%s: %q %v", ifc.Name, got, err)
-		}
-		return
 	}
 	t.Skip("no loopback interface")
+	return ""
+}
+
+// The web page on an interface answers on each of its addresses and
+// follows them: a new address is served within a check, and one that is
+// gone is no longer listened on (#317: the LAN address changed in LuCI
+// after Linker started, and the page stayed on the old one).
+func TestServeWebFollowsInterface(t *testing.T) {
+	lo := loopbackInterface(t)
+	// A second loopback address to move to (127.0.0.2: Linux and
+	// Windows have all of 127/8; macOS has only 127.0.0.1).
+	if ln, err := net.Listen("tcp", "127.0.0.2:0"); err != nil {
+		t.Skip("127.0.0.2 is not usable here")
+	} else {
+		ln.Close()
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+
+	var mu sync.Mutex
+	addrs := []string{"127.0.0.1"}
+	webIfaceAddrs = func(*net.Interface) ([]net.Addr, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		var out []net.Addr
+		for _, a := range addrs {
+			out = append(out, &net.IPNet{IP: net.ParseIP(a), Mask: net.CIDRMask(8, 32)})
+		}
+		return out, nil
+	}
+	oldCheck := webIfaceCheck
+	webIfaceCheck = 20 * time.Millisecond
+	t.Cleanup(func() {
+		webIfaceAddrs = func(ifc *net.Interface) ([]net.Addr, error) { return ifc.Addrs() }
+		webIfaceCheck = oldCheck
+	})
+	set := func(list ...string) {
+		mu.Lock()
+		addrs = list
+		mu.Unlock()
+	}
+
+	var on bool
+	s, err := New(Config{Home: t.TempDir(), Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, NoUpdates: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() { serveWeb(ctx, s, fmt.Sprintf("%s:%d", lo, port)); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	c := &http.Client{Timeout: time.Second}
+	answers := func(ip string) bool {
+		res, err := c.Get(fmt.Sprintf("http://%s:%d/login", ip, port))
+		if err != nil {
+			return false
+		}
+		res.Body.Close()
+		return res.StatusCode == 200
+	}
+	until := func(what string, ok func() bool) {
+		t.Helper()
+		for i := 0; i < 200; i++ {
+			if ok() {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatal(what)
+	}
+	until("the page on the interface's address", func() bool { return answers("127.0.0.1") })
+	if answers("127.0.0.2") {
+		t.Fatal("the page answered on an address the interface does not have")
+	}
+	set("127.0.0.1", "127.0.0.2")
+	until("a second address served", func() bool { return answers("127.0.0.2") && answers("127.0.0.1") })
+	set("127.0.0.2")
+	until("the old address let go", func() bool { return !answers("127.0.0.1") })
+	if !answers("127.0.0.2") {
+		t.Fatal("the new address stopped answering")
+	}
+	set() // no address for now: nothing listened on
+	until("no address: nothing served", func() bool { return !answers("127.0.0.2") })
+	set("127.0.0.1")
+	until("an address again: served again", func() bool { return answers("127.0.0.1") })
+
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("serveWeb did not stop")
+	}
+	if answers("127.0.0.1") {
+		t.Fatal("the page still answers after stopping")
+	}
 }
 
 // Wrong passwords sent at the same time from one address cannot all slip

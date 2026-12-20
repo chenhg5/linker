@@ -42,7 +42,7 @@ printf '%s\n' "$PW" | sudo ./linker-linux-amd64 server install --password-stdin
 
 | Flag | Default | |
 | --- | --- | --- |
-| `--web-addr` | `0.0.0.0:9099` | Where the web UI listens: `address:port`, or `interface:port` (`eth0:9099`). Anything beyond loopback needs a web password; install refuses without one. |
+| `--web-addr` | `0.0.0.0:9099` | Where the web UI listens: `address:port`, or `interface:port` (`eth0:9099`: each of its addresses, followed as they change). Anything beyond loopback needs a web password; install refuses without one. |
 | `--home-dir` | `/var/lib/linker` | The service's data folder. |
 | `--user` | `linker` | The system user it runs as (created when missing; never root). |
 | `--bin` | `/usr/local/bin/linker` | Where the binary is installed. |

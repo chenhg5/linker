@@ -261,7 +261,7 @@ func init() {
 				{Name: "addr", Kind: KindString, Default: defaultAPIAddr(), Usage: "API listen address (loopback); if another program holds the default one, a free port is used (daemon.json records it)"},
 				{Name: "helper-label", Kind: KindString, Default: defaultHelperLabel(), Usage: "the Linker Helper to use for enhanced mode"},
 				{Name: "no-updates", Kind: KindBool, Usage: "never look for Linker releases (a package manager updates this Linker, as on OpenWrt)"},
-				{Name: "web-addr", Kind: KindString, Usage: "also serve the web UI here for browsers on the LAN, behind `linker web password`: address:port, or interface:port for that interface's address (a router: br-lan:9099)"},
+				{Name: "web-addr", Kind: KindString, Usage: "also serve the web UI here for browsers on the LAN, behind `linker web password`: address:port, or interface:port for each of that interface's addresses, followed as they change (a router: br-lan:9099)"},
 				{Name: "server", Kind: KindBool, Usage: "runs as a server's service without a desktop (set by `linker server install`): the web UI hides the system proxy, launch at login and the menu bar"},
 			},
 			Run: func(ctx context.Context, e *Env) (any, error) {

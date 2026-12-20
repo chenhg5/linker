@@ -1,6 +1,7 @@
 #!/bin/sh
 # Installs the OpenWrt package in the official OpenWrt image, booted with
-# procd (/sbin/init) and no network, and checks the service end to end:
+# procd (/sbin/init) on an internal network (eth0, as the LAN; nothing
+# beyond it), and checks the service end to end:
 #
 #   sh scripts/openwrt-package-test.sh dist/linker_<v>_openwrt_amd64.ipk   (opkg, OpenWrt 24.10)
 #   sh scripts/openwrt-package-test.sh dist/linker_<v>_openwrt_amd64.apk   (apk, OpenWrt 25.12)
@@ -37,8 +38,11 @@ NAME=linker-openwrt-test-$$
 command -v docker > /dev/null || { echo "needs docker" >&2; exit 2; }
 DIR=$(cd "$(dirname "$PKG")" && pwd)
 echo "# $PM: $(basename "$PKG") in $IMAGE"
-trap 'docker rm -f "$NAME" > /dev/null 2>&1' EXIT
-docker run -d --name "$NAME" --privileged --network none -v "$DIR:/dist:ro" "$IMAGE" /sbin/init > /dev/null || exit 2
+trap 'docker rm -f "$NAME" > /dev/null 2>&1; docker network rm "$NAME" > /dev/null 2>&1' EXIT
+# An internal network: the container gets an eth0 to put the LAN on, and
+# no way out.
+docker network create --internal "$NAME" > /dev/null || exit 2
+docker run -d --name "$NAME" --privileged --network "$NAME" -v "$DIR:/dist:ro" "$IMAGE" /sbin/init > /dev/null || exit 2
 sleep 6
 X() { docker exec "$NAME" sh -c "$1"; }
 pass=0; fail=0
@@ -47,18 +51,50 @@ bad() { echo "FAIL $1"; fail=$((fail+1)); }
 running() { X 'linker --home /etc/linker --json status 2>/dev/null' | grep -q '"running": true'; }
 
 X 'pidof procd > /dev/null' || { echo "procd did not start" >&2; exit 2; }
+# The LAN on eth0 (as on a one-port x86 box: no bridge here), at OpenWrt's
+# usual address.
+X 'uci set network.lan.device=eth0; uci set network.lan.ipaddr=192.168.1.1/24; uci commit network; /etc/init.d/network restart'
+sleep 5
+lan_up() { X "ip addr show eth0 | grep -q 'inet $1/'"; }
+lan_up 192.168.1.1 || { echo "the LAN did not come up on eth0" >&2; exit 2; }
+# The web page answers (sign-in page) on an address, within a few seconds.
+web_on() {
+	i=0
+	while [ $i -lt 15 ]; do
+		X "wget -T 2 -q -O - http://$1:9099/login 2>/dev/null" | grep -q '<title>Linker</title>' && return 0
+		sleep 1
+		i=$((i+1))
+	done
+	return 1
+}
 X "$INSTALL /dist/$(basename "$PKG")" > /dev/null 2>&1 && ok "$PM install" || bad "$PM install"
 sleep 5
 X '/etc/init.d/linker enabled' && ok "service enabled at boot" || bad "not enabled"
 X '/etc/init.d/linker running' && ok "service running under procd" || bad "not running"
 X 'ls -ld /etc/linker | grep -q "^drwx------"' && ok "/etc/linker is private (700)" || bad "/etc/linker mode"
 X 'tr "\0" "\n" < /proc/$(pidof linker)/environ | grep -q "^GOMEMLIMIT=[0-9]*MiB$"' && ok "GOMEMLIMIT set from the RAM" || bad "no GOMEMLIMIT"
-# No network here: a profile that needs no downloads.
+# Nothing beyond the LAN here: a profile that needs no downloads.
 X 'printf "mode: rule\nlisten: 127.0.0.1:7890\ndns: {direct: [system], remote: []}\nrules:\n  - MATCH,DIRECT\n" > /etc/linker/profile.yaml; /etc/init.d/linker restart'
 sleep 5
 running && ok "after restart the core runs" || bad "core not running after restart"
-X 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr br-lan:9099"' && ok "web page on the lan network's device by default (br-lan:9099)" || bad "web not on br-lan by default"
-# No br-lan in this container: the page on loopback instead.
+X 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr eth0:9099"' && ok "web page on the lan network's device by default (eth0:9099 here)" || bad "web not on the lan device by default"
+web_on 192.168.1.1 && ok "web: the page answers on the LAN address" || bad "web: no page on the LAN address"
+X 'ubus call luci.linker login_link' | tr -d ' \n\t' | grep -q '"hosts":\["192.168.1.1"' && ok "luci: the plugin lists the LAN address the page is on" || bad "luci: no LAN address listed"
+# #317: the LAN address changes while Linker runs (a setup wizard, LuCI):
+# the page moves with it.
+X 'uci set network.lan.ipaddr=192.168.2.1/24; uci commit network; /etc/init.d/network restart'
+sleep 3
+lan_up 192.168.2.1 || bad "the LAN did not move to 192.168.2.1"
+web_on 192.168.2.1 && ok "web: the page follows a new LAN address" || bad "web: the page stayed on the old LAN address"
+X 'wget -T 2 -q -O /dev/null http://192.168.1.1:9099/login 2>/dev/null' && bad "web: still served on the old LAN address" || ok "web: the old LAN address let go"
+# #317: Linker starts while the LAN is down (a boot): the device comes
+# from UCI, and the page comes once the LAN is up.
+X 'ifdown lan; sleep 1; /etc/init.d/linker restart'
+sleep 4
+X 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr eth0:9099"' && ok "LAN down at start: the lan device from UCI (eth0)" || bad "LAN down at start: not the lan device"
+X 'ifup lan'
+web_on 192.168.2.1 && ok "LAN up later: the page answers on it" || bad "LAN up later: no page"
+# Loopback for the rest: the page given as address:port.
 X 'printf "openwrt-test-pw\n" | linker web password > /dev/null; ls -l /etc/linker/web-password | grep -q "^-rw-------"' && ok "linker web password (no --home): stored in /etc/linker, private (600)" || bad "web password file"
 X 'uci set linker.main.lan_dns=1; uci set linker.main.web=127.0.0.1:9099; uci commit linker; /etc/init.d/linker restart'
 sleep 5
