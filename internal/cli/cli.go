@@ -272,6 +272,7 @@ func Main(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	ctx, cancel := signalContext()
 	defer cancel()
 	out, err := cmd.Run(ctx, env)
+	warnOldCLI(stderr, jsonOut, env.client)
 	if err != nil {
 		return fail(stderr, jsonOut, err)
 	}

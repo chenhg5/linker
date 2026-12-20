@@ -4,6 +4,7 @@ package cli
 
 import (
 	"context"
+	"errors"
 	"github.com/chenhg5/linker/internal/helperrev"
 	"time"
 
@@ -18,11 +19,20 @@ import (
 // the version is this Linker's, which is what daemon.helperState compares.
 type inProcessRemote struct{ core.Core }
 
+// Every optional interface dual.Core asks the core in use for: one that
+// is missing here is missing in enhanced mode on Windows (#315: service
+// checks failed at once, "this core cannot check services").
 var (
-	_ core.Stats      = inProcessRemote{}
-	_ core.History    = inProcessRemote{}
-	_ core.Fetcher    = inProcessRemote{}
-	_ core.Downloader = inProcessRemote{}
+	_ core.Stats             = inProcessRemote{}
+	_ core.History           = inProcessRemote{}
+	_ core.Fetcher           = inProcessRemote{}
+	_ core.Downloader        = inProcessRemote{}
+	_ core.Prober            = inProcessRemote{}
+	_ core.GroupProber       = inProcessRemote{}
+	_ core.DNSResolver       = inProcessRemote{}
+	_ core.DNSHealthReporter = inProcessRemote{}
+	_ core.URLTestHistory    = inProcessRemote{}
+	_ core.ConnCounter       = inProcessRemote{}
 )
 
 func (r inProcessRemote) Ping(context.Context) error { return nil }
@@ -76,6 +86,49 @@ func (r inProcessRemote) Download(ctx context.Context, outbound, url string, max
 		return d.Download(ctx, outbound, url, max)
 	}
 	return 0, 0, core.ErrNotRunning
+}
+
+func (r inProcessRemote) Probe(ctx context.Context, outbound string, req core.ProbeRequest) (core.ProbeResponse, error) {
+	if p, ok := r.Core.(core.Prober); ok {
+		return p.Probe(ctx, outbound, req)
+	}
+	return core.ProbeResponse{}, errors.New("this core cannot check services")
+}
+
+func (r inProcessRemote) ProbeGroup(ctx context.Context, group, dest string, dryRun bool) (core.GroupProbe, error) {
+	if p, ok := r.Core.(core.GroupProber); ok {
+		return p.ProbeGroup(ctx, group, dest, dryRun)
+	}
+	return core.GroupProbe{}, errors.New("this core cannot probe groups")
+}
+
+func (r inProcessRemote) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSResponse, error) {
+	if d, ok := r.Core.(core.DNSResolver); ok {
+		return d.QueryDNS(ctx, name, qtype)
+	}
+	return nil, errors.New("this core cannot answer DNS queries")
+}
+
+func (r inProcessRemote) DNSHealth() (core.DNSHealth, error) {
+	if d, ok := r.Core.(core.DNSHealthReporter); ok {
+		return d.DNSHealth()
+	}
+	return core.DNSHealth{}, nil
+}
+
+func (r inProcessRemote) URLTestAlive(tag string) (alive, known bool) {
+	if h, ok := r.Core.(core.URLTestHistory); ok {
+		return h.URLTestAlive(tag)
+	}
+	return false, false
+}
+
+func (r inProcessRemote) ConnectionCount() (int, error) {
+	if c, ok := r.Core.(core.ConnCounter); ok {
+		return c.ConnectionCount()
+	}
+	list, err := r.Connections()
+	return len(list), err
 }
 
 // platformRemoteFor is separated from the token check so tests can cover

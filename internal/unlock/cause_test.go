@@ -35,6 +35,10 @@ func TestCause(t *testing.T) {
 		{errors.New(`outbound "lookup dns" not found`), api.UnlockCauseCore}, // the name does not steer it
 		{errors.New("Linker Helper: dial unix /var/run/linker.sock: connect: no such file or directory"), api.UnlockCauseCore},
 		{errors.New("probe: https only"), api.UnlockCauseRequest},
+		// #315: the Helper's core wrapper did not pass checks on, or the
+		// Helper predates them.
+		{errors.New("core cannot check services"), api.UnlockCauseHelper},
+		{errors.New("the Linker Helper is too old to check services; install it again"), api.UnlockCauseHelper},
 		{get(&net.DNSError{Err: "no such host", Name: "node.example.net"}), api.UnlockCauseDNS},
 		{get(errors.New("lookup node.example.net: (exchange6: dhcp: fetch DNS servers: missing default interface | exchange4: ...)")), api.UnlockCauseDNS},
 		{get(x509.UnknownAuthorityError{}), api.UnlockCauseTLS},

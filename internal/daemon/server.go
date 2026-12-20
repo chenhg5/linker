@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/version"
 )
 
 // Endpoint is how clients find and authenticate to a running daemon. It is
@@ -856,7 +857,12 @@ func routes(s *Service) http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, errorf(api.CodeNotFound, "see docs/api.md", "no endpoint %s %s", r.Method, r.URL.Path))
 	})
-	return mux
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Which Linker answers: a client can tell it is older (the linker
+		// command, installed apart from the app on Windows and Linux).
+		w.Header().Set(api.VersionHeader, version.Version)
+		mux.ServeHTTP(w, r)
+	})
 }
 
 func decode(r *http.Request, v any) error {

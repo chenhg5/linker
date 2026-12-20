@@ -2217,6 +2217,7 @@ const en = {
   "unl.cause.closed": "the connection was closed before an answer (often the node refused it)",
   "unl.cause.http": "the answer was not readable HTTP",
   "unl.cause.request": "the service list asks for a request a check may not make",
+  "unl.cause.helper": "enhanced mode's core could not make the check: update Linker",
   "unl.cause.other": "another error",
   "unl.listSep": ", ",
 };
@@ -4437,6 +4438,7 @@ const zh: Record<Key, string> = {
   "unl.cause.closed": "连接在收到回应前被关闭（常见于节点拒绝）",
   "unl.cause.http": "收到的回应不是可读的 HTTP",
   "unl.cause.request": "服务列表要求了检测不允许的请求",
+  "unl.cause.helper": "增强模式的核心无法进行检测：请更新 Linker",
   "unl.cause.other": "其他错误",
   "unl.listSep": "、",
 };
@@ -6656,6 +6658,7 @@ const zhTW: Record<Key, string> = {
   "unl.cause.closed": "連線在收到回應前被關閉（常見於節點拒絕）",
   "unl.cause.http": "收到的回應不是可讀的 HTTP",
   "unl.cause.request": "服務清單要求了檢測不允許的請求",
+  "unl.cause.helper": "增強模式的核心無法進行檢測：請更新 Linker",
   "unl.cause.other": "其他錯誤",
   "unl.listSep": "、",
 };

@@ -91,6 +91,10 @@ func parse(v string) (n [3]int, ok bool) {
 	return n, true
 }
 
+// Parse reads the release numbers (major, minor, patch) at the start of
+// v; ok is false for a build without them (a development build).
+func Parse(v string) (n [3]int, ok bool) { return parse(v) }
+
 // Newer reports whether latest is a newer release than current. A build
 // with no version (a development build) is never told to update.
 func Newer(current, latest string) bool {

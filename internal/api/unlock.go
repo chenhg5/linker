@@ -32,6 +32,7 @@ const (
 	UnlockCauseClosed  = "closed"  // the connection was closed or reset before an answer (often the node refused it)
 	UnlockCauseHTTP    = "http"    // an answer came but could not be read as HTTP
 	UnlockCauseRequest = "request" // the service list asks for a request a check may not make
+	UnlockCauseHelper  = "helper"  // the Linker Helper runs the core but cannot make checks (update Linker)
 	UnlockCauseOther   = "other"   // none of the above
 )
 

@@ -496,6 +496,22 @@ func (f *filtered) Download(ctx context.Context, outbound, url string, max int64
 	return 0, 0, errors.New("core cannot measure downloads")
 }
 
+// Probe passes a service check on (#315: without it, every check made
+// while the core ran in the Helper failed at once).
+func (f *filtered) Probe(ctx context.Context, outbound string, req core.ProbeRequest) (core.ProbeResponse, error) {
+	if p, ok := f.Core.(core.Prober); ok {
+		return p.Probe(ctx, outbound, req)
+	}
+	return core.ProbeResponse{}, errors.New("core cannot check services")
+}
+
+func (f *filtered) ProbeGroup(ctx context.Context, group, dest string, dryRun bool) (core.GroupProbe, error) {
+	if p, ok := f.Core.(core.GroupProber); ok {
+		return p.ProbeGroup(ctx, group, dest, dryRun)
+	}
+	return core.GroupProbe{}, errors.New("core cannot probe groups")
+}
+
 func (f *filtered) QueryDNS(ctx context.Context, name, qtype string) (*core.DNSResponse, error) {
 	if d, ok := f.Core.(core.DNSResolver); ok {
 		return d.QueryDNS(ctx, name, qtype)
@@ -510,9 +526,19 @@ func (f *filtered) DNSHealth() (core.DNSHealth, error) {
 	return core.DNSHealth{}, nil
 }
 
+// What remote.Handler serves when its core has it: the Helper's wrapper
+// passes each on (TestFilteredPassesOptionalInterfaces).
 var (
+	_ core.Prober            = (*filtered)(nil)
+	_ core.GroupProber       = (*filtered)(nil)
+	_ core.Fetcher           = (*filtered)(nil)
+	_ core.Downloader        = (*filtered)(nil)
+	_ core.Stats             = (*filtered)(nil)
+	_ core.History           = (*filtered)(nil)
 	_ core.DNSResolver       = (*filtered)(nil)
 	_ core.DNSHealthReporter = (*filtered)(nil)
+	_ core.LogSource         = (*filtered)(nil)
+	_ core.LogLeveler        = (*filtered)(nil)
 )
 
 // Sanitize filters config fields and validates referenced inputs. The running
