@@ -20,12 +20,22 @@ import (
 )
 
 // UpdateEvery is how often Linker looks for a newer release by itself.
-var UpdateEvery = 6 * time.Hour
+var UpdateEvery = time.Hour
+
+// updateFresh is how recent a good answer from GitHub must be for a
+// download or install to use it without asking again.
+var updateFresh = time.Minute
+
+// updateOnShow is the least time between the checks that showing the app's
+// window starts (CheckUpdateOnShow).
+var updateOnShow = 10 * time.Minute
 
 type updateState struct {
 	mu         sync.Mutex
 	rel        *update.Release
-	checked    time.Time
+	checked    time.Time // the last check, even a failed one
+	okAt       time.Time // the last check GitHub answered
+	showAt     time.Time // the last check CheckUpdateOnShow started
 	err        string
 	downloaded string // verified file, ready to install
 	// The download under way: how far it is and how to stop it.
@@ -118,9 +128,10 @@ func (s *Service) checkUpdate(ctx context.Context, announce bool) {
 	defer u.mu.Unlock()
 	u.checked = time.Now()
 	if err != nil {
-		u.err = shortError(err)
+		u.err = shortError(err) // the release known before stays
 		return
 	}
+	u.okAt = u.checked
 	newly := u.rel == nil || u.rel.Tag != rel.Tag
 	u.rel, u.err = rel, ""
 	if newly && announce && update.Newer(version.Version, rel.Tag) {
@@ -128,13 +139,71 @@ func (s *Service) checkUpdate(ctx context.Context, announce bool) {
 	}
 }
 
+// freshRelease asks GitHub for the latest release again unless the last
+// good answer is under updateFresh old, so a download gets the release out
+// now rather than one looked up hours ago (a release made since would
+// otherwise be skipped: the app updated to an old version and offered the
+// new one right after). When GitHub cannot be reached the release known
+// before is used. Nothing is asked while a download runs.
+func (s *Service) freshRelease(ctx context.Context) {
+	u := &s.update
+	u.mu.Lock()
+	skip := u.downloading || (!u.okAt.IsZero() && time.Since(u.okAt) < updateFresh)
+	u.mu.Unlock()
+	if skip || s.noUpdates != "" {
+		return
+	}
+	reminders, _ := s.updateReminders()
+	s.checkUpdate(ctx, reminders)
+}
+
+// CheckUpdateOnShow looks for a newer release in the background when the
+// app's window is shown or focused, with update reminders on, unless
+// Linker looked in the last updateOnShow. The first check after a start is
+// UpdateLoop's, once the core is up.
+func (s *Service) CheckUpdateOnShow() {
+	if s.noUpdates != "" {
+		return
+	}
+	if reminders, _ := s.updateReminders(); !reminders {
+		return
+	}
+	u := &s.update
+	u.mu.Lock()
+	last := u.checked
+	if u.showAt.After(last) {
+		last = u.showAt
+	}
+	due := !u.checked.IsZero() && !u.downloading && time.Since(last) > updateOnShow
+	if due {
+		u.showAt = time.Now()
+	}
+	u.mu.Unlock()
+	if due {
+		go s.checkUpdate(context.Background(), true)
+	}
+}
+
 // DownloadUpdate downloads this computer's file of the latest release and
-// verifies it against the release's SHA256SUMS.
+// verifies it against the release's SHA256SUMS. It asks GitHub first
+// (freshRelease), so a file downloaded earlier that a newer release has
+// replaced is not used: the newer one is downloaded instead, and the older
+// downloads are removed.
 func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
+	u := &s.update
+	u.mu.Lock()
+	busy := u.downloading
+	u.mu.Unlock()
+	if busy {
+		return s.UpdateInfo(ctx, false), errorf(api.CodeConflict, "wait for the download in progress", "already downloading")
+	}
+	s.freshRelease(ctx)
 	info := s.UpdateInfo(ctx, false)
 	switch {
 	case info.Disabled != "":
 		return info, errorf(api.CodeUnsupported, "", "this build does not update itself: %s", info.Disabled)
+	case info.Latest == "" && info.Error != "":
+		return info, errorf(api.CodeUnavailable, "try again later", "could not look for releases: %s", info.Error)
 	case !info.Newer:
 		return info, errorf(api.CodeInvalid, "", "Linker %s is up to date", info.Current)
 	case info.Asset == "":
@@ -142,11 +211,15 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 	case info.Downloaded:
 		return info, nil
 	}
-	u := &s.update
 	u.mu.Lock()
 	if u.downloading {
 		u.mu.Unlock()
 		return info, errorf(api.CodeConflict, "wait for the download in progress", "already downloading")
+	}
+	if u.rel == nil || u.rel.Tag != info.Latest {
+		// Another check found a newer release since info was read.
+		u.mu.Unlock()
+		return s.UpdateInfo(ctx, false), errorf(api.CodeConflict, "try again", "a newer release turned up; download that")
 	}
 	// The download outlives the request that started it (an app reload,
 	// a CLI that gives up) and stops only by CancelUpdateDownload.
@@ -207,9 +280,16 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 		return fail(err, "try again later, or download it from "+info.URL, "download: %s", shortError(err))
 	}
 	u.mu.Lock()
+	prev := u.downloaded
 	u.downloaded = path
 	u.mu.Unlock()
 	s.event("update", "downloaded and verified %s", info.Asset)
+	// Older downloads are of no use now: the file downloaded before (any
+	// system) and Windows release files left from earlier runs.
+	if prev != "" && prev != path {
+		os.Remove(prev)
+	}
+	update.PruneUpdates(s.updatesDir(), info.Asset)
 	return s.UpdateInfo(ctx, false), nil
 }
 
@@ -284,7 +364,10 @@ func (s *Service) updateGet(ctx context.Context, u string) ([]byte, error) {
 }
 
 // InstallUpdate installs the downloaded update (the app does this: it
-// checks the file, quits, replaces itself and opens again).
+// checks the file, quits, replaces itself and opens again). It downloads
+// first when nothing is downloaded, or when a release newer than the
+// downloaded file is out (DownloadUpdate asks GitHub), so the app never
+// installs an update a newer one has replaced.
 func (s *Service) InstallUpdate(ctx context.Context) (api.UpdateInfo, error) {
 	info, err := s.DownloadUpdate(ctx)
 	if err != nil {

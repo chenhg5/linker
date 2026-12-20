@@ -132,6 +132,9 @@ function useUpdate() {
   // restart installs the downloaded update; Linker quits and opens again.
   const restart = async () => {
     set({ step: "installing" });
+    // A newer release than the downloaded one is downloaded first: poll so
+    // its progress shows.
+    setTimeout(() => refresh(), 150);
     try {
       await api.installUpdate();
       set({ step: "relaunching" });
@@ -147,7 +150,7 @@ type Phase = "disabled" | "checking" | "unreachable" | "latest" | "newer" | "dow
 
 function phaseOf(u: UpdateInfo | undefined, step: Step): Phase {
   if (step === "relaunching") return "relaunching";
-  if (step === "installing") return "installing";
+  if (step === "installing") return u?.downloading ? "downloading" : "installing";
   if (!u) return "loading";
   if (u.disabled) return "disabled";
   if (step === "checking") return "checking";
