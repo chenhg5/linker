@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.4.4
+
+**Downloads.** `Linker_v0.4.4_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.4_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.4_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.4_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.4_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.4_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.4_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release makes service checks work again in enhanced mode, and fixes opening Linker from the router page on OpenWrt.
+
+- **Service checks work again in enhanced mode:** with enhanced mode on (the Linker Helper on macOS and Linux, Linker run as administrator on Windows), every service check (ChatGPT, Netflix, ...) failed within milliseconds as `failed/other`, on every node, while latency tests and traffic worked. The checks now go through. If a Helper too old for them answers, the cause is `helper`: update Linker. This version updates the Linker Helper, and Linker reconnects to it by itself.
+- **OpenWrt: opening Linker from LuCI no longer ends in "connection refused":** the web page is now served on every LAN address and follows them when they change (a new LAN address, the LAN coming up after Linker). When the LAN is not up yet at boot, Linker uses the LAN device from the router's settings instead of guessing `br-lan`. LuCI opens an address the page is served on. The page stays on the LAN and behind sign-in.
+- **The `linker` command warns when it is much older than the app:** an older command silently left out newer fields (such as the cause of a failed check). It now says so on stderr and names the version to update to.
+
+**中文**
+
+**下载。** `Linker_v0.4.4_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.4.4_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.4.4_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.4.4_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.4.4_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.4.4_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.4.4_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了增强模式下服务检测全部失败的问题，以及 OpenWrt 上从路由器页面打不开 Linker 的问题。
+
+- **增强模式下服务检测恢复正常：** 开着增强模式时（macOS 和 Linux 上用 Linker Helper，Windows 上以管理员身份运行），所有节点的服务检测（ChatGPT、Netflix 等）都会在几毫秒内报 `failed/other`，而测速和正常流量都没问题。现在检测能正常完成。如果答复的 Helper 太旧、不支持检测，原因会显示为 `helper`：更新 Linker 即可。这一版会更新 Linker Helper，更新后 Linker 会自动重新连上。
+- **OpenWrt：从 LuCI 打开 Linker 不再「拒绝连接」：** 网页现在在路由器的每个 LAN 地址上提供，地址变化时自动跟随（改了 LAN 地址、Linker 启动后 LAN 才起来）。开机时 LAN 还没起来，Linker 会按路由器设置里的 LAN 设备来等，不再猜 `br-lan`。LuCI 会打开网页实际所在的地址。网页仍只在 LAN 上，并需要登录。
+- **`linker` 命令比 App 旧很多时会提醒：** 旧命令会悄悄丢掉它不认识的新字段（比如检测失败的原因）。现在会在 stderr 提示，并给出应更新到的版本。
+
 ## v0.4.3
 
 **Downloads.** `Linker_v0.4.3_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.3_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.3_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.3_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.3_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.3_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.3_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
