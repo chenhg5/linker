@@ -152,11 +152,16 @@ kill -9 "$HELPER"; wait "$HELPER" 2> /dev/null; sleep 1
 [ -z "$(tunif)" ] && ok "kill -9: the TUN interface is gone" || bad "kill -9: interface left: $(tunif)"
 [ "$(curl -s -m 4 -o /dev/null -w '%{http_code}' http://127.0.0.1:18080/ok)" = 200 ] && ok "kill -9: local traffic still works" || bad "kill -9: loopback broken"
 [ -n "$(rules | grep -v -x -F "$BEFORE")" ] && ok "kill -9 leaves policy rules behind (the case the next start cleans up)" || ok "kill -9 left no rules"
-# systemd restarts the helper; the new one removes the old one's rules.
+# systemd restarts the helper; the new one removes the old one's rules,
+# and Linker, still on in enhanced mode, starts the core in it again by
+# itself (WatchHelper looks every 5 seconds).
 "$BIN" helper run --label "$LABEL" --owner-uid 0 --owner-home "$T" > "$T/helper2.log" 2>&1 &
 HELPER=$!; PIDS="$PIDS $HELPER"
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "/run/$LABEL.sock" ] && L helper status 2> /dev/null | grep -q '"answering": true' && break; sleep 0.5; done
-[ "$(rules)" = "$BEFORE" ] && ok "kill -9: the restarted helper removed the rules the killed one left" || { bad "rules still left after the helper restarted"; rules | grep -v -x -F "$BEFORE"; }
+for i in $(seq 1 30); do L event list --limit 20 | grep -q "Linker Helper restarted unexpectedly; reconnected" && break; sleep 1; done
+L event list --limit 20 | grep -q "Linker Helper restarted unexpectedly; reconnected" && [ "$(get)" = 200 ] && ok "kill -9: Linker reconnected to the restarted helper by itself, traffic captured again" || bad "no reconnect after the helper restarted"
+NOW=$(rules | grep -v -x -F "$BEFORE" | sort)
+[ "$NOW" = "$(echo "$ADDED" | sort)" ] && ok "kill -9: the restarted helper removed the rules the killed one left (only the new core's are there)" || { bad "rules after the helper restarted are not just the new core's"; echo "$NOW"; }
 L core stop > /dev/null 2>&1; L core start > /dev/null 2>&1
 L tun on | grep -q '"applied": true' && sleep 1.5 && [ "$(get)" = 200 ] && ok "after kill -9: a new helper turns enhanced mode on again" || bad "enhanced mode after kill -9"
 L tun off | grep -q '"applied": true' && sleep 1
