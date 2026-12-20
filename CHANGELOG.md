@@ -1,5 +1,25 @@
 # Changelog
 
+## v0.5.0
+
+**Downloads.** `Linker_v0.5.0_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.5.0_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.5.0_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.5.0_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.5.0_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.5.0_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.5.0_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release lets apps and sites go through your own policy groups, checks services from the policy groups page, and makes "everything direct except a few apps" one click.
+
+- **Route apps, sites and devices through your policy groups:** the route menu on the Apps, Sites, Devices and Requests pages (and in the tray) now lists the policy groups you built, before countries and single lines. Choosing one points the rule at that group, and the button shows its name; an app no longer gets an `App:` group of its own that lists every line again. Rules you wrote that name a group (`PROCESS-NAME,<app>,<group>`) now show as that group instead of "custom". With six or more entries the menu has a search box that matches group, country, line and subscription names, and each line shows its subscription. Scripts use `via: group:<name>`.
+- **Check services from the policy groups page:** next to Test speed, **Check services** asks Netflix, ChatGPT and the other services whether they work through each line in the group (nested groups included), with the same cache, pacing and limit as the Lines page. Results show as tags on the member rows, so you can see latency and unlocks in one place while you sort a group.
+- **Direct by default, only the apps you choose through the proxy:** in Direct mode the Apps page now offers **Direct, except the apps I choose**: one click sets everything else to Direct and switches to Rule mode, so the apps you give a line still use it. When everything else goes Direct, an app without a choice shows Direct, and **Home choice** sends an app through the Home line.
+
+**中文**
+
+**下载。** `Linker_v0.5.0_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.5.0_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.5.0_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.5.0_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.5.0_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.5.0_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.5.0_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让应用和网站可以走你自己的策略组，策略组页可以直接检测服务解锁，「默认直连、只让几个应用走代理」一键就能设好。
+
+- **应用、网站和设备可以走你的策略组：** 应用、网站、设备和请求页（以及托盘菜单）的路线菜单里，现在会先列出你建的策略组，再是地区和单条线路。选了策略组，规则就直接指向这个组，按钮上显示组名；应用不再生成一个又把所有线路列一遍的 `App:` 专用组。你手写的指向策略组的规则（`PROCESS-NAME,<应用>,<组>`）现在会显示为那个组，而不是「自定义」。菜单项有 6 个以上时会有搜索框，可按组名、地区、线路名和订阅名搜索，每条线路旁边标出所属订阅。脚本里用 `via: group:<名称>`。
+- **在策略组页检测服务：** 「测速」旁边新增「检测服务」，通过组里的每条线路（含嵌套的子组）询问 Netflix、ChatGPT 等服务是否可用，缓存、节流和数量上限与线路页相同。结果以标签显示在成员行上，整理组时延迟和解锁在同一屏就能看完。
+- **默认直连，只让选中的应用走代理：** 直连模式下，应用页新增「直连，只让我选的应用走代理」：一键把「其余流量」设为直连并切换到规则模式，你单独指定了线路的应用照样走代理。其余流量为直连时，没单独设置的应用显示为直连，「跟随首页」会让应用走首页的线路。
+
 ## v0.4.4
 
 **Downloads.** `Linker_v0.4.4_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.4.4_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.4.4_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.4.4_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.4.4_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.4.4_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.4.4_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
