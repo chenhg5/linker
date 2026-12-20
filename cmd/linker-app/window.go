@@ -125,6 +125,13 @@ func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWin
 		w.Hide()
 		e.Cancel()
 	})
+	// Coming back to the window looks for a newer release (at most every
+	// few minutes; off with update reminders off), so the update card is
+	// current when the person looks. Never on the UI thread: it may wait
+	// on the network.
+	for _, ev := range []events.WindowEventType{events.Common.WindowShow, events.Common.WindowFocus} {
+		w.OnWindowEvent(ev, func(*application.WindowEvent) { go m.svc.CheckUpdateOnShow() })
+	}
 	if present, page := m.st.Built(w); present {
 		// A show arrived while building (re-entered on this thread, or
 		// from another): it wants the window up, on its page if it named
