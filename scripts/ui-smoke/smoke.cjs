@@ -3330,6 +3330,39 @@ async function languageAndKeys(browser, base, api, shots) {
         await page.unroute("**/v1/helper/install", install);
       }
     });
+    await step(page, problems, shots, "the Linker Helper restarted unexpectedly: Home says Linker is reconnecting, then why it gave up", async () => {
+      // Simulated: the smoke daemon has no helper.
+      let rec = { state: "reconnecting", since: new Date().toISOString() };
+      const status = async (r) => {
+        const res = await r.fetch();
+        const json = await res.json();
+        Object.assign(json, { tun: true, helper: "ready", running: false });
+        if (rec) json.helper_recovery = rec;
+        else delete json.helper_recovery;
+        return r.fulfill({ response: res, json });
+      };
+      await page.route("**/v1/status", status);
+      try {
+        await page.goto(`${base}/#home`);
+        await page.reload();
+        const notice = page.locator("[data-testid=helper-recovery]");
+        await notice.waitFor({ timeout: 10000 });
+        await notice.getByText("Reconnecting…", { exact: true }).waitFor();
+        if ((await notice.getAttribute("data-state")) !== "reconnecting") throw new Error("not in the reconnecting state");
+        await page.screenshot({ path: path.join(shots, "helper-recovery-reconnecting.png") });
+        rec = { state: "failed", since: rec.since, tries: 5, error: "tun: permission denied" };
+        await page.reload();
+        await notice.getByText("Linker could not reconnect", { exact: true }).waitFor({ timeout: 10000 });
+        await notice.getByText(/tun: permission denied/).waitFor();
+        await page.screenshot({ path: path.join(shots, "helper-recovery-failed.png") });
+        rec = null;
+        await page.reload();
+        await page.locator("main h1").waitFor();
+        await notice.waitFor({ state: "detached", timeout: 10000 });
+      } finally {
+        await page.unroute("**/v1/status", status);
+      }
+    });
     await step(page, problems, shots, "enhanced mode saved but not elevated: a slim notice above the status card keeps Home on one screen", async () => {
       // Simulated: Windows' elevated app model after an install or a start
       // at login: enhanced mode is saved (tun) but this process is not

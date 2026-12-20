@@ -190,6 +190,23 @@ linker helper status
 sudo linker helper uninstall
 ```
 
+### When the Helper restarts by itself
+
+The Helper can exit without Linker asking (on macOS this has happened right
+after the computer woke from sleep), and the system starts it again with no
+core running. Linker notices within about 5 seconds, and at once after a
+wake: while it is on with its core in the Helper (you started it and have
+not stopped it), it starts the core again in the new Helper, as **Turn on**
+does. While the Helper is away it waits for it to answer. Home says
+**Reconnecting…** meanwhile, Linker's log says "Linker Helper restarted
+unexpectedly; reconnecting" and then "reconnected", and the notification
+`helper.recovered` says it is back. A start that fails is tried again after
+5, 10, 20 and 40 seconds; after 5 failed tries Linker gives up, Home and
+the notification `helper.recover_failed` say why, and **Turn on** starts it
+again (so does the next wake). It never undoes a stop, a switch out of
+enhanced mode, or a start of your own that failed: each try is checked
+again under the same lock as turning Linker on and off.
+
 ### Linux
 
 On Linux with systemd the helper is a system service, installed the same way (`sudo linker helper install`, or by Linker itself in a desktop session: polkit asks for your password once):

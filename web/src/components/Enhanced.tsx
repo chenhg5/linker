@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Loader2 } from "lucide-react";
 import { api, LinkerError, type NetworkAuditReport, type Status } from "../api";
 import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
@@ -250,5 +251,32 @@ export function HelperStaleNote() {
     <button className="text-left text-[12px] text-warn hover:underline" onClick={() => goTo("home")} data-testid="helper-stale-note">
       {t("helper.staleNote")}
     </button>
+  );
+}
+
+// HelperRecoveryNotice: the Linker Helper restarted unexpectedly (after
+// sleep, say) and Linker is connecting again by itself, or gave up (Home's
+// Turn on starts it again).
+export function HelperRecoveryNotice() {
+  const { status } = useApp();
+  const { t } = useT();
+  const r = status?.helper_recovery;
+  if (!r) return null;
+  const failed = r.state === "failed";
+  return (
+    <div
+      className={`card flex shrink-0 items-center gap-4 border-l-2 px-5 py-3.5 ${failed ? "border-bad" : "border-warn"}`}
+      role="status"
+      data-testid="helper-recovery"
+      data-state={r.state}
+    >
+      {!failed && <Loader2 size={15} className="shrink-0 animate-spin text-warn" />}
+      <div className="min-w-0 flex-1">
+        <p className="text-[13px] font-medium">{t(failed ? "helper.recoverFailed.title" : "helper.recovering.title")}</p>
+        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">
+          {failed ? t("helper.recoverFailed.body", { error: r.error ?? "" }) : t("helper.recovering.body")}
+        </p>
+      </div>
+    </div>
   );
 }

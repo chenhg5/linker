@@ -118,6 +118,9 @@ export interface Status {
   // Enhanced mode is on and the core runs in an outdated Linker Helper:
   // this version's core changes are not active until it is updated.
   helper_stale?: boolean;
+  // Set while Linker reconnects by itself after the Linker Helper restarted
+  // unexpectedly ("reconnecting"), or when it gave up ("failed").
+  helper_recovery?: { state: "reconnecting" | "failed"; since: string; tries?: number; error?: string };
   // macOS 13+: the Linker Helper bundled in the app, as SMAppService sees it.
   // requires_approval: allow it in System Settings (POST /v1/helper/approve opens it).
   helper_registration?: "not_registered" | "enabled" | "requires_approval" | "not_found";

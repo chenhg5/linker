@@ -44,6 +44,9 @@ func ruleLayers(names []string, origin []int, fixed []string, layerOf func(int) 
 func (s *Service) startCore(cfg []byte) error {
 	s.stopUnlockRun()
 	if err := s.startWithGateway(cfg); err != nil {
+		// A start that failed said why; the Helper watch does not repeat
+		// it (WatchHelper recovers only a core that ran and was lost).
+		s.hrec.seenUp = false
 		return err
 	}
 	s.noteGeoSets(s.builtGeo)

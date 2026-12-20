@@ -351,6 +351,7 @@ type Service struct {
 	autoBackupFrom  time.Time
 	autoBackupTimes func() (delay, tick time.Duration)
 	alerts          alertWatch
+	hrec            helperRecovery // reconnecting after the Linker Helper restarted
 	// wantSel is the member each select group should start on, from the
 	// last build; reselect applies it after the core starts.
 	wantSel map[string]string
@@ -1185,6 +1186,7 @@ func (s *Service) Status() api.Status {
 	}
 	st.Helper = helper
 	st.HelperStale = helperStale(st.TUN, st.Running, st.Helper)
+	st.HelperRecovery = s.hrec.status(running)
 	st.Accent, st.AccentChosen = s.accentLocked()
 	if s.helperReg != nil && st.Helper != "" {
 		st.HelperRegistration = s.helperReg()
@@ -1200,6 +1202,11 @@ func (s *Service) Status() api.Status {
 func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	return s.startLocked(req)
+}
+
+// startLocked is Start. Callers hold s.mu.
+func (s *Service) startLocked(req api.StartRequest) (api.Change, error) {
 	if s.core.Running() {
 		s.captureSelection()
 	}
@@ -1262,6 +1269,7 @@ func (s *Service) Start(req api.StartRequest) (api.Change, error) {
 	s.warnings = res.Warnings
 	s.reselect()
 	s.st.Running = true
+	s.hrec = helperRecovery{seenUp: true} // started: a later loss is news
 	s.speed.markDirty()
 	s.event("start", "Linker started on %s (mode %s)", s.prof.Listen, s.prof.Mode)
 	s.locateInBackground()
@@ -1348,6 +1356,7 @@ func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
 	s.stopLocalForwarding()
 	s.recordNetworkRecovery()
 	s.st.Running = false
+	s.hrec = helperRecovery{} // stopped on purpose: nothing to reconnect
 	s.saveState()
 	return proxyOff, perr, err
 }
