@@ -44,6 +44,12 @@ func Cause(err error) string {
 		}
 		return false
 	}
+	// The Linker Helper runs the core but cannot make the check: one too
+	// old for checks, or one that did not pass them on to its core
+	// (#315). Updating Linker restarts its Helper with the fix.
+	if has("cannot check services", "too old to check services") {
+		return api.UnlockCauseHelper
+	}
 	// Text only: the Helper's answers, and the core's unknown outbound
 	// (`outbound "NAME" not found`; matched by its ends, not the name).
 	if has("core is not running", "linker helper") ||

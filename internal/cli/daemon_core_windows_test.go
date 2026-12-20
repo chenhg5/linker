@@ -5,6 +5,7 @@ package cli
 import (
 	"context"
 	"github.com/chenhg5/linker/internal/helperrev"
+	"strings"
 	"testing"
 	"time"
 
@@ -59,5 +60,65 @@ func TestPlatformRemoteElevation(t *testing.T) {
 	NewCore = nil
 	if r := platformRemoteFor(true); r != nil {
 		t.Fatalf("elevated launch without a constructor got %T", r)
+	}
+}
+
+// probingCore can do what the daemon asks of the core in use beyond
+// core.Core.
+type probingCore struct {
+	fakeCore
+	asked []string
+}
+
+func (c *probingCore) Probe(_ context.Context, outbound string, req core.ProbeRequest) (core.ProbeResponse, error) {
+	c.asked = append(c.asked, "probe "+outbound)
+	return core.ProbeResponse{Status: 200}, nil
+}
+
+func (c *probingCore) ProbeGroup(_ context.Context, group, dest string, _ bool) (core.GroupProbe, error) {
+	c.asked = append(c.asked, "group "+group)
+	return core.GroupProbe{Group: group, Dest: dest}, nil
+}
+
+func (c *probingCore) QueryDNS(_ context.Context, name, _ string) (*core.DNSResponse, error) {
+	c.asked = append(c.asked, "dns "+name)
+	return &core.DNSResponse{Rcode: "NOERROR"}, nil
+}
+
+func (c *probingCore) URLTestAlive(tag string) (bool, bool) {
+	c.asked = append(c.asked, "alive "+tag)
+	return true, true
+}
+
+// #315: in enhanced mode on Windows (the app elevated, the core in this
+// process) every service check failed at once with "this core cannot
+// check services": the in-process core hid core.Prober, and with it the
+// group probe, DNS queries and url-test history. dual.Core reaches them
+// all now.
+func TestElevatedCorePassesOptionalInterfaces(t *testing.T) {
+	old := NewCore
+	defer func() { NewCore = old }()
+	pc := &probingCore{}
+	NewCore = func() core.Core { return pc }
+	d := dual.New(fakeCore{}, platformRemoteFor(true))
+	if err := d.UseRemote(true); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	if r, err := d.Probe(ctx, "TW home", core.ProbeRequest{Method: "GET", URL: "https://chatgpt.com/"}); err != nil || r.Status != 200 {
+		t.Fatalf("service check in enhanced mode: %+v %v", r, err)
+	}
+	if _, err := d.ProbeGroup(ctx, "Smart", "example.com", true); err != nil {
+		t.Fatalf("group probe in enhanced mode: %v", err)
+	}
+	if _, err := d.QueryDNS(ctx, "example.com", "A"); err != nil {
+		t.Fatalf("DNS query in enhanced mode: %v", err)
+	}
+	if alive, known := d.URLTestAlive("HK"); !alive || !known {
+		t.Fatal("url-test history in enhanced mode")
+	}
+	want := "probe TW home,group Smart,dns example.com,alive HK"
+	if got := strings.Join(pc.asked, ","); got != want {
+		t.Fatalf("the core was asked %q, want %q", got, want)
 	}
 }
