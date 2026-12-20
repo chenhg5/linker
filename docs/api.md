@@ -304,9 +304,10 @@ few seconds it shows that Linker is reconnecting, and after 30 seconds offers
 
 `linker daemon run --web-addr <address:port>` also serves the web UI and the
 same `/v1` API on that address, for browsers on the LAN (OpenWrt: the service
-does this on `br-lan:9099`, see [OpenWrt](openwrt.md#the-web-page)). An
-interface name in place of the address stands for that interface's address
-once it has one. There, a browser signs in with the password set by
+does this on the LAN's device, such as `br-lan:9099`, see
+[OpenWrt](openwrt.md#the-web-page)). An interface name in place of the address
+stands for every address that interface has (IPv4 and IPv6, not link-local),
+followed as they come, go and change. There, a browser signs in with the password set by
 `linker web password` (stored as a bcrypt hash in `<home>/web-password`) and
 gets a session cookie (`linker_session`, HttpOnly, SameSite=Strict); the
 bearer token does not work on that address. It is plain HTTP: serve it only on

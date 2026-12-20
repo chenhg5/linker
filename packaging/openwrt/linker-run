@@ -32,8 +32,10 @@ dns_off() {
 }
 
 # web_addr: where the web page is served, or nothing. "lan" is the device
-# of OpenWrt's "lan" network (br-lan): the daemon listens on its address,
-# once it has one.
+# of OpenWrt's "lan" network (br-lan, or eth0 on a one-port x86 box): the
+# daemon listens on each of its addresses, follows them as they change,
+# and waits while it has none. While netifd has not brought the LAN up
+# (a boot, or the network restarting), the device comes from UCI.
 web_addr() {
 	local dev
 	case "${LINKER_WEB:-lan}" in
@@ -41,6 +43,7 @@ web_addr() {
 	lan)
 		. /lib/functions/network.sh
 		network_get_device dev lan
+		[ -n "$dev" ] || dev=$(uci -q get network.lan.device)
 		echo "${dev:-br-lan}:${LINKER_WEB_PORT:-9099}"
 		;;
 	*) echo "$LINKER_WEB" ;;

@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -468,75 +469,134 @@ func newSessionID() string {
 	return hex.EncodeToString(b)
 }
 
-// webListenAddr turns addr into one to listen on: a host that names a
-// network interface (br-lan:9099) stands for that interface's first IPv4
-// address, or else its first IPv6 one.
-func webListenAddr(addr string) (string, error) {
+// errWebNoAddress: the interface the web page is for has no address now.
+var errWebNoAddress = errors.New("has no address yet")
+
+// webIfaceAddrs lists an interface's addresses; tests replace it.
+var webIfaceAddrs = func(ifc *net.Interface) ([]net.Addr, error) { return ifc.Addrs() }
+
+// webIfaceCheck is how often the addresses of an interface the web page
+// is served on are looked at again (they come, go and change: a LAN
+// coming up, a new LAN address set in LuCI, a lease).
+var webIfaceCheck = 5 * time.Second
+
+// webListenAddrs turns addr into the addresses to listen on. A host that
+// names a network interface (br-lan:9099) stands for every address the
+// interface has now, IPv4 first, then IPv6 (not link-local): a browser
+// reaches the page on whichever of them it uses, the router's second LAN
+// address or the IPv6 address its name resolves to. iface says that
+// addr named an interface, whose addresses are to be looked at again.
+// Any other host is one address, as given.
+func webListenAddrs(addr string) (addrs []string, iface bool, err error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
-		return "", err
+		return nil, false, err
 	}
 	if host == "" || net.ParseIP(host) != nil {
-		return addr, nil
+		return []string{addr}, false, nil
 	}
 	ifc, err := net.InterfaceByName(host)
 	if err != nil {
-		return addr, nil // a host name
+		return []string{addr}, false, nil // a host name
 	}
-	addrs, err := ifc.Addrs()
+	list, err := webIfaceAddrs(ifc)
 	if err != nil {
-		return "", err
+		return nil, true, err
 	}
-	var v6 string
-	for _, a := range addrs {
+	var v4, v6 []string
+	for _, a := range list {
 		ipn, ok := a.(*net.IPNet)
 		if !ok || ipn.IP.IsLinkLocalUnicast() {
 			continue
 		}
-		if ipn.IP.To4() != nil {
-			return net.JoinHostPort(ipn.IP.String(), port), nil
-		}
-		if v6 == "" {
-			v6 = net.JoinHostPort(ipn.IP.String(), port)
+		hp := net.JoinHostPort(ipn.IP.String(), port)
+		switch {
+		case ipn.IP.To4() != nil:
+			v4 = append(v4, hp)
+		default:
+			v6 = append(v6, hp)
 		}
 	}
-	if v6 != "" {
-		return v6, nil
+	if len(v4)+len(v6) == 0 {
+		return nil, true, fmt.Errorf("%s %w", host, errWebNoAddress)
 	}
-	return "", fmt.Errorf("%s has no address yet", host)
+	return append(v4, v6...), true, nil
 }
 
-// serveWeb serves the web UI on addr until ctx ends. The address may not
-// exist yet (a LAN interface still coming up): it keeps trying.
+// serveWeb serves the web UI on addr until ctx ends. An address that does
+// not exist yet (a LAN interface still coming up) is tried again; for an
+// interface, the page follows its addresses as they change.
 func serveWeb(ctx context.Context, s *Service, addr string) {
 	srv := &http.Server{Handler: WebHandler(s), ReadHeaderTimeout: 10 * time.Second}
-	go func() {
-		<-ctx.Done()
-		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		defer cancel()
-		_ = srv.Shutdown(sctx)
-	}()
-	for wait := time.Second; ; wait = min(wait*2, 30*time.Second) {
-		la, err := webListenAddr(addr)
-		var ln net.Listener
-		if err == nil {
-			ln, err = net.Listen("tcp", la)
+	open := map[string]net.Listener{}
+	said := map[string]string{} // the last error logged for an address
+	say := func(key, msg string) {
+		if said[key] != msg {
+			said[key] = msg
+			log.Printf("linkerd: web UI: %s", msg)
 		}
-		if err == nil {
+	}
+	noPassword := false
+	wait := time.Second
+	for {
+		want, iface, err := webListenAddrs(addr)
+		if err != nil {
+			say(addr, err.Error())
+		} else {
+			delete(said, addr)
+		}
+		for a, ln := range open {
+			if (err == nil || errors.Is(err, errWebNoAddress)) && !slices.Contains(want, a) {
+				_ = ln.Close() // the address is gone (Serve returns)
+				delete(open, a)
+				log.Printf("linkerd: web UI: no longer on http://%s (the address is gone)", a)
+			}
+		}
+		for _, a := range want {
+			if open[a] != nil {
+				continue
+			}
+			ln, lerr := net.Listen("tcp", a)
+			if lerr != nil {
+				say(a, lerr.Error())
+				continue
+			}
+			delete(said, a)
+			open[a] = ln
 			log.Printf("linkerd: web UI on http://%s", ln.Addr())
-			if len(readWebPassword(s.home)) == 0 {
-				log.Printf("linkerd: web UI: no password yet; set one with `%s`", webPasswordCommand(s.home))
-			}
-			if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-				log.Printf("linkerd: web UI: %v", err)
-			}
-			return
+			go func() {
+				if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) && !errors.Is(err, net.ErrClosed) {
+					log.Printf("linkerd: web UI: %v", err)
+				}
+			}()
 		}
-		log.Printf("linkerd: web UI: %v; trying again in %s", err, wait)
+		if len(open) > 0 && !noPassword && len(readWebPassword(s.home)) == 0 {
+			noPassword = true
+			log.Printf("linkerd: web UI: no password yet; set one with `%s`", webPasswordCommand(s.home))
+		}
+		var next time.Duration
+		switch {
+		case err != nil || len(open) < len(want):
+			next, wait = wait, min(wait*2, 30*time.Second)
+			if iface {
+				next = min(next, webIfaceCheck)
+			}
+		case iface:
+			next, wait = webIfaceCheck, time.Second
+		default:
+			next = -1 // every address is served and none can change
+		}
+		var tick <-chan time.Time
+		if next > 0 {
+			tick = time.After(next)
+		}
 		select {
 		case <-ctx.Done():
+			sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			defer cancel()
+			_ = srv.Shutdown(sctx)
 			return
-		case <-time.After(wait):
+		case <-tick:
 		}
 	}
 }
