@@ -158,14 +158,25 @@ L core stop > /dev/null; L core start > /dev/null; sleep 2
 [ "$(fwd)" = 1 ] || bad "forwarding not on before the kill"
 kill -9 "$HELPER"; sleep 0.5
 [ "$(fwd)" = 1 ] && ok "kill -9: forwarding still on (nobody restored it yet)" || bad "forwarding changed by the kill"
+# Linker turned off meanwhile, so it does not reconnect by itself (below).
+L core stop > /dev/null 2>&1
 "$BIN" helper run --label "$LABEL" --owner-uid 0 --owner-home "$T" > "$T/helper2.log" 2>&1 &
 HELPER=$!; PIDS="$PIDS $HELPER"
 for i in 1 2 3 4 5 6 7 8 9 10; do [ -S "/run/$LABEL.sock" ] && L helper status 2> /dev/null | grep -q '"answering": true' && break; sleep 0.5; done
 [ "$(fwd)" = 0 ] && ok "kill -9: the restarted Helper put forwarding back" || bad "forwarding left on after the Helper restarted"
 
 # Off by someone else meanwhile, on again: forwarding is left to them.
-L core stop > /dev/null 2>&1; L core start > /dev/null 2>&1; sleep 2
+L core start > /dev/null 2>&1; sleep 2
 [ "$(fwd)" = 1 ] && [ "$(gw active)" = True ] && ok "gateway on again after the Helper restart" || bad "gateway after the Helper restart: $(gw active reason detail)"
+
+# The Helper killed while Linker is on: Linker starts the core in the
+# restarted Helper by itself (WatchHelper), gateway and forwarding included.
+kill -9 "$HELPER"; sleep 0.5
+"$BIN" helper run --label "$LABEL" --owner-uid 0 --owner-home "$T" > "$T/helper3.log" 2>&1 &
+HELPER=$!; PIDS="$PIDS $HELPER"
+for i in $(seq 1 30); do L event list --limit 30 | grep -q "Linker Helper restarted unexpectedly; reconnected" && break; sleep 1; done
+sleep 2
+L event list --limit 30 | grep -q "Linker Helper restarted unexpectedly; reconnected" && [ "$(fwd)" = 1 ] && [ "$(gw active)" = True ] && [ "$(get 203.0.113.5)" = 200 ] && ok "Helper restarted with Linker on: reconnected by itself, the phone goes through again" || bad "no reconnect with the gateway: $(gw active reason detail), forwarding $(fwd)"
 L device gateway off > /dev/null; L core stop > /dev/null; sleep 1
 [ "$(fwd)" = 0 ] && ok "after stop: forwarding off as at the start" || bad "forwarding left on after stop"
 
