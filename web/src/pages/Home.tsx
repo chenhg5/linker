@@ -171,6 +171,7 @@ export default function Home() {
       <div className="drag h-8 shrink-0" />
       <div className="mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col gap-3.5 px-8 pb-6">
         <HelperStaleBanner />
+        <ElevateBanner />
         <CaptureNotice />
         {/* Connection and live traffic */}
         <section className="card shrink-0 px-5 pb-3 pt-5">
@@ -306,7 +307,6 @@ export default function Home() {
               </div>
             )}
           </div>
-          <ElevateBanner />
           <NetCheck on={on} lineDown={active && !direct && q === "down"} />
         </div>
 

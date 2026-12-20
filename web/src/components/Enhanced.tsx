@@ -155,7 +155,11 @@ function HelperApproval() {
 
 // ElevateBanner: on Windows, enhanced mode was saved but Linker is not
 // elevated (for example, started at login), so the core runs in normal mode.
-// It offers the one UAC restart; the elevated copy turns enhanced mode on.
+// A slim notice above the status card: one line of title, one short line
+// and the one UAC restart button; the longer why sits in the tooltip
+// (tun.needsAdminBody) and in Settings' enhanced mode row. Home has no
+// room for a paragraph: everything under it would be squeezed out (#292
+// window; same Home-fits rule as the Helper notice).
 export function ElevateBanner() {
   const { status, refresh } = useApp();
   const { t } = useT();
@@ -175,12 +179,12 @@ export function ElevateBanner() {
     }
   };
   return (
-    <div className="card flex shrink-0 items-center gap-4 border-l-2 border-warn px-5 py-3.5" data-testid="tun-needs-admin">
+    <div className="card flex shrink-0 items-center gap-4 border-l-[3px] border-warn px-5 py-2.5" data-testid="tun-needs-admin" title={t("tun.needsAdminBody")}>
       <div className="min-w-0 flex-1">
-        <p className="text-[13px] font-medium">{t("tun.needsAdminTitle")}</p>
-        <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{t("tun.needsAdminBody")}</p>
+        <p className="truncate text-[13px] font-medium">{t("tun.needsAdminTitle")}</p>
+        <p className="truncate text-[12px] text-muted">{t("tun.needsAdminShort")}</p>
       </div>
-      <button className="btn-primary shrink-0" onClick={restart} disabled={busy}>
+      <button className="btn-primary shrink-0" onClick={restart} disabled={busy} title={t("tun.needsAdminBody")}>
         {busy ? t("tun.restarting") : t("tun.restartAsAdmin")}
       </button>
     </div>
