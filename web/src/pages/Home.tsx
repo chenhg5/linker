@@ -9,7 +9,7 @@ import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
 import { Segmented, usePoll, useToast } from "../components/ui";
 import { reasonText } from "../errors";
-import { ElevateBanner, EnhancedSwitch, HelperStaleBanner, needsManualHelper } from "../components/Enhanced";
+import { ElevateBanner, EnhancedSwitch, HelperRecoveryNotice, HelperStaleBanner, needsManualHelper } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
@@ -171,6 +171,7 @@ export default function Home() {
       <div className="drag h-8 shrink-0" />
       <div className="mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col gap-3.5 px-8 pb-6">
         <HelperStaleBanner />
+        <HelperRecoveryNotice />
         <ElevateBanner />
         <CaptureNotice />
         {/* Connection and live traffic */}

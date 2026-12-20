@@ -113,6 +113,10 @@ type Status struct {
 	// /v1/helper/install updates it (the system asks for the
 	// administrator password) and connects again in the new one.
 	HelperStale bool `json:"helper_stale,omitempty"`
+	// HelperRecovery is set while Linker reconnects by itself after the
+	// Linker Helper restarted unexpectedly (its core no longer runs), and
+	// when it gave up: see HelperRecovery.
+	HelperRecovery *HelperRecovery `json:"helper_recovery,omitempty"`
 	// HelperRegistration (macOS 13+, the app): the Linker Helper bundled
 	// in the app, as SMAppService sees it: "not_registered", "enabled",
 	// "requires_approval" (allow it in System Settings › General › Login
@@ -568,6 +572,18 @@ type SubscriptionUpdateResult struct {
 	// ErrorCode and ErrorArgs: which known problem Error is (Reasons).
 	ErrorCode string            `json:"error_code,omitempty"`
 	ErrorArgs map[string]string `json:"error_args,omitempty"`
+}
+
+// HelperRecovery is Linker reconnecting by itself after the Linker Helper
+// restarted unexpectedly while enhanced mode was on (macOS: launchd starts
+// it again, without a core). State is "reconnecting" (waiting for the
+// Helper to answer, or between tries) or "failed" (it gave up after
+// several tries; Error says why, and Connect on Home starts again).
+type HelperRecovery struct {
+	State string    `json:"state"`
+	Since time.Time `json:"since"`
+	Tries int       `json:"tries,omitempty"`
+	Error string    `json:"error,omitempty"`
 }
 
 // StartIssue is a start failure with a known fix.

@@ -17,6 +17,8 @@ const (
 	EvTUNFailed       = "tun.failed"              // error: enhanced mode could not start; back to normal mode
 	EvHelperLost      = "helper.lost"             // the Linker Helper stopped answering while enhanced mode is on
 	EvHelperReconnect = "helper.reconnect_failed" // error: the Linker Helper was updated, but Linker could not connect again in it
+	EvHelperRecovered = "helper.recovered"        // the Linker Helper restarted unexpectedly and Linker reconnected by itself
+	EvHelperGaveUp    = "helper.recover_failed"   // error: the Linker Helper restarted unexpectedly and Linker could not reconnect
 	EvNetPolicy       = "netpolicy.applied"       // name: a network policy took effect on the network Linker is on
 	EvTempExpired     = "temp.expired"            // subject: a temporary rule ended
 	EvModuleUpdate    = "module.update"           // name: a newer version of a remote module waits to be applied
@@ -30,7 +32,7 @@ var Events = map[string][]string{
 	EvGroupFailover:   {"group", "from", "to"},
 	EvGroupSmart:      {"group", "from", "to", "reason"},
 	EvUpdateAvailable: {"version", "current"},
-	EvTUNFailed:       {"error"}, EvHelperLost: nil, EvHelperReconnect: {"error"},
+	EvTUNFailed:       {"error"}, EvHelperLost: nil, EvHelperReconnect: {"error"}, EvHelperRecovered: nil, EvHelperGaveUp: {"error"},
 	EvNetPolicy:   {"name"},
 	EvTempExpired: {"subject"}, EvModuleUpdate: {"name"},
 	EvBackupFailed: {"count"}, EvUploadFailed: {"count"},
