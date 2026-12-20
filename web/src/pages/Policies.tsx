@@ -1,6 +1,6 @@
 import { changeText } from "../errors";
 import { useState } from "react";
-import { ArrowDownUp, Download, Layers, Loader2, Pencil, Plus, Share2, Trash2, Zap } from "lucide-react";
+import { ArrowDownUp, Download, Layers, Loader2, Pencil, Plus, ScanSearch, Share2, Square, Trash2, Zap } from "lucide-react";
 import { api, type GroupState, type NodeInfo, type ProfileGroup } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
@@ -13,6 +13,7 @@ import { ImportDialog } from "../components/dialogs";
 import { ExportDialog, ShareDialog } from "../components/NodeExport";
 import { EditOverride, nodeMarks, OverrideMark } from "../components/Overrides";
 import { DeleteGroup, GroupEditor } from "../components/GroupEditor";
+import { ServiceTags, UnlockNotes, useUnlock, type Unlock } from "../components/Unlock";
 
 // Groups with more members than this get their own search and region filter.
 const MANY = 12;
@@ -120,6 +121,35 @@ export default function Policies() {
     runTest(g.members.filter((m) => m !== "DIRECT" && m !== "REJECT")).catch(toast.fail);
   };
 
+  // Service checks for a group's lines (#316): the same checks, cache,
+  // pacing and limit as the Lines page and `linker node unlock --group`;
+  // results show as tags on the member rows. One check runs at a time.
+  const unlockOn = !!status?.features?.unlock;
+  const unl = useUnlock(unlockOn, !!status?.running);
+  const [checking, setChecking] = useState<string>();
+  // A group's lines: its nodes, and those of the groups in it, once each
+  // (as the daemon expands --group).
+  const linesOf = (g: GroupState) => {
+    const byName = new Map(groups.map((x) => [x.name, x]));
+    const out: string[] = [];
+    const seen = new Set<string>();
+    const walk = (x: GroupState) => {
+      if (seen.has(x.name)) return;
+      seen.add(x.name);
+      for (const m of x.members) {
+        const sub = byName.get(m);
+        if (sub) walk(sub);
+        else if (nodeByName.has(m) && !out.includes(m)) out.push(m);
+      }
+    };
+    walk(g);
+    return out;
+  };
+  const checkGroup = (g: GroupState) => {
+    setChecking(g.name);
+    unl.start(linesOf(g));
+  };
+
   return (
     <>
       <PageHeader title={t("pol.title")} subtitle={t("pol.subtitle")}>
@@ -141,6 +171,7 @@ export default function Policies() {
       </PageHeader>
       <div className="flex-1 space-y-4 overflow-y-auto overflow-x-hidden px-10 pb-10">
         <HelperStaleNote />
+        {unlockOn && <UnlockNotes u={unl} />}
         {groups.length === 0 && (
           <Empty icon={<Layers size={28} />} title={t("pol.empty")}>
             {t("pol.emptyBody")}
@@ -157,6 +188,11 @@ export default function Policies() {
               fallbackWhy={fallbackWhy}
               onSelect={(m) => select(g, m)}
               onTest={() => testGroup(g)}
+              unlock={
+                unlockOn
+                  ? { u: unl, mine: unl.running && checking === g.name, lines: linesOf(g).length, onCheck: () => checkGroup(g) }
+                  : undefined
+              }
               config={groupConfig?.groups.find((c) => c.name === g.name)}
               onEdit={setEditing}
               onDelete={() => setDeleting(g.name)}
@@ -326,6 +362,7 @@ function GroupCard({
   fallbackWhy,
   onSelect,
   onTest,
+  unlock,
   config,
   onEdit,
   onDelete,
@@ -336,6 +373,9 @@ function GroupCard({
   fallbackWhy: (g: GroupState) => string;
   onSelect: (m: string) => void;
   onTest: () => void;
+  // Service checks, where this Linker has them: the page's checks, whether
+  // the one running is this group's, how many lines it would check.
+  unlock?: { u: Unlock; mine: boolean; lines: number; onCheck: () => void };
   // The group as the profile writes it; absent for groups overrides add
   // and per-app groups, which are not edited here.
   config?: ProfileGroup;
@@ -454,6 +494,23 @@ function GroupCard({
           <button className="btn-ghost ml-1" onClick={onTest}>
             <Zap size={13} /> {t("pol.test")}
           </button>
+          {unlock &&
+            (unlock.mine ? (
+              <button className="btn-ghost" onClick={unlock.u.stop} disabled={unlock.u.stopping} data-unlock-stop>
+                {unlock.u.stopping ? <Loader2 size={13} className="animate-spin" /> : <Square size={11} />} {t("unl.stop")}
+              </button>
+            ) : (
+              <button
+                className="btn-ghost"
+                onClick={unlock.onCheck}
+                // One check at a time; a group without lines has nothing to check.
+                disabled={unlock.u.running || unlock.lines === 0 || !status?.running}
+                title={status?.running ? t("pol.checkHint", { n: unlock.lines }) : t("unl.off")}
+                data-unlock-check
+              >
+                <ScanSearch size={13} /> {t("unl.check")}
+              </button>
+            ))}
         </div>
       </div>
       {g.last_switch && (
@@ -537,6 +594,7 @@ function GroupCard({
                       : t("pol.group")}
                   </span>
                 </div>
+                {n && unlock && <ServiceTags results={unlock.u.data?.results?.[m]} targets={unlock.u.data?.targets ?? []} />}
               </div>
               {testing.has(m) ? <Loader2 size={12} className="animate-spin text-muted" /> : <DelayCell d={delays[m]} className="text-[11px]" />}
             </button>

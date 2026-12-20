@@ -77,6 +77,10 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   before lines, its search (focused on opening) matches line names and
   subscription names, the subscription is shown beside each line, and an
   app picked onto the group sends `group:<name>` (`route-menu-groups.png`).
+- Service checks on the Policy groups page (#316): the fixture's results show
+  as tags on a group's members, **Check services** sits beside **Test
+  speed**, its hover counts the group's lines, and it asks for exactly those
+  lines; no sideways scroll at 860 and 1100 px (`policies-check-services.png`).
 - The enhanced mode switch where the Linker Helper is not running and this
   Linker cannot install it (Linux CI): Settings shows the command that
   starts it, the switch cannot turn on, and Home points to Settings. (Where

@@ -1646,6 +1646,42 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Policy groups: Check services beside Test speed, results as tags on members (#316)", async () => {
+      // The fixture's results show on the AI group's members; its Check
+      // services asks for the group's lines (answered here, so nothing is
+      // checked for real).
+      const endpoint = "**/v1/unlock/check";
+      const asked = [];
+      await page.route(endpoint, (route) => {
+        asked.push(route.request().postDataJSON());
+        return route.fulfill({ json: { results: {}, checked: 0, pending: {} } });
+      });
+      try {
+        await go("policies");
+        const card = page.locator('main [data-group="AI"]');
+        const tag = card.locator('[data-member="Tokyo 01"] [data-unlock-tag="netflix"]');
+        await tag.waitFor({ timeout: 10000 });
+        if (((await tag.textContent()) || "").trim() !== "Netflix JP") throw new Error(`tag: ${await tag.textContent()}`);
+        const check = card.locator("[data-unlock-check]");
+        if ((await check.innerText()).trim() !== "Check services") throw new Error(`button: ${await check.innerText()}`);
+        if (!/2 lines/.test((await check.getAttribute("title")) || "")) throw new Error(`hover: ${await check.getAttribute("title")}`);
+        await page.screenshot({ path: path.join(shots, "policies-check-services.png") });
+        await check.click();
+        await until(() => asked.length > 0, "the check request");
+        const nodes = (asked[0].nodes || []).join();
+        if (nodes !== "US West,Tokyo 01" || !asked[0].dry_run) throw new Error(`asked ${JSON.stringify(asked[0])}`);
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`Policy groups ${width}px: ${found.join("; ")}`);
+        }
+        await page.setViewportSize({ width: 1100, height: 800 });
+      } finally {
+        await page.unroute(endpoint).catch(() => {});
+      }
+    });
+
     await step(page, problems, shots, "Lines: 600 lines filter fast, filters are remembered, the current line is shown and found", async () => {
       // Lines that point at a closed local port: nothing leaves the machine.
       const places = ["🇯🇵 Tokyo", "🇺🇸 Seattle", "🇭🇰 Hong Kong", "🇸🇬 Singapore", "🇩🇪 Frankfurt", "🇬🇧 London", "🇰🇷 Seoul", "🇹🇼 Taipei"];
