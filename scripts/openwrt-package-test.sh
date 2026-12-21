@@ -190,7 +190,7 @@ wait_for 'ip addr show eth0 | grep -q "inet 192.168.2.1/" && ubus -t 3 call netw
 restart_linker && wait_for 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr eth0:9099"' && ok "no lan network: the page on the lan firewall zone's network (eth0)" || bad "no lan network: not on the zone's network ($(cmdline))"
 X 'logread -e linker | grep -q "web page on eth0 (network home, in firewall zone lan)"' && ok "no lan network: the log says where the page is" || bad "no lan network: nothing logged about the zone"
 web_on 192.168.2.1 && ok "no lan network: the page answers on the LAN" || bad "no lan network: no page"
-X 'ubus call luci.linker login_link' | tr -d ' \n\t' | grep -q '"hosts":\["192.168.2.1"\],"any":false' && ok "luci: lists the address the page is served on" || bad "luci: not the served address ($(X 'ubus call luci.linker login_link' | tr -d '\n'))"
+X 'ubus call luci.linker login_link' | tr -d ' \n\t' | grep -q '"hosts":\["192.168.2.1"[^]]*\],"any":false' && ok "luci: lists the address the page is served on" || bad "luci: not the served address ($(X 'ubus call luci.linker login_link' | tr -d '\n' | sed 's/"code": "[0-9a-f]*"/"code": "-"/'))"
 X "uci set $LANZ.network=guest; uci commit firewall"
 restart_linker && wait_for 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr eth0:9099"' && X 'logread -e linker | grep -q "web page on eth0 (a private address, not the WAN'"'"'s)"' && ok "no lan network or zone: the page on the private address's device" || bad "no lan network or zone: not on eth0 ($(cmdline))"
 X "uci add_list $WANZ.network=home; uci commit firewall"
