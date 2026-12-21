@@ -3,6 +3,7 @@ package singbox
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -282,7 +283,11 @@ func (f *dnsFallback) note(first bool) {
 	f.misses++
 	if f.misses == dnsFallbackFailing && f.failingAt.IsZero() {
 		f.failingAt = time.Now()
-		f.logger.Warn("dns: ", f.tags[0], " (the network's DNS server) is not answering; using ", f.tags[1:])
+		// Strings only: sing-box's logger formats each argument with
+		// format.ToString, which panics on a type it does not know (a
+		// []string here crashed the Linker Helper whenever the network's
+		// DNS server stopped answering: a network change, a wake).
+		f.logger.Warn("dns: ", f.tags[0], " (the network's DNS server) is not answering; using ", strings.Join(f.tags[1:], ", "))
 	}
 }
 
