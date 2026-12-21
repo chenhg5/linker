@@ -204,3 +204,12 @@ func TestConnectionCountOldHelper(t *testing.T) {
 		t.Fatalf("asked an old helper for a count %d times", counts)
 	}
 }
+
+// A Helper older than POST /helper-logs answers 404: "update Linker",
+// not an obscure HTTP error.
+func TestHelperLogsOldHelper(t *testing.T) {
+	c := serve(t, Handler(histCore{}))
+	if _, err := c.HelperLogs(context.Background()); !errors.Is(err, core.ErrHelperTooOld) {
+		t.Fatalf("got %v, want ErrHelperTooOld", err)
+	}
+}

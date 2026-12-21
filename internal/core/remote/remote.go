@@ -412,6 +412,18 @@ func (c *Client) LinkerVersion() string { return c.info().Linker }
 // it (errNoPath).
 func (c *Client) Restart(ctx context.Context) error { return c.call(ctx, "/restart", nil, nil) }
 
+// HelperLogs returns the ends of the Linker Helper's own logs (crash.log
+// and helper.log in its folder, root's on the disk). A Helper older than
+// this request answers core.ErrHelperTooOld: updating Linker updates it.
+func (c *Client) HelperLogs(ctx context.Context) (core.HelperLogs, error) {
+	var l core.HelperLogs
+	err := c.call(ctx, "/helper-logs", nil, &l)
+	if errors.Is(err, errNoPath) {
+		return core.HelperLogs{}, core.ErrHelperTooOld
+	}
+	return l, err
+}
+
 // HelperRevision is the helper's revision (internal/helperrev; "" when it
 // does not answer or is older than revisions).
 func (c *Client) HelperRevision() string { return c.info().Revision }

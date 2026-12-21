@@ -124,6 +124,20 @@ and the PID/timestamps from `launchctl print system/<label>.daemon` and the
 launchd unified log. A missing crash log does not rule out a crash in an
 older Helper that did not capture runtime output.
 
+Both files are root's, but the Helper hands their ends to its owner, over
+the same owner-only socket as everything else, so no `sudo` is needed:
+`linker helper log` prints the end of `crash.log` (64 KB at most, with
+when it was last written, about when the last crash happened: the stacks
+carry no time) and the last 200 lines of `helper.log`. Diagnostics reports
+(`linker diag export`) carry them too, as
+`helper_crash` and `helper_log` (and `helper-crash.txt`, `helper-log.txt` in
+the zip), masked like the rest of the report. These files hold the Helper's
+own messages and Go stacks, never node data. A Helper from Linker 0.5.1 or
+older cannot hand them over: `linker helper log` and the report say to
+update Linker (Home's **Update now**, or `linker helper update`). While the
+Helper does not run at all, an administrator can still read them:
+`sudo tail -c 65536 "/Library/Application Support/dev.linker.helper/crash.log"`.
+
 With the Linker Preview from the **Signed Mac preview** workflow (Developer
 ID signed and notarized; a local `make preview-app` is signed ad hoc, which
 macOS may refuse to register):

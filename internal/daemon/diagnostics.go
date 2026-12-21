@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -22,6 +23,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/version"
 )
 
@@ -138,12 +140,39 @@ func (s *Service) Diagnostics() api.Diagnostics {
 	d.Logs = s.Logs(api.LogQuery{Limit: diagLogLines}).Logs
 	d.Crash = clean(readCrashLog(s.home))
 	d.Hang = clean(readTail(s.home, "hang.log"))
+	s.diagHelperLogs(&d, clean)
 	for i := range d.Logs {
 		d.Logs[i].Text = servers.Replace(d.Logs[i].Text)
 	}
 	d.Unlock = s.diagUnlock()
 	d.Memory = memoryReport()
 	return d
+}
+
+// helperLogsTooOld is a report's helper_logs_error and `linker helper
+// log`'s message for a Helper that predates POST /helper-logs.
+const helperLogsTooOld = "the Linker Helper is older than this Linker and cannot hand over its logs: update Linker (Home's Update now, or `linker helper update`)"
+
+// diagHelperLogs adds the ends of the Linker Helper's crash.log and
+// helper.log, masked like the rest. Nothing when there is no Helper or
+// it does not answer: enhanced mode then says so elsewhere.
+func (s *Service) diagHelperLogs(d *api.Diagnostics, clean func(string) string) {
+	r, ok := s.core.(core.HelperLogReader)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+	defer cancel()
+	l, err := r.HelperLogs(ctx)
+	switch {
+	case err == nil:
+		d.HelperCrash, d.HelperCrashModified, d.HelperLog = clean(l.Crash), l.CrashModified, clean(l.Log)
+		if d.HelperCrash == "" {
+			d.HelperCrashModified = nil
+		}
+	case errors.Is(err, core.ErrHelperTooOld):
+		d.HelperLogsError = helperLogsTooOld
+	}
 }
 
 // diagUnlock counts the service checks: no line, region or per-line
@@ -263,6 +292,16 @@ func DiagnosticsZip(d api.Diagnostics, extra ...ZipFile) ([]byte, error) {
 	}
 	if d.Hang != "" {
 		if err := add("hang.txt", []byte(d.Hang)); err != nil {
+			return nil, err
+		}
+	}
+	if d.HelperCrash != "" {
+		if err := add("helper-crash.txt", []byte(d.HelperCrash)); err != nil {
+			return nil, err
+		}
+	}
+	if d.HelperLog != "" {
+		if err := add("helper-log.txt", []byte(d.HelperLog)); err != nil {
 			return nil, err
 		}
 	}
