@@ -103,6 +103,16 @@ func (d *Core) HelperRevision() string {
 	return ""
 }
 
+// HelperLogs returns the ends of the Linker Helper's own logs; ErrNoHelper
+// where there is no Helper that keeps any (the Windows app runs its
+// privileged core in its own process).
+func (d *Core) HelperLogs(ctx context.Context) (core.HelperLogs, error) {
+	if r, ok := d.Remote.(core.HelperLogReader); ok {
+		return r.HelperLogs(ctx)
+	}
+	return core.HelperLogs{}, ErrNoHelper
+}
+
 // HelperReady reports whether the helper answers now.
 func (d *Core) HelperReady(ctx context.Context) bool {
 	return d.Remote != nil && d.Remote.Ping(ctx) == nil

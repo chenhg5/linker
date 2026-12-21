@@ -108,17 +108,18 @@ func Serve(ctx context.Context, o Options) error {
 	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, ownerUID: o.OwnerUID, flush: o.flush, beforeConfig: o.beforeConfig, requireConfigAuth: o.requireConfigAuth, authorizeConfig: o.authorizeConfig}
 	serveCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
-	var handler http.Handler = remote.Handler(fc)
+	mux := http.NewServeMux()
+	// The ends of the Helper's own logs, root's on the disk (linker helper
+	// log, diagnostics reports).
+	mux.Handle("POST /helper-logs", helperLogsHandler(o.Dir))
 	if o.Managed {
-		mux := http.NewServeMux()
 		mux.Handle("POST /restart", restartHandler(&restartGate{dir: o.Dir, now: time.Now}, func() {
 			log.Printf("linker helper: restarting, as the owner asked (a new build)")
 			cancel()
 		}))
-		mux.Handle("/", handler)
-		handler = mux
 	}
-	srv := &http.Server{Handler: handler, ReadHeaderTimeout: 10 * time.Second, ConnContext: configConnContext}
+	mux.Handle("/", remote.Handler(fc))
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second, ConnContext: configConnContext}
 	go func() {
 		<-serveCtx.Done()
 		_ = srv.Close()

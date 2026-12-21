@@ -413,6 +413,16 @@ func init() {
 			},
 		},
 		{
+			Noun: "helper", Verb: "log", Local: true,
+			Summary: "the end of the Linker Helper's crash.log (64 KB at most) and the last 200 lines of its helper.log; both are root's on the disk, and the Helper hands them to its owner without sudo",
+			Flags:   []FlagSpec{{Name: "label", Kind: KindString, Default: defaultHelperLabel(), Usage: "service label"}},
+			Example: "linker helper log",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return helperLog(ctx, e.Str("label"))
+			},
+			Human: humanHelperLog,
+		},
+		{
 			Noun: "helper", Verb: "approve",
 			Summary: "macOS 13+: open System Settings › General › Login Items & Extensions in the Linker app, where the Linker Helper bundled in the app is allowed (once); for when `linker status` says it waits for approval",
 			Run: func(ctx context.Context, e *Env) (any, error) {

@@ -43,6 +43,18 @@ type Diagnostics struct {
 	// Hang is the end of hang.log: the goroutine stacks the desktop app
 	// wrote when its UI thread stopped answering for 30 seconds.
 	Hang string `json:"hang,omitempty"`
+	// HelperCrash is the end of the Linker Helper's crash.log (enhanced
+	// mode; the macOS Helper the app registers): its last unrecovered
+	// panics and fatal errors. HelperCrashModified is when the file was
+	// last written, about when the last crash happened. HelperLog is the
+	// last lines of its helper.log (start, stop and recovery messages).
+	// Both are root's on the disk; the Helper hands them to its owner.
+	HelperCrash         string     `json:"helper_crash,omitempty"`
+	HelperCrashModified *time.Time `json:"helper_crash_modified,omitempty"`
+	HelperLog           string     `json:"helper_log,omitempty"`
+	// HelperLogsError says why they are missing although a Helper
+	// answered: one older than this Linker does not hand them over.
+	HelperLogsError string `json:"helper_logs_error,omitempty"`
 	// Unlock summarises the service checks; absent where there are none
 	// (the phone apps).
 	Unlock *DiagUnlock `json:"unlock,omitempty"`

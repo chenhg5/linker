@@ -329,3 +329,38 @@ type GroupProbeMember struct {
 	Score int  `json:"score"`
 	Down  bool `json:"down,omitempty"`
 }
+
+// HelperLogReader is implemented by the Linker Helper's client (and by
+// cores that pass it on): the ends of the Helper's own logs, which only
+// root can read on the disk. The Helper hands them to its owner alone,
+// over the same local endpoint as the rest.
+type HelperLogReader interface {
+	HelperLogs(ctx context.Context) (HelperLogs, error)
+}
+
+// HelperLogs are the ends of the Linker Helper's logs in its folder: no
+// node data, only the Helper's own messages and Go stacks.
+type HelperLogs struct {
+	// Crash is the end of crash.log (64 KiB at most): the Go runtime's
+	// report of the Helper's last unrecovered panics and fatal errors.
+	// Empty when there is none (only the macOS Helper the app registers
+	// writes one).
+	Crash string `json:"crash"`
+	// CrashSize is crash.log's whole size in bytes; CrashModified when
+	// it was last written, which is about when the last crash happened
+	// (the stacks carry no time).
+	CrashSize     int64      `json:"crash_size,omitempty"`
+	CrashModified *time.Time `json:"crash_modified,omitempty"`
+	// Log is the last lines (200 at most) of helper.log: the Helper's
+	// start, stop and recovery messages. Empty where it logs elsewhere
+	// (Linux: the systemd journal).
+	Log         string     `json:"log"`
+	LogSize     int64      `json:"log_size,omitempty"`
+	LogModified *time.Time `json:"log_modified,omitempty"`
+	// Dir is the Helper's folder, where both files are (root's, 0600).
+	Dir string `json:"dir,omitempty"`
+}
+
+// ErrHelperTooOld is HelperLogs' error from a Linker Helper that predates
+// the request: updating Linker updates the Helper.
+var ErrHelperTooOld = errors.New("this Linker Helper is older than Linker and cannot hand over its logs")

@@ -193,6 +193,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Mode: rule, global, direct | `linker mode set --mode rule` | `set_mode` |
 | Enhanced mode (every app, needs the Linker Helper) | `linker tun on` / `tun off` | `set_enhanced_mode` |
 | Is the Linker Helper (enhanced mode) installed and answering; install or remove it (needs sudo; only when the user asks) | `linker helper status` / `helper install` / `helper uninstall` | `status` (`helper`) |
+| The Linker Helper stopped or restarted unexpectedly (enhanced mode): the end of its crash.log and helper.log, which are root's, without sudo; diagnostics reports carry them too | `linker helper log` | — |
 | Enhanced mode runs in an outdated Helper (`status` says `helper_stale`): update it through the app (on macOS 13+ the Helper in the app restarts without a password; otherwise it asks for the administrator password; only when the user asks) | `linker helper update` | — |
 | macOS 13+: `status` says `helper_registration: requires_approval`: open System Settings where the person allows the Linker Helper once (they click; you cannot) | `linker helper approve` | — |
 | System proxy | `linker sysproxy enable` / `sysproxy disable` | `set_system_proxy` |
