@@ -3,6 +3,7 @@ package singbox
 import (
 	"context"
 	"errors"
+	"io"
 	"net/netip"
 	"sync/atomic"
 	"testing"
@@ -62,7 +63,11 @@ func fallbackFor(t *testing.T, servers ...adapter.DNSTransport) *dnsFallback {
 	for i, s := range servers {
 		tags[i] = s.Tag()
 	}
-	tr, err := newDNSFallback(context.Background(), log.NewNOPFactory().Logger(), core.TagDNSDirect, dnsFallbackOptions{Servers: tags})
+	// sing-box's real logger, which formats every line: a NOP logger
+	// would hide an argument it cannot format (it panics on those).
+	logs := log.NewDefaultFactory(context.Background(), log.Formatter{BaseTime: time.Now(), DisableColors: true}, io.Discard, "", nil, false)
+	logs.SetLevel(log.LevelTrace)
+	tr, err := newDNSFallback(context.Background(), logs.Logger(), core.TagDNSDirect, dnsFallbackOptions{Servers: tags})
 	if err != nil {
 		t.Fatal(err)
 	}
