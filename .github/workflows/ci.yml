@@ -276,6 +276,9 @@ jobs:
     # release, booted with procd, and check the service
     # (scripts/openwrt-package-test.sh).
     runs-on: ubuntu-latest
+    # About 6 minutes when it works; a stuck procd or ubusd in a container
+    # must not hold a runner for hours.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

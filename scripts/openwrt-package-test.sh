@@ -43,42 +43,76 @@ trap 'docker rm -f "$NAME" > /dev/null 2>&1; docker network rm "$NAME" > /dev/nu
 # no way out.
 docker network create --internal "$NAME" > /dev/null || exit 2
 docker run -d --name "$NAME" --privileged --network "$NAME" -v "$DIR:/dist:ro" "$IMAGE" /sbin/init > /dev/null || exit 2
-X() { docker exec "$NAME" sh -c "$1"; }
+# Every command in the container is bounded: a stuck procd or ubusd must
+# fail the test, not hang the job (logread, for one, waits on ubus with
+# no timeout of its own).
+X() { timeout 60 docker exec "$NAME" sh -c "$1"; }
+# A probe in a wait: bounded at 5 s. `ubus -t` bounds a call but not the
+# connection: with ubusd stuck, ubus itself never returns.
+probe() { timeout 5 docker exec "$NAME" sh -c "$1"; }
 pass=0; fail=0
 ok()  { echo "PASS $1"; pass=$((pass+1)); }
-# The first FAIL also prints the system log and the processes, to tell a
-# Linker fault from a stuck procd, ubusd or netifd.
+# diag prints what tells a Linker fault from a stuck system daemon: each
+# daemon's kernel state and the processes (from /proc, which needs no
+# ubus), which of ubusd, procd, netifd and logd still answer on ubus, the
+# system log when logd does, and the host kernel's last messages.
+answers() {
+	if probe "$2" > /dev/null 2>&1; then echo "| $1 answers on ubus"; else echo "| $1 does NOT answer on ubus"; fi
+}
+diag() {
+	echo "--- diagnostics: $1"
+	timeout 15 docker exec "$NAME" sh -c '
+		for n in procd ubusd netifd rpcd logd dnsmasq linker; do
+			for p in $(pidof $n); do
+				echo "$n pid $p: $(sed -n "s/^State:[[:space:]]*//p" /proc/$p/status), wchan $(cat /proc/$p/wchan 2>/dev/null)"
+			done
+		done
+		ps w' 2>&1 | sed 's/^/| /'
+	answers ubusd 'ubus -t 2 list'
+	answers procd 'ubus -t 2 call system board'
+	answers netifd 'ubus -t 2 call network.interface.lan status'
+	logd=$(answers logd "ubus -t 2 call log read '{\"lines\":1,\"stream\":false}'")
+	echo "$logd"
+	case "$logd" in
+	*" answers "*) timeout 20 docker exec "$NAME" logread -l 60 2>&1 | sed 's/^/| /' ;;
+	esac
+	(sudo -n dmesg 2> /dev/null || dmesg 2> /dev/null) | tail -n 15 | sed 's/^/| host: /'
+	echo "---"
+}
+# A FAIL counts; the first one prints the diagnostics. When procd no longer
+# answers on ubus, every check after it would only time out: stop there.
 bad() {
 	echo "FAIL $1"; fail=$((fail+1))
 	[ "$fail" = 1 ] || return 0
-	echo "--- logread (last 60 lines) and ps after the first FAIL"
-	X 'logread 2>/dev/null | tail -n 60; ps w' 2>&1 | sed 's/^/| /'
-	echo "---"
+	diag "after the first FAIL"
+	if ! probe 'ubus -t 3 call system board' > /dev/null 2>&1; then
+		echo "procd does not answer on ubus: the remaining checks would only time out"
+		echo "RESULT pass=$pass fail=$fail (stopped)"
+		exit 1
+	fi
 }
 # Waits up to $2 seconds (default 20) for the shell command $1 to succeed in
 # the container, instead of sleeping for a fixed time: CI machines differ.
-# ubus calls in $1 should pass -t, or one stuck call takes 30 s.
+# Each try is a probe (5 s at most); ubus calls in $1 pass -t 3.
 wait_for() {
-	i=0
-	while [ $i -lt "${2:-20}" ]; do
-		X "$1" > /dev/null 2>&1 && return 0
+	end=$(($(date +%s) + ${2:-20}))
+	while :; do
+		probe "$1" > /dev/null 2>&1 && return 0
+		[ "$(date +%s)" -lt "$end" ] || return 1
 		sleep 1
-		i=$((i+1))
 	done
-	return 1
 }
-pid() { X 'pidof linker' 2>/dev/null; }
+pid() { probe 'pidof linker' 2>/dev/null; }
 # Waits for a daemon other than PID $1, the one before a restart ("" for
 # any): the old one can still answer for a moment after `restart` returns.
 new_daemon() {
-	i=0
-	while [ $i -lt "${2:-20}" ]; do
+	end=$(($(date +%s) + ${2:-20}))
+	while :; do
 		p=$(pid)
 		[ -n "$p" ] && ! echo " $p " | grep -q " ${1:-none} " && return 0
+		[ "$(date +%s)" -lt "$end" ] || return 1
 		sleep 1
-		i=$((i+1))
 	done
-	return 1
 }
 # ... and for its core to run.
 core_up() { new_daemon "$1" "${2:-20}" && wait_for "linker --home /etc/linker --json status 2>/dev/null | grep -q '\"running\": true'" "${2:-20}"; }
@@ -91,21 +125,13 @@ lan_up() { wait_for "ip addr show eth0 | grep -q 'inet $1/' && ubus -t 3 call ne
 # written /etc/config/network yet (uci set fails), and a network restart
 # races S20network: the LAN never comes up, or procd and netifd get stuck
 # and every ubus call times out (seen on CI with OpenWrt 25.12).
-wait_for 'logread | grep -q "procd: - init complete -" && ubus -t 3 call network.interface.lan status' 60 || { echo "procd did not finish booting" >&2; X 'logread 2>/dev/null | tail -n 60; ps w' >&2; exit 2; }
+wait_for 'logread | grep -q "procd: - init complete -" && ubus -t 3 call network.interface.lan status' 60 || { echo "procd did not finish booting" >&2; diag "boot" >&2; exit 2; }
 # The LAN on eth0 (as on a one-port x86 box: no bridge here), at OpenWrt's
 # usual address.
 X 'uci set network.lan.device=eth0; uci set network.lan.ipaddr=192.168.1.1/24; uci commit network; /etc/init.d/network restart'
-lan_up 192.168.1.1 30 || { echo "the LAN did not come up on eth0" >&2; X 'logread 2>/dev/null | tail -n 60; ps w' >&2; exit 2; }
+lan_up 192.168.1.1 30 || { echo "the LAN did not come up on eth0" >&2; diag "LAN" >&2; exit 2; }
 # The web page answers (sign-in page) on an address, within a few seconds.
-web_on() {
-	i=0
-	while [ $i -lt 15 ]; do
-		X "wget -T 2 -q -O - http://$1:9099/login 2>/dev/null" | grep -q '<title>Linker</title>' && return 0
-		sleep 1
-		i=$((i+1))
-	done
-	return 1
-}
+web_on() { wait_for "wget -T 2 -q -O - http://$1:9099/login 2>/dev/null | grep -q '<title>Linker</title>'" 15; }
 X "$INSTALL /dist/$(basename "$PKG")" > /dev/null 2>&1 && ok "$PM install" || bad "$PM install"
 X '/etc/init.d/linker enabled' && ok "service enabled at boot" || bad "not enabled"
 svc_up linker && X '/etc/init.d/linker running' && ok "service running under procd" || bad "not running"
