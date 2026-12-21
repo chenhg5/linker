@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.5.1
+
+**Downloads.** `Linker_v0.5.1_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.5.1_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.5.1_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.5.1_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.5.1_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.5.1_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.5.1_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes enhanced mode crashing when the network's DNS server stops answering.
+
+- **Enhanced mode no longer drops after a network loss, a network switch or a wake:** when the network's own DNS server missed three answers in a row (the network going away, Wi-Fi changing, the computer waking up), enhanced mode crashed while logging a warning about it: the Linker Helper on macOS and Linux, Linker itself when run as administrator on Windows. The connection dropped, and on a Mac Start failed several times while the Helper restarted. Linker now logs the warning and switches to the backup DNS servers as intended. This version updates the Linker Helper, and Linker reconnects to it by itself.
+
+**中文**
+
+**下载。** `Linker_v0.5.1_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.5.1_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.5.1_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.5.1_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.5.1_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.5.1_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.5.1_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了网络自带的 DNS 不回应时增强模式崩溃的问题。
+
+- **增强模式在断网、换网络或唤醒后不再断开：** 网络自带的 DNS 连续 3 次不回应时（断网、切换 Wi-Fi、电脑唤醒），增强模式会在记录这条警告时崩溃：macOS 和 Linux 上是 Linker Helper，Windows 上是以管理员身份运行的 Linker。连接随之断开，Mac 上 Helper 重启期间点「启动」会连续失败好几次。现在 Linker 会正常记下警告并按设计改用备用 DNS。这一版会更新 Linker Helper，更新后 Linker 会自动重新连上。
+
 ## v0.5.0
 
 **Downloads.** `Linker_v0.5.0_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.5.0_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.5.0_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.5.0_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.5.0_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.5.0_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.5.0_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
