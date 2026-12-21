@@ -47,6 +47,26 @@ type WebLoginLink struct {
 	// never reaches a server log or a Referer.
 	Path   string `json:"path,omitempty"`
 	DryRun bool   `json:"dry_run,omitempty"`
+	// Web is where the web UI is served now; absent when the daemon runs
+	// without --web-addr, or is older than this field.
+	Web *WebServing `json:"web,omitempty"`
+}
+
+// WebServing is where the LAN web UI is served now.
+type WebServing struct {
+	// Addr is --web-addr as given: address:port, or interface:port for
+	// every address of the interface.
+	Addr string `json:"addr"`
+	// Listening are the addresses listened on now (host:port), none while
+	// the page is not served (an interface not there yet, or with no
+	// address).
+	Listening []string `json:"listening,omitempty"`
+	// Any: one of them is a wildcard (0.0.0.0, ::), every address of the
+	// machine.
+	Any bool `json:"any,omitempty"`
+	// Error says why the page is not served on (all of) Addr, e.g. "no
+	// interface named br-lan (waiting for it)".
+	Error string `json:"error,omitempty"`
 }
 
 // WebPasswordInfo is what `linker web password` reports. It never holds

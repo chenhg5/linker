@@ -123,10 +123,12 @@ func (l *webLinks) dropExpired(now time.Time) {
 func (s *Service) WebLoginLink(req api.WebLoginLinkRequest) api.WebLoginLink {
 	out := api.WebLoginLink{ExpiresIn: int(webLinkTTL / time.Second), DryRun: req.DryRun}
 	if req.DryRun {
+		out.Web = s.webServing.get()
 		return out
 	}
 	out.Code = s.webLinks.newCode(time.Now())
 	out.Path = "/login#code=" + out.Code
+	out.Web = s.webServing.get()
 	return out
 }
 
@@ -472,8 +474,24 @@ func newSessionID() string {
 // errWebNoAddress: the interface the web page is for has no address now.
 var errWebNoAddress = errors.New("has no address yet")
 
+// errWebNoInterface: the host of the web address is not a network
+// interface now, nor a host name that resolves (#317: `br-lan` on a
+// router without one). It may still appear (a bridge netifd creates
+// later), so it is looked for again like an interface's addresses.
+var errWebNoInterface = errors.New("no interface")
+
 // webIfaceAddrs lists an interface's addresses; tests replace it.
 var webIfaceAddrs = func(ifc *net.Interface) ([]net.Addr, error) { return ifc.Addrs() }
+
+// webInterfaceByName and webLookupHost are net's; tests replace them.
+var (
+	webInterfaceByName = net.InterfaceByName
+	webLookupHost      = func(host string) ([]string, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		return net.DefaultResolver.LookupHost(ctx, host)
+	}
+)
 
 // webIfaceCheck is how often the addresses of an interface the web page
 // is served on are looked at again (they come, go and change: a LAN
@@ -486,7 +504,10 @@ var webIfaceCheck = 5 * time.Second
 // reaches the page on whichever of them it uses, the router's second LAN
 // address or the IPv6 address its name resolves to. iface says that
 // addr named an interface, whose addresses are to be looked at again.
-// Any other host is one address, as given.
+// A host that is no interface now is a host name if it resolves, and
+// otherwise an interface still to come (errWebNoInterface, iface true):
+// whether it is one is decided again at each look, so an interface that
+// appears later is served. Any other host is one address, as given.
 func webListenAddrs(addr string) (addrs []string, iface bool, err error) {
 	host, port, err := net.SplitHostPort(addr)
 	if err != nil {
@@ -495,9 +516,15 @@ func webListenAddrs(addr string) (addrs []string, iface bool, err error) {
 	if host == "" || net.ParseIP(host) != nil {
 		return []string{addr}, false, nil
 	}
-	ifc, err := net.InterfaceByName(host)
+	ifc, err := webInterfaceByName(host)
 	if err != nil {
-		return []string{addr}, false, nil // a host name
+		if _, lerr := webLookupHost(host); lerr == nil {
+			return []string{addr}, false, nil // a host name
+		}
+		if strings.Contains(host, ".") && !webVLAN(host) {
+			return nil, true, fmt.Errorf("%w or host named %s (waiting for it)", errWebNoInterface, host)
+		}
+		return nil, true, fmt.Errorf("%w named %s (waiting for it)", errWebNoInterface, host)
 	}
 	list, err := webIfaceAddrs(ifc)
 	if err != nil {
@@ -523,6 +550,66 @@ func webListenAddrs(addr string) (addrs []string, iface bool, err error) {
 	return append(v4, v6...), true, nil
 }
 
+// webVLAN: name looks like a VLAN device (eth0.2), not a dotted host name.
+func webVLAN(name string) bool {
+	dev, id, ok := strings.Cut(name, ".")
+	if !ok || dev == "" || strings.Contains(id, ".") {
+		return false
+	}
+	_, err := strconv.ParseUint(id, 10, 16)
+	return err == nil
+}
+
+// webServing is where the web page is served now, for `linker web
+// login-link` (LuCI's link to the page): serveWeb keeps it up to date.
+type webServing struct {
+	mu  sync.Mutex
+	now *api.WebServing
+}
+
+func (w *webServing) set(v api.WebServing) {
+	w.mu.Lock()
+	w.now = &v
+	w.mu.Unlock()
+}
+
+func (w *webServing) get() *api.WebServing {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if w.now == nil {
+		return nil
+	}
+	v := *w.now
+	v.Listening = slices.Clone(v.Listening)
+	return &v
+}
+
+// webNow is where the page is served after a look at addr: the
+// addresses listened on (in want's order), and why it is not served on
+// the rest (err, or the listen errors in said).
+func webNow(addr string, want []string, open map[string]net.Listener, err error, said map[string]string) api.WebServing {
+	v := api.WebServing{Addr: addr}
+	var why []string
+	if err != nil {
+		why = append(why, err.Error())
+	}
+	for _, a := range want {
+		ln := open[a]
+		if ln == nil {
+			if msg := said[a]; msg != "" {
+				why = append(why, msg)
+			}
+			continue
+		}
+		v.Listening = append(v.Listening, ln.Addr().String())
+		if ta, ok := ln.Addr().(*net.TCPAddr); ok && ta.IP.IsUnspecified() {
+			v.Any = true
+		}
+	}
+	v.Error = strings.Join(why, "; ")
+	return v
+}
+
 // serveWeb serves the web UI on addr until ctx ends. An address that does
 // not exist yet (a LAN interface still coming up) is tried again; for an
 // interface, the page follows its addresses as they change.
@@ -546,7 +633,7 @@ func serveWeb(ctx context.Context, s *Service, addr string) {
 			delete(said, addr)
 		}
 		for a, ln := range open {
-			if (err == nil || errors.Is(err, errWebNoAddress)) && !slices.Contains(want, a) {
+			if (err == nil || errors.Is(err, errWebNoAddress) || errors.Is(err, errWebNoInterface)) && !slices.Contains(want, a) {
 				_ = ln.Close() // the address is gone (Serve returns)
 				delete(open, a)
 				log.Printf("linkerd: web UI: no longer on http://%s (the address is gone)", a)
@@ -570,6 +657,7 @@ func serveWeb(ctx context.Context, s *Service, addr string) {
 				}
 			}()
 		}
+		s.webServing.set(webNow(addr, want, open, err, said))
 		if len(open) > 0 && !noPassword && len(readWebPassword(s.home)) == 0 {
 			noPassword = true
 			log.Printf("linkerd: web UI: no password yet; set one with `%s`", webPasswordCommand(s.home))

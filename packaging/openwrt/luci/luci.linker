@@ -5,60 +5,62 @@
 # router's LuCI sign-in is what lets a browser in here.
 #
 #   ubus call luci.linker login_link
-#   -> {"port": "9099", "hosts": ["192.168.1.1", "fd12::1"], "code": "<64 hex>", "expires_in": 60}
-#   or {"port": "9099", "error": "web_off" | "not_running", "message": "..."}
+#   -> {"port": "9099", "web": "lan", "hosts": ["192.168.1.1", "fd12::1"], "any": false,
+#       "code": "<64 hex>", "expires_in": 60}
+#   or {"port": "9099", "web": "lan", "hosts": [], "any": false, "web_error": "...", "code": ...}
+#   or {"port": "9099", "web": "off", "error": "web_off" | "not_running", "message": "..."}
 #
 # The code comes from `linker web login-link` (the daemon's API token in
 # /etc/linker/daemon.json): it signs one browser in to Linker's web page
-# once, within 60 s. The page opens http://<the host LuCI was opened
-# with>:<port>/login#code=<code>, or, when LuCI was opened on an address
-# the page is not served on (the WAN, a VPN), one of "hosts": the
-# addresses it is served on (the LAN's, for "option web lan"; empty when
-# any address will do). Nothing here logs the code.
+# once, within 60 s. "hosts" are the addresses the daemon serves the page
+# on now, from the same answer; "any": it listens on every address (option
+# web all, 0.0.0.0:port). With no hosts and not "any", the page is served
+# nowhere yet and "web_error" says why (no LAN found, an interface that is
+# not there). The page opens http://<the host LuCI was opened with>:<port>
+# /login#code=<code> when the page is served there; otherwise it says
+# where it is served and how to change that ("option web"). Nothing here
+# logs the code.
 . /usr/share/libubox/jshn.sh
 
 HOME_DIR=/etc/linker
 
 # web_port: the port of Linker's web page from /etc/config/linker
-# ("option web": lan, off, or address:port; "option web_port" for lan).
+# ("option web": lan, all, off, or address:port; "option web_port" for lan
+# and all).
 web_port() {
 	local web
 	web=$(uci -q get linker.main.web)
 	case "${web:-lan}" in
 	off | 0) return 1 ;;
-	lan) uci -q get linker.main.web_port || echo 9099 ;;
+	lan | all) uci -q get linker.main.web_port || echo 9099 ;;
 	*) echo "${web##*:}" ;;
 	esac
 }
 
-# web_hosts: adds "hosts", the addresses the web page is served on: the
-# LAN network's for "lan", the one given for address:port (none for a
-# wildcard or a name, which any address may reach).
+# web_hosts: adds "hosts", "any" and "web_error" from the daemon's answer
+# $1 (`linker --json web login-link`): where it serves the page now.
 web_hosts() {
-	local web a v4 v6 host
-	web=$(uci -q get linker.main.web)
+	local out=$1 a host any=0 err
 	json_add_array hosts
-	case "${web:-lan}" in
-	lan)
-		. /lib/functions/network.sh
-		network_get_ipaddrs v4 lan
-		network_get_ipaddrs6 v6 lan
-		for a in $v4 $v6; do
-			case "$a" in fe80:* | FE80:*) ;; *) json_add_string "" "$a" ;; esac
-		done
-		;;
-	*)
-		host=${web%:*}
+	for a in $(jsonfilter -s "$out" -e '@.web.listening[*]' 2> /dev/null); do
+		host=${a%:*}
 		host=${host#[}
 		host=${host%]}
 		case "$host" in
-		"" | 0.0.0.0 | ::) ;;
-		*[!0-9a-fA-F.:]*) ;; # a name or an interface
-		*.* | *:*) json_add_string "" "$host" ;;
+		0.0.0.0 | :: | "") any=1 ;;
+		fe80:* | FE80:*) ;;
+		*) json_add_string "" "$host" ;;
 		esac
-		;;
-	esac
+	done
 	json_close_array
+	json_add_boolean any "$any"
+	if [ -z "$(jsonfilter -s "$out" -e '@.web.addr' 2> /dev/null)" ]; then
+		# No --web-addr: linker-run found no LAN for "option web lan".
+		err="Linker found no LAN to serve its page on: no \"lan\" network or \"lan\" firewall zone"
+	else
+		err=$(jsonfilter -s "$out" -e '@.web.error' 2> /dev/null)
+	fi
+	[ -n "$err" ] && json_add_string web_error "$err"
 }
 
 case "$1" in
@@ -70,15 +72,17 @@ call)
 	login_link)
 		json_init
 		if ! port=$(web_port); then
+			json_add_string web off
 			json_add_string error web_off
 			json_add_string message "Linker's web page is off (option web in /etc/config/linker)"
 			json_dump
 			exit 0
 		fi
 		json_add_string port "$port"
-		web_hosts
+		json_add_string web "$(uci -q get linker.main.web || echo lan)"
 		if out=$(/usr/bin/linker --home "$HOME_DIR" --json web login-link 2> /dev/null) &&
 			code=$(jsonfilter -s "$out" -e '@.code') && [ -n "$code" ]; then
+			web_hosts "$out"
 			json_add_string code "$code"
 			json_add_int expires_in "$(jsonfilter -s "$out" -e '@.expires_in')"
 		else

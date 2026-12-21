@@ -175,6 +175,36 @@ X 'pidof linker > /dev/null' && bad "daemon still running after stop" || ok "sto
 X 'ls /tmp/dnsmasq*.d/linker.conf > /dev/null 2>&1' && bad "dnsmasq drop-in left after stop" || ok "stop: dnsmasq forwarding removed"
 X '/etc/init.d/linker start'
 core_up "" && ok "start again: the core runs" || bad "core not running after start"
+# #317: a router with no "lan" network (ImmortalWrt, a custom setup). The
+# LAN comes from the "lan" firewall zone's networks, else from a private
+# address that is not the WAN's; with none, the log says the page is off
+# and how to serve it. An interface:port that names no interface waits for
+# it, and says so. LuCI's plugin says where the page is served.
+zone() { echo "firewall.@zone[$(uci_zone "$1")]"; }
+uci_zone() { X "uci show firewall | sed -n 's/^firewall\.@zone\[\([0-9]*\)\]\.name=.$1.\$/\1/p'"; }
+restart_linker() { old=$(pid); X '/etc/init.d/linker restart'; new_daemon "$old"; }
+cmdline() { X 'tr "\0" " " < /proc/$(pidof linker)/cmdline'; }
+LANZ=$(zone lan); WANZ=$(zone wan)
+X "uci rename network.lan=home; uci set $LANZ.network=home; uci set linker.main.web=lan; uci commit network; uci commit firewall; uci commit linker; /etc/init.d/network restart"
+wait_for 'ip addr show eth0 | grep -q "inet 192.168.2.1/" && ubus -t 3 call network.interface.home status | grep -q "\"up\": true"' 30 || bad "no lan network: the LAN (now \"home\") did not come up"
+restart_linker && wait_for 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr eth0:9099"' && ok "no lan network: the page on the lan firewall zone's network (eth0)" || bad "no lan network: not on the zone's network ($(cmdline))"
+X 'logread -e linker | grep -q "web page on eth0 (network home, in firewall zone lan)"' && ok "no lan network: the log says where the page is" || bad "no lan network: nothing logged about the zone"
+web_on 192.168.2.1 && ok "no lan network: the page answers on the LAN" || bad "no lan network: no page"
+X 'ubus call luci.linker login_link' | tr -d ' \n\t' | grep -q '"hosts":\["192.168.2.1"\],"any":false' && ok "luci: lists the address the page is served on" || bad "luci: not the served address ($(X 'ubus call luci.linker login_link' | tr -d '\n'))"
+X "uci set $LANZ.network=guest; uci commit firewall"
+restart_linker && wait_for 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr eth0:9099"' && X 'logread -e linker | grep -q "web page on eth0 (a private address, not the WAN'"'"'s)"' && ok "no lan network or zone: the page on the private address's device" || bad "no lan network or zone: not on eth0 ($(cmdline))"
+X "uci add_list $WANZ.network=home; uci commit firewall"
+restart_linker && wait_for 'logread -e linker | grep -q "web page off: no LAN found"' && ok "only a WAN: the log says the page is off and how to serve it" || bad "only a WAN: nothing logged"
+cmdline | grep -q -- --web-addr && bad "only a WAN: served anyway ($(cmdline))" || ok "only a WAN: not served on the WAN"
+X 'ubus call luci.linker login_link' | grep -q '"web_error": "Linker found no LAN' && ok "luci: says no LAN was found" || bad "luci: no LAN not reported"
+X "uci set linker.main.web=all; uci commit linker"
+restart_linker && wait_for 'tr "\0" " " < /proc/$(pidof linker)/cmdline | grep -q -- "--web-addr :9099"' && web_on 192.168.2.1 && ok "web all: the page on every address" || bad "web all: not served ($(cmdline))"
+X 'ubus call luci.linker login_link' | grep -q '"any": true' && ok "luci: web all is every address" || bad "luci: web all not every address"
+X "uci set linker.main.web=br-lan:9099; uci commit linker"
+restart_linker && wait_for 'logread -e linker | grep -q "no interface named br-lan (waiting for it)"' && ok "an interface not there: the log says so (no DNS lookup error)" || bad "an interface not there: not said ($(X 'logread -e linker | tail -n 3'))"
+X 'ubus call luci.linker login_link' | grep -q '"web_error": "no interface named br-lan (waiting for it)"' && ok "luci: says the page waits for br-lan" || bad "luci: the wait not reported"
+X 'ip link add br-lan type bridge && ip addr add 192.168.9.1/24 dev br-lan && ip link set br-lan up'
+web_on 192.168.9.1 && ok "the interface comes later: the page answers on it" || bad "the interface comes later: no page"
 X "$REMOVE" > /dev/null 2>&1
 X '[ ! -e /usr/bin/linker ] && [ ! -e /etc/init.d/linker ] && ! ls /etc/rc.d | grep -q linker' && ok "$PM remove: files and boot links gone" || bad "files left after remove"
 X '[ ! -e /usr/share/luci/menu.d/luci-app-linker.json ] && [ ! -e /usr/libexec/rpcd/luci.linker ] && ! ubus list luci.linker > /dev/null 2>&1' && ok "$PM remove: LuCI entry and rpcd plugin gone" || bad "LuCI files left after remove"

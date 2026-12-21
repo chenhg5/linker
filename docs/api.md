@@ -309,7 +309,10 @@ same `/v1` API on that address, for browsers on the LAN (OpenWrt: the service
 does this on the LAN's device, such as `br-lan:9099`, see
 [OpenWrt](openwrt.md#the-web-page)). An interface name in place of the address
 stands for every address that interface has (IPv4 and IPv6, not link-local),
-followed as they come, go and change. There, a browser signs in with the password set by
+followed as they come, go and change. A name that is no interface now and
+does not resolve as a host name is taken as an interface still to come: the
+log says `no interface named <name> (waiting for it)`, and the page is served
+once it appears. There, a browser signs in with the password set by
 `linker web password` (stored as a bcrypt hash in `<home>/web-password`) and
 gets a session cookie (`linker_session`, HttpOnly, SameSite=Strict); the
 bearer token does not work on that address. It is plain HTTP: serve it only on
@@ -334,7 +337,12 @@ the tab (`sessionStorage`) when the cookie did not get through, and opens
 One-time sign-in links (OpenWrt's LuCI entry **Services › Linker**, see
 [OpenWrt](openwrt.md#from-luci)): `POST /v1/web/login-link` on the API
 address, with the bearer token, body `{"dry_run"?}`, answers
-`{"code", "expires_in": 60, "path": "/login#code=<code>"}`. The code is 32
+`{"code", "expires_in": 60, "path": "/login#code=<code>", "web"?}`. `web`,
+present when the daemon serves the web UI (`--web-addr`), is where it is
+served now: `{"addr"` (`--web-addr` as given), `"listening"` (the addresses
+listened on, `host:port`; none while the interface is missing or has no
+address), `"any"` (one of them is a wildcard, every address of the machine),
+`"error"` (why it is not served on all of `addr`)`}`. The code is 32
 random bytes (hex), works once, within 60 seconds; at most 16 are open (a new
 one drops the oldest), and the daemon keeps only their SHA-256 and never logs
 them. The sign-in page reads the code from the URL fragment, removes it from
