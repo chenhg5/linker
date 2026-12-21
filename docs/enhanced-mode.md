@@ -132,7 +132,7 @@ carry no time) and the last 200 lines of `helper.log`. Diagnostics reports
 (`linker diag export`) carry them too, as
 `helper_crash` and `helper_log` (and `helper-crash.txt`, `helper-log.txt` in
 the zip), masked like the rest of the report. These files hold the Helper's
-own messages and Go stacks, never node data. A Helper from Linker 0.5.0 or
+own messages and Go stacks, never node data. A Helper from Linker 0.5.1 or
 older cannot hand them over: `linker helper log` and the report say to
 update Linker (Home's **Update now**, or `linker helper update`). While the
 Helper does not run at all, an administrator can still read them:
