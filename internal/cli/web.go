@@ -85,7 +85,16 @@ func humanWebLoginLink(w io.Writer, v any) {
 	l := v.(api.WebLoginLink)
 	if l.DryRun {
 		fmt.Fprintf(w, "would make a sign-in link that works once within %d s\n", l.ExpiresIn)
-		return
+	} else {
+		fmt.Fprintf(w, "open http://<router>:<web port>%s within %d s; it works once\n", l.Path, l.ExpiresIn)
 	}
-	fmt.Fprintf(w, "open http://<router>:<web port>%s within %d s; it works once\n", l.Path, l.ExpiresIn)
+	switch web := l.Web; {
+	case web == nil:
+	case len(web.Listening) > 0 && web.Error == "":
+		fmt.Fprintf(w, "the web UI is on %s\n", strings.Join(web.Listening, ", "))
+	case len(web.Listening) > 0:
+		fmt.Fprintf(w, "the web UI is on %s, not everywhere %s asks for: %s\n", strings.Join(web.Listening, ", "), web.Addr, web.Error)
+	default:
+		fmt.Fprintf(w, "the web UI is not served yet (%s): %s\n", web.Addr, web.Error)
+	}
 }

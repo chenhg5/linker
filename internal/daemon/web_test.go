@@ -16,6 +16,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/chenhg5/linker/internal/api"
 )
 
 func webTestServer(t *testing.T) (*webServer, *httptest.Server, *time.Time) {
@@ -279,6 +281,51 @@ func TestWebListenAddrs(t *testing.T) {
 	}
 }
 
+// #317: a host that is no interface and no host name is an interface
+// still to come, said plainly, not a DNS lookup error; the name is looked
+// at again each time, so an interface that appears later is used.
+func TestWebListenAddrsNoInterface(t *testing.T) {
+	ifaces := map[string]*net.Interface{}
+	oldLookup := webLookupHost
+	webInterfaceByName = func(name string) (*net.Interface, error) {
+		if ifc := ifaces[name]; ifc != nil {
+			return ifc, nil
+		}
+		return nil, errors.New("route ip+net: no such network interface")
+	}
+	webLookupHost = func(host string) ([]string, error) {
+		if host == "router.home" {
+			return []string{"192.168.1.1"}, nil
+		}
+		return nil, &net.DNSError{Err: "no such host", Name: host, IsNotFound: true}
+	}
+	webIfaceAddrs = func(*net.Interface) ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.ParseIP("192.168.15.1"), Mask: net.CIDRMask(24, 32)}}, nil
+	}
+	t.Cleanup(func() {
+		webInterfaceByName = net.InterfaceByName
+		webLookupHost = oldLookup
+		webIfaceAddrs = func(ifc *net.Interface) ([]net.Addr, error) { return ifc.Addrs() }
+	})
+	for in, want := range map[string]string{
+		"br-lan:9099":   "no interface named br-lan (waiting for it)",
+		"eth0.2:9099":   "no interface named eth0.2 (waiting for it)",
+		"lan.home:9099": "no interface or host named lan.home (waiting for it)",
+	} {
+		got, iface, err := webListenAddrs(in)
+		if !errors.Is(err, errWebNoInterface) || err.Error() != want || !iface || got != nil {
+			t.Errorf("%s: %q %v %v, want %q", in, got, iface, err, want)
+		}
+	}
+	if got, iface, err := webListenAddrs("router.home:9099"); err != nil || iface || !slices.Equal(got, []string{"router.home:9099"}) {
+		t.Errorf("a host name: %q %v %v", got, iface, err)
+	}
+	ifaces["br-lan"] = &net.Interface{Name: "br-lan"}
+	if got, iface, err := webListenAddrs("br-lan:9099"); err != nil || !iface || !slices.Equal(got, []string{"192.168.15.1:9099"}) {
+		t.Errorf("the interface came: %q %v %v", got, iface, err)
+	}
+}
+
 // loopbackInterface is the name of the loopback interface (up everywhere).
 func loopbackInterface(t *testing.T) string {
 	t.Helper()
@@ -388,6 +435,86 @@ func TestServeWebFollowsInterface(t *testing.T) {
 	}
 	if answers("127.0.0.1") {
 		t.Fatal("the page still answers after stopping")
+	}
+}
+
+// #317: the web address names an interface that is not there yet (or
+// never: a router without br-lan). login-link says so, and the page comes
+// once the interface does.
+func TestServeWebWaitsForInterface(t *testing.T) {
+	lo := loopbackInterface(t)
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port := ln.Addr().(*net.TCPAddr).Port
+	ln.Close()
+
+	var mu sync.Mutex
+	there := false
+	oldLookup := webLookupHost
+	webInterfaceByName = func(name string) (*net.Interface, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		if !there || name != "lan9" {
+			return nil, errors.New("no such network interface")
+		}
+		return net.InterfaceByName(lo)
+	}
+	webLookupHost = func(host string) ([]string, error) { return nil, &net.DNSError{Err: "no such host", Name: host} }
+	webIfaceAddrs = func(*net.Interface) ([]net.Addr, error) {
+		return []net.Addr{&net.IPNet{IP: net.ParseIP("127.0.0.1"), Mask: net.CIDRMask(8, 32)}}, nil
+	}
+	oldCheck := webIfaceCheck
+	webIfaceCheck = 20 * time.Millisecond
+	t.Cleanup(func() {
+		webInterfaceByName = net.InterfaceByName
+		webLookupHost = oldLookup
+		webIfaceAddrs = func(ifc *net.Interface) ([]net.Addr, error) { return ifc.Addrs() }
+		webIfaceCheck = oldCheck
+	})
+
+	var on bool
+	s, err := New(Config{Home: t.TempDir(), Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, NoUpdates: "test"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if web := s.WebLoginLink(api.WebLoginLinkRequest{DryRun: true}).Web; web != nil {
+		t.Fatalf("no --web-addr: %+v", web)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	addr := fmt.Sprintf("lan9:%d", port)
+	go func() { serveWeb(ctx, s, addr); close(done) }()
+	defer func() { cancel(); <-done }()
+
+	until := func(what string, ok func(*api.WebServing) bool) {
+		t.Helper()
+		for i := 0; i < 300; i++ {
+			if web := s.WebLoginLink(api.WebLoginLinkRequest{DryRun: true}).Web; web != nil && ok(web) {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		t.Fatalf("%s: %+v", what, s.WebLoginLink(api.WebLoginLinkRequest{DryRun: true}).Web)
+	}
+	until("no interface: said so", func(w *api.WebServing) bool {
+		return w.Addr == addr && len(w.Listening) == 0 && w.Error == "no interface named lan9 (waiting for it)"
+	})
+	mu.Lock()
+	there = true
+	mu.Unlock()
+	want := fmt.Sprintf("127.0.0.1:%d", port)
+	until("the interface came: served on it", func(w *api.WebServing) bool {
+		return slices.Equal(w.Listening, []string{want}) && w.Error == "" && !w.Any
+	})
+	res, err := (&http.Client{Timeout: time.Second}).Get("http://" + want + "/login")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 {
+		t.Fatalf("login page: %d", res.StatusCode)
 	}
 }
 

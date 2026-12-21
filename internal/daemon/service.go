@@ -252,11 +252,13 @@ type Service struct {
 	noUpdates    string
 	server       bool // runs as a server's service (Config.Server)
 	// webLinks are the one-time sign-in codes for the LAN web UI (web.go).
-	webLinks  webLinks
-	updateAPI string
-	update    updateState
-	core      core.Core
-	sys       SystemProxy
+	webLinks webLinks
+	// webServing is where the web UI is served now (web.go).
+	webServing webServing
+	updateAPI  string
+	update     updateState
+	core       core.Core
+	sys        SystemProxy
 	// dnsHealth: the core's last DNSHealth, read at dnsAt (directDNS).
 	dnsMu     sync.Mutex
 	dnsHealth core.DNSHealth

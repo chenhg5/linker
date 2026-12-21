@@ -42,10 +42,11 @@ The service starts at once and at every boot. Its data, including the profile, i
 
 With LuCI (the router's own web admin), the package adds **Services › Linker** (服务 › Linker). Signed in to LuCI, click it: Linker's web page opens, signed in, with no Linker password to set or type.
 
-- The page opens on the address you opened LuCI with and the port from `/etc/config/linker` (`web_port`, or the port of `option web address:port`), always over `http://`, since Linker's page is plain HTTP even when LuCI uses HTTPS. If you opened LuCI on an address the page is not served on (the WAN address, or a VPN's), it opens on the LAN's address instead. With `option web off` the entry says the page is off; when Linker is not running it says so.
+- The page opens on the address you opened LuCI with and the port from `/etc/config/linker` (`web_port`, or the port of `option web address:port`), always over `http://`, since Linker's page is plain HTTP even when LuCI uses HTTPS.
+- If you opened LuCI on an address the page is not served on (the WAN address, or a VPN's), the entry says so instead, with a button for each address it is served on (the LAN's, for a device on the LAN) and a setting for where to serve it: **LAN only**, **Every address (also the WAN)**, **Off**, or an `interface:port` or `address:port` (`option web`, below). **Save & Apply** restarts Linker with it. The same shows when the page is served nowhere (no LAN found, an interface that is not there) and with `option web off`. When Linker is not running it says so.
 - How it works: LuCI asks the router (an rpcd call, `luci.linker` `login_link`, allowed by the `luci-app-linker` ACL; LuCI's `root` has it) for a one-time sign-in code, which the router gets from `linker web login-link` over Linker's local API token. The code is random (256 bits), works once, within 60 seconds, and travels in the link's `#fragment`, so it never reaches a server log or another site. Nothing logs it. A browser on the LAN cannot make one: only root on the router can, through LuCI or SSH.
 - It works before any Linker password is set. Such a session lasts until you set one (then sign in again, from LuCI or with the password); **Settings** has **Sign out**.
-- LuCI users with only read access (no `write` on `luci-app-linker`) do not see the entry: opening Linker gives full control of it.
+- Opening Linker gives full control of it, so it needs `write` on `luci-app-linker`. LuCI users with only read access see the entry and the setting, read-only, but cannot open Linker from it.
 - Over SSH, `linker web login-link` prints a code and a path; open `http://<router>:9099/login#code=<code>` within 60 seconds.
 
 The files (inert without LuCI): `/usr/share/luci/menu.d/luci-app-linker.json`, `/usr/share/rpcd/acl.d/luci-app-linker.json`, `/www/luci-static/resources/view/linker.js` and `/usr/libexec/rpcd/luci.linker`. Installing or removing the package reloads rpcd and LuCI's menu cache; if the entry does not show at once, sign out of LuCI and in again.
@@ -63,6 +64,7 @@ On packages before v0.3.31 the command needs the service's data folder: `linker 
 Then open `http://<router address>:9099` (for example `http://192.168.1.1:9099`) on a computer or phone on the LAN and sign in. The pages are the desktop app's; **Settings** has **Sign out**.
 
 - The page is served on the LAN network's addresses only (its device: `br-lan`, or `eth0` on a one-port box), not on the WAN: every address the LAN has (a second address, its IPv6 address), and it follows them when they change (a new LAN address set in LuCI, the LAN coming up after Linker). `option web` changes that (below).
+- A router with no network named `lan` (some ImmortalWrt or custom setups): the LAN is the first network of the firewall zone named `lan` that has a device, else the device with one of the router's private IPv4 addresses that is not the WAN's (the `wan` zone's networks, the default route), a VPN's or a container network's. The log says which (`logread -e linker`). When none is found, the page is off and the log says how to serve it: `uci set linker.main.web='eth1:9099'` (your LAN's device), `'192.168.1.1:9099'`, or `all`, then `uci commit linker; /etc/init.d/linker restart`.
 - It is plain HTTP, like LuCI without HTTPS: the password and the pages cross the LAN unencrypted. Use it only on a LAN you trust, and **do not forward port 9099 to the WAN** (no port forward, no firewall rule opening it): from the internet, use a VPN into your network instead.
 - A wrong password is slowed down: after 5 from one address each try waits longer (2 s, 4 s, ... up to 5 minutes), one address can have only one try checked at a time, and at most 30 tries a minute are taken from all addresses together.
 - A session ends after 12 hours without use, after 7 days in any case, when you sign out, or when the password changes (`linker web password` again, or the first password is set). `linker web password --clear` removes the password: nobody can sign in with one, only from LuCI (above).
@@ -103,8 +105,8 @@ From then on, every device on `br-lan` goes through Linker's rules. The **Device
 | `lan_dns` | `0` | dnsmasq forwards the LAN's DNS to Linker while it runs (a file in `/tmp`). When the daemon exits for any reason (stopped, crashed, or procd gave up restarting it) the file is removed and dnsmasq answers from its usual upstream again, so the LAN keeps DNS |
 | `dns_server` | `127.0.0.1#1053` | where dnsmasq forwards; matches `gateway.dns_listen` |
 | `memlimit` | empty | the daemon's `GOMEMLIMIT`; empty is a quarter of the RAM, between 32 and 256 MiB |
-| `web` | `lan` | where the web page is served: `lan` (the addresses of OpenWrt's `lan` network, as they come and change), `off`, or `address:port` |
-| `web_port` | `9099` | the web page's port with `web lan` |
+| `web` | `lan` | where the web page is served: `lan` (the LAN's addresses, as they come and change: the `lan` network's, else the `lan` firewall zone's, see above), `all` (every address of the router, the WAN's too: only when the WAN is on a private network), `off`, `interface:port` (`eth1:9099`: each of its addresses, also once it appears later), or `address:port` |
+| `web_port` | `9099` | the web page's port with `web lan` and `web all` |
 
 ## Service
 
