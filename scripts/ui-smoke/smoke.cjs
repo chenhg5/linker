@@ -599,6 +599,47 @@ async function sweep(browser, base, theme, width, shots) {
       await page.getByRole("switch").first().waitFor();
       if (await page.getByRole("switch", { name: "Hide the Dock icon when the window is closed", exact: true }).count()) throw new Error("shown off macOS");
     });
+    current = "Lines: add an automatic group";
+    await step(page, problems, shots, `Lines › Automatic (fastest) › Add, for a main group without one (${theme}, ${width})`, async () => {
+      // The fixture's Proxy has two lines and no automatic member, as an
+      // imported Clash config often has: the card offers one, and adding
+      // it puts a url-test group of those lines first, without choosing it.
+      // The API through the page, which carries the session (UI_SMOKE_WEB).
+      const api = async (method, p, body) => {
+        const r = await page.request.fetch(base + p, { method, headers: { Origin: base }, data: body });
+        if (!r.ok()) throw new Error(`${method} ${p}: ${r.status()} ${await r.text()}`);
+        return r.json();
+      };
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const proxy = async () => (await api("GET", "/v1/status")).groups.find((x) => x.name === "Proxy");
+      try {
+        const before = (await proxy()).selected;
+        await page.goto(`${base}/#locations`);
+        await page.reload();
+        const card = page.locator("main [data-auto-add]");
+        await card.waitFor();
+        if (!(await card.innerText()).includes("Automatic (fastest)")) throw new Error(`card: ${await card.innerText()}`);
+        const sideways = await overflow(page);
+        if (sideways.length) throw new Error(sideways.join("; "));
+        await page.screenshot({ path: path.join(shots, `lines-auto-add-${theme}-${width}.png`) });
+        const add = card.getByRole("button", { name: "Add an automatic group (fastest line)", exact: true });
+        if ((await add.innerText()).trim() !== "Add") throw new Error(`button: ${await add.innerText()}`);
+        await add.click();
+        await until(async () => (await proxy())?.members[0] === "Auto", "Auto first in Proxy");
+        const cfg = (await api("GET", "/v1/groups/config")).groups.find((g) => g.name === "Auto");
+        if (!cfg || cfg.type !== "url-test" || (cfg.proxies || []).join(",") !== "Tokyo 01,US West" || cfg.url || cfg.interval) throw new Error(`Auto: ${JSON.stringify(cfg)}`);
+        if ((await proxy()).selected !== before) throw new Error(`the choice moved from ${before} to ${(await proxy()).selected}`);
+        // The offer gives way to the usual Automatic card, not chosen.
+        await until(async () => (await card.count()) === 0, "the offer gone");
+        const auto = page.locator("main button").filter({ hasText: "Automatic (fastest)" });
+        await auto.first().waitFor();
+        await page.screenshot({ path: path.join(shots, `lines-auto-added-${theme}-${width}.png`) });
+      } finally {
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" }).catch(() => {});
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+      }
+    });
     current = "Global shortcut settings (desktop API fixture)";
     await step(page, problems, shots, `Global shortcuts: edit, conflict, clear and unsupported (${theme}, ${width})`, async () => {
       // Only the desktop API is simulated. This verifies UI behavior, not OS

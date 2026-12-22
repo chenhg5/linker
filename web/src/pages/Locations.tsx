@@ -315,6 +315,21 @@ export default function Locations() {
     }
   };
 
+  // A main group without an automatic member gets one from the card.
+  const [addingAuto, setAddingAuto] = useState(false);
+  const addAuto = async () => {
+    setAddingAuto(true);
+    try {
+      await api.addAutoGroup(t("loc.autoName"));
+      refresh();
+      toast.ok(t("loc.autoAdded"));
+    } catch (e) {
+      toast.fail(e);
+    } finally {
+      setAddingAuto(false);
+    }
+  };
+
   // Show the current line: clear filters that hide it, open its group,
   // scroll to it and highlight it for a moment.
   const listRef = useRef<HTMLDivElement>(null);
@@ -555,6 +570,20 @@ export default function Locations() {
               </span>
             )}
           </button>
+        )}
+        {!auto && group && members.length >= 2 && (
+          <div className="card flex w-full items-center gap-4 p-5" data-auto-add>
+            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-fg/[0.06] text-muted">
+              <Sparkles size={18} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <div className="text-[15px] font-semibold">{t("home.auto")}</div>
+              <div className="text-[12px] text-muted">{t("loc.autoBody")}</div>
+            </div>
+            <button className="btn-ghost shrink-0" aria-label={t("loc.autoAddLabel")} disabled={addingAuto} onClick={addAuto}>
+              {t("loc.autoAdd")}
+            </button>
+          </div>
         )}
         {subGroups.map((name) => {
           const g = status?.groups?.find((x) => x.name === name);
