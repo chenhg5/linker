@@ -14,6 +14,7 @@ import (
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
 
@@ -109,6 +110,18 @@ func TestRefusedRepeat(t *testing.T) {
 // returns its pre-match verdict for a new connection arriving on the TUN.
 func preMatcher(t *testing.T, y string, opt compile.Options) (func(network, dst string) adapter.PreMatchAction, *closedLog) {
 	t.Helper()
+	b, opts := unstartedBox(t, y, opt)
+	closed := newClosedLog()
+	recordRefusals(b.Router().Rules(), ipv6OffRules(opts), closed)
+	return func(network, dst string) adapter.PreMatchAction {
+		return preMatch(b, compile.TagTUNIn, C.TypeTun, network, "[fdfe:dcba:9876::2]:50000", dst)
+	}, closed
+}
+
+// unstartedBox is the core built, not started, for a small profile with y
+// added: its rules can be checked without listening anywhere.
+func unstartedBox(t *testing.T, y string, opt compile.Options) (*box.Box, option.Options) {
+	t.Helper()
 	p, err := profile.Parse([]byte("mode: rule\nproxies:\n  - {name: hk, type: socks, server: 10.0.0.1, port: 1080}\ngroups:\n  - {name: Proxy, type: select, proxies: [hk]}\n" + y + "rules: [\"DOMAIN-SUFFIX,cn,DIRECT\", \"MATCH,Proxy\"]\n"))
 	if err != nil {
 		t.Fatal(err)
@@ -132,17 +145,19 @@ func preMatcher(t *testing.T, y string, opt compile.Options) (func(network, dst 
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = b.Close() })
-	closed := newClosedLog()
-	recordRefusals(b.Router().Rules(), ipv6OffRules(opts), closed)
-	return func(network, dst string) adapter.PreMatchAction {
-		return b.Router().PreMatch(adapter.InboundContext{
-			Inbound:     compile.TagTUNIn,
-			InboundType: C.TypeTun,
-			Network:     network,
-			Source:      M.SocksaddrFromNetIP(netip.MustParseAddrPort("[fdfe:dcba:9876::2]:50000")),
-			Destination: M.SocksaddrFromNetIP(netip.MustParseAddrPort(dst)),
-		}, nil).Action
-	}, closed
+	return b, opts
+}
+
+// preMatch is the core's verdict, before the handshake, on a connection
+// that came in on inbound from src.
+func preMatch(b *box.Box, inbound, inboundType, network, src, dst string) adapter.PreMatchAction {
+	return b.Router().PreMatch(adapter.InboundContext{
+		Inbound:     inbound,
+		InboundType: inboundType,
+		Network:     network,
+		Source:      M.SocksaddrFromNetIP(netip.MustParseAddrPort(src)),
+		Destination: M.SocksaddrFromNetIP(netip.MustParseAddrPort(dst)),
+	}, nil).Action
 }
 
 // A running core records what IPv6 off refuses among its closed

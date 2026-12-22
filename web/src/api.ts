@@ -1355,6 +1355,8 @@ export const api = {
   // Adds or replaces a group; with old_name, renames that one (what names it follows).
   setGroup: (group: ProfileGroup, opts: { old_name?: string; dry_run?: boolean } = {}) => call<Change>("POST", "/v1/groups/set", { group, ...opts }),
   removeGroup: (name: string, dry_run = false) => call<Change>("POST", "/v1/groups/remove", { name, dry_run }),
+  // An automatic group of the main group's lines, added to it unchosen.
+  addAutoGroup: (name: string, dry_run = false) => call<Change>("POST", "/v1/groups/add-auto", { name, dry_run }),
   linesFrom: (source: string) => call<Change>("POST", "/v1/lines/from", { source }),
   // The last latency per node or group from the daemon (ten minutes), so
   // tests made elsewhere (the menu bar, the CLI, an agent) show here too.

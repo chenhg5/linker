@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api, LinkerError, type ChangeItem, type GroupConfigList, type ProfileGroup } from "../api";
 import { changeText, errorText } from "../errors";
 import { useT, type Key } from "../i18n";
-import { errorMessage, Modal, useToast } from "./ui";
+import { Checkbox, errorMessage, Modal, useToast } from "./ui";
 
 // Policy groups are edited one at a time (#295): the form sends the
 // whole group (POST /v1/groups/set); settings it has no field for
@@ -228,7 +228,7 @@ export function GroupEditor({
               {shown.map((m) => (
                 <li key={m}>
                   <label className="flex cursor-pointer items-center gap-2 px-3 py-1 hover:bg-fg/5">
-                    <input type="checkbox" checked={members.includes(m)} onChange={() => toggle(m)} />
+                    <Checkbox checked={members.includes(m)} onChange={() => toggle(m)} />
                     <span className="min-w-0 truncate">{m}</span>
                     {groups.includes(m) && <span className="shrink-0 rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">{t("grp.isGroup")}</span>}
                     {!["DIRECT", "REJECT"].includes(m) && !groups.includes(m) && !lines.includes(m) && <span className="shrink-0 text-[10px] text-bad">{t("grp.gone")}</span>}
@@ -245,7 +245,7 @@ export function GroupEditor({
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {config.subscriptions.map((s) => (
                   <label key={s} className="flex cursor-pointer items-center gap-1.5">
-                    <input type="checkbox" checked={use.includes(s)} onChange={() => toggleUse(s)} />
+                    <Checkbox checked={use.includes(s)} onChange={() => toggleUse(s)} />
                     {s}
                   </label>
                 ))}

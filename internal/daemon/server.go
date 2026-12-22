@@ -666,6 +666,13 @@ func routes(s *Service) http.Handler {
 		}
 		return s.ProbeGroup(r.Context(), req)
 	})
+	h("POST /v1/groups/add-auto", func(r *http.Request) (any, error) {
+		var req api.GroupAddAuto
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.AddAutoGroup(req)
+	})
 	h("POST /v1/groups/remove", func(r *http.Request) (any, error) {
 		var req api.GroupRemove
 		if err := decode(r, &req); err != nil {

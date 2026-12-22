@@ -1,5 +1,6 @@
 import { AlertTriangle } from "lucide-react";
 import type { ImportSetting, ProfileImportResult } from "../api";
+import { Checkbox } from "./ui";
 import { useT } from "../i18n";
 
 const names = (xs: string[]) => xs.slice(0, 8).join(", ") + (xs.length > 8 ? ` +${xs.length - 8}` : "");
@@ -37,9 +38,8 @@ export function ProfileImportPreview({ result, override, onOverride }: { result:
             const on = override ? override.includes(s.key) : s.overridden;
             return (
               <li key={s.key} className="flex items-start gap-2">
-                <input
-                  type="checkbox"
-                  className="mt-0.5 accent-[rgb(var(--accent))]"
+                <Checkbox
+                  className="mt-0.5"
                   aria-label={t("imp.localTake", { setting: t(`imp.local.${s.key}` as "imp.local.mode") })}
                   checked={on}
                   disabled={!onOverride}

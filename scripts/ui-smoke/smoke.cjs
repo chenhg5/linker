@@ -541,6 +541,16 @@ async function sweep(browser, base, theme, width, shots) {
       await dialog.getByText("Migration fixture", { exact: true }).waitFor();
       await dialog.getByText("The configuration or its index has an invalid format.", { exact: true }).waitFor();
       const radios = dialog.getByRole("radio");
+      if ((await radios.first().evaluate((e) => getComputedStyle(e).appearance)) !== "none") throw new Error("a radio button drawn by the system");
+      // The app's focus ring for keyboard users (this runs in both themes).
+      await radios.first().focus();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
+      const ring = await radios.first().evaluate((e) => {
+        const c = getComputedStyle(e);
+        return { focused: e === document.activeElement, style: c.outlineStyle, width: c.outlineWidth };
+      });
+      if (!ring.focused || ring.style !== "solid" || ring.width !== "2px") throw new Error(`focused radio: ${JSON.stringify(ring)}`);
       if (await radios.count() !== 2 || await radios.nth(1).isEnabled()) throw new Error("unreadable source is selectable or missing");
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
       if (await apply.isEnabled()) throw new Error("migration enabled without preview");
@@ -598,6 +608,47 @@ async function sweep(browser, base, theme, width, shots) {
       await page.reload();
       await page.getByRole("switch").first().waitFor();
       if (await page.getByRole("switch", { name: "Hide the Dock icon when the window is closed", exact: true }).count()) throw new Error("shown off macOS");
+    });
+    current = "Lines: add an automatic group";
+    await step(page, problems, shots, `Lines › Automatic (fastest) › Add, for a main group without one (${theme}, ${width})`, async () => {
+      // The fixture's Proxy has two lines and no automatic member, as an
+      // imported Clash config often has: the card offers one, and adding
+      // it puts a url-test group of those lines first, without choosing it.
+      // The API through the page, which carries the session (UI_SMOKE_WEB).
+      const api = async (method, p, body) => {
+        const r = await page.request.fetch(base + p, { method, headers: { Origin: base }, data: body });
+        if (!r.ok()) throw new Error(`${method} ${p}: ${r.status()} ${await r.text()}`);
+        return r.json();
+      };
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const proxy = async () => (await api("GET", "/v1/status")).groups.find((x) => x.name === "Proxy");
+      try {
+        const before = (await proxy()).selected;
+        await page.goto(`${base}/#locations`);
+        await page.reload();
+        const card = page.locator("main [data-auto-add]");
+        await card.waitFor();
+        if (!(await card.innerText()).includes("Automatic (fastest)")) throw new Error(`card: ${await card.innerText()}`);
+        const sideways = await overflow(page);
+        if (sideways.length) throw new Error(sideways.join("; "));
+        await page.screenshot({ path: path.join(shots, `lines-auto-add-${theme}-${width}.png`) });
+        const add = card.getByRole("button", { name: "Add an automatic group (fastest line)", exact: true });
+        if ((await add.innerText()).trim() !== "Add") throw new Error(`button: ${await add.innerText()}`);
+        await add.click();
+        await until(async () => (await proxy())?.members[0] === "Auto", "Auto first in Proxy");
+        const cfg = (await api("GET", "/v1/groups/config")).groups.find((g) => g.name === "Auto");
+        if (!cfg || cfg.type !== "url-test" || (cfg.proxies || []).join(",") !== "Tokyo 01,US West" || cfg.url || cfg.interval) throw new Error(`Auto: ${JSON.stringify(cfg)}`);
+        if ((await proxy()).selected !== before) throw new Error(`the choice moved from ${before} to ${(await proxy()).selected}`);
+        // The offer gives way to the usual Automatic card, not chosen.
+        await until(async () => (await card.count()) === 0, "the offer gone");
+        const auto = page.locator("main button").filter({ hasText: "Automatic (fastest)" });
+        await auto.first().waitFor();
+        await page.screenshot({ path: path.join(shots, `lines-auto-added-${theme}-${width}.png`) });
+      } finally {
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" }).catch(() => {});
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+      }
     });
     current = "Global shortcut settings (desktop API fixture)";
     await step(page, problems, shots, `Global shortcuts: edit, conflict, clear and unsupported (${theme}, ${width})`, async () => {
@@ -2082,6 +2133,50 @@ async function interactions(browser, base, api, shots) {
         await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
         await page.getByText("Link copied. It contains the subscription's access token", { exact: false }).waitFor();
         if ((await page.evaluate(() => navigator.clipboard.readText())) !== subURL) throw new Error("the clipboard does not hold the subscription's full address");
+        // The address is fetched on click, but the clipboard write must start
+        // within the click: WebKit (the macOS app) refuses a write after an
+        // await, so the app said "Could not copy the link" every time.
+        // Chromium would allow a late write, so this checks the order: with
+        // the address request held, the write is already under way; once it
+        // answers, the clipboard holds the address. A failed request shows
+        // its own error, not a copy failure.
+        const secrets = (u) => u.pathname === "/v1/subscriptions" && u.searchParams.get("secrets") === "true";
+        await page.evaluate(async () => {
+          await navigator.clipboard.writeText("");
+          window.__clipCalls = [];
+          const c = navigator.clipboard;
+          for (const fn of ["write", "writeText"]) {
+            const orig = c[fn].bind(c);
+            c[fn] = (...a) => (window.__clipCalls.push(fn), orig(...a));
+          }
+        });
+        let callsWhileHeld;
+        const holdSecrets = async (route) => {
+          await sleep(800); // well past the click; the answer cannot have come
+          callsWhileHeld = await page.evaluate(() => [...window.__clipCalls]);
+          await route.continue();
+        };
+        await page.route(secrets, holdSecrets);
+        try {
+          await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
+          await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === subURL, "the slow address on the clipboard");
+          if (!callsWhileHeld?.includes("write")) throw new Error(`the clipboard write waited for the address (calls while held: ${JSON.stringify(callsWhileHeld)})`);
+        } finally {
+          await page.unroute(secrets, holdSecrets);
+        }
+        const failSecrets = (route) => route.fulfill({ status: 409, json: { error: "conflict", message: "Smoke: the profile is being changed", retryable: true } });
+        await page.route(secrets, failSecrets);
+        try {
+          await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
+          await page.locator("[data-toast=error]", { hasText: "Smoke: the profile is being changed" }).waitFor();
+          if (await page.getByText("Could not copy the link").count()) throw new Error("a failed request reads as a copy failure");
+        } finally {
+          await page.unroute(secrets, failSecrets);
+        }
+        // That refused request is the point: the browser logs it.
+        const rest = problems.filter((p) => !/status of 409 \(Conflict\)/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
         // QR code: a warning first, the code only after a click, never the
         // address as text; closing the dialog drops it.
         await card.getByRole("button", { name: "Show QR code of Smoke Ovr" }).click();
@@ -2828,6 +2923,140 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: a sidebar dot says what needs a look; deleting asks first and can be undone", async () => {
+      const name = "Smoke Plan";
+      let info = "upload=0; download=95; total=100";
+      let down = false;
+      const srv = http.createServer((_, res) => {
+        if (down) res.writeHead(503);
+        else res.setHeader("subscription-userinfo", info);
+        res.end(down ? "" : lines(["Plan HK 1", "Plan JP 1"], 25300));
+      });
+      await listen(srv);
+      const subs = () => api("GET", "/v1/subscriptions");
+      const update = () => api("POST", "/v1/subscriptions/update", { names: [name] }).catch(() => {});
+      const dots = page.locator("aside [data-sub-dot]");
+      const why = async (want) => {
+        await go("subscriptions");
+        await until(async () => (want ? (await dots.count()) === 1 && (await dots.textContent()).includes(want) : (await dots.count()) === 0), `sidebar dot: ${want || "none"}`);
+      };
+      const dlg = page.locator("[role=dialog]");
+      const trash = page.locator(`main button[aria-label="Delete the subscription ${name} and its lines"]`);
+      try {
+        await api("POST", "/v1/subscriptions/add", { name, url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await why(`${name}: data running low`);
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const at = `${theme} ${width}`;
+            const p = await newPage(browser, base, theme, width, () => `subscription dot ${at}`);
+            try {
+              await p.page.goto(`${base}/#subscriptions`);
+              await p.page.reload(); // the app reads the hash on load
+              const dot = p.page.locator("aside [data-sub-dot]");
+              const adv = p.page.locator("aside button[aria-expanded]");
+              await dot.waitFor();
+              const entry = p.page.locator("aside button", { has: p.page.locator("[data-sub-dot]") });
+              if (!(await entry.innerText()).startsWith("Subscriptions") || !(await entry.getAttribute("title")).includes("data running low")) throw new Error(`${at}: the dot is not on Subscriptions with its reason`);
+              await p.page.locator(`main button[aria-label="Delete the subscription ${name} and its lines"]`).click();
+              const ask = p.page.locator("[role=dialog]");
+              if (!(await ask.innerText()).includes("Its 2 lines go with it")) throw new Error(`${at}: ${await ask.innerText()}`);
+              await p.page.screenshot({ path: path.join(shots, `subscription-delete-${theme}-${width}.png`) });
+              await ask.getByRole("button", { name: "Cancel", exact: true }).click();
+              if (!(await subs()).some((x) => x.name === name)) throw new Error(`${at}: deleted by Cancel`);
+              await adv.click();
+              await until(async () => (await dot.count()) === 1 && (await adv.locator("[data-sub-dot]").count()) === 1 && (await adv.getAttribute("title")).includes("data running low"), `${at}: the dot on the folded Advanced`);
+              await p.page.screenshot({ path: path.join(shots, `subscription-dot-${theme}-${width}.png`) });
+              const wide = await overflow(p.page);
+              if (wide.length) throw new Error(`${at}: ${wide.join(", ")}`);
+              if (p.problems.length) throw new Error(`${at}: ${p.problems.join("; ")}`);
+            } finally {
+              await p.ctx.close();
+            }
+          }
+
+        // Fixed at the provider: gone after an update on the page.
+        info = "upload=0; download=5; total=100";
+        await page.locator(`main button[aria-label="Update ${name} now"]`).click();
+        await until(async () => (await dots.count()) === 0, "the dot goes away with the problem");
+        info = `upload=0; download=5; total=100; expire=${Math.floor(Date.now() / 1000) + 3 * 86400 - 60}`;
+        await update();
+        await why(`${name}: expires in`);
+        info = "upload=0; download=5; total=100";
+        await update();
+        down = true;
+        await update();
+        await update();
+        await why("");
+        await update();
+        await why(`${name}: the last 3 updates failed`);
+
+        // Deleted while the address is down: Undo says so and changes nothing.
+        await trash.click();
+        await dlg.locator("[data-delete-confirm]").click();
+        await until(async () => !(await subs()).some((x) => x.name === name), "deleted");
+        await until(async () => (await dots.count()) === 0, "no dot for a deleted subscription");
+        const undo = page.locator("[data-toast=ok]").getByRole("button", { name: "Undo", exact: true });
+        await undo.click();
+        await page.locator("[data-toast=error]", { hasText: "could not be added back now" }).waitFor();
+        problems.length = 0; // the refused restore is the point here
+        if ((await subs()).some((x) => x.name === name)) throw new Error("added back without its lines");
+
+        // With the address back, Undo brings it and its lines back.
+        down = false;
+        await api("POST", "/v1/subscriptions/add", { name, url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await go("subscriptions");
+        await trash.click();
+        await dlg.locator("[data-delete-confirm]").click();
+        await undo.waitFor();
+        await page.screenshot({ path: path.join(shots, "subscription-delete-undo.png") });
+        await undo.click();
+        await until(async () => (await subs()).find((x) => x.name === name)?.nodes === 2, "back with its lines");
+        await trash.waitFor();
+      } finally {
+        if ((await subs()).some((x) => x.name === name)) await api("POST", "/v1/subscriptions/remove", { names: [name] });
+        srv.close();
+      }
+    });
+
+    await step(page, problems, shots, "Lines: Undo after a switch goes back, unless the line changed since", async () => {
+      const using = async () => (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy").selected;
+      const pick = (member) => api("POST", "/v1/groups/select", { group: "Proxy", member });
+      const undo = page.locator("[data-toast=ok]").getByRole("button", { name: "Undo", exact: true });
+      const row = (n) => page.locator(`main [data-line="${n}"]`);
+      const press = (n) => row(n).click({ position: { x: 12, y: 12 } });
+      try {
+        await pick("Tokyo 01");
+        await go("locations");
+        await press("US West");
+        await until(async () => (await using()) === "US West", "switched");
+        await undo.waitFor();
+        await page.screenshot({ path: path.join(shots, "line-switch-undo.png") });
+        await undo.click();
+        await until(async () => (await using()) === "Tokyo 01", "back on the line before");
+        await page.locator("[data-toast=ok]", { hasText: "Back to" }).waitFor();
+
+        // A second switch takes the first one's Undo away.
+        await until(async () => (await row("Tokyo 01").innerText()).length > 0 && (await undo.count()) === 0, "no Undo of an Undo");
+        await page.reload();
+        await page.waitForSelector("main h1");
+        await press("US West");
+        await undo.waitFor();
+        await until(async () => (await using()) === "US West", "switched again");
+        await page.waitForTimeout(2300); // the page has seen the new choice
+        await press("Tokyo 01");
+        await until(async () => (await using()) === "Tokyo 01", "and back by hand");
+        await until(async () => (await undo.count()) === 1, "one Undo at a time");
+
+        // Changed elsewhere (menu bar, CLI): Undo leaves that choice alone.
+        await pick("DIRECT");
+        await undo.click();
+        await page.locator("[data-toast=info]", { hasText: "changed since" }).waitFor();
+        if ((await using()) !== "DIRECT") throw new Error(`Undo replaced a newer choice: ${await using()}`);
+      } finally {
+        await pick("Tokyo 01");
+      }
+    });
+
     await step(page, problems, shots, "Settings: search by Ctrl+F finds rows by name and by other words, in the folded section too", async () => {
       for (const theme of THEMES)
         for (const width of WIDTHS) {
@@ -2868,6 +3097,64 @@ async function interactions(browser, base, api, shots) {
             await p.ctx.close();
           }
         }
+    });
+
+    await step(page, problems, shots, "Checkboxes, radios and drop-downs are the app's own", async () => {
+      const srv = http.createServer((_, res) => res.end(lines(["Tick 01"], 25200)));
+      await listen(srv);
+      const drop = async () => {
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Tick")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Tick"] });
+      };
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Tick", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const at = `${theme} ${width}`;
+            const p = await newPage(browser, base, theme, width, () => `checkboxes ${at}`);
+            try {
+              await p.page.goto(`${base}/#policies`);
+              await p.page.reload(); // the app reads the hash on load
+              await p.page.locator('main [data-group="Proxy"] button[aria-label="Edit group Proxy"]').click();
+              const dlg = p.page.locator("[role=dialog]");
+              const box = (name) => dlg.locator("label", { hasText: name }).locator("input[type=checkbox]");
+              const tick = box("Smoke Tick");
+              await tick.waitFor();
+              await p.page.screenshot({ path: path.join(shots, `group-editor-${theme}-${width}.png`) });
+              const looks = (el) => el.evaluate((e) => {
+                const c = getComputedStyle(e);
+                return { appearance: c.appearance, bg: c.backgroundColor, outline: c.outlineStyle, w: e.offsetWidth, h: e.offsetHeight };
+              });
+              for (const el of [...(await dlg.locator("input[type=checkbox]").all()), dlg.locator("select").first()])
+                if ((await looks(el)).appearance !== "none") throw new Error(`${at}: a control drawn by the system in the group editor`);
+              // The words are part of the target; the keyboard works too.
+              const was = await tick.isChecked();
+              await dlg.getByText("Smoke Tick", { exact: true }).click();
+              if ((await tick.isChecked()) === was) throw new Error(`${at}: a click on the label does nothing`);
+              await tick.focus();
+              await p.page.keyboard.press("Space");
+              if ((await tick.isChecked()) !== was) throw new Error(`${at}: Space does nothing`);
+              await p.page.keyboard.press("Tab");
+              await p.page.keyboard.press("Shift+Tab");
+              await sleep(200); // colours fade in
+              const ring = await looks(tick);
+              if (ring.outline !== "solid" || ring.w !== 16 || ring.h !== 16) throw new Error(`${at}: focused checkbox ${JSON.stringify(ring)}`);
+              await tick.setChecked(true);
+              await sleep(200);
+              const on = (await looks(tick)).bg;
+              await tick.setChecked(false);
+              await sleep(200);
+              if (on === (await looks(tick)).bg) throw new Error(`${at}: checked looks like unchecked`);
+              const wide = await overflow(p.page);
+              if (wide.length) throw new Error(`${at}: ${wide.join(", ")}`);
+              if (p.problems.length) throw new Error(`${at}: ${p.problems.join("; ")}`);
+            } finally {
+              await p.ctx.close();
+            }
+          }
+      } finally {
+        await drop();
+        srv.close();
+      }
     });
 
     await step(page, problems, shots, "Policy groups: create, rename and delete a group", async () => {
