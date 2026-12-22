@@ -21,7 +21,10 @@ import (
 // IP-ASN data its rules use, and the GeoIP / GeoSite data (geoip-cn,
 // geosite-apple) the compiler adds. Linker downloads all of them to
 // <home>/rulesets and the core loads its copies from there, reloading a
-// file in place when it changes: an update cuts no connection. A set
+// file in place when it changes: an update cuts no connection. A core in
+// the Linker Helper (enhanced mode) does not see such a change: the Helper
+// gives it private copies made when it starts (helper.prepareConfig), so
+// there a rule list with new contents reloads the core (#361). A set
 // Linker has no copy of yet is an empty stand-in, so the core starts at
 // once whatever the network; Linker fetches it in the background (directly,
 // then through its own proxy) and its first copy reloads the core one time.
@@ -170,15 +173,17 @@ func (s *Service) RuleSets() api.RuleSetList {
 // /v1/rulesets/update. A copy is replaced only by a download that checks
 // out; a failure keeps the copy and records the error. The core is
 // reloaded only for a first copy (or a changed format) of a set the
-// config uses: changed contents reload in place.
+// config uses: changed contents reload in place, except in the Linker
+// Helper, whose core starts over for them too (staleSets).
 func (s *Service) UpdateRuleSets(ctx context.Context, req api.RuleSetUpdate) (api.RuleSetUpdateResult, error) {
 	return s.updateRuleSets(ctx, req.Names, req.DryRun, true)
 }
 
 // updateRuleSets is UpdateRuleSets; explicit is false for the background
-// updates, which reload the core only for a set's first copy (replacing
-// its empty stand-in), not for a geo copy in a new format (that waits for
-// the next reload).
+// updates, which reload the core for a set's first copy (replacing its
+// empty stand-in) and, in the Linker Helper, for a rule list's new
+// contents, but not for a geo copy with a new format or, in the Helper,
+// new contents (those wait for the next reload).
 func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, explicit bool) (api.RuleSetUpdateResult, error) {
 	s.mu.Lock()
 	all := s.ruleSetTargets(s.prof)
@@ -210,7 +215,7 @@ func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, expli
 		s.mu.Unlock()
 		if len(first) > 0 && explicit {
 			out.Reload = "would_reload"
-			out.ReloadReason, out.ReloadFor = reloadReason(first), first
+			out.ReloadReason, out.ReloadFor = reloadReason(first, nil), first
 		}
 		return out, nil
 	}
@@ -243,34 +248,92 @@ func (s *Service) updateRuleSets(ctx context.Context, names []string, dry, expli
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	cur := s.ruleSetFiles(s.prof)
 	// A core that is not running loads the copies when it starts.
-	if s.compiledFiles == nil || !s.core.Running() || sameFiles(s.compiledFiles, cur) {
+	if s.compiledFiles == nil || !s.core.Running() {
 		return out, nil
 	}
-	var first []string
+	cur := s.ruleSetFiles(s.prof)
+	stale := s.staleSets(cur)
+	var first, changed []string
 	for _, t := range all {
+		geo := t.kind == "geoip" || t.kind == "geosite"
 		if a, b := s.compiledFiles[t.key], cur[t.key]; a != b && b.Path != "" {
 			// A first copy replaces an empty stand-in: load it now. A geo
 			// copy in a new format waits for the next reload unless asked.
-			geo := t.kind == "geoip" || t.kind == "geosite"
 			if explicit || !geo || a.Path == "" {
 				first = append(first, t.name)
 			}
+		} else if stale[t.key] && (explicit || !geo) {
+			changed = append(changed, t.name)
 		}
 	}
-	if len(first) == 0 {
-		return out, nil // geo copies in a new format wait for the next reload
+	if len(first)+len(changed) == 0 {
+		return out, nil // nothing new, or geo copies that wait for the next reload
 	}
 	if _, err := s.apply(s.prof, false, sum(api.SumRuleListsUpdated, "rule lists downloaded")); err != nil {
 		return out, err
 	}
-	out.Reload, out.ReloadReason, out.ReloadFor = "reloaded", reloadReason(first), first
+	out.Reload, out.ReloadReason, out.ReloadFor = "reloaded", reloadReason(first, changed), append(first, changed...)
 	return out, nil
 }
 
-func reloadReason(first []string) string {
-	return fmt.Sprintf("first copy of %s: the core starts over to load it, which ends open connections; later updates reload in place", strings.Join(first, ", "))
+// reloadReason says why the core starts over: sets that got their first
+// copy, and sets whose new contents the Helper's core cannot load in place.
+func reloadReason(first, changed []string) string {
+	var why []string
+	if len(first) > 0 {
+		why = append(why, fmt.Sprintf("first copy of %s: the core starts over to load it, which ends open connections; later updates reload in place", strings.Join(first, ", ")))
+	}
+	if len(changed) > 0 {
+		why = append(why, fmt.Sprintf("new contents of %s: the core runs in the Linker Helper (enhanced mode) with its own copies, so it starts over to load them, which ends open connections", strings.Join(changed, ", ")))
+	}
+	return strings.Join(why, "; ")
+}
+
+// configSetFiles stats the rule set files cfg loads, by path.
+func configSetFiles(cfg []byte) map[string]os.FileInfo {
+	var c struct {
+		Route struct {
+			RuleSet []struct{ Type, Path string } `json:"rule_set"`
+		} `json:"route"`
+	}
+	_ = json.Unmarshal(cfg, &c)
+	out := map[string]os.FileInfo{}
+	for _, rs := range c.Route.RuleSet {
+		if rs.Type != "local" || rs.Path == "" {
+			continue
+		}
+		if fi, err := os.Stat(rs.Path); err == nil {
+			out[rs.Path] = fi
+		}
+	}
+	return out
+}
+
+// staleSets are the sets in files (cache keys) that the running core loaded
+// and whose file was replaced since. Only a core in the Linker Helper has
+// any: it runs on private copies the Helper made when it started, while a
+// core in this process watches the files and reloads them by itself.
+// Callers hold s.mu.
+func (s *Service) staleSets(files map[string]compile.LocalRuleSet) map[string]bool {
+	sw, ok := s.core.(switcher)
+	if !ok || !sw.Remoted() {
+		return nil
+	}
+	stale := map[string]bool{}
+	for key, f := range files {
+		was, loaded := s.runSetFiles[f.Path]
+		if !loaded {
+			continue
+		}
+		// storeRuleList replaces a file only when its contents change, with
+		// a new file: comparing identity and time needs no reading.
+		now, err := os.Stat(f.Path)
+		if err == nil && !(os.SameFile(was, now) && was.Size() == now.Size() && was.ModTime().Equal(now.ModTime())) {
+			stale[key] = true
+		}
+	}
+	return stale
 }
 
 // fetchRuleSet downloads t and checks it before anything is replaced: not
