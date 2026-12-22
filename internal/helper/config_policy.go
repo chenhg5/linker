@@ -3,6 +3,7 @@ package helper
 import (
 	"errors"
 	"github.com/chenhg5/linker/internal/core"
+	"math"
 	"strings"
 )
 
@@ -190,6 +191,18 @@ func helperConfigShape() *configShape {
 var helperConfigPolicy = helperConfigShape()
 
 func validateHelperConfig(cfg map[string]any) error {
+	if raw, ok := cfg[core.KeyLimits]; ok {
+		if err := validateLimits(raw, cfg); err != nil {
+			return err
+		}
+		rest := make(map[string]any, len(cfg))
+		for k, v := range cfg {
+			if k != core.KeyLimits {
+				rest[k] = v
+			}
+		}
+		cfg = rest
+	}
 	if err := helperConfigPolicy.check(cfg, 0); err != nil {
 		return err
 	}
@@ -271,6 +284,41 @@ func validatePluginOptions(plugin, text string) error {
 		}
 		if key.Len() == 0 || !allowedKeys[key.String()] {
 			return errors.New("helper: unsupported plugin option (file options are not permitted)")
+		}
+	}
+	return nil
+}
+
+// validateLimits checks listeners' speed limits (core.KeyLimits): each
+// names a listener inbound of this config, with down and up (bytes per
+// second) as whole numbers from 1 to core.MaxLimit, and nothing else.
+func validateLimits(raw any, cfg map[string]any) error {
+	limits, ok := raw.(map[string]any)
+	if !ok {
+		return errors.New("helper: invalid speed limits")
+	}
+	inbounds := map[string]bool{}
+	items, _ := cfg["inbounds"].([]any)
+	for _, item := range items {
+		if obj, ok := item.(map[string]any); ok {
+			if tag, ok := obj["tag"].(string); ok && strings.HasPrefix(tag, core.ListenerTagPrefix) {
+				inbounds[tag] = true
+			}
+		}
+	}
+	for tag, v := range limits {
+		if !inbounds[tag] {
+			return errors.New("helper: speed limit for an unknown listener")
+		}
+		lim, ok := v.(map[string]any)
+		if !ok || len(lim) == 0 {
+			return errors.New("helper: invalid speed limit")
+		}
+		for key, rate := range lim {
+			n, ok := rate.(float64)
+			if (key != "down" && key != "up") || !ok || n != math.Trunc(n) || n < 1 || n > core.MaxLimit {
+				return errors.New("helper: invalid speed limit")
+			}
 		}
 	}
 	return nil

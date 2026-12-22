@@ -28,6 +28,15 @@ become filesystem inputs. TLS/SSH/certificate and rule-set input paths still
 pass through the existing input authorization/private-copy machinery; remote
 rule sets' `initial_path` is an input too.
 
+Linker's own root key `linker_limits` (listener speed caps, taken out before
+the config reaches sing-box) has a strict shape: an object keyed by inbound
+tags that exist and start with `listener:` (the main port cannot be capped),
+each value an object with only `down` and/or `up`, whole numbers of bytes per
+second from 1 to 12.5 GB/s (100 Gbit/s). Anything else refuses the config. A
+Helper that accepts it says so in `/info` (`features: ["limits"]`); Linker
+checks that feature, not the Helper's revision, before sending caps, and
+starts without them, with a warning, on a Helper without it.
+
 Shadowsocks accepts only the built-in `obfs-local` and `v2ray-plugin` options
 reviewed here. SIP003 options have an independent key allow-list and a 64 KiB
 limit, including escaped key/separator handling. In particular `cert` becomes

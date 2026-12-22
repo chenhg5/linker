@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.6.0
+
+**Downloads.**
+- **Windows:** [`Linker_v0.6.0_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.6.0/Linker_v0.6.0_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.6.0_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.6.0/Linker_v0.6.0_macos.dmg)
+- **Android:** [`Linker_v0.6.0_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.6.0/Linker_v0.6.0_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.6.0_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.6.0_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.6.0_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.6.0_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.6.0_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.6.0_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.6.0_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release adds speed limits for proxy ports, and says what is wrong when Linker does not open on Windows.
+
+- **Speed limits per proxy port:** each extra port (Settings, Advanced network, Listeners) can have a download and an upload cap in Mbit/s, shared by everything that uses the port. With a single line, cap the port your downloads use and the others keep their share. Changing or removing a cap does not cut open connections; a cap added to a port that had none applies to new ones. It is a cap, not a priority: the main port and enhanced mode are not capped. With enhanced mode on, it needs this version's Linker Helper, which updates with Linker. Command line: `linker listener add ... --limit-down 20 --limit-up 5`.
+- **Windows, command-line tool opened by double-click:** it used to flash and close. It now says that it is the command-line tool and which file is the app.
+- **Windows without WebView2:** Linker could start without showing a window. It now says that Microsoft WebView2 is missing and offers the download.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.6.0_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.6.0/Linker_v0.6.0_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.6.0_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.6.0/Linker_v0.6.0_macos.dmg)
+- **安卓：** [`Linker_v0.6.0_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.6.0/Linker_v0.6.0_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.6.0_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.6.0_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.6.0_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.6.0_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.6.0_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.6.0_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.6.0_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版可以给每个代理端口限速；Windows 上打不开时，也会说明原因。
+
+- **每个代理端口单独限速：** 额外的代理端口（设置 → 高级网络 → 监听端口）可以各自设下载和上传上限，单位 Mbit/s，由走这个端口的所有连接共用。只有一条线路时，把下载用的端口限住，其他端口就不会被占满。修改或取消上限不会断开已有连接；给原来不限速的端口新加上限，对新连接生效。这是限速，不是优先级；主端口和增强模式的流量不受限制。开着增强模式时，需要这一版的 Linker Helper，它会随 Linker 一起更新。命令行：`linker listener add ... --limit-down 20 --limit-up 5`。
+- **Windows 双击命令行工具：** 以前黑窗口一闪而过，现在会说明这是命令行工具，以及桌面版该下载哪个文件。
+- **Windows 缺少 WebView2：** 以前 Linker 可能启动了却没有窗口，现在会提示缺少 Microsoft WebView2，并提供下载。
+
 ## v0.5.5
 
 **Downloads.** `Linker_v0.5.5_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.5.5_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.5.5_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.5.5_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.5.5_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.5.5_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.5.5_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.

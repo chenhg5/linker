@@ -709,7 +709,10 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		// A Helper of another version may not know Linker's
 		// load-balance and fallback outbounds; url-test stands in until
 		// it is updated.
-		NoLinkerGroups: !s.mobile() && s.wantRemote(p) && hasLinkerGroups(r) && s.helperState() != "ready"})
+		NoLinkerGroups: !s.mobile() && s.wantRemote(p) && hasLinkerGroups(r) && s.helperState() != "ready",
+		// A Helper that does not read speed limits would refuse them:
+		// they wait, with a warning, until it is updated.
+		NoLimits: !s.mobile() && hasLimits(p) && s.wantRemote(p) && !s.helperHas(core.FeatureLimits)})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -1084,6 +1087,19 @@ func (s *Service) effectiveProfile(p *profile.Profile) *profile.Profile {
 	c := p.Clone()
 	c.TUN = false
 	return c
+}
+
+// hasLimits says whether a listener of p has a speed limit.
+func hasLimits(p *profile.Profile) bool {
+	return slices.ContainsFunc(p.Listeners, func(l profile.Listener) bool { return l.Limit.Any() })
+}
+
+// helperHas says whether the Linker Helper can do feature
+// (core.HelperFeatures). It asks the Helper, not its revision: a Helper
+// changed in other ways keeps a feature it has.
+func (s *Service) helperHas(feature string) bool {
+	v, ok := s.core.(interface{ HelperFeatures() []string })
+	return ok && slices.Contains(v.HelperFeatures(), feature)
 }
 
 // helperState is "ready", "outdated" (answering, but of another Helper

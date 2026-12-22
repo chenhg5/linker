@@ -175,6 +175,10 @@ type Options struct {
 	// url-test, for a core that does not know Linker's own outbounds (an
 	// older Linker Helper).
 	NoLinkerGroups bool
+	// NoLimits leaves listeners' speed limits out (with a warning), for a
+	// core that does not read them (an older Linker Helper): such a core
+	// refuses the config they are in.
+	NoLimits bool
 	// LANGateway, in enhanced mode on a computer, serves LAN devices that
 	// use this computer as their gateway (see LANGateway).
 	LANGateway *LANGateway
@@ -509,6 +513,9 @@ func (c *compiler) run() (*Result, error) {
 	}
 	if len(exp) > 0 {
 		cfg["experimental"] = exp
+	}
+	if limits := c.limits(); len(limits) > 0 {
+		cfg[core.KeyLimits] = limits
 	}
 	c.res.Config = cfg
 	return c.res, nil

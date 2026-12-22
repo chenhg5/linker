@@ -49,8 +49,19 @@ func (s *Service) SetListener(req api.ListenerSet) (api.Change, error) {
 			return err
 		}
 		if i := slices.IndexFunc(p.Listeners, func(x profile.Listener) bool { return x.Name == l.Name }); i >= 0 {
+			if l.Limit == nil {
+				// A client that does not know limits (or a change that
+				// leaves it out) keeps the saved one; {} removes it.
+				l.Limit = p.Listeners[i].Limit
+			}
+			if !l.Limit.Any() {
+				l.Limit = nil
+			}
 			p.Listeners[i] = l
 		} else {
+			if !l.Limit.Any() {
+				l.Limit = nil
+			}
 			p.Listeners = append(p.Listeners, l)
 		}
 		return nil

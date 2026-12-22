@@ -320,6 +320,7 @@ listeners:
   - {name: game, type: socks, listen: 0.0.0.0:7921, policy: Auto,          # everything via Auto
      users: [{username: me, password: secret}]}
   - {name: plain, type: http, listen: 127.0.0.1:7922}                      # the main rules
+  - {name: downloads, type: mixed, listen: 127.0.0.1:7923, limit: {down: 20, up: 5}}  # at most 20/5 Mbit/s
 sub_rules:
   work:
     - DOMAIN-SUFFIX,corp.example.com,DIRECT
@@ -349,6 +350,42 @@ rules:
   with `***` keeps the saved password.
 - `rules` or `policy`, not both. `rules` names a table of `sub_rules`; `policy` a node, group,
   `DIRECT` or `REJECT`.
+- `limit`: a speed cap in Mbit/s, `down` toward the port's clients and `up` from them, each
+  optional (0.1 to 100000; left out or 0: no cap that way). See [Speed limits](#speed-limits).
+
+### Speed limits
+
+A listener's `limit` caps all of its connections together, TCP and UDP, not each connection: with
+`limit: {down: 20}`, ten downloads through the port share 20 Mbit/s, and a download through another
+port or the main port is not slowed by them. So with one line, a downloader on its own port leaves
+room for everything else.
+
+What it is not:
+
+- A cap, not priorities: bandwidth a capped port leaves unused is not lent to it, and an uncapped
+  port gets no guaranteed share.
+- Only listeners: the main port (`listen`, `socks_listen`, `http_listen`) and traffic taken by
+  enhanced mode are never capped.
+- Measured at this computer, before the line: a line's own overhead (encryption, framing) is not
+  counted, so the line carries slightly more than the cap.
+- Smooth on average, over about a tenth of a second: a short burst can pass ahead of the cap. UDP
+  waits at most 200 ms for its turn; packets beyond that are dropped rather than delayed further,
+  so games and calls on a capped port see loss instead of a growing delay.
+- Capped connections take a plain copy path (connections of ports without a cap keep the fast
+  kernel paths); a capped port is capped anyway.
+
+Changing a cap applies to the port's open connections at once, without cutting them. Adding a cap
+to a port that had none applies to its new connections; open ones keep going uncapped until they
+end. In enhanced mode, where the Linker Helper runs the core, a change of caps restarts the core
+when the configuration uses local rule files (the Helper copies them afresh on every start), which
+cuts open connections as any other change does.
+
+A Linker Helper older than this feature cannot apply caps: Linker then starts without them and
+warns ("speed limit not applied: the Linker Helper is older than this Linker") until the Helper is
+updated (Update now on Home, or `linker helper update`).
+
+`linker listener add --name downloads --listen 127.0.0.1:7923 --limit-down 20 --limit-up 5` sets a
+cap (Mbit/s; `0` for no cap that way); without `--limit-down` and `--limit-up` the saved cap stays.
 
 `sub_rules` are named rule tables in the syntax of `rules`: any rule type, `RULE-SET`, `AND`/`OR`/`NOT`,
 and `SUB-RULE` into another table (no loops, at most 8 tables deep). `MATCH` may only be last. A

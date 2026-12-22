@@ -324,6 +324,14 @@
 "loc.clearSearch" = "清除搜尋";
 "loc.current" = "目前";
 "loc.currentVia" = "經由 {chain}";
+"loc.del.all" = "這是你的全部線路。在新增線路之前，流量會直連，不走代理。";
+"loc.del.body" = "它們也會從策略組裡移除；只指向它們的應用程式、網站或裝置規則會一併刪除。刪除前會先儲存復原點（在「設定備份」裡可以還原）。";
+"loc.del.confirm" = "刪除";
+"loc.del.failed" = "手動新增的線路裡，有 {n} 條上次測速沒連通。如果全都連不通，先檢查一下網路。";
+"loc.del.failedAction" = "刪除這些線路…";
+"loc.del.one" = "刪除 {name}";
+"loc.del.title" = "刪除 {n} 條線路？";
+"loc.del.title1" = "刪除 {name}？";
 "loc.directNow" = "還沒有使用任何線路：現在是直連";
 "loc.directNowHint" = "點下面任意一條線路（或「最快」）就會經過它上網。";
 "loc.exitNow" = "目前出口";
@@ -932,6 +940,7 @@
 "sub.customized" = "已設定過濾或改名";
 "sub.day" = "{n} 天前";
 "sub.defaultName" = "訂閱";
+"sub.delete" = "刪除訂閱 {name} 和它的線路";
 "sub.edit" = "編輯 {name}";
 "sub.empty" = "還沒有訂閱";
 "sub.emptyBody" = "填入服務商的訂閱連結。Clash、base64 和普通連結列表都支援。";

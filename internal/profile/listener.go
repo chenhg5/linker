@@ -3,6 +3,7 @@ package profile
 import (
 	"fmt"
 	"maps"
+	"math"
 	"net"
 	"regexp"
 	"slices"
@@ -50,6 +51,35 @@ type Listener struct {
 	// Policy sends every connection of this listener to one proxy, group,
 	// DIRECT or REJECT.
 	Policy string `yaml:"policy,omitempty" json:"policy,omitempty"`
+	// Limit caps the listener's speed; nil: no limit.
+	Limit *ListenerLimit `yaml:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListenerLimit is a listener's speed limit in Mbit/s: Down toward its
+// clients, Up from them, each shared by all its connections (TCP and UDP)
+// together. 0 or left out: that direction has no limit. A cap, not a
+// priority: it does not lend unused bandwidth to other ports, and neither
+// the main port nor enhanced mode is capped.
+type ListenerLimit struct {
+	Down float64 `yaml:"down,omitempty" json:"down,omitempty"`
+	Up   float64 `yaml:"up,omitempty" json:"up,omitempty"`
+}
+
+// Limit bounds, in Mbit/s.
+const (
+	MinListenerLimit = 0.1
+	MaxListenerLimit = 100000
+)
+
+// Any says whether a direction has a limit.
+func (l *ListenerLimit) Any() bool { return l != nil && (l.Down > 0 || l.Up > 0) }
+
+// Bytes is the limit in bytes per second, 0 for no limit.
+func (l *ListenerLimit) Bytes() (down, up int64) {
+	if l == nil {
+		return 0, 0
+	}
+	return int64(l.Down * 1e6 / 8), int64(l.Up * 1e6 / 8)
 }
 
 // ListenerUser is a username and password a listener asks for. The
@@ -162,6 +192,16 @@ func (p *Profile) checkListeners(policies map[string]string) []error {
 		for j, u := range l.Users {
 			if u.Username == "" || u.Password == "" {
 				errs = append(errs, fmt.Errorf("%s: users[%d] needs a username and a password", where, j))
+			}
+		}
+		if l.Limit != nil {
+			for _, d := range []struct {
+				name string
+				v    float64
+			}{{"down", l.Limit.Down}, {"up", l.Limit.Up}} {
+				if d.v != 0 && (d.v < MinListenerLimit || d.v > MaxListenerLimit || math.IsNaN(d.v)) {
+					errs = append(errs, fmt.Errorf("%s: limit %s %g Mbit/s, want %g to %g (or none)", where, d.name, d.v, float64(MinListenerLimit), float64(MaxListenerLimit)))
+				}
 			}
 		}
 		switch {

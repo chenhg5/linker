@@ -6,6 +6,7 @@ import (
 	"net"
 	"slices"
 
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/profile"
 )
 
@@ -130,6 +131,25 @@ func (c *compiler) listenerInbounds() ([]any, error) {
 		c.warn("%s", w)
 	}
 	return ins, nil
+}
+
+// limits are the listeners' speed limits by inbound tag (core.KeyLimits),
+// in bytes per second; none for a core that cannot read them (NoLimits),
+// with a warning.
+func (c *compiler) limits() map[string]core.Limit {
+	out := map[string]core.Limit{}
+	for _, l := range c.r.Listeners {
+		if !l.Limit.Any() {
+			continue
+		}
+		if c.opt.NoLimits {
+			c.warn("listener %s: speed limit not applied: the Linker Helper is older than this Linker; update it (Update now on Home, or linker helper update)", l.Name)
+			continue
+		}
+		down, up := l.Limit.Bytes()
+		out[profile.ListenerTag(l.Name)] = core.Limit{Down: down, Up: up}
+	}
+	return out
 }
 
 // inboundsWith are the tags of the inbounds IN-PORT or IN-TYPE match:
