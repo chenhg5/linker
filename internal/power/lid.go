@@ -1,6 +1,8 @@
 package power
 
 import (
+	"crypto/rand"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -64,7 +66,18 @@ func (m *LidManager) Acquire() (*LidLease, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.next++
+	// A fresh identity on every connection also prevents stale cleanup
+	// crossing a Helper restart (a per-process counter would repeat).
+	var idBytes [8]byte
+	for {
+		if _, err := rand.Read(idBytes[:]); err != nil {
+			return nil, err
+		}
+		m.next = binary.BigEndian.Uint64(idBytes[:])
+		if m.next != 0 {
+			break
+		}
+	}
 	l := &LidLease{manager: m, done: make(chan struct{}), id: m.next}
 	if on {
 		l.state.Reason = "already_disabled" // Never take ownership of another program's setting.
