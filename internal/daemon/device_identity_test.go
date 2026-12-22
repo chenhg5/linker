@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"errors"
 	"net/netip"
 	"net/url"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/helperrev"
+	"github.com/chenhg5/linker/internal/netinfo"
 )
 
 func TestMACDeviceDoesNotBorrowAnotherDHCPLeasesName(t *testing.T) {
@@ -45,7 +47,7 @@ type capableDeviceHelper struct{ versionedHelperCore }
 
 func (capableDeviceHelper) HelperDeviceMACIdentity() bool { return true }
 
-func TestOldHelperMACStartsAndRefreshesWithoutRevisionGate(t *testing.T) {
+func TestOldHelperMACStartsWithoutRevisionGate(t *testing.T) {
 	s, revision, starts := newStaleService(t, true, "old")
 	ip := netip.MustParseAddr("198.51.100.20")
 	mac := "02:00:00:00:00:01"
@@ -58,27 +60,8 @@ func TestOldHelperMACStartsAndRefreshesWithoutRevisionGate(t *testing.T) {
 	if err != nil || !strings.Contains(string(cfg), ip.String()+"/32") || strings.Contains(string(cfg), "source_mac_address") {
 		t.Fatal(string(cfg), err)
 	}
-	before := *starts
-	delete(table, ip)
-	newIP := netip.MustParseAddr("198.51.100.21")
-	table[newIP] = mac
-	s.refreshDeviceBindings()
-	if *starts != before+1 || !slices.Equal(s.runDeviceFallback[mac], []string{newIP.String() + "/32"}) {
-		t.Fatal("address change was not refreshed", s.runDeviceFallback)
-	}
-	table[netip.MustParseAddr("198.51.100.99")] = "02:00:00:00:00:99"
-	unchanged := *starts
-	s.refreshDeviceBindings()
-	if *starts != unchanged {
-		t.Fatal("unrelated neighbor churn reloaded core")
-	}
-	delete(table, newIP)
-	s.refreshDeviceBindings()
-	if len(s.runDeviceFallback[mac]) != 0 {
-		t.Fatal("unknown MAC retained old IP")
-	}
 	p := s.prof.Clone()
-	p.SubRules = map[string][]string{"devices": {"NOT,((SRC-MAC," + mac + ")),DIRECT"}}
+	p.SubRules = map[string][]string{"devices": {"NOT,((SRC-MAC,02:00:00:00:00:ff)),DIRECT"}}
 	if _, _, _, err := s.build(p); err != nil {
 		t.Fatal("nested unknown MAC prevents starting", err)
 	}
@@ -93,6 +76,79 @@ func TestOldHelperMACStartsAndRefreshesWithoutRevisionGate(t *testing.T) {
 	_, _, cfg, err = s.build(s.prof)
 	if err != nil || s.builtDeviceFallback != nil || !strings.Contains(string(cfg), "source_mac_address") {
 		t.Fatal("capable different-revision Helper downgraded", err)
+	}
+}
+
+func TestOldHelperMACFallbackSurvivesFlappingAndBatchesAdditions(t *testing.T) {
+	s, _, starts := newStaleService(t, true, "old")
+	s.usage.noLocals = true
+	network := netinfo.Snapshot{Interface: "test0", Gateway: netip.MustParseAddr("192.0.2.1")}
+	s.setNetwork(network)
+	mac := "02:00:00:00:00:01"
+	ip := netip.MustParseAddr("198.51.100.20")
+	v6 := netip.MustParseAddr("2001:db8::20")
+	table := map[netip.Addr]string{ip: mac, v6: mac}
+	var readErr error
+	s.readNeighbors = func() (map[netip.Addr]string, error) { return table, readErr }
+	if _, err := s.RouteDevice(api.DeviceRoute{MAC: mac, Via: "direct"}); err != nil {
+		t.Fatal(err)
+	}
+	before := *starts
+	now := time.Unix(1000, 0)
+	s.deviceFallbackAt = now
+	for i := 0; i < 6; i++ {
+		delete(table, ip)
+		delete(table, v6)
+		s.refreshDeviceBindingsAt(now.Add(time.Duration(2*i+1) * time.Second))
+		table[ip], table[v6] = mac, mac
+		s.refreshDeviceBindingsAt(now.Add(time.Duration(2*i+2) * time.Second))
+	}
+	readErr = errors.New("neighbor table temporarily unavailable")
+	s.refreshDeviceBindingsAt(now.Add(13 * time.Second))
+	readErr = nil
+	delete(table, ip)
+	delete(table, v6)
+	newIP := netip.MustParseAddr("198.51.100.21")
+	table[newIP] = mac
+	s.refreshDeviceBindingsAt(now.Add(15 * time.Second))
+	s.refreshDeviceBindingsAt(now.Add(29 * time.Second))
+	if *starts != before {
+		t.Fatal("expiration, read error or early addition reloaded the core")
+	}
+	s.refreshDeviceBindingsAt(now.Add(30 * time.Second))
+	if *starts != before+1 || !slices.Equal(s.runDeviceFallback[mac], []string{ip.String() + "/32", newIP.String() + "/32", v6.String() + "/128"}) {
+		t.Fatal("addition was not batched or disappeared addresses were lost", s.runDeviceFallback)
+	}
+	// Reuse removes the old predicate without waiting for the 30 s window.
+	table[ip] = "02:00:00:00:00:02"
+	s.refreshDeviceBindingsAt(now.Add(31 * time.Second))
+	if *starts != before+2 || slices.Contains(s.runDeviceFallback[mac], ip.String()+"/32") {
+		t.Fatal("takeover was throttled", s.runDeviceFallback)
+	}
+	table[netip.MustParseAddr("198.51.100.99")] = "02:00:00:00:00:99"
+	newerIP := netip.MustParseAddr("198.51.100.22")
+	table[newerIP] = mac
+	s.refreshDeviceBindingsAt(now.Add(32 * time.Second))
+	s.refreshDeviceBindingsAt(now.Add(60 * time.Second))
+	if *starts != before+2 {
+		t.Fatal("unrelated churn or a second early addition reloaded")
+	}
+	s.refreshDeviceBindingsAt(now.Add(61 * time.Second))
+	if *starts != before+3 || !slices.Contains(s.runDeviceFallback[mac], newerIP.String()+"/32") {
+		t.Fatal("next addition did not become live")
+	}
+	// A real network transition clears retained addresses immediately, even
+	// with no SUBNET rule or matching network policy to trigger a reload.
+	clear(table)
+	network.Gateway = netip.MustParseAddr("192.0.2.254")
+	s.setNetwork(network)
+	if *starts != before+4 || len(s.runDeviceFallback[mac]) != 0 {
+		t.Fatal("network change retained old device addresses", s.runDeviceFallback)
+	}
+	s.setNetwork(network)
+	s.refreshDeviceBindingsAt(now.Add(62 * time.Second))
+	if *starts != before+4 {
+		t.Fatal("same network reloaded again")
 	}
 }
 

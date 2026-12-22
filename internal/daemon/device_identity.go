@@ -130,15 +130,48 @@ func deviceMACs(r *profile.Resolved) map[string][]string {
 	}
 	return out
 }
-func (s *Service) deviceFallbackAddresses(wanted map[string][]string) map[string][]string {
+func (s *Service) deviceNetworkKey() string {
+	n, known := s.Network()
+	if !known {
+		return ""
+	}
+	return n.Fingerprint()
+}
+
+func (s *Service) deviceFallbackAddresses(wanted map[string][]string, network string) map[string][]string {
 	out := map[string][]string{}
-	for mac := range wanted {
-		out[mac] = nil
+	var neighbors map[netip.Addr]string
+	if s.runDeviceFallback != nil && network != s.runDeviceNetwork {
+		// Do not carry a cached snapshot across a network transition.
+		neighbors = s.confirmedDeviceNeighbors()
+	} else {
+		neighbors = s.deviceNeighbors()
 	}
 	locals := s.usage.localAddrs()
-	for ip, mac := range s.deviceNeighbors() {
+	for mac := range wanted {
+		out[mac] = nil
+		if network != s.runDeviceNetwork {
+			continue
+		}
+		// An expired neighbor entry is not a change of device. Keep the
+		// address until a different owner is observed or we leave the network.
+		for _, prefix := range s.runDeviceFallback[mac] {
+			p, err := netip.ParsePrefix(prefix)
+			if err != nil || locals[p.Addr()] {
+				continue
+			}
+			if owner, exists := neighbors[p.Addr()]; exists && owner != mac {
+				continue
+			}
+			out[mac] = append(out[mac], prefix)
+		}
+	}
+	for ip, mac := range neighbors {
 		if _, wanted := out[mac]; wanted && !locals[ip] {
-			out[mac] = append(out[mac], netip.PrefixFrom(ip, ip.BitLen()).String())
+			prefix := netip.PrefixFrom(ip, ip.BitLen()).String()
+			if !slices.Contains(out[mac], prefix) {
+				out[mac] = append(out[mac], prefix)
+			}
 		}
 	}
 	for mac := range out {
@@ -147,8 +180,9 @@ func (s *Service) deviceFallbackAddresses(wanted map[string][]string) map[string
 	return out
 }
 
-// WatchDeviceBindings bounds the lifetime of an old Helper's address fallback.
-// Only changes to a referenced MAC reload it; unrelated LAN churn does not.
+// WatchDeviceBindings updates an old Helper's address fallback. Expiration
+// alone never reloads; additions are batched, but an observed takeover or
+// network change removes the old binding immediately.
 func (s *Service) WatchDeviceBindings(ctx context.Context) {
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
@@ -162,19 +196,37 @@ func (s *Service) WatchDeviceBindings(ctx context.Context) {
 	}
 }
 func (s *Service) refreshDeviceBindings() {
+	s.refreshDeviceBindingsAt(time.Now())
+}
+
+const deviceFallbackInterval = 30 * time.Second
+
+func (s *Service) refreshDeviceBindingsAt(now time.Time) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.runDeviceFallback == nil || !s.core.Running() {
 		return
 	}
-	current := s.deviceFallbackAddresses(s.runDeviceFallback)
-	if maps.EqualFunc(current, s.runDeviceFallback, slices.Equal[[]string]) {
+	network := s.deviceNetworkKey()
+	current := s.deviceFallbackAddresses(s.runDeviceFallback, network)
+	changedNetwork := network != s.runDeviceNetwork
+	if !changedNetwork && maps.EqualFunc(current, s.runDeviceFallback, slices.Equal[[]string]) {
+		return
+	}
+	remove := changedNetwork
+	for mac, prefixes := range s.runDeviceFallback {
+		for _, p := range prefixes {
+			remove = remove || !slices.Contains(current[mac], p)
+		}
+	}
+	if !remove && now.Sub(s.deviceFallbackAt) < deviceFallbackInterval {
 		return
 	}
 	err := s.reloadLocked("device neighbor addresses changed", true)
 	if err != nil {
 		log.Printf("linkerd: could not refresh device address fallback: %v", err)
 	}
+	s.deviceFallbackAt = now
 }
 func (s *Service) confirmedDeviceNeighbors() map[netip.Addr]string {
 	if s.readNeighbors != nil {

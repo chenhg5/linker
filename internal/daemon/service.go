@@ -227,6 +227,9 @@ type subCache struct {
 type Service struct {
 	builtDeviceFallback map[string][]string // last build; nil with native MAC capture
 	runDeviceFallback   map[string][]string // only committed after a successful start
+	builtDeviceNetwork  string
+	runDeviceNetwork    string
+	deviceFallbackAt    time.Time // successful start or fallback refresh, guarded by mu
 	readNeighbors       func() (map[netip.Addr]string, error)
 	logs                *logRing // the latest log lines (logs.go)
 	logState            logState
@@ -693,13 +696,15 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		return nil, nil, nil, errorf(api.CodeUnsupported, "gateway is for Linux routers (OpenWrt): run `linker daemon run` as root there; on a computer use enhanced mode (tun) instead", "gateway mode needs Linux and root")
 	}
 	var deviceFallback map[string][]string
+	deviceNetwork := s.deviceNetworkKey()
 	if _, remote := s.core.(switcher); remote && !s.mobile() && s.wantRemote(p) && hasDeviceMACRules(r) {
 		capable, ok := s.core.(interface{ HelperDeviceMACIdentity() bool })
 		if !ok || !capable.HelperDeviceMACIdentity() {
-			deviceFallback = s.deviceFallbackAddresses(deviceMACs(r))
+			deviceFallback = s.deviceFallbackAddresses(deviceMACs(r), deviceNetwork)
 		}
 	}
 	s.builtDeviceFallback = deviceFallback
+	s.builtDeviceNetwork = deviceNetwork
 	sel := s.startSelections(r)
 	s.overlaySelections(r, sel)
 	s.wantSel = sel

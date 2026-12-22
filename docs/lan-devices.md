@@ -105,12 +105,17 @@ The Helper advertises passive MAC identity capture independently of its
 revision. An older Helper remains usable: the daemon compiles MAC predicates
 (including nested conditions and sub-rule tables) to that device's current
 neighbor addresses, with a warning to update the Helper. No known address is
-an explicit no-match. The daemon checks relevant bindings every second and
-reloads the old Helper when they change; unrelated neighbor changes do not
-reload it. This fallback can briefly interrupt connections when a device
-changes address. An updated Helper matches MACs directly and needs no such
-reload. Cached evidence can lag a change by about a second (plus one refresh
-tick for the old Helper); neither mode is an authentication boundary.
+an explicit no-match. The daemon checks relevant bindings every second.
+An entry merely expiring or temporarily becoming unreadable keeps its last
+known binding on that network, so cache expiration does not cut connections.
+New addresses are batched into at most one reload every 30 seconds; an
+observed IP takeover by another MAC or a network change removes old bindings
+immediately. Unrelated neighbor changes do not reload it. These old-Helper
+reloads can briefly interrupt connections. An updated Helper matches MACs
+directly and needs no such reload. Cached evidence can lag a change by about
+a second (plus one refresh tick for the old Helper); a new address on an old
+Helper may wait 30 seconds. Retained addresses rely on observing a takeover
+or network change; neither mode is an authentication boundary.
 
 Older Helpers omit MAC traffic metadata, so their statistics remain IP-based.
 They may also omit source addresses if they predate the original Devices
