@@ -16,7 +16,7 @@ import (
 
 func TestFilteredHelperInfoAdvertisesDeviceFeature(t *testing.T) {
 	w := httptest.NewRecorder()
-	remote.Handler(&filtered{Core: &fakeCore{}}).ServeHTTP(w, httptest.NewRequest("GET", "/info", nil))
+	remote.Handler(&filtered{Core: &fakeCore{}}).ServeHTTP(w, httptest.NewRequest("POST", "/info", nil))
 	var info struct{ Features []string }
 	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil || !slices.Contains(info.Features, core.FeatureDeviceMAC) {
 		t.Fatal("filtered Helper lost device feature", w.Body.String(), err)
