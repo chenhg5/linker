@@ -545,6 +545,7 @@ export interface NetworkInfo {
   policies: NetworkPolicy[];
 }
 
+export interface GatewayPowerHold { supported: boolean; enabled: boolean; held: boolean; reason?: string; detail?: string }
 export interface LAN {
   allow_lan: boolean;
   running: boolean;
@@ -557,6 +558,7 @@ export interface LAN {
   desktop_gateway?: {
     supported: boolean; enabled: boolean; active: boolean; reason?: string; detail?: string; interface?: string;
     addresses?: { ip: string; netmask: string; prefix: number }[]; dns: boolean; dns_error?: string;
+keep_awake?: GatewayPowerHold; keep_lid_awake?: GatewayPowerHold;
   };
 }
 export interface Device {
@@ -1153,6 +1155,7 @@ export const api = {
   lan: () => call<LAN>("GET", "/v1/lan"),
   routeDevice: (ip: string, via: string) => call<Change>("POST", "/v1/devices/route", { ip, via }),
   setGateway: (enabled: boolean) => call<Change>("POST", "/v1/gateway", { enabled }),
+  setGatewayPower: (settings: { keep_awake?: boolean; keep_lid_awake?: boolean; dry_run?: boolean }) => call<Change>("POST", "/v1/lan/gateway/power", settings),
   setLANGateway: (enabled: boolean) => call<Change>("POST", "/v1/lan/gateway", { enabled }),
   networkAudit: (targets: string[] = [], redact = true) => {
     const q = new URLSearchParams({redact: String(redact)});

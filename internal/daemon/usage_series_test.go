@@ -151,6 +151,8 @@ func TestUsageOldFile(t *testing.T) {
 	}
 	var u usageLog
 	u.load(path)
+	// This fixture tests file compatibility, not physical host addresses.
+	u.noLocals = true
 	if s := u.series(time.Now(), "app", "7d", 10, nil); s.Down != 2 || len(s.Items) != 1 {
 		t.Fatalf("old file: %+v", s)
 	}

@@ -444,6 +444,7 @@
     <string name="chg_device_route">Device %1$s now goes through %2$s (new connections)</string>
     <string name="chg_gateway_on">Router mode on: Linker takes the traffic of every device on %1$s</string>
     <string name="chg_gateway_off">Router mode off: LAN devices are no longer taken</string>
+    <string name="chg_lan_gateway_power">Gateway sleep preferences updated</string>
     <string name="chg_lan_gateway_on">Gateway mode on: LAN devices that use this computer as gateway go through Linker</string>
     <string name="chg_lan_gateway_off">Gateway mode off: LAN devices no longer go through this computer</string>
     <string name="chg_group_selected">%1$s now uses %2$s</string>

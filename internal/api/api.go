@@ -1542,10 +1542,26 @@ type LAN struct {
 	DesktopGateway *DesktopGateway `json:"desktop_gateway,omitempty"`
 }
 
+// GatewayPowerHold separates the saved preference from its live OS lease.
+type GatewayPowerHold struct {
+	Supported bool   `json:"supported"`
+	Enabled   bool   `json:"enabled"`
+	Held      bool   `json:"held"`
+	Reason    string `json:"reason,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+}
+type GatewayPowerSet struct {
+	KeepAwake    *bool `json:"keep_awake,omitempty"`
+	KeepLidAwake *bool `json:"keep_lid_awake,omitempty"`
+	DryRun       bool  `json:"dry_run,omitempty"`
+}
+
 // DesktopGateway is the state of the desktop gateway (setting
 // lan_gateway, kept on this computer).
 type DesktopGateway struct {
-	Supported bool `json:"supported"`
+	KeepAwake    *GatewayPowerHold `json:"keep_awake,omitempty"`
+	KeepLidAwake *GatewayPowerHold `json:"keep_lid_awake,omitempty"`
+	Supported    bool              `json:"supported"`
 	// Enabled is the setting; Active says devices are served now.
 	Enabled bool `json:"enabled"`
 	Active  bool `json:"active"`
