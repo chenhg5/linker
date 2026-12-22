@@ -1,3 +1,4 @@
+import { GoneBadge } from "../components/GoneLine";
 import { useState } from "react";
 import { Check, ChevronDown, Copy, MonitorSmartphone, RefreshCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -214,6 +215,7 @@ export default function Devices() {
               <RouteControl route={d.route} countries={countries} lines={lines} groups={groups} onChange={v => route(d, v)} wrap before={[{ value: "follow", label: t("devices.follow") }, { value: "proxy", label: t("devices.proxy") }, { value: "auto", label: t("apps.fastest"), disabled: countries.length === 0 }]} after={[{ value: "direct", label: t("apps.direct") }, { value: "reject", label: t("sites.r.reject") }]} />
             </div>
             {d.route === "custom" && <p className="mt-2 break-all text-[11px] text-muted">{t("devices.custom")}: {d.policy}</p>}
+            {d.gone && <div className="mt-2"><GoneBadge gone={d.gone} /></div>}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
               <span>{t("devices.lastSeen")} · {seen(d.last_seen)}</span>
               {!!d.recent.length && <button className="flex items-center gap-1 hover:text-fg" aria-expanded={expanded === d.ip} onClick={() => setExpanded(expanded === d.ip ? undefined : d.ip)}>{t("devices.recent")}<ChevronDown size={13} className={expanded === d.ip ? "rotate-180" : ""} /></button>}

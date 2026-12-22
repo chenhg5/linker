@@ -725,6 +725,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		}
 		res.Warnings = append(res.Warnings, text)
 	}
+	// Places naming a line a subscription dropped: they work meanwhile
+	// (Resolved.Gone), but the person should know.
+	res.Warnings = append(res.Warnings, goneWarnings(r.Gone)...)
 	for _, k := range slices.Sorted(maps.Keys(p.Extra)) {
 		res.Warnings = append(res.Warnings, fmt.Sprintf("unknown profile key %q: ignored (a typo, or a setting of a newer Linker; it is kept when the profile is saved)", k))
 	}
@@ -783,7 +786,10 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 	n, known := s.Network()
 	s.netOv = overlayFor(p, n, known, prevOv)
 	safe := !dry && safeOff(s.prof, p)
-	_, res, cfg, err := s.build(p)
+	r, res, cfg, err := s.build(p)
+	if err == nil {
+		err = s.newlyGone(r)
+	}
 	if err != nil {
 		s.netOv = prevOv
 		if safe {
@@ -1608,7 +1614,10 @@ func (s *Service) CheckProfile(yamlText string) (api.Change, error) {
 			return api.Change{}, err
 		}
 	}
-	_, res, _, err := s.build(p)
+	r, res, _, err := s.build(p)
+	if err == nil && yamlText != "" {
+		err = s.newlyGone(r)
+	}
 	if err != nil {
 		return api.Change{}, err
 	}
@@ -1690,6 +1699,26 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 // imported routing fails without any override, nothing is switched off:
 // that error is the configuration's. Callers hold s.mu.
 func (s *Service) fitOverrides(p *profile.Profile) map[string]string {
+	var on []int
+	for i, o := range p.Overrides {
+		if o.On() {
+			on = append(on, i)
+		}
+	}
+	f := false
+	trial := p.Clone()
+	for _, i := range on {
+		trial.Overrides[i].Enabled = &f
+	}
+	// Lines the import itself names but no subscription has now are gone
+	// lines (they work meanwhile); a name only an override brings in that
+	// does not exist does not fit.
+	base := map[string]bool{}
+	if r, err := s.resolve(trial); err == nil {
+		for _, g := range r.Gone {
+			base[g.GoneKey()] = true
+		}
+	}
 	fits := func(q *profile.Profile) error {
 		if errs := q.CheckOverrides(); len(errs) > 0 {
 			return errors.Join(errs...)
@@ -1698,22 +1727,19 @@ func (s *Service) fitOverrides(p *profile.Profile) map[string]string {
 		if len(owner.Clashes) > 0 {
 			return errors.New(owner.Clashes[0].Text)
 		}
-		_, err := s.resolve(applied)
-		return err
-	}
-	var on []int
-	for i, o := range p.Overrides {
-		if o.On() {
-			on = append(on, i)
+		r, err := s.resolve(applied)
+		if err != nil {
+			return err
 		}
+		for _, g := range r.Gone {
+			if !base[g.GoneKey()] {
+				return errors.New(g.Unknown())
+			}
+		}
+		return nil
 	}
 	if len(on) == 0 || fits(p) == nil {
 		return nil
-	}
-	f := false
-	trial := p.Clone()
-	for _, i := range on {
-		trial.Overrides[i].Enabled = &f
 	}
 	if fits(trial) != nil {
 		return nil
@@ -2571,6 +2597,20 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	// What was gone before, and each subscription's lines before, to tell
+	// which places this update leaves without their line.
+	goneBefore := map[string]bool{}
+	if r, err := s.resolve(s.prof); err == nil {
+		for _, g := range r.Gone {
+			goneBefore[g.GoneKey()] = true
+		}
+	}
+	linesBefore := map[string][]string{}
+	for name := range fetched {
+		for _, n := range s.loadSub(name).Nodes {
+			linesBefore[name] = append(linesBefore[name], n.Name, name+"/"+n.Name)
+		}
+	}
 	for _, res := range results {
 		if c, ok := fetched[res.Name]; ok {
 			c.Alerted = s.loadSub(res.Name).Alerted
@@ -2598,6 +2638,20 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 	if len(fetched) > 0 {
 		if _, err := s.apply(s.prof, false, sum(api.SumSubsUpdated, "subscriptions updated")); err != nil {
 			return results, err
+		}
+		if r, err := s.resolve(s.prof); err == nil {
+			var fresh []profile.GoneRef
+			for _, g := range r.Gone {
+				if !goneBefore[g.GoneKey()] {
+					fresh = append(fresh, g)
+				}
+			}
+			for i := range results {
+				if ws := droppedBy(linesBefore[results[i].Name], fresh); len(ws) > 0 {
+					results[i].Warnings = ws
+					s.event("subscription", "%s: dropped %d line(s) the profile names; they use the main group (or reject) until they are back: %s", results[i].Name, len(ws), strings.Join(ws, "; "))
+				}
+			}
 		}
 	}
 	return results, nil

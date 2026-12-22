@@ -1,3 +1,4 @@
+import { GoneBadge } from "../components/GoneLine";
 import { useEffect, useMemo, useState } from "react";
 import { AppWindow, Check, ChevronDown, Layers, Search } from "lucide-react";
 import { api, type AppInfo, type Temporary } from "../api";
@@ -122,6 +123,9 @@ export function RouteControl({
   const isCountry = /^[A-Z]{2}$/.test(route);
   const picked = countries.find((c) => c.code === route);
   const line = route.startsWith("node:") ? lines.find((l) => `node:${l.name}` === route) : undefined;
+  // A line no subscription has now (the entry shows "Line gone"): still
+  // the person's choice, named as written.
+  const goneLine = route.startsWith("node:") && !line ? route.slice(5) : undefined;
   const extra = extras.find((x) => x.value === route);
   const group = route.startsWith("group:") ? route.slice(6) : undefined;
   // The search matches group names, places, line names and nicknames, and
@@ -157,7 +161,7 @@ export function RouteControl({
       {!hideMenu && (
         <button
           ref={p.buttonRef}
-          className={seg(isCountry || !!line || !!extra || !!group)}
+          className={seg(isCountry || !!line || !!goneLine || !!extra || !!group)}
           onClick={p.toggle}
           aria-haspopup="menu"
           aria-expanded={p.open}
@@ -166,7 +170,7 @@ export function RouteControl({
           {isCountry && <Flag code={route} size={14} />}
           {line && <Flag code={line.code} size={14} />}
           {group && <Layers size={13} className="shrink-0" aria-hidden />}
-          <span className="max-w-[9rem] truncate">{extra ? extra.label : group ? group : line ? line.label : isCountry ? picked?.place ?? route : t("apps.country")}</span>
+          <span className="max-w-[9rem] truncate">{extra ? extra.label : group ? group : line ? line.label : goneLine ? goneLine : isCountry ? picked?.place ?? route : t("apps.country")}</span>
           <ChevronDown size={12} />
         </button>
       )}
@@ -452,6 +456,7 @@ export default function Apps() {
                       </div>
                     )}
                   </div>
+                  <GoneBadge gone={a.gone} />
                   {temps.find(`app:${a.name}`) && <TempTag rule={temps.find(`app:${a.name}`)!} onChanged={() => (reload(), temps.reload())} />}
                   <RouteControl
                     route={shown(a)}
