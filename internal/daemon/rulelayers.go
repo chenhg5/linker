@@ -1,6 +1,8 @@
 package daemon
 
 import (
+	"bytes"
+	"encoding/json"
 	"strings"
 	"time"
 
@@ -55,15 +57,18 @@ func (s *Service) startCore(cfg []byte) error {
 	// loaded, at worst one reload too many, never a missed one.
 	setFiles := configSetFiles(cfg)
 	err := s.startWithGateway(cfg)
-	if compile.TUNIPv6Refused(err) {
-		// The system would not give the interface its IPv6 address
-		// (#372): start without it, as on a system without IPv6.
-		if v4, ok, _ := compile.WithoutTUNIPv6(cfg); ok {
-			s.tunNoIPv6 = true
-			s.event("start", "this computer would not give the enhanced-mode interface an IPv6 address (%s); enhanced mode runs with IPv4 only", err.Error()[strings.Index(err.Error(), "set ipv6 address"):])
-			cfg = v4
-			err = s.startWithGateway(cfg)
+	// A start can fail on something the next try can avoid: the stats
+	// API's port, free when it was picked, taken since by another
+	// program; or a system that will not give the interface an IPv6
+	// address (#372). Each try fixes one of them (the rule set files stay
+	// the same).
+	for try := 0; err != nil && try < 4; try++ {
+		next, ok := s.retryConfig(cfg, err)
+		if !ok {
+			break
 		}
+		cfg = next
+		err = s.startWithGateway(cfg)
 	}
 	if err != nil {
 		// A start that failed said why; the Helper watch does not repeat
@@ -136,4 +141,57 @@ func (s *Service) layerOfRule(rule string) string {
 		return ""
 	}
 	return (*m)[rule]
+}
+
+// retryConfig is cfg changed so that a start that failed with err can
+// succeed, or false when err is not one a change can avoid.
+func (s *Service) retryConfig(cfg []byte, err error) ([]byte, bool) {
+	if compile.TUNIPv6Refused(err) {
+		// Start without the interface's IPv6 address, as on a system
+		// without IPv6, and keep to that until Linker restarts.
+		v4, ok, _ := compile.WithoutTUNIPv6(cfg)
+		if !ok {
+			return nil, false
+		}
+		s.tunNoIPv6 = true
+		msg := err.Error()
+		s.event("start", "this computer would not give the enhanced-mode interface an IPv6 address (%s); enhanced mode runs with IPv4 only", msg[strings.Index(msg, "set ipv6 address"):])
+		return v4, true
+	}
+	return s.moveController(cfg, err)
+}
+
+// moveController is cfg with its stats API on a new free port, when err
+// says the start could not listen on the one cfg names; the Service keeps
+// the new address for later builds.
+func (s *Service) moveController(cfg []byte, err error) ([]byte, bool) {
+	var c map[string]any
+	d := json.NewDecoder(bytes.NewReader(cfg))
+	d.UseNumber() // numbers stay as written
+	if d.Decode(&c) != nil {
+		return nil, false
+	}
+	exp, _ := c["experimental"].(map[string]any)
+	clash, _ := exp["clash_api"].(map[string]any)
+	old, _ := clash["external_controller"].(string)
+	if old == "" || !strings.Contains(err.Error(), old) {
+		return nil, false
+	}
+	addr := privateAddr()
+	for addr == old || addr == s.ctrl || addr == s.ctrlTUN {
+		addr = privateAddr()
+	}
+	switch old {
+	case s.ctrl:
+		s.ctrl = addr
+	case s.ctrlTUN:
+		s.ctrlTUN = addr
+	}
+	clash["external_controller"] = addr
+	moved, merr := json.Marshal(c)
+	if merr != nil {
+		return nil, false
+	}
+	s.event("start", "the stats port %s was taken by another program; using %s", old, addr)
+	return moved, true
 }
