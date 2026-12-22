@@ -73,7 +73,7 @@ func updateService(t *testing.T, a *releaseAPI, install func(string) error) (*Se
 	t.Cleanup(func() { version.Version = old })
 	home := t.TempDir()
 	var on bool
-	s, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: a.srv.URL + "/latest", InstallUpdate: install})
+	s, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: a.srv.URL + "/latest", UpdateSums: a.srv.URL + "/fallback", InstallUpdate: install})
 	if err != nil {
 		t.Fatal(err)
 	}
