@@ -463,7 +463,7 @@ function MemberGrid({ g, shown, path, tree, long }: { g: GroupState; shown: stri
                       : m === "DIRECT" || m === "REJECT"
                         ? t("pol.builtin")
                         : subNow
-                          ? `${t("pol.group")} · ${subNow}`
+                          ? `→ ${subNow}`
                           : t("pol.group")}
                     </span>
                   </div>

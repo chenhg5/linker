@@ -10,6 +10,8 @@
 //   UI_SMOKE_DIR  work folder for the daemon home, screenshots and log.json
 //                 (default: a new temporary folder; kept after the run)
 //   UI_SMOKE_SHOTS=all  also screenshot pages that pass
+//   UI_SMOKE_ONLY=<text>  run only the steps whose name contains it, while
+//                 working on one (CI runs them all)
 //   UI_SMOKE_DIST built UI to test (default <repo>/internal/webui/dist)
 //   UI_SMOKE_WEB=1  test the LAN web UI instead (a router: daemon run
 //                 --web-addr): sign in on its login page with a test
@@ -45,6 +47,7 @@ const DIST = path.resolve(process.env.UI_SMOKE_DIST || path.join(ROOT, "internal
 const OUT = process.env.UI_SMOKE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), "linker-ui-smoke-"));
 const ALL_SHOTS = process.env.UI_SMOKE_SHOTS === "all";
 const WEB = process.env.UI_SMOKE_WEB === "1";
+const ONLY = (process.env.UI_SMOKE_ONLY || "").toLowerCase();
 const WEB_PASSWORD = "ui-smoke-password"; // a fixture, not a secret
 
 // Pages in sidebar order (web/src/App.tsx).
@@ -636,6 +639,7 @@ async function sweep(browser, base, theme, width, shots) {
 // step runs one interaction; a failure records a screenshot and the
 // problems the page reported.
 async function step(page, problems, shots, name, fn) {
+  if (ONLY && !name.toLowerCase().includes(ONLY)) return;
   problems.length = 0;
   try {
     await fn();
@@ -2611,7 +2615,7 @@ async function interactions(browser, base, api, shots) {
     await step(page, problems, shots, "Policy groups: groups inside groups open in place, and a line picked there is really used", async () => {
       const saved = await api("GET", "/v1/profile?secrets=true");
       const names = ["🇭🇰 HK 1", "🇭🇰 HK 2", "🇯🇵 JP 1", "🇯🇵 JP 2"];
-      const now = async (n) => (await api("GET", "/v1/groups")).groups.find((g) => g.name === n)?.selected;
+      const now = async (n) => (await api("GET", "/v1/status")).groups.find((g) => g.name === n)?.selected;
       try {
         await api("POST", "/v1/nodes/import", { text: lines(names, 23800) });
         const set = (name, proxies) => api("POST", "/v1/groups/set", { group: { name, type: "select", proxies } });
