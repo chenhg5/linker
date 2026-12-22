@@ -3006,6 +3006,12 @@ rules:
       // Lines exist already, so the guide starts at picking one.
       await page.locator('li[aria-current="step"]', { hasText: "Pick a line" }).waitFor();
       await page.screenshot({ path: path.join(shots, "onboarding-reopened.png") });
+      // The test lines point at closed ports: each says why it failed.
+      await page.getByRole("button", { name: "Test speed", exact: true }).click();
+      await until(async () => (await page.locator("[data-line-failure]").count()) > 0, "a failed line says why");
+      const why = await page.locator("[data-line-failure]").first().innerText();
+      if (!/refused/i.test(why) || /127\.0\.0\.1/.test(why)) throw new Error(`the reason reads: ${why}`);
+      await page.screenshot({ path: path.join(shots, "onboarding-failed.png") });
       await page.getByRole("button", { name: "Skip", exact: true }).click();
       await page.getByRole("heading", { name: "Get started in three steps" }).waitFor({ state: "detached" });
       await go("home");

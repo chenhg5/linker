@@ -134,7 +134,7 @@ func FromClash(p ClashProxy) (*Node, error) {
 	case "vless":
 		n.Type = TypeVLESS
 		n.UUID = p.str("uuid")
-		n.Flow = p.str("flow")
+		n.Flow = strings.TrimSuffix(p.str("flow"), "-udp443")
 		if enc := p.str("encryption"); enc != "" && enc != "none" {
 			// Xray's VLESS encryption (mlkem768x25519plus...): without it
 			// the server refuses every connection.
@@ -284,7 +284,7 @@ func FromClash(p ClashProxy) (*Node, error) {
 			Fingerprint: p.str("client-fingerprint"),
 		}
 		if r := p.sub("reality-opts"); len(r) > 0 {
-			n.TLS.Reality = &Reality{PublicKey: r.str("public-key"), ShortID: r.str("short-id")}
+			n.TLS.Reality = realityOf(r.str("public-key"), r.str("short-id"))
 			if n.TLS.Fingerprint == "" {
 				n.TLS.Fingerprint = "chrome"
 			}
