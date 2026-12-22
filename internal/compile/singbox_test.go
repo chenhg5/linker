@@ -588,20 +588,27 @@ func tunInbound(t *testing.T, m map[string]any) map[string]any {
 	return nil
 }
 
-// isIPv6Reject: the rule refusing public IPv6 (IPv6 off).
-func isIPv6Reject(r map[string]any) bool {
+// isIPv6Reject: a rule refusing public IPv6 (IPv6 off), with its
+// conditions past the first two.
+func isIPv6Reject(r map[string]any) ([]any, bool) {
 	sub, _ := r["rules"].([]any)
-	return r["type"] == "logical" && r["mode"] == "and" && r["action"] == "reject" && len(sub) == 2 &&
-		sub[0].(map[string]any)["ip_version"] == float64(6) &&
-		sub[1].(map[string]any)["ip_is_private"] == true && sub[1].(map[string]any)["invert"] == true
+	if r["type"] != "logical" || r["mode"] != "and" || r["action"] != "reject" || len(sub) < 2 ||
+		sub[0].(map[string]any)["ip_version"] != float64(6) ||
+		sub[1].(map[string]any)["ip_is_private"] != true || sub[1].(map[string]any)["invert"] != true {
+		return nil, false
+	}
+	return sub[2:], true
 }
 
-// IPv6 off: names resolve to IPv4 only; connections to public IPv6 are
-// refused right after DNS hijacking (and the gateway's devices left
-// alone), ahead of every other rule: never sent direct. Private and ULA
-// IPv6 go by the rules. Enhanced mode keeps its IPv6 address so IPv6
-// cannot go around the interface; fake IPs have no IPv6 range. Phones
-// have no IPv6 switch: the setting does not apply there.
+// IPv6 off: names resolve to IPv4 only. Connections to public IPv6 are
+// refused by the very first rule, ahead of sniffing, so that enhanced
+// mode refuses them before answering the handshake (#359); port 53 is
+// left to the DNS hijack, and a second refusal right after it (and the
+// gateway's devices left alone) catches the rest, ahead of every other
+// rule: never sent direct. Private and ULA IPv6 go by the rules. Enhanced
+// mode keeps its IPv6 address so IPv6 cannot go around the interface;
+// fake IPs have no IPv6 range. Phones have no IPv6 switch: the setting
+// does not apply there.
 func TestIPv6Off(t *testing.T) {
 	for _, c := range []struct {
 		name string
@@ -618,26 +625,43 @@ func TestIPv6Off(t *testing.T) {
 				t.Fatalf("strategy %v", s)
 			}
 			rs := rules(m)
-			at := -1
+			var at []int
 			for i, r := range rs {
 				if r["ip_version"] != nil {
 					t.Fatalf("a plain ip_version rule refuses private IPv6 too: %v", r)
 				}
-				if isIPv6Reject(r) {
-					at = i
-					break
+				if _, ok := isIPv6Reject(r); ok {
+					at = append(at, i)
 				}
 			}
-			if at < 0 {
-				t.Fatal("no IPv6 reject rule")
+			if len(at) != 2 || at[0] != 0 {
+				t.Fatalf("IPv6 rejects at %v: %v", at, rs)
 			}
-			for _, r := range rs[:at] {
+			left := func(extra []any) bool {
+				for _, e := range extra {
+					if e := e.(map[string]any); e["source_mac_address"] != nil && e["invert"] == true {
+						return true
+					}
+				}
+				return false
+			}
+			first, _ := isIPv6Reject(rs[0])
+			if len(first) == 0 || first[0].(map[string]any)["port"] != float64(53) || first[0].(map[string]any)["invert"] != true {
+				t.Fatalf("the first rule does not leave port 53 to the DNS hijack: %v", rs[0])
+			}
+			if rs[1]["action"] != "sniff" {
+				t.Fatalf("sniffing does not follow the first refusal: %v", rs[1])
+			}
+			if gw := c.name == "gateway"; left(first) != gw {
+				t.Fatalf("devices left alone refused (gateway %v): %v", gw, rs[0])
+			}
+			for _, r := range rs[1:at[1]] {
 				if r["action"] != "sniff" && r["action"] != "hijack-dns" && r["source_mac_address"] == nil {
-					t.Fatalf("rule before the IPv6 reject: %v", r)
+					t.Fatalf("rule before the second IPv6 reject: %v", r)
 				}
 			}
-			if c.name == "gateway" && rs[at-1]["source_mac_address"] == nil {
-				t.Fatalf("the devices left alone come after the IPv6 reject: %v", rs[:at+1])
+			if c.name == "gateway" && rs[at[1]-1]["source_mac_address"] == nil {
+				t.Fatalf("the devices left alone come after the IPv6 reject: %v", rs[:at[1]+1])
 			}
 			if c.name != "desktop" {
 				tun := tunInbound(t, m)
@@ -662,7 +686,7 @@ func TestIPv6Off(t *testing.T) {
 			t.Fatalf("%q %s: strategy changed", c.y, c.opt.Platform)
 		}
 		for _, r := range rules(m) {
-			if isIPv6Reject(r) {
+			if _, ok := isIPv6Reject(r); ok {
 				t.Fatalf("%q %s: IPv6 refused", c.y, c.opt.Platform)
 			}
 		}
