@@ -45,54 +45,111 @@ control API or its local authenticated browser proxy. Disabling sharing
 restores the profile's `listen` host. If that host is already a wildcard
 or LAN address, adjust it to loopback in Settings to restrict access.
 
-A device choice writes an ordinary `SRC-IP-CIDR` rule, `/32` for IPv4 or
-`/128` for IPv6, at the top of the rule list. This device choice takes
-precedence over existing site, app, category and subnet rules, including
-ad-blocking rules. Global and Direct modes set these rules aside. Choices affect
-new connections; they do not forcibly close existing connections.
-**Follow rules** removes only that device's exact source-address rules;
-it leaves broader subnet and compound rules intact. Rules can also be
-edited on the Rules page or in the profile; the Rules page shows device rules
-in their own section at the top, and other rules cannot be placed above them.
+A device choice uses an ordinary `SRC-MAC` rule when Linker knows the
+MAC from the operating system's neighbor cache. It follows the device across
+address changes and combines its IPv4 and IPv6 traffic. Without a MAC, a
+choice uses `SRC-IP-CIDR` (`/32` or `/128`). Device rules come before site,
+app, category and subnet rules, including ad blocking. Global and Direct
+modes set these rules aside. Choices affect new connections.
+
+Existing IP rules keep their original meaning. The page offers **Tie rule to
+this device** when that address currently has a known MAC. This explicit
+conversion preserves the chosen policy; it refuses if the neighbor identity
+has changed since the page was read. No existing rule is converted silently.
+**Follow rules** removes that MAC's rules (or the exact IP rules when no MAC
+is known), leaving subnet and compound rules intact.
+
+Use the name button beside a device to save a personal label. A label follows
+the MAC; without one, it belongs only to the IP address. Clearing the label
+restores the name supplied by the core or DHCP, or the address. Naming does
+not restart the core.
 
 ```sh
 linker device setup
 linker device list
 linker device route --ip 192.168.1.50 --via direct --dry-run
-linker device route --ip 192.168.1.50 --via direct
-linker device route --ip 192.168.1.50 --via follow
+linker device route --mac 02:00:00:00:00:01 --via direct
+linker device route --ip 192.168.1.50 --mac 02:00:00:00:00:01 --bind --via direct
+linker device route --mac 02:00:00:00:00:01 --via follow
+linker device name --mac 02:00:00:00:00:01 --name TV --dry-run
+linker device name --mac 02:00:00:00:00:01 --name TV
+linker device name --mac 02:00:00:00:00:01 --name ""
 ```
 
-Routes also accept `proxy` (the Home page's proxy group), `auto`, `reject`,
-a country code, or `node:<name>`, as on the Sites page.
+Routes also accept `proxy`, `auto`, `reject`, a country code, `node:<name>`
+or `group:<name>`, as on the Sites page. An explicit MAC works while offline.
+
+## Identity and its limits
+
+Linker reads existing neighbor entries on macOS, Windows and Linux. It sends
+no discovery scans, ARP/NDP probes or reverse DNS queries. Only unambiguous
+six-byte unicast MAC addresses are used. Snapshots are shared for about one second, with one OS reader at a time.
+This computer’s own interface addresses (including TUN) skip client lookup.
+A read failure clears identity instead of retaining an older success.
+Another subnet, an expired or
+incomplete entry, a conflicting address on overlapping networks, or an OS
+read failure means **unknown**. A MAC rule then matches nobody; it never
+falls back to that device's last IP address. The OS cache itself can lag
+network changes, so this is convenient routing, not an authentication or
+access-control boundary. A client can spoof a MAC.
+
+Phones often use a private Wi-Fi MAC. It is normally stable per network on
+iOS, but can rotate or change with privacy settings. A new MAC is a new
+identity: rename it and choose its route again. Linker cannot safely infer
+that two different MACs are the same physical device.
+
+The core captures identity when routing a connection, including when it runs
+in the Helper. Windows supplies its own passive lookup before sing-box's
+native MAC matcher because sing-box's Windows neighbor resolver is a stub.
+The Helper advertises passive MAC identity capture independently of its
+revision. An older Helper remains usable: the daemon compiles MAC predicates
+(including nested conditions and sub-rule tables) to that device's current
+neighbor addresses, with a warning to update the Helper. With no known or
+retained address, the MAC predicate matches nothing. The daemon checks
+relevant bindings every second.
+An entry merely expiring or temporarily becoming unreadable keeps its last
+known binding on that network, so cache expiration does not cut connections.
+New addresses are batched into at most one reload every 30 seconds; an
+observed IP takeover by another MAC or a network change removes old bindings
+immediately. Unrelated neighbor changes do not reload it. These old-Helper
+reloads can briefly interrupt connections. An updated Helper matches MACs
+directly and needs no such reload. Cached evidence can lag a change by about
+a second (plus one refresh tick for the old Helper); a new address on an old
+Helper may wait 30 seconds. Retained addresses rely on observing a takeover
+or network change; neither mode is an authentication boundary.
+
+Older Helpers omit MAC traffic metadata, so their statistics remain IP-based.
+They may also omit source addresses if they predate the original Devices
+feature. The Devices page shows an exact IP rule that currently decides for
+a MAC's address as **Address rule**, with its policy and an explicit bind
+action; choosing Follow on the MAC does not remove that address rule. If a
+device's current addresses have different policies, the page shows Custom and
+lists the address-specific choices.
 
 ## What the list measures
 
-Clients are identified by their normalized source IP. IPv4-mapped IPv6
-addresses are combined with their IPv4 address. Local, loopback, unknown,
-and local enhanced-mode connections are excluded. This is a list of
-proxy users and configured exact device rules, not a scan of the LAN.
-If the core already supplies a device hostname, it is shown; otherwise
-the IP is the name. Linker does not issue discovery scans or reverse DNS
-queries to obtain names. When enhanced mode runs the core in the Helper,
-source metadata requires a Helper built with this feature; an older Helper
-may omit source addresses, in which case those clients cannot be listed.
+The list includes clients with traffic, saved names and device rules, plus
+DHCP leases in router mode. It does not list every neighbor in the cache.
+Local and loopback connections are excluded. IPv4-mapped IPv6 addresses are
+normalized. A MAC entry shows its currently known addresses; an offline MAC
+entry remains editable without claiming its previous address.
 
-Traffic is an additional **devices** dimension in the existing daily
-`stats.json` usage, retained for 90 days with the same sampling, saving
-and pruning schedule. Existing files without that dimension remain
-readable. Data starts accumulating with this feature; older traffic has
-no source attribution. Totals survive app restarts. As with app and line
-usage, connections that overflow the core's closed-history buffer between
-samples, or bytes after the last sample during an abrupt stop, may be
-missed. Unsaved statistics can be lost after a crash.
+Traffic uses stable `mac:<address>` keys in the existing daily `stats.json`
+**devices** dimension. Unknown identities and older usage keep their original
+IP keys. Old IP-only totals stay readable as separate address history; they
+are never retroactively attributed to today's owner of that address. Thus
+new traffic follows one MAC across addresses, while legacy address history
+can still appear beside it. An active connection's accounting identity does
+not change midway through sampling.
 
-Active counts, last seen, and up to five recent connections come from
-live connections and the existing 1,000-closed-request ring. An inactive
-device retained only by usage has no known last-seen time; it is marked
-outside the recent request window. Device rules remain editable when
-idle. DHCP address changes can split one physical device into multiple
-entries, and a reused address can combine different physical devices.
+Usage is retained for 90 days with the existing sampling, saving and pruning
+schedule and survives app restarts. Old files remain readable. As with app
+and line usage, overflowing the closed-history buffer between samples or
+stopping abruptly can lose unsampled bytes; a crash can lose unsaved data.
+
+Active counts, last seen and up to five recent connections use live
+connections and the existing 1,000-closed-request ring. A device retained
+only in usage has no known last-seen time and is marked outside that window.
 
 ## Gateway mode
 
@@ -153,6 +210,93 @@ DHCP: devices keep their own settings until you change them back.
 `router_mode`, `offline`, `public_network`, `no_lan_address`,
 `core_stopped`, `helper_outdated` (the Helper is too old to turn
 forwarding on: `linker helper update`), `forwarding_failed`.
+
+### Keeping the gateway awake
+
+The gateway card has two independent settings, both **off by default**.
+They are saved on this computer, outside imported profiles:
+
+- **Keep this computer awake while it is the gateway** prevents idle system
+  sleep only while the gateway status is active (core running, enhanced mode
+  on, private LAN addresses and forwarding working). The display may sleep.
+  macOS uses a process-bound `caffeinate -i -w` assertion, Windows a system
+  power-request handle, Linux a logind `idle:sleep` inhibitor FD. Linux without
+  logind reports unsupported; a denied inhibitor reports the error without
+  stopping the gateway. This does not override an explicit user sleep request,
+  the power button or a Mac's closed lid. OS policy, critical battery and
+  thermal protection can still force sleep.
+- **Keep this Mac awake with the lid closed while it is the gateway** is
+  macOS-only and separate from idle sleep. It uses the system-wide
+  `pmset disablesleep` switch, through a current Linker Helper. **It can make
+  the Mac hotter and use more battery. Never put a running Mac in a bag.**
+  The warning is shown next to the switch; enabling idle sleep prevention
+  never enables closed-lid operation automatically.
+
+The settings are preferences, not promises that an inhibitor was acquired:
+`linker device gateway status` and the card show `enabled`, `held` and the
+reason when not held. An older Helper reports `helper_outdated` for the
+closed-lid feature; ordinary gateway and idle-sleep control keep working.
+
+```sh
+linker device gateway power --keep-awake true --dry-run
+linker device gateway power --keep-awake true
+linker device gateway power --keep-lid-awake true --dry-run # macOS warning
+linker device gateway power --keep-lid-awake true
+linker device gateway status
+linker device gateway power --keep-lid-awake false --keep-awake false
+```
+
+Turning off the gateway or enhanced mode, stopping the core, or quitting
+Linker releases the holds. The background watcher also releases a hold when
+it notices a lost core or an inactive gateway (within five seconds, apart
+from a bounded health check). Even the update handoff
+that leaves the core running releases the quitting app's power holds.
+Idle inhibitors are process/FD-owned, so a crash releases them as well.
+
+Closed-lid control is an owner-only, connection-bound boolean Helper request.
+The Helper checks that its TUN gateway is active; callers cannot supply a
+command or a pmset setting. It records the original switch in private
+`sleep-backup.json` **before** changing it, then restores it on disconnect,
+turn-off, core/Helper stop, uninstall, or the next Helper start after a crash.
+If another setting already disabled sleep, Linker leaves it alone and says
+`already_disabled`; it does not claim to own that setting. An external change
+back to normal sleep is preserved. A failed restore keeps the recovery record
+and reports an error so it can be retried. As with any shared boolean system
+setting, another program rewriting the same value while Linker owns it cannot
+be distinguished from Linker's value. Do not operate competing sleep tools.
+
+### Preview checks on a Mac
+
+Use **Linker Preview and its Preview Helper only**; leave official Linker alone.
+
+1. Record `pmset -g assertions` and `pmset -g | grep SleepDisabled`
+   (an absent SleepDisabled key means the system default, 0).
+2. With an active Preview gateway, enable only idle-sleep prevention.
+   Check for a `caffeinate` **PreventUserIdleSystemSleep** assertion, then
+   turn it off and check it disappears. Repeat by force-quitting Preview.
+3. Reopen Preview and enable closed-lid control. If SleepDisabled was 0,
+   check it becomes 1; disable it or force-quit Preview and check the
+   original value returns. If it was already 1, Linker must say it left
+   another setting alone. A killed Preview Helper must recover on its next start.
+4. On a hard, ventilated surface, keep a phone browsing through Preview's
+   gateway, close the Mac lid by hand and check connectivity. Reopen it,
+   turn both switches off and confirm the original values. **Never put
+   a running Mac in a bag.**
+
+Power-control work runs outside the daemon mutex. Failed acquisition or
+release backs off from 5 seconds to 5 minutes, reset by a preference,
+gateway or Helper change. An outdated Helper is not asked to acquire again
+until its identity changes. A hung sleep-control endpoint does not hold up
+status requests or core stop. Sleep-recovery errors do not fail core start
+or turn a successful core stop into an error; they remain visible in the
+sleep hold's status.
+
+An unreadable recovery record is set aside as `.bad-<time>`, logged and
+reported as `recovery_unknown`, without guessing/changing the system setting.
+It cannot permanently block the lid switch or uninstall. Check `pmset -g`:
+if SleepDisabled is 1, confirm whether another program owns it before deciding
+to restore normal sleep (`sudo pmset -a disablesleep 0`). A valid record whose
+restore fails is retained for retry.
 
 ### Checking on a real device
 

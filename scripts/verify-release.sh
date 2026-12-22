@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # verify-release.sh checks a published release's packages on this machine:
-# checksums, the version every binary reports, and per platform the
+# checksums, build attestations (each file was built by this repository's
+# release workflow: `gh attestation verify`), the version every binary
+# reports, and per platform the
 # packaging (macOS: notarized DMG and app; Linux: .deb metadata, AppImage
 # contents; Windows: the CLI runs). Every check is run and reported, then
 # the script fails if any of them failed.
@@ -8,6 +10,7 @@
 #   scripts/verify-release.sh v0.3.5                 # download and check
 #   scripts/verify-release.sh v0.3.5 --dir ./dl      # check files already there
 #   scripts/verify-release.sh v0.3.5 --signed false  # no Developer ID build: notarization only warned
+#   scripts/verify-release.sh v0.5.0 --attested false  # a release before attestations: only warned
 #
 # Downloads use the REST API through `gh api` (GH_TOKEN in Actions), never
 # `gh release download`. --repo defaults to $GITHUB_REPOSITORY, then the
@@ -17,14 +20,15 @@ set -u
 
 VERSION=${1:-}
 case "$VERSION" in v[0-9]*.[0-9]*.[0-9]*) ;; *)
-  echo "usage: $0 vX.Y.Z [--dir DIR] [--signed true|false] [--repo OWNER/NAME]" >&2; exit 2 ;;
+  echo "usage: $0 vX.Y.Z [--dir DIR] [--signed true|false] [--attested true|false] [--repo OWNER/NAME]" >&2; exit 2 ;;
 esac
 shift
-DIR="" SIGNED=true REPO=${GITHUB_REPOSITORY:-}
+DIR="" SIGNED=true ATTESTED=true REPO=${GITHUB_REPOSITORY:-}
 while [ $# -gt 0 ]; do
   case "$1" in
     --dir) DIR=$2; shift 2 ;;
     --signed) SIGNED=$2; shift 2 ;;
+    --attested) ATTESTED=$2; shift 2 ;;
     --repo) REPO=$2; shift 2 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
@@ -110,6 +114,24 @@ if have SHA256SUMS; then
       result ok "checksum $f" "matches SHA256SUMS"
     else
       result fail "checksum $f" "SHA256 $got, SHA256SUMS says $want"
+    fi
+  done
+fi
+
+# Attestations: each file was built by this repository's release workflow
+# (the signature's certificate names the repository and the workflow).
+# Without --attested true a missing one is only warned about.
+if [ "$ATTESTED" = true ] && ! gh attestation verify --help >/dev/null 2>&1; then
+  result fail "attestations" "this gh cannot verify attestations (gh attestation verify, gh 2.49 or newer)"
+elif [ "$ATTESTED" = true ] || gh attestation verify --help >/dev/null 2>&1; then
+  for f in $FILES; do
+    have "$f" || continue
+    if out=$(gh attestation verify "$DIR/$f" --repo "$REPO" --signer-workflow "$REPO/.github/workflows/release.yml" 2>&1); then
+      result ok "attestation $f" "built by $REPO's release workflow"
+    elif [ "$ATTESTED" = true ]; then
+      result fail "attestation $f" "$(printf '%s' "$out" | tr '\n' ' ' | cut -c1-160)"
+    else
+      result warn "attestation $f" "none that verifies (--attested false)"
     fi
   done
 fi

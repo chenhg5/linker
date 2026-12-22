@@ -45,6 +45,9 @@ Linker brings desktop controls and agent automation to the same proxy engine. Se
 
 Get packages and `SHA256SUMS` from **[the latest release](https://github.com/chenhg5/linker/releases/latest)**.
 
+To check that a download was built from this repository by its release workflow (from v0.7.0), run `gh attestation verify <file> --repo chenhg5/linker` with the [GitHub CLI](https://cli.github.com/).
+It prints the commit and workflow run the file came from; an error means the file is not one Linker's release workflow built.
+
 | Platform | Package | Getting started |
 | --- | --- | --- |
 | **macOS · Apple silicon & Intel** | `Linker_<version>_macos.dmg` | Open the disk image and drag Linker to Applications. Universal and per-chip ZIPs are also available. |
@@ -128,7 +131,7 @@ Other MCP clients can run `linker mcp` as a stdio server. The [agent setup guide
 | Interface | Entry point |
 | --- | --- |
 | **Discover commands** | `linker schema` lists commands, flags and exit codes as JSON (`--brief` for an index, `--command "node test"` for one); `linker <noun> --help` lists a noun's verbs. |
-| **Explain routing** | `linker route explain --host example.com` shows the matching rule and route. |
+| **Explain routing** | `linker route explain --host example.com` shows the matching rule and route. `linker route check` (Sites › Check) visits Baidu, Bilibili, Google, YouTube, GitHub, ChatGPT and Claude through Linker as it runs and shows each one's latency, the rule the core really matched and the line it left through, with a hint where that looks wrong; only this computer's path through the proxy port ([what it sends](docs/privacy.md)). |
 | **Share nodes** | `linker node share --name "HK 01"` prints a share link; `linker node export --format clash\|singbox\|links` exports nodes. Secrets are placeholders unless `--secrets`. |
 | **Explain DNS** | `linker dns query --name example.com` shows which DNS server answers, what it answers and whether it is a fake IP. |
 | **Edit rules** | `linker rule check --rule ...` validates a rule without saving it; `linker rule set --index N --rule ...` edits one in place; `linker rule types` lists types and policies. |
@@ -186,7 +189,7 @@ make preview-app  # isolated Linker Preview on macOS
 
 For UI development, run `cd web && npm install`, start `linker daemon run` with an isolated `LINKER_HOME`, then use `LINKER_TOKEN=<token from daemon.json> npm run dev`. `make web` rebuilds the embedded UI. Never commit daemon tokens or real profiles.
 
-Release tags trigger [the release workflow](.github/workflows/release.yml). Add release notes to `CHANGELOG.md` before tagging. [The Mac packaging script](scripts/mac-package.sh) creates the packages; Developer ID signing and notarization depend on the configured release secrets. See the workflow for the current signing setup. After publishing, the workflow downloads the packages on Linux, Windows and macOS and checks them ([scripts/verify-release.sh](scripts/verify-release.sh): checksums, versions, `.deb`, `.rpm` and AppImage contents, the `.rpm` installed in a Fedora container, Mac notarization), and its summary lists how long each job waited and ran ([scripts/release-jobs-report.sh](scripts/release-jobs-report.sh): a Mac job that never got a runner says so). When GitHub's macOS machines are busy, a hand-started run can set `mac_runner` to `self-hosted` to build and check the Mac app on a maintainer's Mac registered as a self-hosted runner with the label `linker-release` (only this workflow uses that label; the job removes its temporary keychain afterwards). To check an existing release again, run the workflow by hand with `verify_only`; both scripts also run locally (`scripts/verify-release.sh vX.Y.Z`, `scripts/release-jobs-report.sh <run id>`).
+Release tags trigger [the release workflow](.github/workflows/release.yml). Add release notes to `CHANGELOG.md` before tagging. Before publishing, it attests every file's build provenance (after signing and notarization); when that fails, nothing is published. [The Mac packaging script](scripts/mac-package.sh) creates the packages; Developer ID signing and notarization depend on the configured release secrets. See the workflow for the current signing setup. After publishing, the workflow downloads the packages on Linux, Windows and macOS and checks them ([scripts/verify-release.sh](scripts/verify-release.sh): checksums, attestations, versions, `.deb`, `.rpm` and AppImage contents, the `.rpm` installed in a Fedora container, Mac notarization), and its summary lists how long each job waited and ran ([scripts/release-jobs-report.sh](scripts/release-jobs-report.sh): a Mac job that never got a runner says so). When GitHub's macOS machines are busy, a hand-started run can set `mac_runner` to `self-hosted` to build and check the Mac app on a maintainer's Mac registered as a self-hosted runner with the label `linker-release` (only this workflow uses that label; the job removes its temporary keychain afterwards). To check an existing release again, run the workflow by hand with `verify_only`; both scripts also run locally (`scripts/verify-release.sh vX.Y.Z`, `scripts/release-jobs-report.sh <run id>`).
 
 </details>
 
@@ -205,7 +208,8 @@ Release tags trigger [the release workflow](.github/workflows/release.yml). Add 
 ### LAN devices
 
 Use the **Devices** page to share the HTTP/SOCKS5 proxy with other devices,
-inspect traffic by source IP and choose a per-device route. See
+name devices and choose routes that follow their known MAC across IP changes.
+Unknown identities fall back to IP; private Wi-Fi MACs can rotate. See
 [LAN proxy devices](docs/lan-devices.md) for setup and limitations.
 
 ### Configuration backups

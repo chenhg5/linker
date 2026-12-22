@@ -120,6 +120,8 @@ func (s *Service) forwarding() lanforward.Backend {
 // gateway (and back otherwise). LAN DNS listeners that cannot start (port
 // 53 taken) are dropped rather than fail enhanced mode. Callers hold s.mu.
 func (s *Service) startWithGateway(cfg []byte) error {
+	s.releaseGatewayPowerLocked()
+	defer s.syncGatewayPowerLocked()
 	want := compile.HasLANGateway(cfg)
 	s.lanGW.started, s.lanGW.forwarding, s.lanGW.dnsErr = want, "", ""
 	s.lanGatewayOn.Store(want)
@@ -180,6 +182,7 @@ func (s *Service) localForwarding(want bool) {
 // stopLocalForwarding puts forwarding back when the core stops (the
 // Helper does its own). Callers hold s.mu.
 func (s *Service) stopLocalForwarding() {
+	s.releaseGatewayPowerLocked()
 	s.lanGW.started, s.lanGW.forwarding, s.lanGW.dnsErr = false, "", ""
 	s.lanGatewayOn.Store(false)
 	if err := lanforward.Restore(s.home, s.forwarding()); err != nil {
@@ -193,7 +196,8 @@ func (s *Service) lanGatewayStatus() *api.DesktopGateway {
 		return nil
 	}
 	pl := s.lanGatewayPlanFor(s.prof)
-	out := &api.DesktopGateway{Supported: lanGatewaySupported(), Enabled: pl.want, Reason: pl.reason, Detail: pl.detail, Interface: pl.iface}
+	idle, lid := s.gatewayPowerStatusLocked()
+	out := &api.DesktopGateway{KeepAwake: &idle, KeepLidAwake: &lid, Supported: lanGatewaySupported(), Enabled: pl.want, Reason: pl.reason, Detail: pl.detail, Interface: pl.iface}
 	for _, a := range pl.addrs {
 		mask := net.CIDRMask(a.Bits(), 32)
 		out.Addresses = append(out.Addresses, api.DesktopGatewayAddress{IP: a.Addr().String(), Netmask: net.IP(mask).String(), Prefix: a.Bits()})
@@ -235,6 +239,9 @@ func (s *Service) SetLANGateway(req api.DesktopGatewaySet) (api.Change, error) {
 		return ch, nil
 	}
 	s.st.LANGateway = req.Enabled
+	if !req.Enabled {
+		s.releaseGatewayPowerLocked()
+	}
 	s.saveState()
 	if s.core.Running() {
 		if err := s.reloadLocked(sm.text, true); err != nil {

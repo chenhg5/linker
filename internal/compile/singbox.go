@@ -175,6 +175,10 @@ type Options struct {
 	// url-test, for a core that does not know Linker's own outbounds (an
 	// older Linker Helper).
 	NoLinkerGroups bool
+	// DeviceMACFallback is non-nil only for a Helper without passive MAC
+	// identity capture. Values are the current source-host prefixes; an
+	// empty value is an explicit no-match, never an empty all-client rule.
+	DeviceMACFallback map[string][]string
 	// NoLimits leaves listeners' speed limits out (with a warning), for a
 	// core that does not read them (an older Linker Helper): such a core
 	// refuses the config they are in.
@@ -968,6 +972,17 @@ func (c *compiler) route() (obj, error) {
 			m["ip_cidr"] = rule.Value
 		case profile.RuleSrcIPCIDR:
 			m["source_ip_cidr"] = rule.Value
+		case profile.RuleSrcMAC:
+			if c.opt.DeviceMACFallback == nil {
+				m["source_mac_address"] = rule.Value
+			} else {
+				c.warn("device %s: the Helper lacks MAC identity capture; using current neighbor addresses, refreshed on changes; update the Helper", rule.Value)
+				if ips := c.opt.DeviceMACFallback[rule.Value]; len(ips) > 0 {
+					m["source_ip_cidr"] = ips
+				} else {
+					m["network"], m["invert"] = []string{"tcp", "udp", "icmp"}, true
+				}
+			}
 		case profile.RuleGeoIP:
 			if rule.Value == "private" || rule.Value == "lan" {
 				m["ip_is_private"] = true

@@ -1252,6 +1252,77 @@ type Probe struct {
 	Bad      bool   `json:"bad"`                 // unstable by Linker's thresholds
 }
 
+// RouteCheckRequest is POST /v1/route/check: visit these sites (ids from
+// GET /v1/route/check's sites; none: all) through Linker as it runs now.
+type RouteCheckRequest struct {
+	Sites []string `json:"sites,omitempty"`
+}
+
+// RouteCheck is the result of POST /v1/route/check (and GET, the last
+// one): for each site, how a real visit through Linker's proxy port went,
+// with the rule and the line the core used. It is this computer's own
+// path through the proxy port: not other devices', not rules by app.
+type RouteCheck struct {
+	CheckedAt time.Time          `json:"checked_at,omitzero"`
+	Mode      string             `json:"mode,omitempty"` // rule, global or direct, as it was
+	Results   []RouteCheckResult `json:"results"`
+	// Sites are every site the check knows, for choosing (id, name, host,
+	// category).
+	Sites []RouteCheckSite `json:"sites"`
+}
+
+// RouteCheckSite is one site of the fixed list.
+type RouteCheckSite struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Host     string `json:"host"`
+	Category string `json:"category"` // china, global or ai
+}
+
+// RouteCheckResult is how the visits to one site went.
+type RouteCheckResult struct {
+	RouteCheckSite
+	// Reached: at least one try got an HTTP answer. Status is its code:
+	// any code means reached (a 403 too); whether the service works there
+	// is for service checks (POST /v1/unlock/check) to say.
+	Reached bool `json:"reached"`
+	Status  int  `json:"status,omitempty"`
+	// LatencyMS is the median time to the answer's headers, of the tries
+	// that got one.
+	LatencyMS int `json:"latency_ms,omitempty"`
+	Tries     int `json:"tries"`
+	Failed    int `json:"failed,omitempty"`
+	// Fail is why the last failed try failed: proxy (Linker's port did
+	// not answer), connect, timeout, reset, tls or http; FailText says it
+	// as the core did, when it did (no address, no secret).
+	Fail     string `json:"fail,omitempty"`
+	FailText string `json:"fail_text,omitempty"`
+	// Rule is the profile rule the core matched for the connection (as
+	// written; empty when the core used no rule of the profile, e.g. in
+	// global mode), Layer where it comes from (as in GET /v1/requests).
+	Rule  string `json:"rule,omitempty"`
+	Layer string `json:"layer,omitempty"`
+	// Chain is where the connection went, group first, then the line (or
+	// DIRECT, REJECT), as the core reported it.
+	Chain []string `json:"chain,omitempty"`
+	// Predicted is the line route explain gives for the site offline,
+	// PredictedRule its rule: set when it differs from the real one (Hint
+	// differs), and when the core reported no connection to read the real
+	// one from (Chain empty: a REJECT rule closes the connection before
+	// the core tracks it).
+	Predicted     string `json:"predicted,omitempty"`
+	PredictedRule string `json:"predicted_rule,omitempty"`
+	// PredictedUnsure: rules before it could not be evaluated offline
+	// (route explain's uncertain), so the prediction may be wrong. Set
+	// only with Chain empty: a difference is never hinted from a guess.
+	PredictedUnsure bool `json:"predicted_unsure,omitempty"`
+	// Hint is what looks wrong, as a hint: china_via_line, blocked_direct
+	// or differs (the matched rule or the policy it names is not the
+	// predicted one; another final line only through select groups, since
+	// other group types pick per connection or site); empty for none.
+	Hint string `json:"hint,omitempty"`
+}
+
 // Diagnosis is POST /v1/diagnose: is the slowness the local network
 // (Wi-Fi, mobile data) or the node?
 //
@@ -1548,10 +1619,26 @@ type LAN struct {
 	DesktopGateway *DesktopGateway `json:"desktop_gateway,omitempty"`
 }
 
+// GatewayPowerHold separates the saved preference from its live OS lease.
+type GatewayPowerHold struct {
+	Supported bool   `json:"supported"`
+	Enabled   bool   `json:"enabled"`
+	Held      bool   `json:"held"`
+	Reason    string `json:"reason,omitempty"`
+	Detail    string `json:"detail,omitempty"`
+}
+type GatewayPowerSet struct {
+	KeepAwake    *bool `json:"keep_awake,omitempty"`
+	KeepLidAwake *bool `json:"keep_lid_awake,omitempty"`
+	DryRun       bool  `json:"dry_run,omitempty"`
+}
+
 // DesktopGateway is the state of the desktop gateway (setting
 // lan_gateway, kept on this computer).
 type DesktopGateway struct {
-	Supported bool `json:"supported"`
+	KeepAwake    *GatewayPowerHold `json:"keep_awake,omitempty"`
+	KeepLidAwake *GatewayPowerHold `json:"keep_lid_awake,omitempty"`
+	Supported    bool              `json:"supported"`
 	// Enabled is the setting; Active says devices are served now.
 	Enabled bool `json:"enabled"`
 	Active  bool `json:"active"`
@@ -1626,29 +1713,49 @@ type DeviceList struct {
 	Devices []Device `json:"devices"`
 	Days    int      `json:"days"`
 }
+type DeviceAddressRule struct {
+	IP     string    `json:"ip"`
+	Policy string    `json:"policy"`
+	Route  string    `json:"route"`
+	Gone   *GoneLine `json:"gone,omitempty"`
+}
 type Device struct {
-	IP       string    `json:"ip"`
-	Name     string    `json:"name,omitempty"`
-	Up       int64     `json:"up"`
-	Down     int64     `json:"down"`
-	Active   int       `json:"active"`
-	LastSeen time.Time `json:"last_seen,omitzero"`
-	Recent   []Request `json:"recent"` // at most five; same window as /v1/requests
-	Route    string    `json:"route"`
-	Policy   string    `json:"policy,omitempty"`
-	// Gone: the device's rule names a line that is gone now (Route is
-	// still node:<it>).
-	Gone *GoneLine `json:"gone,omitempty"`
-	// MAC comes from the router's DHCP leases (OpenWrt), which also
-	// give Name when the core knows none.
+	AddressRules []DeviceAddressRule `json:"address_rules,omitempty"`
+	Gone         *GoneLine           `json:"gone,omitempty"`
+	AddressRule  string              `json:"address_rule,omitempty"` // current exact IP rule deciding this MAC row
+	ID           string              `json:"id,omitempty"`
+	Addresses    []string            `json:"addresses,omitempty"`
+	CustomName   bool                `json:"custom_name,omitempty"`
+	Legacy       bool                `json:"legacy,omitempty"`
+	BindMAC      string              `json:"bind_mac,omitempty"`
+	IP           string              `json:"ip"`
+	Name         string              `json:"name,omitempty"`
+	Up           int64               `json:"up"`
+	Down         int64               `json:"down"`
+	Active       int                 `json:"active"`
+	LastSeen     time.Time           `json:"last_seen,omitzero"`
+	Recent       []Request           `json:"recent"` // at most five; same window as /v1/requests
+	Route        string              `json:"route"`
+	Policy       string              `json:"policy,omitempty"`
+	// MAC identifies a device using passive neighbor evidence captured by
+	// the core, or an explicitly saved MAC target. IP-only history stays separate.
 	MAC string `json:"mac,omitempty"`
 }
 
-// DeviceRoute replaces the exact host's SRC-IP-CIDR rules. Follow removes
-// only exact host rules; it preserves broader and compound rules.
+// DeviceRoute chooses SRC-MAC when known, otherwise an exact SRC-IP-CIDR.
+// Bind explicitly converts an existing IP rule; broader rules are preserved.
 type DeviceRoute struct {
+	MAC    string `json:"mac,omitempty"`
+	Bind   bool   `json:"bind,omitempty"` // explicit conversion of an existing exact IP rule
 	IP     string `json:"ip"`
 	Via    string `json:"via"` // follow, proxy, auto, direct, reject, country, node:<name>
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+type DeviceName struct {
+	IP     string `json:"ip,omitempty"`
+	MAC    string `json:"mac,omitempty"`
+	Name   string `json:"name"`
 	DryRun bool   `json:"dry_run,omitempty"`
 }
 

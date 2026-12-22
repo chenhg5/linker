@@ -598,6 +598,13 @@ func routes(s *Service) http.Handler {
 	h("GET /v1/requests/apps", func(r *http.Request) (any, error) { return s.RequestApps(r.URL.Query()) })
 	h("GET /v1/devices", func(r *http.Request) (any, error) { return s.Devices() })
 	h("GET /v1/lan", func(r *http.Request) (any, error) { return s.LAN() })
+	h("POST /v1/lan/gateway/power", func(r *http.Request) (any, error) {
+		var q api.GatewayPowerSet
+		if err := decode(r, &q); err != nil {
+			return nil, err
+		}
+		return s.SetGatewayPower(q)
+	})
 	h("POST /v1/lan/gateway", func(r *http.Request) (any, error) {
 		var req api.DesktopGatewaySet
 		if err := decode(r, &req); err != nil {
@@ -618,6 +625,13 @@ func routes(s *Service) http.Handler {
 			return nil, err
 		}
 		return s.RouteDevice(req)
+	})
+	h("POST /v1/devices/name", func(r *http.Request) (any, error) {
+		var req api.DeviceName
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.NameDevice(req)
 	})
 	h("GET /v1/stats", func(r *http.Request) (any, error) { return s.Usage(r.URL.Query()) })
 	h("GET /v1/stats/series", func(r *http.Request) (any, error) { return s.UsageSeries(r.URL.Query()) })
@@ -788,6 +802,14 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Explain(r.Context(), req)
 	})
+	h("GET /v1/route/check", func(r *http.Request) (any, error) { return s.LastRouteCheck(), nil })
+	h("POST /v1/route/check", func(r *http.Request) (any, error) {
+		var req api.RouteCheckRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.CheckRoutes(r.Context(), req)
+	})
 	h("POST /v1/dns/hosts/set", func(r *http.Request) (any, error) {
 		var req api.DNSHostSet
 		if err := decode(r, &req); err != nil {
@@ -943,7 +965,7 @@ type RunOptions struct {
 // Shutdown stops them and waits.
 func (s *Service) Background(ctx context.Context) {
 	loops := []func(context.Context){s.SampleTraffic, s.TrackRequests, s.WatchNetwork,
-		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.WatchHelper, s.WatchSystemProxy, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.AutoBackupLoop, s.LoadWebDAVSecrets}
+		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.WatchHelper, s.WatchGatewayPower, s.WatchSystemProxy, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.WatchDeviceBindings, s.AutoBackupLoop, s.LoadWebDAVSecrets}
 	if !s.mobile() || s.platform == PlatformAndroid {
 		// The iPhone's VPN learns no process for a connection; Android's
 		// names the app (its package).

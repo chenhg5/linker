@@ -15,10 +15,12 @@ const (
 	SumCoreStopped        = "core.stopped"         //
 	SumCoreStoppedProxy   = "core.stopped_proxy"   // the system proxy was turned off too
 	SumDeviceFollow       = "device.follow"        // ip
+	SumDeviceName         = "device.name"          // device, name
 	SumDeviceRoute        = "device.route"         // ip, via
 	SumGatewayOn          = "gateway.on"           // interfaces
 	SumGatewayOff         = "gateway.off"          //
 	SumLANGatewayOn       = "lan_gateway.on"       //
+	SumGatewayPower       = "lan_gateway.power"    //
 	SumLANGatewayOff      = "lan_gateway.off"      //
 	SumGroupSelected      = "group.selected"       // group, member
 	SumGroupSet           = "group.set"            // name
@@ -114,9 +116,9 @@ var Summaries = map[string][]string{
 	SumAppFollow: {"app"}, SumAppRoute: {"app", "via"},
 	SumConnClosed: {"id"}, SumConnClosedAll: nil,
 	SumCoreStarted: {"listen"}, SumCoreStartedProxy: {"listen"}, SumCoreStopped: nil, SumCoreStoppedProxy: nil,
-	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"},
+	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"}, SumDeviceName: {"device", "name"},
 	SumGatewayOn: {"interfaces"}, SumGatewayOff: nil,
-	SumLANGatewayOn: nil, SumLANGatewayOff: nil,
+	SumLANGatewayOn: nil, SumLANGatewayOff: nil, SumGatewayPower: nil,
 	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"}, SumGroupRenamed: {"name", "to"},
 	SumListenerSet: {"name", "listen"}, SumListenerRemoved: {"name"},
 	SumSubRulesSet: {"name", "count"}, SumSubRulesRemoved: {"name"},

@@ -44,6 +44,9 @@ Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以
 
 從 **[最新版本頁面](https://github.com/chenhg5/linker/releases/latest)** 下載程式與 `SHA256SUMS` 校驗碼檔案。
 
+要確認下載的檔案確實由本儲存庫的發布工作流程建置（v0.7.0 起），可用 [GitHub CLI](https://cli.github.com/) 執行 `gh attestation verify <檔案> --repo chenhg5/linker`。
+通過時會顯示它來自哪個提交與哪次工作流程執行；出錯表示這個檔案不是 Linker 發布工作流程建置的。
+
 | 平台 | 安裝套件 | 使用方式 |
 | --- | --- | --- |
 | **macOS · Apple 晶片與 Intel** | `Linker_<version>_macos.dmg` | 開啟磁碟映像檔，將 Linker 拖入「應用程式」。亦提供通用版與各晶片版本的 ZIP。 |
@@ -123,7 +126,7 @@ claude mcp add linker -- linker mcp
 | 介面 | 入口 |
 | --- | --- |
 | **探索命令** | `linker schema` 以 JSON 列出命令、參數與結束代碼。 |
-| **解釋分流** | `linker route explain --host example.com` 顯示符合的規則與線路。 |
+| **解釋分流** | `linker route explain --host example.com` 顯示符合的規則與線路。`linker route check`（網站 › 檢查）按 Linker 現在的設定實際造訪百度、B 站、Google、YouTube、GitHub、ChatGPT 和 Claude，顯示每個的延遲、實際符合的規則與出口線路，看起來不對時給出提示；只代表本機經代理埠的路徑（[會傳送什麼](docs/privacy.md)）。 |
 | **編輯規則** | `linker rule check --rule ...` 只驗證不儲存；`linker rule set --index N --rule ...` 原地修改一條；`linker rule types` 列出規則類型與可用策略。 |
 | **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的請求記錄，活躍連線帶即時速度；`--q 'github -chrome'` 搜尋時多個詞都要符合、`-詞` 表示排除，`--collapse` 把連續重複的請求合成一列並顯示 ×N；請求頁也一樣，還可以暫停）、`linker request apps`（依應用程式彙總：活躍連線、目前速度和流量，最快的在前；即請求頁的「依應用程式」檢視）、`linker stats show`（按天、按月統計流量，可按 App 或線路看）、`linker network show`（目前網路與生效的網路策略）、`linker event list`，以及 `linker log list` / `linker log tail`（核心和 Linker 的日誌，金鑰已隱藏）。`linker diag export` 匯出一份不含金鑰、可以傳給支援人員的診斷報告；加上 `--profile 15` 還會記錄 Linker 的時間花在哪裡（CPU 占用高或卡住時使用）。 |
 | **檢查實際出口** | `linker node locate` 測量出口國家與城市。 |
@@ -175,7 +178,7 @@ make preview-app  # macOS 上獨立的 Linker Preview
 
 開發介面時執行 `cd web && npm install`，使用獨立的 `LINKER_HOME` 啟動 `linker daemon run`，再以 `LINKER_TOKEN=<daemon.json 中的 token> npm run dev` 啟動前端。`make web` 重新建置內嵌介面。不要提交 daemon token 或真實設定檔。
 
-版本標籤會觸發[發布工作流程](.github/workflows/release.yml)，加上標籤前請更新 `CHANGELOG.md`。[Mac 打包指令碼](scripts/mac-package.sh)產生安裝套件，Developer ID 簽章與公證依賴發布金鑰設定；目前的簽章方式以工作流程為準。發布之後，工作流程會在 Linux、Windows 和 macOS 上下載安裝套件並檢查（[scripts/verify-release.sh](scripts/verify-release.sh)：校驗和、版本號、`.deb` 與 AppImage 內容、Mac 公證），摘要裡列出每個工作排隊和執行的時間（[scripts/release-jobs-report.sh](scripts/release-jobs-report.sh)：Mac 工作沒排到機器時會直接寫明）。要重新檢查已發布的版本，可以手動執行工作流程並勾選 `verify_only`；兩個指令碼也能在本機執行（`scripts/verify-release.sh vX.Y.Z`、`scripts/release-jobs-report.sh <run id>`）。
+版本標籤會觸發[發布工作流程](.github/workflows/release.yml)，加上標籤前請更新 `CHANGELOG.md`。發布前它會為每個檔案產生建置來源證明（在簽章與公證之後），失敗則什麼都不發布。[Mac 打包指令碼](scripts/mac-package.sh)產生安裝套件，Developer ID 簽章與公證依賴發布金鑰設定；目前的簽章方式以工作流程為準。發布之後，工作流程會在 Linux、Windows 和 macOS 上下載安裝套件並檢查（[scripts/verify-release.sh](scripts/verify-release.sh)：校驗和、來源證明、版本號、`.deb` 與 AppImage 內容、Mac 公證），摘要裡列出每個工作排隊和執行的時間（[scripts/release-jobs-report.sh](scripts/release-jobs-report.sh)：Mac 工作沒排到機器時會直接寫明）。要重新檢查已發布的版本，可以手動執行工作流程並勾選 `verify_only`；兩個指令碼也能在本機執行（`scripts/verify-release.sh vX.Y.Z`、`scripts/release-jobs-report.sh <run id>`）。
 
 </details>
 
@@ -186,6 +189,10 @@ make preview-app  # macOS 上獨立的 Linker Preview
 - **不存在絕對保護。** 代理不保證匿名、隱私、安全或任何服務的可存取性。規則錯誤、線路故障、DNS 行為及瀏覽器與作業系統限制都會影響結果。增強模式會改變系統網路；瀏覽器守護存在上文說明的邊界。
 - **保護憑證與資料。** 妥善保管憑證，檢視設定修改，並備份重要設定檔。切換線路或自動關閉受守護分頁可能中斷工作，導致未儲存內容遺失。
 - **依現狀提供。** 軟體依照 [GPL 授權條款](LICENSE)提供，於授權條款規定範圍內不提供擔保。你應對自己的設定方式與使用行為負責。
+
+### 區域網路裝置
+
+在**裝置**頁共享 HTTP/SOCKS5 代理、為裝置命名並選擇線路。已知 MAC 時，名稱、規則和新流量統計跟隨裝置，不隨 IP 變更而拆開；未知時按 IP 顯示。手機的私人 Wi-Fi MAC 可能輪替，舊 IP 規則不會自動轉換。詳見 [裝置與限制](docs/lan-devices.md)。
 
 ## 授權條款
 

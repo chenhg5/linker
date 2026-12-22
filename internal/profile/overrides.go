@@ -529,6 +529,9 @@ func RuleKey(line string) string {
 // IsDeviceRule is a rule for one device: SRC-IP-CIDR of a single address.
 // Device rules always come first.
 func IsDeviceRule(r Rule) bool {
+	if r.Type == RuleSrcMAC {
+		return true
+	}
 	if r.Type != RuleSrcIPCIDR {
 		return false
 	}

@@ -22,6 +22,12 @@ type histMsg struct {
 	// unchanged (Anthropic: thinking blocks must be returned as they came).
 	Raw      json.RawMessage `json:"raw,omitempty"`
 	Provider string          `json:"provider,omitempty"`
+	// Reasoning is an assistant message's reasoning_content (DeepSeek's
+	// and Kimi's thinking), sent back unchanged to the service it came
+	// from, From: DeepSeek refuses a request with tools that leaves it
+	// out of any earlier assistant message. Never shown or logged.
+	Reasoning string `json:"reasoning,omitempty"`
+	From      string `json:"from,omitempty"`
 }
 
 type toolCall struct {
@@ -64,6 +70,9 @@ type reply struct {
 	Text  string
 	Calls []toolCall
 	Raw   json.RawMessage
+	// Reasoning is the reasoning_content the service streamed, kept apart
+	// from Text; From is the service's base URL.
+	Reasoning, From string
 	// Stop: end, tool_use, max_tokens, refusal.
 	Stop  string
 	Usage api.AssistantUsage

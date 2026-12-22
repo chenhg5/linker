@@ -1522,7 +1522,11 @@ func init() {
 			Run: get[api.DeviceList]("/v1/devices"),
 			Human: func(w io.Writer, v any) {
 				for _, d := range v.(api.DeviceList).Devices {
-					fmt.Fprintf(w, "%-39s %-20s %d open  ↑%-9s ↓%-9s %s\n", d.IP, d.Name, d.Active, bytes(d.Up), bytes(d.Down), d.Route)
+					target := d.IP
+					if d.MAC != "" {
+						target = d.MAC
+					}
+					fmt.Fprintf(w, "%-39s %-20s %d open  ↑%-9s ↓%-9s %s\n", target, d.Name, d.Active, bytes(d.Up), bytes(d.Down), d.Route)
 				}
 			},
 		},
@@ -1540,13 +1544,24 @@ func init() {
 			},
 		},
 		{
-			Noun: "device", Verb: "route", Summary: "put an exact SRC-IP-CIDR rule first, overriding existing site and app rules", DryRun: true,
-			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Required: true, Usage: "device IPv4 or IPv6 address"}, {Name: "via", Kind: KindString, Required: true, Usage: "follow, proxy, auto, direct, reject, country code, node:<name> or group:<name>"}},
+			Noun: "device", Verb: "route", Summary: "route a device by known MAC, or its IP when identity is unknown", DryRun: true,
+			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Usage: "device IPv4 or IPv6 address"}, {Name: "mac", Kind: KindString, Usage: "device MAC (also works when offline)"}, {Name: "bind", Kind: KindBool, Usage: "explicitly convert this exact IP rule to the current MAC (requires --ip)"}, {Name: "via", Kind: KindString, Required: true, Usage: "follow, proxy, auto, direct, reject, country code, node:<name> or group:<name>"}},
 			Example: "linker device route --ip 192.168.1.50 --via direct --dry-run",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/devices/route", api.DeviceRoute{IP: e.Str("ip"), Via: e.Str("via"), DryRun: dry(e)})
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/devices/route", api.DeviceRoute{IP: e.Str("ip"), MAC: e.Str("mac"), Bind: e.Bool("bind"), Via: e.Str("via"), DryRun: dry(e)})
 			},
 			Human: humanChange,
+		},
+		{
+			Noun: "device", Verb: "name", Summary: "name a device; follows its known MAC without restarting the core", DryRun: true,
+			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Usage: "device address"}, {Name: "mac", Kind: KindString, Usage: "device MAC"}, {Name: "name", Kind: KindString, Usage: "display name; empty clears"}},
+			Example: "linker device name --mac 02:00:00:00:00:01 --name TV --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				if !e.Has("name") {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "--name is required; pass an empty string to clear"}
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/devices/name", api.DeviceName{IP: e.Str("ip"), MAC: e.Str("mac"), Name: e.Str("name"), DryRun: dry(e)})
+			}, Human: humanChange,
 		},
 		{
 			Noun: "device", Verb: "gateway status", Summary: "gateway mode on this computer: whether LAN devices that use it as their gateway and DNS go through Linker, and which address they set",
@@ -1568,6 +1583,16 @@ func init() {
 					}
 				}
 				fmt.Fprintf(w, "gateway mode: %s\n", state)
+				for _, hold := range []struct {
+					name string
+					p    *api.GatewayPowerHold
+				}{{"idle sleep", g.KeepAwake}, {"closed-lid sleep", g.KeepLidAwake}} {
+					name, p := hold.name, hold.p
+					if p != nil {
+						fmt.Fprintf(w, "  %s: enabled=%t held=%t reason=%s %s\n", name, p.Enabled, p.Held, p.Reason, p.Detail)
+					}
+				}
+
 				for _, a := range g.Addresses {
 					fmt.Fprintf(w, "  devices: gateway and DNS %s, subnet mask %s (%s)\n", a.IP, a.Netmask, g.Interface)
 				}
@@ -1579,6 +1604,29 @@ func init() {
 				}
 			},
 		},
+		{
+			Noun: "device", Verb: "gateway power", DryRun: true,
+			Summary: "keep this computer awake only while its gateway is active; closed-lid control is a separate macOS setting (heat and battery warning)",
+			Flags: []FlagSpec{
+				{Name: "keep-awake", Kind: KindString, Enum: []string{"true", "false"}, Usage: "hold idle sleep while the gateway works"},
+				{Name: "keep-lid-awake", Kind: KindString, Enum: []string{"true", "false"}, Usage: "macOS only: system-wide closed-lid sleep override; increases heat and battery use; never put a running Mac in a bag"},
+			},
+			Example: "linker device gateway power --keep-awake true --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := api.GatewayPowerSet{DryRun: dry(e)}
+				if e.Has("keep-awake") {
+					v := e.Str("keep-awake") == "true"
+					q.KeepAwake = &v
+				}
+				if e.Has("keep-lid-awake") {
+					v := e.Str("keep-lid-awake") == "true"
+					q.KeepLidAwake = &v
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/lan/gateway/power", q)
+			},
+			Human: humanChange,
+		},
+
 		{
 			Noun: "device", Verb: "gateway on", DryRun: true,
 			Summary: "gateway mode: LAN devices (phones, TVs, consoles) that set this computer as their gateway and DNS go through Linker, all their TCP and UDP; needs enhanced mode; any device on the network can use it, so only on a network you trust",
@@ -2526,12 +2574,28 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "route", Verb: "check", Summary: "visit common sites through Linker as it runs now and show, per site, latency, the rule the core matched and the line it left through (only this computer's path through the proxy port)",
+			Flags: []FlagSpec{
+				{Name: "site", Kind: KindStrings, Usage: "site id (baidu, bilibili, google, youtube, github, chatgpt, claude); default: every site"},
+				{Name: "last", Kind: KindBool, Usage: "show the last result instead of checking again"},
+			},
+			Example: "linker route check --site google --site chatgpt",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				if e.Bool("last") {
+					return do[api.RouteCheck](ctx, e, http.MethodGet, "/v1/route/check", nil)
+				}
+				return do[api.RouteCheck](ctx, e, http.MethodPost, "/v1/route/check", api.RouteCheckRequest{Sites: e.Strs("site")})
+			},
+			Human: humanRouteCheck,
+		},
+		{
 			Noun: "route", Verb: "explain", Summary: "show which rule, group and node a request would use, and why",
 			Flags: []FlagSpec{
 				{Name: "host", Kind: KindString, Required: true, Usage: "domain or IP"},
 				{Name: "port", Kind: KindInt, Usage: "destination port"},
 				{Name: "src-port", Kind: KindInt, Usage: "client source port"},
-				{Name: "src-ip", Kind: KindString, Usage: "client source IP (a LAN device, for SRC-IP-CIDR rules)"},
+				{Name: "src-ip", Kind: KindString, Usage: "hypothetical client IP"},
+				{Name: "src-mac", Kind: KindString, Usage: "hypothetical client MAC; unknown MAC rules do not match"},
 				{Name: "protocol", Kind: KindString, Usage: "sniffed HTTP, HTTPS (TLS) or QUIC"},
 				{Name: "network", Kind: KindString, Usage: "tcp or udp", Enum: []string{"tcp", "udp"}},
 				{Name: "process", Kind: KindString, Usage: "process name or path"},
@@ -2546,8 +2610,8 @@ func init() {
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req := api.ExplainRequest{
 					Request: route.Request{Host: e.Str("host"), Port: e.Int("port"), Network: e.Str("network"),
-						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip"), SrcIP: e.Str("src-ip"), SrcPort: e.Int("src-port"), Protocol: e.Str("protocol"),
-						Listener: e.Str("listener"), InPort: e.Int("in-port")},
+						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip"), SrcPort: e.Int("src-port"), Protocol: e.Str("protocol"),
+						Listener: e.Str("listener"), InPort: e.Int("in-port"), SrcIP: e.Str("src-ip"), SrcMAC: e.Str("src-mac")},
 					Resolve: e.Bool("resolve"), Verbose: e.Bool("verbose"),
 				}
 				return do[route.Explanation](ctx, e, http.MethodPost, "/v1/route/explain", req)
@@ -2944,6 +3008,55 @@ func humanStatus(w io.Writer, v any) {
 	if s.LastError != "" {
 		fmt.Fprintln(w, "last error:", s.LastError)
 	}
+}
+
+// routeHints say a route check's hints in words.
+var routeHints = map[string]string{
+	"china_via_line": "a site in China goes through a line although your rules send mainland sites directly (an earlier rule catches it)",
+	"blocked_direct": "goes directly and could not be reached: it may be blocked here; route it through a line",
+	"differs":        "the real rule or line differs from what `linker route explain` predicts (an app rule, a temporary rule or a module)",
+}
+
+// humanRouteCheck prints one line per site, and its hint below it.
+func humanRouteCheck(w io.Writer, v any) {
+	rc := v.(api.RouteCheck)
+	if len(rc.Results) == 0 {
+		fmt.Fprintln(w, "no check yet: run `linker route check`")
+		return
+	}
+	for _, r := range rc.Results {
+		route, rule := strings.Join(r.Chain, " → "), r.Rule
+		switch {
+		case route == "" && r.Predicted != "":
+			// The core tracked no connection (a REJECT rule): the rules'
+			// prediction.
+			route, rule = r.Predicted+" (predicted)", r.PredictedRule
+			if r.PredictedUnsure {
+				route = r.Predicted + " (predicted, not certain)"
+			}
+		case route == "":
+			route = "?"
+		}
+		if rule == "" {
+			rule = "mode " + rc.Mode
+		}
+		if r.Reached {
+			fmt.Fprintf(w, "✓ %-9s %5d ms  HTTP %d  %s  (%s)\n", r.Name, r.LatencyMS, r.Status, route, rule)
+		} else {
+			why := r.Fail
+			if r.FailText != "" {
+				why = r.FailText
+			}
+			fmt.Fprintf(w, "✗ %-9s %s  %s  (%s)\n", r.Name, why, route, rule)
+		}
+		if h := routeHints[r.Hint]; h != "" {
+			if r.Hint == "differs" {
+				h += ": explain says " + r.Predicted
+			}
+			fmt.Fprintln(w, "  hint:", h)
+		}
+	}
+	fmt.Fprintln(w, "This is this computer's own path through Linker's proxy port; other devices and per-app rules may differ.")
 }
 
 // humanSubUpdate prints each subscription's update, and the places that
