@@ -1,8 +1,10 @@
 package daemon
 
 import (
+	"strings"
 	"time"
 
+	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/profile"
 )
 
@@ -52,7 +54,18 @@ func (s *Service) startCore(cfg []byte) error {
 	// Looked at before the start: a file replaced meanwhile counts as not
 	// loaded, at worst one reload too many, never a missed one.
 	setFiles := configSetFiles(cfg)
-	if err := s.startWithGateway(cfg); err != nil {
+	err := s.startWithGateway(cfg)
+	if compile.TUNIPv6Refused(err) {
+		// The system would not give the interface its IPv6 address
+		// (#372): start without it, as on a system without IPv6.
+		if v4, ok, _ := compile.WithoutTUNIPv6(cfg); ok {
+			s.tunNoIPv6 = true
+			s.event("start", "this computer would not give the enhanced-mode interface an IPv6 address (%s); enhanced mode runs with IPv4 only", err.Error()[strings.Index(err.Error(), "set ipv6 address"):])
+			cfg = v4
+			err = s.startWithGateway(cfg)
+		}
+	}
+	if err != nil {
 		// A start that failed said why; the Helper watch does not repeat
 		// it (WatchHelper recovers only a core that ran and was lost).
 		s.hrec.seenUp = false
