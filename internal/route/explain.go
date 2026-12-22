@@ -11,6 +11,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/rulematch"
 )
 
 // Request describes a hypothetical connection.
@@ -34,7 +35,14 @@ type Request struct {
 	Listener string `json:"listener,omitempty"`
 	InPort   int    `json:"in_port,omitempty"`
 
-	inType string // the inbound's type, for IN-TYPE
+	// RuleSets gives Linker's local copy of a rule set, by its name among
+	// the copies: a profile rule set's name, or profile.GeoRuleSetName of
+	// a geo set (geosite-openai). ok is false when there is no copy; err
+	// when the copy cannot be read. Supplied by the daemon; nil: none.
+	RuleSets func(name string) (m *rulematch.Matcher, ok bool, err error) `json:"-"`
+
+	inType   string // the inbound's type, for IN-TYPE
+	resolved bool   // an earlier rule made the core resolve the domain
 }
 
 // Step is one rule the explainer looked at.
@@ -172,6 +180,12 @@ type walker struct {
 // SUB-RULE) that led into a sub-rule table, -1 when none did.
 func (w *walker) table(name string, rules []profile.Rule, main, depth int) bool {
 	for i, rule := range rules {
+		// The core resolves a domain before the first IP rule (unless
+		// no-resolve or fake IP); rule sets after it see the addresses.
+		// A rule skipped for missing IP-ASN data inserts nothing.
+		if needsResolve(rule) && !w.r.UsesFakeIP() && w.haveASN(rule) {
+			w.req.resolved = true
+		}
 		res, note := match(rule, w.req)
 		// The compiler disables the whole containing rule until its ASN
 		// data exists, even if another OR condition could match.
@@ -360,9 +374,24 @@ func match(rule profile.Rule, req Request) (string, string) {
 			}
 			return "no-match", ""
 		}
-		return "unknown", "GEOIP needs rule-set data"
+		ips := candidateIPs(hostIP, hostIsIP, req.IPs, rule.NoResolve)
+		known := hostIsIP || rule.NoResolve || len(ips) > 0
+		return inSet(req, profile.GeoRuleSetName("geoip-"+rule.Value), rule.Type, "", ips, known)
 	case profile.RuleGeoSite, profile.RuleRuleSet:
-		return "unknown", rule.Type + " needs rule-set data"
+		name := rule.Value
+		if rule.Type == profile.RuleGeoSite {
+			name = profile.GeoRuleSetName("geosite-" + rule.Value)
+		}
+		domain, ips, known := host, []netip.Addr(nil), true
+		switch {
+		case hostIsIP:
+			domain, ips = "", []netip.Addr{hostIP}
+		case req.resolved:
+			// Addresses only when the core resolved the domain first.
+			ips = candidateIPs(hostIP, false, req.IPs, false)
+			known = len(ips) > 0
+		}
+		return inSet(req, name, rule.Type, domain, ips, known)
 	case profile.RuleProcessName:
 		if req.Process == "" {
 			return "no-match", "no process given"
@@ -501,6 +530,58 @@ func parseIP(s string) (netip.Addr, bool) {
 		return netip.Addr{}, false
 	}
 	return ip.Unmap(), true
+}
+
+// inSet checks a GEOIP, GEOSITE or RULE-SET rule against Linker's local
+// copy of its set. A set without a copy, or with rules that cannot be
+// decided offline, stays unknown.
+func inSet(req Request, name, typ, domain string, ips []netip.Addr, known bool) (string, string) {
+	if req.RuleSets == nil {
+		return "unknown", typ + " needs rule-set data"
+	}
+	m, ok, err := req.RuleSets(name)
+	switch {
+	case !ok:
+		return "unknown", typ + " needs rule-set data"
+	case err != nil:
+		return "unknown", "Linker's copy of this set cannot be read"
+	}
+	res, why := m.Match(domain, ips, known)
+	switch {
+	case res != "unknown":
+		return res, "Linker's copy of the set"
+	case why == "addresses" && typ == profile.RuleGeoIP:
+		return res, "domain not resolved; pass --resolve or --ip"
+	case why == "addresses":
+		return res, "the set has IP ranges and the domain is not resolved; pass --resolve or --ip"
+	}
+	return res, "the set has conditions that can only be decided on a real connection"
+}
+
+// haveASN: every IP-ASN condition in rule has its cached data.
+func (w *walker) haveASN(rule profile.Rule) bool {
+	ok := true
+	rule.Walk(func(part profile.Rule) {
+		if part.Type == profile.RuleIPASN {
+			if _, have := w.req.ASNPrefixes[part.Value]; !have {
+				ok = false
+			}
+		}
+	})
+	return ok
+}
+
+// needsResolve mirrors the compiler: an IP rule, or one containing an IP
+// condition, makes the core resolve the domain first unless no-resolve.
+func needsResolve(rule profile.Rule) bool {
+	need := false
+	rule.Walk(func(c profile.Rule) {
+		switch c.Type {
+		case profile.RuleIPCIDR, profile.RuleGeoIP, profile.RuleIPASN:
+			need = need || !c.NoResolve
+		}
+	})
+	return need
 }
 
 func candidateIPs(hostIP netip.Addr, hostIsIP bool, resolved []string, noResolve bool) []netip.Addr {
