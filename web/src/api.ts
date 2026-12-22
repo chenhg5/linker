@@ -627,6 +627,7 @@ export interface Settings {
   menu_bar_speed?: boolean; // only in the app: speed next to the menu-bar icon
   launch_silently?: boolean; // only in the app: opened at login, start in the tray without the window
   lightweight_window?: boolean; // only in the app: closing the window frees it
+  hide_dock_icon?: boolean; // only in the app on macOS: closing the window hides the Dock icon
   update_reminders?: boolean; // look for new releases by itself and say so (default true)
   quick_links_trusted?: string[]; // only in the app: linker:// kinds that run without asking
   accent?: string; // the UI's accent colour (mist, sage, mint, clay, mono)

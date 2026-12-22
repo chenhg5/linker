@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -41,13 +42,16 @@ func (s *Service) Settings() api.Settings {
 	}
 	speed := !s.st.HideMenuBarSpeed
 	trusted := append([]string{}, s.st.QuickLinksTrusted...)
-	silent, light := !s.st.ShowAtLogin, s.st.LightweightWindow
+	silent, light, dock := !s.st.ShowAtLogin, s.st.LightweightWindow, s.st.HideDockIcon
 	out.UpdateReminders = ptrTo(!s.st.NoUpdateReminders)
 	s.mu.Unlock()
 	if s.appExe != "" {
 		out.MenuBarSpeed = &speed
 		out.QuickLinksTrusted = &trusted
 		out.LaunchSilently, out.LightweightWindow = &silent, &light
+		if dockOS {
+			out.HideDockIcon = &dock
+		}
 		if on, err := autostart.Enabled(); err == nil {
 			out.LaunchAtLogin = &on
 			out.LaunchAtLoginSupported = true
@@ -182,6 +186,7 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	req := s.Settings()
 	req.LaunchAtLogin, req.MenuBarSpeed, req.QuickLinksTrusted, req.DNSHosts, req.DNSPolicy = p.LaunchAtLogin, p.MenuBarSpeed, p.QuickLinksTrusted, nil, nil
 	req.LaunchSilently, req.LightweightWindow = p.LaunchSilently, p.LightweightWindow
+	req.HideDockIcon = p.HideDockIcon
 	req.UpdateReminders = p.UpdateReminders
 	req.LogLevel = ""
 	if p.LogLevel != nil {
@@ -280,6 +285,9 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	if (req.LaunchSilently != nil || req.LightweightWindow != nil) && s.appExe == "" {
 		return api.Change{}, errorf(api.CodeUnsupported, "these are the Linker app's window settings", "not running inside the Linker app")
 	}
+	if req.HideDockIcon != nil && (s.appExe == "" || !dockOS) {
+		return api.Change{}, errorf(api.CodeUnsupported, "the Dock icon setting is the Linker app's, on macOS", "not running inside the Linker app on macOS")
+	}
 	if req.QuickLinksTrusted != nil {
 		if s.appExe == "" {
 			return api.Change{}, errorf(api.CodeUnsupported, "linker:// links are handled by the Linker app", "not running inside the Linker app")
@@ -343,6 +351,17 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 			s.saveState()
 		}
 		s.mu.Unlock()
+	}
+	if req.HideDockIcon != nil && !req.DryRun {
+		s.mu.Lock()
+		changed := s.st.HideDockIcon != *req.HideDockIcon
+		s.st.HideDockIcon = *req.HideDockIcon
+		s.saveState()
+		hook := s.dockHook
+		s.mu.Unlock()
+		if changed && hook != nil {
+			go hook(*req.HideDockIcon)
+		}
 	}
 	if (req.LaunchSilently != nil || req.LightweightWindow != nil) && !req.DryRun {
 		s.mu.Lock()
@@ -542,6 +561,17 @@ func (s *Service) LaunchSilently() bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return !s.st.ShowAtLogin
+}
+
+// dockOS: the Dock icon setting exists (macOS); tests switch it.
+var dockOS = runtime.GOOS == "darwin"
+
+// HideDockIcon reports whether closing the app's window also hides its
+// Dock icon (macOS).
+func (s *Service) HideDockIcon() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return dockOS && s.st.HideDockIcon
 }
 
 // LightweightWindow reports whether closing the app's window frees it.
