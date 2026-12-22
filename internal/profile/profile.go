@@ -208,7 +208,7 @@ func (e ProxyEntry) Resolve() (node.Node, error) {
 	if e.URI == "" {
 		return e.Node, e.Node.Validate()
 	}
-	n, err := node.ParseURI(e.URI)
+	n, err := node.ParseSavedURI(e.URI)
 	if err != nil {
 		return node.Node{}, err
 	}

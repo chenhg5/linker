@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.6.2
+
+**Downloads.**
+- **Windows:** [`Linker_v0.6.2_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.6.2/Linker_v0.6.2_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.6.2_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.6.2/Linker_v0.6.2_macos.dmg)
+- **Android:** [`Linker_v0.6.2_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.6.2/Linker_v0.6.2_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.6.2_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.6.2_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.6.2_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.6.2_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.6.2_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.6.2_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.6.2_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes VLESS REALITY links that were imported but could never connect.
+
+- **VLESS REALITY links from Shadowrocket and some panels:** Linker did not recognise how they write REALITY (`tls=1`, `peer`, `xtls=2`, or a link that leaves out `security=reality`), so the line was imported without it and never connected; Shadowrocket's own share format was refused. They are read correctly now, as are links with the newer transport name `raw`. **Delete a line that did not connect and paste its link again.**
+- **Links Linker cannot use say so:** a VLESS link with Xray's new encryption (`encryption=mlkem768x25519plus…`), which the core does not support, is refused with that reason instead of being added as a line that never works.
+- **The getting-started guide says why a line does not connect,** for example refused, timed out or a TLS error, instead of only that it does not.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.6.2_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.6.2/Linker_v0.6.2_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.6.2_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.6.2/Linker_v0.6.2_macos.dmg)
+- **安卓：** [`Linker_v0.6.2_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.6.2/Linker_v0.6.2_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.6.2_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.6.2_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.6.2_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.6.2_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.6.2_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.6.2_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.6.2_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了 VLESS REALITY 链接能导入、却永远连不上的问题。
+
+- **从小火箭（Shadowrocket）和部分面板复制的 VLESS REALITY 链接：** 它们写 REALITY 的方式不一样（`tls=1`、`peer`、`xtls=2`，或者没写 `security=reality`），Linker 之前没认出来，导入的线路缺了 REALITY，所以连不上；小火箭自己的分享格式则直接报错。现在都能正确识别，新的传输名称 `raw` 也支持了。**之前连不上的线路，请删掉后重新粘贴链接。**
+- **用不了的链接会直接说明：** 使用 Xray 新加密方式（`encryption=mlkem768x25519plus…`）的 VLESS 链接，内核暂不支持，导入时会说明原因，不再添加一条永远连不上的线路。
+- **新手引导会写明线路为什么连不上，** 例如被拒绝、超时或 TLS 出错，不再只有一句「连不上」。
+
 ## v0.6.1
 
 **Downloads.**

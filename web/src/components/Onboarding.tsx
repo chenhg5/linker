@@ -4,6 +4,7 @@ import { api, type Delay, type MigrationCandidate, type SiteResult } from "../ap
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { mainGroup } from "../simple";
+import { delayFailure } from "../errors";
 import { useToast } from "./ui";
 import { AddSubscriptionDialog, ImportDialog, lineName } from "./dialogs";
 import { MigrationDialog } from "./MigrationDialog";
@@ -174,7 +175,7 @@ export function Onboarding({ onExit }: { onExit: (state: GuideState) => void }) 
                 {chosen && chosen !== "DIRECT" ? lineName(status, chosen, t("home.auto")) : t("home.noLine")}
                 {chosen && delays?.[chosen] && (
                   <span className={`text-[13px] font-medium ${delays[chosen].error ? "text-bad" : "text-good"}`}>
-                    {delays[chosen].error ? t("q.down") : t("net.ms", { ms: delays[chosen].ms ?? 0 })}
+                    {delayFailure(delays[chosen], t)?.label ?? t("net.ms", { ms: delays[chosen].ms ?? 0 })}
                   </span>
                 )}
               </div>
@@ -192,6 +193,7 @@ export function Onboarding({ onExit }: { onExit: (state: GuideState) => void }) 
               <div className="card divide-y divide-line/60" role="list">
                 {lines.map((m) => {
                   const d = delays[m];
+                  const fail = delayFailure(d, t);
                   const active = m === chosen;
                   return (
                     <button
@@ -201,8 +203,12 @@ export function Onboarding({ onExit }: { onExit: (state: GuideState) => void }) 
                       onClick={() => group && !active && run(async () => void (await api.select(group.name, m)))}
                       className={`flex w-full items-center gap-3 px-4 py-2.5 text-left text-[13px] ${active ? "bg-soft/20" : "hover:bg-fg/[0.03]"}`}
                     >
-                      <span className="min-w-0 flex-1 truncate">{lineName(status, m, t("home.auto"))}</span>
-                      <span className={`shrink-0 tabular-nums ${d?.error ? "text-bad" : "text-muted"}`}>{d ? (d.error ? t("q.down") : t("net.ms", { ms: d.ms ?? 0 })) : "—"}</span>
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate">{lineName(status, m, t("home.auto"))}</span>
+                        {/* Why it failed, as on the Lines page. The core's own words can name the server: only in the tooltip, not in a screenshot. */}
+                        {fail?.cause && <span className="block break-words text-[12px] text-muted" title={fail.raw} data-line-failure>{fail.cause}</span>}
+                      </span>
+                      <span className={`shrink-0 tabular-nums ${fail ? "text-bad" : "text-muted"}`}>{fail ? fail.label : d ? t("net.ms", { ms: d.ms ?? 0 }) : "—"}</span>
                       <span className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full ${active ? "bg-accent text-bg" : ""}`}>{active && <Check size={12} strokeWidth={3} />}</span>
                     </button>
                   );
