@@ -1,5 +1,51 @@
 # Changelog
 
+## v0.7.1
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.1_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.1/Linker_v0.7.1_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.1_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.1/Linker_v0.7.1_macos.dmg)
+- **Android:** [`Linker_v0.7.1_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.1/Linker_v0.7.1_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.1_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.1_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.1_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.1_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.1_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.1_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.1_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes problems reported since v0.7.0.
+
+- **Gateway mode no longer breaks the system proxy (#367):** with gateway mode on, every request through Linker's own port (the system proxy, or a browser pointed at it) was refused. Requests through that port work again; devices that use this computer as their gateway are still accepted only from the home network.
+- **Switching mode no longer stalls Linker:** with enhanced mode on, changing between Rule, Global and Direct a few times in a row could leave the app on "Linker's background service isn't responding" until a restart. Quick changes now apply only the last choice, and choosing the mode already in use does nothing.
+- **IPv6 off now really means off (#359):** with IPv6 turned off, apps no longer wait for an IPv6 connection that then breaks (images in WeChat stayed grey); Linker refuses it at once, so they use IPv4, and the refusal shows on the Requests page.
+- **VMess over TLS with `auto` (#356):** such lines from v2rayN and Clash subscriptions failed with `EOF` against Xray servers; Linker now uses `aes-128-gcm` for them, as Clash does. An override can set a line's cipher.
+- **Rule set updates take effect in enhanced mode (#361):** when a remote rule list changed, the core kept matching the old one until it restarted. Now it loads the new list; only a list whose contents really changed restarts the core, so connections reconnect then.
+- **Add an automatic group:** when your main group has no automatic member, the Lines page offers to add one that picks the fastest line. One click adds it, without switching your current line. Command line: `linker group add-auto`.
+- **Copy a subscription's link on a Mac:** the copy button on the Subscriptions page failed every time on macOS; it works now.
+- **Safer subscriptions:** deleting a subscription asks first and says how many lines go with it, and can be undone; so can switching lines. A dot on Subscriptions in the sidebar tells you when a plan is about to expire or run out, or updates keep failing.
+- **Check boxes and drop-downs** now look like the rest of Linker, in light and dark.
+- Restore points made after a policy group was deleted could not be restored; they can now.
+
+This version updates the Linker Helper, and Linker reconnects to it by itself.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.1_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.1/Linker_v0.7.1_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.1_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.1/Linker_v0.7.1_macos.dmg)
+- **安卓：** [`Linker_v0.7.1_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.1/Linker_v0.7.1_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.1_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.1_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.1_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.1_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.1_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.1_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.1_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复 v0.7.0 以来大家反馈的问题。
+
+- **网关模式不再让系统代理失效（#367）：** 开启网关模式后，经过 Linker 自身端口的请求（系统代理，或浏览器手动设置的代理）会全部被拒绝。现在恢复正常；把这台电脑当网关的设备仍然只接受来自家里网络的。
+- **切换模式不再卡住：** 开着增强模式时，连续切换几次「规则」「全局」「直连」，可能一直显示「Linker 后台没响应，正在重新连接…」，只能重启。现在连续切换只按最后一次选择生效，选当前已经在用的模式不会做任何事。
+- **关闭 IPv6 就真的不走 IPv6（#359）：** 关闭 IPv6 后，App 不会再等一条随后断开的 IPv6 连接（微信里图片一直是灰的）；Linker 会立即拒绝，App 随即改用 IPv4，被拒的连接也会显示在「请求」页。
+- **VMess + TLS 且加密为 `auto` 的线路（#356）：** 来自 v2rayN、Clash 订阅的这类线路连 Xray 服务器时会报 `EOF`；现在和 Clash 一样改用 `aes-128-gcm`。也可以用覆写给线路指定加密方式。
+- **增强模式下规则集更新立即生效（#361）：** 远程规则列表内容变了以后，内核仍按旧列表匹配，要重启内核才生效。现在会加载新列表；只有内容真的变化时才重启内核，连接会重连。
+- **添加自动组：** 主策略组里没有自动选择的成员时，「线路」页会提示「添加自动组（选最快的）」，一点即可添加，不会切换你当前的线路。命令行：`linker group add-auto`。
+- **Mac 上复制订阅链接：** 「订阅」页的复制按钮在 macOS 上每次都失败，现在可以了。
+- **订阅更安全：** 删除订阅前会先确认，并说明会一起删掉几条线路，删除后可以撤销；切换线路也可以撤销。套餐快到期、流量快用完或订阅一直更新失败时，侧栏「订阅」上会出现小圆点提示。
+- **复选框和下拉框** 换成了和 Linker 其他部分一致的样式，浅色深色都适配。
+- 删除过策略组之后创建的恢复点无法恢复，现在可以了。
+
+这一版会更新 Linker Helper，更新后 Linker 会自动重新连上。
+
 ## v0.7.0
 
 **Downloads.**

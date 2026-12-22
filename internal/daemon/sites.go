@@ -530,9 +530,11 @@ func (s *Service) storeRuleList(name string, l *ruleset.List) (bool, error) {
 	old, _ := os.ReadFile(f)
 	changed := !bytes.Equal(old, l.Data)
 	if changed {
-		// The core watches this folder and loads the file as soon as it
-		// changes: it only ever sees a complete copy, renamed into place
-		// once on disk (so a power cut cannot leave an empty one either).
+		// A core in this process watches this folder and loads the file as
+		// soon as it changes: it only ever sees a complete copy, renamed
+		// into place once on disk (so a power cut cannot leave an empty one
+		// either). A core in the Linker Helper runs on private copies and
+		// needs a reload: see staleSets, which relies on the new file.
 		if err := writeFileSynced(f, l.Data); err != nil {
 			return false, err
 		}
@@ -571,7 +573,8 @@ func writeFileSynced(f string, data []byte) error {
 
 // UpdateRuleLists downloads the named lists (all when empty). It reloads
 // the core only when a list gets its first copy or changes format; the
-// core picks up a changed file by itself.
+// core picks up a changed file by itself, except in the Linker Helper,
+// where changed contents reload it too (staleSets).
 func (s *Service) UpdateRuleLists(ctx context.Context, names []string) ([]api.RuleListUpdateResult, error) {
 	s.updMu.Lock()
 	defer s.updMu.Unlock()
@@ -616,7 +619,8 @@ func (s *Service) UpdateRuleLists(ctx context.Context, names []string) ([]api.Ru
 	defer s.mu.Unlock()
 	// Only the rule lists count here: new geo copies wait for the next
 	// reload (rulesets.go).
-	if s.compiledFiles != nil && !sameFiles(withoutGeo(s.compiledFiles), withoutGeo(s.ruleSetFiles(s.prof))) {
+	cur := withoutGeo(s.ruleSetFiles(s.prof))
+	if s.compiledFiles != nil && (!sameFiles(withoutGeo(s.compiledFiles), cur) || s.core.Running() && len(s.staleSets(cur)) > 0) {
 		if _, err := s.apply(s.prof, false, sum(api.SumRuleListsUpdated, "rule lists downloaded")); err != nil {
 			return results, err
 		}

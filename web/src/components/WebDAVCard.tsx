@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { CloudDownload, CloudUpload, Loader2, PlugZap, TriangleAlert } from "lucide-react";
 import { api, type RestoreSource, type WebDAVFile, type WebDAVPatch } from "../api";
 import { dateLocale, useT, type Key } from "../i18n";
-import { Switch, usePoll, useToast } from "./ui";
+import { Checkbox, Switch, usePoll, useToast } from "./ui";
 
 // isHTTP: an http address, so the plain-text warning shows while
 // typing (the daemon decides which http addresses it accepts).
@@ -166,7 +166,7 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
       )}
       <div className="space-y-2">
         <label className="flex cursor-pointer items-start gap-2.5 text-[12px]">
-          <input type="checkbox" className="mt-0.5" checked={d.include_secrets} disabled={!!busy || (!d.passphrase_set && !passphrase)} onChange={(e) => apply({ include_secrets: e.target.checked, ...(passphrase ? { passphrase } : {}) })} data-webdav-secrets />
+          <Checkbox className="mt-0.5" checked={d.include_secrets} disabled={!!busy || (!d.passphrase_set && !passphrase)} onChange={(e) => apply({ include_secrets: e.target.checked, ...(passphrase ? { passphrase } : {}) })} data-webdav-secrets />
           <span>
             <span className="font-medium">{t("webdav.includeSecrets")}</span>
             <span className="block text-muted">{t("webdav.includeSecretsHint")}</span>
@@ -213,7 +213,7 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
           <input className="field h-8 w-40" value={device} maxLength={32} onChange={(e) => setDevice(e.target.value)} spellCheck={false} autoComplete="off" data-webdav-device />
         </label>
         <label className="flex cursor-pointer items-center gap-2.5 text-[12px]">
-          <input type="checkbox" checked={d.via_proxy} disabled={!!busy} onChange={(e) => apply({ via_proxy: e.target.checked })} />
+          <Checkbox checked={d.via_proxy} disabled={!!busy} onChange={(e) => apply({ via_proxy: e.target.checked })} />
           <span>{t("webdav.viaProxy")}</span>
         </label>
       </div>

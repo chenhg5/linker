@@ -809,10 +809,24 @@ func (c *compiler) mobileInbounds() []any {
 
 func (c *compiler) route() (obj, error) {
 	r := c.r
-	rules := []any{
+	var rules []any
+	if c.ipv6Off() {
+		// IPv6 off: refuse connections to public IPv6 first, before
+		// sniffing. Enhanced mode checks each new connection with the
+		// rules before its stack answers the handshake, but a sniff rule
+		// for TCP ends that check (there is nothing to sniff yet), so a
+		// refusal behind it came only after the app had connected: a
+		// reset on its first data, which apps do not take as a reason to
+		// fall back to IPv4 (#359). Refused here, the app's SYN gets a
+		// reset (UDP an ICMP unreachable) and it falls back at once.
+		// Port 53 is left to the DNS hijack below; the gateway's devices
+		// left alone keep their IPv6.
+		rules = append(rules, c.ipv6Reject(obj{"port": 53, "invert": true}))
+	}
+	rules = append(rules,
 		obj{"action": "sniff"},
 		obj{"protocol": "dns", "action": "hijack-dns"},
-	}
+	)
 	if (r.TUN && c.opt.TUNDNS != "") || r.GatewayOn() {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
@@ -829,11 +843,10 @@ func (c *compiler) route() (obj, error) {
 		// so they are dropped, never sent direct. (The TUN keeps its IPv6
 		// address: without it IPv6 would leave through the real interface,
 		// around the proxy.) Private and ULA IPv6 (the LAN, a tailnet) go
-		// by the rules as before.
-		rules = append(rules, obj{"type": "logical", "mode": "and", "rules": []any{
-			obj{"ip_version": 6},
-			obj{"ip_is_private": true, "invert": true},
-		}, "action": "reject"})
+		// by the rules as before. The rule at the top refuses all but port
+		// 53 before the handshake; this one catches what port 53 carries
+		// besides DNS.
+		rules = append(rules, c.ipv6Reject())
 	}
 	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
 	if r.GatewayOn() {
@@ -1934,6 +1947,21 @@ func (c *compiler) fakeIPFilterRules() []any {
 		out = append(out, obj{"rule_set": slices.Compact(sets), "server": TagDNSDirect})
 	}
 	return out
+}
+
+// ipv6Reject is the rule refusing connections to public IPv6 (IPv6 off),
+// with extra conditions. The core knows it by its first two conditions
+// and records what it refuses as requests. The gateway's devices left
+// alone are not refused: they connect directly, whatever the rules say.
+func (c *compiler) ipv6Reject(extra ...obj) obj {
+	sub := []any{obj{"ip_version": 6}, obj{"ip_is_private": true, "invert": true}}
+	for _, e := range extra {
+		sub = append(sub, e)
+	}
+	if c.r.GatewayOn() && len(c.r.Gateway.ExcludeMAC) > 0 {
+		sub = append(sub, obj{"source_mac_address": c.r.Gateway.ExcludeMAC, "invert": true})
+	}
+	return obj{"type": "logical", "mode": "and", "rules": sub, "action": "reject"}
 }
 
 // ipv6Off: IPv6 is turned off here. The phone apps have no IPv6 switch,

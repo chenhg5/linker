@@ -49,6 +49,8 @@ const (
 
 	// PolicyDirect is the DIRECT policy's name.
 	PolicyDirect = "DIRECT"
+	// PolicyReject is the REJECT policy's name.
+	PolicyReject = "REJECT"
 )
 
 // FeatureLimits: the core reads KeyLimits. A Linker Helper lists what it

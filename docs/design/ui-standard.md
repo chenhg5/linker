@@ -298,6 +298,15 @@ optional small button. See [§1.4](#14-how-state-and-actions-are-expressed).
 The sidebar repeats it at 6 px dot / 11.5 px text under the logo; phones
 need no repeat outside Home.
 
+### Sidebar dot
+
+A 6 px `warn` dot on a sidebar entry (on Advanced while it is folded) says
+that something behind it needs a look. The reason is its tooltip and read by
+screen readers. Only for problems that last and that the person can act on;
+today: a subscription expired or expiring, out of or low on data, or failing
+to update three times in a row. It goes away with the problem. It is not an
+unread count, and there is nothing to dismiss.
+
 ### Buttons
 
 | Kind | Desktop | Phones | Use |
@@ -317,6 +326,16 @@ state, never on Home.
 38 × 22 px, `accent2` track when on. Only for a setting that is on or off
 (Enhanced mode, Open at login). **Never** as the control that turns Linker
 on or off, and never bigger than the platform's standard switch.
+
+### Checkbox, radio and drop-down
+
+`Checkbox` and `Radio` from `components/ui.tsx`, never a bare `<input>`: 16 px,
+radius 4 (radio: round), `panel` fill with a `muted` border; checked = accent
+fill with a `bg` mark, the usual focus ring, 50% when disabled. They sit in a
+`<label>`, so the words are part of the target. A checkbox picks items in a
+list or an option of a form; a setting that applies at once is a switch. A
+drop-down is `<select className="field">`: our field and arrow, the system's
+list.
 
 ### Segmented control
 

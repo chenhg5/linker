@@ -63,6 +63,12 @@ func (c *compiler) lanDNSTags() []string {
 
 // lanGatewayRules come first: only private sources on the TUN and the LAN
 // DNS listeners, then the devices' DNS answered by the core.
+//
+// The gate is a logical rule: on the TUN or a LAN DNS listener, and from
+// outside the private ranges. In a plain rule, invert negates all its
+// conditions together, which refused every connection on any other
+// inbound, the proxy port that Linker's own system proxy uses included
+// (#367).
 func (c *compiler) lanGatewayRules() []any {
 	if c.lanGateway() == nil {
 		return nil
@@ -72,7 +78,10 @@ func (c *compiler) lanGatewayRules() []any {
 		nets = append(nets, p.String())
 	}
 	in := append([]string{TagTUNIn}, c.lanDNSTags()...)
-	rules := []any{obj{"inbound": in, "source_ip_cidr": nets, "invert": true, "action": "reject"}}
+	rules := []any{obj{"type": "logical", "mode": "and", "rules": []any{
+		obj{"inbound": in},
+		obj{"source_ip_cidr": nets, "invert": true},
+	}, "action": "reject"}}
 	if tags := c.lanDNSTags(); len(tags) > 0 {
 		rules = append(rules, obj{"inbound": tags, "action": "hijack-dns"})
 	}
@@ -124,26 +133,49 @@ func WithoutLANDNS(config []byte) ([]byte, error) {
 		rules, _ := route["rules"].([]any)
 		var keep []any
 		for _, r := range rules {
-			m, ok := r.(map[string]any)
-			if !ok {
-				keep = append(keep, r)
+			if m, ok := r.(map[string]any); ok && !withoutInbounds(m, lan) {
 				continue
 			}
-			if list, ok := m["inbound"].([]any); ok {
-				var left []any
-				for _, t := range list {
-					if !lan(t) {
-						left = append(left, t)
-					}
-				}
-				if len(left) == 0 {
-					continue
-				}
-				m["inbound"] = left
-			}
-			keep = append(keep, m)
+			keep = append(keep, r)
 		}
 		route["rules"] = keep
 	}
 	return json.Marshal(cfg)
+}
+
+// withoutInbounds takes the inbound tags that drop says go out of rule,
+// and out of the rules of a logical rule. It reports false when the rule
+// matched only those inbounds, so it goes too.
+func withoutInbounds(rule map[string]any, drop func(any) bool) bool {
+	if list, ok := rule["inbound"].([]any); ok {
+		var left []any
+		for _, t := range list {
+			if !drop(t) {
+				left = append(left, t)
+			}
+		}
+		if len(left) == 0 {
+			return false
+		}
+		rule["inbound"] = left
+	}
+	if subs, ok := rule["rules"].([]any); ok {
+		mode, _ := rule["mode"].(string)
+		var left []any
+		for _, sub := range subs {
+			m, ok := sub.(map[string]any)
+			if ok && !withoutInbounds(m, drop) {
+				if mode != "or" {
+					return false // and: it can no longer match
+				}
+				continue
+			}
+			left = append(left, sub)
+		}
+		if len(left) == 0 {
+			return false
+		}
+		rule["rules"] = left
+	}
+	return true
 }

@@ -192,12 +192,13 @@ const (
 	ReasonConnClosed      = "conn.closed"      // the server closed or reset the connection
 	ReasonConnUnreachable = "conn.unreachable" // no route to the server
 	ReasonConnFailed      = "conn.failed"      // another failure
+	ReasonConnIPv6Off     = "conn.ipv6_off"    // refused: IPv6 is off and the address is public IPv6
 )
 
 var connFailureWords = map[string]string{
 	ReasonConnTimeout: "timed out", ReasonConnRefused: "connection refused", ReasonConnDNS: "name not resolved",
 	ReasonConnTLS: "TLS handshake failed", ReasonConnClosed: "connection closed", ReasonConnUnreachable: "network unreachable",
-	ReasonConnFailed: "connection failed",
+	ReasonConnFailed: "connection failed", ReasonConnIPv6Off: "IPv6 is off",
 }
 
 // ConnFailureText is Connection.Error: "jp-01: connection refused".

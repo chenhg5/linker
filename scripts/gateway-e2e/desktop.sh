@@ -135,6 +135,9 @@ UIP=$(dnsq 203.0.113.53 53 www.other.test)
 case "$UIP" in 198.18.*|198.19.*) ok "phone: UDP DNS to any server is captured too ($UIP)";; *) bad "phone UDP DNS answered '$UIP'";; esac
 sleep 1; L device list | grep -q '"ip": "192.168.77.2"' && ok "Devices lists the phone" || bad "phone missing from Devices"
 curl -s -m 4 -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/ok | grep -q 200 && ok "the computer's own traffic works" || bad "computer's own traffic broken"
+# The proxy port (the system proxy Linker sets, a browser) works with the
+# gateway on: its private-source gate is for the TUN only (#367).
+curl -s -m 4 -o /dev/null -w "%{http_code}" -x http://127.0.0.1:27994 http://127.0.0.1:18080/ok | grep -q 200 && ok "the proxy port works with gateway mode on" || bad "proxy port refused with gateway mode on"
 
 # MAC capture and matching run in the privileged Helper, not in the daemon.
 # This is a private veth namespace; seed only its test neighbor entry so the
