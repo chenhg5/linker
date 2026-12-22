@@ -1,3 +1,4 @@
+import { GoneBadge } from "../components/GoneLine";
 import { TempTag, useTempRules } from "../components/Duration";
 import { useState, type ReactNode } from "react";
 import {
@@ -163,6 +164,7 @@ export default function Sites() {
         </span>
       )}
       {r.route === "custom" && <span className="mr-1.5 rounded bg-warn/15 px-1.5 py-px text-[11px] text-warn">{t("sites.custom")}</span>}
+      <GoneBadge gone={r.gone} className="mr-1.5" />
     </>
   );
 

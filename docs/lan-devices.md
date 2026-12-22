@@ -83,7 +83,10 @@ or `group:<name>`, as on the Sites page. An explicit MAC works while offline.
 
 Linker reads existing neighbor entries on macOS, Windows and Linux. It sends
 no discovery scans, ARP/NDP probes or reverse DNS queries. Only unambiguous
-six-byte unicast MAC addresses are used. Another subnet, an expired or
+six-byte unicast MAC addresses are used. Snapshots are shared for about one second, with one OS reader at a time.
+This computer’s own interface addresses (including TUN) skip client lookup.
+A read failure clears identity instead of retaining an older success.
+Another subnet, an expired or
 incomplete entry, a conflicting address on overlapping networks, or an OS
 read failure means **unknown**. A MAC rule then matches nobody; it never
 falls back to that device's last IP address. The OS cache itself can lag
@@ -98,11 +101,24 @@ that two different MACs are the same physical device.
 The core captures identity when routing a connection, including when it runs
 in the Helper. Windows supplies its own passive lookup before sing-box's
 native MAC matcher because sing-box's Windows neighbor resolver is a stub.
-A Helper update is required for MAC rules and the new identity capture.
-Linker refuses to send a profile with `SRC-MAC` (including nested conditions
-and sub-rule tables) to an outdated Helper; ordinary IP profiles still work.
-An older Helper omits MAC metadata and its traffic remains IP-based. It may also omit source
-addresses if it predates the original Devices feature.
+The Helper advertises passive MAC identity capture independently of its
+revision. An older Helper remains usable: the daemon compiles MAC predicates
+(including nested conditions and sub-rule tables) to that device's current
+neighbor addresses, with a warning to update the Helper. No known address is
+an explicit no-match. The daemon checks relevant bindings every second and
+reloads the old Helper when they change; unrelated neighbor changes do not
+reload it. This fallback can briefly interrupt connections when a device
+changes address. An updated Helper matches MACs directly and needs no such
+reload. Cached evidence can lag a change by about a second (plus one refresh
+tick for the old Helper); neither mode is an authentication boundary.
+
+Older Helpers omit MAC traffic metadata, so their statistics remain IP-based.
+They may also omit source addresses if they predate the original Devices
+feature. The Devices page shows an exact IP rule that currently decides for
+a MAC's address as **Address rule**, with its policy and an explicit bind
+action; choosing Follow on the MAC does not remove that address rule. If a
+device's current addresses have different policies, the page shows Custom and
+lists the address-specific choices.
 
 ## What the list measures
 

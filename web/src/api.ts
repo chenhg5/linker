@@ -238,6 +238,15 @@ export interface Delay {
   at?: string; // when it was measured
 }
 
+// GoneLine: the line an entry names is in no subscription now (the
+// provider dropped or renamed it). The entry is kept and uses it again once
+// it is back; meanwhile its traffic uses `using`: the main group, or REJECT
+// when that has no line left (never DIRECT).
+export interface GoneLine {
+  line: string;
+  using: string;
+}
+
 export interface Rule {
   type: string;
   value?: string;
@@ -249,6 +258,7 @@ export interface Rule {
   source?: RuleSource; // which page wrote it
   error?: string; // set when Linker cannot read the line
   removed_by?: string; // an override deletes it from the rules in force
+  gone?: GoneLine; // its policy is a line that is gone now
 }
 
 // OverrideRule is a rule an override adds (GET /v1/rules overrides): it
@@ -552,6 +562,8 @@ export interface Device {
   custom_name?: boolean;
   legacy?: boolean;
   bind_mac?: string;
+  address_rule?: string;
+  address_rules?: {ip: string; policy: string; route: string; gone?: GoneLine}[];
   ip: string;
   name?: string;
   up: number;
@@ -561,6 +573,7 @@ export interface Device {
   recent: Request[];
   route: string;
   policy?: string;
+  gone?: GoneLine; // its rule's line is gone now (route is still node:<it>)
   mac?: string; // from the router's DHCP leases
 }
 // One line of Linker's own or the core's log, already masked.
@@ -701,6 +714,7 @@ export interface SiteRoute {
   route: string; // off, proxy, auto, a country code, node:<name>, direct, reject or custom
   policy?: string;
   overridden_by?: string; // the module whose rules decide this first
+  gone?: GoneLine; // policy is a line that is gone now (route is still node:<it>)
 }
 
 export interface SiteCategory extends SiteRoute {
@@ -881,6 +895,7 @@ export interface AppInfo {
   last_host?: string;
   via?: string;
   rule?: string;
+  gone?: GoneLine; // its rule's line is gone now (route is still node:<it>)
 }
 
 export interface Region {

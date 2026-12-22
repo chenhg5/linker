@@ -1,3 +1,4 @@
+import { GoneBadge } from "../components/GoneLine";
 import { useState } from "react";
 import { Check, ChevronDown, Copy, MonitorSmartphone, RefreshCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -116,9 +117,9 @@ export default function Devices() {
     try { await api.nameDevice(d.ip, deviceName, d.mac); setEditing(undefined); reload(); }
     catch(e) { toast.fail(e); } finally { setBusy(undefined); }
   };
-  const bind = async (d: Device) => {
+  const bind = async (d: Device, ip = d.address_rule || d.ip) => {
     setBusy(d.id ?? d.ip);
-    try { await api.routeDevice(d.ip, "", d.bind_mac, true); reload(); refresh(); toast.ok(t("devices.ruleSaved")); }
+    try { await api.routeDevice(ip, "", d.mac || d.bind_mac, true); reload(); refresh(); toast.ok(t("devices.ruleSaved")); }
     catch(e) { toast.fail(e); } finally { setBusy(undefined); }
   };
   const copy = async () => {
@@ -223,16 +224,18 @@ export default function Devices() {
               <div className="shrink-0 text-right"><div className="text-[12px] tabular-nums">↑ {bytes(d.up)} <span className="ml-2">↓ {bytes(d.down)}</span></div><p className="mt-1 text-[10px] text-muted">{t("devices.retained")}</p></div>
             </div>
             <div className={`mt-3 ${busy ? "pointer-events-none opacity-60" : ""}`} aria-busy={busy === (d.id ?? d.ip)}>
-              {d.bind_mac ? <p className="text-[12px] text-muted">{t("devices.legacyIP")}{d.policy ? ` · ${d.policy}` : ""}</p> : <RouteControl route={d.route} countries={countries} lines={lines} groups={groups} onChange={v => route(d, v)} wrap before={[{ value: "follow", label: t("devices.follow") }, { value: "proxy", label: t("devices.proxy") }, { value: "auto", label: t("apps.fastest"), disabled: countries.length === 0 }]} after={[{ value: "direct", label: t("apps.direct") }, { value: "reject", label: t("sites.r.reject") }]} />}
+              {!d.mac && d.bind_mac ? <p className="text-[12px] text-muted">{t("devices.legacyIP")}{d.policy ? ` · ${d.policy}` : ""}</p> : <RouteControl route={d.route} countries={countries} lines={lines} groups={groups} onChange={v => route(d, v)} wrap before={[{ value: "follow", label: t("devices.follow") }, { value: "proxy", label: t("devices.proxy") }, { value: "auto", label: t("apps.fastest"), disabled: countries.length === 0 }]} after={[{ value: "direct", label: t("apps.direct") }, { value: "reject", label: t("sites.r.reject") }]} />}
             </div>
             {d.mac && <p className="mt-2 select-text break-all font-mono text-[11px] text-muted">{d.addresses?.join(" · ") || t("devices.noCurrentAddress")}</p>}
-            {d.bind_mac && d.policy && <button className="btn-ghost mt-2" disabled={!!busy} onClick={() => bind(d)}>{t("devices.bindMAC", {mac:d.bind_mac})}</button>}
+            {d.mac && d.address_rules?.map(r => <div key={r.ip} className="mt-2 text-[12px] text-muted"><p>{t("devices.addressRule", {ip:r.ip, policy:r.policy})}</p>{r.gone && r.gone.line !== d.gone?.line && <GoneBadge gone={r.gone}/>}<button className="btn-ghost mt-1" disabled={!!busy} onClick={() => bind(d,r.ip)}>{t("devices.bindMAC", {mac:d.mac!})}</button></div>)}
+            {!d.mac && d.bind_mac && d.policy && <button className="btn-ghost mt-2" disabled={!!busy} onClick={() => bind(d)}>{t("devices.bindMAC", {mac:d.bind_mac})}</button>}
             {editing === (d.id ?? d.ip) ? <form className="mt-2 flex gap-2" onSubmit={e => {e.preventDefault(); void saveName(d);}}>
               <input className="field min-w-0 flex-1" aria-label={t("devices.name")} maxLength={80} value={deviceName} onChange={e=>setDeviceName(e.target.value)} />
               <button className="btn-primary" disabled={!!busy}>{t("devices.saveName")}</button>
               <button type="button" className="btn-ghost" onClick={()=>setEditing(undefined)}>{t("devices.cancelName")}</button>
             </form> : <button className="btn-ghost mt-2" onClick={()=>{setEditing(d.id ?? d.ip);setDeviceName(d.name ?? "");}}>{t("devices.name")}</button>}
-            {d.route === "custom" && <p className="mt-2 break-all text-[11px] text-muted">{t("devices.custom")}: {d.policy}</p>}
+            {d.route === "custom" && d.policy && <p className="mt-2 break-all text-[11px] text-muted">{t("devices.custom")}: {d.policy}</p>}
+            {d.gone && <div className="mt-2"><GoneBadge gone={d.gone} /></div>}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
               <span>{t("devices.lastSeen")} · {seen(d.last_seen)}</span>
               {!!d.recent.length && <button className="flex items-center gap-1 hover:text-fg" aria-expanded={expanded === (d.id ?? d.ip)} onClick={() => setExpanded(expanded === (d.id ?? d.ip) ? undefined : (d.id ?? d.ip))}>{t("devices.recent")}<ChevronDown size={13} className={expanded === (d.id ?? d.ip) ? "rotate-180" : ""} /></button>}

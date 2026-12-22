@@ -254,6 +254,7 @@ func (s *Service) Apps() api.AppList {
 		at     int
 		policy string
 	}
+	gone := s.goneLines()
 	procs := map[string]procRule{}
 	for i, line := range s.prof.Rules {
 		if r, err := profile.ParseRule(line); err == nil && r.Type == profile.RuleProcessName {
@@ -275,7 +276,8 @@ func (s *Service) Apps() api.AppList {
 			// The app's own group: its route is the group's member.
 			policy = s.st.Selected[policy]
 		}
-		out[i].Route = routeOf(s.prof, policy, isNode)
+		out[i].Route = routeOf(s.prof, policy, withGone(isNode, gone))
+		out[i].Gone = goneInfo(gone, policy)
 		// On Android every app is a package; the app tells apps people
 		// open from the rest itself (it knows the launcher's list).
 		out[i].Background = s.platform != PlatformAndroid && isBackground(out[i].Path)

@@ -154,8 +154,17 @@ type filtered struct {
 	prepare func(context.Context, []byte) (preparedConfig, error)
 }
 
-// SetLogSink passes the core's log lines on (remote.Handler serves them
-// at /logs), when the core has any.
+// DeviceMACIdentity forwards the capability through the privileged filter.
+func (f *filtered) DeviceMACIdentity() bool {
+	if v, ok := f.Core.(core.DeviceIdentity); ok {
+		return v.DeviceMACIdentity()
+	}
+	return false
+}
+
+var _ core.DeviceIdentity = (*filtered)(nil)
+
+// SetLogSink passes the core's log lines on at /logs, when it has any.
 func (f *filtered) SetLogSink(fn func(core.LogLine)) {
 	if ls, ok := f.Core.(core.LogSource); ok {
 		ls.SetLogSink(fn)

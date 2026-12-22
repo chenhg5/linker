@@ -16,7 +16,7 @@ type deviceRule struct {
 
 // Bind the MAC at the first rule evaluation, before any MAC rule or traffic
 // tracker consumes it. In particular Windows has no sing-box neighbor resolver.
-// Read the OS cache at connection time rather than installing stale IP rules.
+// Bind from the bounded OS snapshot; never infer identity from DHCP/EUI64.
 func (r *deviceRule) Match(md *adapter.InboundContext) bool {
 	if r.first {
 		previous := md.SourceMACAddress
@@ -42,3 +42,5 @@ func bindDeviceIdentity(rules []adapter.Rule, lookup func(netip.Addr) (string, b
 }
 
 var _ adapter.Rule = (*deviceRule)(nil)
+
+func (c *Core) DeviceMACIdentity() bool { return c.platform == nil }

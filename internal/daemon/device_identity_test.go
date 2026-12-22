@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -40,23 +41,97 @@ func TestMACDeviceDoesNotBorrowAnotherDHCPLeasesName(t *testing.T) {
 	}
 }
 
-func TestMACRulesRequireCurrentHelperBeforeSaveOrStart(t *testing.T) {
+type capableDeviceHelper struct{ versionedHelperCore }
+
+func (capableDeviceHelper) HelperDeviceMACIdentity() bool { return true }
+
+func TestOldHelperMACStartsAndRefreshesWithoutRevisionGate(t *testing.T) {
 	s, revision, starts := newStaleService(t, true, "old")
-	if _, _, _, err := s.build(s.prof); err != nil {
-		t.Fatal("old Helper must continue to accept ordinary profiles", err)
+	ip := netip.MustParseAddr("198.51.100.20")
+	mac := "02:00:00:00:00:01"
+	table := map[netip.Addr]string{ip: mac}
+	s.readNeighbors = func() (map[netip.Addr]string, error) { return table, nil }
+	if _, err := s.RouteDevice(api.DeviceRoute{MAC: mac, Via: "direct"}); err != nil || *starts == 0 || !s.core.Running() {
+		t.Fatal("old Helper MAC profile did not start", err)
 	}
-	before := slices.Clone(s.prof.Rules)
-	if _, err := s.RouteDevice(api.DeviceRoute{MAC: "02:00:00:00:00:01", Via: "direct"}); err == nil || !slices.Equal(before, s.prof.Rules) || *starts != 0 {
-		t.Fatal("old Helper accepted or saved a new MAC rule", err)
+	cfg, err := s.Compiled()
+	if err != nil || !strings.Contains(string(cfg), ip.String()+"/32") || strings.Contains(string(cfg), "source_mac_address") {
+		t.Fatal(string(cfg), err)
+	}
+	before := *starts
+	delete(table, ip)
+	newIP := netip.MustParseAddr("198.51.100.21")
+	table[newIP] = mac
+	s.refreshDeviceBindings()
+	if *starts != before+1 || !slices.Equal(s.runDeviceFallback[mac], []string{newIP.String() + "/32"}) {
+		t.Fatal("address change was not refreshed", s.runDeviceFallback)
+	}
+	table[netip.MustParseAddr("198.51.100.99")] = "02:00:00:00:00:99"
+	unchanged := *starts
+	s.refreshDeviceBindings()
+	if *starts != unchanged {
+		t.Fatal("unrelated neighbor churn reloaded core")
+	}
+	delete(table, newIP)
+	s.refreshDeviceBindings()
+	if len(s.runDeviceFallback[mac]) != 0 {
+		t.Fatal("unknown MAC retained old IP")
 	}
 	p := s.prof.Clone()
-	p.SubRules = map[string][]string{"devices": {"NOT,((SRC-MAC,02:00:00:00:00:01)),DIRECT"}}
-	if _, _, _, err := s.build(p); err == nil {
-		t.Fatal("nested MAC rule bypassed the Helper gate")
+	p.SubRules = map[string][]string{"devices": {"NOT,((SRC-MAC," + mac + ")),DIRECT"}}
+	if _, _, _, err := s.build(p); err != nil {
+		t.Fatal("nested unknown MAC prevents starting", err)
 	}
+	// Same revision is not a capability, and another revision is not a denial.
 	*revision = helperrev.Revision
-	if _, err := s.RouteDevice(api.DeviceRoute{MAC: "02:00:00:00:00:01", Via: "direct"}); err != nil {
-		t.Fatal("updated Helper rejected MAC rule", err)
+	if _, _, _, err := s.build(s.prof); err != nil || s.builtDeviceFallback == nil {
+		t.Fatal("revision substituted for capability", err)
+	}
+	*revision = "old"
+	s.core = capableDeviceHelper{s.core.(versionedHelperCore)}
+	_, _, cfg, err = s.build(s.prof)
+	if err != nil || s.builtDeviceFallback != nil || !strings.Contains(string(cfg), "source_mac_address") {
+		t.Fatal("capable different-revision Helper downgraded", err)
+	}
+}
+
+func TestMACRowShowsEffectiveAddressRuleAndGoneMarker(t *testing.T) {
+	s, _ := newHistService(t)
+	ip := netip.MustParseAddr("198.51.100.20")
+	mac := "02:00:00:00:00:01"
+	s.readNeighbors = func() (map[netip.Addr]string, error) { return map[netip.Addr]string{ip: mac}, nil }
+	s.prof.DeviceNames = map[string]string{"mac:" + mac: "TV"}
+	s.prof.Rules = append([]string{"SRC-IP-CIDR," + ip.String() + "/32,REJECT"}, s.prof.Rules...)
+	check := func() {
+		t.Helper()
+		list, err := s.Devices()
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range list.Devices {
+			if d.MAC == mac {
+				if d.Route != "reject" || d.AddressRule != ip.String() || len(d.AddressRules) != 1 || d.BindMAC != mac {
+					t.Fatal("MAC row falsely says follow", d)
+				}
+				return
+			}
+		}
+		t.Fatal("missing MAC row")
+	}
+	check()
+	if _, err := s.RouteDevice(api.DeviceRoute{MAC: mac, Via: "follow"}); err != nil {
+		t.Fatal(err)
+	}
+	check()
+	s.prof.Rules = append([]string{"SRC-MAC," + mac + ",missing-line"}, s.prof.Rules...)
+	list, err := s.Devices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range list.Devices {
+		if d.MAC == mac && (d.Gone == nil || d.Route != "node:missing-line") {
+			t.Fatal("MAC rule lost gone marker", d)
+		}
 	}
 }
 

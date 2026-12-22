@@ -287,6 +287,25 @@ Device rules (`SRC-MAC` or an exact-host `SRC-IP-CIDR`, set on the Devices page)
 
 From the CLI: `linker rule types` (types, policies, rule sets), `linker rule check --rule ...` (validate without saving), `linker rule set --index N --rule ...` (edit in place), `linker rule add`, `rule move`, `rule remove`.
 
+### When a line is gone
+
+Providers drop and rename lines. When a subscription update (or a refresh, or a start) leaves a rule naming a line that no subscription has any more, Linker does not refuse the profile:
+
+- The rule stays in the profile as written, and uses the line again by itself once it is back.
+- Meanwhile its traffic goes to the main group (usually `Proxy`). When the main group has no line left (only `DIRECT`, or nothing), the traffic is rejected. It is never sent out directly because a line disappeared.
+- It is shown: the update result, `linker status`, `linker profile check` and the core's start name the rule and the missing line, and the Rules, Apps, Sites and Devices pages mark the entry "Line gone, using Proxy". `linker route explain` says so in its note.
+
+The other places that name a line behave the same way:
+
+- The `global` policy and a listener's `policy` also use the main group, or `REJECT`.
+- A rule in a `sub_rules` table also uses the main group, or `REJECT`.
+- A group leaves the member out; a group left with no member rejects (it does not fall back to `DIRECT`).
+- A node whose `via` hop is gone does not connect until the hop is back: without it, the node would see this computer's own address.
+- A network policy's `select` pick is skipped: the group keeps its own choice.
+- Temporary rules and modules that name a gone line are left out, as before, so their traffic follows your rules.
+
+Writing still catches typos. A rule added or edited, a group, an override or a whole profile (`linker profile set`) that brings in a name that does not exist is refused as before. `profile set` and `profile check --file` accept a reference to a gone line only where the saved profile already has that same reference, so a profile fetched and put back unchanged still saves.
+
 Clash `load-balance` groups import as `load-balance` with their strategy (Clash's default, `consistent-hashing`, when none is set; `sticky-sessions` becomes `consistent-hashing` with a warning). A proxy's `dialer-proxy` imports into `via`.
 
 Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Unsupported Clash rule types such as `SCRIPT` are reported and dropped; `IP-ASN`, source ports, supported protocols and logical conditions are retained. `USER-AGENT` is reported with an explanation and alternatives. HTTP `rule-providers` are imported as `format: list` rule sets (`mrs` ones are reported and dropped).

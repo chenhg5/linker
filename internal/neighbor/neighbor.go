@@ -22,7 +22,7 @@ func MAC(raw string) (string, bool) {
 }
 
 // Index deliberately drops ambiguous addresses (e.g. overlapping networks).
-// Errors and deleted entries must not retain a previous successful snapshot.
+// On refresh, errors and deleted entries must not retain previous identity.
 func Index(entries []Entry) map[netip.Addr]string {
 	out := make(map[netip.Addr]string)
 	conflicts := make(map[netip.Addr]bool)
@@ -45,24 +45,4 @@ func Index(entries []Entry) map[netip.Addr]string {
 		out[ip] = mac
 	}
 	return out
-}
-
-func Snapshot() (map[netip.Addr]string, error) {
-	entries, err := Read()
-	if err != nil {
-		return nil, err
-	}
-	return Index(entries), nil
-}
-
-func Lookup(ip netip.Addr) (string, bool) {
-	if !ip.IsValid() || !ip.IsGlobalUnicast() || ip.IsLoopback() {
-		return "", false
-	}
-	entries, err := Snapshot()
-	if err != nil {
-		return "", false
-	}
-	mac, ok := entries[ip.Unmap().WithZone("")]
-	return mac, ok
 }

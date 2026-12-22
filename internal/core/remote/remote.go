@@ -75,7 +75,8 @@ type (
 		// Revision is the Helper's revision (internal/helperrev): an app
 		// with another one reinstalls it. Helpers from before it say
 		// nothing, and are reinstalled.
-		Revision string `json:",omitempty"`
+		Revision          string `json:",omitempty"`
+		DeviceMACIdentity bool   `json:"device_mac_identity,omitempty"`
 	}
 	errResp struct{ Error string }
 	logsReq struct {
@@ -134,7 +135,11 @@ func Handler(c core.Core) http.Handler {
 		return s, nil
 	}
 	h("/info", func(*http.Request) (any, error) {
-		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running(), Linker: version.Version, Revision: helperrev.Revision}, nil
+		identity := false
+		if v, ok := c.(core.DeviceIdentity); ok {
+			identity = v.DeviceMACIdentity()
+		}
+		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running(), Linker: version.Version, Revision: helperrev.Revision, DeviceMACIdentity: identity}, nil
 	})
 	h("/network-state", func(*http.Request) (any, error) {
 		if n, ok := c.(interface {
@@ -427,6 +432,8 @@ func (c *Client) HelperLogs(ctx context.Context) (core.HelperLogs, error) {
 // HelperRevision is the helper's revision (internal/helperrev; "" when it
 // does not answer or is older than revisions).
 func (c *Client) HelperRevision() string { return c.info().Revision }
+
+func (c *Client) DeviceMACIdentity() bool { return c.info().DeviceMACIdentity }
 
 // LinkerVersionContext bounds a lifecycle health check by its install/stop
 // deadline rather than the normal RPC timeout.

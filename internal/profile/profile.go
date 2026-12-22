@@ -396,7 +396,8 @@ type Resolved struct {
 	// Sources is where each node comes from: LinesFromProfile or
 	// "subscription:<name>".
 	Sources map[string]string
-	// Chains is Profile.Via for the nodes that exist now, checked.
+	// Chains is Profile.Via for the nodes that exist now, checked. A node
+	// whose hop is gone goes via REJECT (see Gone): it does not connect.
 	Chains map[string]string
 	// Hosts are the dns.hosts entries in precedence order.
 	Hosts []HostEntry
@@ -413,6 +414,133 @@ type Resolved struct {
 	// NodeMarks are, by final node name, the overrides that added or
 	// changed each node; nodes no override touched are not in it.
 	NodeMarks map[string]NodeMark
+	// Gone are the places that name a line (or group) that does not
+	// exist now: a subscription dropped or renamed it. They stay in the
+	// profile as written and work again once it is back; meanwhile each
+	// uses GoneRef.Using (Rules, SubRules, GlobalPolicy and ListenerPolicy
+	// already have it in place).
+	Gone []GoneRef
+	// ListenerPolicy is, by listener name, the policy used in place of a
+	// listener's policy that does not exist now (see Gone).
+	ListenerPolicy map[string]string
+	globalUse      string
+}
+
+// GoneRef is a place in the profile that names a line or group that does
+// not exist now (a subscription dropped or renamed it). Loading, refreshing
+// and starting do not fail on it: the place uses Using meanwhile, the main
+// group, or REJECT when the main group has no line (never DIRECT), and
+// uses the line again when it is back. A new rule or profile written with
+// an unknown policy is still refused (a typo).
+type GoneRef struct {
+	// Where is "rules", "sub_rules.<table>", "global", "listener",
+	// "group", "via" or "network_policy".
+	Where string `json:"where"`
+	// Index is the rule's index in Where, for rules and sub_rules.
+	Index int `json:"index"`
+	// Name is the listener, group, node (via) or network policy named.
+	Name string `json:"name,omitempty"`
+	// Line is the rule as written, for rules and sub_rules.
+	Line string `json:"line,omitempty"`
+	// Policy is the line or group that is gone.
+	Policy string `json:"policy"`
+	// Using is what is used meanwhile: the main group or REJECT; empty
+	// when the place just goes without it (a group member). REJECT for a
+	// via: the node does not connect, rather than connect without its hop.
+	Using string `json:"using,omitempty"`
+}
+
+// Text says what is gone and what is used meanwhile, for warnings.
+func (g GoneRef) Text() string {
+	var at string
+	switch g.Where {
+	case "rules":
+		at = fmt.Sprintf("rule %q", g.Line)
+	default:
+		if strings.HasPrefix(g.Where, "sub_rules.") {
+			at = fmt.Sprintf("%s rule %q", g.Where, g.Line)
+		} else if g.Name != "" {
+			at = fmt.Sprintf("%s %q", strings.ReplaceAll(g.Where, "_", " "), g.Name)
+		} else {
+			at = strings.ReplaceAll(g.Where, "_", " ")
+		}
+	}
+	switch {
+	case g.Where == "via":
+		return fmt.Sprintf("%s: %q to connect through is gone (not in any subscription now); the node does not connect until it is back", at, g.Policy)
+	case g.Using != "":
+		return fmt.Sprintf("%s: line %q is gone (not in any subscription now); using %s until it is back", at, g.Policy, g.Using)
+	case g.Where == "group":
+		return fmt.Sprintf("%s: member %q is gone (not in any subscription now); left out until it is back", at, g.Policy)
+	default:
+		return fmt.Sprintf("%s: %q is gone (not in any subscription now); ignored until it is back", at, g.Policy)
+	}
+}
+
+// Unknown says that the place names something that does not exist, the
+// way a write that brings it in is refused (a typo, not a dropped line).
+func (g GoneRef) Unknown() string {
+	switch {
+	case g.Where == "rules" || strings.HasPrefix(g.Where, "sub_rules."):
+		return fmt.Sprintf("%s[%d] %q: unknown policy %q", g.Where, g.Index, g.Line, g.Policy)
+	case g.Where == "global":
+		return fmt.Sprintf("global policy %q is not a proxy or group", g.Policy)
+	case g.Where == "listener":
+		return fmt.Sprintf("listener %q: unknown policy %q", g.Name, g.Policy)
+	case g.Where == "group":
+		return fmt.Sprintf("group %q: unknown member %q", g.Name, g.Policy)
+	case g.Where == "via":
+		return fmt.Sprintf("via %q: unknown node or group %q", g.Name, g.Policy)
+	default:
+		return fmt.Sprintf("network policy %q: no member %q", g.Name, g.Policy)
+	}
+}
+
+// GoneKey identifies a GoneRef by what the person wrote (not by what it
+// falls back to), to tell references that were already gone from new ones.
+func (g GoneRef) GoneKey() string {
+	return g.Where + "\x00" + g.Name + "\x00" + g.Line + "\x00" + g.Policy
+}
+
+// GoneAt is the gone reference of rule index in where ("rules" or
+// "sub_rules.<table>"), if its line is gone.
+func (r *Resolved) GoneAt(where string, index int) (GoneRef, bool) {
+	for _, g := range r.Gone {
+		if g.Where == where && g.Index == index && g.Line != "" {
+			return g, true
+		}
+	}
+	return GoneRef{}, false
+}
+
+// goneFallback is what a place naming a gone line uses meanwhile: the main
+// group when it can reach a line, else REJECT. Never DIRECT: a person who
+// chose a line must not go out directly unnoticed.
+func (r *Resolved) goneFallback() string {
+	main := r.MainGroup()
+	if main == "" || !r.reachesLine(main, map[string]bool{}) {
+		return PolicyReject
+	}
+	return main
+}
+
+// reachesLine: name is a node, or a group with a node somewhere among its
+// members (not only DIRECT or REJECT).
+func (r *Resolved) reachesLine(name string, seen map[string]bool) bool {
+	if g, ok := r.Group(name); ok {
+		if seen[name] {
+			return false
+		}
+		seen[name] = true
+		for _, m := range g.Members {
+			if r.reachesLine(m, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	_, ok := r.Node(name)
+	return ok
 }
 
 // markChanged records the overrides that changed node name.
@@ -534,6 +662,13 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			seenWarn[w] = true
 			warns = append(warns, w)
 		}
+	}
+	// Groups the profile has before overrides: one an override deletes
+	// while something still names it is the override's mistake, refused,
+	// not a line that is gone for now (Resolved.Gone).
+	ownGroups := map[string]bool{}
+	for _, g := range p.Groups {
+		ownGroups[g.Name] = true
 	}
 	var owner OverrideOwner
 	if len(overrideErrs) == 0 {
@@ -700,6 +835,11 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		claim(g.Name, "group")
 	}
+	// deleted: name is a group of the profile that an override deletes.
+	deleted := func(name string) bool {
+		_, still := names[name]
+		return ownGroups[name] && !still
+	}
 	for _, g := range p.Groups {
 		rg := ResolvedGroup{Group: g}
 		rg.Members = append(rg.Members, g.Proxies...)
@@ -741,15 +881,30 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		if g.Pick == PickSpeed {
 			rg.Type = GroupSelect // Linker selects; the core just follows
 		}
+		hadMembers := len(rg.Members) > 0
+		var kept []string
 		for _, m := range rg.Members {
 			if _, ok := names[m]; !ok {
-				errs = append(errs, fmt.Errorf("group %q: unknown member %q", g.Name, m))
+				if deleted(m) {
+					errs = append(errs, fmt.Errorf("group %q: unknown member %q (an override deletes that group)", g.Name, m))
+					continue
+				}
+				// A line a subscription dropped: left out until it is back.
+				r.Gone = append(r.Gone, GoneRef{Where: "group", Name: g.Name, Policy: m})
+				continue
 			}
 			if m == g.Name {
 				errs = append(errs, fmt.Errorf("group %q contains itself", g.Name))
 			}
+			kept = append(kept, m)
 		}
-		if len(rg.Members) == 0 {
+		rg.Members = kept
+		switch {
+		case len(rg.Members) == 0 && hadMembers:
+			// Every member is gone: reject rather than go out directly.
+			rg.Members = []string{PolicyReject}
+			rg.Type = GroupSelect
+		case len(rg.Members) == 0:
 			// An empty group still has to work; fall back to DIRECT.
 			rg.Members = []string{PolicyDirect}
 		}
@@ -782,7 +937,15 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			errs = append(errs, fmt.Errorf("via %q: a node cannot go via itself", n))
 		default:
 			if _, ok := names[v]; !ok {
-				errs = append(errs, fmt.Errorf("via %q: unknown node or group %q", n, v))
+				if deleted(v) {
+					errs = append(errs, fmt.Errorf("via %q: unknown node or group %q (an override deletes that group)", n, v))
+				} else {
+					// The node does not connect without its hop: that would
+					// show this computer's address to the node, which the
+					// hop may be there to hide. It fails until v is back.
+					r.Gone = append(r.Gone, GoneRef{Where: "via", Name: n, Policy: v, Using: PolicyReject})
+					r.Chains[n] = PolicyReject
+				}
 				continue
 			}
 			r.Chains[n] = v
@@ -791,9 +954,14 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 	if err := checkCycles(r.Groups, r.Chains); err != nil {
 		errs = append(errs, err)
 	}
+	fallback := r.goneFallback()
 	if p.Global != "" {
-		if _, ok := names[p.Global]; !ok {
-			errs = append(errs, fmt.Errorf("global policy %q is not a proxy or group", p.Global))
+		if _, ok := names[p.Global]; ok {
+		} else if deleted(p.Global) {
+			errs = append(errs, fmt.Errorf("global policy %q is not a proxy or group (an override deletes that group)", p.Global))
+		} else {
+			r.globalUse = fallback
+			r.Gone = append(r.Gone, GoneRef{Where: "global", Policy: p.Global, Using: fallback})
 		}
 	}
 	ruleSets := map[string]bool{}
@@ -853,8 +1021,13 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				bad = fmt.Errorf("unknown sub-rule table %q", rule.Sub)
 			}
 		default:
-			if _, ok := names[rule.Policy]; !ok {
-				bad = fmt.Errorf("unknown policy %q", rule.Policy)
+			if _, ok := names[rule.Policy]; !ok && deleted(rule.Policy) {
+				bad = fmt.Errorf("unknown policy %q (an override deletes that group)", rule.Policy)
+			} else if !ok {
+				// The line is gone for now: the rule stays as written
+				// and its traffic uses the fallback meanwhile.
+				r.Gone = append(r.Gone, GoneRef{Where: where, Index: i, Line: line, Policy: rule.Policy, Using: fallback})
+				rule.Policy = fallback
 			}
 		}
 		if bad != nil {
@@ -903,7 +1076,23 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 	}
 	errs = append(errs, p.checkListeners(names)...)
-	errs = append(errs, validatePolicies(p.NetworkPolicies, r.Groups)...)
+	for _, l := range p.Listeners {
+		if l.Rules == "" && l.Policy != "" {
+			if _, ok := names[l.Policy]; ok {
+			} else if deleted(l.Policy) {
+				errs = append(errs, fmt.Errorf("listener %q: unknown policy %q (an override deletes that group)", l.Name, l.Policy))
+			} else {
+				if r.ListenerPolicy == nil {
+					r.ListenerPolicy = map[string]string{}
+				}
+				r.ListenerPolicy[l.Name] = fallback
+				r.Gone = append(r.Gone, GoneRef{Where: "listener", Name: l.Name, Policy: l.Policy, Using: fallback})
+			}
+		}
+	}
+	policyErrs, policyGone := validatePolicies(p.NetworkPolicies, r.Groups, names)
+	errs = append(errs, policyErrs...)
+	r.Gone = append(r.Gone, policyGone...)
 	errs = append(errs, validateAndroid(p.Android)...)
 	if len(errs) > 0 {
 		return nil, errors.Join(errs...)
@@ -966,6 +1155,9 @@ func findCycle(order []string, next map[string][]string) error {
 
 // GlobalPolicy is the policy that global mode sends everything to.
 func (r *Resolved) GlobalPolicy() string {
+	if r.globalUse != "" {
+		return r.globalUse
+	}
 	if r.Global != "" {
 		return r.Global
 	}

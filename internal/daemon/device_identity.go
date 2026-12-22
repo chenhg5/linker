@@ -1,8 +1,14 @@
 package daemon
 
 import (
+	"context"
+	"log"
+	"maps"
 	"net/netip"
+	"slices"
+	"sort"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -103,4 +109,77 @@ func (s *Service) NameDevice(req api.DeviceName) (api.Change, error) {
 	s.prof, s.rev = p, revision(p)
 	ch.Revision, ch.Applied = s.rev, true
 	return ch, nil
+}
+
+// deviceMACs includes nested conditions and sub-rule tables, so old Helpers
+// never see a native MAC predicate whose identity they cannot verify.
+func deviceMACs(r *profile.Resolved) map[string][]string {
+	out := map[string][]string{}
+	var walk func([]profile.Rule)
+	walk = func(rs []profile.Rule) {
+		for _, rule := range rs {
+			if rule.Type == profile.RuleSrcMAC {
+				out[rule.Value] = nil
+			}
+			walk(rule.Conditions)
+		}
+	}
+	walk(r.Rules)
+	for _, rs := range r.SubRules {
+		walk(rs)
+	}
+	return out
+}
+func (s *Service) deviceFallbackAddresses(wanted map[string][]string) map[string][]string {
+	out := map[string][]string{}
+	for mac := range wanted {
+		out[mac] = nil
+	}
+	locals := s.usage.localAddrs()
+	for ip, mac := range s.deviceNeighbors() {
+		if _, wanted := out[mac]; wanted && !locals[ip] {
+			out[mac] = append(out[mac], netip.PrefixFrom(ip, ip.BitLen()).String())
+		}
+	}
+	for mac := range out {
+		sort.Strings(out[mac])
+	}
+	return out
+}
+
+// WatchDeviceBindings bounds the lifetime of an old Helper's address fallback.
+// Only changes to a referenced MAC reload it; unrelated LAN churn does not.
+func (s *Service) WatchDeviceBindings(ctx context.Context) {
+	tick := time.NewTicker(time.Second)
+	defer tick.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-tick.C:
+			s.refreshDeviceBindings()
+		}
+	}
+}
+func (s *Service) refreshDeviceBindings() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.runDeviceFallback == nil || !s.core.Running() {
+		return
+	}
+	current := s.deviceFallbackAddresses(s.runDeviceFallback)
+	if maps.EqualFunc(current, s.runDeviceFallback, slices.Equal[[]string]) {
+		return
+	}
+	err := s.reloadLocked("device neighbor addresses changed", true)
+	if err != nil {
+		log.Printf("linkerd: could not refresh device address fallback: %v", err)
+	}
+}
+func (s *Service) confirmedDeviceNeighbors() map[netip.Addr]string {
+	if s.readNeighbors != nil {
+		return s.deviceNeighbors()
+	}
+	rows, _ := neighbor.FreshSnapshot()
+	return rows
 }

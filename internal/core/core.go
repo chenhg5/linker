@@ -12,6 +12,10 @@ import (
 // ErrNotRunning is returned by operations that need a running core.
 var ErrNotRunning = errors.New("core is not running")
 
+// DeviceIdentity advertises passive MAC capture before routing and tracking.
+// It is negotiated independently of the Helper revision.
+type DeviceIdentity interface{ DeviceMACIdentity() bool }
+
 // Core is a running proxy engine.
 type Core interface {
 	// Name identifies the core implementation, e.g. "sing-box".

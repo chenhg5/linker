@@ -2209,6 +2209,7 @@ func init() {
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[[]api.SubscriptionUpdateResult](ctx, e, http.MethodPost, "/v1/subscriptions/update", api.NamesRequest{Names: e.Strs("name")})
 			},
+			Human: humanSubUpdate,
 		},
 		{
 			Noun: "sub", Verb: "use", DryRun: true, Aliases: []string{"subscription use"},
@@ -2943,8 +2944,26 @@ func humanStatus(w io.Writer, v any) {
 			fmt.Fprintf(w, "rule data: waiting to download %s\n", names)
 		}
 	}
+	for _, wn := range s.Warnings {
+		fmt.Fprintln(w, "warning:", wn)
+	}
 	if s.LastError != "" {
 		fmt.Fprintln(w, "last error:", s.LastError)
+	}
+}
+
+// humanSubUpdate prints each subscription's update, and the places that
+// named a line it dropped.
+func humanSubUpdate(w io.Writer, v any) {
+	for _, r := range v.([]api.SubscriptionUpdateResult) {
+		if r.Error != "" {
+			fmt.Fprintf(w, "%s: failed: %s (still using its cached lines)\n", r.Name, r.Error)
+		} else {
+			fmt.Fprintf(w, "%s: %d lines\n", r.Name, r.Nodes)
+		}
+		for _, wn := range r.Warnings {
+			fmt.Fprintln(w, "  warning:", wn)
+		}
 	}
 }
 
@@ -3128,6 +3147,10 @@ func humanRules(w io.Writer, v any) {
 		switch {
 		case r.Error != "":
 			fmt.Fprintf(w, "%3d  %s  (error: %s)\n", i, r.Line, r.Error)
+		case r.Gone != nil && r.Source == api.RuleSourceDevice:
+			fmt.Fprintf(w, "%3d  %s  (device; line %s is gone, using %s)\n", i, r.Line, r.Gone.Line, r.Gone.Using)
+		case r.Gone != nil:
+			fmt.Fprintf(w, "%3d  %s  (line %s is gone, using %s)\n", i, r.Line, r.Gone.Line, r.Gone.Using)
 		case r.Source == api.RuleSourceDevice:
 			fmt.Fprintf(w, "%3d  %s  (device)\n", i, r.Line)
 		default:

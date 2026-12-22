@@ -103,6 +103,13 @@ func (d *Core) HelperRevision() string {
 	return ""
 }
 
+func (d *Core) HelperDeviceMACIdentity() bool {
+	if v, ok := d.Remote.(core.DeviceIdentity); ok {
+		return v.DeviceMACIdentity()
+	}
+	return false
+}
+
 // HelperLogs returns the ends of the Linker Helper's own logs; ErrNoHelper
 // where there is no Helper that keeps any (the Windows app runs its
 // privileged core in its own process).

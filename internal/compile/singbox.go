@@ -175,6 +175,10 @@ type Options struct {
 	// url-test, for a core that does not know Linker's own outbounds (an
 	// older Linker Helper).
 	NoLinkerGroups bool
+	// DeviceMACFallback is non-nil only for a Helper without passive MAC
+	// identity capture. Values are the current source-host prefixes; an
+	// empty value is an explicit no-match, never an empty all-client rule.
+	DeviceMACFallback map[string][]string
 	// LANGateway, in enhanced mode on a computer, serves LAN devices that
 	// use this computer as their gateway (see LANGateway).
 	LANGateway *LANGateway
@@ -395,6 +399,9 @@ func (c *compiler) run() (*Result, error) {
 		}
 	}
 	usesReject := false
+	for _, v := range r.Chains {
+		usesReject = usesReject || v == profile.PolicyReject // its hop is gone
+	}
 	for _, g := range r.Groups {
 		for _, m := range g.Members {
 			if m == profile.PolicyReject {
@@ -959,7 +966,16 @@ func (c *compiler) route() (obj, error) {
 		case profile.RuleSrcIPCIDR:
 			m["source_ip_cidr"] = rule.Value
 		case profile.RuleSrcMAC:
-			m["source_mac_address"] = rule.Value
+			if c.opt.DeviceMACFallback == nil {
+				m["source_mac_address"] = rule.Value
+			} else {
+				c.warn("device %s: the Helper lacks MAC identity capture; using current neighbor addresses, refreshed on changes; update the Helper", rule.Value)
+				if ips := c.opt.DeviceMACFallback[rule.Value]; len(ips) > 0 {
+					m["source_ip_cidr"] = ips
+				} else {
+					m["network"], m["invert"] = []string{"tcp", "udp", "icmp"}, true
+				}
+			}
 		case profile.RuleGeoIP:
 			if rule.Value == "private" || rule.Value == "lan" {
 				m["ip_is_private"] = true

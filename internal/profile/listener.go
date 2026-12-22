@@ -171,11 +171,9 @@ func (p *Profile) checkListeners(policies map[string]string) []error {
 			if _, ok := p.SubRules[l.Rules]; !ok {
 				errs = append(errs, fmt.Errorf("%s: unknown sub-rule table %q", where, l.Rules))
 			}
-		case l.Policy != "":
-			if _, ok := policies[l.Policy]; !ok {
-				errs = append(errs, fmt.Errorf("%s: unknown policy %q", where, l.Policy))
-			}
 		}
+		// A policy that does not exist now is a line a subscription
+		// dropped: Resolve falls back and warns (Resolved.Gone).
 	}
 	return errs
 }

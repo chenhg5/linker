@@ -113,7 +113,8 @@ func (s *Service) Sites() api.Sites {
 	defer s.mu.Unlock()
 	p := s.prof
 	cats := categoryOf()
-	isNode := s.nodeLookup()
+	gone := s.goneLines()
+	isNode := withGone(s.nodeLookup(), gone)
 	policies := map[string][]string{} // category -> policy of each of its lines present
 	out := api.Sites{Categories: []api.SiteCategory{}, Sites: []api.SiteRule{}, Lists: []api.RuleListInfo{}}
 	listRoute := map[string]string{}
@@ -133,13 +134,13 @@ func (s *Service) Sites() api.Sites {
 		switch r.Type {
 		case profile.RuleDomainSuffix, profile.RuleDomain:
 			out.Sites = append(out.Sites, api.SiteRule{Domain: r.Value, Exact: r.Type == profile.RuleDomain,
-				SiteRoute: api.SiteRoute{Route: routeName(p, r.Policy, isNode), Policy: r.Policy, OverriddenBy: decides(r.Type, r.Value)}})
+				SiteRoute: api.SiteRoute{Route: routeName(p, r.Policy, isNode), Policy: r.Policy, OverriddenBy: decides(r.Type, r.Value), Gone: goneInfo(gone, r.Policy)}})
 		case profile.RuleRuleSet:
 			if _, seen := listRoute[r.Value]; !seen {
 				listRoute[r.Value] = r.Policy
 			}
 		case profile.RuleMatch:
-			out.Final = api.SiteRoute{Route: routeName(p, r.Policy, isNode), Policy: r.Policy}
+			out.Final = api.SiteRoute{Route: routeName(p, r.Policy, isNode), Policy: r.Policy, Gone: goneInfo(gone, r.Policy)}
 		}
 	}
 	for _, c := range SiteCategories {
@@ -147,6 +148,7 @@ func (s *Service) Sites() api.Sites {
 		if ps := policies[c.ID]; len(ps) > 0 {
 			sc.Policy = ps[0]
 			sc.Route = routeName(p, ps[0], isNode)
+			sc.Gone = goneInfo(gone, ps[0])
 			if len(ps) != len(c.Rules) || slices.ContainsFunc(ps, func(x string) bool { return x != ps[0] }) {
 				sc.Route = "custom" // some of its lines, or lines that disagree
 			}
@@ -161,7 +163,7 @@ func (s *Service) Sites() api.Sites {
 			Kind: m.Kind, Rules: m.Rules, Skipped: m.Skipped, UpdatedAt: m.UpdatedAt, Error: m.Error,
 			SiteRoute: api.SiteRoute{Route: "off"}}
 		if pol, ok := listRoute[rs.Name]; ok {
-			info.SiteRoute = api.SiteRoute{Route: routeName(p, pol, isNode), Policy: pol, OverriddenBy: decides(profile.RuleRuleSet, rs.Name)}
+			info.SiteRoute = api.SiteRoute{Route: routeName(p, pol, isNode), Policy: pol, OverriddenBy: decides(profile.RuleRuleSet, rs.Name), Gone: goneInfo(gone, pol)}
 		}
 		out.Lists = append(out.Lists, info)
 	}

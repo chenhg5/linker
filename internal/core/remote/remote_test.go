@@ -2,6 +2,7 @@ package remote
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
@@ -15,6 +16,25 @@ import (
 
 	"github.com/chenhg5/linker/internal/core"
 )
+
+type identityCore struct{ core.Core }
+
+func (identityCore) Name() string            { return "fixture" }
+func (identityCore) Version() string         { return "fixture" }
+func (identityCore) Running() bool           { return false }
+func (identityCore) DeviceMACIdentity() bool { return true }
+
+func TestDeviceIdentityCapabilityIsOptionalOnWire(t *testing.T) {
+	if !serve(t, Handler(identityCore{})).DeviceMACIdentity() {
+		t.Fatal("capability lost through RPC")
+	}
+	old := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = json.NewEncoder(w).Encode(map[string]any{"Revision": "same-or-other-revision"})
+	}))
+	if old.DeviceMACIdentity() {
+		t.Fatal("absent capability treated as supported")
+	}
+}
 
 func TestLifecycleVersionCheckHonorsDeadline(t *testing.T) {
 	release := make(chan struct{})

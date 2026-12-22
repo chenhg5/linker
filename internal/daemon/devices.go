@@ -234,7 +234,8 @@ func (s *Service) Devices() (api.DeviceList, error) {
 		ensure("", mac)
 	}
 	out := api.DeviceList{Devices: []api.Device{}, Days: usageDays}
-	isNode := s.nodeLookup()
+	gone := s.goneLines()
+	isNode := withGone(s.nodeLookup(), gone)
 	for _, d := range byID {
 		// Only current OS evidence associates addresses with a MAC. Historical IP
 		// buckets are never claimed by today's occupant of that address.
@@ -265,13 +266,48 @@ func (s *Service) Devices() (api.DeviceList, error) {
 			d.Name = name
 			d.CustomName = true
 		}
-		for _, r := range srcRules {
-			if (d.MAC != "" && r.Type == profile.RuleSrcMAC && r.Value == d.MAC) || (d.MAC == "" && exactSourceRule(r, d.IP)) {
-				d.Policy = r.Policy
-				d.Route = routeName(s.prof, r.Policy, isNode)
+
+		addresses := d.Addresses
+		if d.MAC == "" {
+			addresses = []string{d.IP}
+		} else if len(addresses) == 0 {
+			addresses = []string{""}
+		}
+		policies := []string{}
+		for _, address := range addresses {
+			policy := ""
+			for _, r := range srcRules {
+				byMAC := d.MAC != "" && r.Type == profile.RuleSrcMAC && r.Value == d.MAC
+				byIP := address != "" && exactSourceRule(r, address)
+				if !byMAC && !byIP {
+					continue
+				}
+				policy = r.Policy
+				if info := goneInfo(gone, policy); info != nil && (byMAC || d.Gone == nil) {
+					d.Gone = info
+				}
+				if d.MAC != "" && byIP {
+					d.AddressRules = append(d.AddressRules, api.DeviceAddressRule{IP: address, Policy: policy, Route: routeName(s.prof, policy, isNode), Gone: goneInfo(gone, policy)})
+					if d.AddressRule == "" {
+						d.AddressRule, d.BindMAC = address, d.MAC
+					}
+				}
+				break
+			}
+			policies = append(policies, policy)
+		}
+		if len(policies) > 0 && policies[0] != "" {
+			d.Policy = policies[0]
+			d.Route = routeName(s.prof, d.Policy, isNode)
+		}
+		for _, policy := range policies {
+			if policy != policies[0] {
+				d.Route = "custom"
+				d.Policy = ""
 				break
 			}
 		}
+
 		sort.Slice(d.Recent, func(i, j int) bool { return d.Recent[i].Start.After(d.Recent[j].Start) })
 		if len(d.Recent) > 5 {
 			d.Recent = d.Recent[:5]
@@ -306,7 +342,7 @@ func (s *Service) RouteDevice(req api.DeviceRoute) (api.Change, error) {
 	if err != nil {
 		return api.Change{}, err
 	}
-	if req.Bind && (mac == "" || !ip.IsValid() || s.deviceNeighbors()[ip] != mac) {
+	if req.Bind && (mac == "" || !ip.IsValid() || s.confirmedDeviceNeighbors()[ip] != mac) {
 		return api.Change{}, errorf(api.CodeConflict, "refresh devices and confirm the current MAC", "device identity changed; cannot bind IP rule")
 	}
 	s.mu.Lock()

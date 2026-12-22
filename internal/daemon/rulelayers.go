@@ -50,6 +50,7 @@ func (s *Service) startCore(cfg []byte) error {
 		return err
 	}
 	s.noteGeoSets(s.builtGeo)
+	s.runDeviceFallback = s.builtDeviceFallback
 	s.runPending = append([]string(nil), s.builtPending...)
 	if len(s.runPending) > 0 && s.ruleKick != nil {
 		select { // fetch the missing rule data now, not at the next tick

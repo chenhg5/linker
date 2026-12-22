@@ -7,8 +7,23 @@ import (
 	"testing"
 
 	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/profile"
 )
+
+type identityCapabilityCore struct{ core.Core }
+
+func (identityCapabilityCore) DeviceMACIdentity() bool { return true }
+func TestFilteredForwardsDeviceIdentityCapability(t *testing.T) {
+	f := filtered{Core: identityCapabilityCore{}}
+	if !f.DeviceMACIdentity() {
+		t.Fatal("filtered wrapper hid core capability")
+	}
+	f.Core = nil
+	if f.DeviceMACIdentity() {
+		t.Fatal("unsupported core advertised capability")
+	}
+}
 
 func TestHelperPreservesDeviceMACRule(t *testing.T) {
 	cfg := []byte(`{"outbounds":[{"type":"direct","tag":"DIRECT"}],"route":{"rules":[{"source_mac_address":"02:00:00:00:00:01","action":"route","outbound":"DIRECT"}]}}`)

@@ -66,6 +66,7 @@ func (s *Service) Rules() api.RuleList {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	cats := categoryOf()
+	gone := s.goneLines()
 	out := api.RuleList{Rules: []api.RuleInfo{}}
 	for _, line := range s.prof.Rules {
 		r, err := profile.ParseRule(line)
@@ -73,7 +74,7 @@ func (s *Service) Rules() api.RuleList {
 			out.Rules = append(out.Rules, api.RuleInfo{Rule: profile.Rule{Type: r.Type, Line: line}, Error: err.Error()})
 			continue
 		}
-		out.Rules = append(out.Rules, api.RuleInfo{Rule: r, Source: ruleSource(r, cats)})
+		out.Rules = append(out.Rules, api.RuleInfo{Rule: r, Source: ruleSource(r, cats), Gone: goneInfo(gone, r.Policy)})
 	}
 	// Where overrides' rules go, and which of the person's they delete.
 	// Overrides that do not check out add nothing (the profile does not
