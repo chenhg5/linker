@@ -28,6 +28,12 @@ type toolCall struct {
 	ID    string          `json:"id"`
 	Name  string          `json:"name"`
 	Input json.RawMessage `json:"input"`
+	// Extra is what the service attached to the call (extra_content in
+	// OpenAI's format), sent back unchanged to the same service, From:
+	// Gemini 3 and later refuse the next round without the thought
+	// signature in it.
+	Extra json.RawMessage `json:"extra,omitempty"`
+	From  string          `json:"from,omitempty"`
 }
 
 type toolResult struct {

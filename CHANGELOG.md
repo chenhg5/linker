@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.6.3
+
+**Downloads.**
+- **Windows:** [`Linker_v0.6.3_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.6.3/Linker_v0.6.3_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.6.3_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.6.3/Linker_v0.6.3_macos.dmg)
+- **Android:** [`Linker_v0.6.3_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.6.3/Linker_v0.6.3_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.6.3_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.6.3_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.6.3_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.6.3_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.6.3_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.6.3_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.6.3_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release makes the AI assistant work with Gemini 3 and later.
+
+- **AI assistant with Gemini:** Google signs each tool call of its newer models and refuses the next request when the signature does not come back. Linker dropped it, so the assistant failed with HTTP 400 as soon as it looked something up, although checking the key worked. It now returns the signature as it came, only to the service that sent it.
+- **Several look-ups at once** from Gemini are no longer mixed into one.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.6.3_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.6.3/Linker_v0.6.3_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.6.3_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.6.3/Linker_v0.6.3_macos.dmg)
+- **安卓：** [`Linker_v0.6.3_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.6.3/Linker_v0.6.3_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.6.3_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.6.3_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.6.3_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.6.3_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.6.3_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.6.3_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.6.3_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了 AI 助手用 Gemini 3 及更新模型时报错的问题。
+
+- **AI 助手使用 Gemini：** Google 较新的模型会给每次工具调用附上签名，下一次请求必须原样带回，否则拒绝。Linker 之前把它丢掉了，所以检查密钥能通过，助手一查询信息就报 HTTP 400。现在会原样带回，并且只发给给出签名的那个服务。
+- **Gemini 同时发起的多个查询，** 不会再混成一个。
+
 ## v0.6.2
 
 **Downloads.**

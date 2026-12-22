@@ -35,11 +35,14 @@ type oaToolCall struct {
 		Name      string `json:"name,omitempty"`
 		Arguments string `json:"arguments"`
 	} `json:"function"`
+	Extra json.RawMessage `json:"extra_content,omitempty"`
 }
 
 func strp(s string) *string { return &s }
 
-func openAIMessages(system string, h []histMsg) []oaMessage {
+// openAIMessages is the history in Chat Completions form, for the service
+// at base.
+func openAIMessages(system string, h []histMsg, base string) []oaMessage {
 	out := []oaMessage{}
 	if system != "" {
 		out = append(out, oaMessage{Role: "system", Content: strp(system)})
@@ -53,6 +56,9 @@ func openAIMessages(system string, h []histMsg) []oaMessage {
 			for _, c := range m.Calls {
 				tc := oaToolCall{ID: c.ID, Type: "function"}
 				tc.Function.Name, tc.Function.Arguments = c.Name, string(c.Input)
+				if c.From == base { // another service may refuse a field it does not know
+					tc.Extra = c.Extra
+				}
 				am.ToolCalls = append(am.ToolCalls, tc)
 			}
 			out = append(out, am)
@@ -78,9 +84,13 @@ func (p *openAI) call(ctx context.Context, req request, onText func(string)) (re
 		Type     string `json:"type"`
 		Function fn     `json:"function"`
 	}
+	base := strings.TrimRight(p.c.BaseURL, "/")
+	if base == "" {
+		base = DefaultOpenAIBase
+	}
 	body := map[string]any{
 		"model":          req.Model,
-		"messages":       openAIMessages(req.System, req.Messages),
+		"messages":       openAIMessages(req.System, req.Messages, base),
 		"stream":         true,
 		"stream_options": map[string]any{"include_usage": true},
 	}
@@ -99,10 +109,6 @@ func (p *openAI) call(ctx context.Context, req request, onText func(string)) (re
 	b, err := json.Marshal(body)
 	if err != nil {
 		return reply{}, err
-	}
-	base := strings.TrimRight(p.c.BaseURL, "/")
-	if base == "" {
-		base = DefaultOpenAIBase
 	}
 	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/chat/completions", bytes.NewReader(b))
 	if err != nil {
@@ -135,6 +141,7 @@ func (p *openAI) call(ctx context.Context, req request, onText func(string)) (re
 	}
 	r := reply{Stop: "end"}
 	calls := map[int]*toolCall{}
+	at := map[int]int{} // the service's index of a call: its place in calls
 	args := map[int]*strings.Builder{}
 	sc := bufio.NewScanner(resp.Body)
 	sc.Buffer(make([]byte, 64<<10), 4<<20)
@@ -183,19 +190,25 @@ func (p *openAI) call(ctx context.Context, req request, onText func(string)) (re
 				if tc.Index != nil {
 					idx = *tc.Index
 				}
-				c := calls[idx]
-				if c == nil {
-					c = &toolCall{}
-					calls[idx] = c
-					args[idx] = &strings.Builder{}
+				n, seen := at[idx]
+				// Gemini gives calls made together the same index: another
+				// id with a name is another call.
+				if !seen || (tc.ID != "" && tc.Function.Name != "" && calls[n].ID != "" && calls[n].ID != tc.ID) {
+					n = len(calls)
+					at[idx] = n
+					calls[n], args[n] = &toolCall{}, &strings.Builder{}
 				}
+				c := calls[n]
 				if tc.ID != "" {
 					c.ID = tc.ID
 				}
 				if tc.Function.Name != "" {
 					c.Name = tc.Function.Name
 				}
-				args[idx].WriteString(tc.Function.Arguments)
+				if len(tc.Extra) > 0 && string(tc.Extra) != "null" {
+					c.Extra, c.From = tc.Extra, base
+				}
+				args[n].WriteString(tc.Function.Arguments)
 			}
 			switch ch.FinishReason {
 			case "length":
