@@ -2123,6 +2123,50 @@ async function interactions(browser, base, api, shots) {
         await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
         await page.getByText("Link copied. It contains the subscription's access token", { exact: false }).waitFor();
         if ((await page.evaluate(() => navigator.clipboard.readText())) !== subURL) throw new Error("the clipboard does not hold the subscription's full address");
+        // The address is fetched on click, but the clipboard write must start
+        // within the click: WebKit (the macOS app) refuses a write after an
+        // await, so the app said "Could not copy the link" every time.
+        // Chromium would allow a late write, so this checks the order: with
+        // the address request held, the write is already under way; once it
+        // answers, the clipboard holds the address. A failed request shows
+        // its own error, not a copy failure.
+        const secrets = (u) => u.pathname === "/v1/subscriptions" && u.searchParams.get("secrets") === "true";
+        await page.evaluate(async () => {
+          await navigator.clipboard.writeText("");
+          window.__clipCalls = [];
+          const c = navigator.clipboard;
+          for (const fn of ["write", "writeText"]) {
+            const orig = c[fn].bind(c);
+            c[fn] = (...a) => (window.__clipCalls.push(fn), orig(...a));
+          }
+        });
+        let callsWhileHeld;
+        const holdSecrets = async (route) => {
+          await sleep(800); // well past the click; the answer cannot have come
+          callsWhileHeld = await page.evaluate(() => [...window.__clipCalls]);
+          await route.continue();
+        };
+        await page.route(secrets, holdSecrets);
+        try {
+          await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
+          await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === subURL, "the slow address on the clipboard");
+          if (!callsWhileHeld?.includes("write")) throw new Error(`the clipboard write waited for the address (calls while held: ${JSON.stringify(callsWhileHeld)})`);
+        } finally {
+          await page.unroute(secrets, holdSecrets);
+        }
+        const failSecrets = (route) => route.fulfill({ status: 409, json: { error: "conflict", message: "Smoke: the profile is being changed", retryable: true } });
+        await page.route(secrets, failSecrets);
+        try {
+          await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
+          await page.locator("[data-toast=error]", { hasText: "Smoke: the profile is being changed" }).waitFor();
+          if (await page.getByText("Could not copy the link").count()) throw new Error("a failed request reads as a copy failure");
+        } finally {
+          await page.unroute(secrets, failSecrets);
+        }
+        // That refused request is the point: the browser logs it.
+        const rest = problems.filter((p) => !/status of 409 \(Conflict\)/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
         // QR code: a warning first, the code only after a click, never the
         // address as text; closing the dialog drops it.
         await card.getByRole("button", { name: "Show QR code of Smoke Ovr" }).click();
