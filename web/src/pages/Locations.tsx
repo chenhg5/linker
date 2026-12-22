@@ -306,10 +306,32 @@ export default function Locations() {
   };
   const choose = async (m: string) => {
     if (!group || group.selected === m) return;
+    const { name, selected: before, members: had } = group;
+    const place = (x: string) => (x === auto ? t("home.auto") : placeOf(x, lang, regions[x]?.country, regions[x]?.city).place);
+    // Undo goes back to the choice before, unless the group has moved on
+    // since (here, in the menu bar, by another client): then that stands.
+    const undo = async () => {
+      try {
+        const now = (await api.status()).groups?.find((g) => g.name === name)?.selected;
+        if (now !== m) {
+          toast.info(t("loc.undoStale"));
+          return;
+        }
+        await api.select(name, before!);
+        toast.ok(t("loc.undone", { place: place(before!) }), { about: "line" });
+      } catch (e) {
+        toast.fail(e);
+      } finally {
+        refresh();
+      }
+    };
     try {
-      await api.select(group.name, m);
+      await api.select(name, m);
       refresh();
-      toast.ok(t("loc.switched", { place: m === auto ? t("home.auto") : placeOf(m, lang, regions[m]?.country, regions[m]?.city).place }));
+      toast.ok(t("loc.switched", { place: place(m) }), {
+        about: "line",
+        action: before && had.includes(before) ? { label: t("ovr.undo"), run: undo } : undefined,
+      });
     } catch (e) {
       toast.fail(e);
     }

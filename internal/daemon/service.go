@@ -382,6 +382,9 @@ type Service struct {
 	wantSel map[string]string
 	// compiledFiles are the rule list files the last build used.
 	compiledFiles map[string]compile.LocalRuleSet
+	// runSetFiles are the rule set files (by path) as they were when the
+	// core last started with them; see staleSets.
+	runSetFiles map[string]os.FileInfo
 	// geoUsed are the geo rule sets the last build used (rulesets.go).
 	geoMu   sync.Mutex
 	geoUsed []compile.GeoSet
@@ -2602,7 +2605,9 @@ func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
 		}
 		p.Groups[i].Use = use
 	}
-	ch, err := s.apply(p, req.DryRun, sum(api.SumSubsRemoved, "removed subscription(s) %s", "names", strings.Join(req.Names, ", ")))
+	// A recovery point first, as for deleted lines: the address may have no
+	// other copy.
+	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumSubsRemoved, "removed subscription(s) %s", "names", strings.Join(req.Names, ", ")), "before removing a subscription")
 	if err == nil && !req.DryRun {
 		for n := range drop {
 			_ = os.Remove(s.subPath(n))

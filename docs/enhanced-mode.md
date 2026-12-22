@@ -267,7 +267,8 @@ The helper opens each component with `openat` and `O_NOFOLLOW`, then copies
 from that file handle into a helper-owned 0700 directory with 0600 files. The
 core receives only those private copies, retained until it stops or is
 replaced. Editing an original certificate or local rule set requires applying
-the configuration again. Each preparation permits at most 64 unique files,
+the configuration again; Linker does that itself when a rule list it downloads
+has new contents (geo data waits for the next reload). Each preparation permits at most 64 unique files,
 32 MiB per file and 128 MiB total. Temporary Check inputs and failed reloads
 are removed; a crash may leave private `config-inputs-*` directories for
 administrator cleanup after the helper has stopped. Other sing-box filesystem

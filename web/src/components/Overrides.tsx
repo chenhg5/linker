@@ -62,8 +62,9 @@ export function OverridesLink({ items, label, onOpen }: { items: OverrideInfo[];
 // useUndoToast says what a change did, with an Undo that restores the
 // recovery point the change saved first (backup_id in the change; Settings ›
 // Backup & restore keeps them all), named by its time so the person knows
-// what Undo goes back to.
-function useUndoToast(after: () => void) {
+// what Undo goes back to. words replace the hint and what is said when the
+// point cannot be restored now.
+export function useUndoToast(after: () => void, words?: { hint: string; failed: string }) {
   const { t, lang } = useT();
   const toast = useToast();
   const { refresh } = useApp();
@@ -77,7 +78,7 @@ function useUndoToast(after: () => void) {
     const time = new Date(point.created_at).toLocaleTimeString(dateLocale(lang));
     const id = point.id;
     toast.ok(text, {
-      hint: t("ovr.undoHint", { time, change: text }),
+      hint: words?.hint ?? t("ovr.undoHint", { time, change: text }),
       action: {
         label: t("ovr.undo"),
         run: async () => {
@@ -85,7 +86,7 @@ function useUndoToast(after: () => void) {
             // Only while nothing changed since: an Undo of this change must
             // not also undo later ones (Backup & restore shows those).
             const pv = await api.previewRestore({ backup_id: id, expect_revision: ch.revision });
-            if (!pv.can_apply) throw new Error(pv.issues.join("; ") || t("ovr.undoFailed"));
+            if (!pv.can_apply) throw new Error(words?.failed ?? (pv.issues.join("; ") || t("ovr.undoFailed")));
             await api.restoreBackup(pv.preview_id);
             toast.ok(t("ovr.undone", { time }));
           } catch (e) {
