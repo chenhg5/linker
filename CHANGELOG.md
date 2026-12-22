@@ -36,6 +36,30 @@ This version updates the Linker Helper, and Linker reconnects to it by itself.
 
 这一版会更新 Linker Helper，更新后 Linker 会自动重新连上。
 
+## v0.6.5
+
+**Downloads.**
+- **Windows:** [`Linker_v0.6.5_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.6.5/Linker_v0.6.5_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.6.5_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.6.5/Linker_v0.6.5_macos.dmg)
+- **Android:** [`Linker_v0.6.5_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.6.5/Linker_v0.6.5_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.6.5_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.6.5_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.6.5_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.6.5_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.6.5_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.6.5_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.6.5_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release lets Linker live in the menu bar alone on a Mac.
+
+- **Hide the Dock icon when the window is closed (macOS):** a new switch in Settings > General. With it on, closing the window leaves only the menu bar icon; opening the window again (from the menu bar, the shortcut or the app) brings the Dock icon back. Linker opened at login without its window starts with no Dock icon. Off by default. `linker settings set --hide-dock-icon` does the same.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.6.5_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.6.5/Linker_v0.6.5_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.6.5_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.6.5/Linker_v0.6.5_macos.dmg)
+- **安卓：** [`Linker_v0.6.5_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.6.5/Linker_v0.6.5_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.6.5_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.6.5_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.6.5_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.6.5_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.6.5_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.6.5_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.6.5_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让 Mac 上的 Linker 可以只留在菜单栏。
+
+- **关闭窗口后隐藏程序坞图标（macOS）：**「设置 › 通用」里新增的开关。打开后，关掉窗口只留菜单栏图标；再打开窗口（从菜单栏、快捷键或程序本身）时程序坞图标会回来。登录时静默启动、不开窗口的 Linker 一开始就没有程序坞图标。默认关闭。也可以用 `linker settings set --hide-dock-icon`。
+
 ## v0.6.4
 
 **Downloads.**

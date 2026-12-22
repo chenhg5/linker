@@ -175,6 +175,15 @@ func run() error {
 	stopShortcuts := func() {}
 	daemonDone := make(chan error, 1)
 	ns := notifications.New()
+	// Started silently with "hide the Dock icon when the window is
+	// closed" on, the app starts as a menu bar app (no Dock icon): read
+	// before the daemon, which comes after the app.
+	silent, noDock := daemon.AppStartState(home)
+	dock := &appshell.Dock{}
+	policy := application.ActivationPolicyRegular
+	if dock.Start(noDock, startHidden(os.Args[1:]) && silent) == appshell.DockHide {
+		policy = application.ActivationPolicyAccessory
+	}
 	app := application.New(application.Options{
 		Name:           appName(),
 		Services:       []application.Service{application.NewService(ns)},
@@ -196,7 +205,7 @@ func run() error {
 			WebviewUserDataPath: webviewDataPath(home),
 		},
 		Mac: application.MacOptions{
-			ActivationPolicy: application.ActivationPolicyRegular,
+			ActivationPolicy: policy,
 			ApplicationShouldTerminateAfterLastWindowClosed: false,
 		},
 		OnShutdown: func() {
@@ -304,7 +313,7 @@ func run() error {
 		app.Quit()
 	}
 
-	win := &mainWindow{app: app, svc: svc, opts: application.WebviewWindowOptions{
+	win := &mainWindow{app: app, svc: svc, dock: dock, opts: application.WebviewWindowOptions{
 		Name:             "main",
 		Title:            appName(),
 		Width:            defaultWinW,
@@ -361,6 +370,7 @@ func run() error {
 	if err := svc.RefreshLoginItem(); err != nil {
 		log.Printf("launch at login: %v", err)
 	}
+	svc.SetDockHook(win.dockSetting)
 	show := win.show
 	app.Event.OnApplicationEvent(events.Mac.ApplicationShouldHandleReopen, func(*application.ApplicationEvent) { show("") })
 

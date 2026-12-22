@@ -388,7 +388,7 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{"names": strs("rule list names from list_sites"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: ifExists(post("/v1/rulelists/remove"))},
 	{Name: "remove_nodes", Description: "Remove nodes the profile defines (names; subscription nodes come and go with their subscription). Fails, with the reason, while groups, rules or chains still name them.",
 		InputSchema: schema(map[string]any{"names": strs("node names from list_nodes"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: ifExists(post("/v1/nodes/remove"))},
-	{Name: "get_settings", Description: "Everyday settings: local proxy address (listen), allow_lan, test_url, DNS resolvers (dns_remote, dns_direct), dns_hosts, dns_policy, tun_preserve_tailscale, and in the app launch_at_login, launch_silently, lightweight_window, menu_bar_speed and quick_links_trusted (linker:// kinds that run without asking); browser_listen (the browser extension's address); accent (the app's and LAN web UI's accent colour, accent_chosen false while it is the default nobody picked).",
+	{Name: "get_settings", Description: "Everyday settings: local proxy address (listen), allow_lan, test_url, DNS resolvers (dns_remote, dns_direct), dns_hosts, dns_policy, tun_preserve_tailscale, and in the app launch_at_login, launch_silently, lightweight_window, hide_dock_icon (macOS), menu_bar_speed and quick_links_trusted (linker:// kinds that run without asking); browser_listen (the browser extension's address); accent (the app's and LAN web UI's accent colour, accent_chosen false while it is the default nobody picked).",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/settings")},
 	{Name: "set_settings", Description: "Change settings: pass only the ones to change (others stay, even if something else changes settings at the same time). dns_hosts and dns_policy replace those lists whole. Changing listen or DNS reloads the core.",
 		InputSchema: schema(map[string]any{
@@ -399,6 +399,7 @@ var tools = []tool{
 			"tun_preserve_tailscale": boolean("enhanced mode leaves Tailscale alone"), "launch_at_login": boolean("app only"), "menu_bar_speed": boolean("app only"),
 			"launch_silently":     boolean("app only: opened at login, start in the tray without the window"),
 			"lightweight_window":  boolean("app only: closing the window frees it (only the tray and the core stay)"),
+			"hide_dock_icon":      boolean("app on macOS only: closing the window also hides the Dock icon; showing it brings it back"),
 			"update_reminders":    boolean("look for new Linker releases by itself and announce them (default true); off, only a check asked for looks"),
 			"browser_listen":      str("the browser extension's local address, e.g. 127.0.0.1:7891; empty for none"),
 			"socks_listen":        str("an extra SOCKS5-only port, e.g. 127.0.0.1:7892; empty turns it off (with allow_lan, open to the LAN without a password)"),
