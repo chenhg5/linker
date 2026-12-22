@@ -72,7 +72,7 @@ func TestResolveGoneLine(t *testing.T) {
 	}
 	want := map[string]string{ // where name -> using
 		"rules ": "Proxy", "sub_rules.work ": "Proxy", "global ": "Proxy", "listener game": "Proxy",
-		"group Pick": "", "group Only": "", "via A": "", "network_policy Home": "",
+		"group Pick": "", "group Only": "", "via A": PolicyReject, "network_policy Home": "",
 	}
 	for k, use := range want {
 		g, ok := got[k]
@@ -106,8 +106,9 @@ func TestResolveGoneLine(t *testing.T) {
 	if !slices.Equal(pick.Members, []string{"A"}) || !slices.Equal(only.Members, []string{PolicyReject}) {
 		t.Errorf("Pick %v, Only %v", pick.Members, only.Members)
 	}
-	if _, ok := r.Chains["A"]; ok {
-		t.Errorf("A still goes via a gone B: %v", r.Chains)
+	// A does not connect without its hop.
+	if r.Chains["A"] != PolicyReject {
+		t.Errorf("A connects without its gone hop B: %v", r.Chains)
 	}
 	// The profile itself is unchanged.
 	if p.Rules[0] != "SRC-IP-CIDR,192.168.1.50/32,B" || p.Global != "B" {

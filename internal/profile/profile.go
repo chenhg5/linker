@@ -394,7 +394,8 @@ type Resolved struct {
 	// Sources is where each node comes from: LinesFromProfile or
 	// "subscription:<name>".
 	Sources map[string]string
-	// Chains is Profile.Via for the nodes that exist now, checked.
+	// Chains is Profile.Via for the nodes that exist now, checked. A node
+	// whose hop is gone goes via REJECT (see Gone): it does not connect.
 	Chains map[string]string
 	// Hosts are the dns.hosts entries in precedence order.
 	Hosts []HostEntry
@@ -442,7 +443,8 @@ type GoneRef struct {
 	// Policy is the line or group that is gone.
 	Policy string `json:"policy"`
 	// Using is what is used meanwhile: the main group or REJECT; empty
-	// when the place just goes without it (a group member, a via).
+	// when the place just goes without it (a group member). REJECT for a
+	// via: the node does not connect, rather than connect without its hop.
 	Using string `json:"using,omitempty"`
 }
 
@@ -462,12 +464,12 @@ func (g GoneRef) Text() string {
 		}
 	}
 	switch {
+	case g.Where == "via":
+		return fmt.Sprintf("%s: %q to connect through is gone (not in any subscription now); the node does not connect until it is back", at, g.Policy)
 	case g.Using != "":
 		return fmt.Sprintf("%s: line %q is gone (not in any subscription now); using %s until it is back", at, g.Policy, g.Using)
 	case g.Where == "group":
 		return fmt.Sprintf("%s: member %q is gone (not in any subscription now); left out until it is back", at, g.Policy)
-	case g.Where == "via":
-		return fmt.Sprintf("%s: %q to connect through is gone (not in any subscription now); the node connects without it until it is back", at, g.Policy)
 	default:
 		return fmt.Sprintf("%s: %q is gone (not in any subscription now); ignored until it is back", at, g.Policy)
 	}
@@ -936,7 +938,11 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 				if deleted(v) {
 					errs = append(errs, fmt.Errorf("via %q: unknown node or group %q (an override deletes that group)", n, v))
 				} else {
-					r.Gone = append(r.Gone, GoneRef{Where: "via", Name: n, Policy: v})
+					// The node does not connect without its hop: that would
+					// show this computer's address to the node, which the
+					// hop may be there to hide. It fails until v is back.
+					r.Gone = append(r.Gone, GoneRef{Where: "via", Name: n, Policy: v, Using: PolicyReject})
+					r.Chains[n] = PolicyReject
 				}
 				continue
 			}

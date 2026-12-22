@@ -395,6 +395,9 @@ func (c *compiler) run() (*Result, error) {
 		}
 	}
 	usesReject := false
+	for _, v := range r.Chains {
+		usesReject = usesReject || v == profile.PolicyReject // its hop is gone
+	}
 	for _, g := range r.Groups {
 		for _, m := range g.Members {
 			if m == profile.PolicyReject {

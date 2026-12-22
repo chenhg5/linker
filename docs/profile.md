@@ -299,7 +299,7 @@ The other places that name a line behave the same way:
 - The `global` policy and a listener's `policy` also use the main group, or `REJECT`.
 - A rule in a `sub_rules` table also uses the main group, or `REJECT`.
 - A group leaves the member out; a group left with no member rejects (it does not fall back to `DIRECT`).
-- A `via` entry is skipped: the node connects without the gone hop.
+- A node whose `via` hop is gone does not connect until the hop is back: without it, the node would see this computer's own address.
 - A network policy's `select` pick is skipped: the group keeps its own choice.
 - Temporary rules and modules that name a gone line are left out, as before, so their traffic follows your rules.
 
