@@ -324,9 +324,14 @@ type Service struct {
 	ovr    overrideView
 	// builtRules are the rule layers of the latest build (ruleLayers);
 	// runRules those of the config the core runs (startCore).
-	builtRules   map[string]string
-	runRules     atomic.Pointer[map[string]string]
-	layerSkipped map[string]bool
+	builtRules map[string]string
+	runRules   atomic.Pointer[map[string]string]
+	// builtRuleLines and runRuleLines map a route rule's text to the
+	// profile rule line it routes for (ruleLines), like the layers.
+	sitechk        siteCheckState
+	builtRuleLines map[string]string
+	runRuleLines   atomic.Pointer[map[string]string]
+	layerSkipped   map[string]bool
 	// mods is each module's content (read once), modView how the last
 	// build used it, modPreviews modules waiting to be added (modules.go).
 	mods    map[string]*profile.Module
@@ -763,6 +768,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "this build may lack a protocol (see build tags) or the config uses an unsupported option", "%v", err)
 	}
+	s.builtRuleLines = ruleLines(names, res.RuleOrigin, r.Rules, r.Mode == profile.ModeRule)
 	s.builtRules = ruleLayers(names, res.RuleOrigin, res.RuleLayer, func(i int) string {
 		id, _ := s.layers.layerOf(i, s.ovr.owner)
 		return id

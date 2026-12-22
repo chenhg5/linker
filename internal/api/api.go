@@ -1246,6 +1246,77 @@ type Probe struct {
 	Bad      bool   `json:"bad"`                 // unstable by Linker's thresholds
 }
 
+// RouteCheckRequest is POST /v1/route/check: visit these sites (ids from
+// GET /v1/route/check's sites; none: all) through Linker as it runs now.
+type RouteCheckRequest struct {
+	Sites []string `json:"sites,omitempty"`
+}
+
+// RouteCheck is the result of POST /v1/route/check (and GET, the last
+// one): for each site, how a real visit through Linker's proxy port went,
+// with the rule and the line the core used. It is this computer's own
+// path through the proxy port: not other devices', not rules by app.
+type RouteCheck struct {
+	CheckedAt time.Time          `json:"checked_at,omitzero"`
+	Mode      string             `json:"mode,omitempty"` // rule, global or direct, as it was
+	Results   []RouteCheckResult `json:"results"`
+	// Sites are every site the check knows, for choosing (id, name, host,
+	// category).
+	Sites []RouteCheckSite `json:"sites"`
+}
+
+// RouteCheckSite is one site of the fixed list.
+type RouteCheckSite struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Host     string `json:"host"`
+	Category string `json:"category"` // china, global or ai
+}
+
+// RouteCheckResult is how the visits to one site went.
+type RouteCheckResult struct {
+	RouteCheckSite
+	// Reached: at least one try got an HTTP answer. Status is its code:
+	// any code means reached (a 403 too); whether the service works there
+	// is for service checks (POST /v1/unlock/check) to say.
+	Reached bool `json:"reached"`
+	Status  int  `json:"status,omitempty"`
+	// LatencyMS is the median time to the answer's headers, of the tries
+	// that got one.
+	LatencyMS int `json:"latency_ms,omitempty"`
+	Tries     int `json:"tries"`
+	Failed    int `json:"failed,omitempty"`
+	// Fail is why the last failed try failed: proxy (Linker's port did
+	// not answer), connect, timeout, reset, tls or http; FailText says it
+	// as the core did, when it did (no address, no secret).
+	Fail     string `json:"fail,omitempty"`
+	FailText string `json:"fail_text,omitempty"`
+	// Rule is the profile rule the core matched for the connection (as
+	// written; empty when the core used no rule of the profile, e.g. in
+	// global mode), Layer where it comes from (as in GET /v1/requests).
+	Rule  string `json:"rule,omitempty"`
+	Layer string `json:"layer,omitempty"`
+	// Chain is where the connection went, group first, then the line (or
+	// DIRECT, REJECT), as the core reported it.
+	Chain []string `json:"chain,omitempty"`
+	// Predicted is the line route explain gives for the site offline,
+	// PredictedRule its rule: set when it differs from the real one (Hint
+	// differs), and when the core reported no connection to read the real
+	// one from (Chain empty: a REJECT rule closes the connection before
+	// the core tracks it).
+	Predicted     string `json:"predicted,omitempty"`
+	PredictedRule string `json:"predicted_rule,omitempty"`
+	// PredictedUnsure: rules before it could not be evaluated offline
+	// (route explain's uncertain), so the prediction may be wrong. Set
+	// only with Chain empty: a difference is never hinted from a guess.
+	PredictedUnsure bool `json:"predicted_unsure,omitempty"`
+	// Hint is what looks wrong, as a hint: china_via_line, blocked_direct
+	// or differs (the matched rule or the policy it names is not the
+	// predicted one; another final line only through select groups, since
+	// other group types pick per connection or site); empty for none.
+	Hint string `json:"hint,omitempty"`
+}
+
 // Diagnosis is POST /v1/diagnose: is the slowness the local network
 // (Wi-Fi, mobile data) or the node?
 //

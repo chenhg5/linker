@@ -802,6 +802,14 @@ func routes(s *Service) http.Handler {
 		}
 		return s.Explain(r.Context(), req)
 	})
+	h("GET /v1/route/check", func(r *http.Request) (any, error) { return s.LastRouteCheck(), nil })
+	h("POST /v1/route/check", func(r *http.Request) (any, error) {
+		var req api.RouteCheckRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.CheckRoutes(r.Context(), req)
+	})
 	h("POST /v1/dns/hosts/set", func(r *http.Request) (any, error) {
 		var req api.DNSHostSet
 		if err := decode(r, &req); err != nil {

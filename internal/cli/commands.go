@@ -2573,6 +2573,21 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "route", Verb: "check", Summary: "visit common sites through Linker as it runs now and show, per site, latency, the rule the core matched and the line it left through (only this computer's path through the proxy port)",
+			Flags: []FlagSpec{
+				{Name: "site", Kind: KindStrings, Usage: "site id (baidu, bilibili, google, youtube, github, chatgpt, claude); default: every site"},
+				{Name: "last", Kind: KindBool, Usage: "show the last result instead of checking again"},
+			},
+			Example: "linker route check --site google --site chatgpt",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				if e.Bool("last") {
+					return do[api.RouteCheck](ctx, e, http.MethodGet, "/v1/route/check", nil)
+				}
+				return do[api.RouteCheck](ctx, e, http.MethodPost, "/v1/route/check", api.RouteCheckRequest{Sites: e.Strs("site")})
+			},
+			Human: humanRouteCheck,
+		},
+		{
 			Noun: "route", Verb: "explain", Summary: "show which rule, group and node a request would use, and why",
 			Flags: []FlagSpec{
 				{Name: "host", Kind: KindString, Required: true, Usage: "domain or IP"},
@@ -2992,6 +3007,55 @@ func humanStatus(w io.Writer, v any) {
 	if s.LastError != "" {
 		fmt.Fprintln(w, "last error:", s.LastError)
 	}
+}
+
+// routeHints say a route check's hints in words.
+var routeHints = map[string]string{
+	"china_via_line": "a site in China goes through a line although your rules send mainland sites directly (an earlier rule catches it)",
+	"blocked_direct": "goes directly and could not be reached: it may be blocked here; route it through a line",
+	"differs":        "the real rule or line differs from what `linker route explain` predicts (an app rule, a temporary rule or a module)",
+}
+
+// humanRouteCheck prints one line per site, and its hint below it.
+func humanRouteCheck(w io.Writer, v any) {
+	rc := v.(api.RouteCheck)
+	if len(rc.Results) == 0 {
+		fmt.Fprintln(w, "no check yet: run `linker route check`")
+		return
+	}
+	for _, r := range rc.Results {
+		route, rule := strings.Join(r.Chain, " → "), r.Rule
+		switch {
+		case route == "" && r.Predicted != "":
+			// The core tracked no connection (a REJECT rule): the rules'
+			// prediction.
+			route, rule = r.Predicted+" (predicted)", r.PredictedRule
+			if r.PredictedUnsure {
+				route = r.Predicted + " (predicted, not certain)"
+			}
+		case route == "":
+			route = "?"
+		}
+		if rule == "" {
+			rule = "mode " + rc.Mode
+		}
+		if r.Reached {
+			fmt.Fprintf(w, "✓ %-9s %5d ms  HTTP %d  %s  (%s)\n", r.Name, r.LatencyMS, r.Status, route, rule)
+		} else {
+			why := r.Fail
+			if r.FailText != "" {
+				why = r.FailText
+			}
+			fmt.Fprintf(w, "✗ %-9s %s  %s  (%s)\n", r.Name, why, route, rule)
+		}
+		if h := routeHints[r.Hint]; h != "" {
+			if r.Hint == "differs" {
+				h += ": explain says " + r.Predicted
+			}
+			fmt.Fprintln(w, "  hint:", h)
+		}
+	}
+	fmt.Fprintln(w, "This is this computer's own path through Linker's proxy port; other devices and per-app rules may differ.")
 }
 
 // humanSubUpdate prints each subscription's update, and the places that

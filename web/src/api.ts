@@ -698,6 +698,37 @@ export interface SiteResult {
   via?: string;
 }
 
+/** GET/POST /v1/route/check: where common sites really go now. */
+export interface RouteCheckSite {
+  id: string;
+  name: string;
+  host: string;
+  category: "china" | "global" | "ai";
+}
+export interface RouteCheckResult extends RouteCheckSite {
+  /** Any HTTP status means reached (a 403 too). */
+  reached: boolean;
+  status?: number;
+  latency_ms?: number;
+  tries: number;
+  failed?: number;
+  fail?: "proxy" | "connect" | "timeout" | "reset" | "tls" | "http";
+  fail_text?: string;
+  rule?: string;
+  layer?: string;
+  chain?: string[];
+  predicted?: string;
+  predicted_rule?: string;
+  predicted_unsure?: boolean;
+  hint?: "china_via_line" | "blocked_direct" | "differs";
+}
+export interface RouteCheck {
+  checked_at?: string;
+  mode?: string;
+  results: RouteCheckResult[];
+  sites: RouteCheckSite[];
+}
+
 export interface Probe {
   target?: string;
   samples: number;
@@ -1353,6 +1384,8 @@ export const api = {
   updateRule: (index: number, rule: string) => call<Change>("POST", "/v1/rules/update", { index, rule }),
   moveRule: (from: number, to: number) => call<Change>("POST", "/v1/rules/move", { from, to }),
   removeRule: (index: number) => call<Change>("POST", "/v1/rules/remove", { index }),
+  routeCheck: () => call<RouteCheck>("GET", "/v1/route/check"),
+  checkRoutes: (sites?: string[]) => call<RouteCheck>("POST", "/v1/route/check", { sites }),
   explain: (host: string, process?: string, port?: number) =>
     call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined, port: port || undefined }),
   subscriptions: () => call<Subscription[]>("GET", "/v1/subscriptions"),
