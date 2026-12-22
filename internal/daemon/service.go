@@ -377,6 +377,8 @@ type Service struct {
 	// geoUsed are the geo rule sets the last build used (rulesets.go).
 	geoMu   sync.Mutex
 	geoUsed []compile.GeoSet
+	// explainCache: rule-set copies read for route explain.
+	explainCache setCache
 	// builtGeo are the geo sets of the latest build: a preview's are not
 	// recorded, only those of a build the core loads.
 	builtGeo []compile.GeoSet
@@ -2375,7 +2377,8 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	r, err := s.resolve(s.withOverlay(s.prof))
+	ov := s.withOverlay(s.prof)
+	r, err := s.resolve(ov)
 	if err != nil {
 		return nil, errorf(api.CodeInvalid, "", "%v", err)
 	}
@@ -2389,6 +2392,7 @@ func (s *Service) Explain(ctx context.Context, req api.ExplainRequest) (*route.E
 		return ""
 	}
 	req.ASNPrefixes = s.asnPrefixes(s.prof)
+	req.RuleSets = s.explainSets(ov)
 	req.NetworkSnapshot = s.buildNetwork()
 	ex, err := route.Explain(r, req.Request, sel, req.Verbose)
 	if err != nil {

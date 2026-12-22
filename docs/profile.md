@@ -252,7 +252,7 @@ Combine rules with `AND`, `OR` and `NOT`, as in Surge and Clash. Each condition 
 - NOT,((OR,((GEOSITE,cn),(GEOIP,cn)))),Proxy                   # everything not Chinese
 ```
 
-An `IP-CIDR` or `GEOIP` condition resolves the domain first unless it has `no-resolve`, as on its own. `linker route explain` evaluates combined rules too; a `GEOSITE` or `RULE-SET` condition it cannot check offline makes the rule uncertain only when it could change the result.
+An `IP-CIDR` or `GEOIP` condition resolves the domain first unless it has `no-resolve`, as on its own. `linker route explain` evaluates combined rules too. It checks `GEOSITE`, `GEOIP` and `RULE-SET` conditions against Linker's downloaded copies of the sets; one it cannot check offline (no copy yet, or entries such as ports, processes or logical rules) makes the rule uncertain only when it could change the result.
 
 Policies are a group name, a node name, `DIRECT` or `REJECT`.
 
