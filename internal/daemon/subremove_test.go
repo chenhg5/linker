@@ -31,6 +31,9 @@ func TestRemoveSubscriptionCanBeUndone(t *testing.T) {
 	if _, err := s.AddSubscription(context.Background(), add); err != nil {
 		t.Fatal(err)
 	}
+	// The choice of a group deleted since stays in the state; it must not
+	// make the recovery point unusable.
+	s.st.Selected["Deleted group"] = "a-1"
 	if ch, err := s.RemoveSubscription(api.NamesRequest{Names: []string{"a"}, DryRun: true}); err != nil || ch.BackupID != "" || len(s.prof.Subscriptions) != 1 {
 		t.Fatalf("dry run: %+v %v", ch, err)
 	}
@@ -58,6 +61,9 @@ func TestRemoveSubscriptionCanBeUndone(t *testing.T) {
 	}
 	if _, err := s.RestoreBackup(api.RestoreRequest{PreviewID: v.PreviewID}); err != nil {
 		t.Fatal(err)
+	}
+	if _, ok := s.st.Selected["Deleted group"]; ok {
+		t.Fatal("the deleted group's choice came back")
 	}
 	subs := s.Subscriptions(false)
 	if len(subs) != 1 || subs[0].Name != "a" || subs[0].Nodes != 1 {
