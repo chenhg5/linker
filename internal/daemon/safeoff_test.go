@@ -34,8 +34,9 @@ func (c rejectingCore) Check([]byte) error {
 
 // newBrokenService is a running Linker with enhanced mode, IPv6, LAN
 // access and the system proxy on; then its profile stops building, by the
-// core's check (core) or by the profile itself (a rule naming a group
-// that does not exist, as after a hand edit).
+// core's check (core) or by the profile itself (a rule Linker cannot
+// read, as after a hand edit; a rule naming a line that is gone no longer
+// breaks it, see profile.GoneRef).
 func newBrokenService(t *testing.T, how string) (s *Service, coreOn, proxyOn *bool) {
 	t.Helper()
 	home := t.TempDir()
@@ -58,7 +59,7 @@ func newBrokenService(t *testing.T, how string) (s *Service, coreOn, proxyOn *bo
 		reject = true
 	case "profile":
 		s.mu.Lock()
-		s.prof.Rules = append([]string{"DOMAIN,broken.example,NoSuchGroup"}, s.prof.Rules...)
+		s.prof.Rules = append([]string{"IP-ASN,invalid,DIRECT"}, s.prof.Rules...)
 		s.mu.Unlock()
 	}
 	return s, &on, &proxy

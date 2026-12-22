@@ -2194,6 +2194,7 @@ func init() {
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				return do[[]api.SubscriptionUpdateResult](ctx, e, http.MethodPost, "/v1/subscriptions/update", api.NamesRequest{Names: e.Strs("name")})
 			},
+			Human: humanSubUpdate,
 		},
 		{
 			Noun: "sub", Verb: "use", DryRun: true, Aliases: []string{"subscription use"},
@@ -2520,6 +2521,7 @@ func init() {
 				{Name: "host", Kind: KindString, Required: true, Usage: "domain or IP"},
 				{Name: "port", Kind: KindInt, Usage: "destination port"},
 				{Name: "src-port", Kind: KindInt, Usage: "client source port"},
+				{Name: "src-ip", Kind: KindString, Usage: "client source IP (a LAN device, for SRC-IP-CIDR rules)"},
 				{Name: "protocol", Kind: KindString, Usage: "sniffed HTTP, HTTPS (TLS) or QUIC"},
 				{Name: "network", Kind: KindString, Usage: "tcp or udp", Enum: []string{"tcp", "udp"}},
 				{Name: "process", Kind: KindString, Usage: "process name or path"},
@@ -2534,7 +2536,7 @@ func init() {
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req := api.ExplainRequest{
 					Request: route.Request{Host: e.Str("host"), Port: e.Int("port"), Network: e.Str("network"),
-						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip"), SrcPort: e.Int("src-port"), Protocol: e.Str("protocol"),
+						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip"), SrcIP: e.Str("src-ip"), SrcPort: e.Int("src-port"), Protocol: e.Str("protocol"),
 						Listener: e.Str("listener"), InPort: e.Int("in-port")},
 					Resolve: e.Bool("resolve"), Verbose: e.Bool("verbose"),
 				}
@@ -2926,8 +2928,26 @@ func humanStatus(w io.Writer, v any) {
 			fmt.Fprintf(w, "rule data: waiting to download %s\n", names)
 		}
 	}
+	for _, wn := range s.Warnings {
+		fmt.Fprintln(w, "warning:", wn)
+	}
 	if s.LastError != "" {
 		fmt.Fprintln(w, "last error:", s.LastError)
+	}
+}
+
+// humanSubUpdate prints each subscription's update, and the places that
+// named a line it dropped.
+func humanSubUpdate(w io.Writer, v any) {
+	for _, r := range v.([]api.SubscriptionUpdateResult) {
+		if r.Error != "" {
+			fmt.Fprintf(w, "%s: failed: %s (still using its cached lines)\n", r.Name, r.Error)
+		} else {
+			fmt.Fprintf(w, "%s: %d lines\n", r.Name, r.Nodes)
+		}
+		for _, wn := range r.Warnings {
+			fmt.Fprintln(w, "  warning:", wn)
+		}
 	}
 }
 
@@ -3111,6 +3131,10 @@ func humanRules(w io.Writer, v any) {
 		switch {
 		case r.Error != "":
 			fmt.Fprintf(w, "%3d  %s  (error: %s)\n", i, r.Line, r.Error)
+		case r.Gone != nil && r.Source == api.RuleSourceDevice:
+			fmt.Fprintf(w, "%3d  %s  (device; line %s is gone, using %s)\n", i, r.Line, r.Gone.Line, r.Gone.Using)
+		case r.Gone != nil:
+			fmt.Fprintf(w, "%3d  %s  (line %s is gone, using %s)\n", i, r.Line, r.Gone.Line, r.Gone.Using)
 		case r.Source == api.RuleSourceDevice:
 			fmt.Fprintf(w, "%3d  %s  (device)\n", i, r.Line)
 		default:

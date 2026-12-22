@@ -1,3 +1,4 @@
+import { GoneBadge } from "../components/GoneLine";
 import { changeText } from "../errors";
 import { useEffect, useRef, useState } from "react";
 import { AlertCircle, ArrowRight, ChevronDown, ChevronUp, FlaskConical, GripVertical, Layers, Loader2, Lock, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -310,6 +311,7 @@ export default function Rules() {
             </span>
             {r.no_resolve && <span className="ml-1.5 shrink-0 text-[10px] text-muted">no-resolve</span>}
             <SourceTag source={r.source} t={t} />
+            <GoneBadge gone={r.gone} className="ml-1.5" />
             {r.removed_by && (
               <span className="ml-2 inline-flex min-w-[3.5rem] shrink-[4]">
                 <OverrideMark text={t("ovr.mark.removed", { name: r.removed_by })} title={t("ovr.mark.open", { name: r.removed_by })} onOpen={() => setOverride(r.removed_by)} />

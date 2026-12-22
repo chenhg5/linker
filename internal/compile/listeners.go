@@ -73,7 +73,11 @@ func (c *compiler) entries() []ruleEntry {
 			case l.Rules != "":
 				out = c.expandTable(out, []profile.Rule{in}, l.Rules, -1)
 			case l.Policy != "":
-				in.Policy, in.Line = l.Policy, in.Line+","+l.Policy
+				pol := l.Policy
+				if use, ok := c.r.ListenerPolicy[l.Name]; ok {
+					pol = use // its line is gone for now
+				}
+				in.Policy, in.Line = pol, in.Line+","+l.Policy
 				out = append(out, ruleEntry{rule: in, origin: -1})
 			}
 		}

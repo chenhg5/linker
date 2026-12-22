@@ -24,8 +24,9 @@ type NetworkPolicy struct {
 }
 
 // validatePolicies checks network policies against the resolved groups.
-func validatePolicies(ps []NetworkPolicy, groups []ResolvedGroup) []error {
-	var errs []error
+// A pick of a member that is gone now (a line a subscription dropped) is
+// not an error: it is listed in gone, and the group keeps its own choice.
+func validatePolicies(ps []NetworkPolicy, groups []ResolvedGroup, names map[string]string) (errs []error, gone []GoneRef) {
 	seen := map[string]bool{}
 	for i, p := range ps {
 		what := fmt.Sprintf("network_policies[%d]", i)
@@ -60,11 +61,15 @@ func validatePolicies(ps []NetworkPolicy, groups []ResolvedGroup) []error {
 			case groups[i].Type != GroupSelect:
 				errs = append(errs, fmt.Errorf("%s: group %q is %s; only select groups can be picked", what, g, groups[i].Type))
 			case !slices.Contains(groups[i].Members, m):
-				errs = append(errs, fmt.Errorf("%s: group %q has no member %q", what, g, m))
+				if _, ok := names[m]; ok {
+					errs = append(errs, fmt.Errorf("%s: group %q has no member %q", what, g, m))
+				} else {
+					gone = append(gone, GoneRef{Where: "network_policy", Name: p.Name, Policy: m})
+				}
 			}
 		}
 	}
-	return errs
+	return errs, gone
 }
 
 // PolicyFor returns the first policy matching the network, or nil. A

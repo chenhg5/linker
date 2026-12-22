@@ -60,13 +60,11 @@ func TestListenersReject(t *testing.T) {
 		{"type", "want mixed, socks or http", func(p *Profile) { p.Listeners[0].Type = "tproxy" }},
 		{"both", "not both", func(p *Profile) { p.Listeners[0].Policy = "Proxy" }},
 		{"unknown table", "unknown sub-rule table \"nope\"", func(p *Profile) { p.Listeners[0].Rules = "nope" }},
-		{"unknown policy", "unknown policy \"nope\"", func(p *Profile) { p.Listeners[1].Policy = "nope" }},
 		{"no password", "needs a username and a password", func(p *Profile) { p.Listeners[1].Users[0].Password = "" }},
 		{"bad listen", "want host:port", func(p *Profile) { p.Listeners[0].Listen = "7900" }},
 		{"IN-NAME", "unknown listener \"nope\"", func(p *Profile) { p.Rules[1] = "IN-NAME,nope,Proxy" }},
 		{"SUB-RULE table", "unknown sub-rule table \"nope\"", func(p *Profile) { p.Rules[0] = "SUB-RULE,(NETWORK,tcp),nope" }},
 		{"MATCH in table", "MATCH must be the last rule", func(p *Profile) { p.SubRules["other"] = []string{"MATCH,DIRECT", "NETWORK,udp,DIRECT"} }},
-		{"table policy", "sub_rules.other[0]", func(p *Profile) { p.SubRules["other"] = []string{"NETWORK,udp,nope"} }},
 		{"table name", "name already used by group", func(p *Profile) { p.SubRules["Proxy"] = []string{"MATCH,DIRECT"} }},
 		{"loop", "SUB-RULE loop work -> other -> work", func(p *Profile) {
 			p.SubRules["work"] = []string{"SUB-RULE,(NETWORK,tcp),other"}
