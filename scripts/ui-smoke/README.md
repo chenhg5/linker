@@ -86,9 +86,6 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   starts it, the switch cannot turn on, and Home points to Settings. (Where
   the app can install it but fails, a message says why and the switch
   settles off.)
-- The last three events on Home in the three languages, on one screen, and
-  the whole list in Diagnostics (`home-events-*.png`,
-  `diagnostics-events.png`).
 - Search in Settings by Ctrl+F: names, other words for them, the folded
   section, nothing found (`settings-search-*.png`).
 - The AI assistant against a stand-in model on a local port (OpenAI-compatible,

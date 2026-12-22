@@ -34,22 +34,6 @@ func (s *Service) event(kind, format string, a ...any) {
 	s.events.add(kind, fmt.Sprintf(format, a...), "", nil)
 }
 
-// CodedEvents is Events with only those that have a code: the ones apps
-// can say in the person's language.
-func (s *Service) CodedEvents(limit int) api.EventList {
-	all := s.Events(0).Events
-	coded := []api.Event{}
-	for _, ev := range all {
-		if ev.Code != "" {
-			coded = append(coded, ev)
-		}
-	}
-	if limit > 0 && len(coded) > limit {
-		coded = coded[len(coded)-limit:]
-	}
-	return api.EventList{Events: coded}
-}
-
 // Events returns up to limit of the latest events, oldest first.
 func (s *Service) Events(limit int) api.EventList {
 	s.events.mu.Lock()

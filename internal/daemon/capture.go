@@ -2,7 +2,6 @@ package daemon
 
 import (
 	"context"
-	"fmt"
 	"log"
 	"time"
 
@@ -78,7 +77,7 @@ func (s *Service) checkSystemProxy(now time.Time) {
 	if sp.Enabled {
 		s.st.SystemProxy = false
 		s.saveState()
-		s.eventCode("network", sum(api.EvProxyTaken, "the system proxy now points at %s, another program's proxy: Linker leaves it", "server", sp.Server))
+		s.event("network", "the system proxy now points at %s, another program's proxy: Linker leaves it", sp.Server)
 		return
 	}
 	kept := s.proxyReapplied[:0]
@@ -91,7 +90,7 @@ func (s *Service) checkSystemProxy(now time.Time) {
 	if len(kept) >= proxyReapplyMax {
 		s.st.SystemProxy = false
 		s.saveState()
-		s.eventCode("network", sum(api.EvProxyLeftOff, "the system proxy keeps being turned off outside Linker: left off; turn it on again on Home"))
+		s.event("network", "the system proxy keeps being turned off outside Linker: left off; turn it on again on Home")
 		return
 	}
 	if err := s.enableSystemProxy(); err != nil {
@@ -100,5 +99,5 @@ func (s *Service) checkSystemProxy(now time.Time) {
 	}
 	s.proxyReapplied = append(s.proxyReapplied, now)
 	s.saveState()
-	s.eventCode("network", note(api.EvProxyRestored, fmt.Sprintf("the system proxy was turned off outside Linker: turned it back on (%s:%d)", host, port)))
+	s.event("network", "the system proxy was turned off outside Linker: turned it back on (%s:%d)", host, port)
 }

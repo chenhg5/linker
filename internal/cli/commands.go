@@ -917,10 +917,9 @@ func init() {
 		{
 			Noun: "event", Verb: "list",
 			Summary: "recent routing decisions with their reasons: speed picks, line switches, app routes, reloads, moved connections",
-			Flags: []FlagSpec{{Name: "limit", Kind: KindInt, Default: "50", Usage: "how many of the latest"},
-				{Name: "coded", Kind: KindBool, Usage: "only the main events, those with a code (what the app's Home shows)"}},
+			Flags:   []FlagSpec{{Name: "limit", Kind: KindInt, Default: "50", Usage: "how many of the latest"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return get[api.EventList](fmt.Sprintf("/v1/events?limit=%d&coded=%t", e.Int("limit"), e.Bool("coded")))(ctx, e)
+				return get[api.EventList](fmt.Sprintf("/v1/events?limit=%d", e.Int("limit")))(ctx, e)
 			},
 			Human: func(w io.Writer, v any) {
 				for _, ev := range v.(api.EventList).Events {

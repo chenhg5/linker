@@ -148,7 +148,7 @@ func (s *Service) moveGroup(group, member, why string) {
 	n := s.closeConns(func(c core.Connection) bool {
 		return through(group)(c) && !slices.Contains(c.Chain, member)
 	})
-	s.eventCode("select", note(api.EvGroupPicked, fmt.Sprintf("%s → %s (%s); moved %d open connections", group, member, why, n), "group", group, "to", member))
+	s.event("select", "%s → %s (%s); moved %d open connections", group, member, why, n)
 }
 
 // PickBySpeed measures and moves every speed-picked group to its fastest
@@ -205,7 +205,7 @@ func (s *Service) pickBySpeed(ctx context.Context, dry bool) (api.SpeedPick, err
 			}
 		}
 		if len(up) == 0 {
-			s.eventCode("speed", sum(api.EvGroupNoAnswer, "%s: none of %d lines answered; staying put", "group", g.Name, "count", len(cands)))
+			s.event("speed", "%s: none of %d lines answered; staying put", g.Name, len(cands))
 			continue
 		}
 		sort.Slice(up, func(i, j int) bool { return up[i].MS < up[j].MS })

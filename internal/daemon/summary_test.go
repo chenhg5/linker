@@ -102,7 +102,7 @@ func TestSummaryCallsMatchCodes(t *testing.T) {
 			return true
 		})
 	}
-	for _, table := range []map[string][]string{api.Summaries, api.Reasons, api.Events, api.QuietEvents} {
+	for _, table := range []map[string][]string{api.Summaries, api.Reasons, api.Events} {
 		for code := range table {
 			if !used[code] {
 				t.Errorf("code %q is never used", code)
@@ -115,7 +115,6 @@ func TestSummaryCallsMatchCodes(t *testing.T) {
 var summariesAndEvents = func() map[string][]string {
 	m := maps.Clone(api.Summaries)
 	maps.Copy(m, api.Events)
-	maps.Copy(m, api.QuietEvents)
 	return m
 }()
 
@@ -133,7 +132,7 @@ func apiConsts(t *testing.T) map[string]string {
 			m[x[1]], _ = strconv.Unquote(x[2])
 		}
 	}
-	if n := len(api.Summaries) + len(api.Reasons) + len(api.Events) + len(api.QuietEvents); len(m) < n {
+	if n := len(api.Summaries) + len(api.Reasons) + len(api.Events); len(m) < n {
 		t.Fatalf("read %d constants, the tables have %d codes", len(m), n)
 	}
 	return m

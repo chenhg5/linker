@@ -61,7 +61,7 @@ func (s *Service) noteFallback(groups []core.GroupState) {
 			continue
 		}
 		if indexOf(g.Members, g.Selected) < indexOf(g.Members, prev) {
-			s.eventCode("select", note(api.EvGroupBack, fmt.Sprintf("%s: %s → %s (fallback: %s is back)", g.Name, prev, g.Selected, g.Selected), "group", g.Name, "from", prev, "to", g.Selected))
+			s.event("select", "%s: %s → %s (fallback: %s is back)", g.Name, prev, g.Selected, g.Selected)
 			continue
 		}
 		s.event("select", "%s: %s → %s (fallback)", g.Name, prev, g.Selected)

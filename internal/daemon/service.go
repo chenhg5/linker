@@ -911,7 +911,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		s.reselect()
 		ch.Reloaded = true
 		s.speed.markDirty()
-		s.eventCode("reload", note(api.EvCoreReloaded, fmt.Sprintf("settings changed (%s); reloaded, so open connections restarted", sm.text), "change", sm.code))
+		s.event("reload", "settings changed (%s); reloaded, so open connections restarted", sm.text)
 		// New nodes (an import, a subscription update) get located too;
 		// nodes with a recent result are skipped.
 		s.locateInBackground()
@@ -1026,11 +1026,11 @@ func (s *Service) pickCore(p *profile.Profile) error {
 	case !was && remote && !p.TUN:
 		s.event("start", "the core keeps running in the Linker Helper (taken over after an update)")
 	case !was && remote:
-		s.eventCode("start", sum(api.EvTUNOn, "enhanced mode on: the core runs in the Linker Helper and takes every app's traffic"))
+		s.event("start", "enhanced mode on: the core runs in the Linker Helper and takes every app's traffic")
 	case was && !remote:
 		s.event("start", "the core runs inside Linker again")
 	case was && remote && !p.TUN:
-		s.eventCode("start", sum(api.EvTUNOff, "enhanced mode off: apps that use the system proxy go through Linker; the core stays in the Linker Helper until Linker restarts"))
+		s.event("start", "enhanced mode off: apps that use the system proxy go through Linker; the core stays in the Linker Helper until Linker restarts")
 	}
 	return nil
 }
@@ -1354,7 +1354,7 @@ func (s *Service) startLocked(req api.StartRequest) (api.Change, error) {
 	s.st.Running = true
 	s.hrec = helperRecovery{seenUp: true} // started: a later loss is news
 	s.speed.markDirty()
-	s.eventCode("start", note(api.EvCoreStarted, fmt.Sprintf("Linker started on %s (mode %s)", s.prof.Listen, s.prof.Mode), "listen", s.prof.Listen))
+	s.event("start", "Linker started on %s (mode %s)", s.prof.Listen, s.prof.Mode)
 	s.locateInBackground()
 	ch := sum(api.SumCoreStarted, "core started on %s", "listen", s.prof.Listen).change(api.Change{Applied: true, Revision: s.rev, Warnings: res.Warnings})
 	if req.SystemProxy {
@@ -1405,7 +1405,7 @@ func (s *Service) Stop() (api.Change, error) {
 	defer s.mu.Unlock()
 	ch := sum(api.SumCoreStopped, "core stopped").change(api.Change{Applied: true, Revision: s.rev})
 	ch.Changed = s.core.Running() || s.st.SystemProxy
-	s.eventCode("stop", sum(api.EvCoreStopped, "Linker stopped"))
+	s.event("stop", "Linker stopped")
 	proxyOff, perr, err := s.stopCoreLocked()
 	if perr != nil {
 		ch.Warnings = append(ch.Warnings, "system proxy: "+perr.Error())
@@ -2190,7 +2190,7 @@ func (s *Service) Select(req api.SelectRequest) (api.Change, error) {
 		n := s.closeConns(func(c core.Connection) bool {
 			return through(req.Group)(c) && !slices.Contains(c.Chain, req.Member)
 		})
-		s.eventCode("select", note(api.EvGroupChosen, fmt.Sprintf("%s → %s (chosen by hand); moved %d open connections", req.Group, req.Member, n), "group", req.Group, "to", req.Member))
+		s.event("select", "%s → %s (chosen by hand); moved %d open connections", req.Group, req.Member, n)
 	}
 	if _, ok := s.netOv.sel[req.Group]; ok {
 		// Chosen by hand: it wins over the network policy until the
@@ -2735,21 +2735,13 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 			old.LastAttempt = time.Now().UTC()
 			old.Failures++
 			_ = s.saveSub(res.Name, old)
-			s.eventCode("subscription", note(api.EvSubFailed, fmt.Sprintf("%s: update failed (%s); still using its %d cached node(s)", res.Name, res.Error, len(old.Nodes)), "name", res.Name))
+			s.event("subscription", "%s: update failed (%s); still using its %d cached node(s)", res.Name, res.Error, len(old.Nodes))
 		}
 	}
 	if len(fetched) > 0 {
 		if _, err := s.apply(s.prof, false, sum(api.SumSubsUpdated, "subscriptions updated")); err != nil {
 			return results, err
 		}
-		var names []string
-		lines := 0
-		for _, res := range results {
-			if c, ok := fetched[res.Name]; ok {
-				names, lines = append(names, res.Name), lines+len(c.Nodes)
-			}
-		}
-		s.eventCode("subscription", sum(api.EvSubRefreshed, "%s updated: %d line(s)", "names", strings.Join(names, ", "), "lines", lines))
 		if r, err := s.resolve(s.prof); err == nil {
 			var fresh []profile.GoneRef
 			for _, g := range r.Gone {

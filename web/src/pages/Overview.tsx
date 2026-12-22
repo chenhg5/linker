@@ -1,4 +1,4 @@
-import { changeText, eventBad, eventText, whenText } from "../errors";
+import { changeText } from "../errors";
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, ClipboardPaste, Globe2, Loader2, Power, Rss, Search, Zap } from "lucide-react";
 import { api, type Change, type Explanation, type Traffic } from "../api";
@@ -6,7 +6,7 @@ import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
 import { Spark } from "../components/Spark";
 import { speed, bytes } from "../format";
-import { Latency, PageHeader, Segmented, Switch, usePoll, useToast } from "../components/ui";
+import { Latency, PageHeader, Segmented, Switch, useToast } from "../components/ui";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 
 export default function Overview() {
@@ -113,7 +113,6 @@ export default function Overview() {
 
           <RouteTester />
         </div>
-        <EventLog />
 
         {noNodes ? (
           <GetStarted onImport={() => setDialog("import")} onSub={() => setDialog("sub")} />
@@ -223,40 +222,6 @@ function GetStarted({ onImport, onSub }: { onImport: () => void; onSub: () => vo
           </li>
         ))}
       </ol>
-    </section>
-  );
-}
-
-// EventLog is what Linker did lately: the main events in the person's
-// language, and on request every entry as the daemon logged it (English).
-function EventLog() {
-  const { t } = useT();
-  const [detail, setDetail] = useState(false);
-  const { data } = usePoll(() => api.events(0, !detail), 5000);
-  const events = [...(data?.events ?? [])].reverse();
-  const rows = detail ? events.map((e) => ({ e, text: e.text })) : events.flatMap((e) => ((x) => (x ? [{ e, text: x }] : []))(eventText(e, t)));
-  return (
-    <section className="card mt-4 overflow-hidden" data-anchor="events" data-events>
-      <div className="flex items-start justify-between gap-4 border-b border-line px-5 py-3">
-        <div>
-          <h2 className="text-[14px] font-semibold">{t("ov.events")}</h2>
-          <p className="mt-0.5 text-[12px] text-muted">{t("ov.events.hint")}</p>
-        </div>
-        <label className="flex shrink-0 cursor-pointer items-center gap-2 text-[12px] text-muted">
-          {t("ov.events.detail")}
-          <Switch label={t("ov.events.detail")} on={detail} onChange={setDetail} />
-        </label>
-      </div>
-      {data && rows.length === 0 && <p className="px-5 py-4 text-[12.5px] text-muted">{t("home.events.none")}</p>}
-      <ul className="max-h-80 divide-y divide-line/60 overflow-y-auto">
-        {rows.map(({ e, text }, i) => (
-          <li key={e.time + i} className="flex items-baseline gap-3 px-5 py-2 text-[12.5px]" title={e.text}>
-            <span className={`h-1.5 w-1.5 shrink-0 self-center rounded-full ${eventBad(e.code) ? "bg-warn" : "bg-fg/20"}`} />
-            <span className={`min-w-0 flex-1 break-words ${detail ? "font-mono text-[11.5px]" : ""}`}>{text}</span>
-            <span className="shrink-0 text-[11.5px] tabular-nums text-muted">{whenText(e.time)}</span>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }

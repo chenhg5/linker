@@ -344,7 +344,7 @@ func (s *Service) reloadLocked(summary string, capture bool) error {
 	}
 	s.reselect()
 	s.speed.markDirty()
-	s.eventCode("reload", note(api.EvCoreReloaded, summary+"; reloaded, so open connections restarted", "change", ""))
+	s.event("reload", "%s; reloaded, so open connections restarted", summary)
 	return nil
 }
 
