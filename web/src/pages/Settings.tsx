@@ -226,6 +226,7 @@ export default function Settings() {
       if (!("quick_links_trusted" in patch)) delete body.quick_links_trusted;
       if (!("launch_silently" in patch)) delete body.launch_silently;
       if (!("lightweight_window" in patch)) delete body.lightweight_window;
+      if (!("hide_dock_icon" in patch)) delete body.hide_dock_icon;
       setS({ ...s, ...patch });
       const ch = await api.putSettings(body);
       if (ch.summary_code !== "settings.unchanged" && ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
@@ -364,6 +365,11 @@ export default function Settings() {
           {s.lightweight_window !== undefined && (
             <Row title={t("set.light")} hint={t("set.light.hint")}>
               <Switch label={t("set.light")} on={s.lightweight_window} disabled={busy} onChange={(v) => save({ lightweight_window: v })} />
+            </Row>
+          )}
+          {s.hide_dock_icon !== undefined && (
+            <Row title={t("set.dock")} hint={t("set.dock.hint")}>
+              <Switch label={t("set.dock")} on={s.hide_dock_icon} disabled={busy} onChange={(v) => save({ hide_dock_icon: v })} />
             </Row>
           )}
           {s.menu_bar_speed !== undefined && !server && (

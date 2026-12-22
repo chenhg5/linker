@@ -165,6 +165,8 @@ type state struct {
 	// window frees it. App preferences, so not in the profile.
 	ShowAtLogin       bool `json:"show_at_login,omitempty"`
 	LightweightWindow bool `json:"lightweight_window,omitempty"`
+	// HideDockIcon: on macOS, closing the window hides the Dock icon too.
+	HideDockIcon bool `json:"hide_dock_icon,omitempty"`
 	// NoUpdateReminders: the person turned off looking for and announcing
 	// new releases (settings update_reminders). UpdateDismissed is the
 	// release they chose not to be reminded of. Preferences of this
@@ -242,7 +244,9 @@ type Service struct {
 	helperReg     func() string
 	helperApprove func() error
 	// appShow shows the desktop app's window for a second launch (SetAppShow).
-	appShow       func(args []string)
+	appShow func(args []string)
+	// dockHook tells the app the Dock icon setting changed (SetDockHook).
+	dockHook      func(hide bool)
 	helperSetup   api.HelperSetup
 	installUpdate func(path string) error
 	// gatewayOn mirrors prof.GatewayOn() for readers that do not hold mu
@@ -431,8 +435,19 @@ func freeListen(from, to int) string {
 
 // Paths inside the home directory.
 func (s *Service) profilePath() string { return filepath.Join(s.home, "profile.yaml") }
-func (s *Service) statePath() string   { return filepath.Join(s.home, "state.json") }
-func (s *Service) cachePath() string   { return filepath.Join(s.home, "cache.db") }
+
+// AppStartState reads, before the app is created, what its start needs
+// from home's state: launch silently and hide the Dock icon (macOS).
+func AppStartState(home string) (silent, hideDock bool) {
+	var st state
+	if b, err := os.ReadFile(filepath.Join(home, "state.json")); err == nil {
+		_ = json.Unmarshal(b, &st)
+	}
+	return !st.ShowAtLogin, dockOS && st.HideDockIcon
+}
+
+func (s *Service) statePath() string { return filepath.Join(s.home, "state.json") }
+func (s *Service) cachePath() string { return filepath.Join(s.home, "cache.db") }
 func (s *Service) subPath(name string) string {
 	return filepath.Join(s.home, "subscriptions", safeName(name)+".yaml")
 }
@@ -1142,6 +1157,15 @@ func (s *Service) helperState() string {
 func (s *Service) SetAppShow(fn func(args []string)) {
 	s.mu.Lock()
 	s.appShow = fn
+	s.mu.Unlock()
+}
+
+// SetDockHook sets what the app does when the "hide the Dock icon when
+// the window is closed" setting changes. It runs on its own goroutine,
+// with no lock held.
+func (s *Service) SetDockHook(fn func(hide bool)) {
+	s.mu.Lock()
+	s.dockHook = fn
 	s.mu.Unlock()
 }
 

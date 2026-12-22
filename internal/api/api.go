@@ -1072,6 +1072,11 @@ type Settings struct {
 	// MenuBarSpeed: nil when unchanged (PUT) or outside the app (GET).
 	LaunchSilently    *bool `json:"launch_silently,omitempty"`
 	LightweightWindow *bool `json:"lightweight_window,omitempty"`
+	// HideDockIcon: on macOS, closing the app's window also hides its
+	// Dock icon, leaving only the menu bar icon; showing the window
+	// brings it back (default false). Only in the app on macOS: nil
+	// when unchanged (PUT) or elsewhere (GET).
+	HideDockIcon *bool `json:"hide_dock_icon,omitempty"`
 	// UpdateReminders: Linker checks for new releases by itself and says
 	// when one is out (default true). Off, only a check asked for looks
 	// (GET /v1/update?force=1, the app's Check button) and nothing is
@@ -1121,6 +1126,7 @@ type SettingsPatch struct {
 	QuickLinksTrusted    *[]string                     `json:"quick_links_trusted,omitempty"`
 	LaunchSilently       *bool                         `json:"launch_silently,omitempty"`
 	LightweightWindow    *bool                         `json:"lightweight_window,omitempty"`
+	HideDockIcon         *bool                         `json:"hide_dock_icon,omitempty"`
 	UpdateReminders      *bool                         `json:"update_reminders,omitempty"`
 	LogLevel             *string                       `json:"log_level,omitempty"`
 	// Android replaces the android section as a whole; per_app "off" with

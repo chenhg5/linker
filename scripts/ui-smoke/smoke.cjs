@@ -556,6 +556,49 @@ async function sweep(browser, base, theme, width, shots) {
       if (await apply.isEnabled()) throw new Error("checking sources retained a stale preview");
       await dialog.getByRole("button", { name: "Close", exact: true }).click();
     });
+    current = "Dock icon setting (macOS app fixture)";
+    await step(page, problems, shots, `Settings › Hide the Dock icon when the window is closed (${theme}, ${width})`, async () => {
+      // The daemon here runs on Linux, where the setting is left out: the
+      // macOS app's answer is simulated on top of the real one. What the
+      // Dock does is checked on a Mac in Linker Preview.
+      let dock = false;
+      let sent;
+      const fixture = async (route) => {
+        if (route.request().method() === "PUT") {
+          sent = route.request().postDataJSON();
+          if (typeof sent.hide_dock_icon === "boolean") dock = sent.hide_dock_icon;
+          await route.fulfill({ json: { changed: true, summary: "settings changed", summary_code: "settings.changed" } });
+          return;
+        }
+        const real = await (await route.fetch()).json();
+        await route.fulfill({ json: { ...real, launch_silently: true, lightweight_window: false, hide_dock_icon: dock } });
+      };
+      await page.route("**/v1/settings", fixture);
+      try {
+        await page.goto(`${base}/#settings`);
+        await page.reload();
+        const sw = page.getByRole("switch", { name: "Hide the Dock icon when the window is closed", exact: true });
+        await sw.waitFor();
+        // Next to the lightweight window option, after it.
+        const order = await page.getByRole("switch").evaluateAll((els) => els.map((el) => el.getAttribute("aria-label")));
+        if (order.indexOf("Hide the Dock icon when the window is closed") !== order.indexOf("Free the window when closed") + 1) throw new Error(`not next to the lightweight window option: ${order.join(", ")}`);
+        if ((await sw.getAttribute("aria-checked")) !== "false") throw new Error("on by default");
+        await sw.click();
+        await until(async () => sent && sent.hide_dock_icon === true, "the setting sent");
+        if ("lightweight_window" in sent || "launch_silently" in sent) throw new Error("other window settings sent along");
+        await until(async () => (await sw.getAttribute("aria-checked")) === "true", "switch on");
+        await sw.scrollIntoViewIfNeeded();
+        const sideways = await overflow(page);
+        if (sideways.length) throw new Error(sideways.join("; "));
+        await page.screenshot({ path: path.join(shots, `settings-dock-${theme}-${width}.png`) });
+      } finally {
+        await page.unroute("**/v1/settings", fixture);
+      }
+      // The real daemon (not macOS): no such row.
+      await page.reload();
+      await page.getByRole("switch").first().waitFor();
+      if (await page.getByRole("switch", { name: "Hide the Dock icon when the window is closed", exact: true }).count()) throw new Error("shown off macOS");
+    });
     current = "Global shortcut settings (desktop API fixture)";
     await step(page, problems, shots, `Global shortcuts: edit, conflict, clear and unsupported (${theme}, ${width})`, async () => {
       // Only the desktop API is simulated. This verifies UI behavior, not OS
