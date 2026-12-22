@@ -2777,6 +2777,113 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home: the last three events in the person's language, on one screen; Diagnostics has them all", async () => {
+      let down = false;
+      const srv = http.createServer((_, res) => {
+        if (down) res.writeHead(503);
+        else res.setHeader("subscription-userinfo", "upload=0; download=40; total=100");
+        res.end(down ? "" : lines(["News HK 1", "News JP 1"], 25400));
+      });
+      await listen(srv);
+      const name = "Smoke News";
+      const update = () => api("POST", "/v1/subscriptions/update", { names: [name] }).catch(() => {});
+      const said = {
+        en: [`${name}: update failed; the lines from before stay`, "Proxy: you chose US West", `${name}: updated, 2 lines`],
+        zh: [`${name}：更新失败，仍用之前的线路`, "Proxy：你选了 US West", `${name}：已更新，共 2 条线路`],
+        "zh-TW": [`${name}：更新失敗，仍用之前的線路`, "Proxy：你選了 US West", `${name}：已更新，共 2 條線路`],
+      };
+      try {
+        await api("POST", "/v1/subscriptions/add", { name, url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        await update();
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "US West" });
+        down = true;
+        await update();
+        await update(); // the same thing twice is one line
+        const { events } = await api("GET", "/v1/events?coded=true&limit=0");
+        if (!events.length || events.some((e) => !e.code)) throw new Error("coded=true lists events without a code");
+        for (const theme of THEMES)
+          for (const width of WIDTHS)
+            for (const lang of theme === "light" ? ["en", "zh", "zh-TW"] : ["en"]) {
+              const at = `${theme} ${width} ${lang}`;
+              const p = await newPage(browser, base, theme, width, () => `home events ${at}`);
+              try {
+                await p.ctx.addInitScript(([l]) => localStorage.setItem("linker.lang", l), [lang]);
+                await p.page.setViewportSize({ width, height: 800 });
+                await p.page.goto(`${base}/#home`);
+                await p.page.reload();
+                const rows = p.page.locator("[data-home-events] li");
+                await until(async () => (await rows.count()) === 3, `${at}: three events`);
+                const got = await rows.evaluateAll((els) => els.map((e) => e.title));
+                if (JSON.stringify(got) !== JSON.stringify(said[lang])) throw new Error(`${at}: ${JSON.stringify(got)}`);
+                await p.page.screenshot({ path: path.join(shots, `home-events-${lang}-${theme}-${width}.png`) });
+                const tall = await p.page.evaluate(() => [...document.querySelectorAll("main, main > div")].filter((e) => e.scrollHeight > e.clientHeight + 1 && getComputedStyle(e).overflowY !== "visible").map((e) => `${e.scrollHeight}px > ${e.clientHeight}px`));
+                const wide = [...tall, ...(await windowScroll(p.page)), ...(await overflow(p.page))];
+                if (wide.length) throw new Error(`${at}: Home does not fit: ${wide.join(", ")}`);
+                if (p.problems.length) throw new Error(`${at}: ${p.problems.join("; ")}`);
+              } finally {
+                await p.ctx.close();
+              }
+            }
+        // All of them, and on request each entry as logged.
+        await go("home");
+        await page.locator("[data-home-events] button").click();
+        const list = page.locator("[data-events] li");
+        await list.filter({ hasText: "you chose US West" }).first().waitFor();
+        const main = await list.count();
+        if (main <= 3) throw new Error(`Diagnostics lists ${main} events`);
+        await page.screenshot({ path: path.join(shots, "diagnostics-events.png") });
+        await page.locator("[data-events] [role=switch]").click();
+        await list.filter({ hasText: "chosen by hand" }).first().waitFor();
+      } finally {
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" });
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === name)) await api("POST", "/v1/subscriptions/remove", { names: [name] });
+        srv.close();
+      }
+    });
+
+    await step(page, problems, shots, "Settings: search by Ctrl+F finds rows by name and by other words, in the folded section too", async () => {
+      for (const theme of THEMES)
+        for (const width of WIDTHS) {
+          const at = `${theme} ${width}`;
+          const p = await newPage(browser, base, theme, width, () => `settings search ${at}`);
+          try {
+            await p.page.goto(`${base}/#settings`);
+            await p.page.reload();
+            await p.page.locator("[data-find-row]").first().waitFor();
+            const adv = p.page.locator("[data-advanced-network]");
+            const shown = () => p.page.evaluate(() => [...document.querySelectorAll("[data-find-row]")].filter((e) => e.offsetHeight > 0).map((e) => e.innerText.split("\n")[0]));
+            const all = (await shown()).length;
+            await p.page.keyboard.press("Control+f");
+            const input = p.page.locator("[data-search]");
+            await until(() => input.evaluate((e) => e === document.activeElement), `${at}: Ctrl+F opens the search`);
+            const find = async (q, want, not) => {
+              await input.fill(q);
+              await sleep(120);
+              const got = await shown();
+              for (const w of want) if (!got.includes(w)) throw new Error(`${at}: "${q}" misses ${w}: ${got.join(", ")}`);
+              for (const w of not) if (got.includes(w)) throw new Error(`${at}: "${q}" shows ${w}`);
+              const empty = await p.page.evaluate(() => [...document.querySelectorAll("[data-finding] > .card")].filter((c) => c.offsetHeight > 0 && ![...c.querySelectorAll("[data-find-row]")].some((r) => r.offsetHeight > 0)).length);
+              if (empty) throw new Error(`${at}: "${q}" leaves ${empty} empty cards`);
+              const wide = await overflow(p.page);
+              if (wide.length) throw new Error(`${at}: "${q}": ${wide.join(", ")}`);
+            };
+            await find("TUN", ["Enhanced mode", "Network stack"], ["Appearance", "Language"]);
+            await p.page.screenshot({ path: path.join(shots, `settings-search-${theme}-${width}.png`) });
+            await find("开机", ["Open at login"], ["Appearance", "Enhanced mode"]);
+            await find("mtu", ["MTU"], ["Appearance"]);
+            await find("no such setting", [], ["Appearance"]);
+            await p.page.locator("[data-find-none]", { hasText: "no such setting" }).waitFor();
+            await p.page.keyboard.press("Escape");
+            await until(async () => (await shown()).length === all, `${at}: Esc shows every row again`);
+            if (await adv.evaluate((e) => e.open)) throw new Error(`${at}: Advanced network stays open after the search`);
+            if (p.problems.length) throw new Error(`${at}: ${p.problems.join("; ")}`);
+          } finally {
+            await p.ctx.close();
+          }
+        }
+    });
+
     await step(page, problems, shots, "Policy groups: create, rename and delete a group", async () => {
       const saved = await api("GET", "/v1/profile?secrets=true");
       const config = async (name) => (await api("GET", "/v1/groups/config")).groups.find((g) => g.name === name);

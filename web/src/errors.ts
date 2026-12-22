@@ -1,5 +1,5 @@
 import type { Key, T } from "./i18n";
-import type { ApiError, Change } from "./api";
+import type { ApiError, Change, Event } from "./api";
 
 // Linker says what a change did and which known problem an error is with
 // codes (docs/api.md, "Summary and reason codes"), so the app shows them
@@ -98,6 +98,31 @@ export function noteText(n: { code: string; args?: Args; text: string }, t: T): 
   const body = known(t, `note.${n.code}.body`, n.args);
   return title === undefined || body === undefined ? { title: "Linker", body: n.text } : { title, body };
 }
+
+// eventText is a line of the event log in the app's language, or undefined
+// for events without a code or with one this app does not know (they are
+// English). What a notification also says has its words there.
+export function eventText(e: Pick<Event, "code" | "args">, t: T): string | undefined {
+  if (!e.code) return undefined;
+  return known(t, `ev.${e.code}`, e.args) ?? known(t, `note.${e.code}.body`, e.args)?.replace(/[.。]$/, "");
+}
+
+// homeEvents are the latest n events worth a line on Home, newest first.
+// The same thing again and again (a subscription that keeps failing) is one
+// line, and a subscription update says it itself, not its restart too.
+export function homeEvents(events: Event[], n: number, t: T): { e: Event; text: string }[] {
+  const out: { e: Event; text: string }[] = [];
+  for (const e of [...events].reverse()) {
+    if (out.length === n) break;
+    if (e.code === "core.restarted" && e.args?.change === "sub.updated") continue;
+    const text = eventText(e, t);
+    if (text && !out.some((x) => x.text === text)) out.push({ e, text });
+  }
+  return out;
+}
+
+// eventBad: something did not work, shown with a warning dot.
+export const eventBad = (code?: string) => !!code && /(failed|lost|no_answer|failover|expired|exhausted|left_off|taken)$/.test(code) && code !== "temp.expired";
 
 // whenText is a time (RFC 3339) as people read it here, the same in every
 // language: 23:59 today, else 12/2 23:59.

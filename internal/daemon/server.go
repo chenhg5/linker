@@ -261,6 +261,9 @@ func routes(s *Service) http.Handler {
 	h("GET /v1/apps", func(r *http.Request) (any, error) { return s.Apps(), nil })
 	h("GET /v1/events", func(r *http.Request) (any, error) {
 		n, _ := strconv.Atoi(r.URL.Query().Get("limit"))
+		if r.URL.Query().Get("coded") == "true" {
+			return s.CodedEvents(n), nil
+		}
 		return s.Events(n), nil
 	})
 	h("GET /v1/temporary", func(r *http.Request) (any, error) { return s.TempRules(), nil })

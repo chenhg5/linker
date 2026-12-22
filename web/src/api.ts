@@ -340,6 +340,16 @@ export interface SubscriptionUsage {
   alert?: "expired" | "exhausted" | "expiring" | "low";
 }
 
+// A line of the event log (GET /v1/events); code and args for those the app
+// can say in the person's language.
+export interface Event {
+  time: string;
+  kind: string;
+  text: string;
+  code?: string;
+  args?: Record<string, string>;
+}
+
 export interface Subscription {
   name: string;
   url: string; // masked: scheme://host/…
@@ -1359,6 +1369,7 @@ export const api = {
   // The last latency per node or group from the daemon (ten minutes), so
   // tests made elsewhere (the menu bar, the CLI, an agent) show here too.
   // maxAge in seconds; 0 returns every result the daemon keeps (across restarts).
+  events: (limit: number, coded: boolean) => call<{ events: Event[] }>("GET", `/v1/events?limit=${limit}&coded=${coded}`),
   delays: (maxAge = 0) => call<{ delays: Record<string, { ms?: number; error?: string; error_code?: string; at: string }> }>("GET", `/v1/delays?max_age=${maxAge}`),
   test: (req: { names?: string[]; group?: string; timeout_ms?: number }) =>
     call<{ url: string; results: Delay[] }>("POST", "/v1/test", req),

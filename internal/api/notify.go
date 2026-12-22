@@ -4,8 +4,9 @@ import "time"
 
 // Event codes say what an event (GET /v1/events) is, for events worth
 // telling people about; Event.code with its values in Event.args. Events
-// without a code are only in the log. Notifications are made from coded
-// events.
+// without a code are only in the log. Notifications are made from the
+// codes in Events; those in QuietEvents are only listed (Home shows the
+// latest).
 const (
 	EvSubExpired      = "sub.expired"             // name, date: the plan expired
 	EvSubExhausted    = "sub.exhausted"           // name: no data left
@@ -24,6 +25,21 @@ const (
 	EvModuleUpdate    = "module.update"           // name: a newer version of a remote module waits to be applied
 	EvBackupFailed    = "backup.failed"           // count: scheduled backups failed this many times in a row (said once, until one works)
 	EvUploadFailed    = "backup.upload_failed"    // count: WebDAV uploads failed this many times in a row (said once, until one works)
+
+	EvCoreStarted   = "core.up"           // listen: the core started
+	EvCoreStopped   = "core.down"         // the core was stopped
+	EvCoreReloaded  = "core.restarted"    // change: the core took new settings, so open connections restarted; change is the summary code of what changed, when known
+	EvTUNOn         = "tun.on"            // enhanced mode is on
+	EvTUNOff        = "tun.off"           // enhanced mode is off
+	EvGroupPicked   = "group.picked"      // group, to: an automatic group moved to a faster line
+	EvGroupChosen   = "group.chosen"      // group, to: the person chose a line
+	EvGroupBack     = "group.back"        // group, from, to: a fallback group went back to a line it prefers
+	EvGroupNoAnswer = "group.no_answer"   // group, count: none of its lines answered the speed test; it stays where it is
+	EvSubRefreshed  = "sub.refreshed"     // names, lines: subscriptions updated; lines they have now
+	EvSubFailed     = "sub.update_failed" // name: an update failed; the lines from before stay
+	EvProxyRestored = "proxy.restored"    // something turned the system proxy off; Linker turned it on again
+	EvProxyTaken    = "proxy.taken"       // server: the system proxy points at another program's proxy now
+	EvProxyLeftOff  = "proxy.left_off"    // the system proxy kept being turned off; Linker leaves it off
 )
 
 // Events lists every event code with the names of its values.
@@ -36,6 +52,16 @@ var Events = map[string][]string{
 	EvNetPolicy:   {"name"},
 	EvTempExpired: {"subject"}, EvModuleUpdate: {"name"},
 	EvBackupFailed: {"count"}, EvUploadFailed: {"count"},
+}
+
+// QuietEvents lists the codes that never notify, with the names of their
+// values: everyday events, said in the person's language on Home.
+var QuietEvents = map[string][]string{
+	EvCoreStarted: {"listen"}, EvCoreStopped: nil, EvCoreReloaded: {"change"},
+	EvTUNOn: nil, EvTUNOff: nil,
+	EvGroupPicked: {"group", "to"}, EvGroupChosen: {"group", "to"}, EvGroupBack: {"group", "from", "to"}, EvGroupNoAnswer: {"group", "count"},
+	EvSubRefreshed: {"names", "lines"}, EvSubFailed: {"name"},
+	EvProxyRestored: nil, EvProxyTaken: {"server"}, EvProxyLeftOff: nil,
 }
 
 // Notification categories: each can be turned on or off.

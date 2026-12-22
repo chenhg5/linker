@@ -8,7 +8,7 @@ import { bytes, speed } from "../format";
 import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
 import { Segmented, usePoll, useToast } from "../components/ui";
-import { reasonText } from "../errors";
+import { eventBad, homeEvents, reasonText, whenText } from "../errors";
 import { ElevateBanner, EnhancedSwitch, HelperRecoveryNotice, HelperStaleBanner, needsManualHelper } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
 import { Flag } from "../components/Flag";
@@ -311,7 +311,7 @@ export default function Home() {
           <NetCheck on={on} lineDown={active && !direct && q === "down"} />
         </div>
 
-        <Stats />
+        <Glance />
 
         {/* Fills the rest of the window: as many rows as fit, no scrolling. */}
         <div className="grid min-h-0 flex-1 grid-cols-2 gap-3.5">
@@ -412,13 +412,14 @@ function OnlineApps() {
   );
 }
 
-// Stats: subscriptions, nodes, countries and apps at a glance.
-function Stats() {
+// Glance: what happened lately, and beside it the plan that needs a look
+// first and where the lines are.
+function Glance() {
   const { status, regions } = useApp();
   const { t, lang } = useT();
-  const subs = usePoll(api.subscriptions, 30000).data;
-  const plan = urgent(subs);
-  const apps = usePoll(api.apps, 10000).data?.apps.filter((a) => !a.background);
+  const plan = urgent(usePoll(api.subscriptions, 30000).data);
+  const log = usePoll(() => api.events(100, true), 5000).data?.events;
+  const events = homeEvents(log ?? [], 3, t);
   const group = mainGroup(status);
   const nodes = (group?.members ?? []).filter((m) => m !== "DIRECT" && m !== "REJECT" && !status?.groups?.some((g) => g.name === m));
   const counts = new Map<string, number>();
@@ -431,31 +432,37 @@ function Stats() {
     else unknown++;
   }
   const countries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
-  const tiles = [
-    { label: t("home.stat.subs", { n: subs?.length ?? "—" }), value: subs?.length ?? "—", page: "subscriptions" },
-    { label: t("home.stat.nodes", { n: status?.nodes ?? nodes.length }), value: status?.nodes ?? nodes.length, page: "locations" },
-    { label: t("home.stat.countries", { n: countries.length }), value: countries.length, page: "locations" },
-    { label: t("home.stat.apps", { n: apps?.length ?? "—" }), value: apps?.length ?? "—", page: "apps" },
-  ];
-  const shown = countries.slice(0, 8);
+  const shown = countries.slice(0, 5);
   return (
-    <section className="card shrink-0 p-4">
-      <div className="grid grid-cols-4 gap-3">
-        {tiles.map((x) => (
-          <button key={x.label} onClick={() => goTo(x.page)} className="flex items-baseline gap-2 rounded-lg bg-fg/[0.035] px-3.5 py-2.5 text-left transition-colors hover:bg-fg/[0.06]">
-            <span className="font-mono text-[20px] font-semibold tabular-nums">{x.value}</span>
-            <span className="truncate text-[12px] text-muted">{x.label}</span>
+    <section className={`card grid shrink-0 gap-x-6 p-4 ${plan?.usage || countries.length ? "grid-cols-2" : ""}`}>
+      <div className="min-w-0" data-home-events>
+        <div className="flex items-center justify-between text-[12px] text-muted">
+          {t("home.events")}
+          <button className="flex items-center text-accent2 hover:underline" onClick={() => goTo("overview", "events")}>
+            {t("home.events.all")} <ChevronRight size={14} />
           </button>
-        ))}
+        </div>
+        {log && events.length === 0 && <p className="mt-2 text-[12.5px] text-muted">{t("home.events.none")}</p>}
+        <ul className="mt-1.5 space-y-1">
+          {events.map(({ e, text }) => (
+            <li key={e.time + e.code} className="flex items-center gap-2 text-[12.5px]" title={text} data-event={e.code}>
+              <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${eventBad(e.code) ? "bg-warn" : "bg-fg/20"}`} />
+              <span className="min-w-0 flex-1 truncate">{text}</span>
+              <span className="shrink-0 text-[11.5px] tabular-nums text-muted">{whenText(e.time)}</span>
+            </li>
+          ))}
+        </ul>
       </div>
+      {(plan?.usage || countries.length > 0) && (
+      <div className="min-w-0">
       {plan?.usage && (
-        <button onClick={() => goTo("subscriptions")} className="mt-3 block w-full rounded-lg px-1 text-left transition-colors hover:bg-fg/[0.03]" title={plan.name}>
+        <button onClick={() => goTo("subscriptions")} className="mb-3 block w-full rounded-lg px-1 text-left transition-colors hover:bg-fg/[0.03]" title={plan.name}>
           <div className="text-[12px] text-muted">{t("plan.of", { name: plan.name })}</div>
           <PlanBar usage={plan.usage} compact />
         </button>
       )}
       {countries.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 overflow-hidden" style={{ maxHeight: 30 }}>
+        <div className="flex flex-wrap items-center gap-1.5 overflow-hidden" style={{ maxHeight: 30 }}>
           {shown.map(([code, n]) => (
             <button
               key={code}
@@ -475,6 +482,8 @@ function Stats() {
           )}
           {unknown > 0 && <span className="px-1 text-[12px] text-muted">{t("home.stat.unknown", { n: unknown })}</span>}
         </div>
+      )}
+      </div>
       )}
     </section>
   );
