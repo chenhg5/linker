@@ -8,9 +8,12 @@ name: Release
 # that version's section of CHANGELOG.md. A manual run creates the tag on
 # the commit it ran from.
 #
+# Before publishing, attest signs a build provenance attestation for every
+# file as it will be published (after the Mac app's signing and
+# notarization, the APKs' signing); publish refuses bytes that differ.
 # After publishing, verify downloads the packages on Linux, Windows and
 # macOS and checks them (scripts/verify-release.sh): checksums, versions,
-# and the Mac app's notarization when it was signed. A manual run with
+# attestations, and the Mac app's notarization when it was signed. A manual run with
 # verify_only checks an existing release without building anything.
 # report lists how long every job waited and ran, and why one did not
 # finish (scripts/release-jobs-report.sh).
@@ -28,6 +31,10 @@ on:
         default: false
       signed:
         description: "With verify_only: the release's Mac app was signed with the Developer ID (require notarization)"
+        type: boolean
+        default: true
+      attested:
+        description: "With verify_only: the release has build attestations (require them; releases before v0.7.0 have none)"
         type: boolean
         default: true
       mac_runner:
@@ -390,20 +397,53 @@ jobs:
           name: android-app
           path: dist/*.apk
 
-  publish:
+  # Build provenance (SLSA, signed through Sigstore) for every file the
+  # release will carry and for SHA256SUMS, made from the final bytes: the
+  # build jobs' artifacts, after signing and notarization. Only this job
+  # may mint the OIDC token and write attestations. It runs before
+  # publish: when it fails, nothing is published. Check one with
+  # `gh attestation verify FILE --repo chenhg5/linker`.
+  attest:
     needs: [test, cli, mac-app, windows-app, linux-app, openwrt, android]
     if: ${{ !inputs.verify_only }}
     runs-on: ubuntu-latest
     permissions:
-      contents: write
+      id-token: write
+      attestations: write
     steps:
-      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - name: Checksums
         run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - uses: actions/attest@v4
+        with:
+          subject-path: dist/*
+      # publish checks its files against these before it publishes.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: attested-sha256sums
+          path: dist/SHA256SUMS
+
+  publish:
+    needs: [attest]
+    if: ${{ !inputs.verify_only }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      # Every build's files, and attest's SHA256SUMS.
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums, the same as the attested ones
+        run: |
+          mv dist/SHA256SUMS attested-SHA256SUMS
+          cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+          diff -u ../attested-SHA256SUMS SHA256SUMS || { echo "::error::these files are not the ones attest attested"; exit 1; }
       - name: Release notes from CHANGELOG.md
         run: |
           awk -v v="## ${{ env.VERSION }}" '
@@ -443,12 +483,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SIGNED: ${{ inputs.verify_only && format('{0}', inputs.signed) || needs.mac-app.outputs.signed || 'true' }}
-        run: scripts/verify-release.sh "${{ env.VERSION }}" --signed "$SIGNED"
+          ATTESTED: ${{ inputs.verify_only && format('{0}', inputs.attested) || 'true' }}
+        run: scripts/verify-release.sh "${{ env.VERSION }}" --signed "$SIGNED" --attested "$ATTESTED"
 
   # How long each job waited for a runner and ran, and why one did not
   # finish; runs whatever happened to the others.
   report:
-    needs: [test, cli, mac-app, windows-app, linux-app, android, publish]
+    needs: [test, cli, mac-app, windows-app, linux-app, android, attest, publish]
     if: ${{ always() && !inputs.verify_only }}
     runs-on: ubuntu-latest
     permissions:
