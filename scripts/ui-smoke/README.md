@@ -86,6 +86,12 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   starts it, the switch cannot turn on, and Home points to Settings. (Where
   the app can install it but fails, a message says why and the switch
   settles off.)
+- The dot on Subscriptions (on Advanced while folded): data running low,
+  expiring soon, three failed updates in a row, each with its reason, gone
+  with the problem; deleting a subscription asks first and Undo adds it back,
+  or says why not while its address is down (`subscription-*.png`).
+- Undo after switching a line, and that it leaves a newer choice alone
+  (`line-switch-undo.png`).
 - The AI assistant against a stand-in model on a local port (OpenAI-compatible,
   so no key): the setup card until a model is set; in light and dark at both
   widths a question gives a tool step, a reply and a proposal card that

@@ -2777,6 +2777,140 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: a sidebar dot says what needs a look; deleting asks first and can be undone", async () => {
+      const name = "Smoke Plan";
+      let info = "upload=0; download=95; total=100";
+      let down = false;
+      const srv = http.createServer((_, res) => {
+        if (down) res.writeHead(503);
+        else res.setHeader("subscription-userinfo", info);
+        res.end(down ? "" : lines(["Plan HK 1", "Plan JP 1"], 25300));
+      });
+      await listen(srv);
+      const subs = () => api("GET", "/v1/subscriptions");
+      const update = () => api("POST", "/v1/subscriptions/update", { names: [name] }).catch(() => {});
+      const dots = page.locator("aside [data-sub-dot]");
+      const why = async (want) => {
+        await go("subscriptions");
+        await until(async () => (want ? (await dots.count()) === 1 && (await dots.textContent()).includes(want) : (await dots.count()) === 0), `sidebar dot: ${want || "none"}`);
+      };
+      const dlg = page.locator("[role=dialog]");
+      const trash = page.locator(`main button[aria-label="Delete the subscription ${name} and its lines"]`);
+      try {
+        await api("POST", "/v1/subscriptions/add", { name, url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await why(`${name}: data running low`);
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const at = `${theme} ${width}`;
+            const p = await newPage(browser, base, theme, width, () => `subscription dot ${at}`);
+            try {
+              await p.page.goto(`${base}/#subscriptions`);
+              await p.page.reload(); // the app reads the hash on load
+              const dot = p.page.locator("aside [data-sub-dot]");
+              const adv = p.page.locator("aside button[aria-expanded]");
+              await dot.waitFor();
+              const entry = p.page.locator("aside button", { has: p.page.locator("[data-sub-dot]") });
+              if (!(await entry.innerText()).startsWith("Subscriptions") || !(await entry.getAttribute("title")).includes("data running low")) throw new Error(`${at}: the dot is not on Subscriptions with its reason`);
+              await p.page.locator(`main button[aria-label="Delete the subscription ${name} and its lines"]`).click();
+              const ask = p.page.locator("[role=dialog]");
+              if (!(await ask.innerText()).includes("Its 2 lines go with it")) throw new Error(`${at}: ${await ask.innerText()}`);
+              await p.page.screenshot({ path: path.join(shots, `subscription-delete-${theme}-${width}.png`) });
+              await ask.getByRole("button", { name: "Cancel", exact: true }).click();
+              if (!(await subs()).some((x) => x.name === name)) throw new Error(`${at}: deleted by Cancel`);
+              await adv.click();
+              await until(async () => (await dot.count()) === 1 && (await adv.locator("[data-sub-dot]").count()) === 1 && (await adv.getAttribute("title")).includes("data running low"), `${at}: the dot on the folded Advanced`);
+              await p.page.screenshot({ path: path.join(shots, `subscription-dot-${theme}-${width}.png`) });
+              const wide = await overflow(p.page);
+              if (wide.length) throw new Error(`${at}: ${wide.join(", ")}`);
+              if (p.problems.length) throw new Error(`${at}: ${p.problems.join("; ")}`);
+            } finally {
+              await p.ctx.close();
+            }
+          }
+
+        // Fixed at the provider: gone after an update on the page.
+        info = "upload=0; download=5; total=100";
+        await page.locator(`main button[aria-label="Update ${name} now"]`).click();
+        await until(async () => (await dots.count()) === 0, "the dot goes away with the problem");
+        info = `upload=0; download=5; total=100; expire=${Math.floor(Date.now() / 1000) + 3 * 86400 - 60}`;
+        await update();
+        await why(`${name}: expires in`);
+        info = "upload=0; download=5; total=100";
+        await update();
+        down = true;
+        await update();
+        await update();
+        await why("");
+        await update();
+        await why(`${name}: the last 3 updates failed`);
+
+        // Deleted while the address is down: Undo says so and changes nothing.
+        await trash.click();
+        await dlg.locator("[data-delete-confirm]").click();
+        await until(async () => !(await subs()).some((x) => x.name === name), "deleted");
+        await until(async () => (await dots.count()) === 0, "no dot for a deleted subscription");
+        const undo = page.locator("[data-toast=ok]").getByRole("button", { name: "Undo", exact: true });
+        await undo.click();
+        await page.locator("[data-toast=error]", { hasText: "could not be added back now" }).waitFor();
+        problems.length = 0; // the refused restore is the point here
+        if ((await subs()).some((x) => x.name === name)) throw new Error("added back without its lines");
+
+        // With the address back, Undo brings it and its lines back.
+        down = false;
+        await api("POST", "/v1/subscriptions/add", { name, url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await go("subscriptions");
+        await trash.click();
+        await dlg.locator("[data-delete-confirm]").click();
+        await undo.waitFor();
+        await page.screenshot({ path: path.join(shots, "subscription-delete-undo.png") });
+        await undo.click();
+        await until(async () => (await subs()).find((x) => x.name === name)?.nodes === 2, "back with its lines");
+        await trash.waitFor();
+      } finally {
+        if ((await subs()).some((x) => x.name === name)) await api("POST", "/v1/subscriptions/remove", { names: [name] });
+        srv.close();
+      }
+    });
+
+    await step(page, problems, shots, "Lines: Undo after a switch goes back, unless the line changed since", async () => {
+      const using = async () => (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy").selected;
+      const pick = (member) => api("POST", "/v1/groups/select", { group: "Proxy", member });
+      const undo = page.locator("[data-toast=ok]").getByRole("button", { name: "Undo", exact: true });
+      const row = (n) => page.locator(`main [data-line="${n}"]`);
+      const press = (n) => row(n).click({ position: { x: 12, y: 12 } });
+      try {
+        await pick("Tokyo 01");
+        await go("locations");
+        await press("US West");
+        await until(async () => (await using()) === "US West", "switched");
+        await undo.waitFor();
+        await page.screenshot({ path: path.join(shots, "line-switch-undo.png") });
+        await undo.click();
+        await until(async () => (await using()) === "Tokyo 01", "back on the line before");
+        await page.locator("[data-toast=ok]", { hasText: "Back to" }).waitFor();
+
+        // A second switch takes the first one's Undo away.
+        await until(async () => (await row("Tokyo 01").innerText()).length > 0 && (await undo.count()) === 0, "no Undo of an Undo");
+        await page.reload();
+        await page.waitForSelector("main h1");
+        await press("US West");
+        await undo.waitFor();
+        await until(async () => (await using()) === "US West", "switched again");
+        await page.waitForTimeout(2300); // the page has seen the new choice
+        await press("Tokyo 01");
+        await until(async () => (await using()) === "Tokyo 01", "and back by hand");
+        await until(async () => (await undo.count()) === 1, "one Undo at a time");
+
+        // Changed elsewhere (menu bar, CLI): Undo leaves that choice alone.
+        await pick("DIRECT");
+        await undo.click();
+        await page.locator("[data-toast=info]", { hasText: "changed since" }).waitFor();
+        if ((await using()) !== "DIRECT") throw new Error(`Undo replaced a newer choice: ${await using()}`);
+      } finally {
+        await pick("Tokyo 01");
+      }
+    });
+
     await step(page, problems, shots, "Policy groups: create, rename and delete a group", async () => {
       const saved = await api("GET", "/v1/profile?secrets=true");
       const config = async (name) => (await api("GET", "/v1/groups/config")).groups.find((g) => g.name === name);

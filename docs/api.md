@@ -70,7 +70,7 @@ as asked (setting the mode it has, adding a rule that is already there, choosing
 group already uses, stopping a stopped core); the revision then stays the same. With `dry_run` it
 says whether applying would change something. Clients older than this field ignore it.
 `backup_id` and `backup_at` name the recovery point saved just before the change, when it saved one
-(changes to the profile through the importers, overrides and other bulk edits): what an Undo restores
+(changes to the profile through the importers, overrides and other bulk edits, and removing lines or subscriptions): what an Undo restores
 with `POST /v1/profile/restore/preview` (CLI `linker profile restore --backup <id> --expect-revision <revision>`; with `"expect_revision"`: the change's `revision`, so the preview is
 refused with `conflict` when the profile changed after it and an Undo would also undo later changes)
 and `POST /v1/profile/restore`.
@@ -244,7 +244,7 @@ added, so treat an unknown one as absent.
 | `POST /v1/subscriptions/set` | `{"name", "new_name"?, "interval"?, "filter"?, "exclude"?, "rename"?: [{"pattern", "replace"}], "flag"?, "dry_run"?}`; omitted fields stay; `interval` "0" means manual; `new_name` renames the subscription | Change. References to renamed nodes (group members, rule policies, `via` chains on either side, nicknames, network policies, selections) follow the new names; an edit that drops a node the profile still needs is refused. With `new_name`, groups that use the subscription, `lines_from` and override scopes follow the new name in the same change, and its cached nodes move with it; `changes` lists them (a dry run shows them before saving). A taken name is refused (`conflict`) |
 | `POST /v1/subscriptions/preview` | as `/set` | `{"nodes": [{"original", "name", "kept"}], "total", "kept", "renamed", "follow": [{"name", "new_name", "where"}], "lost": [{"name", "where"}]}`: the cached nodes as the edit would name and filter them; nothing is saved |
 | `POST /v1/subscriptions/update` | `{"names"?}` | per-subscription results: `name`, `format`, `nodes`, `skipped`, `error` (`error_code`, `error_args`), and `warnings`, one for each place (rule, sub-rule, `global`, listener, group member, `via`, network policy) that named a line this update dropped, saying what it uses until the line is back. Such a profile stays valid; see [When a line is gone](profile.md#when-a-line-is-gone). The same texts are in `warnings` of `GET /v1/status`, `POST /v1/profile/check` and the start and reload results while the line is missing |
-| `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change |
+| `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change. Saves a recovery point first (`backup_id`); restoring it downloads the subscription again |
 | `POST /v1/system-proxy` | `{"enabled", "dry_run"?}` | Change. While the core runs, Linker checks every 15 seconds that a system proxy it turned on still points at it: turned off outside Linker, it is turned back on (at most 3 times an hour, then left off and `capture` says `none`); pointed at another program's proxy, Linker leaves it and no longer counts it as its own. After a start without a clean quit (Windows at sign-out or shutdown, a crash), the system proxy comes back on with the core when it was on before |
 
 Device rules (`SRC-MAC` or an exact-host `SRC-IP-CIDR`, written by the Devices page) always

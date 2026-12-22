@@ -2575,7 +2575,9 @@ func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
 		}
 		p.Groups[i].Use = use
 	}
-	ch, err := s.apply(p, req.DryRun, sum(api.SumSubsRemoved, "removed subscription(s) %s", "names", strings.Join(req.Names, ", ")))
+	// A recovery point first, as for deleted lines: the address may have no
+	// other copy.
+	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumSubsRemoved, "removed subscription(s) %s", "names", strings.Join(req.Names, ", ")), "before removing a subscription")
 	if err == nil && !req.DryRun {
 		for n := range drop {
 			_ = os.Remove(s.subPath(n))
