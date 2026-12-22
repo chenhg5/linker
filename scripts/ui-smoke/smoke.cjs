@@ -2568,6 +2568,52 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Settings › Version: manifest fallback, check error kinds and unknown download size", async () => {
+      const rel = { current: "v0.6.3", latest: "v9.0.0", newer: true, notes: "", url: "https://example.invalid/release", asset: "Linker_v9.0.0_macos.dmg", can_install: true };
+      let cur = { ...rel };
+      const upd = (r) => r.fulfill({ json: cur });
+      await page.route("**/v1/update**", upd);
+      const row = page.locator("main [data-update]");
+      const show = async (value, phase) => {
+        cur = value;
+        await page.goto(`${base}/#settings`);
+        await page.reload();
+        await until(async () => (await row.getAttribute("data-update")) === phase, `the ${phase} row`);
+      };
+      try {
+        await show(rel, "newer");
+        if ((await row.locator("[data-release-link]").getAttribute("href")) !== rel.url) throw new Error("no release link without notes");
+        if (await row.locator("[data-release-notes]").count()) throw new Error("empty notes offered as a dialog");
+        await page.evaluate(() => window.dispatchEvent(new CustomEvent("linker-go", { detail: "whats-new" })));
+        const dlg = page.locator("[role=dialog][aria-modal=true]");
+        await dlg.locator("[data-release-notes-body] [data-release-link]").waitFor();
+        if ((await dlg.locator("[data-release-link]").getAttribute("href")) !== rel.url) throw new Error("empty notes dialog lost the release link");
+        await page.keyboard.press("Escape");
+        await show({ ...rel, downloading: true, progress: { done: 1500000, total: 0 } }, "downloading");
+        if ((await row.locator("[data-progress]").innerText()) !== "1.5 MB" || (await row.getByRole("progressbar").getAttribute("aria-valuenow")) !== null) throw new Error("unknown-size progress needs a byte count, not a percentage");
+        for (const [lang, labels] of [
+          ["English", ["GitHub rate limit; try later", "Can't reach GitHub", "Update check failed"]],
+          ["简体中文", ["GitHub 限流，稍后再试", "连不上 GitHub", "检查更新失败"]],
+          ["繁體中文", ["GitHub 限流，稍後再試", "連不上 GitHub", "檢查更新失敗"]],
+        ]) {
+          for (const [index, kind] of ["rate_limited", "unreachable", "failed"].entries()) {
+            await show({ current: "v0.6.3", newer: false, error: "fixture check detail", error_kind: kind }, kind === "failed" ? "check_failed" : kind);
+            // newPage's init script restores English on every reload.
+            await page.locator("main button", { hasText: new RegExp(`^${lang}$`) }).click();
+            const htmlLang = lang === "English" ? "en" : lang === "简体中文" ? "zh-CN" : "zh-TW";
+            await until(async () => (await page.locator("html").getAttribute("lang")) === htmlLang, `${lang} applied`);
+            const text = row.locator("span[title]");
+            if ((await text.getAttribute("title")) !== "fixture check detail") throw new Error(`${lang}/${kind} lost its error detail`);
+            if ((await text.innerText()) !== labels[index]) throw new Error(`${lang}/${kind}: ${await text.innerText()}`);
+            if (lang === "简体中文" && kind === "rate_limited") await row.screenshot({ path: path.join(shots, "update-rate-limit-zh.png") });
+          }
+        }
+      } finally {
+        await page.locator("main button", { hasText: /^English$/ }).click().catch(() => {});
+        await page.unroute("**/v1/update**", upd);
+      }
+    });
+
     await step(page, problems, shots, "Settings › Version: reminders off hide the new-version card; a dismissed release is kept by the daemon", async () => {
       // Releases are answered here; the setting itself is the daemon's.
       const rel = { current: "v0.3.8", latest: "v9.0.0", notes: "- x", url: "https://example.invalid/r", asset: "Linker_v9.0.0_macos.dmg", can_install: true, newer: true };

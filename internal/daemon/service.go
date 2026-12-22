@@ -112,6 +112,8 @@ type Config struct {
 	Server bool
 	// UpdateAPI overrides update.DefaultAPI (tests).
 	UpdateAPI string
+	// UpdateSums overrides the release-manifest fallback (tests/staging).
+	UpdateSums string
 	// Platform is "" on a desktop, or PlatformIOS / PlatformAndroid when
 	// the daemon runs inside a phone app (mobile/linkerkit). On a phone the
 	// core always runs in the system VPN (enhanced mode, whatever the
@@ -271,11 +273,13 @@ type Service struct {
 	// webLinks are the one-time sign-in codes for the LAN web UI (web.go).
 	webLinks webLinks
 	// webServing is where the web UI is served now (web.go).
-	webServing webServing
-	updateAPI  string
-	update     updateState
-	core       core.Core
-	sys        SystemProxy
+	webServing           webServing
+	updateAPI            string
+	updateSums           string
+	updateAttemptTimeout time.Duration // zero uses the production check budget
+	update               updateState
+	core                 core.Core
+	sys                  SystemProxy
 	// dnsHealth: the core's last DNSHealth, read at dnsAt (directDNS).
 	dnsMu     sync.Mutex
 	dnsHealth core.DNSHealth
@@ -540,6 +544,10 @@ func New(cfg Config) (*Service, error) {
 		if v := os.Getenv("LINKER_UPDATE_API"); v != "" {
 			s.updateAPI = v // a staging release feed (testing)
 		}
+	}
+	s.updateSums = cfg.UpdateSums
+	if s.updateSums == "" {
+		s.updateSums = update.DefaultSums
 	}
 	s.ctrl, s.secret = privateAddr(), NewToken()
 	s.ctrlTUN = privateAddr()

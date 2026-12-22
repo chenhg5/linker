@@ -1566,6 +1566,9 @@ type UpdateInfo struct {
 	Asset     string    `json:"asset,omitempty"`
 	CheckedAt time.Time `json:"checked_at,omitempty"`
 	Error     string    `json:"error,omitempty"`
+	// ErrorKind is rate_limited, unreachable or failed for a failed
+	// release check. Absent when the API or its manifest fallback works.
+	ErrorKind string `json:"error_kind,omitempty"`
 	// Downloaded: the asset is downloaded and verified, ready to install.
 	Downloaded bool `json:"downloaded,omitempty"`
 	// CanInstall: this Linker can install it itself (the desktop app).
