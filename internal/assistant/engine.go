@@ -958,7 +958,7 @@ func (e *Engine) loop(ctx context.Context, t *turn) string {
 		cu := c.Usage
 		cu.Month = ""
 		e.addEventLocked(c, api.AssistantEvent{Type: api.AssistantEventUsage, Usage: &cu})
-		c.History = append(c.History, histMsg{Role: "assistant", Text: r.Text, Calls: r.Calls, Raw: r.Raw, Provider: c.Provider})
+		c.History = append(c.History, histMsg{Role: "assistant", Text: r.Text, Calls: r.Calls, Raw: r.Raw, Provider: c.Provider, Reasoning: r.Reasoning, From: r.From})
 		e.saveConvLocked(c)
 		e.mu.Unlock()
 

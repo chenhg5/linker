@@ -21,8 +21,10 @@ import (
 type openAI struct{ c providerConfig }
 
 type oaMessage struct {
-	Role       string       `json:"role"`
-	Content    *string      `json:"content"`
+	Role    string  `json:"role"`
+	Content *string `json:"content"`
+	// Reasoning goes back only to the service that gave it (histMsg).
+	Reasoning  string       `json:"reasoning_content,omitempty"`
 	ToolCalls  []oaToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string       `json:"tool_call_id,omitempty"`
 }
@@ -52,6 +54,9 @@ func openAIMessages(system string, h []histMsg, base string) []oaMessage {
 			am := oaMessage{Role: "assistant"}
 			if m.Text != "" || len(m.Calls) == 0 {
 				am.Content = strp(m.Text)
+			}
+			if m.From == base {
+				am.Reasoning = m.Reasoning
 			}
 			for _, c := range m.Calls {
 				tc := oaToolCall{ID: c.ID, Type: "function"}
@@ -140,6 +145,7 @@ func (p *openAI) call(ctx context.Context, req request, onText func(string)) (re
 		return reply{}, &providerError{code: code, status: resp.StatusCode, message: fmt.Sprintf("the model service answered HTTP %d", resp.StatusCode)}
 	}
 	r := reply{Stop: "end"}
+	var reasoning strings.Builder // not the answer: never shown or counted as text
 	calls := map[int]*toolCall{}
 	at := map[int]int{} // the service's index of a call: its place in calls
 	args := map[int]*strings.Builder{}
@@ -158,6 +164,7 @@ func (p *openAI) call(ctx context.Context, req request, onText func(string)) (re
 			Choices []struct {
 				Delta struct {
 					Content   string       `json:"content"`
+					Reasoning string       `json:"reasoning_content"`
 					ToolCalls []oaToolCall `json:"tool_calls"`
 				} `json:"delta"`
 				FinishReason string `json:"finish_reason"`
@@ -179,6 +186,7 @@ func (p *openAI) call(ctx context.Context, req request, onText func(string)) (re
 			r.Usage.Output = chunk.Usage.Completion
 		}
 		for _, ch := range chunk.Choices {
+			reasoning.WriteString(ch.Delta.Reasoning)
 			if ch.Delta.Content != "" {
 				r.Text += ch.Delta.Content
 				if onText != nil {
@@ -223,6 +231,9 @@ func (p *openAI) call(ctx context.Context, req request, onText func(string)) (re
 			return reply{}, ctx.Err()
 		}
 		return reply{}, &providerError{code: api.ReasonAssistantNetwork, message: "the answer broke off"}
+	}
+	if reasoning.Len() > 0 {
+		r.Reasoning, r.From = reasoning.String(), base
 	}
 	idx := make([]int, 0, len(calls))
 	for i := range calls {
