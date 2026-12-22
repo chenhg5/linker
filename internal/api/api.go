@@ -423,6 +423,8 @@ type ListenerList struct {
 
 // ListenerSet is POST /v1/listeners/set: add a listener or replace the one
 // with its name. A user password of *** keeps that user's saved password.
+// A listener without limit keeps its saved speed limit (older clients do
+// not know it); limit {} removes it.
 type ListenerSet struct {
 	Listener profile.Listener `json:"listener"`
 	DryRun   bool             `json:"dry_run,omitempty"`

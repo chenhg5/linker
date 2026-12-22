@@ -7,9 +7,33 @@ import (
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/power"
 	"net/http"
+	"slices"
 	"sync/atomic"
 	"testing"
 )
+
+type gatewaySleepInfoCore struct{ core.Core }
+
+func (gatewaySleepInfoCore) Name() string    { return "fixture" }
+func (gatewaySleepInfoCore) Version() string { return "fixture" }
+func (gatewaySleepInfoCore) Running() bool   { return true }
+func (gatewaySleepInfoCore) GatewaySleepState() power.LidState {
+	return power.LidState{Reason: "restore_failed", Detail: "fixture sleep failure"}
+}
+
+func TestHelperInfoPreservesFeaturesAndGatewaySleep(t *testing.T) {
+	c := serve(t, Handler(gatewaySleepInfoCore{}))
+	var got infoResp
+	if err := c.call(context.Background(), "/info", nil, &got); err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(got.Features, core.FeatureLimits) {
+		t.Fatalf("listener speed-cap capability missing: %v", got.Features)
+	}
+	if !got.Running || got.Boot == "" || got.Sleep.Reason != "restore_failed" {
+		t.Fatalf("gateway sleep identity/report missing: %+v", got)
+	}
+}
 
 func TestGatewaySleepOldHelper(t *testing.T) {
 	c := serve(t, http.NewServeMux())

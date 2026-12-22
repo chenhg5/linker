@@ -289,6 +289,9 @@ export interface Listener {
   users?: { username: string; password: string }[]; // passwords are *** unless secrets
   rules?: string;
   policy?: string;
+  // limit: a speed cap in Mbit/s shared by all the port's connections;
+  // left out when saving keeps the saved one, {} removes it.
+  limit?: { down?: number; up?: number };
 }
 
 export interface ListenerList {

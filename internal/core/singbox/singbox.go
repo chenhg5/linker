@@ -6,8 +6,11 @@
 package singbox
 
 import (
+	"bytes"
 	"context"
 	"fmt"
+	"maps"
+
 	"github.com/sagernet/sing-box/common/trafficcontrol"
 	"sync"
 	"sync/atomic"
@@ -46,6 +49,12 @@ type Core struct {
 	sink atomic.Pointer[func(core.LogLine)]
 	// logRank is the least important log level passed to sink.
 	logRank atomic.Int32
+	// limits are the listeners' speed limits (limit.go); runConfig is the
+	// running config without them (canonical), so a config that changes only the
+	// limits keeps the box and its connections.
+	limits    *limits
+	runConfig []byte
+	runLimits map[string]core.Limit
 	// probeTest is set by tests only (probe.go).
 	probeTest *probeHook
 }
@@ -67,6 +76,10 @@ func (c *Core) Name() string { return "sing-box" }
 func (c *Core) Version() string { return C.Version }
 
 func parse(ctx context.Context, config []byte) (option.Options, error) {
+	config, _, err := splitLimits(config)
+	if err != nil {
+		return option.Options{}, err
+	}
 	opts, err := json.UnmarshalExtendedContext[option.Options](ctx, config)
 	if err != nil {
 		return option.Options{}, fmt.Errorf("sing-box config: %w", err)
@@ -131,14 +144,30 @@ func (c *Core) baseContext() context.Context {
 
 // Start implements core.Core.
 func (c *Core) Start(config []byte) error {
-	ctx, cancel := context.WithCancel(c.baseContext())
-	opts, err := parse(ctx, config)
+	rest, lims, err := splitLimits(config)
 	if err != nil {
-		cancel()
 		return err
 	}
+	same := canonical(rest)
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.limits == nil {
+		c.limits = newLimits()
+	}
+	if c.box != nil && bytes.Equal(same, c.runConfig) && !maps.Equal(lims, c.runLimits) {
+		// Only the limits changed: open connections keep going, at the
+		// new rates. The same config with the same limits still restarts:
+		// it is how Linker starts afresh after a network change.
+		c.limits.setAll(lims)
+		c.runLimits = lims
+		return nil
+	}
+	ctx, cancel := context.WithCancel(c.baseContext())
+	opts, err := json.UnmarshalExtendedContext[option.Options](ctx, rest)
+	if err != nil {
+		cancel()
+		return fmt.Errorf("sing-box config: %w", err)
+	}
 	// Listeners must be released before the new box binds the same ports.
 	c.stopLocked()
 	b, err := box.New(box.Options{Options: opts, Context: ctx})
@@ -157,12 +186,16 @@ func (c *Core) Start(config []byte) error {
 	// After totals: notes why connections failed and where direct ones went.
 	notes := newConnNotes()
 	b.Router().AppendTracker(&noteTracker{notes: notes})
+	// Last: listeners' speed limits wrap what the others hand on.
+	c.limits.setAll(lims)
+	b.Router().AppendTracker(&limitTracker{limits: c.limits})
 	if err := b.Start(); err != nil {
 		_ = b.Close()
 		cancel()
 		return fmt.Errorf("sing-box start: %w", err)
 	}
 	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx, c.notes = b, cancel, controllerFrom(opts), totals, newClosedLog(), ctx, notes
+	c.runConfig, c.runLimits = same, lims
 	return nil
 }
 
@@ -179,7 +212,7 @@ func (c *Core) stopLocked() error {
 	}
 	err := c.box.Close()
 	c.cancel()
-	c.box, c.cancel, c.ctrl = nil, nil, nil
+	c.box, c.cancel, c.ctrl, c.runConfig, c.runLimits = nil, nil, nil, nil, nil
 	return err
 }
 

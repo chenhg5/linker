@@ -18,6 +18,19 @@ export function listenerOpen(listen: string): boolean {
   return true;
 }
 
+// capText is a listener's cap without its unit: "↓20 ↑5".
+export function capText(limit: Listener["limit"]): string {
+  return [limit?.down ? `↓${limit.down}` : "", limit?.up ? `↑${limit.up}` : ""].filter(Boolean).join(" ");
+}
+
+// limitValue reads a cap field: undefined for empty, NaN for bad input.
+function limitValue(s: string): number | undefined {
+  const v = s.trim();
+  if (v === "") return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && (n === 0 || (n >= 0.1 && n <= 100000)) ? n : NaN;
+}
+
 function routeText(l: Listener, t: T): string {
   if (l.rules) return t("lis.viaRules", { name: l.rules });
   if (l.policy) return t("lis.viaPolicy", { name: l.policy });
@@ -91,6 +104,7 @@ export function Listeners() {
               </div>
               <div className="truncate text-[12px] text-muted">
                 <span className="font-mono">{l.listen}</span> · {t(`lis.type.${l.type}`)} · {routeText(l, t)}
+                {capText(l.limit) && <span data-listener-cap> · {t("lis.cap", { text: capText(l.limit) })}</span>}
               </div>
               {bare && (
                 <div className="mt-1 flex items-center gap-1.5 text-[12px] text-warn" data-listener-warning>
@@ -140,6 +154,8 @@ function ListenerForm({
   const [username, setUsername] = useState(user?.username ?? "");
   // An existing password is *** (masked): kept unless a new one is typed.
   const [password, setPassword] = useState(user?.password ?? "");
+  const [down, setDown] = useState(initial?.limit?.down ? String(initial.limit.down) : "");
+  const [up, setUp] = useState(initial?.limit?.up ? String(initial.limit.up) : "");
   useEffect(() => {
     if (!policy && policies.length) setPolicy(policies[0]);
   }, [policies]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -149,7 +165,10 @@ function ListenerForm({
   const badName = n !== "" && !/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/.test(n);
   const badListen = !/^(\[[^\]]+\]|[^:\s]*):\d{1,5}$/.test(listen.trim());
   const halfUser = (username.trim() === "") !== (password === "");
-  const ok = n !== "" && !clash && !badName && !badListen && !halfUser && (route !== "rules" || table !== "") && (route !== "policy" || policy !== "");
+  const downV = limitValue(down);
+  const upV = limitValue(up);
+  const badLimit = Number.isNaN(downV) || Number.isNaN(upV);
+  const ok = n !== "" && !clash && !badName && !badListen && !halfUser && !badLimit && (route !== "rules" || table !== "") && (route !== "policy" || policy !== "");
   const bare = listenerOpen(listen.trim()) && username.trim() === "";
   const save = () =>
     onSave({
@@ -159,6 +178,8 @@ function ListenerForm({
       ...(route === "rules" ? { rules: table } : {}),
       ...(route === "policy" ? { policy } : {}),
       ...(username.trim() ? { users: [{ username: username.trim(), password }] } : {}),
+      // Always sent: {} removes a cap the form cleared.
+      limit: { ...(downV ? { down: downV } : {}), ...(upV ? { up: upV } : {}) },
     });
   const row = "flex flex-wrap items-center gap-3";
   const lbl = "w-24 shrink-0 text-[13px]";
@@ -253,6 +274,30 @@ function ListenerForm({
         />
         {halfUser && <span className="text-[12px] text-bad">{t("lis.userBoth")}</span>}
       </div>
+      <div className={row} data-listener-limit>
+        <span className={lbl}>{t("lis.limit")}</span>
+        <input
+          className="field w-20"
+          inputMode="decimal"
+          aria-label={`${t("lis.limitDown")} (${t("lis.limitUnit")})`}
+          placeholder={t("lis.limitDown")}
+          value={down}
+          onChange={(e) => setDown(e.target.value)}
+          data-listener-limit-down
+        />
+        <input
+          className="field w-20"
+          inputMode="decimal"
+          aria-label={`${t("lis.limitUp")} (${t("lis.limitUnit")})`}
+          placeholder={t("lis.limitUp")}
+          value={up}
+          onChange={(e) => setUp(e.target.value)}
+          data-listener-limit-up
+        />
+        <span className="text-[12px] text-muted">{t("lis.limitUnit")}</span>
+        {badLimit && <span className="text-[12px] text-bad">{t("lis.limitBad")}</span>}
+      </div>
+      <p className="-mt-1 pl-[108px] text-[12px] text-muted">{t("lis.limitHint")}</p>
       {bare && (
         <div className="flex items-start gap-1.5 text-[12px] text-warn" data-listener-form-warning>
           <AlertTriangle size={13} className="mt-px shrink-0" />

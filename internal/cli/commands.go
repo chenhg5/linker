@@ -1909,11 +1909,20 @@ func init() {
 				{Name: "policy", Kind: KindString, Usage: "send every connection to this node, group, DIRECT or REJECT"},
 				{Name: "user", Kind: KindString, Usage: "ask for this username (with --password)"},
 				{Name: "password", Kind: KindString, Usage: "the user's password"},
+				{Name: "limit-down", Kind: KindString, Usage: "cap downloads through this port at this many Mbit/s, shared by all its connections (TCP and UDP); 0: no cap. Given alone, uploads have no cap; with neither --limit-down nor --limit-up the saved limit stays"},
+				{Name: "limit-up", Kind: KindString, Usage: "cap uploads through this port at this many Mbit/s, as --limit-down (0: no cap)"},
 			},
 			Example:  "linker listener add --name work --listen 127.0.0.1:7920 --rules work",
-			Examples: []string{"linker listener add --name game --type socks --listen 0.0.0.0:7921 --policy Auto --user me --password secret --dry-run"},
+			Examples: []string{"linker listener add --name game --type socks --listen 0.0.0.0:7921 --policy Auto --user me --password secret --dry-run", "linker listener add --name downloads --listen 127.0.0.1:7922 --limit-down 20 --limit-up 5"},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				l := profile.Listener{Name: e.Str("name"), Type: e.Str("type"), Listen: e.Str("listen"), Rules: e.Str("rules"), Policy: e.Str("policy")}
+				if e.Has("limit-down") || e.Has("limit-up") {
+					lim, err := listenerLimit(e)
+					if err != nil {
+						return nil, err
+					}
+					l.Limit = lim
+				}
 				if u, pw := e.Str("user"), e.Str("password"); u != "" || pw != "" {
 					if u == "" || pw == "" {
 						return nil, &api.Error{Code: api.CodeBadRequest, Message: "pass both --user and --password"}
@@ -3379,6 +3388,9 @@ func humanListeners(w io.Writer, v any) {
 		users := ""
 		if n := len(x.Users); n > 0 {
 			users = fmt.Sprintf("  %d user(s)", n)
+		}
+		if x.Limit.Any() {
+			users += "  cap " + limitText(x.Limit)
 		}
 		fmt.Fprintf(w, "%-16s %-6s %-22s %s%s\n", x.Name, x.Type, x.Listen, route, users)
 	}
