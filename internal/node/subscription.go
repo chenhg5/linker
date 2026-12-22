@@ -80,10 +80,13 @@ func looksLikeClash(body []byte) bool {
 
 // ClashConfig is the subset of a Clash / mihomo config that Linker imports.
 type ClashConfig struct {
-	Mode        string           `yaml:"mode"`
-	Proxies     []ClashProxy     `yaml:"proxies"`
-	ProxyGroups []map[string]any `yaml:"proxy-groups"`
-	Rules       []string         `yaml:"rules"`
+	Mode string `yaml:"mode"`
+	// GlobalClientFingerprint is the uTLS fingerprint of vmess, vless and
+	// trojan proxies that set no client-fingerprint (mihomo).
+	GlobalClientFingerprint string           `yaml:"global-client-fingerprint"`
+	Proxies                 []ClashProxy     `yaml:"proxies"`
+	ProxyGroups             []map[string]any `yaml:"proxy-groups"`
+	Rules                   []string         `yaml:"rules"`
 	// RuleProviders are remote rule lists that RULE-SET rules name.
 	RuleProviders map[string]map[string]any `yaml:"rule-providers"`
 	// Listeners are Clash Meta's extra inbounds; SubRules its named rule
@@ -103,6 +106,16 @@ func ParseClash(body []byte) (*ClashConfig, error) {
 	var c ClashConfig
 	if err := yaml.Unmarshal(body, &c); err != nil {
 		return nil, fmt.Errorf("clash yaml: %w", err)
+	}
+	if fp := c.GlobalClientFingerprint; fp != "" {
+		for _, p := range c.Proxies {
+			switch p.str("type") {
+			case "vmess", "vless", "trojan":
+				if p.str("client-fingerprint") == "" {
+					p["client-fingerprint"] = fp
+				}
+			}
+		}
 	}
 	return &c, nil
 }
