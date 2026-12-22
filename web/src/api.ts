@@ -867,6 +867,7 @@ export interface UpdateInfo {
   asset?: string;
   checked_at?: string;
   error?: string;
+  error_kind?: "rate_limited" | "unreachable" | "failed";
   downloaded?: boolean;
   can_install?: boolean;
   // While a download runs: how far (bytes; total 0 when unknown).

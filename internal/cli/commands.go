@@ -2249,7 +2249,14 @@ func init() {
 				case u.Disabled != "":
 					fmt.Fprintf(w, "Linker %s does not update itself: %s\n", u.Current, u.Disabled)
 				case u.Error != "":
-					fmt.Fprintf(w, "could not check: %s\n", u.Error)
+					message := "Update check failed"
+					switch u.ErrorKind {
+					case "rate_limited":
+						message = "GitHub rate limit; try later"
+					case "unreachable":
+						message = "Can't reach GitHub"
+					}
+					fmt.Fprintf(w, "%s: %s\n", message, u.Error)
 				case u.Downloading && u.Progress != nil && u.Progress.Total > 0:
 					fmt.Fprintf(w, "downloading Linker %s: %d%%\n", u.Latest, u.Progress.Done*100/u.Progress.Total)
 				case u.Downloading:

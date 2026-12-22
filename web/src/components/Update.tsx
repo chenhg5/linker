@@ -146,7 +146,7 @@ function useUpdate() {
   return { ...s, check, download, cancel, restart };
 }
 
-type Phase = "disabled" | "checking" | "unreachable" | "latest" | "newer" | "downloading" | "failed" | "downloaded" | "installing" | "relaunching" | "loading";
+type Phase = "disabled" | "checking" | "unreachable" | "rate_limited" | "check_failed" | "latest" | "newer" | "downloading" | "failed" | "downloaded" | "installing" | "relaunching" | "loading";
 
 function phaseOf(u: UpdateInfo | undefined, step: Step): Phase {
   if (step === "relaunching") return "relaunching";
@@ -158,7 +158,7 @@ function phaseOf(u: UpdateInfo | undefined, step: Step): Phase {
   if (u.newer && u.downloaded) return "downloaded";
   if (u.newer && u.download_error) return "failed";
   if (u.newer) return "newer";
-  if (u.error) return "unreachable";
+  if (u.error) return u.error_kind === "rate_limited" ? "rate_limited" : u.error_kind === "unreachable" ? "unreachable" : "check_failed";
   return u.latest ? "latest" : "loading";
 }
 
@@ -211,11 +211,11 @@ export function UpdateRow() {
   const { t } = useT();
   const { info: u, step, check, download, cancel, restart } = useUpdate();
   const phase = phaseOf(u, step);
-  const notesLink = u?.newer && u.notes && (
+  const notesLink = u?.newer && (u.notes ? (
     <button className="text-[12px] text-accent2 hover:underline" onClick={openReleaseNotes} data-release-notes>
       {t("upd.whatsNew")}
     </button>
-  );
+  ) : u.url ? <a className="text-[12px] text-accent2 hover:underline" href={u.url} target="_blank" rel="noreferrer" data-release-link>{t("upd.releasePage")}</a> : null);
   const quiet = (children: ReactNode, tone = "text-muted") => <span className={`text-[12px] ${tone}`}>{children}</span>;
   let right: ReactNode = null;
   switch (phase) {
@@ -247,9 +247,13 @@ export function UpdateRow() {
       );
       break;
     case "unreachable":
+    case "rate_limited":
+    case "check_failed":
       right = (
         <>
-          {quiet(t("upd.unreachable"), "text-bad")}
+          <span className="max-w-[20rem] truncate text-[12px] text-bad" title={u?.error}>
+            {t(phase === "rate_limited" ? "upd.rateLimited" : phase === "unreachable" ? "upd.unreachable" : "upd.checkFailed")}
+          </span>
           <button className="btn-ghost" onClick={check}>
             {t("upd.retry")}
           </button>
@@ -377,11 +381,11 @@ export function UpdateNotice() {
               {t("upd.how")}
             </button>
           )}
-          {u.notes && (
+          {u.notes ? (
             <button className="text-accent2 hover:underline" onClick={openReleaseNotes}>
               {t("upd.whatsNew")}
             </button>
-          )}
+          ) : u.url ? <a className="text-accent2 hover:underline" href={u.url} target="_blank" rel="noreferrer" data-release-link>{t("upd.releasePage")}</a> : null}
         </span>
       )}
       {phase === "newer" && (
@@ -449,7 +453,7 @@ export function ReleaseNotesDialog() {
       }
     >
       <div className="space-y-2.5 text-[13px] leading-relaxed" data-release-notes-body>
-        <Markdown text={notesFor(u.notes, lang)} />
+        {u.notes ? <Markdown text={notesFor(u.notes, lang)} /> : u.url && <a className="text-accent2 hover:underline" href={u.url} target="_blank" rel="noreferrer" data-release-link>{t("upd.releasePage")}</a>}
       </div>
     </Modal>
   );
