@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"context"
+	"errors"
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/power"
@@ -115,5 +116,60 @@ func TestGatewayPowerWatcherStops(t *testing.T) {
 	s.WatchGatewayPower(ctx)
 	if _, err := s.SetGatewayPower(api.GatewayPowerSet{}); err == nil {
 		t.Fatal("empty settings accepted")
+	}
+}
+
+type powerStopCore struct {
+	fakeCore
+	before func()
+}
+
+func (c *powerStopCore) Stop() error { c.before(); return c.fakeCore.Stop() }
+func TestGatewayPowerReleasedBeforeCoreStop(t *testing.T) {
+	on := true
+	l := &testPowerLease{done: make(chan struct{})}
+	c := &powerStopCore{fakeCore: fakeCore{on: &on}, before: func() {
+		if !l.closed {
+			t.Error("core stopped before power was released")
+		}
+	}}
+	s := gatewayService(t, c)
+	s.gatewayPower.idle = l
+	if _, err := s.Stop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+type failedLidLease struct {
+	testPowerLease
+	err error
+}
+
+func (l *failedLidLease) State() power.LidState { return power.LidState{Held: true} }
+func (l *failedLidLease) Close() error {
+	if l.err != nil {
+		return l.err
+	}
+	return l.testPowerLease.Close()
+}
+func TestGatewayPowerFailedReleaseIsVisibleAndRetried(t *testing.T) {
+	on := false
+	s := gatewayService(t, fakeCore{on: &on})
+	l := &failedLidLease{testPowerLease: testPowerLease{done: make(chan struct{})}, err: errors.New("synthetic restore failure")}
+	s.gatewayPower.lid = l
+	s.gatewayPower.lidState.Held = true
+	s.mu.Lock()
+	s.syncGatewayPowerLocked()
+	_, st := s.gatewayPowerStatusLocked()
+	s.mu.Unlock()
+	if st.Reason != "restore_failed" || !st.Held || st.Enabled {
+		t.Fatalf("failure hidden: %+v", st)
+	}
+	l.err = nil
+	s.mu.Lock()
+	s.syncGatewayPowerLocked()
+	s.mu.Unlock()
+	if !l.closed || s.gatewayPower.lid != nil {
+		t.Fatal("failed release was not retried")
 	}
 }

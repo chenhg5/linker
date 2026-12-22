@@ -239,6 +239,9 @@ func (s *Service) SetLANGateway(req api.DesktopGatewaySet) (api.Change, error) {
 		return ch, nil
 	}
 	s.st.LANGateway = req.Enabled
+	if !req.Enabled {
+		s.releaseGatewayPowerLocked()
+	}
 	s.saveState()
 	if s.core.Running() {
 		if err := s.reloadLocked(sm.text, true); err != nil {

@@ -948,6 +948,9 @@ type switcher interface {
 // enhanced mode, in-process otherwise. Callers hold s.mu.
 func (s *Service) pickCore(p *profile.Profile) error {
 	p = s.effectiveProfile(p)
+	if !p.TUN {
+		s.releaseGatewayPowerLocked()
+	}
 	sw, ok := s.core.(switcher)
 	if !ok {
 		if p.TUN && !s.mobile() {
@@ -1358,6 +1361,7 @@ func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
 	if s.core.Running() {
 		s.captureSelection()
 	}
+	s.releaseGatewayPowerLocked()
 	err = s.core.Stop()
 	s.stopLocalForwarding()
 	s.recordNetworkRecovery()

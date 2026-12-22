@@ -52,6 +52,17 @@ func ended(l power.Lease) bool {
 // is involved. Unexpected core/helper exit releases within one watcher tick;
 // OS handles/-w and the Helper's live connection also cover process death.
 func (s *Service) syncGatewayPowerLocked() {
+	// Release explicit off choices before even checking a possibly stalled
+	// core. Off-by-default also needs no periodic Helper RPC.
+	if !s.st.GatewayKeepAwake {
+		s.releaseGatewayIdleLocked()
+	}
+	if !s.st.GatewayKeepLidAwake {
+		s.releaseGatewayLidLocked()
+	}
+	if !s.st.GatewayKeepAwake && !s.st.GatewayKeepLidAwake {
+		return
+	}
 	g := s.lanGatewayStatus()
 	if g == nil || !g.Active {
 		s.releaseGatewayPowerLocked()
