@@ -42,7 +42,15 @@ trap 'docker rm -f "$NAME" > /dev/null 2>&1; docker network rm "$NAME" > /dev/nu
 # An internal network: the container gets an eth0 to put the LAN on, and
 # no way out.
 docker network create --internal "$NAME" > /dev/null || exit 2
-docker run -d --name "$NAME" --privileged --network "$NAME" -v "$DIR:/dist:ro" "$IMAGE" /sbin/init > /dev/null || exit 2
+# /proc/kmsg is masked before procd starts. --privileged lifts Docker's
+# usual mask on it, and OpenWrt's logd reads it: the host kernel's one log
+# queue, shared with any reader on the host (rsyslog's imklog, say). When
+# the host's reader takes a message first, logd blocks in that read until
+# the next kernel message; the syslog socket fills, and procd, relaying a
+# service's output to it, blocks too, and every ubus call to it hangs
+# (seen on CI as "dnsmasq stopped" or a LAN that never came up). The
+# container's own log (logread) is unaffected; it has no kernel messages.
+docker run -d --name "$NAME" --privileged --network "$NAME" -v "$DIR:/dist:ro" "$IMAGE" /bin/sh -c 'mount --bind /dev/null /proc/kmsg && exec /sbin/init' > /dev/null || exit 2
 # Every command in the container is bounded: a stuck procd or ubusd must
 # fail the test, not hang the job (logread, for one, waits on ubus with
 # no timeout of its own).
@@ -77,6 +85,9 @@ diag() {
 	*" answers "*) timeout 20 docker exec "$NAME" logread -l 60 2>&1 | sed 's/^/| /' ;;
 	esac
 	(sudo -n dmesg 2> /dev/null || dmesg 2> /dev/null) | tail -n 15 | sed 's/^/| host: /'
+	# Who reads the host's /proc/kmsg (not the container's logd: it has
+	# /dev/null there).
+	sudo -n sh -c 'for f in /proc/[0-9]*/fd/*; do [ "$(readlink "$f")" = /proc/kmsg ] && [ ! -c "$f" ] || continue; p=${f#/proc/}; p=${p%%/*}; echo "$(cat /proc/$p/comm) (pid $p)"; done' 2> /dev/null | sort -u | sed 's/^/| host: \/proc\/kmsg read by /'
 	echo "---"
 }
 # A FAIL counts; the first one prints the diagnostics. When procd no longer
