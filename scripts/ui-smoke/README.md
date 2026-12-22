@@ -92,6 +92,8 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   or says why not while its address is down (`subscription-*.png`).
 - Undo after switching a line, and that it leaves a newer choice alone
   (`line-switch-undo.png`).
+- Search in Settings by Ctrl+F: names, other words for them, the folded
+  section, nothing found (`settings-search-*.png`).
 - Checkboxes, radio buttons and drop-downs are drawn by the app, not the
   system: the group editor in light and dark at both widths, by label click,
   Space and focus ring (`group-editor-<theme>-<width>.png`, always kept).

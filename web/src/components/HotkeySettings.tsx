@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import { api, type Hotkeys } from "../api";
 import { useT } from "../i18n";
 
-const actions = ["mode_rule", "mode_global", "mode_direct", "system_proxy", "tun", "window"] as const;
+export const hotkeyActions = ["mode_rule", "mode_global", "mode_direct", "system_proxy", "tun", "window"] as const;
 
-function Binding({ action, view, busy, save }: { action: (typeof actions)[number]; view: Hotkeys; busy: boolean; save: (action: string, key: string) => Promise<string | undefined> }) {
+function Binding({ action, view, busy, save }: { action: (typeof hotkeyActions)[number]; view: Hotkeys; busy: boolean; save: (action: string, key: string) => Promise<string | undefined> }) {
   const { t } = useT();
   const value = view.bindings[action] || "";
   const [draft, setDraft] = useState(value);
@@ -93,7 +93,7 @@ export function HotkeySettings() {
         <div className="mt-1 text-[12px] text-muted">{t("hotkey.example")}</div>
         {!view.ready && <div className="mt-1 text-[12px] text-muted">{t("hotkey.starting")}</div>}
       </div>
-      {actions.map((action) => <Binding key={action} action={action} view={view} busy={busy} save={save} />)}
+      {hotkeyActions.map((action) => <Binding key={action} action={action} view={view} busy={busy} save={save} />)}
     </section>
   );
 }
