@@ -2981,6 +2981,9 @@ func humanRouteCheck(w io.Writer, v any) {
 			// The core tracked no connection (a REJECT rule): the rules'
 			// prediction.
 			route, rule = r.Predicted+" (predicted)", r.PredictedRule
+			if r.PredictedUnsure {
+				route = r.Predicted + " (predicted, not certain)"
+			}
 		case route == "":
 			route = "?"
 		}

@@ -92,7 +92,7 @@ function Row({ r, mode }: { r: RouteCheckResult; mode?: string }) {
           <span className="text-bad">{why}</span>
         )}
         <span className="min-w-0 flex-1 truncate text-[12.5px] text-muted" title={rule}>
-          {path && (predicted ? t("rcheck.predicted", { path }) : path)}
+          {path && (predicted ? t(r.predicted_unsure ? "rcheck.predictedUnsure" : "rcheck.predicted", { path }) : path)}
           {path && " · "}
           {rule || t("rcheck.noRule", { mode: mode ?? "" })}
         </span>

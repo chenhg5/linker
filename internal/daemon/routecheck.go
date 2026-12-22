@@ -128,15 +128,21 @@ func (s *Service) CheckRoutes(ctx context.Context, req api.RouteCheckRequest) (a
 	// is made for it): a difference is worth showing.
 	for i, site := range sites {
 		res := &out.Results[i]
-		ex, err := s.Explain(ctx, api.ExplainRequest{Request: route.Request{Host: site.Host, Port: opts.Port443(), Network: "tcp", Protocol: "tls"}})
-		if err != nil || len(ex.Uncertain) > 0 || ex.Node == "" {
+		// With no connection to read the real line from (a REJECT rule,
+		// or a lookup that failed: the core tracks neither), the host is
+		// resolved so rules by address can say something.
+		req := api.ExplainRequest{Request: route.Request{Host: site.Host, Port: opts.Port443(), Network: "tcp", Protocol: "tls"}, Resolve: len(res.Chain) == 0}
+		ex, err := s.Explain(ctx, req)
+		if err != nil || ex.Node == "" {
 			continue
 		}
 		if len(res.Chain) == 0 {
-			// The core reported no connection (a REJECT rule closes it
-			// before the core tracks it): say what the rules predict.
-			res.Predicted, res.PredictedRule = ex.Node, ex.Rule
+			// Better than nothing, said as unsure when it is.
+			res.Predicted, res.PredictedRule, res.PredictedUnsure = ex.Node, ex.Rule, len(ex.Uncertain) > 0
 			continue
+		}
+		if len(ex.Uncertain) > 0 {
+			continue // no hint from a guess
 		}
 		if real := res.Chain[len(res.Chain)-1]; ex.Node != real {
 			res.Predicted, res.PredictedRule = ex.Node, ex.Rule

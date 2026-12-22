@@ -39,3 +39,17 @@ func TestFindBySource(t *testing.T) {
 		t.Fatalf("7000: %+v", c)
 	}
 }
+
+func TestRuleLinesFinal(t *testing.T) {
+	rules := []profile.Rule{
+		{Type: profile.RuleGeoSite, Value: "cn", Policy: "DIRECT", Line: "GEOSITE,cn,DIRECT"},
+		{Type: profile.RuleMatch, Policy: "Proxy", Line: "MATCH,Proxy"},
+	}
+	m := ruleLines([]string{"sniff", "rule_set=geosite-cn"}, []int{-1, 0}, rules, true)
+	if m["rule_set=geosite-cn"] != "GEOSITE,cn,DIRECT" || m["final"] != "MATCH,Proxy" || m["sniff"] != "" {
+		t.Fatalf("rule mode: %v", m)
+	}
+	if m := ruleLines(nil, nil, rules, false); m["final"] != "" {
+		t.Fatalf("global mode: %v", m)
+	}
+}

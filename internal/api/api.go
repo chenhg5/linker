@@ -1306,6 +1306,10 @@ type RouteCheckResult struct {
 	// the core tracks it).
 	Predicted     string `json:"predicted,omitempty"`
 	PredictedRule string `json:"predicted_rule,omitempty"`
+	// PredictedUnsure: rules before it could not be evaluated offline
+	// (route explain's uncertain), so the prediction may be wrong. Set
+	// only with Chain empty: a difference is never hinted from a guess.
+	PredictedUnsure bool `json:"predicted_unsure,omitempty"`
 	// Hint is what looks wrong, as a hint: china_via_line, blocked_direct
 	// or differs; empty for none.
 	Hint string `json:"hint,omitempty"`

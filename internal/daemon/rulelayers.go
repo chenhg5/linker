@@ -68,9 +68,18 @@ func (s *Service) startCore(cfg []byte) error {
 
 // ruleLines maps rule text to the profile rule line of the first route
 // rule with that text (see ruleLayers); rules Linker adds itself have
-// none.
-func ruleLines(names []string, origin []int, rules []profile.Rule) map[string]string {
+// none. In rule mode the MATCH rule is the core's final outbound, which
+// the core reports as "final".
+func ruleLines(names []string, origin []int, rules []profile.Rule, ruleMode bool) map[string]string {
 	out := map[string]string{}
+	if ruleMode {
+		for _, r := range rules {
+			if r.Type == profile.RuleMatch {
+				out["final"] = r.Line
+				break
+			}
+		}
+	}
 	if len(names) != len(origin) {
 		return out
 	}

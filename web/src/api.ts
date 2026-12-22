@@ -710,6 +710,7 @@ export interface RouteCheckResult extends RouteCheckSite {
   chain?: string[];
   predicted?: string;
   predicted_rule?: string;
+  predicted_unsure?: boolean;
   hint?: "china_via_line" | "blocked_direct" | "differs";
 }
 export interface RouteCheck {
