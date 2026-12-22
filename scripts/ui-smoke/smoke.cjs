@@ -542,6 +542,15 @@ async function sweep(browser, base, theme, width, shots) {
       await dialog.getByText("The configuration or its index has an invalid format.", { exact: true }).waitFor();
       const radios = dialog.getByRole("radio");
       if ((await radios.first().evaluate((e) => getComputedStyle(e).appearance)) !== "none") throw new Error("a radio button drawn by the system");
+      // The app's focus ring for keyboard users (this runs in both themes).
+      await radios.first().focus();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
+      const ring = await radios.first().evaluate((e) => {
+        const c = getComputedStyle(e);
+        return { focused: e === document.activeElement, style: c.outlineStyle, width: c.outlineWidth };
+      });
+      if (!ring.focused || ring.style !== "solid" || ring.width !== "2px") throw new Error(`focused radio: ${JSON.stringify(ring)}`);
       if (await radios.count() !== 2 || await radios.nth(1).isEnabled()) throw new Error("unreadable source is selectable or missing");
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
       if (await apply.isEnabled()) throw new Error("migration enabled without preview");
