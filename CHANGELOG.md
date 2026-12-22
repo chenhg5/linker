@@ -13,7 +13,7 @@ This release fixes problems reported since v0.7.1 and adds a few things.
 - **Enhanced mode on Windows with IPv6 switched off (#372):** on computers where IPv6 is turned off (the `DisabledComponents` registry value, or unbound from network adapters), enhanced mode failed every time with "set ipv6 address: Element not found" and fell back to normal mode. Linker now starts it with IPv4 only, notes that in the events, and keeps to IPv4 until it restarts.
 - **Update check when GitHub's API says no (#353):** "could not check" often meant GitHub's limit for checks that don't sign in (`HTTP 403`), common on shared exit addresses. Linker now looks up the newest version on github.com's release pages when the API refuses, and the message says what really went wrong (rate limit, timeout, DNS). Versions older than this one can't get the fix by themselves: download this one once.
 - **Search settings:** a search box at the top of Settings finds a setting by name and takes you to it.
-- **More of Clash configs imported:** `proxy-providers` become subscriptions; `relay` groups become proxy chains (each line connects through the one before it), or stay manual groups with the reason when they can't; `dns.proxy-server-nameserver` is kept.
+- **More of Clash configs imported:** `proxy-providers` become subscriptions; `relay` groups become proxy chains (each line connects through the one before it; the last line then goes through the chain wherever it is used), or stay manual groups with the reason when they can't; `dns.proxy-server-nameserver` is kept: those servers look up the lines' server names.
 - Linker's core could fail to start when another program took its internal stats port at that moment; it now moves to a free port and starts.
 
 **中文**
@@ -29,7 +29,7 @@ This release fixes problems reported since v0.7.1 and adds a few things.
 - **Windows 关闭 IPv6 时的增强模式（#372）：** 在关闭了 IPv6 的电脑上（注册表 `DisabledComponents`，或网卡上取消了 IPv6），增强模式每次都报「set ipv6 address: Element not found」并退回普通模式。现在 Linker 会只用 IPv4 启动增强模式，在事件里注明，直到重启前都保持 IPv4。
 - **GitHub 接口拒绝时也能检查更新（#353）：** 「无法检查」很多时候是 GitHub 对未登录请求的次数限制（`HTTP 403`），共用出口的线路上很常见。现在接口拒绝时，Linker 会改从 github.com 的发布页找最新版本，提示里也会写清真正的原因（限流、超时、DNS）。比这一版旧的版本自己拿不到这个修复，需要手动下载一次这一版。
 - **搜索设置：** 「设置」顶部有搜索框，按名称找到设置并跳过去。
-- **Clash 配置导入更多内容：** `proxy-providers` 导入为订阅；`relay` 组导入为代理链（每条线路经由前一条连接），做不到时保留为手动组并说明原因；保留 `dns.proxy-server-nameserver`。
+- **Clash 配置导入更多内容：** `proxy-providers` 导入为订阅；`relay` 组导入为代理链（每条线路经由前一条连接；链上最后一条线路在任何地方使用时都会走这条链），做不到时保留为手动组并说明原因；保留 `dns.proxy-server-nameserver`：用这些服务器解析线路自身的服务器域名。
 - 如果恰好有别的程序占用了 Linker 内核的统计端口，内核会启动失败；现在会换一个空闲端口启动。
 
 ## v0.7.1
