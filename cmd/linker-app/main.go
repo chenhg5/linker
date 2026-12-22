@@ -148,6 +148,9 @@ func run() error {
 		return nil
 	}
 	instanceLock = lock // kept: a collected *os.File would close, and unlock
+	if needWebView2() {
+		return nil
+	}
 	webkitSandbox()
 
 	// The app comes first: a second launch (Windows and Linux open
