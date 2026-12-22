@@ -44,7 +44,7 @@ Linker brings desktop controls and agent automation to the same proxy engine. Se
 
 Get packages and `SHA256SUMS` from **[the latest release](https://github.com/chenhg5/linker/releases/latest)**.
 
-To check that a download was built from this repository by its release workflow (from v0.6.0), run `gh attestation verify <file> --repo chenhg5/linker` with the [GitHub CLI](https://cli.github.com/).
+To check that a download was built from this repository by its release workflow (from v0.7.0), run `gh attestation verify <file> --repo chenhg5/linker` with the [GitHub CLI](https://cli.github.com/).
 It prints the commit and workflow run the file came from; an error means the file is not one Linker's release workflow built.
 
 | Platform | Package | Getting started |

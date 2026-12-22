@@ -43,7 +43,7 @@ Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以
 
 從 **[最新版本頁面](https://github.com/chenhg5/linker/releases/latest)** 下載程式與 `SHA256SUMS` 校驗碼檔案。
 
-要確認下載的檔案確實由本儲存庫的發布工作流程建置（v0.6.0 起），可用 [GitHub CLI](https://cli.github.com/) 執行 `gh attestation verify <檔案> --repo chenhg5/linker`。
+要確認下載的檔案確實由本儲存庫的發布工作流程建置（v0.7.0 起），可用 [GitHub CLI](https://cli.github.com/) 執行 `gh attestation verify <檔案> --repo chenhg5/linker`。
 通過時會顯示它來自哪個提交與哪次工作流程執行；出錯表示這個檔案不是 Linker 發布工作流程建置的。
 
 | 平台 | 安裝套件 | 使用方式 |

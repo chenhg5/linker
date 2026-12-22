@@ -34,7 +34,7 @@ on:
         type: boolean
         default: true
       attested:
-        description: "With verify_only: the release has build attestations (require them; releases before v0.6.0 have none)"
+        description: "With verify_only: the release has build attestations (require them; releases before v0.7.0 have none)"
         type: boolean
         default: true
       mac_runner:
