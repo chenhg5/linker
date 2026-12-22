@@ -1977,7 +1977,9 @@ func (s *Service) RemoveNodes(req api.NamesRequest) (api.Change, error) {
 		rules = append(rules, line)
 	}
 	p.Rules = rules
-	return s.apply(p, req.DryRun, sum(api.SumNodesRemoved, "removed %d node(s)", "count", removed))
+	// A recovery point first, as for a deleted group: the lines may have
+	// no other copy.
+	return s.applyConfig(p, req.DryRun, sum(api.SumNodesRemoved, "removed %d node(s)", "count", removed), "before removing lines")
 }
 
 func (s *Service) groupsLocked() ([]core.GroupState, error) {

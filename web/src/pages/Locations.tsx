@@ -1,12 +1,12 @@
-import { delayFailure } from "../errors";
+import { changeText, delayFailure } from "../errors";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Check, ChevronDown, ClipboardPaste, Crosshair, LayoutGrid, Layers, List, Loader2, Pencil, RefreshCw, Rss, Sparkles } from "lucide-react";
+import { Check, ChevronDown, ClipboardPaste, Crosshair, LayoutGrid, Layers, List, Loader2, Pencil, RefreshCw, Rss, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, exitPath, mainGroup } from "../simple";
-import { delayStale, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { delayStale, Modal, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
 import { HelperStaleNote } from "../components/Enhanced";
 import {
   ActiveFilters,
@@ -38,6 +38,53 @@ function Bars({ q, stale }: { q: Quality; stale?: boolean }) {
         <span key={i} className={`w-[4px] rounded-full ${i <= n ? tone : "bg-fg/15"}`} style={{ height: 5 + i * 4 }} />
       ))}
     </span>
+  );
+}
+
+// DeleteLines asks before deleting lines added by hand.
+function DeleteLines({ names, all, onClose, onDone }: { names: string[]; all: boolean; onClose: () => void; onDone: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      toast.ok(changeText(await api.removeNodes(names), t));
+      onDone();
+    } catch (e) {
+      toast.fail(e);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={names.length === 1 ? t("loc.del.title1", { name: names[0] }) : t("loc.del.title", { n: names.length })}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn-ghost" onClick={onClose}>
+            {t("share.cancel")}
+          </button>
+          <button className="btn bg-bad text-white hover:bg-bad/90" disabled={busy} onClick={remove} data-delete-confirm>
+            {t("loc.del.confirm")}
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-2 text-[13px]">
+        <p>{t("loc.del.body")}</p>
+        {all && <p className="text-warn">{t("loc.del.all")}</p>}
+        {names.length > 1 && (
+          <ul className="max-h-64 list-disc space-y-0.5 overflow-y-auto pl-5 text-[12px]">
+            {names.map((n) => (
+              <li key={n} className="break-words">
+                {n}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </Modal>
   );
 }
 
@@ -298,6 +345,27 @@ export default function Locations() {
   }); // eslint-disable-line react-hooks/exhaustive-deps
 
   const testNames = rows.map((r) => r.name);
+  // Lines added by hand can be deleted here; a subscription's go with it,
+  // an override's with the override.
+  const [deleting, setDeleting] = useState<string[]>();
+  const own = (name: string) => nodeMap.get(name)?.source === "profile" && !nodeMap.get(name)?.added_by;
+  const failed = rows.filter((r) => own(r.name) && !testing.has(r.name) && delays[r.name]?.error && !delayStale(delays[r.name]?.at)).map((r) => r.name);
+  const deleteButton = (name: string) =>
+    own(name) && (
+      <button
+        className="shrink-0 rounded p-0.5 text-muted opacity-0 transition-opacity hover:text-bad focus:opacity-100 group-hover:opacity-100"
+        aria-label={t("loc.del.one", { name })}
+        title={t("loc.del.one", { name })}
+        data-delete-line={name}
+        onClick={(e) => {
+          e.stopPropagation();
+          setDeleting([name]);
+        }}
+        onKeyDown={(e) => e.stopPropagation()}
+      >
+        <Trash2 size={12} />
+      </button>
+    );
   const cur = current ? all.find((r) => r.name === current) : undefined;
   const curPlace = current ? (cur ?? { ...placeOf(current, lang, regions[current]?.country, regions[current]?.city), nick: nicks[current] }) : undefined;
   const curLabel = curPlace
@@ -367,6 +435,7 @@ export default function Locations() {
               >
                 <Pencil size={12} />
               </button>
+              {deleteButton(name)}
             </div>
           )}
           <div className="truncate text-[12px] text-muted">
@@ -402,7 +471,7 @@ export default function Locations() {
         aria-current={tag ? "true" : undefined}
         onClick={() => choose(name)}
         onKeyDown={(e) => e.key === "Enter" && choose(name)}
-        className={`card relative flex cursor-pointer flex-col gap-1.5 px-3.5 py-3 text-left transition-all ${
+        className={`card group relative flex cursor-pointer flex-col gap-1.5 px-3.5 py-3 text-left transition-all ${
           flash === name ? "bg-accent/20" : tag ? `${currentTint} shadow-[0_0_0_1.5px_rgb(var(--accent))]` : "hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.4)]"
         }`}
       >
@@ -412,6 +481,7 @@ export default function Locations() {
             {nick || label}
           </span>
           {missingTag(name)}
+          {deleteButton(name)}
         </div>
         <div className="flex min-w-0 items-end gap-2">
           <div className="min-w-0 flex-1 text-[11.5px] text-muted">
@@ -451,6 +521,14 @@ export default function Locations() {
         <HelperStaleNote />
         <LinesFromNote />
         {unlockOn && <UnlockNotes u={unl} />}
+        {failed.length > 0 && (
+          <div className="flex items-center gap-2 text-[12px] text-muted" role="status" data-failed-lines={failed.length}>
+            <span>{t("loc.del.failed", { n: failed.length })}</span>
+            <button className="font-medium text-accent hover:underline" onClick={() => setDeleting(failed)}>
+              {t("loc.del.failedAction")}
+            </button>
+          </div>
+        )}
         {selected === "DIRECT" && members.length > 0 && (
           <div className="card flex items-center gap-3 border-l-[3px] border-accent p-4 text-[13px]" role="status">
             <div className="min-w-0 flex-1">
@@ -689,6 +767,14 @@ export default function Locations() {
           </div>
         )}
       </div>
+      {deleting && (
+        <DeleteLines
+          names={deleting}
+          all={members.length > 0 && members.every((m) => deleting.includes(m))}
+          onClose={() => setDeleting(undefined)}
+          onDone={() => (setDeleting(undefined), nodesPoll.reload(), refresh())}
+        />
+      )}
       {dialog === "import" && (
         <ImportDialog
           onClose={() => setDialog(undefined)}
