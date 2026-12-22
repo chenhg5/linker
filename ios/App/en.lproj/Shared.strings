@@ -163,6 +163,7 @@
 "chg.device.route" = "Device {ip} now goes through {via} (new connections)";
 "chg.gateway.off" = "Router mode off: LAN devices are no longer taken";
 "chg.gateway.on" = "Router mode on: Linker takes the traffic of every device on {interfaces}";
+"chg.group.auto_added" = "Automatic group {name} added to {group}";
 "chg.group.removed" = "Policy group {name} removed";
 "chg.group.renamed" = "Policy group {name} renamed to {to}";
 "chg.group.selected" = "{group} now uses {member}";
@@ -318,7 +319,11 @@
 "imp.title" = "Add lines";
 "loc.add" = "Add";
 "loc.all" = "All";
+"loc.autoAdd" = "Add";
+"loc.autoAddLabel" = "Add an automatic group (fastest line)";
+"loc.autoAdded" = "Added. Click it to use the fastest line";
 "loc.autoBody" = "Linker picks the fastest place and switches if it slows down";
+"loc.autoName" = "Auto";
 "loc.autoUsing" = "Auto is using";
 "loc.byPlace" = "By country";
 "loc.bySub" = "By subscription";
@@ -372,6 +377,8 @@
 "loc.test" = "Test speed";
 "loc.testN" = "Test {n, plural, one {# line} other {# lines}}";
 "loc.title" = "Lines";
+"loc.undoStale" = "The line has changed since, so this was not undone";
+"loc.undone" = "Back to {place}";
 "loc.view" = "View";
 "loc.viewCards" = "Cards";
 "loc.viewList" = "List";
@@ -656,6 +663,7 @@
 "reason.conn.closed" = "The connection was closed";
 "reason.conn.dns" = "Could not find the server (DNS)";
 "reason.conn.failed" = "Connection failed";
+"reason.conn.ipv6_off" = "IPv6 is off";
 "reason.conn.refused" = "Connection refused";
 "reason.conn.timeout" = "No answer in time";
 "reason.conn.tls" = "TLS handshake failed";
@@ -670,6 +678,8 @@
 "reason.delay.refused" = "Connection refused";
 "reason.delay.timeout" = "No answer in time";
 "reason.delay.tls" = "TLS handshake failed";
+"reason.group.auto_exists" = "{group} already has an automatic group, {name}";
+"reason.group.few_lines" = "{group} has {count, plural, one {# line} other {# lines}}; an automatic group needs at least 2";
 "reason.group.in_use" = "Policy group {name} is still in use ({count, plural, one {# place} other {# places}})";
 "reason.group.in_use.hint" = "Change or remove what uses it first.";
 "reason.group.not_found" = "There is no policy group {name}";

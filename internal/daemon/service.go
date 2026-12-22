@@ -231,6 +231,10 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
+	// modeRun lets one SetMode apply at a time, outside mu; modeSeq
+	// numbers the requests, so one replaced while waiting is skipped.
+	modeRun             sync.Mutex
+	modeSeq             atomic.Uint64
 	builtDeviceFallback map[string][]string // last build; nil with native MAC capture
 	runDeviceFallback   map[string][]string // only committed after a successful start
 	builtDeviceNetwork  string
@@ -382,6 +386,9 @@ type Service struct {
 	wantSel map[string]string
 	// compiledFiles are the rule list files the last build used.
 	compiledFiles map[string]compile.LocalRuleSet
+	// runSetFiles are the rule set files (by path) as they were when the
+	// core last started with them; see staleSets.
+	runSetFiles map[string]os.FileInfo
 	// geoUsed are the geo rule sets the last build used (rulesets.go).
 	geoMu   sync.Mutex
 	geoUsed []compile.GeoSet
@@ -1883,8 +1890,31 @@ func (s *Service) SetMode(req api.ModeRequest) (api.Change, error) {
 	if !slices.Contains([]string{profile.ModeRule, profile.ModeGlobal, profile.ModeDirect}, req.Mode) {
 		return api.Change{}, errorf(api.CodeBadRequest, "mode is rule, global or direct", "mode %q: want rule, global or direct", req.Mode)
 	}
+	sm := sum(api.SumModeSet, "mode -> %s", "mode", req.Mode)
+	if !req.DryRun {
+		// Quick clicks (#88): a reload holds s.mu for as long as the core
+		// takes to start (seconds in enhanced mode), and every request,
+		// the status too, waits behind it. Mode changes wait their turn
+		// here instead, outside s.mu, and one that a newer choice has
+		// replaced by then is not applied: at most the running reload and
+		// the last choice.
+		seq := s.modeSeq.Add(1)
+		s.modeRun.Lock()
+		defer s.modeRun.Unlock()
+		if s.modeSeq.Load() != seq {
+			s.mu.Lock()
+			rev := s.rev
+			s.mu.Unlock()
+			sm.text += " (replaced by a newer choice)"
+			return unchanged(sm.change(api.Change{Revision: rev})), nil
+		}
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if !req.DryRun && s.prof.Mode == req.Mode && s.netOv.mode == "" {
+		// Already in effect: nothing to reload.
+		return unchanged(sm.change(api.Change{Applied: true, Revision: s.rev})), nil
+	}
 	p := s.prof.Clone()
 	p.Mode = req.Mode
 	if !req.DryRun {
@@ -1892,7 +1922,7 @@ func (s *Service) SetMode(req api.ModeRequest) (api.Change, error) {
 		// network changes.
 		s.netOv.mode = ""
 	}
-	return s.apply(p, req.DryRun, sum(api.SumModeSet, "mode -> %s", "mode", req.Mode))
+	return s.apply(p, req.DryRun, sm)
 }
 
 // Nodes lists every node with secrets masked unless secrets is true.
@@ -2583,7 +2613,9 @@ func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
 		}
 		p.Groups[i].Use = use
 	}
-	ch, err := s.apply(p, req.DryRun, sum(api.SumSubsRemoved, "removed subscription(s) %s", "names", strings.Join(req.Names, ", ")))
+	// A recovery point first, as for deleted lines: the address may have no
+	// other copy.
+	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumSubsRemoved, "removed subscription(s) %s", "names", strings.Join(req.Names, ", ")), "before removing a subscription")
 	if err == nil && !req.DryRun {
 		for n := range drop {
 			_ = os.Remove(s.subPath(n))

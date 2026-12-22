@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { AlertCircle, CheckCircle2, Loader2, Plus, X } from "lucide-react";
 import { api, type Rule, type RuleCheckResult, type RuleTypeInfo, type RuleTypes } from "../api";
 import { useT } from "../i18n";
-import { Modal, Segmented, useToast } from "./ui";
+import { Checkbox, Modal, Segmented, useToast } from "./ui";
 
 // A condition of the editor: a plain rule part (TYPE,VALUE) or an AND, OR
 // or NOT holding more conditions.
@@ -296,7 +296,7 @@ export function RuleForm({
               </div>
               {info?.no_resolve && (
                 <label className="mt-2 flex items-center gap-2 text-[12.5px]">
-                  <input type="checkbox" checked={draft.noResolve} onChange={(e) => setDraft({ ...draft, noResolve: e.target.checked })} />
+                  <Checkbox checked={draft.noResolve} onChange={(e) => setDraft({ ...draft, noResolve: e.target.checked })} />
                   <span>no-resolve</span>
                   <span className="text-muted">{t("rules.noResolveHint")}</span>
                 </label>

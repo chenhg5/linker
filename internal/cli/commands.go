@@ -1894,6 +1894,16 @@ func init() {
 			Human: humanGroupProbe,
 		},
 		{
+			Noun: "group", Verb: "add-auto", DryRun: true,
+			Summary: "add an automatic group (url-test: the fastest line) to the main group, made of its lines (subscription lines added later join it), as its first member without choosing it; refused when it has one already or fewer than 2 lines",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Usage: "the group's name (default Auto; a taken name gets a number)"}},
+			Example: "linker group add-auto",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/groups/add-auto", api.GroupAddAuto{Name: e.Str("name"), DryRun: dry(e)})
+			},
+			Human: humanChange,
+		},
+		{
 			Noun: "group", Verb: "remove", DryRun: true,
 			Summary: "remove a policy group; refused, listing them, while other groups, chains, rules or network policies still use it",
 			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "group name"}},

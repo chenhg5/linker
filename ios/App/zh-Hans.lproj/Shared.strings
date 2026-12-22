@@ -163,6 +163,7 @@
 "chg.device.route" = "设备 {ip} 改走 {via}（新连接生效）";
 "chg.gateway.off" = "路由器模式已关：不再接管局域网设备";
 "chg.gateway.on" = "路由器模式已开：{interfaces} 上所有设备的流量由 Linker 接管";
+"chg.group.auto_added" = "已在 {group} 中添加自动组 {name}";
 "chg.group.removed" = "已删除策略组 {name}";
 "chg.group.renamed" = "策略组 {name} 已改名为 {to}";
 "chg.group.selected" = "{group} 已切换到 {member}";
@@ -318,7 +319,11 @@
 "imp.title" = "添加线路";
 "loc.add" = "添加";
 "loc.all" = "全部";
+"loc.autoAdd" = "添加";
+"loc.autoAddLabel" = "添加自动组（选最快的）";
+"loc.autoAdded" = "已添加，点它即可使用最快的线路";
 "loc.autoBody" = "Linker 自动挑最快的地方，变慢了会自动换";
+"loc.autoName" = "自动";
 "loc.autoUsing" = "自动正在用";
 "loc.byPlace" = "按地区";
 "loc.bySub" = "按订阅";
@@ -372,6 +377,8 @@
 "loc.test" = "测速";
 "loc.testN" = "测速 · {n} 条";
 "loc.title" = "线路";
+"loc.undoStale" = "之后又换过线路，所以没有撤销";
+"loc.undone" = "已换回 {place}";
 "loc.view" = "显示方式";
 "loc.viewCards" = "卡片";
 "loc.viewList" = "列表";
@@ -656,6 +663,7 @@
 "reason.conn.closed" = "连接被断开";
 "reason.conn.dns" = "域名解析失败";
 "reason.conn.failed" = "连接失败";
+"reason.conn.ipv6_off" = "IPv6 已关闭";
 "reason.conn.refused" = "拒绝连接";
 "reason.conn.timeout" = "没有及时回应";
 "reason.conn.tls" = "TLS 握手失败";
@@ -670,6 +678,8 @@
 "reason.delay.refused" = "拒绝连接";
 "reason.delay.timeout" = "没有及时回应";
 "reason.delay.tls" = "TLS 握手失败";
+"reason.group.auto_exists" = "{group} 已经有自动组 {name}";
+"reason.group.few_lines" = "{group} 只有 {count} 条线路，自动组至少需要 2 条";
 "reason.group.in_use" = "策略组 {name} 仍在使用中（{count} 处）";
 "reason.group.in_use.hint" = "先修改或删除用到它的地方。";
 "reason.group.not_found" = "没有名为 {name} 的策略组";

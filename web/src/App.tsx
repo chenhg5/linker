@@ -25,10 +25,12 @@ import { useApp } from "./state";
 import { api } from "./api";
 import { QuickLinkConfirm } from "./components/QuickLinkConfirm";
 import { useT } from "./i18n";
+import { usePoll } from "./components/ui";
+import { SUBS_CHANGED, subTroubles } from "./subs";
 import { PageBoundary } from "./components/PageBoundary";
 import { LogoMark } from "./components/LogoMark";
 import { ReleaseNotesDialog, UpdateNotice } from "./components/Update";
-import { speed } from "./format";
+import { bytes, speed } from "./format";
 import Home from "./pages/Home";
 import Locations from "./pages/Locations";
 import Apps from "./pages/Apps";
@@ -101,6 +103,7 @@ export default function App() {
   const { status, offline, traffic } = useApp();
   const { t, pref } = useT();
   useNotificationToasts();
+  const subDot = useSubDot();
   // The desktop app's tray menu, notifications and prompts follow the
   // language chosen in Settings: tell the app (it keeps a copy).
   useEffect(() => {
@@ -185,13 +188,14 @@ export default function App() {
         ref={active ? activeItem : undefined}
         aria-current={active ? "page" : undefined}
         onClick={() => setPage(p.id)}
-        title={i !== undefined ? `${t(p.label)}  ${mac ? "⌘" : "Ctrl+"}${i + 1}` : t(p.label)}
+        title={p.id === "subscriptions" && subDot ? subDot : i !== undefined ? `${t(p.label)}  ${mac ? "⌘" : "Ctrl+"}${i + 1}` : t(p.label)}
         className={`relative z-10 flex items-center gap-3 rounded-lg px-3 transition-colors ${compact ? "h-8 text-[13px]" : "h-9 text-[13.5px]"} ${
           active ? "font-medium text-fg" : "text-fg/70 hover:bg-fg/[0.04] hover:text-fg"
         }`}
       >
         <Icon size={compact ? 15 : 16} strokeWidth={active ? 2.1 : 1.7} className={active ? "text-accent2" : ""} />
         <span className="flex-1 text-left">{t(p.label)}</span>
+        {p.id === "subscriptions" && <Dot why={subDot} />}
         {p.id === "requests" && running && traffic && traffic.connections > 0 && (
           <span className="rounded-full bg-fg/[0.07] px-1.5 text-[10px] tabular-nums text-muted">{traffic.connections}</span>
         )}
@@ -231,8 +235,10 @@ export default function App() {
             className="no-drag relative mt-3 flex h-8 w-full items-center rounded-lg px-3 text-[12.5px] font-medium text-muted transition-colors hover:bg-fg/[0.04] hover:text-fg"
             onClick={() => setShowAdvanced((v) => !v)}
             aria-expanded={showAdvanced}
+            title={showAdvanced ? undefined : subDot}
           >
             <span className="flex-1 text-left">{t("nav.advanced")}</span>
+            {!showAdvanced && <Dot why={subDot} className="mr-2" />}
             <ChevronRight size={14} className={`transition-transform ${showAdvanced ? "rotate-90" : ""}`} />
           </button>
           {showAdvanced && (
@@ -269,6 +275,41 @@ export default function App() {
         </div>
       </main>
     </div>
+  );
+}
+
+// useSubDot is why Subscriptions has a dot in the sidebar, one reason a
+// line, or undefined when nothing needs a look.
+function useSubDot(): string | undefined {
+  const { t } = useT();
+  const { data, reload } = usePoll(api.subscriptions, 30000);
+  useEffect(() => {
+    window.addEventListener(SUBS_CHANGED, reload);
+    return () => window.removeEventListener(SUBS_CHANGED, reload);
+  }, [reload]);
+  const why = subTroubles(data).map((x) => {
+    switch (x.kind) {
+      case "expiring":
+        return t("nav.subs.expiring", { name: x.name, n: x.days });
+      case "low":
+        return t("nav.subs.low", { name: x.name, left: bytes(x.left) });
+      case "failing":
+        return t("nav.subs.failing", { name: x.name, n: x.times });
+      default:
+        return t(`nav.subs.${x.kind}`, { name: x.name });
+    }
+  });
+  return why.length ? why.join("\n") : undefined;
+}
+
+// Dot says that something behind a sidebar entry needs a look; screen
+// readers hear why, the pointer shows it as the entry's tooltip.
+function Dot({ why, className = "" }: { why?: string; className?: string }) {
+  if (!why) return null;
+  return (
+    <span className={`h-1.5 w-1.5 shrink-0 rounded-full bg-warn ${className}`} data-sub-dot>
+      <span className="sr-only">{why}</span>
+    </span>
   );
 }
 

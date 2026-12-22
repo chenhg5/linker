@@ -246,6 +246,7 @@ func (s *Service) ListBackups() (api.BackupList, error) {
 
 // checkRestoreLocked validates against current resources without changing
 // selections, network overlays, modules, or the core's desired selections.
+// It drops from selected the choices of groups that no longer exist.
 func (s *Service) checkRestoreLocked(p *profile.Profile, selected map[string]string, mods []backup.Module) error {
 	prevSel, prevOv, prevWant, prevFiles := s.st.Selected, s.netOv, s.wantSel, s.compiledFiles
 	if mods != nil {
@@ -273,7 +274,13 @@ func (s *Service) checkRestoreLocked(p *profile.Profile, selected map[string]str
 	}
 	for name, member := range selected {
 		g, ok := r.Group(name)
-		if !ok || g.Type != profile.GroupSelect || !slices.Contains(g.Members, member) {
+		if !ok {
+			// A choice left behind by a group deleted before the backup
+			// was made: nothing to restore, and no reason to refuse.
+			delete(selected, name)
+			continue
+		}
+		if g.Type != profile.GroupSelect || !slices.Contains(g.Members, member) {
 			return errorf(api.CodeInvalid, "refresh the required subscriptions before previewing again", "unavailable saved selection in group %q", name)
 		}
 	}

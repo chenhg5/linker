@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { LinkerError } from "../api";
@@ -21,13 +21,40 @@ export function Switch({ on, onChange, disabled, label }: { on: boolean; onChang
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, compact }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; compact?: boolean }) {
+type CheckProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">;
+
+// Checkbox and Radio are the real inputs drawn in the house style (.check
+// in index.css), so labels, the keyboard and screen readers work as they
+// always do. Put them inside a <label>, or give them an aria-label.
+export function Checkbox({ className = "", ...rest }: CheckProps) {
+  return <input type="checkbox" className={`check ${className}`} {...rest} />;
+}
+
+export function Radio({ className = "", ...rest }: CheckProps) {
+  return <input type="radio" className={`check ${className}`} {...rest} />;
+}
+
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  compact,
+  disabled,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  compact?: boolean;
+  disabled?: boolean;
+}) {
   return (
-    <div className="inline-flex rounded-lg bg-fg/[0.06] p-0.5">
+    <div className={`inline-flex rounded-lg bg-fg/[0.06] p-0.5 ${disabled ? "opacity-70" : ""}`} aria-busy={disabled || undefined}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          disabled={disabled}
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={`h-7 whitespace-nowrap rounded-md ${compact ? "px-2.5" : "px-3.5"} text-[13px] font-medium transition-all ${
             value === o.value ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"
@@ -198,6 +225,7 @@ interface Toast {
   raw?: string; // the daemon's own message, on hover, when it was reworded
   action?: ToastAction;
   items?: string[]; // a warning group's lines, shown when opened
+  about?: string; // a newer toast about the same thing takes its place
 }
 // ToastAction is a button in a toast (Undo): the toast stays longer and
 // goes away once it is pressed.
@@ -207,10 +235,11 @@ export interface ToastAction {
 }
 const MAX_TOASTS = 4;
 // info is a notification from Linker (a title and a line), shown a little
-// longer than ok. ok with an action (Undo) also says what it does (hint).
+// longer than ok. ok with an action (Undo) also says what it does (hint);
+// with about, it replaces the last toast about that, whose Undo is stale.
 // warn takes a save's or check's warnings and groups them by kind.
 const ToastCtx = createContext<{
-  ok: (t: string, more?: { hint?: string; action?: ToastAction }) => void;
+  ok: (t: string, more?: { hint?: string; action?: ToastAction; about?: string }) => void;
   fail: (e: unknown) => void;
   info: (title: string, body?: string) => void;
   warn: (warnings?: readonly string[]) => void;
@@ -235,7 +264,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const push = useCallback(
     (t: Omit<Toast, "id">) => {
       const id = ++seq.current;
-      setItems((xs) => [...xs, { ...t, id }]);
+      setItems((xs) => [...xs.filter((x) => !t.about || x.about !== t.about), { ...t, id }]);
       timers.current.set(id, setTimeout(() => drop(id), t.action ? 12000 : t.kind === "ok" ? 2500 : t.kind === "warn" ? 8000 : 6000));
     },
     [drop],
@@ -255,7 +284,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     if (items.length <= MAX_TOASTS) setAll(false);
   }, [items.length]);
   const { t } = useT();
-  const ok = useCallback((text: string, more?: { hint?: string; action?: ToastAction }) => push({ kind: "ok", text, ...more }), [push]);
+  const ok = useCallback((text: string, more?: { hint?: string; action?: ToastAction; about?: string }) => push({ kind: "ok", text, ...more }), [push]);
   const info = useCallback((title: string, body?: string) => push({ kind: "info", text: title, hint: body }), [push]);
   const fail = useCallback(
     (e: unknown) => {

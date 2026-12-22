@@ -412,6 +412,15 @@ type GroupRemove struct {
 	DryRun bool   `json:"dry_run,omitempty"`
 }
 
+// GroupAddAuto is POST /v1/groups/add-auto: an automatic group (url-test,
+// "pick the fastest") made of the main group's lines, added to the main
+// group as its first member without being chosen. Name defaults to
+// "Auto"; a name already taken gets " 2", " 3", ...
+type GroupAddAuto struct {
+	Name   string `json:"name,omitempty"`
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
 // ListenerList is GET /v1/listeners: the listeners, with passwords as ***
 // unless ?secrets=true, the sub-rule tables a listener can use, and
 // warnings (a listener open to other devices without a password).
