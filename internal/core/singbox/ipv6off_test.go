@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"runtime"
 	"testing"
 	"time"
 
@@ -37,6 +38,12 @@ func TestIPv6OffRefusedBeforeHandshake(t *testing.T) {
 		{"gateway", "gateway: {enabled: true, interfaces: [br-lan], exclude_mac: [\"aa:bb:cc:dd:ee:ff\"]}\n", compile.Options{}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.name == "gateway" && runtime.GOOS != "linux" {
+				// sing-box accepts auto_redirect on Linux only, and the
+				// gateway is for Linux routers; internal/compile checks
+				// its rules on every platform.
+				t.Skip("the router gateway is Linux only")
+			}
 			pre, closed := preMatcher(t, c.y+"ipv6: false\n", c.opt)
 			for _, k := range []struct {
 				network, dst string
