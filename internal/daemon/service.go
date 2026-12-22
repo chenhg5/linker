@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -174,8 +175,10 @@ type state struct {
 	NoUpdateReminders bool `json:"no_update_reminders,omitempty"`
 	// LANGateway: LAN devices may use this computer as their gateway
 	// (desktop gateway, in enhanced mode). A setting of this computer.
-	LANGateway      bool   `json:"lan_gateway,omitempty"`
-	UpdateDismissed string `json:"update_dismissed,omitempty"`
+	GatewayKeepAwake    bool   `json:"gateway_keep_awake,omitempty"`
+	GatewayKeepLidAwake bool   `json:"gateway_keep_lid_awake,omitempty"`
+	LANGateway          bool   `json:"lan_gateway,omitempty"`
+	UpdateDismissed     string `json:"update_dismissed,omitempty"`
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
@@ -228,8 +231,14 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
-	logs     *logRing // the latest log lines (logs.go)
-	logState logState
+	builtDeviceFallback map[string][]string // last build; nil with native MAC capture
+	runDeviceFallback   map[string][]string // only committed after a successful start
+	builtDeviceNetwork  string
+	runDeviceNetwork    string
+	deviceFallbackAt    time.Time // successful start or fallback refresh, guarded by mu
+	readNeighbors       func() (map[netip.Addr]string, error)
+	logs                *logRing // the latest log lines (logs.go)
+	logState            logState
 	// fallbackNow is the member each fallback group used at the last look
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex
@@ -306,7 +315,8 @@ type Service struct {
 	netOv    netOverlay
 	// lanGW is the desktop gateway as the last build planned it and the
 	// last start left it.
-	lanGW lanGatewayRun
+	lanGW        lanGatewayRun
+	gatewayPower gatewayPowerRun
 	// forwardSys turns IP forwarding on and off when the core runs in this
 	// (privileged) process; tests replace it.
 	forwardSys lanforward.Backend
@@ -322,9 +332,14 @@ type Service struct {
 	ovr    overrideView
 	// builtRules are the rule layers of the latest build (ruleLayers);
 	// runRules those of the config the core runs (startCore).
-	builtRules   map[string]string
-	runRules     atomic.Pointer[map[string]string]
-	layerSkipped map[string]bool
+	builtRules map[string]string
+	runRules   atomic.Pointer[map[string]string]
+	// builtRuleLines and runRuleLines map a route rule's text to the
+	// profile rule line it routes for (ruleLines), like the layers.
+	sitechk        siteCheckState
+	builtRuleLines map[string]string
+	runRuleLines   atomic.Pointer[map[string]string]
+	layerSkipped   map[string]bool
 	// mods is each module's content (read once), modView how the last
 	// build used it, modPreviews modules waiting to be added (modules.go).
 	mods    map[string]*profile.Module
@@ -713,6 +728,15 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if p.GatewayOn() && !gatewayAllowed() {
 		return nil, nil, nil, errorf(api.CodeUnsupported, "gateway is for Linux routers (OpenWrt): run `linker daemon run` as root there; on a computer use enhanced mode (tun) instead", "gateway mode needs Linux and root")
 	}
+	var deviceFallback map[string][]string
+	deviceNetwork := s.deviceNetworkKey()
+	if _, remote := s.core.(switcher); remote && !s.mobile() && s.wantRemote(p) && hasDeviceMACRules(r) {
+		if !s.helperHas(core.FeatureDeviceMAC) {
+			deviceFallback = s.deviceFallbackAddresses(deviceMACs(r), deviceNetwork)
+		}
+	}
+	s.builtDeviceFallback = deviceFallback
+	s.builtDeviceNetwork = deviceNetwork
 	sel := s.startSelections(r)
 	s.overlaySelections(r, sel)
 	s.wantSel = sel
@@ -730,7 +754,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANGateway: lanGatewayOptions(s.lanGW.plan), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && !hasIPv6(), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
-		LogLevel: os.Getenv("LINKER_CORE_LOG"),
+		LogLevel: os.Getenv("LINKER_CORE_LOG"), DeviceMACFallback: deviceFallback,
 		// A Helper of another version may not know Linker's
 		// load-balance and fallback outbounds; url-test stands in until
 		// it is updated.
@@ -769,6 +793,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "this build may lack a protocol (see build tags) or the config uses an unsupported option", "%v", err)
 	}
+	s.builtRuleLines = ruleLines(names, res.RuleOrigin, r.Rules, r.Mode == profile.ModeRule)
 	s.builtRules = ruleLayers(names, res.RuleOrigin, res.RuleLayer, func(i int) string {
 		id, _ := s.layers.layerOf(i, s.ovr.owner)
 		return id
@@ -979,6 +1004,9 @@ type switcher interface {
 // enhanced mode, in-process otherwise. Callers hold s.mu.
 func (s *Service) pickCore(p *profile.Profile) error {
 	p = s.effectiveProfile(p)
+	if !p.TUN {
+		s.releaseGatewayPowerLocked()
+	}
 	sw, ok := s.core.(switcher)
 	if !ok {
 		if p.TUN && !s.mobile() {
@@ -1411,6 +1439,7 @@ func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
 	if s.core.Running() {
 		s.captureSelection()
 	}
+	s.releaseGatewayPowerLocked()
 	err = s.core.Stop()
 	s.stopLocalForwarding()
 	s.recordNetworkRecovery()
@@ -1426,6 +1455,7 @@ func (s *Service) Shutdown() {
 	// after Shutdown returns.
 	s.stopBackground()
 	s.mu.Lock()
+	s.releaseGatewayPowerLocked()
 	running, proxy := s.st.Running, s.st.SystemProxy
 	handoff := s.st.HelperCore
 	s.mu.Unlock()

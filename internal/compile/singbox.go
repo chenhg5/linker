@@ -175,6 +175,10 @@ type Options struct {
 	// url-test, for a core that does not know Linker's own outbounds (an
 	// older Linker Helper).
 	NoLinkerGroups bool
+	// DeviceMACFallback is non-nil only for a Helper without passive MAC
+	// identity capture. Values are the current source-host prefixes; an
+	// empty value is an explicit no-match, never an empty all-client rule.
+	DeviceMACFallback map[string][]string
 	// NoLimits leaves listeners' speed limits out (with a warning), for a
 	// core that does not read them (an older Linker Helper): such a core
 	// refuses the config they are in.
@@ -968,6 +972,17 @@ func (c *compiler) route() (obj, error) {
 			m["ip_cidr"] = rule.Value
 		case profile.RuleSrcIPCIDR:
 			m["source_ip_cidr"] = rule.Value
+		case profile.RuleSrcMAC:
+			if c.opt.DeviceMACFallback == nil {
+				m["source_mac_address"] = rule.Value
+			} else {
+				c.warn("device %s: the Helper lacks MAC identity capture; using current neighbor addresses, refreshed on changes; update the Helper", rule.Value)
+				if ips := c.opt.DeviceMACFallback[rule.Value]; len(ips) > 0 {
+					m["source_ip_cidr"] = ips
+				} else {
+					m["network"], m["invert"] = []string{"tcp", "udp", "icmp"}, true
+				}
+			}
 		case profile.RuleGeoIP:
 			if rule.Value == "private" || rule.Value == "lan" {
 				m["ip_is_private"] = true
@@ -1545,7 +1560,7 @@ func Outbound(n node.Node) (obj, error) {
 	case node.TypeVMess:
 		o["type"] = "vmess"
 		o["uuid"] = n.UUID
-		o["security"] = firstNonEmpty(n.Security, "auto")
+		o["security"] = vmessSecurity(n)
 		if n.AlterID > 0 {
 			o["alter_id"] = n.AlterID
 		}
@@ -1682,6 +1697,25 @@ func Outbound(n node.Node) (obj, error) {
 		o["transport"] = t
 	}
 	return o, nil
+}
+
+// vmessSecurity is the cipher the vmess outbound gets. "auto" (or none
+// given) over TLS becomes aes-128-gcm: sing-box turns auto into "zero"
+// whenever TLS is on, which Xray-family servers (3x-ui, v2rayN setups)
+// refuse by closing the connection, while Clash and mihomo pick
+// aes-128-gcm, which every VMess server accepts (#356). Without TLS auto
+// stays (sing-box resolves it the same way itself); explicit ciphers stay.
+// Only the compiled config changes: the profile keeps what the
+// subscription said.
+func vmessSecurity(n node.Node) string {
+	s := n.Security
+	if s != "" && !strings.EqualFold(s, "auto") {
+		return s
+	}
+	if n.TLS != nil && n.TLS.Enabled {
+		return "aes-128-gcm"
+	}
+	return "auto"
 }
 
 func tlsOptions(n node.Node) obj {

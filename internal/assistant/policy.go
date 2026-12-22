@@ -28,6 +28,7 @@ var actions = []string{
 	"update_rule_lists",
 	"save_recovery_point",
 	"cancel_unlock",
+	"check_routes", // visits a few sites; changes no setting
 }
 
 // unmasking are arguments that make an answer include secrets. They are

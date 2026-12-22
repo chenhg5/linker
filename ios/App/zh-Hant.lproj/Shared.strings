@@ -159,6 +159,7 @@
 "chg.core.stopped" = "Linker 已關閉";
 "chg.core.stopped_proxy" = "Linker 已關閉，系統代理已還原";
 "chg.device.follow" = "裝置 {ip} 跟隨其餘規則";
+"chg.device.name" = "裝置 {device} 名稱：{name}";
 "chg.device.route" = "裝置 {ip} 改走 {via}（新連線生效）";
 "chg.gateway.off" = "路由器模式已關：不再接管區域網路裝置";
 "chg.gateway.on" = "路由器模式已開：{interfaces} 上所有裝置的流量由 Linker 接管";
@@ -168,6 +169,7 @@
 "chg.group.set" = "已儲存策略群組 {name}";
 "chg.lan_gateway.off" = "閘道模式已關：區域網路裝置不再經過這台電腦";
 "chg.lan_gateway.on" = "閘道模式已開：把閘道設成這台電腦的區域網路裝置走 Linker";
+"chg.lan_gateway.power" = "閘道睡眠偏好已更新";
 "chg.lines.all" = "已改回使用全部線路";
 "chg.lines.manual" = "只用手動新增的線路";
 "chg.lines.manual_moved" = "只用手動新增的線路，已切換到 {node}";

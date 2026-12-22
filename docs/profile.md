@@ -82,7 +82,7 @@ Nodes come from share links (`node import`, `uri:` entries), base64 subscription
 |---|---|---|---|
 | `shadowsocks` | `ss://` (SIP002, legacy) | `ss` | all sing-box ciphers, including `2022-blake3-*` (multi-user keys `k1:k2`); plugins `obfs-local`, `v2ray-plugin`; ShadowTLS, see below |
 | `vless` | `vless://` | `vless` | `flow: xtls-rprx-vision`, REALITY, transports `ws` `grpc` `http` (h2) `httpupgrade`; `xhttp` is not supported by the core and is skipped |
-| `vmess` | `vmess://` (v2rayN JSON or URI) | `vmess` | `alter_id`, `global_padding`, `authenticated_length`, the same transports |
+| `vmess` | `vmess://` (v2rayN JSON or URI) | `vmess` | `alter_id`, `global_padding`, `authenticated_length`, the same transports; `security` (`scy`, Clash `cipher`) `auto` over TLS is sent as `aes-128-gcm`, as Clash and mihomo do (the core alone would use `zero`, which Xray-family servers refuse); the profile keeps `auto` |
 | `trojan` | `trojan://` | `trojan` | the same transports |
 | `hysteria2` | `hysteria2://`, `hy2://` | `hysteria2` | `obfs: salamander`, bandwidth, port hopping (below) |
 | `hysteria` | `hysteria://` | `hysteria` | Hysteria v1 over UDP (`faketcp` is not supported); `password` is the auth string, `obfs_password` the obfs key, `up_mbps`/`down_mbps` are required |
@@ -223,6 +223,7 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `DOMAIN-REGEX` | Go regular expression | |
 | `IP-CIDR` (`IP-CIDR6`) | prefix | resolves domains first unless `no-resolve` |
 | `SRC-IP-CIDR` | prefix | client address (LAN devices) |
+| `SRC-MAC` | six-byte unicast MAC | device identity from the passive neighbor table; unknown does not match |
 | `IP-ASN` | AS number, e.g. `13335` or `AS13335` | automatically downloads MetaCubeX ASN source rule sets; resolves domains unless `no-resolve`; see below |
 | `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets (see below) |
 | `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets (see below) |
@@ -282,7 +283,7 @@ The app's Sites page and `linker site route` write ordinary rules: a category is
 
 The app's Rules page lists rules in match order, each with where it came from (Devices, Apps, Sites, a category, a rule list). Add or edit a rule with a form (type, value, policy, `no-resolve`, and nested `AND`/`OR`/`NOT` conditions) or as text; Linker checks it as you type and saves only a valid rule. Drag to reorder. The test bar shows which rule a website, IP, app or port would hit, and the route it takes, and highlights that rule.
 
-Device rules (an exact-host `SRC-IP-CIDR`, set on the Devices page) always come first: other rules are added, moved and edited below them, by the app, the CLI and the API alike. The final `MATCH` rule stays last; only its policy changes.
+Device rules (`SRC-MAC` or an exact-host `SRC-IP-CIDR`, set on the Devices page) always come first: other rules are added, moved and edited below them, by the app, the CLI and the API alike. The final `MATCH` rule stays last; only its policy changes.
 
 From the CLI: `linker rule types` (types, policies, rule sets), `linker rule check --rule ...` (validate without saving), `linker rule set --index N --rule ...` (edit in place), `linker rule add`, `rule move`, `rule remove`.
 
@@ -484,7 +485,7 @@ overrides:
       delete:  ["GEOSITE,category-ads-all,REJECT"]
 ```
 
-- **Nodes**: in scope are the subscription's nodes after its `filter`, `exclude`, `rename` and `flag` (with `scope: all`, every subscription's and your own). `remove`, then `patch`, then `add`. A patch may set only non-secret tuning fields: `tls.sni`, `tls.insecure`, `tls.alpn`, `tls.fingerprint`, `transport.host`, `transport.path`, `transport.headers`, `up_mbps`, `down_mbps`, `ports`, `hop_interval` (Hysteria), `congestion`, `udp_relay_mode`, `zero_rtt`, `heartbeat` (TUIC) and AnyTLS's idle-session settings; a field a node's protocol does not use is skipped for that node. Passwords, keys, the server and the protocol cannot be changed. `tls.insecure: true` turns off certificate checks and is always reported. So is a patch `via` on a SOCKS node, or an HTTP node without TLS, that has a username or password (`override.via_plaintext`): its credentials then go through that node unencrypted. Added nodes never take a subscription node's name: when a subscription starts shipping a node by that name, the added one is left out with a warning, and the profile keeps working. Those added for a subscription count as its lines (groups that `use` it, `lines_from`). Patches never see the nodes an override adds; chain those with the override's own `nodes.via` (added node name → node or group).
+- **Nodes**: in scope are the subscription's nodes after its `filter`, `exclude`, `rename` and `flag` (with `scope: all`, every subscription's and your own). `remove`, then `patch`, then `add`. A patch may set only non-secret tuning fields: `tls.sni`, `tls.insecure`, `tls.alpn`, `tls.fingerprint`, `transport.host`, `transport.path`, `transport.headers`, `security` (VMess: `auto`, `aes-128-gcm`, `chacha20-poly1305`, `aes-128-cfb`, `none` or `zero`), `up_mbps`, `down_mbps`, `ports`, `hop_interval` (Hysteria), `congestion`, `udp_relay_mode`, `zero_rtt`, `heartbeat` (TUIC) and AnyTLS's idle-session settings; a field a node's protocol does not use is skipped for that node. Passwords, keys, the server and the protocol cannot be changed. `tls.insecure: true` turns off certificate checks and is always reported. So is a patch `via` on a SOCKS node, or an HTTP node without TLS, that has a username or password (`override.via_plaintext`): its credentials then go through that node unencrypted. Added nodes never take a subscription node's name: when a subscription starts shipping a node by that name, the added one is left out with a warning, and the profile keeps working. Those added for a subscription count as its lines (groups that `use` it, `lines_from`). Patches never see the nodes an override adds; chain those with the override's own `nodes.via` (added node name → node or group).
 - **Groups**: `delete`, then `members`, then `prepend` (before your groups) and `append` (after them). Overrides cannot take over the main group (the first `select` group): a prepended group may not be a `select` group, and the main group cannot be deleted (or so replaced); its members can be changed. An added group may not reuse a name.
 - **Rules**: `prepend` goes after device, temporary and module rules and before your own; `delete` removes your rules (whole lines, compared after normalising case and spaces); `append` goes before the final `MATCH`, which overrides cannot change.
 - In order: the first override in the list applies first. An override for a subscription that does not exist waits until it does. Operations that match nothing are kept (a later update or import may bring what they name) and reported. `linker profile check` lists these warnings, and `linker route explain` reports a rule an override added as layer `override:<name>`.
@@ -635,9 +636,15 @@ android:
 ## LAN devices
 
 The Devices page shares the existing `listen` port with `allow_lan`, and writes
-ordinary exact-host `SRC-IP-CIDR` rules at the top of the list, before existing
+ordinary `SRC-MAC` rules when identity is known, otherwise exact-host
+`SRC-IP-CIDR` rules, at the top of the list, before existing
 site, app, category and subnet rules. Devices use the proxy port; nothing is captured transparently (for that, run Linker on the router: see below). See [LAN proxy devices](lan-devices.md)
 for device setup, QR details and retained traffic semantics.
+
+Saved labels live in `device_names`, keyed by `mac:<canonical MAC>` or
+`ip:<normalized address>` when unknown. Whole-configuration imports preserve
+this computer's labels. Names do not affect routing or restart the core.
+Existing IP rules are converted only by an explicit device binding.
 
 ## Router mode (gateway)
 

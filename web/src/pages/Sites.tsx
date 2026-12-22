@@ -1,4 +1,5 @@
 import { GoneBadge } from "../components/GoneLine";
+import { RouteCheckCard } from "../components/RouteCheck";
 import { TempTag, useTempRules } from "../components/Duration";
 import { useState, type ReactNode } from "react";
 import {
@@ -420,6 +421,11 @@ export default function Sites() {
           </Section>
           <p className="px-1 text-[12px] leading-relaxed text-muted">{t("sites.note")}</p>
         </div>
+        {data && (
+          <Section title={t("rcheck.section")}>
+            <RouteCheckCard running={!!status?.running} />
+          </Section>
+        )}
       </div>
     </>
   );

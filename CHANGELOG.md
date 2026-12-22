@@ -1,5 +1,41 @@
 # Changelog
 
+## v0.7.0
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.0_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.0/Linker_v0.7.0_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.0_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.0/Linker_v0.7.0_macos.dmg)
+- **Android:** [`Linker_v0.7.0_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.0/Linker_v0.7.0_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.0_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.0_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.0_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.0_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.0_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.0_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.0_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release makes Linker a better gateway for the other devices at home, and shows where your traffic really goes.
+
+- **Devices are recognised even when their address changes:** on the Devices page, Linker now knows a phone, TV or console by its hardware (MAC) address. A route you choose for it, its name and its usage stay with it. You can name every device. Rules you already have for an address keep working as they are; one click ties such a rule to the device. Phones may use a private Wi-Fi address that changes; to Linker that is a new device.
+- **Keep the computer awake while it is the gateway:** other devices lose their internet when this computer sleeps. A switch on the Devices page prevents that while gateway mode is on; the screen may still sleep. On a Mac a second switch keeps it running with the lid closed. That is a system-wide setting: the Mac gets hotter and uses more battery, so never put it in a bag like that. Both are off by default, and are undone when gateway mode stops or Linker quits.
+- **Where do these sites go now?** On the Sites page, **Check** visits Baidu, Bilibili, Google, YouTube, GitHub, ChatGPT and Claude through your current rules and shows, for each, the time, the rule that matched and the line it really used, with a hint when something looks wrong. It runs only when you ask; the privacy page says what it sends. Command line: `linker route check`.
+- **Check where a download came from:** every file of a release now carries a signed proof that this repository's release workflow built it. `gh attestation verify <file> --repo chenhg5/linker` checks it.
+- **AI assistant with DeepSeek and Kimi:** their thinking modes now work when the assistant looks things up. The reasoning they stream goes back to them as they require, and is never shown. A DeepSeek chat started with an earlier version needs a new chat.
+
+This version updates the Linker Helper, and Linker reconnects to it by itself.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.0_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.0/Linker_v0.7.0_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.0_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.0/Linker_v0.7.0_macos.dmg)
+- **安卓：** [`Linker_v0.7.0_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.0/Linker_v0.7.0_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.0_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.0_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.0_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.0_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.0_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.0_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.0_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让 Linker 更适合给家里其他设备当网关，也能看清流量到底走了哪里。
+
+- **设备换了地址也认得：** 「设备」页现在按硬件地址（MAC）识别手机、电视、游戏机。你给它选的线路、起的名字和用量统计都会跟着它走，每台设备都可以起名字。原来按 IP 写的规则照常有效，点一下就能改成跟着设备走。手机可能会更换 Wi-Fi 私有地址，换了之后 Linker 会当成一台新设备。
+- **当网关时保持电脑唤醒：** 电脑一睡眠，其他设备就断网。「设备」页新增开关，网关模式开着时不让电脑睡眠，屏幕仍可以关闭。Mac 上还有第二个开关，合上盖子也继续运行：这会改动系统设置，机器更热、更费电，千万不要这样放进包里。两个开关默认都关闭；网关模式停止或 Linker 退出后会恢复原状。
+- **这些网站现在走哪？** 「网站」页的「检测」会按当前规则真实访问百度、哔哩哔哩、Google、YouTube、GitHub、ChatGPT 和 Claude，列出耗时、命中的规则和实际走的线路，看起来不对的会给出提示。只在你点击时运行，会发送什么写在隐私说明里。命令行：`linker route check`。
+- **可以验证安装包的来源：** 每个安装包都附有签名证明，说明它由本仓库的发布流程构建。用 `gh attestation verify <文件> --repo chenhg5/linker` 检查。
+- **AI 助手使用 DeepSeek 和 Kimi：** 思考模式下现在可以查询信息了。它们返回的推理内容会按要求原样发回，不会显示出来。用旧版本开始的 DeepSeek 对话需要新开一个。
+
+这一版会更新 Linker Helper，更新后 Linker 会自动重新连上。
+
 ## v0.6.5
 
 **Downloads.**

@@ -2,13 +2,34 @@ package helper
 
 import (
 	"encoding/json"
+	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/core/remote"
 	"github.com/chenhg5/linker/internal/profile"
 )
+
+func TestFilteredHelperInfoAdvertisesDeviceFeature(t *testing.T) {
+	w := httptest.NewRecorder()
+	remote.Handler(&filtered{Core: &fakeCore{}}).ServeHTTP(w, httptest.NewRequest("POST", "/info", nil))
+	var info struct{ Features []string }
+	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil || !slices.Contains(info.Features, core.FeatureDeviceMAC) {
+		t.Fatal("filtered Helper lost device feature", w.Body.String(), err)
+	}
+}
+
+func TestHelperPreservesDeviceMACRule(t *testing.T) {
+	cfg := []byte(`{"outbounds":[{"type":"direct","tag":"DIRECT"}],"route":{"rules":[{"source_mac_address":"02:00:00:00:00:01","action":"route","outbound":"DIRECT"}]}}`)
+	out, err := sanitizeConfig(cfg, t.TempDir(), func(path string) (string, error) { t.Fatal("unexpected file read"); return path, nil })
+	if err != nil || !strings.Contains(string(out), `"source_mac_address":"02:00:00:00:00:01"`) {
+		t.Fatalf("helper lost MAC matcher: %s %v", out, err)
+	}
+}
 
 func TestHelperRejectsUnclassifiedCapabilitiesBeforeFileReads(t *testing.T) {
 	for name, config := range map[string]string{

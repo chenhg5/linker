@@ -1,5 +1,11 @@
 package daemon
 
+import (
+	"time"
+
+	"github.com/chenhg5/linker/internal/profile"
+)
+
 // Which layer a connection's rule belongs to (GET /v1/requests): the core
 // reports the rule a connection matched by its text; the build knows, for
 // each of the config's route rules, its text (core.RuleChecker) and the
@@ -50,6 +56,9 @@ func (s *Service) startCore(cfg []byte) error {
 		return err
 	}
 	s.noteGeoSets(s.builtGeo)
+	s.runDeviceFallback = s.builtDeviceFallback
+	s.runDeviceNetwork = s.builtDeviceNetwork
+	s.deviceFallbackAt = time.Now()
 	s.runPending = append([]string(nil), s.builtPending...)
 	if len(s.runPending) > 0 && s.ruleKick != nil {
 		select { // fetch the missing rule data now, not at the next tick
@@ -59,7 +68,47 @@ func (s *Service) startCore(cfg []byte) error {
 	}
 	m := s.builtRules
 	s.runRules.Store(&m)
+	lines := s.builtRuleLines
+	s.runRuleLines.Store(&lines)
 	return nil
+}
+
+// ruleLines maps rule text to the profile rule line of the first route
+// rule with that text (see ruleLayers); rules Linker adds itself have
+// none. In rule mode the MATCH rule is the core's final outbound, which
+// the core reports as "final".
+func ruleLines(names []string, origin []int, rules []profile.Rule, ruleMode bool) map[string]string {
+	out := map[string]string{}
+	if ruleMode {
+		for _, r := range rules {
+			if r.Type == profile.RuleMatch {
+				out["final"] = r.Line
+				break
+			}
+		}
+	}
+	if len(names) != len(origin) {
+		return out
+	}
+	for k, name := range names {
+		if _, seen := out[name]; seen || name == "" {
+			continue
+		}
+		if i := origin[k]; i >= 0 && i < len(rules) {
+			out[name] = rules[i].Line
+		}
+	}
+	return out
+}
+
+// lineOfRule is the profile rule line of the running config's rule with
+// that text, "" when not known.
+func (s *Service) lineOfRule(rule string) string {
+	m := s.runRuleLines.Load()
+	if m == nil || rule == "" {
+		return ""
+	}
+	return (*m)[rule]
 }
 
 // layerOfRule is the layer of the running config's rule with that text,

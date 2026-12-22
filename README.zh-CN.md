@@ -8,8 +8,9 @@
     <a href="https://github.com/chenhg5/linker/releases/latest"><img src="https://img.shields.io/github/v/release/chenhg5/linker?style=flat-square&color=7891ad" alt="最新版本" /></a>
     <a href="https://github.com/chenhg5/linker/actions/workflows/ci.yml"><img src="https://github.com/chenhg5/linker/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0--or--later-7891ad?style=flat-square" alt="许可证：GPL-3.0-or-later" /></a>
+    <a href="https://t.me/+drzztMGCujJkYjY1"><img src="https://img.shields.io/badge/Telegram-group-26a5e4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram 群组" /></a>
   </p>
-  <p><a href="https://github.com/chenhg5/linker/releases/latest">下载</a> · <a href="#快速开始">快速开始</a> · <a href="docs/agent-setup.md">接入 Agent</a> · <a href="#文档">文档</a></p>
+  <p><a href="https://github.com/chenhg5/linker/releases/latest">下载</a> · <a href="#快速开始">快速开始</a> · <a href="docs/agent-setup.md">接入 Agent</a> · <a href="#文档">文档</a> · <a href="https://t.me/+drzztMGCujJkYjY1">Telegram 群组</a></p>
 </div>
 
 ---
@@ -42,6 +43,9 @@ Linker 让桌面操作和 Agent 自动化共用同一个代理引擎。你可以
 ## 下载
 
 从 **[最新发布页](https://github.com/chenhg5/linker/releases/latest)** 下载程序及 `SHA256SUMS` 校验和文件。
+
+要确认下载的文件确实由本仓库的发布工作流构建（v0.7.0 起），可用 [GitHub CLI](https://cli.github.com/) 运行 `gh attestation verify <文件> --repo chenhg5/linker`。
+通过时会显示它来自哪个提交和哪次工作流运行；报错说明这个文件不是 Linker 发布工作流构建的。
 
 | 平台 | 安装包 | 使用方法 |
 | --- | --- | --- |
@@ -122,7 +126,7 @@ claude mcp add linker -- linker mcp
 | 接口 | 入口 |
 | --- | --- |
 | **发现命令** | `linker schema` 以 JSON 列出命令、参数和退出码。 |
-| **解释分流** | `linker route explain --host example.com` 显示匹配的规则和线路。 |
+| **解释分流** | `linker route explain --host example.com` 显示匹配的规则和线路。`linker route check`（网站 › 检查）按 Linker 现在的设置真实访问百度、B 站、Google、YouTube、GitHub、ChatGPT 和 Claude，显示每个的延迟、实际匹配的规则和出口线路，看起来不对时给出提示；只代表本机经代理端口的路径（[会发送什么](docs/privacy.md)）。 |
 | **编辑规则** | `linker rule check --rule ...` 只校验不保存；`linker rule set --index N --rule ...` 原地修改一条；`linker rule types` 列出规则类型和可用策略。 |
 | **查看流量** | `linker traffic show`、`linker conn list`、`linker request list`（最近的请求记录，活跃连接带实时速度；`--q 'github -chrome'` 搜索时多个词都要匹配、`-词` 表示排除，`--collapse` 把连续重复的请求合成一行并显示 ×N；请求页也一样，还可以暂停）、`linker request apps`（按应用汇总：活跃连接、当前速度和流量，最快的在前；即请求页的「按应用」视图）、`linker stats show`（按天、按月统计流量，可以按 App 或线路看）、`linker network show`（当前网络和生效的网络策略）、`linker event list`，以及 `linker log list` / `linker log tail`（内核和 Linker 的日志，密钥已隐藏）。`linker diag export` 导出一份不含密钥、可以发给支持人员的诊断报告；加 `--profile 15` 还会记录 Linker 的时间花在哪里（CPU 占用高或卡住时用）。 |
 | **检查实际出口** | `linker node locate` 测量出口国家与城市。 |
@@ -174,7 +178,7 @@ make preview-app  # macOS 上独立的 Linker Preview
 
 开发界面时运行 `cd web && npm install`，使用独立的 `LINKER_HOME` 启动 `linker daemon run`，再以 `LINKER_TOKEN=<daemon.json 中的 token> npm run dev` 启动前端。`make web` 重建内嵌界面。不要提交 daemon token 或真实配置。
 
-版本标签会触发[发布工作流](.github/workflows/release.yml)，打标签前请更新 `CHANGELOG.md`。[Mac 打包脚本](scripts/mac-package.sh)生成安装包，Developer ID 签名与公证依赖发布密钥配置；当前签名方式以工作流为准。发布之后，工作流会在 Linux、Windows 和 macOS 上下载安装包并检查（[scripts/verify-release.sh](scripts/verify-release.sh)：校验和、版本号、`.deb` 与 AppImage 内容、Mac 公证），摘要里列出每个任务排队和运行的时间（[scripts/release-jobs-report.sh](scripts/release-jobs-report.sh)：Mac 任务没排到机器时会直接写明）。要重新检查已发布的版本，可以手动运行工作流并勾选 `verify_only`；两个脚本也能在本地运行（`scripts/verify-release.sh vX.Y.Z`、`scripts/release-jobs-report.sh <run id>`）。
+版本标签会触发[发布工作流](.github/workflows/release.yml)，打标签前请更新 `CHANGELOG.md`。发布前它会为每个文件生成构建来源证明（在签名和公证之后），失败则什么都不发布。[Mac 打包脚本](scripts/mac-package.sh)生成安装包，Developer ID 签名与公证依赖发布密钥配置；当前签名方式以工作流为准。发布之后，工作流会在 Linux、Windows 和 macOS 上下载安装包并检查（[scripts/verify-release.sh](scripts/verify-release.sh)：校验和、来源证明、版本号、`.deb` 与 AppImage 内容、Mac 公证），摘要里列出每个任务排队和运行的时间（[scripts/release-jobs-report.sh](scripts/release-jobs-report.sh)：Mac 任务没排到机器时会直接写明）。要重新检查已发布的版本，可以手动运行工作流并勾选 `verify_only`；两个脚本也能在本地运行（`scripts/verify-release.sh vX.Y.Z`、`scripts/release-jobs-report.sh <run id>`）。
 
 </details>
 
@@ -185,6 +189,10 @@ make preview-app  # macOS 上独立的 Linker Preview
 - **不存在绝对保护。** 代理不保证匿名、隐私、安全或任何服务的可访问性。规则错误、线路故障、DNS 行为及浏览器与操作系统限制都会影响结果。增强模式会改变系统网络；浏览器守护存在上文说明的边界。
 - **保护凭据与数据。** 妥善保管凭据，审阅配置修改，并备份重要配置。切换线路或自动关闭守护标签可能中断工作，导致未保存内容丢失。
 - **按现状提供。** 软件依照 [GPL 许可证](LICENSE)提供，在许可证规定范围内不提供担保。你应对自己的配置方式和使用行为负责。
+
+### 局域网设备
+
+在**设备**页共享 HTTP/SOCKS5 代理、为设备命名并选择线路。已知 MAC 时，名称、规则和新流量统计跟随设备，不随 IP 变化而拆开；未知时按 IP 显示。手机的私有 Wi-Fi MAC 可能轮换，旧 IP 规则不会自动转换。详见 [设备与限制](docs/lan-devices.md)。
 
 ## 许可证
 

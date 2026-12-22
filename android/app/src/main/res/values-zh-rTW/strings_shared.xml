@@ -297,6 +297,7 @@
     <string name="ovr_mark_from">來自覆寫「%1$s」</string>
     <string name="ovr_mark_removed">被覆寫「%1$s」移除</string>
     <string name="ag_title">AI 助手</string>
+    <string name="chg_device_name">裝置 %1$s 名稱：%2$s</string>
     <string name="asst_tab_chat">對話</string>
     <string name="asst_tab_connect">連接 Agent</string>
     <string name="asst_subtitle">問問你的網路，或說出想改什麼。每個修改都由你確認。</string>
@@ -444,6 +445,7 @@
     <string name="chg_device_route">裝置 %1$s 改走 %2$s（新連線生效）</string>
     <string name="chg_gateway_on">路由器模式已開：%1$s 上所有裝置的流量由 Linker 接管</string>
     <string name="chg_gateway_off">路由器模式已關：不再接管區域網路裝置</string>
+    <string name="chg_lan_gateway_power">閘道睡眠偏好已更新</string>
     <string name="chg_lan_gateway_on">閘道模式已開：把閘道設成這台電腦的區域網路裝置走 Linker</string>
     <string name="chg_lan_gateway_off">閘道模式已關：區域網路裝置不再經過這台電腦</string>
     <string name="chg_group_selected">%1$s 已切換到 %2$s</string>

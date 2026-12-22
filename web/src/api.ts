@@ -545,6 +545,7 @@ export interface NetworkInfo {
   policies: NetworkPolicy[];
 }
 
+export interface GatewayPowerHold { supported: boolean; enabled: boolean; held: boolean; reason?: string; detail?: string }
 export interface LAN {
   allow_lan: boolean;
   running: boolean;
@@ -557,9 +558,17 @@ export interface LAN {
   desktop_gateway?: {
     supported: boolean; enabled: boolean; active: boolean; reason?: string; detail?: string; interface?: string;
     addresses?: { ip: string; netmask: string; prefix: number }[]; dns: boolean; dns_error?: string;
+keep_awake?: GatewayPowerHold; keep_lid_awake?: GatewayPowerHold;
   };
 }
 export interface Device {
+  id?: string;
+  addresses?: string[];
+  custom_name?: boolean;
+  legacy?: boolean;
+  bind_mac?: string;
+  address_rule?: string;
+  address_rules?: {ip: string; policy: string; route: string; gone?: GoneLine}[];
   ip: string;
   name?: string;
   up: number;
@@ -688,6 +697,37 @@ export interface SiteResult {
   status?: number;
   error?: string;
   via?: string;
+}
+
+/** GET/POST /v1/route/check: where common sites really go now. */
+export interface RouteCheckSite {
+  id: string;
+  name: string;
+  host: string;
+  category: "china" | "global" | "ai";
+}
+export interface RouteCheckResult extends RouteCheckSite {
+  /** Any HTTP status means reached (a 403 too). */
+  reached: boolean;
+  status?: number;
+  latency_ms?: number;
+  tries: number;
+  failed?: number;
+  fail?: "proxy" | "connect" | "timeout" | "reset" | "tls" | "http";
+  fail_text?: string;
+  rule?: string;
+  layer?: string;
+  chain?: string[];
+  predicted?: string;
+  predicted_rule?: string;
+  predicted_unsure?: boolean;
+  hint?: "china_via_line" | "blocked_direct" | "differs";
+}
+export interface RouteCheck {
+  checked_at?: string;
+  mode?: string;
+  results: RouteCheckResult[];
+  sites: RouteCheckSite[];
 }
 
 export interface Probe {
@@ -1153,8 +1193,10 @@ export const api = {
   restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; warning_details: BackupMessage[]; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
   lan: () => call<LAN>("GET", "/v1/lan"),
-  routeDevice: (ip: string, via: string) => call<Change>("POST", "/v1/devices/route", { ip, via }),
+  routeDevice: (ip: string, via: string, mac?: string, bind?: boolean) => call<Change>("POST", "/v1/devices/route", { ip, via, mac, bind }),
+  nameDevice: (ip: string, name: string, mac?: string) => call<Change>("POST", "/v1/devices/name", { ip, mac, name }),
   setGateway: (enabled: boolean) => call<Change>("POST", "/v1/gateway", { enabled }),
+  setGatewayPower: (settings: { keep_awake?: boolean; keep_lid_awake?: boolean; dry_run?: boolean }) => call<Change>("POST", "/v1/lan/gateway/power", settings),
   setLANGateway: (enabled: boolean) => call<Change>("POST", "/v1/lan/gateway", { enabled }),
   networkAudit: (targets: string[] = [], redact = true) => {
     const q = new URLSearchParams({redact: String(redact)});
@@ -1344,6 +1386,8 @@ export const api = {
   updateRule: (index: number, rule: string) => call<Change>("POST", "/v1/rules/update", { index, rule }),
   moveRule: (from: number, to: number) => call<Change>("POST", "/v1/rules/move", { from, to }),
   removeRule: (index: number) => call<Change>("POST", "/v1/rules/remove", { index }),
+  routeCheck: () => call<RouteCheck>("GET", "/v1/route/check"),
+  checkRoutes: (sites?: string[]) => call<RouteCheck>("POST", "/v1/route/check", { sites }),
   explain: (host: string, process?: string, port?: number) =>
     call<Explanation>("POST", "/v1/route/explain", { host, process: process || undefined, port: port || undefined }),
   subscriptions: () => call<Subscription[]>("GET", "/v1/subscriptions"),

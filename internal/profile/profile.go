@@ -64,6 +64,8 @@ const DefaultTestURL = "https://www.gstatic.com/generate_204"
 
 // Profile is the whole user configuration.
 type Profile struct {
+	// DeviceNames stores labels by mac:<canonical MAC>, or ip:<address> when unknown.
+	DeviceNames map[string]string `yaml:"device_names,omitempty" json:"device_names,omitempty"`
 	// Mode is rule, global or direct.
 	Mode string `yaml:"mode" json:"mode"`
 	// Global is the policy used in global mode (default: first group, else first proxy).

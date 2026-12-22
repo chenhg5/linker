@@ -32,6 +32,7 @@ import (
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/remote"
 	"github.com/chenhg5/linker/internal/lanforward"
+	"github.com/chenhg5/linker/internal/power"
 )
 
 var errNotUnix = errors.New("not a Unix socket connection")
@@ -105,7 +106,14 @@ func Serve(ctx context.Context, o Options) error {
 	if err := restoreForwarding(o.Dir); err != nil {
 		log.Printf("linker helper: pending forwarding recovery: %v", err)
 	}
-	fc := &filtered{Core: o.Core, home: o.OwnerHome, dir: o.Dir, ownerUID: o.OwnerUID, flush: o.flush, beforeConfig: o.beforeConfig, requireConfigAuth: o.requireConfigAuth, authorizeConfig: o.authorizeConfig}
+	sleep := power.NewLidManager(o.Dir, power.SystemSleep{})
+	if err := sleep.Restore(); err != nil {
+		logSleepRecovery(err)
+	}
+	if warning := sleep.State().Detail; warning != "" {
+		log.Printf("linker helper: %s", warning)
+	}
+	fc := &filtered{sleep: sleep, Core: o.Core, home: o.OwnerHome, dir: o.Dir, ownerUID: o.OwnerUID, flush: o.flush, beforeConfig: o.beforeConfig, requireConfigAuth: o.requireConfigAuth, authorizeConfig: o.authorizeConfig}
 	serveCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	mux := http.NewServeMux()
@@ -118,8 +126,11 @@ func Serve(ctx context.Context, o Options) error {
 			cancel()
 		}))
 	}
+	mux.HandleFunc("POST /gateway-sleep", fc.gatewaySleep)
 	mux.Handle("/", remote.Handler(fc))
-	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second, ConnContext: configConnContext}
+	srv := &http.Server{Handler: mux, ReadHeaderTimeout: 10 * time.Second, ConnContext: func(ctx context.Context, c net.Conn) context.Context {
+		return sleepOwnerContext(configConnContext(ctx, c), c, o.OwnerUID)
+	}}
 	go func() {
 		<-serveCtx.Done()
 		_ = srv.Close()
@@ -144,6 +155,8 @@ type filtered struct {
 	home, dir         string
 	ownerUID          int
 	inputs            []func() error
+	sleep             *power.LidManager
+	gatewayActive     bool
 	mu                sync.Mutex
 	flush             func()
 	beforeConfig      func([]byte) error
@@ -154,8 +167,7 @@ type filtered struct {
 	prepare func(context.Context, []byte) (preparedConfig, error)
 }
 
-// SetLogSink passes the core's log lines on (remote.Handler serves them
-// at /logs), when the core has any.
+// SetLogSink passes the core's log lines on at /logs, when it has any.
 func (f *filtered) SetLogSink(fn func(core.LogLine)) {
 	if ls, ok := f.Core.(core.LogSource); ok {
 		ls.SetLogSink(fn)
@@ -250,6 +262,7 @@ func (f *filtered) StartForwardingContext(ctx context.Context, config []byte, fo
 				forwarding = err.Error()
 			} else {
 				forwarding = core.ForwardingOn
+				f.gatewayActive = true
 			}
 		}
 	})
@@ -295,6 +308,7 @@ func (f *filtered) start(ctx context.Context, config []byte, after func([]byte))
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	f.sleepError(f.releaseGatewaySleep())
 	if tunDNS(b) != "" {
 		if err := beginNetwork(f.dir); err != nil {
 			return err
@@ -356,6 +370,7 @@ func (f *filtered) start(ctx context.Context, config []byte, after func([]byte))
 func (f *filtered) Stop() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.sleepError(f.releaseGatewaySleep())
 	err := f.Core.Stop()
 	if !f.Core.Running() {
 		err = errors.Join(err, f.releaseInputs())

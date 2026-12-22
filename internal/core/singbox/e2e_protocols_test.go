@@ -145,6 +145,17 @@ func TestEndToEndProtocols(t *testing.T) {
 		{"VMESS-WS", func(p int) map[string]any {
 			return map[string]any{"type": "vmess", "users": []any{map[string]any{"uuid": uuid, "alterId": 0}}, "transport": map[string]any{"type": "ws", "path": "/vm"}}
 		}, vmessLink},
+		// VMess over TLS and ws with security auto, as 3x-ui/v2rayN
+		// subscriptions give it (#356). Left to itself sing-box would send
+		// "zero" over TLS, which Xray-family servers refuse; the compiler
+		// sends aes-128-gcm (checked below). sing-box's own server accepts
+		// both, so this shows that the cipher sent works end to end.
+		{"VMESS-TLS-WS", func(int) map[string]any {
+			return map[string]any{"type": "vmess", "users": []any{map[string]any{"uuid": uuid, "alterId": 0}}, "tls": tlsIn(),
+				"transport": map[string]any{"type": "ws", "path": "/vm"}}
+		}, func(p int) string {
+			return fmt.Sprintf(`{name: VMESS-TLS-WS, type: vmess, server: 127.0.0.1, port: %d, uuid: %s, security: auto, tls: {enabled: true, sni: localhost, insecure: true}, transport: {type: ws, path: /vm, host: localhost}}`, p, uuid)
+		}},
 		{"HY2", func(p int) map[string]any {
 			return map[string]any{"type": "hysteria2", "users": []any{map[string]any{"password": "pw"}},
 				"obfs": map[string]any{"type": "salamander", "password": "ob"}, "tls": tlsIn("h3")}
@@ -205,6 +216,11 @@ func TestEndToEndProtocols(t *testing.T) {
 			mixed := freePort(t)
 			y := fmt.Sprintf("mode: rule\nlisten: 127.0.0.1:%d\ndns: {remote: [], direct: [system]}\nproxies:\n  - %s\ngroups:\n  - {name: Proxy, type: select, proxies: [%s]}\nrules:\n  - MATCH,Proxy\n", mixed, entry, tc.name)
 			cfg := compileProfile(t, y, compile.Options{})
+			if tc.name == "VMESS-TLS-WS" {
+				if sec := outboundField(t, cfg, tc.name, "security"); sec != "aes-128-gcm" {
+					t.Fatalf("vmess over TLS with auto: security %v, want aes-128-gcm", sec)
+				}
+			}
 			c := New()
 			if err := c.Start(cfg); err != nil {
 				t.Fatalf("client: %v\n%s", err, cfg)
@@ -243,4 +259,22 @@ func TestEndToEndProtocols(t *testing.T) {
 			}
 		})
 	}
+}
+
+// outboundField is a field of the compiled outbound tagged tag.
+func outboundField(t *testing.T, cfg []byte, tag, field string) any {
+	t.Helper()
+	var c struct {
+		Outbounds []map[string]any `json:"outbounds"`
+	}
+	if err := json.Unmarshal(cfg, &c); err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range c.Outbounds {
+		if o["tag"] == tag {
+			return o[field]
+		}
+	}
+	t.Fatalf("no outbound %q", tag)
+	return nil
 }

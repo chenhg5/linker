@@ -25,6 +25,8 @@ linker assistant show
 
 The key is kept in the system keychain (macOS), with Windows data protection, or in an encrypted file elsewhere. Changing the address of an OpenAI-compatible service forgets its key, so a new address never receives the key given for the old one. Linker never shows it again, never logs it and never puts it in backups or diagnostics. `linker assistant remove-key --provider anthropic` forgets it.
 
+Thinking models on an OpenAI-compatible service work with tools: the reasoning a service streams (`reasoning_content`, as DeepSeek and Kimi send it) is kept with each answer and sent back unchanged to that service on the next calls, as DeepSeek requires. It is never shown, logged or counted as the answer, and goes only to the address it came from. It makes a saved chat larger, within the usual limits. A chat started with an earlier Linker has answers saved without it, so DeepSeek's thinking mode refuses its next message (HTTP 400): start a new chat. OpenRouter's `reasoning_details` are not sent back yet.
+
 Calls to the model service go through Linker's own proxy while Linker is on, so your rules decide the route; a service on your own computer or network is called directly.
 
 ## Hand chats to Claude Code

@@ -35,8 +35,11 @@ func portsService(t *testing.T) (*Service, *[]int) {
 // on the main port and follows it when it moves.
 func TestExtraPortsSettings(t *testing.T) {
 	s, ports := portsService(t)
-	// The default port may already belong to another local application.
-	_, mainPort, err := s.listenHostPort()
+	_, mainPortText, err := net.SplitHostPort(s.Settings().Listen)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mainPort, err := strconv.Atoi(mainPortText)
 	if err != nil {
 		t.Fatal(err)
 	}
