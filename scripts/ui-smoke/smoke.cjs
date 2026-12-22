@@ -541,6 +541,16 @@ async function sweep(browser, base, theme, width, shots) {
       await dialog.getByText("Migration fixture", { exact: true }).waitFor();
       await dialog.getByText("The configuration or its index has an invalid format.", { exact: true }).waitFor();
       const radios = dialog.getByRole("radio");
+      if ((await radios.first().evaluate((e) => getComputedStyle(e).appearance)) !== "none") throw new Error("a radio button drawn by the system");
+      // The app's focus ring for keyboard users (this runs in both themes).
+      await radios.first().focus();
+      await page.keyboard.press("Tab");
+      await page.keyboard.press("Shift+Tab");
+      const ring = await radios.first().evaluate((e) => {
+        const c = getComputedStyle(e);
+        return { focused: e === document.activeElement, style: c.outlineStyle, width: c.outlineWidth };
+      });
+      if (!ring.focused || ring.style !== "solid" || ring.width !== "2px") throw new Error(`focused radio: ${JSON.stringify(ring)}`);
       if (await radios.count() !== 2 || await radios.nth(1).isEnabled()) throw new Error("unreadable source is selectable or missing");
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
       if (await apply.isEnabled()) throw new Error("migration enabled without preview");
@@ -2959,6 +2969,64 @@ async function interactions(browser, base, api, shots) {
         if ((await using()) !== "DIRECT") throw new Error(`Undo replaced a newer choice: ${await using()}`);
       } finally {
         await pick("Tokyo 01");
+      }
+    });
+
+    await step(page, problems, shots, "Checkboxes, radios and drop-downs are the app's own", async () => {
+      const srv = http.createServer((_, res) => res.end(lines(["Tick 01"], 25200)));
+      await listen(srv);
+      const drop = async () => {
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Tick")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Tick"] });
+      };
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Tick", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const at = `${theme} ${width}`;
+            const p = await newPage(browser, base, theme, width, () => `checkboxes ${at}`);
+            try {
+              await p.page.goto(`${base}/#policies`);
+              await p.page.reload(); // the app reads the hash on load
+              await p.page.locator('main [data-group="Proxy"] button[aria-label="Edit group Proxy"]').click();
+              const dlg = p.page.locator("[role=dialog]");
+              const box = (name) => dlg.locator("label", { hasText: name }).locator("input[type=checkbox]");
+              const tick = box("Smoke Tick");
+              await tick.waitFor();
+              await p.page.screenshot({ path: path.join(shots, `group-editor-${theme}-${width}.png`) });
+              const looks = (el) => el.evaluate((e) => {
+                const c = getComputedStyle(e);
+                return { appearance: c.appearance, bg: c.backgroundColor, outline: c.outlineStyle, w: e.offsetWidth, h: e.offsetHeight };
+              });
+              for (const el of [...(await dlg.locator("input[type=checkbox]").all()), dlg.locator("select").first()])
+                if ((await looks(el)).appearance !== "none") throw new Error(`${at}: a control drawn by the system in the group editor`);
+              // The words are part of the target; the keyboard works too.
+              const was = await tick.isChecked();
+              await dlg.getByText("Smoke Tick", { exact: true }).click();
+              if ((await tick.isChecked()) === was) throw new Error(`${at}: a click on the label does nothing`);
+              await tick.focus();
+              await p.page.keyboard.press("Space");
+              if ((await tick.isChecked()) !== was) throw new Error(`${at}: Space does nothing`);
+              await p.page.keyboard.press("Tab");
+              await p.page.keyboard.press("Shift+Tab");
+              await sleep(200); // colours fade in
+              const ring = await looks(tick);
+              if (ring.outline !== "solid" || ring.w !== 16 || ring.h !== 16) throw new Error(`${at}: focused checkbox ${JSON.stringify(ring)}`);
+              await tick.setChecked(true);
+              await sleep(200);
+              const on = (await looks(tick)).bg;
+              await tick.setChecked(false);
+              await sleep(200);
+              if (on === (await looks(tick)).bg) throw new Error(`${at}: checked looks like unchecked`);
+              const wide = await overflow(p.page);
+              if (wide.length) throw new Error(`${at}: ${wide.join(", ")}`);
+              if (p.problems.length) throw new Error(`${at}: ${p.problems.join("; ")}`);
+            } finally {
+              await p.ctx.close();
+            }
+          }
+      } finally {
+        await drop();
+        srv.close();
       }
     });
 
