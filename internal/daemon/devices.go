@@ -257,7 +257,9 @@ func (s *Service) Devices() (api.DeviceList, error) {
 			d.Addresses = []string{}
 		}
 		if lease, ok := leases[parseDeviceIP(d.IP)]; ok && d.Name == "" {
-			d.Name = lease.name
+			if mac, known := neighbor.MAC(lease.mac); d.MAC == "" || (known && d.MAC == mac) {
+				d.Name = lease.name
+			}
 		}
 		if name := s.prof.DeviceNames[d.ID]; name != "" {
 			d.Name = name

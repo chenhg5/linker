@@ -46,12 +46,14 @@ func TestPinnedRouterDeviceMatchReadsFreshIdentityAndFailsClosed(t *testing.T) {
 		t.Fatal("known MAC did not match")
 	}
 	table[ip] = "02:00:00:00:00:02"
-	if rules[0].Match(&md) {
-		t.Fatal("reused IP matched the former device")
+	md.SourceHostname = "former-device"
+	if rules[0].Match(&md) || md.SourceHostname != "" {
+		t.Fatal("reused IP retained the former device's rule or DHCP name")
 	}
 	delete(table, ip)
 	md.SourceMACAddress, _ = net.ParseMAC("02:00:00:00:00:01") // stale resolver / inferred EUI64
-	if rules[0].Match(&md) || len(md.SourceMACAddress) != 0 {
+	md.SourceHostname = "former-device"
+	if rules[0].Match(&md) || len(md.SourceMACAddress) != 0 || md.SourceHostname != "" {
 		t.Fatal("unknown neighbor retained a stale or inferred identity")
 	}
 	md.Source.Addr = netip.MustParseAddr("2001:db8::10")

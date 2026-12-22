@@ -3,6 +3,7 @@ package singbox
 import (
 	"net"
 	"net/netip"
+	"slices"
 
 	"github.com/sagernet/sing-box/adapter"
 )
@@ -18,9 +19,14 @@ type deviceRule struct {
 // Read the OS cache at connection time rather than installing stale IP rules.
 func (r *deviceRule) Match(md *adapter.InboundContext) bool {
 	if r.first {
+		previous := md.SourceMACAddress
 		md.SourceMACAddress = nil // discard inferred/EUI64/old resolver identity
 		if mac, ok := r.lookup(md.Source.Addr); ok {
 			md.SourceMACAddress, _ = net.ParseMAC(mac)
+		}
+		if len(md.SourceMACAddress) == 0 || !slices.Equal(previous, md.SourceMACAddress) {
+			// The native resolver may have named a former DHCP occupant.
+			md.SourceHostname = ""
 		}
 	}
 	return r.Rule.Match(md)

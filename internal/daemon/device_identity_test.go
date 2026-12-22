@@ -3,6 +3,8 @@ package daemon
 import (
 	"net/netip"
 	"net/url"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -11,6 +13,32 @@ import (
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/helperrev"
 )
+
+func TestMACDeviceDoesNotBorrowAnotherDHCPLeasesName(t *testing.T) {
+	previous := dhcpLeases
+	t.Cleanup(func() { dhcpLeases = previous })
+	dhcpLeases = filepath.Join(t.TempDir(), "leases")
+	if err := os.WriteFile(dhcpLeases, []byte("0 02:00:00:00:00:01 198.51.100.20 former-device *\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	s, h := newHistService(t)
+	s.usage.noLocals = true
+	ip := netip.MustParseAddr("198.51.100.20")
+	mac := "02:00:00:00:00:02"
+	s.readNeighbors = func() (map[netip.Addr]string, error) { return map[netip.Addr]string{ip: mac}, nil }
+	h.open = []core.Connection{{ID: "new", SourceIP: ip.String(), SourceMAC: mac, Inbound: "mixed"}}
+	list, err := s.Devices()
+	if err != nil || len(list.Devices) != 1 || list.Devices[0].Name != "" {
+		t.Fatal("borrowed former DHCP occupant's name", list, err)
+	}
+	if err := os.WriteFile(dhcpLeases, []byte("0 "+mac+" 198.51.100.20 current-device *\n"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	list, err = s.Devices()
+	if err != nil || list.Devices[0].Name != "current-device" {
+		t.Fatal("lost a DHCP name belonging to the same MAC", list, err)
+	}
+}
 
 func TestMACRulesRequireCurrentHelperBeforeSaveOrStart(t *testing.T) {
 	s, revision, starts := newStaleService(t, true, "old")
