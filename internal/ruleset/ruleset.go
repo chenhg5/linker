@@ -49,6 +49,10 @@ type SetRule struct {
 	ProcessName, ProcessPath                                 []string
 	Port                                                     []uint16
 	PortRange                                                []string
+	// Other: the rule has conditions besides these (logical, invert,
+	// network, ...), read from a downloaded set; offline checks leave it
+	// undecided. Convert never sets it.
+	Other bool
 }
 
 // CompileBinary, when set, writes a Set as a sing-box binary rule set

@@ -17,6 +17,41 @@ import (
 func init() {
 	ruleset.CompileBinary = compileRuleSet
 	ruleset.CheckBinary = checkRuleSet
+	ruleset.ReadBinary = readRuleSet
+}
+
+// readRuleSet reads a .srs for offline checks: the domain and IP
+// conditions of each rule, which the core matches as any of them; a rule
+// with any other condition, or a logical one, is marked Other.
+func readRuleSet(b []byte) (ruleset.Set, error) {
+	compat, err := srs.Read(bytes.NewReader(b), true)
+	if err != nil {
+		return ruleset.Set{}, err
+	}
+	plain, err := compat.Upgrade()
+	if err != nil {
+		return ruleset.Set{}, err
+	}
+	var set ruleset.Set
+	for _, r := range plain.Rules {
+		if r.Type != C.RuleTypeDefault && r.Type != "" {
+			set.Rules = append(set.Rules, ruleset.SetRule{Other: true})
+			continue
+		}
+		d := r.DefaultOptions
+		rest := d
+		rest.Domain, rest.DomainSuffix, rest.DomainKeyword, rest.DomainRegex, rest.IPCIDR = nil, nil, nil, nil, nil
+		rest.DomainMatcher, rest.IPSet = nil, nil
+		set.Rules = append(set.Rules, ruleset.SetRule{
+			Domain:        d.Domain,
+			DomainSuffix:  d.DomainSuffix,
+			DomainKeyword: d.DomainKeyword,
+			DomainRegex:   d.DomainRegex,
+			IPCIDR:        d.IPCIDR,
+			Other:         rest.IsValid() || rest.Invert,
+		})
+	}
+	return set, nil
 }
 
 // checkRuleSet reads a downloaded .srs all the way through, as the core
