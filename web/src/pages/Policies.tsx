@@ -1,9 +1,9 @@
 import { changeText } from "../errors";
-import { useState } from "react";
-import { ArrowDownUp, Download, Layers, Loader2, Pencil, Plus, ScanSearch, Share2, Square, Trash2, Zap } from "lucide-react";
+import { Fragment, useState } from "react";
+import { ArrowDownUp, ChevronDown, Download, Layers, Loader2, Pencil, Plus, ScanSearch, Share2, Square, Trash2, Zap } from "lucide-react";
 import { api, type GroupState, type NodeInfo, type ProfileGroup } from "../api";
 import { useApp } from "../state";
-import { useT } from "../i18n";
+import { useT, type T } from "../i18n";
 import { Empty, PageHeader, usePoll, useToast } from "../components/ui";
 import { HelperStaleNote } from "../components/Enhanced";
 import { count, CurrentTag, currentBar, currentTint, DelayCell, FilterChips, FilterSummary, SearchToggle, useDebounced, useStored } from "../components/filters";
@@ -17,6 +17,18 @@ import { ServiceTags, UnlockNotes, useUnlock, type Unlock } from "../components/
 
 // Groups with more members than this get their own search and region filter.
 const MANY = 12;
+
+// Step is one choice on the way down nested groups: member m of group g.
+type Step = { g: GroupState; m: string };
+
+// Tree is what the member grids need to open groups inside groups.
+type Tree = {
+  groupByName: Map<string, GroupState>;
+  nodeByName: Map<string, NodeInfo>;
+  sorted: (members: string[]) => string[];
+  pick: (path: Step[]) => void;
+  unlock?: Unlock;
+};
 
 const groupLabel = (type: string) =>
   type === "url-test"
@@ -60,8 +72,9 @@ export default function Policies() {
     const lines = ahead.map((m) => t("pol.backupWhy", { name: m, reason: reason(g.unhealthy?.[m]) }));
     return [t("pol.backupUsing", { name: g.selected }), ...lines].join("\n");
   };
-  const members = (g: GroupState) => {
-    let ms = needle ? g.members.filter((m) => m.toLowerCase().includes(needle)) : [...g.members];
+  const members = (g: GroupState) => sorted(needle ? g.members.filter((m) => m.toLowerCase().includes(needle)) : [...g.members]);
+  const sorted = (list: string[]) => {
+    let ms = [...list];
     if (byLatency) {
       const rank = (m: string) => {
         const d = delays[m];
@@ -74,14 +87,23 @@ export default function Policies() {
   };
   const groups = status?.groups ?? [];
   const nodeByName = new Map((nodes?.nodes ?? []).map((n) => [n.name, n]));
+  const groupByName = new Map(groups.map((g) => [g.name, g]));
 
-  const select = async (g: GroupState, m: string) => {
-    if (g.type !== "select" || g.selected === m) return;
+  // pick chooses the last step's member, and has the groups above it use
+  // the way to it: the innermost group first, so traffic never passes
+  // through another of its lines on the way.
+  const pick = async (path: Step[]) => {
     try {
-      await api.select(g.name, m);
-      refresh();
+      let changed = false;
+      for (const { g, m } of [...path].reverse()) {
+        if (g.type !== "select" || g.selected === m) continue;
+        await api.select(g.name, m);
+        changed = true;
+      }
+      if (changed) refresh();
     } catch (e) {
       toast.fail(e);
+      refresh();
     }
   };
   // Proxy chains: a node may go via any node or group that does not lead
@@ -184,9 +206,8 @@ export default function Policies() {
               key={g.name}
               g={g}
               members={members(g)}
-              nodeByName={nodeByName}
               fallbackWhy={fallbackWhy}
-              onSelect={(m) => select(g, m)}
+              tree={{ groupByName, sorted, pick, nodeByName, unlock: unlockOn ? unl : undefined }}
               onTest={() => testGroup(g)}
               unlock={
                 unlockOn
@@ -353,15 +374,143 @@ function ViaSelect({ name, value, choices, onChange }: { name: string; value: st
   );
 }
 
+// A member's score, said plainly: why it is down first; no percentage
+// from too few results; no average time when nothing worked.
+const scoreDetail = (g: GroupState, m: string, t: T) => {
+  const sc = g.scores?.[m];
+  if (!sc || sc.samples === 0) return t("pol.scoreDetailNone");
+  const lines: string[] = [];
+  if (sc.down && sc.down_reason === "failures") lines.push(t("pol.detailDownFailures", { n: sc.failures ?? 0 }));
+  else if (sc.down && sc.down_reason === "check") lines.push(t("pol.detailDownCheck"));
+  lines.push(t("pol.detailScore", { score: sc.score }));
+  lines.push(sc.few ? t("pol.detailFew") : t("pol.detailRate", { rate: Math.round(sc.success_rate * 100) }));
+  lines.push(sc.latency_ms ? t("pol.detailMs", { ms: sc.latency_ms }) : t("pol.detailNoMs"));
+  lines.push(t("pol.detailResults", { n: sc.samples }));
+  return lines.join("\n");
+};
+const scoreBadge = (g: GroupState, m: string, t: T) => {
+  const sc = g.scores?.[m];
+  if (!sc || sc.samples === 0) return t("pol.scoreUntested");
+  if (sc.down && sc.down_reason === "failures") return t("pol.scoreDownFailures", { n: sc.failures ?? 0 });
+  if (sc.down && sc.down_reason === "check") return t("pol.scoreDownCheck");
+  if (sc.down) return t("pol.scoreDown");
+  if (sc.few) return t("pol.scoreFew");
+  return t("pol.score", { n: sc.score });
+};
+
+// MemberGrid is a group's members. A member that is a group itself opens
+// in place, below its row, as deep as groups go; choosing a member there
+// switches the groups above it too (Tree.pick), so traffic really takes it.
+function MemberGrid({ g, shown, path, tree, long }: { g: GroupState; shown: string[]; path: Step[]; tree: Tree; long?: boolean }) {
+  const { delays, testing } = useApp();
+  const { t } = useT();
+  // The one member group open here, remembered for each place in the tree.
+  const [open, setOpen] = useStored(`linker.pol.open.${[...path.map((s) => s.g.name), g.name].join("/")}`, "");
+  return (
+    <div
+      // dense: members after an opened one fill its row, above the panel.
+      className="grid grid-flow-row-dense gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+      style={long && !open ? { contentVisibility: "auto", containIntrinsicSize: `auto ${Math.ceil(shown.length / 3) * 56}px` } : undefined}
+    >
+      {shown.map((m) => {
+        const n = tree.nodeByName.get(m);
+        const sub = tree.groupByName.get(m);
+        const isOpen = !!sub && open === m;
+        // A load balancer has no one choice: each connection picks.
+        const on = g.type !== "load-balance" && m === g.selected;
+        const sc = g.scores?.[m];
+        const here = [...path, { g, m }];
+        const subNow = sub && sub.type !== "load-balance" ? sub.now || sub.selected : "";
+        return (
+          <Fragment key={m}>
+            <div className="relative min-w-0">
+              <button
+                data-member={m}
+                aria-current={on || undefined}
+                onClick={() => {
+                  if (sub) setOpen(m);
+                  tree.pick(here);
+                }}
+                disabled={g.type !== "select"}
+                title={g.scores ? scoreDetail(g, m, t) : undefined}
+                className={`group relative flex h-full w-full min-w-0 items-center gap-2.5 overflow-hidden rounded-lg border py-2 pl-3 text-left transition-all active:scale-[0.99] disabled:cursor-default ${sub ? "pr-10" : "pr-3"} ${
+                  on ? `border-accent shadow-[0_0_0_0.5px_rgb(var(--accent))] ${currentTint}` : "border-line hover:border-fg/20 hover:bg-fg/[0.02]"
+                }`}
+              >
+                {on && currentBar}
+                <div className="min-w-0 flex-1">
+                  <div className="flex min-w-0 items-center gap-1.5">
+                    <span className="truncate font-medium" title={m}>
+                      {m}
+                    </span>
+                    {g.scores && (
+                      <span
+                        className={`ml-auto shrink-0 rounded px-1.5 py-px text-[10px] font-medium tabular-nums ${
+                          sc?.down ? "bg-bad/15 text-bad" : !sc || sc.samples === 0 || sc.few ? "bg-fg/5 text-muted" : "bg-accent/10 text-accent-ink"
+                        }`}
+                        data-score
+                      >
+                        {scoreBadge(g, m, t)}
+                      </span>
+                    )}
+                  </div>
+                  {/* The tag is on this line, so the name keeps its width. */}
+                  <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
+                    {on && <CurrentTag>{t("loc.current")}</CurrentTag>}
+                    <span className="truncate">
+                    {n
+                      ? `${n.type}${n.transport ? ` · ${n.transport.type}` : ""}${n.tls?.reality ? " · reality" : ""}`
+                      : m === "DIRECT" || m === "REJECT"
+                        ? t("pol.builtin")
+                        : subNow
+                          ? `${t("pol.group")} · ${subNow}`
+                          : t("pol.group")}
+                    </span>
+                  </div>
+                  {n && tree.unlock && <ServiceTags results={tree.unlock.data?.results?.[m]} targets={tree.unlock.data?.targets ?? []} />}
+                </div>
+                {testing.has(m) ? <Loader2 size={12} className="animate-spin text-muted" /> : <DelayCell d={delays[m]} className="text-[11px]" />}
+              </button>
+              {sub && (
+                <button
+                  className="btn-icon absolute right-1.5 top-1/2 -translate-y-1/2"
+                  aria-expanded={isOpen}
+                  aria-label={t(isOpen ? "pol.closeGroup" : "pol.openGroup", { name: m })}
+                  title={t(isOpen ? "pol.closeGroup" : "pol.openGroup", { name: m })}
+                  onClick={() => setOpen(isOpen ? "" : m)}
+                  data-open-group={m}
+                >
+                  <ChevronDown size={15} className={`transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                </button>
+              )}
+            </div>
+            {isOpen && (
+              <div className="col-span-full rounded-lg border border-line bg-fg/[0.02] p-3" data-nested={m}>
+                <p className="mb-2 truncate text-[12px] text-muted">
+                  <span className="font-medium text-fg">{[...here.map((s) => s.m)].join(" › ")}</span>
+                  {" · "}
+                  {t(groupLabel(sub.type))}
+                  {" · "}
+                  {t("pol.members", { n: sub.members.length })}
+                </p>
+                <MemberGrid g={sub} shown={tree.sorted(sub.members)} path={here} tree={tree} long={sub.members.length > MANY} />
+              </div>
+            )}
+          </Fragment>
+        );
+      })}
+    </div>
+  );
+}
+
 // GroupCard is one policy group: its current member (with the real exit
 // for nested groups), and its members; a group with many members gets its
 // own search and region filter, remembered per group.
 function GroupCard({
   g,
   members,
-  nodeByName,
+  tree,
   fallbackWhy,
-  onSelect,
   onTest,
   unlock,
   config,
@@ -370,9 +519,8 @@ function GroupCard({
 }: {
   g: GroupState;
   members: string[];
-  nodeByName: Map<string, NodeInfo>;
+  tree: Tree;
   fallbackWhy: (g: GroupState) => string;
-  onSelect: (m: string) => void;
   onTest: () => void;
   // Service checks, where this Linker has them: the page's checks, whether
   // the one running is this group's, how many lines it would check.
@@ -383,8 +531,10 @@ function GroupCard({
   onEdit: (g: ProfileGroup) => void;
   onDelete: () => void;
 }) {
-  const { status, delays, testing, regions } = useApp();
+  const { status, regions } = useApp();
   const { t, lang } = useT();
+  const [foldedS, setFolded] = useStored(`linker.pol.fold.${g.name}`, "");
+  const folded = foldedS === "1";
   const many = g.members.length > MANY;
   const [q, setQ] = useStored(`linker.pol.q.${g.name}`, "");
   const qd = useDebounced(q).trim().toLowerCase();
@@ -427,32 +577,19 @@ function GroupCard({
     if (/is down \(health check failed\)/.test(sw.reason)) return t("pol.switchDownCheck", { from: sw.from });
     return t("pol.switchDown", { from: sw.from });
   };
-  // A member's score, said plainly: why it is down first; no percentage
-  // from too few results; no average time when nothing worked.
-  const scoreDetail = (m: string) => {
-    const sc = g.scores?.[m];
-    if (!sc || sc.samples === 0) return t("pol.scoreDetailNone");
-    const lines: string[] = [];
-    if (sc.down && sc.down_reason === "failures") lines.push(t("pol.detailDownFailures", { n: sc.failures ?? 0 }));
-    else if (sc.down && sc.down_reason === "check") lines.push(t("pol.detailDownCheck"));
-    lines.push(t("pol.detailScore", { score: sc.score }));
-    lines.push(sc.few ? t("pol.detailFew") : t("pol.detailRate", { rate: Math.round(sc.success_rate * 100) }));
-    lines.push(sc.latency_ms ? t("pol.detailMs", { ms: sc.latency_ms }) : t("pol.detailNoMs"));
-    lines.push(t("pol.detailResults", { n: sc.samples }));
-    return lines.join("\n");
-  };
-  const scoreBadge = (m: string) => {
-    const sc = g.scores?.[m];
-    if (!sc || sc.samples === 0) return t("pol.scoreUntested");
-    if (sc.down && sc.down_reason === "failures") return t("pol.scoreDownFailures", { n: sc.failures ?? 0 });
-    if (sc.down && sc.down_reason === "check") return t("pol.scoreDownCheck");
-    if (sc.down) return t("pol.scoreDown");
-    if (sc.few) return t("pol.scoreFew");
-    return t("pol.score", { n: sc.score });
-  };
   return (
     <section className="card p-4" data-group={g.name}>
-      <div className="mb-3 flex items-start gap-3">
+      <div className={`flex items-start gap-3 ${folded ? "" : "mb-3"}`}>
+        <button
+          className="btn-icon -ml-1.5 -mt-0.5"
+          aria-expanded={!folded}
+          aria-label={t(folded ? "pol.unfold" : "pol.fold", { name: g.name })}
+          title={t(folded ? "pol.unfold" : "pol.fold", { name: g.name })}
+          onClick={() => setFolded(folded ? "" : "1")}
+          data-fold
+        >
+          <ChevronDown size={15} className={`transition-transform ${folded ? "-rotate-90" : ""}`} />
+        </button>
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h2 className="text-[14px] font-semibold">{g.name}</h2>
@@ -530,7 +667,7 @@ function GroupCard({
           {t("pol.siteMoves", { n: g.site_moves })}
         </p>
       )}
-      {many && (
+      {many && !folded && (
         <div className="mb-3 space-y-2">
           <div className="flex items-center gap-2">
             {regionOptions.length > 1 ? (
@@ -547,61 +684,7 @@ function GroupCard({
           />
         </div>
       )}
-      <div
-        className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
-        style={many ? { contentVisibility: "auto", containIntrinsicSize: `auto ${Math.ceil(shown.length / 3) * 56}px` } : undefined}
-      >
-        {shown.map((m) => {
-          const n = nodeByName.get(m);
-          const on = m === current;
-          const sc = g.scores?.[m];
-          return (
-            <button
-              key={m}
-              data-member={m}
-              aria-current={on || undefined}
-              onClick={() => onSelect(m)}
-              disabled={g.type !== "select"}
-              title={g.scores ? scoreDetail(m) : undefined}
-              className={`group relative flex min-w-0 items-center gap-2.5 overflow-hidden rounded-lg border px-3 py-2 text-left transition-all active:scale-[0.99] disabled:cursor-default ${
-                on ? `border-accent shadow-[0_0_0_0.5px_rgb(var(--accent))] ${currentTint}` : "border-line hover:border-fg/20 hover:bg-fg/[0.02]"
-              }`}
-            >
-              {on && currentBar}
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="truncate font-medium" title={m}>
-                    {m}
-                  </span>
-                  {g.scores && (
-                    <span
-                      className={`ml-auto shrink-0 rounded px-1.5 py-px text-[10px] font-medium tabular-nums ${
-                        sc?.down ? "bg-bad/15 text-bad" : !sc || sc.samples === 0 || sc.few ? "bg-fg/5 text-muted" : "bg-accent/10 text-accent-ink"
-                      }`}
-                      data-score
-                    >
-                      {scoreBadge(m)}
-                    </span>
-                  )}
-                </div>
-                {/* The tag is on this line, so the name keeps its width. */}
-                <div className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted">
-                  {on && <CurrentTag>{t("loc.current")}</CurrentTag>}
-                  <span className="truncate">
-                  {n
-                    ? `${n.type}${n.transport ? ` · ${n.transport.type}` : ""}${n.tls?.reality ? " · reality" : ""}`
-                    : m === "DIRECT" || m === "REJECT"
-                      ? t("pol.builtin")
-                      : t("pol.group")}
-                  </span>
-                </div>
-                {n && unlock && <ServiceTags results={unlock.u.data?.results?.[m]} targets={unlock.u.data?.targets ?? []} />}
-              </div>
-              {testing.has(m) ? <Loader2 size={12} className="animate-spin text-muted" /> : <DelayCell d={delays[m]} className="text-[11px]" />}
-            </button>
-          );
-        })}
-      </div>
+      {!folded && <MemberGrid g={g} shown={shown} path={[]} tree={tree} long={many} />}
     </section>
   );
 }

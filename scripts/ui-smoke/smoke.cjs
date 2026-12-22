@@ -2608,6 +2608,53 @@ async function interactions(browser, base, api, shots) {
     // #295: a policy group is created, renamed and deleted from the Policy
     // groups page; a rename lists what follows it; deleting a group a rule
     // uses is refused, naming the rule.
+    await step(page, problems, shots, "Policy groups: groups inside groups open in place, and a line picked there is really used", async () => {
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const names = ["🇭🇰 HK 1", "🇭🇰 HK 2", "🇯🇵 JP 1", "🇯🇵 JP 2"];
+      const now = async (n) => (await api("GET", "/v1/groups")).groups.find((g) => g.name === n)?.selected;
+      try {
+        await api("POST", "/v1/nodes/import", { text: lines(names, 23800) });
+        const set = (name, proxies) => api("POST", "/v1/groups/set", { group: { name, type: "select", proxies } });
+        await set("Main HK", names.slice(0, 2));
+        await set("Main JP", names.slice(2));
+        await set("Main provider", ["Main HK", "Main JP"]);
+        await set("Spare provider", ["Tokyo 01"]);
+        await set("Top", ["Spare provider", "Main provider"]);
+        await go("policies");
+        const card = page.locator('main [data-group="Top"]');
+        await card.waitFor();
+        if ((await now("Top")) !== "Spare provider") throw new Error("starts elsewhere");
+        // The arrow only opens; nothing changes until a member is chosen.
+        await card.locator('[data-open-group="Main provider"]').click();
+        await card.locator('[data-open-group="Main JP"]').click();
+        if ((await now("Top")) !== "Spare provider") throw new Error("opening a group chose it");
+        const jp2 = card.locator(`[data-nested="Main JP"] [data-member="${names[3]}"]`);
+        for (const width of [1100, 860]) {
+          await page.setViewportSize({ width, height: 800 });
+          await jp2.scrollIntoViewIfNeeded();
+          if (await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)) throw new Error(`wider than the window at ${width}`);
+          if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, `nested-groups-${width}.png`) });
+        }
+        await page.setViewportSize({ width: 1100, height: 800 });
+        // Choosing the line switches all three groups on the way.
+        await jp2.click();
+        await until(async () => (await now("Main JP")) === names[3] && (await now("Main provider")) === "Main JP" && (await now("Top")) === "Main provider", "every group on the way switched");
+        await until(async () => (await card.locator("[data-group-current]").innerText()).includes(names[3]), "the card names the line in use");
+        // What is open, and a folded card, are remembered.
+        await page.locator('main [data-group="Main HK"] [data-fold]').click();
+        await page.reload();
+        await jp2.waitFor();
+        await until(async () => (await jp2.getAttribute("aria-current")) === "true", "the line is marked");
+        if (await page.locator('main [data-group="Main HK"] [data-member]').count()) throw new Error("the folded card opened again");
+        await card.locator('[data-open-group="Main provider"]').click();
+        await until(async () => (await card.locator("[data-nested]").count()) === 0, "closed again");
+      } finally {
+        await page.setViewportSize({ width: 1100, height: 800 });
+        await page.evaluate(() => Object.keys(localStorage).filter((k) => /^linker\.pol\.(open|fold)\./.test(k)).forEach((k) => localStorage.removeItem(k)));
+        await api("PUT", "/v1/profile", { yaml: saved.yaml });
+      }
+    });
+
     await step(page, problems, shots, "Policy groups: create, rename and delete a group", async () => {
       const saved = await api("GET", "/v1/profile?secrets=true");
       const config = async (name) => (await api("GET", "/v1/groups/config")).groups.find((g) => g.name === name);

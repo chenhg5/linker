@@ -559,6 +559,7 @@
 "pol.backupWhy" = "{name}：{reason}";
 "pol.builtin" = "内置";
 "pol.checkHint" = "通过这个组的 {n} 条线路询问 Netflix、ChatGPT 等服务是否可用，结果显示在成员上";
+"pol.closeGroup" = "收起 {name}";
 "pol.detailDownCheck" = "不可用：最近一次测速失败。";
 "pol.detailDownFailures" = "不可用：连续 {n} 次连接失败。";
 "pol.detailFew" = "刚开始统计：最近的结果太少，还算不出成功率。";
@@ -574,12 +575,14 @@
 "pol.firstConnect" = "启动时它最先连上";
 "pol.firstHealth" = "它最先通过健康检查";
 "pol.firstPick" = "{time}：选用 {to}";
+"pol.fold" = "折叠 {name}";
 "pol.group" = "策略组";
 "pol.import" = "导入节点";
 "pol.lastSwitch" = "{time}：{from} → {to}";
 "pol.members" = "{n} 个成员";
 "pol.needStart" = "打开 Linker 后才能测速";
 "pol.onBackup" = "备用中";
+"pol.openGroup" = "展开 {name}";
 "pol.otherMembers" = "策略组和其他";
 "pol.score" = "{n} 分";
 "pol.scoreDetailNone" = "还没有结果";
@@ -604,6 +607,7 @@
 "pol.switchTested" = "{from} 尚未测试，{to} 测试正常";
 "pol.test" = "测速";
 "pol.title" = "策略组";
+"pol.unfold" = "展开 {name}";
 "pol.using" = "正在使用：{name}";
 "pol.via" = "经由";
 "pol.viaCleared" = "{name} 现在直接连接";
