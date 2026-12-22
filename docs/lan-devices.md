@@ -104,8 +104,9 @@ native MAC matcher because sing-box's Windows neighbor resolver is a stub.
 The Helper advertises passive MAC identity capture independently of its
 revision. An older Helper remains usable: the daemon compiles MAC predicates
 (including nested conditions and sub-rule tables) to that device's current
-neighbor addresses, with a warning to update the Helper. No known address is
-an explicit no-match. The daemon checks relevant bindings every second.
+neighbor addresses, with a warning to update the Helper. With no known or
+retained address, the MAC predicate matches nothing. The daemon checks
+relevant bindings every second.
 An entry merely expiring or temporarily becoming unreadable keeps its last
 known binding on that network, so cache expiration does not cut connections.
 New addresses are batched into at most one reload every 30 seconds; an
