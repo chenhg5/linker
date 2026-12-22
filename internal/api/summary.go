@@ -26,6 +26,7 @@ const (
 	SumGroupSet           = "group.set"            // name
 	SumGroupRemoved       = "group.removed"        // name
 	SumGroupRenamed       = "group.renamed"        // name, to
+	SumGroupAutoAdded     = "group.auto_added"     // name, group
 	SumListenerSet        = "listener.set"         // name, listen
 	SumListenerRemoved    = "listener.removed"     // name
 	SumSubRulesSet        = "subrules.set"         // name, count
@@ -119,7 +120,7 @@ var Summaries = map[string][]string{
 	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"}, SumDeviceName: {"device", "name"},
 	SumGatewayOn: {"interfaces"}, SumGatewayOff: nil,
 	SumLANGatewayOn: nil, SumLANGatewayOff: nil, SumGatewayPower: nil,
-	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"}, SumGroupRenamed: {"name", "to"},
+	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"}, SumGroupRenamed: {"name", "to"}, SumGroupAutoAdded: {"name", "group"},
 	SumListenerSet: {"name", "listen"}, SumListenerRemoved: {"name"},
 	SumSubRulesSet: {"name", "count"}, SumSubRulesRemoved: {"name"},
 	SumOverrideSet: {"name"}, SumOverrideRemoved: {"name"}, SumOverrideEnabled: {"name"}, SumOverrideDisabled: {"name"}, SumOverrideMoved: {"name", "to"},
@@ -174,6 +175,8 @@ const (
 	ReasonHelperApproval    = "helper.approval"            // macOS: allow the Linker Helper in System Settings (opened)
 	ReasonGroupInUse        = "group.in_use"               // name, count; details list the references
 	ReasonGroupNotFound     = "group.not_found"            // name
+	ReasonGroupAutoExists   = "group.auto_exists"          // name, group
+	ReasonGroupFewLines     = "group.few_lines"            // group, count
 	ReasonNodeNotFound      = "node.not_found"             // name
 	ReasonViaCycle          = "node.via_cycle"             //
 	ReasonRuleListFetch     = "rulelist.fetch"             //
@@ -227,7 +230,7 @@ const (
 var Reasons = map[string][]string{
 	ReasonSubHTTP: {"status"}, ReasonSubFormat: nil, ReasonSubNetwork: nil, ReasonSubExists: {"name"},
 	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil, ReasonAdminCancelled: nil, ReasonAdminRestarting: nil, ReasonHelperApproval: nil,
-	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonNodeNotFound: {"name"},
+	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonGroupAutoExists: {"name", "group"}, ReasonGroupFewLines: {"group", "count"}, ReasonNodeNotFound: {"name"},
 	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},
 	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"}, ReasonModuleFetch: nil, ReasonModuleInvalid: nil,
 	ReasonDelayTimeout: nil, ReasonDelayRefused: nil, ReasonDelayDNS: nil, ReasonDelayTLS: nil, ReasonDelayClosed: nil, ReasonDelayFailed: nil,

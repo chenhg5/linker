@@ -91,9 +91,12 @@ export default function Subscriptions() {
   const scopeTitle = (s: string) => (s === SCOPE_ALL ? t("ovr.allTitle") : t("ovr.subTitle", { name: s.replace(/^subscription:/, "") }));
 
   // The real address is read only now, straight onto the clipboard.
+  // The address is fetched on click; copyText takes the request itself, so
+  // the clipboard write starts within the click (WebKit refuses it after
+  // an await). A failed request shows its own error.
   const copyLink = async (name: string) => {
     try {
-      if (!(await copyText(await api.subscriptionURL(name)))) throw new Error(t("sub.copyFailed"));
+      if (!(await copyText(api.subscriptionURL(name)))) throw new Error(t("sub.copyFailed"));
       toast.ok(t("sub.linkCopied"));
     } catch (e) {
       toast.fail(e);

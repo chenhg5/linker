@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/profile"
 )
 
@@ -319,4 +320,107 @@ func groupRefs(p *profile.Profile, g string) []string {
 		}
 	}
 	return refs
+}
+
+// AddAutoGroup adds an automatic group ("pick the fastest", url-test) to
+// the main group, for a profile that has none (an imported Clash config
+// often does not). Its members are the main group's lines, taken the way
+// the main group takes them: the nodes it lists, and the same
+// subscriptions, filter, include_all or country, so lines a subscription
+// adds later join it too. It uses the profile's test URL and the default
+// interval, goes first in the main group and is not chosen: the line in
+// use stays (pinned when no choice was saved, since a select group starts
+// on its first member). One Change, with a recovery point first.
+func (s *Service) AddAutoGroup(req api.GroupAddAuto) (api.Change, error) {
+	base := strings.TrimSpace(req.Name)
+	if base == "" {
+		base = "Auto"
+	}
+	if strings.HasPrefix(base, "App: ") {
+		return api.Change{}, errorf(api.CodeInvalid, "pick another name", "group names starting with \"App: \" are Linker's")
+	}
+	// The main group's member in use, read before s.mu (Groups takes it).
+	var live string
+	if gs, err := s.Groups(); err == nil {
+		if i := slices.IndexFunc(gs, func(g core.GroupState) bool { return g.Type == profile.GroupSelect }); i >= 0 {
+			live = gs[i].Selected
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	main := mainGroupOf(p)
+	if main == "" {
+		return api.Change{}, errorf(api.CodeNotFound, "add a select group first (`linker group set`)", "the profile has no main group")
+	}
+	r, err := s.resolve(p)
+	if err != nil {
+		return api.Change{}, errorf(api.CodeInvalid, "fix the profile first (`linker profile check`)", "%v", err)
+	}
+	rg, _ := r.Group(main)
+	var lines []string
+	for _, m := range rg.Members {
+		if g, ok := r.Group(m); ok {
+			if g.Type == profile.GroupURLTest || g.Type == profile.GroupSmart {
+				return api.Change{}, reason(errorf(api.CodeConflict, "pick it on the Lines page", "%s already has an automatic group, %s", main, m),
+					api.ReasonGroupAutoExists, "name", m, "group", main)
+			}
+			continue
+		}
+		if _, ok := r.Node(m); ok {
+			lines = append(lines, m)
+		}
+	}
+	if len(lines) < 2 {
+		return api.Change{}, reason(errorf(api.CodeInvalid, "add lines first", "%s has %d line(s); an automatic group needs at least 2", main, len(lines)),
+			api.ReasonGroupFewLines, "group", main, "count", len(lines))
+	}
+	name := base
+	for i := 2; ; i++ {
+		_, isGroup := r.Group(name)
+		_, isNode := r.Node(name)
+		if !isGroup && !isNode && name != profile.PolicyDirect && name != profile.PolicyReject {
+			break
+		}
+		name = fmt.Sprintf("%s %d", base, i)
+	}
+	mi := slices.IndexFunc(p.Groups, func(g profile.Group) bool { return g.Name == main })
+	mg := p.Groups[mi]
+	auto := profile.Group{Name: name, Type: profile.GroupURLTest, Use: slices.Clone(mg.Use), Filter: mg.Filter, IncludeAll: mg.IncludeAll, Country: mg.Country}
+	for _, m := range mg.Proxies {
+		if _, ok := r.Node(m); ok {
+			if _, isGroup := r.Group(m); !isGroup {
+				auto.Proxies = append(auto.Proxies, m)
+			}
+		}
+	}
+	if len(auto.Proxies) == 0 && len(auto.Use) == 0 && !auto.IncludeAll && auto.Country == "" {
+		auto.Proxies = lines // lines an override puts in the main group
+	}
+	p.Groups[mi].Proxies = append([]string{name}, mg.Proxies...)
+	p.Groups = slices.Insert(p.Groups, mi+1, auto)
+	sm := sum(api.SumGroupAutoAdded, "automatic group %s added to %s", "name", name, "group", main)
+	pinned := false
+	if !req.DryRun && s.st.Selected[main] == "" {
+		cur := live
+		if cur == "" && len(rg.Members) > 0 {
+			cur = rg.Members[0]
+		}
+		if cur != "" {
+			if s.st.Selected == nil {
+				s.st.Selected = map[string]string{}
+			}
+			s.st.Selected[main] = cur
+			pinned = true
+		}
+	}
+	ch, err := s.applyConfig(p, req.DryRun, sm, sm.text)
+	if pinned {
+		if err != nil || !ch.Applied {
+			delete(s.st.Selected, main)
+		} else {
+			s.saveState()
+		}
+	}
+	return ch, err
 }

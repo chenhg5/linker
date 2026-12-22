@@ -163,6 +163,7 @@
 "chg.device.route" = "裝置 {ip} 改走 {via}（新連線生效）";
 "chg.gateway.off" = "路由器模式已關：不再接管區域網路裝置";
 "chg.gateway.on" = "路由器模式已開：{interfaces} 上所有裝置的流量由 Linker 接管";
+"chg.group.auto_added" = "已在 {group} 中新增自動群組 {name}";
 "chg.group.removed" = "已刪除策略群組 {name}";
 "chg.group.renamed" = "策略群組 {name} 已改名為 {to}";
 "chg.group.selected" = "{group} 已切換到 {member}";
@@ -318,7 +319,11 @@
 "imp.title" = "新增線路";
 "loc.add" = "新增";
 "loc.all" = "全部";
+"loc.autoAdd" = "新增";
+"loc.autoAddLabel" = "新增自動群組（選最快的）";
+"loc.autoAdded" = "已新增，點它即可使用最快的線路";
 "loc.autoBody" = "Linker 自動挑最快的地方，變慢了會自動換";
+"loc.autoName" = "自動";
 "loc.autoUsing" = "自動正在使用";
 "loc.byPlace" = "按地區";
 "loc.bySub" = "按訂閱";
@@ -673,6 +678,8 @@
 "reason.delay.refused" = "拒絕連線";
 "reason.delay.timeout" = "沒有及時回應";
 "reason.delay.tls" = "TLS 握手失敗";
+"reason.group.auto_exists" = "{group} 已經有自動群組 {name}";
+"reason.group.few_lines" = "{group} 只有 {count} 條線路，自動群組至少需要 2 條";
 "reason.group.in_use" = "策略群組 {name} 仍在使用中（{count} 處）";
 "reason.group.in_use.hint" = "先修改或刪除用到它的地方。";
 "reason.group.not_found" = "沒有名為 {name} 的策略群組";
