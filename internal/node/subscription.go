@@ -87,6 +87,8 @@ type ClashConfig struct {
 	Proxies                 []ClashProxy     `yaml:"proxies"`
 	ProxyGroups             []map[string]any `yaml:"proxy-groups"`
 	Rules                   []string         `yaml:"rules"`
+	// ProxyProviders are remote line lists that groups take with use:.
+	ProxyProviders map[string]map[string]any `yaml:"proxy-providers"`
 	// RuleProviders are remote rule lists that RULE-SET rules name.
 	RuleProviders map[string]map[string]any `yaml:"rule-providers"`
 	// Listeners are Clash Meta's extra inbounds; SubRules its named rule
@@ -98,6 +100,8 @@ type ClashConfig struct {
 	DNS   struct {
 		NameserverPolicy yaml.Node `yaml:"nameserver-policy"`
 		FakeIPFilter     []string  `yaml:"fake-ip-filter"`
+		// ProxyServerNameserver resolves the proxies' server names.
+		ProxyServerNameserver []string `yaml:"proxy-server-nameserver"`
 	} `yaml:"dns"`
 }
 

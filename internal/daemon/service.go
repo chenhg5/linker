@@ -393,7 +393,8 @@ type Service struct {
 	// builtPending are the rule sets the latest build stands in for (no
 	// copy yet); runPending those of the config the core runs.
 	builtPending, runPending []string
-	// ruleKick asks the background loop to fetch pending rule data now.
+	// ruleKick asks the background loop to fetch what is due now: pending
+	// rule data, subscriptions never fetched (kickUpdates).
 	ruleKick chan struct{}
 	// ruleBusy is set while rule data downloads.
 	ruleBusy atomic.Bool
@@ -1724,9 +1725,11 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 		return api.ClashImportResult{}, errorf(api.CodeInvalid, "pass a Clash or mihomo config with proxies and proxy-groups", "%v", err)
 	}
 	p, settings := profile.ImportLocal(s.prof, imported, req.Override)
-	p.Subscriptions = s.prof.Clone().Subscriptions
-	// The groups that used the kept subscriptions are gone: their lines
-	// join the new main group, so they stay selectable.
+	// The person's subscriptions stay; the config's providers join them.
+	added := mergeImportedSubs(p, s.prof.Clone().Subscriptions, imported.Subscriptions)
+	// The groups that used the kept subscriptions are gone: their lines,
+	// and those of providers no group takes, join the new main group, so
+	// they stay selectable.
 	var joined []string
 	if main := mainGroupOf(p); main != "" {
 		for _, sub := range p.Subscriptions {
@@ -1753,7 +1756,10 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 			ch.Summary += fmt.Sprintf("; %s now uses %s", sel.Group, sel.Member)
 		}
 	}
-	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, MainGroup: mainGroupOf(p), Settings: settings,
+	if ch.Applied && len(added) > 0 {
+		s.kickUpdates() // fetch the new subscriptions now, not at the next tick
+	}
+	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, SubscriptionsAdded: added, MainGroup: mainGroupOf(p), Settings: settings,
 		Replaces: api.ClashReplaced{Proxies: len(before.Proxies), Groups: len(before.Groups), Rules: len(before.Rules)}}
 	for _, e := range p.Proxies {
 		if n, err := e.Resolve(); err == nil {

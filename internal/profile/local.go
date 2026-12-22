@@ -19,6 +19,9 @@ const (
 	LocalDNSDirect = "dns.direct"
 	LocalDNSHosts  = "dns.hosts"
 	LocalDNSPolicy = "dns.policy"
+	// LocalDNSProxyServer is dns.proxy_server (mihomo's
+	// dns.proxy-server-nameserver): it resolves only lines' server names.
+	LocalDNSProxyServer = "dns.proxy_server"
 	// LocalFakeIPFilter is fake_ip_filter (Clash's dns.fake-ip-filter).
 	LocalFakeIPFilter = "fake_ip_filter"
 	// LocalListeners are the listeners (Clash Meta's listeners).
@@ -26,7 +29,7 @@ const (
 )
 
 // LocalKeys lists the settings ImportLocal can take from an imported config.
-var LocalKeys = []string{LocalMode, LocalTestURL, LocalDNSDirect, LocalDNSHosts, LocalDNSPolicy, LocalFakeIPFilter, LocalListeners}
+var LocalKeys = []string{LocalMode, LocalTestURL, LocalDNSDirect, LocalDNSHosts, LocalDNSPolicy, LocalDNSProxyServer, LocalFakeIPFilter, LocalListeners}
 
 // LocalSetting is a setting of this computer that an imported config sets
 // to something else. For dns.hosts and dns.policy the values are entry
@@ -95,6 +98,9 @@ func ImportLocal(current, imported *Profile, override []string) (*Profile, []Loc
 	}
 	if d := imported.DNS.Direct; len(d) > 0 && !slices.Equal(d, current.DNS.Direct) {
 		add(LocalDNSDirect, shownServers(current.DNS.Direct), shownServers(d), func() { p.DNS.Direct = slices.Clone(d) })
+	}
+	if d := imported.DNS.ProxyServer; len(d) > 0 && !slices.Equal(d, current.DNS.ProxyServer) {
+		add(LocalDNSProxyServer, shownServers(current.DNS.ProxyServer), shownServers(d), func() { p.DNS.ProxyServer = slices.Clone(d) })
 	}
 	// Compare hosts and policies normalized, as the profile stores them.
 	norm := imported.Clone().DNS

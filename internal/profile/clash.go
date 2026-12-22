@@ -42,7 +42,7 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(c.Proxies) == 0 && len(c.ProxyGroups) == 0 {
+	if len(c.Proxies) == 0 && len(c.ProxyGroups) == 0 && len(c.ProxyProviders) == 0 {
 		return nil, nil, fmt.Errorf("clash config has no proxies or proxy-groups")
 	}
 	p := Default()
@@ -61,6 +61,13 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 		p.Mode = ModeDirect
 	}
 	known := map[string]bool{PolicyDirect: true, PolicyReject: true}
+	subs, swarns := clashProviders(c.ProxyProviders)
+	warns = append(warns, swarns...)
+	p.Subscriptions = subs
+	isSub := map[string]bool{}
+	for _, s := range subs {
+		isSub[s.Name] = true
+	}
 	via := map[string]string{}
 	for _, cp := range c.Proxies {
 		n, err := node.FromClash(cp)
@@ -96,6 +103,13 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 				continue
 			}
 			grp.Proxies = append(grp.Proxies, m)
+		}
+		for _, u := range stringList(cg["use"]) {
+			if !isSub[u] {
+				warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("proxy-provider %q dropped (not imported)", u)})
+				continue
+			}
+			grp.Use = append(grp.Use, u)
 		}
 		p.Groups = append(p.Groups, grp)
 	}
@@ -363,8 +377,8 @@ func dropMissingTables(p *Profile, warns *[]ImportWarning) {
 	}
 }
 
-// importClashDNS carries over hosts, dns.nameserver-policy and
-// dns.fake-ip-filter.
+// importClashDNS carries over hosts, dns.nameserver-policy,
+// dns.fake-ip-filter and dns.proxy-server-nameserver.
 func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 	var warns []ImportWarning
 	for _, kv := range yamlPairs(&c.Hosts) {
@@ -429,6 +443,18 @@ func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 			p.FakeIPFilter = append(p.FakeIPFilter, strings.TrimSpace(e))
 		}
 	}
+	for _, e := range c.DNS.ProxyServerNameserver {
+		// mihomo's options after # (#PROXY, #h3=true, ...) do not carry over.
+		addr, opts, _ := strings.Cut(strings.TrimSpace(e), "#")
+		if err := CheckDNSServer(addr); err != nil || strings.HasPrefix(addr, "dhcp://") {
+			warns = append(warns, ImportWarning{Item: "proxy-server-nameserver " + shownServers([]string{addr}), Reason: "not a DNS server Linker uses (udp, tcp, tls, https, quic, h3 or system)"})
+			continue
+		}
+		if opts != "" {
+			warns = append(warns, ImportWarning{Item: "proxy-server-nameserver " + shownServers([]string{addr}), Reason: "its options after # are not imported"})
+		}
+		p.DNS.ProxyServer = append(p.DNS.ProxyServer, addr)
+	}
 	return warns
 }
 
@@ -486,9 +512,6 @@ func clashGroup(g map[string]any) (Group, []ImportWarning) {
 	}
 	if f, ok := g["filter"].(string); ok && f != "" {
 		grp.Filter = f
-	}
-	if _, ok := g["use"]; ok {
-		warns = append(warns, ImportWarning{Item: "group " + name, Reason: "proxy-providers (use) are not imported; add them as subscriptions"})
 	}
 	return grp, warns
 }

@@ -1627,6 +1627,7 @@ export interface ProfileImportResult extends Change {
   group_names?: string[];
   replaces?: { proxies: number; groups: number; rules: number }; // what of the current profile it replaces
   subscriptions_join?: string[]; // kept subscriptions whose lines join main_group
+  subscriptions_added?: string[]; // the config's proxy-providers, added as subscriptions
   main_group?: string;
   // Settings of this computer the config sets differently: kept unless
   // named in the request's override. dns.hosts and dns.policy are counts.
@@ -1635,7 +1636,7 @@ export interface ProfileImportResult extends Change {
 }
 
 export interface ImportSetting {
-  key: "mode" | "test_url" | "dns.direct" | "dns.hosts" | "dns.policy" | "fake_ip_filter" | "listeners";
+  key: "mode" | "test_url" | "dns.direct" | "dns.hosts" | "dns.policy" | "dns.proxy_server" | "fake_ip_filter" | "listeners";
   current: string;
   imported: string;
   overridden: boolean;

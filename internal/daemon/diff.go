@@ -44,7 +44,7 @@ func profileChanges(a, b *profile.Profile) []api.ChangeItem {
 		{"socks_listen", a.SOCKSListen, b.SOCKSListen}, {"http_listen", a.HTTPListen, b.HTTPListen},
 		{"ipv6", a.IPv6, b.IPv6}, {"tun_stack", a.TUNStack, b.TUNStack}, {"tun_mtu", a.TUNMTU, b.TUNMTU}, {"tun_strict_route", a.TUNStrictRoute, b.TUNStrictRoute},
 		{"fake_ip_filter", a.FakeIPFilter, b.FakeIPFilter},
-		{"dns.remote", a.DNS.Remote, b.DNS.Remote}, {"dns.direct", a.DNS.Direct, b.DNS.Direct},
+		{"dns.remote", a.DNS.Remote, b.DNS.Remote}, {"dns.direct", a.DNS.Direct, b.DNS.Direct}, {"dns.proxy_server", a.DNS.ProxyServer, b.DNS.ProxyServer},
 		{"android", a.Android, b.Android}, {"gateway", a.Gateway, b.Gateway},
 	} {
 		if !sameJSON(s.a, s.b) {

@@ -202,6 +202,9 @@ func urlFields(p *profile.Profile) map[string]*string {
 	for i := range p.DNS.Direct {
 		m[fmt.Sprintf("dns.direct.%d", i)] = &p.DNS.Direct[i]
 	}
+	for i := range p.DNS.ProxyServer {
+		m[fmt.Sprintf("dns.proxy_server.%d", i)] = &p.DNS.ProxyServer[i]
+	}
 	for i := range p.DNS.Policy {
 		m[fmt.Sprintf("dns.policy.%d", i)] = &p.DNS.Policy[i].Server
 	}

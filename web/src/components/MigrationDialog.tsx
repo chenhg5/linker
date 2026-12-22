@@ -3,7 +3,7 @@ import { Loader2, RefreshCw } from "lucide-react";
 import { api, type MigrationCandidate, type ProfileMigrationResult } from "../api";
 import { dateLocale, type Key, useT } from "../i18n";
 import { Modal, Radio, useToast } from "./ui";
-import { ProfileImportPreview } from "./ProfileImportPreview";
+import { ProfileImportPreview, takenByDefault } from "./ProfileImportPreview";
 
 const reasonKeys: Record<string, Key> = {
   permission: "migration.reason.permission", cloud: "migration.reason.cloud", missing: "migration.reason.missing",
@@ -40,7 +40,7 @@ export function MigrationDialog({ onClose, onDone }: { onClose: () => void; onDo
     setBusy(true);
     try {
       const result = await api.migrateProfile(selected, dry, dry ? undefined : preview?.preview_id, dry ? undefined : override);
-      if (dry) {setPreview(result);setOverride([]);}
+      if (dry) {setPreview(result);setOverride(takenByDefault(result.settings));}
       else { toast.ok(t(result.applied ? "migration.done" : "migration.unchanged")); onDone(result); }
     } catch (error) {
       setPreview(undefined);

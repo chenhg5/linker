@@ -400,3 +400,48 @@ rules: ["MATCH,Proxy"]
 		}
 	}
 }
+
+// dns.proxy_server resolves lines' server names, and only those: a line
+// given by IP and a hop behind another line keep theirs.
+func TestProxyServerDNS(t *testing.T) {
+	y := `
+proxies:
+  - uri: "trojan://pw@a.example.com:443#A"
+  - uri: "trojan://pw@10.0.0.1:443#B"
+  - uri: "trojan://pw@c.example.com:443#C"
+via:
+  C: A
+rules:
+  - MATCH,A
+dns: {proxy_server: ["tls://223.5.5.5"]%s}
+`
+	resolvers := func(m map[string]any) (map[string]any, map[string]any) {
+		ob := map[string]any{}
+		for _, o := range m["outbounds"].([]any) {
+			o := o.(map[string]any)
+			ob[o["tag"].(string)] = o["domain_resolver"]
+		}
+		var server map[string]any
+		for _, s := range m["dns"].(map[string]any)["servers"].([]any) {
+			if s := s.(map[string]any); s["tag"] == TagDNSProxyServer {
+				server = s
+			}
+		}
+		return ob, server
+	}
+	ob, server := resolvers(build(t, fmt.Sprintf(y, ""), Options{}))
+	if ob["A"] != TagDNSProxyServer || ob["B"] != nil || ob["C"] != nil {
+		t.Fatalf("resolvers: %v", ob)
+	}
+	if server == nil || server["type"] != "tls" || server["server"] != "223.5.5.5" {
+		t.Fatalf("server: %v", server)
+	}
+	if ob, _ := resolvers(build(t, fmt.Sprintf(y, ""), Options{})); ob["DIRECT"] != nil {
+		t.Fatalf("direct: %v", ob["DIRECT"])
+	}
+	// Without it, nothing changes.
+	m := build(t, strings.Replace(fmt.Sprintf(y, ""), `proxy_server: ["tls://223.5.5.5"]`, "", 1), Options{})
+	if ob, server := resolvers(m); ob["A"] != nil || server != nil {
+		t.Fatalf("unset: %v %v", ob, server)
+	}
+}
