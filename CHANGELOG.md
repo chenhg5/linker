@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.7.2
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.2_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.2/Linker_v0.7.2_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.2_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.2/Linker_v0.7.2_macos.dmg)
+- **Android:** [`Linker_v0.7.2_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.2/Linker_v0.7.2_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.2_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.2_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.2_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.2_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.2_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.2_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.2_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes problems reported since v0.7.1 and adds a few things.
+
+- **Enhanced mode on Windows with IPv6 switched off (#372):** on computers where IPv6 is turned off (the `DisabledComponents` registry value, or unbound from network adapters), enhanced mode failed every time with "set ipv6 address: Element not found" and fell back to normal mode. Linker now starts it with IPv4 only, notes that in the events, and keeps to IPv4 until it restarts.
+- **Update check when GitHub's API says no (#353):** "could not check" often meant GitHub's limit for checks that don't sign in (`HTTP 403`), common on shared exit addresses. Linker now looks up the newest version on github.com's release pages when the API refuses, and the message says what really went wrong (rate limit, timeout, DNS). Versions older than this one can't get the fix by themselves: download this one once.
+- **Search settings:** a search box at the top of Settings finds a setting by name and takes you to it.
+- **More of Clash configs imported:** `proxy-providers` become subscriptions; `relay` groups become proxy chains (each line connects through the one before it), or stay manual groups with the reason when they can't; `dns.proxy-server-nameserver` is kept.
+- Linker's core could fail to start when another program took its internal stats port at that moment; it now moves to a free port and starts.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.2_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.2/Linker_v0.7.2_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.2_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.2/Linker_v0.7.2_macos.dmg)
+- **安卓：** [`Linker_v0.7.2_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.2/Linker_v0.7.2_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.2_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.2_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.2_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.2_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.2_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.2_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.2_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复 v0.7.1 以来大家反馈的问题，并加了几样东西。
+
+- **Windows 关闭 IPv6 时的增强模式（#372）：** 在关闭了 IPv6 的电脑上（注册表 `DisabledComponents`，或网卡上取消了 IPv6），增强模式每次都报「set ipv6 address: Element not found」并退回普通模式。现在 Linker 会只用 IPv4 启动增强模式，在事件里注明，直到重启前都保持 IPv4。
+- **GitHub 接口拒绝时也能检查更新（#353）：** 「无法检查」很多时候是 GitHub 对未登录请求的次数限制（`HTTP 403`），共用出口的线路上很常见。现在接口拒绝时，Linker 会改从 github.com 的发布页找最新版本，提示里也会写清真正的原因（限流、超时、DNS）。比这一版旧的版本自己拿不到这个修复，需要手动下载一次这一版。
+- **搜索设置：** 「设置」顶部有搜索框，按名称找到设置并跳过去。
+- **Clash 配置导入更多内容：** `proxy-providers` 导入为订阅；`relay` 组导入为代理链（每条线路经由前一条连接），做不到时保留为手动组并说明原因；保留 `dns.proxy-server-nameserver`。
+- 如果恰好有别的程序占用了 Linker 内核的统计端口，内核会启动失败；现在会换一个空闲端口启动。
+
 ## v0.7.1
 
 **Downloads.**
