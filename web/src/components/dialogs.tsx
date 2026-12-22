@@ -4,7 +4,7 @@ import { api, type ImportResult, type ProfileImportResult, type Status } from ".
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Modal, useToast } from "./ui";
-import { ProfileImportPreview } from "./ProfileImportPreview";
+import { ProfileImportPreview, takenByDefault } from "./ProfileImportPreview";
 import { isAutoGroup } from "../simple";
 
 // A single http(s) address pasted into the link box is almost always a
@@ -51,7 +51,10 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
     try {
       const result = format === "Surge" ? await api.importSurge(text,dry,override) : format === "Clash" ? await api.importClash(text,dry,override) : await api.importNodes(text,dry);
       const r: ImportResult = "proxies" in result ? {...result,format,imported:[],skipped:result.dropped} : result;
-      if (dry) {setPreview(r);if ("proxies" in result) setCounts(result);}
+      if (dry) {
+        if (!preview && "proxies" in result) setOverride((o) => [...new Set([...o, ...takenByDefault(result.settings)])]);
+        setPreview(r);if ("proxies" in result) setCounts(result);
+      }
       else {
         await refresh();
         const line = result.selected ? lineName(status, result.selected.member, t("home.auto")) : "";

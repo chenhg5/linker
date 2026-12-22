@@ -42,7 +42,7 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(c.Proxies) == 0 && len(c.ProxyGroups) == 0 {
+	if len(c.Proxies) == 0 && len(c.ProxyGroups) == 0 && len(c.ProxyProviders) == 0 {
 		return nil, nil, fmt.Errorf("clash config has no proxies or proxy-groups")
 	}
 	p := Default()
@@ -61,6 +61,13 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 		p.Mode = ModeDirect
 	}
 	known := map[string]bool{PolicyDirect: true, PolicyReject: true}
+	subs, swarns := clashProviders(c.ProxyProviders)
+	warns = append(warns, swarns...)
+	p.Subscriptions = subs
+	isSub := map[string]bool{}
+	for _, s := range subs {
+		isSub[s.Name] = true
+	}
 	via := map[string]string{}
 	for _, cp := range c.Proxies {
 		n, err := node.FromClash(cp)
@@ -84,9 +91,15 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 			known[name] = true
 		}
 	}
+	var relays []clashRelay
 	for _, g := range c.ProxyGroups {
 		cg := node.ClashProxy(g)
 		grp, gw := clashGroup(g)
+		if fmt.Sprint(g["type"]) == "relay" {
+			// Decided below, once every dialer-proxy is known.
+			relays = append(relays, clashRelay{at: len(p.Groups), warns: gw})
+			gw = nil
+		}
 		warns = append(warns, gw...)
 		name := grp.Name
 		for _, m := range stringList(cg["proxies"]) {
@@ -96,6 +109,13 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 				continue
 			}
 			grp.Proxies = append(grp.Proxies, m)
+		}
+		for _, u := range stringList(cg["use"]) {
+			if !isSub[u] {
+				warns = append(warns, ImportWarning{Item: "group " + name, Reason: fmt.Sprintf("proxy-provider %q dropped (not imported)", u)})
+				continue
+			}
+			grp.Use = append(grp.Use, u)
 		}
 		p.Groups = append(p.Groups, grp)
 	}
@@ -109,6 +129,13 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 			p.Via = map[string]string{}
 		}
 		p.Via[n] = d
+	}
+	nodes := map[string]bool{}
+	for _, e := range p.Proxies {
+		nodes[e.Node.Name] = true
+	}
+	for _, r := range relays {
+		warns = append(warns, r.chain(p, nodes)...)
 	}
 	providers := make([]string, 0, len(c.RuleProviders))
 	for name := range c.RuleProviders {
@@ -363,8 +390,8 @@ func dropMissingTables(p *Profile, warns *[]ImportWarning) {
 	}
 }
 
-// importClashDNS carries over hosts, dns.nameserver-policy and
-// dns.fake-ip-filter.
+// importClashDNS carries over hosts, dns.nameserver-policy,
+// dns.fake-ip-filter and dns.proxy-server-nameserver.
 func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 	var warns []ImportWarning
 	for _, kv := range yamlPairs(&c.Hosts) {
@@ -429,6 +456,18 @@ func importClashDNS(p *Profile, c *node.ClashConfig) []ImportWarning {
 			p.FakeIPFilter = append(p.FakeIPFilter, strings.TrimSpace(e))
 		}
 	}
+	for _, e := range c.DNS.ProxyServerNameserver {
+		// mihomo's options after # (#PROXY, #h3=true, ...) do not carry over.
+		addr, opts, _ := strings.Cut(strings.TrimSpace(e), "#")
+		if err := CheckDNSServer(addr); err != nil || strings.HasPrefix(addr, "dhcp://") {
+			warns = append(warns, ImportWarning{Item: "proxy-server-nameserver " + shownServers([]string{addr}), Reason: "not a DNS server Linker uses (udp, tcp, tls, https, quic, h3 or system)"})
+			continue
+		}
+		if opts != "" {
+			warns = append(warns, ImportWarning{Item: "proxy-server-nameserver " + shownServers([]string{addr}), Reason: "its options after # are not imported"})
+		}
+		p.DNS.ProxyServer = append(p.DNS.ProxyServer, addr)
+	}
 	return warns
 }
 
@@ -487,10 +526,63 @@ func clashGroup(g map[string]any) (Group, []ImportWarning) {
 	if f, ok := g["filter"].(string); ok && f != "" {
 		grp.Filter = f
 	}
-	if _, ok := g["use"]; ok {
-		warns = append(warns, ImportWarning{Item: "group " + name, Reason: "proxy-providers (use) are not imported; add them as subscriptions"})
-	}
 	return grp, warns
+}
+
+// clashRelay is a relay group (mihomo: the connection goes through its
+// proxies in order, the first one first), imported as a chain where it can
+// be: relay [A, B, C] becomes C via B and B via A, and the group a select
+// group of C alone, so rules naming it still work.
+type clashRelay struct {
+	at    int             // the group's index in Profile.Groups
+	warns []ImportWarning // clashGroup's, for the select fallback
+}
+
+// chain makes r a chain in p, or leaves it the select group clashGroup
+// made, with the reason, when its members are not all nodes (groups, a
+// provider, DIRECT), are too few, appear twice or already connect through
+// something (a dialer-proxy, or another relay).
+func (r clashRelay) chain(p *Profile, nodes map[string]bool) []ImportWarning {
+	g := &p.Groups[r.at]
+	fallback := func(why string) []ImportWarning {
+		for i := range r.warns {
+			r.warns[i].Reason += "; it is not imported as a chain: " + why
+		}
+		return r.warns
+	}
+	m := g.Proxies
+	switch {
+	case len(g.Use) > 0:
+		return fallback("it takes lines from a proxy-provider")
+	case len(m) < 2:
+		return fallback("it has fewer than two proxies")
+	}
+	seen := map[string]bool{}
+	for _, n := range m {
+		switch {
+		case !nodes[n]:
+			return fallback(fmt.Sprintf("%q is not a proxy", n))
+		case seen[n]:
+			return fallback(fmt.Sprintf("%q is in it twice", n))
+		case p.Via[n] != "":
+			return fallback(fmt.Sprintf("%q already connects through %q", n, p.Via[n]))
+		}
+		seen[n] = true
+	}
+	if p.Via == nil {
+		p.Via = map[string]string{}
+	}
+	for i := 1; i < len(m); i++ {
+		p.Via[m[i]] = m[i-1]
+	}
+	last := m[len(m)-1]
+	g.Proxies, g.Type, g.Filter = []string{last}, GroupSelect, ""
+	g.URL, g.Interval, g.Tolerance, g.Timeout = "", "", 0, 0
+	hops := make([]string, len(m))
+	for i, n := range m {
+		hops[i] = fmt.Sprintf("%q", n)
+	}
+	return []ImportWarning{{Item: "group " + g.Name, Reason: fmt.Sprintf("relay imported as a chain: %s, then the site; %q connects this way wherever it is used", strings.Join(hops, " → "), last)}}
 }
 
 // clashRuleSet converts a Clash rule-provider; a warning says why it

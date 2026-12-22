@@ -430,6 +430,11 @@ func (p *Profile) checkDNS(ruleSets map[string]bool) ([]HostEntry, []error) {
 			errs = append(errs, fmt.Errorf("dns.direct: %w", err))
 		}
 	}
+	for _, s := range p.DNS.ProxyServer {
+		if err := CheckDNSServer(s); err != nil {
+			errs = append(errs, fmt.Errorf("dns.proxy_server: %w", err))
+		}
+	}
 	for i, pol := range p.DNS.Policy {
 		kind, v := pol.SplitMatch()
 		switch {

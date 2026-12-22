@@ -165,6 +165,10 @@ type DNS struct {
 	// Direct resolvers used for direct traffic and resolving proxy servers.
 	// "system" means the operating system resolver.
 	Direct []string `yaml:"direct,omitempty" json:"direct,omitempty"`
+	// ProxyServer resolves the server names of lines (and only those),
+	// like mihomo's dns.proxy-server-nameserver: for when the direct
+	// resolver answers them wrongly. Empty: Direct does.
+	ProxyServer []string `yaml:"proxy_server,omitempty" json:"proxy_server,omitempty"`
 	// Hosts maps names to IP addresses or to another domain, like Surge's
 	// [Host] section. A key may be "*.example.com" (subdomains) or
 	// "+.example.com" (the domain and its subdomains).

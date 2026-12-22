@@ -26,6 +26,7 @@ test_url: https://www.gstatic.com/generate_204
 dns:
   remote: [https://1.1.1.1/dns-query]   # used for proxied traffic, via the final policy
   direct: [system]                      # system | udp/tcp/tls/https/quic/h3 addresses
+  # proxy_server: [https://223.5.5.5/dns-query]  # lines' server names only; default: direct
   hosts:                                # fixed answers, see DNS below
     router.lan: 192.168.1.1
   policy:                               # per-domain DNS servers, see DNS below
@@ -76,7 +77,7 @@ rules:
 
 ## Node types
 
-Nodes come from share links (`node import`, `uri:` entries), base64 subscription lists, Clash / mihomo YAML (subscriptions and `profile import-clash`) or explicit fields in `proxies:`. Linker never logs node secrets, and the API masks them (passwords, UUIDs, private keys, pre-shared keys) unless asked.
+Nodes come from share links (`node import`, `uri:` entries), base64 subscription lists, Clash / mihomo YAML (subscriptions and `profile import-clash`) or explicit fields in `proxies:`. A Clash configuration's `proxy-providers` with an http(s) URL become subscriptions on `profile import-clash`, so their lines stay up to date; file and inline providers are listed as not imported. Linker never logs node secrets, and the API masks them (passwords, UUIDs, private keys, pre-shared keys) unless asked.
 
 | Type | Share link | Clash `type` | Notes |
 |---|---|---|---|
@@ -155,6 +156,8 @@ A node's share link (`linker node share --name <node>`, the share button on the 
 ## DNS
 
 `dns.remote` resolves names that go through a line (its queries travel through the final policy); `dns.direct` resolves names that go direct and the proxy servers themselves. Only the first server of each is used for now.
+
+`dns.proxy_server` (optional, mihomo's `dns.proxy-server-nameserver`) resolves the lines' server names in place of `dns.direct`, for when the direct resolver answers them wrongly or not at all; nothing else uses it. It takes the same addresses as `dns.direct`. A line behind another line (`via`) is reached through that line, which resolves its name. In enhanced mode `system` is left to `dns.direct`, which already avoids asking the system resolver through the TUN interface.
 
 ### Hosts
 
@@ -306,7 +309,7 @@ The other places that name a line behave the same way:
 
 Writing still catches typos. A rule added or edited, a group, an override or a whole profile (`linker profile set`) that brings in a name that does not exist is refused as before. `profile set` and `profile check --file` accept a reference to a gone line only where the saved profile already has that same reference, so a profile fetched and put back unchanged still saves.
 
-Clash `load-balance` groups import as `load-balance` with their strategy (Clash's default, `consistent-hashing`, when none is set; `sticky-sessions` becomes `consistent-hashing` with a warning). A proxy's `dialer-proxy` imports into `via`.
+Clash `load-balance` groups import as `load-balance` with their strategy (Clash's default, `consistent-hashing`, when none is set; `sticky-sessions` becomes `consistent-hashing` with a warning). A proxy's `dialer-proxy` imports into `via`. A `relay` group (the connection goes through its proxies in order, the first one first) imports as a chain: `relay [A, B, C]` becomes `via` C → B and B → A, and the group a `select` group of C alone, so rules naming it still work. C then connects this way wherever it is used, which the import notes. A relay that cannot be a chain imports as a `select` group of its members, with a warning saying why: a member that is a group, `DIRECT` or `REJECT`, a proxy-provider (`use`), fewer than two proxies, a proxy listed twice, or a member that already connects through something (its `dialer-proxy`, or another relay).
 
 Clash names are accepted when importing (`REJECT-DROP`, `REJECT-TINYGIF` become `REJECT`). Unsupported Clash rule types such as `SCRIPT` are reported and dropped; `IP-ASN`, source ports, supported protocols and logical conditions are retained. `USER-AGENT` is reported with an explanation and alternatives. HTTP `rule-providers` are imported as `format: list` rule sets (`mrs` ones are reported and dropped).
 
@@ -761,6 +764,7 @@ the `override` field of the API, or the checkbox in the app. Keys that can be ta
 | `dns.direct` | | `dns-server` |
 | `dns.hosts` | `hosts` | `[Host]` addresses and aliases |
 | `dns.policy` | `dns.nameserver-policy` | `[Host]` `server:` entries |
+| `dns.proxy_server` | `dns.proxy-server-nameserver` | |
 | `listeners` | `listeners` | |
 
 For `dns.hosts` and `dns.policy` the result shows entry counts, for `listeners`

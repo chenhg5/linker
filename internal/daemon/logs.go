@@ -234,7 +234,7 @@ func (s *Service) updateLogSecrets() {
 			parts = append(parts, tokenURLParts(rs.URL)...)
 		}
 		parts = append(parts, tokenURLParts(s.prof.TestURL)...)
-		for _, d := range slices.Concat(s.prof.DNS.Remote, s.prof.DNS.Direct) {
+		for _, d := range slices.Concat(s.prof.DNS.Remote, s.prof.DNS.Direct, s.prof.DNS.ProxyServer) {
 			parts = append(parts, tokenURLParts(d)...)
 			parts = append(parts, dnsAccountID(d)...)
 		}

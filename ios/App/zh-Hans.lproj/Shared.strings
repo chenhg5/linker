@@ -302,6 +302,7 @@
 "imp.local.dns.direct" = "直连 DNS 服务器";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "按域名指定 DNS";
+"imp.local.dns.proxy_server" = "解析线路服务器的 DNS";
 "imp.local.fake_ip_filter" = "Fake IP 过滤";
 "imp.local.listeners" = "监听端口";
 "imp.local.mode" = "模式";

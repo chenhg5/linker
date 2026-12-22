@@ -52,8 +52,10 @@ const (
 	fakeIPTTL    = 30
 	TagDNSRemote = "dns-remote"
 	TagDNSDirect = core.TagDNSDirect
-	geoIPURL     = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-%s.srs"
-	geoSiteURL   = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-%s.srs"
+	// TagDNSProxyServer resolves lines' server names (dns.proxy_server).
+	TagDNSProxyServer = "dns-proxy-server"
+	geoIPURL          = "https://raw.githubusercontent.com/SagerNet/sing-geoip/rule-set/geoip-%s.srs"
+	geoSiteURL        = "https://raw.githubusercontent.com/SagerNet/sing-geosite/rule-set/geosite-%s.srs"
 )
 
 // TypeLoadBalance is Linker's own sing-box outbound type for load-balance
@@ -393,6 +395,17 @@ func (c *compiler) run() (*Result, error) {
 				nc.Endpoint["detour"] = v
 			default:
 				nc.Outbounds[len(nc.Outbounds)-1]["detour"] = v
+			}
+		}
+		if c.proxyServerDNS() {
+			// Lines' server names: dns.proxy_server. A hop behind another
+			// line is dialled by that line, which resolves the name.
+			for _, ob := range nc.Outbounds {
+				if host, ok := ob["server"].(string); ok && ob["detour"] == nil {
+					if _, err := netip.ParseAddr(host); err != nil {
+						ob["domain_resolver"] = TagDNSProxyServer
+					}
+				}
 			}
 		}
 		for _, ob := range nc.Outbounds {
@@ -1271,6 +1284,16 @@ func (c *compiler) dns() (obj, error) {
 	if ds == nil {
 		servers = dhcpWithFallback(TagDNSDirect)
 	}
+	if c.proxyServerDNS() {
+		if len(r.DNS.ProxyServer) > 1 {
+			c.warn("dns.proxy_server: only the first server is used for now")
+		}
+		ps, err := c.dnsServer(TagDNSProxyServer, r.DNS.ProxyServer[0])
+		if err != nil {
+			return nil, err
+		}
+		servers = append(servers, ps)
+	}
 	final := TagDNSDirect
 	if len(r.DNS.Remote) > 0 && r.Mode != profile.ModeDirect {
 		if len(r.DNS.Remote) > 1 {
@@ -1967,3 +1990,16 @@ func (c *compiler) ipv6Reject(extra ...obj) obj {
 // ipv6Off: IPv6 is turned off here. The phone apps have no IPv6 switch,
 // so ipv6: false (from a restored backup, say) does not apply there.
 func (c *compiler) ipv6Off() bool { return c.r.IPv6Off() && !c.mobile() }
+
+// proxyServerDNS says the config has a resolver of its own for lines'
+// server names (dns.proxy_server). The system resolver is left to
+// dns.direct in enhanced mode, where asking it would loop back into the
+// core.
+func (c *compiler) proxyServerDNS() bool {
+	ps := c.r.DNS.ProxyServer
+	if len(ps) == 0 {
+		return false
+	}
+	local := ps[0] == "system" || ps[0] == "local"
+	return !local || !((c.r.TUN || c.r.GatewayOn()) && !c.mobile())
+}

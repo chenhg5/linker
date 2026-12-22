@@ -823,6 +823,11 @@ type ClashImportResult struct {
 	// their lines join MainGroup so they stay selectable.
 	SubscriptionsJoin []string `json:"subscriptions_join,omitempty"`
 	MainGroup         string   `json:"main_group,omitempty"`
+	// SubscriptionsAdded are the config's proxy-providers (with an http or
+	// https URL), added as subscriptions under these names: Linker fetches
+	// them right after the import. A provider whose URL is already a
+	// subscription's uses that subscription instead.
+	SubscriptionsAdded []string `json:"subscriptions_added,omitempty"`
 	// Overrides are the profile's overrides: the import keeps them and
 	// applies them to the imported routing. Warnings say what of them
 	// no longer matches (or no longer fits) the result.

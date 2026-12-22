@@ -991,7 +991,7 @@ func (s *Service) Background(ctx context.Context) {
 			case <-t.C:
 				s.AutoUpdate(ctx)
 			case <-s.ruleKick:
-				s.fetchDueRuleSets(ctx)
+				s.AutoUpdate(ctx) // what is due: new subscriptions, pending rule data
 			}
 		}
 	})

@@ -11,6 +11,11 @@ const names = (xs: string[]) => xs.slice(0, 8).join(", ") + (xs.length > 8 ? ` +
 // subscriptions whose lines join the new main group.
 // override and onOverride, when given, let the person take some of the
 // config's settings of this computer; they are kept by default.
+// takenByDefault: settings to tick before the person chooses. A config's
+// DNS for line servers replaces nothing when this computer has none.
+export const takenByDefault = (settings?: ImportSetting[]) =>
+  (settings ?? []).filter((s) => s.key === "dns.proxy_server" && !s.current).map((s) => s.key);
+
 export function ProfileImportPreview({ result, override, onOverride }: { result: ProfileImportResult; override?: string[]; onOverride?: (keys: string[]) => void }) {
   const { t } = useT();
   const shown = (s: ImportSetting, v: string) =>
@@ -25,6 +30,7 @@ export function ProfileImportPreview({ result, override, onOverride }: { result:
       <div className="mt-2 space-y-0.5 text-muted">
         <div className="font-medium text-fg">{t("clash.replaces", { p: result.replaces.proxies, g: result.replaces.groups, r: result.replaces.rules })}</div>
         <div>{t("clash.keeps")}</div>
+        {!!result.subscriptions_added?.length && <div>{t("clash.subsAdded", { subs: result.subscriptions_added.join(", ") })}</div>}
         {!!result.subscriptions_join?.length && <div>{t("clash.subsJoin", { subs: result.subscriptions_join.join(", "), group: result.main_group ?? "" })}</div>}
         <div>{t("clash.restorePoint")}</div>
       </div>

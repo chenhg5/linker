@@ -80,6 +80,7 @@ socks_listen: 127.0.0.1:17892
 http_listen: 127.0.0.1:17893
 dns:
   remote: ["https://dns.google/dns-query"]
+  proxy_server: ["tls://223.5.5.5"]
   direct: ["223.5.5.5"]
   hosts:
     router.lan: 192.168.1.1
