@@ -2667,6 +2667,26 @@ async function interactions(browser, base, api, shots) {
     // #295: a policy group is created, renamed and deleted from the Policy
     // groups page; a rename lists what follows it; deleting a group a rule
     // uses is refused, naming the rule.
+    await step(page, problems, shots, "Devices: name a device, change it and clear it", async () => {
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const nameOf = async () => (await api("GET", "/v1/devices")).devices.find((d) => d.ip === "192.0.2.20")?.name || "";
+      try {
+        await go("devices");
+        const row = page.locator("main div.px-5.py-4", { hasText: "192.0.2.20" }).first();
+        const pencil = row.getByRole("button", { name: "Name this device" });
+        for (const name of ["Living room TV", "Bedroom TV", ""]) {
+          await pencil.click();
+          await row.getByRole("textbox", { name: "Name this device" }).fill(name);
+          await row.getByRole("button", { name: "Save", exact: true }).click();
+          await until(async () => (await nameOf()) === name, `named "${name}"`);
+          await until(async () => name === "" || (await row.innerText()).includes(name), "shown on the page");
+          if (ALL_SHOTS && name === "Bedroom TV") await page.screenshot({ path: path.join(shots, "device-named.png") });
+        }
+      } finally {
+        await api("PUT", "/v1/profile", { yaml: saved.yaml });
+      }
+    });
+
     await step(page, problems, shots, "Policy groups: groups inside groups open in place, and a line picked there is really used", async () => {
       const saved = await api("GET", "/v1/profile?secrets=true");
       const names = ["🇭🇰 HK 1", "🇭🇰 HK 2", "🇯🇵 JP 1", "🇯🇵 JP 2"];

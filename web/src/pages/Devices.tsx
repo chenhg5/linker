@@ -1,6 +1,6 @@
 import { GoneBadge } from "../components/GoneLine";
 import { useState } from "react";
-import { Check, ChevronDown, Copy, MonitorSmartphone, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Copy, MonitorSmartphone, Pencil, RefreshCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { api, type Device, type LAN, type GatewayPowerHold } from "../api";
 import { useApp } from "../state";
@@ -231,7 +231,7 @@ export default function Devices() {
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[28%] bg-fg/[0.06] text-muted"><MonitorSmartphone size={18} /></span>
-                <div className="min-w-0"><p className="break-all font-medium">{d.name || d.ip || d.mac}</p>{(d.name || d.mac) && <p className="select-text font-mono text-[12px] text-muted">{d.name ? d.ip : ""}{d.name && d.mac ? " · " : ""}{d.mac}</p>}<p className="mt-0.5 text-[11px] text-muted">{d.active ? t("devices.active", { n: d.active }) : t("devices.idle")}</p></div>
+                <div className="min-w-0"><p className="flex items-center gap-1.5 font-medium"><span className="break-all">{d.name || d.ip || d.mac}</span><button className="shrink-0 rounded p-0.5 text-muted hover:text-fg" aria-label={t("devices.name")} title={t("devices.name")} onClick={() => { setEditing(d.id ?? d.ip); setDeviceName(d.custom_name ? d.name ?? "" : ""); }}><Pencil size={12} /></button></p>{(d.name || d.mac) && <p className="select-text font-mono text-[12px] text-muted">{d.name ? d.ip : ""}{d.name && d.mac ? " · " : ""}{d.mac}</p>}<p className="mt-0.5 text-[11px] text-muted">{d.active ? t("devices.active", { n: d.active }) : t("devices.idle")}</p></div>
               </div>
               <div className="shrink-0 text-right"><div className="text-[12px] tabular-nums">↑ {bytes(d.up)} <span className="ml-2">↓ {bytes(d.down)}</span></div><p className="mt-1 text-[10px] text-muted">{t("devices.retained")}</p></div>
             </div>
@@ -245,7 +245,7 @@ export default function Devices() {
               <input className="field min-w-0 flex-1" aria-label={t("devices.name")} maxLength={80} value={deviceName} onChange={e=>setDeviceName(e.target.value)} />
               <button className="btn-primary" disabled={!!busy}>{t("devices.saveName")}</button>
               <button type="button" className="btn-ghost" onClick={()=>setEditing(undefined)}>{t("devices.cancelName")}</button>
-            </form> : <button className="btn-ghost mt-2" onClick={()=>{setEditing(d.id ?? d.ip);setDeviceName(d.name ?? "");}}>{t("devices.name")}</button>}
+            </form> : null}
             {d.route === "custom" && d.policy && <p className="mt-2 break-all text-[11px] text-muted">{t("devices.custom")}: {d.policy}</p>}
             {d.gone && <div className="mt-2"><GoneBadge gone={d.gone} /></div>}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
