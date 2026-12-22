@@ -152,6 +152,32 @@ func TestOldHelperMACFallbackSurvivesFlappingAndBatchesAdditions(t *testing.T) {
 	}
 }
 
+func TestOldHelperMACExpirationAfterLongIdleDoesNotReload(t *testing.T) {
+	s, _, starts := newStaleService(t, true, "old")
+	mac := "02:00:00:00:00:01"
+	ip := netip.MustParseAddr("198.51.100.20")
+	table := map[netip.Addr]string{ip: mac}
+	s.readNeighbors = func() (map[netip.Addr]string, error) { return table, nil }
+	if _, err := s.RouteDevice(api.DeviceRoute{MAC: mac, Via: "direct"}); err != nil {
+		t.Fatal(err)
+	}
+	before := *starts
+	for i := 1; i <= 6; i++ {
+		delete(table, ip)
+		s.refreshDeviceBindingsAt(s.deviceFallbackAt.Add(time.Duration(2*i) * time.Hour))
+		// An ordinary build must not accidentally drop retained bindings either.
+		_, _, cfg, err := s.build(s.prof)
+		if err != nil || !strings.Contains(string(cfg), ip.String()+"/32") {
+			t.Fatal("ordinary build lost an expired address", string(cfg), err)
+		}
+		table[ip] = mac
+		s.refreshDeviceBindingsAt(s.deviceFallbackAt.Add(time.Duration(2*i+1) * time.Hour))
+	}
+	if *starts != before || !slices.Equal(s.runDeviceFallback[mac], []string{ip.String() + "/32"}) {
+		t.Fatal("expiration or return after the rate window reloaded", s.runDeviceFallback)
+	}
+}
+
 func TestMACRowShowsEffectiveAddressRuleAndGoneMarker(t *testing.T) {
 	s, _ := newHistService(t)
 	ip := netip.MustParseAddr("198.51.100.20")
