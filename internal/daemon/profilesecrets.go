@@ -103,7 +103,7 @@ func nodeSecrets(n node.Node) []string {
 // encoded (ss userinfo in base64, a vmess JSON payload) and so cannot be
 // cut out, everything but the scheme and the #name is replaced.
 func maskURI(uri string) string {
-	n, err := node.ParseURI(uri)
+	n, err := node.ParseSavedURI(uri)
 	if err != nil {
 		return wholeMasked(uri, "")
 	}
@@ -133,7 +133,7 @@ func revealsSecret(s string, secrets []string) bool {
 			return true
 		}
 	}
-	if n, err := node.ParseURI(s); err == nil {
+	if n, err := node.ParseSavedURI(s); err == nil {
 		got := nodeSecrets(*n)
 		for _, x := range secrets {
 			for _, g := range got {
@@ -311,7 +311,7 @@ func entryName(e profile.ProxyEntry) string {
 	if e.Name != "" || e.URI == "" {
 		return e.Name
 	}
-	if n, err := node.ParseURI(e.URI); err == nil {
+	if n, err := node.ParseSavedURI(e.URI); err == nil {
 		return n.Name
 	}
 	if i := strings.LastIndex(e.URI, "#"); i >= 0 {
