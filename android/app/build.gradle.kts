@@ -65,8 +65,9 @@ android {
         compose = true
     }
     packaging {
-        // gomobile's libgojni.so is already stripped (-s -w).
-        jniLibs.useLegacyPackaging = false
+        // Compress gomobile's stripped libraries in the APK. Android extracts
+        // them at install time (more installed space, a smaller download).
+        jniLibs.useLegacyPackaging = true
     }
 }
 

@@ -250,6 +250,12 @@ scripts/android-aar.sh      gomobile bind -target android/arm64,android/amd64 -a
 - `arm64-v8a` for phones and `x86_64` for emulators and CI.
 - `armeabi-v7a` only if users ask; it adds about 30 MB to a universal APK.
 - Release APKs are split per ABI, plus one universal APK.
+- JNI libraries are compressed in the APK (`useLegacyPackaging = true`). The
+  `minSdk` stays 26; AGP supplies `extractNativeLibs` in the packaged manifest,
+  so Android extracts the libraries at install time. The source manifest
+  deliberately leaves that attribute to AGP. Downloads are smaller, while
+  installed size grows. CI checks the APK ZIP entries and packaged manifest,
+  then loads the library in the emulator VPN test.
 
 **Go**
 - Upstream gomobile at the same pinned `MOBILE_VERSION` as `scripts/ios-framework.sh`, added only for the build so `go.mod` stays as the desktop needs it.
