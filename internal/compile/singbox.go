@@ -179,6 +179,10 @@ type Options struct {
 	// identity capture. Values are the current source-host prefixes; an
 	// empty value is an explicit no-match, never an empty all-client rule.
 	DeviceMACFallback map[string][]string
+	// NoLimits leaves listeners' speed limits out (with a warning), for a
+	// core that does not read them (an older Linker Helper): such a core
+	// refuses the config they are in.
+	NoLimits bool
 	// LANGateway, in enhanced mode on a computer, serves LAN devices that
 	// use this computer as their gateway (see LANGateway).
 	LANGateway *LANGateway
@@ -513,6 +517,9 @@ func (c *compiler) run() (*Result, error) {
 	}
 	if len(exp) > 0 {
 		cfg["experimental"] = exp
+	}
+	if limits := c.limits(); len(limits) > 0 {
+		cfg[core.KeyLimits] = limits
 	}
 	c.res.Config = cfg
 	return c.res, nil

@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -19,20 +20,24 @@ import (
 
 type identityCore struct{ core.Core }
 
-func (identityCore) Name() string            { return "fixture" }
-func (identityCore) Version() string         { return "fixture" }
-func (identityCore) Running() bool           { return false }
-func (identityCore) DeviceMACIdentity() bool { return true }
-
-func TestDeviceIdentityCapabilityIsOptionalOnWire(t *testing.T) {
-	if !serve(t, Handler(identityCore{})).DeviceMACIdentity() {
-		t.Fatal("capability lost through RPC")
+func (identityCore) Name() string    { return "fixture" }
+func (identityCore) Version() string { return "fixture" }
+func (identityCore) Running() bool   { return false }
+func TestDeviceIdentityUsesOptionalHelperFeatures(t *testing.T) {
+	if !slices.Contains(serve(t, Handler(identityCore{})).HelperFeatures(), core.FeatureDeviceMAC) {
+		t.Fatal("device feature lost through RPC")
 	}
-	old := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_ = json.NewEncoder(w).Encode(map[string]any{"Revision": "same-or-other-revision"})
-	}))
-	if old.DeviceMACIdentity() {
-		t.Fatal("absent capability treated as supported")
+	for _, features := range [][]string{nil, {core.FeatureLimits}} {
+		old := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			info := map[string]any{"Revision": "same-or-other-revision"}
+			if features != nil {
+				info["Features"] = features
+			}
+			_ = json.NewEncoder(w).Encode(info)
+		}))
+		if slices.Contains(old.HelperFeatures(), core.FeatureDeviceMAC) {
+			t.Fatal("absent device feature treated as supported")
+		}
 	}
 }
 

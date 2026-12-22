@@ -46,7 +46,7 @@ Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以
 | 平台 | 安裝套件 | 使用方式 |
 | --- | --- | --- |
 | **macOS · Apple 晶片與 Intel** | `Linker_<version>_macos.dmg` | 開啟磁碟映像檔，將 Linker 拖入「應用程式」。亦提供通用版與各晶片版本的 ZIP。 |
-| **Windows · x64** | `Linker_<version>_windows_amd64.exe` | 執行桌面 App，需要 Microsoft WebView2。 |
+| **Windows · x64** | `Linker_<version>_windows_amd64.exe` | 直接開啟，這就是桌面 App（`.zip` 裡只有命令列工具）。需要 Microsoft WebView2，Windows 11 和多數 Windows 10 都內建；沒有時 Linker 會提示下載。 |
 | **Windows · ARM64** | `Linker_<version>_windows_arm64.exe` | ARM Windows 裝置使用此版本，需要 WebView2。 |
 | **Linux · x64 / ARM64（Debian、Ubuntu）** | `Linker_<version>_linux_<arch>.deb` | `sudo apt install ./Linker_<version>_linux_<arch>.deb`。包含 `linker` 命令列；更新透過新的安裝套件。 |
 | **Linux · x64 / ARM64（Fedora）** | `Linker_<version>_linux_<arch>.rpm` | `sudo dnf install ./Linker_<version>_linux_<arch>.rpm`。包含 `linker` 命令列；更新透過新的安裝套件。Fedora 上的增強模式尚未驗證。 |

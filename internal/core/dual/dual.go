@@ -94,6 +94,14 @@ func (d *Core) Remoted() bool {
 	return d.remote
 }
 
+// HelperFeatures are what the helper can do (core.HelperFeatures).
+func (d *Core) HelperFeatures() []string {
+	if v, ok := d.Remote.(interface{ HelperFeatures() []string }); ok {
+		return v.HelperFeatures()
+	}
+	return nil
+}
+
 // HelperRevision is the revision of the helper (internal/helperrev; ""
 // when it does not answer or predates revisions).
 func (d *Core) HelperRevision() string {
@@ -101,13 +109,6 @@ func (d *Core) HelperRevision() string {
 		return v.HelperRevision()
 	}
 	return ""
-}
-
-func (d *Core) HelperDeviceMACIdentity() bool {
-	if v, ok := d.Remote.(core.DeviceIdentity); ok {
-		return v.DeviceMACIdentity()
-	}
-	return false
 }
 
 // HelperLogs returns the ends of the Linker Helper's own logs; ErrNoHelper

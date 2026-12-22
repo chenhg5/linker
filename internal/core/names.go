@@ -9,6 +9,14 @@ const (
 	TagDNSIn     = "dns-in"
 	TagDNSDirect = "dns-direct"
 
+	// KeyLimits is the config's top-level key for listeners' speed limits
+	// (Limits): Linker's own, so the embedded core takes it out before
+	// sing-box reads the rest.
+	KeyLimits = "linker_limits"
+	// ListenerTagPrefix starts the inbound tag of a listener (the
+	// profile's extra proxy ports).
+	ListenerTagPrefix = "listener:"
+
 	// TUNIPv4Address and TUNIPv6Address identify Linker's own tunnel.
 	TUNIPv4Address = "172.19.0.1"
 	TUNIPv6Address = "fdfe:dcba:9876::1"
@@ -42,3 +50,29 @@ const (
 	// PolicyDirect is the DIRECT policy's name.
 	PolicyDirect = "DIRECT"
 )
+
+// FeatureLimits: the core reads KeyLimits. A Linker Helper lists what it
+// can do (HelperFeatures) in its info, so this Linker tests for the
+// feature, not for its own revision: an unrelated Helper change does not
+// switch a feature off.
+const FeatureLimits = "limits"
+
+// FeatureDeviceMAC captures passive neighbor identity before routing and tracking.
+const FeatureDeviceMAC = "device_mac"
+
+// MaxLimit is the highest Limit rate taken, in bytes per second: 100
+// Gbit/s, far above any real listener.
+const MaxLimit = 100_000_000_000 / 8
+
+// HelperFeatures are the features of this build's Helper.
+var HelperFeatures = []string{FeatureLimits, FeatureDeviceMAC}
+
+// Limit is a listener's speed limit in bytes per second, each direction
+// shared by all its connections (TCP and UDP); 0 is none. Down is toward
+// the client, Up from it. Under KeyLimits, by inbound tag; a listener
+// without a limit is listed with zeros, so a limit set later reaches its
+// open connections.
+type Limit struct {
+	Down int64 `json:"down,omitempty"`
+	Up   int64 `json:"up,omitempty"`
+}

@@ -43,6 +43,8 @@ func (r inProcessRemote) LinkerVersion() string { return version.Version }
 
 func (r inProcessRemote) HelperRevision() string { return helperrev.Revision }
 
+func (r inProcessRemote) HelperFeatures() []string { return core.HelperFeatures }
+
 // The optional interfaces the daemon and the app use (traffic, requests,
 // exit-IP probes, speed tests) are forwarded to the real core; embedding
 // core.Core alone would hide them.

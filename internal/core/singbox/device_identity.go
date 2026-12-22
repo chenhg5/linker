@@ -42,5 +42,3 @@ func bindDeviceIdentity(rules []adapter.Rule, lookup func(netip.Addr) (string, b
 }
 
 var _ adapter.Rule = (*deviceRule)(nil)
-
-func (c *Core) DeviceMACIdentity() bool { return c.platform == nil }

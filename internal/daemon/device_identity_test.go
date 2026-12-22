@@ -45,7 +45,11 @@ func TestMACDeviceDoesNotBorrowAnotherDHCPLeasesName(t *testing.T) {
 
 type capableDeviceHelper struct{ versionedHelperCore }
 
-func (capableDeviceHelper) HelperDeviceMACIdentity() bool { return true }
+func (capableDeviceHelper) HelperFeatures() []string { return []string{core.FeatureDeviceMAC} }
+
+type limitsOnlyDeviceHelper struct{ versionedHelperCore }
+
+func (limitsOnlyDeviceHelper) HelperFeatures() []string { return []string{core.FeatureLimits} }
 
 func TestOldHelperMACStartsWithoutRevisionGate(t *testing.T) {
 	s, revision, starts := newStaleService(t, true, "old")
@@ -72,7 +76,12 @@ func TestOldHelperMACStartsWithoutRevisionGate(t *testing.T) {
 	}
 	*revision = "old"
 	s.stopBackground() // the fixture swaps an otherwise immutable Core after joining its locator
-	s.core = capableDeviceHelper{s.core.(versionedHelperCore)}
+	legacy := s.core.(versionedHelperCore)
+	s.core = limitsOnlyDeviceHelper{legacy}
+	if _, _, _, err := s.build(s.prof); err != nil || s.builtDeviceFallback == nil {
+		t.Fatal("unrelated Helper feature enabled native MAC matching", err)
+	}
+	s.core = capableDeviceHelper{legacy}
 	_, _, cfg, err = s.build(s.prof)
 	if err != nil || s.builtDeviceFallback != nil || !strings.Contains(string(cfg), "source_mac_address") {
 		t.Fatal("capable different-revision Helper downgraded", err)
