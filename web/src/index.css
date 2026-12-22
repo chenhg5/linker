@@ -203,6 +203,61 @@ select,
   .field {
     @apply h-8 rounded-lg border border-line bg-panel px-3 text-[13px] outline-none focus:border-accent focus:ring-2 focus:ring-accent/20 placeholder:text-muted/70;
   }
+  /* A drop-down is a field with the app's own arrow, not the system's. The
+     list it opens stays the system's: it can leave the window and has type
+     to select. The arrow's grey reads on the panel in both themes. */
+  select.field {
+    appearance: none;
+    padding-right: 28px;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' fill='none' stroke='%2380808a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 4.5 3 3 3-3'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
+  }
+  select.field:disabled {
+    @apply opacity-50;
+  }
+  /* Checkbox and Radio (components/ui.tsx). The mark is a mask, so it takes
+     the theme's colour: bg on the accent, like a primary button. */
+  .check {
+    @apply relative inline-block h-4 w-4 shrink-0 cursor-pointer appearance-none rounded border border-muted/70 bg-panel align-middle transition-colors;
+  }
+  .check:hover:not(:disabled) {
+    @apply border-accent;
+  }
+  .check[type="radio"] {
+    @apply rounded-full;
+  }
+  .check:checked {
+    @apply border-accent bg-accent;
+  }
+  .check:disabled {
+    @apply cursor-not-allowed opacity-50;
+  }
+  .check:checked::after {
+    content: "";
+    @apply absolute inset-0 bg-bg;
+  }
+  .check[type="checkbox"]:checked::after {
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.4 7.3 2.4 2.4 4.8-5.2'/%3E%3C/svg%3E") center / 14px no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3.4 7.3 2.4 2.4 4.8-5.2'/%3E%3C/svg%3E") center / 14px no-repeat;
+  }
+  .check[type="radio"]:checked::after {
+    inset: 4px;
+    border-radius: 9999px;
+  }
+  /* Forced colours (Windows high contrast) drop backgrounds: use the
+     system's own controls there. */
+  @media (forced-colors: active) {
+    .check,
+    select.field {
+      appearance: auto;
+      background-image: none;
+    }
+    .check::after {
+      display: none;
+    }
+  }
   .label {
     @apply text-[11px] font-semibold uppercase tracking-wide text-muted;
   }

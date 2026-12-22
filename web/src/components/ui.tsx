@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { LinkerError } from "../api";
@@ -19,6 +19,19 @@ export function Switch({ on, onChange, disabled, label }: { on: boolean; onChang
       <span className={`absolute top-[2px] h-[18px] w-[18px] rounded-full bg-white shadow transition-all ${on ? "left-[18px]" : "left-[2px]"}`} />
     </button>
   );
+}
+
+type CheckProps = Omit<InputHTMLAttributes<HTMLInputElement>, "type">;
+
+// Checkbox and Radio are the real inputs drawn in the house style (.check
+// in index.css), so labels, the keyboard and screen readers work as they
+// always do. Put them inside a <label>, or give them an aria-label.
+export function Checkbox({ className = "", ...rest }: CheckProps) {
+  return <input type="checkbox" className={`check ${className}`} {...rest} />;
+}
+
+export function Radio({ className = "", ...rest }: CheckProps) {
+  return <input type="radio" className={`check ${className}`} {...rest} />;
 }
 
 export function Segmented<T extends string>({
