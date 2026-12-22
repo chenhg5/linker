@@ -1567,7 +1567,11 @@ func init() {
 					}
 				}
 				fmt.Fprintf(w, "gateway mode: %s\n", state)
-				for name, p := range map[string]*api.GatewayPowerHold{"idle sleep": g.KeepAwake, "closed-lid sleep": g.KeepLidAwake} {
+				for _, hold := range []struct {
+					name string
+					p    *api.GatewayPowerHold
+				}{{"idle sleep", g.KeepAwake}, {"closed-lid sleep", g.KeepLidAwake}} {
+					name, p := hold.name, hold.p
 					if p != nil {
 						fmt.Fprintf(w, "  %s: enabled=%t held=%t reason=%s %s\n", name, p.Enabled, p.Held, p.Reason, p.Detail)
 					}

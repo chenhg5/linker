@@ -88,6 +88,9 @@ func (m *LidManager) Acquire() (*LidLease, error) {
 		if err = m.sys.Write(true); err != nil {
 			return nil, errors.Join(err, m.restore())
 		}
+		if now, err := m.sys.Read(); err != nil || !now {
+			return nil, errors.Join(errors.New("system did not confirm sleep was disabled"), err, m.restore())
+		}
 		l.state.Held = true
 	}
 	m.lease = l
@@ -141,7 +144,15 @@ func (m *LidManager) restore() error {
 			return fmt.Errorf("restoring sleep: %w", err)
 		}
 	}
-	return os.Remove(p) // An external change back to off is preserved.
+	if now, err := m.sys.Read(); err != nil {
+		return err
+	} else if now {
+		return errors.New("system did not confirm sleep recovery; retaining record")
+	}
+	if err := os.Remove(p); err != nil {
+		return err
+	}
+	return syncDirectory(m.dir) // An external change back to off is preserved.
 }
 
 func (m *LidManager) save(r lidRecord) error {
