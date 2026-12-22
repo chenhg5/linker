@@ -9,6 +9,8 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"maps"
+
 	"github.com/sagernet/sing-box/common/trafficcontrol"
 	"sync"
 	"sync/atomic"
@@ -48,10 +50,11 @@ type Core struct {
 	// logRank is the least important log level passed to sink.
 	logRank atomic.Int32
 	// limits are the listeners' speed limits (limit.go); runConfig is the
-	// running config without them, so a config that changes only the
+	// running config without them (canonical), so a config that changes only the
 	// limits keeps the box and its connections.
 	limits    *limits
 	runConfig []byte
+	runLimits map[string]core.Limit
 	// probeTest is set by tests only (probe.go).
 	probeTest *probeHook
 }
@@ -145,15 +148,18 @@ func (c *Core) Start(config []byte) error {
 	if err != nil {
 		return err
 	}
+	same := canonical(rest)
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.limits == nil {
 		c.limits = newLimits()
 	}
-	if c.box != nil && bytes.Equal(rest, c.runConfig) {
+	if c.box != nil && bytes.Equal(same, c.runConfig) && !maps.Equal(lims, c.runLimits) {
 		// Only the limits changed: open connections keep going, at the
-		// new rates.
+		// new rates. The same config with the same limits still restarts:
+		// it is how Linker starts afresh after a network change.
 		c.limits.setAll(lims)
+		c.runLimits = lims
 		return nil
 	}
 	ctx, cancel := context.WithCancel(c.baseContext())
@@ -189,7 +195,7 @@ func (c *Core) Start(config []byte) error {
 		return fmt.Errorf("sing-box start: %w", err)
 	}
 	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx, c.notes = b, cancel, controllerFrom(opts), totals, newClosedLog(), ctx, notes
-	c.runConfig = rest
+	c.runConfig, c.runLimits = same, lims
 	return nil
 }
 
@@ -206,7 +212,7 @@ func (c *Core) stopLocked() error {
 	}
 	err := c.box.Close()
 	c.cancel()
-	c.box, c.cancel, c.ctrl, c.runConfig = nil, nil, nil, nil
+	c.box, c.cancel, c.ctrl, c.runConfig, c.runLimits = nil, nil, nil, nil, nil
 	return err
 }
 

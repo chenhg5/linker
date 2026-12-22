@@ -3,6 +3,7 @@ package singbox
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"sync"
@@ -14,6 +15,7 @@ import (
 	N "github.com/sagernet/sing/common/network"
 	"github.com/sagernet/sing/protocol/socks"
 
+	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
 )
 
@@ -356,5 +358,40 @@ func TestBucketTakeWithin(t *testing.T) {
 	}
 	if d, ok := b.takeWithin(1, maxUDPDelay); !ok || d > 101*time.Millisecond {
 		t.Fatalf("a dropped packet was counted: %v %v", d, ok)
+	}
+}
+
+// TestSameConfigRestarts: only a change of the limits alone keeps the box.
+// The very same config starts it afresh, as Linker does after a network
+// change; so does the same config when no listener has a limit.
+func TestSameConfigRestarts(t *testing.T) {
+	port, extra := freePort(t), freePort(t)
+	cfg := func(limit string) []byte {
+		return compileProfile(t, fmt.Sprintf("mode: rule\nlisten: 127.0.0.1:%d\nlisteners:\n  - {name: a, type: socks, listen: \"127.0.0.1:%d\"%s}\nrules:\n  - MATCH,DIRECT\n",
+			port, extra, limit), compile.Options{})
+	}
+	capped, other, plain := cfg(", limit: {down: 5}"), cfg(", limit: {down: 9}"), cfg("")
+	c := New()
+	defer c.Stop()
+	start := func(b []byte) any {
+		t.Helper()
+		if err := c.Start(b); err != nil {
+			t.Fatal(err)
+		}
+		return c.box
+	}
+	first := start(capped)
+	if start(capped) == first {
+		t.Error("the same config with the same limits did not restart")
+	}
+	second := c.box
+	if start(other) != any(second) {
+		t.Error("a change of the limit alone restarted")
+	}
+	if start(plain) != any(second) {
+		t.Error("removing the limit alone restarted")
+	}
+	if start(plain) == any(second) {
+		t.Error("the same config without limits did not restart")
 	}
 }

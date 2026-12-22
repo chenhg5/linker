@@ -66,6 +66,20 @@ func splitLimits(config []byte) ([]byte, map[string]core.Limit, error) {
 	return rest, limits, nil
 }
 
+// canonical is config with its top level's keys sorted and no extra
+// space, to compare configs: taking the limits out rewrites it that way.
+func canonical(config []byte) []byte {
+	var top map[string]json.RawMessage
+	if json.Unmarshal(config, &top) != nil {
+		return config
+	}
+	b, err := json.Marshal(top)
+	if err != nil {
+		return config
+	}
+	return b
+}
+
 // bucket is one direction of one listener: a token bucket that may go
 // into debt.
 type bucket struct {

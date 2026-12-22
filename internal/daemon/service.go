@@ -1089,10 +1089,6 @@ func (s *Service) effectiveProfile(p *profile.Profile) *profile.Profile {
 	return c
 }
 
-// helperState is "ready", "outdated" (answering, but of another Helper
-// revision, internal/helperrev: installing again upgrades it), "missing" (enhanced mode
-// possible, helper not answering) or "" (not available in this build).
-// Callers hold s.mu.
 // hasLimits says whether a listener of p has a speed limit.
 func hasLimits(p *profile.Profile) bool {
 	return slices.ContainsFunc(p.Listeners, func(l profile.Listener) bool { return l.Limit.Any() })
@@ -1106,6 +1102,10 @@ func (s *Service) helperHas(feature string) bool {
 	return ok && slices.Contains(v.HelperFeatures(), feature)
 }
 
+// helperState is "ready", "outdated" (answering, but of another Helper
+// revision, internal/helperrev: installing again upgrades it), "missing" (enhanced mode
+// possible, helper not answering) or "" (not available in this build).
+// Callers hold s.mu.
 func (s *Service) helperState() string {
 	sw, ok := s.core.(switcher)
 	if !ok {
