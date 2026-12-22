@@ -178,6 +178,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Subscribe to a rule list; update; remove | `linker rulelist add/update/remove` | `add_rule_list` / `update_rule_lists` / `remove_rule_list` |
 | Downloaded rule sets and GeoIP/GeoSite data: when updated, size, last error; update now (a failed download keeps the old copy) | `linker ruleset list`, `linker ruleset update [--name …] [--dry-run]` | `list_rule_sets` / `update_rule_sets` |
 | Add, replace, rename or remove a policy group | `linker group set/rename/remove`, `linker group config` | `set_group` (`old_name` renames) / `remove_group`, `group_config` |
+| Give the main group an automatic "fastest line" group when it has none | `linker group add-auto` | `add_auto_group` |
 | Chain a node through another | `linker node via --name A --via B` | `set_node_via` |
 | Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |
 | Import nodes (links, base64, Clash YAML) | `linker node import --text "vless://..."` | `import_nodes` |

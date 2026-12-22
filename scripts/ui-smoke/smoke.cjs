@@ -609,6 +609,47 @@ async function sweep(browser, base, theme, width, shots) {
       await page.getByRole("switch").first().waitFor();
       if (await page.getByRole("switch", { name: "Hide the Dock icon when the window is closed", exact: true }).count()) throw new Error("shown off macOS");
     });
+    current = "Lines: add an automatic group";
+    await step(page, problems, shots, `Lines › Automatic (fastest) › Add, for a main group without one (${theme}, ${width})`, async () => {
+      // The fixture's Proxy has two lines and no automatic member, as an
+      // imported Clash config often has: the card offers one, and adding
+      // it puts a url-test group of those lines first, without choosing it.
+      // The API through the page, which carries the session (UI_SMOKE_WEB).
+      const api = async (method, p, body) => {
+        const r = await page.request.fetch(base + p, { method, headers: { Origin: base }, data: body });
+        if (!r.ok()) throw new Error(`${method} ${p}: ${r.status()} ${await r.text()}`);
+        return r.json();
+      };
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const proxy = async () => (await api("GET", "/v1/status")).groups.find((x) => x.name === "Proxy");
+      try {
+        const before = (await proxy()).selected;
+        await page.goto(`${base}/#locations`);
+        await page.reload();
+        const card = page.locator("main [data-auto-add]");
+        await card.waitFor();
+        if (!(await card.innerText()).includes("Automatic (fastest)")) throw new Error(`card: ${await card.innerText()}`);
+        const sideways = await overflow(page);
+        if (sideways.length) throw new Error(sideways.join("; "));
+        await page.screenshot({ path: path.join(shots, `lines-auto-add-${theme}-${width}.png`) });
+        const add = card.getByRole("button", { name: "Add an automatic group (fastest line)", exact: true });
+        if ((await add.innerText()).trim() !== "Add") throw new Error(`button: ${await add.innerText()}`);
+        await add.click();
+        await until(async () => (await proxy())?.members[0] === "Auto", "Auto first in Proxy");
+        const cfg = (await api("GET", "/v1/groups/config")).groups.find((g) => g.name === "Auto");
+        if (!cfg || cfg.type !== "url-test" || (cfg.proxies || []).join(",") !== "Tokyo 01,US West" || cfg.url || cfg.interval) throw new Error(`Auto: ${JSON.stringify(cfg)}`);
+        if ((await proxy()).selected !== before) throw new Error(`the choice moved from ${before} to ${(await proxy()).selected}`);
+        // The offer gives way to the usual Automatic card, not chosen.
+        await until(async () => (await card.count()) === 0, "the offer gone");
+        const auto = page.locator("main button").filter({ hasText: "Automatic (fastest)" });
+        await auto.first().waitFor();
+        await page.screenshot({ path: path.join(shots, `lines-auto-added-${theme}-${width}.png`) });
+      } finally {
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" }).catch(() => {});
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+      }
+    });
     current = "Global shortcut settings (desktop API fixture)";
     await step(page, problems, shots, `Global shortcuts: edit, conflict, clear and unsupported (${theme}, ${width})`, async () => {
       // Only the desktop API is simulated. This verifies UI behavior, not OS
@@ -2092,6 +2133,50 @@ async function interactions(browser, base, api, shots) {
         await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
         await page.getByText("Link copied. It contains the subscription's access token", { exact: false }).waitFor();
         if ((await page.evaluate(() => navigator.clipboard.readText())) !== subURL) throw new Error("the clipboard does not hold the subscription's full address");
+        // The address is fetched on click, but the clipboard write must start
+        // within the click: WebKit (the macOS app) refuses a write after an
+        // await, so the app said "Could not copy the link" every time.
+        // Chromium would allow a late write, so this checks the order: with
+        // the address request held, the write is already under way; once it
+        // answers, the clipboard holds the address. A failed request shows
+        // its own error, not a copy failure.
+        const secrets = (u) => u.pathname === "/v1/subscriptions" && u.searchParams.get("secrets") === "true";
+        await page.evaluate(async () => {
+          await navigator.clipboard.writeText("");
+          window.__clipCalls = [];
+          const c = navigator.clipboard;
+          for (const fn of ["write", "writeText"]) {
+            const orig = c[fn].bind(c);
+            c[fn] = (...a) => (window.__clipCalls.push(fn), orig(...a));
+          }
+        });
+        let callsWhileHeld;
+        const holdSecrets = async (route) => {
+          await sleep(800); // well past the click; the answer cannot have come
+          callsWhileHeld = await page.evaluate(() => [...window.__clipCalls]);
+          await route.continue();
+        };
+        await page.route(secrets, holdSecrets);
+        try {
+          await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
+          await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === subURL, "the slow address on the clipboard");
+          if (!callsWhileHeld?.includes("write")) throw new Error(`the clipboard write waited for the address (calls while held: ${JSON.stringify(callsWhileHeld)})`);
+        } finally {
+          await page.unroute(secrets, holdSecrets);
+        }
+        const failSecrets = (route) => route.fulfill({ status: 409, json: { error: "conflict", message: "Smoke: the profile is being changed", retryable: true } });
+        await page.route(secrets, failSecrets);
+        try {
+          await card.getByRole("button", { name: "Copy link of Smoke Ovr" }).click();
+          await page.locator("[data-toast=error]", { hasText: "Smoke: the profile is being changed" }).waitFor();
+          if (await page.getByText("Could not copy the link").count()) throw new Error("a failed request reads as a copy failure");
+        } finally {
+          await page.unroute(secrets, failSecrets);
+        }
+        // That refused request is the point: the browser logs it.
+        const rest = problems.filter((p) => !/status of 409 \(Conflict\)/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
         // QR code: a warning first, the code only after a click, never the
         // address as text; closing the dialog drops it.
         await card.getByRole("button", { name: "Show QR code of Smoke Ovr" }).click();
