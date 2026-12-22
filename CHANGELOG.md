@@ -1,5 +1,27 @@
 # Changelog
 
+## v0.5.4
+
+**Downloads.** `Linker_v0.5.4_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.5.4_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.5.4_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.5.4_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.5.4_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.5.4_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.5.4_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release keeps Linker working when your provider drops or renames a line that you chose for an app, a site or a device.
+
+- **A line that disappears no longer stops Linker:** when a subscription dropped a line that one of your rules named, updating the subscription failed, and once Linker was stopped it could not start again until the rule was fixed. The rule now stays as you wrote it, and its traffic goes to the main group (usually Proxy) until the line is back. If the main group has no line left, the traffic is blocked rather than sent out directly.
+- **You can see it:** the Apps, Sites, Devices and Rules pages mark such an entry "Line gone, using Proxy", and the subscription update, `linker status` and `linker profile check` name the rule and the missing line.
+- **Lines that connect through another line:** when the line in between disappears, the line that uses it stops connecting until it is back, so its server never sees your own address.
+- `linker route explain` takes `--src-ip`, to ask what a device's traffic would use.
+
+**中文**
+
+**下载。** `Linker_v0.5.4_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.5.4_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.5.4_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.5.4_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.5.4_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.5.4_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.5.4_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版解决了机场下架或改名线路后 Linker 出错的问题：你给应用、网站或设备单独选过的线路没了，Linker 也能照常工作。
+
+- **线路消失不再让 Linker 停摆：** 以前订阅里少了某条规则指定的线路，更新订阅会失败；Linker 停掉后也无法再启动，要先改掉那条规则。现在规则保持原样，流量先走主策略组（一般是 Proxy），线路回来后自动恢复。如果主策略组里也没有线路了，流量会被拦截，不会变成直连。
+- **看得到：** 应用、网站、设备和规则页会在这一项上标出「线路已失效，暂走 Proxy」；更新订阅、`linker status` 和 `linker profile check` 也会写明是哪条规则、少了哪条线路。
+- **经另一条线路连接的线路：** 中间那条线路消失后，这条线路会停止连接，直到它回来，不会让服务器看到你自己的地址。
+- `linker route explain` 新增 `--src-ip`，可以查询某台设备的流量会走哪里。
+
 ## v0.5.3
 
 **Downloads.** `Linker_v0.5.3_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.5.3_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.5.3_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.5.3_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.5.3_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.5.3_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.5.3_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
