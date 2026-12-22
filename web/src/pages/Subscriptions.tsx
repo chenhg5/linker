@@ -1,15 +1,16 @@
-import { changeText, reasonText } from "../errors";
+import { reasonText } from "../errors";
 import { useState } from "react";
 import { Layers, Link, Loader2, Plus, QrCode, RefreshCw, Rss, SlidersHorizontal, Trash2 } from "lucide-react";
-import { OverridesDialog, OverridesLink, SCOPE_ALL, subScope } from "../components/Overrides";
-import { api, type Subscription } from "../api";
+import { OverridesDialog, OverridesLink, SCOPE_ALL, subScope, useUndoToast } from "../components/Overrides";
+import { api, type Change, type Subscription } from "../api";
 import { useApp } from "../state";
-import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
+import { Empty, Modal, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { AddSubscriptionDialog } from "../components/dialogs";
 import { PlanBar } from "../components/SubPlan";
 import { SubscriptionEditor } from "../components/SubscriptionEditor";
 import { useT, type T } from "../i18n";
 import { copyText } from "../clipboard";
+import { subsChanged } from "../subs";
 import { SubscriptionQR } from "../components/SubscriptionQR";
 
 function ago(t: T, iso?: string) {
@@ -30,6 +31,40 @@ function maskURL(u: string) {
   }
 }
 
+// DeleteSubscription asks first and says how many lines go with it.
+function DeleteSubscription({ sub, onClose, onDone }: { sub: Subscription; onClose: () => void; onDone: (ch: Change) => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      onDone(await api.removeSubscription(sub.name));
+    } catch (e) {
+      toast.fail(e);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={t("subdel.title", { name: sub.name })}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn-ghost" onClick={onClose}>
+            {t("share.cancel")}
+          </button>
+          <button className="btn bg-bad text-white hover:bg-bad/90" disabled={busy} onClick={remove} data-delete-confirm>
+            {t("loc.del.confirm")}
+          </button>
+        </>
+      }
+    >
+      <p className="text-[13px]">{sub.nodes > 0 ? t("subdel.lines", { n: sub.nodes }) : t("subdel.none")}</p>
+    </Modal>
+  );
+}
+
 export default function Subscriptions() {
   const { refresh } = useApp();
   const toast = useToast();
@@ -39,6 +74,14 @@ export default function Subscriptions() {
   const [updating, setUpdating] = useState<string>();
   const [editing, setEditing] = useState<Subscription>();
   const [qr, setQR] = useState<string>();
+  const [deleting, setDeleting] = useState<Subscription>();
+  // Something changed: this page, the app's status and the sidebar's dot.
+  const changed = () => {
+    reload();
+    refresh();
+    subsChanged();
+  };
+  const undoToast = useUndoToast(changed, { hint: t("subdel.undoHint"), failed: t("subdel.undoFailed") });
   const ovr = usePoll(api.overrides, 10000);
   const [scope, setScope] = useState<string>();
   const overrides = ovr.data?.overrides ?? [];
@@ -69,8 +112,7 @@ export default function Subscriptions() {
       toast.fail(e);
     } finally {
       setUpdating(undefined);
-      reload();
-      refresh();
+      changed();
     }
   };
 
@@ -159,15 +201,7 @@ export default function Subscriptions() {
               className="btn-icon"
               aria-label={t("sub.delete", { name: s.name })}
               title={t("sub.delete", { name: s.name })}
-              onClick={async () => {
-                try {
-                  toast.ok(changeText(await api.removeSubscription(s.name), t));
-                  reload();
-                  refresh();
-                } catch (e) {
-                  toast.fail(e);
-                }
-              }}
+              onClick={() => setDeleting(s)}
             >
               <Trash2 size={14} />
             </button>
@@ -175,14 +209,24 @@ export default function Subscriptions() {
         ))}
       </div>
       {qr && <SubscriptionQR name={qr} onClose={() => setQR(undefined)} />}
+      {deleting && (
+        <DeleteSubscription
+          sub={deleting}
+          onClose={() => setDeleting(undefined)}
+          onDone={(ch) => {
+            setDeleting(undefined);
+            changed();
+            undoToast(ch);
+          }}
+        />
+      )}
       {editing && (
         <SubscriptionEditor
           sub={editing}
           onClose={() => setEditing(undefined)}
           onDone={() => {
             setEditing(undefined);
-            reload();
-            refresh();
+            changed();
           }}
         />
       )}
@@ -205,8 +249,7 @@ export default function Subscriptions() {
           onClose={() => setAdding(false)}
           onDone={() => {
             setAdding(false);
-            reload();
-            refresh();
+            changed();
           }}
         />
       )}

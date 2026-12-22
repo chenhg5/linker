@@ -298,6 +298,15 @@ optional small button. See [§1.4](#14-how-state-and-actions-are-expressed).
 The sidebar repeats it at 6 px dot / 11.5 px text under the logo; phones
 need no repeat outside Home.
 
+### Sidebar dot
+
+A 6 px `warn` dot on a sidebar entry (on Advanced while it is folded) says
+that something behind it needs a look. The reason is its tooltip and read by
+screen readers. Only for problems that last and that the person can act on;
+today: a subscription expired or expiring, out of or low on data, or failing
+to update three times in a row. It goes away with the problem. It is not an
+unread count, and there is nothing to dismiss.
+
 ### Buttons
 
 | Kind | Desktop | Phones | Use |
