@@ -256,7 +256,8 @@ export default function Policies() {
                       {n.source === "profile" && !n.added_by && (
                         <button
                           className="btn-icon opacity-0 group-hover:opacity-100"
-                          aria-label={`Remove ${n.name}`}
+                          aria-label={t("loc.del.one", { name: n.name })}
+                          title={t("loc.del.one", { name: n.name })}
                           onClick={async () => {
                             try {
                               toast.ok(changeText(await api.removeNodes([n.name]), t));

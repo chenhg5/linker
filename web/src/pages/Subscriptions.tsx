@@ -154,7 +154,8 @@ export default function Subscriptions() {
             </button>
             <button
               className="btn-icon"
-              aria-label={`Remove ${s.name}`}
+              aria-label={t("sub.delete", { name: s.name })}
+              title={t("sub.delete", { name: s.name })}
               onClick={async () => {
                 try {
                   toast.ok(changeText(await api.removeSubscription(s.name), t));
