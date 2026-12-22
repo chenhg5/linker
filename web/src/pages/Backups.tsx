@@ -19,7 +19,7 @@ import {
 import { useApp } from "../state";
 import { dateLocale, useT } from "../i18n";
 import { bytes } from "../format";
-import { PageHeader, usePoll, useToast } from "../components/ui";
+import { Checkbox, PageHeader, usePoll, useToast } from "../components/ui";
 import { MigrationDialog } from "../components/MigrationDialog";
 import { AutoBackupCard } from "../components/AutoBackupCard";
 import { WebDAVCard } from "../components/WebDAVCard";
@@ -356,8 +356,7 @@ export default function Backups() {
             <button className="btn-ghost" disabled={busy} onClick={() => setMigration(true)}>{t("migration.entry")}</button>
           </div>
           <label className="flex cursor-pointer items-start gap-2.5 text-[12px]">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={secrets}
               disabled={busy}
               onChange={(e) => {
@@ -365,17 +364,16 @@ export default function Backups() {
                 // Credentials leave this computer encrypted unless turned off.
                 if (e.target.checked) setEncrypt(true);
               }}
-              className="mt-0.5 accent-[rgb(var(--accent))]"
+              className="mt-0.5"
             />
             <span>{t("backup.include")}</span>
           </label>
           <label className="flex cursor-pointer items-start gap-2.5 text-[12px]">
-            <input
-              type="checkbox"
+            <Checkbox
               checked={encrypt}
               disabled={busy}
               onChange={(e) => setEncrypt(e.target.checked)}
-              className="mt-0.5 accent-[rgb(var(--accent))]"
+              className="mt-0.5"
               data-backup-encrypt
             />
             <span>
@@ -387,7 +385,7 @@ export default function Backups() {
             <div className="space-y-2 pl-6">
               {savedSet && (
                 <label className="flex cursor-pointer items-center gap-2 text-[12px]">
-                  <input type="checkbox" checked={useSaved} disabled={busy} onChange={(e) => setUseSaved(e.target.checked)} className="accent-[rgb(var(--accent))]" />
+                  <Checkbox checked={useSaved} disabled={busy} onChange={(e) => setUseSaved(e.target.checked)} />
                   {t("backup.useSaved")}
                 </label>
               )}

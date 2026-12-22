@@ -318,6 +318,16 @@ state, never on Home.
 (Enhanced mode, Open at login). **Never** as the control that turns Linker
 on or off, and never bigger than the platform's standard switch.
 
+### Checkbox, radio and drop-down
+
+`Checkbox` and `Radio` from `components/ui.tsx`, never a bare `<input>`: 16 px,
+radius 4 (radio: round), `panel` fill with a `muted` border; checked = accent
+fill with a `bg` mark, the usual focus ring, 50% when disabled. They sit in a
+`<label>`, so the words are part of the target. A checkbox picks items in a
+list or an option of a form; a setting that applies at once is a switch. A
+drop-down is `<select className="field">`: our field and arrow, the system's
+list.
+
 ### Segmented control
 
 A `fg`/6% track with 2 px padding, segments 28 px tall (13 px medium); the

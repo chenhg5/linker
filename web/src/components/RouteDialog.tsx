@@ -4,7 +4,7 @@ import { api, type Connection, type Explanation } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { appName, processRuleName, siteOf } from "../format";
-import { Modal, useToast } from "./ui";
+import { Checkbox, Modal, useToast } from "./ui";
 
 type Scope = "app" | "site";
 
@@ -115,7 +115,7 @@ export function RouteDialog({ conn, onClose, onDone }: { conn: Connection; onClo
           {scope === "app" && <div className="mt-1 text-[11px] text-muted">{t("route.appHint")}</div>}
         </div>
         <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" checked={now} onChange={(e) => setNow(e.target.checked)} />
+          <Checkbox checked={now} onChange={(e) => setNow(e.target.checked)} />
           {t("route.reconnect")}
         </label>
       </div>
