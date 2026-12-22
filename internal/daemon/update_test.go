@@ -45,7 +45,7 @@ func TestUpdateCheckDownloadInstall(t *testing.T) {
 
 	var installed string
 	var on bool
-	s, err := New(Config{Home: t.TempDir(), Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL + "/latest",
+	s, err := New(Config{Home: t.TempDir(), Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL + "/latest", UpdateSums: srv.URL + "/fallback",
 		InstallUpdate: func(p string) error { installed = p; return nil }})
 	if err != nil {
 		t.Fatal(err)
@@ -70,7 +70,7 @@ func TestUpdateCheckDownloadInstall(t *testing.T) {
 	}
 
 	// A preview build does not update itself.
-	p, _ := New(Config{Home: t.TempDir(), Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL + "/latest", NoUpdates: "preview build"})
+	p, _ := New(Config{Home: t.TempDir(), Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL + "/latest", UpdateSums: srv.URL + "/fallback", NoUpdates: "preview build"})
 	if i := p.UpdateInfo(context.Background(), true); i.Disabled == "" || i.Latest != "" {
 		t.Fatalf("preview: %+v", i)
 	}
@@ -121,7 +121,7 @@ func TestUpdateDownloadProgressCancelAndFailures(t *testing.T) {
 	defer func() { version.Version = old }()
 	var on bool
 	home := t.TempDir()
-	s, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL + "/latest", InstallUpdate: func(string) error { return nil }})
+	s, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL + "/latest", UpdateSums: srv.URL + "/fallback", InstallUpdate: func(string) error { return nil }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,7 +207,7 @@ func TestUpdateReminders(t *testing.T) {
 	defer func() { version.Version = old }()
 	home := t.TempDir()
 	var on bool
-	s, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL})
+	s, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL, UpdateSums: srv.URL + "/fallback"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestUpdateReminders(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Shutdown()
-	s2, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL})
+	s2, err := New(Config{Home: home, Core: fakeCore{on: &on}, SystemProxy: nopProxy{}, UpdateAPI: srv.URL, UpdateSums: srv.URL + "/fallback"})
 	if err != nil {
 		t.Fatal(err)
 	}

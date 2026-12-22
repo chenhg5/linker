@@ -40,8 +40,7 @@ type Release struct {
 // own proxy where GitHub is blocked).
 type Getter func(ctx context.Context, url string) ([]byte, error)
 
-// Latest reads the latest release.
-func Latest(ctx context.Context, get Getter, api string) (*Release, error) {
+func latestAPI(ctx context.Context, get Getter, api string) (*Release, error) {
 	body, err := get(ctx, api)
 	if err != nil {
 		return nil, err
@@ -86,7 +85,11 @@ func parse(v string) (n [3]int, ok bool) {
 		return n, false
 	}
 	for i := 0; i < 3; i++ {
-		n[i], _ = strconv.Atoi(m[i+1])
+		var err error
+		n[i], err = strconv.Atoi(m[i+1])
+		if err != nil {
+			return n, false
+		}
 	}
 	return n, true
 }
@@ -150,7 +153,11 @@ func Checksum(sums []byte, name string) (string, error) {
 var ErrChecksum = errors.New("checksum mismatch")
 
 // HTTPError is a download the server answered with an error status.
-type HTTPError struct{ Status string }
+type HTTPError struct {
+	Status             string
+	StatusCode         int
+	RateLimitRemaining string
+}
 
 func (e *HTTPError) Error() string { return "download: HTTP " + e.Status }
 
@@ -183,7 +190,7 @@ func DownloadProgress(ctx context.Context, client *http.Client, url, dir, name, 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", &HTTPError{Status: resp.Status}
+		return "", responseError(resp)
 	}
 	path := filepath.Join(dir, name)
 	tmp := path + ".part"

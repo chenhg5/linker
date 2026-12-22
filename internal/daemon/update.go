@@ -37,6 +37,7 @@ type updateState struct {
 	okAt       time.Time // the last check GitHub answered
 	showAt     time.Time // the last check CheckUpdateOnShow started
 	err        string
+	errKind    string
 	downloaded string // verified file, ready to install
 	// The download under way: how far it is and how to stop it.
 	downloading bool
@@ -68,7 +69,7 @@ func (s *Service) UpdateInfo(ctx context.Context, force bool) api.UpdateInfo {
 	}
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	info.CheckedAt, info.Error = u.checked, u.err
+	info.CheckedAt, info.Error, info.ErrorKind = u.checked, u.err, u.errKind
 	if r := u.rel; r != nil {
 		info.Latest, info.Notes, info.URL, info.Published = r.Tag, r.Notes, r.URL, r.Published
 		info.Newer = update.Newer(version.Version, r.Tag)
@@ -120,20 +121,42 @@ func (s *Service) DismissUpdate(ctx context.Context, req api.UpdateDismiss) (api
 // checkUpdate asks GitHub for the latest release; announce says to tell
 // (an event and its notification) when a newer one turns up.
 func (s *Service) checkUpdate(ctx context.Context, announce bool) {
-	cctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+	cctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	rel, err := update.Latest(cctx, s.updateGet, s.updateAPI)
+	// A route may answer HTTP 200 after an earlier route failed, but its
+	// body can still fail validation. Retain those earlier failures too.
+	partial := make(map[string][]update.Attempt)
+	get := func(ctx context.Context, address string) ([]byte, error) {
+		var failed []update.Attempt
+		body, err := s.updateCheckGet(ctx, address, &failed)
+		if err == nil && len(failed) > 0 {
+			partial[address] = failed
+		}
+		return body, err
+	}
+	rel, err := update.LatestFrom(cctx, get, s.updateAPI, s.updateSums)
+	if check, ok := err.(*update.CheckError); ok {
+		withParse := func(address string, cause error) error {
+			if failed := partial[address]; len(failed) > 0 {
+				return &update.AttemptsError{Attempts: append(failed, update.Attempt{Way: "direct", Err: cause})}
+			}
+			return cause
+		}
+		check.API = withParse(s.updateAPI, check.API)
+		check.Fallback = withParse(s.updateSums, check.Fallback)
+	}
 	u := &s.update
 	u.mu.Lock()
 	defer u.mu.Unlock()
 	u.checked = time.Now()
 	if err != nil {
-		u.err = shortError(err) // the release known before stays
+		u.err = update.BriefError(err) // the release known before stays
+		u.errKind = update.ErrorKind(err)
 		return
 	}
 	u.okAt = u.checked
 	newly := u.rel == nil || u.rel.Tag != rel.Tag
-	u.rel, u.err = rel, ""
+	u.rel, u.err, u.errKind = rel, "", ""
 	if newly && announce && update.Newer(version.Version, rel.Tag) {
 		s.eventCode("update", sum(api.EvUpdateAvailable, "Linker %s is out (this is %s)", "version", rel.Tag, "current", version.Version))
 	}
@@ -348,17 +371,53 @@ func (s *Service) updateClients() []*http.Client {
 	return append(out, &http.Client{Timeout: 15 * time.Minute, Transport: direct})
 }
 
+// updateCheckGet gives every route its own budget. Four 12-second attempts
+// (API and manifest, through Linker and directly) fit in the 60-second check.
+// DownloadUpdate's checksum and asset timeouts remain independent of this.
+func (s *Service) updateCheckGet(ctx context.Context, address string, failed *[]update.Attempt) ([]byte, error) {
+	budget := s.updateAttemptTimeout
+	if budget <= 0 {
+		budget = 12 * time.Second
+	}
+	fetch := func(way string, client *http.Client) ([]byte, error) {
+		attemptCtx, cancel := context.WithTimeout(ctx, budget)
+		defer cancel()
+		body, err := update.Fetch(attemptCtx, noDowngrade(client), address)
+		if err != nil {
+			*failed = append(*failed, update.Attempt{Way: way, Err: err})
+		}
+		return body, err
+	}
+	if via := s.viaLinker(); via != nil {
+		if body, err := fetch("via Linker", via); err == nil {
+			return body, nil
+		}
+	}
+	if ctx.Err() == nil {
+		if body, err := fetch("direct", s.http); err == nil {
+			return body, nil
+		}
+	}
+	if len(*failed) == 0 {
+		*failed = append(*failed, update.Attempt{Way: "direct", Err: ctx.Err()})
+	}
+	return nil, &update.AttemptsError{Attempts: *failed}
+}
+
 // updateGet fetches the release information and checksums the way
 // updateClients downloads: through Linker's own proxy first while it
 // runs, then directly.
 func (s *Service) updateGet(ctx context.Context, u string) ([]byte, error) {
 	via := s.viaLinker()
 	if via == nil {
-		return s.download(ctx, u, noDowngrade(s.http))
+		return update.Fetch(ctx, noDowngrade(s.http), u)
 	}
-	body, err := s.download(ctx, u, noDowngrade(via))
+	body, err := update.Fetch(ctx, noDowngrade(via), u)
 	if err != nil && ctx.Err() == nil {
-		body, err = s.download(ctx, u, noDowngrade(s.http))
+		if direct, directErr := update.Fetch(ctx, noDowngrade(s.http), u); directErr == nil {
+			return direct, nil
+		}
+		// Keep the first route's typed failure if neither route works.
 	}
 	return body, err
 }
