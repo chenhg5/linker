@@ -267,6 +267,7 @@ export default function Backups() {
     "before backup import": t("backup.reason.import"),
     "before rollback": t("backup.reason.rollback"),
     "before bulk rule change": t("backup.reason.rules"),
+    "before removing lines": t("backup.reason.lines"),
     scheduled: t("backup.reason.scheduled"),
     "saved on request": t("backup.reason.request"),
   };

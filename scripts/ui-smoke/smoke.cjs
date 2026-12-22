@@ -1465,6 +1465,41 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Lines: delete one added by hand, and those that failed the test, after asking", async () => {
+      const names = ["Del one", "Del two", "Del three"];
+      await api("POST", "/v1/nodes/import", { text: lines(names, 23700) });
+      const has = async () => (await api("GET", "/v1/nodes")).nodes.map((n) => n.name).filter((n) => names.includes(n)).sort().join();
+      try {
+        await go("locations");
+        const row = page.locator('main [data-line="Del one"]');
+        await until(async () => (await row.count()) > 0, "listed");
+        await row.hover();
+        await row.locator("[data-delete-line]").click();
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("button", { name: "Cancel" }).click();
+        if ((await has()) !== "Del one,Del three,Del two") throw new Error("deleted without asking");
+        await row.hover();
+        await row.locator("[data-delete-line]").click();
+        await dialog.locator("[data-delete-confirm]").click();
+        await until(async () => (await has()) === "Del three,Del two", "one deleted");
+        // The two left point at closed ports: test them, then delete both.
+        await api("POST", "/v1/test", { names: ["Del two", "Del three"] }).catch(() => {});
+        await page.evaluate(() => localStorage.setItem("linker.loc.q", "Del t"));
+        await page.reload();
+        const note = page.locator("main [data-failed-lines]");
+        await until(async () => (await note.count()) > 0 && (await note.getAttribute("data-failed-lines")) === "2", "says that two failed");
+        if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "failed-lines.png") });
+        await note.getByRole("button").click();
+        if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "failed-lines-dialog.png") });
+        await dialog.locator("[data-delete-confirm]").click();
+        await until(async () => (await has()) === "", "both deleted");
+        await until(async () => (await note.count()) === 0, "the note is gone");
+      } finally {
+        await page.evaluate(() => localStorage.removeItem("linker.loc.q"));
+        await api("POST", "/v1/nodes/remove", { names }).catch(() => {});
+      }
+    });
+
     await step(page, problems, shots, "Logs: level filter, search, pause counts new lines, copy, export report; secrets masked", async () => {
       const listen = (await api("GET", "/v1/status")).listen;
       const via = (site) => viaLinker(listen, site);
@@ -2110,7 +2145,7 @@ async function interactions(browser, base, api, shots) {
         await go("policies");
         const row = page.locator("main tr", { hasText: "Smoke added" });
         await row.locator("[data-override-mark]", { hasText: "Added by override Smoke marks" }).waitFor();
-        if (await row.getByRole("button", { name: "Remove Smoke added" }).count()) throw new Error("Remove offered for a node an override added");
+        if (await row.getByRole("button", { name: "Delete Smoke added" }).count()) throw new Error("Remove offered for a node an override added");
 
         // Rules: the override's rule in its place (after the device rule,
         // before your own), read only; the rule it deletes struck through.
