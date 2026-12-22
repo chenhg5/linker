@@ -51,6 +51,13 @@ export default function Home() {
       }
     }
   }, [liveMode]);
+  // The chosen mode shows until the status has it: the answer comes before
+  // the next status poll, and clearing on the answer flashed the old mode.
+  const modeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (modeBusy && liveMode === modeBusy) setModeBusy(undefined);
+  }, [liveMode, modeBusy]);
+  useEffect(() => () => clearTimeout(modeTimer.current), []);
   if (!status) return null;
   const on = status.running;
   const paused = on && status.mode === "direct";
@@ -111,17 +118,21 @@ export default function Home() {
 
   // One mode change at a time (#88): the choice shows at once, the
   // control waits with a spinner while Linker reloads (seconds in enhanced
-  // mode), and a click on the mode in effect does nothing.
+  // mode) and until the status shows the new mode, and a click on the mode
+  // in effect does nothing.
   const setMode = async (m: string) => {
     if (modeBusy || m === status.mode) return;
     setModeBusy(m);
+    clearTimeout(modeTimer.current);
     try {
       await api.setMode(m);
       refresh();
+      // Should the status never show it (a network policy sets the mode,
+      // say), the control is given back after a few seconds.
+      modeTimer.current = setTimeout(() => setModeBusy((b) => (b === m ? undefined : b)), 3000);
     } catch (e) {
-      toast.fail(e);
-    } finally {
       setModeBusy(undefined);
+      toast.fail(e);
     }
   };
 

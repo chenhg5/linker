@@ -938,8 +938,17 @@ async function interactions(browser, base, api, shots) {
         if (posts.join(",") !== target) throw new Error(`sent ${posts.join(",")}, want ${target} only`);
         await page.screenshot({ path: path.join(shots, "home-mode-busy.png") });
         release();
+        // After the answer the choice stays pressed: the old mode must not
+        // come back while the status catches up (it flashed for one poll).
+        const flashed = [];
+        for (const t0 = Date.now(); Date.now() - t0 < 2000; ) {
+          if ((await btn(before).getAttribute("aria-pressed")) === "true") flashed.push(Date.now() - t0);
+          await sleep(25);
+        }
+        if (flashed.length) throw new Error(`the old mode showed again after the answer (at ${flashed[0]} ms)`);
         await until(async () => (await page.locator("main [data-mode-busy]").count()) === 0, "the spinner gone");
         await until(async () => (await api("GET", "/v1/status")).mode === target, "the mode applied");
+        if ((await btn(target).getAttribute("aria-pressed")) !== "true") throw new Error("the new mode is not shown once applied");
         if (await btn(other).isDisabled()) throw new Error("still disabled after the change");
       } finally {
         release();
