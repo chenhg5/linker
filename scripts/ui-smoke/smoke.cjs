@@ -2149,6 +2149,53 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Line gone: a site sent to a line the subscription then drops stays, marked Line gone, using Proxy on Sites and Rules, and uses the line again once it is back", async () => {
+      let body = lines(["Gone HK 1", "Gone JP 1"], 25200);
+      const srv = http.createServer((_, res) => res.end(body));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const name = "Smoke Gone";
+      try {
+        await api("POST", "/v1/subscriptions/add", { name, url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        const jp = (await api("GET", "/v1/nodes")).nodes.find((n) => n.name.includes("Gone JP 1"))?.name;
+        if (!jp) throw new Error("no Gone JP 1 line");
+        await api("POST", "/v1/sites/route", { domain: "smoke-gone.example", via: `node:${jp}` });
+        body = lines(["Gone HK 1"], 25200);
+        const res = await api("POST", "/v1/subscriptions/update", { names: [name] });
+        if (!res[0]?.warnings?.some((w) => w.includes("smoke-gone.example"))) throw new Error(`update warnings: ${JSON.stringify(res)}`);
+        const badge = async (where) => {
+          await go(where);
+          const b = page.locator(`main [data-gone="${jp}"]`).first();
+          await b.waitFor();
+          if ((await b.innerText()).trim() !== "Line gone, using Proxy") throw new Error(`${where} badge: ${await b.innerText()}`);
+          for (const width of [860, 1100]) {
+            await page.setViewportSize({ width, height: 800 });
+            await sleep(150);
+            const found = await overflow(page);
+            if (found.length) throw new Error(`${where} ${width}px: ${found.join("; ")}`);
+          }
+          await page.setViewportSize({ width: 1100, height: 800 });
+        };
+        await badge("sites");
+        // The choice stays the gone line's, named as written.
+        const row = page.locator("main div", { has: page.locator(`[data-gone="${jp}"]`) }).filter({ has: page.locator('[aria-haspopup="menu"]') }).last();
+        if (!(await row.locator('[aria-haspopup="menu"]').first().innerText()).includes(jp)) throw new Error(`route control: ${await row.locator('[aria-haspopup="menu"]').first().innerText()}`);
+        await page.locator(`main [data-gone="${jp}"]`).first().scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(shots, "line-gone-sites.png") });
+        await badge("rules");
+        body = lines(["Gone HK 1", "Gone JP 1"], 25200);
+        await api("POST", "/v1/subscriptions/update", { names: [name] });
+        await until(async () => !(await api("GET", "/v1/rules")).rules.some((r) => r.gone), "the rule uses the line again");
+        await go("sites");
+        await sleep(300);
+        if (await page.locator("main [data-gone]").count()) throw new Error("badge stays with the line back");
+      } finally {
+        await page.setViewportSize({ width: 1100, height: 800 });
+        await api("POST", "/v1/sites/route", { domain: "smoke-gone.example", via: "off" }).catch(() => {});
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === name)) await api("POST", "/v1/subscriptions/remove", { names: [name] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Settings › Version: one row per update state; release notes in a dialog, in the page's language", async () => {
       // The update API is answered here: Linker must not download a real
       // release in a test.

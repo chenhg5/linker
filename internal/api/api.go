@@ -577,7 +577,11 @@ type SubscriptionUpdateResult struct {
 	Format  string             `json:"format,omitempty"`
 	Nodes   int                `json:"nodes"`
 	Skipped []node.SkippedItem `json:"skipped,omitempty"`
-	Error   string             `json:"error,omitempty"`
+	// Warnings name the places (rules, the global policy, listeners,
+	// groups, via) that named a line this update dropped, and what they
+	// use until it is back (see GoneLine).
+	Warnings []string `json:"warnings,omitempty"`
+	Error    string   `json:"error,omitempty"`
 	// ErrorCode and ErrorArgs: which known problem Error is (Reasons).
 	ErrorCode string            `json:"error_code,omitempty"`
 	ErrorArgs map[string]string `json:"error_args,omitempty"`
@@ -654,12 +658,24 @@ const (
 	RuleSourceManual   = "manual"   // anything else
 )
 
+// GoneLine says that the line an entry names is gone now: no subscription
+// has it (the provider dropped or renamed it). The entry stays as written
+// and uses the line again once it is back; meanwhile its traffic uses
+// Using: the main group, or REJECT when the main group has no line left
+// (never DIRECT).
+type GoneLine struct {
+	Line  string `json:"line"`
+	Using string `json:"using"`
+}
+
 // RuleInfo is one rule of GET /v1/rules: the parsed rule, where it comes
 // from, and the parse error of a line Linker cannot read.
 type RuleInfo struct {
 	profile.Rule
 	Source string `json:"source,omitempty"`
 	Error  string `json:"error,omitempty"`
+	// Gone: the rule's policy is a line that is gone now.
+	Gone *GoneLine `json:"gone,omitempty"`
 	// RemovedBy is the override that deletes this rule from the rules in
 	// force (it stays in the profile; switching the override off brings
 	// it back).
@@ -1187,6 +1203,9 @@ type AppInfo struct {
 	// Routes summarizes the app's open connections by where they go (last
 	// hop: a node or DIRECT), busiest first.
 	Routes []AppRoutes `json:"routes,omitempty"`
+	// Gone: the app's rule names a line that is gone now (Route is still
+	// node:<it>).
+	Gone *GoneLine `json:"gone,omitempty"`
 	// Background marks programs that are not apps people open (command-line
 	// tools, system services); the app hides them unless asked.
 	Background bool `json:"background,omitempty"`
@@ -1355,6 +1374,8 @@ type SiteRoute struct {
 	// OverriddenBy is the enabled module whose rules decide this instead
 	// (they come before the person's rules).
 	OverriddenBy string `json:"overridden_by,omitempty"`
+	// Gone: Policy is a line that is gone now (Route is still node:<it>).
+	Gone *GoneLine `json:"gone,omitempty"`
 }
 
 // SiteCategory is one built-in kind of site.
@@ -1623,6 +1644,9 @@ type Device struct {
 	Recent   []Request `json:"recent"` // at most five; same window as /v1/requests
 	Route    string    `json:"route"`
 	Policy   string    `json:"policy,omitempty"`
+	// Gone: the device's rule names a line that is gone now (Route is
+	// still node:<it>).
+	Gone *GoneLine `json:"gone,omitempty"`
 	// MAC comes from the router's DHCP leases (OpenWrt), which also
 	// give Name when the core knows none.
 	MAC string `json:"mac,omitempty"`

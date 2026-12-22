@@ -128,6 +128,10 @@ func Explain(r *profile.Resolved, req Request, sel Selection, verbose bool) (*Ex
 			case l.Policy != "":
 				ex.Policy = l.Policy
 				ex.Note = fmt.Sprintf("listener %s sends every connection to %s", l.Name, l.Policy)
+				if use, ok := r.ListenerPolicy[l.Name]; ok {
+					ex.Policy = use
+					ex.Note = fmt.Sprintf("listener %s sends every connection to %s, which is gone (not in any subscription now): %s until it is back", l.Name, l.Policy, use)
+				}
 			case l.Rules != "":
 				if w.table(l.Rules, r.SubRules[l.Rules], -1, 0) {
 					break
@@ -200,6 +204,13 @@ func (w *walker) table(name string, rules []profile.Rule, main, depth int) bool 
 		}
 		if res == "match" {
 			w.ex.Rule, w.ex.Policy = rule.Line, rule.Policy
+			where := "rules"
+			if name != "" {
+				where = "sub_rules." + name
+			}
+			if g, ok := w.r.GoneAt(where, i); ok {
+				w.ex.Note = fmt.Sprintf("the rule's line %s is gone (not in any subscription now): %s until it is back", g.Policy, g.Using)
+			}
 			idx := i
 			if name != "" {
 				sub := i
