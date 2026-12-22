@@ -34,7 +34,7 @@ Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以
 | **依實測結果選線路** | 測量節點實際出口的國家與城市；自動選路參考真實下載速度，而非只看延遲。 |
 | **區域網路裝置閘道** | 手機、電視、遊戲機把閘道和 DNS 設成這台電腦，所有 TCP 和 UDP 都走 Linker（[閘道模式](docs/lan-devices.md#gateway-mode)；需要增強模式，只在可信網路開啟）。 |
 | **多個代理連接埠** | 開啟更多本機連接埠（[listener](docs/profile.md#listeners-and-sub-rules)），每個連接埠有自己的子規則表或線路，例如每個專案或裝置一個連接埠。 |
-| **使用自己的設定** | 匯入分享連結、訂閱與 Clash/mihomo 設定，管理規則訂閱和可讀的 YAML 設定檔。 |
+| **使用自己的設定** | 匯入分享連結、訂閱、Clash/mihomo 設定以及 Surge 設定（`.conf`）和模組（`.sgmodule`），管理規則訂閱和可讀的 YAML 設定檔。 |
 | **交給 Agent 操作** | 透過 CLI、本機 HTTP API、MCP 服務及可安裝的 skill 操作同一引擎，支援結構化輸出與修改預覽。 |
 | **區分瀏覽器 Profile** | 選用的 Dia/Chromium 擴充功能將獨立 Profile 固定到指定節點，在開啟網站前檢查連線。 |
 
@@ -57,6 +57,7 @@ Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以
 | **Linux · x64 / ARM64（任意發行版）** | `Linker_<version>_linux_<arch>.AppImage` | `chmod +x` 後執行，可自動更新。需要把 `linker` 放進 `PATH` 時請用命令列壓縮檔。 |
 | **OpenWrt 路由器 · arm64 / armv7 / x86-64** | `linker_<version>_openwrt_<arch>.ipk`（OpenWrt 24.10 及更早）或 `.apk`（25.12 及以後） | 在路由器上 `opkg install` 或 `apk add`，為整個區域網路代理。見 [在 OpenWrt 上執行 Linker](docs/openwrt.md)（英文）。 |
 | **Android · 手機與平板（Android 8.0 以上）** | `Linker_<version>_android_arm64-v8a.apk` | 在手機上下載後開啟即可安裝（系統詢問時允許瀏覽器或檔案管理員安裝應用程式）。`_android_universal.apk` 所有裝置都能安裝。Linker 以 VPN 方式執行；新版 APK 可直接覆蓋安裝，線路會保留。見 [Linker Android 版](android/README.md)（英文）。 |
+| **iPhone 與 iPad** | TestFlight（測試版） | 尚未上架 App Store。在 [Telegram 群組](https://t.me/+drzztMGCujJkYjY1)申請 TestFlight 邀請。 |
 | **Linux 伺服器（無桌面）· x64 / ARM64** | `linker_<version>_linux_<arch>.tar.gz` | `sudo ./linker-linux-<arch> server install`：安裝為 systemd 服務，用瀏覽器管理。見 [在 Linux 伺服器上執行 Linker](docs/linux-server.md)（英文）。 |
 | **命令列 · macOS / Windows / Linux** | `linker_<version>_<os>_<arch>` 壓縮檔 | 解壓縮程式，將其所在目錄加入 `PATH`。它不會隨 App 更新；比 App 舊很多時，命令會在 stderr 提示。 |
 
