@@ -8,14 +8,14 @@
 #
 # With a version (v0.4.0) the CLI must report it. Needs Docker and the
 # network (Fedora's mirrors). The rpm must be for this machine's CPU.
-# FEDORA_IMAGE picks the image (default fedora:42). Behind a proxy with its
+# FEDORA_IMAGE picks the image (default fedora:45). Behind a proxy with its
 # own CA, set RPM_TEST_CA to that CA's file: it is added to the container's
 # trust store, and HTTP(S)_PROXY are passed on with the host's network.
 # Prints PASS/FAIL per check and "RESULT pass=N fail=M"; exits 1 on a FAIL.
 set -u
 RPM=${1:?usage: scripts/rpm-install-test.sh <rpm> [version]}
 WANT=${2:-}
-IMAGE=${FEDORA_IMAGE:-fedora:42}
+IMAGE=${FEDORA_IMAGE:-fedora:45}
 [ -f "$RPM" ] || { echo "no package at $RPM" >&2; exit 2; }
 command -v docker > /dev/null || { echo "needs docker" >&2; exit 2; }
 ROOT=$(cd "$(dirname "$0")/.." && pwd)

@@ -143,7 +143,7 @@ else
   mkdir -p "$work/stage"
   ditto dist/Linker.app "$work/stage/Linker.app"
   ln -s /Applications "$work/stage/Applications"
-  hdiutil create -quiet -volname Linker -srcfolder "$work/stage" -ov -format UDZO "$dmg"
+  hdiutil create -quiet -volname Linker -srcfolder "$work/stage" -ov -format ULMO "$dmg"
 fi
 if [ -n "$ID" ]; then
   codesign --force --timestamp --sign "$ID" "$dmg"
