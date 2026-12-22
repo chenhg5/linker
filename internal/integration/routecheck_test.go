@@ -61,6 +61,25 @@ func TestRouteCheck(t *testing.T) {
 		t.Fatal("an unknown site was accepted")
 	}
 
+	// Groups that pick per connection (load-balance) or per site (smart):
+	// the real line need not be the one explain names, and that is no
+	// reason for a "differs" hint; the rule and the group still match.
+	h.ok(nil, "group", "set", "--name", "Inner", "--type", "select", "--proxies", "DIRECT")
+	for _, typ := range []string{"load-balance", "smart", "select"} {
+		name := "G-" + typ
+		h.ok(nil, "group", "set", "--name", name, "--type", typ, "--proxies", "Inner,DIRECT")
+		rule := "IP-CIDR,127.0.0.1/32," + name + ",no-resolve"
+		h.ok(nil, "rule", "add", "--rule", rule, "--position", "0")
+		var g api.RouteCheck
+		h.ok(&g, "route", "check")
+		r := g.Results[0]
+		if !r.Reached || r.Rule != rule || len(r.Chain) == 0 || r.Chain[0] != name || r.Hint != "" {
+			t.Fatalf("%s: %+v", typ, r)
+		}
+		t.Logf("%s: chain %v", typ, r.Chain)
+		h.ok(nil, "rule", "remove", "--rule", rule)
+	}
+
 	// Rejected by a rule: not reached. The core does not track a rejected
 	// connection, so the rule comes from the rules' prediction.
 	h.ok(nil, "rule", "add", "--rule", "IP-CIDR,127.0.0.1/32,REJECT,no-resolve", "--position", "0")

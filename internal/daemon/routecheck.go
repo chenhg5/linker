@@ -126,6 +126,7 @@ func (s *Service) CheckRoutes(ctx context.Context, req api.RouteCheckRequest) (a
 	wg.Wait()
 	// What route explain predicts, where it can tell offline (no lookup
 	// is made for it): a difference is worth showing.
+	groupType := s.groupTypes()
 	for i, site := range sites {
 		res := &out.Results[i]
 		// With no connection to read the real line from (a REJECT rule,
@@ -144,7 +145,7 @@ func (s *Service) CheckRoutes(ctx context.Context, req api.RouteCheckRequest) (a
 		if len(ex.Uncertain) > 0 {
 			continue // no hint from a guess
 		}
-		if real := res.Chain[len(res.Chain)-1]; ex.Node != real {
+		if routeDiffers(res.Rule, res.Chain, ex, groupType) {
 			res.Predicted, res.PredictedRule = ex.Node, ex.Rule
 			if res.Hint == "" {
 				res.Hint = sitecheck.HintDiffers
@@ -304,4 +305,51 @@ func (s *Service) SetRouteCheckSites(sites []sitecheck.Site, opts sitecheck.Opti
 	s.sitechk.mu.Lock()
 	defer s.sitechk.mu.Unlock()
 	s.sitechk.sites, s.sitechk.opts = sites, opts
+}
+
+// groupTypes gives a policy group's type (select, url-test, ...), "" for
+// what is not a group.
+func (s *Service) groupTypes() func(string) string {
+	s.mu.Lock()
+	groups, _ := s.groupsLocked()
+	s.mu.Unlock()
+	types := make(map[string]string, len(groups))
+	for _, g := range groups {
+		types[g.Name] = g.Type
+	}
+	return func(name string) string { return types[name] }
+}
+
+// routeDiffers says whether the real route (the rule line and chain the
+// core reported) differs from route explain's prediction in a way worth
+// a hint: the matched rule, or the policy the rule names. The last line
+// counts only when every group on explain's way is a select group: a
+// load-balance group picks per connection (and the core's chain ends at
+// the group), smart per destination, and url-test or fallback may have
+// moved since; there a different line is no sign of anything wrong.
+func routeDiffers(realRule string, realChain []string, ex *route.Explanation, groupType func(string) string) bool {
+	norm := func(s string) string { return strings.ToLower(strings.ReplaceAll(s, " ", "")) }
+	if realRule != "" && ex.Rule != "" && norm(realRule) != norm(ex.Rule) {
+		return true
+	}
+	if len(realChain) == 0 {
+		return false
+	}
+	first := ex.Policy
+	if len(ex.Chain) > 0 {
+		first = ex.Chain[0]
+	}
+	if first != "" && first != realChain[0] {
+		return true
+	}
+	for _, p := range ex.Chain {
+		if t := groupType(p); t != "" && t != profile.GroupSelect {
+			return false
+		}
+	}
+	if groupType(realChain[len(realChain)-1]) != "" {
+		// The core's chain can stop at a group: compare the steps it gives.
+		return len(realChain) > len(ex.Chain) || !slices.Equal(realChain, ex.Chain[:len(realChain)])
+	}
+	return ex.Node != realChain[len(realChain)-1]
 }

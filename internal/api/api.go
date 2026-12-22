@@ -1311,7 +1311,9 @@ type RouteCheckResult struct {
 	// only with Chain empty: a difference is never hinted from a guess.
 	PredictedUnsure bool `json:"predicted_unsure,omitempty"`
 	// Hint is what looks wrong, as a hint: china_via_line, blocked_direct
-	// or differs; empty for none.
+	// or differs (the matched rule or the policy it names is not the
+	// predicted one; another final line only through select groups, since
+	// other group types pick per connection or site); empty for none.
 	Hint string `json:"hint,omitempty"`
 }
 

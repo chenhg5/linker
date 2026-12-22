@@ -2964,7 +2964,7 @@ func humanStatus(w io.Writer, v any) {
 var routeHints = map[string]string{
 	"china_via_line": "a site in China goes through a line although your rules send mainland sites directly (an earlier rule catches it)",
 	"blocked_direct": "goes directly and could not be reached: it may be blocked here; route it through a line",
-	"differs":        "the real rule differs from what `linker route explain` predicts (an app rule, a temporary rule or a module)",
+	"differs":        "the real rule or line differs from what `linker route explain` predicts (an app rule, a temporary rule or a module)",
 }
 
 // humanRouteCheck prints one line per site, and its hint below it.
