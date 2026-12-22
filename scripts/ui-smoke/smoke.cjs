@@ -905,6 +905,57 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Home: a mode change shows at once, waits with a spinner and takes no other click meanwhile (#88)", async () => {
+      // The answer is held, as a reload in enhanced mode takes seconds:
+      // quick clicks then queued reloads until the app lost Linker.
+      const before = (await api("GET", "/v1/status")).mode;
+      const label = { rule: "Rule", global: "Global", direct: "Direct" };
+      const [target, other] = before === "global" ? ["rule", "direct"] : ["global", before === "direct" ? "rule" : "direct"];
+      let release = () => {};
+      const held = new Promise((r) => (release = r));
+      const posts = [];
+      const hold = async (route) => {
+        if (route.request().method() !== "POST") return route.continue();
+        posts.push(route.request().postDataJSON().mode);
+        await held;
+        await route.continue();
+      };
+      await page.route("**/v1/mode", hold);
+      try {
+        await go("home");
+        const ctl = page.locator("main [data-mode-control]");
+        await ctl.waitFor();
+        const btn = (m) => ctl.getByRole("button", { name: label[m], exact: true });
+        await btn(before).click(); // the mode in effect: nothing to send
+        await sleep(300);
+        if (posts.length) throw new Error(`the current mode was sent: ${posts}`);
+        await btn(target).click();
+        await until(async () => (await btn(target).getAttribute("aria-pressed")) === "true", "the choice shown at once");
+        await page.locator("main [data-mode-busy]").waitFor();
+        if (!(await btn(other).isDisabled())) throw new Error("the control takes clicks while the change runs");
+        await btn(other).click({ force: true }).catch(() => {});
+        await sleep(200);
+        if (posts.join(",") !== target) throw new Error(`sent ${posts.join(",")}, want ${target} only`);
+        await page.screenshot({ path: path.join(shots, "home-mode-busy.png") });
+        release();
+        // After the answer the choice stays pressed: the old mode must not
+        // come back while the status catches up (it flashed for one poll).
+        const flashed = [];
+        for (const t0 = Date.now(); Date.now() - t0 < 2000; ) {
+          if ((await btn(before).getAttribute("aria-pressed")) === "true") flashed.push(Date.now() - t0);
+          await sleep(25);
+        }
+        if (flashed.length) throw new Error(`the old mode showed again after the answer (at ${flashed[0]} ms)`);
+        await until(async () => (await page.locator("main [data-mode-busy]").count()) === 0, "the spinner gone");
+        await until(async () => (await api("GET", "/v1/status")).mode === target, "the mode applied");
+        if ((await btn(target).getAttribute("aria-pressed")) !== "true") throw new Error("the new mode is not shown once applied");
+        if (await btn(other).isDisabled()) throw new Error("still disabled after the change");
+      } finally {
+        release();
+        await page.unroute("**/v1/mode", hold);
+        await api("POST", "/v1/mode", { mode: before }).catch(() => {});
+      }
+    });
     await step(page, problems, shots, "Home: the main group on the smart Auto says Automatic and the line in use", async () => {
       // The automatic group Linker makes is a smart group, which sing-box
       // does not see as a group: Home must still say "Automatic" and name

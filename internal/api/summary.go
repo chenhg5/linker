@@ -199,6 +199,7 @@ const (
 	ReasonConnClosed      = "conn.closed"      // the connection was closed
 	ReasonConnUnreachable = "conn.unreachable" // no route to the server
 	ReasonConnFailed      = "conn.failed"      // another failure
+	ReasonConnIPv6Off     = "conn.ipv6_off"    // refused: IPv6 is off and the address is public IPv6
 	// Update download failures (UpdateInfo.download_error_code).
 	ReasonUpdateNetwork  = "update.network"  // the download host could not be reached or the transfer broke off
 	ReasonUpdateServer   = "update.server"   // the server answered with an error
@@ -230,7 +231,7 @@ var Reasons = map[string][]string{
 	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},
 	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"}, ReasonModuleFetch: nil, ReasonModuleInvalid: nil,
 	ReasonDelayTimeout: nil, ReasonDelayRefused: nil, ReasonDelayDNS: nil, ReasonDelayTLS: nil, ReasonDelayClosed: nil, ReasonDelayFailed: nil,
-	ReasonConnTimeout: nil, ReasonConnRefused: nil, ReasonConnDNS: nil, ReasonConnTLS: nil, ReasonConnClosed: nil, ReasonConnUnreachable: nil, ReasonConnFailed: nil,
+	ReasonConnTimeout: nil, ReasonConnRefused: nil, ReasonConnDNS: nil, ReasonConnTLS: nil, ReasonConnClosed: nil, ReasonConnUnreachable: nil, ReasonConnFailed: nil, ReasonConnIPv6Off: nil,
 	ReasonUpdateNetwork: nil, ReasonUpdateServer: nil, ReasonUpdateChecksum: nil,
 	ReasonListenInvalid: {"setting", "addr"}, ReasonListenConflict: {"setting", "other", "port"}, ReasonListenNotLocal: {"setting", "addr"},
 	ReasonTUNStack: {"value"}, ReasonTUNMTU: {"value", "min", "max"},
