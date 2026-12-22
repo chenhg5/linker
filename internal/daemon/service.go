@@ -382,6 +382,9 @@ type Service struct {
 	wantSel map[string]string
 	// compiledFiles are the rule list files the last build used.
 	compiledFiles map[string]compile.LocalRuleSet
+	// runSetFiles are the rule set files (by path) as they were when the
+	// core last started with them; see staleSets.
+	runSetFiles map[string]os.FileInfo
 	// geoUsed are the geo rule sets the last build used (rulesets.go).
 	geoMu   sync.Mutex
 	geoUsed []compile.GeoSet

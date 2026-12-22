@@ -49,12 +49,16 @@ func ruleLayers(names []string, origin []int, fixed []string, layerOf func(int) 
 // it, so its lines do not come back failed (and cached so) mid-reload.
 func (s *Service) startCore(cfg []byte) error {
 	s.stopUnlockRun()
+	// Looked at before the start: a file replaced meanwhile counts as not
+	// loaded, at worst one reload too many, never a missed one.
+	setFiles := configSetFiles(cfg)
 	if err := s.startWithGateway(cfg); err != nil {
 		// A start that failed said why; the Helper watch does not repeat
 		// it (WatchHelper recovers only a core that ran and was lost).
 		s.hrec.seenUp = false
 		return err
 	}
+	s.runSetFiles = setFiles
 	s.noteGeoSets(s.builtGeo)
 	s.runDeviceFallback = s.builtDeviceFallback
 	s.runDeviceNetwork = s.builtDeviceNetwork
