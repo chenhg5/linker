@@ -117,7 +117,7 @@ uses a line.
 {"applied": true, "summary": "rule \"DOMAIN,a.com,DIRECT\" added at 0", "summary_code": "rule.added", "summary_args": {"rule": "DOMAIN,a.com,DIRECT", "pos": "0"}}
 ```
 
-Summary codes (values): `app.follow` (app), `app.route` (app, via), `conn.closed` (id), `conn.closed_all`, `core.started` (listen), `core.started_proxy` (listen; the system proxy was turned on too), `core.stopped`, `core.stopped_proxy` (the system proxy was turned off too), `device.follow` (ip), `device.route` (ip, via), `gateway.on` (interfaces), `gateway.off`, `group.selected` (group, member), `group.set` (name), `group.removed` (name), `listener.set` (name, listen), `listener.removed` (name), `subrules.set` (name, count), `subrules.removed` (name), `override.set` (name), `override.removed` (name), `override.enabled` (name), `override.disabled` (name), `override.moved` (name, to), `mode.set` (mode), `netpolicy.set` (name), `netpolicy.removed` (name), `nodes.imported` (count), `nodes.removed` (count), `nodes.located`, `node.nickname` (name, nickname), `node.nickname_clear` (name), `node.via` (name, via), `node.via_direct` (name), `profile.replaced`, `profile.valid`, `profile.clash`, `profile.surge`, `restore.valid`, `restore.unchanged`, `restore.done`, `rule.added` (rule, pos), `rule.added_replacing` (rule, pos, replaced), `rule.moved` (rule, to), `rule.removed` (rule), `rule.replaced` (index, old, rule), `rule.unchanged` (index), `rulelist.added` (name, rules, kind, via), `rulelist.added_kind` (name, kind, via), `rulelist.removed` (names), `rulelist.updated`, `settings.saved`, `settings.login_on` (saved; opens at login), `settings.login_off` (saved; does not open at login), `settings.unchanged`, `site.category` (category, via), `site.category_clear` (category), `site.domain` (domain, via), `site.domain_clear` (domain), `site.list` (list, via), `site.list_off` (list), `site.final` (via), `sub.added` (name), `sub.added_nodes` (name, count), `sub.changed` (name), `sub.changed_renamed` (name, count), `sub.renamed` (name, to), `sub.removed` (names), `sub.updated`, `lines.all`, `lines.manual`, `lines.manual_moved` (node), `lines.sub` (name), `lines.sub_moved` (name, node), `sysproxy.on` (addr), `sysproxy.off`, `tun.on`, `tun.off`, `tun.fallback`.
+Summary codes (values): `app.follow` (app), `app.route` (app, via), `conn.closed` (id), `conn.closed_all`, `core.started` (listen), `core.started_proxy` (listen; the system proxy was turned on too), `core.stopped`, `core.stopped_proxy` (the system proxy was turned off too), `device.follow` (ip), `device.route` (ip, via), `device.name` (device, name), `gateway.on` (interfaces), `gateway.off`, `group.selected` (group, member), `group.set` (name), `group.removed` (name), `listener.set` (name, listen), `listener.removed` (name), `subrules.set` (name, count), `subrules.removed` (name), `override.set` (name), `override.removed` (name), `override.enabled` (name), `override.disabled` (name), `override.moved` (name, to), `mode.set` (mode), `netpolicy.set` (name), `netpolicy.removed` (name), `nodes.imported` (count), `nodes.removed` (count), `nodes.located`, `node.nickname` (name, nickname), `node.nickname_clear` (name), `node.via` (name, via), `node.via_direct` (name), `profile.replaced`, `profile.valid`, `profile.clash`, `profile.surge`, `restore.valid`, `restore.unchanged`, `restore.done`, `rule.added` (rule, pos), `rule.added_replacing` (rule, pos, replaced), `rule.moved` (rule, to), `rule.removed` (rule), `rule.replaced` (index, old, rule), `rule.unchanged` (index), `rulelist.added` (name, rules, kind, via), `rulelist.added_kind` (name, kind, via), `rulelist.removed` (names), `rulelist.updated`, `settings.saved`, `settings.login_on` (saved; opens at login), `settings.login_off` (saved; does not open at login), `settings.unchanged`, `site.category` (category, via), `site.category_clear` (category), `site.domain` (domain, via), `site.domain_clear` (domain), `site.list` (list, via), `site.list_off` (list), `site.final` (via), `sub.added` (name), `sub.added_nodes` (name, count), `sub.changed` (name), `sub.changed_renamed` (name, count), `sub.renamed` (name, to), `sub.removed` (names), `sub.updated`, `lines.all`, `lines.manual`, `lines.manual_moved` (node), `lines.sub` (name), `lines.sub_moved` (name, node), `sysproxy.on` (addr), `sysproxy.off`, `tun.on`, `tun.off`, `tun.fallback`.
 
 Errors that are a known problem carry `reason_code` and `reason_args`; `error`
 stays the broad category that sets the HTTP status and exit code. The same
@@ -235,7 +235,7 @@ added, so treat an unknown one as absent.
 | `POST /v1/rules/update` | `{"index", "rule", "dry_run"?}` | Change; replaces the rule in place |
 | `POST /v1/rules/move` | `{"from", "to", "dry_run"?}` | Change; the final `MATCH` rule stays last |
 | `POST /v1/rules/remove` | `{"rule"? or "index"?, "dry_run"?}` | Change |
-| `POST /v1/route/explain` | `{"host", "port"?, "src_ip"?, "src_port"?, "protocol"?, "network"?, "process"?, "user"?, "listener"?, "in_port"?, "ips"?, "resolve"?, "verbose"?}` | matching rule and its `rule_index`, policy chain, final node, `via` (proxies the connection to that node goes through, first hop first), rules that could not be evaluated offline. `layer` replaces `rule_index` when a temporary rule (its id), a module (`module:<name>`) or an override (`override:<name>`) matched; `rule_index` is always an index into the profile's own `rules`. `src_ip` is the client's address (a LAN device, for `SRC-IP-CIDR` rules), `src_port` the client source port; when the matching rule's line is gone, `policy` is what its traffic uses meanwhile and `note` says so; `protocol` is the sniffed HTTP/HTTPS (TLS)/QUIC protocol. The daemon supplies its current network snapshot and local ASN rule-list data; missing data is reported as uncertain. `listener` (a listener's name) or `in_port` (any of Linker's local ports) say where the request comes in; neither: the main port (`listen`). In rule mode a listener's own routing comes first: `listener` echoes it; `sub_rule` and `sub_index` name the sub-rule table and its rule that matched (`rule_index` is then the `SUB-RULE` that led there, if one did); `fell_back` is true when the listener's table matched nothing and has no `MATCH`, so the main rules decided, and `note` says so in words (also for a listener with a `policy`, and in global or direct mode, where listeners follow the mode). With `verbose`, `steps` give each rule's `table` (empty for the main rules) and a `note` where a `SUB-RULE` entered or left a table |
+| `POST /v1/route/explain` | `{"host", "port"?, "src_port"?, "src_ip"?, "src_mac"?, "protocol"?, "network"?, "process"?, "user"?, "listener"?, "in_port"?, "ips"?, "resolve"?, "verbose"?}` | matching rule and its `rule_index`, policy chain, final node, `via` (proxies the connection to that node goes through, first hop first), rules that could not be evaluated offline. `layer` replaces `rule_index` when a temporary rule (its id), a module (`module:<name>`) or an override (`override:<name>`) matched; `rule_index` is always an index into the profile's own `rules`. When a rule’s line is gone, `policy` is the fallback and `note` explains it. `src_ip` and `src_mac` are hypothetical source identity for rule explanations (no discovery is performed; an omitted MAC does not match `SRC-MAC`); `src_port` is the client source port; `protocol` is the sniffed HTTP/HTTPS (TLS)/QUIC protocol. The daemon supplies its current network snapshot and local ASN rule-list data; missing data is reported as uncertain. `listener` (a listener's name) or `in_port` (any of Linker's local ports) say where the request comes in; neither: the main port (`listen`). In rule mode a listener's own routing comes first: `listener` echoes it; `sub_rule` and `sub_index` name the sub-rule table and its rule that matched (`rule_index` is then the `SUB-RULE` that led there, if one did); `fell_back` is true when the listener's table matched nothing and has no `MATCH`, so the main rules decided, and `note` says so in words (also for a listener with a `policy`, and in global or direct mode, where listeners follow the mode). With `verbose`, `steps` give each rule's `table` (empty for the main rules) and a `note` where a `SUB-RULE` entered or left a table |
 | `POST /v1/dns/query` | `{"name", "type"?}` type `A` (default), `AAAA`, ... | how Linker's DNS answers the name: `step` (`hosts`, `alias`, `policy`, `local`, `direct`, `ip-check`, `fake-ip`, `final`), `server` (`hosts`, `direct`, `remote`, `fake-ip` or a `dns.policy` address), `address`, `via` (the policy a remote resolver's queries go through), `match` (the hosts key, `dns.policy` match or rule that decided), `reason` (English), `reason_code` (`hosts`, `hosts-empty`, `alias`, `policy`, `local`, `direct-rule`, `ip-check`, `fake-ip`, `final`) and `reason_args` (its values, e.g. `key`, `type`, `alias`, `match`, `suffix`, `rule`, `server`) for apps that translate, `hosts` (dns.hosts addresses), `alias`, `fake_ip`, `uncertain` (entries that need rule-set data to check offline). While the core runs it also asks the core, in process (so also with phone configs, which have no stats API): `live: true`, `rcode`, `answers` (`name`, `type`, `ttl`, `data`), and `fake_ip` then says whether the real answer is a fake IP; otherwise `live_error` says why not. Sends no traffic besides the DNS query |
 | `GET /v1/subscriptions[?secrets=true]` | | subscriptions with node counts, `updated_at` (last successful update), and for the last attempt `last_attempt`, `last_error` and `failures` (failed fetches in a row; the cached nodes stay in use, and automatic retries wait 5 minutes, doubling up to the interval). `usage` (the plan from the provider's `subscription-userinfo` header: `upload`, `download`, `used`, `total`, `remaining`, `expire`, `days_left`, `alert` expired/exhausted/expiring/low) and `suggested_interval` (`profile-update-interval`). `url` is masked to `scheme://host/…` (it carries the provider's token) unless `secrets=true`; errors never contain it |
 | `POST /v1/subscriptions/add` | `{"name", "url", "filter"?, "exclude"?, "rename"?, "flag"?, "interval"?, "group"?, "update"?, "dry_run"?}`; without `interval`, the provider's suggestion or 24h ("0": manual) | Change |
@@ -245,7 +245,7 @@ added, so treat an unknown one as absent.
 | `POST /v1/subscriptions/remove` | `{"names", "dry_run"?}` | Change |
 | `POST /v1/system-proxy` | `{"enabled", "dry_run"?}` | Change. While the core runs, Linker checks every 15 seconds that a system proxy it turned on still points at it: turned off outside Linker, it is turned back on (at most 3 times an hour, then left off and `capture` says `none`); pointed at another program's proxy, Linker leaves it and no longer counts it as its own. After a start without a clean quit (Windows at sign-out or shutdown, a crash), the system proxy comes back on with the core when it was on before |
 
-Device rules (an exact-host `SRC-IP-CIDR`, written by the Devices page) always
+Device rules (`SRC-MAC` or an exact-host `SRC-IP-CIDR`, written by the Devices page) always
 come first. `rules/add` puts other rules after them (position 0 is the first
 place after the device rules) and a device rule among them; `rules/move` and
 `rules/update` refuse to put another rule above a device rule. The Apps and
@@ -459,20 +459,34 @@ outbound type, so a user node named `tailscale-direct` retains its proxy identit
   on or off (kept on this computer, not in the profile); a running core
   reloads. Returns the usual Change (`lan_gateway.on` / `lan_gateway.off`).
   CLI `linker device gateway on/off/status`, MCP `set_gateway_mode`.
-- `GET /v1/devices` → `{days:90,devices:[{ip,name?,up,down,active,last_seen?,recent,route,policy?,gone?,mac?}]}`. `gone` (`{line,using}`) marks a device rule whose line is gone now (`route` stays `node:<line>`).
-  On a router, the DHCP leases (dnsmasq, `/tmp/dhcp.leases`) give `mac` and,
-  when the core knows no name, `name`; in router mode every leased device is
-  listed, and LAN traffic through the TUN inbound counts as device traffic.
-  `recent` contains up to five ordinary Request objects. Traffic aggregates the
-  existing 90-day usage device dimension; recent/last-seen share the closed
-  request window. A device retained only in usage has no `last_seen`.
-- `POST /v1/devices/route` accepts `{ip,via,dry_run?}`. `via` is `follow`,
+- `GET /v1/devices` → `{days:90,devices:[{id?,ip,addresses?,name?,custom_name?,up,down,active,last_seen?,recent,route,policy?,mac?,legacy?,bind_mac?}]}`.
+  `id` is `mac:<canonical MAC>` or `ip:<normalized IP>`; use it as the stable
+  row key. A MAC row's `addresses` are the current passive neighbor entries;
+  `ip` is the first address, or empty when offline. `custom_name` marks a saved
+  user label. `legacy` identifies IP-only history. `address_rule` identifies an effective exact-IP rule on a MAC row;
+  `address_rules` lists those current `{ip,route,policy,gone?}` decisions.
+  They retain their address binding until explicitly converted. A MAC row
+  shows the actual policy (Custom when its addresses disagree), not Follow
+  while an exact address rule decides. `gone` is preserved for MAC rules too.
+  `bind_mac` is a current
+  neighbor identity offered for explicit conversion of an existing IP rule;
+  it does not attribute historical usage to that MAC. DHCP leases additionally
+  supply names and idle devices in router mode. `recent` has at most five
+  Request objects. A usage-only entry has no `last_seen`.
+- `POST /v1/devices/route` accepts `{ip?,mac?,via,bind?,dry_run?}`. Supply an IP
+  or six-byte unicast MAC. An IP with a known neighbor MAC chooses `SRC-MAC`;
+  otherwise it chooses an exact-host `SRC-IP-CIDR`. `via` accepts `follow`,
   `proxy`, `auto`, `direct`, `reject`, a country code, `node:<name>` or
-  `group:<name>` (one of `route_groups`).
-  It replaces exact source-host rules with an ordinary `SRC-IP-CIDR` rule
-  at the top of the rule list, before existing site, app, category and subnet
-  rules. `follow` removes
-  only exact-host rules; other rules remain. Returns the usual Change.
+  `group:<name>` (one of `route_groups`). Device rules precede other rules. A MAC target never reuses
+  its last address when its identity is unknown. Existing IP rules remain
+  unchanged unless `bind:true` explicitly converts one. Binding requires `ip`
+  and a current matching MAC (`mac` can guard against a stale page); omitted
+  or empty `via` then preserves the old IP policy. `follow` removes only the
+  target's MAC rules, or exact IP rules for an unknown-MAC target. Returns Change.
+- `POST /v1/devices/name` accepts `{ip?,mac?,name,dry_run?}`. Names follow a
+  known MAC, otherwise the IP. At most 80 Unicode characters, no control
+  characters; whitespace is trimmed, empty clears. Saves without a core
+  reload. Returns Change (`device.name`, values `device`, `name`).
 - `POST /v1/lan/gateway/power` accepts `{keep_awake?: boolean,
   keep_lid_awake?: boolean, dry_run?: boolean}`; at least one preference is
   required. Omitted preferences stay unchanged, both default false. These
@@ -492,18 +506,27 @@ outbound type, so a user node named `tailscale-direct` retains its proxy identit
   including the heat/battery/bag warning and crash recovery limits.
 
 
-Connections and Requests additionally carry optional `source_ip`, `source_port`
-and `source_name` (passively provided by the core when known). The daily and
-monthly entries in `/v1/stats` add `devices`, an array of the same
-`{name,up,down}` items as apps and vias; `name` is a normalized source IP.
-Device bytes are a subset of total traffic, not an additional amount to sum
-into totals. Existing clients and old stats files remain compatible.
+Connections and Requests additionally carry optional `source_ip`, `source_port`,
+`source_name` and `source_mac`. The MAC is captured by the core when routing,
+including in an updated Helper; older Helpers may omit it. The Helper advertises `device_mac` in its `/info` `Features` list, independent of revision.
+Without it, MAC rules compile to the daemon’s current neighbor addresses with
+an update warning; unknown addresses match nobody. Relevant binding changes
+refresh that fallback every second; start/reload continue to work. The daily and
+monthly `/v1/stats` entries keep their compatible `{name,up,down}` device
+items. `name` is now either `mac:<canonical MAC>` or the original normalized
+IP. Old IP data stays separate and readable, never reassigned to today's
+neighbor. These bytes are a subset of total traffic, not an extra amount.
 
-CLI: `device setup`, `device list`, `device route --ip … --via … [--dry-run]`,
+No scans or probes are sent. Private Wi-Fi MAC rotation creates a new device;
+unknown/expired/ambiguous neighbor entries fall back to IP identity for new
+usage, and MAC rules do not match. See [limits](lan-devices.md#identity-and-its-limits).
+
+CLI: `device setup`, `device list`, `device route --ip …|--mac … --via …
+[--bind] [--dry-run]`, `device name --ip …|--mac … --name … [--dry-run]`,
 `gateway on [--interface …] [--dry-run]`, `gateway off [--dry-run]`.
-MCP: `get_lan_setup`, `list_devices`, `route_device` (same JSON fields).
-All API routes use the existing local authentication contract. No new service
-is exposed on the LAN by these endpoints.
+MCP: `get_lan_setup`, `list_devices`, `route_device` (existing IP calls remain
+compatible), `name_device`. All API routes use the existing local authentication contract;
+no new service is exposed on the LAN.
 
 ## Configuration backups
 

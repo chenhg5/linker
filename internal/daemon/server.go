@@ -626,6 +626,13 @@ func routes(s *Service) http.Handler {
 		}
 		return s.RouteDevice(req)
 	})
+	h("POST /v1/devices/name", func(r *http.Request) (any, error) {
+		var req api.DeviceName
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.NameDevice(req)
+	})
 	h("GET /v1/stats", func(r *http.Request) (any, error) { return s.Usage(r.URL.Query()) })
 	h("GET /v1/stats/series", func(r *http.Request) (any, error) { return s.UsageSeries(r.URL.Query()) })
 	h("GET /v1/network", func(r *http.Request) (any, error) { return s.NetworkInfo(), nil })
@@ -950,7 +957,7 @@ type RunOptions struct {
 // Shutdown stops them and waits.
 func (s *Service) Background(ctx context.Context) {
 	loops := []func(context.Context){s.SampleTraffic, s.TrackRequests, s.WatchNetwork,
-		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.WatchHelper, s.WatchGatewayPower, s.WatchSystemProxy, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.AutoBackupLoop, s.LoadWebDAVSecrets}
+		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.WatchHelper, s.WatchGatewayPower, s.WatchSystemProxy, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.WatchDeviceBindings, s.AutoBackupLoop, s.LoadWebDAVSecrets}
 	if !s.mobile() || s.platform == PlatformAndroid {
 		// The iPhone's VPN learns no process for a connection; Android's
 		// names the app (its package).

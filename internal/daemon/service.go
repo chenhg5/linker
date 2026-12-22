@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -226,8 +227,14 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
-	logs     *logRing // the latest log lines (logs.go)
-	logState logState
+	builtDeviceFallback map[string][]string // last build; nil with native MAC capture
+	runDeviceFallback   map[string][]string // only committed after a successful start
+	builtDeviceNetwork  string
+	runDeviceNetwork    string
+	deviceFallbackAt    time.Time // successful start or fallback refresh, guarded by mu
+	readNeighbors       func() (map[netip.Addr]string, error)
+	logs                *logRing // the latest log lines (logs.go)
+	logState            logState
 	// fallbackNow is the member each fallback group used at the last look
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex
@@ -691,6 +698,15 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if p.GatewayOn() && !gatewayAllowed() {
 		return nil, nil, nil, errorf(api.CodeUnsupported, "gateway is for Linux routers (OpenWrt): run `linker daemon run` as root there; on a computer use enhanced mode (tun) instead", "gateway mode needs Linux and root")
 	}
+	var deviceFallback map[string][]string
+	deviceNetwork := s.deviceNetworkKey()
+	if _, remote := s.core.(switcher); remote && !s.mobile() && s.wantRemote(p) && hasDeviceMACRules(r) {
+		if !s.helperHas(core.FeatureDeviceMAC) {
+			deviceFallback = s.deviceFallbackAddresses(deviceMACs(r), deviceNetwork)
+		}
+	}
+	s.builtDeviceFallback = deviceFallback
+	s.builtDeviceNetwork = deviceNetwork
 	sel := s.startSelections(r)
 	s.overlaySelections(r, sel)
 	s.wantSel = sel
@@ -708,7 +724,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANGateway: lanGatewayOptions(s.lanGW.plan), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && !hasIPv6(), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
-		LogLevel: os.Getenv("LINKER_CORE_LOG"),
+		LogLevel: os.Getenv("LINKER_CORE_LOG"), DeviceMACFallback: deviceFallback,
 		// A Helper of another version may not know Linker's
 		// load-balance and fallback outbounds; url-test stands in until
 		// it is updated.

@@ -2,12 +2,14 @@ package remote
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -15,6 +17,29 @@ import (
 
 	"github.com/chenhg5/linker/internal/core"
 )
+
+type identityCore struct{ core.Core }
+
+func (identityCore) Name() string    { return "fixture" }
+func (identityCore) Version() string { return "fixture" }
+func (identityCore) Running() bool   { return false }
+func TestDeviceIdentityUsesOptionalHelperFeatures(t *testing.T) {
+	if !slices.Contains(serve(t, Handler(identityCore{})).HelperFeatures(), core.FeatureDeviceMAC) {
+		t.Fatal("device feature lost through RPC")
+	}
+	for _, features := range [][]string{nil, {core.FeatureLimits}} {
+		old := serve(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			info := map[string]any{"Revision": "same-or-other-revision"}
+			if features != nil {
+				info["Features"] = features
+			}
+			_ = json.NewEncoder(w).Encode(info)
+		}))
+		if slices.Contains(old.HelperFeatures(), core.FeatureDeviceMAC) {
+			t.Fatal("absent device feature treated as supported")
+		}
+	}
+}
 
 func TestLifecycleVersionCheckHonorsDeadline(t *testing.T) {
 	release := make(chan struct{})

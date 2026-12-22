@@ -57,12 +57,15 @@ const (
 // switch a feature off.
 const FeatureLimits = "limits"
 
+// FeatureDeviceMAC captures passive neighbor identity before routing and tracking.
+const FeatureDeviceMAC = "device_mac"
+
 // MaxLimit is the highest Limit rate taken, in bytes per second: 100
 // Gbit/s, far above any real listener.
 const MaxLimit = 100_000_000_000 / 8
 
 // HelperFeatures are the features of this build's Helper.
-var HelperFeatures = []string{FeatureLimits}
+var HelperFeatures = []string{FeatureLimits, FeatureDeviceMAC}
 
 // Limit is a listener's speed limit in bytes per second, each direction
 // shared by all its connections (TCP and UDP); 0 is none. Down is toward

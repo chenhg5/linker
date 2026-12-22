@@ -186,6 +186,7 @@ rules:
   - NOT,((OR,((GEOSITE,cn),(GEOIP,cn,no-resolve)))),Proxy
   - NETWORK,udp,Proxy
   - SRC-IP-CIDR,192.168.1.0/24,DIRECT
+  - SRC-MAC,02:00:00:00:00:01,DIRECT
   - RULE-SET,ads,REJECT
   - RULE-SET,openai,Proxy
   - RULE-SET,later,DIRECT

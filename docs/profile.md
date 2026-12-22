@@ -223,6 +223,7 @@ Rules are checked top to bottom; the first match wins. Format: `TYPE,VALUE,POLIC
 | `DOMAIN-REGEX` | Go regular expression | |
 | `IP-CIDR` (`IP-CIDR6`) | prefix | resolves domains first unless `no-resolve` |
 | `SRC-IP-CIDR` | prefix | client address (LAN devices) |
+| `SRC-MAC` | six-byte unicast MAC | device identity from the passive neighbor table; unknown does not match |
 | `IP-ASN` | AS number, e.g. `13335` or `AS13335` | automatically downloads MetaCubeX ASN source rule sets; resolves domains unless `no-resolve`; see below |
 | `GEOIP` | country code, or `private` | uses SagerNet geoip rule sets (see below) |
 | `GEOSITE` | category, e.g. `cn`, `google` | uses SagerNet geosite rule sets (see below) |
@@ -282,7 +283,7 @@ The app's Sites page and `linker site route` write ordinary rules: a category is
 
 The app's Rules page lists rules in match order, each with where it came from (Devices, Apps, Sites, a category, a rule list). Add or edit a rule with a form (type, value, policy, `no-resolve`, and nested `AND`/`OR`/`NOT` conditions) or as text; Linker checks it as you type and saves only a valid rule. Drag to reorder. The test bar shows which rule a website, IP, app or port would hit, and the route it takes, and highlights that rule.
 
-Device rules (an exact-host `SRC-IP-CIDR`, set on the Devices page) always come first: other rules are added, moved and edited below them, by the app, the CLI and the API alike. The final `MATCH` rule stays last; only its policy changes.
+Device rules (`SRC-MAC` or an exact-host `SRC-IP-CIDR`, set on the Devices page) always come first: other rules are added, moved and edited below them, by the app, the CLI and the API alike. The final `MATCH` rule stays last; only its policy changes.
 
 From the CLI: `linker rule types` (types, policies, rule sets), `linker rule check --rule ...` (validate without saving), `linker rule set --index N --rule ...` (edit in place), `linker rule add`, `rule move`, `rule remove`.
 
@@ -635,9 +636,15 @@ android:
 ## LAN devices
 
 The Devices page shares the existing `listen` port with `allow_lan`, and writes
-ordinary exact-host `SRC-IP-CIDR` rules at the top of the list, before existing
+ordinary `SRC-MAC` rules when identity is known, otherwise exact-host
+`SRC-IP-CIDR` rules, at the top of the list, before existing
 site, app, category and subnet rules. Devices use the proxy port; nothing is captured transparently (for that, run Linker on the router: see below). See [LAN proxy devices](lan-devices.md)
 for device setup, QR details and retained traffic semantics.
+
+Saved labels live in `device_names`, keyed by `mac:<canonical MAC>` or
+`ip:<normalized address>` when unknown. Whole-configuration imports preserve
+this computer's labels. Names do not affect routing or restart the core.
+Existing IP rules are converted only by an explicit device binding.
 
 ## Router mode (gateway)
 

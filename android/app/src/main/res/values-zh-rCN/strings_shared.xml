@@ -297,6 +297,7 @@
     <string name="ovr_mark_from">来自覆写「%1$s」</string>
     <string name="ovr_mark_removed">被覆写「%1$s」移除</string>
     <string name="ag_title">AI 助手</string>
+    <string name="chg_device_name">设备 %1$s 名称：%2$s</string>
     <string name="asst_tab_chat">对话</string>
     <string name="asst_tab_connect">接入 Agent</string>
     <string name="asst_subtitle">问问你的网络，或者说出想改什么。每个修改都由你确认。</string>

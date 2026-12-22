@@ -3,6 +3,7 @@ package daemon
 import (
 	"encoding/json"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -49,6 +50,7 @@ func newHistService(t *testing.T) (*Service, *histCore) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	s.readNeighbors = func() (map[netip.Addr]string, error) { return map[netip.Addr]string{}, nil }
 	return s, h
 }
 

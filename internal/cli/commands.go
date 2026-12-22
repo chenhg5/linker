@@ -1521,7 +1521,11 @@ func init() {
 			Run: get[api.DeviceList]("/v1/devices"),
 			Human: func(w io.Writer, v any) {
 				for _, d := range v.(api.DeviceList).Devices {
-					fmt.Fprintf(w, "%-39s %-20s %d open  ↑%-9s ↓%-9s %s\n", d.IP, d.Name, d.Active, bytes(d.Up), bytes(d.Down), d.Route)
+					target := d.IP
+					if d.MAC != "" {
+						target = d.MAC
+					}
+					fmt.Fprintf(w, "%-39s %-20s %d open  ↑%-9s ↓%-9s %s\n", target, d.Name, d.Active, bytes(d.Up), bytes(d.Down), d.Route)
 				}
 			},
 		},
@@ -1539,13 +1543,24 @@ func init() {
 			},
 		},
 		{
-			Noun: "device", Verb: "route", Summary: "put an exact SRC-IP-CIDR rule first, overriding existing site and app rules", DryRun: true,
-			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Required: true, Usage: "device IPv4 or IPv6 address"}, {Name: "via", Kind: KindString, Required: true, Usage: "follow, proxy, auto, direct, reject, country code, node:<name> or group:<name>"}},
+			Noun: "device", Verb: "route", Summary: "route a device by known MAC, or its IP when identity is unknown", DryRun: true,
+			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Usage: "device IPv4 or IPv6 address"}, {Name: "mac", Kind: KindString, Usage: "device MAC (also works when offline)"}, {Name: "bind", Kind: KindBool, Usage: "explicitly convert this exact IP rule to the current MAC (requires --ip)"}, {Name: "via", Kind: KindString, Required: true, Usage: "follow, proxy, auto, direct, reject, country code, node:<name> or group:<name>"}},
 			Example: "linker device route --ip 192.168.1.50 --via direct --dry-run",
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/devices/route", api.DeviceRoute{IP: e.Str("ip"), Via: e.Str("via"), DryRun: dry(e)})
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/devices/route", api.DeviceRoute{IP: e.Str("ip"), MAC: e.Str("mac"), Bind: e.Bool("bind"), Via: e.Str("via"), DryRun: dry(e)})
 			},
 			Human: humanChange,
+		},
+		{
+			Noun: "device", Verb: "name", Summary: "name a device; follows its known MAC without restarting the core", DryRun: true,
+			Flags:   []FlagSpec{{Name: "ip", Kind: KindString, Usage: "device address"}, {Name: "mac", Kind: KindString, Usage: "device MAC"}, {Name: "name", Kind: KindString, Usage: "display name; empty clears"}},
+			Example: "linker device name --mac 02:00:00:00:00:01 --name TV --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				if !e.Has("name") {
+					return nil, &api.Error{Code: api.CodeBadRequest, Message: "--name is required; pass an empty string to clear"}
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/devices/name", api.DeviceName{IP: e.Str("ip"), MAC: e.Str("mac"), Name: e.Str("name"), DryRun: dry(e)})
+			}, Human: humanChange,
 		},
 		{
 			Noun: "device", Verb: "gateway status", Summary: "gateway mode on this computer: whether LAN devices that use it as their gateway and DNS go through Linker, and which address they set",
@@ -2563,7 +2578,8 @@ func init() {
 				{Name: "host", Kind: KindString, Required: true, Usage: "domain or IP"},
 				{Name: "port", Kind: KindInt, Usage: "destination port"},
 				{Name: "src-port", Kind: KindInt, Usage: "client source port"},
-				{Name: "src-ip", Kind: KindString, Usage: "client source IP (a LAN device, for SRC-IP-CIDR rules)"},
+				{Name: "src-ip", Kind: KindString, Usage: "hypothetical client IP"},
+				{Name: "src-mac", Kind: KindString, Usage: "hypothetical client MAC; unknown MAC rules do not match"},
 				{Name: "protocol", Kind: KindString, Usage: "sniffed HTTP, HTTPS (TLS) or QUIC"},
 				{Name: "network", Kind: KindString, Usage: "tcp or udp", Enum: []string{"tcp", "udp"}},
 				{Name: "process", Kind: KindString, Usage: "process name or path"},
@@ -2578,8 +2594,8 @@ func init() {
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req := api.ExplainRequest{
 					Request: route.Request{Host: e.Str("host"), Port: e.Int("port"), Network: e.Str("network"),
-						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip"), SrcIP: e.Str("src-ip"), SrcPort: e.Int("src-port"), Protocol: e.Str("protocol"),
-						Listener: e.Str("listener"), InPort: e.Int("in-port")},
+						Process: e.Str("process"), User: e.Str("user"), IPs: e.Strs("ip"), SrcPort: e.Int("src-port"), Protocol: e.Str("protocol"),
+						Listener: e.Str("listener"), InPort: e.Int("in-port"), SrcIP: e.Str("src-ip"), SrcMAC: e.Str("src-mac")},
 					Resolve: e.Bool("resolve"), Verbose: e.Bool("verbose"),
 				}
 				return do[route.Explanation](ctx, e, http.MethodPost, "/v1/route/explain", req)
