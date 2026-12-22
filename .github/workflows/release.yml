@@ -416,7 +416,8 @@ jobs:
           path: dist
           merge-multiple: true
       - name: Checksums
-        run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+        # A SHA256SUMS from an earlier attempt of this job is not a build.
+        run: cd dist && rm -f SHA256SUMS && sha256sum * > ../SHA256SUMS && mv ../SHA256SUMS . && cat SHA256SUMS
       - uses: actions/attest@v4
         with:
           subject-path: dist/*
@@ -425,6 +426,7 @@ jobs:
         with:
           name: attested-sha256sums
           path: dist/SHA256SUMS
+          overwrite: true
 
   publish:
     needs: [attest]
@@ -465,6 +467,9 @@ jobs:
   verify:
     needs: [publish, mac-app]
     if: ${{ always() && (inputs.verify_only || needs.publish.result == 'success') }}
+    permissions:
+      contents: read
+      attestations: read # gh attestation verify
     strategy:
       fail-fast: false
       matrix:
