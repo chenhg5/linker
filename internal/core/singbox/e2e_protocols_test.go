@@ -86,8 +86,15 @@ func TestEndToEndProtocols(t *testing.T) {
 		t.Fatal(err)
 	}
 	realityPub := base64.RawURLEncoding.EncodeToString(priv.PublicKey().Bytes())
+	// Vision too, except under the race detector: its pointer check stops
+	// at how sing-vmess reaches into the TLS connection (an address kept
+	// as a number, vless/vision.go), which other builds run as meant.
+	vision, visionLink, visionRocket := "xtls-rprx-vision", "&flow=xtls-rprx-vision", "&xtls=2"
+	if raceEnabled {
+		vision, visionLink, visionRocket = "", "", ""
+	}
 	realityIn := func(int) map[string]any {
-		return map[string]any{"type": "vless", "users": []any{map[string]any{"uuid": uuid, "flow": "xtls-rprx-vision"}},
+		return map[string]any{"type": "vless", "users": []any{map[string]any{"uuid": uuid, "flow": vision}},
 			"tls": map[string]any{"enabled": true, "server_name": "localhost", "reality": map[string]any{"enabled": true,
 				"handshake": map[string]any{"server": "127.0.0.1", "server_port": sitePort}, "private_key": base64.RawURLEncoding.EncodeToString(priv.Bytes()), "short_id": []any{"ab12"}}}}
 	}
@@ -125,10 +132,10 @@ func TestEndToEndProtocols(t *testing.T) {
 		// REALITY, through the link forms people paste: the usual one, and
 		// Shadowrocket's.
 		{"REALITY", realityIn, func(p int) string {
-			return fmt.Sprintf("vless://%s@127.0.0.1:%d?encryption=none&security=reality&sni=localhost&fp=chrome&pbk=%s&sid=ab12&type=tcp&flow=xtls-rprx-vision#REALITY", uuid, p, realityPub)
+			return fmt.Sprintf("vless://%s@127.0.0.1:%d?encryption=none&security=reality&sni=localhost&fp=chrome&pbk=%s&sid=ab12&type=tcp%s#REALITY", uuid, p, realityPub, visionLink)
 		}},
 		{"REALITY-ROCKET", realityIn, func(p int) string {
-			return fmt.Sprintf("vless://%s?remarks=REALITY-ROCKET&obfs=none&tls=1&peer=localhost&xtls=2&pbk=%s&sid=ab12", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("auto:%s@127.0.0.1:%d", uuid, p))), realityPub)
+			return fmt.Sprintf("vless://%s?remarks=REALITY-ROCKET&obfs=none&tls=1&peer=localhost%s&pbk=%s&sid=ab12", base64.StdEncoding.EncodeToString([]byte(fmt.Sprintf("auto:%s@127.0.0.1:%d", uuid, p))), visionRocket, realityPub)
 		}},
 		{"VLESS-WS", func(p int) map[string]any {
 			return map[string]any{"type": "vless", "users": []any{map[string]any{"uuid": uuid}}, "transport": map[string]any{"type": "ws", "path": "/ws"}}
