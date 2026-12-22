@@ -30,6 +30,8 @@ type closedLog struct {
 	last    uuid.UUID // newest tracker entry already numbered
 	hasLast bool
 	items   []closedItem // oldest first, at most closedLimit
+	// lastRefused is when each refusal was last added (refused).
+	lastRefused map[string]time.Time
 }
 
 type closedItem struct {

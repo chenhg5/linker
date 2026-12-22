@@ -117,6 +117,23 @@ sleep 1; L request list > "$T/reqs.json" 2>&1; grep -q "203.0.113.5\|fake.test" 
 L traffic show | grep -q '"down_total": [1-9]' && ok "traffic totals come from the helper" || bad "no totals"
 L group select --group Proxy --member DIRECT > /dev/null && [ "$(get)" != 200 ] && ok "switch line in enhanced mode (DIRECT cannot reach it)" || bad "select in TUN"
 L group select --group Proxy --member SS > /dev/null && [ "$(get)" = 200 ] && ok "switch back to SS works" || bad "select back"
+# IPv6 off (#359): a connection to public IPv6 is refused as it starts
+# (curl: could not connect, exit 7), not accepted and then reset on its
+# first data (exit 52 or 56), which apps do not take as a reason to fall
+# back to IPv4; and the refusal shows up as a request. Without IPv6 in the
+# kernel the interface has no IPv6 and curl fails on its own (also exit 7).
+if [ ! -e /proc/net/if_inet6 ]; then
+	echo "SKIP IPv6 off: this kernel has no IPv6"
+elif L settings set --no-ipv6 > "$T/ipv6off.json"; then
+	sleep 2
+	curl -s -m 6 -o /dev/null 'http://[2001:db8::5]:18080/ok'; rc=$?
+	[ "$rc" = 7 ] && ok "IPv6 off: public IPv6 refused before the handshake (curl exit 7)" || bad "IPv6 off: curl exit $rc (7: refused at connect; 52/56: reset after the handshake)"
+	sleep 1; L request list > "$T/reqs6.json" 2>&1
+	grep -q 'conn.ipv6_off' "$T/reqs6.json" && ok "IPv6 off: the refusal is listed as a request (conn.ipv6_off)" || bad "IPv6 off: no refused request"
+	L settings set --ipv6 > /dev/null && sleep 2 && [ "$(get)" = 200 ] && ok "IPv6 on again" || bad "IPv6 on again"
+else
+	bad "settings set --no-ipv6"; cat "$T/ipv6off.json"
+fi
 kill $DNSS 2>/dev/null; sleep 0.5
 DIP=$(python3 "$HERE/dnsq.py" 203.0.113.53 www.down.test 2>&1 | tail -n 1)
 case "$DIP" in 198.18.*|198.19.*) ok "direct DNS down: names still get fake IPs ($DIP)";; *) bad "direct DNS down: '$DIP'";; esac
