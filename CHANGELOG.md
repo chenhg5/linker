@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.7.3
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.3_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.3/Linker_v0.7.3_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.3_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.3/Linker_v0.7.3_macos.dmg)
+- **Android:** [`Linker_v0.7.3_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.3/Linker_v0.7.3_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.3_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.3_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.3_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.3_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.3_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.3_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.3_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release makes the downloads smaller. Nothing else changes.
+
+- **Smaller downloads:** the Android app for phones is 31 MiB instead of 82 MiB (the one for any device 53 MiB instead of 158 MiB), the Mac DMG 64 MiB instead of 97 MiB, and the Linux `.rpm` about a quarter smaller. The apps inside are the same. On Android the app takes more space once installed, since its native libraries are unpacked then.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.3_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.3/Linker_v0.7.3_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.3_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.3/Linker_v0.7.3_macos.dmg)
+- **安卓：** [`Linker_v0.7.3_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.3/Linker_v0.7.3_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.3_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.3_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.3_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.3_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.3_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.3_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.3_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让安装包变小，其他没有变化。
+
+- **安装包更小：** 安卓手机版从 82 MiB 降到 31 MiB（所有设备通用版从 158 MiB 降到 53 MiB），Mac 的 DMG 从 97 MiB 降到 64 MiB，Linux 的 `.rpm` 小了约四分之一。里面的应用完全一样。安卓上安装后占用的空间会大一些，因为原生库在安装时才解压。
+
 ## v0.7.2
 
 **Downloads.**
