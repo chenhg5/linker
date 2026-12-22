@@ -3348,6 +3348,28 @@ async function listenersAndSubRules(browser, base, api, shots) {
       await until(async () => (await api("GET", "/v1/listeners")).listeners.find((x) => x.name === "smoke-lis")?.policy, "the policy to be saved");
       const real = (await api("GET", "/v1/listeners?secrets=true")).listeners.find((x) => x.name === "smoke-lis");
       if (real.users[0].password !== PASSWORD) throw new Error("editing lost the password");
+    });
+    await step(page, problems, shots, "listeners: a speed cap is checked, saved, shown in the row and removed when cleared", async () => {
+      const listener = async () => (await api("GET", "/v1/listeners")).listeners.find((x) => x.name === "smoke-lis");
+      await sec.getByRole("button", { name: "Edit smoke-lis" }).click();
+      let form = sec.locator("[data-listener-form]");
+      await form.locator("[data-listener-limit-down]").fill("20");
+      await form.locator("[data-listener-limit-up]").fill("fast");
+      await form.getByText("Use 0.1 to 100000 Mbit/s").waitFor({ timeout: 3000 });
+      if (await form.locator("[data-listener-save]").isEnabled()) throw new Error("a bad cap can be saved");
+      await form.locator("[data-listener-limit-up]").fill("5");
+      await form.locator("[data-listener-save]").click();
+      await until(async () => (await listener())?.limit?.down === 20 && (await listener())?.limit?.up === 5, "the cap to be saved");
+      const cap = sec.locator('[data-listener="smoke-lis"] [data-listener-cap]');
+      await cap.getByText("cap ↓20 ↑5 Mbit/s").waitFor({ timeout: 5000 });
+      await sec.getByRole("button", { name: "Edit smoke-lis" }).click();
+      form = sec.locator("[data-listener-form]");
+      if ((await form.locator("[data-listener-limit-down]").inputValue()) !== "20") throw new Error("the form does not show the saved cap");
+      await form.locator("[data-listener-limit-down]").fill("");
+      await form.locator("[data-listener-limit-up]").fill("");
+      await form.locator("[data-listener-save]").click();
+      await until(async () => !(await listener())?.limit, "the cap to be removed");
+      await until(async () => (await cap.count()) === 0, "the row to drop the cap");
       for (const theme of THEMES)
         for (const width of WIDTHS) {
           const p2 = await newPage(browser, base, theme, width, () => `listeners ${theme} ${width}`);

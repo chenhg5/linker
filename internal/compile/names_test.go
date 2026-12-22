@@ -16,6 +16,7 @@ func TestSharedNames(t *testing.T) {
 		{profile.StrategyRoundRobin, core.StrategyRoundRobin},
 		{profile.StrategyConsistentHashing, core.StrategyConsistentHashing},
 		{profile.PolicyDirect, core.PolicyDirect},
+		{profile.ListenerTagPrefix, core.ListenerTagPrefix},
 	} {
 		if c[0] != c[1] {
 			t.Errorf("%q != %q", c[0], c[1])

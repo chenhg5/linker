@@ -330,3 +330,36 @@ func TestHelperConfigTUNAcceptanceServer(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+func TestHelperConfigSpeedLimits(t *testing.T) {
+	in := `"inbounds":[{"type":"socks","tag":"listener:game","listen":"127.0.0.1","listen_port":7891},{"type":"mixed","tag":"mixed","listen":"127.0.0.1","listen_port":7890}]`
+	check := func(limits string) error {
+		var cfg map[string]any
+		if err := json.Unmarshal([]byte(`{`+in+`,"linker_limits":`+limits+`}`), &cfg); err != nil {
+			t.Fatal(err)
+		}
+		return validateHelperConfig(cfg)
+	}
+	if err := check(`{"listener:game":{"down":2500000,"up":625000}}`); err != nil {
+		t.Fatalf("valid limits refused: %v", err)
+	}
+	if err := check(`{}`); err != nil {
+		t.Fatalf("no limits refused: %v", err)
+	}
+	for name, limits := range map[string]string{
+		"unknown listener": `{"listener:other":{"down":1000}}`,
+		"main port":        `{"mixed":{"down":1000}}`,
+		"zero":             `{"listener:game":{"down":0}}`,
+		"negative":         `{"listener:game":{"up":-1}}`,
+		"fraction":         `{"listener:game":{"down":1.5}}`,
+		"too high":         `{"listener:game":{"down":1e13}}`,
+		"text":             `{"listener:game":{"down":"1000"}}`,
+		"other key":        `{"listener:game":{"down":1000,"path":"/outside"}}`,
+		"empty":            `{"listener:game":{}}`,
+		"not an object":    `["listener:game"]`,
+	} {
+		if err := check(limits); err == nil {
+			t.Errorf("%s: %s taken", name, limits)
+		}
+	}
+}

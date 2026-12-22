@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/compile"
+	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/helper"
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/profile"
@@ -132,7 +133,7 @@ via:
   HTTP: Sticky
   Restored: SS # a block outbound takes no detour
 listeners:
-  - {name: work, type: mixed, listen: 127.0.0.1:17894, rules: work}
+  - {name: work, type: mixed, listen: 127.0.0.1:17894, rules: work, limit: {down: 20, up: 0.5}}
   - {name: game, type: socks, listen: 0.0.0.0:17895, policy: Auto, users: [{username: u, password: p}]}
   - {name: plain, type: http, listen: "[::1]:17896"}
 sub_rules:
@@ -260,6 +261,12 @@ overrides:
 			profile.GeoRuleSetName("geosite-cn"): {Path: geoPath, Format: "binary"}}})
 	if err := c.Check(b); err != nil {
 		t.Fatalf("rich profile: %v\n%s", err, b)
+	}
+	var limits struct {
+		L map[string]core.Limit `json:"linker_limits"`
+	}
+	if err := json.Unmarshal(b, &limits); err != nil || len(limits.L) != 1 || limits.L["listener:work"] != (core.Limit{Down: 2_500_000, Up: 62_500}) {
+		t.Fatalf("rich profile: speed limits %+v (%v)", limits.L, err)
 	}
 	checkHelper(b)
 	if geoJSON, _ := json.Marshal(geoPath); !strings.Contains(string(b), `"path": `+string(geoJSON)) {
