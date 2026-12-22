@@ -2184,6 +2184,61 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Sites › Where do these sites go now: the last result loads, a check shows each site's line, rule, status and hints, and fits at two widths", async () => {
+      const last = await api("GET", "/v1/route/check");
+      if (!Array.isArray(last.results) || last.sites.length !== 7) throw new Error(`GET /v1/route/check: ${JSON.stringify(last)}`);
+      // The check visits real sites; here a canned answer stands in for it.
+      const site = (id, name, category, more) => ({ id, name, host: id + ".example", category, tries: 3, ...more });
+      const canned = {
+        checked_at: new Date().toISOString(),
+        mode: "rule",
+        sites: last.sites,
+        results: [
+          site("baidu", "Baidu", "china", { reached: true, status: 200, latency_ms: 31, rule: "GEOSITE,cn,DIRECT", chain: ["DIRECT"] }),
+          site("bilibili", "Bilibili", "china", { reached: true, status: 200, latency_ms: 212, rule: "DOMAIN-SUFFIX,bilibili.com,Proxy", chain: ["Proxy", "HK 01"], hint: "china_via_line" }),
+          site("google", "Google", "global", { reached: false, failed: 1, fail: "timeout", rule: "MATCH,DIRECT", chain: ["DIRECT"], hint: "blocked_direct" }),
+          site("github", "GitHub", "global", { reached: true, status: 200, latency_ms: 140, rule: "DOMAIN-SUFFIX,github.com,Proxy", chain: ["Proxy", "JP 02"], predicted: "US 01", predicted_rule: "MATCH,Proxy", hint: "differs" }),
+          site("chatgpt", "ChatGPT", "ai", { reached: true, status: 403, latency_ms: 180, rule: "GEOSITE,openai,AI", chain: ["AI", "US 01"] }),
+          site("claude", "Claude", "ai", { reached: false, failed: 3, fail: "connect", predicted: "REJECT", predicted_rule: "DOMAIN-SUFFIX,claude.ai,REJECT" }),
+        ],
+      };
+      await page.route("**/v1/route/check", (route) => (route.request().method() === "POST" ? route.fulfill({ json: canned }) : route.continue()));
+      try {
+        await go("sites");
+        const card = page.locator("main [data-route-check]");
+        await card.scrollIntoViewIfNeeded();
+        await card.getByRole("button", { name: /^Check/ }).click();
+        await card.locator('[data-site="claude"]').waitFor({ timeout: 8000 });
+        const text = async (id) => (await card.locator(`[data-site="${id}"]`).innerText()).replace(/\s+/g, " ");
+        const want = {
+          baidu: ["31 ms", "DIRECT", "GEOSITE,cn,DIRECT"],
+          bilibili: ["Proxy → HK 01", "earlier rule catches it"],
+          google: ["no answer in time", "may be blocked"],
+          github: ["Proxy → JP 02", "would send it to US 01"],
+          chatgpt: ["HTTP 403", "AI → US 01"],
+          claude: ["could not connect", "REJECT (by the rules)", "DOMAIN-SUFFIX,claude.ai,REJECT"],
+        };
+        for (const [id, parts] of Object.entries(want)) {
+          const got = await text(id);
+          for (const p of parts) if (!got.includes(p)) throw new Error(`${id}: want ${JSON.stringify(p)} in ${JSON.stringify(got)}`);
+        }
+        if ((await card.locator("[data-hint]").count()) !== 3) throw new Error(`hints: ${await card.locator("[data-hint]").count()}`);
+        if (!(await card.innerText()).includes("this computer's own path")) throw new Error("the limit is not stated");
+        for (const width of [860, 1100]) {
+          await page.setViewportSize({ width, height: 800 });
+          await sleep(150);
+          const found = await overflow(page);
+          if (found.length) throw new Error(`${width}px: ${found.join("; ")}`);
+        }
+        await page.setViewportSize({ width: 1100, height: 800 });
+        await card.scrollIntoViewIfNeeded();
+        await page.screenshot({ path: path.join(shots, "route-check-sites.png") });
+      } finally {
+        await page.unroute("**/v1/route/check");
+        await page.setViewportSize({ width: 1100, height: 800 });
+      }
+    });
+
     await step(page, problems, shots, "Line gone: a site sent to a line the subscription then drops stays, marked Line gone, using Proxy on Sites and Rules, and uses the line again once it is back", async () => {
       let body = lines(["Gone HK 1", "Gone JP 1"], 25200);
       const srv = http.createServer((_, res) => res.end(body));

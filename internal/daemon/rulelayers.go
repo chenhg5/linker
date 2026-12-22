@@ -1,5 +1,7 @@
 package daemon
 
+import "github.com/chenhg5/linker/internal/profile"
+
 // Which layer a connection's rule belongs to (GET /v1/requests): the core
 // reports the rule a connection matched by its text; the build knows, for
 // each of the config's route rules, its text (core.RuleChecker) and the
@@ -59,7 +61,38 @@ func (s *Service) startCore(cfg []byte) error {
 	}
 	m := s.builtRules
 	s.runRules.Store(&m)
+	lines := s.builtRuleLines
+	s.runRuleLines.Store(&lines)
 	return nil
+}
+
+// ruleLines maps rule text to the profile rule line of the first route
+// rule with that text (see ruleLayers); rules Linker adds itself have
+// none.
+func ruleLines(names []string, origin []int, rules []profile.Rule) map[string]string {
+	out := map[string]string{}
+	if len(names) != len(origin) {
+		return out
+	}
+	for k, name := range names {
+		if _, seen := out[name]; seen || name == "" {
+			continue
+		}
+		if i := origin[k]; i >= 0 && i < len(rules) {
+			out[name] = rules[i].Line
+		}
+	}
+	return out
+}
+
+// lineOfRule is the profile rule line of the running config's rule with
+// that text, "" when not known.
+func (s *Service) lineOfRule(rule string) string {
+	m := s.runRuleLines.Load()
+	if m == nil || rule == "" {
+		return ""
+	}
+	return (*m)[rule]
 }
 
 // layerOfRule is the layer of the running config's rule with that text,

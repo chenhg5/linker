@@ -38,6 +38,15 @@ When you ask Linker (desktop only) to check which services work through your lin
 - The results (per line and service: works or not, the region, when) stay on your device in `unlock.json`, readable only by Linker. A diagnostics report counts them, without line names or regions.
 - **Updating the list of services** (`linker unlock update`) downloads it directly from its address, by default this project's file on GitHub, like updating a rule list. A downloaded list can only make Linker visit `https` addresses with plain requests, within fixed limits ([service checks](service-checks.md)).
 
+## Where do these sites go now?
+
+When you ask Linker (Sites › Check, `linker route check`, or an agent through `check_routes`) where common sites go, it visits a fixed list of sites the way an app on this computer would, through Linker's own proxy port, so your rules, mode and chosen lines decide the path. Nothing runs on its own.
+
+- The sites: `www.baidu.com`, `www.bilibili.com`, `www.google.com`, `www.youtube.com`, `github.com`, `chatgpt.com` and `claude.ai`, or the ones you pick.
+- Each site gets at most 3 small requests: a secure (TLS) connection and one `HEAD /` request with a plain browser User-Agent, no cookies, accounts or history; the answer's body is not read. Each site sees the address of the line its traffic used (or yours, where it goes directly), as for any visit.
+- Linker asks no other service anything for this check: it does not look up where your own connection is. Whether a hint applies is decided from your rules alone.
+- The last result (per site: reached or not, the HTTP status, the time, the rule and line) is kept in memory only, until Linker stops.
+
 ## What we receive
 
 Nothing. We run no servers that Linker talks to, and we get no usage data or crash reports from it. If you send us a bug report or email, we see only what you choose to send.

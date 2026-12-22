@@ -53,6 +53,7 @@ a group): follow the suggestion. MCP tools report the same as an error result.
 | Settings (listen, LAN, DNS, ...) | `linker settings show` / `dns show` | `get_settings` |
 | A DNS answer as Linker resolves it | `linker dns query --name example.com` | `dns_query` |
 | Do the big sites open? | `linker site check` | `check_sites` |
+| Where do common sites really go now (rule and line the core used, latency; visits them, only when asked) | `linker route check [--site google]` / `route check --last` | `check_routes` / `get_route_check` |
 | Configuration recovery points | `linker profile list-backups` | `list_profile_backups` |
 | A newer Linker? | `linker update check` | `check_update` |
 | This Linker's version | `linker version` (the global flag `--version` too) | `status` (`version`) |
