@@ -166,7 +166,9 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Use one subscription's lines only (main group and its auto group) | `linker sub use --name tapnow` (`manual`, `all`) | `use_subscription` |
 | Route a site, a kind of site, or everything else | `linker site route --domain openai.com --via auto` | `route_site` |
 | Route one app (all its processes) | `linker app route --name ChatGPT --via US` | `route_app` |
+| Name a LAN device | `linker device name --mac 02:00:00:00:00:01 --name TV --dry-run` | HTTP `POST /v1/devices/name` |
 | Route a LAN device | `linker device route --ip 192.168.1.20 --via direct` | `route_device` |
+| Name a LAN device | `linker device name --mac 02:00:00:00:00:01 --name TV` | `name_device` |
 | Gateway mode on this Mac/PC: LAN devices that set this computer as gateway and DNS go through Linker (needs enhanced mode; no authentication, only on a trusted network, only when the user asks) | `linker device gateway on --dry-run` / `linker device gateway off` / `linker device gateway status` | `set_gateway_mode` |
 | Router mode: capture every LAN device (Linux router, daemon as root; only when the user asks) | `linker gateway on --interface br-lan --dry-run` / `gateway off` | `set_router_mode` |
 | Add / check / change / move / remove a rule | `linker rule add/check/set/move/remove` | `add_rule` / `check_rule` / `update_rule` / `move_rule` / `remove_rule` |

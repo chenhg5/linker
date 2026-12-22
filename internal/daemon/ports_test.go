@@ -35,6 +35,8 @@ func portsService(t *testing.T) (*Service, *[]int) {
 // on the main port and follows it when it moves.
 func TestExtraPortsSettings(t *testing.T) {
 	s, ports := portsService(t)
+	_, mainPortText, _ := net.SplitHostPort(s.Settings().Listen)
+	mainPort, _ := strconv.Atoi(mainPortText) // the default avoids ports held by other apps
 	s.mu.Lock()
 	s.st.SystemProxy = true
 	s.mu.Unlock()
@@ -52,7 +54,7 @@ func TestExtraPortsSettings(t *testing.T) {
 		t.Fatalf("settings %v %v", *st.SOCKSListen, *st.HTTPListen)
 	}
 	for _, p := range *ports {
-		if p != 7890 {
+		if p != mainPort {
 			t.Fatalf("the system proxy moved off the main port: %v", *ports)
 		}
 	}

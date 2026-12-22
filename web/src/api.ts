@@ -560,6 +560,13 @@ export interface LAN {
   };
 }
 export interface Device {
+  id?: string;
+  addresses?: string[];
+  custom_name?: boolean;
+  legacy?: boolean;
+  bind_mac?: string;
+  address_rule?: string;
+  address_rules?: {ip: string; policy: string; route: string; gone?: GoneLine}[];
   ip: string;
   name?: string;
   up: number;
@@ -1151,7 +1158,8 @@ export const api = {
   restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; warning_details: BackupMessage[]; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
   lan: () => call<LAN>("GET", "/v1/lan"),
-  routeDevice: (ip: string, via: string) => call<Change>("POST", "/v1/devices/route", { ip, via }),
+  routeDevice: (ip: string, via: string, mac?: string, bind?: boolean) => call<Change>("POST", "/v1/devices/route", { ip, via, mac, bind }),
+  nameDevice: (ip: string, name: string, mac?: string) => call<Change>("POST", "/v1/devices/name", { ip, mac, name }),
   setGateway: (enabled: boolean) => call<Change>("POST", "/v1/gateway", { enabled }),
   setLANGateway: (enabled: boolean) => call<Change>("POST", "/v1/lan/gateway", { enabled }),
   networkAudit: (targets: string[] = [], redact = true) => {

@@ -186,6 +186,10 @@ make preview-app  # macOS 上独立的 Linker Preview
 - **保护凭据与数据。** 妥善保管凭据，审阅配置修改，并备份重要配置。切换线路或自动关闭守护标签可能中断工作，导致未保存内容丢失。
 - **按现状提供。** 软件依照 [GPL 许可证](LICENSE)提供，在许可证规定范围内不提供担保。你应对自己的配置方式和使用行为负责。
 
+### 局域网设备
+
+在**设备**页共享 HTTP/SOCKS5 代理、为设备命名并选择线路。已知 MAC 时，名称、规则和新流量统计跟随设备，不随 IP 变化而拆开；未知时按 IP 显示。手机的私有 Wi-Fi MAC 可能轮换，旧 IP 规则不会自动转换。详见 [设备与限制](docs/lan-devices.md)。
+
 ## 许可证
 
 [GPL-3.0-or-later](LICENSE)。Linker 内嵌 sing-box，遵循 GPL-3.0-or-later。Linker 是独立项目，与 sing-box 或 Surge 不存在隶属或背书关系。

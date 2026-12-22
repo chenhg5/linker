@@ -2,7 +2,9 @@ package profile
 
 import (
 	"fmt"
+	"net"
 	"net/netip"
+
 	"regexp"
 	"strconv"
 	"strings"
@@ -16,6 +18,7 @@ const (
 	RuleDomainRegex   = "DOMAIN-REGEX"
 	RuleIPCIDR        = "IP-CIDR"
 	RuleSrcIPCIDR     = "SRC-IP-CIDR"
+	RuleSrcMAC        = "SRC-MAC"
 	RuleGeoIP         = "GEOIP"
 	RuleGeoSite       = "GEOSITE"
 	RuleProcessName   = "PROCESS-NAME"
@@ -41,7 +44,7 @@ const (
 // RuleTypes lists supported rule types, in documentation order.
 var RuleTypes = []string{
 	RuleDomain, RuleDomainSuffix, RuleDomainKeyword, RuleDomainRegex,
-	RuleIPCIDR, RuleSrcIPCIDR, RuleGeoIP, RuleGeoSite,
+	RuleIPCIDR, RuleSrcIPCIDR, RuleSrcMAC, RuleGeoIP, RuleGeoSite,
 	RuleProcessName, RuleProcessPath, RuleDstPort, RuleSrcPort, RuleProtocol, RuleIPASN, RuleSubnet, RuleNetwork,
 	RuleRuleSet, RuleInboundUser, RuleInboundName, RuleInboundPort, RuleInboundType,
 	RuleAnd, RuleOr, RuleNot, RuleSubRule, RuleMatch,
@@ -72,6 +75,7 @@ var ruleTypeInfo = map[string]RuleTypeInfo{
 	RuleDomainRegex:   {Kind: "regex", Example: `^api\d*\.example\.com$`},
 	RuleIPCIDR:        {Kind: "cidr", Example: "10.0.0.0/8", NoResolve: true},
 	RuleSrcIPCIDR:     {Kind: "cidr", Example: "192.168.1.20/32"},
+	RuleSrcMAC:        {Kind: "mac", Example: "02:00:00:00:00:01"},
 	RuleGeoIP:         {Kind: "country", Example: "cn", NoResolve: true},
 	RuleGeoSite:       {Kind: "category", Example: "google"},
 	RuleProcessName:   {Kind: "process", Example: "Telegram"},
@@ -195,6 +199,12 @@ func ParseRule(line string) (Rule, error) {
 		if _, err := regexp.Compile(r.Value); err != nil {
 			return r, fmt.Errorf("bad regex: %w", err)
 		}
+	case RuleSrcMAC:
+		mac, err := net.ParseMAC(r.Value)
+		if err != nil || len(mac) != 6 || mac[0]&1 != 0 || mac.String() == "00:00:00:00:00:00" {
+			return r, fmt.Errorf("SRC-MAC needs a unicast six-byte MAC address")
+		}
+		r.Value = mac.String()
 	case RuleIPCIDR, RuleSrcIPCIDR:
 		if _, err := netip.ParsePrefix(r.Value); err != nil {
 			return r, fmt.Errorf("bad CIDR %q", r.Value)

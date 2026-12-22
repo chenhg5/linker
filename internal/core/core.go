@@ -159,6 +159,7 @@ type ConnCounter interface {
 // Connection is one open connection.
 type Connection struct {
 	SourceIP   string    `json:"source_ip,omitempty"`
+	SourceMAC  string    `json:"source_mac,omitempty"`
 	SourcePort string    `json:"source_port,omitempty"`
 	SourceName string    `json:"source_name,omitempty"` // passively supplied by the core, when known
 	ID         string    `json:"id"`

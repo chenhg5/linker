@@ -71,7 +71,7 @@ func TestGatewayToggleAndLeases(t *testing.T) {
 		names = append(names, d.IP+"="+d.Name+"/"+d.MAC)
 	}
 	slices.Sort(names)
-	if err != nil || !slices.Equal(names, []string{"192.168.1.20=phone/aa:bb:cc:dd:ee:01", "192.168.1.21=/aa:bb:cc:dd:ee:02"}) {
+	if err != nil || !slices.Equal(names, []string{"192.168.1.20=phone/", "192.168.1.21=/"}) {
 		t.Fatalf("devices: %v %v", names, err)
 	}
 
@@ -96,7 +96,8 @@ func TestGatewayToggleAndLeases(t *testing.T) {
 		ips = append(ips, d.IP+"="+d.Name+"/"+d.MAC)
 	}
 	slices.Sort(ips)
-	want := []string{"192.168.1.20=phone/aa:bb:cc:dd:ee:01", "192.168.1.21=/aa:bb:cc:dd:ee:02", "192.168.1.30=/"}
+	want := []string{"192.168.1.20=phone/", "192.168.1.21=/", "192.168.1.30=/", "=phone/aa:bb:cc:dd:ee:01", "=/aa:bb:cc:dd:ee:02"}
+	slices.Sort(want) // DHCP identities remain separate from unattributed historical IP counters.
 	if !slices.Equal(ips, want) {
 		t.Fatalf("router devices %v, want %v", ips, want)
 	}
