@@ -9,7 +9,28 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/helperrev"
 )
+
+func TestMACRulesRequireCurrentHelperBeforeSaveOrStart(t *testing.T) {
+	s, revision, starts := newStaleService(t, true, "old")
+	if _, _, _, err := s.build(s.prof); err != nil {
+		t.Fatal("old Helper must continue to accept ordinary profiles", err)
+	}
+	before := slices.Clone(s.prof.Rules)
+	if _, err := s.RouteDevice(api.DeviceRoute{MAC: "02:00:00:00:00:01", Via: "direct"}); err == nil || !slices.Equal(before, s.prof.Rules) || *starts != 0 {
+		t.Fatal("old Helper accepted or saved a new MAC rule", err)
+	}
+	p := s.prof.Clone()
+	p.SubRules = map[string][]string{"devices": {"NOT,((SRC-MAC,02:00:00:00:00:01)),DIRECT"}}
+	if _, _, _, err := s.build(p); err == nil {
+		t.Fatal("nested MAC rule bypassed the Helper gate")
+	}
+	*revision = helperrev.Revision
+	if _, err := s.RouteDevice(api.DeviceRoute{MAC: "02:00:00:00:00:01", Via: "direct"}); err != nil {
+		t.Fatal("updated Helper rejected MAC rule", err)
+	}
+}
 
 func TestMACRouteFollowsCurrentIdentityAndBindIsExplicit(t *testing.T) {
 	s, _ := newHistService(t)

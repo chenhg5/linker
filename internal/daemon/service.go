@@ -690,6 +690,12 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	if p.GatewayOn() && !gatewayAllowed() {
 		return nil, nil, nil, errorf(api.CodeUnsupported, "gateway is for Linux routers (OpenWrt): run `linker daemon run` as root there; on a computer use enhanced mode (tun) instead", "gateway mode needs Linux and root")
 	}
+	if _, remote := s.core.(switcher); remote && !s.mobile() && s.wantRemote(p) && hasDeviceMACRules(r) && s.helperState() != "ready" {
+		// Older Helpers can infer a MAC from stale DHCP leases or EUI64.
+		// Never send the new device rules to a core without fresh identity
+		// capture. Ordinary old IP configurations continue to work.
+		return nil, nil, nil, errorf(api.CodeUnsupported, "update the Linker Helper, then retry (`linker helper install`)", "MAC device rules require an up-to-date Linker Helper")
+	}
 	sel := s.startSelections(r)
 	s.overlaySelections(r, sel)
 	s.wantSel = sel

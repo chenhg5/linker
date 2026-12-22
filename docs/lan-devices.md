@@ -98,8 +98,10 @@ that two different MACs are the same physical device.
 The core captures identity when routing a connection, including when it runs
 in the Helper. Windows supplies its own passive lookup before sing-box's
 native MAC matcher because sing-box's Windows neighbor resolver is a stub.
-A Helper update is required for the new identity capture; an older Helper
-omits MAC metadata and its traffic remains IP-based. It may also omit source
+A Helper update is required for MAC rules and the new identity capture.
+Linker refuses to send a profile with `SRC-MAC` (including nested conditions
+and sub-rule tables) to an outdated Helper; ordinary IP profiles still work.
+An older Helper omits MAC metadata and its traffic remains IP-based. It may also omit source
 addresses if it predates the original Devices feature.
 
 ## What the list measures

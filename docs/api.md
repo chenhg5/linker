@@ -485,7 +485,9 @@ outbound type, so a user node named `tailscale-direct` retains its proxy identit
 
 Connections and Requests additionally carry optional `source_ip`, `source_port`,
 `source_name` and `source_mac`. The MAC is captured by the core when routing,
-including in an updated Helper; older Helpers may omit it. The daily and
+including in an updated Helper; older Helpers may omit it. A profile containing
+`SRC-MAC` is refused before save/start when the selected Helper is outdated
+(`unsupported`, update it first); ordinary IP configurations remain supported. The daily and
 monthly `/v1/stats` entries keep their compatible `{name,up,down}` device
 items. `name` is now either `mac:<canonical MAC>` or the original normalized
 IP. Old IP data stays separate and readable, never reassigned to today's

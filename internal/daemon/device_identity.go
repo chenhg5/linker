@@ -8,7 +8,29 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/neighbor"
+	"github.com/chenhg5/linker/internal/profile"
 )
+
+func hasDeviceMACRules(r *profile.Resolved) bool {
+	var has func([]profile.Rule) bool
+	has = func(rules []profile.Rule) bool {
+		for _, rule := range rules {
+			if rule.Type == profile.RuleSrcMAC || has(rule.Conditions) {
+				return true
+			}
+		}
+		return false
+	}
+	if has(r.Rules) {
+		return true
+	}
+	for _, rules := range r.SubRules {
+		if has(rules) {
+			return true
+		}
+	}
+	return false
+}
 
 func deviceKey(ip, mac string) string {
 	if mac != "" {

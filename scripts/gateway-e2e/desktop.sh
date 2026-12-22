@@ -139,8 +139,9 @@ curl -s -m 4 -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/ok | grep -q 
 # MAC capture and matching run in the privileged Helper, not in the daemon.
 # This is a private veth namespace; seed only its test neighbor entry so the
 # assertion does not depend on the kernel's ARP learning timing.
-PHONE_MAC=$(DEV cat /sys/class/net/eth0/address)
+PHONE_MAC=$(DEV ip -j link show dev eth0 | python3 -c 'import json,sys; print(json.load(sys.stdin)[0]["address"])')
 ip neigh replace 192.168.77.2 lladdr "$PHONE_MAC" nud permanent dev lan0
+[ "$(get 203.0.113.5)" = 200 ] && ok "the private test neighbor entry reaches the phone" || bad "test neighbor entry broke routing"
 L device name --mac "$PHONE_MAC" --name fixture-phone > /dev/null
 L device route --ip 192.168.77.2 --via reject > /dev/null
 L rule list | grep -q 'SRC-MAC' && ok "device choice uses a MAC rule" || bad "MAC rule missing"
