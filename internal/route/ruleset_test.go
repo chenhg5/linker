@@ -3,15 +3,15 @@ package route
 import (
 	"testing"
 
-	"github.com/chenhg5/linker/internal/ruleset"
+	"github.com/chenhg5/linker/internal/rulematch"
 )
 
 // A rule set's IP ranges match a domain only once the core has resolved
 // it: after an earlier IP rule without no-resolve, as the compiler adds
 // the resolve step. Before that, a domain is matched by name alone.
 func TestRuleSetAddressesAfterResolve(t *testing.T) {
-	mixed := ruleset.NewMatcher(ruleset.Set{Rules: []ruleset.SetRule{{DomainSuffix: []string{"t.me"}, IPCIDR: []string{"149.154.160.0/20"}}}})
-	sets := func(name string) (*ruleset.Matcher, bool, error) { return mixed, name == "tg", nil }
+	mixed := rulematch.NewMatcher([]rulematch.Rule{{DomainSuffix: []string{"t.me"}, IPCIDR: []string{"149.154.160.0/20"}}})
+	sets := func(name string) (*rulematch.Matcher, bool, error) { return mixed, name == "tg", nil }
 	const head = `
 proxies:
   - uri: "trojan://pw@hk.example.com:443#HK"

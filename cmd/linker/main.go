@@ -7,6 +7,7 @@ import (
 	"github.com/chenhg5/linker/internal/cli"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/singbox"
+	_ "github.com/chenhg5/linker/internal/core/singbox/srsread" // reads .srs copies for route explain
 )
 
 func main() {

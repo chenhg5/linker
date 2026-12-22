@@ -6,7 +6,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/profile"
-	"github.com/chenhg5/linker/internal/ruleset"
+	"github.com/chenhg5/linker/internal/rulematch"
 )
 
 // setCache keeps the rule-set copies read for route explain, so the Home
@@ -20,15 +20,15 @@ type cachedSet struct {
 	path  string
 	mtime time.Time
 	size  int64
-	m     *ruleset.Matcher
+	m     *rulematch.Matcher
 	err   error
 }
 
 // explainSets gives route.Explain Linker's local rule-set copies for p,
 // read on first use. No network access.
-func (s *Service) explainSets(p *profile.Profile) func(string) (*ruleset.Matcher, bool, error) {
+func (s *Service) explainSets(p *profile.Profile) func(string) (*rulematch.Matcher, bool, error) {
 	files := s.ruleSetFiles(p)
-	return func(name string) (*ruleset.Matcher, bool, error) {
+	return func(name string) (*rulematch.Matcher, bool, error) {
 		f, ok := files[name]
 		if !ok {
 			return nil, false, nil
@@ -46,7 +46,7 @@ func (s *Service) explainSets(p *profile.Profile) func(string) (*ruleset.Matcher
 		e := cachedSet{path: f.Path, mtime: st.ModTime(), size: st.Size()}
 		data, err := os.ReadFile(f.Path)
 		if err == nil {
-			e.m, err = ruleset.Load(data, f.Format)
+			e.m, err = rulematch.Load(data, f.Format)
 		}
 		e.err = err
 		if c.m == nil {

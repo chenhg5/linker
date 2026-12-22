@@ -29,6 +29,7 @@ import (
 	"github.com/chenhg5/linker/internal/client"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/core/singbox"
+	_ "github.com/chenhg5/linker/internal/core/singbox/srsread" // reads .srs copies for route explain
 	"github.com/chenhg5/linker/internal/daemon"
 	"github.com/chenhg5/linker/internal/elevation"
 	"github.com/chenhg5/linker/internal/instance"

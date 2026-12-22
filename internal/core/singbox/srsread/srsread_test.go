@@ -1,10 +1,12 @@
-package singbox
+package srsread
 
 import (
 	"testing"
 
+	_ "github.com/chenhg5/linker/internal/core/singbox" // registers ruleset.CompileBinary
 	"github.com/chenhg5/linker/internal/profile"
 	"github.com/chenhg5/linker/internal/route"
+	"github.com/chenhg5/linker/internal/rulematch"
 	"github.com/chenhg5/linker/internal/ruleset"
 )
 
@@ -13,19 +15,19 @@ import (
 // GEOIP rule from the resolved addresses, and a set without a copy stays
 // unknown.
 func TestExplainReadsBinaryRuleSets(t *testing.T) {
-	srs := func(set ruleset.Set) *ruleset.Matcher {
+	srs := func(set ruleset.Set) *rulematch.Matcher {
 		t.Helper()
-		b, err := compileRuleSet(set)
+		b, err := ruleset.CompileBinary(set)
 		if err != nil {
 			t.Fatal(err)
 		}
-		m, err := ruleset.Load(b, ruleset.FormatBinary)
+		m, err := rulematch.Load(b, ruleset.FormatBinary)
 		if err != nil {
 			t.Fatal(err)
 		}
 		return m
 	}
-	copies := map[string]*ruleset.Matcher{
+	copies := map[string]*rulematch.Matcher{
 		profile.GeoRuleSetName("geosite-openai"): srs(ruleset.Set{Rules: []ruleset.SetRule{{Domain: []string{"chatgpt.com"}, DomainSuffix: []string{"openai.com"}}}}),
 		"ai":                                     srs(ruleset.Set{Rules: []ruleset.SetRule{{DomainSuffix: []string{"anthropic.com", "claude.ai"}}}}),
 		profile.GeoRuleSetName("geoip-us"):       srs(ruleset.Set{Rules: []ruleset.SetRule{{IPCIDR: []string{"203.0.113.0/24"}}}}),
@@ -55,7 +57,7 @@ rules:
 	if err != nil {
 		t.Fatal(err)
 	}
-	sets := func(name string) (*ruleset.Matcher, bool, error) {
+	sets := func(name string) (*rulematch.Matcher, bool, error) {
 		m, ok := copies[name]
 		return m, ok, nil
 	}

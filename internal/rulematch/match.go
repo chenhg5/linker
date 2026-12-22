@@ -1,4 +1,8 @@
-package ruleset
+// Package rulematch reads Linker's local rule-set copies for offline
+// checks (route explain): which hosts and addresses a set contains. It is
+// not part of the Linker Helper, so changing it never needs a Helper
+// update.
+package rulematch
 
 import (
 	"bytes"
@@ -8,13 +12,23 @@ import (
 	"net/netip"
 	"regexp"
 	"strings"
+
+	"github.com/chenhg5/linker/internal/ruleset"
 )
 
-// ReadBinary, when set, reads a sing-box binary rule set (.srs) into a
-// Set, with Other marking rules whose conditions Linker cannot check
-// offline. The embedded core registers it (internal/core/singbox); without
-// it a .srs cannot be read for offline checks.
-var ReadBinary func([]byte) (Set, error)
+// Rule is one rule of a set: its domain and IP conditions, which the core
+// matches if any matches. Other: it has another condition (logical,
+// invert, port, process, network, ...), which offline checks leave
+// undecided.
+type Rule struct {
+	Domain, DomainSuffix, DomainKeyword, DomainRegex, IPCIDR []string
+	Other                                                    bool
+}
+
+// ReadBinary, when set, reads a sing-box binary rule set (.srs). The
+// embedded core's reader registers it (internal/core/singbox/srsread);
+// without it a .srs cannot be read for offline checks.
+var ReadBinary func([]byte) ([]Rule, error)
 
 // Matcher is a local rule-set copy read for offline checks (route
 // explain): which hosts and addresses it contains.
@@ -38,10 +52,10 @@ type matchRule struct {
 
 // Load reads a local copy in its format (FormatBinary or FormatSource).
 func Load(data []byte, format string) (*Matcher, error) {
-	var set Set
+	var set []Rule
 	var err error
 	switch {
-	case format == FormatSource || (len(data) > 0 && bytes.TrimSpace(data)[0] == '{'):
+	case format == ruleset.FormatSource || (len(bytes.TrimSpace(data)) > 0 && bytes.TrimSpace(data)[0] == '{'):
 		set, err = readSource(data)
 	case ReadBinary == nil:
 		return nil, errors.New("binary rule sets cannot be read here")
@@ -54,12 +68,14 @@ func Load(data []byte, format string) (*Matcher, error) {
 	return NewMatcher(set), nil
 }
 
-// NewMatcher prepares a Set for matching.
-func NewMatcher(set Set) *Matcher {
+// NewMatcher prepares a set's rules for matching.
+func NewMatcher(rules []Rule) *Matcher {
 	m := &Matcher{}
-	for _, r := range set.Rules {
-		mr := matchRule{domain: map[string]bool{}, suffix: map[string]bool{}, keyword: r.DomainKeyword, other: r.Other}
-		mr.other = mr.other || len(r.ProcessName) > 0 || len(r.ProcessPath) > 0 || len(r.Port) > 0 || len(r.PortRange) > 0
+	for _, r := range rules {
+		mr := matchRule{domain: map[string]bool{}, suffix: map[string]bool{}, other: r.Other}
+		for _, k := range r.DomainKeyword {
+			mr.keyword = append(mr.keyword, strings.ToLower(k))
+		}
 		for _, d := range r.Domain {
 			mr.domain[strings.ToLower(d)] = true
 		}
@@ -70,9 +86,6 @@ func NewMatcher(set Set) *Matcher {
 			} else {
 				mr.suffix[s] = true
 			}
-		}
-		for i, k := range mr.keyword {
-			mr.keyword[i] = strings.ToLower(k)
 		}
 		for _, re := range r.DomainRegex {
 			c, err := regexp.Compile(re)
@@ -184,16 +197,16 @@ func (r *matchRule) matchIP(ips []netip.Addr) bool {
 
 // readSource reads a sing-box source rule set (.json). Only domain and
 // ip_cidr conditions are kept; any other one marks its rule Other.
-func readSource(data []byte) (Set, error) {
+func readSource(data []byte) ([]Rule, error) {
 	var doc struct {
 		Rules []map[string]json.RawMessage `json:"rules"`
 	}
 	if err := json.Unmarshal(data, &doc); err != nil {
-		return Set{}, fmt.Errorf("not a sing-box rule set: %w", err)
+		return nil, fmt.Errorf("not a sing-box rule set: %w", err)
 	}
-	var set Set
+	var set []Rule
 	for _, raw := range doc.Rules {
-		var r SetRule
+		var r Rule
 		for k, v := range raw {
 			var err error
 			switch k {
@@ -219,10 +232,10 @@ func readSource(data []byte) (Set, error) {
 				r.Other = true
 			}
 			if err != nil {
-				return Set{}, fmt.Errorf("rule set %s: %w", k, err)
+				return nil, fmt.Errorf("rule set %s: %w", k, err)
 			}
 		}
-		set.Rules = append(set.Rules, r)
+		set = append(set, r)
 	}
 	return set, nil
 }

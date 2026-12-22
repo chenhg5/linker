@@ -11,7 +11,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/profile"
-	"github.com/chenhg5/linker/internal/ruleset"
+	"github.com/chenhg5/linker/internal/rulematch"
 )
 
 // Request describes a hypothetical connection.
@@ -39,7 +39,7 @@ type Request struct {
 	// the copies: a profile rule set's name, or profile.GeoRuleSetName of
 	// a geo set (geosite-openai). ok is false when there is no copy; err
 	// when the copy cannot be read. Supplied by the daemon; nil: none.
-	RuleSets func(name string) (m *ruleset.Matcher, ok bool, err error) `json:"-"`
+	RuleSets func(name string) (m *rulematch.Matcher, ok bool, err error) `json:"-"`
 
 	inType   string // the inbound's type, for IN-TYPE
 	resolved bool   // an earlier rule made the core resolve the domain

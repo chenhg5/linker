@@ -1,8 +1,10 @@
-package ruleset
+package rulematch
 
 import (
 	"net/netip"
 	"testing"
+
+	"github.com/chenhg5/linker/internal/ruleset"
 )
 
 func TestMatcherSource(t *testing.T) {
@@ -14,7 +16,7 @@ func TestMatcherSource(t *testing.T) {
 		{"type":"logical","mode":"and","rules":[{"domain":"logic.example"}]},
 		{"domain":"inverted.example","invert":true}
 	]}`
-	m, err := Load([]byte(src), FormatSource)
+	m, err := Load([]byte(src), ruleset.FormatSource)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -43,7 +45,7 @@ func TestMatcherSource(t *testing.T) {
 	}
 	// Without the logical, process and invert rules a miss is certain;
 	// with IP ranges and unknown addresses it is not.
-	plain, _ := Load([]byte(`{"version":2,"rules":[{"domain_suffix":"openai.com"},{"ip_cidr":"10.0.0.0/8"}]}`), FormatSource)
+	plain, _ := Load([]byte(`{"version":2,"rules":[{"domain_suffix":"openai.com"},{"ip_cidr":"10.0.0.0/8"}]}`), ruleset.FormatSource)
 	if got, _ := plain.Match("example.org", nil, true); got != "no-match" {
 		t.Errorf("plain miss: %s", got)
 	}
@@ -56,7 +58,7 @@ func TestMatcherSource(t *testing.T) {
 	if got, why := m.Match("proc.example", nil, true); got != "unknown" || why != "conditions" {
 		t.Errorf("process rule: %s %s", got, why)
 	}
-	if _, err := Load([]byte(`not json`), FormatSource); err == nil {
+	if _, err := Load([]byte(`not json`), ruleset.FormatSource); err == nil {
 		t.Error("a damaged copy must not read")
 	}
 }
