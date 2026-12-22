@@ -135,6 +135,11 @@ func FromClash(p ClashProxy) (*Node, error) {
 		n.Type = TypeVLESS
 		n.UUID = p.str("uuid")
 		n.Flow = p.str("flow")
+		if enc := p.str("encryption"); enc != "" && enc != "none" {
+			// Xray's VLESS encryption (mlkem768x25519plus...): without it
+			// the server refuses every connection.
+			return nil, fmt.Errorf("clash proxy %q: VLESS encryption %q is not supported by the sing-box core", n.Name, strings.SplitN(enc, ".", 2)[0])
+		}
 	case "trojan":
 		n.Type = TypeTrojan
 		n.Password = p.str("password")
@@ -286,6 +291,13 @@ func FromClash(p ClashProxy) (*Node, error) {
 		}
 		if e := p.sub("ech-opts"); e.bool("enable") {
 			n.TLS.ECH = &ECH{Enabled: true, Config: e.str("config"), QueryServerName: e.str("query-server-name")}
+		}
+		// mihomo's vmess and vless send the ws Host header as the TLS
+		// server name when servername is not set: lines behind a CDN
+		// (server an IP or another name) depend on it.
+		if n.TLS.SNI == "" && n.TLS.Reality == nil && (n.Type == TypeVMess || n.Type == TypeVLESS) &&
+			n.Transport != nil && (n.Transport.Type == "ws" || n.Transport.Type == "httpupgrade") {
+			n.TLS.SNI = n.Transport.Host
 		}
 	}
 	if err := n.Validate(); err != nil {
