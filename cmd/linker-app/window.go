@@ -32,6 +32,9 @@ type mainWindow struct {
 	// InvokeAsync), where building pumps messages and can re-enter (#212)
 	// and where a closed window is destroyed.
 	st appshell.WinState[*application.WebviewWindow]
+	// dock hides the macOS Dock icon while the window is closed, when the
+	// person chose so (HideDockIcon).
+	dock *appshell.Dock
 }
 
 // The main window's size before it has been resized, and its minimum. The
@@ -99,6 +102,7 @@ func (m *mainWindow) ensure(hidden bool, page string) (w *application.WebviewWin
 			go m.app.Quit()
 			return
 		}
+		m.dockGone()
 		if m.svc.LightweightWindow() {
 			// From here on, a show is noted rather than build a second
 			// window of the same name; it is done once this one is gone.
@@ -152,8 +156,41 @@ func (m *mainWindow) show(page string) {
 }
 
 // present shows and focuses w, switching it to page when given (a window
-// just built opened on its page already).
+// just built opened on its page already). With the Dock icon hidden, the
+// icon comes back first, then the app is activated in a later turn of
+// the main thread, so the window comes to the front with the keyboard.
 func (m *mainWindow) present(w *application.WebviewWindow, built bool, page string) {
+	if m.dock != nil && m.dock.WindowShown() == appshell.DockShowFront {
+		application.InvokeAsync(func() {
+			setDockIcon(true)
+			application.InvokeAsync(func() {
+				activateApp()
+				m.reveal(w, built, page)
+			})
+		})
+		return
+	}
+	m.reveal(w, built, page)
+}
+
+// dockGone hides the Dock icon as the window closes or hides, when the
+// setting is on. Never waits: the change is done on the main thread later.
+func (m *mainWindow) dockGone() {
+	if m.dock != nil && m.dock.WindowGone(m.svc.HideDockIcon()) == appshell.DockHide {
+		application.InvokeAsync(func() { setDockIcon(false) })
+	}
+}
+
+// dockSetting follows the setting: turned off while the icon is hidden,
+// the icon comes back (the window stays closed).
+func (m *mainWindow) dockSetting(hide bool) {
+	if m.dock != nil && m.dock.SettingChanged(hide) == appshell.DockShow {
+		application.InvokeAsync(func() { setDockIcon(true) })
+	}
+}
+
+// reveal shows and focuses w (present without the Dock).
+func (m *mainWindow) reveal(w *application.WebviewWindow, built bool, page string) {
 	w.Show()
 	w.Focus()
 	if page != "" && !built {
@@ -166,6 +203,7 @@ func (m *mainWindow) present(w *application.WebviewWindow, built bool, page stri
 func (m *mainWindow) toggle() {
 	if w := m.current(); w != nil && w.IsVisible() {
 		w.Hide()
+		m.dockGone()
 		return
 	}
 	m.show("")

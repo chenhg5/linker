@@ -199,7 +199,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | System proxy | `linker sysproxy enable` / `sysproxy disable` | `set_system_proxy` |
 | Settings (only the ones given change; on/off ones take `--allow-lan` / `--no-allow-lan`) | `linker settings set --test-url ... --no-allow-lan` | `set_settings` |
 | Stop trusting a kind of linker:// link (trust itself is only given in the app, when a link asks) | `linker settings set --quick-links-trusted none` | `set_settings` (`quick_links_trusted`) |
-| The app's window (app only): start silently at login; free the window when closed | `linker settings set --launch-silently` / `--lightweight-window` (or `--no-…`) | `set_settings` (`launch_silently`, `lightweight_window`) |
+| The app's window (app only): start silently at login; free the window when closed; hide the Dock icon when closed (macOS) | `linker settings set --launch-silently` / `--lightweight-window` / `--hide-dock-icon` (or `--no-…`) | `set_settings` (`launch_silently`, `lightweight_window`, `hide_dock_icon`) |
 | The accent colour of the app and the LAN web UI on this computer (mist, sage, mint, clay, mono) | `linker settings set --accent sage` | `set_settings` (`accent`) |
 | Turn kinds of notifications on or off | `linker notification set --failover true` | `set_notifications` |
 | Route something only for a while (undone by itself) | `linker site route --domain chatgpt.com --via US --for 2h` (also `rule add --ttl`, `app route --for`) | `route_site` / `add_rule` / `route_app` with `for` |
