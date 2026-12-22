@@ -110,6 +110,9 @@ func Serve(ctx context.Context, o Options) error {
 	if err := sleep.Restore(); err != nil {
 		logSleepRecovery(err)
 	}
+	if warning := sleep.State().Detail; warning != "" {
+		log.Printf("linker helper: %s", warning)
+	}
 	fc := &filtered{sleep: sleep, Core: o.Core, home: o.OwnerHome, dir: o.Dir, ownerUID: o.OwnerUID, flush: o.flush, beforeConfig: o.beforeConfig, requireConfigAuth: o.requireConfigAuth, authorizeConfig: o.authorizeConfig}
 	serveCtx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -306,9 +309,7 @@ func (f *filtered) start(ctx context.Context, config []byte, after func([]byte))
 	if err := ctx.Err(); err != nil {
 		return err
 	}
-	if err := f.releaseGatewaySleep(); err != nil {
-		return err
-	}
+	f.sleepError(f.releaseGatewaySleep())
 	if tunDNS(b) != "" {
 		if err := beginNetwork(f.dir); err != nil {
 			return err
@@ -370,7 +371,8 @@ func (f *filtered) start(ctx context.Context, config []byte, after func([]byte))
 func (f *filtered) Stop() error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	err := errors.Join(f.releaseGatewaySleep(), f.Core.Stop())
+	f.sleepError(f.releaseGatewaySleep())
+	err := f.Core.Stop()
 	if !f.Core.Running() {
 		err = errors.Join(err, f.releaseInputs())
 	}

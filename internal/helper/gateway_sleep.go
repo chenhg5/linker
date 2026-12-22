@@ -69,6 +69,9 @@ func (f *filtered) gatewaySleep(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
+	if detail := l.State().Detail; detail != "" {
+		logSleepRecovery(errors.New(detail))
+	}
 	defer func() {
 		if err := l.Close(); err != nil {
 			f.sleepError(err)
@@ -106,3 +109,10 @@ func (f *filtered) sleepError(err error) {
 }
 
 func logSleepRecovery(err error) { log.Printf("linker helper: sleep recovery incomplete: %v", err) }
+
+func (f *filtered) GatewaySleepState() power.LidState {
+	if f.sleep == nil {
+		return power.LidState{}
+	}
+	return f.sleep.State()
+}

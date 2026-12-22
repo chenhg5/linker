@@ -34,7 +34,7 @@ function GatewayCard({ g, busy, onSet, onTUN, onPower }: { g: NonNullable<LAN["d
   };
   const powerRow = (key: "keep_awake" | "keep_lid_awake", p?: GatewayPowerHold) => p && <div className="space-y-1 border-t border-line pt-3">
     <div className="flex items-center justify-between gap-4"><span className="text-[13px]">{t(`devices.g.${key}`)}</span><Switch label={t(`devices.g.${key}`)} on={p.enabled} disabled={busy || !p.supported} onChange={on => onPower(key, on)} /></div>
-    <p className="text-[12px] text-muted" role="status">{t(`devices.g.power.${p.reason === "restore_failed" ? "failed" : p.held ? "held" : ["off", "gateway_inactive", "unsupported", "helper_outdated", "already_disabled", "failed"].includes(p.reason ?? "") ? p.reason : "failed"}` as Key)}{p.detail && <span className="block select-text">{p.detail}</span>}</p>
+    <p className="text-[12px] text-muted" role="status">{t(`devices.g.power.${p.reason === "restore_failed" ? "failed" : p.held ? "held" : ["off", "gateway_inactive", "unsupported", "helper_outdated", "already_disabled", "failed", "recovery_unknown", "pending"].includes(p.reason ?? "") ? p.reason : "failed"}` as Key)}{p.detail && <span className="block select-text">{p.detail}</span>}</p>
     {key === "keep_lid_awake" && <p className="text-[12px] leading-relaxed text-warn">{t("devices.g.lidWarning")}</p>}
   </div>;
   const row = (label: string, value: string, hint?: string) => <div className="flex items-baseline justify-between gap-3 py-2">

@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
+	"time"
 )
 
 // SleepSetting is the narrow system-wide sleep switch, not an arbitrary
@@ -21,11 +23,13 @@ type SleepSetting interface {
 // LidManager journals before writing and restores only the value it owns.
 // Its directory belongs to the privileged Helper, never the user's profile.
 type LidManager struct {
-	mu    sync.Mutex
-	dir   string
-	sys   SleepSetting
-	lease *LidLease
-	next  uint64
+	mu      sync.Mutex
+	dir     string
+	sys     SleepSetting
+	lease   *LidLease
+	next    uint64
+	status  atomic.Pointer[LidState]
+	warning string
 }
 
 type LidState struct {
@@ -94,6 +98,8 @@ func (m *LidManager) Acquire() (*LidLease, error) {
 		l.state.Held = true
 	}
 	m.lease = l
+	l.state.Detail = m.warning
+	m.publish(l.state, nil)
 	return l, nil
 }
 
@@ -104,6 +110,7 @@ func (m *LidManager) release(l *LidLease) error {
 		return nil
 	} // A stale connection must not release a newer lease.
 	err := m.restore()
+	m.publish(LidState{}, err)
 	m.lease = nil
 	close(l.done)
 	return err
@@ -115,6 +122,7 @@ func (m *LidManager) Restore() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	err := m.restore()
+	m.publish(LidState{}, err)
 	if m.lease != nil {
 		close(m.lease.done)
 		m.lease = nil
@@ -129,11 +137,11 @@ func (m *LidManager) restore() error {
 		return nil
 	}
 	if err != nil {
-		return err
+		return m.quarantine(p, err)
 	}
 	var r lidRecord
 	if json.Unmarshal(b, &r) != nil || r.Version != 1 || r.Before {
-		return errors.New("unreadable sleep recovery record; leaving the system setting unchanged")
+		return m.quarantine(p, errors.New("unreadable sleep recovery record"))
 	}
 	on, err := m.sys.Read()
 	if err != nil {
@@ -191,9 +199,38 @@ func (m *LidManager) ReleaseID(id uint64) error {
 		return nil
 	}
 	err := m.restore()
+	m.publish(LidState{}, err)
 	if m.lease != nil {
 		close(m.lease.done)
 		m.lease = nil
 	}
 	return err
+}
+
+// State is a nonblocking snapshot: /info stays responsive while pmset runs.
+func (m *LidManager) State() LidState {
+	if p := m.status.Load(); p != nil {
+		return *p
+	}
+	return LidState{}
+}
+func (m *LidManager) publish(st LidState, err error) {
+	if err != nil {
+		st = LidState{Held: true, Reason: "restore_failed", Detail: err.Error()}
+	} else if m.warning != "" {
+		st.Detail = m.warning
+		if !st.Held {
+			st.Reason = "recovery_unknown"
+		}
+	}
+	m.status.Store(&st)
+}
+func (m *LidManager) quarantine(p string, cause error) error {
+	bad := p + ".bad-" + time.Now().UTC().Format("20060102T150405.000000000")
+	if err := os.Rename(p, bad); err != nil {
+		return errors.Join(cause, err)
+	}
+	m.warning = "An unreadable sleep record was set aside as .bad. The system setting was left unchanged. Check pmset -g: if SleepDisabled is 1, verify whether another program owns it before restoring normal sleep."
+	m.publish(LidState{}, nil)
+	return syncDirectory(m.dir)
 }

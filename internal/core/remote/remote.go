@@ -20,6 +20,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/helperrev"
+	"github.com/chenhg5/linker/internal/power"
 	"github.com/chenhg5/linker/internal/version"
 )
 
@@ -69,6 +70,8 @@ type (
 	}
 	infoResp struct {
 		Name, Version string
+		Boot          string         `json:",omitempty"`
+		Sleep         power.LidState `json:"sleep,omitempty"`
 		Running       bool
 		// Linker is the helper's Linker version (shown in status).
 		Linker string
@@ -133,8 +136,13 @@ func Handler(c core.Core) http.Handler {
 		}
 		return s, nil
 	}
+	boot := fmt.Sprint(time.Now().UnixNano())
 	h("/info", func(*http.Request) (any, error) {
-		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running(), Linker: version.Version, Revision: helperrev.Revision}, nil
+		var sleep power.LidState
+		if r, ok := c.(interface{ GatewaySleepState() power.LidState }); ok {
+			sleep = r.GatewaySleepState()
+		}
+		return infoResp{Name: c.Name(), Version: c.Version(), Running: c.Running(), Linker: version.Version, Revision: helperrev.Revision, Boot: boot, Sleep: sleep}, nil
 	})
 	h("/network-state", func(*http.Request) (any, error) {
 		if n, ok := c.(interface {
@@ -342,6 +350,7 @@ type Client struct {
 	// noCount: the helper is too old to count connections (cleared on Start,
 	// which follows an update of the helper).
 	noCount atomic.Bool
+	sleep   atomic.Pointer[power.LidState]
 }
 
 // Dial returns a client for the socket; it does not connect until used.
@@ -451,7 +460,9 @@ func (c *Client) Ping(ctx context.Context) error { return c.call(ctx, "/info", n
 
 func (c *Client) info() infoResp {
 	var i infoResp
-	_ = c.quick("/info", nil, &i)
+	if err := c.quick("/info", nil, &i); err == nil {
+		c.sleep.Store(&i.Sleep)
+	}
 	return i
 }
 

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 )
 
@@ -108,14 +109,40 @@ func TestLidExternalOffAndStaleConnection(t *testing.T) {
 		t.Fatal("final release failed")
 	}
 }
-func TestLidBadJournalFailsClosed(t *testing.T) {
+func TestLidBadJournalIsQuarantinedWithoutChangingUnknownSetting(t *testing.T) {
 	dir := t.TempDir()
-	sw := &sleepSwitch{dir: dir}
+	sw := &sleepSwitch{dir: dir, on: true}
 	m := NewLidManager(dir, sw)
 	if err := os.WriteFile(filepath.Join(dir, lidJournal), []byte("broken"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := m.Acquire(); err == nil || sw.writes != 0 {
-		t.Fatal("corrupt journal did not block write")
+	if err := m.Restore(); err != nil {
+		t.Fatal("bad journal blocked recovery/uninstall", err)
+	}
+	if !sw.on || sw.writes != 0 {
+		t.Fatal("guessed the unknown system setting")
+	}
+	bad, err := filepath.Glob(filepath.Join(dir, lidJournal+".bad-*"))
+	if err != nil || len(bad) != 1 {
+		t.Fatal("bad record not retained for inspection")
+	}
+	if st := m.State(); st.Reason != "recovery_unknown" || !strings.Contains(st.Detail, "pmset -g") {
+		t.Fatalf("missing manual recovery warning: %+v", st)
+	}
+	l, err := m.Acquire()
+	if err != nil || l.State().Reason != "already_disabled" {
+		t.Fatal("quarantine blocked future request", err)
+	}
+	if err = l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	// After the person confirms/restores normal sleep, the switch works again.
+	sw.on = false
+	l, err = m.Acquire()
+	if err != nil || !l.State().Held {
+		t.Fatal("switch cannot recover", err)
+	}
+	if err = l.Close(); err != nil || sw.on {
+		t.Fatal("new valid record did not restore")
 	}
 }

@@ -114,8 +114,12 @@ func Uninstall(label string) error {
 		return err
 	}
 	_ = exec.Command("launchctl", "bootout", "system/"+label).Run()
-	if err := power.NewLidManager(p.Dir, power.SystemSleep{}).Restore(); err != nil {
+	sleep := power.NewLidManager(p.Dir, power.SystemSleep{})
+	if err := sleep.Restore(); err != nil {
 		return err
+	}
+	if st := sleep.State(); st.Detail != "" {
+		logSleepRecovery(errors.New(st.Detail))
 	}
 	for _, f := range []string{p.Plist, p.Binary, p.Socket} {
 		if err := os.Remove(f); err != nil && !os.IsNotExist(err) {

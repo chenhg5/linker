@@ -484,8 +484,8 @@ outbound type, so a user node named `tailscale-direct` retains its proxy identit
   gateway startup.
 - `GET /v1/lan` / `linker device gateway status`: `desktop_gateway.keep_awake`
   and `keep_lid_awake` each contain `{supported,enabled,held,reason?,detail?}`.
-  Reasons: `off`, `gateway_inactive`, `unsupported`, `helper_outdated`,
-  `already_disabled`, `failed`, `restore_failed`. Older daemons omit these
+  Reasons: `off`, `pending`, `gateway_inactive`, `unsupported`, `helper_outdated`,
+  `already_disabled`, `failed`, `restore_failed`, `recovery_unknown`. Older daemons omit these
   fields. `enabled` is the saved choice; `held` describes the live lease, not
   the choice. A restore failure may remain visible after disabling the choice.
   The display is not kept awake. See [LAN gateway sleep behavior](lan-devices.md#keeping-the-gateway-awake),

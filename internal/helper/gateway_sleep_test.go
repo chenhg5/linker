@@ -4,6 +4,7 @@ package helper
 
 import (
 	"context"
+	"errors"
 	"github.com/chenhg5/linker/internal/core/remote"
 	"github.com/chenhg5/linker/internal/power"
 	"net"
@@ -126,4 +127,47 @@ func TestGatewaySleepClientKilled(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitSleep(t, sw, false)
+}
+
+type failedSleepRestore struct {
+	on   bool
+	fail bool
+}
+
+func (s *failedSleepRestore) Read() (bool, error) { return s.on, nil }
+func (s *failedSleepRestore) Write(v bool) error {
+	if !v && s.fail {
+		return errors.New("synthetic pmset failure")
+	}
+	s.on = v
+	return nil
+}
+func TestGatewaySleepRecoveryDoesNotBlockCore(t *testing.T) {
+	dir := t.TempDir()
+	sw := new(failedSleepRestore)
+	m := power.NewLidManager(dir, sw)
+	if _, err := m.Acquire(); err != nil {
+		t.Fatal(err)
+	}
+	sw.fail = true
+	c := &fakeCore{started: []byte(`{}`)}
+	f := &filtered{Core: c, dir: dir, home: dir, ownerUID: os.Getuid(), sleep: m, flush: func() {}}
+	if err := f.StartContext(context.Background(), []byte(`{}`)); err != nil {
+		t.Fatal("sleep recovery blocked connection start", err)
+	}
+	if !c.Running() {
+		t.Fatal("core did not start")
+	}
+	if err := f.Stop(); err != nil {
+		t.Fatal("successful core stop reported failure", err)
+	}
+	if c.Running() {
+		t.Fatal("core did not stop")
+	}
+	if st := f.GatewaySleepState(); st.Reason != "restore_failed" {
+		t.Fatalf("sleep failure hidden: %+v", st)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "sleep-backup.json")); err != nil {
+		t.Fatal("recovery record lost")
+	}
 }

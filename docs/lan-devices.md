@@ -191,8 +191,8 @@ linker device gateway power --keep-lid-awake false --keep-awake false
 
 Turning off the gateway or enhanced mode, stopping the core, or quitting
 Linker releases the holds. The background watcher also releases a hold when
-it notices a lost core or an inactive gateway (within one second, apart
-from an in-flight bounded OS/Helper operation). Even the update handoff
+it notices a lost core or an inactive gateway (within five seconds, apart
+from a bounded health check). Even the update handoff
 that leaves the core running releases the quitting app's power holds.
 Idle inhibitors are process/FD-owned, so a crash releases them as well.
 
@@ -208,15 +208,38 @@ and reports an error so it can be retried. As with any shared boolean system
 setting, another program rewriting the same value while Linker owns it cannot
 be distinguished from Linker's value. Do not operate competing sleep tools.
 
-Manual macOS check after installing a Preview Helper with this feature:
-record `pmset -g assertions` and `pmset -g | grep SleepDisabled`, enable an
-active Preview gateway and each setting separately, then disable the settings
-and confirm the original values. Force-quit only the isolated Preview client
-and check restoration. A killed Helper restores its journal on its next start.
-For the physical lid test, leave the Mac on a hard, ventilated surface, keep
-another LAN device browsing through it, close the lid and check connectivity;
-reopen it, disable closed-lid control and confirm normal sleep returns. Do not
-close the lid remotely or put the running Mac in a bag.
+### Preview checks on a Mac
+
+Use **Linker Preview and its Preview Helper only**; leave official Linker alone.
+
+1. Record `pmset -g assertions` and `pmset -g | grep SleepDisabled`
+   (an absent SleepDisabled key means the system default, 0).
+2. With an active Preview gateway, enable only idle-sleep prevention.
+   Check for a `caffeinate` **PreventUserIdleSystemSleep** assertion, then
+   turn it off and check it disappears. Repeat by force-quitting Preview.
+3. Reopen Preview and enable closed-lid control. If SleepDisabled was 0,
+   check it becomes 1; disable it or force-quit Preview and check the
+   original value returns. If it was already 1, Linker must say it left
+   another setting alone. A killed Preview Helper must recover on its next start.
+4. On a hard, ventilated surface, keep a phone browsing through Preview's
+   gateway, close the Mac lid by hand and check connectivity. Reopen it,
+   turn both switches off and confirm the original values. **Never put
+   a running Mac in a bag.**
+
+Power-control work runs outside the daemon mutex. Failed acquisition or
+release backs off from 5 seconds to 5 minutes, reset by a preference,
+gateway or Helper change. An outdated Helper is not asked to acquire again
+until its identity changes. A hung sleep-control endpoint does not hold up
+status requests or core stop. Sleep-recovery errors do not fail core start
+or turn a successful core stop into an error; they remain visible in the
+sleep hold's status.
+
+An unreadable recovery record is set aside as `.bad-<time>`, logged and
+reported as `recovery_unknown`, without guessing/changing the system setting.
+It cannot permanently block the lid switch or uninstall. Check `pmset -g`:
+if SleepDisabled is 1, confirm whether another program owns it before deciding
+to restore normal sleep (`sudo pmset -a disablesleep 0`). A valid record whose
+restore fails is retained for retry.
 
 ### Checking on a real device
 

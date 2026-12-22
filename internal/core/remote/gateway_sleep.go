@@ -97,3 +97,19 @@ func (l *sleepLease) Close() error {
 }
 
 var _ core.GatewayLidKeeper = (*Client)(nil)
+
+func (c *Client) GatewayPowerHealth(ctx context.Context) (core.GatewayPowerHealth, error) {
+	var i infoResp
+	err := c.call(ctx, "/info", nil, &i)
+	if err == nil {
+		c.sleep.Store(&i.Sleep)
+	}
+	return core.GatewayPowerHealth{Running: i.Running, Identity: i.Linker + "/" + i.Revision + "/" + i.Boot, Sleep: i.Sleep}, err
+}
+
+func (c *Client) GatewaySleepState() power.LidState {
+	if p := c.sleep.Load(); p != nil {
+		return *p
+	}
+	return power.LidState{}
+}
