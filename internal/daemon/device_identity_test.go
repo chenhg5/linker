@@ -88,6 +88,7 @@ func TestOldHelperMACStartsAndRefreshesWithoutRevisionGate(t *testing.T) {
 		t.Fatal("revision substituted for capability", err)
 	}
 	*revision = "old"
+	s.stopBackground() // the fixture swaps an otherwise immutable Core after joining its locator
 	s.core = capableDeviceHelper{s.core.(versionedHelperCore)}
 	_, _, cfg, err = s.build(s.prof)
 	if err != nil || s.builtDeviceFallback != nil || !strings.Contains(string(cfg), "source_mac_address") {
