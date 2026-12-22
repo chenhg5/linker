@@ -179,6 +179,11 @@ func (c *Core) Start(config []byte) error {
 		cancel()
 		return fmt.Errorf("sing-box: %w", err)
 	}
+	// Refusals of public IPv6 (IPv6 off) are recorded as requests. Before
+	// bindDeviceIdentity: the first rule binds the device before any rule
+	// records it.
+	closed := newClosedLog()
+	recordRefusals(b.Router().Rules(), ipv6OffRules(opts), closed)
 	if c.platform == nil && opts.Route != nil {
 		bindDeviceIdentity(b.Router().Rules(), neighbor.Lookup)
 	}
@@ -201,7 +206,7 @@ func (c *Core) Start(config []byte) error {
 		cancel()
 		return fmt.Errorf("sing-box start: %w", err)
 	}
-	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx, c.notes = b, cancel, controllerFrom(opts), totals, newClosedLog(), ctx, notes
+	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx, c.notes = b, cancel, controllerFrom(opts), totals, closed, ctx, notes
 	c.runConfig, c.runLimits = same, lims
 	return nil
 }

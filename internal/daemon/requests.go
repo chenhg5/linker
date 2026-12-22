@@ -139,7 +139,7 @@ func viaOf(chain []string) string {
 // reads as conn.failed, so the app always has a text for it.
 var connReasons = map[string]bool{
 	api.ReasonConnTimeout: true, api.ReasonConnRefused: true, api.ReasonConnDNS: true, api.ReasonConnTLS: true,
-	api.ReasonConnClosed: true, api.ReasonConnUnreachable: true, api.ReasonConnFailed: true,
+	api.ReasonConnClosed: true, api.ReasonConnUnreachable: true, api.ReasonConnFailed: true, api.ReasonConnIPv6Off: true,
 }
 
 func toRequest(c core.Connection, active bool) api.Request {
