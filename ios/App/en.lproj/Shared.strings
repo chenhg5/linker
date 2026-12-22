@@ -324,6 +324,14 @@
 "loc.clearSearch" = "Clear search";
 "loc.current" = "Current";
 "loc.currentVia" = "Via {chain}";
+"loc.del.all" = "These are all your lines. Until you add one, traffic goes directly, without a proxy.";
+"loc.del.body" = "They also leave your policy groups, and rules that send an app, a site or a device only to them are deleted. A recovery point is saved first (see Backup & restore).";
+"loc.del.confirm" = "Delete";
+"loc.del.failed" = "Lines you added that did not connect in the last test: {n}. If every line fails, check your network first.";
+"loc.del.failedAction" = "Delete them…";
+"loc.del.one" = "Delete {name}";
+"loc.del.title" = "Delete {n, plural, one {# line} other {# lines}}?";
+"loc.del.title1" = "Delete {name}?";
 "loc.directNow" = "No line is in use yet: you are connecting directly";
 "loc.directNowHint" = "Click a line below (or Fastest) to go through it.";
 "loc.exitNow" = "Exit now";
@@ -932,6 +940,7 @@
 "sub.customized" = "filtered or renamed";
 "sub.day" = "{n} d ago";
 "sub.defaultName" = "Subscription";
+"sub.delete" = "Delete the subscription {name} and its lines";
 "sub.edit" = "Edit {name}";
 "sub.empty" = "No subscriptions";
 "sub.emptyBody" = "Add your provider's subscription link. Clash, base64 and plain link lists all work.";
