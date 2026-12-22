@@ -10,6 +10,14 @@ import (
 	"github.com/chenhg5/linker/internal/profile"
 )
 
+func TestHelperPreservesDeviceMACRule(t *testing.T) {
+	cfg := []byte(`{"outbounds":[{"type":"direct","tag":"DIRECT"}],"route":{"rules":[{"source_mac_address":"02:00:00:00:00:01","action":"route","outbound":"DIRECT"}]}}`)
+	out, err := sanitizeConfig(cfg, t.TempDir(), func(path string) (string, error) { t.Fatal("unexpected file read"); return path, nil })
+	if err != nil || !strings.Contains(string(out), `"source_mac_address":"02:00:00:00:00:01"`) {
+		t.Fatalf("helper lost MAC matcher: %s %v", out, err)
+	}
+}
+
 func TestHelperRejectsUnclassifiedCapabilitiesBeforeFileReads(t *testing.T) {
 	for name, config := range map[string]string{
 		"tor":                   `{"outbounds":[{"type":"tor","data_directory":"/outside"}]}`,

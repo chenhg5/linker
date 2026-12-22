@@ -71,6 +71,7 @@ func ImportLocal(current, imported *Profile, override []string) (*Profile, []Loc
 	p.FakeIPFilter = slices.Clone(current.FakeIPFilter)
 	p.TestURL = current.TestURL
 	p.Nicknames, p.NetworkPolicies = current.Nicknames, current.NetworkPolicies
+	p.DeviceNames = maps.Clone(current.DeviceNames)
 	p.LinesFrom = current.LinesFrom
 	cur := current.Clone()
 	p.DNS, p.Android = cur.DNS, cur.Android

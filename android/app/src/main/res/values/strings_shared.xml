@@ -297,6 +297,7 @@
     <string name="ovr_mark_from">From override %1$s</string>
     <string name="ovr_mark_removed">Removed by override %1$s</string>
     <string name="ag_title">AI assistant</string>
+    <string name="chg_device_name">Device %1$s name: %2$s</string>
     <string name="asst_tab_chat">Chat</string>
     <string name="asst_tab_connect">Connect an agent</string>
     <string name="asst_subtitle">Ask about your network, or say what you want changed. You confirm every change.</string>
@@ -634,6 +635,7 @@
         <item quantity="other">%1$d steps…</item>
     </plurals>
     <string name="mod_counts" formatted="false">{rules, plural, one {# rule} other {# rules}} · {hosts, plural, one {# host} other {# hosts}} · {dns, plural, one {# DNS server} other {# DNS servers}}</string>
+    <string name="chg_device_name__args" translatable="false">device,name</string>
     <string name="asst_will_rule_added__args" translatable="false">pos</string>
     <string name="asst_will_rule_added_replacing__args" translatable="false">pos</string>
     <string name="asst_will_rule_moved__args" translatable="false">to</string>

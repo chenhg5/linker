@@ -45,54 +45,87 @@ control API or its local authenticated browser proxy. Disabling sharing
 restores the profile's `listen` host. If that host is already a wildcard
 or LAN address, adjust it to loopback in Settings to restrict access.
 
-A device choice writes an ordinary `SRC-IP-CIDR` rule, `/32` for IPv4 or
-`/128` for IPv6, at the top of the rule list. This device choice takes
-precedence over existing site, app, category and subnet rules, including
-ad-blocking rules. Global and Direct modes set these rules aside. Choices affect
-new connections; they do not forcibly close existing connections.
-**Follow rules** removes only that device's exact source-address rules;
-it leaves broader subnet and compound rules intact. Rules can also be
-edited on the Rules page or in the profile; the Rules page shows device rules
-in their own section at the top, and other rules cannot be placed above them.
+A device choice uses an ordinary `SRC-MAC` rule when Linker knows the
+MAC from the operating system's neighbor cache. It follows the device across
+address changes and combines its IPv4 and IPv6 traffic. Without a MAC, a
+choice uses `SRC-IP-CIDR` (`/32` or `/128`). Device rules come before site,
+app, category and subnet rules, including ad blocking. Global and Direct
+modes set these rules aside. Choices affect new connections.
+
+Existing IP rules keep their original meaning. The page offers **Tie rule to
+this device** when that address currently has a known MAC. This explicit
+conversion preserves the chosen policy; it refuses if the neighbor identity
+has changed since the page was read. No existing rule is converted silently.
+**Follow rules** removes that MAC's rules (or the exact IP rules when no MAC
+is known), leaving subnet and compound rules intact.
+
+Use the name button beside a device to save a personal label. A label follows
+the MAC; without one, it belongs only to the IP address. Clearing the label
+restores the name supplied by the core or DHCP, or the address. Naming does
+not restart the core.
 
 ```sh
 linker device setup
 linker device list
 linker device route --ip 192.168.1.50 --via direct --dry-run
-linker device route --ip 192.168.1.50 --via direct
-linker device route --ip 192.168.1.50 --via follow
+linker device route --mac 02:00:00:00:00:01 --via direct
+linker device route --ip 192.168.1.50 --mac 02:00:00:00:00:01 --bind --via direct
+linker device route --mac 02:00:00:00:00:01 --via follow
+linker device name --mac 02:00:00:00:00:01 --name TV --dry-run
+linker device name --mac 02:00:00:00:00:01 --name TV
+linker device name --mac 02:00:00:00:00:01 --name ""
 ```
 
-Routes also accept `proxy` (the Home page's proxy group), `auto`, `reject`,
-a country code, or `node:<name>`, as on the Sites page.
+Routes also accept `proxy`, `auto`, `reject`, a country code, `node:<name>`
+or `group:<name>`, as on the Sites page. An explicit MAC works while offline.
+
+## Identity and its limits
+
+Linker reads existing neighbor entries on macOS, Windows and Linux. It sends
+no discovery scans, ARP/NDP probes or reverse DNS queries. Only unambiguous
+six-byte unicast MAC addresses are used. Another subnet, an expired or
+incomplete entry, a conflicting address on overlapping networks, or an OS
+read failure means **unknown**. A MAC rule then matches nobody; it never
+falls back to that device's last IP address. The OS cache itself can lag
+network changes, so this is convenient routing, not an authentication or
+access-control boundary. A client can spoof a MAC.
+
+Phones often use a private Wi-Fi MAC. It is normally stable per network on
+iOS, but can rotate or change with privacy settings. A new MAC is a new
+identity: rename it and choose its route again. Linker cannot safely infer
+that two different MACs are the same physical device.
+
+The core captures identity when routing a connection, including when it runs
+in the Helper. Windows supplies its own passive lookup before sing-box's
+native MAC matcher because sing-box's Windows neighbor resolver is a stub.
+A Helper update is required for the new identity capture; an older Helper
+omits MAC metadata and its traffic remains IP-based. It may also omit source
+addresses if it predates the original Devices feature.
 
 ## What the list measures
 
-Clients are identified by their normalized source IP. IPv4-mapped IPv6
-addresses are combined with their IPv4 address. Local, loopback, unknown,
-and local enhanced-mode connections are excluded. This is a list of
-proxy users and configured exact device rules, not a scan of the LAN.
-If the core already supplies a device hostname, it is shown; otherwise
-the IP is the name. Linker does not issue discovery scans or reverse DNS
-queries to obtain names. When enhanced mode runs the core in the Helper,
-source metadata requires a Helper built with this feature; an older Helper
-may omit source addresses, in which case those clients cannot be listed.
+The list includes clients with traffic, saved names and device rules, plus
+DHCP leases in router mode. It does not list every neighbor in the cache.
+Local and loopback connections are excluded. IPv4-mapped IPv6 addresses are
+normalized. A MAC entry shows its currently known addresses; an offline MAC
+entry remains editable without claiming its previous address.
 
-Traffic is an additional **devices** dimension in the existing daily
-`stats.json` usage, retained for 90 days with the same sampling, saving
-and pruning schedule. Existing files without that dimension remain
-readable. Data starts accumulating with this feature; older traffic has
-no source attribution. Totals survive app restarts. As with app and line
-usage, connections that overflow the core's closed-history buffer between
-samples, or bytes after the last sample during an abrupt stop, may be
-missed. Unsaved statistics can be lost after a crash.
+Traffic uses stable `mac:<address>` keys in the existing daily `stats.json`
+**devices** dimension. Unknown identities and older usage keep their original
+IP keys. Old IP-only totals stay readable as separate address history; they
+are never retroactively attributed to today's owner of that address. Thus
+new traffic follows one MAC across addresses, while legacy address history
+can still appear beside it. An active connection's accounting identity does
+not change midway through sampling.
 
-Active counts, last seen, and up to five recent connections come from
-live connections and the existing 1,000-closed-request ring. An inactive
-device retained only by usage has no known last-seen time; it is marked
-outside the recent request window. Device rules remain editable when
-idle. DHCP address changes can split one physical device into multiple
-entries, and a reused address can combine different physical devices.
+Usage is retained for 90 days with the existing sampling, saving and pruning
+schedule and survives app restarts. Old files remain readable. As with app
+and line usage, overflowing the closed-history buffer between samples or
+stopping abruptly can lose unsampled bytes; a crash can lose unsaved data.
+
+Active counts, last seen and up to five recent connections use live
+connections and the existing 1,000-closed-request ring. A device retained
+only in usage has no known last-seen time and is marked outside that window.
 
 ## Gateway mode
 

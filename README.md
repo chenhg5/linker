@@ -204,7 +204,8 @@ Release tags trigger [the release workflow](.github/workflows/release.yml). Add 
 ### LAN devices
 
 Use the **Devices** page to share the HTTP/SOCKS5 proxy with other devices,
-inspect traffic by source IP and choose a per-device route. See
+name devices and choose routes that follow their known MAC across IP changes.
+Unknown identities fall back to IP; private Wi-Fi MACs can rotate. See
 [LAN proxy devices](docs/lan-devices.md) for setup and limitations.
 
 ### Configuration backups

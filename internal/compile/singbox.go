@@ -958,6 +958,8 @@ func (c *compiler) route() (obj, error) {
 			m["ip_cidr"] = rule.Value
 		case profile.RuleSrcIPCIDR:
 			m["source_ip_cidr"] = rule.Value
+		case profile.RuleSrcMAC:
+			m["source_mac_address"] = rule.Value
 		case profile.RuleGeoIP:
 			if rule.Value == "private" || rule.Value == "lan" {
 				m["ip_is_private"] = true

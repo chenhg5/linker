@@ -14,6 +14,7 @@ import (
 	"maps"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -224,8 +225,9 @@ type subCache struct {
 
 // Service implements the daemon's operations. It is safe for concurrent use.
 type Service struct {
-	logs     *logRing // the latest log lines (logs.go)
-	logState logState
+	readNeighbors func() (map[netip.Addr]string, error)
+	logs          *logRing // the latest log lines (logs.go)
+	logState      logState
 	// fallbackNow is the member each fallback group used at the last look
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex

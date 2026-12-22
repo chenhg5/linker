@@ -87,6 +87,8 @@ export default function Devices() {
   const [busy, setBusy] = useState<string>();
   const [expanded, setExpanded] = useState<string>();
   const [copied, setCopied] = useState(false);
+  const [editing, setEditing] = useState<string>();
+  const [deviceName, setDeviceName] = useState("");
   const lan = data?.lan;
   const address = lan?.addresses.find(a => a.ip === selected) ?? lan?.addresses[0];
   const connection = address && lan ? endpoint(address.ip, lan.port) : "";
@@ -102,12 +104,22 @@ export default function Devices() {
     } catch (e) { toast.fail(e); } finally { setBusy(undefined); }
   };
   const route = async (device: Device, via: string) => {
-    setBusy(device.ip);
+    setBusy(device.id ?? device.ip);
     try {
-      const ch = await api.routeDevice(device.ip, via);
+      const ch = await api.routeDevice(device.ip, via, device.mac);
       ch.warnings?.forEach(w => toast.fail(w));
       toast.ok(t("devices.ruleSaved")); reload(); refresh();
     } catch (e) { toast.fail(e); } finally { setBusy(undefined); }
+  };
+  const saveName = async (d: Device) => {
+    setBusy(d.id ?? d.ip);
+    try { await api.nameDevice(d.ip, deviceName, d.mac); setEditing(undefined); reload(); }
+    catch(e) { toast.fail(e); } finally { setBusy(undefined); }
+  };
+  const bind = async (d: Device) => {
+    setBusy(d.id ?? d.ip);
+    try { await api.routeDevice(d.ip, "", d.bind_mac, true); reload(); refresh(); toast.ok(t("devices.ruleSaved")); }
+    catch(e) { toast.fail(e); } finally { setBusy(undefined); }
   };
   const copy = async () => {
     try {
@@ -202,23 +214,30 @@ export default function Devices() {
         <div className="px-1"><h2 className="font-semibold">{t(gw ? "devices.r.clients" : "devices.clients")} <span className="ml-1 text-muted">{data.clients.devices.length}</span></h2><p className="mt-1 text-[12px] leading-relaxed text-muted">{t(gw ? "devices.r.scope" : "devices.scope")}</p></div>
         {status?.running && status.mode !== "rule" && <p className="px-1 text-[12px] text-warn">{t("devices.mode")}</p>}
         {!data.clients.devices.length ? <div className="card flex items-start gap-3 p-5"><MonitorSmartphone size={22} className="shrink-0 text-muted" /><div><p className="font-medium">{t(gw ? "devices.r.empty" : "devices.empty")}</p><p className="mt-1 text-[12px] text-muted">{t(gw ? "devices.r.emptyHint" : "devices.emptyHint")}</p></div></div> : <div className="card divide-y divide-line overflow-hidden">
-          {data.clients.devices.map(d => <div key={d.ip} className="px-5 py-4">
+          {data.clients.devices.map(d => <div key={d.id ?? d.ip} className="px-5 py-4">
             <div className="flex items-start justify-between gap-3">
               <div className="flex min-w-0 items-center gap-3">
                 <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[28%] bg-fg/[0.06] text-muted"><MonitorSmartphone size={18} /></span>
-                <div className="min-w-0"><p className="break-all font-medium">{d.name || d.ip}</p>{(d.name || d.mac) && <p className="select-text font-mono text-[12px] text-muted">{d.name ? d.ip : ""}{d.name && d.mac ? " · " : ""}{d.mac}</p>}<p className="mt-0.5 text-[11px] text-muted">{d.active ? t("devices.active", { n: d.active }) : t("devices.idle")}</p></div>
+                <div className="min-w-0"><p className="break-all font-medium">{d.name || d.ip || d.mac}</p>{(d.name || d.mac) && <p className="select-text font-mono text-[12px] text-muted">{d.name ? d.ip : ""}{d.name && d.mac ? " · " : ""}{d.mac}</p>}<p className="mt-0.5 text-[11px] text-muted">{d.active ? t("devices.active", { n: d.active }) : t("devices.idle")}</p></div>
               </div>
               <div className="shrink-0 text-right"><div className="text-[12px] tabular-nums">↑ {bytes(d.up)} <span className="ml-2">↓ {bytes(d.down)}</span></div><p className="mt-1 text-[10px] text-muted">{t("devices.retained")}</p></div>
             </div>
-            <div className={`mt-3 ${busy ? "pointer-events-none opacity-60" : ""}`} aria-busy={busy === d.ip}>
-              <RouteControl route={d.route} countries={countries} lines={lines} groups={groups} onChange={v => route(d, v)} wrap before={[{ value: "follow", label: t("devices.follow") }, { value: "proxy", label: t("devices.proxy") }, { value: "auto", label: t("apps.fastest"), disabled: countries.length === 0 }]} after={[{ value: "direct", label: t("apps.direct") }, { value: "reject", label: t("sites.r.reject") }]} />
+            <div className={`mt-3 ${busy ? "pointer-events-none opacity-60" : ""}`} aria-busy={busy === (d.id ?? d.ip)}>
+              {d.bind_mac ? <p className="text-[12px] text-muted">{t("devices.legacyIP")}{d.policy ? ` · ${d.policy}` : ""}</p> : <RouteControl route={d.route} countries={countries} lines={lines} groups={groups} onChange={v => route(d, v)} wrap before={[{ value: "follow", label: t("devices.follow") }, { value: "proxy", label: t("devices.proxy") }, { value: "auto", label: t("apps.fastest"), disabled: countries.length === 0 }]} after={[{ value: "direct", label: t("apps.direct") }, { value: "reject", label: t("sites.r.reject") }]} />}
             </div>
+            {d.mac && <p className="mt-2 select-text break-all font-mono text-[11px] text-muted">{d.addresses?.join(" · ") || t("devices.noCurrentAddress")}</p>}
+            {d.bind_mac && d.policy && <button className="btn-ghost mt-2" disabled={!!busy} onClick={() => bind(d)}>{t("devices.bindMAC", {mac:d.bind_mac})}</button>}
+            {editing === (d.id ?? d.ip) ? <form className="mt-2 flex gap-2" onSubmit={e => {e.preventDefault(); void saveName(d);}}>
+              <input className="field min-w-0 flex-1" aria-label={t("devices.name")} maxLength={80} value={deviceName} onChange={e=>setDeviceName(e.target.value)} />
+              <button className="btn-primary" disabled={!!busy}>{t("devices.saveName")}</button>
+              <button type="button" className="btn-ghost" onClick={()=>setEditing(undefined)}>{t("devices.cancelName")}</button>
+            </form> : <button className="btn-ghost mt-2" onClick={()=>{setEditing(d.id ?? d.ip);setDeviceName(d.name ?? "");}}>{t("devices.name")}</button>}
             {d.route === "custom" && <p className="mt-2 break-all text-[11px] text-muted">{t("devices.custom")}: {d.policy}</p>}
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted">
               <span>{t("devices.lastSeen")} · {seen(d.last_seen)}</span>
-              {!!d.recent.length && <button className="flex items-center gap-1 hover:text-fg" aria-expanded={expanded === d.ip} onClick={() => setExpanded(expanded === d.ip ? undefined : d.ip)}>{t("devices.recent")}<ChevronDown size={13} className={expanded === d.ip ? "rotate-180" : ""} /></button>}
+              {!!d.recent.length && <button className="flex items-center gap-1 hover:text-fg" aria-expanded={expanded === (d.id ?? d.ip)} onClick={() => setExpanded(expanded === (d.id ?? d.ip) ? undefined : (d.id ?? d.ip))}>{t("devices.recent")}<ChevronDown size={13} className={expanded === (d.id ?? d.ip) ? "rotate-180" : ""} /></button>}
             </div>
-            {expanded === d.ip && <div className="mt-3 space-y-2 border-t border-line pt-3">{d.recent.map(r => <div key={r.id} className="flex items-start justify-between gap-3 text-[11px]"><div className="min-w-0"><p className="break-all">{r.host || r.dest_ip}{r.dest_port ? `:${r.dest_port}` : ""}</p><p className="mt-0.5 break-all text-muted">{r.chain.join(" → ")} · {r.rule}</p></div><span className="shrink-0 text-muted">{seen(r.start)}</span></div>)}</div>}
+            {expanded === (d.id ?? d.ip) && <div className="mt-3 space-y-2 border-t border-line pt-3">{d.recent.map(r => <div key={r.id} className="flex items-start justify-between gap-3 text-[11px]"><div className="min-w-0"><p className="break-all">{r.host || r.dest_ip}{r.dest_port ? `:${r.dest_port}` : ""}</p><p className="mt-0.5 break-all text-muted">{r.chain.join(" → ")} · {r.rule}</p></div><span className="shrink-0 text-muted">{seen(r.start)}</span></div>)}</div>}
           </div>)}
         </div>}
         <p className="px-1 text-[11px] leading-relaxed text-muted">{t("devices.precedence")}</p>

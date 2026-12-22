@@ -136,6 +136,19 @@ case "$UIP" in 198.18.*|198.19.*) ok "phone: UDP DNS to any server is captured t
 sleep 1; L device list | grep -q '"ip": "192.168.77.2"' && ok "Devices lists the phone" || bad "phone missing from Devices"
 curl -s -m 4 -o /dev/null -w "%{http_code}" http://127.0.0.1:18080/ok | grep -q 200 && ok "the computer's own traffic works" || bad "computer's own traffic broken"
 
+# MAC capture and matching run in the privileged Helper, not in the daemon.
+# This is a private veth namespace; seed only its test neighbor entry so the
+# assertion does not depend on the kernel's ARP learning timing.
+PHONE_MAC=$(DEV cat /sys/class/net/eth0/address)
+ip neigh replace 192.168.77.2 lladdr "$PHONE_MAC" nud permanent dev lan0
+L device name --mac "$PHONE_MAC" --name fixture-phone > /dev/null
+L device route --ip 192.168.77.2 --via reject > /dev/null
+L rule list | grep -q 'SRC-MAC' && ok "device choice uses a MAC rule" || bad "MAC rule missing"
+[ "$(get 203.0.113.5)" != 200 ] && ok "Helper rejects the phone by its MAC" || bad "Helper ignored MAC rule"
+L device list | python3 -c 'import json,sys; m=sys.argv[1]; rows=[d for d in json.load(sys.stdin)["devices"] if d.get("mac")==m]; assert len(rows)==1 and rows[0]["name"]=="fixture-phone"' "$PHONE_MAC" && ok "Helper MAC metadata and saved name reach Devices" || bad "Helper MAC identity missing"
+L device route --mac "$PHONE_MAC" --via follow > /dev/null
+[ "$(get 203.0.113.5)" = 200 ] && ok "removing the MAC rule restores normal routing" || bad "MAC follow did not restore routing"
+
 L device gateway off | grep -q '"summary_code": "lan_gateway.off"' && ok "device gateway off" || bad "device gateway off"
 sleep 2
 [ "$(fwd)" = 0 ] && ok "gateway off: forwarding back to off" || bad "forwarding left on"

@@ -4,6 +4,7 @@ package route
 
 import (
 	"fmt"
+	"net"
 	"net/netip"
 	"path/filepath"
 	"regexp"
@@ -20,6 +21,7 @@ type Request struct {
 	Network  string `json:"network,omitempty"` // tcp (default) or udp
 	Process  string `json:"process,omitempty"` // process name or full path
 	User     string `json:"user,omitempty"`    // local proxy username (browser profile)
+	SrcMAC   string `json:"src_mac,omitempty"`
 	SrcIP    string `json:"src_ip,omitempty"`
 	SrcPort  int    `json:"src_port,omitempty"`
 	Protocol string `json:"protocol,omitempty"` // sniffed HTTP, HTTPS/TLS or QUIC
@@ -329,6 +331,12 @@ func match(rule profile.Rule, req Request) (string, string) {
 			}
 		}
 		return "no-match", "cached ASN IP ranges"
+	case profile.RuleSrcMAC:
+		mac, err := net.ParseMAC(req.SrcMAC)
+		if err != nil || len(mac) != 6 {
+			return "no-match", "no source MAC given"
+		}
+		return b(mac.String() == rule.Value)
 	case profile.RuleSrcIPCIDR:
 		pfx, _ := netip.ParsePrefix(rule.Value)
 		ip, ok := parseIP(req.SrcIP)

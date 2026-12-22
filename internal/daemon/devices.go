@@ -12,6 +12,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/neighbor"
 	"github.com/chenhg5/linker/internal/profile"
 )
 
@@ -110,12 +111,14 @@ func (s *Service) Devices() (api.DeviceList, error) {
 	now := time.Now()
 	s.sampleUsage(now)
 	locals := s.usage.localAddrs()
-	byIP := map[string]*api.Device{}
-	ensure := func(ip string) *api.Device {
-		if byIP[ip] == nil {
-			byIP[ip] = &api.Device{IP: ip, Route: "follow", Recent: []api.Request{}}
+	neighbors := s.deviceNeighbors()
+	byID := map[string]*api.Device{}
+	ensure := func(ip, mac string) *api.Device {
+		key := deviceKey(ip, mac)
+		if byID[key] == nil {
+			byID[key] = &api.Device{ID: key, IP: ip, MAC: mac, Route: "follow", Addresses: []string{}, Recent: []api.Request{}}
 		}
-		return byIP[ip]
+		return byID[key]
 	}
 	cutoff := now.AddDate(0, 0, -usageDays+1).Format(time.DateOnly)
 	s.usage.mu.Lock()
@@ -124,17 +127,20 @@ func (s *Service) Devices() (api.DeviceList, error) {
 			continue
 		}
 		for raw, n := range day.Devices {
-			ip, ok := clientIP(raw)
-			if !ok || locals[ip] {
-				continue
+			var d *api.Device
+			if mac, ok := neighbor.MAC(strings.TrimPrefix(raw, "mac:")); ok && strings.HasPrefix(raw, "mac:") {
+				d = ensure("", mac)
+			} else if ip, ok := clientIP(raw); ok && !locals[ip] {
+				d = ensure(ip.String(), "")
+				d.Legacy = true
 			}
-			d := ensure(ip.String())
-			d.Up += n[0]
-			d.Down += n[1]
+			if d != nil {
+				d.Up += n[0]
+				d.Down += n[1]
+			}
 		}
 	}
 	s.usage.mu.Unlock()
-	// Merge open and closed snapshots by ID, preferring the final close record.
 	requests := map[string]api.Request{}
 	if s.core.Running() {
 		if st, ok := s.core.(core.Stats); ok {
@@ -155,7 +161,11 @@ func (s *Service) Devices() (api.DeviceList, error) {
 		if ip == "" {
 			continue
 		}
-		d := ensure(ip)
+		mac, _ := neighbor.MAC(r.SourceMAC)
+		d := ensure(ip, mac)
+		if !slices.Contains(d.Addresses, ip) {
+			d.Addresses = append(d.Addresses, ip)
+		}
 		seen := r.End
 		if r.Active {
 			d.Active++
@@ -172,45 +182,89 @@ func (s *Service) Devices() (api.DeviceList, error) {
 		}
 		d.Recent = append(d.Recent, r)
 	}
-	// The router's DHCP leases name devices and give their MAC; in router
-	// mode every leased device is listed, idle or not.
 	leases := readLeases(dhcpLeases)
 	if s.gatewayOn.Load() {
-		for ip := range leases {
-			if !locals[ip] {
-				ensure(ip.String())
+		for ip, lease := range leases {
+			if locals[ip] {
+				continue
+			}
+			mac, _ := neighbor.MAC(lease.mac)
+			d := ensure(ip.String(), mac)
+			if d.Name == "" {
+				d.Name = lease.name
 			}
 		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	// Configured device rules remain editable when the client is idle.
-	var srcRules []profile.Rule // parsed once, not once per device (#206)
+	var srcRules []profile.Rule
 	for _, line := range s.prof.Rules {
 		r, err := profile.ParseRule(line)
-		if err != nil || r.Type != profile.RuleSrcIPCIDR {
+		if err != nil || !profile.IsDeviceRule(r) {
 			continue
 		}
 		srcRules = append(srcRules, r)
-		if p, err := netip.ParsePrefix(r.Value); err == nil && p.Bits() == p.Addr().BitLen() {
-			ip, ok := clientIP(p.Addr().String())
-			if ok && !locals[ip] {
-				ensure(ip.String())
+		if r.Type == profile.RuleSrcMAC {
+			ensure("", r.Value)
+		} else {
+			p, err := netip.ParsePrefix(r.Value)
+			if err == nil && !locals[p.Addr().Unmap()] {
+				ensure(p.Addr().Unmap().String(), "")
 			}
 		}
 	}
-	out := api.DeviceList{Devices: []api.Device{}, Days: usageDays}
-	isNode := s.nodeLookup()
-	for _, d := range byIP {
-		ip, err := netip.ParseAddr(d.IP)
-		if l, ok := leases[ip]; err == nil && ok {
-			d.MAC = l.mac
-			if d.Name == "" {
-				d.Name = l.name
+	for key := range s.prof.DeviceNames {
+		if mac, ok := neighbor.MAC(strings.TrimPrefix(key, "mac:")); ok && strings.HasPrefix(key, "mac:") {
+			ensure("", mac)
+		} else if ip, ok := clientIP(strings.TrimPrefix(key, "ip:")); ok && strings.HasPrefix(key, "ip:") && !locals[ip] {
+			ensure(ip.String(), "")
+		}
+	}
+	// Offer a current MAC target beside address-only history, without moving
+	// any old bytes or IP rules to the present occupant of that address.
+	var currentMACs []string
+	for _, d := range byID {
+		if d.MAC == "" {
+			if mac := neighbors[parseDeviceIP(d.IP)]; mac != "" {
+				currentMACs = append(currentMACs, mac)
 			}
 		}
+	}
+	for _, mac := range currentMACs {
+		ensure("", mac)
+	}
+	out := api.DeviceList{Devices: []api.Device{}, Days: usageDays}
+	isNode := s.nodeLookup()
+	for _, d := range byID {
+		// Only current OS evidence associates addresses with a MAC. Historical IP
+		// buckets are never claimed by today's occupant of that address.
+		if d.MAC != "" {
+			d.Addresses = nil
+			for ip, mac := range neighbors {
+				if mac == d.MAC && !locals[ip] {
+					d.Addresses = append(d.Addresses, ip.String())
+				}
+			}
+			sort.Strings(d.Addresses)
+			d.IP = ""
+			if len(d.Addresses) > 0 {
+				d.IP = d.Addresses[0]
+			}
+		} else if ip, ok := clientIP(d.IP); ok {
+			d.BindMAC = neighbors[ip]
+		}
+		if d.Addresses == nil {
+			d.Addresses = []string{}
+		}
+		if lease, ok := leases[parseDeviceIP(d.IP)]; ok && d.Name == "" {
+			d.Name = lease.name
+		}
+		if name := s.prof.DeviceNames[d.ID]; name != "" {
+			d.Name = name
+			d.CustomName = true
+		}
 		for _, r := range srcRules {
-			if exactSourceRule(r, d.IP) {
+			if (d.MAC != "" && r.Type == profile.RuleSrcMAC && r.Value == d.MAC) || (d.MAC == "" && exactSourceRule(r, d.IP)) {
 				d.Policy = r.Policy
 				d.Route = routeName(s.prof, r.Policy, isNode)
 				break
@@ -230,7 +284,7 @@ func (s *Service) Devices() (api.DeviceList, error) {
 		if !a.LastSeen.Equal(b.LastSeen) {
 			return a.LastSeen.After(b.LastSeen)
 		}
-		return a.IP < b.IP
+		return a.ID < b.ID
 	})
 	return out, nil
 }
@@ -246,16 +300,31 @@ func exactSourceRule(r profile.Rule, ip string) bool {
 // RouteDevice prepends an ordinary source-host rule, so a device choice
 // takes precedence over existing site, app, category and subnet rules.
 func (s *Service) RouteDevice(req api.DeviceRoute) (api.Change, error) {
-	ip, ok := clientIP(req.IP)
-	if !ok {
-		return api.Change{}, errorf(api.CodeBadRequest, "pass a device IP, without a port or prefix", "invalid device IP")
+	ip, mac, err := s.deviceTarget(req.IP, req.MAC)
+	if err != nil {
+		return api.Change{}, err
+	}
+	if req.Bind && (mac == "" || !ip.IsValid() || s.deviceNeighbors()[ip] != mac) {
+		return api.Change{}, errorf(api.CodeConflict, "refresh devices and confirm the current MAC", "device identity changed; cannot bind IP rule")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	p := s.prof.Clone()
 	via := strings.TrimSpace(req.Via)
 	var policy string
-	if !strings.EqualFold(via, "follow") {
+	if req.Bind && via == "" {
+		for _, line := range p.Rules {
+			r, err := profile.ParseRule(line)
+			if err == nil && exactSourceRule(r, ip.String()) {
+				policy = r.Policy
+				break
+			}
+		}
+		if policy == "" {
+			return api.Change{}, errorf(api.CodeNotFound, "refresh devices", "no exact IP rule to bind")
+		}
+		via = policy
+	} else if !strings.EqualFold(via, "follow") {
 		if via == "" {
 			return api.Change{}, errorf(api.CodeBadRequest, "use follow, proxy, auto, direct, reject, a country or node:<name>", "no route given")
 		}
@@ -267,16 +336,20 @@ func (s *Service) RouteDevice(req api.DeviceRoute) (api.Change, error) {
 	}
 	p.Rules = slices.DeleteFunc(p.Rules, func(line string) bool {
 		r, err := profile.ParseRule(line)
-		return err == nil && exactSourceRule(r, ip.String())
+		return err == nil && ((mac != "" && r.Type == profile.RuleSrcMAC && r.Value == mac) || ((mac == "" || req.Bind) && exactSourceRule(r, ip.String())))
 	})
 	if policy != "" {
-		prefix := netip.PrefixFrom(ip, ip.BitLen()).String()
-		line := fmt.Sprintf("SRC-IP-CIDR,%s,%s", prefix, policy)
+		typ, value := profile.RuleSrcMAC, mac
+		if mac == "" {
+			typ = profile.RuleSrcIPCIDR
+			value = netip.PrefixFrom(ip, ip.BitLen()).String()
+		}
+		line := fmt.Sprintf("%s,%s,%s", typ, value, policy)
 		p.Rules = slices.Insert(p.Rules, 0, line)
 	}
-	sm := sum(api.SumDeviceFollow, "device %s follows remaining rules", "ip", ip)
+	sm := sum(api.SumDeviceFollow, "device %s follows remaining rules", "ip", deviceKey(ip.String(), mac))
 	if policy != "" {
-		sm = sum(api.SumDeviceRoute, "device %s route: %s (new connections; device rule placed first)", "ip", ip, "via", via)
+		sm = sum(api.SumDeviceRoute, "device %s route: %s (new connections; device rule placed first)", "ip", deviceKey(ip.String(), mac), "via", via)
 	}
 	return s.apply(p, req.DryRun, sm)
 }

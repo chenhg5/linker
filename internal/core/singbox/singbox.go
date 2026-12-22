@@ -24,6 +24,7 @@ import (
 	"github.com/sagernet/sing/service"
 
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/chenhg5/linker/internal/neighbor"
 )
 
 // Core runs sing-box in-process.
@@ -95,6 +96,9 @@ func (c *Core) CheckRules(config []byte) ([]string, error) {
 		return nil, fmt.Errorf("sing-box: %w", err)
 	}
 	var names []string
+	if c.platform == nil && opts.Route != nil {
+		bindDeviceIdentity(b.Router().Rules(), neighbor.Lookup)
+	}
 	for _, r := range b.Router().Rules() {
 		names = append(names, cleanRule(r.String()))
 	}
@@ -145,6 +149,9 @@ func (c *Core) Start(config []byte) error {
 	if err != nil {
 		cancel()
 		return fmt.Errorf("sing-box: %w", err)
+	}
+	if c.platform == nil && opts.Route != nil {
+		bindDeviceIdentity(b.Router().Rules(), neighbor.Lookup)
 	}
 	// The log factory takes the writer after the box is made: passed as
 	// box.Options.PlatformLogWriter, it would also turn on the cache file

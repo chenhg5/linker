@@ -1598,25 +1598,39 @@ type DeviceList struct {
 	Days    int      `json:"days"`
 }
 type Device struct {
-	IP       string    `json:"ip"`
-	Name     string    `json:"name,omitempty"`
-	Up       int64     `json:"up"`
-	Down     int64     `json:"down"`
-	Active   int       `json:"active"`
-	LastSeen time.Time `json:"last_seen,omitzero"`
-	Recent   []Request `json:"recent"` // at most five; same window as /v1/requests
-	Route    string    `json:"route"`
-	Policy   string    `json:"policy,omitempty"`
-	// MAC comes from the router's DHCP leases (OpenWrt), which also
-	// give Name when the core knows none.
+	ID         string    `json:"id,omitempty"`
+	Addresses  []string  `json:"addresses,omitempty"`
+	CustomName bool      `json:"custom_name,omitempty"`
+	Legacy     bool      `json:"legacy,omitempty"`
+	BindMAC    string    `json:"bind_mac,omitempty"`
+	IP         string    `json:"ip"`
+	Name       string    `json:"name,omitempty"`
+	Up         int64     `json:"up"`
+	Down       int64     `json:"down"`
+	Active     int       `json:"active"`
+	LastSeen   time.Time `json:"last_seen,omitzero"`
+	Recent     []Request `json:"recent"` // at most five; same window as /v1/requests
+	Route      string    `json:"route"`
+	Policy     string    `json:"policy,omitempty"`
+	// MAC identifies a device using passive neighbor evidence captured by
+	// the core, or an explicitly saved MAC target. IP-only history stays separate.
 	MAC string `json:"mac,omitempty"`
 }
 
-// DeviceRoute replaces the exact host's SRC-IP-CIDR rules. Follow removes
-// only exact host rules; it preserves broader and compound rules.
+// DeviceRoute chooses SRC-MAC when known, otherwise an exact SRC-IP-CIDR.
+// Bind explicitly converts an existing IP rule; broader rules are preserved.
 type DeviceRoute struct {
+	MAC    string `json:"mac,omitempty"`
+	Bind   bool   `json:"bind,omitempty"` // explicit conversion of an existing exact IP rule
 	IP     string `json:"ip"`
 	Via    string `json:"via"` // follow, proxy, auto, direct, reject, country, node:<name>
+	DryRun bool   `json:"dry_run,omitempty"`
+}
+
+type DeviceName struct {
+	IP     string `json:"ip,omitempty"`
+	MAC    string `json:"mac,omitempty"`
+	Name   string `json:"name"`
 	DryRun bool   `json:"dry_run,omitempty"`
 }
 
