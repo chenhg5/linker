@@ -656,6 +656,7 @@
 "reason.conn.closed" = "連線被中斷";
 "reason.conn.dns" = "網域解析失敗";
 "reason.conn.failed" = "連線失敗";
+"reason.conn.ipv6_off" = "IPv6 已關閉";
 "reason.conn.refused" = "拒絕連線";
 "reason.conn.timeout" = "沒有及時回應";
 "reason.conn.tls" = "TLS 握手失敗";

@@ -21,13 +21,27 @@ export function Switch({ on, onChange, disabled, label }: { on: boolean; onChang
   );
 }
 
-export function Segmented<T extends string>({ value, options, onChange, compact }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void; compact?: boolean }) {
+export function Segmented<T extends string>({
+  value,
+  options,
+  onChange,
+  compact,
+  disabled,
+}: {
+  value: T;
+  options: { value: T; label: string }[];
+  onChange: (v: T) => void;
+  compact?: boolean;
+  disabled?: boolean;
+}) {
   return (
-    <div className="inline-flex rounded-lg bg-fg/[0.06] p-0.5">
+    <div className={`inline-flex rounded-lg bg-fg/[0.06] p-0.5 ${disabled ? "opacity-70" : ""}`} aria-busy={disabled || undefined}>
       {options.map((o) => (
         <button
           key={o.value}
           type="button"
+          disabled={disabled}
+          aria-pressed={value === o.value}
           onClick={() => onChange(o.value)}
           className={`h-7 whitespace-nowrap rounded-md ${compact ? "px-2.5" : "px-3.5"} text-[13px] font-medium transition-all ${
             value === o.value ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"

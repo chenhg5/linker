@@ -656,6 +656,7 @@
 "reason.conn.closed" = "The connection was closed";
 "reason.conn.dns" = "Could not find the server (DNS)";
 "reason.conn.failed" = "Connection failed";
+"reason.conn.ipv6_off" = "IPv6 is off";
 "reason.conn.refused" = "Connection refused";
 "reason.conn.timeout" = "No answer in time";
 "reason.conn.tls" = "TLS handshake failed";

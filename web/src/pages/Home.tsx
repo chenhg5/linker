@@ -26,6 +26,7 @@ export default function Home() {
   const [dialog, setDialog] = useState<"import" | "sub" | "migration">();
   const [subURL, setSubURL] = useState("");
   const [, setGuideTick] = useState(0);
+  const [modeBusy, setModeBusy] = useState<string>(); // the mode being applied (setMode)
   // A server's service (`linker server install`) has no enhanced mode.
   const [server, setServer] = useState(false);
   useEffect(() => {
@@ -50,6 +51,13 @@ export default function Home() {
       }
     }
   }, [liveMode]);
+  // The chosen mode shows until the status has it: the answer comes before
+  // the next status poll, and clearing on the answer flashed the old mode.
+  const modeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => {
+    if (modeBusy && liveMode === modeBusy) setModeBusy(undefined);
+  }, [liveMode, modeBusy]);
+  useEffect(() => () => clearTimeout(modeTimer.current), []);
   if (!status) return null;
   const on = status.running;
   const paused = on && status.mode === "direct";
@@ -108,11 +116,22 @@ export default function Home() {
     }
   };
 
+  // One mode change at a time (#88): the choice shows at once, the
+  // control waits with a spinner while Linker reloads (seconds in enhanced
+  // mode) and until the status shows the new mode, and a click on the mode
+  // in effect does nothing.
   const setMode = async (m: string) => {
+    if (modeBusy || m === status.mode) return;
+    setModeBusy(m);
+    clearTimeout(modeTimer.current);
     try {
       await api.setMode(m);
       refresh();
+      // Should the status never show it (a network policy sets the mode,
+      // say), the control is given back after a few seconds.
+      modeTimer.current = setTimeout(() => setModeBusy((b) => (b === m ? undefined : b)), 3000);
     } catch (e) {
+      setModeBusy(undefined);
       toast.fail(e);
     }
   };
@@ -164,7 +183,7 @@ export default function Home() {
     { value: "global", label: t("home.mode.allShort"), body: t("home.mode.allBody") },
     { value: "direct", label: t("home.mode.pause"), body: t("home.mode.pauseBody") },
   ];
-  const mode = modes.find((m) => m.value === status.mode) ?? modes[0];
+  const mode = modes.find((m) => m.value === (modeBusy ?? status.mode)) ?? modes[0];
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -283,8 +302,9 @@ export default function Home() {
           </div>
           <div className="card p-4">
             <div className="text-[12px] text-muted">{t("home.how")}</div>
-            <div className="mt-2.5 max-w-full overflow-hidden">
-              <Segmented compact value={mode.value} options={modes} onChange={setMode} />
+            <div className="mt-2.5 flex max-w-full items-center gap-2 overflow-hidden" data-mode-control>
+              <Segmented compact value={mode.value} options={modes} onChange={setMode} disabled={!!modeBusy} />
+              {modeBusy && <Loader2 size={14} className="shrink-0 animate-spin text-muted" aria-label={t("home.modeChanging")} data-mode-busy />}
             </div>
             <p className="mt-2 text-[11.5px] leading-snug text-muted">{mode.body}</p>
             {status.network_policy && (
