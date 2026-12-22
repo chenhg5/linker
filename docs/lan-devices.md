@@ -154,6 +154,70 @@ DHCP: devices keep their own settings until you change them back.
 `core_stopped`, `helper_outdated` (the Helper is too old to turn
 forwarding on: `linker helper update`), `forwarding_failed`.
 
+### Keeping the gateway awake
+
+The gateway card has two independent settings, both **off by default**.
+They are saved on this computer, outside imported profiles:
+
+- **Keep this computer awake while it is the gateway** prevents idle system
+  sleep only while the gateway status is active (core running, enhanced mode
+  on, private LAN addresses and forwarding working). The display may sleep.
+  macOS uses a process-bound `caffeinate -i -w` assertion, Windows a system
+  power-request handle, Linux a logind `idle:sleep` inhibitor FD. Linux without
+  logind reports unsupported; a denied inhibitor reports the error without
+  stopping the gateway. This does not override an explicit user sleep request,
+  the power button or a Mac's closed lid. OS policy, critical battery and
+  thermal protection can still force sleep.
+- **Keep this Mac awake with the lid closed while it is the gateway** is
+  macOS-only and separate from idle sleep. It uses the system-wide
+  `pmset disablesleep` switch, through a current Linker Helper. **It can make
+  the Mac hotter and use more battery. Never put a running Mac in a bag.**
+  The warning is shown next to the switch; enabling idle sleep prevention
+  never enables closed-lid operation automatically.
+
+The settings are preferences, not promises that an inhibitor was acquired:
+`linker device gateway status` and the card show `enabled`, `held` and the
+reason when not held. An older Helper reports `helper_outdated` for the
+closed-lid feature; ordinary gateway and idle-sleep control keep working.
+
+```sh
+linker device gateway power --keep-awake true --dry-run
+linker device gateway power --keep-awake true
+linker device gateway power --keep-lid-awake true --dry-run # macOS warning
+linker device gateway power --keep-lid-awake true
+linker device gateway status
+linker device gateway power --keep-lid-awake false --keep-awake false
+```
+
+Turning off the gateway or enhanced mode, stopping the core, or quitting
+Linker releases the holds. The background watcher also releases a hold when
+it notices a lost core or an inactive gateway (within one second, apart
+from an in-flight bounded OS/Helper operation). Even the update handoff
+that leaves the core running releases the quitting app's power holds.
+Idle inhibitors are process/FD-owned, so a crash releases them as well.
+
+Closed-lid control is an owner-only, connection-bound boolean Helper request.
+The Helper checks that its TUN gateway is active; callers cannot supply a
+command or a pmset setting. It records the original switch in private
+`sleep-backup.json` **before** changing it, then restores it on disconnect,
+turn-off, core/Helper stop, uninstall, or the next Helper start after a crash.
+If another setting already disabled sleep, Linker leaves it alone and says
+`already_disabled`; it does not claim to own that setting. An external change
+back to normal sleep is preserved. A failed restore keeps the recovery record
+and reports an error so it can be retried. As with any shared boolean system
+setting, another program rewriting the same value while Linker owns it cannot
+be distinguished from Linker's value. Do not operate competing sleep tools.
+
+Manual macOS check after installing a Preview Helper with this feature:
+record `pmset -g assertions` and `pmset -g | grep SleepDisabled`, enable an
+active Preview gateway and each setting separately, then disable the settings
+and confirm the original values. Force-quit only the isolated Preview client
+and check restoration. A killed Helper restores its journal on its next start.
+For the physical lid test, leave the Mac on a hard, ventilated surface, keep
+another LAN device browsing through it, close the lid and check connectivity;
+reopen it, disable closed-lid control and confirm normal sleep returns. Do not
+close the lid remotely or put the running Mac in a bag.
+
 ### Checking on a real device
 
 macOS (Linker Preview) and Windows, with a phone on the same Wi-Fi:

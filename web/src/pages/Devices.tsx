@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Check, ChevronDown, Copy, MonitorSmartphone, RefreshCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { api, type Device, type LAN } from "../api";
+import { api, type Device, type LAN, type GatewayPowerHold } from "../api";
 import { useApp } from "../state";
 import { dateLocale, useT, type Key } from "../i18n";
 import { bytes } from "../format";
@@ -24,7 +24,7 @@ const REASONS = ["unsupported", "router_mode", "offline", "public_network", "no_
 
 // GatewayCard is gateway mode on this computer: devices that set it as
 // their gateway and DNS go through enhanced mode (docs/lan-devices.md).
-function GatewayCard({ g, busy, onSet, onTUN }: { g: NonNullable<LAN["desktop_gateway"]>; busy: boolean; onSet: (on: boolean) => void; onTUN: () => void }) {
+function GatewayCard({ g, busy, onSet, onTUN, onPower }: { g: NonNullable<LAN["desktop_gateway"]>; busy: boolean; onSet: (on: boolean) => void; onTUN: () => void; onPower: (key: "keep_awake" | "keep_lid_awake", on: boolean) => void }) {
   const { t } = useT();
   const toast = useToast();
   const [pick, setPick] = useState("");
@@ -32,6 +32,11 @@ function GatewayCard({ g, busy, onSet, onTUN }: { g: NonNullable<LAN["desktop_ga
   const copy = async (v: string) => {
     try { await navigator.clipboard.writeText(v); toast.ok(t("devices.copied")); } catch { toast.fail(t("devices.copyFailed")); }
   };
+  const powerRow = (key: "keep_awake" | "keep_lid_awake", p?: GatewayPowerHold) => p && <div className="space-y-1 border-t border-line pt-3">
+    <div className="flex items-center justify-between gap-4"><span className="text-[13px]">{t(`devices.g.${key}`)}</span><Switch label={t(`devices.g.${key}`)} on={p.enabled} disabled={busy || !p.supported} onChange={on => onPower(key, on)} /></div>
+    <p className="text-[12px] text-muted" role="status">{t(`devices.g.power.${p.reason === "restore_failed" ? "failed" : p.held ? "held" : ["off", "gateway_inactive", "unsupported", "helper_outdated", "already_disabled", "failed"].includes(p.reason ?? "") ? p.reason : "failed"}` as Key)}{p.detail && <span className="block select-text">{p.detail}</span>}</p>
+    {key === "keep_lid_awake" && <p className="text-[12px] leading-relaxed text-warn">{t("devices.g.lidWarning")}</p>}
+  </div>;
   const row = (label: string, value: string, hint?: string) => <div className="flex items-baseline justify-between gap-3 py-2">
     <span className="text-[12px] text-muted">{label}</span>
     <span className="min-w-0 text-right"><span className="select-text break-all font-mono text-[13px]">{value}</span>{hint && <span className="block text-[11px] text-muted">{hint}</span>}</span>
@@ -65,6 +70,8 @@ function GatewayCard({ g, busy, onSet, onTUN }: { g: NonNullable<LAN["desktop_ga
         <button className="btn-ghost" onClick={() => copy(addr.ip)}><Copy size={14} />{t("devices.g.copy")}</button>
         {g.dns_error && <p className="rounded-xl bg-warn/10 px-3 py-2 text-[12px] text-warn" role="status">{t("devices.g.dnsError", { error: g.dns_error })}</p>}
       </>}
+      {powerRow("keep_awake", g.keep_awake)}
+      {g.keep_lid_awake?.supported && powerRow("keep_lid_awake", g.keep_lid_awake)}
       {g.enabled && <>
         <p className="text-[12px] leading-relaxed text-muted">{t("devices.g.limits")}</p>
         <p className="text-[12px] leading-relaxed text-warn">{t("devices.g.trust")}</p>
@@ -136,6 +143,11 @@ export default function Devices() {
       reload(); refresh();
     } catch (e) { toast.fail(e); } finally { setBusy(undefined); }
   };
+  const setGatewayPower = async (key: "keep_awake" | "keep_lid_awake", on: boolean) => {
+    setBusy("gateway-power");
+    try { await api.setGatewayPower({ [key]: on }); reload(); refresh(); }
+    catch (e) { toast.fail(e); } finally { setBusy(undefined); }
+  };
   const tunOn = async () => {
     setBusy("tun");
     try {
@@ -197,7 +209,7 @@ export default function Devices() {
           <p className="mt-2 text-[12px] leading-relaxed text-muted">{t("devices.limit")}</p>
         </div>}
       </section>}
-      {dgw && !error && <GatewayCard g={dgw} busy={!!busy} onSet={setDesktopGateway} onTUN={tunOn} />}
+      {dgw && !error && <GatewayCard g={dgw} busy={!!busy} onSet={setDesktopGateway} onTUN={tunOn} onPower={setGatewayPower} />}
       {data && <section className="space-y-3">
         <div className="px-1"><h2 className="font-semibold">{t(gw ? "devices.r.clients" : "devices.clients")} <span className="ml-1 text-muted">{data.clients.devices.length}</span></h2><p className="mt-1 text-[12px] leading-relaxed text-muted">{t(gw ? "devices.r.scope" : "devices.scope")}</p></div>
         {status?.running && status.mode !== "rule" && <p className="px-1 text-[12px] text-warn">{t("devices.mode")}</p>}

@@ -473,6 +473,24 @@ outbound type, so a user node named `tailscale-direct` retains its proxy identit
   at the top of the rule list, before existing site, app, category and subnet
   rules. `follow` removes
   only exact-host rules; other rules remain. Returns the usual Change.
+- `POST /v1/lan/gateway/power` accepts `{keep_awake?: boolean,
+  keep_lid_awake?: boolean, dry_run?: boolean}`; at least one preference is
+  required. Omitted preferences stay unchanged, both default false. These
+  computer-local preferences are saved in state.json, not the profile. Dry-run
+  neither saves nor acquires a power hold. Closed-lid enable is macOS-only.
+  The ordinary sleep hold is active only when the desktop gateway is active;
+  closed-lid control additionally requires a current Helper and a live owner
+  connection. OS or Helper failure is reported in status without breaking
+  gateway startup.
+- `GET /v1/lan` / `linker device gateway status`: `desktop_gateway.keep_awake`
+  and `keep_lid_awake` each contain `{supported,enabled,held,reason?,detail?}`.
+  Reasons: `off`, `gateway_inactive`, `unsupported`, `helper_outdated`,
+  `already_disabled`, `failed`, `restore_failed`. Older daemons omit these
+  fields. `enabled` is the saved choice; `held` describes the live lease, not
+  the choice. A restore failure may remain visible after disabling the choice.
+  The display is not kept awake. See [LAN gateway sleep behavior](lan-devices.md#keeping-the-gateway-awake),
+  including the heat/battery/bag warning and crash recovery limits.
+
 
 Connections and Requests additionally carry optional `source_ip`, `source_port`
 and `source_name` (passively provided by the core when known). The daily and

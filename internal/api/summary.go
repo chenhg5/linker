@@ -19,6 +19,7 @@ const (
 	SumGatewayOn          = "gateway.on"           // interfaces
 	SumGatewayOff         = "gateway.off"          //
 	SumLANGatewayOn       = "lan_gateway.on"       //
+	SumGatewayPower       = "lan_gateway.power"    //
 	SumLANGatewayOff      = "lan_gateway.off"      //
 	SumGroupSelected      = "group.selected"       // group, member
 	SumGroupSet           = "group.set"            // name
@@ -116,7 +117,7 @@ var Summaries = map[string][]string{
 	SumCoreStarted: {"listen"}, SumCoreStartedProxy: {"listen"}, SumCoreStopped: nil, SumCoreStoppedProxy: nil,
 	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"},
 	SumGatewayOn: {"interfaces"}, SumGatewayOff: nil,
-	SumLANGatewayOn: nil, SumLANGatewayOff: nil,
+	SumLANGatewayOn: nil, SumLANGatewayOff: nil, SumGatewayPower: nil,
 	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"}, SumGroupRenamed: {"name", "to"},
 	SumListenerSet: {"name", "listen"}, SumListenerRemoved: {"name"},
 	SumSubRulesSet: {"name", "count"}, SumSubRulesRemoved: {"name"},

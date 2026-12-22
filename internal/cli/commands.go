@@ -1567,6 +1567,12 @@ func init() {
 					}
 				}
 				fmt.Fprintf(w, "gateway mode: %s\n", state)
+				for name, p := range map[string]*api.GatewayPowerHold{"idle sleep": g.KeepAwake, "closed-lid sleep": g.KeepLidAwake} {
+					if p != nil {
+						fmt.Fprintf(w, "  %s: enabled=%t held=%t reason=%s %s\n", name, p.Enabled, p.Held, p.Reason, p.Detail)
+					}
+				}
+
 				for _, a := range g.Addresses {
 					fmt.Fprintf(w, "  devices: gateway and DNS %s, subnet mask %s (%s)\n", a.IP, a.Netmask, g.Interface)
 				}
@@ -1578,6 +1584,29 @@ func init() {
 				}
 			},
 		},
+		{
+			Noun: "device", Verb: "gateway power", DryRun: true,
+			Summary: "keep this computer awake only while its gateway is active; closed-lid control is a separate macOS setting (heat and battery warning)",
+			Flags: []FlagSpec{
+				{Name: "keep-awake", Kind: KindString, Enum: []string{"true", "false"}, Usage: "hold idle sleep while the gateway works"},
+				{Name: "keep-lid-awake", Kind: KindString, Enum: []string{"true", "false"}, Usage: "macOS only: system-wide closed-lid sleep override; increases heat and battery use; never put a running Mac in a bag"},
+			},
+			Example: "linker device gateway power --keep-awake true --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				q := api.GatewayPowerSet{DryRun: dry(e)}
+				if e.Has("keep-awake") {
+					v := e.Str("keep-awake") == "true"
+					q.KeepAwake = &v
+				}
+				if e.Has("keep-lid-awake") {
+					v := e.Str("keep-lid-awake") == "true"
+					q.KeepLidAwake = &v
+				}
+				return do[api.Change](ctx, e, http.MethodPost, "/v1/lan/gateway/power", q)
+			},
+			Human: humanChange,
+		},
+
 		{
 			Noun: "device", Verb: "gateway on", DryRun: true,
 			Summary: "gateway mode: LAN devices (phones, TVs, consoles) that set this computer as their gateway and DNS go through Linker, all their TCP and UDP; needs enhanced mode; any device on the network can use it, so only on a network you trust",

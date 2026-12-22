@@ -170,8 +170,10 @@ type state struct {
 	NoUpdateReminders bool `json:"no_update_reminders,omitempty"`
 	// LANGateway: LAN devices may use this computer as their gateway
 	// (desktop gateway, in enhanced mode). A setting of this computer.
-	LANGateway      bool   `json:"lan_gateway,omitempty"`
-	UpdateDismissed string `json:"update_dismissed,omitempty"`
+	GatewayKeepAwake    bool   `json:"gateway_keep_awake,omitempty"`
+	GatewayKeepLidAwake bool   `json:"gateway_keep_lid_awake,omitempty"`
+	LANGateway          bool   `json:"lan_gateway,omitempty"`
+	UpdateDismissed     string `json:"update_dismissed,omitempty"`
 	// QuickLinksTrusted are the kinds of linker:// action the person chose
 	// not to be asked about again (an app preference; see quickaction).
 	QuickLinksTrusted []string `json:"quick_links_trusted,omitempty"`
@@ -298,7 +300,8 @@ type Service struct {
 	netOv    netOverlay
 	// lanGW is the desktop gateway as the last build planned it and the
 	// last start left it.
-	lanGW lanGatewayRun
+	lanGW        lanGatewayRun
+	gatewayPower gatewayPowerRun
 	// forwardSys turns IP forwarding on and off when the core runs in this
 	// (privileged) process; tests replace it.
 	forwardSys lanforward.Backend
@@ -1370,6 +1373,7 @@ func (s *Service) Shutdown() {
 	// after Shutdown returns.
 	s.stopBackground()
 	s.mu.Lock()
+	s.releaseGatewayPowerLocked()
 	running, proxy := s.st.Running, s.st.SystemProxy
 	handoff := s.st.HelperCore
 	s.mu.Unlock()
