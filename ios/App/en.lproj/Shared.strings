@@ -377,6 +377,8 @@
 "loc.test" = "Test speed";
 "loc.testN" = "Test {n, plural, one {# line} other {# lines}}";
 "loc.title" = "Lines";
+"loc.undoStale" = "The line has changed since, so this was not undone";
+"loc.undone" = "Back to {place}";
 "loc.view" = "View";
 "loc.viewCards" = "Cards";
 "loc.viewList" = "List";

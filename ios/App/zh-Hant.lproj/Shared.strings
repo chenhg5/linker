@@ -377,6 +377,8 @@
 "loc.test" = "測速";
 "loc.testN" = "測速 · {n} 條";
 "loc.title" = "線路";
+"loc.undoStale" = "之後又換過線路，所以沒有復原";
+"loc.undone" = "已換回 {place}";
 "loc.view" = "顯示方式";
 "loc.viewCards" = "卡片";
 "loc.viewList" = "清單";
