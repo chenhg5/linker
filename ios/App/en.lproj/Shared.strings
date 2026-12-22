@@ -302,6 +302,7 @@
 "imp.local.dns.direct" = "Direct DNS servers";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "DNS by domain";
+"imp.local.dns.proxy_server" = "DNS for line servers";
 "imp.local.fake_ip_filter" = "Fake IP filter";
 "imp.local.listeners" = "Listeners";
 "imp.local.mode" = "Mode";
