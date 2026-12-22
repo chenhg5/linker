@@ -3103,6 +3103,48 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Settings: search by Ctrl+F finds rows by name and by other words, in the folded section too", async () => {
+      for (const theme of THEMES)
+        for (const width of WIDTHS) {
+          const at = `${theme} ${width}`;
+          const p = await newPage(browser, base, theme, width, () => `settings search ${at}`);
+          try {
+            await p.page.goto(`${base}/#settings`);
+            await p.page.reload();
+            await p.page.locator("[data-find-row]").first().waitFor();
+            const adv = p.page.locator("[data-advanced-network]");
+            const shown = () => p.page.evaluate(() => [...document.querySelectorAll("[data-find-row]")].filter((e) => e.offsetHeight > 0).map((e) => e.innerText.split("\n")[0]));
+            const all = (await shown()).length;
+            await p.page.keyboard.press("Control+f");
+            const input = p.page.locator("[data-search]");
+            await until(() => input.evaluate((e) => e === document.activeElement), `${at}: Ctrl+F opens the search`);
+            const find = async (q, want, not) => {
+              await input.fill(q);
+              await sleep(120);
+              const got = await shown();
+              for (const w of want) if (!got.includes(w)) throw new Error(`${at}: "${q}" misses ${w}: ${got.join(", ")}`);
+              for (const w of not) if (got.includes(w)) throw new Error(`${at}: "${q}" shows ${w}`);
+              const empty = await p.page.evaluate(() => [...document.querySelectorAll("[data-finding] > .card")].filter((c) => c.offsetHeight > 0 && ![...c.querySelectorAll("[data-find-row]")].some((r) => r.offsetHeight > 0)).length);
+              if (empty) throw new Error(`${at}: "${q}" leaves ${empty} empty cards`);
+              const wide = await overflow(p.page);
+              if (wide.length) throw new Error(`${at}: "${q}": ${wide.join(", ")}`);
+            };
+            await find("TUN", ["Enhanced mode", "Network stack"], ["Appearance", "Language"]);
+            await p.page.screenshot({ path: path.join(shots, `settings-search-${theme}-${width}.png`) });
+            await find("开机", ["Open at login"], ["Appearance", "Enhanced mode"]);
+            await find("mtu", ["MTU"], ["Appearance"]);
+            await find("no such setting", [], ["Appearance"]);
+            await p.page.locator("[data-find-none]", { hasText: "no such setting" }).waitFor();
+            await p.page.keyboard.press("Escape");
+            await until(async () => (await shown()).length === all, `${at}: Esc shows every row again`);
+            if (await adv.evaluate((e) => e.open)) throw new Error(`${at}: Advanced network stays open after the search`);
+            if (p.problems.length) throw new Error(`${at}: ${p.problems.join("; ")}`);
+          } finally {
+            await p.ctx.close();
+          }
+        }
+    });
+
     await step(page, problems, shots, "Checkboxes, radios and drop-downs are the app's own", async () => {
       const srv = http.createServer((_, res) => res.end(lines(["Tick 01"], 25200)));
       await listen(srv);
