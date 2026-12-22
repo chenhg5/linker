@@ -168,6 +168,8 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Route one app (all its processes) | `linker app route --name ChatGPT --via US` | `route_app` |
 | Route a LAN device | `linker device route --ip 192.168.1.20 --via direct` | `route_device` |
 | Gateway mode on this Mac/PC: LAN devices that set this computer as gateway and DNS go through Linker (needs enhanced mode; no authentication, only on a trusted network, only when the user asks) | `linker device gateway on --dry-run` / `linker device gateway off` / `linker device gateway status` | `set_gateway_mode` |
+- `linker device gateway power --keep-awake true --dry-run` previews idle-sleep prevention only while the desktop gateway works; `linker device gateway power --keep-awake false` turns it off. `--keep-lid-awake true|false` is separate and macOS-only: requires a current Helper, changes system-wide sleep, increases heat/battery use; never put a running Mac in a bag. Both default off. Status reports preferences, held state and failures.
+
 | Router mode: capture every LAN device (Linux router, daemon as root; only when the user asks) | `linker gateway on --interface br-lan --dry-run` / `gateway off` | `set_router_mode` |
 | Add / check / change / move / remove a rule | `linker rule add/check/set/move/remove` | `add_rule` / `check_rule` / `update_rule` / `move_rule` / `remove_rule` |
 | Subscribe to a rule list; update; remove | `linker rulelist add/update/remove` | `add_rule_list` / `update_rule_lists` / `remove_rule_list` |

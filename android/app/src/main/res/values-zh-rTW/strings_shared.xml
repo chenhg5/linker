@@ -444,6 +444,7 @@
     <string name="chg_device_route">裝置 %1$s 改走 %2$s（新連線生效）</string>
     <string name="chg_gateway_on">路由器模式已開：%1$s 上所有裝置的流量由 Linker 接管</string>
     <string name="chg_gateway_off">路由器模式已關：不再接管區域網路裝置</string>
+    <string name="chg_lan_gateway_power">閘道睡眠偏好已更新</string>
     <string name="chg_lan_gateway_on">閘道模式已開：把閘道設成這台電腦的區域網路裝置走 Linker</string>
     <string name="chg_lan_gateway_off">閘道模式已關：區域網路裝置不再經過這台電腦</string>
     <string name="chg_group_selected">%1$s 已切換到 %2$s</string>
