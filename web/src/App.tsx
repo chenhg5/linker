@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { useApp } from "./state";
 import { api } from "./api";
+import { keepWindowOnLinker } from "./appLinks";
 import { QuickLinkConfirm } from "./components/QuickLinkConfirm";
 import { useT } from "./i18n";
 import { usePoll } from "./components/ui";
@@ -109,6 +110,17 @@ export default function App() {
   useEffect(() => {
     api.appInfo().then((v) => (v?.lang ? api.setAppLang(pref).catch(() => undefined) : undefined));
   }, [pref]);
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let gone = false;
+    api.appInfo().then((v) => {
+      if (v?.open && !gone) off = keepWindowOnLinker();
+    });
+    return () => {
+      gone = true;
+      off?.();
+    };
+  }, []);
   // Pages this platform does not offer (status.features): their entries
   // are hidden. An older daemon that does not say keeps them.
   const offered = (id: PageId) => !(id === "audit" && status?.features && !status.features.network_audit);

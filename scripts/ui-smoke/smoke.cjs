@@ -4701,6 +4701,52 @@ async function languageAndKeys(browser, base, api, shots) {
       await page.unroute("**/v1/app", app);
       await page.unroute("**/v1/app/clash-links");
     });
+    await step(page, problems, shots, "in the app, links to other sites open in the browser and a dropped link does not replace the page", async () => {
+      const opened = [];
+      await page.route("**/v1/app", (r) => r.fulfill({ json: { app: true, restart: true, open: true } }));
+      await page.route("**/v1/app/action", (r) => r.fulfill({ status: 204, body: "" }));
+      await page.route("**/v1/app/clash-links", (r) => r.fulfill({ json: { supported: false, on: false } }));
+      await page.route("**/v1/app/open", (r) => {
+        opened.push(r.request().postDataJSON().url);
+        return r.fulfill({ json: { opened: true } });
+      });
+      const asked = page.waitForResponse("**/v1/app");
+      await page.goto(`${base}/#home`);
+      await page.reload();
+      await asked;
+      await sleep(500);
+      const before = page.url();
+      const windows = page.context().pages().length;
+      const res = await page.evaluate(() => {
+        const click = (href, target) => {
+          const a = document.createElement("a");
+          a.href = href;
+          if (target) a.target = target;
+          a.textContent = "x";
+          document.body.append(a);
+          const went = a.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true }));
+          a.remove();
+          return went;
+        };
+        const drop = (on) => {
+          const data = new DataTransfer();
+          data.setData("text/uri-list", "https://example.com/dropped");
+          return on.dispatchEvent(new DragEvent("drop", { bubbles: true, cancelable: true, dataTransfer: data }));
+        };
+        const field = document.createElement("input");
+        document.body.append(field);
+        const out = [click("https://example.com/blank", "_blank"), click("https://example.com/plain"), drop(document.body), drop(field), click("#home")];
+        field.remove();
+        return out;
+      });
+      // false: the page kept the click or drop from the web view.
+      if (JSON.stringify(res) !== "[false,false,false,true,true]") throw new Error(`handled ${JSON.stringify(res)}`);
+      await until(async () => opened.length === 2, "two links opened");
+      if (opened.join() !== "https://example.com/blank,https://example.com/plain") throw new Error(`opened ${opened}`);
+      if (page.url() !== before || page.context().pages().length !== windows) throw new Error(`the window went to ${page.url()}`);
+      for (const p of ["open", "clash-links", "action"]) await page.unroute(`**/v1/app/${p}`);
+      await page.unroute("**/v1/app");
+    });
     await step(page, problems, shots, "Settings: the clash:// takeover switch (desktop app only) asks the app to turn it on", async () => {
       let state = { supported: true, on: false };
       const puts = [];
