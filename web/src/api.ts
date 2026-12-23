@@ -1226,7 +1226,7 @@ export const api = {
   // web: the LAN web UI of `linker daemon run --web-addr` (a router).
   hotkeys: () => call<Hotkeys>("GET", "/v1/app/hotkeys", undefined, 5000),
   setHotkey: (action: string, key: string) => call<Hotkeys>("PATCH", "/v1/app/hotkeys", { action, key }, 10000),
-  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; hotkeys?: boolean; save?: boolean; lang?: boolean; web?: boolean; server?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
+  appInfo: () => call<{ app: boolean; restart: boolean; notifications?: boolean; hotkeys?: boolean; save?: boolean; lang?: boolean; open?: boolean; web?: boolean; server?: boolean }>("GET", "/v1/app", undefined, 3000).catch(() => null),
   // The app only: the language chosen in Settings ("system" follows the
   // system), for the tray menu, notifications and prompts.
   setAppLang: (lang: string) => call<{ lang: string }>("PUT", "/v1/app/lang", { lang }),
@@ -1263,6 +1263,8 @@ export const api = {
     else body.data_base64 = await blobBase64(content);
     return call<{ path?: string; canceled?: boolean }>("POST", "/v1/app/save", body);
   },
+  // The app only: opens a web page in the person's browser (appLinks.ts).
+  openInBrowser: (url: string) => call<{ opened: boolean }>("POST", "/v1/app/open", { url }),
   revealFile: (path: string) => call<{ revealed: boolean }>("POST", "/v1/app/reveal", { path }),
   restartApp: () => call<{ restarting: boolean }>("POST", "/v1/app/restart", {}, 10000),
   // A linker:// link waiting to be allowed (app only; undefined when none).
