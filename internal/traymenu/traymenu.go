@@ -259,7 +259,7 @@ func Build(in Input) Model {
 
 	if st.Running {
 		if in.ShowSpeed {
-			m.Title = "↓" + Compact(in.Traffic.DownBPS) + " ↑" + Compact(in.Traffic.UpBPS)
+			m.Title = barTitle(in.Traffic)
 		}
 		m.Tooltip = in.Name + " · " + Speed(in.Traffic)
 	} else {
@@ -722,17 +722,36 @@ func rate(bps int64) string {
 	return fmt.Sprintf("%d B/s", bps)
 }
 
-// Compact formats bytes/s for the menu-bar title: 0, 980, 12K, 1.2M.
+// barTitle is the speed next to the menu-bar icon, always the same number of
+// characters: drawn in a fixed-width font (cmd/linker-app steadyTitle), it
+// keeps its width, so the icon does not move as the numbers change.
+func barTitle(t api.Traffic) string {
+	return fmt.Sprintf("↓%*s ↑%*s", compactWidth, Compact(t.DownBPS), compactWidth, Compact(t.UpBPS))
+}
+
+// compactWidth is the most characters Compact writes.
+const compactWidth = 4
+
+// Compact formats bytes/s for the menu-bar title in at most compactWidth
+// characters: 0, 980, 12K, 1.2M, 15M. It rounds down, and goes to the next
+// unit at 1000, so 1023K does not take a fifth character.
 func Compact(bps int64) string {
-	switch {
-	case bps >= 10<<20:
-		return fmt.Sprintf("%dM", bps>>20)
-	case bps >= 1<<20:
-		return fmt.Sprintf("%.1fM", float64(bps)/(1<<20))
-	case bps >= 1<<10:
-		return fmt.Sprintf("%dK", bps>>10)
+	if bps < 1000 {
+		return fmt.Sprintf("%d", max(bps, 0))
 	}
-	return fmt.Sprintf("%d", bps)
+	units := "KMGT"
+	unit := int64(1 << 10)
+	for i := range units {
+		switch {
+		case i > 0 && bps < 10*unit:
+			tenths := bps * 10 / unit
+			return fmt.Sprintf("%d.%d%c", tenths/10, tenths%10, units[i])
+		case bps < 1000*unit:
+			return fmt.Sprintf("%d%c", max(bps/unit, 1), units[i])
+		}
+		unit <<= 10
+	}
+	return "999T"
 }
 
 // text holds the menu strings in one language.
