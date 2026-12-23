@@ -37,6 +37,11 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   reload (the choice is kept in the browser), then shown again; the
   exit location is a stand-in, as the fixture's lines reach nothing.
   `home-exit-ip-shown.png` and `home-exit-ip-hidden.png` are always kept.
+- Sites: the AI tools line menu shows the last ChatGPT, Claude and Gemini
+  checks under each line, other categories' menus do not; with no result it
+  offers a check and sends no request before the click (the check's answer is
+  a stand-in). `sites-ai-lines-*.png` and `sites-ai-check-*.png` are always
+  kept.
 - Home's status chips (IPv6, LAN access, DNS) open Settings at their row,
   scrolled into view, opened out of the folded Advanced section and
   flashing; turning IPv6 off shows as Off on Home.

@@ -25,6 +25,7 @@ import { changeText } from "../errors";
 import { useApp } from "../state";
 import { useT, type Lang } from "../i18n";
 import { PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
+import { checksFor, useUnlock, type LineChecks } from "../components/Unlock";
 import { RouteControl, useRouteChoices, type RouteSeg } from "./Apps";
 
 const icons: Record<string, ReactNode> = {
@@ -78,6 +79,9 @@ export default function Sites() {
   const [domain, setDomain] = useState("");
   const [listURL, setListURL] = useState("");
   const [busy, setBusy] = useState<string>();
+  // The AI tools row's menu shows which lines work with the AI services.
+  const unl = useUnlock(!!status?.features?.unlock, !!status?.running);
+  const aiChecks = checksFor(unl, "ai", !!status?.running);
   // Like per-app choices, these are rules: Global and Direct set them aside.
   const setAside = !!status?.running && status.mode !== "rule";
 
@@ -126,7 +130,7 @@ export default function Sites() {
   const offSeg = seg("off", t("sites.r.off"));
   const rejectExtra = [{ value: "reject", label: t("sites.r.rejectLong") }];
 
-  const control = (r: SiteRoute, set: (via: string) => void, kind: "category" | "site" | "list" | "final" | "ads", setTemp?: (via: string, tmp: Temporary) => void) => {
+  const control = (r: SiteRoute, set: (via: string) => void, kind: "category" | "site" | "list" | "final" | "ads", setTemp?: (via: string, tmp: Temporary) => void, checks?: LineChecks) => {
     const change = (via: string) => via !== r.route && set(via);
     if (kind === "ads")
       return (
@@ -153,6 +157,7 @@ export default function Sites() {
         before={kind === "final" || kind === "site" ? proxySegs : [offSeg, ...proxySegs]}
         after={[seg("direct", t("apps.direct"))]}
         extras={kind === "final" ? [] : rejectExtra}
+        checks={checks}
       />
     );
   };
@@ -232,6 +237,7 @@ export default function Sites() {
                       ),
                     c.id === "ads" ? "ads" : "category",
                     (via, tmp) => runTemp(c.id, () => api.routeSite({ category: c.id, via, ...tmp })),
+                    c.id === "ai" ? aiChecks : undefined,
                   )}
                 </div>
               ))}
