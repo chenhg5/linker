@@ -89,3 +89,6 @@ fun regionChips(counts: Map<String, Int>, chosen: String, top: Int = 5): Pair<Li
 const val ALL = "all"
 const val UNKNOWN_REGION = "?"
 const val MANUAL_SOURCE = "manual"
+
+/** The list is at its very top: a page just opened, not one come back to. */
+fun atTop(firstIndex: Int, firstOffset: Int): Boolean = firstIndex == 0 && firstOffset == 0

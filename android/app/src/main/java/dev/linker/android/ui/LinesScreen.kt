@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -54,6 +55,7 @@ import dev.linker.android.Status
 import dev.linker.android.UNKNOWN_REGION
 import dev.linker.android.activeFilter
 import dev.linker.android.arrangeLines
+import dev.linker.android.atTop
 import dev.linker.android.countryName
 import dev.linker.android.linkerLang
 import dev.linker.android.placeOf
@@ -155,6 +157,9 @@ fun LinesScreen(
     onSelect: (group: String, member: String) -> Unit,
     onTest: (List<String>) -> Unit,
     onOpenGroup: (String) -> Unit = {},
+    // Kept by the caller, so Back from a policy group's page returns to the
+    // same place in the list (V2EX #214).
+    list: LazyListState = rememberLazyListState(),
 ) {
     val c = linkerColors
     val lang = remember { linkerLang() }
@@ -168,7 +173,6 @@ fun LinesScreen(
     var sort by rememberLinesPref("sort", "default")
     var view by rememberLinesPref("view", "list")
     var moreRegions by rememberSaveable { mutableStateOf(false) }
-    val list = rememberLazyListState()
     var flash by remember { mutableStateOf<String?>(null) }
     var locate by remember { mutableStateOf(false) }
     var opened by rememberSaveable { mutableStateOf(false) }
@@ -242,10 +246,12 @@ fun LinesScreen(
             flash = null
         }
     }
-    // Opening the page shows the line in use, if the filters show it.
+    // Opening the page shows the line in use, if the filters show it; not
+    // when coming back to a list already scrolled (Back from a group).
     LaunchedEffect(exit != null && entries.isNotEmpty()) {
         if (!opened && exit != null && entries.isNotEmpty()) {
             opened = true
+            if (!atTop(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)) return@LaunchedEffect
             val i = indexOfExit()
             if (i >= 0) reveal(fixed + i, animate = false)
         }
