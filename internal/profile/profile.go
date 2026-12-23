@@ -162,6 +162,13 @@ type Profile struct {
 type DNS struct {
 	// Remote resolvers used for proxied traffic, e.g. https://1.1.1.1/dns-query, tls://8.8.8.8.
 	Remote []string `yaml:"remote,omitempty" json:"remote,omitempty"`
+	// RemoteDetour is how Remote is reached: DNSRemoteProxy (empty, the
+	// default) through the policy unmatched traffic takes, or
+	// DNSRemoteDirect, from this computer, for a resolver it reaches
+	// itself (mosdns on 127.0.0.1:5335, a DoH server on the LAN). A
+	// resolver on this computer (127.0.0.0/8, ::1, localhost) is always
+	// asked directly: through a proxy it cannot answer.
+	RemoteDetour string `yaml:"remote_detour,omitempty" json:"remote_detour,omitempty"`
 	// Direct resolvers used for direct traffic and resolving proxy servers.
 	// "system" means the operating system resolver.
 	Direct []string `yaml:"direct,omitempty" json:"direct,omitempty"`

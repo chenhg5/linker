@@ -400,7 +400,7 @@ var tools = []tool{
 	{Name: "set_settings", Description: "Change settings: pass only the ones to change (others stay, even if something else changes settings at the same time). dns_hosts and dns_policy replace those lists whole. Changing listen or DNS reloads the core.",
 		InputSchema: schema(map[string]any{
 			"listen": str("local HTTP+SOCKS proxy address, e.g. 127.0.0.1:7890"), "allow_lan": boolean("let other devices use the proxy"),
-			"test_url": str("latency test URL"), "dns_remote": strs("resolvers for proxied traffic"), "dns_direct": strs("resolvers for direct traffic; system = the OS"),
+			"test_url": str("latency test URL"), "dns_remote": strs("resolvers for proxied traffic"), "dns_remote_detour": str("how the remote resolvers are reached: proxy (default) or direct (from this computer: a local resolver such as mosdns, or a DoH server reached directly)"), "dns_direct": strs("resolvers for direct traffic; system = the OS"),
 			"dns_hosts":              map[string]any{"type": "object", "description": "name -> list of IPs (or one domain)"},
 			"dns_policy":             map[string]any{"type": "array", "description": "[{match, server}]", "items": map[string]any{"type": "object"}},
 			"tun_preserve_tailscale": boolean("enhanced mode leaves Tailscale alone"), "launch_at_login": boolean("app only"), "menu_bar_speed": boolean("app only"),

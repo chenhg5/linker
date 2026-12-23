@@ -649,6 +649,8 @@ export interface Settings {
   fake_ip_filter?: string[]; // names that keep real answers while Fake IP is on (Clash syntax)
   test_url: string;
   dns_remote: string[];
+  // How dns_remote is reached: "proxy" (default) or "direct". An older daemon leaves it out.
+  dns_remote_detour?: "proxy" | "direct";
   dns_direct: string[];
   // dns.hosts and dns.policy; leaving one out of a PUT keeps it.
   dns_hosts?: Record<string, string[]>;

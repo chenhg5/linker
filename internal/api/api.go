@@ -1109,7 +1109,10 @@ type Settings struct {
 	FakeIPFilter *[]string `json:"fake_ip_filter,omitempty"`
 	TestURL      string    `json:"test_url"`
 	DNSRemote    []string  `json:"dns_remote"`
-	DNSDirect    []string  `json:"dns_direct"`
+	// DNSRemoteDetour is how the remote resolvers are reached: "proxy"
+	// (the default) or "direct". An older daemon leaves it out: proxy.
+	DNSRemoteDetour string   `json:"dns_remote_detour,omitempty"`
+	DNSDirect       []string `json:"dns_direct"`
 	// DNSHosts and DNSPolicy are dns.hosts and dns.policy. On PUT, leaving
 	// one out keeps it; an empty map or list clears it.
 	DNSHosts  map[string]profile.HostValue `json:"dns_hosts"`
@@ -1178,6 +1181,7 @@ type SettingsPatch struct {
 	FakeIPFilter         *[]string                     `json:"fake_ip_filter,omitempty"` // replaces the list; [] clears it
 	TestURL              *string                       `json:"test_url,omitempty"`
 	DNSRemote            *[]string                     `json:"dns_remote,omitempty"`
+	DNSRemoteDetour      *string                       `json:"dns_remote_detour,omitempty"` // proxy or direct
 	DNSDirect            *[]string                     `json:"dns_direct,omitempty"`
 	DNSHosts             *map[string]profile.HostValue `json:"dns_hosts,omitempty"`
 	DNSPolicy            *[]profile.DNSPolicy          `json:"dns_policy,omitempty"`

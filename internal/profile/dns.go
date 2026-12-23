@@ -201,6 +201,12 @@ func normalizeHostName(n string) string {
 // Normalize lower-cases hosts names and rewrites DNS policy matches to
 // Linker's spelling (see NormalizeDNSMatch).
 func (d *DNS) Normalize() {
+	// proxy is the default: written as nothing, so a profile that never
+	// changed it stays as it was.
+	d.RemoteDetour = strings.ToLower(strings.TrimSpace(d.RemoteDetour))
+	if d.RemoteDetour == DNSRemoteProxy {
+		d.RemoteDetour = ""
+	}
 	if len(d.Hosts) > 0 {
 		hosts := make(map[string]HostValue, len(d.Hosts))
 		for k, v := range d.Hosts {
@@ -417,9 +423,54 @@ func CheckDNSServer(addr string) error {
 	return nil
 }
 
+// How dns.remote is reached (DNS.RemoteDetour).
+const (
+	DNSRemoteProxy  = "proxy"
+	DNSRemoteDirect = "direct"
+)
+
+// RemoteDirect says whether the remote resolvers are asked directly
+// rather than through the proxy (a resolver on this computer always is:
+// IsLoopbackDNS).
+func (d DNS) RemoteDirect() bool { return d.RemoteDetour == DNSRemoteDirect }
+
+// IsLoopbackDNS says whether a DNS server's host is this computer:
+// 127.0.0.0/8, ::1 or localhost. Through a proxy it would be the proxy
+// server's own, which cannot answer.
+func IsLoopbackDNS(host string) bool {
+	host = strings.Trim(strings.ToLower(host), "[]")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	a, err := netip.ParseAddr(host)
+	return err == nil && a.Unmap().IsLoopback()
+}
+
+// DNSServerHost is the host of a DNS server address ("1.1.1.1",
+// "tls://dns.google", "127.0.0.1:5335"); "" for system and for one that
+// does not parse.
+func DNSServerHost(addr string) string {
+	if addr == "system" || addr == "local" {
+		return ""
+	}
+	if !strings.Contains(addr, "://") {
+		addr = "udp://" + addr
+	}
+	u, err := url.Parse(addr)
+	if err != nil {
+		return ""
+	}
+	return u.Hostname()
+}
+
 // checkDNS validates hosts and DNS policies of p.
 func (p *Profile) checkDNS(ruleSets map[string]bool) ([]HostEntry, []error) {
 	hosts, errs := hostEntries(p.DNS.Hosts)
+	switch p.DNS.RemoteDetour {
+	case "", DNSRemoteProxy, DNSRemoteDirect:
+	default:
+		errs = append(errs, fmt.Errorf("dns.remote_detour %q: want %s or %s", p.DNS.RemoteDetour, DNSRemoteProxy, DNSRemoteDirect))
+	}
 	for _, s := range p.DNS.Remote {
 		if err := CheckDNSServer(s); err != nil {
 			errs = append(errs, fmt.Errorf("dns.remote: %w", err))

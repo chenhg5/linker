@@ -89,3 +89,25 @@ func TestExplainDNS(t *testing.T) {
 		t.Fatal("an IP address should be refused")
 	}
 }
+
+// A remote resolver asked directly (dns.remote_detour direct, or one on
+// this computer) is explained without a policy it goes through.
+func TestExplainDNSRemoteDirect(t *testing.T) {
+	for _, c := range []struct {
+		name, from, to string
+		via            string
+	}{
+		{"default", "", "", "Proxy"},
+		{"direct", "  remote: [https://1.1.1.1/dns-query]\n", "  remote: [https://1.1.1.1/dns-query]\n  remote_detour: direct\n", ""},
+		{"loopback", "https://1.1.1.1/dns-query", "127.0.0.1:5335", ""},
+	} {
+		r := resolved(t, strings.Replace(dnsBase, c.from, c.to, 1))
+		ex, err := ExplainDNS(r, "other.test", "A")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ex.Step != DNSStepFinal || ex.Server != "remote" || ex.Via != c.via {
+			t.Errorf("%s: %+v, want via %q", c.name, ex, c.via)
+		}
+	}
+}
