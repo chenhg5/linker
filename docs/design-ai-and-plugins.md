@@ -55,7 +55,7 @@ Three ways, chosen on the setup card:
 
 | Provider | What the person gives | How Linker calls it |
 | --- | --- | --- |
-| `anthropic` | An Anthropic API key | Messages API with tool use and streaming, via the official Go SDK (`github.com/anthropics/anthropic-sdk-go/v2`) |
+| `anthropic` | An Anthropic API key | Messages API with tool use and streaming, over plain `net/http` (no SDK: it added about 19 MiB to every binary) |
 | `openai` | Base URL (default `https://api.openai.com/v1`), API key (may be empty for a local server), model name | The Chat Completions wire format with `tools`, over plain `net/http` (no SDK). Covers OpenAI, DeepSeek, Qwen/DashScope, Moonshot, OpenRouter, Ollama, LM Studio and other compatible servers |
 | `delegate` | Nothing: picks a local **Claude Code** (`claude`) or **Codex** (`codex`) found on this computer | Runs it as a child process with Linker's MCP server in *propose* mode (§1.4.4); the person's own subscription pays |
 
