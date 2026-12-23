@@ -49,6 +49,25 @@ class ModelTest {
     }
 
     @Test
+    fun theMainGroupMadeAutomaticIsLost() {
+        val auto = """{"name": "Proxy", "type": "url-test", "members": ["HK", "JP"], "selected": "HK"}"""
+        val app = """{"name": "App: x", "type": "select", "members": ["HK", "JP"], "selected": "HK"}"""
+        fun of(vararg groups: String) = status("""{"running": true, "mode": "rule", "nodes": 2, "groups": [${groups.joinToString()}]}""")
+        assertEquals(true, of(auto).lostMainGroup)
+        assertEquals(false, of(auto).canAddAuto)
+        // An app's own group is not the one to choose lines in.
+        assertNull(of(app, auto).mainGroup)
+        assertEquals(true, of(app, auto).lostMainGroup)
+        assertEquals(false, of(app).lostMainGroup)
+        val main = """{"name": "Main", "type": "select", "members": ["Proxy", "HK"], "selected": "HK"}"""
+        assertEquals("Main", of(auto, main).mainGroup?.name)
+        assertEquals(false, of(auto, main).lostMainGroup)
+        // Nothing to choose in any group, or no groups at all: no lines to bring back.
+        assertEquals(false, of("""{"name": "Proxy", "type": "url-test", "members": ["DIRECT"], "selected": "DIRECT"}""").lostMainGroup)
+        assertEquals(false, status("""{"running": false, "mode": "rule", "nodes": 0}""").lostMainGroup)
+    }
+
+    @Test
     fun noGroupsNoLine() {
         val s = status("""{"running": false, "mode": "rule", "nodes": 0}""")
         assertNull(s.mainGroup)

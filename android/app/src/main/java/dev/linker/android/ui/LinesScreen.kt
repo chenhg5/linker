@@ -396,6 +396,20 @@ fun LinesScreen(
                     }
                 }
             }
+            if (status?.lostMainGroup == true) {
+                item(key = "lost") {
+                    // The main group was made automatic, so there is no line to
+                    // choose; the lines are still there, and this brings them back.
+                    EmptyState(
+                        R.drawable.lc_sparkles,
+                        stringResource(R.string.lines_lost_title),
+                        modifier = Modifier.padding(horizontal = PageGutter, vertical = 8.dp),
+                        body = stringResource(R.string.lines_lost_body),
+                    ) {
+                        PrimaryButton(stringResource(R.string.lines_lost_action), onAddAuto, enabled = !busy)
+                    }
+                }
+            }
             if (shown.isEmpty() && all.isNotEmpty()) {
                 item(key = "none") {
                     EmptyState(
