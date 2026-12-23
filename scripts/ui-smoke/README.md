@@ -37,6 +37,9 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   reload (the choice is kept in the browser), then shown again; the
   exit location is a stand-in, as the fixture's lines reach nothing.
   `home-exit-ip-shown.png` and `home-exit-ip-hidden.png` are always kept.
+- Lines: the Automatic (fastest) row, offered and added, then chosen: no
+  taller than a line's row and its outline not cut off at the top, in Chinese
+  and English (`lines-auto-chosen-*.png`).
 - Home's status chips (IPv6, LAN access, DNS) open Settings at their row,
   scrolled into view, opened out of the folded Advanced section and
   flashing; turning IPv6 off shows as Off on Home.

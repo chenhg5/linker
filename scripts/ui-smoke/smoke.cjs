@@ -644,6 +644,35 @@ async function sweep(browser, base, theme, width, shots) {
         const auto = page.locator("main button").filter({ hasText: "Automatic (fastest)" });
         await auto.first().waitFor();
         await page.screenshot({ path: path.join(shots, `lines-auto-added-${theme}-${width}.png`) });
+        // Chosen, it is a row like the lines below it, with all of its card
+        // inside the page: no taller than a line, nothing cut off on top.
+        await auto.first().click();
+        await until(async () => (await proxy()).selected === "Auto", "Auto chosen");
+        await page.locator('main [data-group-choice="Auto"][aria-current="true"]').waitFor();
+        const size = await page.evaluate(() => {
+          const row = document.querySelector('main [data-group-choice="Auto"]');
+          let box = row.parentElement;
+          while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+          const h = (el) => el.getBoundingClientRect().height;
+          return {
+            row: h(row),
+            line: Math.max(...[...document.querySelectorAll("main [data-line]")].map(h)),
+            // Whatever comes first on the page needs room for its outline.
+            room: box.firstElementChild.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop,
+          };
+        });
+        if (size.row > size.line || size.room < 1) throw new Error(`the Automatic row: ${JSON.stringify(size)}`);
+        const wide = await overflow(page);
+        if (wide.length) throw new Error(wide.join("; "));
+        for (const lang of ["zh", "en"]) {
+          await page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+          await page.reload();
+          await page.locator('main [data-group-choice="Auto"][aria-current="true"]').waitFor();
+          // The test lines cannot be reached; without the note about that the
+          // choices come first, as they usually do.
+          await page.addStyleTag({ content: "[data-failed-lines]{display:none!important}[data-failed-lines]+*{margin-top:0!important}" });
+          await page.screenshot({ path: path.join(shots, `lines-auto-chosen-${lang}-${theme}-${width}.png`) });
+        }
       } finally {
         await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" }).catch(() => {});
         const now = await api("GET", "/v1/profile");
