@@ -41,7 +41,7 @@ struct HomeView: View {
 
     private var isAuto: Bool {
         guard let g = group else { return false }
-        return model.status?.groups?.contains { $0.name == g.selected && $0.type == "url-test" } == true
+        return AppModel.isAutoGroup(g.selected, in: model.status)
     }
 
     /// DIRECT is no line at all: Home says so instead of naming a place.
@@ -245,7 +245,9 @@ struct HomeView: View {
     /// name; signal bars and latency carry the quality. Opens Lines.
     private var lineCard: some View {
         Button {
-            model.tab = group == nil ? .settings : .lines
+            // No lines yet: Settings adds some. Lines that only look gone
+            // (the main group was made automatic): Lines brings them back.
+            model.tab = group == nil && !model.lostMainGroup ? .settings : .lines
         } label: {
             VStack(alignment: .leading, spacing: Space.s) {
                 CardHeader(title: Words.ui("home.location"), action: Words.ui("home.change"))
@@ -275,6 +277,7 @@ struct HomeView: View {
     }
 
     private var lineTitle: String {
+        if group == nil, model.lostMainGroup { return Words.ui("loc.lostTitle") }
         guard group != nil else { return Words.ui("home.noLine") }
         if direct { return Words.ui("home.noLine") }
         if isAuto { return Words.ui("home.auto") }
@@ -282,6 +285,7 @@ struct HomeView: View {
     }
 
     private var lineSubtitle: String {
+        if group == nil, model.lostMainGroup { return Words.ui("loc.lostAction") }
         guard group != nil else { return Words.ui("phone.addLinesHint") }
         if direct { return Words.ui("home.noLineHint") }
         guard let node else { return "" }

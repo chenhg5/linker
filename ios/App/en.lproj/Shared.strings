@@ -496,8 +496,13 @@
 "onb.tunBody" = "Covers every app, including ones that ignore the system proxy (terminals, games). Needs the Linker Helper.";
 "onb.tunManual" = "Covers every app. Start the Linker Helper first: {cmd}";
 "onb.turnedOn" = "Linker is on";
+"ov.check" = "Check";
 "ov.download" = "Download";
+"ov.matched" = "matched {rule}";
+"ov.modeOnly" = "{mode} mode";
+"ov.uncertain" = "{n, plural, one {# earlier rule (GEOIP / GEOSITE / RULE-SET) is} other {# earlier rules (GEOIP / GEOSITE / RULE-SET) are}} only checked live";
 "ov.upload" = "Upload";
+"ov.where" = "Where does it go?";
 "ovr.allTitle" = "Overrides for all subscriptions";
 "ovr.count" = "{n, plural, one {# override} other {# overrides}}";
 "ovr.countOff" = "{n, plural, one {# override} other {# overrides}}, {off} off";
@@ -536,6 +541,7 @@
 "phone.addCopied" = "Add what you copied";
 "phone.addCopiedBody" = "A subscription address, share links or a config you copied.";
 "phone.addLinesHint" = "Add lines on the Lines page.";
+"phone.autoAdded" = "Added. Tap it to use the fastest line";
 "phone.cameraOff" = "Camera access is off";
 "phone.cameraOffBody" = "Allow Linker to use the camera in Settings to scan QR codes.";
 "phone.cancel" = "Cancel";
@@ -556,8 +562,15 @@
 "phone.searchRules" = "Search rules";
 "phone.sitesOnline" = "Sites online";
 "phone.source" = "Source code (GPL-3.0)";
+"phone.subBack" = "{name} is back, and its lines download again";
+"phone.subTrouble" = "{n, plural, one {# subscription needs} other {# subscriptions need}} a look";
+"phone.subUndoFailed" = "The subscription could not be added back now: its address may not be answering.";
+"phone.subdel.lines" = "Its {n, plural, one {line goes} other {# lines go}} with it, and it leaves your policy groups. You can undo it right after.";
+"phone.subdel.none" = "It has no lines now. It also leaves your policy groups. You can undo it right after.";
 "phone.testWhenOn" = "Once Linker is on, you can test each line's speed on the Lines page.";
+"phone.undoChanged" = "The profile changed after this, so it was not undone.";
 "phone.vpnOnce" = "iOS asks once to allow Linker's VPN configuration.";
+"phone.whereHint" = "Type a site to see which rule and line it would use, by your rules as they are now.";
 "plan.alert.exhausted" = "No data left";
 "plan.alert.expired" = "Plan expired";
 "plan.alert.expiring" = "Expires soon";
@@ -992,3 +1005,4 @@
 "sub.urlHint" = "Starts with https:// — your provider calls it a subscription link or Clash link.";
 "sub.usingCache" = "Using the {n, plural, one {# line} other {# lines}} from the last good update ({ago})";
 "subEdit.manual" = "By hand only";
+"subdel.title" = "Delete {name}?";
