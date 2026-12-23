@@ -132,6 +132,10 @@ struct Change: Decodable {
     var warnings: [String]?
     /// Set when the change picked a line on its own.
     var selected: Selection?
+    /// The profile's revision after the change, and the recovery point
+    /// saved just before it (when one was): what an Undo restores.
+    var revision: String?
+    var backupId: String?
 
     struct Selection: Decodable {
         var group: String
@@ -316,6 +320,30 @@ struct SelectRequest: Encodable {
 
 struct ModeRequest: Encodable {
     var mode: String
+}
+
+/// POST /v1/groups/add-auto: an automatic group (fastest line) in the main
+/// group, or the main group back when it was made automatic itself.
+struct AddAutoRequest: Encodable {
+    var name: String
+}
+
+/// POST /v1/profile/restore/preview: a recovery point, only while the
+/// profile is still at expectRevision (nothing changed since).
+struct RestoreSource: Encodable {
+    var backupId: String
+    var expectRevision: String?
+}
+
+struct RestorePreview: Decodable {
+    var previewId: String
+    var canApply: Bool
+    var issues: [String]?
+}
+
+/// POST /v1/profile/restore: applies a preview.
+struct RestoreApply: Encodable {
+    var previewId: String
 }
 
 /// PATCH /v1/settings with only the accent colour.

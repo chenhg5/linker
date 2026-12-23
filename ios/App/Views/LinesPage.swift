@@ -46,10 +46,8 @@ struct LinesView: View {
     private var group: GroupState? { model.mainGroup }
     private var groupNames: Set<String> { Set((model.status?.groups ?? []).map(\.name)) }
 
-    /// The main group's url-test member: "Auto".
-    private var auto: String? {
-        group?.members.first { m in model.status?.groups?.contains { $0.name == m && $0.type == "url-test" } == true }
-    }
+    /// The main group's automatic member (url-test or smart): "Auto".
+    private var auto: String? { model.autoMember }
 
     private var choices: [String] {
         (group?.members ?? []).filter { $0 != auto && $0 != "DIRECT" && $0 != "REJECT" }
@@ -147,6 +145,9 @@ struct LinesView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: Space.m) {
+                        if model.lostMainGroup {
+                            LostLinesCard(busy: model.busy) { model.addAutoGroup() }
+                        }
                         choiceCards
                         if !members.isEmpty {
                             if regionOpts.count > 1 {
@@ -363,6 +364,10 @@ struct LinesView: View {
         if let auto {
             ChoiceCard(icon: "sparkles", title: Words.ui("home.auto"), detail: Words.ui("loc.autoBody"), on: group?.selected == auto, large: true)
                 .onTapGesture { model.choose(auto) }
+        } else if group != nil, members.count >= 2 {
+            // No automatic member (an imported Clash config often has
+            // none): offer one, as the desktop's Lines page does.
+            AddAutoCard(busy: model.busy) { model.addAutoGroup() }
         }
         ForEach(subGroups, id: \.self) { name in
             let g = model.status?.groups?.first { $0.name == name }
@@ -611,6 +616,64 @@ private struct ChoiceCard: View {
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// "Auto (fastest)" with Add, for a main group without an automatic
+/// member (the desktop's data-auto-add card).
+private struct AddAutoCard: View {
+    let busy: Bool
+    let add: () -> Void
+
+    var body: some View {
+        HStack(spacing: Space.m) {
+            Image(systemName: "sparkles")
+                .font(.body.weight(.medium))
+                .foregroundStyle(Palette.muted)
+                .frame(width: 38, height: 38)
+                .background(Palette.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(Words.ui("home.auto")).font(.lkHeadline).foregroundStyle(Palette.fg)
+                Text(Words.ui("loc.autoBody")).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(2)
+            }
+            Spacer(minLength: 0)
+            Button(Words.ui("loc.autoAdd"), action: add)
+                .buttonStyle(SecondaryButtonStyle())
+                .fixedSize()
+                .disabled(busy)
+                .accessibilityLabel(Words.ui("loc.autoAddLabel"))
+        }
+        .padding(14)
+        .card(padding: 0)
+    }
+}
+
+/// The main group was made automatic, so there is no line to choose here:
+/// the lines are all still there, and one tap brings the list back (the
+/// desktop's data-lines-lost card).
+private struct LostLinesCard: View {
+    let busy: Bool
+    let restore: () -> Void
+
+    var body: some View {
+        VStack(spacing: Space.s) {
+            Text(Words.ui("loc.lostTitle"))
+                .font(.lkBodyEmphasis)
+                .foregroundStyle(Palette.fg)
+            Text(Words.ui("loc.lostBody"))
+                .font(.lkCaption)
+                .foregroundStyle(Palette.muted)
+                .multilineTextAlignment(.center)
+            Button(Words.ui("loc.lostAction"), action: restore)
+                .buttonStyle(PrimaryButtonStyle())
+                .fixedSize()
+                .disabled(busy)
+                .padding(.top, Space.xs)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(Space.l)
+        .card()
     }
 }
 

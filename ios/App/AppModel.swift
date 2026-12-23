@@ -33,7 +33,12 @@ final class AppModel: ObservableObject {
     @Published private(set) var usage: UsageInfo?
     @Published private(set) var usageSeries: UsageSeries?
     /// A short confirmation, shown for a moment (ContentView).
-    @Published var notice: String?
+    @Published var notice: String? {
+        // A new text drops the button of the one before.
+        didSet { if noticeAction?.text != notice { noticeAction = nil } }
+    }
+    /// The notice's button (Undo), while that notice shows.
+    @Published private(set) var noticeAction: NoticeAction?
     /// Why a page's data did not load, by page (sites, subscriptions,
     /// rules, modules): the page shows it with Try again (PageLoad).
     @Published private(set) var loadErrors: [String: String] = [:]
@@ -50,9 +55,47 @@ final class AppModel: ObservableObject {
     private let pathMonitor = NWPathMonitor()
 
     /// The group a beginner's "line" choice controls: the first select
-    /// group (web/src/simple.ts does the same).
-    var mainGroup: GroupState? {
-        status?.groups?.first { $0.type == "select" }
+    /// group that is not an app's own (web/src/simple.ts mainGroup).
+    var mainGroup: GroupState? { Self.mainGroup(in: status) }
+
+    nonisolated static func mainGroup(in status: Status?) -> GroupState? {
+        status?.groups?.first { $0.type == "select" && !$0.name.hasPrefix("App: ") }
+    }
+
+    /// A group that picks its line by itself: url-test, or smart (Linker's
+    /// "Auto" that picks per destination). simple.ts isAutoGroup.
+    nonisolated static func isAutoGroup(_ name: String, in status: Status?) -> Bool {
+        guard let g = status?.groups?.first(where: { $0.name == name }) else { return false }
+        return g.type == "url-test" || g.type == "smart"
+    }
+
+    /// The main group's automatic member ("Auto"), if it has one.
+    var autoMember: String? {
+        guard let g = mainGroup else { return nil }
+        return g.members.first { Self.isAutoGroup($0, in: status) }
+    }
+
+    /// There are groups, but none to choose a line in: the main group was
+    /// made automatic. Adding an automatic group brings it back
+    /// (simple.ts lostMainGroup).
+    var lostMainGroup: Bool {
+        guard mainGroup == nil, let groups = status?.groups else { return false }
+        return groups.contains { g in
+            !g.name.hasPrefix("App: ") && g.members.contains { $0 != "DIRECT" && $0 != "REJECT" }
+        }
+    }
+
+    /// Subscriptions that need a look, as the desktop's dot in the sidebar
+    /// (web/src/subs.ts): a plan alert, or updates that keep failing.
+    var subscriptionTroubles: Int {
+        (subscriptions ?? []).filter(Self.needsLook).count
+    }
+
+    nonisolated static func needsLook(_ s: SubscriptionInfo) -> Bool {
+        let alerts: Set<String> = ["expired", "exhausted", "expiring", "low"]
+        if let a = s.usage?.alert, alerts.contains(a) { return true }
+        let failing = (s.failures ?? 0) >= 3
+        return failing && !(s.lastError ?? "").isEmpty
     }
 
     var running: Bool { status?.running ?? false }
@@ -97,6 +140,8 @@ final class AppModel: ObservableObject {
                 pathMonitor.pathUpdateHandler = { _ in opened.networkChanged() }
                 pathMonitor.start(queue: DispatchQueue(label: "dev.linker.ios.path"))
                 refresh()
+                // For the Settings tab's badge (subscriptionTroubles).
+                loadSubscriptions()
             } catch {
                 errorMessage = error.localizedDescription
             }
@@ -109,6 +154,8 @@ final class AppModel: ObservableObject {
         timer = nil
         guard active else { return }
         open()
+        // Coming back: plans and failed updates may have changed meanwhile.
+        if client != nil { loadSubscriptions() }
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.refresh() }
         }
@@ -266,16 +313,61 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// Chooses a line in the main group: "Now using Japan".
+    /// Chooses a line in the main group: "Now using Japan", with Undo
+    /// back to the line before (the desktop's Lines page does the same).
     func choose(_ member: String) {
         guard let group = mainGroup, group.selected != member else { return }
-        let auto = Words.ui("home.auto")
-        let place = status?.groups?.contains(where: { $0.name == member && $0.type == "url-test" }) == true
-            ? auto
-            : placeOf(member, country: regions[member]?.country, city: regions[member]?.city).place
+        let name = group.name
+        let before = group.selected
+        let canUndo = !before.isEmpty && group.members.contains(before)
+        let text = Words.ui("loc.switched", ["place": placeName(member)])
         perform { client in
-            try client.post("/v1/groups/select", SelectRequest(group: group.name, member: member))
-            return { model in model.notice = Words.ui("loc.switched", ["place": place]) }
+            try client.post("/v1/groups/select", SelectRequest(group: name, member: member))
+            return { model in
+                guard canUndo else {
+                    model.notice = text
+                    return
+                }
+                model.announce(text, action: Words.ui("ovr.undo")) { [weak model] in
+                    model?.undoChoice(group: name, chosen: member, before: before)
+                }
+            }
+        }
+    }
+
+    /// Back to the line chosen before, unless the group has moved on since
+    /// (another choice here, a widget, Shortcuts): then that one stands.
+    private func undoChoice(group: String, chosen: String, before: String) {
+        let back = Words.ui("loc.undone", ["place": placeName(before)])
+        let stale = Words.ui("loc.undoStale")
+        perform { client in
+            let now = try client.get("/v1/status", as: Status.self)
+            let selected = now.groups?.first { $0.name == group }?.selected
+            if selected != chosen {
+                return { model in model.notice = stale }
+            }
+            try client.post("/v1/groups/select", SelectRequest(group: group, member: before))
+            return { model in model.notice = back }
+        }
+    }
+
+    /// A member as a place: Auto, or where the line is ("Japan").
+    private func placeName(_ member: String) -> String {
+        if Self.isAutoGroup(member, in: status) { return Words.ui("home.auto") }
+        let r = regions[member]
+        return placeOf(member, country: r?.country, city: r?.city).place
+    }
+
+    /// Adds an automatic group (fastest line) to the main group; when the
+    /// main group was made automatic itself, this brings it and the lines
+    /// back (POST /v1/groups/add-auto, as the desktop's Lines page).
+    func addAutoGroup() {
+        let lost = lostMainGroup
+        let request = AddAutoRequest(name: Words.ui("loc.autoName"))
+        let added = Words.ui("phone.autoAdded")
+        perform { client in
+            let ch = try client.post("/v1/groups/add-auto", request)
+            return { model in model.notice = lost ? ch.text : added }
         }
     }
 
@@ -328,16 +420,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// A member as a beginner reads it: a url-test group is "Auto".
+    /// A member as a beginner reads it: an automatic group is "Auto".
     func lineName(_ member: String) -> String {
         Self.lineName(member, in: status)
     }
 
     nonisolated static func lineName(_ member: String, in status: Status?) -> String {
-        if status?.groups?.contains(where: { $0.name == member && $0.type == "url-test" }) == true {
-            return Words.ui("home.auto")
-        }
-        return member
+        isAutoGroup(member, in: status) ? Words.ui("home.auto") : member
     }
 
     // MARK: Data usage (web/src/pages/Stats.tsx)
@@ -464,15 +553,57 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// Deletes a subscription (asked first: SubscriptionsView), with Undo.
     func removeSubscription(_ name: String) {
         perform { client in
             let ch = try client.post("/v1/subscriptions/remove", NamesRequest(names: [name]))
             let list = try client.get("/v1/subscriptions", as: [SubscriptionInfo].self)
             return { model in
                 model.subscriptions = list
-                model.notice = ch.text
+                model.offerUndo(ch, back: Words.ui("phone.subBack", ["name": name]))
             }
         }
+    }
+
+    /// The change's text, with Undo when Linker saved a recovery point just
+    /// before it. Undo restores that point only while nothing changed since,
+    /// so it never also undoes a later change (the desktop's useUndoToast).
+    func offerUndo(_ ch: Change, back: String) {
+        guard let id = ch.backupId, !id.isEmpty else {
+            notice = ch.text
+            return
+        }
+        let revision = ch.revision
+        announce(ch.text, action: Words.ui("ovr.undo")) { [weak self] in
+            self?.restore(id, revision: revision, back: back)
+        }
+    }
+
+    private func restore(_ id: String, revision: String?, back: String) {
+        let changed = Words.ui("phone.undoChanged")
+        let failed = Words.ui("phone.subUndoFailed")
+        perform { client in
+            let source = RestoreSource(backupId: id, expectRevision: revision)
+            let preview: RestorePreview
+            do {
+                preview = try client.post("/v1/profile/restore/preview", source, as: RestorePreview.self)
+            } catch let e as APIError where e.error == "conflict" {
+                throw APIError(error: e.error, message: changed)
+            }
+            guard preview.canApply else { throw APIError(error: "invalid", message: failed) }
+            try client.post("/v1/profile/restore", RestoreApply(previewId: preview.previewId))
+            let list = try client.get("/v1/subscriptions", as: [SubscriptionInfo].self)
+            return { model in
+                model.subscriptions = list
+                model.notice = back
+            }
+        }
+    }
+
+    /// Shows text with a button (Undo) for a few seconds.
+    func announce(_ text: String, action label: String, run: @escaping @MainActor () -> Void) {
+        notice = text
+        noticeAction = NoticeAction(text: text, label: label, run: run)
     }
 
     /// text when it is one http(s) address without a password in it: a
@@ -562,6 +693,13 @@ extension AppModel {
 }
 #endif
 
+/// A toast's button, such as Undo, for the notice text it came with.
+struct NoticeAction {
+    let text: String
+    let label: String
+    let run: @MainActor () -> Void
+}
+
 /// The tabs (ContentView).
 enum AppTab: Hashable {
     case home, lines, sites, settings
@@ -569,9 +707,9 @@ enum AppTab: Hashable {
 
 extension WidgetState {
     /// What the widgets show for this status: on or off, the line Home
-    /// shows (the first select group's), the mode.
+    /// shows (the main group's), the mode.
     init(status: Status) {
-        let main = status.groups?.first { $0.type == "select" }
+        let main = AppModel.mainGroup(in: status)
         self.init(on: status.running, line: main.map { AppModel.lineName($0.now ?? $0.selected, in: status) }, mode: status.mode)
     }
 

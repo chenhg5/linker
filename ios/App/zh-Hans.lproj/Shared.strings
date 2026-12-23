@@ -536,6 +536,7 @@
 "phone.addCopied" = "添加已复制的内容";
 "phone.addCopiedBody" = "你复制的订阅地址、分享链接或配置。";
 "phone.addLinesHint" = "请在线路页添加线路。";
+"phone.autoAdded" = "已添加，点它即可使用最快的线路";
 "phone.cameraOff" = "相机权限已关闭";
 "phone.cameraOffBody" = "请在“设置”中允许 Linker 使用相机，以扫描二维码。";
 "phone.cancel" = "取消";
@@ -556,7 +557,13 @@
 "phone.searchRules" = "搜索规则";
 "phone.sitesOnline" = "正在访问的网站";
 "phone.source" = "源代码（GPL-3.0）";
+"phone.subBack" = "已加回订阅 {name}，它的线路会重新下载";
+"phone.subTrouble" = "{n} 个订阅需要查看";
+"phone.subUndoFailed" = "现在没能加回这个订阅：它的地址可能没有响应。";
+"phone.subdel.lines" = "它的 {n} 条线路会一起删除，策略组里也不再有它。删除后可以马上撤销。";
+"phone.subdel.none" = "它现在没有线路，策略组里也不再有它。删除后可以马上撤销。";
 "phone.testWhenOn" = "开启后可以在线路页测速。";
+"phone.undoChanged" = "之后配置又有改动，所以没有撤销。";
 "phone.vpnOnce" = "iOS 会请你允许一次 Linker 的 VPN 配置。";
 "plan.alert.exhausted" = "流量已用完";
 "plan.alert.expired" = "套餐已到期";
@@ -992,3 +999,4 @@
 "sub.urlHint" = "以 https:// 开头，服务商一般叫它「订阅链接」或「Clash 链接」。";
 "sub.usingCache" = "正在使用上次成功更新的 {n} 条线路（{ago}）";
 "subEdit.manual" = "只手动更新";
+"subdel.title" = "删除订阅 {name}？";
