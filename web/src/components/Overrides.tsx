@@ -1071,6 +1071,7 @@ export function CVRImport({ scope, onClose, onSaved }: { scope: string; onClose:
             <div className="mb-2 font-medium">{t("ovr.previewTitle", { name: fresh.override.name })}</div>
             <OverrideDiffView diff={fresh.diff} skipped={fresh.skipped} />
             {!!fresh.rule_sets?.length && <div className="mt-2 text-[12px] text-muted">{t("ovr.cvr.ruleSets", { names: fresh.rule_sets.map((r) => r.name).join(", ") })}</div>}
+            {!!fresh.user_agent_set?.length && <div className="mt-2 text-[12px] text-muted">{t("ovr.cvr.userAgent", { names: fresh.user_agent_set.join(", ") })}</div>}
           </div>
         )}
       </div>

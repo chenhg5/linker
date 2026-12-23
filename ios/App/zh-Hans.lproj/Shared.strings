@@ -173,6 +173,7 @@
 "chg.lan_gateway.on" = "网关模式已开：把网关设成这台电脑的局域网设备走 Linker";
 "chg.lan_gateway.power" = "网关睡眠偏好已更新";
 "chg.lines.all" = "已改回使用全部线路";
+"chg.lines.deduped" = "已去掉 {count} 条和订阅重复的手动线路";
 "chg.lines.manual" = "只用手动添加的线路";
 "chg.lines.manual_moved" = "只用手动添加的线路，已切到 {node}";
 "chg.lines.sub" = "只用 {name} 的线路";
@@ -297,9 +298,11 @@
 "imp.fmt.base64" = "订阅内容";
 "imp.fmt.clash" = "Clash 配置";
 "imp.fmt.links" = "分享链接";
+"imp.fmt.singbox" = "sing-box 配置";
 "imp.fmt.surge" = "Surge 节点列表";
 "imp.found" = "{n} 条线路（{format}）";
 "imp.import" = "导入";
+"imp.inSub" = "{n} 条订阅里已有，没有再加";
 "imp.local.dns.direct" = "直连 DNS 服务器";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "按域名指定 DNS";
@@ -343,10 +346,17 @@
 "loc.del.title1" = "删除 {name}？";
 "loc.directNow" = "还没有使用任何线路：现在是直连";
 "loc.directNowHint" = "点下面任意一条线路（或「最快」）就会经过它上网。";
+"loc.dup.action" = "去掉重复的手动线路";
+"loc.dup.body" = "去掉这 {n} 条手动线路；策略组、规则和当前选择改用订阅里同样的线路。会先存一个恢复点，可以撤销。";
+"loc.dup.confirm" = "去掉";
+"loc.dup.confirmTitle" = "去掉 {n} 条重复的手动线路？";
+"loc.dup.hint" = "它们只在订阅下面显示一次。手动的那份不会随订阅更新。";
+"loc.dup.title" = "有 {n} 条手动添加的线路和订阅里的完全一样。";
 "loc.exitNow" = "当前出口";
 "loc.fewer" = "收起";
 "loc.filterRegion" = "地区";
 "loc.filterSource" = "来源";
+"loc.fromOverride" = "覆写添加的";
 "loc.group" = "分组";
 "loc.groupChoice" = "策略组";
 "loc.groupUsing" = "正在用 {name}";
@@ -734,6 +744,8 @@
 "reason.sub.http.hint" = "检查地址是否复制完整、是否已过期；可以向服务商要一个新的。";
 "reason.sub.network" = "连不上订阅地址";
 "reason.sub.network.hint" = "检查网络和地址是否正确；有的服务商要先连上它的线路才能更新订阅。";
+"reason.sysproxy.admin" = "macOS 只允许管理员更改系统代理";
+"reason.sysproxy.admin.hint" = "可以打开「增强模式」，它不需要系统代理。也可以换用管理员账户，或在「系统设置 › 隐私与安全性 › 高级」里关掉「访问系统范围的设置需要管理员密码」。";
 "reason.sysproxy.na" = "这个系统不能自动设置系统代理";
 "reason.sysproxy.na.hint" = "请手动把 App 或浏览器的代理设为 Linker 的地址。";
 "reason.update.checksum" = "文件校验没通过";
@@ -977,7 +989,7 @@
 "sub.delete" = "删除订阅 {name} 和它的线路";
 "sub.edit" = "编辑 {name}";
 "sub.empty" = "还没有订阅";
-"sub.emptyBody" = "填入服务商的订阅链接。Clash、base64 和普通链接列表都支持。";
+"sub.emptyBody" = "填入服务商的订阅链接。Clash、sing-box、base64 和普通链接列表都支持。";
 "sub.every" = "每 {interval}";
 "sub.failing" = "上次更新失败（连续 {n} 次）：{error}";
 "sub.group" = "加入到（一般不用改）";

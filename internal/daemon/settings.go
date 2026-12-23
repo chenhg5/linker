@@ -27,7 +27,7 @@ func (s *Service) Settings() api.Settings {
 		SOCKSListen: ptrTo(p.SOCKSListen), HTTPListen: ptrTo(p.HTTPListen),
 		IPv6: ptrTo(!p.IPv6Off()), TUNStack: ptrTo(cmp.Or(p.TUNStack, profile.TUNStackMixed)), TUNMTU: ptrTo(p.TUNMTU),
 		TUNStrictRoute: ptrTo(p.TUNStrictRoute == nil || *p.TUNStrictRoute), FakeIPFilter: ptrTo(append([]string{}, p.FakeIPFilter...)),
-		DNSRemote: append([]string{}, p.DNS.Remote...), DNSDirect: append([]string{}, p.DNS.Direct...),
+		DNSRemote: append([]string{}, p.DNS.Remote...), DNSRemoteDetour: cmp.Or(p.DNS.RemoteDetour, profile.DNSRemoteProxy), DNSDirect: append([]string{}, p.DNS.Direct...),
 		DNSHosts: map[string]profile.HostValue{}, DNSPolicy: append([]profile.DNSPolicy{}, p.DNS.Policy...),
 		LogLevel: s.logLevel(),
 	}
@@ -226,6 +226,9 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	}
 	if p.DNSRemote != nil {
 		req.DNSRemote = *p.DNSRemote
+	}
+	if p.DNSRemoteDetour != nil {
+		req.DNSRemoteDetour = cmp.Or(strings.TrimSpace(*p.DNSRemoteDetour), profile.DNSRemoteProxy)
 	}
 	if p.DNSDirect != nil {
 		req.DNSDirect = *p.DNSDirect
@@ -464,6 +467,17 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 	if req.DNSRemote != nil {
 		p.DNS.Remote = clean(req.DNSRemote)
 	}
+	// Empty: an older client, which keeps it.
+	switch d := strings.ToLower(strings.TrimSpace(req.DNSRemoteDetour)); d {
+	case "":
+	case profile.DNSRemoteProxy:
+		p.DNS.RemoteDetour = ""
+	case profile.DNSRemoteDirect:
+		p.DNS.RemoteDetour = d
+	default:
+		s.mu.Unlock()
+		return api.Change{}, errorf(api.CodeBadRequest, "proxy (the default) or direct", "dns_remote_detour %q", req.DNSRemoteDetour)
+	}
 	if req.DNSDirect != nil {
 		p.DNS.Direct = clean(req.DNSDirect)
 		if len(p.DNS.Direct) == 0 {
@@ -518,6 +532,7 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		s.mu.Lock()
 		if e := s.enableSystemProxy(); e != nil {
 			ch.Warnings = append(ch.Warnings, "system proxy: "+e.Error())
+			ch.SystemProxyReason = proxyReason(e)
 		}
 		s.mu.Unlock()
 	}

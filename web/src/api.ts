@@ -188,12 +188,21 @@ export interface Change {
   summary_code?: string; // what it did, for translation (docs/api.md, summary codes)
   summary_args?: Record<string, string>;
   warnings?: string[];
+  system_proxy_reason?: string; // why the system proxy was not set along with it (docs/api.md, reason codes)
   selected?: { group: string; member: string }; // a line the change picked on its own
   backup_id?: string; // the recovery point saved just before the change: what Undo restores
   backup_at?: string;
   // What a change to the profile adds, removes or updates, item by item (a dry run: would).
   changes?: ChangeItem[];
   changes_more?: number;
+}
+
+// proxyFailure is why the system proxy was not set along with a change that
+// did the rest, as an error to show; undefined without a known reason.
+export function proxyFailure(ch: Change): LinkerError | undefined {
+  if (!ch.system_proxy_reason) return undefined;
+  const message = ch.warnings?.find((w) => w.startsWith("system proxy:")) ?? "";
+  return new LinkerError({ error: "unavailable", message, retryable: false, reason_code: ch.system_proxy_reason });
 }
 
 export interface ChangeItem {
@@ -228,6 +237,19 @@ export interface NodeInfo {
   // Overrides that added or changed the node (field names only).
   added_by?: string;
   changed_by?: { override: string; fields: string[] }[];
+  // A line of the profile that a subscription also serves (every field but
+  // the name the same): that line's name, and the subscription.
+  same_as?: string;
+  same_as_subscription?: string;
+}
+
+// A profile line a subscription also serves. twin is the subscription's
+// line: as named now in a list, as named after the removal in its result.
+export interface DuplicateLine {
+  name: string;
+  subscription: string;
+  twin: string;
+  refs?: string[];
 }
 
 export interface Delay {
@@ -357,6 +379,7 @@ export interface Subscription {
   exclude?: string;
   rename?: RenameRule[];
   flag?: boolean;
+  user_agent?: string; // empty: Linker's own
   nodes: number;
   updated_at?: string; // last successful update
   last_attempt?: string;
@@ -376,6 +399,7 @@ export interface SubscriptionSet {
   exclude?: string;
   rename?: RenameRule[];
   flag?: boolean;
+  user_agent?: string; // "" goes back to Linker's own
   // Renames the subscription; groups, the lines setting and overrides that name it follow.
   new_name?: string;
   dry_run?: boolean;
@@ -412,6 +436,7 @@ export interface ImportResult extends Change {
   format: string;
   imported: string[];
   skipped?: { item: string; reason: string }[];
+  in_subscription?: Record<string, string>; // not added: a subscription serves it (name -> subscription)
 }
 
 export interface Traffic {
@@ -635,6 +660,8 @@ export interface Settings {
   fake_ip_filter?: string[]; // names that keep real answers while Fake IP is on (Clash syntax)
   test_url: string;
   dns_remote: string[];
+  // How dns_remote is reached: "proxy" (default) or "direct". An older daemon leaves it out.
+  dns_remote_detour?: "proxy" | "direct";
   dns_direct: string[];
   // dns.hosts and dns.policy; leaving one out of a PUT keeps it.
   dns_hosts?: Record<string, string[]>;
@@ -1388,6 +1415,7 @@ export const api = {
   importClash: (yaml: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run, override}),
   importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
+  removeDuplicateLines: (names?: string[], dry_run = false) => call<Change & { lines: DuplicateLine[] }>("POST", "/v1/nodes/duplicates/remove", { names, dry_run }),
   nodeShare: (name: string, secrets = false) =>
     call<NodeShare>("GET", `/v1/nodes/share?name=${encodeURIComponent(name)}${secrets ? "&secrets=true" : ""}`),
   exportNodes: (format: string, secrets = false, names?: string[]) =>
@@ -1536,6 +1564,8 @@ export interface OverrideCVRResult extends OverrideChange {
   override: Override;
   rule_sets?: { name: string }[];
   skipped?: { item: string; reason: string }[];
+  // Subscriptions a Merge file's global-ua became the User-Agent of.
+  user_agent_set?: string[];
 }
 
 // KeptOverride is an override a Clash or Surge import keeps; switched_off:
@@ -1631,6 +1661,7 @@ export interface RestorePreview {
 }
 
 export interface ProfileImportResult extends Change {
+  in_subscription?: DuplicateLine[]; // the config's lines a subscription already serves: not copied
   proxies: number;
   groups: number;
   rules: number;

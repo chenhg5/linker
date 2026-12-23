@@ -515,6 +515,7 @@ func (s *Service) RestoreBackup(req api.RestoreRequest) (result api.RestoreResul
 	if ch.Applied && s.st.SystemProxy && s.prof.Listen != oldListen {
 		if err := s.enableSystemProxy(); err != nil {
 			result.Warnings = append(result.Warnings, "The enabled system proxy could not be updated to the restored listener.")
+			result.SystemProxyReason = proxyReason(err)
 		}
 	}
 	if applyErr != nil {
@@ -547,8 +548,8 @@ func (s *Service) fetchPreviewSubscriptionsLocked(ctx context.Context, p *profil
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		for _, sub := range todo {
-			// download reads only its explicit arguments and the fixed User-Agent.
-			body, err := s.download(ctx, sub.URL, client)
+			// downloadHeader reads only its explicit arguments.
+			body, _, err := s.downloadHeader(ctx, sub.URL, subUA(sub), client)
 			if err != nil {
 				issues = append(issues, "subscription unavailable: "+sub.Name)
 				continue

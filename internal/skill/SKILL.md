@@ -107,7 +107,9 @@ user's own settings and is never saved as theirs. Remove with `netpolicy remove`
 expiring, low). Update now: `linker sub update` / `update_subscriptions`. Clean node names:
 `linker sub preview` then `sub set --exclude "剩余|到期" --rename "^【.*?】=>" --flag` /
 `preview_subscription` then `set_subscription` (renamed nodes keep their place in groups and
-rules).
+rules). A provider that refuses Linker (HTTP 403, or an empty or HTML answer) may answer only some
+clients: `linker sub set --name air --user-agent "clash-verge/v2.0.0"` (`user_agent`), then
+`sub update`.
 
 **Add a Surge module (ad blocking, a service's rules).** A module is rules, hosts and
 per-domain DNS servers switched on and off as a whole; its rules go before the user's own.
@@ -183,6 +185,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |
 | Import nodes (links, base64, Clash YAML) | `linker node import --text "vless://..."` | `import_nodes` |
 | Remove nodes | `linker node remove --name N` | `remove_nodes` |
+| Profile lines a subscription also serves (copied in by a whole-config import or a migration); remove the copies, references follow (ask first) | `linker node duplicates`, `linker node dedupe --dry-run` | `list_duplicate_nodes` / `remove_duplicate_nodes` |
 | Replace nodes, groups and rules with a Surge .conf (saves a recovery point first; preview with --dry-run) | `linker profile import-surge --file surge.conf --dry-run` | `import_surge_profile` |
 | Same with a Clash or mihomo YAML | `linker profile import-clash --file config.yaml --dry-run` | `import_clash_profile` |
 | Read the whole profile YAML (secrets hidden); validate an edited copy without saving | `linker profile get` / `profile check --file p.yaml` | `get_profile` / `check_profile` |

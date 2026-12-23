@@ -28,6 +28,15 @@ class ScanTest {
     }
 
     @Test
+    fun singBoxConfig() {
+        val config = """{"outbounds":[{"type":"trojan","tag":"T","server":"t.example.com","server_port":443,"password":"p"}]}"""
+        assertEquals(Scanned.Lines(config), classifyScan(config))
+        val list = """[{"type":"vless","server":"v.example.com","server_port":443,"uuid":"u"}]"""
+        assertEquals(Scanned.Lines(list), classifyScan(list))
+        assertEquals(Scanned.Unknown, classifyScan("""{"hello":"world"}"""))
+    }
+
+    @Test
     fun somethingElse() {
         assertEquals(Scanned.Unknown, classifyScan(""))
         assertEquals(Scanned.Unknown, classifyScan("WIFI:S:home;T:WPA;P:secret;;"))

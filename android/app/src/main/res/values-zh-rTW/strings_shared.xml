@@ -182,7 +182,7 @@
     <string name="sub_update_all">全部更新</string>
     <string name="sub_update_one">立即更新 %1$s</string>
     <string name="sub_empty">還沒有訂閱</string>
-    <string name="sub_empty_body">填入服務商的訂閱連結。Clash、base64 和普通連結列表都支援。</string>
+    <string name="sub_empty_body">填入服務商的訂閱連結。Clash、sing-box、base64 和普通連結列表都支援。</string>
     <string name="sub_add_title">新增訂閱</string>
     <string name="sub_name">名稱</string>
     <string name="sub_name_placeholder">比如：我的機場</string>
@@ -513,6 +513,7 @@
     <string name="chg_lines_manual_moved">只用手動新增的線路，已切換到 %1$s</string>
     <string name="chg_lines_sub">只用 %1$s 的線路</string>
     <string name="chg_lines_sub_moved">只用 %1$s 的線路，已切換到 %2$s</string>
+    <string name="chg_lines_deduped">已移除 %1$s 條和訂閱重複的手動線路</string>
     <string name="chg_sub_updated">訂閱已更新</string>
     <string name="chg_sysproxy_on">系統代理已設為 %1$s</string>
     <string name="chg_sysproxy_off">系統代理已關閉</string>

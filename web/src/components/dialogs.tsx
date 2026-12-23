@@ -30,7 +30,7 @@ export function lineName(status: Status | undefined, member: string, auto: strin
   return status?.nicknames?.[member] || member;
 }
 
-const formats: Record<string, string> = { "uri-list": "imp.fmt.links", base64: "imp.fmt.base64", clash: "imp.fmt.clash", surge: "imp.fmt.surge" };
+const formats: Record<string, string> = { "uri-list": "imp.fmt.links", base64: "imp.fmt.base64", clash: "imp.fmt.clash", singbox: "imp.fmt.singbox", surge: "imp.fmt.surge" };
 
 export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => void; onDone: () => void; onSubscribe?: (url: string) => void }) {
   const toast = useToast();
@@ -50,7 +50,7 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
     setBusy(true);
     try {
       const result = format === "Surge" ? await api.importSurge(text,dry,override) : format === "Clash" ? await api.importClash(text,dry,override) : await api.importNodes(text,dry);
-      const r: ImportResult = "proxies" in result ? {...result,format,imported:[],skipped:result.dropped} : result;
+      const r: ImportResult = "proxies" in result ? {...result,format,imported:[],skipped:result.dropped,in_subscription:undefined} : result;
       if (dry) {
         if (!preview && "proxies" in result) setOverride((o) => [...new Set([...o, ...takenByDefault(result.settings)])]);
         setPreview(r);if ("proxies" in result) setCounts(result);
@@ -121,7 +121,12 @@ export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => 
           <div className="mt-3 rounded-lg bg-fg/[0.03] p-3 text-[12px]">
             <div className="font-medium">{t("imp.found", { n: preview.imported.length, format: formats[preview.format] ? t(formats[preview.format] as "imp.fmt.links") : preview.format })}</div>
             <div className="mt-1 text-muted">{preview.imported.join(", ")}</div>
-            {preview.skipped?.map((s, i) => (
+            {!!Object.keys(preview.in_subscription ?? {}).length && (
+              <div className="mt-1 text-muted" data-in-subscription>
+                {t("imp.inSub", { n: Object.keys(preview.in_subscription ?? {}).length })}
+              </div>
+            )}
+            {preview.skipped?.filter((s) => !preview.in_subscription?.[s.item]).map((s, i) => (
               <div key={`${s.item}-${i}`} className="mt-1 text-bad">
                 {t("imp.skipped", { item: s.item, reason: s.reason })}
               </div>

@@ -63,6 +63,11 @@ The helper sets these two **repository Actions secrets** at
 - `LINKER_ISSUE_WEBHOOK_URL`: the HTTPS myco `/hooks/aut_...` endpoint.
 - `LINKER_ISSUE_WEBHOOK_SECRET`: its bearer secret.
 
+Until both secrets are set, the `notify` job ends with a warning ("Issue watch
+is not set up") instead of failing, and sends nothing. It checks only whether
+they are empty and never shows them. Once they are set, a bad value fails the
+job as before.
+
 The helper prints only the non-secret automation id and a completion message.
 Keep the id for inspection and disabling. It leaves the automation unscheduled
 and does **not** skip delivery when the lead is busy, so new activity can queue

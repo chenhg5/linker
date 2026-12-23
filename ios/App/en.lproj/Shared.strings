@@ -173,6 +173,7 @@
 "chg.lan_gateway.on" = "Gateway mode on: LAN devices that use this computer as gateway go through Linker";
 "chg.lan_gateway.power" = "Gateway sleep preferences updated";
 "chg.lines.all" = "Using lines from every source again";
+"chg.lines.deduped" = "Removed {count} hand-added lines that a subscription also has";
 "chg.lines.manual" = "Using only the lines added by hand";
 "chg.lines.manual_moved" = "Using only the lines added by hand; now on {node}";
 "chg.lines.sub" = "Using only the lines of {name}";
@@ -297,9 +298,11 @@
 "imp.fmt.base64" = "subscription content";
 "imp.fmt.clash" = "Clash config";
 "imp.fmt.links" = "share links";
+"imp.fmt.singbox" = "sing-box config";
 "imp.fmt.surge" = "Surge policy list";
 "imp.found" = "{n, plural, one {# line} other {# lines}} ({format})";
 "imp.import" = "Import";
+"imp.inSub" = "{n, plural, one {# line is} other {# lines are}} already in a subscription, not added again";
 "imp.local.dns.direct" = "Direct DNS servers";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "DNS by domain";
@@ -343,10 +346,17 @@
 "loc.del.title1" = "Delete {name}?";
 "loc.directNow" = "No line is in use yet: you are connecting directly";
 "loc.directNowHint" = "Click a line below (or Fastest) to go through it.";
+"loc.dup.action" = "Remove the hand-added copies";
+"loc.dup.body" = "Remove {n, plural, one {this hand-added line} other {these # hand-added lines}}; groups, rules and your current choice switch to the same lines from the subscription. A recovery point is saved first, so you can undo.";
+"loc.dup.confirm" = "Remove copies";
+"loc.dup.confirmTitle" = "Remove {n, plural, one {# hand-added copy} other {# hand-added copies}}?";
+"loc.dup.hint" = "Each is listed once, under its subscription. The copies don't follow the subscription's updates.";
+"loc.dup.title" = "{n, plural, one {# line you added by hand is} other {# lines you added by hand are}} identical to lines in your subscriptions.";
 "loc.exitNow" = "Exit now";
 "loc.fewer" = "Fewer";
 "loc.filterRegion" = "Region";
 "loc.filterSource" = "Source";
+"loc.fromOverride" = "Added by overrides";
 "loc.group" = "Group";
 "loc.groupChoice" = "Policy group";
 "loc.groupUsing" = "using {name}";
@@ -734,6 +744,8 @@
 "reason.sub.http.hint" = "Check that you copied the whole address and that it has not expired; your provider can give you a new one.";
 "reason.sub.network" = "Could not reach the subscription address";
 "reason.sub.network.hint" = "Check your network and the address. Some providers block updates until you are connected through one of their lines.";
+"reason.sysproxy.admin" = "macOS lets only an administrator change the system proxy";
+"reason.sysproxy.admin.hint" = "Turn on enhanced mode: it needs no system proxy. Or use an administrator account, or turn off “Require an administrator password to access system-wide settings” in System Settings › Privacy & Security › Advanced.";
 "reason.sysproxy.na" = "This system cannot set the system proxy automatically";
 "reason.sysproxy.na.hint" = "Set your apps or browser to use Linker's address yourself.";
 "reason.update.checksum" = "The file failed its integrity check";
@@ -977,7 +989,7 @@
 "sub.delete" = "Delete the subscription {name} and its lines";
 "sub.edit" = "Edit {name}";
 "sub.empty" = "No subscriptions";
-"sub.emptyBody" = "Add your provider's subscription link. Clash, base64 and plain link lists all work.";
+"sub.emptyBody" = "Add your provider's subscription link. Clash, sing-box, base64 and plain link lists all work.";
 "sub.every" = "every {interval}";
 "sub.failing" = "Last update failed ({n, plural, one {# time} other {# times in a row}}): {error}";
 "sub.group" = "Add to (usually leave as is)";

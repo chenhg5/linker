@@ -1353,7 +1353,12 @@ func (c *compiler) dns() (obj, error) {
 			return nil, err
 		}
 		dhcpRemote := (r.TUN || r.GatewayOn()) && rs["type"] == "local" && !c.mobile()
-		if !dhcpRemote && rs["type"] != "local" && rs["type"] != TypeTailscaleDNS {
+		host, _ := rs["server"].(string)
+		// dns.remote_detour direct, or a resolver on this computer (which
+		// through a proxy would be the proxy server's own): asked from
+		// here, like the direct resolver.
+		viaProxy := !r.DNS.RemoteDirect() && !profile.IsLoopbackDNS(host)
+		if viaProxy && !dhcpRemote && rs["type"] != "local" && rs["type"] != TypeTailscaleDNS {
 			// Remote DNS goes through the same policy as unmatched traffic.
 			detour := r.GlobalPolicy()
 			if r.Mode == profile.ModeRule {

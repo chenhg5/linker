@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Listeners } from "../components/Listeners";
 import { hotkeyActions, HotkeySettings } from "../components/HotkeySettings";
 import { NetworkPolicies } from "../components/NetworkPolicies";
-import { api, signedOut, type Settings as S } from "../api";
+import { api, proxyFailure, signedOut, type Settings as S } from "../api";
 import { goTo, useApp } from "../state";
 import { words } from "../settingsFind";
 import { FindProvider, Findable, FindSection, useFound } from "../components/SettingsFind";
@@ -251,7 +251,9 @@ export default function Settings() {
       setS({ ...s, ...patch });
       const ch = await api.patchSettings(patch);
       if (ch.summary_code !== "settings.unchanged" && ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
-      ch.warnings?.forEach((w) => toast.fail(w));
+      const why = proxyFailure(ch);
+      if (why) toast.fail(why);
+      ch.warnings?.filter((w) => !why || !w.startsWith("system proxy:")).forEach((w) => toast.fail(w));
       await load();
       refresh();
       return true;
@@ -515,6 +517,21 @@ export default function Settings() {
           <Row anchor="dns" find={words.dns} title={t("set.dnsRemote")} hint={t("set.dnsRemote.hint")}>
             <Field value={list(s.dns_remote)} width="w-72" label={t("set.dnsRemote")} onCommit={(v) => save({ dns_remote: parse(v) })} />
           </Row>
+          {s.dns_remote_detour && (
+            <Row find={words.dns} title={t("set.dnsRemoteDetour")} hint={t("set.dnsRemoteDetour.hint")}>
+              <div data-dns-remote-detour>
+                <Segmented
+                  value={s.dns_remote_detour}
+                  disabled={busy}
+                  options={[
+                    { value: "proxy", label: t("set.dnsRemoteDetour.proxy") },
+                    { value: "direct", label: t("set.dnsRemoteDetour.direct") },
+                  ]}
+                  onChange={(v) => void save({ dns_remote_detour: v })}
+                />
+              </div>
+            </Row>
+          )}
           <Row find={words.dns} title={t("set.dnsDirect")} hint={t("set.dnsDirect.hint")}>
             <Field value={list(s.dns_direct)} width="w-72" label={t("set.dnsDirect")} onCommit={(v) => save({ dns_direct: parse(v) })} />
           </Row>

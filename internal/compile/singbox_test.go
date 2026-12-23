@@ -805,3 +805,37 @@ func TestEnhancedDirectDNSFallsBack(t *testing.T) {
 		t.Fatalf("without enhanced mode: %v", s)
 	}
 }
+
+// Global mode without global sends everything to the group Home picks a
+// line in, not to an automatic group listed before it (#415), and remote
+// DNS follows it.
+func TestGlobalModeUsesHomeGroup(t *testing.T) {
+	y := `mode: global
+proxies:
+  - uri: "trojan://pw@hk.example.com:443#HK"
+  - uri: "trojan://pw@jp.example.com:443#JP"
+groups:
+  - {name: Auto, type: smart, proxies: [HK, JP]}
+  - {name: Auto JP, type: smart, proxies: [JP]}
+  - {name: Proxy, type: select, proxies: [Auto, HK, JP]}
+rules: ["MATCH,Proxy"]
+dns:
+  remote: ["https://1.1.1.1/dns-query"]
+`
+	m := build(t, y, Options{})
+	if f := m["route"].(map[string]any)["final"]; f != "Proxy" {
+		t.Fatalf("route final %v, want Proxy", f)
+	}
+	found := false
+	for _, s := range m["dns"].(map[string]any)["servers"].([]any) {
+		if s := s.(map[string]any); s["tag"] == TagDNSRemote {
+			found = true
+			if s["detour"] != "Proxy" {
+				t.Fatalf("remote DNS detour %v, want Proxy", s["detour"])
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no remote DNS server")
+	}
+}

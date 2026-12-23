@@ -173,6 +173,7 @@
 "chg.lan_gateway.on" = "閘道模式已開：把閘道設成這台電腦的區域網路裝置走 Linker";
 "chg.lan_gateway.power" = "閘道睡眠偏好已更新";
 "chg.lines.all" = "已改回使用全部線路";
+"chg.lines.deduped" = "已移除 {count} 條和訂閱重複的手動線路";
 "chg.lines.manual" = "只用手動新增的線路";
 "chg.lines.manual_moved" = "只用手動新增的線路，已切換到 {node}";
 "chg.lines.sub" = "只用 {name} 的線路";
@@ -297,9 +298,11 @@
 "imp.fmt.base64" = "訂閱內容";
 "imp.fmt.clash" = "Clash 設定檔";
 "imp.fmt.links" = "分享連結";
+"imp.fmt.singbox" = "sing-box 設定檔";
 "imp.fmt.surge" = "Surge 節點列表";
 "imp.found" = "{n} 條線路（{format}）";
 "imp.import" = "匯入";
+"imp.inSub" = "{n} 條訂閱裡已有，沒有再加";
 "imp.local.dns.direct" = "直連 DNS 伺服器";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "按網域指定 DNS";
@@ -343,10 +346,17 @@
 "loc.del.title1" = "刪除 {name}？";
 "loc.directNow" = "還沒有使用任何線路：現在是直連";
 "loc.directNowHint" = "點下面任意一條線路（或「最快」）就會經過它上網。";
+"loc.dup.action" = "移除重複的手動線路";
+"loc.dup.body" = "移除這 {n} 條手動線路；策略組、規則和目前的選擇改用訂閱裡同樣的線路。會先儲存一個復原點，可以復原。";
+"loc.dup.confirm" = "移除";
+"loc.dup.confirmTitle" = "移除 {n} 條重複的手動線路？";
+"loc.dup.hint" = "它們只在訂閱下面顯示一次。手動的那份不會隨訂閱更新。";
+"loc.dup.title" = "有 {n} 條手動新增的線路和訂閱裡的完全一樣。";
 "loc.exitNow" = "目前出口";
 "loc.fewer" = "收起";
 "loc.filterRegion" = "地區";
 "loc.filterSource" = "來源";
+"loc.fromOverride" = "覆寫新增的";
 "loc.group" = "分組";
 "loc.groupChoice" = "策略群組";
 "loc.groupUsing" = "正在使用 {name}";
@@ -734,6 +744,8 @@
 "reason.sub.http.hint" = "檢查網址是否複製完整、是否已過期；可以向服務商要一個新的。";
 "reason.sub.network" = "連不上訂閱網址";
 "reason.sub.network.hint" = "檢查網路和網址是否正確；有的服務商要先連上它的線路才能更新訂閱。";
+"reason.sysproxy.admin" = "macOS 只允許管理員更改系統代理";
+"reason.sysproxy.admin.hint" = "可以開啟「增強模式」，它不需要系統代理。也可以改用管理員帳號，或在「系統設定 › 隱私權與安全性 › 進階」裡關閉「需要管理者密碼才能存取整個系統的設定」。";
 "reason.sysproxy.na" = "這個系統不能自動設定系統代理";
 "reason.sysproxy.na.hint" = "請手動把 App 或瀏覽器的代理設為 Linker 的位址。";
 "reason.update.checksum" = "檔案驗證沒通過";
@@ -977,7 +989,7 @@
 "sub.delete" = "刪除訂閱 {name} 和它的線路";
 "sub.edit" = "編輯 {name}";
 "sub.empty" = "還沒有訂閱";
-"sub.emptyBody" = "填入服務商的訂閱連結。Clash、base64 和普通連結列表都支援。";
+"sub.emptyBody" = "填入服務商的訂閱連結。Clash、sing-box、base64 和普通連結列表都支援。";
 "sub.every" = "每 {interval}";
 "sub.failing" = "上次更新失敗（連續 {n} 次）：{error}";
 "sub.group" = "加入到（一般不用改）";

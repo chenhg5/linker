@@ -211,6 +211,10 @@ type Change struct {
 	SummaryCode string            `json:"summary_code,omitempty"`
 	SummaryArgs map[string]string `json:"summary_args,omitempty"`
 	Warnings    []string          `json:"warnings,omitempty"`
+	// SystemProxyReason is the reason code (Reasons) of a system proxy
+	// that could not be set along with the change (the core started, or its
+	// port moved); the warning says it in English.
+	SystemProxyReason string `json:"system_proxy_reason,omitempty"`
 	// Selected is set when the change picked a line on its own: the first
 	// lines arrived while the main group was on DIRECT.
 	Selected *Selection `json:"selected,omitempty"`
@@ -304,6 +308,41 @@ type NodeInfo struct {
 	// when it sends the node via another one).
 	AddedBy   string               `json:"added_by,omitempty"`
 	ChangedBy []profile.NodeChange `json:"changed_by,omitempty"`
+	// SameAs is set on a line of the profile that a subscription also
+	// serves (every field but the name, and the chain, the same): that
+	// line's name. SameAsSubscription is the subscription.
+	SameAs             string `json:"same_as,omitempty"`
+	SameAsSubscription string `json:"same_as_subscription,omitempty"`
+}
+
+// DuplicateLine is a line of the profile that a subscription also serves.
+type DuplicateLine struct {
+	Name         string `json:"name"`         // the profile's line
+	Subscription string `json:"subscription"` // the subscription that serves it
+	// Twin is the subscription's line: as named now in a list, as named
+	// once the copy is gone in a removal (usually the plain name again).
+	Twin string `json:"twin"`
+	// Refs are what named the profile's line (removals only): they now
+	// name Twin.
+	Refs []string `json:"refs,omitempty"`
+}
+
+// DuplicateLines answers GET /v1/nodes/duplicates.
+type DuplicateLines struct {
+	Lines []DuplicateLine `json:"lines"`
+}
+
+// DuplicateRemove asks POST /v1/nodes/duplicates/remove to remove the
+// named profile lines (none: every duplicate).
+type DuplicateRemove struct {
+	Names  []string `json:"names,omitempty"`
+	DryRun bool     `json:"dry_run,omitempty"`
+}
+
+// DuplicateRemoved is what a removal did, or would do.
+type DuplicateRemoved struct {
+	Change
+	Lines []DuplicateLine `json:"lines"`
 }
 
 // NodeShare is GET /v1/nodes/share?name=<node>[&secrets=true]: one
@@ -340,6 +379,10 @@ type ImportResult struct {
 	// Filled are nodes restored without credentials (missing_credentials)
 	// that an imported node of the same name and destination filled in.
 	Filled []string `json:"filled,omitempty"`
+	// InSubscription are nodes not added because a subscription already
+	// serves the very same line (every field but the name): name ->
+	// subscription.
+	InSubscription map[string]string `json:"in_subscription,omitempty"`
 }
 
 // NamesRequest names nodes, rules or subscriptions.
@@ -544,7 +587,9 @@ type SubscriptionSet struct {
 	Exclude  *string               `json:"exclude,omitempty"`
 	Rename   *[]profile.RenameRule `json:"rename,omitempty"`
 	Flag     *bool                 `json:"flag,omitempty"`
-	DryRun   bool                  `json:"dry_run,omitempty"`
+	// UserAgent sent when downloading it; "" goes back to Linker's.
+	UserAgent *string `json:"user_agent,omitempty"`
+	DryRun    bool    `json:"dry_run,omitempty"`
 }
 
 // SubscriptionPreview is POST /v1/subscriptions/preview: the cached nodes
@@ -828,6 +873,13 @@ type ClashImportResult struct {
 	// them right after the import. A provider whose URL is already a
 	// subscription's uses that subscription instead.
 	SubscriptionsAdded []string `json:"subscriptions_added,omitempty"`
+	// InSubscription are the config's lines a subscription of the profile
+	// already serves (every field but the name, and the chain, the same):
+	// not copied into the profile; what named them names the
+	// subscription's line (Twin). Proxies and ProxyNames leave them out.
+	// Providers the import adds are fetched afterwards, so their lines are
+	// not known here: `linker node duplicates` finds those.
+	InSubscription []DuplicateLine `json:"in_subscription,omitempty"`
 	// Overrides are the profile's overrides: the import keeps them and
 	// applies them to the imported routing. Warnings say what of them
 	// no longer matches (or no longer fits) the result.
@@ -1063,7 +1115,10 @@ type Settings struct {
 	FakeIPFilter *[]string `json:"fake_ip_filter,omitempty"`
 	TestURL      string    `json:"test_url"`
 	DNSRemote    []string  `json:"dns_remote"`
-	DNSDirect    []string  `json:"dns_direct"`
+	// DNSRemoteDetour is how the remote resolvers are reached: "proxy"
+	// (the default) or "direct". An older daemon leaves it out: proxy.
+	DNSRemoteDetour string   `json:"dns_remote_detour,omitempty"`
+	DNSDirect       []string `json:"dns_direct"`
 	// DNSHosts and DNSPolicy are dns.hosts and dns.policy. On PUT, leaving
 	// one out keeps it; an empty map or list clears it.
 	DNSHosts  map[string]profile.HostValue `json:"dns_hosts"`
@@ -1132,6 +1187,7 @@ type SettingsPatch struct {
 	FakeIPFilter         *[]string                     `json:"fake_ip_filter,omitempty"` // replaces the list; [] clears it
 	TestURL              *string                       `json:"test_url,omitempty"`
 	DNSRemote            *[]string                     `json:"dns_remote,omitempty"`
+	DNSRemoteDetour      *string                       `json:"dns_remote_detour,omitempty"` // proxy or direct
 	DNSDirect            *[]string                     `json:"dns_direct,omitempty"`
 	DNSHosts             *map[string]profile.HostValue `json:"dns_hosts,omitempty"`
 	DNSPolicy            *[]profile.DNSPolicy          `json:"dns_policy,omitempty"`

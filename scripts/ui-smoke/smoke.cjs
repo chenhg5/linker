@@ -75,16 +75,25 @@ const die = (msg) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.unref();
-    s.on("error", reject);
-    s.listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
+// freePort finds a port for a program that starts later. Not one the
+// system picks (listen(0)): that comes from the range outgoing connections
+// use (32768 and up on Linux), so any connection could take it before the
+// program does ("address already in use").
+const givenPorts = new Set();
+async function freePort() {
+  for (let i = 0; i < 100; i++) {
+    const port = 20000 + Math.floor(Math.random() * 12000);
+    if (givenPorts.has(port)) continue;
+    givenPorts.add(port);
+    const free = await new Promise((resolve) => {
+      const s = net.createServer();
+      s.unref();
+      s.on("error", () => resolve(false));
+      s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
     });
-  });
+    if (free) return port;
+  }
+  throw new Error("no free port between 20000 and 32000");
 }
 
 function listen(server) {
@@ -679,6 +688,188 @@ async function sweep(browser, base, theme, width, shots) {
         await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
       }
     });
+    current = "Lines: the filter row stays on top";
+    await step(page, problems, shots, `Lines: the filter row stays at the top while the list scrolls (${theme}, ${width})`, async () => {
+      const api = async (method, p, body) => {
+        const r = await page.request.fetch(base + p, { method, headers: { Origin: base }, data: body });
+        if (!r.ok()) throw new Error(`${method} ${p}: ${r.status()} ${await r.text()}`);
+        return r.json();
+      };
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const places = ["Tokyo", "Singapore", "Hong Kong", "London"];
+      const names = Array.from({ length: 48 }, (_, i) => `${places[i % 4]} S${String(i + 1).padStart(2, "0")}`);
+      const nodes = names.map((n, i) => `{name: ${n}, type: shadowsocks, server: 127.0.0.1, port: ${1100 + i}, method: aes-128-gcm, password: ui-smoke}`);
+      const look = () =>
+        page.evaluate(() => {
+          const bar = document.querySelector("main [data-filters]");
+          let box = bar.parentElement;
+          while (getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+          const r = bar.getBoundingClientRect();
+          const b = box.getBoundingClientRect();
+          const css = getComputedStyle(bar);
+          // What a click on the row's empty left edge and centre would hit.
+          const own = [r.left + 4, r.left + r.width / 2, r.right - 24].every((x) => bar.contains(document.elementFromPoint(x, r.top + 3)));
+          return { top: r.top - b.top, height: r.height, wide: r.left <= b.left + 1 && r.right >= b.left + box.clientWidth - 1, own, bg: css.backgroundColor, line: css.borderBottomColor, stuck: "stuck" in bar.dataset, scroll: box.scrollTop };
+        });
+      const scrollTo = (y) =>
+        page.evaluate((to) => {
+          let box = document.querySelector("main [data-filters]").parentElement;
+          while (getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+          box.scrollTop = to;
+        }, y);
+      try {
+        const yaml = saved.yaml
+          .replace(/^proxies:\n( *)- /m, (_, ind) => `proxies:\n${nodes.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `)
+          .replace(/(- name: Proxy\n[\s\S]*?proxies:\n)( *)- /, (_, head, ind) => `${head}${names.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `);
+        await api("PUT", "/v1/profile", { revision: saved.revision, yaml });
+        await page.goto(`${base}/#locations`);
+        await page.reload();
+        await page.locator('main [data-line="Tokyo S01"]').waitFor();
+        await sleep(400); // the page first scrolls to the line in use
+        await scrollTo(0);
+        await until(async () => (await look()).scroll === 0 && !(await look()).stuck, "the row in its place");
+        const rest = await look();
+        if (rest.top < 8) throw new Error(`at rest ${JSON.stringify(rest)}`);
+        await page.screenshot({ path: path.join(shots, `lines-filters-rest-${theme}-${width}.png`) });
+        await scrollTo(900);
+        await until(async () => (await look()).stuck, "the row at the top");
+        const on = await look();
+        if (Math.abs(on.top) > 1 || on.height > 52 || !on.wide || !on.own || /, 0\)$/.test(on.bg) || /, 0\)$/.test(on.line)) throw new Error(`scrolled ${JSON.stringify(on)}`);
+        const sideways = await overflow(page);
+        if (sideways.length) throw new Error(sideways.join("; "));
+        await page.screenshot({ path: path.join(shots, `lines-filters-stuck-${theme}-${width}.png`) });
+        // Its popover opens over the lines.
+        await page.locator("main [data-filters-button]").click();
+        const pop = page.getByRole("dialog", { name: "Filters" });
+        await pop.waitFor();
+        if (!(await pop.evaluate((d) => { const r = d.getBoundingClientRect(); return d.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 6)); }))) throw new Error("the lines cover the Filters popover");
+        await page.keyboard.press("Escape");
+        // The search key works from here, and shows what it finds from the start.
+        await page.keyboard.press("/");
+        await until(async () => page.evaluate(() => !!document.activeElement?.closest("main [data-filters]") && document.activeElement.hasAttribute("data-search")), "the search field focused");
+        await page.keyboard.type("London");
+        await until(async () => (await page.locator("main [data-line]").count()) === 12, "twelve lines found");
+        const first = page.locator("main [data-line]").first();
+        await until(async () => {
+          const [l, b] = [await first.boundingBox(), await page.locator("main [data-filters]").boundingBox()];
+          return l && l.y >= b.y + b.height - 1 && l.y < b.y + b.height + 120;
+        }, "the first match below the row");
+        await page.keyboard.press("Escape");
+      } finally {
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+      }
+    });
+    current = "Toasts stand out over the lines";
+    await step(page, problems, shots, `Toasts, popovers, menus: edges, shadow and readable text (${theme}, ${width})`, async () => {
+      const api = async (method, p, body) => {
+        const r = await page.request.fetch(base + p, { method, headers: { Origin: base }, data: body });
+        if (!r.ok()) throw new Error(`${method} ${p}: ${r.status()} ${await r.text()}`);
+        return r.json();
+      };
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const was = (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy").selected;
+      const places = ["Singapore", "Hong Kong", "Seoul", "Frankfurt", "London", "Paris", "Toronto", "Sydney"];
+      const names = Array.from({ length: 24 }, (_, i) => `${i < 12 ? "Tokyo" : places[i % 8]} T${String(i + 1).padStart(2, "0")}`);
+      const nodes = names.map((n, i) => `{name: ${n}, type: shadowsocks, server: 127.0.0.1, port: ${1200 + i}, method: aes-128-gcm, password: ui-smoke}`);
+      const host = "floats.example";
+      const go = async (id) => {
+        await page.goto(`${base}/#${id}`);
+        await page.reload();
+        await page.locator("main h1").first().waitFor();
+        await sleep(300);
+      };
+      // A second source, and a fallback group on its backup.
+      const twoSources = async (r) => {
+        const res = await r.fetch();
+        const st = await res.json();
+        st.sources = [{ id: "profile", lines: 4 }, { id: "subscription:Smoke", name: "Smoke", lines: 20 }];
+        // Not Proxy: the Lines page shows the first group one can choose in.
+        const g = st.groups.find((x) => x.name === "AI");
+        Object.assign(g, { type: "fallback", selected: g.members[1], now: g.members[1] });
+        await r.fulfill({ response: res, json: st });
+      };
+      const refuse = (r) => r.fulfill({ status: 503, json: { error: "unavailable", message: "smoke: the speed test did not start", suggestion: "turn Linker on, then test again", retryable: true } });
+      try {
+        const yaml = saved.yaml
+          .replace(/^proxies:\n( *)- /m, (_, ind) => `proxies:\n${nodes.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `)
+          .replace(/(- name: Proxy\n[\s\S]*?proxies:\n)( *)- /, (_, head, ind) => `${head}${names.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `);
+        await api("PUT", "/v1/profile", { revision: saved.revision, yaml });
+        await page.goto(`${base}/#locations`);
+        await page.reload();
+        await page.route("**/v1/test", refuse);
+        // A line chosen: a confirmation with Undo. A test refused: an error.
+        await page.locator('main [data-line="Tokyo T03"]').click();
+        await page.locator("[data-toast=ok]").first().waitFor();
+        await page.getByRole("button", { name: "Test speed", exact: true }).click();
+        await page.locator("[data-toast=error]").first().waitFor();
+        // From the start of the list, with the pointer away from it.
+        await page.mouse.move(5, 5);
+        await page.evaluate(() => {
+          let box = document.querySelector("main [data-line]");
+          while (getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+          box.scrollTop = 0;
+        });
+        await sleep(250);
+        await page.screenshot({ path: path.join(shots, `toasts-${theme}-${width}.png`) });
+        const bad = await floats(page, "[data-toast]");
+        if ((await page.locator("[data-toast]").evaluateAll((els) => Math.min(...els.map((el) => el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left)))) < 16)
+          bad.push("the stack cuts the shadow off at the side");
+        if (bad.length) throw new Error(bad.join("; "));
+        const sideways = await overflow(page);
+        if (sideways.length) throw new Error(sideways.join("; "));
+
+        // Popovers, menus and hover notes stand out the same way.
+        const weak = [];
+        const look = async (name, open, sel) => {
+          await open();
+          await page.locator(sel).first().waitFor();
+          await sleep(250);
+          await page.screenshot({ path: path.join(shots, `float-${name}-${theme}-${width}.png`) });
+          weak.push(...(await floats(page, sel)).map((x) => `${name}: ${x}`));
+          await page.keyboard.press("Escape");
+        };
+        await page.route("**/v1/status*", twoSources);
+        await go("locations");
+        await page.locator("main [data-line]").first().waitFor();
+        await look("lines-from", () => page.locator("main [data-lines-from-button]").click(), "main [role=dialog]");
+        await look("filters", () => page.locator("main [data-filters-button]").click(), "main [role=dialog]");
+        await go("policies");
+        await look("more", () => page.locator('main [data-group="Proxy"] [data-more]').click(), "main [role=dialog]");
+        await look("backup-note", () => page.locator("main [role=tooltip]").first().locator("..").hover(), "main [role=tooltip]");
+        await page.unroute("**/v1/status*", twoSources);
+        await api("POST", "/v1/sites/route", { domain: host, via: "proxy" });
+        await go("sites");
+        const row = page.locator("main div.px-5").filter({ has: page.locator(`button[aria-label="Remove ${host}"]`) });
+        await look("route-menu", async () => {
+          await row.locator("button[aria-haspopup=menu]").click();
+          await page.locator("[role=menu] [data-duration] button", { hasText: "Temporary" }).click();
+        }, "[role=menu]");
+        await row.locator("button[aria-haspopup=menu]").click();
+        await page.locator("[role=menu] [data-duration] button", { hasText: "Temporary" }).click();
+        await page.locator("[role=menu]").getByRole("menuitem", { name: "Direct" }).click();
+        await look("temporary", () => row.locator("[data-temp-tag]").click(), "main [role=dialog]");
+        await go("stats");
+        await look("chart-note", () => page.locator("main [data-chart] [aria-label]").last().hover({ force: true }), "main [data-chart-note]");
+        if (width < 1000) {
+          await go("requests");
+          await look("request", () => page.locator("main button.flex-1.text-left").first().click(), "main aside");
+        }
+        if (weak.length) throw new Error(weak.join("; "));
+      } finally {
+        await page.unroute("**/v1/status*", twoSources);
+        const temp = (await api("GET", "/v1/temporary")).rules.find((x) => x.subject === `site:${host}`);
+        if (temp) await api("POST", "/v1/temporary/remove", { id: temp.id }).catch(() => {});
+        await api("POST", "/v1/sites/route", { domain: host, via: "off" }).catch(() => {});
+        await page.unroute("**/v1/test", refuse);
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: was }).catch(() => {});
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+        const rest = problems.filter((p) => !/v1\/test|status of 503/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
+      }
+    });
     current = "Global shortcut settings (desktop API fixture)";
     await step(page, problems, shots, `Global shortcuts: edit, conflict, clear and unsupported (${theme}, ${width})`, async () => {
       // Only the desktop API is simulated. This verifies UI behavior, not OS
@@ -761,6 +952,38 @@ async function sweep(browser, base, theme, width, shots) {
 
 // step runs one interaction; a failure records a screenshot and the
 // problems the page reported.
+// floats says what keeps the floating things matching sel from standing out
+// over the page: no visible edge, no deep shadow, or text hard to read on
+// what is really behind it.
+function floats(page, sel) {
+  return page.evaluate((sel) => {
+    const rgba = (c) => { const [r, g, b, a = 1] = (c.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number); return [r, g, b, a]; };
+    const over = (top, base) => base.map((v, i) => (i > 2 ? 1 : top[i] * top[3] + v * (1 - top[3])));
+    const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const out = [];
+    for (const el of document.querySelectorAll(sel)) {
+      const kind = el.dataset.toast || el.getAttribute("role") || el.tagName.toLowerCase();
+      const css = getComputedStyle(el);
+      const ring = css.boxShadow.match(/rgba?\([^)]*\) 0px 0px 0px 1px/);
+      if (!ring || rgba(ring[0].split(")")[0])[3] < 0.12) out.push(`${kind}: no edge (${css.boxShadow})`);
+      if (!/0px 10px 28px/.test(css.boxShadow)) out.push(`${kind}: no deep shadow`);
+      const ground = rgba(css.backgroundColor);
+      if (ground[3] < 1) out.push(`${kind}: see-through (${css.backgroundColor})`);
+      for (const x of el.querySelectorAll("*")) {
+        if (x.closest(":disabled, svg") || !x.getClientRects().length || ![...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        const chain = [];
+        for (let p = x; p !== el; p = p.parentElement) chain.unshift(rgba(getComputedStyle(p).backgroundColor));
+        const back = chain.reduce((base, c) => over(c, base), ground);
+        const [lo, hi] = [lum(over(rgba(getComputedStyle(x).color), back)), lum(back)].sort((p, q) => p - q);
+        const c = (hi + 0.05) / (lo + 0.05);
+        // The state red is one colour for the whole app: 4.09 on white.
+        if (c < (x.closest(".text-bad") ? 4 : 4.5)) out.push(`${kind}: "${x.textContent.trim().slice(0, 30)}" contrast ${c.toFixed(2)}`);
+      }
+    }
+    return out;
+  }, sel);
+}
+
 async function step(page, problems, shots, name, fn) {
   if (ONLY && !name.toLowerCase().includes(ONLY)) return;
   problems.length = 0;
@@ -1191,7 +1414,14 @@ async function interactions(browser, base, api, shots) {
         st.capture = fixed ? "system_proxy" : "none";
         await route.fulfill({ response: res, json: st });
       };
+      let refused = false;
+      const adminRefusal = { error: "unavailable", message: "macOS lets only an administrator change the system proxy: networksetup", retryable: false, reason_code: "sysproxy.admin" };
       const stubFix = (route) => {
+        if (!refused) {
+          // First as on a Mac where only an administrator may change it.
+          refused = true;
+          return route.fulfill({ status: 503, json: adminRefusal });
+        }
         fixed = true;
         return route.fulfill({ json: { applied: true, changed: true, summary_code: "sysproxy.on", summary: "system proxy on" } });
       };
@@ -1218,6 +1448,29 @@ async function interactions(browser, base, api, shots) {
             }
           }
         await notice.locator("[data-capture-fix]").click();
+        await page.getByText("macOS lets only an administrator change the system proxy").first().waitFor({ timeout: 8000 });
+        await page.getByText("Turn on enhanced mode: it needs no system proxy").waitFor({ timeout: 8000 });
+        // That refused request is the point: the browser logs it.
+        const rest = problems.filter((p) => !/status of 503|HTTP 503: POST \/v1\/system-proxy/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
+        if (!(await notice.isVisible())) throw new Error("the notice went although the system proxy is off");
+        // For review by eye: the toast, light and dark.
+        for (const theme of THEMES) {
+          const shot = await newPage(browser, base, theme, 1280, () => `sysproxy admin toast ${theme}`);
+          try {
+            await shot.page.route("**/v1/status", stubStatus);
+            await shot.page.route("**/v1/system-proxy", (route) => route.fulfill({ status: 503, json: adminRefusal }));
+            await shot.page.reload();
+            await shot.page.locator("main [data-capture-notice] [data-capture-fix]").click();
+            await shot.page.getByText("Turn on enhanced mode: it needs no system proxy").waitFor({ timeout: 8000 });
+            await sleep(300);
+            await shot.page.screenshot({ path: path.join(shots, `home-sysproxy-admin-${theme}.png`) });
+          } finally {
+            await shot.ctx.close();
+          }
+        }
+        await notice.locator("[data-capture-fix]").click();
         await page.getByText("System proxy on: traffic now goes through Linker").waitFor({ timeout: 8000 });
         await until(async () => (await page.locator("main [data-capture-notice]").count()) === 0, "the notice goes once the system proxy is on");
       } finally {
@@ -1229,6 +1482,42 @@ async function interactions(browser, base, api, shots) {
       await page.waitForSelector("main h1");
       await sleep(500);
       if (await page.locator("main [data-capture-notice]").count()) throw new Error("notice shown where there is no system proxy");
+    });
+
+    await step(page, problems, shots, "Diagnostics: a start whose system proxy macOS refused says why in a toast", async () => {
+      // As on a Mac where only an administrator may change the system
+      // proxy: the core starts, the change carries system_proxy_reason.
+      // Status and start are stubbed; the real core keeps running.
+      const stubStatus = async (route) => {
+        const res = await route.fetch();
+        const st = await res.json();
+        st.running = false;
+        await route.fulfill({ response: res, json: st });
+      };
+      let asked = null;
+      const stubStart = (route) => {
+        asked = route.request().postDataJSON();
+        return route.fulfill({
+          json: { applied: true, summary: "core started on 127.0.0.1:7890", warnings: ["system proxy: macOS lets only an administrator change the system proxy: networksetup"], system_proxy_reason: "sysproxy.admin" },
+        });
+      };
+      await page.route("**/v1/status", stubStatus);
+      await page.route("**/v1/core/start", stubStart);
+      try {
+        await go("overview");
+        await page.locator('main button[aria-label="Start"]').click();
+        await page.getByText("Turn on enhanced mode: it needs no system proxy").waitFor({ timeout: 8000 });
+        if (!asked || !asked.system_proxy) throw new Error(`start asked ${JSON.stringify(asked)}`);
+        const body = await page.locator("body").innerText();
+        if (!body.includes("macOS lets only an administrator change the system proxy")) throw new Error("no reason in the toast");
+        // The English warning is not shown as a second toast.
+        if (body.includes("system proxy: macOS")) throw new Error("the raw warning shows too");
+      } finally {
+        await page.unroute("**/v1/status", stubStatus);
+        await page.unroute("**/v1/core/start", stubStart);
+      }
+      await page.reload();
+      await page.waitForSelector("main h1");
     });
 
     await step(page, problems, shots, "Home: the network check says when the network's DNS server stopped answering and public servers took over", async () => {
@@ -2470,6 +2759,59 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: a User-Agent set in the edit dialog is sent on the next download; emptying it goes back to Linker's", async () => {
+      const body = lines(["UA HK 1"], 25400);
+      const seen = [];
+      const srv = http.createServer((req, res) => (seen.push(req.headers["user-agent"]), res.end(body)));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const sub = async () => (await api("GET", "/v1/subscriptions")).find((x) => x.name === "Smoke UA");
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke UA", url: `http://127.0.0.1:${srv.address().port}/sub`, update: true });
+        if (!/^Linker\//.test(seen.at(-1) || "")) throw new Error(`added with ${seen.at(-1)}`);
+        await go("subscriptions");
+        await page.getByRole("button", { name: "Edit Smoke UA" }).click();
+        const dialog = page.locator("[role=dialog]", { hasText: "Edit Smoke UA" });
+        const field = dialog.locator("[data-sub-ua]");
+        await field.waitFor();
+        if ((await field.inputValue()) !== "" || (await field.getAttribute("placeholder")) !== "leave empty for Linker's own") throw new Error("the field is not empty with its hint");
+        await field.fill("clash-verge/v2.6.0");
+        const n = seen.length;
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await until(async () => (await sub())?.user_agent === "clash-verge/v2.6.0", "saved");
+        // Saving a new User-Agent downloads the subscription with it.
+        await until(async () => seen.length > n && seen.at(-1) === "clash-verge/v2.6.0", "downloaded with the new User-Agent");
+        // For review by eye: the dialog with a User-Agent, light and dark,
+        // both widths; nothing scrolls sideways.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `subscription user agent ${theme} ${width}`);
+            try {
+              await shot.page.evaluate(() => (location.hash = "subscriptions"));
+              await shot.page.reload();
+              await shot.page.getByRole("button", { name: "Edit Smoke UA" }).click();
+              const d = shot.page.locator("[role=dialog]", { hasText: "Edit Smoke UA" });
+              await d.locator("[data-sub-ua]").waitFor();
+              await sleep(300);
+              if ((await d.locator("[data-sub-ua]").inputValue()) !== "clash-verge/v2.6.0") throw new Error("the dialog does not show the saved User-Agent");
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await shot.page.screenshot({ path: path.join(shots, `subscription-user-agent-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        // Emptied: Linker's own again.
+        await page.getByRole("button", { name: "Edit Smoke UA" }).click();
+        await field.fill("");
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await until(async () => !(await sub())?.user_agent, "cleared");
+        await until(async () => /^Linker\//.test(seen.at(-1) || ""), "downloaded with Linker's own again");
+      } finally {
+        if (await sub()) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke UA"] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Overrides elsewhere: Lines and Policy groups tag added and changed nodes; Rules lists override rules read only in place, struck-through deletions; Edit opens the override", async () => {
       const body = lines(["Mark HK 1", "Mark JP 1"], 25100);
       const srv = http.createServer((_, res) => res.end(body));
@@ -2553,6 +2895,99 @@ async function interactions(browser, base, api, shots) {
         await page.setViewportSize({ width: 1100, height: 800 });
         if ((await api("GET", "/v1/overrides")).overrides.some((o) => o.name === "Smoke marks")) await api("POST", "/v1/overrides/remove", { name: "Smoke marks" });
         if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Marks")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Marks"] });
+        srv.close();
+      }
+    });
+
+    await step(page, problems, shots, "Lines: hand-added copies of a subscription's lines show once, under the subscription, with a notice; removing them keeps the choice and Undo brings them back", async () => {
+      const names = ["Dup HK 1", "Dup JP 1"];
+      const srv = http.createServer((_, res) => res.end(lines(names, 25300)));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      // Each wait says where it stopped, with what the daemon lists then.
+      const dupState = async () => JSON.stringify((await api("GET", "/v1/nodes")).nodes.filter((n) => n.name.includes("Dup")).map((n) => [n.name, n.source, n.same_as]));
+      const wait = async (loc, what, opts = {}) => {
+        try {
+          await loc.waitFor({ timeout: 10000, ...opts });
+        } catch {
+          throw new Error(`${what}: not seen; nodes ${await dupState()}`);
+        }
+      };
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Dup", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        // The profile Glenn had: the same lines also in the profile (as a
+        // whole-config import from another app once wrote them), named in
+        // the main group.
+        const cur = await api("GET", "/v1/profile?secrets=true");
+        const copies = names.map((n, i) => `{name: ${n}, type: shadowsocks, server: 127.0.0.1, port: ${25300 + i}, method: aes-128-gcm, password: ui-smoke}`);
+        const yaml = cur.yaml
+          .replace(/^proxies:\n( *)- /m, (_, ind) => `proxies:\n${copies.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `)
+          .replace(/(- name: Proxy\n[\s\S]*?proxies:\n)( *)- /, (_, head, ind) => `${head}${names.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `);
+        await api("PUT", "/v1/profile", { revision: cur.revision, yaml });
+        const nodes = (await api("GET", "/v1/nodes")).nodes;
+        if (nodes.find((n) => n.name === "Dup HK 1")?.same_as !== "Smoke Dup/Dup HK 1") throw new Error(`same_as: ${JSON.stringify(nodes.filter((n) => n.name.includes("Dup")))}`);
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Smoke Dup/Dup JP 1" });
+
+        await go("locations");
+        const notice = page.locator("main [data-dup-lines]");
+        await wait(notice, "the notice");
+        if ((await notice.getAttribute("data-dup-lines")) !== "2" || !(await notice.innerText()).includes("2 lines you added by hand are identical to lines in your subscriptions.")) throw new Error(`notice: ${await notice.innerText()}`);
+        // One row per line: the hand-added copy of HK, the chosen
+        // subscription copy of JP; both under the subscription.
+        await wait(page.locator('main [data-line="Dup HK 1"]'), "the HK row");
+        const counts = await Promise.all(["Dup HK 1", "Smoke Dup/Dup HK 1", "Dup JP 1", "Smoke Dup/Dup JP 1"].map((n) => page.locator(`main [data-line="${n}"]`).count()));
+        if (counts.join() !== "1,0,0,1") throw new Error(`rows: ${counts}`);
+        for (const n of ["Dup HK 1", "Smoke Dup/Dup JP 1"]) {
+          const text = await page.locator(`main [data-line="${n}"]`).innerText();
+          if (!text.includes("Smoke Dup") || text.includes("Added by hand")) throw new Error(`${n} row: ${text}`);
+        }
+        // For review by eye: the notice and the confirmation, light and
+        // dark, both widths; nothing scrolls sideways.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `duplicate lines ${theme} ${width}`);
+            try {
+              // The app reads the page from the address when it loads.
+              await shot.page.evaluate(() => (location.hash = "locations"));
+              await shot.page.reload();
+              const n = shot.page.locator("main [data-dup-lines]");
+              await wait(n, `the notice (${theme} ${width})`);
+              await sleep(400); // the page first scrolls to the line in use
+              await n.scrollIntoViewIfNeeded();
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`Lines ${theme} ${width}px: ${found.join("; ")}`);
+              await shot.page.screenshot({ path: path.join(shots, `lines-dup-notice-${theme}-${width}.png`) });
+              await n.locator("[data-dedupe]").click();
+              await wait(shot.page.getByRole("dialog", { name: "Remove 2 hand-added copies?" }), `the dialog (${theme} ${width})`);
+              await sleep(200);
+              await shot.page.screenshot({ path: path.join(shots, `lines-dup-confirm-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+
+        await notice.locator("[data-dedupe]").click();
+        const dlg = page.getByRole("dialog", { name: "Remove 2 hand-added copies?" });
+        await wait(dlg, "the dialog");
+        await dlg.locator("[data-dedupe-confirm]").click();
+        await wait(dlg, "the dialog closing", { state: "detached" });
+        await wait(page.getByText("Removed 2 hand-added lines that a subscription also has").first(), "the toast");
+        await wait(notice, "the notice going", { state: "detached" });
+        await wait(page.locator('main [data-line="Dup HK 1"]'), "the HK row after");
+        const after = (await api("GET", "/v1/nodes")).nodes.filter((n) => n.name.includes("Dup"));
+        if (after.map((n) => `${n.name}:${n.source}`).sort().join() !== "Dup HK 1:subscription:Smoke Dup,Dup JP 1:subscription:Smoke Dup") throw new Error(`after: ${JSON.stringify(after)}`);
+        const sel = (await api("GET", "/v1/groups")).find((g) => g.name === "Proxy")?.selected;
+        if (sel !== "Dup JP 1") throw new Error(`selection: ${sel}`);
+        await page.screenshot({ path: path.join(shots, "lines-dup-removed-light.png") });
+
+        // Undo: the copies are back.
+        await page.getByRole("button", { name: "Undo" }).click();
+        await wait(page.getByText(/^Restored the recovery point of /).first(), "the undo toast");
+        await wait(notice, "the notice after Undo");
+      } finally {
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Dup")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Dup"] });
         srv.close();
       }
     });
@@ -2886,6 +3321,47 @@ async function interactions(browser, base, api, shots) {
       await until(async () => (await sw("Line failovers").getAttribute("aria-checked")) === "true", "failover still on after reload");
       await sw("Line failovers").click();
       await until(async () => (await api("GET", "/v1/notifications")).settings.failover === false, "failover off again");
+    });
+
+    await step(page, problems, shots, "Settings › DNS: Reach remote DNS shows Through proxy, Direct saves dns.remote_detour, and back", async () => {
+      const profileYAML = async () => (await api("GET", "/v1/profile")).yaml || JSON.stringify(await api("GET", "/v1/profile"));
+      try {
+        await go("settings");
+        const row = page.locator("[data-dns-remote-detour]");
+        await row.waitFor();
+        const pressed = async () => (await row.locator("button[aria-pressed=true]").textContent())?.trim();
+        if ((await pressed()) !== "Through proxy") throw new Error(`default: ${await pressed()}`);
+        await row.getByRole("button", { name: "Direct", exact: true }).click();
+        await until(async () => (await api("GET", "/v1/settings")).dns_remote_detour === "direct", "direct saved");
+        await until(async () => (await pressed()) === "Direct", "Direct shown");
+        // For review by eye: the DNS card with Direct chosen, light and
+        // dark, both widths; nothing scrolls sideways.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `remote DNS detour ${theme} ${width}`);
+            try {
+              await shot.page.evaluate(() => (location.hash = "settings"));
+              await shot.page.reload();
+              const r = shot.page.locator("[data-dns-remote-detour]");
+              await r.waitFor();
+              await until(async () => (await r.locator("button[aria-pressed=true]").textContent())?.trim() === "Direct", `Direct shown (${theme} ${width})`);
+              const card = shot.page.locator("section", { has: r });
+              await card.scrollIntoViewIfNeeded();
+              await sleep(300);
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await card.screenshot({ path: path.join(shots, `settings-remote-dns-detour-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        await row.getByRole("button", { name: "Through proxy", exact: true }).click();
+        await until(async () => (await api("GET", "/v1/settings")).dns_remote_detour === "proxy", "proxy saved");
+        // proxy is the default: the profile does not keep the key.
+        if (/remote_detour/.test(await profileYAML())) throw new Error("the profile keeps remote_detour after going back to proxy");
+      } finally {
+        await api("PATCH", "/v1/settings", { dns_remote_detour: "proxy" }).catch(() => {});
+      }
     });
 
     await step(page, problems, shots, "Settings › Advanced network: folded by default; a SOCKS port saves, a clash is refused in words, empty turns it off", async () => {

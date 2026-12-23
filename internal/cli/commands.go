@@ -246,6 +246,15 @@ func humanChange(w io.Writer, v any) {
 		fmt.Fprintf(w, "  … %d more\n", ch.ChangesMore)
 	}
 	for _, wn := range ch.Warnings {
+		if ch.SystemProxyReason != "" && strings.HasPrefix(wn, "system proxy: ") {
+			// A change that did the rest (the core started) but not the
+			// system proxy, for a known reason: say which, and what to do.
+			fmt.Fprintf(w, "warning: %s [%s]\n", wn, ch.SystemProxyReason)
+			if tip := api.SystemProxySuggestions[ch.SystemProxyReason]; tip != "" {
+				fmt.Fprintln(w, "  suggestion:", tip)
+			}
+			continue
+		}
 		fmt.Fprintln(w, "warning:", wn)
 	}
 }
@@ -710,7 +719,7 @@ func init() {
 		},
 		{
 			Noun: "node", Verb: "import", DryRun: true,
-			Summary: "add nodes from share links (vless/vmess/ss/trojan/hy2/tuic), base64 lists or Clash YAML",
+			Summary: "add nodes from share links (vless/vmess/ss/trojan/hy2/tuic), base64 lists, Clash YAML or sing-box JSON",
 			Flags: []FlagSpec{
 				{Name: "text", Kind: KindString, Usage: "links or YAML inline"},
 				{Name: "file", Kind: KindString, Usage: "file to read, - for stdin"},
@@ -731,6 +740,44 @@ func init() {
 				}
 				for _, s := range r.Skipped {
 					fmt.Fprintf(w, "skipped %s: %s\n", s.Item, s.Reason)
+				}
+			},
+		},
+		{
+			Noun: "node", Verb: "duplicates", Summary: "list the profile's lines that a subscription also serves (every field but the name the same)",
+			Example: "linker node duplicates",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.DuplicateLines](ctx, e, http.MethodGet, "/v1/nodes/duplicates", nil)
+			},
+			Human: func(w io.Writer, v any) {
+				l := v.(api.DuplicateLines).Lines
+				if len(l) == 0 {
+					fmt.Fprintln(w, "no profile line is the same as a subscription's line")
+					return
+				}
+				for _, d := range l {
+					fmt.Fprintf(w, "%-32s same as %s in subscription %s\n", d.Name, d.Twin, d.Subscription)
+				}
+				fmt.Fprintln(w, "linker node dedupe removes these copies; what uses them then uses the subscription's line")
+			},
+		},
+		{
+			Noun: "node", Verb: "dedupe", DryRun: true,
+			Summary: "remove profile lines a subscription also serves; groups, rules, nicknames, chains and selections then name the subscription's line (a recovery point is saved first)",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "only these profile lines (default: every one `node duplicates` lists)"}},
+			Example: "linker node dedupe --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.DuplicateRemoved](ctx, e, http.MethodPost, "/v1/nodes/duplicates/remove", api.DuplicateRemove{Names: e.Strs("name"), DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.DuplicateRemoved)
+				humanChange(w, r.Change)
+				for _, d := range r.Lines {
+					fmt.Fprintf(w, "%s -> %s (subscription %s)", d.Name, d.Twin, d.Subscription)
+					if len(d.Refs) > 0 {
+						fmt.Fprintf(w, ": %s", strings.Join(d.Refs, ", "))
+					}
+					fmt.Fprintln(w)
 				}
 			},
 		},
@@ -802,6 +849,7 @@ func init() {
 				{Name: "allow-lan", Kind: KindOnOff, Usage: "let other devices use the proxy"},
 				{Name: "test-url", Kind: KindString, Usage: "latency test URL"},
 				{Name: "dns-remote", Kind: KindStrings, Usage: "resolver for proxied traffic (repeatable)"},
+				{Name: "dns-remote-detour", Kind: KindString, Usage: "how the remote resolver is reached: proxy (the default: through the policy unmatched traffic takes) or direct (from this computer, e.g. a local mosdns or a DoH server you reach yourself); one on 127.0.0.1 or ::1 is always asked directly", Enum: []string{"proxy", "direct"}},
 				{Name: "dns-direct", Kind: KindStrings, Usage: "resolver for direct traffic (repeatable; system = OS resolver)"},
 				{Name: "tailscale-bypass", Kind: KindOnOff, Usage: "opt-in tailnet/process bypass in enhanced mode"},
 				{Name: "log-level", Kind: KindString, Usage: "the least important log lines kept (trace, debug, info, warn, error); takes effect at once, connections stay up", Enum: []string{"trace", "debug", "info", "warn", "error"}},
@@ -879,6 +927,10 @@ func init() {
 				}
 				if v := e.Strs("dns-remote"); len(v) > 0 {
 					req.DNSRemote = &v
+				}
+				if e.Has("dns-remote-detour") {
+					v := e.Str("dns-remote-detour")
+					req.DNSRemoteDetour = &v
 				}
 				if v := e.Strs("dns-direct"); len(v) > 0 {
 					req.DNSDirect = &v
@@ -2135,6 +2187,9 @@ func init() {
 				for _, rs := range r.RuleSets {
 					fmt.Fprintf(w, "  + rule list %s\n", rs.Name)
 				}
+				if len(r.UserAgentSet) > 0 {
+					fmt.Fprintf(w, "  User-Agent of %s: from global-ua\n", strings.Join(r.UserAgentSet, ", "))
+				}
 				for _, sk := range r.Skipped {
 					fmt.Fprintf(w, "  skipped %s: %s\n", sk.Item, sk.Reason)
 				}
@@ -2183,9 +2238,11 @@ func init() {
 		},
 		{
 			Noun: "sub", Verb: "set", DryRun: true, Aliases: []string{"subscription set"},
-			Summary: "change a subscription: its name, update interval, filter/exclude regexes, renames and flags; nodes renamed keep their place in groups, rules and selections, and a new name is followed by the groups, the current subscription and the overrides that use it",
-			Flags:   append(subEditFlags(), FlagSpec{Name: "new-name", Kind: KindString, Usage: "rename the subscription; groups, the current subscription and overrides that use it follow (--dry-run lists them)"}),
-			Example: `linker sub set --name airport --exclude "剩余|到期" --rename "^【.*?】=>" --flag; linker sub set --name airport --new-name "Air Cloud"`,
+			Summary: "change a subscription: its name, update interval, filter/exclude regexes, renames, flags and User-Agent; nodes renamed keep their place in groups, rules and selections, and a new name is followed by the groups, the current subscription and the overrides that use it",
+			Flags: append(subEditFlags(),
+				FlagSpec{Name: "new-name", Kind: KindString, Usage: "rename the subscription; groups, the current subscription and overrides that use it follow (--dry-run lists them)"},
+				FlagSpec{Name: "user-agent", Kind: KindString, Usage: `User-Agent sent when downloading it, for providers that answer only some clients ("" for Linker's own)`}),
+			Example: `linker sub set --name airport --exclude "剩余|到期" --rename "^【.*?】=>" --flag; linker sub set --name airport --user-agent "clash-verge/v2.0.0"`,
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req, err := subEdit(e)
 				if err != nil {
@@ -2235,11 +2292,12 @@ func init() {
 			Aliases: []string{"subscription add"},
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindString, Required: true, Usage: "subscription name"},
-				{Name: "url", Kind: KindString, Usage: "subscription URL (base64 links or Clash YAML); - reads it from stdin; required unless --url-file"},
+				{Name: "url", Kind: KindString, Usage: "subscription URL (base64 links, Clash YAML or sing-box JSON); - reads it from stdin; required unless --url-file"},
 				urlFlags[0],
 				{Name: "filter", Kind: KindString, Usage: "keep nodes whose name matches this regex"},
 				{Name: "interval", Kind: KindString, Usage: "auto-update interval, e.g. 12h (default: the provider's suggestion, else 24h; 0 for manual)"},
 				{Name: "group", Kind: KindString, Usage: "add its nodes to this group (created as select)"},
+				{Name: "user-agent", Kind: KindString, Usage: "User-Agent sent when downloading it, for providers that answer only some clients (default: Linker's own, which asks for Clash YAML)"},
 				{Name: "no-update", Kind: KindBool, Usage: "do not fetch now"},
 			},
 			Example: `printf '%s\n' "$SUB_URL" | linker sub add --name airport --url - --group Proxy`,
@@ -2249,7 +2307,7 @@ func init() {
 					return nil, err
 				}
 				req := api.SubscriptionAdd{
-					Subscription: profile.Subscription{Name: e.Str("name"), URL: u, Filter: e.Str("filter"), Interval: e.Str("interval")},
+					Subscription: profile.Subscription{Name: e.Str("name"), URL: u, Filter: e.Str("filter"), Interval: e.Str("interval"), UserAgent: e.Str("user-agent")},
 					Group:        e.Str("group"), Update: !e.Bool("no-update"), DryRun: dry(e),
 				}
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/subscriptions/add", req)
@@ -2642,7 +2700,7 @@ func init() {
 				if err := call(ctx, e, http.MethodGet, "/v1/settings", nil, &cur); err != nil {
 					return nil, err
 				}
-				return dnsView{Direct: cur.DNSDirect, Remote: cur.DNSRemote, Hosts: cur.DNSHosts, Policy: cur.DNSPolicy}, nil
+				return dnsView{Direct: cur.DNSDirect, Remote: cur.DNSRemote, RemoteDetour: cur.DNSRemoteDetour, Hosts: cur.DNSHosts, Policy: cur.DNSPolicy}, nil
 			},
 			Human: humanDNS,
 		},
@@ -3325,16 +3383,22 @@ func writeFileMode(path string, data []byte, mode os.FileMode) error {
 
 // dnsView is `dns show`.
 type dnsView struct {
-	Direct []string                     `json:"direct"`
-	Remote []string                     `json:"remote"`
-	Hosts  map[string]profile.HostValue `json:"hosts"`
-	Policy []profile.DNSPolicy          `json:"policy"`
+	Direct []string `json:"direct"`
+	Remote []string `json:"remote"`
+	// RemoteDetour: proxy or direct (an older daemon: empty, proxy).
+	RemoteDetour string                       `json:"remote_detour,omitempty"`
+	Hosts        map[string]profile.HostValue `json:"hosts"`
+	Policy       []profile.DNSPolicy          `json:"policy"`
 }
 
 func humanDNS(w io.Writer, v any) {
 	d := v.(dnsView)
 	fmt.Fprintf(w, "direct  %s\n", strings.Join(d.Direct, " "))
-	fmt.Fprintf(w, "remote  %s\n", strings.Join(d.Remote, " "))
+	remote := strings.Join(d.Remote, " ")
+	if d.RemoteDetour == "direct" && remote != "" {
+		remote += "  (direct, not through the proxy)"
+	}
+	fmt.Fprintf(w, "remote  %s\n", remote)
 	names := make([]string, 0, len(d.Hosts))
 	for n := range d.Hosts {
 		names = append(names, n)
@@ -3527,6 +3591,10 @@ func subEdit(e *Env) (api.SubscriptionSet, error) {
 	if e.Has("new-name") {
 		n := e.Str("new-name")
 		req.NewName = &n
+	}
+	if e.Has("user-agent") {
+		ua := e.Str("user-agent")
+		req.UserAgent = &ua
 	}
 	for _, k := range []string{"interval", "filter", "exclude"} {
 		if e.Has(k) {

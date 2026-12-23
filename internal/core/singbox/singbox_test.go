@@ -293,6 +293,16 @@ overrides:
 	if !strings.Contains(string(tb), `"type": "dhcp"`) || !strings.Contains(string(tb), `"type": "tun"`) || !strings.Contains(string(tb), `"tag": "dns-in"`) {
 		t.Fatalf("tun profile: no dhcp DNS or tun inbound:\n%s", tb)
 	}
+	// dns.remote_detour direct (#412): a remote resolver on this computer
+	// without a detour, in enhanced mode, through the real core.
+	local := strings.Replace(tun, `remote: ["https://dns.google/dns-query"]`, "remote: [\"udp://127.0.0.1:5335\"]\n  remote_detour: direct", 1)
+	lb := compileProfile(t, local, compile.Options{Network: network, TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
+	if err := c.Check(lb); err != nil {
+		t.Fatalf("direct remote DNS: %v\n%s", err, lb)
+	}
+	if !strings.Contains(string(lb), `"server_port": 5335`) {
+		t.Fatalf("direct remote DNS not compiled:\n%s", lb)
+	}
 	// The DHCP server has public fallbacks (#290), here for the direct
 	// server and dns.policy's "system" entry, through the real core.
 	if strings.Count(string(tb), `"type": "`+compile.TypeDNSFallback+`"`) < 2 {

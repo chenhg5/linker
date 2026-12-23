@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Check, CheckCircle2, ClipboardPaste, Globe2, Loader2, MonitorSmartphone, Repeat, Rss, ShieldCheck, Sparkles, XCircle } from "lucide-react";
-import { api, type Delay, type MigrationCandidate, type SiteResult } from "../api";
+import { api, proxyFailure, type Delay, type MigrationCandidate, type SiteResult } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { mainGroup } from "../simple";
@@ -88,8 +88,10 @@ export function Onboarding({ onExit }: { onExit: (state: GuideState) => void }) 
   const turnOn = (how: "proxy" | "tun") =>
     run(async () => {
       if (how === "proxy") {
-        if (!status.running) await api.start(true);
-        else await api.systemProxy(true);
+        if (!status.running) {
+          const why = proxyFailure(await api.start(true));
+          if (why) throw why;
+        } else await api.systemProxy(true);
       } else {
         await api.setTUN(true);
         if (!status.running) await api.start(false);

@@ -805,6 +805,11 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	// (Resolved.Gone), but the person should know.
 	res.Warnings = append(res.Warnings, goneWarnings(r.Gone)...)
 	for _, k := range slices.Sorted(maps.Keys(p.Extra)) {
+		if k == "global-ua" || k == "global_ua" {
+			// Clash's; Linker keeps a User-Agent per subscription.
+			res.Warnings = append(res.Warnings, fmt.Sprintf("unknown profile key %q: ignored; set user_agent on the subscription instead (linker sub set --name <name> --user-agent ...)", k))
+			continue
+		}
 		res.Warnings = append(res.Warnings, fmt.Sprintf("unknown profile key %q: ignored (a typo, or a setting of a newer Linker; it is kept when the profile is saved)", k))
 	}
 	cfg := res.JSON()
@@ -1388,6 +1393,7 @@ func (s *Service) startLocked(req api.StartRequest) (api.Change, error) {
 	if req.SystemProxy {
 		if err := s.enableSystemProxy(); err != nil {
 			ch.Warnings = append(ch.Warnings, "system proxy: "+err.Error())
+			ch.SystemProxyReason = proxyReason(err)
 		} else {
 			sum(api.SumCoreStartedProxy, "core started on %s; system proxy on", "listen", s.prof.Listen).set(&ch)
 		}
@@ -1456,7 +1462,7 @@ func (s *Service) Stop() (api.Change, error) {
 func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
 	if s.st.SystemProxy {
 		s.forgetSystemProxy()
-		if perr = s.sys.Disable(); perr == nil {
+		if perr = s.setOSProxy(false); perr == nil {
 			s.st.SystemProxy, proxyOff = false, true
 		}
 	}
@@ -1551,7 +1557,7 @@ func (s *Service) repairDeadProxyLocked() {
 		return
 	}
 	s.forgetSystemProxy()
-	if err := s.sys.Disable(); err != nil {
+	if err := s.setOSProxy(false); err != nil {
 		log.Printf("linkerd: the system proxy points at %s, which is not serving, and could not be turned off: %v", sp.Server, err)
 		return
 	}
@@ -1610,11 +1616,7 @@ func (s *Service) forgetSystemProxy() {
 
 func (s *Service) enableSystemProxy() error {
 	defer s.forgetSystemProxy()
-	host, port, err := s.listenHostPort()
-	if err != nil {
-		return err
-	}
-	if err := s.sys.Enable(host, port); err != nil {
+	if err := s.setOSProxy(true); err != nil {
 		return err
 	}
 	s.st.SystemProxy = true
@@ -1647,7 +1649,7 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 			return ch, nil
 		}
 		s.forgetSystemProxy()
-		if err := s.sys.Disable(); err != nil {
+		if err := s.setOSProxy(false); err != nil {
 			return ch, sysErr(err)
 		}
 		s.st.SystemProxy = false
@@ -1658,6 +1660,10 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 }
 
 func sysErr(err error) error {
+	var admin *proxyAdminError
+	if errors.As(err, &admin) {
+		return admin.api()
+	}
 	if errors.Is(err, sysproxy.ErrUnsupported) {
 		return reason(errorf(api.CodeUnsupported, "set your apps or browser to use the local proxy address manually, or turn on enhanced mode", "%v", err), api.ReasonSysProxyNA)
 	}
@@ -1771,6 +1777,9 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 			}
 		}
 	}
+	// Lines a subscription serves are not copied: a provider's config
+	// carries them inline, and the copy would be listed twice.
+	folded, _, _ := s.foldDuplicates(p, nil)
 	off := s.fitOverrides(p)
 	before := s.prof
 	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumProfileClash, "profile replaced from Clash config"), "before Clash import")
@@ -1786,7 +1795,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	if ch.Applied && len(added) > 0 {
 		s.kickUpdates() // fetch the new subscriptions now, not at the next tick
 	}
-	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, SubscriptionsAdded: added, MainGroup: mainGroupOf(p), Settings: settings,
+	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, SubscriptionsAdded: added, InSubscription: folded, MainGroup: mainGroupOf(p), Settings: settings,
 		Replaces: api.ClashReplaced{Proxies: len(before.Proxies), Groups: len(before.Groups), Rules: len(before.Rules)}}
 	for _, e := range p.Proxies {
 		if n, err := e.Resolve(); err == nil {
@@ -1956,6 +1965,10 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 		return api.NodeList{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
 	out := api.NodeList{Nodes: []api.NodeInfo{}}
+	twin := map[string]dupLine{}
+	for _, d := range duplicateLines(r) {
+		twin[d.name] = d
+	}
 	for _, n := range r.Nodes {
 		// The resolver knows where each node came from, also a node an
 		// override added or one renamed <subscription>/<name>.
@@ -1967,19 +1980,20 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 			n = n.Redacted()
 		}
 		mark := r.NodeMarks[n.Name]
-		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src, Via: r.Chains[n.Name], AddedBy: mark.Added, ChangedBy: mark.Changed})
+		d := twin[n.Name]
+		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src, Via: r.Chains[n.Name], AddedBy: mark.Added, ChangedBy: mark.Changed, SameAs: d.twin, SameAsSubscription: d.sub})
 	}
 	return out, nil
 }
 
-// ImportNodes adds nodes from share links, base64 or Clash YAML to the
+// ImportNodes adds nodes from share links, base64, Clash YAML or sing-box JSON to the
 // profile and to the first select group.
 func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	parsed, err := node.ParseSubscription([]byte(req.Text))
 	if err != nil {
-		return api.ImportResult{}, errorf(api.CodeBadRequest, "pass share links (vless://, vmess://, ss://, trojan://, hy2://, tuic://), base64 of them, or Clash YAML", "%v", err)
+		return api.ImportResult{}, errorf(api.CodeBadRequest, "pass share links (vless://, vmess://, ss://, trojan://, hy2://, tuic://), base64 of them, Clash YAML or sing-box JSON", "%v", err)
 	}
 	p := s.prof.Clone()
 	taken := map[string]bool{profile.PolicyDirect: true, profile.PolicyReject: true}
@@ -2000,6 +2014,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 			have[nodeKey(n)] = n.Name
 		}
 	}
+	twins := s.subscriptionTwins(p)
 	res := api.ImportResult{Format: parsed.Format, Skipped: parsed.Skipped, Imported: []string{}}
 	var fresh []node.Node
 	for _, n := range parsed.Nodes {
@@ -2017,6 +2032,16 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		k := nodeKey(n)
 		if name, ok := have[k]; ok {
 			res.Skipped = append(res.Skipped, node.SkippedItem{Item: n.Name, Reason: fmt.Sprintf("already in the profile as %q", name)})
+			continue
+		}
+		// A subscription that serves the very same line keeps it up to
+		// date; a copy would be listed twice and go stale.
+		if sub, ok := sameAsSubscription(twins, n); ok {
+			if res.InSubscription == nil {
+				res.InSubscription = map[string]string{}
+			}
+			res.InSubscription[n.Name] = sub
+			res.Skipped = append(res.Skipped, node.SkippedItem{Item: n.Name, Reason: fmt.Sprintf("already in subscription %q", sub)})
 			continue
 		}
 		have[k] = n.Name
@@ -2537,6 +2562,11 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	if u, err := url.Parse(req.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return api.Change{}, errorf(api.CodeBadRequest, "", "url must be http or https")
 	}
+	ua, err := checkUA(req.UserAgent)
+	if err != nil {
+		return api.Change{}, err
+	}
+	req.UserAgent = ua
 	explicit := req.Interval != ""
 	if explicit {
 		iv, err := normInterval(req.Interval)
@@ -2650,14 +2680,24 @@ func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
 // subscriptionUA asks providers for Clash YAML, which carries the most detail.
 var subscriptionUA = "Linker/" + version.Version + " clash.meta"
 
+// subUA is the User-Agent a subscription is downloaded with: its own, else
+// Linker's.
+func subUA(sub profile.Subscription) string {
+	if sub.UserAgent != "" {
+		return sub.UserAgent
+	}
+	return subscriptionUA
+}
+
 func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCache, error) {
-	body, hdr, err := s.downloadHeader(ctx, sub.URL, s.http)
+	ua := subUA(sub)
+	body, hdr, err := s.downloadHeader(ctx, sub.URL, ua, s.http)
 	if err != nil && s.core.Running() {
 		// Retry through Linker's own proxy, for providers blocked locally.
 		if host, port, perr := s.listenHostPort(); perr == nil {
 			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
 			via := &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
-			body, hdr, err = s.downloadHeader(ctx, sub.URL, via)
+			body, hdr, err = s.downloadHeader(ctx, sub.URL, ua, via)
 		}
 	}
 	if err != nil {
@@ -2681,18 +2721,20 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 	return c, nil
 }
 
+// download fetches u with Linker's User-Agent.
 func (s *Service) download(ctx context.Context, u string, client *http.Client) ([]byte, error) {
-	b, _, err := s.downloadHeader(ctx, u, client)
+	b, _, err := s.downloadHeader(ctx, u, subscriptionUA, client)
 	return b, err
 }
 
-// downloadHeader is download that also returns the response headers.
-func (s *Service) downloadHeader(ctx context.Context, u string, client *http.Client) ([]byte, http.Header, error) {
+// downloadHeader fetches u with the User-Agent ua and also returns the
+// response headers.
+func (s *Service) downloadHeader(ctx context.Context, u, ua string, client *http.Client) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, nil, err
 	}
-	req.Header.Set("User-Agent", subscriptionUA)
+	req.Header.Set("User-Agent", ua)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, nil, err

@@ -53,7 +53,23 @@ func edited(sub profile.Subscription, req api.SubscriptionSet) (profile.Subscrip
 	if req.Flag != nil {
 		sub.Flag = *req.Flag
 	}
+	if req.UserAgent != nil {
+		ua, err := checkUA(*req.UserAgent)
+		if err != nil {
+			return sub, err
+		}
+		sub.UserAgent = ua
+	}
 	return sub, nil
+}
+
+// checkUA trims a subscription's User-Agent and checks it can be sent.
+func checkUA(ua string) (string, error) {
+	ua = strings.TrimSpace(ua)
+	if err := profile.CheckUserAgent(ua); err != nil {
+		return "", errorf(api.CodeBadRequest, `one line, e.g. "clash-verge/v2.0.0"; leave it empty for Linker's own`, "%v", err)
+	}
+	return ua, nil
 }
 
 // subMapping compares how a subscription's cached nodes are named before

@@ -1,7 +1,7 @@
 import { changeText, delayFailure } from "../errors";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ClipboardPaste, Crosshair, LayoutGrid, Layers, List, Loader2, Pencil, RefreshCw, Rss, Sparkles, Trash2 } from "lucide-react";
-import { api } from "../api";
+import { api, type NodeInfo } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
@@ -26,7 +26,7 @@ import {
 import { Flag } from "../components/Flag";
 import { AddSubscriptionDialog, ImportDialog } from "../components/dialogs";
 import { LinesFromNote, LinesFromSwitch } from "../components/LinesFrom";
-import { EditOverride, nodeMarks, OverrideMark } from "../components/Overrides";
+import { EditOverride, nodeMarks, OverrideMark, useUndoToast } from "../components/Overrides";
 import { CheckButton, ServiceTags, UnlockNotes, useUnlock, works } from "../components/Unlock";
 
 function Bars({ q, stale }: { q: Quality; stale?: boolean }) {
@@ -103,7 +103,56 @@ type Row = {
 };
 
 const MANUAL = "manual";
+const OVERRIDE = "override"; // lines an override adds
 const UNKNOWN = "?";
+
+// DedupeLines asks before removing the hand-added copies of lines a
+// subscription also serves.
+function DedupeLines({ lines, onClose, onDone }: { lines: NodeInfo[]; onClose: () => void; onDone: () => void }) {
+  const { t } = useT();
+  const toast = useToast();
+  const undo = useUndoToast(onDone);
+  const [busy, setBusy] = useState(false);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await undo(await api.removeDuplicateLines());
+      onDone();
+      onClose();
+    } catch (e) {
+      toast.fail(e);
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal
+      title={t("loc.dup.confirmTitle", { n: lines.length })}
+      onClose={onClose}
+      footer={
+        <>
+          <button className="btn-ghost" onClick={onClose}>
+            {t("share.cancel")}
+          </button>
+          <button className="btn bg-bad text-white hover:bg-bad/90" disabled={busy} onClick={remove} data-dedupe-confirm>
+            {busy && <Loader2 size={13} className="animate-spin" />} {t("loc.dup.confirm")}
+          </button>
+        </>
+      }
+    >
+      <div className="space-y-2 text-[13px]">
+        <p>{t("loc.dup.body", { n: lines.length })}</p>
+        <ul className="max-h-64 space-y-0.5 overflow-y-auto text-[12px]">
+          {lines.map((n) => (
+            <li key={n.name} className="flex gap-2">
+              <span className="min-w-0 flex-1 truncate">{n.name}</span>
+              <span className="shrink-0 text-muted">{n.same_as_subscription}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Modal>
+  );
+}
 
 export default function Locations() {
   const { status, refresh, delays, runTest, testing, regions } = useApp();
@@ -185,12 +234,27 @@ export default function Locations() {
   const [override, setOverride] = useState<string>();
   const marks = (name: string) =>
     nodeMarks(nodeMap.get(name), t).map((m) => <OverrideMark key={m.text} text={m.text} title={m.title} onOpen={() => setOverride(m.name)} />);
+  // A hand-added line a subscription also serves is the same line: listed
+  // once, under the subscription. When the group has both copies, the row
+  // is the one chosen now, else the hand-added one (what groups and rules
+  // name).
+  const chosen = group?.selected;
+  const shown = useMemo(() => {
+    const on = new Set(members);
+    const hide = new Set<string>();
+    for (const n of sources ?? []) {
+      if (!n.same_as || !on.has(n.name) || !on.has(n.same_as)) continue;
+      hide.add(chosen === n.same_as ? n.name : n.same_as);
+    }
+    return members.filter((m) => !hide.has(m));
+  }, [members, sources, chosen]);
   const all = useMemo<Row[]>(
     () =>
-      members.map((m) => {
+      shown.map((m) => {
         const p = placeOf(m, lang, regions[m]?.country, regions[m]?.city);
+        const n = nodeMap.get(m);
         const s = sourceMap.get(m) ?? "profile";
-        const sub = s.startsWith("subscription:") ? s.slice("subscription:".length) : "";
+        const sub = n?.same_as_subscription || (s.startsWith("subscription:") ? s.slice("subscription:".length) : "");
         const nick = nicks[m];
         return {
           name: m,
@@ -198,15 +262,18 @@ export default function Locations() {
           ...p,
           region: p.code || UNKNOWN,
           regionLabel: p.code ? countryName(p.code, lang) : p.place,
-          source: sub ? `sub:${sub}` : MANUAL,
-          sourceLabel: sub || t("loc.manual"),
+          source: sub ? `sub:${sub}` : n?.added_by ? OVERRIDE : MANUAL,
+          sourceLabel: sub || (n?.added_by ? t("loc.fromOverride") : t("loc.manual")),
           text: `${m} ${nick ?? ""} ${p.place} ${p.label} ${regions[m]?.ip ?? ""}`.toLowerCase(),
         };
       }),
     // nicks is a new object each poll; its content is what matters.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [members, lang, regions, sourceMap, JSON.stringify(nicks), t],
+    [shown, lang, regions, sourceMap, nodeMap, JSON.stringify(nicks), t],
   );
+  // Hand-added copies of subscription lines, for the notice.
+  const dupes = useMemo(() => (sources ?? []).filter((n) => n.same_as), [sources]);
+  const [deduping, setDeduping] = useState(false);
   const needle = qd.trim().toLowerCase();
   const bySearch = useMemo(() => (needle ? all.filter((r) => r.text.includes(needle)) : all), [all, needle]);
   // Each facet counts the lines the other filters leave.
@@ -235,8 +302,12 @@ export default function Locations() {
     [bySearch, src, worksOn, unlockResults], // eslint-disable-line react-hooks/exhaustive-deps
   );
   const srcOptions = useMemo(() => {
-    const subs = [...new Map(all.filter((r) => r.source !== MANUAL).map((r) => [r.source, r.sourceLabel])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
-    return [...(all.some((r) => r.source === MANUAL) ? [[MANUAL, t("loc.manual")] as [string, string]] : []), ...subs];
+    const subs = [...new Map(all.filter((r) => r.source !== MANUAL && r.source !== OVERRIDE).map((r) => [r.source, r.sourceLabel])).entries()].sort((a, b) => a[1].localeCompare(b[1]));
+    return [
+      ...(all.some((r) => r.source === MANUAL) ? [[MANUAL, t("loc.manual")] as [string, string]] : []),
+      ...(all.some((r) => r.source === OVERRIDE) ? [[OVERRIDE, t("loc.fromOverride")] as [string, string]] : []),
+      ...subs,
+    ];
   }, [all, t]);
   const regionOptions = useMemo(
     () =>
@@ -280,7 +351,9 @@ export default function Locations() {
       m.set(key, s);
     }
     const list = [...m.entries()];
-    if (by === "sub" && sort === "default") list.sort((a, b) => (a[0] === MANUAL ? 1 : b[0] === MANUAL ? -1 : a[1].label.localeCompare(b[1].label)));
+    // Subscriptions first, then lines overrides add, then those added by hand.
+    const rank = (k: string) => (k === MANUAL ? 2 : k === OVERRIDE ? 1 : 0);
+    if (by === "sub" && sort === "default") list.sort((a, b) => rank(a[0]) - rank(b[0]) || a[1].label.localeCompare(b[1].label));
     return list;
   }, [rows, by, sort]);
 
@@ -358,6 +431,28 @@ export default function Locations() {
   // Show the current line: clear filters that hide it, open its group,
   // scroll to it and highlight it for a moment.
   const listRef = useRef<HTMLDivElement>(null);
+  // The filter row stays at the top while the lines scroll under it;
+  // stuck draws the line that sets it apart from them.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  const onListScroll = () => {
+    const list = listRef.current;
+    const bar = barRef.current;
+    setStuck(!!list && !!bar && list.scrollTop > 0 && bar.getBoundingClientRect().top <= list.getBoundingClientRect().top + 1);
+  };
+  // Filtering or reordering from the pinned row shows the new list from its
+  // start, not from the middle.
+  const listed = [regionOn, srcOn, worksOn, needle, by, sort].join("\n");
+  const listedBefore = useRef(listed);
+  useLayoutEffect(() => {
+    if (listedBefore.current === listed) return;
+    listedBefore.current = listed;
+    const list = listRef.current;
+    const above = barRef.current?.previousElementSibling;
+    if (!stuck || !list) return;
+    // 12px: the row's own margin, so it stops right at the top.
+    list.scrollTop = above ? list.scrollTop + above.getBoundingClientRect().bottom - list.getBoundingClientRect().top + 12 : 0;
+  }, [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   // auto is the first look at the page: scroll only, without clearing
   // filters or the highlight.
   const locate = (auto = false) => {
@@ -388,7 +483,8 @@ export default function Locations() {
   // Lines added by hand can be deleted here; a subscription's go with it,
   // an override's with the override.
   const [deleting, setDeleting] = useState<string[]>();
-  const own = (name: string) => nodeMap.get(name)?.source === "profile" && !nodeMap.get(name)?.added_by;
+  // A copy of a subscription line is removed by the notice above the list.
+  const own = (name: string) => nodeMap.get(name)?.source === "profile" && !nodeMap.get(name)?.added_by && !nodeMap.get(name)?.same_as;
   const failed = rows.filter((r) => own(r.name) && !testing.has(r.name) && delays[r.name]?.error && !delayStale(delays[r.name]?.at)).map((r) => r.name);
   const deleteButton = (name: string) =>
     own(name) && (
@@ -585,9 +681,20 @@ export default function Locations() {
         </button>
       </PageHeader>
       {/* 2px of room at the top, or the first card's outline is cut off. */}
-      <div ref={listRef} className="-mt-0.5 flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10 pt-0.5">
+      <div ref={listRef} onScroll={onListScroll} className="-mt-0.5 flex-1 scroll-pt-14 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10 pt-0.5">
         <HelperStaleNote />
         <LinesFromNote />
+        {dupes.length > 0 && (
+          <div className="card flex items-center gap-3 border-l-[3px] border-accent p-4 text-[13px]" role="status" data-dup-lines={dupes.length}>
+            <div className="min-w-0 flex-1">
+              <div className="font-medium">{t("loc.dup.title", { n: dupes.length })}</div>
+              <div className="mt-0.5 text-[12px] text-muted">{t("loc.dup.hint")}</div>
+            </div>
+            <button className="btn-ghost shrink-0" onClick={() => setDeduping(true)} data-dedupe>
+              {t("loc.dup.action")}
+            </button>
+          </div>
+        )}
         {unlockOn && <UnlockNotes u={unl} />}
         {failed.length > 0 && (
           <div className="flex items-center gap-2 text-[12px] text-muted" role="status" data-failed-lines={failed.length}>
@@ -628,7 +735,15 @@ export default function Locations() {
           </div>
         )}
         {members.length > 0 && (
-          <div className="space-y-2" data-filters>
+          // As wide as the list, so nothing shows beside it, and 8px taller
+          // above and below; the margins give those back.
+          // -top-0.5: over the list's own 2px of room, where lines would show.
+          <div
+            ref={barRef}
+            className={`sticky -top-0.5 z-20 -mx-10 !-mb-2 !mt-3 border-b bg-bg px-10 py-2 first:!-mt-2 ${stuck ? "border-line" : "border-transparent"}`}
+            data-filters
+            data-stuck={stuck || undefined}
+          >
             <div className="flex items-center gap-2">
               {regionOptions.length > 1 ? (
                 <FilterChips
@@ -738,6 +853,10 @@ export default function Locations() {
                 ))}
               </div>
             </div>
+          </div>
+        )}
+        {members.length > 0 && (filtered || needle !== "" || srcOn !== "all" || worksOn !== "all") && (
+          <div className="!mt-2 space-y-2">
             <ActiveFilters
               items={[
                 ...(srcOn !== "all" ? [{ key: "src", label: srcOptions.find(([k]) => k === srcOn)?.[1] ?? srcOn, clear: () => pickSrc("all") }] : []),
@@ -818,6 +937,16 @@ export default function Locations() {
           </div>
         )}
       </div>
+      {deduping && (
+        <DedupeLines
+          lines={dupes}
+          onClose={() => setDeduping(false)}
+          onDone={() => {
+            nodesPoll.reload();
+            refresh();
+          }}
+        />
+      )}
       {deleting && (
         <DeleteLines
           names={deleting}
