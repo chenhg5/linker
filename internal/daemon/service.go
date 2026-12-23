@@ -233,8 +233,11 @@ type subCache struct {
 type Service struct {
 	// modeRun lets one SetMode apply at a time, outside mu; modeSeq
 	// numbers the requests, so one replaced while waiting is skipped.
-	modeRun             sync.Mutex
-	modeSeq             atomic.Uint64
+	modeRun sync.Mutex
+	modeSeq atomic.Uint64
+	// coreStarts counts the core's successful starts (reloads included),
+	// so a download through Linker cut by a reload is told apart.
+	coreStarts          atomic.Uint64
 	builtDeviceFallback map[string][]string // last build; nil with native MAC capture
 	runDeviceFallback   map[string][]string // only committed after a successful start
 	builtDeviceNetwork  string

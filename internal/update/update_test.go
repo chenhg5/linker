@@ -1,13 +1,19 @@
 package update
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -162,5 +168,137 @@ func TestDownloadGivesUpOnStall(t *testing.T) {
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Fatalf("took %v", d)
+	}
+}
+
+// A download cut short keeps its part, and the next one asks only for the
+// rest (V2EX #208: Linker reloading its core dropped an update download
+// through it, and the retry started from byte 0).
+func TestDownloadResumesAfterACut(t *testing.T) {
+	payload := bytes.Repeat([]byte("linker update "), 5000)
+	sum := sha256.Sum256(payload)
+	want := hex.EncodeToString(sum[:])
+	var cut atomic.Bool
+	cut.Store(true)
+	var ranges []string
+	var mu sync.Mutex
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		ranges = append(ranges, r.Header.Get("Range"))
+		mu.Unlock()
+		if cut.Load() {
+			// Half, then the connection drops (a reloaded core).
+			w.Header().Set("Content-Length", strconv.Itoa(len(payload)))
+			w.Write(payload[:len(payload)/2])
+			w.(http.Flusher).Flush()
+			conn, _, _ := w.(http.Hijacker).Hijack()
+			conn.Close()
+			return
+		}
+		http.ServeContent(w, r, "f", time.Time{}, bytes.NewReader(payload))
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	if _, err := Download(context.Background(), srv.Client(), srv.URL, dir, "f", want); err == nil {
+		t.Fatal("a cut download succeeded")
+	}
+	part, err := os.ReadFile(filepath.Join(dir, "f.part"))
+	if err != nil || len(part) != len(payload)/2 {
+		t.Fatalf("part kept: %d bytes, %v", len(part), err)
+	}
+
+	cut.Store(false)
+	var first, last, total int64 = -1, 0, 0
+	path, err := DownloadProgress(context.Background(), srv.Client(), srv.URL, dir, "f", want, func(done, tot int64) {
+		if first < 0 {
+			first = done
+		}
+		last, total = done, tot
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); !bytes.Equal(got, payload) {
+		t.Fatal("resumed file differs")
+	}
+	if want := []string{"", "bytes=" + strconv.Itoa(len(payload)/2) + "-"}; !slices.Equal(ranges, want) {
+		t.Fatalf("ranges asked: %q, want %q", ranges, want)
+	}
+	if first != int64(len(payload)/2) || last != int64(len(payload)) || total != int64(len(payload)) {
+		t.Fatalf("progress from %d to %d of %d", first, last, total)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "f.part")); !os.IsNotExist(err) {
+		t.Fatal("part left after success")
+	}
+}
+
+// A kept part that is not of this file (or a server that ignores Range)
+// still ends in the right file: the checksum decides, and a mismatch after
+// resuming fetches the whole file once more.
+func TestDownloadResumeFallsBackToTheWholeFile(t *testing.T) {
+	payload := bytes.Repeat([]byte("0123456789"), 3000)
+	sum := sha256.Sum256(payload)
+	want := hex.EncodeToString(sum[:])
+	for _, tc := range []struct {
+		name      string
+		honour    bool
+		part      []byte
+		wantAsked int
+	}{
+		{"wrong part, Range honoured", true, bytes.Repeat([]byte("x"), 1000), 2},
+		{"Range ignored", false, payload[:1000], 1},
+		{"part is the whole file", true, payload, 1},
+		{"part longer than the file", true, append(append([]byte{}, payload...), "junk"...), 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var asked atomic.Int32
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				asked.Add(1)
+				if !tc.honour {
+					r.Header.Del("Range")
+				}
+				http.ServeContent(w, r, "f", time.Time{}, bytes.NewReader(payload))
+			}))
+			defer srv.Close()
+			dir := t.TempDir()
+			if err := os.WriteFile(filepath.Join(dir, "f.part"), tc.part, 0o600); err != nil {
+				t.Fatal(err)
+			}
+			path, err := Download(context.Background(), srv.Client(), srv.URL, dir, "f", want)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(path); !bytes.Equal(got, payload) {
+				t.Fatal("wrong file")
+			}
+			if n := int(asked.Load()); n != tc.wantAsked {
+				t.Fatalf("asked %d times, want %d", n, tc.wantAsked)
+			}
+		})
+	}
+}
+
+// Cancelling leaves nothing to resume; parts of other files are cleared
+// when a download starts.
+func TestDownloadCancelRemovesThePart(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", "1000")
+		w.Write([]byte("some"))
+		w.(http.Flusher).Flush()
+		cancel()
+		<-r.Context().Done()
+	}))
+	defer srv.Close()
+	dir := t.TempDir()
+	old := filepath.Join(dir, "Linker_v0.1.0.dmg.part")
+	if err := os.WriteFile(old, []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Download(ctx, srv.Client(), srv.URL, dir, "f", strings.Repeat("0", 64)); err == nil {
+		t.Fatal("a cancelled download succeeded")
+	}
+	if parts, _ := filepath.Glob(filepath.Join(dir, "*.part")); len(parts) != 0 {
+		t.Fatalf("parts left: %v", parts)
 	}
 }
