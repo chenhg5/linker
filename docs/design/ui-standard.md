@@ -350,7 +350,9 @@ explaining: a menu.
 One card per group, rows separated by dividers, group headers outside the
 card (13 px medium muted, with a flag and a count, foldable). Filters live in
 one toolbar row above the list (chips, then search, then a Filters popover,
-then view toggles), and a "Shown n of N · Clear" line when filtered. Long
+then view toggles), and a "Shown n of N · Clear" line when filtered. On a
+long list the toolbar row stays at the top while the list scrolls under it: on
+the page colour, with a `line` hairline below it only then. Long
 lists render lazily.
 
 ### Empty, loading and error states
@@ -372,8 +374,11 @@ Global, so these choices wait"), `accent` (information: "Direct for now") or
 
 ### Toasts
 
-Bottom right, 320 px wide, a card with a large shadow. Success: one line,
-2.5 s. Error: red title, a 3 px `bad` left edge, the hint below, 6 s.
+Bottom right, 320 px wide, its own box (`.toast`): `panel` in light, `line` in
+dark, with a 1 px `fg`/22% ring and a deep shadow, so it stands out over
+cards. Success:
+one line, 2.5 s. Error: a red alert icon, the title in `fg`, a 3 px `bad` left
+edge, the hint below, 6 s.
 With an action (Undo): 12 s. Warning: a 3 px `warn` left edge and an ×,
 8 s; warnings of one kind are one toast ("12 override warnings") that opens
 to the list and then stays until closed. At most four show at once; older
