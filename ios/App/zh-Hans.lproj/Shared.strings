@@ -744,6 +744,8 @@
 "reason.sub.http.hint" = "检查地址是否复制完整、是否已过期；可以向服务商要一个新的。";
 "reason.sub.network" = "连不上订阅地址";
 "reason.sub.network.hint" = "检查网络和地址是否正确；有的服务商要先连上它的线路才能更新订阅。";
+"reason.sysproxy.admin" = "macOS 只允许管理员更改系统代理";
+"reason.sysproxy.admin.hint" = "可以打开「增强模式」，它不需要系统代理。也可以换用管理员账户，或在「系统设置 › 隐私与安全性 › 高级」里关掉「访问系统范围的设置需要管理员密码」。";
 "reason.sysproxy.na" = "这个系统不能自动设置系统代理";
 "reason.sysproxy.na.hint" = "请手动把 App 或浏览器的代理设为 Linker 的地址。";
 "reason.update.checksum" = "文件校验没通过";

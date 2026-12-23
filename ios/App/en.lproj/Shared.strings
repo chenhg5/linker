@@ -744,6 +744,8 @@
 "reason.sub.http.hint" = "Check that you copied the whole address and that it has not expired; your provider can give you a new one.";
 "reason.sub.network" = "Could not reach the subscription address";
 "reason.sub.network.hint" = "Check your network and the address. Some providers block updates until you are connected through one of their lines.";
+"reason.sysproxy.admin" = "macOS lets only an administrator change the system proxy";
+"reason.sysproxy.admin.hint" = "Turn on enhanced mode: it needs no system proxy. Or use an administrator account, or turn off “Require an administrator password to access system-wide settings” in System Settings › Privacy & Security › Advanced.";
 "reason.sysproxy.na" = "This system cannot set the system proxy automatically";
 "reason.sysproxy.na.hint" = "Set your apps or browser to use Linker's address yourself.";
 "reason.update.checksum" = "The file failed its integrity check";

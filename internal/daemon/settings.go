@@ -532,6 +532,7 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		s.mu.Lock()
 		if e := s.enableSystemProxy(); e != nil {
 			ch.Warnings = append(ch.Warnings, "system proxy: "+e.Error())
+			ch.SystemProxyReason = proxyReason(e)
 		}
 		s.mu.Unlock()
 	}

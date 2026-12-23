@@ -515,6 +515,7 @@ func (s *Service) RestoreBackup(req api.RestoreRequest) (result api.RestoreResul
 	if ch.Applied && s.st.SystemProxy && s.prof.Listen != oldListen {
 		if err := s.enableSystemProxy(); err != nil {
 			result.Warnings = append(result.Warnings, "The enabled system proxy could not be updated to the restored listener.")
+			result.SystemProxyReason = proxyReason(err)
 		}
 	}
 	if applyErr != nil {
