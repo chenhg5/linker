@@ -45,3 +45,15 @@ func TestMachineKind(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// The variants download nothing of their own: they run the official sing-box.
+func TestVariantsFetchTheOfficialSingBox(t *testing.T) {
+	for _, c := range []string{"sing-box", "sing-box-nofp", "sing-box-nosniff", "sing-box-bare"} {
+		if got := pinName(c); got != "sing-box" {
+			t.Fatalf("%s fetches %s", c, got)
+		}
+	}
+	if got := pinName("mihomo"); got != "mihomo" {
+		t.Fatalf("mihomo fetches %s", got)
+	}
+}

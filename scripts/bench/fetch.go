@@ -70,7 +70,7 @@ func cmdFetch(args []string) error {
 	want := map[string]bool{"sing-box": true}
 	for _, c := range strings.Split(*clients, ",") {
 		if c = strings.TrimSpace(c); c != "" && c != "linker" {
-			want[c] = true
+			want[pinName(c)] = true
 		}
 	}
 	for name := range want {
@@ -83,6 +83,16 @@ func cmdFetch(args []string) error {
 		}
 	}
 	return nil
+}
+
+// pinName is the cores.json entry a client runs: the sing-box variants
+// (sing-box-nofp, ...) are the official sing-box with another config.
+func pinName(client string) string {
+	switch client {
+	case "sing-box-nofp", "sing-box-nosniff", "sing-box-bare":
+		return "sing-box"
+	}
+	return client
 }
 
 func fetchOne(cache, name string, p pin) error {
