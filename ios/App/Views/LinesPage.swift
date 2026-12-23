@@ -57,6 +57,10 @@ struct LinesView: View {
     private var subGroups: [String] { choices.filter { groupNames.contains($0) } }
     private var members: [String] { choices.filter { !groupNames.contains($0) } }
 
+    /// Without an automatic group, one can be added; it needs lines to pick from
+    /// (an imported Clash config often has none, as on the desktop).
+    private var offerAuto: Bool { auto == nil && group != nil && members.count >= 2 }
+
     private var all: [Row] {
         let nicks = model.status?.nicknames ?? [:]
         return members.map { m in
@@ -361,22 +365,27 @@ struct LinesView: View {
             .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
             .card(padding: 0)
         }
-        if let auto {
-            ChoiceCard(icon: "sparkles", title: Words.ui("home.auto"), detail: Words.ui("loc.autoBody"), on: group?.selected == auto, large: true)
-                .onTapGesture { model.choose(auto) }
-        } else if group != nil, members.count >= 2 {
-            // No automatic member (an imported Clash config often has
-            // none): offer one, as the desktop's Lines page does.
-            AddAutoCard(busy: model.busy) { model.addAutoGroup() }
-        }
-        ForEach(subGroups, id: \.self) { name in
-            let g = model.status?.groups?.first { $0.name == name }
-            let using = g.flatMap { ($0.now?.isEmpty == false ? $0.now : nil) ?? ($0.selected.isEmpty ? nil : $0.selected) }
-            let nick = using.flatMap { model.status?.nicknames?[$0] } ?? using
-            ChoiceCard(icon: "square.stack.3d.up", title: name,
-                       detail: Words.ui("loc.groupChoice") + (nick.map { " · " + Words.ui("loc.groupUsing", ["name": $0]) } ?? ""),
-                       on: group?.selected == name, large: false)
-                .onTapGesture { model.choose(name) }
+        if auto != nil || offerAuto || !subGroups.isEmpty {
+            VStack(spacing: 0) {
+                if let auto {
+                    ChoiceRow(icon: "sparkles", title: Words.ui("home.auto"), detail: Words.ui("loc.autoBody"), on: group?.selected == auto)
+                        .onTapGesture { model.choose(auto) }
+                } else if offerAuto {
+                    ChoiceRow(icon: "sparkles", title: Words.ui("home.auto"), detail: Words.ui("loc.autoBody"), add: model.addAutoGroup)
+                }
+                ForEach(Array(subGroups.enumerated()), id: \.element) { i, name in
+                    if i > 0 || auto != nil || offerAuto { Divider().overlay(Palette.line).padding(.leading, 58) }
+                    let g = model.status?.groups?.first { $0.name == name }
+                    let using = g.flatMap { ($0.now?.isEmpty == false ? $0.now : nil) ?? ($0.selected.isEmpty ? nil : $0.selected) }
+                    let nick = using.flatMap { model.status?.nicknames?[$0] } ?? using
+                    ChoiceRow(icon: "square.stack.3d.up", title: name,
+                              detail: Words.ui("loc.groupChoice") + (nick.map { " · " + Words.ui("loc.groupUsing", ["name": $0]) } ?? ""),
+                              on: group?.selected == name)
+                        .onTapGesture { model.choose(name) }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
+            .card(padding: 0)
         }
     }
 
@@ -570,82 +579,64 @@ private struct LineCard: View {
     }
 }
 
-/// A choice above the list (Auto, a nested group), ringed when chosen.
-private struct ChoiceCard: View {
+/// A choice above the list (Auto, a nested group), as a row like a line's:
+/// chosen, it has the same tint and bar. With add it is the offer to add an
+/// automatic group, and only its button acts.
+private struct ChoiceRow: View {
+    @EnvironmentObject private var model: AppModel
+    @Environment(\.linkerAccent) private var accent
     let icon: String
     let title: String
     let detail: String
-    let on: Bool
-    let large: Bool
-
-    @Environment(\.linkerAccent) private var accent
-    @Environment(\.displayScale) private var scale
+    var on = false
+    var add: (() -> Void)?
 
     var body: some View {
+        if let add {
+            HStack(spacing: Space.m) {
+                label.accessibilityElement(children: .combine)
+                Button(Words.ui("loc.autoAdd"), action: add)
+                    .buttonStyle(.bordered)
+                    .disabled(model.busy)
+                    .accessibilityLabel(Words.ui("loc.autoAddLabel"))
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Space.m - 1)
+        } else {
+            HStack(spacing: Space.m) {
+                label
+                if on {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.title3)
+                        .foregroundStyle(accent.color)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, Space.m - 1)
+            .background(on ? accent.color.opacity(0.08) : Color.clear)
+            .overlay(alignment: .leading) {
+                if on { Rectangle().fill(accent.color).frame(width: 3) }
+            }
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+        }
+    }
+
+    private var label: some View {
         HStack(spacing: Space.m) {
             Image(systemName: icon)
-                .font(large ? .body.weight(.medium) : .subheadline)
-                .foregroundStyle(large ? accent.ink : Palette.muted)
-                .frame(width: large ? 38 : 32, height: large ? 38 : 32)
-                .background((large ? accent.color.opacity(0.14) : Palette.fg.opacity(0.06)),
-                            in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(large ? .lkHeadline : .lkBodyEmphasis)
-                    .foregroundStyle(Palette.fg)
-                    .lineLimit(1)
-                Text(detail).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(2)
-            }
-            Spacer(minLength: 0)
-            Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                .font(.title3)
-                .foregroundStyle(on ? accent.color : Palette.line)
-                .accessibilityHidden(true)
-        }
-        .padding(large ? 14 : Space.m)
-        .background(Palette.panel, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
-        .background {
-            if on {
-                RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(accent.color.opacity(0.08))
-            }
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: Radius.card, style: .continuous)
-                .strokeBorder(on ? accent.color : Palette.line, lineWidth: on ? 1.5 : 1 / scale)
-        }
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-    }
-}
-
-/// "Auto (fastest)" with Add, for a main group without an automatic
-/// member (the desktop's data-auto-add card).
-private struct AddAutoCard: View {
-    let busy: Bool
-    let add: () -> Void
-
-    var body: some View {
-        HStack(spacing: Space.m) {
-            Image(systemName: "sparkles")
-                .font(.body.weight(.medium))
+                .font(.subheadline)
                 .foregroundStyle(Palette.muted)
-                .frame(width: 38, height: 38)
-                .background(Palette.fg.opacity(0.06), in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
-                .accessibilityHidden(true)
+                .frame(width: 30, height: 30)
+                .background(Palette.fg.opacity(0.06), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
-                Text(Words.ui("home.auto")).font(.lkHeadline).foregroundStyle(Palette.fg)
-                Text(Words.ui("loc.autoBody")).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(2)
+                Text(title).font(.lkBodyEmphasis).foregroundStyle(Palette.fg).lineLimit(1)
+                Text(detail).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(add == nil ? 1 : 2)
             }
             Spacer(minLength: 0)
-            Button(Words.ui("loc.autoAdd"), action: add)
-                .buttonStyle(SecondaryButtonStyle())
-                .fixedSize()
-                .disabled(busy)
-                .accessibilityLabel(Words.ui("loc.autoAddLabel"))
         }
-        .padding(14)
-        .card(padding: 0)
     }
 }
 
