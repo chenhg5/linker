@@ -253,14 +253,37 @@ func (s *Service) Apps() api.AppList {
 	type procRule struct {
 		at     int
 		policy string
+		value  string
 	}
 	gone := s.goneLines()
 	procs := map[string]procRule{}
+	var procOrder []string
 	for i, line := range s.prof.Rules {
 		if r, err := profile.ParseRule(line); err == nil && r.Type == profile.RuleProcessName {
 			k := strings.ToLower(r.Value)
 			if _, seen := procs[k]; !seen {
-				procs[k] = procRule{i, r.Policy}
+				procs[k] = procRule{i, r.Policy, r.Value}
+				procOrder = append(procOrder, k)
+			}
+		}
+	}
+	if s.platform == PlatformAndroid {
+		// Apps are only known once they connect, and that list starts
+		// empty on every start. On Android the phone lists every installed
+		// app itself and takes its route from here, so an app with a
+		// choice of its own but no connection yet since Linker started
+		// would show "Home choice" while its rule still applies (V2EX).
+		// List it by its package, with that rule.
+		listed := map[string]bool{}
+		for _, a := range out {
+			for _, m := range a.Matches {
+				listed[strings.ToLower(m)] = true
+			}
+		}
+		for _, k := range procOrder {
+			if !listed[k] {
+				v := procs[k].value
+				out = append(out, api.AppInfo{Name: v, Match: v, Matches: []string{v}})
 			}
 		}
 	}
