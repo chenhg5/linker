@@ -1859,6 +1859,80 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Sites: the AI tools menu shows which lines work with the AI services, and checks only when asked", async () => {
+      const asked = [];
+      let empty = false;
+      const check = (route) => {
+        const q = route.request().postDataJSON();
+        asked.push(q);
+        // Answered here: nothing is checked for real.
+        return route.fulfill({ json: { results: {}, checked: 0, pending: q.dry_run ? { "Tokyo 01": ["chatgpt"] } : undefined } });
+      };
+      const cached = async (route) => {
+        const res = await route.fetch();
+        const st = await res.json();
+        await route.fulfill({ response: res, json: empty ? { ...st, results: {} } : st });
+      };
+      await page.route("**/v1/unlock/check", check);
+      await page.route("**/v1/unlock", cached);
+      const theme = (v) => page.evaluate((x) => (x ? document.documentElement.setAttribute("data-theme", x) : document.documentElement.removeAttribute("data-theme")), v);
+      const was = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      const menu = page.locator("main [role=menu]");
+      const row = (name) => page.locator("main .card > div", { has: page.locator(".truncate", { hasText: name }) }).first();
+      const open = async (name) => {
+        await row(name).locator("button[aria-haspopup=menu]").click();
+        await menu.waitFor();
+      };
+      const shoot = async (name) => {
+        for (const v of ["light", "dark"]) {
+          await theme(v);
+          await sleep(200);
+          await page.screenshot({ path: path.join(shots, `${name}-${v}.png`) });
+        }
+        await theme(was);
+      };
+      try {
+        await go("sites");
+        await open("AI tools");
+        // US West works with Claude, Tokyo 01 only with ChatGPT: only the AI
+        // services show, not Netflix.
+        const claude = menu.locator('[role=menuitem][title^="US West"] [data-unlock-tag="claude"]');
+        await claude.waitFor({ timeout: 8000 });
+        if ((await claude.getAttribute("data-unlock-status")) !== "available") throw new Error("US West's Claude tag");
+        if ((await menu.locator('[role=menuitem][title^="Tokyo 01"] [data-unlock-tag="claude"]').getAttribute("data-unlock-status")) !== "blocked") throw new Error("Tokyo 01's Claude tag");
+        if (await menu.locator('[data-unlock-tag="netflix"]').count()) throw new Error("a streaming service in the AI tools menu");
+        if (await menu.locator("[data-line-checks]").count()) throw new Error("offers a check although there are results");
+        await shoot("sites-ai-lines");
+        await page.keyboard.press("Escape");
+        // Another row's menu says nothing about services.
+        await open("Video and music");
+        if (await menu.locator("[data-unlock-tags], [data-line-checks]").count()) throw new Error("service checks in another category's menu");
+        await page.keyboard.press("Escape");
+        // Nothing cached: an offer, and no request before the click.
+        empty = true;
+        await go("sites");
+        await page.reload();
+        await page.waitForSelector("main h1");
+        await open("AI tools");
+        const offer = menu.locator('[data-line-checks="none"]');
+        await offer.waitFor({ timeout: 8000 });
+        if (!(await offer.innerText()).includes("ChatGPT, Claude, Gemini")) throw new Error(`offer: ${await offer.innerText()}`);
+        await shoot("sites-ai-check");
+        await sleep(500);
+        if (asked.length) throw new Error("opening the menu asked for a check");
+        await offer.locator("[data-line-checks-start]").click();
+        await until(() => asked.length === 2, "the check asked for");
+        if (asked[1].dry_run || asked[1].targets.join() !== "chatgpt,claude,gemini" || !asked[1].nodes.includes("Tokyo 01")) throw new Error(`asked ${JSON.stringify(asked[1])}`);
+        const found = await overflow(page);
+        if (found.length) throw new Error(found.join("; "));
+      } finally {
+        await theme(was);
+        await page.keyboard.press("Escape");
+        await page.unroute("**/v1/unlock/check", check);
+        await page.unroute("**/v1/unlock", cached);
+      }
+    });
+
     await step(page, problems, shots, "Policy groups: Check services beside Test speed, results as tags on members (#316)", async () => {
       // The fixture's results show on the AI group's members; its Check
       // services asks for the group's lines (answered here, so nothing is

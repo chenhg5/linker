@@ -2337,6 +2337,9 @@ const en = {
   "unl.cause.helper": "enhanced mode's core could not make the check: update Linker",
   "unl.cause.other": "another error",
   "unl.listSep": ", ",
+  "unl.pick.none": "Not checked yet: which lines work with {services}. Linker can ask them through your {n, plural, one {# line} other {# lines}}; they see the line's address and a plain browser request.",
+  "unl.pick.first": "Not checked yet: which lines work with {services}. Linker can ask them through the first {n} of your lines; they see the line's address and a plain browser request.",
+  "unl.pick.check": "Check now",
 };
 
 export type Key = keyof typeof en;
@@ -4675,6 +4678,9 @@ const zh: Record<Key, string> = {
   "unl.cause.helper": "增强模式的核心无法进行检测：请更新 Linker",
   "unl.cause.other": "其他错误",
   "unl.listSep": "、",
+  "unl.pick.none": "还没检测哪些线路能用 {services}。Linker 可以通过你的 {n} 条线路询问它们，对方只看到线路的地址和一个普通的浏览器请求。",
+  "unl.pick.first": "还没检测哪些线路能用 {services}。Linker 可以通过前 {n} 条线路询问它们，对方只看到线路的地址和一个普通的浏览器请求。",
+  "unl.pick.check": "现在检测",
 };
 
 // Traditional Chinese, in the words Taiwan uses (docs/terminology.md).
@@ -7012,6 +7018,9 @@ const zhTW: Record<Key, string> = {
   "unl.cause.helper": "增強模式的核心無法進行檢測：請更新 Linker",
   "unl.cause.other": "其他錯誤",
   "unl.listSep": "、",
+  "unl.pick.none": "還沒檢測哪些線路能用 {services}。Linker 可以透過你的 {n} 條線路詢問它們，對方只看到線路的位址和一個普通的瀏覽器請求。",
+  "unl.pick.first": "還沒檢測哪些線路能用 {services}。Linker 可以透過前 {n} 條線路詢問它們，對方只看到線路的位址和一個普通的瀏覽器請求。",
+  "unl.pick.check": "現在檢測",
 };
 
 export type Lang = "en" | "zh" | "zh-TW";

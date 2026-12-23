@@ -40,6 +40,11 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
 - Lines: the Automatic (fastest) row, offered and added, then chosen: no
   taller than a line's row and its outline not cut off at the top, in Chinese
   and English (`lines-auto-chosen-*.png`).
+- Sites: the AI tools line menu shows the last ChatGPT, Claude and Gemini
+  checks under each line, other categories' menus do not; with no result it
+  offers a check and sends no request before the click (the check's answer is
+  a stand-in). `sites-ai-lines-*.png` and `sites-ai-check-*.png` are always
+  kept.
 - Home's status chips (IPv6, LAN access, DNS) open Settings at their row,
   scrolled into view, opened out of the folded Advanced section and
   flashing; turning IPv6 off shows as Off on Home.
