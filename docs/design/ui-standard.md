@@ -350,7 +350,9 @@ explaining: a menu.
 One card per group, rows separated by dividers, group headers outside the
 card (13 px medium muted, with a flag and a count, foldable). Filters live in
 one toolbar row above the list (chips, then search, then a Filters popover,
-then view toggles), and a "Shown n of N · Clear" line when filtered. Long
+then view toggles), and a "Shown n of N · Clear" line when filtered. On a
+long list the toolbar row stays at the top while the list scrolls under it: on
+the page colour, with a `line` hairline below it only then. Long
 lists render lazily.
 
 ### Empty, loading and error states
