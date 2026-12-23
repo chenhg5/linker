@@ -8,8 +8,9 @@
 - **Android:** [`Linker_v0.7.4_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.4/Linker_v0.7.4_android_arm64-v8a.apk)
 - **All files:** `Linker_v0.7.4_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.4_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.4_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.4_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.4_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.4_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.4_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
 
-This release fixes how the Android Apps page shows an app's own route.
+This release fixes lines that seemed to vanish when the main policy group was made automatic, and how the Android Apps page shows an app's own route.
 
+- **Lines no longer vanish when the main group is made automatic:** changing the main group (Proxy by default) to automatic on the Policy groups page left the Lines page, Home and the tray with no group to choose a line in, so the Lines page showed no lines at all, although they were all still there. Adding the subscription again said its name was taken, and under a new name its lines still did not show. "Automatic" could also send everything directly, since the group's DIRECT member often answered the speed test first. Now the main group keeps its list of lines and an automatic group inside it, without DIRECT, picks the line until you choose one. If this already happened to you, the Lines page says your lines are all still there: click **Show my lines**.
 - **Android: an app's own route shows after a restart:** after Linker restarted, an app you had sent through a line of its own showed "Home choice" on the Apps page until it connected again, although its route still applied. It now shows its route straight away.
 
 **中文**
@@ -20,8 +21,9 @@ This release fixes how the Android Apps page shows an app's own route.
 - **安卓：** [`Linker_v0.7.4_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.4/Linker_v0.7.4_android_arm64-v8a.apk)
 - **全部文件：** `Linker_v0.7.4_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.4_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.4_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.4_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.4_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.4_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.4_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
 
-这一版修正安卓应用页显示应用单独线路的问题。
+这一版修正把主策略组改成「自动」后线路像是不见了的问题，以及安卓应用页显示应用单独线路的问题。
 
+- **主组改成自动后线路不再「消失」：** 在「策略组」页把主组（默认叫 Proxy）改成自动后，线路页、首页和托盘找不到可以选线路的组，线路页一条线路都不显示，其实线路都还在。再添加同一个订阅会提示名称已存在，换个名字加进来也还是看不到。「自动」还可能让流量全部直连，因为组里的 DIRECT 测速往往最快。现在主组保留线路列表，由里面一个不含 DIRECT 的自动组来选线路，你随时可以手动选。已经遇到这个问题的，线路页会提示「你的线路都还在」，点「恢复线路列表」即可。
 - **安卓：重启后照常显示应用的单独线路：** Linker 重启后，单独选过线路的应用在重新联网之前，应用页会显示成「跟首页」，其实它的线路一直有效。现在重启后马上显示原来的选择。
 
 ## v0.7.3
