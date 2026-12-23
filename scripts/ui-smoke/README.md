@@ -45,6 +45,10 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   offers a check and sends no request before the click (the check's answer is
   a stand-in). `sites-ai-lines-*.png` and `sites-ai-check-*.png` are always
   kept.
+- Apps: with Magpie on the computer (made up), one click gives it a listener
+  of its own on the AI tools route; its address is copied, its line changed
+  and the port removed from the same card. `apps-magpie-offer-*.png` and
+  `apps-magpie-port-*.png` are always kept.
 - Home's status chips (IPv6, LAN access, DNS) open Settings at their row,
   scrolled into view, opened out of the folded Advanced section and
   flashing; turning IPv6 off shows as Off on Home.
