@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gofrs/uuid/v5"
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/urltest"
@@ -203,7 +204,7 @@ func (c *Core) Start(config []byte) error {
 	b.Router().AppendTracker(totals)
 	// After totals: notes why connections failed and where direct ones went.
 	notes := newConnNotes()
-	b.Router().AppendTracker(&noteTracker{notes: notes, owner: owner})
+	b.Router().AppendTracker(&noteTracker{notes: notes, owner: owner, open: func(id uuid.UUID) bool { return totals.Connection(id) != nil }})
 	// Last: listeners' speed limits wrap what the others hand on.
 	c.limits.setAll(lims)
 	b.Router().AppendTracker(&limitTracker{limits: c.limits})

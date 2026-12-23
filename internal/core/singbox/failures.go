@@ -101,12 +101,19 @@ func (n *connNotes) apply(c *core.Connection, id uuid.UUID) {
 type noteTracker struct {
 	notes *connNotes
 	owner *ownerLookup // nil: no app lookup after routing
+	// open reports whether a connection is still open (the first
+	// tracker's list), so a lookup can skip one that closed meanwhile.
+	open func(uuid.UUID) bool
 }
 
 // lookOwner queues the lookup of the app behind connection id, when
 // sing-box routed it without looking (ownerLookup).
 func (t *noteTracker) lookOwner(id uuid.UUID, md adapter.InboundContext) {
-	t.owner.later(md, func(path string) {
+	var open func() bool
+	if t.open != nil {
+		open = func() bool { return t.open(id) }
+	}
+	t.owner.later(md, open, func(path string) {
 		t.notes.update(id, func(n *connNote) { n.process = path })
 	})
 }

@@ -21,9 +21,11 @@ import (
 // come a moment later: ownerLookup looks it up after routing, on its own
 // goroutine, and notes it with the connection (connNote.process).
 //
-// Lookups queued while one runs are done together, so under load one
-// table read covers many (sing-box's searchers keep the last read briefly:
-// Linux for a second, macOS for 200 ms; Windows reads it each time). A full queue drops lookups rather
+// Under load, lookups start at most every ownerGap and are done together:
+// one table read then covers the batch (sing-box's searchers keep the last
+// read briefly: Linux for a second, macOS for 200 ms; Windows reads it
+// each time). A connection that closed meanwhile is skipped: its socket is
+// gone, and missing it would only read the table again. A full queue drops lookups rather
 // than slow connections down; those connections show no app.
 type ownerLookup struct {
 	searcher process.Searcher
@@ -43,11 +45,16 @@ type ownerLookup struct {
 type ownerJob struct {
 	network  string
 	src, dst netip.AddrPort
+	open     func() bool // whether the connection is still open
 	set      func(path string)
 }
 
 // ownerQueue is how many lookups may wait.
 const ownerQueue = 1024
+
+// ownerGap is the least time between the starts of two batches of
+// lookups. A lookup that comes after a quiet moment starts at once.
+var ownerGap = 100 * time.Millisecond
 
 // newOwnerLookup returns a running lookup, or nil where the system has no
 // way to name a connection's app.
@@ -73,11 +80,36 @@ func (o *ownerLookup) Close() {
 
 func (o *ownerLookup) run() {
 	defer close(o.done)
+	var last time.Time
 	for {
+		var j ownerJob
 		select {
 		case <-o.stop:
 			return
-		case j := <-o.jobs:
+		case j = <-o.jobs:
+		}
+		if wait := ownerGap - time.Since(last); wait > 0 {
+			select {
+			case <-o.stop:
+				return
+			case <-time.After(wait):
+			}
+		}
+		last = time.Now()
+		batch := []ownerJob{j}
+	more:
+		for len(batch) < ownerQueue {
+			select {
+			case j := <-o.jobs:
+				batch = append(batch, j)
+			default:
+				break more
+			}
+		}
+		for _, j := range batch {
+			if j.open != nil && !j.open() {
+				continue
+			}
 			if path := o.find(j.network, j.src, j.dst); path != "" {
 				j.set(path)
 			}
@@ -85,10 +117,11 @@ func (o *ownerLookup) run() {
 	}
 }
 
-// later queues a lookup of md's app; set gets the path when it is found.
+// later queues a lookup of md's app; set gets the path when it is found,
+// unless open (when set) says the connection closed before its turn.
 // md is skipped when sing-box looked it up already, or its source is not
 // on this computer (another device, through allow_lan or the gateway).
-func (o *ownerLookup) later(md adapter.InboundContext, set func(path string)) {
+func (o *ownerLookup) later(md adapter.InboundContext, open func() bool, set func(path string)) {
 	if o == nil || md.ProcessInfo != nil || o.routerLooks() {
 		return
 	}
@@ -97,7 +130,7 @@ func (o *ownerLookup) later(md adapter.InboundContext, set func(path string)) {
 		return
 	}
 	select {
-	case o.jobs <- ownerJob{network: network, src: src, dst: dst, set: set}:
+	case o.jobs <- ownerJob{network: network, src: src, dst: dst, open: open, set: set}:
 	default:
 	}
 }

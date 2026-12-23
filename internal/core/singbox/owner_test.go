@@ -2,15 +2,21 @@ package singbox
 
 import (
 	"bufio"
+	"context"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
+
+	"github.com/sagernet/sing-box/adapter"
+	M "github.com/sagernet/sing/common/metadata"
 )
 
 // TestAppNamedAfterRouting: without a rule that needs the app, sing-box
@@ -114,4 +120,91 @@ func TestAppNamedAfterRouting(t *testing.T) {
 			}
 		})
 	}
+}
+
+// countingSearcher names every socket "app" and counts its lookups and
+// when each batch began.
+type countingSearcher struct {
+	mu    sync.Mutex
+	calls []time.Time
+}
+
+func (s *countingSearcher) FindProcessInfo(context.Context, string, netip.AddrPort, netip.AddrPort) (*adapter.ConnectionOwner, error) {
+	s.mu.Lock()
+	s.calls = append(s.calls, time.Now())
+	s.mu.Unlock()
+	return &adapter.ConnectionOwner{ProcessPath: "/bin/app"}, nil
+}
+func (s *countingSearcher) ResetCache()  {}
+func (s *countingSearcher) Close() error { return nil }
+
+// TestOwnerLookupBatches: a lookup after a quiet moment starts at once;
+// lookups that come while one ran wait for ownerGap and go together;
+// connections closed by their turn are not looked up.
+func TestOwnerLookupBatches(t *testing.T) {
+	defer func(d time.Duration) { ownerGap = d }(ownerGap)
+	ownerGap = 300 * time.Millisecond
+	s := &countingSearcher{}
+	o := &ownerLookup{searcher: s, routerLooks: func() bool { return false }, jobs: make(chan ownerJob, ownerQueue), stop: make(chan struct{}), done: make(chan struct{})}
+	go o.run()
+	defer o.Close()
+
+	var mu sync.Mutex
+	named := map[int]string{}
+	md := adapter.InboundContext{Network: "tcp", Source: M.ParseSocksaddrHostPort("127.0.0.1", 40000)}
+	add := func(i int, open bool) {
+		o.later(md, func() bool { return open }, func(p string) {
+			mu.Lock()
+			named[i] = p
+			mu.Unlock()
+		})
+	}
+	start := time.Now()
+	add(0, true)
+	waitFor := func(n int) {
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			s.mu.Lock()
+			got := len(s.calls)
+			s.mu.Unlock()
+			if got >= n {
+				return
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		t.Fatalf("lookups: want %d", n)
+	}
+	waitFor(1)
+	s.mu.Lock()
+	first := s.calls[0]
+	s.mu.Unlock()
+	if d := first.Sub(start); d > ownerGap/2 {
+		t.Fatalf("the first lookup waited %v", d)
+	}
+	for i := 1; i <= 5; i++ {
+		add(i, i != 3) // the third closed before its turn
+	}
+	waitFor(5)
+	time.Sleep(50 * time.Millisecond)
+	s.mu.Lock()
+	calls := append([]time.Time(nil), s.calls...)
+	s.mu.Unlock()
+	if len(calls) != 5 {
+		t.Fatalf("%d lookups, want 5 (one skipped as closed)", len(calls))
+	}
+	if gap := calls[1].Sub(calls[0]); gap < ownerGap*8/10 {
+		t.Fatalf("the second batch began %v after the first, want at least %v", gap, ownerGap)
+	}
+	if spread := calls[4].Sub(calls[1]); spread > ownerGap/2 {
+		t.Fatalf("one batch spread over %v", spread)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if named[3] != "" || named[5] != "/bin/app" || len(named) != 5 {
+		t.Fatalf("named: %v", named)
+	}
+
+	// Another computer's connection (allow_lan) is not looked up.
+	o.later(adapter.InboundContext{Network: "tcp", Source: M.ParseSocksaddrHostPort("192.0.2.7", 40000)}, nil, func(string) { t.Error("looked up another device's connection") })
+	time.Sleep(ownerGap + 100*time.Millisecond)
 }
