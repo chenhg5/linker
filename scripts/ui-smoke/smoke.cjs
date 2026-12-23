@@ -944,7 +944,15 @@ async function interactions(browser, base, api, shots) {
         await card.locator("[data-magpie-remove]").click();
         await until(async () => !(await own()), "the port removed");
         await card.locator("[data-magpie-add]").waitFor({ timeout: 8000 });
+        // The offer closes and stays closed after a reload.
+        await card.locator("[data-magpie-close]").click();
+        await card.waitFor({ state: "detached", timeout: 8000 });
+        await page.reload();
+        await page.locator("main").waitFor();
+        await page.waitForTimeout(1500);
+        if (await page.locator("main [data-magpie]").count()) throw new Error("the closed Magpie card came back after a reload");
       } finally {
+        await page.evaluate(() => localStorage.removeItem("linker.magpie.hidden"));
         await theme(was);
         await page.unroute(endpoint);
         await page.unroute("**/v1/sites", sites);

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, Trash2 } from "lucide-react";
+import { Copy, Trash2, X } from "lucide-react";
 import { api, type Change, type Magpie } from "../api";
 import { copyText } from "../clipboard";
 import { changeText } from "../errors";
@@ -7,15 +7,19 @@ import { useT } from "../i18n";
 import { mainGroup } from "../simple";
 import { useApp } from "../state";
 import type { Line } from "../pages/Apps";
+import { useStored } from "./filters";
 import { useToast } from "./ui";
 
 // MagpieCard: Magpie connects to every AI provider itself, so it gets a
 // proxy port of its own (the listener "magpie") in one click, with the
 // address to paste into Magpie. Linker does not touch Magpie's settings.
+// The offer can be closed: it stays hidden in this browser until a port
+// exists (made with the CLI, say), which always shows.
 export function MagpieCard({ magpie, lines, groups, onChanged }: { magpie: Magpie; lines: Line[]; groups: string[]; onChanged: () => void }) {
   const { t } = useT();
   const toast = useToast();
   const { status, refresh } = useApp();
+  const [hidden, setHidden] = useStored("linker.magpie.hidden", "", (v) => v === "" || v === "1");
   const [busy, setBusy] = useState(false);
   const [picked, setPicked] = useState<string>();
   // Where the AI tools row of the Sites page goes, if it has a route.
@@ -59,9 +63,21 @@ export function MagpieCard({ magpie, lines, groups, onChanged }: { magpie: Magpi
   };
   const choose = (v: string) => (l ? run(() => api.setListener({ ...l, policy: v, rules: undefined })) : setPicked(v));
 
+  if (!l && hidden === "1") return null;
   return (
     <section className="card space-y-3 px-5 py-4" aria-label="Magpie" data-magpie={l ? "on" : "off"}>
-      <div>
+      <div className="relative pr-8">
+        {!l && (
+          <button
+            className="btn-ghost absolute -right-2 -top-1 p-1.5"
+            aria-label={t("common.close")}
+            title={t("common.close")}
+            onClick={() => setHidden("1")}
+            data-magpie-close
+          >
+            <X size={14} />
+          </button>
+        )}
         <h2 className="text-[14px] font-medium">{l ? t("mag.titleOn") : t("mag.title")}</h2>
         <p className="mt-0.5 text-[12px] leading-relaxed text-muted">{l ? t("mag.hintOn") : t("mag.hint")}</p>
       </div>
