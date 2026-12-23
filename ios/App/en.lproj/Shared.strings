@@ -164,6 +164,7 @@
 "chg.gateway.off" = "Router mode off: LAN devices are no longer taken";
 "chg.gateway.on" = "Router mode on: Linker takes the traffic of every device on {interfaces}";
 "chg.group.auto_added" = "Automatic group {name} added to {group}";
+"chg.group.main_auto" = "{group} now picks its line by itself, with {name}";
 "chg.group.removed" = "Policy group {name} removed";
 "chg.group.renamed" = "Policy group {name} renamed to {to}";
 "chg.group.selected" = "{group} now uses {member}";
@@ -358,6 +359,9 @@
 "loc.linesTitle" = "Which lines to use";
 "loc.locate" = "Show in list";
 "loc.locateCurrent" = "Show the current line: {name}";
+"loc.lostAction" = "Show my lines";
+"loc.lostBody" = "The group you choose lines in was made automatic, so there is nothing to choose from on this page. Bring the list back: Linker keeps picking a line by itself until you choose one.";
+"loc.lostTitle" = "Your lines are all still here";
 "loc.manual" = "Added by hand";
 "loc.measured" = "Checked from its real exit IP";
 "loc.missingCreds" = "Missing credentials";

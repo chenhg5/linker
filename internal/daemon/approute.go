@@ -226,16 +226,8 @@ func groupChoice(p *profile.Profile, name string) (string, error) {
 	return name, nil
 }
 
-// mainGroupOf is the main group: the first select group that is not an
-// automatic or per-app one (what the home page picks).
-func mainGroupOf(p *profile.Profile) string {
-	for _, g := range p.Groups {
-		if g.Type == profile.GroupSelect {
-			return g.Name
-		}
-	}
-	return ""
-}
+// mainGroupOf is the main group (what the home page picks).
+func mainGroupOf(p *profile.Profile) string { return p.MainGroup() }
 
 // appGroupName is the group an app's choice lives in.
 func appGroupName(app string) string { return "App: " + app }

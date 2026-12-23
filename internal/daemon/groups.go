@@ -17,7 +17,8 @@ var groupTypes = []string{profile.GroupSelect, profile.GroupURLTest, profile.Gro
 // agents can build groups (load balancing included) without editing the
 // profile YAML. With OldName it renames that group, and what names it
 // follows. The profile's checks apply (members must exist, no loops), and
-// a recovery point is saved first.
+// a recovery point is saved first. Making the main group automatic keeps
+// it a select group on an automatic one inside it (autoInMain).
 func (s *Service) SetGroup(req api.GroupSet) (api.Change, error) {
 	g := req.Group
 	g.Name = strings.TrimSpace(g.Name)
@@ -38,20 +39,136 @@ func (s *Service) SetGroup(req api.GroupSet) (api.Change, error) {
 	if old := strings.TrimSpace(req.OldName); old != "" && old != g.Name {
 		return s.renameGroup(old, g, req.DryRun)
 	}
-	return s.ChangeProfileWithBackup(sum(api.SumGroupSet, "group %s set", "name", g.Name), req.DryRun, func(p *profile.Profile) error {
-		if err := notNode(p, g.Name); err != nil {
-			return err
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	p := s.prof.Clone()
+	if err := notNode(p, g.Name); err != nil {
+		return api.Change{}, err
+	}
+	if slices.Contains(g.Proxies, g.Name) {
+		return api.Change{}, errorf(api.CodeInvalid, "", "group %q cannot contain itself", g.Name)
+	}
+	i := slices.IndexFunc(p.Groups, func(x profile.Group) bool { return x.Name == g.Name })
+	if i >= 0 && g.Type != profile.GroupSelect && mainGroupOf(p) == g.Name {
+		p.Groups[i] = g
+		return s.applyMainAuto(p, i, "", req.DryRun)
+	}
+	if i >= 0 {
+		p.Groups[i] = g
+	} else {
+		p.Groups = append(p.Groups, g)
+	}
+	sm := sum(api.SumGroupSet, "group %s set", "name", g.Name)
+	return s.applyConfig(p, req.DryRun, sm, sm.text)
+}
+
+// autoInMain turns group i of p, which is automatic, into a select group
+// with an automatic group inside, and returns that one's name. The home
+// page, the Lines page and the tray choose a line in the main group, the
+// first select group: were it automatic itself, there would be none, and
+// the Lines page would show no lines at all. The automatic group takes
+// the type, the test settings and the members, but not DIRECT or REJECT:
+// DIRECT often answers a speed test first, and everything would go out
+// directly. An automatic group already among the members is used when no
+// test settings were given.
+func (s *Service) autoInMain(p *profile.Profile, i int, name string) (string, error) {
+	g := p.Groups[i]
+	main := profile.Group{Name: g.Name, Type: profile.GroupSelect, Proxies: g.Proxies, Use: g.Use, Filter: g.Filter, IncludeAll: g.IncludeAll, Country: g.Country}
+	if g.URL == "" && g.Interval == "" && g.Tolerance == 0 && g.Timeout == 0 && g.Strategy == "" {
+		for _, m := range g.Proxies {
+			if slices.ContainsFunc(p.Groups, func(x profile.Group) bool {
+				return x.Name == m && (x.Type == g.Type || g.Type == profile.GroupURLTest && x.Type == profile.GroupSmart)
+			}) {
+				p.Groups[i] = main
+				return m, nil
+			}
 		}
-		if slices.Contains(g.Proxies, g.Name) {
-			return errorf(api.CodeInvalid, "", "group %q cannot contain itself", g.Name)
-		}
-		if i := slices.IndexFunc(p.Groups, func(x profile.Group) bool { return x.Name == g.Name }); i >= 0 {
-			p.Groups[i] = g
-		} else {
-			p.Groups = append(p.Groups, g)
-		}
-		return nil
+	}
+	auto := g
+	auto.Proxies = slices.DeleteFunc(slices.Clone(g.Proxies), func(m string) bool {
+		return m == profile.PolicyDirect || m == profile.PolicyReject
 	})
+	auto.Use = slices.Clone(g.Use)
+	if len(auto.Proxies) == 0 && len(auto.Use) == 0 && !auto.IncludeAll && auto.Country == "" {
+		return "", reason(errorf(api.CodeInvalid, "add lines first", "%s has no lines for an automatic group", g.Name),
+			api.ReasonGroupFewLines, "group", g.Name, "count", 0)
+	}
+	if name == "" {
+		name = map[string]string{profile.GroupFallback: "Fallback", profile.GroupLoadBalance: "Balance"}[g.Type]
+	}
+	if name == "" {
+		name = "Auto"
+	}
+	p.Groups[i] = main
+	r, err := s.resolve(p)
+	if err != nil {
+		return "", errorf(api.CodeInvalid, "", "%v", err)
+	}
+	auto.Name = freeGroupName(r, name)
+	p.Groups[i].Proxies = append([]string{auto.Name}, main.Proxies...)
+	p.Groups = slices.Insert(p.Groups, i+1, auto)
+	return auto.Name, nil
+}
+
+// applyMainAuto applies p with its automatic group i as the main group
+// (autoInMain) and chooses the automatic group in it. Callers hold s.mu.
+func (s *Service) applyMainAuto(p *profile.Profile, i int, name string, dry bool) (api.Change, error) {
+	main := p.Groups[i].Name
+	auto, err := s.autoInMain(p, i, name)
+	if err != nil {
+		return api.Change{}, err
+	}
+	sm := sum(api.SumGroupMainAuto, "%s now picks its line automatically, with group %s", "group", main, "name", auto)
+	ch, err := s.applyConfig(p, dry, sm, sm.text)
+	if err != nil || !ch.Applied {
+		return ch, err
+	}
+	// After the reload, which saves the choices the core had before.
+	if s.st.Selected == nil {
+		s.st.Selected = map[string]string{}
+	}
+	s.st.Selected[main] = auto
+	if s.wantSel != nil {
+		s.wantSel[main] = auto
+	}
+	if _, overlaid := s.netOv.sel[main]; !overlaid && s.core.Running() {
+		_ = s.core.Select(main, auto)
+	}
+	s.saveState()
+	return ch, nil
+}
+
+// lostMain is the group to make the main group again in a profile without
+// one: the automatic group the rest of the traffic goes to, else the
+// global policy, else Linker's own Proxy, else the first one. -1: none.
+func lostMain(p *profile.Profile) int {
+	var names []string
+	for _, line := range slices.Backward(p.Rules) {
+		if r, err := profile.ParseRule(line); err == nil && r.Type == "MATCH" {
+			names = append(names, r.Policy)
+			break
+		}
+	}
+	for _, n := range append(names, p.Global, "Proxy") {
+		if i := slices.IndexFunc(p.Groups, func(g profile.Group) bool { return n != "" && g.Name == n && g.Type != profile.GroupSelect }); i >= 0 {
+			return i
+		}
+	}
+	return slices.IndexFunc(p.Groups, func(g profile.Group) bool { return !strings.HasPrefix(g.Name, profile.AppGroupPrefix) })
+}
+
+// freeGroupName is base, or base with a number when a group or node of r
+// has that name.
+func freeGroupName(r *profile.Resolved, base string) string {
+	name := base
+	for i := 2; ; i++ {
+		_, isGroup := r.Group(name)
+		_, isNode := r.Node(name)
+		if !isGroup && !isNode && name != profile.PolicyDirect && name != profile.PolicyReject {
+			return name
+		}
+		name = fmt.Sprintf("%s %d", base, i)
+	}
 }
 
 // renameGroup replaces group old with g, under g's new name, and points
@@ -73,8 +190,18 @@ func (s *Service) renameGroup(old string, g profile.Group, dry bool) (api.Change
 	if slices.Contains(g.Proxies, old) || slices.Contains(g.Proxies, g.Name) {
 		return api.Change{}, errorf(api.CodeInvalid, "", "group %q cannot contain itself", g.Name)
 	}
+	wasMain := mainGroupOf(p) == old
 	p.Groups[i] = g
 	renameGroupRefs(p, old, g.Name)
+	if wasMain && g.Type != profile.GroupSelect {
+		ch, err := s.applyMainAuto(p, i, "", dry)
+		if err == nil && ch.Applied {
+			delete(s.st.Selected, old)
+			delete(s.wantSel, old)
+			s.saveState()
+		}
+		return ch, err
+	}
 	sm := sum(api.SumGroupRenamed, "group %s renamed to %s", "name", old, "to", g.Name)
 	ch, err := s.applyConfig(p, dry, sm, sm.text)
 	if err != nil || dry {
@@ -331,6 +458,9 @@ func groupRefs(p *profile.Profile, g string) []string {
 // interval, goes first in the main group and is not chosen: the line in
 // use stays (pinned when no choice was saved, since a select group starts
 // on its first member). One Change, with a recovery point first.
+//
+// A profile without a main group (its only one was made automatic, which
+// left the Lines page empty) gets it back: see lostMain and autoInMain.
 func (s *Service) AddAutoGroup(req api.GroupAddAuto) (api.Change, error) {
 	base := strings.TrimSpace(req.Name)
 	if base == "" {
@@ -342,7 +472,9 @@ func (s *Service) AddAutoGroup(req api.GroupAddAuto) (api.Change, error) {
 	// The main group's member in use, read before s.mu (Groups takes it).
 	var live string
 	if gs, err := s.Groups(); err == nil {
-		if i := slices.IndexFunc(gs, func(g core.GroupState) bool { return g.Type == profile.GroupSelect }); i >= 0 {
+		if i := slices.IndexFunc(gs, func(g core.GroupState) bool {
+			return g.Type == profile.GroupSelect && !strings.HasPrefix(g.Name, profile.AppGroupPrefix)
+		}); i >= 0 {
 			live = gs[i].Selected
 		}
 	}
@@ -351,6 +483,9 @@ func (s *Service) AddAutoGroup(req api.GroupAddAuto) (api.Change, error) {
 	p := s.prof.Clone()
 	main := mainGroupOf(p)
 	if main == "" {
+		if i := lostMain(p); i >= 0 {
+			return s.applyMainAuto(p, i, strings.TrimSpace(req.Name), req.DryRun)
+		}
 		return api.Change{}, errorf(api.CodeNotFound, "add a select group first (`linker group set`)", "the profile has no main group")
 	}
 	r, err := s.resolve(p)
@@ -375,15 +510,7 @@ func (s *Service) AddAutoGroup(req api.GroupAddAuto) (api.Change, error) {
 		return api.Change{}, reason(errorf(api.CodeInvalid, "add lines first", "%s has %d line(s); an automatic group needs at least 2", main, len(lines)),
 			api.ReasonGroupFewLines, "group", main, "count", len(lines))
 	}
-	name := base
-	for i := 2; ; i++ {
-		_, isGroup := r.Group(name)
-		_, isNode := r.Node(name)
-		if !isGroup && !isNode && name != profile.PolicyDirect && name != profile.PolicyReject {
-			break
-		}
-		name = fmt.Sprintf("%s %d", base, i)
-	}
+	name := freeGroupName(r, base)
 	mi := slices.IndexFunc(p.Groups, func(g profile.Group) bool { return g.Name == main })
 	mg := p.Groups[mi]
 	auto := profile.Group{Name: name, Type: profile.GroupURLTest, Use: slices.Clone(mg.Use), Filter: mg.Filter, IncludeAll: mg.IncludeAll, Country: mg.Country}

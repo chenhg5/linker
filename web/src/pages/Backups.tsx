@@ -280,10 +280,14 @@ export default function Backups() {
     const code = { saved: "set", removed: "removed", "switched on": "enabled", "switched off": "disabled" }[m[2]] ?? "moved";
     return t("backup.reason.override", { change: t(`chg.override.${code}` as "chg.override.set", { name: m[1], to: m[3] ?? "" }) });
   };
-  // A policy group change (set, renamed, removed) likewise.
+  // A policy group change (set, renamed, removed, made automatic) likewise.
   const groupReason = (reason: string) => {
     const renamed = /^group (.+) renamed to (.+)$/.exec(reason);
     if (renamed) return t("backup.reason.override", { change: t("chg.group.renamed", { name: renamed[1], to: renamed[2] }) });
+    const auto = /^automatic group (.+) added to (.+)$/.exec(reason);
+    if (auto) return t("backup.reason.override", { change: t("chg.group.auto_added", { name: auto[1], group: auto[2] }) });
+    const mainAuto = /^(.+) now picks its line automatically, with group (.+)$/.exec(reason);
+    if (mainAuto) return t("backup.reason.override", { change: t("chg.group.main_auto", { group: mainAuto[1], name: mainAuto[2] }) });
     const m = /^group (.+) (set|removed)$/.exec(reason);
     if (!m) return "";
     return t("backup.reason.override", { change: t(m[2] === "set" ? "chg.group.set" : "chg.group.removed", { name: m[1] }) });

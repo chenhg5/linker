@@ -620,11 +620,14 @@ const (
 	LinesFromSubscription = "subscription:" // + the subscription's name
 )
 
-// MainGroup is the main group: the first select group (what the home
-// page, the Lines page and the tray pick from).
+// AppGroupPrefix starts the names of Linker's per-app groups.
+const AppGroupPrefix = "App: "
+
+// MainGroup is the main group: the first select group that is not an
+// app's own (what the home page, the Lines page and the tray pick from).
 func (p *Profile) MainGroup() string {
 	for _, g := range p.Groups {
-		if g.Type == GroupSelect {
+		if g.Type == GroupSelect && !strings.HasPrefix(g.Name, AppGroupPrefix) {
 			return g.Name
 		}
 	}
