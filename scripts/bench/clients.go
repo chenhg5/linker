@@ -51,10 +51,46 @@ func newCore(e *env, name string) core {
 		return &yamlCore{e: e, dir: dir, cname: name}
 	case "concord":
 		return &yamlCore{e: e, dir: dir, cname: name}
-	case "sing-box":
-		return &singboxCore{e: e, dir: dir}
+	case "sing-box", "sing-box-nofp", "sing-box-nosniff", "sing-box-bare":
+		return &singboxCore{e: e, dir: dir, variant: name}
 	}
 	return nil
+}
+
+// goMemer is a core that can say how its Go heap is used (Linker, from
+// its diagnostics report), to tell live memory from heap Go keeps.
+type goMemer interface {
+	goMemory() (map[string]float64, error)
+}
+
+func (c *linkerCore) goMemory() (map[string]float64, error) {
+	out, err := c.cli("diag", "export", "--output", "-")
+	if err != nil {
+		return nil, err
+	}
+	var d struct {
+		Memory *struct {
+			HeapInUse    float64 `json:"heap_in_use"`
+			HeapIdle     float64 `json:"heap_idle"`
+			HeapReleased float64 `json:"heap_released"`
+			Sys          float64 `json:"sys"`
+			Goroutines   float64 `json:"goroutines"`
+		} `json:"memory"`
+	}
+	if err := json.Unmarshal(out, &d); err != nil {
+		return nil, err
+	}
+	if d.Memory == nil {
+		return nil, fmt.Errorf("no memory in the diagnostics report")
+	}
+	m := d.Memory
+	const mb = 1 << 20
+	return map[string]float64{
+		"heap_in_use_mb": m.HeapInUse / mb,
+		"heap_kept_mb":   (m.HeapIdle - m.HeapReleased) / mb,
+		"sys_mb":         m.Sys / mb,
+		"goroutines":     m.Goroutines,
+	}, nil
 }
 
 func writeFile(path string, data []byte) error {
@@ -313,15 +349,20 @@ func (c *yamlCore) alive() error { return procAlive(c.cname, c.p) }
 
 // ---- the official sing-box, running what Linker compiles ----
 
+// singboxCore runs the official sing-box with Linker's compiled config.
+// Its variants take one thing out of that config, to show what it costs:
+// sing-box-nofp without the process lookup (route.find_process),
+// sing-box-nosniff without the sniff action, sing-box-bare without both.
 type singboxCore struct {
-	e    *env
-	dir  string
-	cfg  map[string]any
-	spec profileSpec
-	p    *proc
+	e       *env
+	dir     string
+	cfg     map[string]any
+	spec    profileSpec
+	p       *proc
+	variant string
 }
 
-func (c *singboxCore) name() string    { return "sing-box" }
+func (c *singboxCore) name() string    { return c.variant }
 func (c *singboxCore) version() string { return c.e.pins["sing-box"].Version }
 func (c *singboxCore) config() string  { return filepath.Join(c.dir, "config.json") }
 
@@ -365,6 +406,22 @@ func (c *singboxCore) prepare(p profileSpec) error {
 			}
 			repl["tag"] = m["tag"]
 			servers[i] = repl
+		}
+	}
+	if route, ok := c.cfg["route"].(map[string]any); ok {
+		if c.variant == "sing-box-nofp" || c.variant == "sing-box-bare" {
+			delete(route, "find_process")
+		}
+		if c.variant == "sing-box-nosniff" || c.variant == "sing-box-bare" {
+			rules, _ := route["rules"].([]any)
+			kept := rules[:0]
+			for _, r := range rules {
+				if m, ok := r.(map[string]any); ok && m["action"] == "sniff" {
+					continue
+				}
+				kept = append(kept, r)
+			}
+			route["rules"] = kept
 		}
 	}
 	// Its own log and cache, in this folder; the rest as Linker wrote it.

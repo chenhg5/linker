@@ -61,7 +61,7 @@ func cmdRun(args []string) error {
 		}
 	}
 	// Linker's compiled configs, which the official sing-box runs.
-	if contains(o.clients, "sing-box") {
+	if usesCompiled(o.clients) {
 		logf("compiling the profiles with Linker for sing-box")
 		lc := newCore(e, "linker").(*linkerCore)
 		lc.dir = filepath.Join(e.dir, "compile")
@@ -379,7 +379,9 @@ func measureCore(e *env, c core, cr *clientResult, round int) {
 		session(e, c, cr, small, byIP, "", func(pids []int) {
 			time.Sleep(idleSettle)
 			logf("  memory under load: %d connections for %s, then %s idle", o.conns, o.memLoad, o.memAfter)
+			goMem(c, cr, "idle")
 			m := memLoad(byIP, pids, o.conns, o.memLoad, o.memAfter)
+			goMem(c, cr, "after")
 			cr.add("mem_load_peak_mb", m.Peak)
 			cr.add("mem_load_end_mb", m.End)
 			cr.add("mem_after_mb", m.After)
@@ -466,4 +468,31 @@ func machine() string {
 	}
 	kernel, _ := exec.Command("uname", "-r").Output()
 	return fmt.Sprintf("%s, %d CPUs, %s, Linux %s", strings.TrimSpace(model), runtime.NumCPU(), mem, strings.TrimSpace(string(kernel)))
+}
+
+// usesCompiled says whether a client runs Linker's compiled config.
+func usesCompiled(clients []string) bool {
+	for _, c := range clients {
+		if strings.HasPrefix(c, "sing-box") {
+			return true
+		}
+	}
+	return false
+}
+
+// goMem records the Go heap of a core that reports it (Linker), as
+// go_<key>_<when>: what is live, and what Go keeps but does not use.
+func goMem(c core, cr *clientResult, when string) {
+	g, ok := c.(goMemer)
+	if !ok {
+		return
+	}
+	m, err := g.goMemory()
+	if err != nil {
+		logf("  go memory %s: %v", when, err)
+		return
+	}
+	for k, v := range m {
+		cr.add("go_"+k+"_"+when, v)
+	}
 }

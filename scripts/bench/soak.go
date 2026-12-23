@@ -34,7 +34,7 @@ func cmdSoak(args []string) error {
 	}
 	defer cleanup()
 	name := o.clients[0]
-	if name == "sing-box" {
+	if strings.HasPrefix(name, "sing-box") {
 		lc := newCore(e, "linker").(*linkerCore)
 		lc.dir = filepath.Join(e.dir, "compile")
 		if err := lc.prepare(profileSpec{large: true, proto: "ss"}); err != nil {

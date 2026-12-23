@@ -119,6 +119,8 @@ func knownClient(c string) bool {
 	switch c {
 	case "linker", "mihomo", "concord", "sing-box":
 		return true
+	case "sing-box-nofp", "sing-box-nosniff", "sing-box-bare":
+		return true // experiments; see singboxCore
 	}
 	return false
 }
