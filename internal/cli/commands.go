@@ -735,6 +735,44 @@ func init() {
 			},
 		},
 		{
+			Noun: "node", Verb: "duplicates", Summary: "list the profile's lines that a subscription also serves (every field but the name the same)",
+			Example: "linker node duplicates",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.DuplicateLines](ctx, e, http.MethodGet, "/v1/nodes/duplicates", nil)
+			},
+			Human: func(w io.Writer, v any) {
+				l := v.(api.DuplicateLines).Lines
+				if len(l) == 0 {
+					fmt.Fprintln(w, "no profile line is the same as a subscription's line")
+					return
+				}
+				for _, d := range l {
+					fmt.Fprintf(w, "%-32s same as %s in subscription %s\n", d.Name, d.Twin, d.Subscription)
+				}
+				fmt.Fprintln(w, "linker node dedupe removes these copies; what uses them then uses the subscription's line")
+			},
+		},
+		{
+			Noun: "node", Verb: "dedupe", DryRun: true,
+			Summary: "remove profile lines a subscription also serves; groups, rules, nicknames, chains and selections then name the subscription's line (a recovery point is saved first)",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindStrings, Usage: "only these profile lines (default: every one `node duplicates` lists)"}},
+			Example: "linker node dedupe --dry-run",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.DuplicateRemoved](ctx, e, http.MethodPost, "/v1/nodes/duplicates/remove", api.DuplicateRemove{Names: e.Strs("name"), DryRun: dry(e)})
+			},
+			Human: func(w io.Writer, v any) {
+				r := v.(api.DuplicateRemoved)
+				humanChange(w, r.Change)
+				for _, d := range r.Lines {
+					fmt.Fprintf(w, "%s -> %s (subscription %s)", d.Name, d.Twin, d.Subscription)
+					if len(d.Refs) > 0 {
+						fmt.Fprintf(w, ": %s", strings.Join(d.Refs, ", "))
+					}
+					fmt.Fprintln(w)
+				}
+			},
+		},
+		{
 			Noun: "node", Verb: "remove", Summary: "remove profile nodes (and their group and rule references)", DryRun: true,
 			Flags: []FlagSpec{{Name: "name", Kind: KindStrings, Required: true, Usage: "node name"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
