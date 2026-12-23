@@ -1,5 +1,7 @@
 package core
 
+import "runtime"
+
 // Names the compiler (internal/compile) writes into sing-box configs and
 // the embedded core and the Linker Helper read back. They live here, not
 // in internal/compile, so the Helper does not depend on the compiler: the
@@ -66,8 +68,23 @@ const FeatureDeviceMAC = "device_mac"
 // Gbit/s, far above any real listener.
 const MaxLimit = 100_000_000_000 / 8
 
+// FeatureSystemProxy: the Helper sets and clears the system proxy when the
+// user may not (SystemProxySetter). macOS only.
+const FeatureSystemProxy = "system_proxy"
+
+// HelperSetsSystemProxy: this platform's Helper has FeatureSystemProxy.
+const HelperSetsSystemProxy = runtime.GOOS == "darwin"
+
 // HelperFeatures are the features of this build's Helper.
-var HelperFeatures = []string{FeatureLimits, FeatureDeviceMAC}
+var HelperFeatures = helperFeatures()
+
+func helperFeatures() []string {
+	f := []string{FeatureLimits, FeatureDeviceMAC}
+	if HelperSetsSystemProxy {
+		f = append(f, FeatureSystemProxy)
+	}
+	return f
+}
 
 // Limit is a listener's speed limit in bytes per second, each direction
 // shared by all its connections (TCP and UDP); 0 is none. Down is toward

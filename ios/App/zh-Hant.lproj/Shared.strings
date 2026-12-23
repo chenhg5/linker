@@ -721,6 +721,10 @@
 "reason.sub.http.hint" = "檢查網址是否複製完整、是否已過期；可以向服務商要一個新的。";
 "reason.sub.network" = "連不上訂閱網址";
 "reason.sub.network.hint" = "檢查網路和網址是否正確；有的服務商要先連上它的線路才能更新訂閱。";
+"reason.sysproxy.admin" = "macOS 只允許管理員更改系統代理";
+"reason.sysproxy.admin.hint" = "可以開啟「增強模式」，它不需要系統代理。也可以改用管理員帳號，或在「系統設定 › 隱私權與安全性 › 進階」裡關閉「需要管理者密碼才能存取整個系統的設定」。";
+"reason.sysproxy.helper_outdated" = "macOS 只允許管理員更改系統代理，而 Linker Helper 版本太舊，不能代為設定";
+"reason.sysproxy.helper_outdated.hint" = "開啟一次「增強模式」就會更新 Linker Helper，之後它就能替你設定系統代理，關掉增強模式後也可以。";
 "reason.sysproxy.na" = "這個系統不能自動設定系統代理";
 "reason.sysproxy.na.hint" = "請手動把 App 或瀏覽器的代理設為 Linker 的位址。";
 "reason.update.checksum" = "檔案驗證沒通過";

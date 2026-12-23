@@ -76,3 +76,5 @@ func get() (Status, error) {
 	server, _, _ := k.GetStringValue("ProxyServer")
 	return Status{Enabled: en == 1, Server: server}, nil
 }
+
+func disableAt(...string) error { return ErrUnsupported }

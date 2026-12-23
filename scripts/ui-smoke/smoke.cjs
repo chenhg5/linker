@@ -1085,7 +1085,13 @@ async function interactions(browser, base, api, shots) {
         st.capture = fixed ? "system_proxy" : "none";
         await route.fulfill({ response: res, json: st });
       };
+      let refused = false;
       const stubFix = (route) => {
+        if (!refused) {
+          // First as on a Mac where only an administrator may change it.
+          refused = true;
+          return route.fulfill({ status: 503, json: { error: "unavailable", message: "macOS lets only an administrator change the system proxy: networksetup", retryable: false, reason_code: "sysproxy.admin" } });
+        }
         fixed = true;
         return route.fulfill({ json: { applied: true, changed: true, summary_code: "sysproxy.on", summary: "system proxy on" } });
       };
@@ -1111,6 +1117,14 @@ async function interactions(browser, base, api, shots) {
               await shot.ctx.close();
             }
           }
+        await notice.locator("[data-capture-fix]").click();
+        await page.getByText("Turn on enhanced mode: it needs no system proxy").waitFor({ timeout: 8000 });
+        await page.screenshot({ path: path.join(shots, "home-sysproxy-admin.png") });
+        // That refused request is the point: the browser logs it.
+        const rest = problems.filter((p) => !/status of 503|HTTP 503: POST \/v1\/system-proxy/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
+        if (!(await notice.isVisible())) throw new Error("the notice went although the system proxy is off");
         await notice.locator("[data-capture-fix]").click();
         await page.getByText("System proxy on: traffic now goes through Linker").waitFor({ timeout: 8000 });
         await until(async () => (await page.locator("main [data-capture-notice]").count()) === 0, "the notice goes once the system proxy is on");

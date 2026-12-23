@@ -306,3 +306,5 @@ func (k kde) get() (Status, error) {
 	}
 	return Status{Enabled: true, Server: v}, nil
 }
+
+func disableAt(...string) error { return ErrUnsupported }

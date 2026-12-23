@@ -211,6 +211,10 @@ type Change struct {
 	SummaryCode string            `json:"summary_code,omitempty"`
 	SummaryArgs map[string]string `json:"summary_args,omitempty"`
 	Warnings    []string          `json:"warnings,omitempty"`
+	// SystemProxyReason is the reason code (Reasons) of a system proxy
+	// that could not be set along with the change (the core started, or its
+	// port moved); the warning says it in English.
+	SystemProxyReason string `json:"system_proxy_reason,omitempty"`
 	// Selected is set when the change picked a line on its own: the first
 	// lines arrived while the main group was on DIRECT.
 	Selected *Selection `json:"selected,omitempty"`

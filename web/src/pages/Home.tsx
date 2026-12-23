@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { PlanBar, urgent } from "../components/SubPlan";
 import { ArrowDown, ArrowUp, ChevronRight, ClipboardPaste, Eye, EyeOff, FileCode2, Loader2, Power, RefreshCw, Rss, Stethoscope } from "lucide-react";
-import { api, type Diagnosis, type Probe } from "../api";
+import { api, proxyFailure, type Diagnosis, type Probe } from "../api";
 import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
 import { bytes, speed } from "../format";
@@ -107,6 +107,8 @@ export default function Home() {
         if (status.mode === "direct") await api.setMode(lastMode);
         const proxied = !ch.warnings?.some((w) => w.startsWith("system proxy"));
         toast.ok(proxied ? t("home.onToast") : t("ov.startedNoProxy", { addr: status.listen }));
+        const why = proxyFailure(ch);
+        if (why) toast.fail(why);
       }
     } catch (e) {
       toast.fail(e);

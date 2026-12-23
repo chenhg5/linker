@@ -250,11 +250,28 @@ Either way there is no saved state that a crash could leave behind, unlike macOS
 
 The routing rules enhanced mode adds (`ip rule`) are in a range of the helper's own (table `24000`+ and priorities `20000`+, different for the preview helper, away from sing-box's defaults that other tools use). The core removes them when it stops; if the helper is killed before that, they are harmless (their table is empty once the interface is gone) and the helper removes exactly those when it starts again. `scripts/tun-e2e` tests both, including a `kill -9`.
 
+### Setting the system proxy
+
+macOS lets only an administrator change the system proxy when the account is
+a standard one, or when **Require an administrator password to access
+system-wide settings** is on (System Settings › Privacy & Security ›
+Advanced). Linker tries as you first; when macOS refuses for that reason and
+the Linker Helper runs, the Helper sets the system proxy, and later turns it
+off. This works in normal mode too, with no password. The Helper is installed
+the first time enhanced mode is turned on, which needs an administrator once.
+
+Without the Helper, Linker says what to do: use enhanced mode, use an
+administrator account, or turn that setting off. A Helper too old for this
+needs an update first: turning enhanced mode on does it, and so does
+`linker helper update`. The Helper says what it can do
+(`system_proxy` in its feature list), so Linker never guesses from its version.
+
 ### What the helper accepts
 
 The helper runs as root, so it trusts nothing it is sent:
 
 - **Who may connect.** The socket belongs to the user who installed the helper (mode `0600`), and each connection's peer is checked by the kernel (`LOCAL_PEERCRED` on macOS, `SO_PEERCRED` on Linux): only that user and root are served.
+- **The system proxy (macOS).** The request holds only on or off and Linker's own address. The address must be an IP address of this computer, so the Helper cannot send the computer's traffic elsewhere; the bypass list and the settings it changes are fixed in the Helper. Turning it off clears only settings that point at that address or at the one the Helper set last (kept in `system-proxy.json` in its folder); another program's proxy stays.
 - **What it runs.** Every config is filtered before the core sees it. Logs never go to a file. The cache file lives in the helper's own folder. The controller listens on loopback only. The checked file inputs (local rule sets and `*_path` fields such as certificates and keys) are restricted to the installed user's home, as described below.
 
 On macOS and Linux, file inputs checked by the helper (local rule sets and

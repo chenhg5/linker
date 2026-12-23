@@ -171,6 +171,8 @@ const (
 	ReasonSubExists         = "sub.exists"                 // name
 	ReasonPortBusy          = "core.port_busy"             // addr
 	ReasonSysProxyNA        = "sysproxy.na"                //
+	ReasonSysProxyAdmin     = "sysproxy.admin"             // macOS lets only an administrator change it, and the Linker Helper cannot help
+	ReasonSysProxyHelperOld = "sysproxy.helper_outdated"   // the same, and an update of the Linker Helper would help
 	ReasonAdminCancelled    = "admin.cancelled"            // the UAC prompt was dismissed
 	ReasonAdminRestarting   = "admin.restarting"           // an elevated Linker was launched
 	ReasonHelperApproval    = "helper.approval"            // macOS: allow the Linker Helper in System Settings (opened)
@@ -230,7 +232,7 @@ const (
 // Reasons lists every reason code with the names of its values.
 var Reasons = map[string][]string{
 	ReasonSubHTTP: {"status"}, ReasonSubFormat: nil, ReasonSubNetwork: nil, ReasonSubExists: {"name"},
-	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil, ReasonAdminCancelled: nil, ReasonAdminRestarting: nil, ReasonHelperApproval: nil,
+	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil, ReasonSysProxyAdmin: nil, ReasonSysProxyHelperOld: nil, ReasonAdminCancelled: nil, ReasonAdminRestarting: nil, ReasonHelperApproval: nil,
 	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonGroupAutoExists: {"name", "group"}, ReasonGroupFewLines: {"group", "count"}, ReasonNodeNotFound: {"name"},
 	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},
 	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"}, ReasonModuleFetch: nil, ReasonModuleInvalid: nil,

@@ -1380,6 +1380,7 @@ func (s *Service) startLocked(req api.StartRequest) (api.Change, error) {
 	if req.SystemProxy {
 		if err := s.enableSystemProxy(); err != nil {
 			ch.Warnings = append(ch.Warnings, "system proxy: "+err.Error())
+			ch.SystemProxyReason = proxyReason(err)
 		} else {
 			sum(api.SumCoreStartedProxy, "core started on %s; system proxy on", "listen", s.prof.Listen).set(&ch)
 		}
@@ -1448,7 +1449,7 @@ func (s *Service) Stop() (api.Change, error) {
 func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
 	if s.st.SystemProxy {
 		s.forgetSystemProxy()
-		if perr = s.sys.Disable(); perr == nil {
+		if perr = s.setOSProxy(false); perr == nil {
 			s.st.SystemProxy, proxyOff = false, true
 		}
 	}
@@ -1543,7 +1544,7 @@ func (s *Service) repairDeadProxyLocked() {
 		return
 	}
 	s.forgetSystemProxy()
-	if err := s.sys.Disable(); err != nil {
+	if err := s.setOSProxy(false); err != nil {
 		log.Printf("linkerd: the system proxy points at %s, which is not serving, and could not be turned off: %v", sp.Server, err)
 		return
 	}
@@ -1602,11 +1603,7 @@ func (s *Service) forgetSystemProxy() {
 
 func (s *Service) enableSystemProxy() error {
 	defer s.forgetSystemProxy()
-	host, port, err := s.listenHostPort()
-	if err != nil {
-		return err
-	}
-	if err := s.sys.Enable(host, port); err != nil {
+	if err := s.setOSProxy(true); err != nil {
 		return err
 	}
 	s.st.SystemProxy = true
@@ -1639,7 +1636,7 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 			return ch, nil
 		}
 		s.forgetSystemProxy()
-		if err := s.sys.Disable(); err != nil {
+		if err := s.setOSProxy(false); err != nil {
 			return ch, sysErr(err)
 		}
 		s.st.SystemProxy = false
@@ -1650,6 +1647,10 @@ func (s *Service) SetSystemProxy(req api.SystemProxyRequest) (api.Change, error)
 }
 
 func sysErr(err error) error {
+	var admin *proxyAdminError
+	if errors.As(err, &admin) {
+		return admin.api()
+	}
 	if errors.Is(err, sysproxy.ErrUnsupported) {
 		return reason(errorf(api.CodeUnsupported, "set your apps or browser to use the local proxy address manually, or turn on enhanced mode", "%v", err), api.ReasonSysProxyNA)
 	}

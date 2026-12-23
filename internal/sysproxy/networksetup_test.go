@@ -1,0 +1,84 @@
+package sysproxy
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+)
+
+// fakeMac stands in for networksetup: proxies by service and kind.
+type fakeMac struct {
+	on     map[string]string // "Wi-Fi/webproxy" -> host:port while on
+	writes []string
+	fail   string // a command that fails
+}
+
+func (f *fakeMac) run(args ...string) (string, error) {
+	if args[0] == "-listallnetworkservices" {
+		return "An asterisk (*) denotes that a network service is disabled.\nWi-Fi\nUSB LAN\n*Old\n", nil
+	}
+	cmd := strings.Join(args, " ")
+	if f.fail != "" && strings.HasPrefix(cmd, f.fail) {
+		return "", errors.New("refused")
+	}
+	if kind, ok := strings.CutPrefix(args[0], "-get"); ok {
+		server, on := f.on[args[1]+"/"+kind]
+		host, port, _ := strings.Cut(server, ":")
+		yes := map[bool]string{true: "Yes", false: "No"}[on]
+		return fmt.Sprintf("Enabled: %s\nServer: %s\nPort: %s\nAuthenticated Proxy Enabled: 0\n", yes, host, port), nil
+	}
+	f.writes = append(f.writes, cmd)
+	switch kind := strings.TrimPrefix(args[0], "-set"); {
+	case kind == "proxybypassdomains":
+	case strings.HasSuffix(kind, "state"):
+		delete(f.on, args[1]+"/"+strings.TrimSuffix(kind, "state"))
+	default:
+		f.on[args[1]+"/"+kind] = args[2] + ":" + args[3]
+	}
+	return "", nil
+}
+
+func TestNetworkSetupEnableAndGet(t *testing.T) {
+	f := &fakeMac{on: map[string]string{}}
+	n := networkSetup{run: f.run}
+	if err := n.enable("127.0.0.1", 7890); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.on) != 6 || f.on["USB LAN/socksfirewallproxy"] != "127.0.0.1:7890" {
+		t.Fatalf("set %v", f.on)
+	}
+	if !slices.Contains(f.writes, "-setproxybypassdomains Wi-Fi localhost 127.0.0.1 ::1 *.local 10.* 172.16.* 192.168.*") {
+		t.Fatalf("writes %v", f.writes)
+	}
+	st, err := n.get()
+	if err != nil || !st.Enabled || st.Server != "127.0.0.1:7890" || !slices.Equal(st.Services, []string{"Wi-Fi", "USB LAN"}) {
+		t.Fatalf("%+v %v", st, err)
+	}
+	if err := n.disable(); err != nil || len(f.on) != 0 {
+		t.Fatalf("%v %v", err, f.on)
+	}
+}
+
+// Only the settings that point at Linker go off, and one that fails does
+// not keep the others on.
+func TestNetworkSetupDisableAt(t *testing.T) {
+	f := &fakeMac{on: map[string]string{
+		"Wi-Fi/webproxy": "127.0.0.1:7890", "Wi-Fi/securewebproxy": "127.0.0.1:7890", "Wi-Fi/socksfirewallproxy": "127.0.0.1:1080",
+		"USB LAN/webproxy": "proxy.corp:8080", "USB LAN/securewebproxy": "127.0.0.1:7891",
+	}, fail: "-setwebproxystate Wi-Fi"}
+	err := networkSetup{run: f.run}.disableAt("127.0.0.1:7890", "127.0.0.1:7891")
+	if err == nil {
+		t.Fatal("the failure is not reported")
+	}
+	if want := []string{"-setsecurewebproxystate Wi-Fi off", "-setsecurewebproxystate USB LAN off"}; !slices.Equal(f.writes, want) {
+		t.Fatalf("writes %v", f.writes)
+	}
+}
+
+func TestAdminRequired(t *testing.T) {
+	if !adminRequired("** Error: Command requires admin privileges.") || adminRequired("** Error: The parameters were not valid.") {
+		t.Fatal("wrong")
+	}
+}
