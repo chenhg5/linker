@@ -1,5 +1,39 @@
 # Changelog
 
+## v0.7.7
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.7_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.7/Linker_v0.7.7_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.7_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.7/Linker_v0.7.7_macos.dmg)
+- **Android:** [`Linker_v0.7.7_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.7/Linker_v0.7.7_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.7_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.7_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.7_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.7_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.7_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.7_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.7_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes a crash in the Android assistant and three problems reported on V2EX, and Android can add the automatic group from the Lines page.
+
+- **Android: the assistant no longer crashes on some errors:** when the model service refused the API key, answered with an error, or the month's budget was used up, opening the assistant closed the app (#398). It now shows the error.
+- **An update download that is cut off picks up where it stopped:** changing an app's route (or a rule or a line) restarts Linker's core, which cut a running update download, and it then started over directly. It now resumes through Linker once the core is back, and the whole file is still checked against `SHA256SUMS`.
+- **With IPv6 off, enhanced mode lets Linker's own connections through:** subscription, update and rule-list downloads from a host reached over IPv6 no longer fail; other apps are still refused IPv6 as before. A provider that has only an IPv6 address still needs IPv6 turned on.
+- **Android: add Automatic (fastest) from the Lines page:** when the main group has no automatic group and you have at least two lines, the Lines page offers **Automatic (fastest)** with **Add**, as on the desktop. Once added it is a compact row like a line.
+- **Android: going back keeps your place:** returning from a subpage of Settings, Rules or Lines no longer jumps to the top.
+- **Connecting an agent downloads the CLI:** the setup guide that **Connect your agent in one step** gives an agent now downloads the `linker` command-line tool from the latest release and checks it against `SHA256SUMS`, on Windows too, instead of installing Go and building it.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.7_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.7/Linker_v0.7.7_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.7_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.7/Linker_v0.7.7_macos.dmg)
+- **安卓：** [`Linker_v0.7.7_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.7/Linker_v0.7.7_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.7_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.7_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.7_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.7_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.7_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.7_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.7_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修复了安卓 AI 助手的一个闪退和 V2EX 上反馈的三个问题，安卓也可以在线路页添加自动组了。
+
+- **安卓：AI 助手遇到某些错误不再闪退：** 模型服务拒绝了 API 密钥、返回了错误，或者本月预算用完时，打开 AI 助手会直接闪退（#398）。现在会正常显示错误原因。
+- **更新下载中断后接着下载：** 改某个 App 的线路（或规则、线路）会让 Linker 重启核心，正在进行的更新下载会被打断，然后改成直连从头下载。现在等核心恢复后通过 Linker 接着下载，下载完仍会用 `SHA256SUMS` 校验整个文件。
+- **关闭 IPv6 时，增强模式放行 Linker 自己的连接：** 从走 IPv6 的地址下载订阅、更新和规则列表不再失败；其他 App 的 IPv6 连接照旧拒绝。只有 IPv6 地址的服务商，仍需要打开 IPv6。
+- **安卓：在线路页添加「自动（选最快的）」：** 主组里没有自动组、且至少有两条线路时，线路页会显示「自动（选最快的）」和「添加」，和电脑版一样。添加后它是和线路一样的一行。
+- **安卓：返回时保持原来的位置：** 从「设置」「规则」「线路」的子页面返回，不再跳回顶部。
+- **接入 Agent 时直接下载命令行：** 「一步接入你的 Agent」给 AI 的接入说明，现在会从最新版本下载 `linker` 命令行并用 `SHA256SUMS` 校验，Windows 上也一样，不再让 AI 安装 Go 从源码编译。
+
 ## v0.7.6
 
 **Downloads.**
