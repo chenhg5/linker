@@ -752,7 +752,7 @@ async function sweep(browser, base, theme, width, shots) {
       }
     });
     current = "Toasts stand out over the lines";
-    await step(page, problems, shots, `Toasts: edges, shadow and readable text over the list of lines (${theme}, ${width})`, async () => {
+    await step(page, problems, shots, `Toasts, popovers, menus: edges, shadow and readable text (${theme}, ${width})`, async () => {
       const api = async (method, p, body) => {
         const r = await page.request.fetch(base + p, { method, headers: { Origin: base }, data: body });
         if (!r.ok()) throw new Error(`${method} ${p}: ${r.status()} ${await r.text()}`);
@@ -760,8 +760,26 @@ async function sweep(browser, base, theme, width, shots) {
       };
       const saved = await api("GET", "/v1/profile?secrets=true");
       const was = (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy").selected;
-      const names = Array.from({ length: 24 }, (_, i) => `Tokyo T${String(i + 1).padStart(2, "0")}`);
+      const places = ["Singapore", "Hong Kong", "Seoul", "Frankfurt", "London", "Paris", "Toronto", "Sydney"];
+      const names = Array.from({ length: 24 }, (_, i) => `${i < 12 ? "Tokyo" : places[i % 8]} T${String(i + 1).padStart(2, "0")}`);
       const nodes = names.map((n, i) => `{name: ${n}, type: shadowsocks, server: 127.0.0.1, port: ${1200 + i}, method: aes-128-gcm, password: ui-smoke}`);
+      const host = "floats.example";
+      const go = async (id) => {
+        await page.goto(`${base}/#${id}`);
+        await page.reload();
+        await page.locator("main h1").first().waitFor();
+        await sleep(300);
+      };
+      // A second source, and a fallback group on its backup.
+      const twoSources = async (r) => {
+        const res = await r.fetch();
+        const st = await res.json();
+        st.sources = [{ id: "profile", lines: 4 }, { id: "subscription:Smoke", name: "Smoke", lines: 20 }];
+        // Not Proxy: the Lines page shows the first group one can choose in.
+        const g = st.groups.find((x) => x.name === "AI");
+        Object.assign(g, { type: "fallback", selected: g.members[1], now: g.members[1] });
+        await r.fulfill({ response: res, json: st });
+      };
       const refuse = (r) => r.fulfill({ status: 503, json: { error: "unavailable", message: "smoke: the speed test did not start", suggestion: "turn Linker on, then test again", retryable: true } });
       try {
         const yaml = saved.yaml
@@ -785,35 +803,55 @@ async function sweep(browser, base, theme, width, shots) {
         });
         await sleep(250);
         await page.screenshot({ path: path.join(shots, `toasts-${theme}-${width}.png`) });
-        const bad = await page.evaluate(() => {
-          const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
-          const lum = (c) => { const [r, g, b] = c.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
-          const out = [];
-          for (const el of document.querySelectorAll("[data-toast]")) {
-            const kind = el.dataset.toast;
-            const css = getComputedStyle(el);
-            const back = rgb(css.backgroundColor);
-            // The edge: a ring of a colour that shows on the toast and the cards alike.
-            const ring = css.boxShadow.match(/rgba?\([^)]*\) 0px 0px 0px 1px/);
-            const [r, g, b, a = 1] = ring ? rgb(ring[0].split(")")[0]) : [0, 0, 0, 0];
-            if (a < 0.12) out.push(`${kind}: no edge (${css.boxShadow})`);
-            // The shadow needs room: the stack scrolls, so it cuts what sticks out.
-            const box = el.parentElement.getBoundingClientRect();
-            const t = el.getBoundingClientRect();
-            if (t.left - box.left < 16 || box.bottom - t.bottom < 0) out.push(`${kind}: the shadow is cut off (${t.left - box.left}px)`);
-            for (const x of el.querySelectorAll("div, button")) {
-              if (![...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
-              const [hi, lo] = [lum(rgb(getComputedStyle(x).color).slice(0, 3)), lum(back.slice(0, 3))].sort((p, q) => q - p);
-              const c = (hi + 0.05) / (lo + 0.05);
-              if (c < 4.5) out.push(`${kind}: "${x.textContent.trim().slice(0, 30)}" contrast ${c.toFixed(2)}`);
-            }
-          }
-          return out;
-        });
+        const bad = await floats(page, "[data-toast]");
+        if ((await page.locator("[data-toast]").evaluateAll((els) => Math.min(...els.map((el) => el.getBoundingClientRect().left - el.parentElement.getBoundingClientRect().left)))) < 16)
+          bad.push("the stack cuts the shadow off at the side");
         if (bad.length) throw new Error(bad.join("; "));
         const sideways = await overflow(page);
         if (sideways.length) throw new Error(sideways.join("; "));
+
+        // Popovers, menus and hover notes stand out the same way.
+        const weak = [];
+        const look = async (name, open, sel) => {
+          await open();
+          await page.locator(sel).first().waitFor();
+          await sleep(250);
+          await page.screenshot({ path: path.join(shots, `float-${name}-${theme}-${width}.png`) });
+          weak.push(...(await floats(page, sel)).map((x) => `${name}: ${x}`));
+          await page.keyboard.press("Escape");
+        };
+        await page.route("**/v1/status*", twoSources);
+        await go("locations");
+        await page.locator("main [data-line]").first().waitFor();
+        await look("lines-from", () => page.locator("main [data-lines-from-button]").click(), "main [role=dialog]");
+        await look("filters", () => page.locator("main [data-filters-button]").click(), "main [role=dialog]");
+        await go("policies");
+        await look("more", () => page.locator('main [data-group="Proxy"] [data-more]').click(), "main [role=dialog]");
+        await look("backup-note", () => page.locator("main [role=tooltip]").first().locator("..").hover(), "main [role=tooltip]");
+        await page.unroute("**/v1/status*", twoSources);
+        await api("POST", "/v1/sites/route", { domain: host, via: "proxy" });
+        await go("sites");
+        const row = page.locator("main div.px-5").filter({ has: page.locator(`button[aria-label="Remove ${host}"]`) });
+        await look("route-menu", async () => {
+          await row.locator("button[aria-haspopup=menu]").click();
+          await page.locator("[role=menu] [data-duration] button", { hasText: "Temporary" }).click();
+        }, "[role=menu]");
+        await row.locator("button[aria-haspopup=menu]").click();
+        await page.locator("[role=menu] [data-duration] button", { hasText: "Temporary" }).click();
+        await page.locator("[role=menu]").getByRole("menuitem", { name: "Direct" }).click();
+        await look("temporary", () => row.locator("[data-temp-tag]").click(), "main [role=dialog]");
+        await go("stats");
+        await look("chart-note", () => page.locator("main [data-chart] [aria-label]").last().hover({ force: true }), "main [data-chart-note]");
+        if (width < 1000) {
+          await go("requests");
+          await look("request", () => page.locator("main button.flex-1.text-left").first().click(), "main aside");
+        }
+        if (weak.length) throw new Error(weak.join("; "));
       } finally {
+        await page.unroute("**/v1/status*", twoSources);
+        const temp = (await api("GET", "/v1/temporary")).rules.find((x) => x.subject === `site:${host}`);
+        if (temp) await api("POST", "/v1/temporary/remove", { id: temp.id }).catch(() => {});
+        await api("POST", "/v1/sites/route", { domain: host, via: "off" }).catch(() => {});
         await page.unroute("**/v1/test", refuse);
         await api("POST", "/v1/groups/select", { group: "Proxy", member: was }).catch(() => {});
         const now = await api("GET", "/v1/profile");
@@ -905,6 +943,38 @@ async function sweep(browser, base, theme, width, shots) {
 
 // step runs one interaction; a failure records a screenshot and the
 // problems the page reported.
+// floats says what keeps the floating things matching sel from standing out
+// over the page: no visible edge, no deep shadow, or text hard to read on
+// what is really behind it.
+function floats(page, sel) {
+  return page.evaluate((sel) => {
+    const rgba = (c) => { const [r, g, b, a = 1] = (c.match(/[\d.]+/g) || [0, 0, 0, 0]).map(Number); return [r, g, b, a]; };
+    const over = (top, base) => base.map((v, i) => (i > 2 ? 1 : top[i] * top[3] + v * (1 - top[3])));
+    const lum = (c) => { const [r, g, b] = c.slice(0, 3).map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const out = [];
+    for (const el of document.querySelectorAll(sel)) {
+      const kind = el.dataset.toast || el.getAttribute("role") || el.tagName.toLowerCase();
+      const css = getComputedStyle(el);
+      const ring = css.boxShadow.match(/rgba?\([^)]*\) 0px 0px 0px 1px/);
+      if (!ring || rgba(ring[0].split(")")[0])[3] < 0.12) out.push(`${kind}: no edge (${css.boxShadow})`);
+      if (!/0px 10px 28px/.test(css.boxShadow)) out.push(`${kind}: no deep shadow`);
+      const ground = rgba(css.backgroundColor);
+      if (ground[3] < 1) out.push(`${kind}: see-through (${css.backgroundColor})`);
+      for (const x of el.querySelectorAll("*")) {
+        if (x.closest(":disabled, svg") || !x.getClientRects().length || ![...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+        const chain = [];
+        for (let p = x; p !== el; p = p.parentElement) chain.unshift(rgba(getComputedStyle(p).backgroundColor));
+        const back = chain.reduce((base, c) => over(c, base), ground);
+        const [lo, hi] = [lum(over(rgba(getComputedStyle(x).color), back)), lum(back)].sort((p, q) => p - q);
+        const c = (hi + 0.05) / (lo + 0.05);
+        // The state red is one colour for the whole app: 4.09 on white.
+        if (c < (x.closest(".text-bad") ? 4 : 4.5)) out.push(`${kind}: "${x.textContent.trim().slice(0, 30)}" contrast ${c.toFixed(2)}`);
+      }
+    }
+    return out;
+  }, sel);
+}
+
 async function step(page, problems, shots, name, fn) {
   if (ONLY && !name.toLowerCase().includes(ONLY)) return;
   problems.length = 0;

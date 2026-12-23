@@ -391,7 +391,7 @@ function Detail({
   return (
     <aside
       aria-label={t("req.details")}
-      className="card w-[360px] shrink-0 overflow-y-auto p-4 max-[1000px]:absolute max-[1000px]:bottom-10 max-[1000px]:right-10 max-[1000px]:top-0 max-[1000px]:z-10 max-[1000px]:shadow-xl"
+      className="card w-[360px] shrink-0 overflow-y-auto p-4 max-[1000px]:absolute max-[1000px]:bottom-10 max-[1000px]:right-10 max-[1000px]:top-0 max-[1000px]:z-10 max-[1000px]:floating"
     >
       <div className="flex items-start gap-2.5">
         <AppBadge app={r.app} size={28} />

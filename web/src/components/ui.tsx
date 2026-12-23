@@ -313,14 +313,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {/* The padding is room for the toasts' shadows, which the scroller would cut off. */}
       <div className="pointer-events-none fixed bottom-0 right-0 z-50 flex max-h-screen w-[23rem] max-w-full flex-col gap-2.5 overflow-y-auto py-4 pl-8 pr-4" aria-live="polite">
         {hidden > 0 && (
-          <button className="toast pointer-events-auto shrink-0 self-end px-3 py-1 text-[12px] text-muted" onClick={() => setAll(true)}>
+          <button className="floating pointer-events-auto shrink-0 self-end px-3 py-1 text-[12px] text-muted" onClick={() => setAll(true)}>
             {t("toast.more", { n: hidden })}
           </button>
         )}
         {items.slice(hidden).map((m) => (
           <div
             key={m.id}
-            className={`toast pointer-events-auto shrink-0 px-3.5 py-2.5 text-[13px] ${m.kind === "error" ? "border-l-[3px] border-bad" : m.kind === "warn" ? "border-l-[3px] border-warn" : ""}`}
+            className={`floating pointer-events-auto shrink-0 px-3.5 py-2.5 text-[13px] ${m.kind === "error" ? "border-l-[3px] border-bad" : m.kind === "warn" ? "border-l-[3px] border-warn" : ""}`}
             title={m.raw}
             data-toast={m.kind}
           >
