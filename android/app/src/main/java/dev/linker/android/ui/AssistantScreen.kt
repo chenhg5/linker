@@ -162,9 +162,19 @@ private fun parseEvent(e: JSONObject): AsstEvent = AsstEvent(
 private fun named(context: Context, name: String, vararg args: Any): String? {
     val id = context.resources.getIdentifier(name, "string", context.packageName)
     if (id == 0) return null
-    val s = context.getString(id, *args)
-    // A text that needs values this caller does not have: the daemon's own words instead.
-    return if (args.isEmpty() && s.contains("%1\$")) null else s
+    // getString(id, *args) formats even with no args, and a text with %1$s
+    // then throws (an error card took the app down, #398). Without args read
+    // the text as it is; a text that needs values this caller does not have
+    // gives way to the daemon's own words.
+    if (args.isEmpty()) {
+        val raw = context.getString(id)
+        return if (raw.contains("%1\$")) null else raw
+    }
+    return try {
+        context.getString(id, *args)
+    } catch (_: java.util.IllegalFormatException) {
+        null
+    }
 }
 
 // A card's title: past tense once applied; until then what Apply will do
