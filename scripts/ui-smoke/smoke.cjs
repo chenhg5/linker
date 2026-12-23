@@ -574,7 +574,7 @@ async function sweep(browser, base, theme, width, shots) {
       let dock = false;
       let sent;
       const fixture = async (route) => {
-        if (route.request().method() === "PUT") {
+        if (route.request().method() === "PATCH") {
           sent = route.request().postDataJSON();
           if (typeof sent.hide_dock_icon === "boolean") dock = sent.hide_dock_icon;
           await route.fulfill({ json: { changed: true, summary: "settings changed", summary_code: "settings.changed" } });
@@ -2727,7 +2727,7 @@ async function interactions(browser, base, api, shots) {
       await httpField.press("Enter");
       await until(async () => (await page.locator(".border-bad").allInnerTexts()).some((t) => /already one of Linker's ports/.test(t)), "a readable clash message");
       if ((await api("GET", "/v1/settings")).http_listen !== "") throw new Error("a clashing HTTP port was saved");
-      // The refused PUT /v1/settings is expected (400 and its console line).
+      // The refused PATCH /v1/settings is expected (400 and its console line).
       const rest = problems.filter((p) => !/status of 400/.test(p));
       problems.length = 0;
       problems.push(...rest);
@@ -4673,6 +4673,34 @@ async function accentChecks(browser, base, api, shots) {
       }
       await ctx.close();
     }
+  // Another setting changed right after the accent, with Settings open all
+  // along, sends only itself: not the accent the page loaded with, nor a
+  // setting changed elsewhere meanwhile.
+  {
+    await api("PATCH", "/v1/settings", { accent: "mist" });
+    const { ctx, page, problems } = await accentPage(browser, base, "light", 1100, {});
+    await step(page, problems, shots, "accent: stays when another setting is changed right after it", async () => {
+      const before = await api("GET", "/v1/settings");
+      const ipv6 = page.getByRole("switch", { name: "IPv6" });
+      try {
+        await page.locator('main [data-accent-choice="clay"]').click();
+        await until(async () => (await api("GET", "/v1/status")).accent === "clay", "Linker to have clay", 3000);
+        await api("PATCH", "/v1/settings", { update_reminders: !before.update_reminders });
+        await page.locator("main details").evaluateAll((ds) => ds.forEach((d) => (d.open = true)));
+        await ipv6.click();
+        await until(async () => ((await api("GET", "/v1/settings")).ipv6 !== false) !== (before.ipv6 !== false), "IPv6 saved", 5000);
+        await sleep(2500); // a status poll
+        const after = await api("GET", "/v1/settings");
+        if (after.accent !== "clay") throw new Error(`Linker's accent went back to ${after.accent}`);
+        if (after.update_reminders === before.update_reminders) throw new Error("a setting changed elsewhere was undone");
+        if ((await accentVar(page)) !== ACCENTS.clay.light) throw new Error(`--accent ${await accentVar(page)}`);
+        if ((await page.locator('main [data-accent-choice="clay"]').getAttribute("aria-checked")) !== "true") throw new Error("swatch not checked");
+      } finally {
+        await api("PATCH", "/v1/settings", { ipv6: before.ipv6 !== false, update_reminders: before.update_reminders !== false });
+      }
+    });
+    await ctx.close();
+  }
   // With the system theme, the swatches follow a change of the system's
   // light or dark while Settings is open.
   {
