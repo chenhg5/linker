@@ -1247,6 +1247,18 @@ type AppRoutes struct {
 // AppList is GET /v1/apps.
 type AppList struct {
 	Apps []AppInfo `json:"apps"`
+	// Magpie: Magpie (a gateway for AI accounts) runs on this computer, or
+	// has a listener of its own.
+	Magpie *Magpie `json:"magpie,omitempty"`
+}
+
+// Magpie is what it takes to give Magpie, which connects to every AI
+// provider itself, a proxy port of its own: the listener named "magpie".
+type Magpie struct {
+	Running    bool              `json:"running"`               // seen on this computer now
+	Listener   *profile.Listener `json:"listener,omitempty"`    // its listener (passwords ***), once added
+	Proxy      string            `json:"proxy,omitempty"`       // the listener's address for Magpie's proxy setting
+	FreeListen string            `json:"free_listen,omitempty"` // without one: a free address for it
 }
 
 // Region is where a node's traffic exits, measured through the node.

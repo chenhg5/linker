@@ -103,5 +103,10 @@ func linkerPort(p *profile.Profile, port string) bool {
 			return true
 		}
 	}
+	for _, l := range p.Listeners {
+		if _, lp, err := net.SplitHostPort(l.Listen); err == nil && lp == port {
+			return true
+		}
+	}
 	return false
 }

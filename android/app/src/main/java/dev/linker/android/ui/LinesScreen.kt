@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -154,6 +155,7 @@ fun LinesScreen(
     busy: Boolean,
     onSelect: (group: String, member: String) -> Unit,
     onTest: (List<String>) -> Unit,
+    onAddAuto: () -> Unit = {},
     onOpenGroup: (String) -> Unit = {},
 ) {
     val c = linkerColors
@@ -188,6 +190,7 @@ fun LinesScreen(
     // What traffic uses now, and how it got there.
     val exit = status?.exitNode?.takeIf { it != "DIRECT" && it != "REJECT" }
     val auto = status?.autoMember
+    val offerAuto = status?.canAddAuto == true
     val direct = group?.selected == "DIRECT"
     val tagFor = @Composable { name: String ->
         when {
@@ -213,7 +216,7 @@ fun LinesScreen(
             }
         }
     }
-    val fixed = 1 + (if (direct) 1 else 0) + (if (group != null && auto != null) 1 else 0) + (if (shown.isEmpty() && all.isNotEmpty()) 1 else 0)
+    val fixed = 1 + (if (direct) 1 else 0) + (if (auto != null || offerAuto) 1 else 0) + (if (shown.isEmpty() && all.isNotEmpty()) 1 else 0)
     fun indexOfExit(): Int = entries.indexOfFirst {
         (it is Entry.Line && it.row.name == exit) || (it is Entry.Cards && (it.a.name == exit || it.b?.name == exit))
     }
@@ -366,31 +369,24 @@ fun LinesScreen(
             }
             if (group != null && auto != null) {
                 item(key = "auto") {
-                    val on = group.selected == auto
-                    LinkerCard(
-                        Modifier.fillMaxWidth().padding(horizontal = PageGutter, vertical = 4.dp).semantics { selected = on },
-                        selected = on,
-                        onClick = { haptic(); onSelect(group.name, auto) },
+                    AutoItem(
+                        // The Auto group's own pick, whether or not it is in use.
+                        subtitle = status.groups.firstOrNull { it.name == auto }?.let { it.now ?: it.selected.ifEmpty { null } }
+                            ?.let { "${stringResource(R.string.lines_auto_using)} ${status.label(it)}" }
+                            ?: stringResource(R.string.lines_auto_body),
+                        on = group.selected == auto,
                         enabled = !busy,
-                    ) {
-                        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                            IconBadge(R.drawable.lc_sparkles)
-                            Column(Modifier.weight(1f)) {
-                                Text(stringResource(R.string.home_auto), style = MaterialTheme.typography.titleMedium)
-                                // The Auto group's own pick, whether or not it is in use.
-                                Text(
-                                    status.groups.firstOrNull { it.name == auto }?.let { it.now ?: it.selected.ifEmpty { null } }
-                                        ?.let { "${stringResource(R.string.lines_auto_using)} ${status.label(it)}" }
-                                        ?: stringResource(R.string.lines_auto_body),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = c.muted,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            DelayText(delays[auto])
-                            if (on) ChosenCheck()
-                        }
+                        onClick = { haptic(); onSelect(group.name, auto) },
+                    ) { on ->
+                        DelayText(delays[auto])
+                        if (on) ChosenCheck()
+                    }
+                }
+            } else if (offerAuto) {
+                item(key = "auto") {
+                    val label = stringResource(R.string.lines_auto_add_label)
+                    AutoItem(stringResource(R.string.lines_auto_body)) {
+                        GhostButton(stringResource(R.string.lines_auto_add), onAddAuto, Modifier.semantics { contentDescription = label }, enabled = !busy)
                     }
                 }
             }
@@ -437,6 +433,45 @@ fun LinesScreen(
             }
             // Advanced: every other policy group, as the desktop's Policies page.
             if (status != null) policyGroupItems(status, onOpenGroup)
+        }
+    }
+}
+
+/**
+ * "Automatic (fastest)" above the lines, as a row like theirs: chosen, it
+ * has the same tint and bar. Without onClick only its trailing button acts
+ * (the offer to add an automatic group).
+ */
+@Composable
+private fun AutoItem(
+    subtitle: String,
+    on: Boolean = false,
+    enabled: Boolean = true,
+    onClick: (() -> Unit)? = null,
+    trailing: @Composable (Boolean) -> Unit,
+) {
+    val c = linkerColors
+    Column(Modifier.padding(horizontal = PageGutter, vertical = 4.dp).cardItem(first = true, last = true, if (on) c.tint(0.08f) else c.panel, c.line)) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                .then(if (onClick != null) Modifier.semantics { selected = on }.clickable(enabled = enabled, onClick = onClick) else Modifier)
+                .drawBehind { if (on) drawRect(c.accent, size = Size(3.dp.toPx(), size.height)) }
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            IconBadge(R.drawable.lc_sparkles, size = 28.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    stringResource(R.string.home_auto),
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = if (onClick == null) 2 else 1, overflow = TextOverflow.Ellipsis)
+            }
+            trailing(on)
         }
     }
 }

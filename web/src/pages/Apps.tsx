@@ -7,10 +7,12 @@ import { useT } from "../i18n";
 import { placeOf } from "../region";
 import { mainGroup } from "../simple";
 import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
+import { MagpieCard } from "../components/Magpie";
 import { HelperStaleNote } from "../components/Enhanced";
 import { Flag } from "../components/Flag";
 import { DurationChoice, TempTag, temporaryFor, useTempRules, type Duration } from "../components/Duration";
 import { usePopover } from "../components/filters";
+import { bestFirst, LineCheckOffer, LineCheckTags, type LineChecks } from "../components/Unlock";
 import { changeText } from "../errors";
 
 function hue(s: string) {
@@ -86,6 +88,7 @@ export function RouteControl({
   extras = [],
   hideMenu,
   wrap,
+  checks,
 }: {
   route: string;
   countries: Country[];
@@ -105,6 +108,9 @@ export function RouteControl({
   hideMenu?: boolean;
   // wrap lets the choices flow onto a second row in a narrow panel.
   wrap?: boolean;
+  // checks: which services the last checks found working through each line;
+  // the lines more of them work through come first.
+  checks?: LineChecks;
 }) {
   const { t } = useT();
   const p = usePopover();
@@ -135,7 +141,7 @@ export function RouteControl({
   const has = (...xs: (string | undefined)[]) => !needle || xs.some((x) => x?.toLowerCase().includes(needle));
   const shownGroups = groups.filter((g) => has(g));
   const shownCountries = countries.filter((c) => has(c.place, c.code));
-  const shownLines = lines.filter((l) => has(l.label, l.name, l.sub));
+  const shownLines = bestFirst(lines.filter((l) => has(l.label, l.name, l.sub)), checks);
   const searchable = groups.length + countries.length + lines.length >= 6;
   const seg = (active: boolean) =>
     `flex h-7 items-center gap-1.5 whitespace-nowrap rounded-md px-3 text-[13px] font-medium transition-all ${active ? "bg-panel text-fg shadow-sm" : "text-muted hover:text-fg"}`;
@@ -208,6 +214,7 @@ export function RouteControl({
             </label>
           )}
           {onTemporary && <DurationChoice value={dur} onChange={setDur} />}
+          {checks && <LineCheckOffer c={checks} lines={lines.map((l) => l.name)} />}
           {temp && segItems.length > 0 && <div className="px-3 pb-1 pt-2 text-[12px] text-muted">{t("dur.pick")}</div>}
           {segItems.map((s) => (
             <button key={s.value} role="menuitem" onClick={() => pick(s.value)} className={item}>
@@ -254,7 +261,10 @@ export function RouteControl({
           {shownLines.map((l) => (
             <button key={l.name} role="menuitem" onClick={() => pick(`node:${l.name}`)} className={item} title={l.sub ? `${l.name} · ${l.sub}` : l.name}>
               <Flag code={l.code} size={16} />
-              <span className="min-w-0 flex-1 truncate">{l.label}</span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{l.label}</span>
+                {checks && <LineCheckTags c={checks} line={l.name} />}
+              </span>
               {l.sub && <span className="max-w-[7rem] shrink-0 truncate text-[11px] text-muted">{l.sub}</span>}
               {l.ms ? <span className="text-[12px] tabular-nums text-muted">{l.ms} ms</span> : null}
               {on(`node:${l.name}`) && <Check size={13} className="text-accent" />}
@@ -411,6 +421,7 @@ export default function Apps() {
             </button>
           </div>
         )}
+        {data?.magpie && <MagpieCard magpie={data.magpie} lines={lines} groups={groups} onChanged={reload} />}
         {!data ? (
           <PageLoad error={error} onRetry={reload} />
         ) : apps.length === 0 && hidden === 0 ? (

@@ -644,6 +644,35 @@ async function sweep(browser, base, theme, width, shots) {
         const auto = page.locator("main button").filter({ hasText: "Automatic (fastest)" });
         await auto.first().waitFor();
         await page.screenshot({ path: path.join(shots, `lines-auto-added-${theme}-${width}.png`) });
+        // Chosen, it is a row like the lines below it, with all of its card
+        // inside the page: no taller than a line, nothing cut off on top.
+        await auto.first().click();
+        await until(async () => (await proxy()).selected === "Auto", "Auto chosen");
+        await page.locator('main [data-group-choice="Auto"][aria-current="true"]').waitFor();
+        const size = await page.evaluate(() => {
+          const row = document.querySelector('main [data-group-choice="Auto"]');
+          let box = row.parentElement;
+          while (box && getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+          const h = (el) => el.getBoundingClientRect().height;
+          return {
+            row: h(row),
+            line: Math.max(...[...document.querySelectorAll("main [data-line]")].map(h)),
+            // Whatever comes first on the page needs room for its outline.
+            room: box.firstElementChild.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop,
+          };
+        });
+        if (size.row > size.line || size.room < 1) throw new Error(`the Automatic row: ${JSON.stringify(size)}`);
+        const wide = await overflow(page);
+        if (wide.length) throw new Error(wide.join("; "));
+        for (const lang of ["zh", "en"]) {
+          await page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+          await page.reload();
+          await page.locator('main [data-group-choice="Auto"][aria-current="true"]').waitFor();
+          // The test lines cannot be reached; without the note about that the
+          // choices come first, as they usually do.
+          await page.addStyleTag({ content: "[data-failed-lines]{display:none!important}[data-failed-lines]+*{margin-top:0!important}" });
+          await page.screenshot({ path: path.join(shots, `lines-auto-chosen-${lang}-${theme}-${width}.png`) });
+        }
       } finally {
         await api("POST", "/v1/groups/select", { group: "Proxy", member: "Tokyo 01" }).catch(() => {});
         const now = await api("GET", "/v1/profile");
@@ -851,6 +880,83 @@ async function interactions(browser, base, api, shots) {
         await page.unroute(routeEndpoint);
         await api("POST", "/v1/sites/route", { final: true, via: "proxy" });
         await api("POST", "/v1/mode", { mode: "rule" });
+      }
+    });
+
+    await step(page, problems, shots, "Apps: Magpie gets a port of its own in one click, and loses it from the same card", async () => {
+      // Only that Magpie runs and the AI tools route are made up (a real
+      // route would leave its GeoSite list to download behind); the port is
+      // a real listener.
+      const sites = async (route) => {
+        const res = await route.fetch();
+        const j = await res.json();
+        await route.fulfill({ response: res, json: { ...j, categories: j.categories.map((c) => (c.id === "ai" ? { ...c, route: "group:AI", policy: "AI" } : c)) } });
+      };
+      await page.route("**/v1/sites", sites);
+      const endpoint = "**/v1/apps";
+      const free = await new Promise((resolve, reject) => {
+        const srv = net.createServer().once("error", reject);
+        srv.listen(0, "127.0.0.1", () => {
+          const { port } = srv.address();
+          srv.close(() => resolve(`127.0.0.1:${port}`));
+        });
+      });
+      await page.route(endpoint, async (route) => {
+        const res = await route.fetch();
+        const j = await res.json();
+        await route.fulfill({ response: res, json: { ...j, magpie: { free_listen: j.magpie?.listener ? undefined : free, ...j.magpie, running: true } } });
+      });
+      const was = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      const theme = (v) => page.evaluate((x) => (x ? document.documentElement.setAttribute("data-theme", x) : document.documentElement.removeAttribute("data-theme")), v);
+      const shoot = async (name) => {
+        for (const v of ["light", "dark"]) {
+          await theme(v);
+          await sleep(200);
+          await page.screenshot({ path: path.join(shots, `${name}-${v}.png`) });
+        }
+        await theme(was);
+      };
+      const own = async () => (await api("GET", "/v1/listeners")).listeners.find((l) => l.name === "magpie");
+      try {
+        await go("apps");
+        const card = page.locator("main [data-magpie]");
+        await card.waitFor({ timeout: 8000 });
+        const via = card.locator("[data-magpie-via]");
+        await until(async () => (await via.inputValue()) === "AI", "the AI tools route is chosen");
+        await shoot("apps-magpie-offer");
+        if (await own()) throw new Error("a port before the click");
+        await card.locator("[data-magpie-add]").click();
+        const addr = card.locator("[data-magpie-proxy]");
+        await addr.waitFor({ timeout: 8000 });
+        const l = await own();
+        if (l?.listen !== free || l.policy !== "AI" || l.type !== "mixed") throw new Error(`listener ${JSON.stringify(l)}`);
+        const text = (await addr.innerText()).trim();
+        if (text !== `http://${free}`) throw new Error(`address ${text}`);
+        await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+        await card.locator("[data-magpie-copy]").click();
+        await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === text, "the address on the clipboard");
+        await via.selectOption("Tokyo 01");
+        await until(async () => (await own())?.policy === "Tokyo 01", "another line for the port");
+        await until(async () => (await via.inputValue()) === "Tokyo 01", "the card shows the line");
+        await shoot("apps-magpie-port");
+        const found = await overflow(page);
+        if (found.length) throw new Error(found.join("; "));
+        await card.locator("[data-magpie-remove]").click();
+        await until(async () => !(await own()), "the port removed");
+        await card.locator("[data-magpie-add]").waitFor({ timeout: 8000 });
+        // The offer closes and stays closed after a reload.
+        await card.locator("[data-magpie-close]").click();
+        await card.waitFor({ state: "detached", timeout: 8000 });
+        await page.reload();
+        await page.locator("main").waitFor();
+        await page.waitForTimeout(1500);
+        if (await page.locator("main [data-magpie]").count()) throw new Error("the closed Magpie card came back after a reload");
+      } finally {
+        await page.evaluate(() => localStorage.removeItem("linker.magpie.hidden"));
+        await theme(was);
+        await page.unroute(endpoint);
+        await page.unroute("**/v1/sites", sites);
+        if (await own()) await api("POST", "/v1/listeners/remove", { name: "magpie" });
       }
     });
 
@@ -1841,6 +1947,80 @@ async function interactions(browser, base, api, shots) {
         await api("POST", "/v1/unlock/cancel", {}).catch(() => {});
         await api("POST", "/v1/nodes/remove", { names: ["Smoke unchecked"] });
         await page.evaluate(() => ["linker.loc.works"].forEach((k) => localStorage.removeItem(k)));
+      }
+    });
+
+    await step(page, problems, shots, "Sites: the AI tools menu shows which lines work with the AI services, and checks only when asked", async () => {
+      const asked = [];
+      let empty = false;
+      const check = (route) => {
+        const q = route.request().postDataJSON();
+        asked.push(q);
+        // Answered here: nothing is checked for real.
+        return route.fulfill({ json: { results: {}, checked: 0, pending: q.dry_run ? { "Tokyo 01": ["chatgpt"] } : undefined } });
+      };
+      const cached = async (route) => {
+        const res = await route.fetch();
+        const st = await res.json();
+        await route.fulfill({ response: res, json: empty ? { ...st, results: {} } : st });
+      };
+      await page.route("**/v1/unlock/check", check);
+      await page.route("**/v1/unlock", cached);
+      const theme = (v) => page.evaluate((x) => (x ? document.documentElement.setAttribute("data-theme", x) : document.documentElement.removeAttribute("data-theme")), v);
+      const was = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      const menu = page.locator("main [role=menu]");
+      const row = (name) => page.locator("main .card > div", { has: page.locator(".truncate", { hasText: name }) }).first();
+      const open = async (name) => {
+        await row(name).locator("button[aria-haspopup=menu]").click();
+        await menu.waitFor();
+      };
+      const shoot = async (name) => {
+        for (const v of ["light", "dark"]) {
+          await theme(v);
+          await sleep(200);
+          await page.screenshot({ path: path.join(shots, `${name}-${v}.png`) });
+        }
+        await theme(was);
+      };
+      try {
+        await go("sites");
+        await open("AI tools");
+        // US West works with Claude, Tokyo 01 only with ChatGPT: only the AI
+        // services show, not Netflix.
+        const claude = menu.locator('[role=menuitem][title^="US West"] [data-unlock-tag="claude"]');
+        await claude.waitFor({ timeout: 8000 });
+        if ((await claude.getAttribute("data-unlock-status")) !== "available") throw new Error("US West's Claude tag");
+        if ((await menu.locator('[role=menuitem][title^="Tokyo 01"] [data-unlock-tag="claude"]').getAttribute("data-unlock-status")) !== "blocked") throw new Error("Tokyo 01's Claude tag");
+        if (await menu.locator('[data-unlock-tag="netflix"]').count()) throw new Error("a streaming service in the AI tools menu");
+        if (await menu.locator("[data-line-checks]").count()) throw new Error("offers a check although there are results");
+        await shoot("sites-ai-lines");
+        await page.keyboard.press("Escape");
+        // Another row's menu says nothing about services.
+        await open("Video and music");
+        if (await menu.locator("[data-unlock-tags], [data-line-checks]").count()) throw new Error("service checks in another category's menu");
+        await page.keyboard.press("Escape");
+        // Nothing cached: an offer, and no request before the click.
+        empty = true;
+        await go("sites");
+        await page.reload();
+        await page.waitForSelector("main h1");
+        await open("AI tools");
+        const offer = menu.locator('[data-line-checks="none"]');
+        await offer.waitFor({ timeout: 8000 });
+        if (!(await offer.innerText()).includes("ChatGPT, Claude, Gemini")) throw new Error(`offer: ${await offer.innerText()}`);
+        await shoot("sites-ai-check");
+        await sleep(500);
+        if (asked.length) throw new Error("opening the menu asked for a check");
+        await offer.locator("[data-line-checks-start]").click();
+        await until(() => asked.length === 2, "the check asked for");
+        if (asked[1].dry_run || asked[1].targets.join() !== "chatgpt,claude,gemini" || !asked[1].nodes.includes("Tokyo 01")) throw new Error(`asked ${JSON.stringify(asked[1])}`);
+        const found = await overflow(page);
+        if (found.length) throw new Error(found.join("; "));
+      } finally {
+        await theme(was);
+        await page.keyboard.press("Escape");
+        await page.unroute("**/v1/unlock/check", check);
+        await page.unroute("**/v1/unlock", cached);
       }
     });
 

@@ -136,6 +136,10 @@
     <string name="lines_auto_using">Auto is using</string>
     <string name="lines_exit_now">Exit now</string>
     <string name="lines_auto_body">Linker picks the fastest place and switches if it slows down</string>
+    <string name="lines_auto_add">Add</string>
+    <string name="lines_auto_add_label">Add an automatic group (fastest line)</string>
+    <string name="lines_auto_name">Auto</string>
+    <string name="lines_auto_added">Added. Click it to use the fastest line</string>
     <string name="lines_no_match">No lines match these filters.</string>
     <string name="lines_not_tested">Not tested yet</string>
     <string name="lines_clear">Clear filters</string>

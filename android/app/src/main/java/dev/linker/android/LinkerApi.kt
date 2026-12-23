@@ -40,6 +40,9 @@ class LinkerApi(private val manager: Manager) {
     suspend fun select(group: String, member: String) =
         call("POST", "/v1/groups/select", JSONObject().put("group", group).put("member", member))
 
+    /** Adds a group that picks the fastest line to the main group, without choosing it. */
+    suspend fun addAutoGroup(name: String) = call("POST", "/v1/groups/add-auto", JSONObject().put("name", name))
+
     suspend fun regions(): Map<String, Exit> = parseRegions(call("GET", "/v1/regions"))
 
     /** GET /v1/nodes, for where nodes come from and their kinds (parseSources, parseNodeKinds). */

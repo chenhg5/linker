@@ -164,6 +164,7 @@ This is **best-effort session guarding, not a zero-leak firewall**. Manually ope
 | [Agent setup](docs/agent-setup.md) | Connect a local agent to Linker. |
 | [Profile reference](docs/profile.md) | Nodes, groups, routing rules and imports. |
 | [Service checks](docs/service-checks.md) | Which lines work with Netflix, ChatGPT and other services, and in which region. |
+| [Magpie](docs/magpie.md) | A proxy port of its own for Magpie, the gateway for AI accounts, and the line it uses. |
 | [Modules](docs/modules.md) | Rule sets you turn on and off as a whole, including Surge `.sgmodule` files. |
 | [HTTP API](docs/api.md) | Local automation contract. |
 | [Enhanced mode](docs/enhanced-mode.md) | TUN, the privileged helper and its boundaries. |

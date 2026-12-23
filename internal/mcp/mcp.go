@@ -444,7 +444,7 @@ var tools = []tool{
 		}), Annotations: map[string]any{"readOnlyHint": false, "destructiveHint": false, "openWorldHint": true}, call: post("/v1/unlock/check")},
 	{Name: "cancel_unlock", Description: "Stop the service check under way (check_unlock); what it has not checked yet is not kept. canceled says whether one was running.",
 		InputSchema: schema(map[string]any{}), Annotations: changes, call: post("/v1/unlock/cancel")},
-	{Name: "list_apps", Description: "Apps that used the network recently, the node they went through, and their per-app route (follow, auto, a country, proxy, direct).",
+	{Name: "list_apps", Description: "Apps that used the network recently, the node they went through, and their per-app route (follow, auto, a country, proxy, direct). magpie is present when Magpie (a gateway for AI accounts, which connects to the providers itself) runs here or has a port of its own: to give it one, set_listener with name magpie, listen = magpie.free_listen and a policy, then tell the person to enter the address (magpie.proxy) in Magpie's proxy setting.",
 		InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/apps")},
 	{Name: "set_nickname", Description: "Give a node a display name shown in the app (empty nickname removes it). Rules and groups keep using the node name.",
 		InputSchema: schema(map[string]any{"name": str("node name"), "nickname": str("display name, at most 40 characters"), "dry_run": boolean("validate only")}, "name"),

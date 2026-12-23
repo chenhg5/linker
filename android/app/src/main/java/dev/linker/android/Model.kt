@@ -93,7 +93,17 @@ data class Status(
 
     /** The main group's automatic member ("pick the fastest"), if any. */
     val autoMember: String?
-        get() = mainGroup?.members?.firstOrNull { m -> groups.any { it.name == m && it.type == "url-test" } }
+        get() = mainGroup?.members?.firstOrNull { m -> groups.any { it.name == m && (it.type == "url-test" || it.type == "smart") } }
+
+    /**
+     * The Lines page offers to add an automatic group: the main group has
+     * none, and has at least two lines to pick from (as on the desktop).
+     */
+    val canAddAuto: Boolean
+        get() {
+            val main = mainGroup ?: return false
+            return autoMember == null && main.members.count { m -> m != "DIRECT" && m != "REJECT" && groups.none { it.name == m } } >= 2
+        }
 
     private fun group(name: String) = groups.firstOrNull { it.name == name }
 

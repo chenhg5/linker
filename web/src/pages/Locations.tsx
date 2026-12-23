@@ -1,5 +1,5 @@
 import { changeText, delayFailure } from "../errors";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ClipboardPaste, Crosshair, LayoutGrid, Layers, List, Loader2, Pencil, RefreshCw, Rss, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
@@ -496,6 +496,33 @@ export default function Locations() {
     );
   };
 
+  // choice is a group that can be picked instead of a line (Automatic
+  // first), as a row like the lines below it.
+  const offerAuto = !auto && !!group && members.length >= 2;
+  const choiceIcon = (icon: ReactNode) => (
+    <span className="flex h-[26px] w-[26px] shrink-0 items-center justify-center rounded-full bg-fg/[0.06] text-muted">{icon}</span>
+  );
+  const choice = (name: string, icon: ReactNode, title: string, hint: string) => {
+    const on = selected === name;
+    return (
+      <button
+        key={name}
+        data-group-choice={name}
+        aria-current={on ? "true" : undefined}
+        onClick={() => choose(name)}
+        className={`relative flex w-full items-center gap-4 px-5 py-3.5 text-left transition-colors ${on ? currentTint : "hover:bg-fg/[0.03]"}`}
+      >
+        {on && currentBar}
+        {choiceIcon(icon)}
+        <div className="min-w-0 flex-1">
+          <div className="truncate text-[14px] font-medium">{title}</div>
+          <div className="truncate text-[12px] text-muted">{hint}</div>
+        </div>
+        <span className={`flex h-5 w-5 items-center justify-center rounded-full ${on ? "bg-accent text-bg" : ""}`}>{on && <Check size={12} strokeWidth={3} />}</span>
+      </button>
+    );
+  };
+
   // card is a line in the card view: the same facts as a row, in a tile.
   const card = ({ name, nick, code, place, label, sourceLabel }: Row) => {
     const d = delays[name];
@@ -557,7 +584,8 @@ export default function Locations() {
           <ClipboardPaste size={13} /> {t("loc.add")}
         </button>
       </PageHeader>
-      <div ref={listRef} className="flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10">
+      {/* 2px of room at the top, or the first card's outline is cut off. */}
+      <div ref={listRef} className="-mt-0.5 flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10 pt-0.5">
         <HelperStaleNote />
         <LinesFromNote />
         {unlockOn && <UnlockNotes u={unl} />}
@@ -577,68 +605,28 @@ export default function Locations() {
             </div>
           </div>
         )}
-        {auto && (
-          <button
-            onClick={() => choose(auto)}
-            className={`card flex w-full items-center gap-4 p-5 text-left transition-all ${selected === auto ? "shadow-[0_0_0_1.5px_rgb(var(--accent))]" : "hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.4)]"}`}
-          >
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-soft/30 text-accent">
-              <Sparkles size={18} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-semibold">{t("home.auto")}</div>
-              <div className="text-[12px] text-muted">{t("loc.autoBody")}</div>
-            </div>
-            {selected === auto && (
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-bg">
-                <Check size={12} strokeWidth={3} />
-              </span>
+        {(auto || offerAuto || subGroups.length > 0) && (
+          <div className="card divide-y divide-line/70 overflow-hidden" data-choices>
+            {auto && choice(auto, <Sparkles size={14} />, t("home.auto"), t("loc.autoBody"))}
+            {offerAuto && (
+              <div className="flex w-full items-center gap-4 px-5 py-3.5" data-auto-add>
+                {choiceIcon(<Sparkles size={14} />)}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-[14px] font-medium">{t("home.auto")}</div>
+                  <div className="truncate text-[12px] text-muted">{t("loc.autoBody")}</div>
+                </div>
+                <button className="btn-ghost shrink-0" aria-label={t("loc.autoAddLabel")} disabled={addingAuto} onClick={addAuto}>
+                  {t("loc.autoAdd")}
+                </button>
+              </div>
             )}
-          </button>
-        )}
-        {!auto && group && members.length >= 2 && (
-          <div className="card flex w-full items-center gap-4 p-5" data-auto-add>
-            <span className="flex h-10 w-10 items-center justify-center rounded-full bg-fg/[0.06] text-muted">
-              <Sparkles size={18} />
-            </span>
-            <div className="min-w-0 flex-1">
-              <div className="text-[15px] font-semibold">{t("home.auto")}</div>
-              <div className="text-[12px] text-muted">{t("loc.autoBody")}</div>
-            </div>
-            <button className="btn-ghost shrink-0" aria-label={t("loc.autoAddLabel")} disabled={addingAuto} onClick={addAuto}>
-              {t("loc.autoAdd")}
-            </button>
+            {subGroups.map((name) => {
+              const g = status?.groups?.find((x) => x.name === name);
+              const using = g?.now || g?.selected;
+              return choice(name, <Layers size={14} />, name, `${t("loc.groupChoice")}${using ? ` · ${t("loc.groupUsing", { name: nicks[using] || using })}` : ""}`);
+            })}
           </div>
         )}
-        {subGroups.map((name) => {
-          const g = status?.groups?.find((x) => x.name === name);
-          const using = g?.now || g?.selected;
-          const on = selected === name;
-          return (
-            <button
-              key={name}
-              data-group-choice={name}
-              onClick={() => choose(name)}
-              className={`card flex w-full items-center gap-4 px-5 py-3.5 text-left transition-all ${on ? "shadow-[0_0_0_1.5px_rgb(var(--accent))]" : "hover:shadow-[0_0_0_1px_rgb(var(--accent2)/0.4)]"}`}
-            >
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-fg/[0.06] text-muted">
-                <Layers size={15} />
-              </span>
-              <div className="min-w-0 flex-1">
-                <div className="truncate text-[14px] font-medium">{name}</div>
-                <div className="truncate text-[12px] text-muted">
-                  {t("loc.groupChoice")}
-                  {using && ` · ${t("loc.groupUsing", { name: nicks[using] || using })}`}
-                </div>
-              </div>
-              {on && (
-                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-accent text-bg">
-                  <Check size={12} strokeWidth={3} />
-                </span>
-              )}
-            </button>
-          );
-        })}
         {members.length > 0 && (
           <div className="space-y-2" data-filters>
             <div className="flex items-center gap-2">

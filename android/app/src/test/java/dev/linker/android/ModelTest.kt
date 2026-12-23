@@ -34,6 +34,21 @@ class ModelTest {
     }
 
     @Test
+    fun offersAnAutomaticGroupOnlyWhereThereIsNone() {
+        fun main(members: String, more: String = "") =
+            status("""{"running": true, "mode": "rule", "nodes": 2, "groups": [{"name": "Proxy", "type": "select", "members": [$members], "selected": "HK"}$more]}""")
+        assertEquals(true, main(""""HK", "JP", "DIRECT"""").canAddAuto)
+        // One line is nothing to pick from; DIRECT and groups are no lines.
+        val media = """, {"name": "Media", "type": "select", "members": ["HK"], "selected": "HK"}"""
+        assertEquals(false, main(""""HK", "DIRECT", "Media"""", media).canAddAuto)
+        // A smart group is automatic too: Linker would refuse a second one.
+        val smart = main(""""HK", "JP", "Best"""", """, {"name": "Best", "type": "smart", "members": ["HK", "JP"], "selected": "HK"}""")
+        assertEquals("Best", smart.autoMember)
+        assertEquals(false, smart.canAddAuto)
+        assertEquals(false, status("""{"running": false, "mode": "rule", "nodes": 0}""").canAddAuto)
+    }
+
+    @Test
     fun noGroupsNoLine() {
         val s = status("""{"running": false, "mode": "rule", "nodes": 0}""")
         assertNull(s.mainGroup)

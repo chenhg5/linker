@@ -462,8 +462,10 @@ to its limit in At a glance.
 ![Desktop Lines](img/desktop-lines-light.png)
 
 Header: "Lines" with Test speed, Check services and Add (ghost). Then:
-an "Automatic (fastest)" choice card (sparkles icon in a soft circle, a
-ring and check when chosen); other policy-group choices as smaller cards;
+one card with a row per choice that is not a line, as tall as a line row:
+"Automatic (fastest)" first (sparkles in a soft circle, or an Add button when
+there is no automatic group yet), then policy groups; the chosen one has the
+tint, bar and check of a chosen line;
 the filter toolbar (region chips with flags and counts, "N more", search,
 Filters popover with source, works-with, grouping and sort, locate current,
 list/cards toggle); then lines grouped by country (or subscription, or
@@ -632,7 +634,7 @@ same and nothing is hidden except Fastest lines rows.
 
 ### 5.5 Other pages on phones
 
-- **Lines:** same order as desktop: Automatic card, group choices, region
+- **Lines:** same order as desktop: Automatic row (or Add, without one), group choices, region
   chips (scrolling sideways), "Shown n of N", grouped rows. Toolbar: Test
   speed, locate, search, filters. Tap a row to choose; rename by context
   menu / long press. Cards view is optional on phones. **iPhone:**
