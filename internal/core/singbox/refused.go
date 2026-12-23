@@ -46,18 +46,21 @@ func ipv6OffRules(opts option.Options) []int {
 // the TUN's check of each new connection) it is not even a connection.
 // Install before Start; rules is Router.Rules, the router's own slice in
 // the pinned sing-box version (as for bindDeviceIdentity).
-func recordRefusals(rules []adapter.Rule, at []int, log *closedLog) {
+//
+// owner, when set, names the app of a refusal sing-box did not look up.
+func recordRefusals(rules []adapter.Rule, at []int, log *closedLog, owner *ownerLookup) {
 	for _, i := range at {
 		if i < len(rules) {
-			rules[i] = &refusedRule{Rule: rules[i], name: cleanRule(rules[i].String()), log: log}
+			rules[i] = &refusedRule{Rule: rules[i], name: cleanRule(rules[i].String()), log: log, owner: owner}
 		}
 	}
 }
 
 type refusedRule struct {
 	adapter.Rule
-	name string
-	log  *closedLog
+	name  string
+	log   *closedLog
+	owner *ownerLookup
 }
 
 var _ adapter.Rule = (*refusedRule)(nil)
@@ -67,7 +70,11 @@ func (r *refusedRule) Match(md *adapter.InboundContext) bool {
 		return false
 	}
 	if md.Network == N.NetworkTCP || md.Network == N.NetworkUDP {
-		r.log.refused(refusedConnection(md, r.name), time.Now())
+		c := refusedConnection(md, r.name)
+		if c.Process == "" {
+			c.Process = r.owner.now(md)
+		}
+		r.log.refused(c, time.Now())
 	}
 	return true
 }

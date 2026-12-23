@@ -112,7 +112,7 @@ func preMatcher(t *testing.T, y string, opt compile.Options) (func(network, dst 
 	t.Helper()
 	b, opts := unstartedBox(t, y, opt)
 	closed := newClosedLog()
-	recordRefusals(b.Router().Rules(), ipv6OffRules(opts), closed)
+	recordRefusals(b.Router().Rules(), ipv6OffRules(opts), closed, nil)
 	return func(network, dst string) adapter.PreMatchAction {
 		return preMatch(b, compile.TagTUNIn, C.TypeTun, network, "[fdfe:dcba:9876::2]:50000", dst)
 	}, closed
