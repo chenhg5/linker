@@ -14,7 +14,7 @@ func ExampleBuild() {
 	fmt.Println("title:", m.Title)
 	fmt.Print(Dump(m))
 	// Output:
-	// title: ↓2.0M ↑80K
+	// title: ↓2.0M ↑ 80K
 	// ~ Linker 已连接 · 127.0.0.1:7890
 	// ~ ↓ 2.0 MB/s  ↑ 80 KB/s
 	// 彻底关闭 Linker（用它端口的程序会断网）
