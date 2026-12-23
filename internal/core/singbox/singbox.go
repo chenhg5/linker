@@ -33,10 +33,13 @@ import (
 
 // Core runs sing-box in-process.
 type Core struct {
-	mu     sync.Mutex
-	box    *box.Box
-	cancel context.CancelFunc
-	ctrl   *controller
+	mu  sync.Mutex
+	box *box.Box
+	// pending is the box CheckRules built last, for Start (prepared).
+	pmu     sync.Mutex
+	pending *prepared
+	cancel  context.CancelFunc
+	ctrl    *controller
 	// totals counts bytes in process, so the once-a-second traffic sample
 	// does not fetch and decode every connection over the clash API.
 	totals *trafficcontrol.Manager
@@ -99,40 +102,137 @@ func (c *Core) Check(config []byte) error {
 
 // CheckRules implements core.RuleChecker: Check, and the text of each
 // route rule as Connections reports it (cleanRule).
+//
+// On a desktop or the Helper (no platform interface), the box it built is
+// kept for a moment (prepared), and a Start of the same config right after
+// starts that box instead of building it again: with a large profile,
+// building is most of the time a start takes. A check of another config,
+// or preparedTTL without a start, closes it.
 func (c *Core) CheckRules(config []byte) ([]string, error) {
-	ctx, cancel := context.WithCancel(c.baseContext())
-	defer cancel()
-	opts, err := parse(ctx, config)
+	rest, _, err := splitLimits(config)
 	if err != nil {
 		return nil, err
 	}
+	keep := c.platform == nil
+	var key []byte
+	if keep {
+		key = canonical(rest)
+		if names, ok := c.preparedNames(key); ok {
+			return names, nil
+		}
+	}
+	ctx, cancel := context.WithCancel(c.baseContext())
+	opts, err := json.UnmarshalExtendedContext[option.Options](ctx, rest)
+	if err != nil {
+		cancel()
+		return nil, fmt.Errorf("sing-box config: %w", err)
+	}
 	b, err := box.New(box.Options{Options: opts, Context: ctx})
 	if err != nil {
+		cancel()
 		return nil, fmt.Errorf("sing-box: %w", err)
 	}
+	// The device rule (bindDeviceIdentity) wraps the first rule and
+	// names it as the rule it wraps.
 	var names []string
-	if c.platform == nil && opts.Route != nil {
-		bindDeviceIdentity(b.Router().Rules(), neighbor.Lookup)
-	}
 	for _, r := range b.Router().Rules() {
 		names = append(names, cleanRule(r.String()))
 	}
-	// A WireGuard endpoint builds its network stack when created but
-	// registers the stack's cleanup only when it starts, and a checked
-	// box never starts: run just that registration and clean up, or every
-	// check of such a config leaks a stack and its goroutines.
+	if keep {
+		c.prepare(&prepared{key: key, box: b, ctx: ctx, cancel: cancel, opts: opts, names: names})
+		return names, nil
+	}
+	if err := discard(ctx, b, cancel); err != nil {
+		return nil, err
+	}
+	return names, nil
+}
+
+// preparedTTL is how long a checked box waits for its Start.
+var preparedTTL = 30 * time.Second
+
+// prepared is a checked box, built and not started (CheckRules).
+type prepared struct {
+	key    []byte // canonical config without limits
+	box    *box.Box
+	ctx    context.Context
+	cancel context.CancelFunc
+	opts   option.Options
+	names  []string
+	timer  *time.Timer
+}
+
+// prepare keeps p for a Start of the same config, closing the box kept
+// before it.
+func (c *Core) prepare(p *prepared) {
+	c.pmu.Lock()
+	old := c.pending
+	c.pending = p
+	p.timer = time.AfterFunc(preparedTTL, func() {
+		c.pmu.Lock()
+		mine := c.pending == p
+		if mine {
+			c.pending = nil
+		}
+		c.pmu.Unlock()
+		if mine {
+			_ = discard(p.ctx, p.box, p.cancel)
+		}
+	})
+	c.pmu.Unlock()
+	if old != nil {
+		old.timer.Stop()
+		_ = discard(old.ctx, old.box, old.cancel)
+	}
+}
+
+// preparedNames is the rule names of the kept box when it was built from
+// the config key.
+func (c *Core) preparedNames(key []byte) ([]string, bool) {
+	c.pmu.Lock()
+	defer c.pmu.Unlock()
+	if c.pending == nil || !bytes.Equal(c.pending.key, key) {
+		return nil, false
+	}
+	c.pending.timer.Reset(preparedTTL)
+	return c.pending.names, true
+}
+
+// takePrepared hands the kept box to Start when it was built from the
+// config key; any other kept box is closed.
+func (c *Core) takePrepared(key []byte) *prepared {
+	c.pmu.Lock()
+	p := c.pending
+	c.pending = nil
+	c.pmu.Unlock()
+	if p == nil {
+		return nil
+	}
+	p.timer.Stop()
+	if !bytes.Equal(p.key, key) {
+		_ = discard(p.ctx, p.box, p.cancel)
+		return nil
+	}
+	return p
+}
+
+// discard closes a box that was built and never started.
+//
+// A WireGuard endpoint builds its network stack when created but
+// registers the stack's cleanup only when it starts, and such a box never
+// starts: run just that registration and clean up, or every check of such
+// a config leaks a stack and its goroutines.
+func discard(ctx context.Context, b *box.Box, cancel context.CancelFunc) error {
+	defer cancel()
 	scope := adapter.NewScope(ctx, log.NewNOPFactory().Logger())
 	for _, e := range b.Endpoint().Endpoints() {
 		if e.Type() == C.TypeWireGuard {
 			_ = e.Start(adapter.StartStateInitialize, scope)
 		}
 	}
-	err = b.Close()
+	err := b.Close()
 	_ = scope.Close()
-	if err != nil {
-		return nil, err
-	}
-	return names, nil
+	return err
 }
 
 // baseContext is the box context, with the platform interface when the
@@ -168,18 +268,31 @@ func (c *Core) Start(config []byte) error {
 		c.runLimits = lims
 		return nil
 	}
-	ctx, cancel := context.WithCancel(c.baseContext())
-	opts, err := json.UnmarshalExtendedContext[option.Options](ctx, rest)
-	if err != nil {
-		cancel()
-		return fmt.Errorf("sing-box config: %w", err)
-	}
-	// Listeners must be released before the new box binds the same ports.
-	c.stopLocked()
-	b, err := box.New(box.Options{Options: opts, Context: ctx})
-	if err != nil {
-		cancel()
-		return fmt.Errorf("sing-box: %w", err)
+	var (
+		ctx    context.Context
+		cancel context.CancelFunc
+		opts   option.Options
+		b      *box.Box
+	)
+	if p := c.takePrepared(same); p != nil {
+		// Checked just now (CheckRules): start the box that check built.
+		// A box binds its ports when it starts, not when it is built.
+		c.stopLocked()
+		ctx, cancel, opts, b = p.ctx, p.cancel, p.opts, p.box
+	} else {
+		ctx, cancel = context.WithCancel(c.baseContext())
+		opts, err = json.UnmarshalExtendedContext[option.Options](ctx, rest)
+		if err != nil {
+			cancel()
+			return fmt.Errorf("sing-box config: %w", err)
+		}
+		// Listeners must be released before the new box binds the same ports.
+		c.stopLocked()
+		b, err = box.New(box.Options{Options: opts, Context: ctx})
+		if err != nil {
+			cancel()
+			return fmt.Errorf("sing-box: %w", err)
+		}
 	}
 	// Refusals of public IPv6 (IPv6 off) are recorded as requests. Before
 	// bindDeviceIdentity: the first rule binds the device before any rule
