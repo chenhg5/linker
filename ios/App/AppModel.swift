@@ -270,12 +270,22 @@ final class AppModel: ObservableObject {
     func choose(_ member: String) {
         guard let group = mainGroup, group.selected != member else { return }
         let auto = Words.ui("home.auto")
-        let place = status?.groups?.contains(where: { $0.name == member && $0.type == "url-test" }) == true
+        let place = status?.groups?.contains(where: { $0.name == member && $0.isAuto }) == true
             ? auto
             : placeOf(member, country: regions[member]?.country, city: regions[member]?.city).place
         perform { client in
             try client.post("/v1/groups/select", SelectRequest(group: group.name, member: member))
             return { model in model.notice = Words.ui("loc.switched", ["place": place]) }
+        }
+    }
+
+    /// Adds a group that picks the fastest line to the main group, without
+    /// choosing it.
+    func addAutoGroup() {
+        let name = Words.ui("loc.autoName")
+        perform { client in
+            try client.post("/v1/groups/add-auto", AddAutoRequest(name: name))
+            return { model in model.notice = Words.ui("loc.autoAdded") }
         }
     }
 
@@ -328,13 +338,13 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// A member as a beginner reads it: a url-test group is "Auto".
+    /// A member as a beginner reads it: a group that picks by itself is "Auto".
     func lineName(_ member: String) -> String {
         Self.lineName(member, in: status)
     }
 
     nonisolated static func lineName(_ member: String, in status: Status?) -> String {
-        if status?.groups?.contains(where: { $0.name == member && $0.type == "url-test" }) == true {
+        if status?.groups?.contains(where: { $0.name == member && $0.isAuto }) == true {
             return Words.ui("home.auto")
         }
         return member

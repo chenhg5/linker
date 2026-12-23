@@ -99,6 +99,8 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
     // A policy group's page, opened from the Lines tab.
     var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
     val denied = stringResource(R.string.vpn_permission_denied)
+    val autoName = stringResource(R.string.lines_auto_name)
+    val autoAdded = stringResource(R.string.lines_auto_added)
     val onboarding = remember { Onboarding(context.applicationContext) }
     // Home's welcome state adds lines with the same dialogs as Settings.
     var adding by remember { mutableStateOf<AddLines?>(null) }
@@ -236,6 +238,12 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
                             busy = state.busy,
                             onSelect = { g, m -> scope.launch { state.act { select(g, m) } } },
                             onTest = { names -> scope.launch { state.test(names) } },
+                            onAddAuto = {
+                                scope.launch {
+                                    state.act { addAutoGroup(autoName) }
+                                    if (state.error == null) Toasts.ok(autoAdded)
+                                }
+                            },
                             onOpenGroup = { openGroup = it },
                         )
                     }

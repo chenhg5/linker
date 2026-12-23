@@ -759,6 +759,30 @@ else
 fi
 adb shell input keyevent KEYCODE_HOME
 
+# A main group without an automatic one (an imported config often has none):
+# the Lines page offers to add it, and then has it as the usual first row.
+sed -e 's/\[SS, Auto, /[SS, /' -e '/name: Auto, type: url-test/d' "$T/p1.yaml" > "$T/p7.yaml"
+start_with "$T/p7.yaml" && ok "connect (no automatic group)" || bad "connect (no automatic group)"
+ADD_AUTO="Add an automatic group (fastest line)"
+if python3 "$HERE/ui.py" tap Lines && wait_has "$ADD_AUTO"; then
+	shot 16-lines-add-auto
+	adb shell cmd uimode night yes; sleep 3
+	shot 16-lines-add-auto-dark
+	adb shell cmd uimode night no; sleep 3
+	python3 "$HERE/ui.py" tap "$ADD_AUTO"
+	wait_has "Added. Click it to use the fastest line" && ok "Lines: adds an automatic group" || bad "Lines: the automatic group was not added"
+	i=0
+	while python3 "$HERE/ui.py" has "$ADD_AUTO" && [ $i -lt 10 ]; do i=$((i + 1)); sleep 1; done
+	python3 "$HERE/ui.py" tap "Automatic (fastest)" && sleep 3
+	python3 "$HERE/ui.py" has "$ADD_AUTO" && bad "Lines: still offers an automatic group" || ok "Lines: the offer gives way to the group"
+	shot 16-lines-auto-chosen
+	adb shell cmd uimode night yes; sleep 3
+	shot 16-lines-auto-chosen-dark
+	adb shell cmd uimode night no; sleep 1
+else
+	bad "Lines: no offer to add an automatic group"
+fi
+
 adb shell am force-stop $PKG
 # The Linker lines only: the profile is a test one, but keep logs small.
 adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"

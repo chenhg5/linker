@@ -632,7 +632,7 @@ same and nothing is hidden except Fastest lines rows.
 
 ### 5.5 Other pages on phones
 
-- **Lines:** same order as desktop: Automatic card, group choices, region
+- **Lines:** same order as desktop: Automatic row (or Add, without one), group choices, region
   chips (scrolling sideways), "Shown n of N", grouped rows. Toolbar: Test
   speed, locate, search, filters. Tap a row to choose; rename by context
   menu / long press. Cards view is optional on phones. **iPhone:**

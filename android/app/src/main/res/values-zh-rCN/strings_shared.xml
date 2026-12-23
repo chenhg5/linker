@@ -136,6 +136,10 @@
     <string name="lines_auto_using">自动正在用</string>
     <string name="lines_exit_now">当前出口</string>
     <string name="lines_auto_body">Linker 自动挑最快的地方，变慢了会自动换</string>
+    <string name="lines_auto_add">添加</string>
+    <string name="lines_auto_add_label">添加自动组（选最快的）</string>
+    <string name="lines_auto_name">自动</string>
+    <string name="lines_auto_added">已添加，点它即可使用最快的线路</string>
     <string name="lines_no_match">没有符合筛选的线路。</string>
     <string name="lines_not_tested">还没测速</string>
     <string name="lines_clear">清除筛选</string>
