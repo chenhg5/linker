@@ -301,6 +301,7 @@ type Service struct {
 	handing bool
 	traffic trafficState
 	apps    appTracker
+	magpies magpieWatch
 	reqs    requestLog
 	delays  delayCache
 	// settingsMu serializes settings writes (SetSettings, PatchSettings).

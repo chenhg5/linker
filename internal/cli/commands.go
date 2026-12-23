@@ -1390,7 +1390,7 @@ func init() {
 			Human: humanUnlockUpdate,
 		},
 		{
-			Noun: "app", Verb: "list", Summary: "apps that used the network recently, the route they took, and any per-app rule",
+			Noun: "app", Verb: "list", Summary: "apps that used the network recently, the route they took, and any per-app rule; magpie, when Magpie runs here, has a free address for a port of its own (listener add --name magpie --listen <free_listen> --policy <group or line>)",
 			Run: get[api.AppList]("/v1/apps"),
 		},
 		{

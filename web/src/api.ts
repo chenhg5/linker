@@ -294,6 +294,15 @@ export interface Listener {
   limit?: { down?: number; up?: number };
 }
 
+// Magpie (a gateway for AI accounts) on this computer, and the listener
+// named "magpie" that gives it a proxy port of its own.
+export interface Magpie {
+  running: boolean;
+  listener?: Listener;
+  proxy?: string; // the listener's address, for Magpie's proxy setting
+  free_listen?: string; // without a listener: a free address for one
+}
+
 export interface ListenerList {
   listeners: Listener[];
   sub_rules: string[]; // table names
@@ -1253,7 +1262,7 @@ export const api = {
     call<{ done: boolean; change?: Change }>("POST", `/v1/app/action/${encodeURIComponent(id)}`, { allow, remember }),
   traffic: () => call<Traffic>("GET", "/v1/traffic"),
   checkSites: () => call<SiteResult[]>("POST", "/v1/check", {}),
-  apps: () => call<{ apps: AppInfo[] }>("GET", "/v1/apps"),
+  apps: () => call<{ apps: AppInfo[]; magpie?: Magpie }>("GET", "/v1/apps"),
   diagnose: () => call<Diagnosis>("POST", "/v1/diagnose", {}),
   setNickname: (name: string, nickname: string) => call<Change>("POST", "/v1/nodes/nickname", { name, nickname }),
   setVia: (name: string, via: string) => call<Change>("POST", "/v1/nodes/via", { name, via }),

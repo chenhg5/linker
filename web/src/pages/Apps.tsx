@@ -7,6 +7,7 @@ import { useT } from "../i18n";
 import { placeOf } from "../region";
 import { mainGroup } from "../simple";
 import { Empty, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
+import { MagpieCard } from "../components/Magpie";
 import { HelperStaleNote } from "../components/Enhanced";
 import { Flag } from "../components/Flag";
 import { DurationChoice, TempTag, temporaryFor, useTempRules, type Duration } from "../components/Duration";
@@ -411,6 +412,7 @@ export default function Apps() {
             </button>
           </div>
         )}
+        {data?.magpie && <MagpieCard magpie={data.magpie} lines={lines} groups={groups} onChanged={reload} />}
         {!data ? (
           <PageLoad error={error} onRetry={reload} />
         ) : apps.length === 0 && hidden === 0 ? (

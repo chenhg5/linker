@@ -854,6 +854,68 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Apps: Magpie gets a port of its own in one click, and loses it from the same card", async () => {
+      // Only that Magpie runs is made up; the port is a real listener.
+      const endpoint = "**/v1/apps";
+      const free = await new Promise((resolve, reject) => {
+        const srv = net.createServer().once("error", reject);
+        srv.listen(0, "127.0.0.1", () => {
+          const { port } = srv.address();
+          srv.close(() => resolve(`127.0.0.1:${port}`));
+        });
+      });
+      await page.route(endpoint, async (route) => {
+        const res = await route.fetch();
+        const j = await res.json();
+        await route.fulfill({ response: res, json: { ...j, magpie: { free_listen: j.magpie?.listener ? undefined : free, ...j.magpie, running: true } } });
+      });
+      const was = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      const theme = (v) => page.evaluate((x) => (x ? document.documentElement.setAttribute("data-theme", x) : document.documentElement.removeAttribute("data-theme")), v);
+      const shoot = async (name) => {
+        for (const v of ["light", "dark"]) {
+          await theme(v);
+          await sleep(200);
+          await page.screenshot({ path: path.join(shots, `${name}-${v}.png`) });
+        }
+        await theme(was);
+      };
+      const own = async () => (await api("GET", "/v1/listeners")).listeners.find((l) => l.name === "magpie");
+      try {
+        await api("POST", "/v1/sites/route", { category: "ai", via: "group:AI" });
+        await go("apps");
+        const card = page.locator("main [data-magpie]");
+        await card.waitFor({ timeout: 8000 });
+        const via = card.locator("[data-magpie-via]");
+        await until(async () => (await via.inputValue()) === "AI", "the AI tools route is chosen");
+        await shoot("apps-magpie-offer");
+        if (await own()) throw new Error("a port before the click");
+        await card.locator("[data-magpie-add]").click();
+        const addr = card.locator("[data-magpie-proxy]");
+        await addr.waitFor({ timeout: 8000 });
+        const l = await own();
+        if (l?.listen !== free || l.policy !== "AI" || l.type !== "mixed") throw new Error(`listener ${JSON.stringify(l)}`);
+        const text = (await addr.innerText()).trim();
+        if (text !== `http://${free}`) throw new Error(`address ${text}`);
+        await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+        await card.locator("[data-magpie-copy]").click();
+        await until(async () => (await page.evaluate(() => navigator.clipboard.readText())) === text, "the address on the clipboard");
+        await via.selectOption("Tokyo 01");
+        await until(async () => (await own())?.policy === "Tokyo 01", "another line for the port");
+        await until(async () => (await via.inputValue()) === "Tokyo 01", "the card shows the line");
+        await shoot("apps-magpie-port");
+        const found = await overflow(page);
+        if (found.length) throw new Error(found.join("; "));
+        await card.locator("[data-magpie-remove]").click();
+        await until(async () => !(await own()), "the port removed");
+        await card.locator("[data-magpie-add]").waitFor({ timeout: 8000 });
+      } finally {
+        await theme(was);
+        await page.unroute(endpoint);
+        if (await own()) await api("POST", "/v1/listeners/remove", { name: "magpie" });
+        await api("POST", "/v1/sites/route", { category: "ai", via: "off" });
+      }
+    });
+
     await step(page, problems, shots, "route menu: policy groups first, search by line and subscription (#311)", async () => {
       // The fixture's AI group is the person's own; a site already pointing
       // at it reads as the group, the menu lists it before places and

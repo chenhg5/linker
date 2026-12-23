@@ -37,6 +37,10 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   reload (the choice is kept in the browser), then shown again; the
   exit location is a stand-in, as the fixture's lines reach nothing.
   `home-exit-ip-shown.png` and `home-exit-ip-hidden.png` are always kept.
+- Apps: with Magpie on the computer (made up), one click gives it a listener
+  of its own on the AI tools route; its address is copied, its line changed
+  and the port removed from the same card. `apps-magpie-offer-*.png` and
+  `apps-magpie-port-*.png` are always kept.
 - Home's status chips (IPv6, LAN access, DNS) open Settings at their row,
   scrolled into view, opened out of the folded Advanced section and
   flashing; turning IPv6 off shows as Off on Home.
