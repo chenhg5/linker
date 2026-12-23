@@ -104,9 +104,7 @@ export default function Devices() {
   const enable = async (on: boolean) => {
     setBusy("lan");
     try {
-      const settings = await api.settings();
-      delete settings.launch_at_login;
-      const ch = await api.putSettings({ ...settings, allow_lan: on });
+      const ch = await api.patchSettings({ allow_lan: on });
       ch.warnings?.forEach(w => toast.fail(w));
       reload(); refresh();
     } catch (e) { toast.fail(e); } finally { setBusy(undefined); }

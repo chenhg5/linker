@@ -242,19 +242,14 @@ export default function Settings() {
       </>
     );
 
-  // Every change applies at once; there is no Save button.
+  // Every change applies at once; there is no Save button. Only what changed
+  // is sent: s may be older than Linker's settings (the accent chosen above,
+  // or a change made in another window), and must not undo them.
   const save = async (patch: Partial<S>): Promise<boolean> => {
     setBusy(true);
     try {
-      const body: S = { ...s, ...patch };
-      if (!("launch_at_login" in patch)) delete body.launch_at_login;
-      if (!("menu_bar_speed" in patch)) delete body.menu_bar_speed;
-      if (!("quick_links_trusted" in patch)) delete body.quick_links_trusted;
-      if (!("launch_silently" in patch)) delete body.launch_silently;
-      if (!("lightweight_window" in patch)) delete body.lightweight_window;
-      if (!("hide_dock_icon" in patch)) delete body.hide_dock_icon;
       setS({ ...s, ...patch });
-      const ch = await api.putSettings(body);
+      const ch = await api.patchSettings(patch);
       if (ch.summary_code !== "settings.unchanged" && ch.summary !== "settings unchanged") toast.ok(t("set.saved") + (ch.reloaded ? ` · ${t("prof.reloaded")}` : ""));
       ch.warnings?.forEach((w) => toast.fail(w));
       await load();

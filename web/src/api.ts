@@ -1291,7 +1291,7 @@ export const api = {
   regions: () => call<Record<string, Region>>("GET", "/v1/regions"),
   locate: (force = false) => call<Record<string, Region>>("POST", "/v1/regions/locate", { force }),
   settings: () => call<Settings>("GET", "/v1/settings"),
-  putSettings: (s: Settings) => call<Change>("PUT", "/v1/settings", s),
+  // Changes only the settings given, so an old copy never undoes another change.
   patchSettings: (s: Partial<Settings>) => call<Change>("PATCH", "/v1/settings", s),
   dnsQuery: (name: string, type = "A") => call<DNSQueryResult>("POST", "/v1/dns/query", { name, type }),
   connections: () => call<{ connections: Connection[] }>("GET", "/v1/connections"),
