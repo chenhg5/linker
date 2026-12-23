@@ -1,5 +1,5 @@
 import { changeText, delayFailure } from "../errors";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, ClipboardPaste, Crosshair, LayoutGrid, Layers, List, Loader2, Pencil, RefreshCw, Rss, Sparkles, Trash2 } from "lucide-react";
 import { api } from "../api";
 import { useApp } from "../state";
@@ -358,6 +358,28 @@ export default function Locations() {
   // Show the current line: clear filters that hide it, open its group,
   // scroll to it and highlight it for a moment.
   const listRef = useRef<HTMLDivElement>(null);
+  // The filter row stays at the top while the lines scroll under it;
+  // stuck draws the line that sets it apart from them.
+  const barRef = useRef<HTMLDivElement>(null);
+  const [stuck, setStuck] = useState(false);
+  const onListScroll = () => {
+    const list = listRef.current;
+    const bar = barRef.current;
+    setStuck(!!list && !!bar && list.scrollTop > 0 && bar.getBoundingClientRect().top <= list.getBoundingClientRect().top + 1);
+  };
+  // Filtering or reordering from the pinned row shows the new list from its
+  // start, not from the middle.
+  const listed = [regionOn, srcOn, worksOn, needle, by, sort].join("\n");
+  const listedBefore = useRef(listed);
+  useLayoutEffect(() => {
+    if (listedBefore.current === listed) return;
+    listedBefore.current = listed;
+    const list = listRef.current;
+    const above = barRef.current?.previousElementSibling;
+    if (!stuck || !list) return;
+    // 12px: the row's own margin, so it stops right at the top.
+    list.scrollTop = above ? list.scrollTop + above.getBoundingClientRect().bottom - list.getBoundingClientRect().top + 12 : 0;
+  }, [listed]); // eslint-disable-line react-hooks/exhaustive-deps
   // auto is the first look at the page: scroll only, without clearing
   // filters or the highlight.
   const locate = (auto = false) => {
@@ -585,7 +607,7 @@ export default function Locations() {
         </button>
       </PageHeader>
       {/* 2px of room at the top, or the first card's outline is cut off. */}
-      <div ref={listRef} className="-mt-0.5 flex-1 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10 pt-0.5">
+      <div ref={listRef} onScroll={onListScroll} className="-mt-0.5 flex-1 scroll-pt-14 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10 pt-0.5">
         <HelperStaleNote />
         <LinesFromNote />
         {unlockOn && <UnlockNotes u={unl} />}
@@ -628,7 +650,15 @@ export default function Locations() {
           </div>
         )}
         {members.length > 0 && (
-          <div className="space-y-2" data-filters>
+          // As wide as the list, so nothing shows beside it, and 8px taller
+          // above and below; the margins give those back.
+          // -top-0.5: over the list's own 2px of room, where lines would show.
+          <div
+            ref={barRef}
+            className={`sticky -top-0.5 z-20 -mx-10 !-mb-2 !mt-3 border-b bg-bg px-10 py-2 first:!-mt-2 ${stuck ? "border-line" : "border-transparent"}`}
+            data-filters
+            data-stuck={stuck || undefined}
+          >
             <div className="flex items-center gap-2">
               {regionOptions.length > 1 ? (
                 <FilterChips
@@ -738,6 +768,10 @@ export default function Locations() {
                 ))}
               </div>
             </div>
+          </div>
+        )}
+        {members.length > 0 && (filtered || needle !== "" || srcOn !== "all" || worksOn !== "all") && (
+          <div className="!mt-2 space-y-2">
             <ActiveFilters
               items={[
                 ...(srcOn !== "all" ? [{ key: "src", label: srcOptions.find(([k]) => k === srcOn)?.[1] ?? srcOn, clear: () => pickSrc("all") }] : []),
