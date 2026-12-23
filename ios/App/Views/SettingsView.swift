@@ -69,7 +69,7 @@ struct SettingsView: View {
                     NavigationLink {
                         SubscriptionsView()
                     } label: {
-                        SettingsLabel(Words.ui("nav.subscriptions"), icon: "dot.radiowaves.up.forward")
+                        subscriptionsLabel
                     }
                     NavigationLink {
                         RequestsView()
@@ -117,6 +117,22 @@ struct SettingsView: View {
 
 /// A settings row: a monochrome symbol in the accent and a title, as the
 /// desktop's sidebar (no colourful icon tiles).
+extension SettingsView {
+    /// Subscriptions, with how many need a look (a plan alert, or updates
+    /// that keep failing), as the desktop's dot in the sidebar.
+    fileprivate var subscriptionsLabel: some View {
+        let n = model.subscriptionTroubles
+        return HStack {
+            SettingsLabel(Words.ui("nav.subscriptions"), icon: "dot.radiowaves.up.forward")
+            Spacer(minLength: Space.s)
+            if n > 0 {
+                Badge(text: String(n), tone: .warn)
+                    .accessibilityLabel(Words.ui("phone.subTrouble", ["n": String(n)]))
+            }
+        }
+    }
+}
+
 private struct SettingsLabel: View {
     let title: String
     let icon: String

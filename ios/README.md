@@ -132,7 +132,7 @@ With no lines yet, Home shows the getting-started guide, as the desktop does: ad
 
 ## Lines
 
-The Lines tab follows the desktop's Lines page (v0.3.9): Auto and nested groups as choices at the top, then the main group's lines with their place (measured from the real exit IP, else guessed from the name), latency and source. One row of region chips; search and a filter menu (source, grouping by place or subscription, sort, list or cards) in the navigation bar, remembered on the device. The line in use is marked; the scope button finds it, and the page scrolls to it when it opens. Long-press a line to rename it. Add (+) in the toolbar adds a subscription, pasted links or a config, or a scanned QR code (the import box no longer sits in Settings). Every policy group is in Settings > Advanced > Policy groups.
+The Lines tab follows the desktop's Lines page (v0.3.9): Auto and nested groups as rows of one card at the top (without an automatic group, an offer to add one), then the main group's lines with their place (measured from the real exit IP, else guessed from the name), latency and source. One row of region chips; search and a filter menu (source, grouping by place or subscription, sort, list or cards) in the navigation bar, remembered on the device. The line in use is marked; the scope button finds it, and the page scrolls to it when it opens. Long-press a line to rename it. Add (+) in the toolbar adds a subscription, pasted links or a config, or a scanned QR code (the import box no longer sits in Settings). Every policy group is in Settings > Advanced > Policy groups.
 
 ## Sites & services
 

@@ -496,8 +496,13 @@
 "onb.tunBody" = "接管所有 App，包括不走系統代理的（終端機、遊戲），需要安裝 Linker Helper。";
 "onb.tunManual" = "接管所有 App。需要先啟動 Linker Helper：{cmd}";
 "onb.turnedOn" = "Linker 已開啟";
+"ov.check" = "查詢";
 "ov.download" = "下載";
+"ov.matched" = "命中 {rule}";
+"ov.modeOnly" = "{mode} 模式";
+"ov.uncertain" = "前面有 {n} 條規則（GEOIP / GEOSITE / RULE-SET）只能在實際連線時判斷";
 "ov.upload" = "上傳";
+"ov.where" = "它會走哪條線？";
 "ovr.allTitle" = "所有訂閱的覆寫";
 "ovr.count" = "{n} 個覆寫";
 "ovr.countOff" = "{n} 個覆寫，{off} 個已關閉";
@@ -536,6 +541,7 @@
 "phone.addCopied" = "新增已複製的內容";
 "phone.addCopiedBody" = "你複製的訂閱位址、分享連結或設定。";
 "phone.addLinesHint" = "請在線路頁新增線路。";
+"phone.autoAdded" = "已新增，點它即可使用最快的線路";
 "phone.cameraOff" = "相機權限已關閉";
 "phone.cameraOffBody" = "請在「設定」中允許 Linker 使用相機，以掃描 QR Code。";
 "phone.cancel" = "取消";
@@ -556,8 +562,15 @@
 "phone.searchRules" = "搜尋規則";
 "phone.sitesOnline" = "正在造訪的網站";
 "phone.source" = "原始碼（GPL-3.0）";
+"phone.subBack" = "已加回訂閱 {name}，它的線路會重新下載";
+"phone.subTrouble" = "{n} 個訂閱需要查看";
+"phone.subUndoFailed" = "現在沒能加回這個訂閱：它的地址可能沒有回應。";
+"phone.subdel.lines" = "它的 {n} 條線路會一起刪除，策略組裡也不再有它。刪除後可以馬上復原。";
+"phone.subdel.none" = "它現在沒有線路，策略組裡也不再有它。刪除後可以馬上復原。";
 "phone.testWhenOn" = "開啟後可以在線路頁測速。";
+"phone.undoChanged" = "之後設定檔又有變更，所以沒有復原。";
 "phone.vpnOnce" = "iOS 會請你允許一次 Linker 的 VPN 設定。";
+"phone.whereHint" = "輸入網站，依現在的規則看它會命中哪條規則、走哪條線路。";
 "plan.alert.exhausted" = "流量已用完";
 "plan.alert.expired" = "方案已到期";
 "plan.alert.expiring" = "快到期了";
@@ -996,3 +1009,4 @@
 "sub.urlHint" = "以 https:// 開頭，服務商一般叫它「訂閱連結」或「Clash 連結」。";
 "sub.usingCache" = "正在使用上次成功更新的 {n} 條線路（{ago}）";
 "subEdit.manual" = "只手動更新";
+"subdel.title" = "刪除訂閱 {name}？";
