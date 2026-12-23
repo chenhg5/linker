@@ -496,8 +496,13 @@
 "onb.tunBody" = "Covers every app, including ones that ignore the system proxy (terminals, games). Needs the Linker Helper.";
 "onb.tunManual" = "Covers every app. Start the Linker Helper first: {cmd}";
 "onb.turnedOn" = "Linker is on";
+"ov.check" = "Check";
 "ov.download" = "Download";
+"ov.matched" = "matched {rule}";
+"ov.modeOnly" = "{mode} mode";
+"ov.uncertain" = "{n, plural, one {# earlier rule (GEOIP / GEOSITE / RULE-SET) is} other {# earlier rules (GEOIP / GEOSITE / RULE-SET) are}} only checked live";
 "ov.upload" = "Upload";
+"ov.where" = "Where does it go?";
 "ovr.allTitle" = "Overrides for all subscriptions";
 "ovr.count" = "{n, plural, one {# override} other {# overrides}}";
 "ovr.countOff" = "{n, plural, one {# override} other {# overrides}}, {off} off";
@@ -565,6 +570,7 @@
 "phone.testWhenOn" = "Once Linker is on, you can test each line's speed on the Lines page.";
 "phone.undoChanged" = "The profile changed after this, so it was not undone.";
 "phone.vpnOnce" = "iOS asks once to allow Linker's VPN configuration.";
+"phone.whereHint" = "Type a site to see which rule and line it would use, by your rules as they are now.";
 "plan.alert.exhausted" = "No data left";
 "plan.alert.expired" = "Plan expired";
 "plan.alert.expiring" = "Expires soon";

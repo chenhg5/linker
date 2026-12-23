@@ -322,6 +322,25 @@ struct ModeRequest: Encodable {
     var mode: String
 }
 
+/// POST /v1/route/explain: which rule and line a site would use. No app:
+/// on iPhone the tunnel is not told which app made a connection.
+struct ExplainRequest: Encodable {
+    var host: String
+}
+
+/// What /v1/route/explain answers (the fields the app shows).
+struct Explanation: Decodable {
+    var mode: String
+    /// The matching rule; none in Global or Direct mode.
+    var rule: String?
+    var policy: String
+    /// policy → chosen member → … → line.
+    var chain: [String]?
+    var node: String?
+    /// Earlier rules (GEOIP, GEOSITE, RULE-SET) only checked live.
+    var uncertain: [Ignored]?
+}
+
 /// POST /v1/groups/add-auto: an automatic group (fastest line) in the main
 /// group, or the main group back when it was made automatic itself.
 struct AddAutoRequest: Encodable {

@@ -496,8 +496,13 @@
 "onb.tunBody" = "接管所有 App，包括不走系统代理的（终端、游戏），需要安装 Linker Helper。";
 "onb.tunManual" = "接管所有 App。需要先启动 Linker Helper：{cmd}";
 "onb.turnedOn" = "Linker 已开启";
+"ov.check" = "查询";
 "ov.download" = "下载";
+"ov.matched" = "命中 {rule}";
+"ov.modeOnly" = "{mode} 模式";
+"ov.uncertain" = "前面有 {n} 条规则（GEOIP / GEOSITE / RULE-SET）只能在实际连接时判断";
 "ov.upload" = "上传";
+"ov.where" = "它会走哪条线？";
 "ovr.allTitle" = "所有订阅的覆写";
 "ovr.count" = "{n} 个覆写";
 "ovr.countOff" = "{n} 个覆写，{off} 个已关闭";
@@ -565,6 +570,7 @@
 "phone.testWhenOn" = "开启后可以在线路页测速。";
 "phone.undoChanged" = "之后配置又有改动，所以没有撤销。";
 "phone.vpnOnce" = "iOS 会请你允许一次 Linker 的 VPN 配置。";
+"phone.whereHint" = "输入网站，按现在的规则看它会命中哪条规则、走哪条线路。";
 "plan.alert.exhausted" = "流量已用完";
 "plan.alert.expired" = "套餐已到期";
 "plan.alert.expiring" = "快到期了";

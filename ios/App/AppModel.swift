@@ -358,6 +358,16 @@ final class AppModel: ObservableObject {
         return placeOf(member, country: r?.country, city: r?.city).place
     }
 
+    /// Which rule and line a site would use, worked out from the rules as
+    /// they are now (the desktop's "Where does it go?").
+    func explain(_ host: String, then show: @escaping @MainActor (Explanation) -> Void) {
+        let request = ExplainRequest(host: host)
+        perform { client in
+            let ex = try client.post("/v1/route/explain", request, as: Explanation.self)
+            return { _ in show(ex) }
+        }
+    }
+
     /// Adds an automatic group (fastest line) to the main group; when the
     /// main group was made automatic itself, this brings it and the lines
     /// back (POST /v1/groups/add-auto, as the desktop's Lines page).
