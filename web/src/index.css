@@ -7,6 +7,7 @@
      data-accent on <html>). Greys are neutral: no warm or blue tint. */
   --bg: 246 246 247;
   --panel: 255 255 255;
+  --float: var(--panel);  /* toasts */
   --sidebar: 239 239 241;
   --line: 226 226 230;
   --fg: 18 18 20;
@@ -38,6 +39,7 @@
   :root:not([data-theme="light"]) {
     --bg: 10 10 11;
     --panel: 22 22 24;
+    --float: var(--line);  /* toasts: a step up from the cards */
     --sidebar: 15 15 17;
     --line: 40 40 44;
     --fg: 236 236 238;
@@ -58,6 +60,7 @@
 :root[data-theme="dark"] {
   --bg: 10 10 11;
   --panel: 22 22 24;
+  --float: var(--line);  /* toasts: a step up from the cards */
   --sidebar: 15 15 17;
   --line: 40 40 44;
   --fg: 236 236 238;
@@ -193,6 +196,14 @@ select,
   }
   .card {
     @apply bg-panel rounded-2xl shadow-card;
+  }
+  /* A toast floats over cards: a ring strong enough to see on them and a
+     deep shadow, and in dark, where shadows hardly show, a lighter ground. (.card with shadow-lg would have no ring:
+     the shadow replaces shadow-card.) */
+  .toast {
+    @apply rounded-xl;
+    background: rgb(var(--float));
+    box-shadow: 0 0 0 1px rgb(var(--fg) / 0.22), 0 2px 6px rgb(0 0 0 / 0.14), 0 10px 28px rgb(0 0 0 / 0.26);
   }
   .btn {
     @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 h-8 text-[13px] font-medium transition-colors disabled:opacity-50;

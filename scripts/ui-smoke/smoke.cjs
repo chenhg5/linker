@@ -679,6 +679,78 @@ async function sweep(browser, base, theme, width, shots) {
         await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
       }
     });
+    current = "Toasts stand out over the lines";
+    await step(page, problems, shots, `Toasts: edges, shadow and readable text over the list of lines (${theme}, ${width})`, async () => {
+      const api = async (method, p, body) => {
+        const r = await page.request.fetch(base + p, { method, headers: { Origin: base }, data: body });
+        if (!r.ok()) throw new Error(`${method} ${p}: ${r.status()} ${await r.text()}`);
+        return r.json();
+      };
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const was = (await api("GET", "/v1/status")).groups.find((g) => g.name === "Proxy").selected;
+      const names = Array.from({ length: 24 }, (_, i) => `Tokyo T${String(i + 1).padStart(2, "0")}`);
+      const nodes = names.map((n, i) => `{name: ${n}, type: shadowsocks, server: 127.0.0.1, port: ${1200 + i}, method: aes-128-gcm, password: ui-smoke}`);
+      const refuse = (r) => r.fulfill({ status: 503, json: { error: "unavailable", message: "smoke: the speed test did not start", suggestion: "turn Linker on, then test again", retryable: true } });
+      try {
+        const yaml = saved.yaml
+          .replace(/^proxies:\n( *)- /m, (_, ind) => `proxies:\n${nodes.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `)
+          .replace(/(- name: Proxy\n[\s\S]*?proxies:\n)( *)- /, (_, head, ind) => `${head}${names.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `);
+        await api("PUT", "/v1/profile", { revision: saved.revision, yaml });
+        await page.goto(`${base}/#locations`);
+        await page.reload();
+        await page.route("**/v1/test", refuse);
+        // A line chosen: a confirmation with Undo. A test refused: an error.
+        await page.locator('main [data-line="Tokyo T03"]').click();
+        await page.locator("[data-toast=ok]").first().waitFor();
+        await page.getByRole("button", { name: "Test speed", exact: true }).click();
+        await page.locator("[data-toast=error]").first().waitFor();
+        // From the start of the list, with the pointer away from it.
+        await page.mouse.move(5, 5);
+        await page.evaluate(() => {
+          let box = document.querySelector("main [data-line]");
+          while (getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+          box.scrollTop = 0;
+        });
+        await sleep(250);
+        await page.screenshot({ path: path.join(shots, `toasts-${theme}-${width}.png`) });
+        const bad = await page.evaluate(() => {
+          const rgb = (c) => (c.match(/[\d.]+/g) || []).map(Number);
+          const lum = (c) => { const [r, g, b] = c.map((v) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const out = [];
+          for (const el of document.querySelectorAll("[data-toast]")) {
+            const kind = el.dataset.toast;
+            const css = getComputedStyle(el);
+            const back = rgb(css.backgroundColor);
+            // The edge: a ring of a colour that shows on the toast and the cards alike.
+            const ring = css.boxShadow.match(/rgba?\([^)]*\) 0px 0px 0px 1px/);
+            const [r, g, b, a = 1] = ring ? rgb(ring[0].split(")")[0]) : [0, 0, 0, 0];
+            if (a < 0.12) out.push(`${kind}: no edge (${css.boxShadow})`);
+            // The shadow needs room: the stack scrolls, so it cuts what sticks out.
+            const box = el.parentElement.getBoundingClientRect();
+            const t = el.getBoundingClientRect();
+            if (t.left - box.left < 16 || box.bottom - t.bottom < 0) out.push(`${kind}: the shadow is cut off (${t.left - box.left}px)`);
+            for (const x of el.querySelectorAll("div, button")) {
+              if (![...x.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+              const [hi, lo] = [lum(rgb(getComputedStyle(x).color).slice(0, 3)), lum(back.slice(0, 3))].sort((p, q) => q - p);
+              const c = (hi + 0.05) / (lo + 0.05);
+              if (c < 4.5) out.push(`${kind}: "${x.textContent.trim().slice(0, 30)}" contrast ${c.toFixed(2)}`);
+            }
+          }
+          return out;
+        });
+        if (bad.length) throw new Error(bad.join("; "));
+        const sideways = await overflow(page);
+        if (sideways.length) throw new Error(sideways.join("; "));
+      } finally {
+        await page.unroute("**/v1/test", refuse);
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: was }).catch(() => {});
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+        const rest = problems.filter((p) => !/v1\/test|status of 503/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
+      }
+    });
     current = "Global shortcut settings (desktop API fixture)";
     await step(page, problems, shots, `Global shortcuts: edit, conflict, clear and unsupported (${theme}, ${width})`, async () => {
       // Only the desktop API is simulated. This verifies UI behavior, not OS
