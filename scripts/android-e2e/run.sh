@@ -783,6 +783,24 @@ else
 	bad "Lines: no offer to add an automatic group"
 fi
 
+# A main group made automatic leaves nothing to choose a line in: the Lines
+# page says the lines are still there, and one tap brings the list back.
+sed -e 's/name: Proxy, type: select/name: Proxy, type: url-test/' "$T/p7.yaml" > "$T/p8.yaml"
+start_with "$T/p8.yaml" && ok "connect (main group made automatic)" || bad "connect (main group made automatic)"
+if python3 "$HERE/ui.py" tap Lines && wait_has "Your lines are all still here"; then
+	shot 17-lines-lost
+	adb shell cmd uimode night yes; sleep 3
+	shot 17-lines-lost-dark
+	adb shell cmd uimode night no; sleep 3
+	python3 "$HERE/ui.py" tap "Show my lines"
+	wait_has "Proxy now picks its line by itself, with Auto" && ok "Lines: says the list is back" || bad "Lines: no word that the list is back"
+	wait_has "Tokyo 01" && python3 "$HERE/ui.py" has "Automatic (fastest)" && ok "Lines: the lines are back, on Automatic" || bad "Lines: the lines did not come back"
+	python3 "$HERE/ui.py" has "Your lines are all still here" && bad "Lines: still says the lines are gone" || ok "Lines: the notice gives way to the list"
+	shot 17-lines-back
+else
+	bad "Lines: nothing said about a lost main group"
+fi
+
 adb shell am force-stop $PKG
 # The Linker lines only: the profile is a test one, but keep logs small.
 adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"

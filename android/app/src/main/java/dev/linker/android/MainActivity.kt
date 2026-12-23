@@ -240,8 +240,16 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
                             onTest = { names -> scope.launch { state.test(names) } },
                             onAddAuto = {
                                 scope.launch {
-                                    state.act { addAutoGroup(autoName) }
-                                    if (state.error == null) Toasts.ok(autoAdded)
+                                    var said = autoAdded
+                                    state.act {
+                                        val ch = addAutoGroup(autoName)
+                                        // The main group was made automatic: it is back, on the new group.
+                                        val args = ch.optJSONObject("summary_args")
+                                        if (ch.optString("summary_code") == "group.main_auto" && args != null) {
+                                            said = context.getString(R.string.chg_group_main_auto, args.optString("group"), args.optString("name"))
+                                        }
+                                    }
+                                    if (state.error == null) Toasts.ok(said)
                                 }
                             },
                             onOpenGroup = { openGroup = it },
