@@ -212,7 +212,8 @@ function Chart({ title, sub, buckets, points, onClear }: { title: string; sub: s
         </div>
         {h && (
           <div
-            className="card pointer-events-none absolute top-0 z-10 whitespace-nowrap px-3 py-2 text-[12px] shadow-lg"
+            data-chart-note
+            className="floating pointer-events-none absolute top-0 z-10 whitespace-nowrap rounded-lg px-3 py-2 text-[12px]"
             style={
               hover! < points.length / 2
                 ? { left: `${((hover! + 1) / points.length) * 100}%` }

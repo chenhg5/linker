@@ -11,7 +11,7 @@ import { MagpieCard } from "../components/Magpie";
 import { HelperStaleNote } from "../components/Enhanced";
 import { Flag } from "../components/Flag";
 import { DurationChoice, TempTag, temporaryFor, useTempRules, type Duration } from "../components/Duration";
-import { usePopover } from "../components/filters";
+import { panelClass, usePopover } from "../components/filters";
 import { bestFirst, LineCheckOffer, LineCheckTags, type LineChecks } from "../components/Unlock";
 import { changeText } from "../errors";
 
@@ -185,7 +185,7 @@ export function RouteControl({
         <div
           ref={p.panelRef}
           role="menu"
-          className="card fixed z-40 w-72 overflow-y-auto p-1 text-left shadow-lg"
+          className={`${panelClass} w-72 p-1 text-left`}
           style={p.pos}
           onKeyDown={(e) => {
             p.onKeyDown(e);
