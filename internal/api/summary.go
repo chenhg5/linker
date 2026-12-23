@@ -172,6 +172,7 @@ const (
 	ReasonSubExists         = "sub.exists"                 // name
 	ReasonPortBusy          = "core.port_busy"             // addr
 	ReasonSysProxyNA        = "sysproxy.na"                //
+	ReasonSysProxyAdmin     = "sysproxy.admin"             // macOS lets only an administrator change it
 	ReasonAdminCancelled    = "admin.cancelled"            // the UAC prompt was dismissed
 	ReasonAdminRestarting   = "admin.restarting"           // an elevated Linker was launched
 	ReasonHelperApproval    = "helper.approval"            // macOS: allow the Linker Helper in System Settings (opened)
@@ -231,7 +232,7 @@ const (
 // Reasons lists every reason code with the names of its values.
 var Reasons = map[string][]string{
 	ReasonSubHTTP: {"status"}, ReasonSubFormat: nil, ReasonSubNetwork: nil, ReasonSubExists: {"name"},
-	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil, ReasonAdminCancelled: nil, ReasonAdminRestarting: nil, ReasonHelperApproval: nil,
+	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil, ReasonSysProxyAdmin: nil, ReasonAdminCancelled: nil, ReasonAdminRestarting: nil, ReasonHelperApproval: nil,
 	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonGroupAutoExists: {"name", "group"}, ReasonGroupFewLines: {"group", "count"}, ReasonNodeNotFound: {"name"},
 	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},
 	ReasonCoreNotRunning: nil, ReasonProfileConflict: nil, ReasonSecretPlaceholder: {"name"}, ReasonModuleFetch: nil, ReasonModuleInvalid: nil,
@@ -266,3 +267,10 @@ const (
 	ReasonAssistantSelfApply    = "assistant.self_apply"    // the assistant tried to apply its own proposal
 	ReasonAssistantDelegate     = "assistant.delegate"      // Claude Code could not run, or a tool call came outside a turn
 )
+
+// SystemProxySuggestions is what to do about a system proxy that could not
+// be set, by reason code: the error's suggestion, and the CLI's when a
+// change reports it in SystemProxyReason.
+var SystemProxySuggestions = map[string]string{
+	ReasonSysProxyAdmin: "turn on enhanced mode, which needs no system proxy; or use an administrator account, or turn off \"Require an administrator password to access system-wide settings\" in System Settings › Privacy & Security › Advanced",
+}

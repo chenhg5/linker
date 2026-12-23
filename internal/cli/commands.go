@@ -222,6 +222,23 @@ func humanOverrideChange(w io.Writer, v any) {
 	}
 }
 
+// systemProxyError: a start that asked for the system proxy and ran
+// without it, for a known reason (macOS asks for an administrator), fails
+// with that reason, as `sysproxy enable` does; the core still runs.
+func systemProxyError(ch api.Change) error {
+	tip, ok := api.SystemProxySuggestions[ch.SystemProxyReason]
+	if !ok {
+		return nil
+	}
+	msg := "the core started, but the system proxy is off"
+	for _, w := range ch.Warnings {
+		if rest, found := strings.CutPrefix(w, "system proxy: "); found {
+			msg += ": " + rest
+		}
+	}
+	return &api.Error{Code: api.CodeUnavailable, Message: msg, Suggestion: tip, ReasonCode: ch.SystemProxyReason}
+}
+
 func humanChange(w io.Writer, v any) {
 	var ch api.Change
 	b, _ := json.Marshal(v)
@@ -562,7 +579,14 @@ func init() {
 			Noun: "core", Verb: "start", Summary: "start (or restart) the proxy core", DryRun: true,
 			Flags: []FlagSpec{{Name: "system-proxy", Kind: KindBool, Usage: "also point the OS proxy at Linker"}},
 			Run: func(ctx context.Context, e *Env) (any, error) {
-				return do[api.Change](ctx, e, http.MethodPost, "/v1/core/start", api.StartRequest{SystemProxy: e.Bool("system-proxy"), DryRun: dry(e)})
+				var ch api.Change
+				if err := call(ctx, e, http.MethodPost, "/v1/core/start", api.StartRequest{SystemProxy: e.Bool("system-proxy"), DryRun: dry(e)}, &ch); err != nil {
+					return ch, err
+				}
+				if err := systemProxyError(ch); err != nil {
+					return nil, err
+				}
+				return ch, nil
 			},
 			Human: humanChange,
 		},

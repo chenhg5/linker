@@ -188,12 +188,21 @@ export interface Change {
   summary_code?: string; // what it did, for translation (docs/api.md, summary codes)
   summary_args?: Record<string, string>;
   warnings?: string[];
+  system_proxy_reason?: string; // why the system proxy was not set along with it (docs/api.md, reason codes)
   selected?: { group: string; member: string }; // a line the change picked on its own
   backup_id?: string; // the recovery point saved just before the change: what Undo restores
   backup_at?: string;
   // What a change to the profile adds, removes or updates, item by item (a dry run: would).
   changes?: ChangeItem[];
   changes_more?: number;
+}
+
+// proxyFailure is why the system proxy was not set along with a change that
+// did the rest, as an error to show; undefined without a known reason.
+export function proxyFailure(ch: Change): LinkerError | undefined {
+  if (!ch.system_proxy_reason) return undefined;
+  const message = ch.warnings?.find((w) => w.startsWith("system proxy:")) ?? "";
+  return new LinkerError({ error: "unavailable", message, retryable: false, reason_code: ch.system_proxy_reason });
 }
 
 export interface ChangeItem {
