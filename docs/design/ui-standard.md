@@ -195,7 +195,11 @@ control-like is 8.
 
 Flat. A card is `panel` with a 1 px `line` ring and an almost invisible
 shadow (`shadow-card`). Only floating things have a real shadow: dialogs,
-popovers and menus, toasts. Selection is a ring (1.5 px accent), not a
+popovers and menus, toasts, hover notes. Everything floating but the dialogs
+(they have a dimmed page behind them) uses the class `.floating`: a 1 px
+`fg`/22% ring and a deep shadow on `panel`, in dark on `line`, with the lines
+and quiet text on it a step stronger. Never `.card` with a bigger shadow: the
+shadow replaces the card's ring. Selection is a ring (1.5 px accent), not a
 shadow. The selected nav item is a panel-coloured pill that slides
 (260 ms) between items.
 
@@ -374,8 +378,9 @@ Global, so these choices wait"), `accent` (information: "Direct for now") or
 
 ### Toasts
 
-Bottom right, 320 px wide, a card with a large shadow. Success: one line,
-2.5 s. Error: red title, a 3 px `bad` left edge, the hint below, 6 s.
+Bottom right, 320 px wide, a floating box (see 2.5). Success:
+one line, 2.5 s. Error: a red alert icon, the title in `fg`, a 3 px `bad` left
+edge, the hint below, 6 s.
 With an action (Undo): 12 s. Warning: a 3 px `warn` left edge and an ×,
 8 s; warnings of one kind are one toast ("12 override warnings") that opens
 to the list and then stays until closed. At most four show at once; older

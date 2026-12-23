@@ -301,6 +301,7 @@
 "imp.fmt.surge" = "Surge 節點列表";
 "imp.found" = "{n} 條線路（{format}）";
 "imp.import" = "匯入";
+"imp.inSub" = "{n} 條訂閱裡已有，沒有再加";
 "imp.local.dns.direct" = "直連 DNS 伺服器";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "按網域指定 DNS";
@@ -344,10 +345,17 @@
 "loc.del.title1" = "刪除 {name}？";
 "loc.directNow" = "還沒有使用任何線路：現在是直連";
 "loc.directNowHint" = "點下面任意一條線路（或「最快」）就會經過它上網。";
+"loc.dup.action" = "移除重複的手動線路";
+"loc.dup.body" = "移除這 {n} 條手動線路；策略組、規則和目前的選擇改用訂閱裡同樣的線路。會先儲存一個復原點，可以復原。";
+"loc.dup.confirm" = "移除";
+"loc.dup.confirmTitle" = "移除 {n} 條重複的手動線路？";
+"loc.dup.hint" = "它們只在訂閱下面顯示一次。手動的那份不會隨訂閱更新。";
+"loc.dup.title" = "有 {n} 條手動新增的線路和訂閱裡的完全一樣。";
 "loc.exitNow" = "目前出口";
 "loc.fewer" = "收起";
 "loc.filterRegion" = "地區";
 "loc.filterSource" = "來源";
+"loc.fromOverride" = "覆寫新增的";
 "loc.group" = "分組";
 "loc.groupChoice" = "策略群組";
 "loc.groupUsing" = "正在使用 {name}";

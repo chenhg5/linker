@@ -7,6 +7,10 @@
      data-accent on <html>). Greys are neutral: no warm or blue tint. */
   --bg: 246 246 247;
   --panel: 255 255 255;
+  /* What floats (.floating): its ground, its lines and its quiet text. */
+  --float: var(--panel);
+  --float-line: var(--line);
+  --float-muted: 104 104 112;
   --sidebar: 239 239 241;
   --line: 226 226 230;
   --fg: 18 18 20;
@@ -38,6 +42,10 @@
   :root:not([data-theme="light"]) {
     --bg: 10 10 11;
     --panel: 22 22 24;
+    /* A step up from the cards; what is on it steps up too. */
+    --float: var(--line);
+    --float-line: var(--soft);
+    --float-muted: 161 161 170;
     --sidebar: 15 15 17;
     --line: 40 40 44;
     --fg: 236 236 238;
@@ -58,6 +66,10 @@
 :root[data-theme="dark"] {
   --bg: 10 10 11;
   --panel: 22 22 24;
+  /* A step up from the cards; what is on it steps up too. */
+  --float: var(--line);
+  --float-line: var(--soft);
+  --float-muted: 161 161 170;
   --sidebar: 15 15 17;
   --line: 40 40 44;
   --fg: 236 236 238;
@@ -193,6 +205,17 @@ select,
   }
   .card {
     @apply bg-panel rounded-2xl shadow-card;
+  }
+  /* What floats over the page: toasts, popovers, menus and hover notes. A
+     ring strong enough to see on the cards under it and a deep shadow, and
+     in dark, where shadows hardly show, a lighter ground. (.card with
+     shadow-lg would have no ring: the shadow replaces shadow-card.) */
+  .floating {
+    @apply rounded-2xl;
+    background: rgb(var(--float));
+    box-shadow: 0 0 0 1px rgb(var(--fg) / 0.22), 0 2px 6px rgb(0 0 0 / 0.14), 0 10px 28px rgb(0 0 0 / 0.26);
+    --line: var(--float-line);
+    --muted: var(--float-muted);
   }
   .btn {
     @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 h-8 text-[13px] font-medium transition-colors disabled:opacity-50;

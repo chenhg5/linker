@@ -305,8 +305,10 @@ export function DelayCell({ d, className = "", empty, inline }: { d?: Delay; cla
 // above the button when there is no room below), following the button
 // when the page scrolls; closed by Esc (focus back on the button), a click
 // outside, Tab past the end or the button leaving the window; opening
-// moves focus to the first control inside.
-export const popoverClass = "card fixed z-40 overflow-y-auto p-3 shadow-lg";
+// moves focus to the first control inside. panelClass is any panel placed
+// by usePopover (menus too); popoverClass adds the usual padding.
+export const panelClass = "floating fixed z-40 overflow-y-auto";
+export const popoverClass = `${panelClass} p-3`;
 
 const EDGE = 8;
 // Where a panel waits while it is measured: off screen rather than

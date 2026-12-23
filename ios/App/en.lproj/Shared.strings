@@ -301,6 +301,7 @@
 "imp.fmt.surge" = "Surge policy list";
 "imp.found" = "{n, plural, one {# line} other {# lines}} ({format})";
 "imp.import" = "Import";
+"imp.inSub" = "{n, plural, one {# line is} other {# lines are}} already in a subscription, not added again";
 "imp.local.dns.direct" = "Direct DNS servers";
 "imp.local.dns.hosts" = "Hosts";
 "imp.local.dns.policy" = "DNS by domain";
@@ -344,10 +345,17 @@
 "loc.del.title1" = "Delete {name}?";
 "loc.directNow" = "No line is in use yet: you are connecting directly";
 "loc.directNowHint" = "Click a line below (or Fastest) to go through it.";
+"loc.dup.action" = "Remove the hand-added copies";
+"loc.dup.body" = "Remove {n, plural, one {this hand-added line} other {these # hand-added lines}}; groups, rules and your current choice switch to the same lines from the subscription. A recovery point is saved first, so you can undo.";
+"loc.dup.confirm" = "Remove copies";
+"loc.dup.confirmTitle" = "Remove {n, plural, one {# hand-added copy} other {# hand-added copies}}?";
+"loc.dup.hint" = "Each is listed once, under its subscription. The copies don't follow the subscription's updates.";
+"loc.dup.title" = "{n, plural, one {# line you added by hand is} other {# lines you added by hand are}} identical to lines in your subscriptions.";
 "loc.exitNow" = "Exit now";
 "loc.fewer" = "Fewer";
 "loc.filterRegion" = "Region";
 "loc.filterSource" = "Source";
+"loc.fromOverride" = "Added by overrides";
 "loc.group" = "Group";
 "loc.groupChoice" = "Policy group";
 "loc.groupUsing" = "using {name}";

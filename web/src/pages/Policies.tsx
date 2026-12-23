@@ -603,7 +603,7 @@ function GroupCard({
                 <span className="cursor-help rounded bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">{t("pol.onBackup")}</span>
                 <span
                   role="tooltip"
-                  className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 hidden w-72 whitespace-pre-line rounded-lg border border-line bg-panel px-3 py-2 text-[12px] leading-relaxed text-fg shadow-lg group-hover/backup:block group-focus/backup:block"
+                  className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 floating hidden w-72 whitespace-pre-line rounded-lg px-3 py-2 text-[12px] leading-relaxed text-fg group-hover/backup:block group-focus/backup:block"
                 >
                   {fallbackWhy(g)}
                 </span>

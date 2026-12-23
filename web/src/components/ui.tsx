@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { CircleAlert, X } from "lucide-react";
 import { LinkerError } from "../api";
 import { useT, type T } from "../i18n";
 import { delayFailure, errorText } from "../errors";
@@ -310,21 +310,23 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={{ ok, fail, info, warn }}>
       {children}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-50 flex max-h-[calc(100vh-2rem)] w-80 flex-col gap-2 overflow-y-auto" aria-live="polite">
+      {/* The padding is room for the toasts' shadows, which the scroller would cut off. */}
+      <div className="pointer-events-none fixed bottom-0 right-0 z-50 flex max-h-screen w-[23rem] max-w-full flex-col gap-2.5 overflow-y-auto py-4 pl-8 pr-4" aria-live="polite">
         {hidden > 0 && (
-          <button className="card pointer-events-auto self-end px-3 py-1 text-[12px] text-muted shadow" onClick={() => setAll(true)}>
+          <button className="floating pointer-events-auto shrink-0 self-end px-3 py-1 text-[12px] text-muted" onClick={() => setAll(true)}>
             {t("toast.more", { n: hidden })}
           </button>
         )}
         {items.slice(hidden).map((m) => (
           <div
             key={m.id}
-            className={`card pointer-events-auto px-3.5 py-2.5 text-[13px] shadow-lg ${m.kind === "error" ? "border-l-[3px] border-bad" : m.kind === "warn" ? "border-l-[3px] border-warn" : ""}`}
+            className={`floating pointer-events-auto shrink-0 px-3.5 py-2.5 text-[13px] ${m.kind === "error" ? "border-l-[3px] border-bad" : m.kind === "warn" ? "border-l-[3px] border-warn" : ""}`}
             title={m.raw}
             data-toast={m.kind}
           >
             <div className="flex items-start gap-2">
-              <div className={`min-w-0 flex-1 break-words ${m.kind === "error" ? "font-medium text-bad" : m.kind === "info" ? "font-medium" : ""}`}>{m.text}</div>
+              {m.kind === "error" && <CircleAlert size={14} className="mt-[3px] shrink-0 text-bad" aria-hidden />}
+              <div className={`min-w-0 flex-1 break-words ${m.kind === "error" || m.kind === "info" ? "font-medium" : ""}`}>{m.text}</div>
               {(m.kind === "warn" || m.kind === "error") && <ToastClose onClick={() => drop(m.id)} />}
             </div>
             {m.hint && <div className="mt-0.5 text-[12px] text-muted">{m.hint}</div>}
