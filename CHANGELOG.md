@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.7.5
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.5_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.5/Linker_v0.7.5_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.5_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.5/Linker_v0.7.5_macos.dmg)
+- **Android:** [`Linker_v0.7.5_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.5/Linker_v0.7.5_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.5_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.5_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.5_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.5_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.5_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.5_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.5_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes settings that a change of another setting put back.
+
+- **The accent colour stays when you change another setting right after it:** every change on the Settings page sent back all the settings as the page had loaded them, so choosing an accent colour and then turning a switch put the previous colour back. A setting changed in another window or with the `linker` command could be undone the same way, and so could one changed while clicking **Allow LAN access** on the Devices page. Now only the setting you change is sent.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.5_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.5/Linker_v0.7.5_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.5_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.5/Linker_v0.7.5_macos.dmg)
+- **安卓：** [`Linker_v0.7.5_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.5/Linker_v0.7.5_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.5_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.5_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.5_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.5_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.5_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.5_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.5_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修正改别的设置时把刚改的设置还原的问题。
+
+- **改完主题色马上改别的设置，主题色不再被改回去：** 设置页每改一项，都会把页面打开时的全部设置一起发回去，所以选了主题色再动一个开关，主题色就回到了原来的颜色。在另一个窗口或用 `linker` 命令改的设置，也会这样被还原；在「设备」页点「允许局域网连接」时也一样。现在只发送你改的那一项。
+
 ## v0.7.4
 
 **Downloads.**
