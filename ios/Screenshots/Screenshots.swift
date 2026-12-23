@@ -24,7 +24,7 @@ final class Screenshots: XCTestCase {
     }
 
     private enum Fixture {
-        case connected, untested, off, alert, noLines, direct, noAuto
+        case connected, untested, off, alert, noLines, direct
     }
 
     private func model(_ f: Fixture, tab: AppTab = .home) -> AppModel {
@@ -47,9 +47,6 @@ final class Screenshots: XCTestCase {
         case .alert:
             m.useFixture(status: Fixtures.status(running: false, error: "listen tcp 127.0.0.1:17890: bind: address already in use"),
                          traffic: Fixtures.traffic(running: false), delays: Fixtures.delays, regions: Fixtures.regions, nodes: Fixtures.nodes, tab: tab)
-        case .noAuto:
-            m.useFixture(status: Fixtures.status(running: true, auto: false), traffic: Fixtures.traffic(running: true), delays: Fixtures.delays,
-                         regions: Fixtures.regions, nodes: Fixtures.nodes, tab: tab)
         case .noLines:
             m.useFixture(status: Fixtures.noLines, traffic: Fixtures.traffic(running: false), tab: tab)
         }
@@ -109,7 +106,6 @@ final class Screenshots: XCTestCase {
         try await shoot("05-home-direct", { _ in ContentView() }, model: { self.model(.direct) })
         try await shoot("06-home-no-lines", guide: "", { _ in ContentView() }, model: { self.model(.noLines) })
         try await shoot("07-lines", { _ in ContentView() }, model: { self.model(.connected, tab: .lines) })
-        try await shoot("07-lines-add-auto", { _ in ContentView() }, model: { self.model(.noAuto, tab: .lines) })
         try await shoot("08-sites", { _ in ContentView() }, model: { self.model(.connected, tab: .sites) })
         try await shoot("09-settings", { _ in ContentView() }, model: { self.model(.connected, tab: .settings) })
         try await shoot("10-subscriptions", { _ in NavigationStack { SubscriptionsView() } }, model: { self.model(.connected) })

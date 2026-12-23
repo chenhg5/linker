@@ -41,7 +41,7 @@ struct HomeView: View {
 
     private var isAuto: Bool {
         guard let g = group else { return false }
-        return model.status?.groups?.contains { $0.name == g.selected && $0.isAuto } == true
+        return model.status?.groups?.contains { $0.name == g.selected && $0.type == "url-test" } == true
     }
 
     /// DIRECT is no line at all: Home says so instead of naming a place.

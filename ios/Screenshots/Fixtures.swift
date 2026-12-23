@@ -23,16 +23,15 @@ enum Fixtures {
         "🇯🇵 Tokyo 01", "🇯🇵 Tokyo 02", "🇭🇰 Hong Kong 01", "🇸🇬 Singapore 01", "🇺🇸 Los Angeles 01", "🇩🇪 Frankfurt 01",
     ]
 
-    static func status(running: Bool, mode: String = "rule", nodes: Int = 6, error: String? = nil, auto: Bool = true) -> Status {
-        let members = ((auto ? ["Auto"] : []) + lines + ["DIRECT"]).map { "\"\($0)\"" }.joined(separator: ",")
+    static func status(running: Bool, mode: String = "rule", nodes: Int = 6, error: String? = nil) -> Status {
+        let members = (["Auto"] + lines + ["DIRECT"]).map { "\"\($0)\"" }.joined(separator: ",")
         let autoMembers = lines.map { "\"\($0)\"" }.joined(separator: ",")
         let err = error.map { #", "last_error": "\#($0)""# } ?? ""
-        let autoGroup = auto ? #"{"name": "Auto", "type": "url-test", "members": [\#(autoMembers)], "selected": "🇯🇵 Tokyo 01", "now": "🇯🇵 Tokyo 01"},"# : ""
         return decode("""
         {"running": \(running), "mode": "\(mode)", "nodes": \(nodes), "accent": "mist"\(err),
          "groups": [
            {"name": "Proxy", "type": "select", "members": [\(members)], "selected": "🇯🇵 Tokyo 01", "now": "🇯🇵 Tokyo 01"},
-           \(autoGroup)
+           {"name": "Auto", "type": "url-test", "members": [\(autoMembers)], "selected": "🇯🇵 Tokyo 01", "now": "🇯🇵 Tokyo 01"},
            {"name": "Streaming", "type": "select", "members": ["Proxy", "🇺🇸 Los Angeles 01", "DIRECT"], "selected": "Proxy", "now": "🇯🇵 Tokyo 01"}
          ]}
         """)

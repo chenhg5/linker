@@ -176,8 +176,6 @@ struct GroupState: Decodable, Identifiable {
     /// A smart group's latest move to another member.
     var lastSwitch: GroupSwitch?
     var id: String { name }
-    /// It picks its line by itself: a url-test group or a smart one.
-    var isAuto: Bool { type == "url-test" || type == "smart" }
 }
 
 struct MemberScore: Decodable {
@@ -309,11 +307,6 @@ struct Delay: Decodable {
     var at: String?
     /// What kind of failure error is (delay.timeout, ...).
     var errorCode: String?
-}
-
-/// POST /v1/groups/add-auto: name is what to call the new group.
-struct AddAutoRequest: Encodable {
-    var name: String
 }
 
 struct SelectRequest: Encodable {
