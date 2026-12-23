@@ -14,6 +14,7 @@ This release fixes a crash in the Android assistant and four problems reported o
 - **Mac: Linker no longer keeps a system process busy:** with the Linker Helper installed, Linker asked macOS for the Helper's state every second, and `backgroundtaskmanagementd` used around 40% CPU while Linker was open. It now asks at most every 15 seconds, and right after you install or approve the Helper.
 - **An update download that is cut off picks up where it stopped:** changing an app's route (or a rule or a line) restarts Linker's core, which cut a running update download, and it then started over directly. It now resumes through Linker once the core is back, and the whole file is still checked against `SHA256SUMS`.
 - **With IPv6 off, enhanced mode lets Linker's own connections through:** subscription, update and rule-list downloads from a host reached over IPv6 no longer fail; other apps are still refused IPv6 as before. A provider that has only an IPv6 address still needs IPv6 turned on.
+- **Android: lines that seemed gone come back:** when the main group had been made automatic (possible in earlier versions or in an imported config), the Lines page showed no lines and did not say why. It now says your lines are all still there and offers **Show my lines**, which makes the group one to pick lines in again and puts it on a new automatic group, as on the desktop.
 - **Android: add Automatic (fastest) from the Lines page:** when the main group has no automatic group and you have at least two lines, the Lines page offers **Automatic (fastest)** with **Add**, as on the desktop. Once added it is a compact row like a line.
 - **Android: going back keeps your place:** returning from a subpage of Settings, Rules or Lines no longer jumps to the top.
 - **Connecting an agent downloads the CLI:** the setup guide that **Connect your agent in one step** gives an agent now downloads the `linker` command-line tool from the latest release and checks it against `SHA256SUMS`, on Windows too, instead of installing Go and building it.
@@ -32,6 +33,7 @@ This release fixes a crash in the Android assistant and four problems reported o
 - **Mac：Linker 不再让系统进程一直忙：** 装了 Linker Helper 时，Linker 每秒都向 macOS 查询一次 Helper 的状态，导致 Linker 开着时 `backgroundtaskmanagementd` 一直占用 40% 左右的 CPU。现在最多每 15 秒查询一次，安装或批准 Helper 后会马上刷新。
 - **更新下载中断后接着下载：** 改某个 App 的线路（或规则、线路）会让 Linker 重启核心，正在进行的更新下载会被打断，然后改成直连从头下载。现在等核心恢复后通过 Linker 接着下载，下载完仍会用 `SHA256SUMS` 校验整个文件。
 - **关闭 IPv6 时，增强模式放行 Linker 自己的连接：** 从走 IPv6 的地址下载订阅、更新和规则列表不再失败；其他 App 的 IPv6 连接照旧拒绝。只有 IPv6 地址的服务商，仍需要打开 IPv6。
+- **安卓：「消失」的线路回来了：** 主组以前被改成了自动组时（旧版本或导入的配置可能这样），线路页一条线路都不显示，也不说明原因。现在会提示线路都还在，并给出「恢复线路列表」，点一下就把它变回可以选线路的组，再放到一个新的自动组上，和电脑版一样。
 - **安卓：在线路页添加「自动（选最快的）」：** 主组里没有自动组、且至少有两条线路时，线路页会显示「自动（选最快的）」和「添加」，和电脑版一样。添加后它是和线路一样的一行。
 - **安卓：返回时保持原来的位置：** 从「设置」「规则」「线路」的子页面返回，不再跳回顶部。
 - **接入 Agent 时直接下载命令行：** 「一步接入你的 Agent」给 AI 的接入说明，现在会从最新版本下载 `linker` 命令行并用 `SHA256SUMS` 校验，Windows 上也一样，不再让 AI 安装 Go 从源码编译。
