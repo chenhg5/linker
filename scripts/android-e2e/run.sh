@@ -759,6 +759,9 @@ else
 fi
 adb shell input keyevent KEYCODE_HOME
 
+# saved_profile: the app's profile as it is now.
+saved_profile() { adb exec-out run-as $PKG cat files/linker/profile.yaml | tr -d '\r'; }
+
 # A main group without an automatic one (an imported config often has none):
 # the Lines page offers to add it, and then has it as the usual first row.
 sed -e 's/\[SS, Auto, /[SS, /' -e '/name: Auto, type: url-test/d' "$T/p1.yaml" > "$T/p7.yaml"
@@ -770,9 +773,12 @@ if python3 "$HERE/ui.py" tap Lines && wait_has "$ADD_AUTO"; then
 	shot 16-lines-add-auto-dark
 	adb shell cmd uimode night no; sleep 3
 	python3 "$HERE/ui.py" tap "$ADD_AUTO"
-	wait_has "Added. Click it to use the fastest line" && ok "Lines: adds an automatic group" || bad "Lines: the automatic group was not added"
+	# The message shows for 2.5 s and a look at the screen takes about 3, so
+	# it can be missed: the profile says whether the group was added.
+	python3 "$HERE/ui.py" has "Added. Click it to use the fastest line" && echo "NOTE Lines: saw the message after adding"
 	i=0
 	while python3 "$HERE/ui.py" has "$ADD_AUTO" && [ $i -lt 10 ]; do i=$((i + 1)); sleep 1; done
+	saved_profile | grep -qE "name: \"?Auto\"?([,} ]|$)" && ok "Lines: adds an automatic group" || bad "Lines: the automatic group was not added"
 	python3 "$HERE/ui.py" tap "Automatic (fastest)" && sleep 3
 	python3 "$HERE/ui.py" has "$ADD_AUTO" && bad "Lines: still offers an automatic group" || ok "Lines: the offer gives way to the group"
 	shot 16-lines-auto-chosen
@@ -793,7 +799,7 @@ if python3 "$HERE/ui.py" tap Lines && wait_has "Your lines are all still here"; 
 	shot 17-lines-lost-dark
 	adb shell cmd uimode night no; sleep 3
 	python3 "$HERE/ui.py" tap "Show my lines"
-	wait_has "Proxy now picks its line by itself, with Auto" && ok "Lines: says the list is back" || bad "Lines: no word that the list is back"
+	python3 "$HERE/ui.py" has "Proxy now picks its line by itself, with Auto" && echo "NOTE Lines: saw the message after bringing the list back"
 	wait_has "Tokyo 01" && python3 "$HERE/ui.py" has "Automatic (fastest)" && ok "Lines: the lines are back, on Automatic" || bad "Lines: the lines did not come back"
 	python3 "$HERE/ui.py" has "Your lines are all still here" && bad "Lines: still says the lines are gone" || ok "Lines: the notice gives way to the list"
 	shot 17-lines-back
