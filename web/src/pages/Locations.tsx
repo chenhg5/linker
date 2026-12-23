@@ -5,7 +5,7 @@ import { api } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
-import { autoMember, exitPath, mainGroup } from "../simple";
+import { autoMember, exitPath, lostMainGroup, mainGroup } from "../simple";
 import { delayStale, Modal, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
 import { HelperStaleNote } from "../components/Enhanced";
 import {
@@ -339,12 +339,15 @@ export default function Locations() {
 
   // A main group without an automatic member gets one from the card.
   const [addingAuto, setAddingAuto] = useState(false);
+  // So does a profile whose main group was made automatic itself, which
+  // left no lines to choose here: that brings them back.
+  const lost = lostMainGroup(status);
   const addAuto = async () => {
     setAddingAuto(true);
     try {
-      await api.addAutoGroup(t("loc.autoName"));
+      const ch = await api.addAutoGroup(t("loc.autoName"));
       refresh();
-      toast.ok(t("loc.autoAdded"));
+      toast.ok(lost ? changeText(ch, t) : t("loc.autoAdded"));
     } catch (e) {
       toast.fail(e);
     } finally {
@@ -804,7 +807,16 @@ export default function Locations() {
             </section>
           );
         })}
-        {members.length === 0 && subGroups.length === 0 && (
+        {lost && (
+          <div className="card flex flex-col items-center gap-3 p-10 text-center" data-lines-lost>
+            <p className="font-medium">{t("loc.lostTitle")}</p>
+            <p className="max-w-md text-[13px] text-muted">{t("loc.lostBody")}</p>
+            <button className="btn-primary" disabled={addingAuto} onClick={addAuto}>
+              {t("loc.lostAction")}
+            </button>
+          </div>
+        )}
+        {!lost && members.length === 0 && subGroups.length === 0 && (
           <div className="card flex flex-col items-center gap-3 p-10 text-center">
             <p className="text-muted">{t("home.welcomeBody")}</p>
             <div className="flex gap-2">

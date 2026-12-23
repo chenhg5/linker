@@ -63,6 +63,11 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   rule that follows; **Delete** is refused while that rule uses it, naming
   the rule, and deletes it once nothing does. `group-editor-new.png`,
   `group-editor-rename.png` and `group-delete-in-use.png` are kept.
+- The main group made automatic on the Policy groups page: the editor says it
+  keeps its list (`main-group-automatic.png`), an automatic group without
+  DIRECT is added and chosen, and the Lines page still shows both lines. A
+  profile that has no group to choose lines in says the lines are still
+  there and brings them back with one click (`lines-lost-<width>-<theme>.png`).
 - Adding a rule with the Rules page form (it must land after the device
   rule) and removing it.
 - Routing a site from the Sites page, checked against `GET /v1/sites`.

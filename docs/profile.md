@@ -435,6 +435,13 @@ A group still used by rules, other groups, chains, the global policy, network po
 is not deleted: Linker names what uses it, so you can change those first. Groups that overrides add and per-app
 groups are not editable there.
 
+The first `select` group (per-app groups aside) is the main group: the Home and Lines pages and the menu
+choose a line in it. Give it an automatic type in the app or with `linker group set` and Linker keeps it a
+`select` group, adds an automatic group of that type with its lines (without DIRECT, which often wins a
+speed test and would send everything out directly) and chooses that. A profile without a `select` group has
+no lines to choose on the Lines page; **Show my lines** there, or `linker group add-auto`, turns the
+automatic group that `MATCH` goes to into such a main group.
+
 - `select`: you or an agent pick the member (`linker group select`); the choice survives reloads and restarts.
 - `url-test`: picks the fastest member automatically (`interval`, `tolerance` in ms, `url`).
 - `fallback`: uses the first member, in order, that works. A member is down when its health check fails (every `interval`, default 3m, against `url` or `test_url`, each check limited to `timeout` milliseconds, default 5000) or after 3 connections through it fail in a row; traffic then moves to the next member at once, and back to an earlier one as soon as its check passes again. Open connections stay where they are. When every member is down, the group keeps trying the one that went down first rather than refusing traffic. Checks pause while the group is unused (30 minutes, or the interval if longer) and run again on the next connection. The Policy groups page marks a group that is not on its first member ("On backup") and says why; `linker event list` records each switch. Clash and Surge `fallback` groups import as this type, with their `timeout` (Surge's in seconds). It is a Linker extension to sing-box (`linker-fallback`): with an older Linker Helper it runs as `url-test` until the Helper is updated.

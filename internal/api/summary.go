@@ -27,6 +27,7 @@ const (
 	SumGroupRemoved       = "group.removed"        // name
 	SumGroupRenamed       = "group.renamed"        // name, to
 	SumGroupAutoAdded     = "group.auto_added"     // name, group
+	SumGroupMainAuto      = "group.main_auto"      // group, name
 	SumListenerSet        = "listener.set"         // name, listen
 	SumListenerRemoved    = "listener.removed"     // name
 	SumSubRulesSet        = "subrules.set"         // name, count
@@ -120,7 +121,7 @@ var Summaries = map[string][]string{
 	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"}, SumDeviceName: {"device", "name"},
 	SumGatewayOn: {"interfaces"}, SumGatewayOff: nil,
 	SumLANGatewayOn: nil, SumLANGatewayOff: nil, SumGatewayPower: nil,
-	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"}, SumGroupRenamed: {"name", "to"}, SumGroupAutoAdded: {"name", "group"},
+	SumGroupSelected: {"group", "member"}, SumGroupSet: {"name"}, SumGroupRemoved: {"name"}, SumGroupRenamed: {"name", "to"}, SumGroupAutoAdded: {"name", "group"}, SumGroupMainAuto: {"group", "name"},
 	SumListenerSet: {"name", "listen"}, SumListenerRemoved: {"name"},
 	SumSubRulesSet: {"name", "count"}, SumSubRulesRemoved: {"name"},
 	SumOverrideSet: {"name"}, SumOverrideRemoved: {"name"}, SumOverrideEnabled: {"name"}, SumOverrideDisabled: {"name"}, SumOverrideMoved: {"name", "to"},

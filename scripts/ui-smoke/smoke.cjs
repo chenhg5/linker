@@ -3269,6 +3269,68 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "making the main group automatic keeps the lines on the Lines page; a profile left without them gets them back", async () => {
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const groups = async () => (await api("GET", "/v1/status")).groups;
+      const selected = async (name) => (await groups()).find((g) => g.name === name)?.selected;
+      const chosen = await selected("Proxy");
+      const lines = page.locator("main [data-line]");
+      const theme = (v) => page.evaluate((x) => (x ? document.documentElement.setAttribute("data-theme", x) : document.documentElement.removeAttribute("data-theme")), v);
+      const before = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+      const lost = page.locator("main [data-lines-lost]");
+      try {
+        // Policy groups > Edit > Type: Automatic, on the main group.
+        await go("policies");
+        await page.locator("main button[aria-label='Edit group Proxy']").click();
+        const dlg = page.locator("[role=dialog]");
+        await dlg.locator("select[aria-label=Type]").selectOption("url-test");
+        await dlg.locator("[data-main-auto]").waitFor();
+        const save = dlg.locator("button.btn-primary", { hasText: "Save" });
+        await until(async () => !(await save.isDisabled()), "Save on");
+        await page.screenshot({ path: path.join(shots, "main-group-automatic.png") });
+        await save.click();
+        await dlg.waitFor({ state: "detached" });
+        const auto = await until(async () => {
+          const s = await selected("Proxy");
+          return s !== chosen && s;
+        }, "the automatic group chosen");
+        const members = (await groups()).find((g) => g.name === auto).members;
+        if (members.join(",") !== "Tokyo 01,US West") throw new Error(`${auto} has ${members.join(",")}`);
+        await go("locations");
+        await until(async () => (await lines.count()) === 2, "both lines on the Lines page");
+        if (await lost.count()) throw new Error("the lines are said to be gone");
+
+        // A profile an earlier version left without a main group.
+        const now = await api("GET", "/v1/profile");
+        const yaml = saved.yaml.replace(/type: select/g, "type: url-test");
+        if (yaml === saved.yaml) throw new Error("no select group to change");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml });
+        await lost.waitFor();
+        for (const [width, scheme] of [
+          [1100, "light"],
+          [1100, "dark"],
+          [860, "light"],
+          [860, "dark"],
+        ]) {
+          await page.setViewportSize({ width, height: 720 });
+          await theme(scheme);
+          await sleep(200);
+          const wide = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+          if (wide) throw new Error(`the page is wider than the window at ${width}`);
+          await page.screenshot({ path: path.join(shots, `lines-lost-${width}-${scheme}.png`) });
+        }
+        await lost.locator("button").click();
+        await until(async () => (await lines.count()) === 2, "the lines back");
+        await lost.waitFor({ state: "detached" });
+      } finally {
+        await page.setViewportSize({ width: 1100, height: 800 });
+        await theme(before);
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: chosen });
+      }
+    });
+
     await step(page, problems, shots, "add and remove a rule on the Rules page", async () => {
       await go("rules");
       await page.click("main button:has-text('New rule')");

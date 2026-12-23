@@ -5,7 +5,7 @@ import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Modal, useToast } from "./ui";
 import { ProfileImportPreview, takenByDefault } from "./ProfileImportPreview";
-import { isAutoGroup } from "../simple";
+import { isAutoGroup, mainGroup } from "../simple";
 
 // A single http(s) address pasted into the link box is almost always a
 // subscription, not a node: offer to add it as one.
@@ -142,7 +142,7 @@ export function AddSubscriptionDialog({ onClose, onDone, initialURL = "" }: { on
   // The name is optional: by default the subscription is named after its host.
   const fallback = subscriptionName(url.trim()) || t("sub.defaultName");
   // New nodes join the group a beginner's location choice controls.
-  const group = status?.groups?.find((g) => g.type === "select")?.name ?? "Proxy";
+  const group = mainGroup(status)?.name ?? "Proxy";
   const [busy, setBusy] = useState(false);
   const submit = async () => {
     setBusy(true);

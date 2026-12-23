@@ -164,6 +164,7 @@
 "chg.gateway.off" = "路由器模式已關：不再接管區域網路裝置";
 "chg.gateway.on" = "路由器模式已開：{interfaces} 上所有裝置的流量由 Linker 接管";
 "chg.group.auto_added" = "已在 {group} 中新增自動群組 {name}";
+"chg.group.main_auto" = "{group} 現在透過「{name}」自動選線路";
 "chg.group.removed" = "已刪除策略群組 {name}";
 "chg.group.renamed" = "策略群組 {name} 已改名為 {to}";
 "chg.group.selected" = "{group} 已切換到 {member}";
@@ -358,6 +359,9 @@
 "loc.linesTitle" = "用哪些線路";
 "loc.locate" = "在列表中顯示";
 "loc.locateCurrent" = "顯示目前線路：{name}";
+"loc.lostAction" = "恢復線路清單";
+"loc.lostBody" = "選線路用的策略群組被改成了自動，所以這裡沒有可選的線路。點下面的按鈕恢復清單：Linker 仍會自動選線路，你也可以隨時手動選。";
+"loc.lostTitle" = "你的線路都還在";
 "loc.manual" = "手動新增";
 "loc.measured" = "按實際出口 IP 測得";
 "loc.missingCreds" = "缺憑證";
