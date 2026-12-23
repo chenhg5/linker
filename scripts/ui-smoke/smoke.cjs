@@ -75,16 +75,25 @@ const die = (msg) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.unref();
-    s.on("error", reject);
-    s.listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
+// freePort finds a port for a program that starts later. Not one the
+// system picks (listen(0)): that comes from the range outgoing connections
+// use (32768 and up on Linux), so any connection could take it before the
+// program does ("address already in use").
+const givenPorts = new Set();
+async function freePort() {
+  for (let i = 0; i < 100; i++) {
+    const port = 20000 + Math.floor(Math.random() * 12000);
+    if (givenPorts.has(port)) continue;
+    givenPorts.add(port);
+    const free = await new Promise((resolve) => {
+      const s = net.createServer();
+      s.unref();
+      s.on("error", () => resolve(false));
+      s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
     });
-  });
+    if (free) return port;
+  }
+  throw new Error("no free port between 20000 and 32000");
 }
 
 function listen(server) {
