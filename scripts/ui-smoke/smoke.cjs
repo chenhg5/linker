@@ -855,7 +855,15 @@ async function interactions(browser, base, api, shots) {
     });
 
     await step(page, problems, shots, "Apps: Magpie gets a port of its own in one click, and loses it from the same card", async () => {
-      // Only that Magpie runs is made up; the port is a real listener.
+      // Only that Magpie runs and the AI tools route are made up (a real
+      // route would leave its GeoSite list to download behind); the port is
+      // a real listener.
+      const sites = async (route) => {
+        const res = await route.fetch();
+        const j = await res.json();
+        await route.fulfill({ response: res, json: { ...j, categories: j.categories.map((c) => (c.id === "ai" ? { ...c, route: "group:AI", policy: "AI" } : c)) } });
+      };
+      await page.route("**/v1/sites", sites);
       const endpoint = "**/v1/apps";
       const free = await new Promise((resolve, reject) => {
         const srv = net.createServer().once("error", reject);
@@ -881,7 +889,6 @@ async function interactions(browser, base, api, shots) {
       };
       const own = async () => (await api("GET", "/v1/listeners")).listeners.find((l) => l.name === "magpie");
       try {
-        await api("POST", "/v1/sites/route", { category: "ai", via: "group:AI" });
         await go("apps");
         const card = page.locator("main [data-magpie]");
         await card.waitFor({ timeout: 8000 });
@@ -911,8 +918,8 @@ async function interactions(browser, base, api, shots) {
       } finally {
         await theme(was);
         await page.unroute(endpoint);
+        await page.unroute("**/v1/sites", sites);
         if (await own()) await api("POST", "/v1/listeners/remove", { name: "magpie" });
-        await api("POST", "/v1/sites/route", { category: "ai", via: "off" });
       }
     });
 
