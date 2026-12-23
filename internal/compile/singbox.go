@@ -563,8 +563,10 @@ func (c *compiler) run() (*Result, error) {
 	}
 	if c.opt.Controller != "" {
 		exp["clash_api"] = obj{"external_controller": c.opt.Controller, "secret": c.opt.Secret}
-		// Connection views show which app made each request.
-		route["find_process"] = true
+		// Connection views show which app made each request: the core
+		// looks it up after routing (core/singbox ownerLookup), unless a
+		// rule needs it first (an app rule, enhanced mode), when sing-box
+		// looks it up itself.
 	}
 	if len(exp) > 0 {
 		cfg["experimental"] = exp
