@@ -746,6 +746,800 @@
     }
    }
   },
+  "INTEL(R) XEON(R) PLATINUM 8573C, 4 CPUs": {
+   "meta": {
+    "started": "2026-12-23T04:53:22Z",
+    "finished": "2026-12-23T05:22:50Z",
+    "rounds_done": 5,
+    "machine": "INTEL(R) XEON(R) PLATINUM 8573C, 4 CPUs, 16 GiB, Linux 7.0.0-1024-azure",
+    "cpu_layout": "core 0-1, server 2, load 3",
+    "runs": 5,
+    "quick": true,
+    "clients": [
+     "linker"
+    ],
+    "versions": {
+     "linker": "5ab20a4",
+     "server": "sing-box 1.14.6"
+    },
+    "settings": {
+     "iperf3": "10 s after 2 s warm-up; UDP 1200-byte datagrams",
+     "latency": "500 requests, one at a time, each on a new connection",
+     "memory under load": "1000 connections, 64 bytes each way per second, 5m0s; reading 10m0s after",
+     "profiles": "small: 1 node, 10 rules; large: 200 nodes, 30001 rules"
+    }
+   },
+   "metrics": [
+    {
+     "key": "cold_start_ms",
+     "label": "Cold start to first request, small profile",
+     "unit": "ms",
+     "better": "lower",
+     "gate": true,
+     "floor": 100
+    },
+    {
+     "key": "cold_start_large_ms",
+     "label": "Cold start to first request, large profile",
+     "unit": "ms",
+     "better": "lower",
+     "gate": true,
+     "floor": 200
+    },
+    {
+     "key": "rss_idle_small_mb",
+     "label": "Idle memory (RSS), small profile",
+     "unit": "MB",
+     "better": "lower",
+     "gate": true,
+     "floor": 3
+    },
+    {
+     "key": "rss_idle_large_mb",
+     "label": "Idle memory (RSS), large profile",
+     "unit": "MB",
+     "better": "lower",
+     "gate": true,
+     "floor": 5
+    },
+    {
+     "key": "tcp1_down_mbps",
+     "label": "TCP download, 1 stream (SS2022)",
+     "unit": "Mbit/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "tcp1_down_ratio",
+     "label": "TCP download, 1 stream, share of direct",
+     "unit": "%",
+     "better": "higher",
+     "gate": true,
+     "floor": 3
+    },
+    {
+     "key": "tcp1_up_mbps",
+     "label": "TCP upload, 1 stream (SS2022)",
+     "unit": "Mbit/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "tcp8_down_mbps",
+     "label": "TCP download, 8 streams (SS2022)",
+     "unit": "Mbit/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "tcp8_down_ratio",
+     "label": "TCP download, 8 streams, share of direct",
+     "unit": "%",
+     "better": "higher",
+     "gate": true,
+     "floor": 3
+    },
+    {
+     "key": "rss_peak_tcp8_mb",
+     "label": "Peak memory during 8-stream download",
+     "unit": "MB",
+     "better": "lower",
+     "gate": true,
+     "floor": 5
+    },
+    {
+     "key": "udp_down_mbps",
+     "label": "UDP download, offered 1 Gbit/s (SS2022)",
+     "unit": "Mbit/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "udp_down_ratio",
+     "label": "UDP download, share of direct",
+     "unit": "%",
+     "better": "higher",
+     "gate": true,
+     "floor": 3
+    },
+    {
+     "key": "udp_down_loss_pct",
+     "label": "UDP download loss",
+     "unit": "%",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "cpu_200m_pct",
+     "label": "CPU at 200 Mbit/s download (100 = one CPU)",
+     "unit": "%",
+     "better": "lower",
+     "gate": true,
+     "floor": 3
+    },
+    {
+     "key": "http_p50_ms",
+     "label": "HTTP request on a new connection, p50 (small)",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "http_p99_ms",
+     "label": "HTTP request on a new connection, p99 (small)",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "http_added_p50_ms",
+     "label": "Added latency vs direct, p50",
+     "unit": "ms",
+     "better": "lower",
+     "gate": true,
+     "floor": 0.15
+    },
+    {
+     "key": "http_added_p99_ms",
+     "label": "Added latency vs direct, p99",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "large_http_p50_ms",
+     "label": "HTTP request, p50 (large profile)",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "large_http_p99_ms",
+     "label": "HTTP request, p99 (large profile)",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "large_minus_small_p50_ms",
+     "label": "Large minus small profile, p50",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "large_minus_small_p99_ms",
+     "label": "Large minus small profile, p99",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "conn_rate",
+     "label": "New connections per second, an HTTP request each (16 at a time)",
+     "unit": "conn/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "conn_rate_ratio",
+     "label": "New connections per second, share of direct",
+     "unit": "%",
+     "better": "higher",
+     "gate": true,
+     "floor": 3
+    },
+    {
+     "key": "conn_failed",
+     "label": "Failed new connections",
+     "unit": "",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "server_first_p50_ms",
+     "label": "Server speaks first (SSH-like): connect to greeting, p50",
+     "unit": "ms",
+     "better": "lower",
+     "gate": true,
+     "floor": 20
+    },
+    {
+     "key": "reload_small_ms",
+     "label": "Rule change until it applies, small profile",
+     "unit": "ms",
+     "better": "lower",
+     "gate": true,
+     "floor": 100
+    },
+    {
+     "key": "reload_large_ms",
+     "label": "Rule change until it applies, large profile",
+     "unit": "ms",
+     "better": "lower",
+     "gate": true,
+     "floor": 300
+    },
+    {
+     "key": "vless_tcp1_down_mbps",
+     "label": "VLESS+REALITY TCP download, 1 stream",
+     "unit": "Mbit/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "vless_tcp8_down_mbps",
+     "label": "VLESS+REALITY TCP download, 8 streams",
+     "unit": "Mbit/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "vless_cpu_200m_pct",
+     "label": "VLESS+REALITY CPU at 200 Mbit/s",
+     "unit": "%",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "vless_http_p50_ms",
+     "label": "VLESS+REALITY HTTP request, p50",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "vless_http_p99_ms",
+     "label": "VLESS+REALITY HTTP request, p99",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "mem_load_peak_mb",
+     "label": "Memory, peak with 1000 open connections",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "mem_load_end_mb",
+     "label": "Memory, end of the 5-minute load",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "mem_after_mb",
+     "label": "Memory, 10 minutes after the load",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "mem_load_failed",
+     "label": "Failed exchanges under load",
+     "unit": "",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "go_heap_in_use_mb_idle",
+     "label": "Go heap in use, idle before the load (Linker)",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "go_heap_in_use_mb_after",
+     "label": "Go heap in use, 10 minutes after the load (Linker)",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "go_heap_kept_mb_idle",
+     "label": "Go heap free but kept from the system, idle (Linker)",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "go_heap_kept_mb_after",
+     "label": "Go heap free but kept from the system, 10 minutes after the load (Linker)",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "go_sys_mb_after",
+     "label": "Go runtime total from the system, 10 minutes after the load (Linker)",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "go_goroutines_idle",
+     "label": "Goroutines, idle before the load (Linker)",
+     "unit": "",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "go_goroutines_after",
+     "label": "Goroutines, 10 minutes after the load (Linker)",
+     "unit": "",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "tun_rss_idle_mb",
+     "label": "TUN: idle memory",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "tun_tcp1_down_mbps",
+     "label": "TUN: TCP download, 1 stream",
+     "unit": "Mbit/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "tun_tcp8_down_mbps",
+     "label": "TUN: TCP download, 8 streams",
+     "unit": "Mbit/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "tun_rss_peak_tcp8_mb",
+     "label": "TUN: peak memory during 8-stream download",
+     "unit": "MB",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "tun_udp_down_mbps",
+     "label": "TUN: UDP download, offered 1 Gbit/s",
+     "unit": "Mbit/s",
+     "better": "higher",
+     "gate": false
+    },
+    {
+     "key": "tun_udp_down_loss_pct",
+     "label": "TUN: UDP download loss",
+     "unit": "%",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "tun_cpu_200m_pct",
+     "label": "TUN: CPU at 200 Mbit/s",
+     "unit": "%",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "tun_http_p50_ms",
+     "label": "TUN: HTTP request, p50",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "tun_http_p99_ms",
+     "label": "TUN: HTTP request, p99",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    },
+    {
+     "key": "tun_server_first_p50_ms",
+     "label": "TUN: server speaks first, connect to greeting, p50",
+     "unit": "ms",
+     "better": "lower",
+     "gate": false
+    }
+   ],
+   "clients": {
+    "direct": {
+     "version": "no proxy",
+     "samples": {
+      "conn_rate": [
+       18806.334,
+       18233.487,
+       18171.453,
+       18309.323,
+       18064.628
+      ],
+      "http_p50_ms": [
+       0.086,
+       0.084,
+       0.087,
+       0.085,
+       0.089
+      ],
+      "http_p99_ms": [
+       0.152,
+       0.132,
+       0.19,
+       0.131,
+       0.146
+      ],
+      "server_first_p50_ms": [
+       0.048,
+       0.051,
+       0.048,
+       0.049,
+       0.045
+      ],
+      "tcp1_down_mbps": [
+       42088.338,
+       43061.025,
+       43916.351,
+       42589.511,
+       42181.012
+      ],
+      "tcp1_up_mbps": [
+       42212.328,
+       41812.527,
+       41848.213,
+       42085.269,
+       41947.814
+      ],
+      "tcp8_down_mbps": [
+       42185.61,
+       41079.88,
+       40959.099,
+       41495.47,
+       41734.636
+      ],
+      "udp_down_loss_pct": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "udp_down_mbps": [
+       1000.005,
+       1000.003,
+       999.998,
+       1000.004,
+       1000.002
+      ]
+     }
+    },
+    "linker": {
+     "version": "5ab20a4",
+     "samples": {
+      "cold_start_large_ms": [
+       3024.525,
+       3061.141,
+       2996.508,
+       3023.359,
+       2953.876
+      ],
+      "cold_start_ms": [
+       65.242,
+       43.561,
+       41.378,
+       41.926,
+       41.143
+      ],
+      "conn_rate": [
+       1611.981,
+       1635.309,
+       1674.959,
+       1669.26,
+       1661.448
+      ],
+      "conn_rate_ratio": [
+       8.571,
+       8.969,
+       9.218,
+       9.117,
+       9.197
+      ],
+      "cpu_200m_pct": [
+       2.636,
+       2.727,
+       2.727,
+       2.545,
+       2.636
+      ],
+      "http_added_p50_ms": [
+       2.55,
+       2.538,
+       2.469,
+       2.586,
+       2.539
+      ],
+      "http_added_p99_ms": [
+       4.494,
+       4.563,
+       4.415,
+       4.56,
+       4.396
+      ],
+      "http_p50_ms": [
+       2.636,
+       2.622,
+       2.556,
+       2.671,
+       2.628
+      ],
+      "http_p99_ms": [
+       4.646,
+       4.695,
+       4.605,
+       4.691,
+       4.542
+      ],
+      "large_http_p50_ms": [
+       5.093,
+       5.067,
+       5.042,
+       5.252,
+       4.932
+      ],
+      "large_http_p99_ms": [
+       11.452,
+       9.657,
+       10.921,
+       11.612,
+       10.982
+      ],
+      "large_minus_small_p50_ms": [
+       2.457,
+       2.445,
+       2.486,
+       2.581,
+       2.304
+      ],
+      "large_minus_small_p99_ms": [
+       6.806,
+       4.962,
+       6.316,
+       6.921,
+       6.44
+      ],
+      "reload_large_ms": [
+       5441.286,
+       5416.937,
+       5387.065,
+       5359.049,
+       5283.84
+      ],
+      "reload_small_ms": [
+       44.235,
+       46.176,
+       48.843,
+       38.132,
+       40.234
+      ],
+      "rss_idle_large_mb": [
+       290.629,
+       301.34,
+       312.211,
+       298.227,
+       296.668
+      ],
+      "rss_idle_small_mb": [
+       53.18,
+       53.973,
+       53.223,
+       53.824,
+       53.566
+      ],
+      "rss_peak_tcp8_mb": [
+       62.172,
+       62.816,
+       62.473,
+       63.074,
+       62.164
+      ],
+      "server_first_p50_ms": [
+       304.506,
+       304.344,
+       304.534,
+       304.32,
+       304.218
+      ],
+      "tcp1_down_mbps": [
+       10326.177,
+       10336.739,
+       10275.907,
+       10400.854,
+       10333.242
+      ],
+      "tcp1_down_ratio": [
+       24.535,
+       24.005,
+       23.399,
+       24.421,
+       24.497
+      ],
+      "tcp1_up_mbps": [
+       9406.653,
+       9422.817,
+       9395.367,
+       9459.564,
+       9581.406
+      ],
+      "tcp8_down_mbps": [
+       9390.484,
+       9328.184,
+       9408.79,
+       9372.771,
+       9426.574
+      ],
+      "tcp8_down_ratio": [
+       22.26,
+       22.707,
+       22.971,
+       22.587,
+       22.587
+      ],
+      "tun_cpu_200m_pct": [
+       3.818,
+       3.545,
+       3.727,
+       3.545,
+       3.545
+      ],
+      "tun_http_p50_ms": [
+       2.53,
+       2.501,
+       2.541,
+       2.57,
+       2.446
+      ],
+      "tun_http_p99_ms": [
+       4.471,
+       4.664,
+       4.956,
+       4.78,
+       4.293
+      ],
+      "tun_rss_idle_mb": [
+       103.332,
+       101.984,
+       101.844,
+       101.5,
+       101.551
+      ],
+      "tun_rss_peak_tcp8_mb": [
+       113.965,
+       112.93,
+       112.031,
+       111.844,
+       112.008
+      ],
+      "tun_server_first_p50_ms": [
+       304.761,
+       304.765,
+       304.875,
+       304.733,
+       304.601
+      ],
+      "tun_tcp1_down_mbps": [
+       10963.895,
+       11063.806,
+       11092.105,
+       11139.745,
+       11484.912
+      ],
+      "tun_tcp8_down_mbps": [
+       9994.548,
+       10024.905,
+       10198.009,
+       10179.264,
+       10463.698
+      ],
+      "tun_udp_down_loss_pct": [
+       3.257,
+       3.214,
+       4.457,
+       4.429,
+       3.105
+      ],
+      "tun_udp_down_mbps": [
+       967.475,
+       967.838,
+       955.44,
+       955.714,
+       968.942
+      ],
+      "udp_down_loss_pct": [
+       5.316,
+       5.146,
+       4.007,
+       5.087,
+       4.065
+      ],
+      "udp_down_mbps": [
+       946.863,
+       948.519,
+       959.92,
+       949.138,
+       959.35
+      ],
+      "udp_down_ratio": [
+       94.686,
+       94.852,
+       95.992,
+       94.913,
+       95.935
+      ],
+      "vless_cpu_200m_pct": [
+       3.273,
+       3.364,
+       3.364,
+       3.273,
+       3.273
+      ],
+      "vless_http_p50_ms": [
+       4.401,
+       4.542,
+       4.398,
+       4.403,
+       4.399
+      ],
+      "vless_http_p99_ms": [
+       6.562,
+       7.256,
+       6.904,
+       6.552,
+       6.675
+      ],
+      "vless_rss_peak_tcp8_mb": [
+       65.609,
+       66.578,
+       66.559,
+       65.043,
+       65.926
+      ],
+      "vless_tcp1_down_mbps": [
+       7335.136,
+       7578.958,
+       7628.836,
+       7642.29,
+       7301.317
+      ],
+      "vless_tcp8_down_mbps": [
+       7339.464,
+       7228.442,
+       7279.068,
+       7265.188,
+       7200.037
+      ]
+     }
+    }
+   }
+  },
   "Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz, 4 CPUs": {
    "meta": {
     "started": "2026-12-23T03:34:24Z",
