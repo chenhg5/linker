@@ -173,6 +173,7 @@
 "chg.lan_gateway.on" = "閘道模式已開：把閘道設成這台電腦的區域網路裝置走 Linker";
 "chg.lan_gateway.power" = "閘道睡眠偏好已更新";
 "chg.lines.all" = "已改回使用全部線路";
+"chg.lines.deduped" = "已移除 {count} 條和訂閱重複的手動線路";
 "chg.lines.manual" = "只用手動新增的線路";
 "chg.lines.manual_moved" = "只用手動新增的線路，已切換到 {node}";
 "chg.lines.sub" = "只用 {name} 的線路";

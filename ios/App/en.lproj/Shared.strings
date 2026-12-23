@@ -173,6 +173,7 @@
 "chg.lan_gateway.on" = "Gateway mode on: LAN devices that use this computer as gateway go through Linker";
 "chg.lan_gateway.power" = "Gateway sleep preferences updated";
 "chg.lines.all" = "Using lines from every source again";
+"chg.lines.deduped" = "Removed {count} hand-added lines that a subscription also has";
 "chg.lines.manual" = "Using only the lines added by hand";
 "chg.lines.manual_moved" = "Using only the lines added by hand; now on {node}";
 "chg.lines.sub" = "Using only the lines of {name}";

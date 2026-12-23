@@ -173,6 +173,7 @@
 "chg.lan_gateway.on" = "网关模式已开：把网关设成这台电脑的局域网设备走 Linker";
 "chg.lan_gateway.power" = "网关睡眠偏好已更新";
 "chg.lines.all" = "已改回使用全部线路";
+"chg.lines.deduped" = "已去掉 {count} 条和订阅重复的手动线路";
 "chg.lines.manual" = "只用手动添加的线路";
 "chg.lines.manual_moved" = "只用手动添加的线路，已切到 {node}";
 "chg.lines.sub" = "只用 {name} 的线路";
