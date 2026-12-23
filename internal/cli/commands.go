@@ -2135,6 +2135,9 @@ func init() {
 				for _, rs := range r.RuleSets {
 					fmt.Fprintf(w, "  + rule list %s\n", rs.Name)
 				}
+				if len(r.UserAgentSet) > 0 {
+					fmt.Fprintf(w, "  User-Agent of %s: from global-ua\n", strings.Join(r.UserAgentSet, ", "))
+				}
 				for _, sk := range r.Skipped {
 					fmt.Fprintf(w, "  skipped %s: %s\n", sk.Item, sk.Reason)
 				}
@@ -2183,9 +2186,11 @@ func init() {
 		},
 		{
 			Noun: "sub", Verb: "set", DryRun: true, Aliases: []string{"subscription set"},
-			Summary: "change a subscription: its name, update interval, filter/exclude regexes, renames and flags; nodes renamed keep their place in groups, rules and selections, and a new name is followed by the groups, the current subscription and the overrides that use it",
-			Flags:   append(subEditFlags(), FlagSpec{Name: "new-name", Kind: KindString, Usage: "rename the subscription; groups, the current subscription and overrides that use it follow (--dry-run lists them)"}),
-			Example: `linker sub set --name airport --exclude "剩余|到期" --rename "^【.*?】=>" --flag; linker sub set --name airport --new-name "Air Cloud"`,
+			Summary: "change a subscription: its name, update interval, filter/exclude regexes, renames, flags and User-Agent; nodes renamed keep their place in groups, rules and selections, and a new name is followed by the groups, the current subscription and the overrides that use it",
+			Flags: append(subEditFlags(),
+				FlagSpec{Name: "new-name", Kind: KindString, Usage: "rename the subscription; groups, the current subscription and overrides that use it follow (--dry-run lists them)"},
+				FlagSpec{Name: "user-agent", Kind: KindString, Usage: `User-Agent sent when downloading it, for providers that answer only some clients ("" for Linker's own)`}),
+			Example: `linker sub set --name airport --exclude "剩余|到期" --rename "^【.*?】=>" --flag; linker sub set --name airport --user-agent "clash-verge/v2.0.0"`,
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req, err := subEdit(e)
 				if err != nil {
@@ -2240,6 +2245,7 @@ func init() {
 				{Name: "filter", Kind: KindString, Usage: "keep nodes whose name matches this regex"},
 				{Name: "interval", Kind: KindString, Usage: "auto-update interval, e.g. 12h (default: the provider's suggestion, else 24h; 0 for manual)"},
 				{Name: "group", Kind: KindString, Usage: "add its nodes to this group (created as select)"},
+				{Name: "user-agent", Kind: KindString, Usage: "User-Agent sent when downloading it, for providers that answer only some clients (default: Linker's own, which asks for Clash YAML)"},
 				{Name: "no-update", Kind: KindBool, Usage: "do not fetch now"},
 			},
 			Example: `printf '%s\n' "$SUB_URL" | linker sub add --name airport --url - --group Proxy`,
@@ -2249,7 +2255,7 @@ func init() {
 					return nil, err
 				}
 				req := api.SubscriptionAdd{
-					Subscription: profile.Subscription{Name: e.Str("name"), URL: u, Filter: e.Str("filter"), Interval: e.Str("interval")},
+					Subscription: profile.Subscription{Name: e.Str("name"), URL: u, Filter: e.Str("filter"), Interval: e.Str("interval"), UserAgent: e.Str("user-agent")},
 					Group:        e.Str("group"), Update: !e.Bool("no-update"), DryRun: dry(e),
 				}
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/subscriptions/add", req)
@@ -3527,6 +3533,10 @@ func subEdit(e *Env) (api.SubscriptionSet, error) {
 	if e.Has("new-name") {
 		n := e.Str("new-name")
 		req.NewName = &n
+	}
+	if e.Has("user-agent") {
+		ua := e.Str("user-agent")
+		req.UserAgent = &ua
 	}
 	for _, k := range []string{"interval", "filter", "exclude"} {
 		if e.Has(k) {

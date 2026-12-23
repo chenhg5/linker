@@ -61,7 +61,7 @@ func ClashForImport(body []byte) (*Profile, []ImportWarning, error) {
 		p.Mode = ModeDirect
 	}
 	known := map[string]bool{PolicyDirect: true, PolicyReject: true}
-	subs, swarns := clashProviders(c.ProxyProviders)
+	subs, swarns := clashProviders(c.ProxyProviders, c.GlobalUA)
 	warns = append(warns, swarns...)
 	p.Subscriptions = subs
 	isSub := map[string]bool{}
