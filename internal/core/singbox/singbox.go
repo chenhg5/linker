@@ -16,6 +16,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/gofrs/uuid/v5"
 	box "github.com/sagernet/sing-box"
 	"github.com/sagernet/sing-box/adapter"
 	"github.com/sagernet/sing-box/common/urltest"
@@ -42,8 +43,9 @@ type Core struct {
 	// totals counts bytes in process, so the once-a-second traffic sample
 	// does not fetch and decode every connection over the clash API.
 	totals *trafficcontrol.Manager
-	closed *closedLog // numbers totals' closed connections (ClosedConnections)
-	notes  *connNotes // failure reasons and direct destinations (noteTracker)
+	closed *closedLog   // numbers totals' closed connections (ClosedConnections)
+	notes  *connNotes   // failure reasons and direct destinations (noteTracker)
+	owner  *ownerLookup // apps looked up after routing (noteTracker), or nil
 	ctx    context.Context
 	// platform, when set, is the host's platform interface (the iOS
 	// Packet Tunnel): it opens the TUN interface and watches the default
@@ -296,7 +298,12 @@ func (c *Core) Start(config []byte) error {
 	// bindDeviceIdentity: the first rule binds the device before any rule
 	// records it.
 	closed := newClosedLog()
-	recordRefusals(b.Router().Rules(), ipv6OffRules(opts), closed)
+	// Desktop and Helper: name the apps sing-box does not look up.
+	var owner *ownerLookup
+	if c.platform == nil {
+		owner = newOwnerLookup(log.NewNOPFactory().Logger(), b.Router().NeedFindProcess)
+	}
+	recordRefusals(b.Router().Rules(), ipv6OffRules(opts), closed, owner)
 	if c.platform == nil && opts.Route != nil {
 		bindDeviceIdentity(b.Router().Rules(), neighbor.Lookup)
 	}
@@ -310,15 +317,17 @@ func (c *Core) Start(config []byte) error {
 	b.Router().AppendTracker(totals)
 	// After totals: notes why connections failed and where direct ones went.
 	notes := newConnNotes()
-	b.Router().AppendTracker(&noteTracker{notes: notes})
+	b.Router().AppendTracker(&noteTracker{notes: notes, owner: owner, open: func(id uuid.UUID) bool { return totals.Connection(id) != nil }})
 	// Last: listeners' speed limits wrap what the others hand on.
 	c.limits.setAll(lims)
 	b.Router().AppendTracker(&limitTracker{limits: c.limits})
 	if err := b.Start(); err != nil {
 		_ = b.Close()
+		owner.Close()
 		cancel()
 		return fmt.Errorf("sing-box start: %w", err)
 	}
+	c.owner = owner
 	c.box, c.cancel, c.ctrl, c.totals, c.closed, c.ctx, c.notes = b, cancel, controllerFrom(opts), totals, closed, ctx, notes
 	c.runConfig, c.runLimits = same, lims
 	return nil
@@ -336,7 +345,9 @@ func (c *Core) stopLocked() error {
 		return nil
 	}
 	err := c.box.Close()
+	c.owner.Close()
 	c.cancel()
+	c.owner = nil
 	c.box, c.cancel, c.ctrl, c.runConfig, c.runLimits = nil, nil, nil, nil, nil
 	return err
 }

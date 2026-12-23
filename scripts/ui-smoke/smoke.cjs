@@ -679,6 +679,78 @@ async function sweep(browser, base, theme, width, shots) {
         await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
       }
     });
+    current = "Lines: the filter row stays on top";
+    await step(page, problems, shots, `Lines: the filter row stays at the top while the list scrolls (${theme}, ${width})`, async () => {
+      const api = async (method, p, body) => {
+        const r = await page.request.fetch(base + p, { method, headers: { Origin: base }, data: body });
+        if (!r.ok()) throw new Error(`${method} ${p}: ${r.status()} ${await r.text()}`);
+        return r.json();
+      };
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      const places = ["Tokyo", "Singapore", "Hong Kong", "London"];
+      const names = Array.from({ length: 48 }, (_, i) => `${places[i % 4]} S${String(i + 1).padStart(2, "0")}`);
+      const nodes = names.map((n, i) => `{name: ${n}, type: shadowsocks, server: 127.0.0.1, port: ${1100 + i}, method: aes-128-gcm, password: ui-smoke}`);
+      const look = () =>
+        page.evaluate(() => {
+          const bar = document.querySelector("main [data-filters]");
+          let box = bar.parentElement;
+          while (getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+          const r = bar.getBoundingClientRect();
+          const b = box.getBoundingClientRect();
+          const css = getComputedStyle(bar);
+          // What a click on the row's empty left edge and centre would hit.
+          const own = [r.left + 4, r.left + r.width / 2, r.right - 24].every((x) => bar.contains(document.elementFromPoint(x, r.top + 3)));
+          return { top: r.top - b.top, height: r.height, wide: r.left <= b.left + 1 && r.right >= b.left + box.clientWidth - 1, own, bg: css.backgroundColor, line: css.borderBottomColor, stuck: "stuck" in bar.dataset, scroll: box.scrollTop };
+        });
+      const scrollTo = (y) =>
+        page.evaluate((to) => {
+          let box = document.querySelector("main [data-filters]").parentElement;
+          while (getComputedStyle(box).overflowY !== "auto") box = box.parentElement;
+          box.scrollTop = to;
+        }, y);
+      try {
+        const yaml = saved.yaml
+          .replace(/^proxies:\n( *)- /m, (_, ind) => `proxies:\n${nodes.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `)
+          .replace(/(- name: Proxy\n[\s\S]*?proxies:\n)( *)- /, (_, head, ind) => `${head}${names.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `);
+        await api("PUT", "/v1/profile", { revision: saved.revision, yaml });
+        await page.goto(`${base}/#locations`);
+        await page.reload();
+        await page.locator('main [data-line="Tokyo S01"]').waitFor();
+        await sleep(400); // the page first scrolls to the line in use
+        await scrollTo(0);
+        await until(async () => (await look()).scroll === 0 && !(await look()).stuck, "the row in its place");
+        const rest = await look();
+        if (rest.top < 8) throw new Error(`at rest ${JSON.stringify(rest)}`);
+        await page.screenshot({ path: path.join(shots, `lines-filters-rest-${theme}-${width}.png`) });
+        await scrollTo(900);
+        await until(async () => (await look()).stuck, "the row at the top");
+        const on = await look();
+        if (Math.abs(on.top) > 1 || on.height > 52 || !on.wide || !on.own || /, 0\)$/.test(on.bg) || /, 0\)$/.test(on.line)) throw new Error(`scrolled ${JSON.stringify(on)}`);
+        const sideways = await overflow(page);
+        if (sideways.length) throw new Error(sideways.join("; "));
+        await page.screenshot({ path: path.join(shots, `lines-filters-stuck-${theme}-${width}.png`) });
+        // Its popover opens over the lines.
+        await page.locator("main [data-filters-button]").click();
+        const pop = page.getByRole("dialog", { name: "Filters" });
+        await pop.waitFor();
+        if (!(await pop.evaluate((d) => { const r = d.getBoundingClientRect(); return d.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 6)); }))) throw new Error("the lines cover the Filters popover");
+        await page.keyboard.press("Escape");
+        // The search key works from here, and shows what it finds from the start.
+        await page.keyboard.press("/");
+        await until(async () => page.evaluate(() => !!document.activeElement?.closest("main [data-filters]") && document.activeElement.hasAttribute("data-search")), "the search field focused");
+        await page.keyboard.type("London");
+        await until(async () => (await page.locator("main [data-line]").count()) === 12, "twelve lines found");
+        const first = page.locator("main [data-line]").first();
+        await until(async () => {
+          const [l, b] = [await first.boundingBox(), await page.locator("main [data-filters]").boundingBox()];
+          return l && l.y >= b.y + b.height - 1 && l.y < b.y + b.height + 120;
+        }, "the first match below the row");
+        await page.keyboard.press("Escape");
+      } finally {
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+      }
+    });
     current = "Toasts stand out over the lines";
     await step(page, problems, shots, `Toasts: edges, shadow and readable text over the list of lines (${theme}, ${width})`, async () => {
       const api = async (method, p, body) => {
