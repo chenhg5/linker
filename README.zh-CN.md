@@ -11,6 +11,7 @@
     <a href="https://t.me/+drzztMGCujJkYjY1"><img src="https://img.shields.io/badge/Telegram-group-26a5e4?style=flat-square&logo=telegram&logoColor=white" alt="Telegram 群组" /></a>
     <a href="https://linux.do"><img src="https://img.shields.io/badge/LINUX-DO-ffb003?style=flat-square&labelColor=3f3f46" alt="LINUX DO" /></a>
   </p>
+  <p><a href="https://trendshift.io/repositories/394552?utm_source=trendshift-badge&amp;utm_medium=badge&amp;utm_campaign=badge-trendshift-394552" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/trendshift/repositories/394552/daily?language=Go" alt="chenhg5%2Flinker | Trendshift" width="250" height="55"/></a></p>
   <p><a href="https://github.com/chenhg5/linker/releases/latest">下载</a> · <a href="#快速开始">快速开始</a> · <a href="docs/agent-setup.md">接入 Agent</a> · <a href="#文档">文档</a> · <a href="https://t.me/+drzztMGCujJkYjY1">Telegram 群组</a></p>
 </div>
 
