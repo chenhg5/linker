@@ -353,7 +353,8 @@ func (s *Service) Apps() api.AppList {
 		}
 		return out[i].Path < out[j].Path
 	})
-	return api.AppList{Apps: out}
+	_, seen := byApp["magpie"]
+	return api.AppList{Apps: out, Magpie: s.magpie(seen)}
 }
 
 // closeConns closes open connections that match, so the apps behind them
