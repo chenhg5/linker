@@ -783,7 +783,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		// they wait, with a warning, until it is updated.
 		NoLimits: !s.mobile() && hasLimits(p) && s.wantRemote(p) && !s.helperHas(core.FeatureLimits),
 		// With IPv6 off, Linker's own downloads are not refused (V2EX #210).
-		Self: selfPaths(s.apps.self)})
+		Self: selfPaths(s.apps.self),
+		// A Helper that does not take an unbound line would refuse it.
+		NoUnboundDial: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureUnboundDial)})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
