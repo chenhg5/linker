@@ -1770,6 +1770,9 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 			}
 		}
 	}
+	// Lines a subscription serves are not copied: a provider's config
+	// carries them inline, and the copy would be listed twice.
+	folded, _, _ := s.foldDuplicates(p, nil)
 	off := s.fitOverrides(p)
 	before := s.prof
 	ch, err := s.applyConfig(p, req.DryRun, sum(api.SumProfileClash, "profile replaced from Clash config"), "before Clash import")
@@ -1785,7 +1788,7 @@ func (s *Service) ImportClash(req api.ClashImport) (api.ClashImportResult, error
 	if ch.Applied && len(added) > 0 {
 		s.kickUpdates() // fetch the new subscriptions now, not at the next tick
 	}
-	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, SubscriptionsAdded: added, MainGroup: mainGroupOf(p), Settings: settings,
+	res := api.ClashImportResult{Change: ch, Proxies: len(p.Proxies), Groups: len(p.Groups), Rules: len(p.Rules), Dropped: warns, SubscriptionsJoin: joined, SubscriptionsAdded: added, InSubscription: folded, MainGroup: mainGroupOf(p), Settings: settings,
 		Replaces: api.ClashReplaced{Proxies: len(before.Proxies), Groups: len(before.Groups), Rules: len(before.Rules)}}
 	for _, e := range p.Proxies {
 		if n, err := e.Resolve(); err == nil {
@@ -1955,6 +1958,10 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 		return api.NodeList{}, errorf(api.CodeInvalid, "", "%v", err)
 	}
 	out := api.NodeList{Nodes: []api.NodeInfo{}}
+	twin := map[string]dupLine{}
+	for _, d := range duplicateLines(r) {
+		twin[d.name] = d
+	}
 	for _, n := range r.Nodes {
 		// The resolver knows where each node came from, also a node an
 		// override added or one renamed <subscription>/<name>.
@@ -1966,7 +1973,8 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 			n = n.Redacted()
 		}
 		mark := r.NodeMarks[n.Name]
-		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src, Via: r.Chains[n.Name], AddedBy: mark.Added, ChangedBy: mark.Changed})
+		d := twin[n.Name]
+		out.Nodes = append(out.Nodes, api.NodeInfo{Node: n, Source: src, Via: r.Chains[n.Name], AddedBy: mark.Added, ChangedBy: mark.Changed, SameAs: d.twin, SameAsSubscription: d.sub})
 	}
 	return out, nil
 }
@@ -1999,6 +2007,7 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 			have[nodeKey(n)] = n.Name
 		}
 	}
+	twins := s.subscriptionTwins(p)
 	res := api.ImportResult{Format: parsed.Format, Skipped: parsed.Skipped, Imported: []string{}}
 	var fresh []node.Node
 	for _, n := range parsed.Nodes {
@@ -2016,6 +2025,16 @@ func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 		k := nodeKey(n)
 		if name, ok := have[k]; ok {
 			res.Skipped = append(res.Skipped, node.SkippedItem{Item: n.Name, Reason: fmt.Sprintf("already in the profile as %q", name)})
+			continue
+		}
+		// A subscription that serves the very same line keeps it up to
+		// date; a copy would be listed twice and go stale.
+		if sub, ok := sameAsSubscription(twins, n); ok {
+			if res.InSubscription == nil {
+				res.InSubscription = map[string]string{}
+			}
+			res.InSubscription[n.Name] = sub
+			res.Skipped = append(res.Skipped, node.SkippedItem{Item: n.Name, Reason: fmt.Sprintf("already in subscription %q", sub)})
 			continue
 		}
 		have[k] = n.Name

@@ -86,6 +86,7 @@ const (
 	SumLinesManualMoved   = "lines.manual_moved"   // node: ... and the main group moved to it
 	SumLinesSub           = "lines.sub"            // name: only the lines of this subscription
 	SumLinesSubMoved      = "lines.sub_moved"      // name, node
+	SumLinesDeduped       = "lines.deduped"        // count: hand-added lines a subscription also serves, removed
 	SumSubsUpdated        = "sub.updated"          //
 	SumSysProxyOn         = "sysproxy.on"          // addr
 	SumSysProxyOff        = "sysproxy.off"         //
@@ -144,7 +145,7 @@ var Summaries = map[string][]string{
 	SumSubAdded: {"name"}, SumSubAddedNodes: {"name", "count"},
 	SumSubChanged: {"name"}, SumSubChangedRenamed: {"name", "count"}, SumSubRenamed: {"name", "to"},
 	SumSubsRemoved: {"names"}, SumSubsUpdated: nil,
-	SumLinesAll: nil, SumLinesManual: nil, SumLinesManualMoved: {"node"}, SumLinesSub: {"name"}, SumLinesSubMoved: {"name", "node"},
+	SumLinesAll: nil, SumLinesManual: nil, SumLinesManualMoved: {"node"}, SumLinesSub: {"name"}, SumLinesSubMoved: {"name", "node"}, SumLinesDeduped: {"count"},
 	SumSysProxyOn: {"addr"}, SumSysProxyOff: nil,
 	SumTUNOn: nil, SumTUNOff: nil, SumTUNFallback: nil,
 	SumRuleAddedTemp: {"rule"},

@@ -513,6 +513,7 @@
     <string name="chg_lines_manual_moved">Using only the lines added by hand; now on %1$s</string>
     <string name="chg_lines_sub">Using only the lines of %1$s</string>
     <string name="chg_lines_sub_moved">Using only the lines of %1$s; now on %2$s</string>
+    <string name="chg_lines_deduped">Removed %1$s hand-added lines that a subscription also has</string>
     <string name="chg_sub_updated">Subscriptions updated</string>
     <string name="chg_sysproxy_on">System proxy set to %1$s</string>
     <string name="chg_sysproxy_off">System proxy off</string>
@@ -727,6 +728,7 @@
     <string name="chg_lines_manual_moved__args" translatable="false">node</string>
     <string name="chg_lines_sub__args" translatable="false">name</string>
     <string name="chg_lines_sub_moved__args" translatable="false">name,node</string>
+    <string name="chg_lines_deduped__args" translatable="false">count</string>
     <string name="chg_sysproxy_on__args" translatable="false">addr</string>
     <string name="chg_selected__args" translatable="false">group,member</string>
     <string name="chg_new_group__args" translatable="false">group</string>
