@@ -228,6 +228,19 @@ export interface NodeInfo {
   // Overrides that added or changed the node (field names only).
   added_by?: string;
   changed_by?: { override: string; fields: string[] }[];
+  // A line of the profile that a subscription also serves (every field but
+  // the name the same): that line's name, and the subscription.
+  same_as?: string;
+  same_as_subscription?: string;
+}
+
+// A profile line a subscription also serves. twin is the subscription's
+// line: as named now in a list, as named after the removal in its result.
+export interface DuplicateLine {
+  name: string;
+  subscription: string;
+  twin: string;
+  refs?: string[];
 }
 
 export interface Delay {
@@ -414,6 +427,7 @@ export interface ImportResult extends Change {
   format: string;
   imported: string[];
   skipped?: { item: string; reason: string }[];
+  in_subscription?: Record<string, string>; // not added: a subscription serves it (name -> subscription)
 }
 
 export interface Traffic {
@@ -1390,6 +1404,7 @@ export const api = {
   importClash: (yaml: string, dry_run = false, override?: string[]) => call<ProfileImportResult>("POST", "/v1/profile/import-clash", {yaml, dry_run, override}),
   importNodes: (text: string, dryRun = false) => call<ImportResult>("POST", "/v1/nodes/import", { text, dry_run: dryRun }),
   removeNodes: (names: string[]) => call<Change>("POST", "/v1/nodes/remove", { names }),
+  removeDuplicateLines: (names?: string[], dry_run = false) => call<Change & { lines: DuplicateLine[] }>("POST", "/v1/nodes/duplicates/remove", { names, dry_run }),
   nodeShare: (name: string, secrets = false) =>
     call<NodeShare>("GET", `/v1/nodes/share?name=${encodeURIComponent(name)}${secrets ? "&secrets=true" : ""}`),
   exportNodes: (format: string, secrets = false, names?: string[]) =>
@@ -1635,6 +1650,7 @@ export interface RestorePreview {
 }
 
 export interface ProfileImportResult extends Change {
+  in_subscription?: DuplicateLine[]; // the config's lines a subscription already serves: not copied
   proxies: number;
   groups: number;
   rules: number;

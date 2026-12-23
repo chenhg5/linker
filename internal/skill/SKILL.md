@@ -185,6 +185,7 @@ A Clash Verge Rev override file (rules/proxies/proxy-groups sequence or Merge): 
 | Display name for a node | `linker node nickname --name N --nickname "Home TW"` | `set_nickname` |
 | Import nodes (links, base64, Clash YAML) | `linker node import --text "vless://..."` | `import_nodes` |
 | Remove nodes | `linker node remove --name N` | `remove_nodes` |
+| Profile lines a subscription also serves (copied in by a whole-config import or a migration); remove the copies, references follow (ask first) | `linker node duplicates`, `linker node dedupe --dry-run` | `list_duplicate_nodes` / `remove_duplicate_nodes` |
 | Replace nodes, groups and rules with a Surge .conf (saves a recovery point first; preview with --dry-run) | `linker profile import-surge --file surge.conf --dry-run` | `import_surge_profile` |
 | Same with a Clash or mihomo YAML | `linker profile import-clash --file config.yaml --dry-run` | `import_clash_profile` |
 | Read the whole profile YAML (secrets hidden); validate an edited copy without saving | `linker profile get` / `profile check --file p.yaml` | `get_profile` / `check_profile` |

@@ -220,6 +220,16 @@ func routes(s *Service) http.Handler {
 		}
 		return s.ImportNodes(req)
 	})
+	h("GET /v1/nodes/duplicates", func(r *http.Request) (any, error) {
+		return s.DuplicateLines()
+	})
+	h("POST /v1/nodes/duplicates/remove", func(r *http.Request) (any, error) {
+		var req api.DuplicateRemove
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.RemoveDuplicateLines(req)
+	})
 	h("POST /v1/nodes/remove", func(r *http.Request) (any, error) {
 		var req api.NamesRequest
 		if err := decode(r, &req); err != nil {
