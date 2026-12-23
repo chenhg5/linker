@@ -224,6 +224,7 @@ func run() error {
 			}
 		},
 	})
+	setAppMenu(app)
 	// This is the first launch. Started from a jump list task (Windows
 	// taskbar) while Linker was not running: Quit has nothing to quit, so
 	// stop here, before the daemon, a port or the system proxy; Open is a
@@ -387,7 +388,7 @@ func run() error {
 		ui.ServeHTTP(w, r)
 	}))
 	// Files the UI saves (backups, reports) go through the Save dialog.
-	var withSave http.Handler = saveRoutes(app, win, withApp)
+	var withSave http.Handler = openRoutes(app.Browser.OpenURL, saveRoutes(app, win, withApp))
 	handler.Store(&withSave)
 
 	links.ready(svc, show)
@@ -395,6 +396,7 @@ func run() error {
 	go setJumpList(appLang())
 	onLangChange = func() {
 		menuTray.refresh()
+		refreshAppMenu(app)
 		setJumpList(appLang())
 	}
 	appNotifier = newNotifier(ns, svc, win.inFront, show)
