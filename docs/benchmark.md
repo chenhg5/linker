@@ -97,6 +97,75 @@ Every number is given as the median of the rounds, with the lowest and highest r
 
 `make bench SOAK=24h` runs one core (the first in `CLIENTS`, default Linker) with the large profile under steady traffic: 20 HTTP requests a second (each on a new connection) and a 20 Mbit/s iperf3 download, taking the link down for 10 seconds every 15 minutes. It records crashes (the core is started again and the soak goes on), failed requests outside the link's down time and the 20 seconds after, failed iperf3 runs, and RSS every minute, with its slope (least squares, MB per hour) after the first hour. Results: `soak.json` and `soak.md`. It is not run in CI.
 
+## Results (December 2026)
+
+A full run (`RUNS=5`, enhanced mode included) on a 4-CPU Intel Xeon (2.1 GHz) VM, then two follow-ups: the latency split (`CLIENTS=linker,mihomo,sing-box,sing-box-nofp,sing-box-nosniff,sing-box-bare RUNS=3 QUICK=1`) and Linker's Go heap (`CLIENTS=linker RUNS=2`). Linker is built from commit 3ab41503 (main after #378); the others are the versions in cores.json.
+
+What they show for Linker:
+
+1. **A large profile starts slowly and applies changes slowly.** Cold start takes 4.5 s (sing-box 2.0 s, mihomo 0.14 s, Concord 0.10 s), and a rule change takes 5.9 s to apply (sing-box 3.7 s, mihomo 0.13 s). Linker builds the whole config twice: once to check it and name its rules (`CheckRules` in the daemon), then again to start the core. That matches it taking about twice as long as sing-box. Taking the rule names from the started core instead would halve it. The rest is sing-box building 10,000 inline rules, which mihomo and Concord do in about 0.1 s.
+2. **Each new connection costs about 2 ms more than direct, half of it the process lookup.** In the latency split, sing-box with Linker's config adds 2.10 ms at p50. Without `find_process` it adds 1.11 ms, without sniffing 1.93 ms, and without both 1.03 ms; mihomo adds 0.91 ms. Linker turns the process lookup on whenever the connections view is available (`clash_api`), in system proxy mode too, where it is not needed to route. Turning it off there, or looking the process up only for connections a rule or the view needs, would bring new connections per second from about 2,300 to about 3,200, as mihomo's.
+3. **When the server speaks first (SSH, SMTP, FTP), the greeting comes 300 ms late.** This is not sniffing: it stays at 302–304 ms in every sing-box variant, bare included. sing-box's connection manager waits up to `ReadPayloadTimeout` (300 ms) for the client's first bytes, to send them with the protocol's header (`kickWriteHandshake` in `route/conn.go`). Concord waits 200 ms, and mihomo sends the header at once (0.5 ms). Fixing it means a change in the core, for example a shorter wait for ports where the server speaks first.
+4. **Memory.** Idle with the small profile, Linker uses 50 MB RSS, of which the Go heap in use is 5 MB. The rest is mostly the binary's own pages, which are about the same for sing-box (54 MB). With the large profile, Linker uses 294 MB against sing-box's 156 MB. Ten minutes after the 1000-connection load, Linker is still at 74 MB (sing-box 60, mihomo 42). Its Go heap in use went from 5 to 23.5 MB, with only 2.8 MB free but kept, so it is live data the daemon keeps after the connections closed. In enhanced mode it idles at 96 MB (sing-box 57).
+5. **Throughput, UDP and REALITY are on par** with sing-box and Concord, and ahead of mihomo in single-stream TCP and UDP. Linker's small profile starts fastest (44 ms).
+
+In the latency split, the first round of `sing-box-bare` measured a lower connection rate (2,538 against 3,199 and 3,825) while other work ran on the machine. The medians, and the p50 latencies the conclusions rest on, are consistent across the three rounds.
+
+The full run (each cell is the median, with the lowest and highest round in brackets):
+
+Machine: Intel(R) Xeon(R) Processor @ 2.10GHz, 4 CPUs, 16 GiB, Linux 6.18.44-fc-v5705. CPUs: core 0-1, server 2, load 3. 5 rounds; each cell is the median, with the lowest and highest round in brackets.
+
+| Metric | Linker (commit 3ab41503) | mihomo v1.19.35 | concord v0.1.1+3 | sing-box 1.14.6 | direct |
+|---|---|---|---|---|---|
+| Cold start to first request, small profile, ms ↓ | 44.5 (43.8–51.3) | 453 (241–2073) | 119 (102–1293) | 137 (70.1–178) | |
+| Cold start to first request, large profile, ms ↓ | 4515 (4228–4795) | 141 (107–167) | 101 (95.7–113) | 2031 (1534–2258) | |
+| Idle memory (RSS), small profile, MB ↓ | 50.4 (49.9–50.5) | 38.6 (38.1–39.3) | 21.2 (20.9–21.6) | 53.5 (53.2–54.4) | |
+| Idle memory (RSS), large profile, MB ↓ | 294 (291–294) | 50.4 (49.5–52.5) | 24.4 (24.4–24.8) | 156 (156–158) | |
+| TCP download, 1 stream (SS2022), Mbit/s ↑ | 8891 (7892–9528) | 6570 (5586–7994) | 9477 (8204–10978) | 8846 (8212–12416) | 18577 (18399–20130) |
+| TCP download, 1 stream, share of direct, % ↑ | 44.2 (42.9–50.5) | 35.6 (30.4–42.4) | 50.2 (44.6–54.5) | 46.9 (40.8–67.2) | |
+| TCP upload, 1 stream (SS2022), Mbit/s ↑ | 7029 (6435–7651) | 8220 (7120–8620) | 8521 (7607–11443) | 7417 (6629–8629) | 18728 (18412–18964) |
+| TCP download, 8 streams (SS2022), Mbit/s ↑ | 9679 (7257–9971) | 8008 (7304–10588) | 9357 (7565–12379) | 9639 (7743–12117) | 29103 (27747–29419) |
+| TCP download, 8 streams, share of direct, % ↑ | 34.0 (24.7–34.4) | 28.7 (24.8–37.1) | 33.7 (25.8–43.4) | 32.8 (26.4–41.6) | |
+| Peak memory during 8-stream download, MB ↓ | 59.4 (58.8–60.3) | 61.3 (60.1–63.0) | 23.4 (22.6–23.6) | 60.2 (59.5–60.5) | |
+| UDP download, offered 1 Gbit/s (SS2022), Mbit/s ↑ | 526 (469–559) | 361 (333–471) | 495 (475–562) | 549 (465–594) | 999 (995–999) |
+| UDP download, share of direct, % ↑ | 52.7 (47.0–56.2) | 36.1 (33.4–47.2) | 49.6 (47.6–56.5) | 55.1 (46.6–59.4) | |
+| UDP download loss, % ↓ | 47.4 (44.0–53.1) | 63.9 (52.8–66.6) | 50.5 (43.8–52.5) | 45.1 (40.6–53.5) | 0.14 (0.07–0.46) |
+| CPU at 200 Mbit/s download (100 = one CPU), % ↓ | 3.82 (3.61–4.09) | 5.36 (5.09–6.27) | 2.36 (2.09–2.46) | 3.54 (2.91–3.82) | |
+| HTTP request on a new connection, p50 (small), ms ↓ | 2.26 (2.15–2.37) | 1.05 (0.79–1.08) | 0.82 (0.76–0.92) | 2.13 (1.80–2.36) | 0.10 (0.09–0.12) |
+| HTTP request on a new connection, p99 (small), ms ↓ | 5.30 (4.89–5.52) | 4.47 (3.85–5.58) | 4.08 (3.71–5.08) | 4.56 (4.46–6.74) | 0.22 (0.17–0.29) |
+| Added latency vs direct, p50, ms ↓ | 2.17 (2.04–2.26) | 0.94 (0.71–0.98) | 0.70 (0.68–0.82) | 2.05 (1.69–2.27) | |
+| Added latency vs direct, p99, ms ↓ | 5.01 (4.67–5.35) | 4.25 (3.68–5.38) | 3.88 (3.48–4.86) | 4.34 (4.29–6.54) | |
+| HTTP request, p50 (large profile), ms ↓ | 5.94 (4.87–6.31) | 4.71 (4.13–5.79) | 1.96 (1.83–1.99) | 6.06 (4.58–6.36) | |
+| HTTP request, p99 (large profile), ms ↓ | 9.92 (7.69–11.5) | 7.56 (6.19–8.03) | 5.05 (4.51–5.68) | 10.2 (7.92–12.5) | |
+| Large minus small profile, p50, ms ↓ | 3.68 (2.50–4.04) | 3.92 (3.17–4.74) | 1.08 (1.01–1.17) | 3.70 (2.77–4.17) | |
+| Large minus small profile, p99, ms ↓ | 4.40 (2.80–6.06) | 3.28 (1.72–4.11) | 0.59 (-0.00–1.98) | 5.70 (3.35–6.61) | |
+| New connections per second, an HTTP request each (16 at a time), conn/s ↑ | 2192 (1989–2327) | 3267 (3062–4304) | 3380 (3287–3984) | 2074 (1333–2823) | 20966 (19878–21648) |
+| New connections per second, share of direct, % ↑ | 10.5 (9.94–11.1) | 16.4 (14.1–21.4) | 17.0 (15.2–18.6) | 10.3 (6.16–13.2) | |
+| Server speaks first (SSH-like): connect to greeting, p50, ms ↓ | 304 (304–304) | 0.52 (0.39–0.67) | 202 (202–202) | 304 (303–304) | 0.05 (0.04–0.06) |
+| Rule change until it applies, small profile, ms ↓ | 49.0 (45.3–54.3) | 12.9 (12.6–13.6) | 13.0 (12.7–13.8) | 31.9 (24.6–39.9) | |
+| Rule change until it applies, large profile, ms ↓ | 5920 (5652–6618) | 127 (97.9–146) | 114 (102–131) | 3734 (3331–4150) | |
+| VLESS+REALITY TCP download, 1 stream, Mbit/s ↑ | 6942 (6229–7293) | 7011 (6552–9472) | 6856 (6460–8421) | 6820 (6532–9895) | |
+| VLESS+REALITY TCP download, 8 streams, Mbit/s ↑ | 7535 (6706–8520) | 7867 (5771–9579) | 6424 (5907–7290) | 7868 (6333–9124) | |
+| VLESS+REALITY CPU at 200 Mbit/s, % ↓ | 4.73 (4.46–5.09) | 4.46 (3.73–4.54) | 2.82 (2.64–3.06) | 4.54 (4.02–4.91) | |
+| VLESS+REALITY HTTP request, p50, ms ↓ | 4.76 (4.46–5.14) | 3.45 (2.50–3.65) | 2.42 (2.00–2.54) | 5.00 (3.54–5.44) | |
+| VLESS+REALITY HTTP request, p99, ms ↓ | 8.54 (7.98–9.70) | 6.70 (6.06–7.63) | 6.59 (5.94–7.89) | 9.59 (7.43–13.5) | |
+| Memory, peak with 1000 open connections, MB ↓ | 95.7 (95.5–97.5) | 84.9 (84.5–85.6) | 35.3 (34.8–35.7) | 95.7 (94.9–97.3) | |
+| Memory, end of the 5-minute load, MB ↓ | 90.8 (90.3–91.7) | 84.9 (84.5–85.6) | 35.3 (34.8–35.7) | 91.1 (89.8–91.9) | |
+| Memory, 10 minutes after the load, MB ↓ | 73.8 (73.2–75.4) | 41.5 (41.2–41.7) | 35.3 (34.8–35.7) | 60.3 (60.2–60.8) | |
+| Failed exchanges under load ↓ | 0.00 (0.00–0.00) | 0.00 (0.00–0.00) | 0.00 (0.00–0.00) | 0.00 (0.00–0.00) | |
+| TUN: idle memory, MB ↓ | 96.4 (95.6–97.1) | 40.3 (40.3–40.8) | 23.5 (22.9–23.9) | 56.6 (55.7–56.8) | |
+| TUN: TCP download, 1 stream, Mbit/s ↑ | 7635 (6738–11410) | 4814 (4053–5320) | 8342 (7615–11068) | 7621 (6751–8481) | |
+| TUN: TCP download, 8 streams, Mbit/s ↑ | 8022 (7420–11036) | 4000 (3627–4263) | 8082 (7895–11064) | 9255 (8157–9608) | |
+| TUN: peak memory during 8-stream download, MB ↓ | 107 (106–108) | 61.4 (59.9–63.3) | 33.4 (32.1–36.7) | 62.9 (62.3–63.7) | |
+| TUN: UDP download, offered 1 Gbit/s, Mbit/s ↑ | 524 (488–618) | 484 (442–540) | 482 (450–594) | 535 (492–589) | |
+| TUN: UDP download loss, % ↓ | 47.6 (38.2–51.1) | 51.5 (46.0–55.8) | 51.8 (40.6–55.0) | 46.6 (41.1–50.8) | |
+| TUN: CPU at 200 Mbit/s, % ↓ | 6.36 (4.54–8.36) | 8.82 (8.18–9.64) | 3.36 (3.00–3.64) | 5.64 (5.64–6.00) | |
+| TUN: HTTP request, p50, ms ↓ | 2.07 (1.64–2.26) | 0.93 (0.83–0.99) | 0.85 (0.68–0.92) | 2.11 (1.48–2.21) | |
+| TUN: HTTP request, p99, ms ↓ | 4.67 (4.18–5.64) | 5.00 (3.75–5.23) | 4.31 (3.53–4.85) | 5.39 (5.04–6.25) | |
+| TUN: server speaks first, connect to greeting, p50, ms ↓ | 304 (303–305) | 0.70 (0.47–0.81) | 202 (201–202) | 304 (304–304) | |
+
+↓ lower is better, ↑ higher is better.
+
 ## Limits
 
 - One machine and loopback-speed links: these numbers compare cores with each other on the same machine, not what a user sees over the internet, where the link is the limit.
