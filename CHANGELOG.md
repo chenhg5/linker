@@ -1,5 +1,33 @@
 # Changelog
 
+## v0.7.6
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.6_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.6/Linker_v0.7.6_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.6_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.6/Linker_v0.7.6_macos.dmg)
+- **Android:** [`Linker_v0.7.6_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.6/Linker_v0.7.6_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.6_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.6_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.6_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.6_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.6_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.6_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.6_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release helps people who use [Magpie](https://github.com/yetone/magpie) and tidies the Lines page.
+
+- **Magpie gets a port of its own:** when Magpie runs on your computer, the Apps page offers **Give Magpie a port of its own**. Pick a line and click **Create port**: Linker opens a local proxy port for it. Paste the address into the proxy setting of a provider or key in Magpie, and those connections take that line. The card copies the address, changes the line and removes the port. Linker does not read or change Magpie's settings or keys. See [docs/magpie.md](docs/magpie.md).
+- **See which lines work with ChatGPT, Claude and Gemini when routing AI tools:** on the Sites page, the line menu of **AI tools** shows the last service check under each line. If nothing was checked yet, it says so and offers **Check now**; nothing is sent before you click.
+- **Automatic (fastest) on the Lines page is a row:** it is as tall as a line and stays first; with no automatic group, **Add** sits on the same row. When it is chosen, the top of its outline is no longer cut off.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.6_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.6/Linker_v0.7.6_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.6_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.6/Linker_v0.7.6_macos.dmg)
+- **安卓：** [`Linker_v0.7.6_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.6/Linker_v0.7.6_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.6_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.6_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.6_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.6_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.6_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.6_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.6_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版方便用 [Magpie](https://github.com/yetone/magpie) 的用户，也整理了线路页。
+
+- **给 Magpie 一个专用端口：** 电脑上运行着 Magpie 时，「应用」页会出现「给 Magpie 一个专用端口」。选好线路，点「创建端口」，Linker 就为它开一个本机代理端口。把地址粘贴到 Magpie 里服务商或密钥的代理设置，这些连接就走这条线路。卡片上可以复制地址、换线路、删除端口。Linker 不会读取或修改 Magpie 的设置和密钥。详见 [docs/magpie.md](docs/magpie.md)。
+- **给「AI 工具」选线路时，能看到哪些线路能用 ChatGPT、Claude 和 Gemini：** 在「网站」页打开「AI 工具」的线路菜单，每条线路下面显示上次的服务检测结果。还没检测过的话，会提示一句并给一个「现在检测」按钮；点之前不会发出任何请求。
+- **线路页的「自动（选最快的）」变成一行：** 和线路一样高，仍然排在最前；没有自动组时，「添加」就在这一行上。选中后外框顶部不再被裁掉。
+
 ## v0.7.5
 
 **Downloads.**
