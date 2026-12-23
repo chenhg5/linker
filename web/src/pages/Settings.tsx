@@ -515,6 +515,21 @@ export default function Settings() {
           <Row anchor="dns" find={words.dns} title={t("set.dnsRemote")} hint={t("set.dnsRemote.hint")}>
             <Field value={list(s.dns_remote)} width="w-72" label={t("set.dnsRemote")} onCommit={(v) => save({ dns_remote: parse(v) })} />
           </Row>
+          {s.dns_remote_detour && (
+            <Row find={words.dns} title={t("set.dnsRemoteDetour")} hint={t("set.dnsRemoteDetour.hint")}>
+              <div data-dns-remote-detour>
+                <Segmented
+                  value={s.dns_remote_detour}
+                  disabled={busy}
+                  options={[
+                    { value: "proxy", label: t("set.dnsRemoteDetour.proxy") },
+                    { value: "direct", label: t("set.dnsRemoteDetour.direct") },
+                  ]}
+                  onChange={(v) => void save({ dns_remote_detour: v })}
+                />
+              </div>
+            </Row>
+          )}
           <Row find={words.dns} title={t("set.dnsDirect")} hint={t("set.dnsDirect.hint")}>
             <Field value={list(s.dns_direct)} width="w-72" label={t("set.dnsDirect")} onCommit={(v) => save({ dns_direct: parse(v) })} />
           </Row>

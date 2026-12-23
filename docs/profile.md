@@ -25,6 +25,7 @@ test_url: https://www.gstatic.com/generate_204
 
 dns:
   remote: [https://1.1.1.1/dns-query]   # used for proxied traffic, via the final policy
+  # remote_detour: direct               # ask dns.remote from this computer (default: proxy)
   direct: [system]                      # system | udp/tcp/tls/https/quic/h3 addresses
   # proxy_server: [https://223.5.5.5/dns-query]  # lines' server names only; default: direct
   hosts:                                # fixed answers, see DNS below
@@ -158,6 +159,14 @@ A node's share link (`linker node share --name <node>`, the share button on the 
 ## DNS
 
 `dns.remote` resolves names that go through a line (its queries travel through the final policy); `dns.direct` resolves names that go direct and the proxy servers themselves. Only the first server of each is used for now.
+
+`dns.remote_detour` says how `dns.remote` is reached: `proxy` (the default; the profile then leaves the key out) sends its queries through the final policy, like unmatched traffic; `direct` asks it from this computer, without a line, for a resolver you reach yourself: a local mosdns or AdGuard Home (`127.0.0.1:5335`), or a DoH server on your network. Which names it resolves does not change, only how its queries travel; with `direct` that resolver sees them from your own address. A remote resolver on this computer (`127.0.0.0/8`, `::1`, `localhost`) is always asked directly, whatever the setting: through a line it would be the line's server's own and could never answer. Settings → DNS (Reach remote DNS), `linker settings set --dns-remote-detour direct`, or `dns_remote_detour` in the settings API.
+
+```yaml
+dns:
+  remote: ["udp://127.0.0.1:5335"]   # mosdns on the router
+  remote_detour: direct
+```
 
 `dns.proxy_server` (optional, mihomo's `dns.proxy-server-nameserver`) resolves the lines' server names in place of `dns.direct`, for when the direct resolver answers them wrongly or not at all; nothing else uses it. It takes the same addresses as `dns.direct`. A line behind another line (`via`) is reached through that line, which resolves its name. In enhanced mode `system` is left to `dns.direct`, which already avoids asking the system resolver through the TUN interface.
 

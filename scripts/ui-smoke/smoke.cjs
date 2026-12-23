@@ -3248,6 +3248,47 @@ async function interactions(browser, base, api, shots) {
       await until(async () => (await api("GET", "/v1/notifications")).settings.failover === false, "failover off again");
     });
 
+    await step(page, problems, shots, "Settings › DNS: Reach remote DNS shows Through proxy, Direct saves dns.remote_detour, and back", async () => {
+      const profileYAML = async () => (await api("GET", "/v1/profile")).yaml || JSON.stringify(await api("GET", "/v1/profile"));
+      try {
+        await go("settings");
+        const row = page.locator("[data-dns-remote-detour]");
+        await row.waitFor();
+        const pressed = async () => (await row.locator("button[aria-pressed=true]").textContent())?.trim();
+        if ((await pressed()) !== "Through proxy") throw new Error(`default: ${await pressed()}`);
+        await row.getByRole("button", { name: "Direct", exact: true }).click();
+        await until(async () => (await api("GET", "/v1/settings")).dns_remote_detour === "direct", "direct saved");
+        await until(async () => (await pressed()) === "Direct", "Direct shown");
+        // For review by eye: the DNS card with Direct chosen, light and
+        // dark, both widths; nothing scrolls sideways.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `remote DNS detour ${theme} ${width}`);
+            try {
+              await shot.page.evaluate(() => (location.hash = "settings"));
+              await shot.page.reload();
+              const r = shot.page.locator("[data-dns-remote-detour]");
+              await r.waitFor();
+              await until(async () => (await r.locator("button[aria-pressed=true]").textContent())?.trim() === "Direct", `Direct shown (${theme} ${width})`);
+              const card = shot.page.locator("section", { has: r });
+              await card.scrollIntoViewIfNeeded();
+              await sleep(300);
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await card.screenshot({ path: path.join(shots, `settings-remote-dns-detour-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        await row.getByRole("button", { name: "Through proxy", exact: true }).click();
+        await until(async () => (await api("GET", "/v1/settings")).dns_remote_detour === "proxy", "proxy saved");
+        // proxy is the default: the profile does not keep the key.
+        if (/remote_detour/.test(await profileYAML())) throw new Error("the profile keeps remote_detour after going back to proxy");
+      } finally {
+        await api("PATCH", "/v1/settings", { dns_remote_detour: "proxy" }).catch(() => {});
+      }
+    });
+
     await step(page, problems, shots, "Settings › Advanced network: folded by default; a SOCKS port saves, a clash is refused in words, empty turns it off", async () => {
       await go("settings");
       const adv = page.locator("[data-advanced-network]");

@@ -343,3 +343,36 @@ dns:
 		t.Errorf("supported keys warned about:\n%s", all)
 	}
 }
+
+func TestDNSRemoteDetourField(t *testing.T) {
+	p, err := Parse([]byte("dns: {remote: [127.0.0.1], remote_detour: \" Proxy \"}\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p.DNS.RemoteDetour != "" || p.DNS.RemoteDirect() {
+		t.Fatalf("proxy is the default, written as nothing: %q", p.DNS.RemoteDetour)
+	}
+	p, err = Parse([]byte("dns: {remote_detour: DIRECT}\n"))
+	if err != nil || !p.DNS.RemoteDirect() {
+		t.Fatalf("direct: %v %+v", err, p.DNS)
+	}
+	b, _ := p.Marshal()
+	if !strings.Contains(string(b), "remote_detour: direct") {
+		t.Fatalf("not saved:\n%s", b)
+	}
+	p.DNS.RemoteDetour = "tunnel"
+	if _, err := p.Resolve(nil); err == nil || !strings.Contains(err.Error(), "remote_detour") {
+		t.Fatalf("unknown value resolved: %v", err)
+	}
+	for host, want := range map[string]bool{"127.0.0.1": true, "127.1.2.3": true, "::1": true, "[::1]": true, "localhost": true, "LocalHost": true, "dns.localhost": true,
+		"::ffff:127.0.0.1": true, "1.1.1.1": false, "10.0.0.53": false, "127.0.0.1.example": false, "": false} {
+		if IsLoopbackDNS(host) != want {
+			t.Errorf("IsLoopbackDNS(%q) = %v", host, !want)
+		}
+	}
+	for addr, want := range map[string]string{"127.0.0.1:5335": "127.0.0.1", "tls://dns.google": "dns.google", "https://[::1]/dns-query": "::1", "system": "", "1.1.1.1": "1.1.1.1"} {
+		if got := DNSServerHost(addr); got != want {
+			t.Errorf("DNSServerHost(%q) = %q, want %q", addr, got, want)
+		}
+	}
+}

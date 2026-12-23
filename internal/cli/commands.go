@@ -840,6 +840,7 @@ func init() {
 				{Name: "allow-lan", Kind: KindOnOff, Usage: "let other devices use the proxy"},
 				{Name: "test-url", Kind: KindString, Usage: "latency test URL"},
 				{Name: "dns-remote", Kind: KindStrings, Usage: "resolver for proxied traffic (repeatable)"},
+				{Name: "dns-remote-detour", Kind: KindString, Usage: "how the remote resolver is reached: proxy (the default: through the policy unmatched traffic takes) or direct (from this computer, e.g. a local mosdns or a DoH server you reach yourself); one on 127.0.0.1 or ::1 is always asked directly", Enum: []string{"proxy", "direct"}},
 				{Name: "dns-direct", Kind: KindStrings, Usage: "resolver for direct traffic (repeatable; system = OS resolver)"},
 				{Name: "tailscale-bypass", Kind: KindOnOff, Usage: "opt-in tailnet/process bypass in enhanced mode"},
 				{Name: "log-level", Kind: KindString, Usage: "the least important log lines kept (trace, debug, info, warn, error); takes effect at once, connections stay up", Enum: []string{"trace", "debug", "info", "warn", "error"}},
@@ -917,6 +918,10 @@ func init() {
 				}
 				if v := e.Strs("dns-remote"); len(v) > 0 {
 					req.DNSRemote = &v
+				}
+				if e.Has("dns-remote-detour") {
+					v := e.Str("dns-remote-detour")
+					req.DNSRemoteDetour = &v
 				}
 				if v := e.Strs("dns-direct"); len(v) > 0 {
 					req.DNSDirect = &v
@@ -2686,7 +2691,7 @@ func init() {
 				if err := call(ctx, e, http.MethodGet, "/v1/settings", nil, &cur); err != nil {
 					return nil, err
 				}
-				return dnsView{Direct: cur.DNSDirect, Remote: cur.DNSRemote, Hosts: cur.DNSHosts, Policy: cur.DNSPolicy}, nil
+				return dnsView{Direct: cur.DNSDirect, Remote: cur.DNSRemote, RemoteDetour: cur.DNSRemoteDetour, Hosts: cur.DNSHosts, Policy: cur.DNSPolicy}, nil
 			},
 			Human: humanDNS,
 		},
@@ -3369,16 +3374,22 @@ func writeFileMode(path string, data []byte, mode os.FileMode) error {
 
 // dnsView is `dns show`.
 type dnsView struct {
-	Direct []string                     `json:"direct"`
-	Remote []string                     `json:"remote"`
-	Hosts  map[string]profile.HostValue `json:"hosts"`
-	Policy []profile.DNSPolicy          `json:"policy"`
+	Direct []string `json:"direct"`
+	Remote []string `json:"remote"`
+	// RemoteDetour: proxy or direct (an older daemon: empty, proxy).
+	RemoteDetour string                       `json:"remote_detour,omitempty"`
+	Hosts        map[string]profile.HostValue `json:"hosts"`
+	Policy       []profile.DNSPolicy          `json:"policy"`
 }
 
 func humanDNS(w io.Writer, v any) {
 	d := v.(dnsView)
 	fmt.Fprintf(w, "direct  %s\n", strings.Join(d.Direct, " "))
-	fmt.Fprintf(w, "remote  %s\n", strings.Join(d.Remote, " "))
+	remote := strings.Join(d.Remote, " ")
+	if d.RemoteDetour == "direct" && remote != "" {
+		remote += "  (direct, not through the proxy)"
+	}
+	fmt.Fprintf(w, "remote  %s\n", remote)
 	names := make([]string, 0, len(d.Hosts))
 	for n := range d.Hosts {
 		names = append(names, n)
