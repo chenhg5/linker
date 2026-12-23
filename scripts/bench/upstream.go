@@ -26,16 +26,6 @@ import (
 	"time"
 )
 
-// secrets of the run's proxy server: made afresh each run, kept only in the
-// run's temporary folder (mode 0600 files) and never printed.
-type secrets struct {
-	SSKey      string // 2022-blake3-aes-128-gcm
-	UUID       string
-	RealityPri string
-	RealityPub string
-	ShortID    string
-}
-
 func newSecrets() (secrets, error) {
 	var s secrets
 	key := make([]byte, 16)

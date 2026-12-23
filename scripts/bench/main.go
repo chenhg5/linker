@@ -10,6 +10,8 @@
 //	bench soak    --linker BIN --cache DIR --out DIR --duration 24h
 //	bench compare --baseline FILE --result FILE        fail when a number is >15% worse
 //	bench rules                                        print the large profile's rules
+//	bench profile --size large --server host:port --out FILE
+//	                                                   the profile for a real server (desktop runs; every platform)
 //	bench origin  ...                                  internal: the origin servers
 package main
 
@@ -36,6 +38,8 @@ func main() {
 		err = cmdSoak(args)
 	case "compare":
 		err = cmdCompare(args)
+	case "profile":
+		err = cmdProfile(args)
 	case "rules":
 		for _, r := range largeRules() {
 			fmt.Println(r)
@@ -52,7 +56,7 @@ func main() {
 }
 
 func usage() {
-	fmt.Fprintln(os.Stderr, "usage: bench fetch|run|soak|compare|rules [flags] (see docs/benchmark.md)")
+	fmt.Fprintln(os.Stderr, "usage: bench fetch|run|soak|compare|rules|profile [flags] (see docs/benchmark.md)")
 	os.Exit(2)
 }
 

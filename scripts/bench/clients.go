@@ -189,7 +189,7 @@ func (c *linkerCore) prepare(p profileSpec) error {
 		return err
 	}
 	yml := filepath.Join(c.dir, p.String()+".yaml")
-	if err := writeFile(yml, []byte(clashYAML(p, c.e.sec, false, ""))); err != nil {
+	if err := writeFile(yml, []byte(clashYAML(p, benchNodes(c.e.sec), false, ""))); err != nil {
 		return err
 	}
 	if _, err := c.cli("profile", "import-clash", "--file", yml); err != nil {
@@ -263,7 +263,7 @@ func (c *yamlCore) config() string  { return filepath.Join(c.dir, "config.yaml")
 func (c *yamlCore) prepare(p profileSpec) error {
 	c.spec = p
 	_ = os.RemoveAll(c.dir)
-	return writeFile(c.config(), []byte(clashYAML(p, c.e.sec, c.cname == "mihomo", "")))
+	return writeFile(c.config(), []byte(clashYAML(p, benchNodes(c.e.sec), c.cname == "mihomo", "")))
 }
 
 func (c *yamlCore) start(p profileSpec) error {
@@ -289,7 +289,7 @@ func (c *yamlCore) pids() []int {
 // reload rewrites the profile with the extra rule and has the core read it
 // again: mihomo through its controller, Concord on SIGHUP.
 func (c *yamlCore) reload() error {
-	if err := writeFile(c.config(), []byte(clashYAML(c.spec, c.e.sec, c.cname == "mihomo", reloadRule))); err != nil {
+	if err := writeFile(c.config(), []byte(clashYAML(c.spec, benchNodes(c.e.sec), c.cname == "mihomo", reloadRule))); err != nil {
 		return err
 	}
 	if c.cname != "mihomo" {

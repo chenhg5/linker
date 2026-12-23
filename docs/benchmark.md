@@ -103,7 +103,35 @@ Every number is given as the median of the rounds, with the lowest and highest r
 - The upstream server and the origin share one CPU, so at the top of the throughput tests the server may be what limits, the same for every core.
 - iperf3's UDP and TCP go through the driver's SOCKS forwarder, which costs the same in every column but takes CPU from the load side.
 - The large profile's rules are inline; profiles that keep their rules in rule sets or providers are not measured.
-- Only Linux and x86_64 (cores.json pins those builds). macOS, Windows and the phones are not covered.
+- Only Linux and x86_64 (cores.json pins those builds). macOS, Windows and the phones are not measured here; for the desktop apps, `bench profile` gives the same profile to measure them by hand ([below](#desktop-apps-macos-windows)).
+
+## Desktop apps (macOS, Windows)
+
+The measuring itself runs only on Linux. To compare the desktop apps by hand on a Mac or a Windows PC, give every app the same profile: `bench profile` writes the benchmark's Clash profile (the same nodes, groups and 30,001 rules, generated the same way) pointed at a real server, and runs on every platform.
+
+1. Run a server the test machine can reach: any Shadowsocks 2022 server with the method `2022-blake3-aes-128-gcm` and, for the VLESS half of the large profile, a VLESS + REALITY (Vision) server.
+2. Put the secrets in the environment, or in a `KEY=VALUE` file passed with `--secrets`. They are never taken from flags (other users can read those in the process list) and never printed:
+
+   ```bash
+   export BENCH_SS_KEY=...              # the server's key, base64 of 16 bytes
+   export BENCH_VLESS_UUID=...          # with --vless-server
+   export BENCH_REALITY_PUBLIC_KEY=...  # with --vless-server
+   export BENCH_REALITY_SHORT_ID=...    # with --vless-server
+   ```
+
+3. Write the profiles:
+
+   ```bash
+   go run ./scripts/bench profile --size small --server ss.example:8388 --out bench-small.yaml
+   go run ./scripts/bench profile --size large --server ss.example:8388 \
+     --vless-server vless.example:8443 --reality-sni www.example.com --out bench-large.yaml
+   ```
+
+   `--proto vless` makes the node in use the VLESS one, and `--tun` turns TUN on in the profile. Without `--vless-server` the large profile's 200 nodes are all Shadowsocks. The file holds the secrets and is written with mode 0600; do not commit or share it.
+
+4. Import that one file into every app: in Linker with `linker profile import-clash --file bench-large.yaml` (or the app's Clash import), and in mihomo-based clients and Concord (FlClash) as a local profile. The profile's mixed port is 17890 on 127.0.0.1; Linker keeps its own listen address on import, so point the load at each app's own port.
+
+On Windows, `go run ./scripts/bench` needs Go; or build it once with `go build -o bench.exe ./scripts/bench`. `bench rules` prints the large profile's rules on every platform too.
 
 ## Weekly check
 

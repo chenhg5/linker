@@ -1,5 +1,3 @@
-//go:build linux
-
 package main
 
 import (
@@ -7,6 +5,31 @@ import (
 	"math/rand"
 	"strings"
 )
+
+// secrets of the run's proxy server: made afresh each run, kept only in the
+// run's temporary folder (mode 0600 files) and never printed.
+type secrets struct {
+	SSKey      string // 2022-blake3-aes-128-gcm
+	UUID       string
+	RealityPri string
+	RealityPub string
+	ShortID    string
+}
+
+// nodes says where the profile's nodes connect, and with what.
+type nodes struct {
+	secrets
+	SSHost    string
+	SSPort    int
+	VLESSHost string // "": no VLESS + REALITY server; the large profile is all Shadowsocks
+	VLESSPort int
+	SNI       string // REALITY server name
+}
+
+// benchNodes are the nodes of `bench run`: the upstream namespace's server.
+func benchNodes(s secrets) nodes {
+	return nodes{secrets: s, SSHost: serverIP, SSPort: ssPort, VLESSHost: serverIP, VLESSPort: vlessPort, SNI: originHost}
+}
 
 // profileSpec names one of the Clash profiles every core is given.
 type profileSpec struct {
@@ -96,21 +119,21 @@ func largeRules() []string {
 	return append(out, "MATCH,Proxy")
 }
 
-func ssNode(name string, s secrets) string {
+func ssNode(name string, n nodes) string {
 	return fmt.Sprintf("  - {name: %q, type: ss, server: %s, port: %d, cipher: 2022-blake3-aes-128-gcm, password: %q, udp: true}\n",
-		name, serverIP, ssPort, s.SSKey)
+		name, n.SSHost, n.SSPort, n.SSKey)
 }
 
-func vlessNode(name string, s secrets) string {
+func vlessNode(name string, n nodes) string {
 	return fmt.Sprintf("  - {name: %q, type: vless, server: %s, port: %d, uuid: %s, network: tcp, udp: true, tls: true, flow: xtls-rprx-vision, servername: %s, client-fingerprint: chrome, reality-opts: {public-key: %s, short-id: %s}}\n",
-		name, serverIP, vlessPort, s.UUID, originHost, s.RealityPub, s.ShortID)
+		name, n.VLESSHost, n.VLESSPort, n.UUID, n.SNI, n.RealityPub, n.ShortID)
 }
 
 // clashYAML is the profile in Clash form: mihomo and Concord read it,
 // Linker imports it (profile import-clash), and the official sing-box runs
 // what Linker compiles it to. controller adds mihomo's external controller
 // (used only to reload it); extraRule goes before the others.
-func clashYAML(p profileSpec, s secrets, controller bool, extraRule string) string {
+func clashYAML(p profileSpec, s nodes, controller bool, extraRule string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "mixed-port: %d\nallow-lan: false\nbind-address: 127.0.0.1\nmode: rule\nlog-level: warning\nipv6: false\n", mixedPort)
 	if controller {
@@ -137,6 +160,9 @@ func clashYAML(p profileSpec, s secrets, controller bool, extraRule string) stri
 	} else {
 		// 200 nodes, all on the one server; the first is the one in use.
 		other := map[string]string{"ss": "vless", "vless": "ss"}[p.proto]
+		if s.VLESSHost == "" {
+			other = "ss"
+		}
 		for i := 0; i < largeNodes; i++ {
 			proto := p.proto
 			if i%2 == 1 {
