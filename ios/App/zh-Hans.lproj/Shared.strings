@@ -298,6 +298,7 @@
 "imp.fmt.base64" = "订阅内容";
 "imp.fmt.clash" = "Clash 配置";
 "imp.fmt.links" = "分享链接";
+"imp.fmt.singbox" = "sing-box 配置";
 "imp.fmt.surge" = "Surge 节点列表";
 "imp.found" = "{n} 条线路（{format}）";
 "imp.import" = "导入";
@@ -990,7 +991,7 @@
 "sub.delete" = "删除订阅 {name} 和它的线路";
 "sub.edit" = "编辑 {name}";
 "sub.empty" = "还没有订阅";
-"sub.emptyBody" = "填入服务商的订阅链接。Clash、base64 和普通链接列表都支持。";
+"sub.emptyBody" = "填入服务商的订阅链接。Clash、sing-box、base64 和普通链接列表都支持。";
 "sub.every" = "每 {interval}";
 "sub.failing" = "上次更新失败（连续 {n} 次）：{error}";
 "sub.group" = "加入到（一般不用改）";

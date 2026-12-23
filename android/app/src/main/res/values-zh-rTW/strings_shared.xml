@@ -182,7 +182,7 @@
     <string name="sub_update_all">全部更新</string>
     <string name="sub_update_one">立即更新 %1$s</string>
     <string name="sub_empty">還沒有訂閱</string>
-    <string name="sub_empty_body">填入服務商的訂閱連結。Clash、base64 和普通連結列表都支援。</string>
+    <string name="sub_empty_body">填入服務商的訂閱連結。Clash、sing-box、base64 和普通連結列表都支援。</string>
     <string name="sub_add_title">新增訂閱</string>
     <string name="sub_name">名稱</string>
     <string name="sub_name_placeholder">比如：我的機場</string>

@@ -25,6 +25,7 @@ test_url: https://www.gstatic.com/generate_204
 
 dns:
   remote: [https://1.1.1.1/dns-query]   # used for proxied traffic, via the final policy
+  # remote_detour: direct               # ask dns.remote from this computer (default: proxy)
   direct: [system]                      # system | udp/tcp/tls/https/quic/h3 addresses
   # proxy_server: [https://223.5.5.5/dns-query]  # lines' server names only; default: direct
   hosts:                                # fixed answers, see DNS below
@@ -77,7 +78,9 @@ rules:
 
 ## Node types
 
-Nodes come from share links (`node import`, `uri:` entries), base64 subscription lists, Clash / mihomo YAML (subscriptions and `profile import-clash`) or explicit fields in `proxies:`. A Clash configuration's `proxy-providers` with an http(s) URL become subscriptions on `profile import-clash`, so their lines stay up to date; file and inline providers are listed as not imported. Linker never logs node secrets, and the API masks them (passwords, UUIDs, private keys, pre-shared keys) unless asked.
+Nodes come from share links (`node import`, `uri:` entries), base64 subscription lists, Clash / mihomo YAML (subscriptions and `profile import-clash`), sing-box JSON (subscriptions and `node import`) or explicit fields in `proxies:`. A Clash configuration's `proxy-providers` with an http(s) URL become subscriptions on `profile import-clash`, so their lines stay up to date; file and inline providers are listed as not imported. A provider's `header` `User-Agent`, else the configuration's `global-ua`, becomes the subscription's `user_agent` (a subscription the profile already has with the same URL takes it when it has none); other request headers are listed as not imported. Linker never logs node secrets, and the API masks them (passwords, UUIDs, private keys, pre-shared keys) unless asked.
+
+A sing-box JSON config, as the official sing-box apps take as a subscription, or just a list of its outbounds, is read like the `singbox` export writes it (`linker node export --format singbox`; exporting and importing again gives the same lines): each proxy outbound and each `wireguard` endpoint becomes a line, and so does the older `wireguard` outbound. A `shadowsocks` outbound whose `detour` is a `shadowtls` one becomes a shadowsocks line with ShadowTLS. `direct`, `block`, `dns`, `selector` and `urltest` outbounds are left out without a word (Linker's own groups and rules apply, not the config's), as are its `inbounds`, `dns` and `route`. Anything else Linker cannot hold is listed as not imported, with the reason: other types (`tor`, other endpoints), the `quic` transport, SOCKS4, an outbound that dials through another proxy (`detour`; set a chain with `via` instead) and files named by path (`private_key_path`, `certificate_path`). Settings without a counterpart in a Linker line, such as `multiplex` and `domain_resolver`, are dropped.
 
 | Type | Share link | Clash `type` | Notes |
 |---|---|---|---|
@@ -156,6 +159,14 @@ A node's share link (`linker node share --name <node>`, the share button on the 
 ## DNS
 
 `dns.remote` resolves names that go through a line (its queries travel through the final policy); `dns.direct` resolves names that go direct and the proxy servers themselves. Only the first server of each is used for now.
+
+`dns.remote_detour` says how `dns.remote` is reached: `proxy` (the default; the profile then leaves the key out) sends its queries through the final policy, like unmatched traffic; `direct` asks it from this computer, without a line, for a resolver you reach yourself: a local mosdns or AdGuard Home (`127.0.0.1:5335`), or a DoH server on your network. Which names it resolves does not change, only how its queries travel; with `direct` that resolver sees them from your own address. A remote resolver on this computer (`127.0.0.0/8`, `::1`, `localhost`) is always asked directly, whatever the setting: through a line it would be the line's server's own and could never answer. Settings → DNS (Reach remote DNS), `linker settings set --dns-remote-detour direct`, or `dns_remote_detour` in the settings API.
+
+```yaml
+dns:
+  remote: ["udp://127.0.0.1:5335"]   # mosdns on the router
+  remote_detour: direct
+```
 
 `dns.proxy_server` (optional, mihomo's `dns.proxy-server-nameserver`) resolves the lines' server names in place of `dns.direct`, for when the direct resolver answers them wrongly or not at all; nothing else uses it. It takes the same addresses as `dns.direct`. A line behind another line (`via`) is reached through that line, which resolves its name. In enhanced mode `system` is left to `dns.direct`, which already avoids asking the system resolver through the TUN interface.
 
@@ -516,7 +527,7 @@ Profiles from now on keep top-level keys a Linker version does not know, so an o
 `linker override import-cvr --file Rules.yaml --dry-run` (MCP `import_cvr_override`, API `POST /v1/overrides/import-cvr`) turns one Clash Verge Rev override file into one override, named after the file (cut to 64 bytes) unless `--name` is given; an override with that name is replaced in place:
 
 - **Sequence files** (`prepend`, `append`, `delete`) for rules, proxies or proxy groups; `--kind rules|proxies|groups` when the file alone does not tell (a file that only deletes names). Rules are parsed as Linker rules (Clash syntax); `MATCH`, unsupported rules and rules naming a policy or rule list this profile does not have are skipped. Proxies go through the Clash proxy importer and join the main group, as CVR adds them to the first `select` group; `dialer-proxy` becomes a chain (`nodes.via`); one naming `DIRECT`, `REJECT` or something this profile does not have is dropped and reported. A proxy or group with the name of one the profile already has is skipped (an earlier import of the same file does not count). A deleted proxy becomes `nodes.remove` of exactly that name. Groups keep their Clash type; a prepended `select` group is added after your groups instead, so the main group stays, and the main group is never deleted. `skip-cert-verify` becomes `tls.insecure` and is shown as a security change.
-- **Merge files**: the older `prepend-rules`, `append-rules`, `prepend-proxies`, `append-proxies`, `prepend-proxy-groups` and `append-proxy-groups` keys, as above, and the `rule-providers` the added rules use (added as rule lists). Everything else is skipped with the reason: `dns`, `hosts`, ports, `mode`, `tun` and the like are this computer's settings, and whole `rules`, `proxies` or `proxy-groups` lists make a full configuration (use `linker profile import-clash`).
+- **Merge files**: the older `prepend-rules`, `append-rules`, `prepend-proxies`, `append-proxies`, `prepend-proxy-groups` and `append-proxy-groups` keys, as above, and the `rule-providers` the added rules use (added as rule lists). `global-ua` becomes the User-Agent of the subscriptions in the override's scope that have none of their own (the preview names them; it stays on the subscriptions if the override is removed). Everything else is skipped with the reason: `dns`, `hosts`, ports, `mode`, `tun` and the like are this computer's settings, and whole `rules`, `proxies` or `proxy-groups` lists make a full configuration (use `linker profile import-clash`).
 - **Scripts** are not imported: Linker does not run scripts.
 
 The preview lists the diff, the rule lists it adds and every skipped part with the reason; it never shows passwords. Files are at most 1 MB.
@@ -536,6 +547,15 @@ The value must be a node or group, not `DIRECT` or `REJECT` (remove the entry to
 `use` pulls in every node of the listed subscriptions; `filter` keeps only names matching a regular expression.
 
 A subscription's `filter` and `exclude` match the provider's names; then `rename` and `flag` give the names Linker uses everywhere (groups, rules, the app). The flag is the country the node was measured to exit in (`linker node locate`), else guessed from its name. `linker sub preview` (or the Subscriptions page) shows the result before you save; `linker sub set` saves it and moves references to renamed nodes (group members, rule policies, chains in `via` on either side, nicknames, network policies, the lines you picked) to the new names. An edit that drops a node a rule still names is refused, with the reason. `linker sub set NAME --new-name NEW` (or the Name field in the edit dialog) renames the subscription itself: the groups that `use` it, the lines setting and overrides scoped to it follow in the same change, and `--dry-run` lists them first.
+
+Linker downloads subscriptions with the User-Agent `Linker/<version> clash.meta`, which asks providers for Clash YAML (it carries the most detail). Some providers answer only some clients: give such a subscription its own with `user_agent` (a provider that serves sing-box JSON to the `sing-box` User-Agent can be read that way too) (`linker sub add --user-agent`, `linker sub set --name airport --user-agent "clash-verge/v2.0.0"`, or the User-Agent field in the edit dialog; empty goes back to Linker's). It is sent on every download of that subscription: adding, updates, and checking a backup before restoring it. One line, at most 256 bytes.
+
+```yaml
+subscriptions:
+  - name: airport
+    url: https://example.com/sub?token=...
+    user_agent: clash-verge/v2.0.0
+```
 
 When the provider sends a `subscription-userinfo` header, Linker shows the plan's data used and left and its expiry, and notes in the event log when it is about to expire, has expired, or has used 90% or all of its data. A failed update keeps the cached nodes; automatic retries back off from 5 minutes, doubling, up to the interval. Subscription URLs carry the provider's token: Linker keeps them out of errors, logs and the app, and the API masks them unless asked (`?secrets=true`). A subscription node whose name collides with another node is renamed `<subscription>/<name>`.
 

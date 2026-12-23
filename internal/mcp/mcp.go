@@ -138,6 +138,7 @@ func subEditSchema() map[string]any {
 		"rename": map[string]any{"type": "array", "description": "regex renames in order; replace may use $1",
 			"items": map[string]any{"type": "object", "properties": map[string]any{"pattern": str("regex"), "replace": str("replacement")}, "required": []string{"pattern"}}},
 		"flag": boolean("put the country flag before names"), "dry_run": boolean("validate only (set_subscription)"),
+		"user_agent": str("User-Agent sent when downloading it (set_subscription), for providers that answer only some clients; \"\" for Linker's own"),
 	}, "name")
 }
 
@@ -377,7 +378,8 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{
 			"name": str("a short name"), "url": str("subscription URL"), "update": boolean("fetch now"), "group": str("add its nodes to this group"),
 			"interval": str("e.g. 12h; \"0\" for manual"), "filter": str("keep node names matching this regex"), "exclude": str("drop node names matching this regex"),
-			"dry_run": boolean("validate only"),
+			"user_agent": str("User-Agent sent when downloading it, only for providers that answer only some clients (default: Linker's own)"),
+			"dry_run":    boolean("validate only"),
 		}, "name", "url"), Annotations: changes, call: post("/v1/subscriptions/add")},
 	{Name: "remove_subscription", Description: "Remove subscriptions and their nodes (names). Groups stop using them; rules or chains that name their nodes make the change fail with the reason.",
 		InputSchema: schema(map[string]any{"names": strs("subscription names"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: ifExists(post("/v1/subscriptions/remove"))},
@@ -400,7 +402,7 @@ var tools = []tool{
 	{Name: "set_settings", Description: "Change settings: pass only the ones to change (others stay, even if something else changes settings at the same time). dns_hosts and dns_policy replace those lists whole. Changing listen or DNS reloads the core.",
 		InputSchema: schema(map[string]any{
 			"listen": str("local HTTP+SOCKS proxy address, e.g. 127.0.0.1:7890"), "allow_lan": boolean("let other devices use the proxy"),
-			"test_url": str("latency test URL"), "dns_remote": strs("resolvers for proxied traffic"), "dns_direct": strs("resolvers for direct traffic; system = the OS"),
+			"test_url": str("latency test URL"), "dns_remote": strs("resolvers for proxied traffic"), "dns_remote_detour": str("how the remote resolvers are reached: proxy (default) or direct (from this computer: a local resolver such as mosdns, or a DoH server reached directly)"), "dns_direct": strs("resolvers for direct traffic; system = the OS"),
 			"dns_hosts":              map[string]any{"type": "object", "description": "name -> list of IPs (or one domain)"},
 			"dns_policy":             map[string]any{"type": "array", "description": "[{match, server}]", "items": map[string]any{"type": "object"}},
 			"tun_preserve_tailscale": boolean("enhanced mode leaves Tailscale alone"), "launch_at_login": boolean("app only"), "menu_bar_speed": boolean("app only"),
@@ -694,7 +696,7 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{"yaml": str("profile YAML to check; empty checks the current profile")}), Annotations: readOnly, call: post("/v1/profile/check")},
 	{Name: "detect_profiles", Description: "Read-only discovery of other proxy applications' configurations. Returns IDs, software, names, timestamps, counts and unavailable reasons; no paths, nodes or credentials.", InputSchema: schema(map[string]any{}), Annotations: readOnly, call: get("/v1/profile/detect")},
 	{Name: "migrate_profile", Description: "Import only a configuration ID from detect_profiles. First call with dry_run=true, then apply with the returned preview_id. The source must be unchanged; the existing importer saves a recovery point before applying.", InputSchema: schema(map[string]any{"id": str("configuration ID from detect_profiles; never a path"), "dry_run": boolean("preview without writing"), "preview_id": str("required when applying; returned by dry_run"), "override": strs("settings of this computer to take from the config instead of keeping them: mode, test_url, dns.direct, dns.hosts, dns.policy, dns.proxy_server, fake_ip_filter; the result lists them under settings")}, "id"), Annotations: destructive, call: post("/v1/profile/migrate")},
-	{Name: "import_nodes", Description: "Add nodes from share links (vless/vmess/ss/trojan/hy2/tuic), a base64 list or Clash YAML. New nodes join the first select group.",
+	{Name: "import_nodes", Description: "Add nodes from share links (vless/vmess/ss/trojan/hy2/tuic), a base64 list, Clash YAML or sing-box JSON. New nodes join the first select group.",
 		InputSchema: schema(map[string]any{"text": str("links or YAML"), "dry_run": boolean("preview only")}, "text"),
 		Annotations: changes, call: post("/v1/nodes/import")},
 	{Name: "start", Description: "Turn Linker on (start the proxy core), optionally setting the OS system proxy.",

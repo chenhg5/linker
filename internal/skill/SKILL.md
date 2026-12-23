@@ -107,7 +107,9 @@ user's own settings and is never saved as theirs. Remove with `netpolicy remove`
 expiring, low). Update now: `linker sub update` / `update_subscriptions`. Clean node names:
 `linker sub preview` then `sub set --exclude "剩余|到期" --rename "^【.*?】=>" --flag` /
 `preview_subscription` then `set_subscription` (renamed nodes keep their place in groups and
-rules).
+rules). A provider that refuses Linker (HTTP 403, or an empty or HTML answer) may answer only some
+clients: `linker sub set --name air --user-agent "clash-verge/v2.0.0"` (`user_agent`), then
+`sub update`.
 
 **Add a Surge module (ad blocking, a service's rules).** A module is rules, hosts and
 per-domain DNS servers switched on and off as a whole; its rules go before the user's own.

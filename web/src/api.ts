@@ -379,6 +379,7 @@ export interface Subscription {
   exclude?: string;
   rename?: RenameRule[];
   flag?: boolean;
+  user_agent?: string; // empty: Linker's own
   nodes: number;
   updated_at?: string; // last successful update
   last_attempt?: string;
@@ -398,6 +399,7 @@ export interface SubscriptionSet {
   exclude?: string;
   rename?: RenameRule[];
   flag?: boolean;
+  user_agent?: string; // "" goes back to Linker's own
   // Renames the subscription; groups, the lines setting and overrides that name it follow.
   new_name?: string;
   dry_run?: boolean;
@@ -658,6 +660,8 @@ export interface Settings {
   fake_ip_filter?: string[]; // names that keep real answers while Fake IP is on (Clash syntax)
   test_url: string;
   dns_remote: string[];
+  // How dns_remote is reached: "proxy" (default) or "direct". An older daemon leaves it out.
+  dns_remote_detour?: "proxy" | "direct";
   dns_direct: string[];
   // dns.hosts and dns.policy; leaving one out of a PUT keeps it.
   dns_hosts?: Record<string, string[]>;
@@ -1560,6 +1564,8 @@ export interface OverrideCVRResult extends OverrideChange {
   override: Override;
   rule_sets?: { name: string }[];
   skipped?: { item: string; reason: string }[];
+  // Subscriptions a Merge file's global-ua became the User-Agent of.
+  user_agent_set?: string[];
 }
 
 // KeptOverride is an override a Clash or Surge import keeps; switched_off:

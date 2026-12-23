@@ -43,9 +43,12 @@ func dnsKind(r map[string]any) string {
 
 func toString(v any) string { s, _ := v.(string); return s }
 
-func TestTailscaleOptionPreservesRemoteLoopbackDetour(t *testing.T) {
+// The Tailscale option changes only Quad100 (100.100.100.100): another
+// remote server keeps going through the proxy. (A loopback one is asked
+// directly whatever the option: TestDNSRemoteDirect.)
+func TestTailscaleOptionPreservesRemoteDetour(t *testing.T) {
 	for _, preserve := range []bool{false, true} {
-		cfg := build(t, base+fmt.Sprintf("tun_preserve_tailscale: %t\nrules: ['MATCH,Proxy']\ndns: {remote: ['127.0.0.1']}\n", preserve), Options{Platform: PlatformDarwin})
+		cfg := build(t, base+fmt.Sprintf("tun_preserve_tailscale: %t\nrules: ['MATCH,Proxy']\ndns: {remote: ['9.9.9.9']}\n", preserve), Options{Platform: PlatformDarwin})
 		remote := cfg["dns"].(map[string]any)["servers"].([]any)[1].(map[string]any)
 		if remote["detour"] != "Proxy" {
 			t.Fatalf("Tailscale setting changed the ordinary DNS detour: %v", remote)
@@ -443,5 +446,56 @@ dns: {proxy_server: ["tls://223.5.5.5"]%s}
 	m := build(t, strings.Replace(fmt.Sprintf(y, ""), `proxy_server: ["tls://223.5.5.5"]`, "", 1), Options{})
 	if ob, server := resolvers(m); ob["A"] != nil || server != nil {
 		t.Fatalf("unset: %v %v", ob, server)
+	}
+}
+
+// remoteDNS is the compiled remote DNS server of a profile.
+func remoteDNS(t *testing.T, m map[string]any) map[string]any {
+	t.Helper()
+	for _, sv := range m["dns"].(map[string]any)["servers"].([]any) {
+		if s, ok := sv.(map[string]any); ok && s["tag"] == TagDNSRemote {
+			return s
+		}
+	}
+	t.Fatal("no remote DNS server")
+	return nil
+}
+
+// dns.remote_detour direct asks the remote resolver from this computer, in
+// every mode a proxy would be used; a resolver on this computer always is;
+// the default and "proxy" keep the proxy.
+func TestDNSRemoteDirect(t *testing.T) {
+	for _, c := range []struct {
+		name, dns string
+		tun       bool
+		detour    any
+	}{
+		{"default", `{remote: ["https://dns.google/dns-query"]}`, false, "Proxy"},
+		{"proxy", `{remote: ["https://dns.google/dns-query"], remote_detour: proxy}`, false, "Proxy"},
+		{"direct", `{remote: ["https://dns.google/dns-query"], remote_detour: direct}`, false, nil},
+		{"direct, enhanced mode", `{remote: ["tls://10.0.0.53"], remote_detour: direct}`, true, nil},
+		{"mosdns on loopback", `{remote: ["127.0.0.1:5335"]}`, false, nil},
+		{"loopback in enhanced mode", `{remote: ["udp://127.0.0.1:5335"]}`, true, nil},
+		{"loopback v6", `{remote: ["tcp://[::1]:53"]}`, false, nil},
+		{"localhost", `{remote: ["https://localhost/dns-query"], remote_detour: proxy}`, false, nil},
+		{"loopback-looking name", `{remote: ["https://127.0.0.1.example/dns-query"]}`, false, "Proxy"},
+	} {
+		y := base + "rules: ['MATCH,Proxy']\ndns: " + c.dns + "\n"
+		if c.tun {
+			y += "tun: true\n"
+		}
+		rs := remoteDNS(t, build(t, y, Options{}))
+		if rs["detour"] != c.detour {
+			t.Errorf("%s: remote server %v, want detour %v", c.name, rs, c.detour)
+		}
+	}
+	// Direct, unmatched traffic still goes through the proxy: only the
+	// resolver changes.
+	m := build(t, base+"rules: ['MATCH,Proxy']\ndns: {remote: [\"https://dns.google/dns-query\"], remote_detour: direct}\n", Options{})
+	if m["route"].(map[string]any)["final"] != "Proxy" {
+		t.Fatalf("route final %v", m["route"].(map[string]any)["final"])
+	}
+	if rs := remoteDNS(t, m); rs["domain_resolver"] != TagDNSDirect {
+		t.Fatalf("its name is no longer resolved by the direct resolver: %v", rs)
 	}
 }

@@ -39,7 +39,10 @@ proxy-groups:
 		!slices.Equal(a.Rename, []RenameRule{{Pattern: `^\[(.+)\]`, Replace: "$1 "}, {Pattern: "$", Replace: " (A)"}}) {
 		t.Fatalf("a: %+v", a)
 	}
-	if b.Name != "b" || b.Interval != "90s" {
+	if a.UserAgent != "clash.meta" {
+		t.Fatalf("a's User-Agent: %q", a.UserAgent)
+	}
+	if b.Name != "b" || b.Interval != "90s" || b.UserAgent != "" {
 		t.Fatalf("b: %+v", b)
 	}
 	if g := p.Groups[0]; !slices.Equal(g.Use, []string{"a", "b"}) {
@@ -52,7 +55,6 @@ proxy-groups:
 	for _, want := range []string{
 		"proxy-provider a: exclude-filter not imported",
 		"proxy-provider a: exclude-type is not imported",
-		"proxy-provider a: custom request headers",
 		"proxy-provider a: override skip-cert-verify is not imported",
 		"proxy-provider c: inline providers",
 		"proxy-provider d: no http or https url",
@@ -109,5 +111,60 @@ dns:
 	}
 	if _, err := p.Resolve(nil); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A provider's header User-Agent, else the config's global-ua, becomes the
+// subscription's; other headers and a User-Agent that cannot be sent are
+// reported.
+func TestClashProvidersUserAgent(t *testing.T) {
+	body := []byte(`
+global-ua: clash-verge/v2.6.0
+proxy-providers:
+  own:
+    url: https://sub.example.com/own
+    header: {user-agent: [mihomo/1.19, other], Authorization: [Bearer x], Accept: [text/yaml]}
+  plain: {url: "https://sub.example.com/plain"}
+  broken:
+    url: https://sub.example.com/broken
+    header: {User-Agent: ["a\nb"]}
+proxy-groups:
+  - {name: Proxy, type: select, use: [own, plain, broken]}
+`)
+	p, warns, err := ClashForImport(body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ua := map[string]string{}
+	for _, s := range p.Subscriptions {
+		ua[s.Name] = s.UserAgent
+	}
+	if ua["own"] != "mihomo/1.19" || ua["plain"] != "clash-verge/v2.6.0" || ua["broken"] != "" {
+		t.Fatalf("user agents: %v", ua)
+	}
+	var got []string
+	for _, w := range warns {
+		got = append(got, w.Item+": "+w.Reason)
+	}
+	all := strings.Join(got, "\n")
+	for _, want := range []string{
+		"proxy-provider own: request headers other than User-Agent are not imported: Accept, Authorization",
+		"proxy-provider broken: user agent has a control character",
+	} {
+		if !strings.Contains(all, want) {
+			t.Errorf("missing %q in:\n%s", want, all)
+		}
+	}
+	if strings.Contains(all, "global-ua") {
+		t.Errorf("global-ua reported as not imported:\n%s", all)
+	}
+	// The profile it makes resolves: the User-Agents can be sent.
+	p.Mode = ModeRule
+	if _, err := p.Resolve(nil); err != nil {
+		t.Fatal(err)
+	}
+	p.Subscriptions[0].UserAgent = "x\ry"
+	if _, err := p.Resolve(nil); err == nil || !strings.Contains(err.Error(), "control character") {
+		t.Fatalf("a User-Agent with a line break resolved: %v", err)
 	}
 }

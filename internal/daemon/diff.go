@@ -44,7 +44,7 @@ func profileChanges(a, b *profile.Profile) []api.ChangeItem {
 		{"socks_listen", a.SOCKSListen, b.SOCKSListen}, {"http_listen", a.HTTPListen, b.HTTPListen},
 		{"ipv6", a.IPv6, b.IPv6}, {"tun_stack", a.TUNStack, b.TUNStack}, {"tun_mtu", a.TUNMTU, b.TUNMTU}, {"tun_strict_route", a.TUNStrictRoute, b.TUNStrictRoute},
 		{"fake_ip_filter", a.FakeIPFilter, b.FakeIPFilter},
-		{"dns.remote", a.DNS.Remote, b.DNS.Remote}, {"dns.direct", a.DNS.Direct, b.DNS.Direct}, {"dns.proxy_server", a.DNS.ProxyServer, b.DNS.ProxyServer},
+		{"dns.remote", a.DNS.Remote, b.DNS.Remote}, {"dns.remote_detour", a.DNS.RemoteDetour, b.DNS.RemoteDetour}, {"dns.direct", a.DNS.Direct, b.DNS.Direct}, {"dns.proxy_server", a.DNS.ProxyServer, b.DNS.ProxyServer},
 		{"android", a.Android, b.Android}, {"gateway", a.Gateway, b.Gateway},
 	} {
 		if !sameJSON(s.a, s.b) {
@@ -54,6 +54,7 @@ func profileChanges(a, b *profile.Profile) []api.ChangeItem {
 	// The DNS fields not listed above.
 	da, db := a.DNS, b.DNS
 	da.Hosts, db.Hosts, da.Policy, db.Policy, da.Remote, db.Remote, da.Direct, db.Direct = nil, nil, nil, nil, nil, nil, nil, nil
+	da.RemoteDetour, db.RemoteDetour = "", ""
 	if !sameJSON(da, db) {
 		out = append(out, api.ChangeItem{Action: "update", Kind: "setting", Name: "dns"})
 	}

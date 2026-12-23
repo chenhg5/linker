@@ -226,6 +226,9 @@ func remoteServer(r *profile.Resolved) (server, address, via string) {
 	if a == "system" || a == "local" {
 		return "remote", a, ""
 	}
+	if r.DNS.RemoteDirect() || profile.IsLoopbackDNS(profile.DNSServerHost(a)) {
+		return "remote", a, "" // asked from this computer
+	}
 	via = r.GlobalPolicy()
 	if r.Mode == profile.ModeRule {
 		via = profile.PolicyDirect

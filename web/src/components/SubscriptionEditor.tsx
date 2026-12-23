@@ -22,7 +22,9 @@ const kindName: Record<string, "subEdit.kind.group" | "subEdit.kind.override" | 
 
 // SubscriptionEditor edits one subscription: update interval, which nodes
 // to keep, renames and flags, with a live preview of the result.
-export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription; onClose: () => void; onDone: () => void }) {
+// onDone gets the subscription's name when its User-Agent changed, so the
+// caller downloads it again with the new one.
+export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription; onClose: () => void; onDone: (refetch?: string) => void }) {
   const { t } = useT();
   const toast = useToast();
   const [name, setName] = useState(sub.name);
@@ -33,12 +35,13 @@ export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription
   const [exclude, setExclude] = useState(sub.exclude ?? "");
   const [rename, setRename] = useState<RenameRule[]>(sub.rename ?? []);
   const [flag, setFlag] = useState(!!sub.flag);
+  const [ua, setUA] = useState(sub.user_agent ?? "");
   const [preview, setPreview] = useState<SubscriptionPreview>();
   const [problem, setProblem] = useState("");
   const [busy, setBusy] = useState(false);
 
   const newName = name.trim() !== sub.name ? name.trim() : undefined;
-  const req = (): SubscriptionSet => ({ name: sub.name, interval: interval || "0", filter, exclude, rename: rename.filter((r) => r.pattern), flag, new_name: newName });
+  const req = (): SubscriptionSet => ({ name: sub.name, interval: interval || "0", filter, exclude, rename: rename.filter((r) => r.pattern), flag, user_agent: ua.trim(), new_name: newName });
 
   // A new name: ask the daemon (dry run) what follows it, before saving.
   useEffect(() => {
@@ -75,7 +78,7 @@ export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription
       const ch = await api.setSubscription(req());
       toast.ok(changeText(ch, t));
       toast.warn(ch.warnings);
-      onDone();
+      onDone(!ch.dry_run && ua.trim() !== (sub.user_agent ?? "") ? (newName ?? sub.name) : undefined);
     } catch (e) {
       toast.fail(e);
     } finally {
@@ -134,6 +137,13 @@ export function SubscriptionEditor({ sub, onClose, onDone }: { sub: Subscription
           </select>
           {sub.suggested_interval && <span className="text-[12px] text-muted">{t("subEdit.suggested", { interval: every(sub.suggested_interval) })}</span>}
         </label>
+        <div>
+          <label className="flex items-center gap-3">
+            <span className="w-24 shrink-0">{t("subEdit.ua")}</span>
+            <input className="field min-w-0 flex-1 font-mono" data-sub-ua placeholder={t("subEdit.uaHint")} value={ua} maxLength={256} spellCheck={false} onChange={(e) => setUA(e.target.value)} />
+          </label>
+          <div className="ml-[108px] mt-1 text-[12px] text-muted">{t("subEdit.uaNote")}</div>
+        </div>
         <label className="flex items-center gap-3">
           <span className="w-24 shrink-0">{t("subEdit.filter")}</span>
           <input className="field flex-1 font-mono" placeholder={t("subEdit.filterHint")} value={filter} onChange={(e) => setFilter(e.target.value)} />

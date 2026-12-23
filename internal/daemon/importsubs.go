@@ -9,7 +9,8 @@ import (
 
 // mergeImportedSubs sets p's subscriptions to kept (the person's) and the
 // imported ones (a Clash config's proxy-providers). An imported one whose
-// URL a kept one has is that one; a name a kept one has gets a number.
+// URL a kept one has is that one (which takes its User-Agent when it has
+// none of its own); a name a kept one has gets a number.
 // Groups' use lists follow. It returns the names of those added.
 func mergeImportedSubs(p *profile.Profile, kept, imported []profile.Subscription) []string {
 	p.Subscriptions = kept
@@ -28,6 +29,10 @@ func mergeImportedSubs(p *profile.Profile, kept, imported []profile.Subscription
 	for _, sub := range imported {
 		if i := slices.IndexFunc(kept, func(k profile.Subscription) bool { return k.URL == sub.URL }); i >= 0 {
 			rename[sub.Name] = kept[i].Name
+			if kept[i].UserAgent == "" {
+				// The provider may answer only that client.
+				kept[i].UserAgent = sub.UserAgent
+			}
 			continue
 		}
 		name := sub.Name

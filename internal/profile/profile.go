@@ -162,6 +162,13 @@ type Profile struct {
 type DNS struct {
 	// Remote resolvers used for proxied traffic, e.g. https://1.1.1.1/dns-query, tls://8.8.8.8.
 	Remote []string `yaml:"remote,omitempty" json:"remote,omitempty"`
+	// RemoteDetour is how Remote is reached: DNSRemoteProxy (empty, the
+	// default) through the policy unmatched traffic takes, or
+	// DNSRemoteDirect, from this computer, for a resolver it reaches
+	// itself (mosdns on 127.0.0.1:5335, a DoH server on the LAN). A
+	// resolver on this computer (127.0.0.0/8, ::1, localhost) is always
+	// asked directly: through a proxy it cannot answer.
+	RemoteDetour string `yaml:"remote_detour,omitempty" json:"remote_detour,omitempty"`
 	// Direct resolvers used for direct traffic and resolving proxy servers.
 	// "system" means the operating system resolver.
 	Direct []string `yaml:"direct,omitempty" json:"direct,omitempty"`
@@ -240,6 +247,31 @@ type Subscription struct {
 	// Flag puts the country's flag emoji before names that have none: the
 	// country the node was measured to exit in, else guessed from its name.
 	Flag bool `yaml:"flag,omitempty" json:"flag,omitempty"`
+	// UserAgent is sent when downloading the subscription, for providers
+	// that answer only some clients. Empty: Linker's own, which asks for
+	// Clash YAML (DefaultUserAgent in the daemon).
+	UserAgent string `yaml:"user_agent,omitempty" json:"user_agent,omitempty"`
+}
+
+// MaxUserAgent bounds a subscription's User-Agent.
+const MaxUserAgent = 256
+
+// CheckUserAgent is nil when ua can be sent as a User-Agent: one line of
+// printable characters, at most MaxUserAgent bytes. Empty is fine (the
+// default).
+func CheckUserAgent(ua string) error {
+	if len(ua) > MaxUserAgent {
+		return fmt.Errorf("user agent is longer than %d bytes", MaxUserAgent)
+	}
+	for _, r := range ua {
+		if r < 0x20 || r == 0x7f {
+			return fmt.Errorf("user agent has a control character (one line of text)")
+		}
+	}
+	if ua != strings.TrimSpace(ua) {
+		return fmt.Errorf("user agent starts or ends with a space")
+	}
+	return nil
 }
 
 // RuleSet is a remote rule list, referenced by RULE-SET rules.
@@ -763,6 +795,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 			continue
 		}
 		subNames[s.Name] = true
+		if err := CheckUserAgent(s.UserAgent); err != nil {
+			errs = append(errs, fmt.Errorf("subscription %q: %w", s.Name, err))
+		}
 		view, err := compileView(s)
 		if err != nil {
 			errs = append(errs, fmt.Errorf("subscription %q %w", s.Name, err))

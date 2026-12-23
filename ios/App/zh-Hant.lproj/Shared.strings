@@ -298,6 +298,7 @@
 "imp.fmt.base64" = "訂閱內容";
 "imp.fmt.clash" = "Clash 設定檔";
 "imp.fmt.links" = "分享連結";
+"imp.fmt.singbox" = "sing-box 設定檔";
 "imp.fmt.surge" = "Surge 節點列表";
 "imp.found" = "{n} 條線路（{format}）";
 "imp.import" = "匯入";
@@ -990,7 +991,7 @@
 "sub.delete" = "刪除訂閱 {name} 和它的線路";
 "sub.edit" = "編輯 {name}";
 "sub.empty" = "還沒有訂閱";
-"sub.emptyBody" = "填入服務商的訂閱連結。Clash、base64 和普通連結列表都支援。";
+"sub.emptyBody" = "填入服務商的訂閱連結。Clash、sing-box、base64 和普通連結列表都支援。";
 "sub.every" = "每 {interval}";
 "sub.failing" = "上次更新失敗（連續 {n} 次）：{error}";
 "sub.group" = "加入到（一般不用改）";
