@@ -1822,7 +1822,7 @@ func init() {
 		},
 		{
 			Noun: "group", Verb: "set", DryRun: true,
-			Summary: "add a policy group or replace the one with this name: select, url-test (fastest), fallback, load-balance or smart (best recent results); saves a recovery point first",
+			Summary: "add a policy group or replace the one with this name: select, url-test (fastest), fallback, load-balance or smart (best recent results); the main group (the one the Lines page chooses in) made automatic stays a select group, on an automatic group added inside it; saves a recovery point first",
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindString, Required: true, Usage: "group name"},
 				{Name: "type", Kind: KindString, Required: true, Usage: "select, url-test, fallback, load-balance or smart", Enum: []string{"select", "url-test", "fallback", "load-balance", "smart"}},
@@ -1895,7 +1895,7 @@ func init() {
 		},
 		{
 			Noun: "group", Verb: "add-auto", DryRun: true,
-			Summary: "add an automatic group (url-test: the fastest line) to the main group, made of its lines (subscription lines added later join it), as its first member without choosing it; refused when it has one already or fewer than 2 lines",
+			Summary: "add an automatic group (url-test: the fastest line) to the main group, made of its lines (subscription lines added later join it), as its first member without choosing it; refused when it has one already or fewer than 2 lines; a profile whose main group was itself made automatic gets it back as a select group, on the automatic group",
 			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Usage: "the group's name (default Auto; a taken name gets a number)"}},
 			Example: "linker group add-auto",
 			Run: func(ctx context.Context, e *Env) (any, error) {

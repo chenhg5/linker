@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { api, LinkerError, type ChangeItem, type GroupConfigList, type ProfileGroup } from "../api";
 import { changeText, errorText } from "../errors";
 import { useT, type Key } from "../i18n";
+import { mainGroup } from "../simple";
+import { useApp } from "../state";
 import { Checkbox, errorMessage, Modal, useToast } from "./ui";
 
 // Policy groups are edited one at a time (#295): the form sends the
@@ -72,6 +74,10 @@ export function GroupEditor({
   const trimmed = name.trim();
   const oldName = group && trimmed !== group.name ? group.name : undefined;
   const auto = tested.has(type);
+  // The main group stays one to choose a line in; the daemon puts the
+  // automatic group inside it (autoInMain).
+  const { status } = useApp();
+  const mainAuto = auto && !!group && group.type === "select" && mainGroup(status)?.name === group.name;
   const req = (): ProfileGroup => ({
     // Fields the form does not show stay as they were.
     ...(group ?? {}),
@@ -190,6 +196,11 @@ export function GroupEditor({
             ))}
           </select>
         </label>
+        {mainAuto && (
+          <p className="ml-[6.75rem] text-[12px] text-muted" data-main-auto>
+            {t("grp.mainAuto", { name: group.name })}
+          </p>
+        )}
         {type === "load-balance" && (
           <label className="flex items-center gap-3">
             <span className="w-24 shrink-0">{t("grp.strategy")}</span>

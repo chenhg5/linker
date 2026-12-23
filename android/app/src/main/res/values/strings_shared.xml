@@ -460,6 +460,7 @@
     <string name="chg_override_moved">Override %1$s moved to position %2$s</string>
     <string name="chg_group_removed">Policy group %1$s removed</string>
     <string name="chg_group_auto_added">Automatic group %1$s added to %2$s</string>
+    <string name="chg_group_main_auto">%1$s now picks its line by itself, with %2$s</string>
     <string name="chg_group_renamed">Policy group %1$s renamed to %2$s</string>
     <string name="chg_mode_set">Mode changed to %1$s</string>
     <string name="chg_netpolicy_set">Network policy %1$s saved</string>
@@ -689,6 +690,7 @@
     <string name="chg_override_moved__args" translatable="false">name,to</string>
     <string name="chg_group_removed__args" translatable="false">name</string>
     <string name="chg_group_auto_added__args" translatable="false">name,group</string>
+    <string name="chg_group_main_auto__args" translatable="false">group,name</string>
     <string name="chg_group_renamed__args" translatable="false">name,to</string>
     <string name="chg_mode_set__args" translatable="false">mode</string>
     <string name="chg_netpolicy_set__args" translatable="false">name</string>
