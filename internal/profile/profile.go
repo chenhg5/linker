@@ -1203,6 +1203,14 @@ func (r *Resolved) GlobalPolicy() string {
 	if r.Global != "" {
 		return r.Global
 	}
+	// The line chosen on Home, which the app says global mode uses (#415):
+	// the first select group that is not an app's own, as Home finds it
+	// among the resolved groups.
+	for _, g := range r.Groups {
+		if g.Type == GroupSelect && !strings.HasPrefix(g.Name, AppGroupPrefix) {
+			return g.Name
+		}
+	}
 	if len(r.Groups) > 0 {
 		return r.Groups[0].Name
 	}

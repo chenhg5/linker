@@ -8,7 +8,7 @@ Temporary rules (`linker site route --domain chatgpt.com --via US --for 2h`, `ru
 
 ```yaml
 mode: rule                 # rule | global | direct
-global: Proxy              # policy for global mode (default: first group)
+global: Proxy              # policy for global mode (default: the group Home picks a line in)
 listen: 127.0.0.1:7890     # local HTTP + SOCKS5 proxy
 allow_lan: false           # share the HTTP/SOCKS5 port with LAN clients; see docs/lan-devices.md
 tun: false               # enhanced mode: a virtual network interface takes every app's traffic (needs the Linker Helper, see docs/enhanced-mode.md)
@@ -435,6 +435,8 @@ enhanced mode takes the place of `tun`, `redir` and `tproxy`. A whole-config imp
 computer's listeners unless asked for the config's (see [Settings kept on import](#settings-kept-on-import)).
 
 ## Groups
+
+The main group is the first `select` group that is not an app's own (`App: …`): Home picks a line in it, and global mode uses it when the profile sets no `global` (with no such group, the first group, then the first line, then `DIRECT`). Up to v0.7.9, global mode used the first group even when that was an automatic one listed before the main group.
 
 Groups can be edited one at a time without touching the YAML: in the app, **New group** on the
 Policy groups page and the **Edit** and **Delete** buttons on each group your profile defines (name,
