@@ -35,7 +35,11 @@ pass=0; fail=0
 ok()  { echo "PASS $1"; pass=$((pass+1)); }
 bad() { echo "FAIL $1"; fail=$((fail+1)); }
 if [ -f /extra-ca.crt ]; then cp /extra-ca.crt /etc/pki/ca-trust/source/anchors/ && update-ca-trust; fi
-if dnf install -y -q "/dist/$NAME" > /tmp/dnf.log 2>&1; then ok "dnf install (pulls in its dependencies)"; else bad "dnf install"; tail -20 /tmp/dnf.log; echo "RESULT pass=$pass fail=$fail"; exit 1; fi
+# Fedora mirrors sometimes fail a metadata download (seen on the arm64
+# runners: curl error 23); try three times before calling it a failure.
+tries=0
+until dnf install -y -q "/dist/$NAME" > /tmp/dnf.log 2>&1; do tries=$((tries+1)); [ $tries -ge 3 ] && break; echo "dnf install failed, retrying ($tries)"; tail -3 /tmp/dnf.log; dnf clean all > /dev/null 2>&1; sleep 20; done
+if [ $tries -lt 3 ]; then ok "dnf install (pulls in its dependencies)"; else bad "dnf install"; tail -20 /tmp/dnf.log; echo "RESULT pass=$pass fail=$fail"; exit 1; fi
 rpm -q gtk4 webkitgtk6.0 > /dev/null && ok "GTK 4 and WebKitGTK 6.0 installed with it" || bad "dependencies not installed"
 v=$(linker --json version | sed -n "s/.*\"version\": \"\(.*\)\".*/\1/p")
 if [ -z "$WANT" ] || [ "$v" = "$WANT" ]; then ok "linker CLI runs ($v)"; else bad "linker version $v, want $WANT"; fi
