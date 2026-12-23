@@ -76,6 +76,7 @@ func (s *Service) startCore(cfg []byte) error {
 		s.hrec.seenUp = false
 		return err
 	}
+	s.coreStarts.Add(1)
 	s.runSetFiles = setFiles
 	s.noteGeoSets(s.builtGeo)
 	s.runDeviceFallback = s.builtDeviceFallback

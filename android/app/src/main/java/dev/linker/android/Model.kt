@@ -88,8 +88,18 @@ data class Status(
     /** The UI's accent colour Linker keeps (mist, sage, mint, clay, mono); null from an older Linker. */
     val accent: String? = null,
 ) {
-    /** The group a beginner's "line" choice controls: the first select group. */
-    val mainGroup: Group? get() = groups.firstOrNull { it.type == "select" }
+    /**
+     * The group a beginner's "line" choice controls: the first select group
+     * that is not an app's own (simple.ts mainGroup).
+     */
+    val mainGroup: Group? get() = groups.firstOrNull { it.type == "select" && !it.name.startsWith(APP_GROUP) }
+
+    /**
+     * There are groups, but none to choose a line in: the main group was made
+     * automatic. Adding an automatic group repairs it (simple.ts lostMainGroup).
+     */
+    val lostMainGroup: Boolean
+        get() = mainGroup == null && groups.any { g -> !g.name.startsWith(APP_GROUP) && g.members.any { it != "DIRECT" && it != "REJECT" } }
 
     /** The main group's automatic member ("pick the fastest"), if any. */
     val autoMember: String?
@@ -124,6 +134,9 @@ data class Status(
     fun label(node: String) = nicknames[node] ?: node
 
     companion object {
+        /** How Linker names the group it makes for one app. */
+        private const val APP_GROUP = "App: "
+
         fun parse(o: JSONObject) = Status(
             version = o.optString("version"),
             running = o.optBoolean("running"),

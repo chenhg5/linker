@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -98,6 +99,8 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     // A policy group's page, opened from the Lines tab.
     var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    // The Lines list's place, kept while a group's page shows (V2EX #214).
+    val linesList = rememberLazyListState()
     val denied = stringResource(R.string.vpn_permission_denied)
     val autoName = stringResource(R.string.lines_auto_name)
     val autoAdded = stringResource(R.string.lines_auto_added)
@@ -240,11 +243,20 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
                             onTest = { names -> scope.launch { state.test(names) } },
                             onAddAuto = {
                                 scope.launch {
-                                    state.act { addAutoGroup(autoName) }
-                                    if (state.error == null) Toasts.ok(autoAdded)
+                                    var said = autoAdded
+                                    state.act {
+                                        val ch = addAutoGroup(autoName)
+                                        // The main group was made automatic: it is back, on the new group.
+                                        val args = ch.optJSONObject("summary_args")
+                                        if (ch.optString("summary_code") == "group.main_auto" && args != null) {
+                                            said = context.getString(R.string.chg_group_main_auto, args.optString("group"), args.optString("name"))
+                                        }
+                                    }
+                                    if (state.error == null) Toasts.ok(said)
                                 }
                             },
                             onOpenGroup = { openGroup = it },
+                            list = linesList,
                         )
                     }
                     Tab.Apps -> AppsScreen(state, labels)

@@ -244,6 +244,14 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 		python3 "$HERE/ui.py" has "On backup" && ok "Policy groups: the fallback group says it is on its backup" || bad "Policy groups: On backup missing"
 		shot 4-policy-fallback
 		adb shell input keyevent KEYCODE_BACK; sleep 2
+		# Back lands where the list was, at the groups under the lines, not
+		# at the top (V2EX #214).
+		if python3 "$HERE/ui.py" has Backup && ! python3 "$HERE/ui.py" has "On backup"; then
+			ok "Policy groups: Back keeps the place in Lines"
+		else
+			bad "Policy groups: Back scrolled Lines away"
+			shot 4-policy-back
+		fi
 	else
 		bad "Policy groups: no Backup group under the lines"
 	fi
@@ -265,6 +273,9 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 			python3 "$HERE/ui.py" has Requests && break
 			adb shell input swipe 540 1600 540 900 300; sleep 1
 		done
+		# Whether Settings was scrolled to reach it: Back must return there.
+		settings_top=no
+		python3 "$HERE/ui.py" has SUBSCRIPTIONS && settings_top=yes
 		python3 "$HERE/ui.py" tap Requests && sleep 3
 	}
 	if open_requests; then
@@ -308,9 +319,21 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 		else
 			bad "Requests: details"
 		fi
-		# Back to Settings (the page has Back, as a subpage), at its top.
+		# Back to Settings (the page has Back, as a subpage), where it was:
+		# at the Advanced rows, not the top (V2EX #214).
 		adb shell input keyevent KEYCODE_BACK; sleep 2
-		python3 "$HERE/ui.py" has SUBSCRIPTIONS && ok "Requests: Back returns to Settings" || bad "Requests: Back"
+		# Off the Requests page (no search), with its row in view again.
+		if ! python3 "$HERE/ui.py" has "Search (-word excludes)" && python3 "$HERE/ui.py" has Requests; then
+			ok "Requests: Back returns to Settings"
+		else
+			bad "Requests: Back"
+		fi
+		if [ "$settings_top" = yes ] || ! python3 "$HERE/ui.py" has SUBSCRIPTIONS; then
+			ok "Requests: Back keeps the place in Settings"
+		else
+			bad "Requests: Back scrolled Settings to the top"
+			shot 6-settings-back
+		fi
 	else
 		bad "Requests: page"
 	fi
@@ -759,6 +782,9 @@ else
 fi
 adb shell input keyevent KEYCODE_HOME
 
+# saved_profile: the app's profile as it is now.
+saved_profile() { adb exec-out run-as $PKG cat files/linker/profile.yaml | tr -d '\r'; }
+
 # A main group without an automatic one (an imported config often has none):
 # the Lines page offers to add it, and then has it as the usual first row.
 sed -e 's/\[SS, Auto, /[SS, /' -e '/name: Auto, type: url-test/d' "$T/p1.yaml" > "$T/p7.yaml"
@@ -770,9 +796,12 @@ if python3 "$HERE/ui.py" tap Lines && wait_has "$ADD_AUTO"; then
 	shot 16-lines-add-auto-dark
 	adb shell cmd uimode night no; sleep 3
 	python3 "$HERE/ui.py" tap "$ADD_AUTO"
-	wait_has "Added. Click it to use the fastest line" && ok "Lines: adds an automatic group" || bad "Lines: the automatic group was not added"
+	# The message shows for 2.5 s and a look at the screen takes about 3, so
+	# it can be missed: the profile says whether the group was added.
+	python3 "$HERE/ui.py" has "Added. Click it to use the fastest line" && echo "NOTE Lines: saw the message after adding"
 	i=0
 	while python3 "$HERE/ui.py" has "$ADD_AUTO" && [ $i -lt 10 ]; do i=$((i + 1)); sleep 1; done
+	saved_profile | grep -qE "name: \"?Auto\"?([,} ]|$)" && ok "Lines: adds an automatic group" || bad "Lines: the automatic group was not added"
 	python3 "$HERE/ui.py" tap "Automatic (fastest)" && sleep 3
 	python3 "$HERE/ui.py" has "$ADD_AUTO" && bad "Lines: still offers an automatic group" || ok "Lines: the offer gives way to the group"
 	shot 16-lines-auto-chosen
@@ -781,6 +810,24 @@ if python3 "$HERE/ui.py" tap Lines && wait_has "$ADD_AUTO"; then
 	adb shell cmd uimode night no; sleep 1
 else
 	bad "Lines: no offer to add an automatic group"
+fi
+
+# A main group made automatic leaves nothing to choose a line in: the Lines
+# page says the lines are still there, and one tap brings the list back.
+sed -e 's/name: Proxy, type: select/name: Proxy, type: url-test/' "$T/p7.yaml" > "$T/p8.yaml"
+start_with "$T/p8.yaml" && ok "connect (main group made automatic)" || bad "connect (main group made automatic)"
+if python3 "$HERE/ui.py" tap Lines && wait_has "Your lines are all still here"; then
+	shot 17-lines-lost
+	adb shell cmd uimode night yes; sleep 3
+	shot 17-lines-lost-dark
+	adb shell cmd uimode night no; sleep 3
+	python3 "$HERE/ui.py" tap "Show my lines"
+	python3 "$HERE/ui.py" has "Proxy now picks its line by itself, with Auto" && echo "NOTE Lines: saw the message after bringing the list back"
+	wait_has "Tokyo 01" && python3 "$HERE/ui.py" has "Automatic (fastest)" && ok "Lines: the lines are back, on Automatic" || bad "Lines: the lines did not come back"
+	python3 "$HERE/ui.py" has "Your lines are all still here" && bad "Lines: still says the lines are gone" || ok "Lines: the notice gives way to the list"
+	shot 17-lines-back
+else
+	bad "Lines: nothing said about a lost main group"
 fi
 
 adb shell am force-stop $PKG

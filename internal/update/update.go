@@ -169,10 +169,47 @@ func Download(ctx context.Context, client *http.Client, url, dir, name, want str
 
 // DownloadProgress is Download telling progress how many bytes it has and
 // how many there are (0 when the server does not say) as it goes.
+//
+// A download cut short (a dropped connection, a stalled server, Linker
+// reloading its core under a download through it) keeps what it has in
+// name.part, and the next call asks only for the rest (an HTTP Range
+// request). The whole file is still checked against want; a resumed file
+// that does not match is fetched again from the start once. A cancelled
+// download (ctx cancelled) leaves nothing behind.
 func DownloadProgress(ctx context.Context, client *http.Client, url, dir, name, want string, progress func(done, total int64)) (string, error) {
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", err
 	}
+	path := filepath.Join(dir, name)
+	tmp := path + ".part"
+	removeOtherParts(dir, filepath.Base(tmp))
+	resumed, err := download(ctx, client, url, tmp, progress)
+	if err == nil {
+		err = verify(tmp, name, want)
+		if err != nil && resumed {
+			// The part kept from before was not of this file after all.
+			os.Remove(tmp)
+			if _, err = download(ctx, client, url, tmp, progress); err == nil {
+				err = verify(tmp, name, want)
+			}
+		}
+		if err != nil {
+			os.Remove(tmp)
+			return "", err
+		}
+		return path, os.Rename(tmp, path)
+	}
+	// Cancelled on purpose: nothing to resume later. Anything else keeps
+	// the part for the next try.
+	if errors.Is(context.Cause(ctx), context.Canceled) {
+		os.Remove(tmp)
+	}
+	return "", err
+}
+
+// download fetches url into tmp, continuing what tmp holds when the server
+// can send just the rest. resumed says it did.
+func download(ctx context.Context, client *http.Client, url, tmp string, progress func(done, total int64)) (resumed bool, err error) {
 	// A server that stops sending (a throttled or half-blocked host) is
 	// given up on after StallTimeout without data, so the caller can try
 	// another way instead of waiting for the whole timeout.
@@ -182,28 +219,53 @@ func DownloadProgress(ctx context.Context, client *http.Client, url, dir, name, 
 	defer stall.Stop()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
-		return "", err
+		return false, err
+	}
+	var have int64
+	if fi, err := os.Stat(tmp); err == nil && fi.Mode().IsRegular() {
+		have = fi.Size()
+	}
+	if have > 0 {
+		req.Header.Set("Range", "bytes="+strconv.FormatInt(have, 10)+"-")
 	}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", err
+		return false, err
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return "", responseError(resp)
+	flags := os.O_CREATE | os.O_WRONLY | os.O_TRUNC
+	total := max(resp.ContentLength, 0)
+	switch {
+	case have > 0 && resp.StatusCode == http.StatusPartialContent && rangeStart(resp) == have:
+		flags = os.O_WRONLY | os.O_APPEND
+		resumed = true
+		if total > 0 {
+			total += have
+		}
+	case have > 0 && resp.StatusCode == http.StatusPartialContent:
+		// Some other range than asked for: start over next time.
+		os.Remove(tmp)
+		return false, fmt.Errorf("download: the server sent %q for bytes %d on", resp.Header.Get("Content-Range"), have)
+	case have > 0 && resp.StatusCode == http.StatusRequestedRangeNotSatisfiable:
+		// Nothing after what is here: the part may be the whole file,
+		// which the checksum decides.
+		if progress != nil {
+			progress(have, have)
+		}
+		return true, nil
+	case resp.StatusCode != http.StatusOK:
+		return false, responseError(resp)
+	default:
+		have = 0 // the whole file, from the start
 	}
-	path := filepath.Join(dir, name)
-	tmp := path + ".part"
-	f, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	f, err := os.OpenFile(tmp, flags, 0o600)
 	if err != nil {
-		return "", err
+		return false, err
 	}
-	h := sha256.New()
-	var w io.Writer = io.MultiWriter(f, h)
+	var w io.Writer = f
 	if progress != nil {
-		total := max(resp.ContentLength, 0)
-		progress(0, total)
-		w = &counter{w: w, total: total, report: progress}
+		progress(have, total)
+		w = &counter{w: w, done: have, total: total, report: progress}
 	}
 	_, err = io.Copy(w, io.LimitReader(&alive{r: resp.Body, t: stall}, 512<<20))
 	if cause := context.Cause(ctx); err != nil && errors.Is(cause, errStalled) {
@@ -212,15 +274,57 @@ func DownloadProgress(ctx context.Context, client *http.Client, url, dir, name, 
 	if cerr := f.Close(); err == nil {
 		err = cerr
 	}
+	return resumed, err
+}
+
+// rangeStart is where a 206 answer's bytes start ("bytes 100-199/200"),
+// or -1.
+func rangeStart(resp *http.Response) int64 {
+	cr := strings.TrimPrefix(resp.Header.Get("Content-Range"), "bytes ")
+	from, _, ok := strings.Cut(cr, "-")
+	if !ok {
+		return -1
+	}
+	n, err := strconv.ParseInt(strings.TrimSpace(from), 10, 64)
 	if err != nil {
-		os.Remove(tmp)
-		return "", err
+		return -1
+	}
+	return n
+}
+
+// verify checks the downloaded file's SHA-256 against want.
+func verify(tmp, name, want string) error {
+	f, err := os.Open(tmp)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return err
 	}
 	if got := hex.EncodeToString(h.Sum(nil)); got != want {
-		os.Remove(tmp)
-		return "", fmt.Errorf("%s: checksum %s does not match SHA256SUMS (%s): %w", name, got[:12], want[:12], ErrChecksum)
+		return fmt.Errorf("%s: checksum %s does not match SHA256SUMS (%s): %w", name, got[:12], short(want), ErrChecksum)
 	}
-	return path, os.Rename(tmp, path)
+	return nil
+}
+
+func short(s string) string {
+	if len(s) > 12 {
+		return s[:12]
+	}
+	return s
+}
+
+// removeOtherParts removes parts of other downloads (an earlier release's
+// file): only the part of the file being downloaded is worth resuming.
+func removeOtherParts(dir, keep string) {
+	parts, _ := filepath.Glob(filepath.Join(dir, "*.part"))
+	for _, p := range parts {
+		if filepath.Base(p) != keep {
+			os.Remove(p)
+		}
+	}
 }
 
 // StallTimeout is how long a download may go without receiving data.

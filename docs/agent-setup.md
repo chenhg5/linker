@@ -11,16 +11,67 @@ step says so. Do not print subscription URLs, node passwords or tokens.
 
 ## 1. Find the `linker` CLI
 
+macOS and Linux:
+
 ```bash
 command -v linker || ls ~/.local/bin/linker /Applications/Linker.app/Contents/Resources/linker 2>/dev/null
 ```
 
+Windows (PowerShell):
+
+```powershell
+Get-Command linker -ErrorAction SilentlyContinue; Test-Path "$HOME\.local\bin\linker.exe"
+```
+
 - Found in `~/.local/bin` or inside `/Applications/Linker.app`: use that path. The Linker app
-  links its CLI into `~/.local/bin` each time it starts; if `~/.local/bin` is not on `PATH`,
-  call it by full path or add it to `PATH` for this session.
+  on macOS links its CLI into `~/.local/bin` each time it starts; if `~/.local/bin` is not on
+  `PATH`, call it by full path or add it to `PATH` for this session.
 - Not found, macOS, and `/Applications/Linker.app` exists: ask the person to open the Linker
   app once (it installs the CLI), then check again.
-- Not found otherwise: install it from source (needs Go; Go downloads the right toolchain):
+- Not found otherwise (Windows, where the app does not include the CLI; Linux; a Mac without
+  the app): download the CLI from the latest GitHub release and check it against the release's
+  `SHA256SUMS`. No Go or build is needed. The CLI talks to the Linker app already running on
+  this computer.
+
+  macOS and Linux:
+
+  ```bash
+  v=$(curl -fsSL https://api.github.com/repos/chenhg5/linker/releases/latest | sed -n 's/.*"tag_name": *"\([^"]*\)".*/\1/p')
+  os=$(uname -s | tr 'A-Z' 'a-z'); arch=$(uname -m)
+  case $arch in x86_64|amd64) arch=amd64 ;; aarch64|arm64) arch=arm64 ;; esac
+  f=linker_${v}_${os}_${arch}.tar.gz; u=https://github.com/chenhg5/linker/releases/download/$v
+  cd "$(mktemp -d)" && curl -fsSLO "$u/$f" && curl -fsSLO "$u/SHA256SUMS"
+  grep "  $f\$" SHA256SUMS | { command -v sha256sum >/dev/null && sha256sum -c - || shasum -a 256 -c -; }
+  tar xzf "$f" && mkdir -p ~/.local/bin
+  install -m 755 "linker_${v}_${os}_${arch}/linker-${os}-${arch}" ~/.local/bin/linker
+  ```
+
+  Windows (PowerShell):
+
+  ```powershell
+  $ProgressPreference = 'SilentlyContinue'   # Windows PowerShell 5 downloads far faster without it
+  $v = (Invoke-RestMethod https://api.github.com/repos/chenhg5/linker/releases/latest).tag_name
+  $arch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd64' }
+  $f = "linker_${v}_windows_$arch.zip"; $u = "https://github.com/chenhg5/linker/releases/download/$v"
+  $t = Join-Path $env:TEMP "linker-$v"; New-Item -ItemType Directory -Force $t | Out-Null
+  Invoke-WebRequest "$u/$f" -OutFile "$t\$f"; Invoke-WebRequest "$u/SHA256SUMS" -OutFile "$t\SHA256SUMS"
+  $want = ((Get-Content "$t\SHA256SUMS") | Where-Object { $_.EndsWith("  $f") }).Split(' ')[0]
+  if ((Get-FileHash "$t\$f" -Algorithm SHA256).Hash -ne $want) { throw "checksum mismatch: do not use $f" }
+  Expand-Archive "$t\$f" -DestinationPath $t -Force
+  $bin = Join-Path $HOME '.local\bin'; New-Item -ItemType Directory -Force $bin | Out-Null
+  Copy-Item "$t\linker_${v}_windows_$arch\linker-windows-$arch.exe" "$bin\linker.exe" -Force
+  $env:Path = "$bin;$env:Path"
+  ```
+
+  That puts it on `PATH` for this session only. Ask the person before adding `~/.local/bin`
+  to their `PATH` for good.
+
+  If GitHub cannot be reached (it is often slow in mainland China), ask the person to download
+  `linker_<version>_<os>_<arch>` (`.zip` on Windows, `.tar.gz` elsewhere) from
+  https://github.com/chenhg5/linker/releases/latest and tell you where it is, then check and
+  install it as above.
+- Only if there is no release build for this system: build it from source (needs Go; Go
+  downloads the right toolchain):
 
   ```bash
   go install -tags with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp \

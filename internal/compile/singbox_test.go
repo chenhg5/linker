@@ -693,6 +693,51 @@ func TestIPv6Off(t *testing.T) {
 	}
 }
 
+// IPv6 off is for the apps: in enhanced mode Linker's own connections (a
+// subscription, an update) are not refused (V2EX #210). Only enhanced mode
+// names the process; without it the refusals stay as they were.
+func TestIPv6OffLeavesLinkerOwnConnections(t *testing.T) {
+	self := []string{"/Applications/Linker.app/Contents/MacOS/Linker"}
+	exempt := func(r map[string]any) bool {
+		extra, _ := isIPv6Reject(r)
+		for _, e := range extra {
+			e := e.(map[string]any)
+			if fmt.Sprint(e["process_path"]) == fmt.Sprint(self) && e["invert"] == true {
+				return true
+			}
+		}
+		return false
+	}
+	for _, c := range []struct {
+		name string
+		y    string
+		opt  Options
+		want bool
+	}{
+		{"enhanced mode", "tun: true\n", Options{Self: self}, true},
+		{"enhanced mode, Linker's path unknown", "tun: true\n", Options{}, false},
+		{"system proxy only", "", Options{Self: self}, false},
+		{"gateway", "gateway: {enabled: true, interfaces: [br-lan]}\n", Options{Self: self}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			m := build(t, base+c.y+"ipv6: false\nrules: [\"MATCH,Proxy\"]\n", c.opt)
+			n := 0
+			for _, r := range rules(m) {
+				if _, ok := isIPv6Reject(r); !ok {
+					continue
+				}
+				n++
+				if exempt(r) != c.want {
+					t.Fatalf("Linker exempt %v, want %v: %v", exempt(r), c.want, r)
+				}
+			}
+			if n != 2 {
+				t.Fatalf("%d IPv6 refusals", n)
+			}
+		})
+	}
+}
+
 // Enhanced mode's stack, MTU and strict route; phones and the gateway
 // keep their own; bad values are refused.
 func TestTUNOptions(t *testing.T) {

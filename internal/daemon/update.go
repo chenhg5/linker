@@ -283,10 +283,15 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 		return fail(err, "", "%v", err)
 	}
 	// Through Linker's own proxy first, then directly (see updateClients).
+	// Each way continues what the one before got (update.DownloadProgress).
 	var path string
-	for _, c := range s.updateClients() {
+	routes := s.updateClients()
+	again := false
+	for i := 0; i < len(routes); i++ {
+		r := routes[i]
+		starts := s.coreStarts.Load()
 		cctx, ccancel := context.WithTimeout(dctx, 15*time.Minute)
-		path, err = update.DownloadProgress(cctx, c, rel.Assets[info.Asset], s.updatesDir(), info.Asset, want, func(done, total int64) {
+		path, err = update.DownloadProgress(cctx, r.client, rel.Assets[info.Asset], s.updatesDir(), info.Asset, want, func(done, total int64) {
 			if total <= 0 {
 				total = size
 			}
@@ -297,6 +302,16 @@ func (s *Service) DownloadUpdate(ctx context.Context) (api.UpdateInfo, error) {
 		ccancel()
 		if err == nil || dctx.Err() != nil || errors.Is(err, update.ErrChecksum) {
 			break
+		}
+		// Linker reloaded its core meanwhile (an app's route, a rule, a
+		// line: V2EX #208), which drops connections through it. That says
+		// nothing about the way: go on through Linker once more, from where
+		// the download stopped, before trying directly.
+		if r.viaLinker && !again && s.reloadedSince(starts) {
+			again = true
+			s.event("update", "Linker reloaded during the download; going on through Linker")
+			routes = s.updateClients()
+			i--
 		}
 	}
 	if err != nil {
@@ -356,19 +371,36 @@ func updateReason(err error) string {
 // mode) a direct download of GitHub failed or crawled on networks where
 // it is blocked or slow, and the update never finished. A server that
 // stops sending is given up on (update.StallTimeout) for the next way.
-func (s *Service) updateClients() []*http.Client {
-	var out []*http.Client
+func (s *Service) updateClients() []updateRoute {
+	var out []updateRoute
 	if s.core.Running() {
 		if host, port, err := s.listenHostPort(); err == nil {
 			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
-			out = append(out, &http.Client{Timeout: 15 * time.Minute, Transport: &http.Transport{Proxy: http.ProxyURL(pu), ResponseHeaderTimeout: 20 * time.Second}})
+			c := &http.Client{Timeout: 15 * time.Minute, Transport: &http.Transport{Proxy: http.ProxyURL(pu), ResponseHeaderTimeout: 20 * time.Second}}
+			out = append(out, updateRoute{client: c, viaLinker: true})
 		}
 	}
 	// Give up waiting for the server's answer after 20 seconds so a
 	// blocked network moves on quickly.
 	direct := http.DefaultTransport.(*http.Transport).Clone()
 	direct.ResponseHeaderTimeout = 20 * time.Second
-	return append(out, &http.Client{Timeout: 15 * time.Minute, Transport: direct})
+	return append(out, updateRoute{client: &http.Client{Timeout: 15 * time.Minute, Transport: direct}})
+}
+
+// updateRoute is one way to download an update.
+type updateRoute struct {
+	client    *http.Client
+	viaLinker bool
+}
+
+// reloadedSince says the core started again after starts was read and
+// runs now. A reload under way holds mu (apply, Start), so this waits for
+// it to finish first: the connection drops while the old core stops.
+func (s *Service) reloadedSince(starts uint64) bool {
+	s.mu.Lock()
+	running := s.core.Running()
+	s.mu.Unlock()
+	return running && s.coreStarts.Load() != starts
 }
 
 // updateCheckGet gives every route its own budget. Four 12-second attempts

@@ -233,8 +233,11 @@ type subCache struct {
 type Service struct {
 	// modeRun lets one SetMode apply at a time, outside mu; modeSeq
 	// numbers the requests, so one replaced while waiting is skipped.
-	modeRun             sync.Mutex
-	modeSeq             atomic.Uint64
+	modeRun sync.Mutex
+	modeSeq atomic.Uint64
+	// coreStarts counts the core's successful starts (reloads included),
+	// so a download through Linker cut by a reload is told apart.
+	coreStarts          atomic.Uint64
 	builtDeviceFallback map[string][]string // last build; nil with native MAC capture
 	runDeviceFallback   map[string][]string // only committed after a successful start
 	builtDeviceNetwork  string
@@ -778,7 +781,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		NoLinkerGroups: !s.mobile() && s.wantRemote(p) && hasLinkerGroups(r) && s.helperState() != "ready",
 		// A Helper that does not read speed limits would refuse them:
 		// they wait, with a warning, until it is updated.
-		NoLimits: !s.mobile() && hasLimits(p) && s.wantRemote(p) && !s.helperHas(core.FeatureLimits)})
+		NoLimits: !s.mobile() && hasLimits(p) && s.wantRemote(p) && !s.helperHas(core.FeatureLimits),
+		// With IPv6 off, Linker's own downloads are not refused (V2EX #210).
+		Self: selfPaths(s.apps.self)})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
@@ -2843,4 +2848,13 @@ func clearRestoredMarks(p *profile.Profile) {
 			n.MissingCredentials, n.MissingFields = false, nil
 		}
 	}
+}
+
+// selfPaths is Linker's own executable for the core's process rules, none
+// when it is not known.
+func selfPaths(exe string) []string {
+	if exe == "" {
+		return nil
+	}
+	return []string{exe}
 }
