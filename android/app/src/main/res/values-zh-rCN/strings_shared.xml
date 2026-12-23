@@ -140,6 +140,9 @@
     <string name="lines_auto_add_label">添加自动组（选最快的）</string>
     <string name="lines_auto_name">自动</string>
     <string name="lines_auto_added">已添加，点它即可使用最快的线路</string>
+    <string name="lines_lost_title">你的线路都还在</string>
+    <string name="lines_lost_body">选线路用的策略组被改成了自动，所以这里没有可选的线路。点下面的按钮恢复列表：Linker 仍会自动选线路，你也可以随时手动选。</string>
+    <string name="lines_lost_action">恢复线路列表</string>
     <string name="lines_no_match">没有符合筛选的线路。</string>
     <string name="lines_not_tested">还没测速</string>
     <string name="lines_clear">清除筛选</string>
