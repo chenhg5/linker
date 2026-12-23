@@ -710,7 +710,7 @@ func init() {
 		},
 		{
 			Noun: "node", Verb: "import", DryRun: true,
-			Summary: "add nodes from share links (vless/vmess/ss/trojan/hy2/tuic), base64 lists or Clash YAML",
+			Summary: "add nodes from share links (vless/vmess/ss/trojan/hy2/tuic), base64 lists, Clash YAML or sing-box JSON",
 			Flags: []FlagSpec{
 				{Name: "text", Kind: KindString, Usage: "links or YAML inline"},
 				{Name: "file", Kind: KindString, Usage: "file to read, - for stdin"},
@@ -2283,7 +2283,7 @@ func init() {
 			Aliases: []string{"subscription add"},
 			Flags: []FlagSpec{
 				{Name: "name", Kind: KindString, Required: true, Usage: "subscription name"},
-				{Name: "url", Kind: KindString, Usage: "subscription URL (base64 links or Clash YAML); - reads it from stdin; required unless --url-file"},
+				{Name: "url", Kind: KindString, Usage: "subscription URL (base64 links, Clash YAML or sing-box JSON); - reads it from stdin; required unless --url-file"},
 				urlFlags[0],
 				{Name: "filter", Kind: KindString, Usage: "keep nodes whose name matches this regex"},
 				{Name: "interval", Kind: KindString, Usage: "auto-update interval, e.g. 12h (default: the provider's suggestion, else 24h; 0 for manual)"},

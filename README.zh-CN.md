@@ -36,7 +36,7 @@ Linker 让桌面操作和 Agent 自动化共用同一个代理引擎。你可以
 | **用实测结果选线路** | 测量节点实际出口的国家和城市；自动选路参考真实下载速度，而非只看延迟。 |
 | **局域网设备网关** | 手机、电视、游戏机把网关和 DNS 设成这台电脑，所有 TCP 和 UDP 都走 Linker（[网关模式](docs/lan-devices.md#gateway-mode)；需要增强模式，只在可信网络开启）。 |
 | **多个代理端口** | 打开更多本地端口（[listener](docs/profile.md#listeners-and-sub-rules)），每个端口有自己的子规则表或线路，比如每个项目或设备一个端口。 |
-| **使用自己的配置** | 导入分享链接、订阅、Clash/mihomo 配置以及 Surge 配置（`.conf`）和模块（`.sgmodule`），管理规则订阅与可读的 YAML 配置文件。 |
+| **使用自己的配置** | 导入分享链接、订阅（base64、Clash、sing-box JSON）、Clash/mihomo 配置以及 Surge 配置（`.conf`）和模块（`.sgmodule`），管理规则订阅与可读的 YAML 配置文件。 |
 | **交给 Agent 操作** | 通过 CLI、本地 HTTP API、MCP 服务和可安装的 skill 操作同一引擎，支持结构化输出和修改预览。 |
 | **区分浏览器 Profile** | 可选的 Dia/Chromium 扩展把独立 Profile 固定到指定节点，在打开网站前检查连接。 |
 

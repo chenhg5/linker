@@ -36,6 +36,9 @@ func ParseSubscription(body []byte) (*ImportResult, error) {
 	if len(body) == 0 {
 		return nil, fmt.Errorf("subscription is empty")
 	}
+	if looksLikeSingBox(body) {
+		return parseSingBox(body)
+	}
 	if surgeconf.LooksLike(string(body)) {
 		return parseSurgeProxies(body)
 	}
@@ -46,7 +49,7 @@ func ParseSubscription(body []byte) (*ImportResult, error) {
 	if !strings.Contains(text, "://") {
 		dec, err := decodeB64(strings.Join(strings.Fields(text), ""))
 		if err != nil {
-			return nil, fmt.Errorf("subscription is neither share links, base64 nor Clash YAML")
+			return nil, fmt.Errorf("subscription is neither share links, base64, Clash YAML nor sing-box JSON")
 		}
 		text = string(dec)
 	}

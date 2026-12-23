@@ -1983,14 +1983,14 @@ func (s *Service) Nodes(secrets bool) (api.NodeList, error) {
 	return out, nil
 }
 
-// ImportNodes adds nodes from share links, base64 or Clash YAML to the
+// ImportNodes adds nodes from share links, base64, Clash YAML or sing-box JSON to the
 // profile and to the first select group.
 func (s *Service) ImportNodes(req api.ImportRequest) (api.ImportResult, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	parsed, err := node.ParseSubscription([]byte(req.Text))
 	if err != nil {
-		return api.ImportResult{}, errorf(api.CodeBadRequest, "pass share links (vless://, vmess://, ss://, trojan://, hy2://, tuic://), base64 of them, or Clash YAML", "%v", err)
+		return api.ImportResult{}, errorf(api.CodeBadRequest, "pass share links (vless://, vmess://, ss://, trojan://, hy2://, tuic://), base64 of them, Clash YAML or sing-box JSON", "%v", err)
 	}
 	p := s.prof.Clone()
 	taken := map[string]bool{profile.PolicyDirect: true, profile.PolicyReject: true}

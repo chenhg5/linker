@@ -30,7 +30,7 @@ export function lineName(status: Status | undefined, member: string, auto: strin
   return status?.nicknames?.[member] || member;
 }
 
-const formats: Record<string, string> = { "uri-list": "imp.fmt.links", base64: "imp.fmt.base64", clash: "imp.fmt.clash", surge: "imp.fmt.surge" };
+const formats: Record<string, string> = { "uri-list": "imp.fmt.links", base64: "imp.fmt.base64", clash: "imp.fmt.clash", singbox: "imp.fmt.singbox", surge: "imp.fmt.surge" };
 
 export function ImportDialog({ onClose, onDone, onSubscribe }: { onClose: () => void; onDone: () => void; onSubscribe?: (url: string) => void }) {
   const toast = useToast();
