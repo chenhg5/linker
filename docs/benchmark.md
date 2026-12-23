@@ -141,6 +141,14 @@ On Windows, `go run ./scripts/bench` needs Go; or build it once with `go build -
 go run ./scripts/bench compare --baseline scripts/bench/baseline.json --result results.json
 ```
 
-which fails when a gated number's median is more than 15% worse than the baseline's, and also worse by more than that number's floor (so a few hundredths of a millisecond on a shared runner do not fail it), or when a test failed. The gated numbers, with their floors, are marked `gate` in `metrics` in [report.go](../scripts/bench/report.go): cold start, idle memory, throughput as a share of direct (which takes out most of the difference between runner machines), peak memory, CPU at 200 Mbit/s, added p50 latency, new connections as a share of direct, the server-speaks-first time, and reload time.
+which fails when a gated number's median is more than 15% worse than the baseline's, and also worse by more than that number's floor (so a few hundredths of a millisecond on a shared runner do not fail it), or when a test failed. The gated numbers, with their floors, are marked `gate` in `metrics` in [report.go](../scripts/bench/report.go): cold start, idle memory, throughput as a share of direct, peak memory, CPU at 200 Mbit/s, added p50 latency, new connections as a share of direct, the server-speaks-first time, and reload time.
 
-The baseline is the `results.json` of a run on GitHub's runners (the artifact `bench-results`), not of a developer's machine. To take a new one, after a change that moves the numbers on purpose, run the workflow by hand and commit its `results.json` as `scripts/bench/baseline.json`.
+GitHub's hosted runners are not all the same machine, and the numbers differ more between them than between two runs of the same Linker. On the same code, an Intel Xeon 8370C runner measured 2.5 ms added latency and 69% of direct UDP, and an AMD EPYC 7763 runner measured 4.3 ms and 23%. So `scripts/bench/baseline.json` holds one baseline per kind of machine (CPU model and number of CPUs), and a run is compared only with the baseline of its own kind. On a kind with no baseline it compares nothing and says so in the job summary.
+
+Each baseline is the `results.json` of a run on GitHub's runners (the artifact `bench-results`), not of a developer's machine. To add one for a new kind of runner, or to replace one after a change that moves the numbers on purpose, run the workflow by hand, download its `results.json`, and run
+
+```bash
+go run ./scripts/bench compare --update --result results.json
+```
+
+which stores it under its kind of machine (Linker's column and the direct reference, without the raw request times). Then commit `scripts/bench/baseline.json`.

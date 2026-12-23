@@ -305,31 +305,87 @@ func (r *results) markdown() string {
 // cmdCompare checks a result against the stored baseline: it fails when a
 // gated metric's median is more than the tolerance worse (and worse by
 // more than the metric's floor).
+// baselineFile holds one baseline per kind of machine: hosted CI runners
+// come with different CPUs, and the numbers differ more between those
+// than between two runs of the same Linker.
+type baselineFile struct {
+	Note     string              `json:"note,omitempty"`
+	Machines map[string]*results `json:"machines"`
+}
+
+// machineKind is the part of meta.machine that picks the baseline: the
+// CPU model and the number of CPUs.
+func machineKind(machine string) string {
+	f := strings.SplitN(machine, ", ", 3)
+	if len(f) < 2 {
+		return machine
+	}
+	return f[0] + ", " + f[1]
+}
+
 func cmdCompare(args []string) error {
 	fs := flag.NewFlagSet("compare", flag.ContinueOnError)
-	base := fs.String("baseline", "scripts/bench/baseline.json", "baseline (results.json of an earlier run)")
+	base := fs.String("baseline", "scripts/bench/baseline.json", "baselines, one per kind of machine")
 	cur := fs.String("result", "", "this run's results.json")
 	client := fs.String("client", "linker", "the column to check")
 	tol := fs.Float64("tolerance", 0.15, "allowed relative worsening")
+	update := fs.Bool("update", false, "store the result as the baseline for its kind of machine instead of comparing")
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	load := func(p string) (*results, error) {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return nil, err
+	var bf baselineFile
+	if b, err := os.ReadFile(*base); err == nil {
+		if err := json.Unmarshal(b, &bf); err != nil {
+			return fmt.Errorf("baseline: %v", err)
 		}
-		var r results
-		return &r, json.Unmarshal(b, &r)
-	}
-	br, err := load(*base)
-	if err != nil {
+	} else if !*update || !os.IsNotExist(err) {
 		return fmt.Errorf("baseline: %v", err)
 	}
-	cr, err := load(*cur)
+	b, err := os.ReadFile(*cur)
 	if err != nil {
 		return fmt.Errorf("result: %v", err)
 	}
+	var cr results
+	if err := json.Unmarshal(b, &cr); err != nil {
+		return fmt.Errorf("result: %v", err)
+	}
+	kind := machineKind(cr.Meta.Machine)
+	if *update {
+		if cr.Clients[*client] == nil {
+			return fmt.Errorf("no %s column in the result", *client)
+		}
+		for name, c := range cr.Clients {
+			c.Raw = nil // the request times: large, and not compared
+			if name != *client && name != "direct" {
+				delete(cr.Clients, name)
+			}
+		}
+		if bf.Machines == nil {
+			bf.Machines = map[string]*results{}
+		}
+		bf.Machines[kind] = &cr
+		out, err := json.MarshalIndent(bf, "", " ")
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(*base, append(out, '\n'), 0o644); err != nil {
+			return err
+		}
+		fmt.Printf("Stored as the baseline for %s in %s.\n", kind, *base)
+		return nil
+	}
+	br := bf.Machines[kind]
+	if br == nil {
+		known := make([]string, 0, len(bf.Machines))
+		for k := range bf.Machines {
+			known = append(known, k)
+		}
+		sort.Strings(known)
+		fmt.Printf("No baseline for this kind of machine (%s); nothing compared. Baselines: %s.\n"+
+			"To add one: bench compare --update --result results.json, then commit %s.\n", kind, strings.Join(known, "; "), *base)
+		return nil
+	}
+	fmt.Printf("Machine: %s.\n\n", kind)
 	bc, cc := br.Clients[*client], cr.Clients[*client]
 	if bc == nil || cc == nil {
 		return fmt.Errorf("no %s column in the baseline or the result", *client)

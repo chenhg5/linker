@@ -2,8 +2,9 @@ name: Benchmark
 
 # The quick benchmark set for Linker alone (scripts/bench, docs/benchmark.md),
 # weekly, checked against scripts/bench/baseline.json: the job fails when a
-# gated number is more than 15% worse. Changes to the benchmark itself run it
-# too, so a new baseline can be taken from that run's artifact.
+# gated number is more than 15% worse than the baseline for the runner's kind
+# of machine (runners differ more than runs do). Changes to the benchmark
+# itself run it too, so a new baseline can be taken from that run's artifact.
 on:
   schedule:
     - cron: '41 4 * * 1' # Mondays
@@ -48,7 +49,7 @@ jobs:
       - name: Compare with the baseline
         run: |
           if [ ! -f scripts/bench/baseline.json ]; then
-            echo "No baseline yet: nothing to compare." | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "No baselines yet: nothing to compare." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
           set -o pipefail

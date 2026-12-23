@@ -38,3 +38,10 @@ func TestSingboxVariants(t *testing.T) {
 		}
 	}
 }
+
+func TestMachineKind(t *testing.T) {
+	got := machineKind("AMD EPYC 7763 64-Core Processor, 4 CPUs, 16 GiB, Linux 7.0.0-1024-azure")
+	if got != "AMD EPYC 7763 64-Core Processor, 4 CPUs" {
+		t.Fatal(got)
+	}
+}
