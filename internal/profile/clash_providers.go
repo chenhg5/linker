@@ -14,8 +14,9 @@ import (
 // subscriptions: those with an http(s) URL, so their lines follow the
 // provider as they do in Clash instead of a copy that goes stale. The
 // result maps each imported provider's name to its subscription; the
-// rest are reported.
-func clashProviders(pp map[string]map[string]any) ([]Subscription, []ImportWarning) {
+// rest are reported. A provider is downloaded with its header's
+// User-Agent, else globalUA (the config's global-ua), as mihomo does.
+func clashProviders(pp map[string]map[string]any, globalUA string) ([]Subscription, []ImportWarning) {
 	var subs []Subscription
 	var warns []ImportWarning
 	for _, name := range slices.Sorted(maps.Keys(pp)) {
@@ -49,8 +50,17 @@ func clashProviders(pp map[string]map[string]any) ([]Subscription, []ImportWarni
 		if t, ok := p["exclude-type"]; ok && fmt.Sprint(t) != "" {
 			warns = append(warns, ImportWarning{Item: item, Reason: "exclude-type is not imported: lines of every type are kept"})
 		}
-		if _, ok := p["header"]; ok {
-			warns = append(warns, ImportWarning{Item: item, Reason: "custom request headers are not imported; Linker asks with its own"})
+		ua, others := clashHeaderUA(p["header"])
+		if ua == "" {
+			ua = strings.TrimSpace(globalUA)
+		}
+		if err := CheckUserAgent(ua); err != nil {
+			warns = append(warns, ImportWarning{Item: item, Reason: err.Error() + "; Linker's own is sent"})
+			ua = ""
+		}
+		sub.UserAgent = ua
+		if len(others) > 0 {
+			warns = append(warns, ImportWarning{Item: item, Reason: "request headers other than User-Agent are not imported: " + strings.Join(others, ", ")})
 		}
 		if ov, ok := p["override"].(map[string]any); ok {
 			rename, ow := clashOverride(ov)
@@ -62,6 +72,27 @@ func clashProviders(pp map[string]map[string]any) ([]Subscription, []ImportWarni
 		subs = append(subs, sub)
 	}
 	return subs, warns
+}
+
+// clashHeaderUA reads a provider's header map (mihomo: each name to a list
+// of values): the first User-Agent, and the other names, sorted.
+func clashHeaderUA(v any) (ua string, others []string) {
+	h, _ := v.(map[string]any)
+	for _, k := range slices.Sorted(maps.Keys(h)) {
+		if !strings.EqualFold(k, "User-Agent") {
+			others = append(others, k)
+			continue
+		}
+		switch x := h[k].(type) {
+		case string:
+			ua = x
+		case []any:
+			if len(x) > 0 {
+				ua = fmt.Sprint(x[0])
+			}
+		}
+	}
+	return strings.TrimSpace(ua), others
 }
 
 // clashInterval is a provider's interval (seconds) as a duration; none:

@@ -83,10 +83,13 @@ type ClashConfig struct {
 	Mode string `yaml:"mode"`
 	// GlobalClientFingerprint is the uTLS fingerprint of vmess, vless and
 	// trojan proxies that set no client-fingerprint (mihomo).
-	GlobalClientFingerprint string           `yaml:"global-client-fingerprint"`
-	Proxies                 []ClashProxy     `yaml:"proxies"`
-	ProxyGroups             []map[string]any `yaml:"proxy-groups"`
-	Rules                   []string         `yaml:"rules"`
+	GlobalClientFingerprint string `yaml:"global-client-fingerprint"`
+	// GlobalUA is the User-Agent mihomo downloads providers with when
+	// their header sets none.
+	GlobalUA    string           `yaml:"global-ua"`
+	Proxies     []ClashProxy     `yaml:"proxies"`
+	ProxyGroups []map[string]any `yaml:"proxy-groups"`
+	Rules       []string         `yaml:"rules"`
 	// ProxyProviders are remote line lists that groups take with use:.
 	ProxyProviders map[string]map[string]any `yaml:"proxy-providers"`
 	// RuleProviders are remote rule lists that RULE-SET rules name.

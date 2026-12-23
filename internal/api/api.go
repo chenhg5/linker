@@ -583,7 +583,9 @@ type SubscriptionSet struct {
 	Exclude  *string               `json:"exclude,omitempty"`
 	Rename   *[]profile.RenameRule `json:"rename,omitempty"`
 	Flag     *bool                 `json:"flag,omitempty"`
-	DryRun   bool                  `json:"dry_run,omitempty"`
+	// UserAgent sent when downloading it; "" goes back to Linker's.
+	UserAgent *string `json:"user_agent,omitempty"`
+	DryRun    bool    `json:"dry_run,omitempty"`
 }
 
 // SubscriptionPreview is POST /v1/subscriptions/preview: the cached nodes

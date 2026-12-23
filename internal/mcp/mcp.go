@@ -138,6 +138,7 @@ func subEditSchema() map[string]any {
 		"rename": map[string]any{"type": "array", "description": "regex renames in order; replace may use $1",
 			"items": map[string]any{"type": "object", "properties": map[string]any{"pattern": str("regex"), "replace": str("replacement")}, "required": []string{"pattern"}}},
 		"flag": boolean("put the country flag before names"), "dry_run": boolean("validate only (set_subscription)"),
+		"user_agent": str("User-Agent sent when downloading it (set_subscription), for providers that answer only some clients; \"\" for Linker's own"),
 	}, "name")
 }
 
@@ -377,7 +378,8 @@ var tools = []tool{
 		InputSchema: schema(map[string]any{
 			"name": str("a short name"), "url": str("subscription URL"), "update": boolean("fetch now"), "group": str("add its nodes to this group"),
 			"interval": str("e.g. 12h; \"0\" for manual"), "filter": str("keep node names matching this regex"), "exclude": str("drop node names matching this regex"),
-			"dry_run": boolean("validate only"),
+			"user_agent": str("User-Agent sent when downloading it, only for providers that answer only some clients (default: Linker's own)"),
+			"dry_run":    boolean("validate only"),
 		}, "name", "url"), Annotations: changes, call: post("/v1/subscriptions/add")},
 	{Name: "remove_subscription", Description: "Remove subscriptions and their nodes (names). Groups stop using them; rules or chains that name their nodes make the change fail with the reason.",
 		InputSchema: schema(map[string]any{"names": strs("subscription names"), "if_exists": boolean("nothing to remove is not an error (changed false)"), "dry_run": boolean("validate only")}, "names"), Annotations: destructive, call: ifExists(post("/v1/subscriptions/remove"))},
