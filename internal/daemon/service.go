@@ -803,6 +803,11 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	// (Resolved.Gone), but the person should know.
 	res.Warnings = append(res.Warnings, goneWarnings(r.Gone)...)
 	for _, k := range slices.Sorted(maps.Keys(p.Extra)) {
+		if k == "global-ua" || k == "global_ua" {
+			// Clash's; Linker keeps a User-Agent per subscription.
+			res.Warnings = append(res.Warnings, fmt.Sprintf("unknown profile key %q: ignored; set user_agent on the subscription instead (linker sub set --name <name> --user-agent ...)", k))
+			continue
+		}
 		res.Warnings = append(res.Warnings, fmt.Sprintf("unknown profile key %q: ignored (a typo, or a setting of a newer Linker; it is kept when the profile is saved)", k))
 	}
 	cfg := res.JSON()
@@ -2554,6 +2559,11 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	if u, err := url.Parse(req.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return api.Change{}, errorf(api.CodeBadRequest, "", "url must be http or https")
 	}
+	ua, err := checkUA(req.UserAgent)
+	if err != nil {
+		return api.Change{}, err
+	}
+	req.UserAgent = ua
 	explicit := req.Interval != ""
 	if explicit {
 		iv, err := normInterval(req.Interval)
@@ -2667,14 +2677,24 @@ func (s *Service) RemoveSubscription(req api.NamesRequest) (api.Change, error) {
 // subscriptionUA asks providers for Clash YAML, which carries the most detail.
 var subscriptionUA = "Linker/" + version.Version + " clash.meta"
 
+// subUA is the User-Agent a subscription is downloaded with: its own, else
+// Linker's.
+func subUA(sub profile.Subscription) string {
+	if sub.UserAgent != "" {
+		return sub.UserAgent
+	}
+	return subscriptionUA
+}
+
 func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCache, error) {
-	body, hdr, err := s.downloadHeader(ctx, sub.URL, s.http)
+	ua := subUA(sub)
+	body, hdr, err := s.downloadHeader(ctx, sub.URL, ua, s.http)
 	if err != nil && s.core.Running() {
 		// Retry through Linker's own proxy, for providers blocked locally.
 		if host, port, perr := s.listenHostPort(); perr == nil {
 			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
 			via := &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
-			body, hdr, err = s.downloadHeader(ctx, sub.URL, via)
+			body, hdr, err = s.downloadHeader(ctx, sub.URL, ua, via)
 		}
 	}
 	if err != nil {
@@ -2698,18 +2718,20 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 	return c, nil
 }
 
+// download fetches u with Linker's User-Agent.
 func (s *Service) download(ctx context.Context, u string, client *http.Client) ([]byte, error) {
-	b, _, err := s.downloadHeader(ctx, u, client)
+	b, _, err := s.downloadHeader(ctx, u, subscriptionUA, client)
 	return b, err
 }
 
-// downloadHeader is download that also returns the response headers.
-func (s *Service) downloadHeader(ctx context.Context, u string, client *http.Client) ([]byte, http.Header, error) {
+// downloadHeader fetches u with the User-Agent ua and also returns the
+// response headers.
+func (s *Service) downloadHeader(ctx context.Context, u, ua string, client *http.Client) ([]byte, http.Header, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err != nil {
 		return nil, nil, err
 	}
-	req.Header.Set("User-Agent", subscriptionUA)
+	req.Header.Set("User-Agent", ua)
 	resp, err := client.Do(req)
 	if err != nil {
 		return nil, nil, err

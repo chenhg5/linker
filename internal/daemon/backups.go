@@ -547,8 +547,8 @@ func (s *Service) fetchPreviewSubscriptionsLocked(ctx context.Context, p *profil
 		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		for _, sub := range todo {
-			// download reads only its explicit arguments and the fixed User-Agent.
-			body, err := s.download(ctx, sub.URL, client)
+			// downloadHeader reads only its explicit arguments.
+			body, _, err := s.downloadHeader(ctx, sub.URL, subUA(sub), client)
 			if err != nil {
 				issues = append(issues, "subscription unavailable: "+sub.Name)
 				continue

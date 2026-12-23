@@ -2684,6 +2684,59 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: a User-Agent set in the edit dialog is sent on the next download; emptying it goes back to Linker's", async () => {
+      const body = lines(["UA HK 1"], 25400);
+      const seen = [];
+      const srv = http.createServer((req, res) => (seen.push(req.headers["user-agent"]), res.end(body)));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const sub = async () => (await api("GET", "/v1/subscriptions")).find((x) => x.name === "Smoke UA");
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke UA", url: `http://127.0.0.1:${srv.address().port}/sub`, update: true });
+        if (!/^Linker\//.test(seen.at(-1) || "")) throw new Error(`added with ${seen.at(-1)}`);
+        await go("subscriptions");
+        await page.getByRole("button", { name: "Edit Smoke UA" }).click();
+        const dialog = page.locator("[role=dialog]", { hasText: "Edit Smoke UA" });
+        const field = dialog.locator("[data-sub-ua]");
+        await field.waitFor();
+        if ((await field.inputValue()) !== "" || (await field.getAttribute("placeholder")) !== "leave empty for Linker's own") throw new Error("the field is not empty with its hint");
+        await field.fill("clash-verge/v2.6.0");
+        const n = seen.length;
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await until(async () => (await sub())?.user_agent === "clash-verge/v2.6.0", "saved");
+        // Saving a new User-Agent downloads the subscription with it.
+        await until(async () => seen.length > n && seen.at(-1) === "clash-verge/v2.6.0", "downloaded with the new User-Agent");
+        // For review by eye: the dialog with a User-Agent, light and dark,
+        // both widths; nothing scrolls sideways.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `subscription user agent ${theme} ${width}`);
+            try {
+              await shot.page.evaluate(() => (location.hash = "subscriptions"));
+              await shot.page.reload();
+              await shot.page.getByRole("button", { name: "Edit Smoke UA" }).click();
+              const d = shot.page.locator("[role=dialog]", { hasText: "Edit Smoke UA" });
+              await d.locator("[data-sub-ua]").waitFor();
+              await sleep(300);
+              if ((await d.locator("[data-sub-ua]").inputValue()) !== "clash-verge/v2.6.0") throw new Error("the dialog does not show the saved User-Agent");
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await shot.page.screenshot({ path: path.join(shots, `subscription-user-agent-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        // Emptied: Linker's own again.
+        await page.getByRole("button", { name: "Edit Smoke UA" }).click();
+        await field.fill("");
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await until(async () => !(await sub())?.user_agent, "cleared");
+        await until(async () => /^Linker\//.test(seen.at(-1) || ""), "downloaded with Linker's own again");
+      } finally {
+        if (await sub()) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke UA"] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Overrides elsewhere: Lines and Policy groups tag added and changed nodes; Rules lists override rules read only in place, struck-through deletions; Edit opens the override", async () => {
       const body = lines(["Mark HK 1", "Mark JP 1"], 25100);
       const srv = http.createServer((_, res) => res.end(body));

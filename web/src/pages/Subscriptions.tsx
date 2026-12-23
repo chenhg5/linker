@@ -224,9 +224,11 @@ export default function Subscriptions() {
         <SubscriptionEditor
           sub={editing}
           onClose={() => setEditing(undefined)}
-          onDone={() => {
+          onDone={(refetch) => {
             setEditing(undefined);
             changed();
+            // A new User-Agent: download it with that one now.
+            if (refetch) void update(refetch);
           }}
         />
       )}
