@@ -469,7 +469,7 @@ private fun AutoItem(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = if (onClick == null) 2 else 1, overflow = TextOverflow.Ellipsis)
             }
             trailing(on)
         }

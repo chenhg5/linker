@@ -788,8 +788,13 @@ adb shell am force-stop $PKG
 adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"
 grep -q "inbound connection" "$T/ss.log" && ok "the node saw connections" || bad "the node saw no connection"
 # Android 11+ forbids apps netlink; the app's process (the daemon) must not
-# keep trying (the VPN process's lines say ":vpn").
-denied=$(grep "netlink_route_socket" "$T/logcat.txt" | grep "app=$PKG" | grep -vc "android:vpn")
+# keep trying. The VPN process may. A line names the thread, not always the
+# process, so the VPN process is told by its pid: "android:vpn(PID)".
+vpn_pids=$(grep -o "android:vpn( *[0-9]*)" "$T/logcat.txt" | tr -dc '0-9\n' | sort -u | tr '\n' ' ')
+denied=$(grep "netlink_route_socket" "$T/logcat.txt" | grep "app=$PKG" | awk -v pids="$vpn_pids" '
+	BEGIN { n = split(pids, p, " "); for (i = 1; i <= n; i++) vpn[p[i]] = 1 }
+	match($0, /\( *[0-9]+\)/) { pid = substr($0, RSTART + 1, RLENGTH - 2); gsub(/ /, "", pid); if (!(pid in vpn)) c++ }
+	END { print c + 0 }')
 [ "$denied" -eq 0 ] && ok "the app process does not use netlink" || bad "the app process used netlink $denied times"
 
 echo "RESULT pass=$pass fail=$fail (logs and screenshots: $T)"

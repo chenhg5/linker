@@ -631,7 +631,7 @@ private struct ChoiceRow: View {
                 .background(Palette.fg.opacity(0.06), in: Circle())
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.lkBodyEmphasis).foregroundStyle(Palette.fg).lineLimit(1)
-                Text(detail).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(detail).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(add == nil ? 1 : 2)
             }
             Spacer(minLength: 0)
         }
