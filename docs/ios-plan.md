@@ -301,7 +301,7 @@ Makefile                   ios-framework (gomobile bind), ios-build (xcodebuild,
 **Xcode project**
 - `xcodegen` generates the project.
 
-### CI: a new `ios` job on `macos-latest`
+### CI: a new `ios` job on a hosted Mac (`macos-15-intel` since 2026-12)
 
 - It builds the xcframework.
 - It runs `xcodebuild build` for the simulator with `CODE_SIGNING_ALLOWED=NO`.
