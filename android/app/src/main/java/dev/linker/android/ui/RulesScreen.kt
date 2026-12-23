@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -169,6 +170,8 @@ private fun sourceLabel(source: String): String = when (source) {
 fun ModulesScreen(state: AppState, onBack: () -> Unit) {
     var modules by remember { mutableStateOf<List<Module>?>(null) }
     var open by rememberSaveable { mutableStateOf<String?>(null) }
+    // Before the module's page takes the screen: Back keeps the place.
+    val list = rememberLazyListState()
     LaunchedEffect(Unit) { modules = state.modules() ?: emptyList() }
 
     val shown = open?.let { name -> modules?.firstOrNull { it.name == name } }
@@ -176,7 +179,7 @@ fun ModulesScreen(state: AppState, onBack: () -> Unit) {
         ModuleScreen(shown) { open = null }
         return
     }
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp)) {
+    LazyColumn(state = list, contentPadding = PaddingValues(bottom = 24.dp)) {
         item { PageTitle(stringResource(R.string.mod_title), onBack) }
         val all = modules
         when {

@@ -244,6 +244,14 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 		python3 "$HERE/ui.py" has "On backup" && ok "Policy groups: the fallback group says it is on its backup" || bad "Policy groups: On backup missing"
 		shot 4-policy-fallback
 		adb shell input keyevent KEYCODE_BACK; sleep 2
+		# Back lands where the list was, at the groups under the lines, not
+		# at the top (V2EX #214).
+		if python3 "$HERE/ui.py" has Backup && ! python3 "$HERE/ui.py" has "On backup"; then
+			ok "Policy groups: Back keeps the place in Lines"
+		else
+			bad "Policy groups: Back scrolled Lines away"
+			shot 4-policy-back
+		fi
 	else
 		bad "Policy groups: no Backup group under the lines"
 	fi
@@ -265,6 +273,9 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 			python3 "$HERE/ui.py" has Requests && break
 			adb shell input swipe 540 1600 540 900 300; sleep 1
 		done
+		# Whether Settings was scrolled to reach it: Back must return there.
+		settings_top=no
+		python3 "$HERE/ui.py" has SUBSCRIPTIONS && settings_top=yes
 		python3 "$HERE/ui.py" tap Requests && sleep 3
 	}
 	if open_requests; then
@@ -308,9 +319,21 @@ if python3 "$HERE/ui.py" tap Lines && sleep 2 && python3 "$HERE/ui.py" tap "Test
 		else
 			bad "Requests: details"
 		fi
-		# Back to Settings (the page has Back, as a subpage), at its top.
+		# Back to Settings (the page has Back, as a subpage), where it was:
+		# at the Advanced rows, not the top (V2EX #214).
 		adb shell input keyevent KEYCODE_BACK; sleep 2
-		python3 "$HERE/ui.py" has SUBSCRIPTIONS && ok "Requests: Back returns to Settings" || bad "Requests: Back"
+		# Off the Requests page (no search), with its row in view again.
+		if ! python3 "$HERE/ui.py" has "Search (-word excludes)" && python3 "$HERE/ui.py" has Requests; then
+			ok "Requests: Back returns to Settings"
+		else
+			bad "Requests: Back"
+		fi
+		if [ "$settings_top" = yes ] || ! python3 "$HERE/ui.py" has SUBSCRIPTIONS; then
+			ok "Requests: Back keeps the place in Settings"
+		else
+			bad "Requests: Back scrolled Settings to the top"
+			shot 6-settings-back
+		fi
 	else
 		bad "Requests: page"
 	fi

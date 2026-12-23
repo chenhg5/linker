@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -98,6 +99,8 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
     var tab by rememberSaveable { mutableStateOf(Tab.Home) }
     // A policy group's page, opened from the Lines tab.
     var openGroup by rememberSaveable { mutableStateOf<String?>(null) }
+    // The Lines list's place, kept while a group's page shows (V2EX #214).
+    val linesList = rememberLazyListState()
     val denied = stringResource(R.string.vpn_permission_denied)
     val autoName = stringResource(R.string.lines_auto_name)
     val autoAdded = stringResource(R.string.lines_auto_added)
@@ -245,6 +248,7 @@ private fun App(state: AppState, labels: AppLabels, mode: ThemeMode, onMode: (Th
                                 }
                             },
                             onOpenGroup = { openGroup = it },
+                            list = linesList,
                         )
                     }
                     Tab.Apps -> AppsScreen(state, labels)

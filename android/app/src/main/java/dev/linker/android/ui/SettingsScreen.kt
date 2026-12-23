@@ -87,6 +87,9 @@ fun SettingsScreen(
     var adding by remember { mutableStateOf<AddLines?>(null) }
     // A read-only subpage: rules or modules.
     var page by rememberSaveable { mutableStateOf<String?>(null) }
+    // Remembered before a subpage takes the screen, so Back returns to the
+    // row the person left from, not to the top (V2EX #214).
+    val scroll = rememberScrollState()
     when (page) {
         "rules" -> return RulesScreen(state) { page = null }
         "modules" -> return ModulesScreen(state) { page = null }
@@ -99,7 +102,7 @@ fun SettingsScreen(
     LaunchedEffect(Unit) { state.refreshSubscriptions() }
 
     Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(bottom = 24.dp),
+        Modifier.verticalScroll(scroll).padding(bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         PageHeader(stringResource(R.string.nav_settings))
