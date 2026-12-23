@@ -30,6 +30,7 @@ export function ProfileImportPreview({ result, override, onOverride }: { result:
       <div className="mt-2 space-y-0.5 text-muted">
         <div className="font-medium text-fg">{t("clash.replaces", { p: result.replaces.proxies, g: result.replaces.groups, r: result.replaces.rules })}</div>
         <div>{t("clash.keeps")}</div>
+        {!!result.in_subscription?.length && <div data-in-subscription>{t("imp.inSub", { n: result.in_subscription.length })}</div>}
         {!!result.subscriptions_added?.length && <div>{t("clash.subsAdded", { subs: result.subscriptions_added.join(", ") })}</div>}
         {!!result.subscriptions_join?.length && <div>{t("clash.subsJoin", { subs: result.subscriptions_join.join(", "), group: result.main_group ?? "" })}</div>}
         <div>{t("clash.restorePoint")}</div>

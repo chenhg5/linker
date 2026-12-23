@@ -2629,6 +2629,99 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Lines: hand-added copies of a subscription's lines show once, under the subscription, with a notice; removing them keeps the choice and Undo brings them back", async () => {
+      const names = ["Dup HK 1", "Dup JP 1"];
+      const srv = http.createServer((_, res) => res.end(lines(names, 25300)));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const saved = await api("GET", "/v1/profile?secrets=true");
+      // Each wait says where it stopped, with what the daemon lists then.
+      const dupState = async () => JSON.stringify((await api("GET", "/v1/nodes")).nodes.filter((n) => n.name.includes("Dup")).map((n) => [n.name, n.source, n.same_as]));
+      const wait = async (loc, what, opts = {}) => {
+        try {
+          await loc.waitFor({ timeout: 10000, ...opts });
+        } catch {
+          throw new Error(`${what}: not seen; nodes ${await dupState()}`);
+        }
+      };
+      try {
+        await api("POST", "/v1/subscriptions/add", { name: "Smoke Dup", url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        // The profile Glenn had: the same lines also in the profile (as a
+        // whole-config import from another app once wrote them), named in
+        // the main group.
+        const cur = await api("GET", "/v1/profile?secrets=true");
+        const copies = names.map((n, i) => `{name: ${n}, type: shadowsocks, server: 127.0.0.1, port: ${25300 + i}, method: aes-128-gcm, password: ui-smoke}`);
+        const yaml = cur.yaml
+          .replace(/^proxies:\n( *)- /m, (_, ind) => `proxies:\n${copies.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `)
+          .replace(/(- name: Proxy\n[\s\S]*?proxies:\n)( *)- /, (_, head, ind) => `${head}${names.map((n) => `${ind}- ${n}\n`).join("")}${ind}- `);
+        await api("PUT", "/v1/profile", { revision: cur.revision, yaml });
+        const nodes = (await api("GET", "/v1/nodes")).nodes;
+        if (nodes.find((n) => n.name === "Dup HK 1")?.same_as !== "Smoke Dup/Dup HK 1") throw new Error(`same_as: ${JSON.stringify(nodes.filter((n) => n.name.includes("Dup")))}`);
+        await api("POST", "/v1/groups/select", { group: "Proxy", member: "Smoke Dup/Dup JP 1" });
+
+        await go("locations");
+        const notice = page.locator("main [data-dup-lines]");
+        await wait(notice, "the notice");
+        if ((await notice.getAttribute("data-dup-lines")) !== "2" || !(await notice.innerText()).includes("2 lines you added by hand are identical to lines in your subscriptions.")) throw new Error(`notice: ${await notice.innerText()}`);
+        // One row per line: the hand-added copy of HK, the chosen
+        // subscription copy of JP; both under the subscription.
+        await wait(page.locator('main [data-line="Dup HK 1"]'), "the HK row");
+        const counts = await Promise.all(["Dup HK 1", "Smoke Dup/Dup HK 1", "Dup JP 1", "Smoke Dup/Dup JP 1"].map((n) => page.locator(`main [data-line="${n}"]`).count()));
+        if (counts.join() !== "1,0,0,1") throw new Error(`rows: ${counts}`);
+        for (const n of ["Dup HK 1", "Smoke Dup/Dup JP 1"]) {
+          const text = await page.locator(`main [data-line="${n}"]`).innerText();
+          if (!text.includes("Smoke Dup") || text.includes("Added by hand")) throw new Error(`${n} row: ${text}`);
+        }
+        // For review by eye: the notice and the confirmation, light and
+        // dark, both widths; nothing scrolls sideways.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `duplicate lines ${theme} ${width}`);
+            try {
+              // The app reads the page from the address when it loads.
+              await shot.page.evaluate(() => (location.hash = "locations"));
+              await shot.page.reload();
+              const n = shot.page.locator("main [data-dup-lines]");
+              await wait(n, `the notice (${theme} ${width})`);
+              await sleep(400); // the page first scrolls to the line in use
+              await n.scrollIntoViewIfNeeded();
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`Lines ${theme} ${width}px: ${found.join("; ")}`);
+              await shot.page.screenshot({ path: path.join(shots, `lines-dup-notice-${theme}-${width}.png`) });
+              await n.locator("[data-dedupe]").click();
+              await wait(shot.page.getByRole("dialog", { name: "Remove 2 hand-added copies?" }), `the dialog (${theme} ${width})`);
+              await sleep(200);
+              await shot.page.screenshot({ path: path.join(shots, `lines-dup-confirm-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+
+        await notice.locator("[data-dedupe]").click();
+        const dlg = page.getByRole("dialog", { name: "Remove 2 hand-added copies?" });
+        await wait(dlg, "the dialog");
+        await dlg.locator("[data-dedupe-confirm]").click();
+        await wait(dlg, "the dialog closing", { state: "detached" });
+        await wait(page.getByText("Removed 2 hand-added lines that a subscription also has").first(), "the toast");
+        await wait(notice, "the notice going", { state: "detached" });
+        await wait(page.locator('main [data-line="Dup HK 1"]'), "the HK row after");
+        const after = (await api("GET", "/v1/nodes")).nodes.filter((n) => n.name.includes("Dup"));
+        if (after.map((n) => `${n.name}:${n.source}`).sort().join() !== "Dup HK 1:subscription:Smoke Dup,Dup JP 1:subscription:Smoke Dup") throw new Error(`after: ${JSON.stringify(after)}`);
+        const sel = (await api("GET", "/v1/groups")).find((g) => g.name === "Proxy")?.selected;
+        if (sel !== "Dup JP 1") throw new Error(`selection: ${sel}`);
+        await page.screenshot({ path: path.join(shots, "lines-dup-removed-light.png") });
+
+        // Undo: the copies are back.
+        await page.getByRole("button", { name: "Undo" }).click();
+        await wait(page.getByText(/^Restored the recovery point of /).first(), "the undo toast");
+        await wait(notice, "the notice after Undo");
+      } finally {
+        const now = await api("GET", "/v1/profile");
+        await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === "Smoke Dup")) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Dup"] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Sites › Where do these sites go now: the last result loads, a check shows each site's line, rule, status and hints, and fits at two widths", async () => {
       const last = await api("GET", "/v1/route/check");
       if (!Array.isArray(last.results) || last.sites.length !== 7) throw new Error(`GET /v1/route/check: ${JSON.stringify(last)}`);
