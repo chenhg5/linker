@@ -188,6 +188,12 @@ type Options struct {
 	// LANGateway, in enhanced mode on a computer, serves LAN devices that
 	// use this computer as their gateway (see LANGateway).
 	LANGateway *LANGateway
+	// Self are the paths of Linker's own executable (the app or the
+	// daemon, the CLI is the same file). With IPv6 off in enhanced mode
+	// its own connections are not refused: IPv6 off is for the apps, and
+	// Linker's own downloads (a subscription, an update, a rule list) go
+	// by the rules as before (V2EX #210).
+	Self []string
 }
 
 // Result is the compiled config plus notes about approximations.
@@ -1980,6 +1986,11 @@ func (c *compiler) ipv6Reject(extra ...obj) obj {
 	sub := []any{obj{"ip_version": 6}, obj{"ip_is_private": true, "invert": true}}
 	for _, e := range extra {
 		sub = append(sub, e)
+	}
+	// Linker's own connections: only enhanced mode names the process
+	// (find_process); through the proxy port they are never captured.
+	if c.r.TUN && len(c.opt.Self) > 0 {
+		sub = append(sub, obj{"process_path": append([]string(nil), c.opt.Self...), "invert": true})
 	}
 	if c.r.GatewayOn() && len(c.r.Gateway.ExcludeMAC) > 0 {
 		sub = append(sub, obj{"source_mac_address": c.r.Gateway.ExcludeMAC, "invert": true})
