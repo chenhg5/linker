@@ -36,7 +36,7 @@ Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以
 | **依實測結果選線路** | 測量節點實際出口的國家與城市；自動選路參考真實下載速度，而非只看延遲。 |
 | **區域網路裝置閘道** | 手機、電視、遊戲機把閘道和 DNS 設成這台電腦，所有 TCP 和 UDP 都走 Linker（[閘道模式](docs/lan-devices.md#gateway-mode)；需要增強模式，只在可信網路開啟）。 |
 | **多個代理連接埠** | 開啟更多本機連接埠（[listener](docs/profile.md#listeners-and-sub-rules)），每個連接埠有自己的子規則表或線路，例如每個專案或裝置一個連接埠。 |
-| **使用自己的設定** | 匯入分享連結、訂閱、Clash/mihomo 設定以及 Surge 設定（`.conf`）和模組（`.sgmodule`），管理規則訂閱和可讀的 YAML 設定檔。 |
+| **使用自己的設定** | 匯入分享連結、訂閱（base64、Clash、sing-box JSON）、Clash/mihomo 設定以及 Surge 設定（`.conf`）和模組（`.sgmodule`），管理規則訂閱和可讀的 YAML 設定檔。 |
 | **交給 Agent 操作** | 透過 CLI、本機 HTTP API、MCP 服務及可安裝的 skill 操作同一引擎，支援結構化輸出與修改預覽。 |
 | **區分瀏覽器 Profile** | 選用的 Dia/Chromium 擴充功能將獨立 Profile 固定到指定節點，在開啟網站前檢查連線。 |
 

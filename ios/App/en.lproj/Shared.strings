@@ -298,6 +298,7 @@
 "imp.fmt.base64" = "subscription content";
 "imp.fmt.clash" = "Clash config";
 "imp.fmt.links" = "share links";
+"imp.fmt.singbox" = "sing-box config";
 "imp.fmt.surge" = "Surge policy list";
 "imp.found" = "{n, plural, one {# line} other {# lines}} ({format})";
 "imp.import" = "Import";
@@ -986,7 +987,7 @@
 "sub.delete" = "Delete the subscription {name} and its lines";
 "sub.edit" = "Edit {name}";
 "sub.empty" = "No subscriptions";
-"sub.emptyBody" = "Add your provider's subscription link. Clash, base64 and plain link lists all work.";
+"sub.emptyBody" = "Add your provider's subscription link. Clash, sing-box, base64 and plain link lists all work.";
 "sub.every" = "every {interval}";
 "sub.failing" = "Last update failed ({n, plural, one {# time} other {# times in a row}}): {error}";
 "sub.group" = "Add to (usually leave as is)";

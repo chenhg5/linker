@@ -182,7 +182,7 @@
     <string name="sub_update_all">Update all</string>
     <string name="sub_update_one">Update %1$s now</string>
     <string name="sub_empty">No subscriptions</string>
-    <string name="sub_empty_body">Add your provider\'s subscription link. Clash, base64 and plain link lists all work.</string>
+    <string name="sub_empty_body">Add your provider\'s subscription link. Clash, sing-box, base64 and plain link lists all work.</string>
     <string name="sub_add_title">Add subscription</string>
     <string name="sub_name">Name</string>
     <string name="sub_name_placeholder">e.g. My provider</string>
