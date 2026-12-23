@@ -6,6 +6,8 @@ struct SubscriptionsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.linkerAccent) private var accent
     @State private var adding = false
+    /// The subscription asked about before deleting it.
+    @State private var deleting: SubscriptionInfo?
 
     var body: some View {
         List {
@@ -33,7 +35,7 @@ struct SubscriptionsView: View {
                             SubscriptionRow(sub: sub)
                                 .swipeActions(edge: .trailing) {
                                     Button(role: .destructive) {
-                                        model.removeSubscription(sub.name)
+                                        deleting = sub
                                     } label: {
                                         Label(Words.ui("phone.remove"), systemImage: "trash")
                                     }
@@ -84,6 +86,31 @@ struct SubscriptionsView: View {
             AddSubscriptionView()
                 .presentationDetents([.medium, .large])
         }
+        // Asks first and says how many lines go with it; Undo follows
+        // (the desktop's DeleteSubscription).
+        .alert(deleteTitle, isPresented: deleteAsked, presenting: deleting) { sub in
+            Button(Words.ui("phone.cancel"), role: .cancel) {}
+            Button(Words.ui("loc.del.confirm"), role: .destructive) {
+                model.removeSubscription(sub.name)
+            }
+        } message: { sub in
+            Text(deleteBody(sub))
+        }
+    }
+
+    private var deleteTitle: String {
+        Words.ui("subdel.title", ["name": deleting?.name ?? ""])
+    }
+
+    private var deleteAsked: Binding<Bool> {
+        Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+    }
+
+    private func deleteBody(_ sub: SubscriptionInfo) -> String {
+        if sub.nodes > 0 {
+            return Words.ui("phone.subdel.lines", ["n": String(sub.nodes)])
+        }
+        return Words.ui("phone.subdel.none")
     }
 }
 

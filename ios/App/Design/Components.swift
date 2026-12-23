@@ -547,12 +547,7 @@ private struct ToastHost: ViewModifier {
                             }
                             .onTapGesture { model.errorMessage = nil }
                     } else if let notice = model.notice {
-                        ToastCard(text: notice, error: false)
-                            .task(id: notice) {
-                                try? await Task.sleep(for: .seconds(2.5))
-                                if model.notice == notice { model.notice = nil }
-                            }
-                            .onTapGesture { model.notice = nil }
+                        noticeCard(notice)
                     }
                 }
                 .padding(.horizontal, Space.l)
@@ -563,6 +558,22 @@ private struct ToastHost: ViewModifier {
             .animation(.snappy, value: model.errorMessage)
             .sensoryFeedback(.success, trigger: haptics ? model.notice : nil) { _, new in new != nil }
             .sensoryFeedback(.error, trigger: haptics ? model.errorMessage : nil) { _, new in new != nil }
+    }
+
+    /// A notice; with a button (Undo) it stays 6 s instead of 2.5 s, as the
+    /// desktop's toasts with an action do.
+    private func noticeCard(_ notice: String) -> some View {
+        let action = model.noticeAction?.text == notice ? model.noticeAction : nil
+        let seconds: Double = action == nil ? 2.5 : 6
+        return ToastCard(text: notice, error: false, actionLabel: action?.label) {
+            model.notice = nil
+            action?.run()
+        }
+        .task(id: notice) {
+            try? await Task.sleep(for: .seconds(seconds))
+            if model.notice == notice { model.notice = nil }
+        }
+        .onTapGesture { model.notice = nil }
     }
 }
 
@@ -578,6 +589,11 @@ extension View {
 private struct ToastCard: View {
     let text: String
     let error: Bool
+    /// A button at the end (Undo), with what it does.
+    var actionLabel: String? = nil
+    var onAction: @MainActor () -> Void = {}
+
+    @Environment(\.linkerAccent) private var accent
 
     var body: some View {
         // An error's first line is what failed, the rest its next step.
@@ -598,6 +614,12 @@ private struct ToastCard: View {
             }
             .multilineTextAlignment(.leading)
             Spacer(minLength: 0)
+            if let actionLabel {
+                Button(actionLabel) { onAction() }
+                    .font(.callout.weight(.semibold))
+                    .foregroundStyle(accent.ink)
+                    .buttonStyle(.plain)
+            }
         }
         .padding(.horizontal, Space.l)
         .padding(.vertical, Space.m)
@@ -612,6 +634,7 @@ private struct ToastCard: View {
         .overlay(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).strokeBorder(Palette.line, lineWidth: 0.5))
         .clipShape(RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
         .shadow(color: .black.opacity(0.12), radius: 16, x: 0, y: 6)
-        .accessibilityElement(children: .combine)
+        // With a button, VoiceOver reaches it on its own.
+        .accessibilityElement(children: actionLabel == nil ? .combine : .contain)
     }
 }

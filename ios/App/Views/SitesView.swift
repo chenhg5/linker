@@ -10,6 +10,9 @@ struct SitesView: View {
     @Environment(\.linkerAccent) private var accent
     @State private var domain = ""
     @State private var listURL = ""
+    /// "Where does it go?": the site typed and what the rules say.
+    @State private var whereHost = ""
+    @State private var explanation: Explanation?
 
     /// Rules decide only in Rule mode: Global and Direct set them aside.
     private var setAside: Bool {
@@ -33,6 +36,8 @@ struct SitesView: View {
                 }
                 .listRowBackground(Palette.warn.opacity(0.12))
             }
+
+            whereSection
 
             if let s = model.sites {
                 Group {
@@ -82,6 +87,59 @@ struct SitesView: View {
             Text(Words.ui("sites.categoriesHint"))
         }
         .panelRows()
+    }
+
+    // MARK: Where does it go?
+
+    /// A site in, the rule and line it would use out: the desktop's route
+    /// tester (Overview), by the rules alone, so it works with Linker off.
+    private var whereSection: some View {
+        Section {
+            HStack(spacing: Space.s) {
+                TextField("api.openai.com", text: $whereHost)
+                    .textInputAutocapitalization(.never)
+                    .autocorrectionDisabled()
+                    .keyboardType(.URL)
+                    .submitLabel(.search)
+                    .onSubmit(explain)
+                Button(Words.ui("ov.check"), action: explain)
+                    .font(.lkBodyEmphasis)
+                    .buttonStyle(.borderless)
+                    .disabled(whereHost.trimmingCharacters(in: .whitespaces).isEmpty || model.busy)
+            }
+            if let explanation {
+                ExplainResult(ex: explanation, modeName: modeName(explanation.mode))
+            }
+        } header: {
+            Text(Words.ui("ov.where"))
+        } footer: {
+            Text(Words.ui("phone.whereHint"))
+        }
+        .panelRows()
+        .onChange(of: whereHost) { _, _ in explanation = nil }
+    }
+
+    private func explain() {
+        let host = Self.hostOnly(whereHost)
+        guard !host.isEmpty, !model.busy else { return }
+        model.explain(host) { ex in explanation = ex }
+    }
+
+    /// "https://chat.openai.com/c/1" → "chat.openai.com": people paste
+    /// addresses, the rules match hosts.
+    static func hostOnly(_ text: String) -> String {
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.contains("://"), let host = URL(string: t)?.host() { return host }
+        let cut = t.split(separator: "/", maxSplits: 1).first.map(String.init) ?? t
+        return cut
+    }
+
+    private func modeName(_ mode: String) -> String {
+        switch mode {
+        case "global": return Words.ui("home.mode.allShort")
+        case "direct": return Words.ui("home.mode.pause")
+        default: return Words.ui("home.mode.smart")
+        }
     }
 
     // MARK: My sites
@@ -416,5 +474,43 @@ struct RouteMenu: View {
                 Text(title)
             }
         }
+    }
+}
+
+/// The way a site would go: "Proxy → Auto → 🇯🇵 Tokyo 01", the rule that
+/// matched (or the mode), and how many earlier rules only decide live.
+private struct ExplainResult: View {
+    let ex: Explanation
+    let modeName: String
+
+    private var path: String {
+        let steps = ex.chain ?? [ex.policy]
+        return steps.joined(separator: " → ")
+    }
+
+    private var ruleText: String {
+        if let rule = ex.rule, !rule.isEmpty { return Words.ui("ov.matched", ["rule": rule]) }
+        return Words.ui("ov.modeOnly", ["mode": modeName])
+    }
+
+    private var unsure: Int { ex.uncertain?.count ?? 0 }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.xs) {
+            Text(path)
+                .font(.lkBodyEmphasis)
+                .foregroundStyle(Palette.fg)
+            Text(ruleText)
+                .font(.lkCaption)
+                .monospaced()
+                .foregroundStyle(Palette.muted)
+            if unsure > 0 {
+                Text(Words.ui("ov.uncertain", ["n": String(unsure)]))
+                    .font(.lkCaption)
+                    .foregroundStyle(Palette.warn)
+            }
+        }
+        .padding(.vertical, Space.xs)
+        .accessibilityElement(children: .combine)
     }
 }

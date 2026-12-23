@@ -42,7 +42,11 @@ func installHelper() error {
 	if runtime.GOOS != "darwin" {
 		return errors.New("enhanced mode's helper is available on macOS and Linux")
 	}
-	return macHelper().Install()
+	err := macHelper().Install()
+	if helperRegCache != nil {
+		helperRegCache.Forget() // show the new state at once
+	}
+	return err
 }
 
 // macHelper installs the Linker Helper on macOS: the one in this app,
@@ -57,15 +61,21 @@ func macHelper() appshell.HelperInstall {
 	return h
 }
 
+// helperRegCache holds the bundled Helper's SMAppService state between
+// status reads (see appshell.HelperStatusTTL); nil where there is none.
+var helperRegCache *appshell.CachedStatus
+
 // helperRegistrationFunc is the bundled Helper's SMAppService state for
 // status helper_registration; nil where there is none (before macOS 13,
-// Linux, Windows).
+// Linux, Windows). Status is read every second, so macOS is asked at
+// most once per appshell.HelperStatusTTL.
 func helperRegistrationFunc() func() string {
 	d := bundledHelper(helperLabel())
 	if d == nil {
 		return nil
 	}
-	return d.Status
+	helperRegCache = appshell.NewCachedStatus(d.Status, appshell.HelperStatusTTL)
+	return helperRegCache.Status
 }
 
 // openHelperApprovalFunc opens System Settings where the bundled Helper
@@ -75,7 +85,13 @@ func openHelperApprovalFunc() func() error {
 	if d == nil {
 		return nil
 	}
-	return func() error { d.OpenSettings(); return nil }
+	return func() error {
+		d.OpenSettings()
+		if helperRegCache != nil {
+			helperRegCache.Forget()
+		}
+		return nil
+	}
 }
 
 // restartHelper asks the running bundled Helper to restart into the build
