@@ -1,5 +1,57 @@
 # Changelog
 
+## v0.7.11
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.11_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.11_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_macos.dmg)
+- **Android:** [`Linker_v0.7.11_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.11_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.11_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.11_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.11_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.11_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.11_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.11_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release steadies the menu bar on macOS and explains why the system proxy can't be turned on.
+
+- **The menu bar icon stays put (macOS):** with the speed shown in the menu bar, its width now stays the same as the numbers change, so the icon and the ones beside it no longer shift left and right.
+- **When only an administrator may change the system proxy (macOS):** on a standard account, or with "Require an administrator password to access system-wide settings" on, turning on the system proxy used to show networksetup's raw error. Linker now says that macOS lets only an administrator change it, and what to do: turn on **Enhanced mode** (it needs no system proxy), use an administrator account, or turn that setting off in System Settings › Privacy & Security › Advanced. `linker sysproxy enable` fails with the reason code `sysproxy.admin`; `linker core start --system-proxy` still starts the core and prints the reason as a warning.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.11_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.11_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_macos.dmg)
+- **安卓：** [`Linker_v0.7.11_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.11_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.11_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.11_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.11_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.11_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.11_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.11_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让 macOS 菜单栏不再跳动，并说明系统代理为什么打不开。
+
+- **菜单栏图标不再左右跳（macOS）：** 在菜单栏显示网速时，宽度不随数字变化，图标和旁边的图标不会再左右移动。
+- **只有管理员能改系统代理时（macOS）：** 在标准账户上，或开了「访问系统范围的设置时需要管理员密码」时，打开系统代理以前只显示 networksetup 的原始报错。现在 Linker 会说明 macOS 只允许管理员更改，并告诉你怎么办：打开「增强模式」（它不需要系统代理），换用管理员账户，或在「系统设置 › 隐私与安全性 › 高级」里关掉那个选项。`linker sysproxy enable` 会以原因代码 `sysproxy.admin` 失败；`linker core start --system-proxy` 照常启动核心，原因作为警告打印。
+
+## v0.7.10
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.10_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.10/Linker_v0.7.10_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.10_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.10/Linker_v0.7.10_macos.dmg)
+- **Android:** [`Linker_v0.7.10_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.10/Linker_v0.7.10_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.10_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.10_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.10_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.10_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.10_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.10_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.10_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release reads sing-box subscriptions and fixes which group global mode uses.
+
+- **sing-box subscriptions:** a provider's sing-box (JSON) subscription link now works, and a sing-box config can be pasted into **Add** on the Lines page (V2EX #277). Each proxy outbound becomes a line: Shadowsocks, VMess, VLESS (REALITY included), Trojan, Hysteria 2 and 1, TUIC, AnyTLS, Snell, SSH, SOCKS5, HTTP and WireGuard, with TLS and the ws, gRPC, HTTP and HTTPUpgrade transports, and Shadowsocks behind ShadowTLS. Outbounds that are not proxies, such as `selector`, `urltest`, `direct` and `block`, are left out; anything Linker can't use is listed with the reason.
+- **Global mode follows Home:** with no `global` setting, global mode used the first group in the profile, which could be an automatic group listed before your main group, so switching to global changed your exit without saying so (#415). It now uses the main group, the line chosen on Home, as the Apps and Sites pages already said. A `global:` you set yourself works as before.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.10_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.10/Linker_v0.7.10_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.10_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.10/Linker_v0.7.10_macos.dmg)
+- **安卓：** [`Linker_v0.7.10_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.10/Linker_v0.7.10_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.10_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.10_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.10_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.10_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.10_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.10_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.10_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版能读 sing-box 订阅，并修正了全局模式用哪个组。
+
+- **sing-box 订阅：** 机场的 sing-box（JSON）订阅链接现在可以直接添加，sing-box 配置也能粘贴进「线路」页的「添加」（V2EX #277）。每个代理出站变成一条线路：Shadowsocks、VMess、VLESS（含 REALITY）、Trojan、Hysteria 2 和 1、TUIC、AnyTLS、Snell、SSH、SOCKS5、HTTP 和 WireGuard，TLS 以及 ws、gRPC、HTTP、HTTPUpgrade 传输都能读，ShadowTLS 后面的 Shadowsocks 也可以。`selector`、`urltest`、`direct`、`block` 这类不是代理的出站会略过；Linker 用不了的会列出原因。
+- **全局模式跟随首页：** 没设置 `global` 时，全局模式以前用配置里的第一个组，如果自动组排在主组前面，切到全局后出口会悄悄变掉（#415）。现在改用主组，也就是首页选的线路，和「应用」「网站」页的说明一致。自己写了 `global:` 的照旧。
+
 ## v0.7.9
 
 **Downloads.**

@@ -77,8 +77,9 @@ export default function Home() {
     setBusy(true);
     try {
       await api.patchSettings({ [issue.setting]: freeListen });
-      await api.start(true);
+      const why = proxyFailure(await api.start(true));
       toast.ok(t("home.movedPort", { addr: freeListen }));
+      if (why) toast.fail(why);
     } catch (e) {
       toast.fail(e);
     } finally {

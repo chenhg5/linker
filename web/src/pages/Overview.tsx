@@ -1,7 +1,7 @@
 import { changeText } from "../errors";
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowRight, ArrowUp, ClipboardPaste, Globe2, Loader2, Power, Rss, Search, Zap } from "lucide-react";
-import { api, type Change, type Explanation, type Traffic } from "../api";
+import { api, proxyFailure, type Change, type Explanation, type Traffic } from "../api";
 import { goTo, useApp } from "../state";
 import { useT } from "../i18n";
 import { Spark } from "../components/Spark";
@@ -35,6 +35,8 @@ export default function Overview() {
       const ch = await fn();
       toast.ok(changeText(ch, t));
       ch.warnings?.forEach((w) => toast.fail(w));
+      const why = proxyFailure(ch);
+      if (why) toast.fail(why);
     } catch (e) {
       toast.fail(e);
     } finally {

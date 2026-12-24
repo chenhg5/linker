@@ -12,12 +12,20 @@ concurrency:
 permissions:
   contents: read
 
+# macOS jobs run on macos-15-intel (x86_64), not macos-latest (arm64):
+# since 2026-12-22 the hosted arm64 pool has not given these jobs a machine
+# at all ("not acquired by Runner of type hosted"), so every push to main
+# went red. The Intel pool is a separate one. Nothing here depends on the
+# architecture: the Go tests, `make app` (the host's architecture) and the
+# iOS simulator build (gomobile builds both simulator slices) run on either.
+# Never the self-hosted release Mac: this repository is public.
+
 jobs:
   browser-extension:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: [ubuntu-latest, macos-15-intel]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -35,7 +43,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -360,7 +368,7 @@ jobs:
           if-no-files-found: ignore
 
   mac-app:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -386,13 +394,13 @@ jobs:
           stat -f 'DMG bytes: %z' "$dmg"
       - uses: actions/upload-artifact@v4
         with:
-          name: Linker-macos-arm64
+          name: Linker-macos-x86_64
           path: bin/Linker.app
 
   # The iOS app: Linkerkit.xcframework with gomobile, then the app and its
   # Packet Tunnel for the simulator, unsigned (docs/ios-plan.md).
   ios:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

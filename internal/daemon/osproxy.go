@@ -93,8 +93,5 @@ func proxyReason(err error) string {
 }
 
 func (e *proxyAdminError) api() error {
-	if e.outdated {
-		return reason(actFirst(errorf(api.CodeUnavailable, "update the Linker Helper (turning enhanced mode on does it, or `linker helper update`), then try again: it can set the system proxy for you, in normal mode too", "%v", e)), api.ReasonSysProxyHelperOld)
-	}
-	return reason(actFirst(errorf(api.CodeUnavailable, "turn on enhanced mode, which needs no system proxy; or use an administrator account, or turn off \"Require an administrator password to access system-wide settings\" in System Settings › Privacy & Security › Advanced", "%v", e)), api.ReasonSysProxyAdmin)
+	return reason(actFirst(errorf(api.CodeUnavailable, api.SystemProxySuggestions[e.code()], "%v", e)), e.code())
 }

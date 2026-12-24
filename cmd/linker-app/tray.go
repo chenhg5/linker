@@ -62,6 +62,7 @@ type tray struct {
 	// still finds its item). See releaseSubmenus.
 	subs, old []*application.Menu
 	title     string
+	steady    bool // the title has its fixed-width font (steadyTitle)
 	tip       string
 
 	routesMu sync.Mutex // guards the cached lists below
@@ -229,6 +230,9 @@ func (t *tray) paint(m traymenu.Model, step traymenu.DrawStep) {
 		t.relabel(m.Labels())
 	}
 	if m.Title != t.title {
+		if !t.steady && m.Title != "" {
+			t.steady = steadyTitle()
+		}
 		t.icon.SetLabel(m.Title)
 		t.title = m.Title
 	}

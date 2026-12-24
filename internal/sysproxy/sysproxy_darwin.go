@@ -2,6 +2,7 @@ package sysproxy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os/exec"
 	"strings"
@@ -15,7 +16,12 @@ func networksetup(args ...string) (string, error) {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "/usr/sbin/networksetup", args...).CombinedOutput()
 	text := strings.TrimSpace(string(out))
-	if adminRequired(text) {
+	code := 0
+	var exit *exec.ExitError
+	if errors.As(err, &exit) {
+		code = exit.ExitCode()
+	}
+	if err != nil && adminRequired(code, text) {
 		return "", fmt.Errorf("networksetup %s: %w: %s", args[0], ErrAdminRequired, text)
 	}
 	if err != nil {

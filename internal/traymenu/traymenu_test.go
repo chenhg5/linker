@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/core"
@@ -41,7 +42,7 @@ func find(items []Item, prefix string) (Item, bool) {
 
 func TestBuildRunning(t *testing.T) {
 	m := Build(in(status()))
-	if m.Title != "↓2.0M ↑80K" || !strings.Contains(m.Tooltip, "↓ 2.0 MB/s") {
+	if m.Title != "↓2.0M ↑ 80K" || !strings.Contains(m.Tooltip, "↓ 2.0 MB/s") {
 		t.Fatalf("title %q tooltip %q", m.Title, m.Tooltip)
 	}
 	if sp, ok := m.Find(SpeedID); !ok || sp.Label != "↓ 2.0 MB/s  ↑ 80 KB/s" {
@@ -368,5 +369,32 @@ func TestRoutesManySites(t *testing.T) {
 	}
 	if last := it.Items[len(it.Items)-1]; last.Kind != Button || !strings.Contains(last.Label, "3990") {
 		t.Fatalf("last item %+v", last)
+	}
+}
+
+// The menu-bar title keeps its length at every speed (V2EX #248): the icon
+// next to it must not move once a second.
+func TestTitleKeepsItsLength(t *testing.T) {
+	speeds := []int64{-1, 0, 7, 980, 999, 1000, 1023, 1024, 12 << 10, 999 << 10, 1000 << 10, 1<<20 - 1, 1 << 20,
+		10<<20 - 1, 10 << 20, 15 << 20, 999 << 20, 1000 << 20, 1<<30 - 1, 1 << 30, 25 << 30, 5 << 40, 1<<63 - 1}
+	for _, down := range speeds {
+		for _, up := range speeds {
+			i := in(status())
+			i.Traffic = api.Traffic{DownBPS: down, UpBPS: up}
+			if got := Build(i).Title; utf8.RuneCountInString(got) != 11 {
+				t.Errorf("down %d up %d: %q has %d characters, want 11", down, up, got, utf8.RuneCountInString(got))
+			}
+		}
+	}
+}
+
+func TestCompact(t *testing.T) {
+	for bps, want := range map[int64]string{
+		0: "0", 980: "980", 1000: "1K", 12 << 10: "12K", 999<<10 + 1023: "999K", 1000 << 10: "0.9M", 1 << 20: "1.0M",
+		1258292: "1.2M", 10<<20 - 1: "9.9M", 15 << 20: "15M", 1000 << 20: "0.9G", 1 << 30: "1.0G", 1<<63 - 1: "999T",
+	} {
+		if got := Compact(bps); got != want {
+			t.Errorf("Compact(%d) = %q, want %q", bps, got, want)
+		}
 	}
 }

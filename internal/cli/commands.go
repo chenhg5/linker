@@ -246,6 +246,15 @@ func humanChange(w io.Writer, v any) {
 		fmt.Fprintf(w, "  … %d more\n", ch.ChangesMore)
 	}
 	for _, wn := range ch.Warnings {
+		if ch.SystemProxyReason != "" && strings.HasPrefix(wn, "system proxy: ") {
+			// A change that did the rest (the core started) but not the
+			// system proxy, for a known reason: say which, and what to do.
+			fmt.Fprintf(w, "warning: %s [%s]\n", wn, ch.SystemProxyReason)
+			if tip := api.SystemProxySuggestions[ch.SystemProxyReason]; tip != "" {
+				fmt.Fprintln(w, "  suggestion:", tip)
+			}
+			continue
+		}
 		fmt.Fprintln(w, "warning:", wn)
 	}
 }

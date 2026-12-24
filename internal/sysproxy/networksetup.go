@@ -19,9 +19,10 @@ var proxyKinds = []string{"webproxy", "securewebproxy", "socksfirewallproxy"}
 
 // adminRequired: networksetup refused because the change needs an
 // administrator (a standard account, or System Settings › Privacy &
-// Security › Advanced asks for one).
-func adminRequired(out string) bool {
-	return strings.Contains(strings.ToLower(out), "requires admin privileges")
+// Security › Advanced asks for one). It then exits with status 14 and
+// says "Command requires admin privileges".
+func adminRequired(exitCode int, out string) bool {
+	return exitCode == 14 || strings.Contains(strings.ToLower(out), "requires admin privileges")
 }
 
 // services returns enabled network services (lines starting with * are disabled).

@@ -75,16 +75,25 @@ const die = (msg) => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase();
 
-function freePort() {
-  return new Promise((resolve, reject) => {
-    const s = net.createServer();
-    s.unref();
-    s.on("error", reject);
-    s.listen(0, "127.0.0.1", () => {
-      const { port } = s.address();
-      s.close(() => resolve(port));
+// freePort finds a port for a program that starts later. Not one the
+// system picks (listen(0)): that comes from the range outgoing connections
+// use (32768 and up on Linux), so any connection could take it before the
+// program does ("address already in use").
+const givenPorts = new Set();
+async function freePort() {
+  for (let i = 0; i < 100; i++) {
+    const port = 20000 + Math.floor(Math.random() * 12000);
+    if (givenPorts.has(port)) continue;
+    givenPorts.add(port);
+    const free = await new Promise((resolve) => {
+      const s = net.createServer();
+      s.unref();
+      s.on("error", () => resolve(false));
+      s.listen(port, "127.0.0.1", () => s.close(() => resolve(true)));
     });
-  });
+    if (free) return port;
+  }
+  throw new Error("no free port between 20000 and 32000");
 }
 
 function listen(server) {
@@ -1406,11 +1415,12 @@ async function interactions(browser, base, api, shots) {
         await route.fulfill({ response: res, json: st });
       };
       let refused = false;
+      const adminRefusal = { error: "unavailable", message: "macOS lets only an administrator change the system proxy: networksetup", retryable: false, reason_code: "sysproxy.admin" };
       const stubFix = (route) => {
         if (!refused) {
           // First as on a Mac where only an administrator may change it.
           refused = true;
-          return route.fulfill({ status: 503, json: { error: "unavailable", message: "macOS lets only an administrator change the system proxy: networksetup", retryable: false, reason_code: "sysproxy.admin" } });
+          return route.fulfill({ status: 503, json: adminRefusal });
         }
         fixed = true;
         return route.fulfill({ json: { applied: true, changed: true, summary_code: "sysproxy.on", summary: "system proxy on" } });
@@ -1438,13 +1448,28 @@ async function interactions(browser, base, api, shots) {
             }
           }
         await notice.locator("[data-capture-fix]").click();
+        await page.getByText("macOS lets only an administrator change the system proxy").first().waitFor({ timeout: 8000 });
         await page.getByText("Turn on enhanced mode: it needs no system proxy").waitFor({ timeout: 8000 });
-        await page.screenshot({ path: path.join(shots, "home-sysproxy-admin.png") });
         // That refused request is the point: the browser logs it.
         const rest = problems.filter((p) => !/status of 503|HTTP 503: POST \/v1\/system-proxy/.test(p));
         problems.length = 0;
         problems.push(...rest);
         if (!(await notice.isVisible())) throw new Error("the notice went although the system proxy is off");
+        // For review by eye: the toast, light and dark.
+        for (const theme of THEMES) {
+          const shot = await newPage(browser, base, theme, 1280, () => `sysproxy admin toast ${theme}`);
+          try {
+            await shot.page.route("**/v1/status", stubStatus);
+            await shot.page.route("**/v1/system-proxy", (route) => route.fulfill({ status: 503, json: adminRefusal }));
+            await shot.page.reload();
+            await shot.page.locator("main [data-capture-notice] [data-capture-fix]").click();
+            await shot.page.getByText("Turn on enhanced mode: it needs no system proxy").waitFor({ timeout: 8000 });
+            await sleep(300);
+            await shot.page.screenshot({ path: path.join(shots, `home-sysproxy-admin-${theme}.png`) });
+          } finally {
+            await shot.ctx.close();
+          }
+        }
         await notice.locator("[data-capture-fix]").click();
         await page.getByText("System proxy on: traffic now goes through Linker").waitFor({ timeout: 8000 });
         await until(async () => (await page.locator("main [data-capture-notice]").count()) === 0, "the notice goes once the system proxy is on");
@@ -1457,6 +1482,42 @@ async function interactions(browser, base, api, shots) {
       await page.waitForSelector("main h1");
       await sleep(500);
       if (await page.locator("main [data-capture-notice]").count()) throw new Error("notice shown where there is no system proxy");
+    });
+
+    await step(page, problems, shots, "Diagnostics: a start whose system proxy macOS refused says why in a toast", async () => {
+      // As on a Mac where only an administrator may change the system
+      // proxy: the core starts, the change carries system_proxy_reason.
+      // Status and start are stubbed; the real core keeps running.
+      const stubStatus = async (route) => {
+        const res = await route.fetch();
+        const st = await res.json();
+        st.running = false;
+        await route.fulfill({ response: res, json: st });
+      };
+      let asked = null;
+      const stubStart = (route) => {
+        asked = route.request().postDataJSON();
+        return route.fulfill({
+          json: { applied: true, summary: "core started on 127.0.0.1:7890", warnings: ["system proxy: macOS lets only an administrator change the system proxy: networksetup"], system_proxy_reason: "sysproxy.admin" },
+        });
+      };
+      await page.route("**/v1/status", stubStatus);
+      await page.route("**/v1/core/start", stubStart);
+      try {
+        await go("overview");
+        await page.locator('main button[aria-label="Start"]').click();
+        await page.getByText("Turn on enhanced mode: it needs no system proxy").waitFor({ timeout: 8000 });
+        if (!asked || !asked.system_proxy) throw new Error(`start asked ${JSON.stringify(asked)}`);
+        const body = await page.locator("body").innerText();
+        if (!body.includes("macOS lets only an administrator change the system proxy")) throw new Error("no reason in the toast");
+        // The English warning is not shown as a second toast.
+        if (body.includes("system proxy: macOS")) throw new Error("the raw warning shows too");
+      } finally {
+        await page.unroute("**/v1/status", stubStatus);
+        await page.unroute("**/v1/core/start", stubStart);
+      }
+      await page.reload();
+      await page.waitForSelector("main h1");
     });
 
     await step(page, problems, shots, "Home: the network check says when the network's DNS server stopped answering and public servers took over", async () => {

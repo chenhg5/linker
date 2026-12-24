@@ -10,9 +10,10 @@ import (
 
 // fakeMac stands in for networksetup: proxies by service and kind.
 type fakeMac struct {
-	on     map[string]string // "Wi-Fi/webproxy" -> host:port while on
-	writes []string
-	fail   string // a command that fails
+	on      map[string]string // "Wi-Fi/webproxy" -> host:port while on
+	writes  []string
+	fail    string // a command that fails
+	failErr error  // with this error (default: "refused")
 }
 
 func (f *fakeMac) run(args ...string) (string, error) {
@@ -21,6 +22,9 @@ func (f *fakeMac) run(args ...string) (string, error) {
 	}
 	cmd := strings.Join(args, " ")
 	if f.fail != "" && strings.HasPrefix(cmd, f.fail) {
+		if f.failErr != nil {
+			return "", f.failErr
+		}
 		return "", errors.New("refused")
 	}
 	if kind, ok := strings.CutPrefix(args[0], "-get"); ok {
@@ -78,7 +82,20 @@ func TestNetworkSetupDisableAt(t *testing.T) {
 }
 
 func TestAdminRequired(t *testing.T) {
-	if !adminRequired("** Error: Command requires admin privileges.") || adminRequired("** Error: The parameters were not valid.") {
+	if !adminRequired(14, "") || !adminRequired(1, "** Error: Command requires admin privileges.") || adminRequired(4, "** Error: The parameters were not valid.") || adminRequired(0, "") {
 		t.Fatal("wrong")
+	}
+}
+
+// A refusal stops at the first command and comes back as it was, for
+// the caller to recognise.
+func TestNetworkSetupAdminRefusal(t *testing.T) {
+	denied := errors.New("networksetup -setwebproxy: " + ErrAdminRequired.Error())
+	f := &fakeMac{on: map[string]string{}, fail: "-setwebproxy Wi-Fi", failErr: denied}
+	if err := (networkSetup{run: f.run}).enable("127.0.0.1", 7890); err != denied {
+		t.Fatalf("enable: %v", err)
+	}
+	if len(f.on) != 0 {
+		t.Fatalf("set %v after the refusal", f.on)
 	}
 }
