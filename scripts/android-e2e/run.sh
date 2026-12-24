@@ -860,6 +860,9 @@ if start_with "$T/p9.yaml"; then
 	night yes; shot 18-long-names-home-dark; night no
 	if python3 "$HERE/ui.py" tap Lines && wait_has "Japan Premium IEPL 02 x2.0"; then
 		ok "Lines: long names listed"
+		shot 18-long-names-lines-untested
+		# Tested, as a user sees the list most of the time.
+		python3 "$HERE/ui.py" tap "Test speed" && sleep 8
 		shot 18-long-names-lines
 		night yes; shot 18-long-names-lines-dark; night no
 		if python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" tap Cards && sleep 2; then
