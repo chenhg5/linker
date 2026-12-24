@@ -221,7 +221,7 @@ export default function Policies() {
           ))}
 
         {nodes && nodes.nodes.length > 0 && (
-          <section className="card overflow-hidden">
+          <section className="card overflow-hidden" data-all-nodes>
             <div className="flex items-center justify-between border-b border-line px-4 py-2.5">
               <h2 className="text-[14px] font-semibold">{t("pol.allNodes")}</h2>
               <div className="flex items-center gap-3">
@@ -236,24 +236,33 @@ export default function Policies() {
               <tbody>
                 {nodes.nodes.map((n) => (
                   <tr key={n.name} className="group border-b border-line/60 last:border-0">
-                    <td className="whitespace-nowrap px-4 py-2 font-medium">{n.name}</td>
+                    <td className="px-4 py-2 font-medium">
+                      <CellText text={n.name} keep="before:max-w-[11rem] max-[1099px]:before:max-w-[9rem]" />
+                    </td>
                     <td className="px-2 py-2 text-muted max-[1000px]:hidden">{n.type}</td>
                     <td className="selectable px-2 py-2 font-mono text-[12px] text-muted max-[1000px]:hidden">
-                      {n.server}:{n.port}
+                      <CellText text={`${n.server}:${n.port}`} keep="before:max-w-[2rem]" />
                     </td>
                     <td className="whitespace-nowrap px-2 py-2 text-[12px] text-muted">
-                      <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-                        <span>
-                          {n.source === "profile"
-                            ? t("pol.src.profile")
-                            : n.source.startsWith("subscription:")
-                              ? t("pol.src.sub", { name: n.source.slice("subscription:".length) })
-                              : n.source === "subscription"
-                                ? t("pol.src.subAny")
-                                : n.source}
-                        </span>
+                      {/* In a narrow window marks go below the source: beside
+                          it they would take the room of the node's name. */}
+                      <div className="flex min-w-0 flex-wrap items-center gap-1.5 max-[1200px]:flex-col max-[1200px]:flex-nowrap max-[1200px]:items-start">
+                        <CellText
+                          text={
+                            n.source === "profile"
+                              ? t("pol.src.profile")
+                              : n.source.startsWith("subscription:")
+                                ? t("pol.src.sub", { name: n.source.slice("subscription:".length) })
+                                : n.source === "subscription"
+                                  ? t("pol.src.subAny")
+                                  : n.source
+                          }
+                          keep="before:max-w-[5rem]"
+                        />
                         {nodeMarks(n, t).map((m) => (
-                          <OverrideMark key={m.text} text={m.text} title={m.title} onOpen={() => setOverride(m.name)} />
+                          <span key={m.text} className={`${shrinkable} max-w-full`}>
+                            <OverrideMark text={m.text} title={m.title} onOpen={() => setOverride(m.name)} />
+                          </span>
                         ))}
                       </div>
                     </td>
@@ -339,6 +348,30 @@ export default function Policies() {
         />
       )}
     </>
+  );
+}
+
+// shrinkable lets a table column be narrower than the one-line text in it.
+// A cell's text on one line otherwise sets the column's smallest width, and
+// a long one pushes the columns after it out of the card. This asks for the
+// text's full width, so a table with room looks the same, but needs none.
+const shrinkable = "grid grid-cols-[minmax(0,max-content)]";
+
+// CellText is a cell's text on one line, cut with an ellipsis when the
+// table is short of room; the full text is its title. keep is the width
+// (before:max-w-…) a longer text never goes below: an invisible copy of no
+// height holds it, so a short text is never cut for a long one beside it.
+function CellText({ text, keep }: { text: string; keep: string }) {
+  return (
+    <span
+      className={`block min-w-0 max-w-full before:block before:h-0 before:overflow-hidden before:whitespace-nowrap before:content-[attr(data-text)] ${keep}`}
+      data-text={text}
+      title={text}
+    >
+      <span className={shrinkable}>
+        <span className="truncate">{text}</span>
+      </span>
+    </span>
   );
 }
 
