@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.7.16
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.16_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.16_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_macos.dmg)
+- **Android:** [`Linker_v0.7.16_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.16_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.16_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.16_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.16_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.16_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.16_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.16_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes internal sites behind a company VPN.
+
+- **Internal sites through a VPN connect (#445):** with a VPN such as Tunnelblick, OpenVPN or a corporate client, an internal address (for example `10.16.x.x`) set to direct timed out through Linker. Linker sent the connection out over Wi-Fi instead of through the VPN, even when the address worked without Linker. Direct connections now follow the system's routes: with the system proxy, as for any other app; in **Enhanced mode**, through the interface the system routes the address to (the VPN's), never back into Linker. With the system proxy, that also means connections to your lines go through a full-tunnel VPN when one is on, as other apps' do.
+- **Internal names in Enhanced mode (#445):** names that go direct are now looked up as the system does. The hosts file comes first (`/etc/hosts`, Windows' `hosts`). Then come, on a Mac, the DNS servers a VPN sets for its internal domains (`scutil --dns`). Every other name goes to the network's DNS server, as before. On a Mac, this needs the updated **Linker Helper**: Linker asks for it when you turn **Enhanced mode** on, or choose **Update now** when it says **The Linker Helper is from an older version**.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.16_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.16_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_macos.dmg)
+- **安卓：** [`Linker_v0.7.16_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.16_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.16_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.16_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.16_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.16_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.16_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.16_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修好了公司 VPN 后面的内网网站。
+
+- **通过 VPN 访问内网能连上了（#445）：** 开着 Tunnelblick、OpenVPN 或公司 VPN 客户端时，设为直连的内网地址（比如 `10.16.x.x`）通过 Linker 会超时，因为 Linker 把连接从 Wi-Fi 发出去，而不是走 VPN，即使不经过 Linker 能访问。现在直连跟随系统路由：系统代理模式下和其他 App 一样；「增强模式」下走系统给这个地址选的网卡（也就是 VPN 的），不会绕回 Linker 自己。系统代理模式下这也意味着：开着全局 VPN 时，连到线路的连接也会和其他 App 一样走 VPN。
+- **「增强模式」下的内网域名（#445）：** 直连的域名现在和系统一样解析：先查 hosts 文件（`/etc/hosts`、Windows 的 `hosts`），在 Mac 上再用 VPN 为内网域名设置的 DNS（`scutil --dns` 里能看到），其余域名和以前一样交给网络的 DNS。Mac 上需要更新「Linker Helper」：开启「增强模式」时 Linker 会提示，或者在提示「Linker Helper 是旧版本」时点「立即更新」。
+
 ## v0.7.15
 
 **Downloads.**
