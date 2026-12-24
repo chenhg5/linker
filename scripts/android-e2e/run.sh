@@ -884,6 +884,41 @@ else
 fi
 adb shell wm density reset
 
+# Per-app VPN picker (V2EX #307): apps with a launcher entry by default; a
+# chosen app without one (the shell, from p3) still shows, checked; "Show
+# system apps" adds the rest, the download manager here, and the search
+# covers them. Cancelled, nothing saved.
+if start_with "$T/p3.yaml"; then
+	ok "connect (per-app picker)"
+	python3 "$HERE/ui.py" tap Settings && sleep 2
+	for _ in 1 2 3 4; do
+		python3 "$HERE/ui.py" has "Choose apps (1 selected)" && break
+		adb shell input swipe 540 1600 540 1000 300; sleep 1
+	done
+	if python3 "$HERE/ui.py" tap "Choose apps (1 selected)" && wait_has "Search apps" 10; then
+		sleep 2
+		shot 19-per-app-picker
+		night yes; shot 19-per-app-picker-dark; night no
+		python3 "$HERE/ui.py" has com.android.shell && ok "picker: the chosen shell shows (no launcher entry)" || bad "picker: the chosen shell is missing"
+		python3 "$HERE/ui.py" tap "Search apps" && sleep 1 && adb shell input text download && sleep 2
+		hide_keyboard
+		shot 19-per-app-search
+		python3 "$HERE/ui.py" has com.android.providers.downloads && bad "picker: a system app shows with the switch off" || ok "picker: system apps hidden by default"
+		if python3 "$HERE/ui.py" tap "Show system apps" && wait_has com.android.providers.downloads 5; then
+			ok "picker: Show system apps finds the download manager"
+		else
+			bad "picker: no download manager with Show system apps"
+		fi
+		shot 19-per-app-system
+		night yes; shot 19-per-app-system-dark; night no
+		python3 "$HERE/ui.py" tap Cancel
+	else
+		bad "Settings: no per-app picker"
+	fi
+else
+	bad "connect (per-app picker)"
+fi
+
 adb shell am force-stop $PKG
 # The Linker lines only: the profile is a test one, but keep logs small.
 adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"
