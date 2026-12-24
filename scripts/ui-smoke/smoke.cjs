@@ -2564,7 +2564,9 @@ async function interactions(browser, base, api, shots) {
         await until(async () => /^Using: Tokyo 01/.test(await head.innerText()), "the group's using line");
         if (await head.locator("span.rounded-full").count()) throw new Error("a pill in the group header");
         const member = page.locator('main [data-group="Proxy"] [data-member="Tokyo 01"]');
-        if (!(await member.innerText()).includes("Current")) throw new Error("the current member has no tag");
+        // Waited for: a long group's members are drawn a frame after the header
+        // (content-visibility), and have no innerText until then.
+        await until(async () => (await member.innerText()).includes("Current"), "the current member's tag");
       } finally {
         await page.setViewportSize({ width: 1100, height: 800 });
         await api("POST", "/v1/nodes/remove", { names });
