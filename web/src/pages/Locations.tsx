@@ -15,12 +15,14 @@ import {
   currentBar,
   currentTint,
   DelayCell,
+  DismissButton,
   FilterChips,
   FilterPopover,
   FilterSection,
   FilterSummary,
   SearchToggle,
   useDebounced,
+  useDismissed,
   useStored,
 } from "../components/filters";
 import { Flag } from "../components/Flag";
@@ -485,7 +487,11 @@ export default function Locations() {
   const [deleting, setDeleting] = useState<string[]>();
   // A copy of a subscription line is removed by the notice above the list.
   const own = (name: string) => nodeMap.get(name)?.source === "profile" && !nodeMap.get(name)?.added_by && !nodeMap.get(name)?.same_as;
-  const failed = rows.filter((r) => own(r.name) && !testing.has(r.name) && delays[r.name]?.error && !delayStale(delays[r.name]?.at)).map((r) => r.name);
+  const failedIn = (list: Row[]) => list.filter((r) => own(r.name) && !testing.has(r.name) && delays[r.name]?.error && !delayStale(delays[r.name]?.at)).map((r) => r.name);
+  const failed = failedIn(rows);
+  // Both notices can be closed, until there is a line they did not name.
+  const [dupesClosed, closeDupes] = useDismissed("linker.loc.dupesClosed", dupes.map((n) => n.name));
+  const [failedClosed, closeFailed] = useDismissed("linker.loc.failedClosed", failed, () => failedIn(all));
   const deleteButton = (name: string) =>
     own(name) && (
       <button
@@ -684,7 +690,7 @@ export default function Locations() {
       <div ref={listRef} onScroll={onListScroll} className="-mt-0.5 flex-1 scroll-pt-14 space-y-5 overflow-y-auto overflow-x-hidden px-10 pb-10 pt-0.5">
         <HelperStaleNote />
         <LinesFromNote />
-        {dupes.length > 0 && (
+        {!dupesClosed && (
           <div className="card flex items-center gap-3 border-l-[3px] border-accent p-4 text-[13px]" role="status" data-dup-lines={dupes.length}>
             <div className="min-w-0 flex-1">
               <div className="font-medium">{t("loc.dup.title", { n: dupes.length })}</div>
@@ -693,15 +699,18 @@ export default function Locations() {
             <button className="btn-ghost shrink-0" onClick={() => setDeduping(true)} data-dedupe>
               {t("loc.dup.action")}
             </button>
+            <DismissButton onClick={closeDupes} className="-ml-1.5 -mr-1.5" />
           </div>
         )}
         {unlockOn && <UnlockNotes u={unl} />}
-        {failed.length > 0 && (
+        {!failedClosed && (
           <div className="flex items-center gap-2 text-[12px] text-muted" role="status" data-failed-lines={failed.length}>
             <span>{t("loc.del.failed", { n: failed.length })}</span>
             <button className="font-medium text-accent hover:underline" onClick={() => setDeleting(failed)}>
               {t("loc.del.failedAction")}
             </button>
+            {/* As tall as the text beside it, so the line keeps its height. */}
+            <DismissButton onClick={closeFailed} className="-my-1 -ml-1 !h-6 !w-6" />
           </div>
         )}
         {selected === "DIRECT" && members.length > 0 && (

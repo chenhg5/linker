@@ -925,7 +925,15 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		hadMembers := len(rg.Members) > 0
 		var kept []string
+		listed := map[string]bool{}
 		for _, m := range rg.Members {
+			// Listed twice (in its own list and through a subscription it
+			// uses, say): once is enough, and the core refuses a group
+			// that names a member twice ("duplicate tag").
+			if listed[m] {
+				continue
+			}
+			listed[m] = true
 			if _, ok := names[m]; !ok {
 				if deleted(m) {
 					errs = append(errs, fmt.Errorf("group %q: unknown member %q (an override deletes that group)", g.Name, m))

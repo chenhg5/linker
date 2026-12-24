@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.7.12
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.12_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.12/Linker_v0.7.12_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.12_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.12/Linker_v0.7.12_macos.dmg)
+- **Android:** [`Linker_v0.7.12_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.12/Linker_v0.7.12_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.12_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.12_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.12_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.12_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.12_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.12_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.12_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes removing duplicate lines.
+
+- **Remove the hand-added copies works again:** when a group listed hand-added lines and also used the subscriptions they came from, removing the copies failed with `sing-box: … duplicate tag`. Nothing was changed when that happened. It now works, and a group never lists the same line twice, however it got there. If you saw the error, run it again.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.12_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.12/Linker_v0.7.12_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.12_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.12/Linker_v0.7.12_macos.dmg)
+- **安卓：** [`Linker_v0.7.12_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.12/Linker_v0.7.12_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.12_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.12_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.12_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.12_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.12_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.12_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.12_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修好了去掉重复线路。
+
+- **「去掉重复的手动线路」恢复正常：** 如果某个策略组既单独列出了手动添加的线路，又引用了这些线路所在的订阅，去掉重复时会报 `sing-box: … duplicate tag`，当时配置并没有被改动。现在可以正常去掉，而且无论怎么来的，一个组里不会再重复列出同一条线路。之前遇到这个报错的，再点一次就行。
+
 ## v0.7.11
 
 **Downloads.**
