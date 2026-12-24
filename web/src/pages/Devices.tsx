@@ -6,7 +6,7 @@ import { api, type Device, type LAN, type GatewayPowerHold } from "../api";
 import { useApp } from "../state";
 import { dateLocale, useT, type Key } from "../i18n";
 import { bytes } from "../format";
-import { PageHeader, Switch, usePoll, useToast } from "../components/ui";
+import { PageHeader, PageLoad, Switch, usePoll, useToast } from "../components/ui";
 import { RouteControl, useRouteChoices } from "./Apps";
 
 const load = async () => {
@@ -172,7 +172,7 @@ export default function Devices() {
   return <>
     <PageHeader title={t("devices.title")} subtitle={t(gw ? "devices.r.subtitle" : "devices.subtitle")}><button className="btn-ghost" onClick={reload} aria-label={t("audit.rescan")}><RefreshCw size={15} /></button></PageHeader>
     <div className="flex-1 space-y-6 overflow-y-auto px-10 pb-10">
-      {error ? <div className="card space-y-2 p-5" role="alert"><p>{t("devices.loadError")}</p><button className="btn-ghost" onClick={reload}>{t("page.retry")}</button></div> : !data ? <p className="text-muted">{t("devices.loading")}</p> : null}
+      {error ? <div className="card space-y-2 p-5" role="alert"><p>{t("devices.loadError")}</p><button className="btn-ghost" onClick={reload}>{t("page.retry")}</button></div> : !data ? <PageLoad onRetry={reload} /> : null}
       {gw && !error && <section className="card overflow-hidden">
         <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
           <h2 className="font-semibold">{t("devices.r.title")}</h2>

@@ -2943,6 +2943,73 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Page switches: no loader for a quick answer or a page seen before, a skeleton when it is slow, still with reduced motion", async () => {
+      const nav = (pg, id) => pg.evaluate((d) => window.dispatchEvent(new CustomEvent("linker-go", { detail: d })), id);
+      const slow = (ms) => async (route) => {
+        await sleep(ms);
+        await route.continue().catch(() => {});
+      };
+      const own = await newPage(browser, base, "light", 1100, () => "page switches");
+      const pg = own.page;
+      try {
+        await pg.locator("main [data-line-card]").waitFor({ timeout: 10000 });
+        // Every skeleton that ever shows is counted, however short.
+        await pg.evaluate(() => {
+          window.__skeletons = 0;
+          new MutationObserver((ms) => {
+            for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches("[data-skeleton]") || n.querySelector("[data-skeleton]"))) window.__skeletons++;
+          }).observe(document.body, { childList: true, subtree: true });
+        });
+        const all = ["locations", "settings", "home", "apps", "sites", "devices", "requests", "stats", "rules", "subscriptions", "logs", "backups", "home"];
+        // First visits; an answer slower than the wait may show one, here on a busy machine.
+        for (const id of all) {
+          await nav(pg, id);
+          await sleep(500);
+        }
+        // Seen before: with every answer slow, each page still shows its
+        // content in its first frames, and no loader.
+        await pg.route(/\/v1\/(settings|apps|sites|lan|devices|requests|stats|rules|subscriptions|logs|nodes|profile\/backups)/, slow(900));
+        await pg.evaluate(() => (window.__skeletons = 0));
+        const has = { locations: "[data-line]", settings: "[data-find-row]", home: "[data-line-card]", rules: "table", backups: "[data-autobackup]" };
+        for (const id of all) {
+          await nav(pg, id);
+          await sleep(120);
+          if (has[id] && !(await pg.locator(`main ${has[id]}`).count())) throw new Error(`${id}: opened again without its content`);
+          await sleep(300);
+        }
+        const n = await pg.evaluate(() => window.__skeletons);
+        if (n) throw new Error(`${n} loaders on pages seen before`);
+      } finally {
+        await own.ctx.close();
+      }
+      // The first start with a slow Linker: Home and Lines, light and dark.
+      for (const theme of THEMES)
+        for (const [id, shape] of [["home", "home"], ["locations", "list"]]) {
+          const shot = await newPage(browser, base, theme, 1100, () => `skeleton ${id} ${theme}`);
+          try {
+            await shot.page.route("**/v1/status", slow(2500));
+            await shot.page.evaluate((h) => (location.hash = h), id);
+            await shot.page.reload();
+            await shot.page.waitForSelector("main");
+            if (await shot.page.locator("[data-skeleton]").count()) throw new Error(`${id}: a skeleton at once`);
+            const sk = shot.page.locator(`main [data-skeleton="${shape}"]`);
+            await sk.waitFor({ timeout: 2000 });
+            if ((await sk.getByRole("status").innerText()) !== "Loading…") throw new Error(`${id}: nothing for screen readers`);
+            await sleep(700);
+            const wide = await overflow(shot.page);
+            if (wide.length) throw new Error(`${id}: ${wide.join("; ")}`);
+            await shot.page.screenshot({ path: path.join(shots, `skeleton-${id}-${theme}.png`) });
+            const light = () => shot.page.evaluate(() => [getComputedStyle(document.querySelector(".bone"), "::after").animationName, getComputedStyle(document.querySelector(".page-in")).animationName].join());
+            if ((await light()) !== "bone-light,page-in") throw new Error(`motion: ${await light()}`);
+            await shot.page.emulateMedia({ reducedMotion: "reduce" });
+            if ((await light()) !== "none,none") throw new Error(`reduced motion: ${await light()}`);
+            await sk.waitFor({ state: "detached", timeout: 8000 });
+          } finally {
+            await shot.ctx.close();
+          }
+        }
+    });
+
     await step(page, problems, shots, "Lines: hand-added copies of a subscription's lines show once, under the subscription, with a notice; removing them keeps the choice and Undo brings them back", async () => {
       const names = ["Dup HK 1", "Dup JP 1"];
       const srv = http.createServer((_, res) => res.end(lines(names, 25300)));

@@ -9,7 +9,7 @@ import { FindProvider, Findable, FindSection, useFound } from "../components/Set
 import { SearchToggle } from "../components/filters";
 import { setGuideState } from "../onboarding";
 import { useT, type LangPref } from "../i18n";
-import { PageHeader, PageLoad, Segmented, Switch, useToast } from "../components/ui";
+import { PageHeader, PageLoad, Segmented, Switch, useKept, useToast } from "../components/ui";
 import { EnhancedState, EnhancedSwitch } from "../components/Enhanced";
 import { reloadUpdate, UpdateRow } from "../components/Update";
 import { DnsHosts, DnsLookup, DnsPolicyList } from "../components/DnsSettings";
@@ -104,7 +104,7 @@ const noteKinds = ["subscription", "enhanced", "update", "failover", "network", 
 function NotificationSettings() {
   const { t } = useT();
   const toast = useToast();
-  const [on, setOn] = useState<Record<string, boolean>>();
+  const [on, setOn] = useKept<Record<string, boolean>>(api.notifications);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     // A since past every id: only the switches.
@@ -146,7 +146,7 @@ export default function Settings() {
   const { refresh, status } = useApp();
   const { t, pref, setPref } = useT();
   const toast = useToast();
-  const [s, setS] = useState<S>();
+  const [s, setS] = useKept<S>(api.settings);
   const [loadError, setLoadError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
   const [theme, setThemeState] = useState<Theme>(getTheme);
@@ -237,7 +237,7 @@ export default function Settings() {
       <>
         <PageHeader title={t("set.title")} subtitle={t("set.subtitle")} />
         <div className="flex-1 px-10 pb-10">
-          <PageLoad error={loadError} onRetry={load} />
+          <PageLoad shape="rows" error={loadError} onRetry={load} />
         </div>
       </>
     );
