@@ -3201,6 +3201,20 @@ async function interactions(browser, base, api, shots) {
         await page.getByRole("button", { name: "Undo" }).click();
         await wait(page.getByText(/^Restored the recovery point of /).first(), "the undo toast");
         await wait(notice, "the notice after Undo");
+
+        // The recovery point it saved says why, in the page's language.
+        for (const [lang, want] of [["en", "Before removing duplicate lines"], ["zh", "去掉重复线路前"], ["zh-TW", "移除重複線路前"]]) {
+          const shot = await newPage(browser, base, "light", 1100, () => `duplicate lines backup ${lang}`);
+          try {
+            await shot.page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+            await shot.page.evaluate(() => (location.hash = "backups"));
+            await shot.page.reload();
+            await wait(shot.page.locator("main p", { hasText: want }).first(), `the backup's reason (${lang})`);
+            await shot.page.screenshot({ path: path.join(shots, `backups-dup-reason-${lang}.png`) });
+          } finally {
+            await shot.ctx.close();
+          }
+        }
       } finally {
         const now = await api("GET", "/v1/profile");
         await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
