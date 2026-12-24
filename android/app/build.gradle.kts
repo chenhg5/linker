@@ -47,6 +47,15 @@ android {
         }
     }
 
+    // A Play build (docs/android-plan.md §8, #223): -PlinkerPlay drops
+    // QUERY_ALL_PACKAGES from release builds, which Google Play restricts.
+    // The per-app picker then offers the apps with a launcher entry. The
+    // GitHub APKs (release.yml) are built without it and keep the
+    // permission. CI checks both.
+    if (project.hasProperty("linkerPlay")) {
+        sourceSets.getByName("release").manifest.srcFile("src/play/AndroidManifest.xml")
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false

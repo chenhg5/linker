@@ -668,6 +668,8 @@ android:
 
 `apps` are package names (`adb shell pm list packages`, or the app's Play Store address `?id=`). An app outside the VPN never reaches Linker, so no rule, mode or line applies to it: it uses the phone's network directly. To send an app through a particular line instead, keep it in the VPN and add a `PROCESS-NAME` rule with its package name. `include` needs at least one app. Apps that are not installed are skipped. Linker itself always stays in its VPN, which it needs to work.
 
+In the app, Settings → Per-app VPN → Choose apps lists the apps with a launcher icon. Turn on **Show system apps** to list every installed app too, such as Google Play services, the download manager and carrier services; they are marked *System* and come after the others, and the search covers them. Apps already on the list always show, checked. The APKs on GitHub can see every installed app (`QUERY_ALL_PACKAGES`). A Google Play build, when there is one, cannot: Play restricts that permission, so there the picker offers only the apps with a launcher icon. You can still name any package in the profile.
+
 ## LAN devices
 
 The Devices page shares the existing `listen` port with `allow_lan`, and writes
