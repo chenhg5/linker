@@ -93,5 +93,8 @@ func proxyReason(err error) string {
 }
 
 func (e *proxyAdminError) api() error {
-	return reason(actFirst(errorf(api.CodeUnavailable, api.SystemProxySuggestions[e.code()], "%v", e)), e.code())
+	if e.outdated {
+		return reason(actFirst(errorf(api.CodeUnavailable, api.SystemProxySuggestions[api.ReasonSysProxyHelperOld], "%v", e)), api.ReasonSysProxyHelperOld)
+	}
+	return reason(actFirst(errorf(api.CodeUnavailable, api.SystemProxySuggestions[api.ReasonSysProxyAdmin], "%v", e)), api.ReasonSysProxyAdmin)
 }
