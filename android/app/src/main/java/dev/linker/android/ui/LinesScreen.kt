@@ -530,11 +530,14 @@ private fun LineItem(
             Flag(row.flag.ifEmpty { "🌐" }, 24.sp)
             Column(Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // Two lines: providers' names often share a long prefix
+                    // ("🇯🇵 Japan Premium IEPL 01 x2.0"), and one line cut
+                    // them all to the same text (V2EX #296).
                     Text(
                         row.title,
                         style = MaterialTheme.typography.bodyLarge,
                         fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
@@ -569,7 +572,7 @@ private fun LineCard(r: LineRow, delay: Delay?, tag: String?, highlight: Boolean
                 Flag(r.flag.ifEmpty { "🌐" }, 20.sp, Modifier.weight(1f))
                 DelayText(delay)
             }
-            Text(r.title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(r.title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(r.place, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (tag != null) CurrentTag(tag)
         }
