@@ -15,9 +15,15 @@
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- Per-app VPN names other apps (VpnService.Builder.addAllowedApplication,
-         the app picker). Android 11+ hides apps unless declared: apps people
-         open (a launcher entry) are enough for per-app settings, and avoid
-         QUERY_ALL_PACKAGES, which Google Play restricts (docs/android-plan.md). -->
+         the app picker). Android 11+ hides apps unless declared. The APKs on
+         GitHub see every app, so the picker's "Show system apps" can offer
+         services without a launcher entry (V2EX #307). Google Play restricts
+         QUERY_ALL_PACKAGES: a Play build (-PlinkerPlay) removes it
+         (src/play/AndroidManifest.xml) and keeps only the launchable apps
+         below (docs/android-plan.md). -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
     <queries>
         <intent>
             <action android:name="android.intent.action.MAIN" />

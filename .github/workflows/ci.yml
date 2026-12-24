@@ -201,6 +201,26 @@ jobs:
         run: |
           python3 scripts/check-apk-packaging.py android/app/build/outputs/apk/debug/*.apk android/app/build/outputs/apk/release/*.apk > android/apk-packaging.json
           cat android/apk-packaging.json
+      # The GitHub APKs see every app, for the per-app picker's "Show system
+      # apps" (V2EX #307); a Play build (-PlinkerPlay) must not ask for
+      # QUERY_ALL_PACKAGES, which Google Play restricts.
+      - name: QUERY_ALL_PACKAGES in the GitHub APKs, not in a Play build
+        working-directory: android
+        run: |
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          for apk in app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/release/app-universal-release-unsigned.apk; do
+            "$analyzer" manifest permissions "$apk" | grep -qx android.permission.QUERY_ALL_PACKAGES || { echo "$apk: no QUERY_ALL_PACKAGES"; exit 1; }
+          done
+          # Both merged release manifests (main and packaged) are made
+          # again for the Play build; neither may ask for it.
+          ./gradlew --no-daemon processReleaseManifest -PlinkerPlay
+          found=$(find app/build/intermediates -path '*/merged_manifest*/release/*' -name AndroidManifest.xml)
+          echo "Play manifests: $found"
+          test -n "$found"
+          for m in $found; do
+            grep -q android.permission.INTERNET "$m"
+            if grep -q QUERY_ALL_PACKAGES "$m"; then echo "$m: the Play build asks for QUERY_ALL_PACKAGES"; exit 1; fi
+          done
       - uses: actions/upload-artifact@v4
         with:
           name: Linker-android-release-unsigned

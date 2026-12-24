@@ -50,6 +50,7 @@ import androidx.compose.ui.window.DialogProperties
 import dev.linker.android.AppLabels
 import dev.linker.android.AppState
 import dev.linker.android.PerApp
+import dev.linker.android.PickApp
 import dev.linker.android.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -107,11 +108,14 @@ fun PerAppSection(state: AppState, labels: AppLabels) {
 @Composable
 private fun AppPicker(labels: AppLabels, chosen0: Set<String>, onDismiss: () -> Unit, onSave: (List<String>) -> Unit) {
     val context = LocalContext.current
-    var apps by remember { mutableStateOf<List<Pair<String, String>>?>(null) }
+    var apps by remember { mutableStateOf<List<PickApp>?>(null) }
     var chosen by remember { mutableStateOf(chosen0) }
     var query by remember { mutableStateOf("") }
+    // Services and system components (no launcher entry) only when asked
+    // for: most people pick apps they open (V2EX #307).
+    var showSystem by remember { mutableStateOf(false) }
     val focus = LocalFocusManager.current
-    LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { labels.launchable(context.packageName) } }
+    LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { labels.installed(context.packageName) } }
 
     val c = linkerColors
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -135,13 +139,31 @@ private fun AppPicker(labels: AppLabels, chosen0: Set<String>, onDismiss: () -> 
                     keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
                     modifier = Modifier.fillMaxWidth().padding(horizontal = PageGutter),
                 )
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = PageGutter).padding(top = 8.dp)
+                        .toggleable(value = showSystem, role = Role.Switch) { showSystem = it }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.per_app_show_system), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    LinkerSwitch(showSystem, null)
+                }
                 val needle = query.trim().lowercase()
-                // Chosen apps first, then the rest, each by name.
-                val list = apps.orEmpty()
-                    .filter { (pkg, label) -> needle.isEmpty() || needle in label.lowercase() || needle in pkg }
-                    .sortedBy { it.first !in chosen }
+                val all = apps.orEmpty()
+                // A chosen app stays on the list, checked, even when hidden
+                // (a system app with the switch off) or not visible to this
+                // build at all (its package name then).
+                val known = all.map { it.pkg }.toSet()
+                val unseen = chosen.filter { it !in known }.map { PickApp(it, labels.label(it) ?: it, system = true) }
+                // Chosen apps first, then the apps people open, then system
+                // apps; each by name.
+                val list = (all + unseen)
+                    .filter { showSystem || !it.system || it.pkg in chosen }
+                    .filter { needle.isEmpty() || needle in it.label.lowercase() || needle in it.pkg.lowercase() }
+                    .sortedWith(compareBy({ it.pkg !in chosen }, { it.system }))
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(vertical = 12.dp)) {
-                    itemsIndexed(list, key = { _, it -> it.first }) { i, (pkg, label) ->
+                    itemsIndexed(list, key = { _, it -> it.pkg }) { i, app ->
+                        val pkg = app.pkg
                         val on = pkg in chosen
                         Column(Modifier.padding(horizontal = PageGutter).cardItem(i == 0, i == list.lastIndex, c.panel, c.line)) {
                             Row(
@@ -155,8 +177,11 @@ private fun AppPicker(labels: AppLabels, chosen0: Set<String>, onDismiss: () -> 
                                 val icon = remember(pkg) { labels.icon(pkg, px) }
                                 if (icon != null) Image(icon, null, Modifier.size(36.dp).clip(RoundedCornerShape(8.dp)))
                                 Column(Modifier.weight(1f)) {
-                                    Text(label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(pkg, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(app.label, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                        if (app.system) Tag(stringResource(R.string.per_app_system), c.muted)
+                                        Text(pkg, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                                    }
                                 }
                                 Checkbox(
                                     checked = on, onCheckedChange = null,
@@ -171,3 +196,4 @@ private fun AppPicker(labels: AppLabels, chosen0: Set<String>, onDismiss: () -> 
         }
     }
 }
+

@@ -20,6 +20,13 @@ cd android && ./gradlew assembleDebug   # app/build/outputs/apk/debug/app-debug.
 `make android-aar` builds arm64 (phones) and x86_64 (emulators). Set
 `ANDROID_TARGETS=android/arm64` to build only for phones, which is faster.
 
+Builds declare `QUERY_ALL_PACKAGES`, so the per-app picker's "Show system
+apps" lists every installed app. Google Play restricts that permission: a
+Play build adds `-PlinkerPlay` (`./gradlew assembleRelease -PlinkerPlay`),
+which removes it (`app/src/play/AndroidManifest.xml`); its picker then lists
+only the apps with a launcher entry. The GitHub release APKs are built
+without it.
+
 Words shared with the desktop app come from `web/src/i18n.tsx` (`{name}` placeholders become `%1$s`; ICU plurals listed in the script become `<plurals>`). After
 changing them there, or adding a key to `scripts/strings-from-i18n.mjs`, run
 `node android/scripts/strings-from-i18n.mjs`; CI checks the generated files
@@ -58,7 +65,7 @@ are current. Android-only texts are in `res/values*/strings.xml`.
 | `Apps.kt` | The Apps page apart from the screen: `GET /v1/apps` parsed (apps by package), which apps it lists and in what order, search, how a route choice reads |
 | `ui/RequestsScreen.kt` | Requests: open and recent connections, app, rule, line, traffic, why one failed; close (`web/src/pages/Requests.tsx`) |
 | `ui/SettingsScreen.kt` | Settings: subscriptions (add, update, remove), add lines from links or a QR code, appearance (light, dark or the system's; the accent colour Linker keeps), about (`web/src/pages/Subscriptions.tsx`, `Settings.tsx`, the import dialog) |
-| `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all except them, and the app picker |
+| `ui/PerAppSection.kt` | Per-app VPN in Settings: all apps, only the chosen ones or all except them, and the app picker (launchable apps; "Show system apps" adds the rest) |
 | `ui/AutoConnectSection.kt` | Connect automatically in Settings: connect at startup, Always-on VPN and lockdown state, the system's VPN settings |
 | `QuickActions.kt` | Connect, disconnect and switch the mode without the app's screen (shortcuts, widget); what the widget shows (`widget.json`) |
 | `ShortcutActivity.kt` | The launcher's shortcuts: Connect/Disconnect (labelled by the VPN's state) and the three modes |
