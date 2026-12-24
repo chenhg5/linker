@@ -1439,7 +1439,7 @@ export const api = {
     if (!s?.url) throw new Error(`no subscription named ${name}`);
     return s.url;
   },
-  addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string }) =>
+  addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string; user_agent?: string }) =>
     call<Change>("POST", "/v1/subscriptions/add", { ...s, update: true }),
   updateSubscriptions: (names?: string[]) =>
     call<{ name: string; nodes: number; error?: string; error_code?: string; error_args?: Record<string, string> }[]>("POST", "/v1/subscriptions/update", { names }),
