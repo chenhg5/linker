@@ -1,5 +1,37 @@
 # Changelog
 
+## v0.7.13
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.13_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.13/Linker_v0.7.13_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.13_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.13/Linker_v0.7.13_macos.dmg)
+- **Android:** [`Linker_v0.7.13_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.13/Linker_v0.7.13_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.13_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.13_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.13_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.13_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.13_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.13_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.13_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release adds subscriptions that only answer some apps, a password for devices on your network, and smoother page switches.
+
+- **Subscriptions that answer only some apps can be added:** some providers' links (often `…/api/v1/client/…`) send a web page or a notice instead of the line list when they don't recognise the app, so adding them failed with "That address does not return a subscription" while Clash imported them. When Linker's own request gets no subscription, it now asks again as Clash Verge, mihomo, Clash Meta for Android and v2rayN, and keeps the one that works for later updates. When none works, the error says what came back (a web page, JSON or nothing). **Add subscription** also has an optional User-Agent under **More options**, which opens by itself after a failed add.
+- **A password for devices on your network (#426):** under **Allow devices on your network** in Settings, **Require a password** asks phones and other computers for a username and password before they use the proxy ports. This computer needs none, and devices using gateway mode or enhanced mode are not asked. The **Devices** page shows the username; **Show password and QR code** shows the rest. Android's Wi-Fi proxy has no password field, so use an app that takes proxy links there. CLI: `linker settings set --lan-user <name> --lan-password -` (reads it from stdin) and `--clear-lan-password`.
+- **Smoother page switches:** pages you have already opened show their last data at once instead of a loading line, a slow first load shows the page's outline, and switching pages fades briefly.
+- **Notices on Lines can be closed:** the line counting hand-added lines that failed the last test, and the card about hand-added copies of subscription lines, have a × and stay closed for the same lines.
+- **Backup & restore** shows "before removing duplicate lines" in Chinese too.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.13_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.13/Linker_v0.7.13_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.13_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.13/Linker_v0.7.13_macos.dmg)
+- **安卓：** [`Linker_v0.7.13_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.13/Linker_v0.7.13_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.13_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.13_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.13_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.13_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.13_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.13_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.13_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版支持只认部分客户端的订阅，局域网连接可以设密码，切换页面也更顺。
+
+- **只对部分客户端返回订阅的机场也能添加了：** 有些机场的链接（常见是 `…/api/v1/client/…`）遇到不认识的客户端会返回网页或提示，而不是线路列表，于是添加时报「这个地址返回的不是订阅内容」，Clash 却能导入。现在 Linker 自己的请求拿不到订阅时，会再以 Clash Verge、mihomo、Clash Meta for Android 和 v2rayN 的身份请求，并记住能用的那个，之后更新也用它。都不行时，错误会说明返回的是什么（网页、JSON 或空内容）。「添加订阅」的「更多选项」里也可以填 User-Agent，添加失败后会自动展开。
+- **局域网连接可以设密码（#426）：** 「设置」里「允许局域网设备连接」下面新增「需要密码」，打开后手机和其他电脑要先填用户名和密码才能用代理端口。这台电脑自己不需要，用网关模式或增强模式的设备也不受影响。「设备」页显示用户名，点「显示密码和二维码」才显示其余信息。安卓的 Wi-Fi 代理没有密码栏，请用能填代理链接的应用。命令行：`linker settings set --lan-user <名字> --lan-password -`（从标准输入读）和 `--clear-lan-password`。
+- **切换页面更顺：** 打开过的页面直接显示上次的内容，不再闪一下「加载中」；第一次加载慢时先显示页面的轮廓；切换时有短暂的淡入。
+- **「线路」页的提示可以关掉：** 「手动线路上次测速没连通」那一行和「手动线路与订阅重复」的卡片多了 ×，关掉后同样的线路不再出现。
+- **「配置备份」** 里「去掉重复线路前」这条原因也显示中文了。
+
 ## v0.7.12
 
 **Downloads.**
