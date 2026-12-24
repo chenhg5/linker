@@ -472,8 +472,9 @@ rules:
 	}
 	// The router's own resolver is dnsmasq, which forwards to Linker:
 	// asking "system" would loop.
-	// (The DHCP server, with public fallbacks: dhcpWithFallback, #290.)
-	if servers[TagDNSDirect] != TypeDNSFallback || servers[TagDNSDirect+"-dhcp"] != "dhcp" || servers[TagDNSFake] != "fakeip" {
+	// (The hosts file, then the DHCP server with public fallbacks:
+	// systemResolver, #445, #290.)
+	if servers[TagDNSDirect] != TypeDNSSystem || servers[TagDNSDirect+"-net-dhcp"] != "dhcp" || servers[TagDNSFake] != "fakeip" {
 		t.Fatalf("dns servers %v", servers)
 	}
 }
@@ -769,20 +770,22 @@ func TestTUNOptions(t *testing.T) {
 	}
 }
 
-// Enhanced mode with direct DNS "system": the network's DHCP server with
-// public fallbacks, wrapped as the direct server (#290); an explicit
-// direct server is used as given, with no fallback.
+// Enhanced mode with direct DNS "system": a stand-in for the system
+// resolver (hosts file, per-domain resolvers, #445) whose upstream is the
+// network's DHCP server with public fallbacks (#290); an explicit direct
+// server is used as given. An older Helper (NoSystemDNS) gets the DHCP
+// server alone, under the same tag.
 func TestEnhancedDirectDNSFallsBack(t *testing.T) {
-	servers := func(y string) map[string]map[string]any {
+	servers := func(y string, opt Options) map[string]map[string]any {
 		out := map[string]map[string]any{}
-		for _, s := range build(t, y, Options{})["dns"].(map[string]any)["servers"].([]any) {
+		for _, s := range build(t, y, opt)["dns"].(map[string]any)["servers"].([]any) {
 			m := s.(map[string]any)
 			out[m["tag"].(string)] = m
 		}
 		return out
 	}
-	got := servers("mode: rule\ntun: true\ndns: {direct: [system], remote: [system]}\nrules:\n  - MATCH,DIRECT\n")
-	for _, tag := range []string{TagDNSDirect, TagDNSRemote} {
+	checkFallback := func(got map[string]map[string]any, tag string) {
+		t.Helper()
 		w := got[tag]
 		if w["type"] != TypeDNSFallback {
 			t.Fatalf("%s: %v", tag, w)
@@ -798,10 +801,35 @@ func TestEnhancedDirectDNSFallsBack(t *testing.T) {
 			}
 		}
 	}
-	if s := servers("mode: rule\ntun: true\ndns: {direct: [223.6.6.6]}\nrules:\n  - MATCH,DIRECT\n")[TagDNSDirect]; s["type"] != "udp" || s["server"] != "223.6.6.6" {
+	y := "mode: rule\ntun: true\ndns: {direct: [system], remote: [system]}\nrules:\n  - MATCH,DIRECT\n"
+	got := servers(y, Options{})
+	for _, tag := range []string{TagDNSDirect, TagDNSRemote} {
+		if s := got[tag]; s["type"] != TypeDNSSystem || s["upstream"] != tag+"-net" {
+			t.Fatalf("%s: %v", tag, s)
+		}
+		checkFallback(got, tag+"-net")
+	}
+	old := servers(y, Options{NoSystemDNS: true})
+	for _, tag := range []string{TagDNSDirect, TagDNSRemote} {
+		checkFallback(old, tag)
+		if _, ok := old[tag+"-net"]; ok {
+			t.Fatalf("NoSystemDNS: %s-net present", tag)
+		}
+	}
+	for _, s := range old {
+		if s["type"] == TypeDNSSystem {
+			t.Fatal("NoSystemDNS: a system resolver stand-in is present")
+		}
+	}
+	// A dns.policy entry naming "system" gets the stand-in too.
+	pol := servers("mode: rule\ntun: true\ndns:\n  direct: [223.6.6.6]\n  policy:\n    - {match: corp.example, server: system}\nrules:\n  - MATCH,DIRECT\n", Options{})
+	if s := pol[TagDNSPolicy+"1"]; s["type"] != TypeDNSSystem {
+		t.Fatalf("policy system: %v", s)
+	}
+	if s := servers("mode: rule\ntun: true\ndns: {direct: [223.6.6.6]}\nrules:\n  - MATCH,DIRECT\n", Options{})[TagDNSDirect]; s["type"] != "udp" || s["server"] != "223.6.6.6" {
 		t.Fatalf("explicit direct server: %v", s)
 	}
-	if s := servers("mode: rule\ndns: {direct: [system]}\nrules:\n  - MATCH,DIRECT\n")[TagDNSDirect]; s["type"] != "local" {
+	if s := servers("mode: rule\ndns: {direct: [system]}\nrules:\n  - MATCH,DIRECT\n", Options{})[TagDNSDirect]; s["type"] != "local" {
 		t.Fatalf("without enhanced mode: %v", s)
 	}
 }

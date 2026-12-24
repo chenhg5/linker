@@ -35,7 +35,11 @@ const (
 	TypeTailscaleDNS = "linker-tailscale-dns"
 	// TypeDNSFallback asks its first server, and its other servers when the
 	// first does not answer in time (core/singbox dnsfallback.go).
-	TypeDNSFallback     = "linker-dns-fallback"
+	TypeDNSFallback = "linker-dns-fallback"
+	// TypeDNSSystem answers from the hosts file, then from the per-domain
+	// resolvers the system has (on macOS, a VPN's), then asks its upstream
+	// server (core/singbox dnssystem.go). Enhanced mode's direct resolver.
+	TypeDNSSystem       = "linker-dns-system"
 	TypeTailscaleDirect = "linker-tailscale-direct"
 
 	// Deferred DIRECT resolves only after the route matcher has chosen
@@ -71,8 +75,11 @@ const MaxLimit = 100_000_000_000 / 8
 // the default interface binding off for lines on the tailnet.
 const FeatureUnboundDial = "unbound_dial"
 
+// FeatureSystemDNS: the Helper takes TypeDNSSystem DNS servers.
+const FeatureSystemDNS = "system_dns"
+
 // HelperFeatures are the features of this build's Helper.
-var HelperFeatures = []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial}
+var HelperFeatures = []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial, FeatureSystemDNS}
 
 // Limit is a listener's speed limit in bytes per second, each direction
 // shared by all its connections (TCP and UDP); 0 is none. Down is toward
