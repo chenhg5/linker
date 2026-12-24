@@ -982,6 +982,7 @@
 "stats.total" = "Total";
 "stats.yesterday" = "Yesterday";
 "sub.add" = "Add";
+"sub.addMore" = "More options";
 "sub.addTitle" = "Add subscription";
 "sub.addUpdate" = "Add and update";
 "sub.addedSelected" = "Added subscription “{name}” and chose {line}";

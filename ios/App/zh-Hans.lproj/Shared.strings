@@ -982,6 +982,7 @@
 "stats.total" = "合计";
 "stats.yesterday" = "昨天";
 "sub.add" = "添加";
+"sub.addMore" = "更多选项";
 "sub.addTitle" = "添加订阅";
 "sub.addUpdate" = "添加并更新";
 "sub.addedSelected" = "已添加订阅「{name}」，已选好 {line}";
