@@ -1097,7 +1097,16 @@ type Settings struct {
 	TUNPreserveTailscale *bool  `json:"tun_preserve_tailscale,omitempty"`
 	Listen               string `json:"listen"`
 	AllowLAN             bool   `json:"allow_lan"`
-	BrowserListen        string `json:"browser_listen"`
+	// LANUser and LANPassword: the username and password other devices
+	// give on the proxy ports while AllowLAN is on (this computer gives
+	// none). GET gives lan_user ("" when no password is asked) and
+	// lan_password_set, never the password (GET /v1/lan?secrets=true has
+	// it). PUT: lan_user left out keeps both (older clients); "" clears
+	// them; a lan_password left out or "***" keeps the saved one.
+	LANUser        *string `json:"lan_user,omitempty"`
+	LANPassword    *string `json:"lan_password,omitempty"`
+	LANPasswordSet bool    `json:"lan_password_set,omitempty"`
+	BrowserListen  string  `json:"browser_listen"`
 	// SOCKSListen and HTTPListen are the extra SOCKS-only and HTTP-only
 	// ports ("" = off). GET always gives them; a PUT that leaves one out
 	// (an older client) keeps it.
@@ -1177,6 +1186,8 @@ type SettingsPatch struct {
 	TUNPreserveTailscale *bool                         `json:"tun_preserve_tailscale,omitempty"`
 	Listen               *string                       `json:"listen,omitempty"`
 	AllowLAN             *bool                         `json:"allow_lan,omitempty"`
+	LANUser              *string                       `json:"lan_user,omitempty"`     // "" clears the LAN password
+	LANPassword          *string                       `json:"lan_password,omitempty"` // left out or ***: the saved one
 	BrowserListen        *string                       `json:"browser_listen,omitempty"`
 	SOCKSListen          *string                       `json:"socks_listen,omitempty"` // "" turns it off
 	HTTPListen           *string                       `json:"http_listen,omitempty"`  // "" turns it off
@@ -1696,12 +1707,24 @@ type LAN struct {
 	Listen    string       `json:"listen"`
 	Port      int          `json:"port"`
 	Addresses []LANAddress `json:"addresses"`
+	// Auth is the username and password devices on the network give
+	// (lan_auth); absent when none is asked. The password is *** unless
+	// GET /v1/lan?secrets=true, and "" when it is missing (a restored
+	// public backup): then devices cannot connect until it is set.
+	Auth *LANAuth `json:"auth,omitempty"`
 	// Gateway is router mode (profile gateway), present where it can run
 	// (Linux as root: a router) or where the profile turns it on.
 	Gateway *GatewayStatus `json:"gateway,omitempty"`
 	// DesktopGateway is the desktop gateway: LAN devices whose gateway
 	// and DNS are this computer go through enhanced mode. Absent on phones.
 	DesktopGateway *DesktopGateway `json:"desktop_gateway,omitempty"`
+}
+
+// LANAuth is the LAN password's username and password (LAN.Auth).
+type LANAuth struct {
+	Username    string `json:"username"`
+	Password    string `json:"password"`
+	PasswordSet bool   `json:"password_set"`
 }
 
 // GatewayPowerHold separates the saved preference from its live OS lease.
@@ -1869,6 +1892,11 @@ type BackupExport struct {
 // Linker keeps the latest ten; Reason is shown in the list.
 type Checkpoint struct {
 	Reason string `json:"reason,omitempty"`
+	// ChangeCode and ChangeArgs say which change comes next, as a summary
+	// code with its values, so the list can say it in the app's language.
+	// Reason still says it in English. An unknown code is ignored.
+	ChangeCode string            `json:"change_code,omitempty"`
+	ChangeArgs map[string]string `json:"change_args,omitempty"`
 }
 
 type BackupList struct {

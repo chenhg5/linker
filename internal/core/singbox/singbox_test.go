@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -389,6 +390,36 @@ overrides:
 		if err := c.Check(compileProfile(t, gw, compile.Options{})); err != nil {
 			t.Fatalf("gateway: %v", err)
 		}
+	}
+	// A LAN password (#426): the proxy ports on loopback without one, on
+	// each LAN address with it; IN-PORT and IN-TYPE take those inbounds
+	// too.
+	lan := strings.Replace(rich, "mode: rule", "mode: rule\nallow_lan: true\nlan_auth: {username: phone, password: \"p:w\"}", 1)
+	lb2 := compileProfile(t, lan, compile.Options{Network: network, LANAddrs: []netip.Addr{netip.MustParseAddr("192.168.1.22"), netip.MustParseAddr("10.0.0.22")},
+		RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
+	if err := c.Check(lb2); err != nil {
+		t.Fatalf("LAN password: %v\n%s", err, lb2)
+	}
+	checkHelper(lb2)
+	for _, want := range []string{`"tag": "mixed-in-lan-1"`, `"tag": "socks-in-lan-0"`, `"tag": "http-in-lan-1"`, `"listen": "10.0.0.22"`, `"mixed-in-lan-0"`} {
+		if !strings.Contains(string(lb2), want) {
+			t.Fatalf("LAN password: %s missing:\n%s", want, lb2)
+		}
+	}
+	var lanCfg struct {
+		Route struct {
+			Rules []struct {
+				Inbound []string `json:"inbound"`
+			} `json:"rules"`
+		} `json:"route"`
+	}
+	json.Unmarshal(lb2, &lanCfg)
+	inPort := false
+	for _, r := range lanCfg.Route.Rules {
+		inPort = inPort || (slices.Contains(r.Inbound, "mixed-in") && slices.Contains(r.Inbound, "mixed-in-lan-1") && slices.Contains(r.Inbound, "http-in-lan-0"))
+	}
+	if !inPort {
+		t.Fatalf("LAN password: IN-PORT does not take the LAN inbounds:\n%s", lb2)
 	}
 	for _, mode := range []string{"global", "direct"} {
 		y := strings.Replace(rich, "mode: rule", "mode: "+mode, 1)

@@ -607,7 +607,7 @@ func routes(s *Service) http.Handler {
 	h("GET /v1/requests", func(r *http.Request) (any, error) { return s.Requests(r.URL.Query()) })
 	h("GET /v1/requests/apps", func(r *http.Request) (any, error) { return s.RequestApps(r.URL.Query()) })
 	h("GET /v1/devices", func(r *http.Request) (any, error) { return s.Devices() })
-	h("GET /v1/lan", func(r *http.Request) (any, error) { return s.LAN() })
+	h("GET /v1/lan", func(r *http.Request) (any, error) { return s.LAN(r.URL.Query().Get("secrets") == "true") })
 	h("POST /v1/lan/gateway/power", func(r *http.Request) (any, error) {
 		var q api.GatewayPowerSet
 		if err := decode(r, &q); err != nil {

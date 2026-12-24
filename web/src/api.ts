@@ -586,6 +586,9 @@ export interface LAN {
   listen: string;
   port: number;
   addresses: { ip: string; interface: string }[];
+  // Set when devices on the network give a username and password; the
+  // password is "***" unless asked with secrets. An older daemon leaves it out.
+  auth?: { username: string; password: string; password_set: boolean };
   // Router mode (a Linux router running Linker as root).
   gateway?: { supported: boolean; enabled: boolean; interfaces: string[]; dns_listen: string; lan_dns: boolean };
   /** Gateway mode on this computer (docs/lan-devices.md#gateway-mode). */
@@ -650,6 +653,12 @@ export interface Settings {
   tun_preserve_tailscale?: boolean;
   listen: string;
   allow_lan: boolean;
+  // The LAN password: devices on the network give lan_user and its
+  // password; "" turns it off. lan_password is never read back, only
+  // lan_password_set; a PATCH with only lan_password keeps the username.
+  lan_user?: string;
+  lan_password?: string;
+  lan_password_set?: boolean;
   browser_listen: string;
   socks_listen?: string; // extra SOCKS-only port, "" = off
   http_listen?: string; // extra HTTP-only port, "" = off
@@ -1228,7 +1237,7 @@ export const api = {
   previewRestore: (req: RestoreSource) => call<RestorePreview>("POST", "/v1/profile/restore/preview", req),
   restoreBackup: (preview_id: string) => call<Change & {backup_id?: string; warning_details: BackupMessage[]; reload_error?: string}>("POST", "/v1/profile/restore", {preview_id}),
   devices: () => call<{ devices: Device[]; days: number }>("GET", "/v1/devices"),
-  lan: () => call<LAN>("GET", "/v1/lan"),
+  lan: (secrets = false) => call<LAN>("GET", secrets ? "/v1/lan?secrets=true" : "/v1/lan"),
   routeDevice: (ip: string, via: string, mac?: string, bind?: boolean) => call<Change>("POST", "/v1/devices/route", { ip, via, mac, bind }),
   nameDevice: (ip: string, name: string, mac?: string) => call<Change>("POST", "/v1/devices/name", { ip, mac, name }),
   setGateway: (enabled: boolean) => call<Change>("POST", "/v1/gateway", { enabled }),
@@ -1585,6 +1594,9 @@ export interface ProfileBackup {
  includes_secrets: boolean;
  size: number;
  kind?: "auto"; // a scheduled backup
+ // The change it was saved before, for translation (docs/api.md, summary codes).
+ change_code?: string;
+ change_args?: Record<string, string>;
 }
 export interface AutoBackup {
   supported: boolean;

@@ -15,7 +15,7 @@ credentials (passwords, UUIDs, SSH private keys and passphrases, WireGuard
 private and pre-shared keys, ShadowTLS passwords), transport authentication
 parameters, REALITY key/ID fields, the same secrets in the nodes an override
 adds and the `transport.headers` values of override patches,
-subscription/rule-set URLs, module addresses, DNS policy server addresses and other configured URLs. URLs can contain access
+subscription/rule-set URLs, module addresses, DNS policy server addresses and other configured URLs, and the LAN password (`lan_auth`, kept back on restore only for the same username on a computer that has it; else it is listed as missing and no port is opened to the network until one is set). URLs can contain access
 credentials in paths as well as queries. The file still contains configuration
 names, server addresses, rules and network-policy matches.
 

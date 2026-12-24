@@ -13,6 +13,7 @@ import {
   LinkerError,
   type BackupDifference,
   type BackupMessage,
+  type ProfileBackup,
   type RestorePreview,
   type RestoreSource,
 } from "../api";
@@ -24,7 +25,7 @@ import { MigrationDialog } from "../components/MigrationDialog";
 import { AutoBackupCard } from "../components/AutoBackupCard";
 import { WebDAVCard } from "../components/WebDAVCard";
 import { useSaveFile } from "../components/useSaveFile";
-import { errorText } from "../errors";
+import { changeText, errorText, plannedText } from "../errors";
 
 // An encrypted backup file (backup.Encrypt): opened with a passphrase.
 const isEncrypted = (text: string) => {
@@ -280,6 +281,14 @@ export default function Backups() {
     if (!m) return "";
     const code = { saved: "set", removed: "removed", "switched on": "enabled", "switched off": "disabled" }[m[2]] ?? "moved";
     return t("backup.reason.override", { change: t(`chg.override.${code}` as "chg.override.set", { name: m[1], to: m[3] ?? "" }) });
+  };
+  // The AI assistant's points name the change that came next by its code
+  // (older ones only in English, after the same words).
+  const assistantReason = (point: ProfileBackup) => {
+    const m = /^before the assistant's change: (.+)$/s.exec(point.reason);
+    if (!m) return "";
+    const next = { summary: m[1], summary_code: point.change_code, summary_args: point.change_args };
+    return t("backup.reason.assistant", { change: plannedText(next, t) ?? changeText(next, t) });
   };
   // A policy group change (set, renamed, removed, made automatic) likewise.
   const groupReason = (reason: string) => {
@@ -647,8 +656,8 @@ export default function Backups() {
                         </span>
                       )}
                     </p>
-                    <p className="mt-1 break-all text-[11px] text-muted">
-                      {reasons[point.reason] || overrideReason(point.reason) || groupReason(point.reason) || point.reason} ·{" "}
+                    <p className="mt-1 break-all text-[11px] text-muted" title={point.reason}>
+                      {reasons[point.reason] || assistantReason(point) || overrideReason(point.reason) || groupReason(point.reason) || point.reason} ·{" "}
                       {bytes(point.size)}
                     </p>
                   </div>
