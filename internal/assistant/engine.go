@@ -1487,7 +1487,7 @@ func (e *Engine) Apply(ctx context.Context, id, client string, dryRun bool) (api
 		var info struct {
 			ID string `json:"id"`
 		}
-		if err := e.d.Call(ctx, "app", http.MethodPost, "/v1/profile/checkpoint", map[string]string{"reason": "before the assistant's change: " + p.Title}, &info); err == nil {
+		if err := e.d.Call(ctx, "app", http.MethodPost, "/v1/profile/checkpoint", api.Checkpoint{Reason: "before the assistant's change: " + p.Title, ChangeCode: p.TitleCode, ChangeArgs: p.TitleArgs}, &info); err == nil {
 			checkpoint = info.ID
 		}
 	}

@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/api"
 	"github.com/chenhg5/linker/internal/backup"
@@ -78,11 +79,15 @@ func (s *Service) backupBaseLocked() string {
 	return hex.EncodeToString(h[:])
 }
 func (s *Service) saveBackupLocked(reason string) (backup.Info, error) {
+	return s.saveBackupBeforeLocked(reason, backup.Change{})
+}
+
+func (s *Service) saveBackupBeforeLocked(reason string, change backup.Change) (backup.Info, error) {
 	d, err := backup.Export(s.prof, s.personalSelectionsLocked(), s.backupModulesLocked(), true)
 	if err != nil {
 		return backup.Info{}, errorf(api.CodeInvalid, "check the current profile", "cannot snapshot current configuration")
 	}
-	info, err := s.backupStore().Save(d, reason)
+	info, err := s.backupStore().SaveBefore(d, reason, change)
 	if errors.Is(err, backup.ErrNotPruned) {
 		// Saved: the change may go ahead; the folder just grows.
 		s.event("backup", "%v", err)
@@ -101,12 +106,34 @@ func (s *Service) Checkpoint(req api.Checkpoint) (backup.Info, error) {
 	if reason == "" {
 		reason = "saved on request"
 	}
-	if len(reason) > 200 {
-		reason = reason[:200]
+	reason = cutText(reason, 200)
+	// Only a code the apps know, with the values it has.
+	var change backup.Change
+	if names, ok := api.Summaries[req.ChangeCode]; ok {
+		change.ChangeCode = req.ChangeCode
+		for _, n := range slices.Concat(names, []string{api.SumArgNewGroup, api.SumArgUntil}) {
+			if v, ok := req.ChangeArgs[n]; ok {
+				if change.ChangeArgs == nil {
+					change.ChangeArgs = map[string]string{}
+				}
+				change.ChangeArgs[n] = cutText(v, 200)
+			}
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.saveBackupLocked(reason)
+	return s.saveBackupBeforeLocked(reason, change)
+}
+
+// cutText is at most n bytes of s, never half a character.
+func cutText(s string, n int) string {
+	if len(s) <= n {
+		return s
+	}
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }
 
 // ChangeProfileWithBackup is the common transaction boundary for bulk editors

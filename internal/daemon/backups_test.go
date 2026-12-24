@@ -484,3 +484,43 @@ func TestStartDropsChoicesForAutoGroups(t *testing.T) {
 		t.Fatalf("selections: %v", s.st.Selected)
 	}
 }
+
+// A checkpoint keeps the change that comes next, as a code the apps know
+// with that code's values, and never cuts a character in half.
+func TestCheckpointKeepsTheNextChange(t *testing.T) {
+	s, _ := newBackupService(t)
+	saved, err := s.Checkpoint(api.Checkpoint{
+		Reason:     "x" + strings.Repeat("线", 100),
+		ChangeCode: api.SumRuleAdded,
+		ChangeArgs: map[string]string{"rule": "MATCH,DIRECT", "pos": "0", api.SumArgUntil: "2026-12-24T00:00:00Z", "other": "x"},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := "x" + strings.Repeat("线", 66); saved.Reason != want {
+		t.Errorf("reason %q", saved.Reason)
+	}
+	unknown, err := s.Checkpoint(api.Checkpoint{Reason: "mine", ChangeCode: "no.such", ChangeArgs: map[string]string{"a": "b"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.backupStore().List()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, b := range list {
+		switch b.ID {
+		case saved.ID:
+			if b.ChangeCode != api.SumRuleAdded || !maps.Equal(b.ChangeArgs, map[string]string{"rule": "MATCH,DIRECT", "pos": "0", api.SumArgUntil: "2026-12-24T00:00:00Z"}) {
+				t.Errorf("next change: %q %v", b.ChangeCode, b.ChangeArgs)
+			}
+		case unknown.ID:
+			if b.Reason != "mine" || b.ChangeCode != "" || b.ChangeArgs != nil {
+				t.Errorf("unknown code kept: %+v", b)
+			}
+		}
+	}
+	if len(list) != 2 {
+		t.Errorf("%d points", len(list))
+	}
+}
