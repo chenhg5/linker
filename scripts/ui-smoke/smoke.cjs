@@ -2033,14 +2033,58 @@ async function interactions(browser, base, api, shots) {
         const note = page.locator("main [data-failed-lines]");
         await until(async () => (await note.count()) > 0 && (await note.getAttribute("data-failed-lines")) === "2", "says that two failed");
         if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "failed-lines.png") });
-        await note.getByRole("button").click();
+        // Closed with only one of them in view (a search): both count, so
+        // the note stays closed without the search and after a reload.
+        const search = (q) => page.evaluate((v) => localStorage.setItem("linker.loc.q", v), q).then(() => page.reload());
+        const listed = () => until(async () => (await page.locator('main [data-line="Del two"]').count()) > 0, "the lines listed");
+        await search("Del two");
+        await until(async () => (await note.count()) > 0 && (await note.getAttribute("data-failed-lines")) === "1", "one of them in view");
+        await note.getByRole("button", { name: "Close" }).click();
+        await until(async () => (await note.count()) === 0, "the note closed");
+        await search("Del t");
+        await listed();
+        await sleep(500);
+        if (await note.count()) throw new Error("the closed note is back for the same lines");
+        // The same result again keeps it closed; another failed line brings it back.
+        await api("POST", "/v1/test", { names: ["Del two", "Del three"] }).catch(() => {});
+        await page.reload();
+        await listed();
+        await sleep(500);
+        if (await note.count()) throw new Error("the closed note is back after the same test result");
+        await api("POST", "/v1/nodes/import", { text: lines(["Del ten"], 23710) });
+        await api("POST", "/v1/test", { names: ["Del ten"] }).catch(() => {});
+        await page.reload();
+        await until(async () => (await note.count()) > 0 && (await note.getAttribute("data-failed-lines")) === "3", "back for a new failed line");
+        await api("POST", "/v1/nodes/remove", { names: ["Del ten"] });
+        await until(async () => (await note.count()) === 0, "closed again without the new line");
+        // For review by eye: the line with its ×, light and dark, in Chinese too.
+        for (const theme of THEMES)
+          for (const lang of ["en", "zh"]) {
+            const shot = await newPage(browser, base, theme, 1100, () => `failed lines ${theme} ${lang}`);
+            try {
+              await shot.page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+              await shot.page.evaluate(() => (localStorage.setItem("linker.loc.q", "Del t"), (location.hash = "locations")));
+              await shot.page.reload();
+              const n = shot.page.locator("main [data-failed-lines]");
+              await n.waitFor({ timeout: 10000 });
+              await sleep(400);
+              await shot.page.screenshot({ path: path.join(shots, `lines-failed-notice-${lang}-${theme}.png`) });
+              const h = await n.evaluate((el) => [el.offsetHeight, el.firstElementChild.offsetHeight]);
+              if (h[0] !== h[1]) throw new Error(`the × makes the line taller: ${h}`);
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        await page.evaluate(() => localStorage.removeItem("linker.loc.failedClosed"));
+        await page.reload();
+        await note.getByRole("button", { name: "Delete them…" }).click();
         if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "failed-lines-dialog.png") });
         await dialog.locator("[data-delete-confirm]").click();
         await until(async () => (await has()) === "", "both deleted");
         await until(async () => (await note.count()) === 0, "the note is gone");
       } finally {
-        await page.evaluate(() => localStorage.removeItem("linker.loc.q"));
-        await api("POST", "/v1/nodes/remove", { names }).catch(() => {});
+        await page.evaluate(() => (localStorage.removeItem("linker.loc.q"), localStorage.removeItem("linker.loc.failedClosed")));
+        await api("POST", "/v1/nodes/remove", { names: [...names, "Del ten"] }).catch(() => {});
       }
     });
 
@@ -2965,6 +3009,37 @@ async function interactions(browser, base, api, shots) {
               await shot.ctx.close();
             }
           }
+
+        // Closed, the notice stays closed for the same lines, and comes
+        // back when another line is a copy too (a page of its own).
+        {
+          const own = await newPage(browser, base, "light", 1100, () => "duplicate lines closed");
+          try {
+            let more = false;
+            await own.page.route("**/v1/nodes", async (route) => {
+              const res = await route.fetch();
+              const json = await res.json();
+              if (more) json.nodes.find((n) => n.source === "profile" && !n.same_as).same_as = "Smoke Dup/Dup HK 1";
+              return route.fulfill({ response: res, json });
+            });
+            const n = own.page.locator("main [data-dup-lines]");
+            const load = () => own.page.reload().then(() => own.page.locator('main [data-line="Smoke Dup/Dup JP 1"]').waitFor({ timeout: 10000 }));
+            await own.page.evaluate(() => (location.hash = "locations"));
+            await load();
+            await wait(n, "the notice to close");
+            await n.getByRole("button", { name: "Close" }).click();
+            await wait(n, "the notice closed", { state: "detached" });
+            await load();
+            await sleep(500);
+            if (await n.count()) throw new Error("the closed notice is back for the same lines");
+            more = true;
+            await load();
+            await wait(n, "the notice back for a new copy");
+            if ((await n.getAttribute("data-dup-lines")) !== "3") throw new Error(`back with ${await n.getAttribute("data-dup-lines")} lines`);
+          } finally {
+            await own.ctx.close();
+          }
+        }
 
         await notice.locator("[data-dedupe]").click();
         const dlg = page.getByRole("dialog", { name: "Remove 2 hand-added copies?" });
