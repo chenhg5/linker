@@ -729,6 +729,7 @@
 "reason.settings.fake_ip_filter_entry" = "{entry} is not a Fake IP filter entry: use example.com, +.example.com, *.example.com, geosite:category or rule-set:name";
 "reason.settings.fake_ip_filter_rule_set" = "{entry}: there is no rule list named {name}";
 "reason.settings.fake_ip_filter_too_many" = "The Fake IP filter has too many entries ({count}); the limit is {max}";
+"reason.settings.lan_auth" = "The LAN username and password are both needed: a username without a colon, at most 64 bytes, and a password of at most 128 bytes, without control characters";
 "reason.settings.listen_conflict" = "Port {port} is already one of Linker's ports: choose another";
 "reason.settings.listen_invalid" = "{addr} is not a valid address: give an IP address and a port, e.g. 127.0.0.1:7892";
 "reason.settings.listen_not_local" = "{addr} would open this port to your network without a password while “Allow devices on your network” is off: use 127.0.0.1, or turn that on";
@@ -738,6 +739,10 @@
 "reason.sub.exists.hint" = "Pick another name, or remove the old one first.";
 "reason.sub.format" = "That address does not return a subscription";
 "reason.sub.format.hint" = "Copy the “subscription link” or “Clash link” from your provider, not the address of their website.";
+"reason.sub.format_empty" = "That address answered with nothing. Check that the plan is active, or set the User-Agent your provider names";
+"reason.sub.format_html" = "That address answered with a web page, not a subscription. Open it in a browser to see what it says, or set the User-Agent your provider names";
+"reason.sub.format_html.hint" = "Copy the “subscription link” or “Clash link” from your provider, not the address of their website.";
+"reason.sub.format_json" = "That address answered with JSON, not a subscription: often a notice from the provider (an expired plan, a client it does not allow). Check your account, or set the User-Agent your provider names";
 "reason.sub.http" = "The subscription address answered with an error (HTTP {status})";
 "reason.sub.http.404" = "The subscription address was not found (HTTP 404)";
 "reason.sub.http.denied" = "The provider refused the subscription address (HTTP {status})";
@@ -977,6 +982,7 @@
 "stats.total" = "Total";
 "stats.yesterday" = "Yesterday";
 "sub.add" = "Add";
+"sub.addMore" = "More options";
 "sub.addTitle" = "Add subscription";
 "sub.addUpdate" = "Add and update";
 "sub.addedSelected" = "Added subscription “{name}” and chose {line}";

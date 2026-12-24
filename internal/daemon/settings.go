@@ -31,6 +31,10 @@ func (s *Service) Settings() api.Settings {
 		DNSHosts: map[string]profile.HostValue{}, DNSPolicy: append([]profile.DNSPolicy{}, p.DNS.Policy...),
 		LogLevel: s.logLevel(),
 	}
+	out.LANUser = ptrTo("")
+	if a := p.LANAuth; a != nil {
+		out.LANUser, out.LANPasswordSet = ptrTo(a.Username), a.Password != ""
+	}
 	out.Accent, out.AccentChosen = s.accentLocked()
 	for k, v := range p.DNS.Hosts {
 		out.DNSHosts[k] = append(profile.HostValue{}, v...)
@@ -209,6 +213,17 @@ func (s *Service) PatchSettings(p api.SettingsPatch) (api.Change, error) {
 	}
 	if p.AllowLAN != nil {
 		req.AllowLAN = *p.AllowLAN
+	}
+	if p.LANUser != nil {
+		req.LANUser, req.LANPassword = p.LANUser, p.LANPassword
+	} else if p.LANPassword != nil {
+		// A new password for the saved username.
+		req.LANUser, req.LANPassword = ptrTo(""), p.LANPassword
+		if a := s.currentLANAuth(); a != nil {
+			req.LANUser = ptrTo(a.Username)
+		} else {
+			return api.Change{}, reason(errorf(api.CodeBadRequest, "give lan_user with it", "lan_password without a username"), api.ReasonLANAuth)
+		}
 	}
 	if p.BrowserListen != nil {
 		req.BrowserListen = *p.BrowserListen
@@ -461,6 +476,14 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		s.mu.Unlock()
 		return api.Change{}, err
 	}
+	if req.LANUser != nil {
+		a, err := lanAuthFor(*req.LANUser, req.LANPassword, p.LANAuth)
+		if err != nil {
+			s.mu.Unlock()
+			return api.Change{}, err
+		}
+		p.LANAuth = a
+	}
 	if req.TUNPreserveTailscale != nil {
 		p.TUNPreserveTailscale = *req.TUNPreserveTailscale
 	}
@@ -510,7 +533,7 @@ func (s *Service) setSettings(req api.Settings) (api.Change, error) {
 		ch  api.Change
 		err error
 	)
-	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen &&
+	if p.TUNPreserveTailscale == s.prof.TUNPreserveTailscale && p.Listen == s.prof.Listen && p.AllowLAN == s.prof.AllowLAN && p.BrowserListen == s.prof.BrowserListen && sameYAML(p.LANAuth, s.prof.LANAuth) &&
 		p.SOCKSListen == s.prof.SOCKSListen && p.HTTPListen == s.prof.HTTPListen &&
 		sameYAML(p.IPv6, s.prof.IPv6) && slices.Equal(p.FakeIPFilter, s.prof.FakeIPFilter) && p.TUNStack == s.prof.TUNStack && p.TUNMTU == s.prof.TUNMTU && sameYAML(p.TUNStrictRoute, s.prof.TUNStrictRoute) &&
 		p.TestURL == s.prof.TestURL && strings.Join(p.DNS.Remote, ",") == strings.Join(s.prof.DNS.Remote, ",") &&
@@ -670,4 +693,34 @@ func (s *Service) TrustQuickLink(kind string) {
 		s.st.QuickLinksTrusted = slices.Sorted(slices.Values(append(s.st.QuickLinksTrusted, kind)))
 		s.saveState()
 	}
+}
+
+// currentLANAuth is a copy of the saved LAN username and password.
+func (s *Service) currentLANAuth() *profile.ListenerUser {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if a := s.prof.LANAuth; a != nil {
+		return &profile.ListenerUser{Username: a.Username, Password: a.Password}
+	}
+	return nil
+}
+
+// lanAuthFor is lan_auth from a settings change: user "" clears it; a
+// password left out or *** keeps the saved one, which must exist.
+func lanAuthFor(user string, password *string, cur *profile.ListenerUser) (*profile.ListenerUser, error) {
+	user = strings.TrimSpace(user)
+	if user == "" {
+		return nil, nil
+	}
+	pw := ""
+	if password != nil && *password != secretPlaceholder {
+		pw = *password
+	} else if cur != nil {
+		pw = cur.Password
+	}
+	if err := profile.CheckLANAuth(user, pw, false); err != nil {
+		return nil, reason(errorf(api.CodeBadRequest, "a username without a colon and a password, up to "+strconv.Itoa(profile.MaxLANPassword)+" bytes", "LAN password: %v", err),
+			api.ReasonLANAuth)
+	}
+	return &profile.ListenerUser{Username: user, Password: pw}, nil
 }

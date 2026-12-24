@@ -365,7 +365,7 @@ export default function Rules() {
         <Modules onChanged={reload} />
 
         {!data ? (
-          <PageLoad error={error} onRetry={reload} />
+          <PageLoad shape="rows" error={error} onRetry={reload} />
         ) : (
           <div className="card overflow-hidden">
             <table className="w-full table-fixed text-[13px]">

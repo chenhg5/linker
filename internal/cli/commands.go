@@ -838,8 +838,8 @@ func init() {
 			Flags: []FlagSpec{
 				{Name: "listen", Kind: KindString, Usage: "local HTTP+SOCKS proxy, e.g. 127.0.0.1:7890"},
 				{Name: "browser-listen", Kind: KindString, Usage: "the browser extension's local address, e.g. 127.0.0.1:7891 (empty: none)"},
-				{Name: "socks-listen", Kind: KindString, Usage: "an extra SOCKS5-only port, e.g. 127.0.0.1:7892 ('' turns it off; open to the LAN with --allow-lan, without a password)"},
-				{Name: "http-listen", Kind: KindString, Usage: "an extra HTTP-only port, e.g. 127.0.0.1:7893 ('' turns it off; open to the LAN with --allow-lan, without a password)"},
+				{Name: "socks-listen", Kind: KindString, Usage: "an extra SOCKS5-only port, e.g. 127.0.0.1:7892 ('' turns it off; open to the LAN with --allow-lan, with --lan-user's password if set)"},
+				{Name: "http-listen", Kind: KindString, Usage: "an extra HTTP-only port, e.g. 127.0.0.1:7893 ('' turns it off; open to the LAN with --allow-lan, with --lan-user's password if set)"},
 				{Name: "ipv6", Kind: KindOnOff, Usage: "IPv6 (off: names resolve to IPv4 only and connections to public IPv6 are refused, never sent around the proxy; desktop only)"},
 				{Name: "tun-stack", Kind: KindString, Usage: "enhanced mode's network stack", Enum: []string{"system", "gvisor", "mixed"}},
 				{Name: "tun-mtu", Kind: KindInt, Usage: "enhanced mode's interface MTU, 1280 to 9000 (0: the core's default)"},
@@ -847,6 +847,10 @@ func init() {
 				{Name: "tun-strict-route", Kind: KindOnOff, Usage: "enhanced mode keeps traffic from going around the interface (off only to debug: DNS may leak)"},
 				{Name: "quick-links-trusted", Kind: KindStrings, Usage: "the kinds of linker:// link that still run without asking: a subset of the trusted ones, or none (trust itself is given in the app, when a link asks)", Enum: []string{"mode", "select", "route", "none"}},
 				{Name: "allow-lan", Kind: KindOnOff, Usage: "let other devices use the proxy"},
+				{Name: "lan-user", Kind: KindString, Usage: "the username other devices give on the proxy ports (with --lan-password; this computer gives none)"},
+				{Name: "lan-password", Kind: KindString, Usage: "- reads the LAN password from stdin's first line (not the password itself: ps and shell history would keep it)"},
+				{Name: "lan-password-file", Kind: KindString, Usage: "read the LAN password from this file's first line"},
+				{Name: "clear-lan-password", Kind: KindBool, Usage: "ask other devices for no password again"},
 				{Name: "test-url", Kind: KindString, Usage: "latency test URL"},
 				{Name: "dns-remote", Kind: KindStrings, Usage: "resolver for proxied traffic (repeatable)"},
 				{Name: "dns-remote-detour", Kind: KindString, Usage: "how the remote resolver is reached: proxy (the default: through the policy unmatched traffic takes) or direct (from this computer, e.g. a local mosdns or a DoH server you reach yourself); one on 127.0.0.1 or ::1 is always asked directly", Enum: []string{"proxy", "direct"}},
@@ -863,12 +867,34 @@ func init() {
 				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
 				{Name: "accent", Kind: KindString, Usage: "the accent colour of the app and the LAN web UI on this computer (default mist)", Enum: api.Accents},
 			},
-			Example:  "linker settings set --listen 127.0.0.1:7899",
-			Examples: []string{"linker settings set --socks-listen 127.0.0.1:7892 --dry-run", "linker settings set --http-listen ''"},
+			Example: "linker settings set --listen 127.0.0.1:7899",
+			Examples: []string{"linker settings set --socks-listen 127.0.0.1:7892 --dry-run", "linker settings set --http-listen ''",
+				"echo \"$LAN_PASSWORD\" | linker settings set --allow-lan --lan-user phone --lan-password -", "linker settings set --clear-lan-password"},
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				// PATCH: only what is given changes, even if something else
 				// changes the settings at the same time.
 				req := api.SettingsPatch{DryRun: dry(e)}
+				stdinUsed := false
+				pw, err := secretInput(e, "lan-password", &stdinUsed)
+				if err != nil {
+					return nil, err
+				}
+				switch {
+				case e.Bool("clear-lan-password"):
+					if e.Has("lan-user") || pw != nil {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: "--clear-lan-password goes without --lan-user and --lan-password"}
+					}
+					none := ""
+					req.LANUser = &none
+				case e.Has("lan-user"):
+					v := e.Str("lan-user")
+					if strings.TrimSpace(v) == "" {
+						return nil, &api.Error{Code: api.CodeBadRequest, Message: "--lan-user is empty", Suggestion: "use --clear-lan-password to ask for no password"}
+					}
+					req.LANUser, req.LANPassword = &v, pw
+				case pw != nil:
+					req.LANPassword = pw
+				}
 				if e.Has("listen") {
 					v := e.Str("listen")
 					req.Listen = &v
@@ -1583,14 +1609,28 @@ func init() {
 			},
 		},
 		{
-			Noun: "device", Verb: "setup", Summary: "LAN interface addresses and shared HTTP/SOCKS5 proxy port",
-			Run: get[api.LAN]("/v1/lan"),
+			Noun: "device", Verb: "setup", Summary: "LAN interface addresses, the shared HTTP/SOCKS5 proxy port and the username and password devices give (the password with --secrets)",
+			Flags: []FlagSpec{{Name: "secrets", Kind: KindBool, Usage: "show the LAN password instead of ***"}},
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				path := "/v1/lan"
+				if e.Bool("secrets") {
+					path += "?secrets=true"
+				}
+				return get[api.LAN](path)(ctx, e)
+			},
 			Human: func(w io.Writer, v any) {
 				l := v.(api.LAN)
 				fmt.Fprintf(w, "allow_lan=%t running=%t listen=%s\n", l.AllowLAN, l.Running, l.Listen)
 				if l.AllowLAN {
 					for _, a := range l.Addresses {
 						fmt.Fprintf(w, "%s  %s\n", net.JoinHostPort(a.IP, strconv.Itoa(l.Port)), a.Interface)
+					}
+					if a := l.Auth; a != nil {
+						pw := a.Password
+						if !a.PasswordSet {
+							pw = "(missing: devices cannot connect until it is set; linker settings set --lan-password -)"
+						}
+						fmt.Fprintf(w, "username=%s password=%s\n", a.Username, pw)
 					}
 				}
 			},

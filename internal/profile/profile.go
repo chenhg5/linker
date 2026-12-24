@@ -85,6 +85,10 @@ type Profile struct {
 	// AllowLAN lets other devices use the local proxy ports (Listen,
 	// SOCKSListen and HTTPListen; not the browser port).
 	AllowLAN bool `yaml:"allow_lan,omitempty" json:"allow_lan,omitempty"`
+	// LANAuth, with AllowLAN, is the username and password other devices
+	// give on those ports; this computer (loopback) needs none. A secret
+	// like a node's password. Nil: no password asked.
+	LANAuth *ListenerUser `yaml:"lan_auth,omitempty" json:"lan_auth,omitempty"`
 	// TUN turns on enhanced mode: a virtual network interface takes every
 	// app's traffic, including apps that ignore the system proxy. It needs
 	// the Linker Helper, which runs the core with administrator rights.
@@ -925,7 +929,15 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		hadMembers := len(rg.Members) > 0
 		var kept []string
+		listed := map[string]bool{}
 		for _, m := range rg.Members {
+			// Listed twice (in its own list and through a subscription it
+			// uses, say): once is enough, and the core refuses a group
+			// that names a member twice ("duplicate tag").
+			if listed[m] {
+				continue
+			}
+			listed[m] = true
 			if _, ok := names[m]; !ok {
 				if deleted(m) {
 					errs = append(errs, fmt.Errorf("group %q: unknown member %q (an override deletes that group)", g.Name, m))
@@ -1118,6 +1130,13 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 	}
 	errs = append(errs, p.checkListeners(names)...)
+	if a := p.LANAuth; a != nil {
+		// An empty password is a restored public backup's: devices on the
+		// network are refused until it is set again (compile.lanInbounds).
+		if err := CheckLANAuth(a.Username, a.Password, true); err != nil {
+			errs = append(errs, fmt.Errorf("lan_auth: %w", err))
+		}
+	}
 	for _, l := range p.Listeners {
 		if l.Rules == "" && l.Policy != "" {
 			if _, ok := names[l.Policy]; ok {

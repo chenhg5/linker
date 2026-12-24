@@ -168,6 +168,7 @@ func (c *compiler) inboundsWith(match func(typ string, port int) bool) []string 
 		fmt.Sscan(ps, &port)
 		if match(typ, port) {
 			tags = append(tags, tag)
+			tags = append(tags, c.lanTags[tag]...)
 		}
 	}
 	add(TagMixedIn, profile.ListenerMixed, c.r.Listen)

@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Loader2, Rss } from "lucide-react";
-import { api, type ImportResult, type ProfileImportResult, type Status } from "../api";
+import { api, LinkerError, type ImportResult, type ProfileImportResult, type Status } from "../api";
 import { useApp } from "../state";
 import { useT } from "../i18n";
 import { Modal, useToast } from "./ui";
@@ -149,16 +149,22 @@ export function AddSubscriptionDialog({ onClose, onDone, initialURL = "" }: { on
   // New nodes join the group a beginner's location choice controls.
   const group = mainGroup(status)?.name ?? "Proxy";
   const [busy, setBusy] = useState(false);
+  // Optional, folded: for a provider that answers only some clients.
+  const [ua, setUA] = useState("");
+  const [more, setMore] = useState(false);
   const submit = async () => {
     setBusy(true);
     try {
       const n = name.trim() || fallback;
-      const ch = await api.addSubscription({ name: n, url: url.trim(), group, interval: "12h" });
+      const ch = await api.addSubscription({ name: n, url: url.trim(), group, interval: "12h", user_agent: ua.trim() || undefined });
       await refresh();
       toast.ok(ch.selected ? t("sub.addedSelected", { name: n, line: lineName(status, ch.selected.member, t("home.auto")) }) : t("sub.addedToast", { name: n }));
       onDone();
     } catch (e) {
       toast.fail(e);
+      // Not a subscription, even to other clients: the User-Agent the
+      // provider names is the way left, so show its field.
+      if (e instanceof LinkerError && e.body.reason_code?.startsWith("sub.format")) setMore(true);
     } finally {
       setBusy(false);
     }
@@ -184,6 +190,14 @@ export function AddSubscriptionDialog({ onClose, onDone, initialURL = "" }: { on
           <input className="field mt-1 w-full" placeholder={url.trim() ? fallback : t("sub.namePlaceholder")} value={name} onChange={(e) => setName(e.target.value)} />
           <span className="mt-1 block text-[11px] text-muted">{t("sub.nameOptional")}</span>
         </label>
+        <details className="text-[12px]" open={more} onToggle={(e) => setMore(e.currentTarget.open)} data-sub-add-more>
+          <summary className="cursor-pointer select-none text-[11px] text-muted">{t("sub.addMore")}</summary>
+          <label className="mt-2 block">
+            <span className="label">{t("subEdit.ua")}</span>
+            <input className="field mt-1 w-full font-mono text-[12px]" data-sub-add-ua placeholder={t("subEdit.uaHint")} value={ua} maxLength={256} spellCheck={false} onChange={(e) => setUA(e.target.value)} />
+            <span className="mt-1 block text-[11px] text-muted">{t("subEdit.uaNote")}</span>
+          </label>
+        </details>
       </div>
     </Modal>
   );

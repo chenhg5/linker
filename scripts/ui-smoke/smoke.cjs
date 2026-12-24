@@ -78,11 +78,13 @@ const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLower
 // freePort finds a port for a program that starts later. Not one the
 // system picks (listen(0)): that comes from the range outgoing connections
 // use (32768 and up on Linux), so any connection could take it before the
-// program does ("address already in use").
+// program does ("address already in use"). And above the fixture lines'
+// ports (21000 to 26999, see lines()): a line on the same port as the first
+// two is the same line, and importing it would skip it.
 const givenPorts = new Set();
 async function freePort() {
   for (let i = 0; i < 100; i++) {
-    const port = 20000 + Math.floor(Math.random() * 12000);
+    const port = 27000 + Math.floor(Math.random() * 5000);
     if (givenPorts.has(port)) continue;
     givenPorts.add(port);
     const free = await new Promise((resolve) => {
@@ -93,7 +95,7 @@ async function freePort() {
     });
     if (free) return port;
   }
-  throw new Error("no free port between 20000 and 32000");
+  throw new Error("no free port between 27000 and 32000");
 }
 
 function listen(server) {
@@ -2033,14 +2035,58 @@ async function interactions(browser, base, api, shots) {
         const note = page.locator("main [data-failed-lines]");
         await until(async () => (await note.count()) > 0 && (await note.getAttribute("data-failed-lines")) === "2", "says that two failed");
         if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "failed-lines.png") });
-        await note.getByRole("button").click();
+        // Closed with only one of them in view (a search): both count, so
+        // the note stays closed without the search and after a reload.
+        const search = (q) => page.evaluate((v) => localStorage.setItem("linker.loc.q", v), q).then(() => page.reload());
+        const listed = () => until(async () => (await page.locator('main [data-line="Del two"]').count()) > 0, "the lines listed");
+        await search("Del two");
+        await until(async () => (await note.count()) > 0 && (await note.getAttribute("data-failed-lines")) === "1", "one of them in view");
+        await note.getByRole("button", { name: "Close" }).click();
+        await until(async () => (await note.count()) === 0, "the note closed");
+        await search("Del t");
+        await listed();
+        await sleep(500);
+        if (await note.count()) throw new Error("the closed note is back for the same lines");
+        // The same result again keeps it closed; another failed line brings it back.
+        await api("POST", "/v1/test", { names: ["Del two", "Del three"] }).catch(() => {});
+        await page.reload();
+        await listed();
+        await sleep(500);
+        if (await note.count()) throw new Error("the closed note is back after the same test result");
+        await api("POST", "/v1/nodes/import", { text: lines(["Del ten"], 23710) });
+        await api("POST", "/v1/test", { names: ["Del ten"] }).catch(() => {});
+        await page.reload();
+        await until(async () => (await note.count()) > 0 && (await note.getAttribute("data-failed-lines")) === "3", "back for a new failed line");
+        await api("POST", "/v1/nodes/remove", { names: ["Del ten"] });
+        await until(async () => (await note.count()) === 0, "closed again without the new line");
+        // For review by eye: the line with its ×, light and dark, in Chinese too.
+        for (const theme of THEMES)
+          for (const lang of ["en", "zh"]) {
+            const shot = await newPage(browser, base, theme, 1100, () => `failed lines ${theme} ${lang}`);
+            try {
+              await shot.page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+              await shot.page.evaluate(() => (localStorage.setItem("linker.loc.q", "Del t"), (location.hash = "locations")));
+              await shot.page.reload();
+              const n = shot.page.locator("main [data-failed-lines]");
+              await n.waitFor({ timeout: 10000 });
+              await sleep(400);
+              await shot.page.screenshot({ path: path.join(shots, `lines-failed-notice-${lang}-${theme}.png`) });
+              const h = await n.evaluate((el) => [el.offsetHeight, el.firstElementChild.offsetHeight]);
+              if (h[0] !== h[1]) throw new Error(`the × makes the line taller: ${h}`);
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        await page.evaluate(() => localStorage.removeItem("linker.loc.failedClosed"));
+        await page.reload();
+        await note.getByRole("button", { name: "Delete them…" }).click();
         if (ALL_SHOTS) await page.screenshot({ path: path.join(shots, "failed-lines-dialog.png") });
         await dialog.locator("[data-delete-confirm]").click();
         await until(async () => (await has()) === "", "both deleted");
         await until(async () => (await note.count()) === 0, "the note is gone");
       } finally {
-        await page.evaluate(() => localStorage.removeItem("linker.loc.q"));
-        await api("POST", "/v1/nodes/remove", { names }).catch(() => {});
+        await page.evaluate(() => (localStorage.removeItem("linker.loc.q"), localStorage.removeItem("linker.loc.failedClosed")));
+        await api("POST", "/v1/nodes/remove", { names: [...names, "Del ten"] }).catch(() => {});
       }
     });
 
@@ -2812,6 +2858,79 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: Add tries other clients' User-Agents; when none works the folded User-Agent field opens, and one typed there is sent and kept", async () => {
+      const body = lines(["Panel HK 1"], 25500);
+      const page404 = "<!DOCTYPE html><html><body>unsupported client</body></html>";
+      // One panel answers clash-verge; the other only the client it names.
+      const seen = [];
+      const srv = http.createServer((req, res) => {
+        const ua = req.headers["user-agent"] || "";
+        seen.push(`${req.url} ${ua}`);
+        const ok = req.url === "/verge" ? ua.startsWith("clash-verge/") : ua === "PanelClient/3";
+        if (ok) return res.end(body);
+        res.setHeader("Content-Type", "text/html");
+        res.end(page404);
+      });
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const at = (p) => `http://127.0.0.1:${srv.address().port}${p}`;
+      const sub = async (n) => (await api("GET", "/v1/subscriptions")).find((x) => x.name === n);
+      const open = async (pg, fresh) => {
+        await pg.evaluate(() => (location.hash = "subscriptions"));
+        if (fresh) await pg.reload();
+        await pg.getByRole("button", { name: "Add", exact: true }).click();
+        const d = pg.locator("[role=dialog]", { hasText: "Add subscription" });
+        await d.locator("[data-sub-add-more]").waitFor();
+        return d;
+      };
+      try {
+        await go("subscriptions");
+        // Fallback: clash-verge gets it, and is kept.
+        let dialog = await open(page);
+        if (await dialog.locator("[data-sub-add-more]").evaluate((e) => e.open)) throw new Error("the User-Agent fold starts open");
+        await dialog.getByPlaceholder("https://…").fill(at("/verge"));
+        await dialog.locator("input").nth(1).fill("Smoke Verge");
+        await dialog.getByRole("button", { name: "Add and update" }).click();
+        await until(async () => (await sub("Smoke Verge"))?.user_agent === "clash-verge/v2.0.0", "added with clash-verge kept");
+        // Nothing works: the error, and the fold opens on its own.
+        dialog = await open(page);
+        await dialog.getByPlaceholder("https://…").fill(at("/own"));
+        await dialog.locator("input").nth(1).fill("Smoke Panel");
+        await dialog.getByRole("button", { name: "Add and update" }).click();
+        await until(async () => dialog.locator("[data-sub-add-more]").evaluate((e) => e.open), "the User-Agent fold opened after the failure");
+        await page.getByText("That address answered with a web page").first().waitFor();
+        await sleep(300);
+        await page.screenshot({ path: path.join(shots, "add-subscription-user-agent-after-failure.png") });
+        await dialog.locator("[data-sub-add-ua]").fill("PanelClient/3");
+        await dialog.getByRole("button", { name: "Add and update" }).click();
+        await until(async () => (await sub("Smoke Panel"))?.user_agent === "PanelClient/3", "added with the typed User-Agent");
+        // The first Add's 503 (not a subscription) is the expected answer.
+        const rest = problems.filter((p) => !/status of 503|HTTP 503: POST \/v1\/subscriptions\/add/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
+        // For review by eye: the dialog with the fold open, light and
+        // dark, both widths; nothing scrolls sideways.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `add subscription user agent ${theme} ${width}`);
+            try {
+              const d = await open(shot.page, true);
+              await d.getByPlaceholder("https://…").fill("https://panel.example.com:8443/api/v1/client/subscribe");
+              await d.locator("[data-sub-add-more] summary").click();
+              await d.locator("[data-sub-add-ua]").fill("clash-verge/v2.0.0");
+              await sleep(300);
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await shot.page.screenshot({ path: path.join(shots, `add-subscription-user-agent-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+      } finally {
+        for (const n of ["Smoke Verge", "Smoke Panel"]) if (await sub(n)) await api("POST", "/v1/subscriptions/remove", { names: [n] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Overrides elsewhere: Lines and Policy groups tag added and changed nodes; Rules lists override rules read only in place, struck-through deletions; Edit opens the override", async () => {
       const body = lines(["Mark HK 1", "Mark JP 1"], 25100);
       const srv = http.createServer((_, res) => res.end(body));
@@ -2899,6 +3018,73 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Page switches: no loader for a quick answer or a page seen before, a skeleton when it is slow, still with reduced motion", async () => {
+      const nav = (pg, id) => pg.evaluate((d) => window.dispatchEvent(new CustomEvent("linker-go", { detail: d })), id);
+      const slow = (ms) => async (route) => {
+        await sleep(ms);
+        await route.continue().catch(() => {});
+      };
+      const own = await newPage(browser, base, "light", 1100, () => "page switches");
+      const pg = own.page;
+      try {
+        await pg.locator("main [data-line-card]").waitFor({ timeout: 10000 });
+        // Every skeleton that ever shows is counted, however short.
+        await pg.evaluate(() => {
+          window.__skeletons = 0;
+          new MutationObserver((ms) => {
+            for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && (n.matches("[data-skeleton]") || n.querySelector("[data-skeleton]"))) window.__skeletons++;
+          }).observe(document.body, { childList: true, subtree: true });
+        });
+        const all = ["locations", "settings", "home", "apps", "sites", "devices", "requests", "stats", "rules", "subscriptions", "logs", "backups", "home"];
+        // First visits; an answer slower than the wait may show one, here on a busy machine.
+        for (const id of all) {
+          await nav(pg, id);
+          await sleep(500);
+        }
+        // Seen before: with every answer slow, each page still shows its
+        // content in its first frames, and no loader.
+        await pg.route(/\/v1\/(settings|apps|sites|lan|devices|requests|stats|rules|subscriptions|logs|nodes|profile\/backups)/, slow(900));
+        await pg.evaluate(() => (window.__skeletons = 0));
+        const has = { locations: "[data-line]", settings: "[data-find-row]", home: "[data-line-card]", rules: "table", backups: "[data-autobackup]" };
+        for (const id of all) {
+          await nav(pg, id);
+          await sleep(120);
+          if (has[id] && !(await pg.locator(`main ${has[id]}`).count())) throw new Error(`${id}: opened again without its content`);
+          await sleep(300);
+        }
+        const n = await pg.evaluate(() => window.__skeletons);
+        if (n) throw new Error(`${n} loaders on pages seen before`);
+      } finally {
+        await own.ctx.close();
+      }
+      // The first start with a slow Linker: Home and Lines, light and dark.
+      for (const theme of THEMES)
+        for (const [id, shape] of [["home", "home"], ["locations", "list"]]) {
+          const shot = await newPage(browser, base, theme, 1100, () => `skeleton ${id} ${theme}`);
+          try {
+            await shot.page.route("**/v1/status", slow(2500));
+            await shot.page.evaluate((h) => (location.hash = h), id);
+            await shot.page.reload();
+            await shot.page.waitForSelector("main");
+            if (await shot.page.locator("[data-skeleton]").count()) throw new Error(`${id}: a skeleton at once`);
+            const sk = shot.page.locator(`main [data-skeleton="${shape}"]`);
+            await sk.waitFor({ timeout: 2000 });
+            if ((await sk.getByRole("status").innerText()) !== "Loading…") throw new Error(`${id}: nothing for screen readers`);
+            await sleep(700);
+            const wide = await overflow(shot.page);
+            if (wide.length) throw new Error(`${id}: ${wide.join("; ")}`);
+            await shot.page.screenshot({ path: path.join(shots, `skeleton-${id}-${theme}.png`) });
+            const light = () => shot.page.evaluate(() => [getComputedStyle(document.querySelector(".bone"), "::after").animationName, getComputedStyle(document.querySelector(".page-in")).animationName].join());
+            if ((await light()) !== "bone-light,page-in") throw new Error(`motion: ${await light()}`);
+            await shot.page.emulateMedia({ reducedMotion: "reduce" });
+            if ((await light()) !== "none,none") throw new Error(`reduced motion: ${await light()}`);
+            await sk.waitFor({ state: "detached", timeout: 8000 });
+          } finally {
+            await shot.ctx.close();
+          }
+        }
+    });
+
     await step(page, problems, shots, "Lines: hand-added copies of a subscription's lines show once, under the subscription, with a notice; removing them keeps the choice and Undo brings them back", async () => {
       const names = ["Dup HK 1", "Dup JP 1"];
       const srv = http.createServer((_, res) => res.end(lines(names, 25300)));
@@ -2966,6 +3152,37 @@ async function interactions(browser, base, api, shots) {
             }
           }
 
+        // Closed, the notice stays closed for the same lines, and comes
+        // back when another line is a copy too (a page of its own).
+        {
+          const own = await newPage(browser, base, "light", 1100, () => "duplicate lines closed");
+          try {
+            let more = false;
+            await own.page.route("**/v1/nodes", async (route) => {
+              const res = await route.fetch();
+              const json = await res.json();
+              if (more) json.nodes.find((n) => n.source === "profile" && !n.same_as).same_as = "Smoke Dup/Dup HK 1";
+              return route.fulfill({ response: res, json });
+            });
+            const n = own.page.locator("main [data-dup-lines]");
+            const load = () => own.page.reload().then(() => own.page.locator('main [data-line="Smoke Dup/Dup JP 1"]').waitFor({ timeout: 10000 }));
+            await own.page.evaluate(() => (location.hash = "locations"));
+            await load();
+            await wait(n, "the notice to close");
+            await n.getByRole("button", { name: "Close" }).click();
+            await wait(n, "the notice closed", { state: "detached" });
+            await load();
+            await sleep(500);
+            if (await n.count()) throw new Error("the closed notice is back for the same lines");
+            more = true;
+            await load();
+            await wait(n, "the notice back for a new copy");
+            if ((await n.getAttribute("data-dup-lines")) !== "3") throw new Error(`back with ${await n.getAttribute("data-dup-lines")} lines`);
+          } finally {
+            await own.ctx.close();
+          }
+        }
+
         await notice.locator("[data-dedupe]").click();
         const dlg = page.getByRole("dialog", { name: "Remove 2 hand-added copies?" });
         await wait(dlg, "the dialog");
@@ -2984,6 +3201,20 @@ async function interactions(browser, base, api, shots) {
         await page.getByRole("button", { name: "Undo" }).click();
         await wait(page.getByText(/^Restored the recovery point of /).first(), "the undo toast");
         await wait(notice, "the notice after Undo");
+
+        // The recovery point it saved says why, in the page's language.
+        for (const [lang, want] of [["en", "Before removing duplicate lines"], ["zh", "去掉重复线路前"], ["zh-TW", "移除重複線路前"]]) {
+          const shot = await newPage(browser, base, "light", 1100, () => `duplicate lines backup ${lang}`);
+          try {
+            await shot.page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+            await shot.page.evaluate(() => (location.hash = "backups"));
+            await shot.page.reload();
+            await wait(shot.page.locator("main p", { hasText: want }).first(), `the backup's reason (${lang})`);
+            await shot.page.screenshot({ path: path.join(shots, `backups-dup-reason-${lang}.png`) });
+          } finally {
+            await shot.ctx.close();
+          }
+        }
       } finally {
         const now = await api("GET", "/v1/profile");
         await api("PUT", "/v1/profile", { revision: now.revision, yaml: saved.yaml });
@@ -3558,6 +3789,97 @@ async function interactions(browser, base, api, shots) {
     // #295: a policy group is created, renamed and deleted from the Policy
     // groups page; a rename lists what follows it; deleting a group a rule
     // uses is refused, naming the rule.
+    await step(page, problems, shots, "LAN password: set in Settings, shown on Devices only when asked (the QR too), changed, turned off", async () => {
+      const pass = "s3cret-pw:1";
+      // A LAN address of its own, so the page looks the same on any
+      // machine; the auth comes from the daemon as it is.
+      const fakeAddr = async (pg) =>
+        pg.route(/\/v1\/lan(\?|$)/, async (route) => {
+          const res = await route.fetch();
+          route.fulfill({ response: res, json: { ...(await res.json()), addresses: [{ ip: "192.168.1.20", interface: "en0" }], gateway: undefined } });
+        });
+      try {
+        await api("PATCH", "/v1/settings", { allow_lan: true });
+        await go("settings");
+        const sw = page.getByRole("switch", { name: "Require a password" });
+        await sw.waitFor();
+        await sw.click();
+        await page.locator("[data-lan-user]").fill("phone");
+        await page.locator("[data-lan-password]").fill(pass);
+        await page.getByRole("button", { name: "Turn on", exact: true }).click();
+        await until(async () => {
+          const st = await api("GET", "/v1/settings");
+          return st.lan_user === "phone" && st.lan_password_set;
+        }, "saved");
+        if (JSON.stringify(await api("GET", "/v1/settings")).includes(pass)) throw new Error("GET /v1/settings shows the password");
+        if (JSON.stringify(await api("GET", "/v1/lan")).includes(pass)) throw new Error("GET /v1/lan shows the password without secrets");
+        if ((await api("GET", "/v1/lan?secrets=true")).auth?.password !== pass) throw new Error("secrets=true does not give the password");
+        // Settings rows, light and dark, both widths.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `lan password settings ${theme} ${width}`);
+            try {
+              await shot.page.evaluate(() => (location.hash = "settings"));
+              await shot.page.reload();
+              const row = shot.page.locator("[data-anchor=lan]");
+              await row.waitFor();
+              await shot.page.getByRole("switch", { name: "Require a password" }).waitFor();
+              // The LAN rows at the top of the page.
+              await row.evaluate((e) => e.scrollIntoView({ block: "start" }));
+              await sleep(300);
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await shot.page.screenshot({ path: path.join(shots, `lan-password-settings-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        // Devices: the username; the password and the QR wait for Show.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `lan password devices ${theme} ${width}`);
+            try {
+              await fakeAddr(shot.page);
+              await shot.page.evaluate(() => (location.hash = "devices"));
+              await shot.page.reload();
+              const auth = shot.page.locator("[data-lan-auth]");
+              await auth.getByText("phone").waitFor();
+              if ((await shot.page.content()).includes(pass)) throw new Error("the page has the password before Show");
+              await shot.page.locator("[data-lan-qr-hidden]").waitFor();
+              await shot.page.getByText("Devices that use gateway mode or reach Linker through enhanced mode are not asked").waitFor();
+              const card = shot.page.locator("section", { has: auth });
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await sleep(300);
+              await card.screenshot({ path: path.join(shots, `lan-password-devices-${theme}-${width}.png`) });
+              await shot.page.locator("[data-lan-reveal]").click();
+              await shot.page.locator("[data-lan-password-shown]").getByText(pass, { exact: true }).waitFor();
+              await shot.page.locator("[data-lan-qr=auth]").waitFor();
+              await sleep(300);
+              await card.screenshot({ path: path.join(shots, `lan-password-devices-shown-${theme}-${width}.png`) });
+              // Hide again.
+              await shot.page.locator("[data-lan-reveal]").click();
+              await shot.page.locator("[data-lan-qr-hidden]").waitFor();
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        // A new password from its row; the username stays.
+        await go("settings");
+        const change = page.locator("[data-lan-password-change]");
+        await change.fill("another-pw");
+        await change.press("Enter");
+        await until(async () => (await api("GET", "/v1/lan?secrets=true")).auth?.password === "another-pw", "password changed");
+        if ((await api("GET", "/v1/settings")).lan_user !== "phone") throw new Error("the username changed with the password");
+        // Off: no username, no password.
+        await page.getByRole("switch", { name: "Require a password" }).click();
+        await until(async () => (await api("GET", "/v1/settings")).lan_user === "", "turned off");
+        if ((await api("GET", "/v1/lan")).auth) throw new Error("still asks for a password");
+      } finally {
+        await api("PATCH", "/v1/settings", { lan_user: "", allow_lan: false }).catch(() => {});
+      }
+    });
+
     await step(page, problems, shots, "Devices: name a device, change it and clear it", async () => {
       const saved = await api("GET", "/v1/profile?secrets=true");
       const nameOf = async () => (await api("GET", "/v1/devices")).devices.find((d) => d.ip === "192.0.2.20")?.name || "";

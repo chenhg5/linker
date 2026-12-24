@@ -729,6 +729,7 @@
 "reason.settings.fake_ip_filter_entry" = "{entry} 不是有效的过滤条目：请用 example.com、+.example.com、*.example.com、geosite:分类 或 rule-set:名称";
 "reason.settings.fake_ip_filter_rule_set" = "{entry}：没有名为 {name} 的规则列表";
 "reason.settings.fake_ip_filter_too_many" = "Fake IP 过滤有 {count} 条，最多 {max} 条";
+"reason.settings.lan_auth" = "局域网用户名和密码都需要填写：用户名不能含冒号、最多 64 字节，密码最多 128 字节，且都不能含控制字符";
 "reason.settings.listen_conflict" = "端口 {port} 已被 Linker 的其他端口使用，请换一个";
 "reason.settings.listen_invalid" = "{addr} 不是有效地址：请填写 IP 地址和端口，例如 127.0.0.1:7892";
 "reason.settings.listen_not_local" = "「允许局域网设备连接」关闭时，{addr} 会让这个端口无密码地对局域网开放：请用 127.0.0.1，或先打开该开关";
@@ -738,6 +739,10 @@
 "reason.sub.exists.hint" = "换个名字，或先删除原来的。";
 "reason.sub.format" = "这个地址返回的不是订阅内容";
 "reason.sub.format.hint" = "请复制服务商给的「订阅链接」或「Clash 链接」，不是服务商网站的网址。";
+"reason.sub.format_empty" = "这个地址返回了空内容。请确认套餐有效，或填写服务商指定的 User-Agent";
+"reason.sub.format_html" = "这个地址返回的是网页，不是订阅内容。可以在浏览器里打开看看内容，或填写服务商指定的 User-Agent";
+"reason.sub.format_html.hint" = "请复制服务商给的「订阅链接」或「Clash 链接」，不是服务商网站的网址。";
+"reason.sub.format_json" = "这个地址返回的是 JSON，不是订阅内容。这通常是服务商的提示（套餐到期、不支持该客户端等），请检查账户，或填写服务商指定的 User-Agent";
 "reason.sub.http" = "订阅地址返回了错误（HTTP {status}）";
 "reason.sub.http.404" = "订阅地址不存在（HTTP 404）";
 "reason.sub.http.denied" = "服务商拒绝了这个订阅地址（HTTP {status}）";
@@ -977,6 +982,7 @@
 "stats.total" = "合计";
 "stats.yesterday" = "昨天";
 "sub.add" = "添加";
+"sub.addMore" = "更多选项";
 "sub.addTitle" = "添加订阅";
 "sub.addUpdate" = "添加并更新";
 "sub.addedSelected" = "已添加订阅「{name}」，已选好 {line}";

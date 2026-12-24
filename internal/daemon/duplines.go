@@ -220,30 +220,19 @@ func (s *Service) foldDuplicates(p *profile.Profile, only map[string]bool) ([]ap
 		}
 	}
 	renameRefs(p, renamed)
-	dedupeMembers(p, after, lines)
+	s.dedupeMembers(p, lines)
 	return lines, renamed, nil
 }
 
 // dedupeMembers removes, from each group's own member list, a line the
 // cleanup pointed there that the group already has: listed twice, or
 // taken from the subscription the group uses.
-func dedupeMembers(p *profile.Profile, after *profile.Resolved, lines []api.DuplicateLine) {
+func (s *Service) dedupeMembers(p *profile.Profile, lines []api.DuplicateLine) {
 	moved := map[string]bool{}
 	for _, l := range lines {
 		moved[l.Twin] = true
 	}
-	fromUse := map[string]map[string]bool{} // group -> members its subscriptions give
-	for _, g := range after.Groups {
-		// Members start with the group's own list; the rest come from the
-		// subscriptions it uses (or every line, which adds none twice).
-		set := map[string]bool{}
-		if len(g.Members) > len(g.Group.Proxies) {
-			for _, m := range g.Members[len(g.Group.Proxies):] {
-				set[m] = true
-			}
-		}
-		fromUse[g.Name] = set
-	}
+	fromUse := s.useMembers(p)
 	for i := range p.Groups {
 		g := &p.Groups[i]
 		seen := map[string]bool{}
@@ -256,6 +245,32 @@ func dedupeMembers(p *profile.Profile, after *profile.Resolved, lines []api.Dupl
 			return dup
 		})
 	}
+}
+
+// useMembers is, for each group of p, the lines it gets besides its own
+// list: from the subscriptions it uses, include-all or its country. A
+// group's own list can name lines it lacks for now (Resolved.Gone), so
+// its resolved members do not start with that list: resolve without it.
+func (s *Service) useMembers(p *profile.Profile) map[string]map[string]bool {
+	cp := p.Clone()
+	for i := range cp.Groups {
+		cp.Groups[i].Proxies = nil
+	}
+	out := map[string]map[string]bool{}
+	r, err := s.resolve(cp)
+	if err != nil {
+		return out // the members stay; Resolve lists each once anyway
+	}
+	for _, g := range r.Groups {
+		set := map[string]bool{}
+		for _, m := range g.Members {
+			if m != profile.PolicyDirect && m != profile.PolicyReject {
+				set[m] = true
+			}
+		}
+		out[g.Name] = set
+	}
+	return out
 }
 
 // moveSelections points the current selections at new names, live.

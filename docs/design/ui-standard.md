@@ -245,9 +245,11 @@ bar.
 Short and functional: colour transitions on hover/press, the sidebar
 selection slide (260 ms, `cubic-bezier(0.22, 1, 0.36, 1)`), a soft ping on
 the "on" dot, a spinner while busy, an accent flash (1.8 s) on a row reached
-from a link. No bounces, no scale-up on press beyond the platform default, no
+from a link. Desktop: a page fades in over 120 ms when opened (nothing moves),
+and a skeleton has a soft light running down it. No bounces, no scale-up on press beyond the platform default, no
 animated numbers. Honour reduced motion (`prefers-reduced-motion`, iOS
-Reduce Motion, Android animator scale): no slide, no ping.
+Reduce Motion, Android animator scale): no slide, no ping, no
+fade, and skeletons stay still.
 
 ---
 
@@ -361,8 +363,12 @@ lists render lazily.
 
 ### Empty, loading and error states
 
-- **Loading:** one muted line "Loading…" where the content goes (`PageLoad`).
-  No skeletons, no full-screen spinner.
+- **Loading (desktop):** a page opened again shows its last data at once and
+  reads anew behind it (`usePoll`, `useKept`). Without any yet it shows
+  nothing for 250 ms, then a skeleton of its cards (`PageLoad`, with a
+  `shape`), so quick answers never flash a loader. Screen readers get
+  "Loading…". No full-screen spinner.
+- **Loading (phones):** one muted line "Loading…" where the content goes.
 - **Failed to load:** a card with the reason and a "Try again" ghost button.
 - **Empty:** a card with a 28 px muted icon, a 14 px semibold title, one
   muted sentence and at most two buttons (`Empty`). Show it only once data

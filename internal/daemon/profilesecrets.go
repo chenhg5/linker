@@ -35,7 +35,24 @@ func maskedProfile(p *profile.Profile) *profile.Profile {
 		maskOverride(&m.Overrides[i])
 	}
 	maskListeners(m.Listeners)
+	if a := m.LANAuth; a != nil && a.Password != "" {
+		a.Password = secretPlaceholder
+	}
 	return m
+}
+
+// mergeLANSecret puts the saved LAN password back where p has the
+// placeholder, for the same username.
+func mergeLANSecret(p, cur *profile.Profile) error {
+	a := p.LANAuth
+	if a == nil || a.Password != secretPlaceholder {
+		return nil
+	}
+	if c := cur.LANAuth; c != nil && c.Username == a.Username && c.Password != "" {
+		a.Password = c.Password
+		return nil
+	}
+	return placeholderErr("lan_auth", "a new username needs its password again")
 }
 
 // maskListeners replaces listeners' passwords with ***.
@@ -177,6 +194,9 @@ func mergeSecrets(p, cur *profile.Profile) (keptSecrets, error) {
 	}
 	kept.nodes = nodes
 	if err := mergeListenerSecrets(p.Listeners, cur.Listeners); err != nil {
+		return kept, err
+	}
+	if err := mergeLANSecret(p, cur); err != nil {
 		return kept, err
 	}
 	for i := range p.Overrides {

@@ -1,12 +1,12 @@
 import { GoneBadge } from "../components/GoneLine";
 import { useState } from "react";
-import { Check, ChevronDown, Copy, MonitorSmartphone, Pencil, RefreshCw } from "lucide-react";
+import { Check, ChevronDown, Copy, Eye, EyeOff, MonitorSmartphone, Pencil, RefreshCw } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { api, type Device, type LAN, type GatewayPowerHold } from "../api";
-import { useApp } from "../state";
+import { goTo, useApp } from "../state";
 import { dateLocale, useT, type Key } from "../i18n";
 import { bytes } from "../format";
-import { PageHeader, Switch, usePoll, useToast } from "../components/ui";
+import { PageHeader, PageLoad, Switch, usePoll, useToast } from "../components/ui";
 import { RouteControl, useRouteChoices } from "./Apps";
 
 const load = async () => {
@@ -100,6 +100,20 @@ export default function Devices() {
   const lan = data?.lan;
   const address = lan?.addresses.find(a => a.ip === selected) ?? lan?.addresses[0];
   const connection = address && lan ? endpoint(address.ip, lan.port) : "";
+  // With a LAN password: its username, and the password only once shown
+  // (fetched then with secrets, never polled). The QR carries both, so it
+  // waits too.
+  const auth = lan?.auth;
+  const [shown, setShown] = useState<{ user: string; password: string }>();
+  const password = shown && auth && shown.user === auth.username ? shown.password : undefined;
+  const qr = auth ? (password !== undefined ? `http://${encodeURIComponent(auth.username)}:${encodeURIComponent(password)}@${connection}` : "") : connection;
+  const reveal = async () => {
+    if (password !== undefined) return setShown(undefined);
+    try {
+      const a = (await api.lan(true)).auth;
+      if (a) setShown({ user: a.username, password: a.password });
+    } catch (e) { toast.fail(e); }
+  };
 
   const enable = async (on: boolean) => {
     setBusy("lan");
@@ -172,7 +186,7 @@ export default function Devices() {
   return <>
     <PageHeader title={t("devices.title")} subtitle={t(gw ? "devices.r.subtitle" : "devices.subtitle")}><button className="btn-ghost" onClick={reload} aria-label={t("audit.rescan")}><RefreshCw size={15} /></button></PageHeader>
     <div className="flex-1 space-y-6 overflow-y-auto px-10 pb-10">
-      {error ? <div className="card space-y-2 p-5" role="alert"><p>{t("devices.loadError")}</p><button className="btn-ghost" onClick={reload}>{t("page.retry")}</button></div> : !data ? <p className="text-muted">{t("devices.loading")}</p> : null}
+      {error ? <div className="card space-y-2 p-5" role="alert"><p>{t("devices.loadError")}</p><button className="btn-ghost" onClick={reload}>{t("page.retry")}</button></div> : !data ? <PageLoad onRetry={reload} /> : null}
       {gw && !error && <section className="card overflow-hidden">
         <div className="flex items-center justify-between gap-4 border-b border-line px-5 py-3.5">
           <h2 className="font-semibold">{t("devices.r.title")}</h2>
@@ -199,7 +213,8 @@ export default function Devices() {
           {hint && <p className="text-[12px] text-warn">{t("devices.wildcard")}</p>}
           <button className="btn-primary" disabled={!!busy} onClick={() => enable(true)}>{t("devices.enable")}</button>
         </div> : <div className="px-5 py-4">
-          <p className="mb-4 text-[12px] text-muted">{t("devices.trusted")}</p>
+          <p className="mb-4 text-[12px] text-muted">{t(auth ? "devices.trustedAuth" : "devices.trusted")}</p>
+          {auth && !auth.password_set && <p className="mb-4 rounded-xl bg-warn/10 px-3 py-2 text-[12px] text-warn" role="status" data-lan-auth-missing>{t("devices.authMissing")} <button className="underline" onClick={() => goTo("settings", "lan")}>{t("devices.authSet")}</button></p>}
           {!lan.running && <p className="mb-4 rounded-xl bg-warn/10 px-3 py-2 text-[12px] text-warn" role="status">{t("devices.stopped")}</p>}
           {address ? <div className="flex flex-wrap items-start justify-between gap-5">
             <div className="min-w-0 flex-1 space-y-3">
@@ -209,14 +224,21 @@ export default function Devices() {
                 </select>
               </div>
               <div><div className="label mb-1">{t("devices.port")}</div><span className="select-text font-mono text-[17px]">{lan.port}</span></div>
+              {auth && <div className="flex flex-wrap gap-x-8 gap-y-3" data-lan-auth>
+                <div><div className="label mb-1">{t("devices.user")}</div><span className="select-text font-mono text-[15px]">{auth.username}</span></div>
+                {auth.password_set && <div><div className="label mb-1">{t("devices.password")}</div><span className="flex items-center gap-2"><span className={`font-mono text-[15px] ${password !== undefined ? "select-text" : "tracking-widest text-muted"}`} data-lan-password-shown={password !== undefined || undefined}>{password ?? "••••••••"}</span>
+                  <button className="rounded p-1 text-muted hover:text-fg" onClick={reveal} aria-label={t(password !== undefined ? "devices.hidePassword" : "devices.showPassword")} title={t(password !== undefined ? "devices.hidePassword" : "devices.showPassword")} data-lan-reveal>{password !== undefined ? <EyeOff size={14} /> : <Eye size={14} />}</button></span></div>}
+              </div>}
               <button className="btn-ghost" onClick={copy}>{copied ? <Check size={14} /> : <Copy size={14} />}{t("devices.copy")}</button>
             </div>
             <div className="w-[148px] shrink-0 space-y-2">
-              <QRCodeSVG value={connection} size={132} marginSize={4} title={connection} className="rounded-lg bg-white" />
-              <p className="text-[11px] leading-relaxed text-muted">{t("devices.qr")}</p>
+              {qr ? <QRCodeSVG value={qr} size={132} marginSize={4} title={auth ? undefined : connection} className="rounded-lg bg-white" data-lan-qr={auth ? "auth" : "plain"} />
+                : <button className="flex h-[132px] w-[132px] flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-line text-[11px] text-muted hover:text-fg disabled:opacity-50" disabled={!auth?.password_set} onClick={reveal} data-lan-qr-hidden><Eye size={16} />{t("devices.qrShow")}</button>}
+              <p className="text-[11px] leading-relaxed text-muted [overflow-wrap:anywhere]">{t(auth ? "devices.qrAuth" : "devices.qr")}</p>
             </div>
           </div> : <p className="text-muted">{t("devices.noAddress")}</p>}
-          <p className="mt-4 text-[12px] leading-relaxed">{t("devices.steps")}</p>
+          <p className="mt-4 text-[12px] leading-relaxed">{t(auth ? "devices.stepsAuth" : "devices.steps")}</p>
+          {auth && <p className="mt-2 text-[12px] leading-relaxed text-muted" data-lan-auth-scope>{t("devices.authScope")}</p>}
           <p className="mt-2 text-[12px] leading-relaxed text-muted">{t("devices.limit")}</p>
         </div>}
       </section>}

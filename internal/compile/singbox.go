@@ -149,6 +149,12 @@ type Options struct {
 	// to select OS-specific capabilities.
 	// On a phone every config is enhanced-mode, whatever the tun setting says.
 	Platform string
+	// LANAddrs are this computer's addresses on its networks, for a
+	// profile with allow_lan and lan_auth: the proxy ports then listen on
+	// loopback without a password and on each of these with it (one
+	// wildcard socket cannot ask only other devices for a password, and
+	// a wildcard and a loopback socket on one port collide on Linux).
+	LANAddrs []netip.Addr
 	// Network is the same physical-network snapshot used by network policies.
 	Network *netinfo.Snapshot
 	// Selected maps select-group name to the member the user picked.
@@ -276,6 +282,9 @@ type compiler struct {
 	ruleEntries []ruleEntry
 	// hasBrowserIn: the config has the browser profiles' inbound.
 	hasBrowserIn bool
+	// lanTags are the password-protected LAN inbounds of each proxy
+	// port's inbound (lanInbounds), by that inbound's tag.
+	lanTags map[string][]string
 	// ruleSets are the route rule sets that route and DNS rules use.
 	ruleSets []any
 	haveSet  map[string]bool
@@ -608,10 +617,16 @@ func (c *compiler) inbounds() ([]any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if c.r.AllowLAN {
+	// With a LAN password, the ports listen on loopback, open, and on
+	// each LAN address with the password (lanInbounds).
+	lanAuth := c.r.AllowLAN && c.r.LANAuth != nil
+	if lanAuth {
+		host = "127.0.0.1"
+	} else if c.r.AllowLAN {
 		host = "::"
 	}
 	ins := []any{obj{"type": "mixed", "tag": TagMixedIn, "listen": host, "listen_port": port}}
+	lan := c.lanInbounds("mixed", TagMixedIn, port)
 	// Extra SOCKS-only and HTTP-only ports, open to the LAN like the main
 	// one when AllowLAN is on. No two of Linker's ports share a number,
 	// whatever their hosts (0.0.0.0 and 127.0.0.1 would collide).
@@ -634,13 +649,20 @@ func (c *compiler) inbounds() ([]any, error) {
 		if h == "" {
 			h = "127.0.0.1"
 		}
-		if c.r.AllowLAN {
+		if lanAuth {
+			h = "127.0.0.1"
+		} else if c.r.AllowLAN {
 			h = "::"
 		} else if ip := net.ParseIP(h); ip == nil || !ip.IsLoopback() {
 			// LAN access off: an extra port stays on this computer.
 			return nil, fmt.Errorf("%s %s: with allow_lan off it must be a loopback address such as 127.0.0.1", x.setting, x.addr)
 		}
 		ins = append(ins, obj{"type": x.typ, "tag": x.tag, "listen": h, "listen_port": p})
+		lan = append(lan, c.lanInbounds(x.typ, x.tag, p)...)
+	}
+	ins = append(ins, lan...)
+	if lanAuth && c.r.LANAuth.Password == "" {
+		c.warn("the password for devices on your network is missing (a backup restored without it): they cannot connect until it is set again in Settings")
 	}
 	var users []any
 	seen := map[string]bool{}
@@ -732,6 +754,33 @@ func (c *compiler) inbounds() ([]any, error) {
 		c.hasBrowserIn = true
 	}
 	return ins, nil
+}
+
+// LANInboundTag is the tag of the inbound that serves the proxy port of
+// inbound base on this computer's i-th LAN address (Options.LANAddrs).
+func LANInboundTag(base string, i int) string { return fmt.Sprintf("%s-lan-%d", base, i) }
+
+// lanInbounds are the inbounds of one proxy port on this computer's LAN
+// addresses, asking for the LAN password: none without allow_lan and
+// lan_auth, or while its password is missing (a restored public backup):
+// then devices on the network cannot connect, rather than connect without
+// a password.
+func (c *compiler) lanInbounds(typ, base string, port int) []any {
+	a := c.r.LANAuth
+	if !c.r.AllowLAN || a == nil || a.Password == "" {
+		return nil
+	}
+	var ins []any
+	for i, ip := range c.opt.LANAddrs {
+		tag := LANInboundTag(base, i)
+		ins = append(ins, obj{"type": typ, "tag": tag, "listen": ip.String(), "listen_port": port,
+			"users": []any{obj{"username": a.Username, "password": a.Password}}})
+		if c.lanTags == nil {
+			c.lanTags = map[string][]string{}
+		}
+		c.lanTags[base] = append(c.lanTags[base], tag)
+	}
+	return ins
 }
 
 func (c *compiler) group(g profile.ResolvedGroup) obj {

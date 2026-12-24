@@ -3,6 +3,8 @@
 package daemon
 
 import (
+	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,6 +14,7 @@ import (
 	"io"
 	"log"
 	"maps"
+	"mime"
 	"net"
 	"net/http"
 	"net/netip"
@@ -208,6 +211,10 @@ type state struct {
 
 // subCache is the cached content of one subscription.
 type subCache struct {
+	// FoundUA is the User-Agent that got the subscription when Linker's
+	// did not (subscriptionFallbackUAs): saved as the subscription's own.
+	// Not stored in the cache.
+	FoundUA   string      `yaml:"-"`
 	Nodes     []node.Node `yaml:"nodes"`
 	Format    string      `yaml:"format,omitempty"`
 	UpdatedAt time.Time   `yaml:"updated_at,omitempty"`
@@ -244,8 +251,14 @@ type Service struct {
 	runDeviceNetwork    string
 	deviceFallbackAt    time.Time // successful start or fallback refresh, guarded by mu
 	readNeighbors       func() (map[netip.Addr]string, error)
-	logs                *logRing // the latest log lines (logs.go)
-	logState            logState
+	// listLAN lists this computer's addresses on its networks (nil: the
+	// real interfaces, lanInterfaceAddrs); tests set their own.
+	listLAN func() ([]api.LANAddress, error)
+	// lanBound are the LAN addresses the last build gave the password-
+	// protected proxy inbounds (lan_auth), to reload when they change.
+	lanBound []netip.Addr
+	logs     *logRing // the latest log lines (logs.go)
+	logState logState
 	// fallbackNow is the member each fallback group used at the last look
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex
@@ -771,7 +784,8 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		platform = runtime.GOOS
 	}
 	s.lanGW.plan = s.lanGatewayPlanFor(p)
-	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANGateway: lanGatewayOptions(s.lanGW.plan), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
+	s.lanBound = s.lanAuthAddrs(p)
+	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANAddrs: s.lanBound, LANGateway: lanGatewayOptions(s.lanGW.plan), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"), DeviceMACFallback: deviceFallback,
@@ -2590,6 +2604,10 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 			return api.Change{}, subReason(errorf(api.CodeUnavailable, "check the URL; the subscription was not added", "fetch: %v", err), err)
 		}
 		fetched = c
+		if c.FoundUA != "" {
+			// The User-Agent that got it, for its updates.
+			req.UserAgent = c.FoundUA
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -2689,15 +2707,23 @@ func subUA(sub profile.Subscription) string {
 	return subscriptionUA
 }
 
+// subscriptionFallbackUAs are the User-Agents tried, in order, when a
+// subscription without one of its own answers Linker's with something
+// that is not a subscription: providers' panels (v2board, xboard, …) pick
+// the answer by client, and some send others an HTML or JSON notice. The
+// first that gets a subscription is kept as the subscription's own.
+var subscriptionFallbackUAs = []string{"clash-verge/v2.0.0", "mihomo/1.19", "ClashMetaForAndroid/2.11", "v2rayN/7.0"}
+
 func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCache, error) {
 	ua := subUA(sub)
-	body, hdr, err := s.downloadHeader(ctx, sub.URL, ua, s.http)
+	client := s.http
+	body, hdr, err := s.downloadHeader(ctx, sub.URL, ua, client)
 	if err != nil && s.core.Running() {
 		// Retry through Linker's own proxy, for providers blocked locally.
 		if host, port, perr := s.listenHostPort(); perr == nil {
 			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
-			via := &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
-			body, hdr, err = s.downloadHeader(ctx, sub.URL, ua, via)
+			client = &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
+			body, hdr, err = s.downloadHeader(ctx, sub.URL, ua, client)
 		}
 	}
 	if err != nil {
@@ -2709,16 +2735,81 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 		return nil, &fetchError{subError(err, sub.URL), api.ReasonSubNetwork, nil}
 	}
 	parsed, err := node.ParseSubscription(body)
+	found := ""
+	if err != nil && sub.UserAgent == "" {
+		// Not a subscription for Linker's User-Agent: ask as other
+		// clients do, the same way (direct or through the proxy). An
+		// HTTP or network error was not about the client: no retry then.
+		tried := []string{"Linker: " + describeAnswer(body, hdr).text}
+		for _, alt := range subscriptionFallbackUAs {
+			b, h, aerr := s.downloadHeader(ctx, sub.URL, alt, client)
+			if aerr != nil {
+				tried = append(tried, alt+": "+answerError(aerr))
+				continue
+			}
+			if p, perr := node.ParseSubscription(b); perr == nil {
+				parsed, err, body, hdr, found = p, nil, b, h, alt
+				break
+			}
+			tried = append(tried, alt+": "+describeAnswer(b, h).text)
+		}
+		if found != "" {
+			s.event("subscription", "%s: Linker's User-Agent got no subscription, %s got one; it is kept for this subscription's updates", sub.Name, found)
+		} else {
+			first := describeAnswer(body, hdr)
+			return nil, &fetchError{"not a subscription (" + strings.Join(tried, "; ") + ")", first.code, first.args}
+		}
+	}
 	if err != nil {
-		return nil, &fetchError{subError(err, sub.URL), api.ReasonSubFormat, nil}
+		a := describeAnswer(body, hdr)
+		return nil, &fetchError{"not a subscription: " + a.text, a.code, a.args}
 	}
 	now := time.Now().UTC()
-	c := &subCache{Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: now, LastAttempt: now, Skipped: parsed.Skipped,
+	c := &subCache{FoundUA: found, Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: now, LastAttempt: now, Skipped: parsed.Skipped,
 		Suggested: parseUpdateInterval(hdr.Get("Profile-Update-Interval"))}
 	if u, ok := parseUserinfo(hdr.Get("Subscription-Userinfo")); ok {
 		c.Usage = &u
 	}
 	return c, nil
+}
+
+// answer says what a download that is not a subscription was, with no
+// part of it (it can name the account): a reason code and, in English,
+// the kind, the HTTP status and the content type.
+type answer struct {
+	text string
+	code string
+	args map[string]string
+}
+
+func describeAnswer(body []byte, hdr http.Header) answer {
+	ct := ""
+	if hdr != nil {
+		ct = hdr.Get("Content-Type")
+	}
+	media, _, _ := mime.ParseMediaType(ct)
+	media = strings.ToLower(media)
+	shown := cmp.Or(media, "no content type")
+	trimmed := bytes.TrimSpace(bytes.TrimPrefix(body, []byte("\xef\xbb\xbf")))
+	head := strings.ToLower(string(trimmed[:min(len(trimmed), 64)]))
+	switch {
+	case len(trimmed) == 0:
+		return answer{"empty (HTTP 200)", api.ReasonSubFormatEmpty, nil}
+	case media == "text/html" || media == "application/xhtml+xml" || strings.HasPrefix(head, "<!doctype html") || strings.HasPrefix(head, "<html"):
+		return answer{"an HTML page (HTTP 200, " + shown + ")", api.ReasonSubFormatHTML, nil}
+	case media == "application/json" || strings.HasSuffix(media, "+json") || ((trimmed[0] == '{' || trimmed[0] == '[') && json.Valid(trimmed)):
+		return answer{"JSON (HTTP 200, " + shown + ")", api.ReasonSubFormatJSON, nil}
+	}
+	return answer{"content Linker does not read (HTTP 200, " + shown + ")", api.ReasonSubFormat, nil}
+}
+
+// answerError is a fallback download's failure, without the URL.
+func answerError(err error) string {
+	var st httpStatusError
+	if errors.As(err, &st) {
+		return "HTTP " + strconv.Itoa(st.code)
+	}
+	return "no answer"
 }
 
 // download fetches u with Linker's User-Agent.
@@ -2816,7 +2907,23 @@ func (s *Service) UpdateSubscriptions(ctx context.Context, names []string) ([]ap
 		}
 	}
 	if len(fetched) > 0 {
-		if _, err := s.apply(s.prof, false, sum(api.SumSubsUpdated, "subscriptions updated")); err != nil {
+		// A subscription that answered only another client's User-Agent
+		// keeps that one for its next updates.
+		p := s.prof
+		for name, c := range fetched {
+			if c.FoundUA == "" {
+				continue
+			}
+			if p == s.prof {
+				p = s.prof.Clone()
+			}
+			for i := range p.Subscriptions {
+				if p.Subscriptions[i].Name == name && p.Subscriptions[i].UserAgent == "" {
+					p.Subscriptions[i].UserAgent = c.FoundUA
+				}
+			}
+		}
+		if _, err := s.apply(p, false, sum(api.SumSubsUpdated, "subscriptions updated")); err != nil {
 			return results, err
 		}
 		if r, err := s.resolve(s.prof); err == nil {
