@@ -98,7 +98,8 @@ type DiagSettings struct {
 	TUNMTU        int      `json:"tun_mtu,omitempty"`
 	TUNStrict     *bool    `json:"tun_strict_route,omitempty"` // false when turned off; absent when on
 	AllowLAN      bool     `json:"allow_lan"`
-	WebPassword   bool     `json:"web_password"` // a LAN web UI password is set
+	WebPassword   bool     `json:"web_password"`           // a LAN web UI password is set
+	LANPassword   bool     `json:"lan_password,omitempty"` // the proxy ports ask devices on the network for a password (lan_auth)
 	TestURL       string   `json:"test_url,omitempty"`
 	FakeIP        *bool    `json:"fake_ip,omitempty"`
 	DNSRemote     []string `json:"dns_remote"`

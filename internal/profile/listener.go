@@ -1,6 +1,7 @@
 package profile
 
 import (
+	"errors"
 	"fmt"
 	"maps"
 	"math"
@@ -9,6 +10,8 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 // Listener types: the protocols an extra local proxy port speaks.
@@ -87,6 +90,37 @@ func (l *ListenerLimit) Bytes() (down, up int64) {
 type ListenerUser struct {
 	Username string `yaml:"username" json:"username"`
 	Password string `yaml:"password" json:"password"`
+}
+
+// MaxLANUser and MaxLANPassword bound lan_auth's username and password.
+const (
+	MaxLANUser     = 64
+	MaxLANPassword = 128
+)
+
+// CheckLANAuth checks lan_auth's username and password (an empty password
+// only when noPassword is allowed). HTTP Basic authentication splits at
+// the first colon, so the username has none; neither has control
+// characters, which a device's settings cannot type.
+func CheckLANAuth(user, password string, noPassword bool) error {
+	switch {
+	case user == "":
+		return errors.New("needs a username")
+	case len(user) > MaxLANUser:
+		return fmt.Errorf("username longer than %d bytes", MaxLANUser)
+	case strings.Contains(user, ":"):
+		return errors.New("the username cannot contain a colon (:)")
+	case password == "" && !noPassword:
+		return errors.New("needs a password")
+	case len(password) > MaxLANPassword:
+		return fmt.Errorf("password longer than %d bytes", MaxLANPassword)
+	}
+	for _, s := range []string{user, password} {
+		if strings.IndexFunc(s, unicode.IsControl) >= 0 || !utf8.ValidString(s) {
+			return errors.New("the username and password cannot contain control characters")
+		}
+	}
+	return nil
 }
 
 var listenerName = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
