@@ -830,6 +830,57 @@ else
 	bad "Lines: nothing said about a lost main group"
 fi
 
+# Long names that share a prefix, as many providers' are (V2EX #296), on a
+# narrow phone (360 dp wide): a name wraps to two lines on Lines, Home and a
+# group's page rather than being cut to the same text as its neighbours.
+# Screenshots only: the accessibility text holds the whole name either way.
+J1="🇯🇵 Japan Premium IEPL 01 x2.0"
+J2="🇯🇵 Japan Premium IEPL 02 x2.0"
+J3="🇯🇵 Japan Premium IEPL 03 x2.0 Netflix Disney+"
+H1="🇭🇰 Hong Kong Premium IEPL 01 x1.5"
+cat > "$T/p9.yaml" <<YAML
+mode: rule
+listen: 127.0.0.1:7890
+proxies:
+  - {name: SS, type: shadowsocks, server: 10.0.2.2, port: 28388, method: aes-128-gcm, password: android-test}
+  - {name: "$J1", type: shadowsocks, server: 203.0.113.31, port: 8388, method: aes-128-gcm, password: android-test}
+  - {name: "$J2", type: shadowsocks, server: 203.0.113.32, port: 8388, method: aes-128-gcm, password: android-test}
+  - {name: "$J3", type: shadowsocks, server: 203.0.113.33, port: 8388, method: aes-128-gcm, password: android-test}
+  - {name: "$H1", type: shadowsocks, server: 203.0.113.34, port: 8388, method: aes-128-gcm, password: android-test}
+groups:
+  - {name: Proxy, type: select, proxies: ["$J1", "$J2", "$J3", "$H1", SS, DIRECT]}
+  - {name: Japan IEPL, type: select, proxies: ["$J1", "$J2", "$J3"]}
+rules:
+  - MATCH,DIRECT
+YAML
+adb shell wm density 480
+if start_with "$T/p9.yaml"; then
+	ok "connect (long line names)"
+	shot 18-long-names-home
+	night yes; shot 18-long-names-home-dark; night no
+	if python3 "$HERE/ui.py" tap Lines && wait_has "Japan Premium IEPL 02 x2.0"; then
+		ok "Lines: long names listed"
+		shot 18-long-names-lines
+		night yes; shot 18-long-names-lines-dark; night no
+		if python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" tap Cards && sleep 2; then
+			shot 18-long-names-cards
+			python3 "$HERE/ui.py" tap Filters && sleep 1 && python3 "$HERE/ui.py" tap List && sleep 1
+		fi
+		for _ in 1 2 3; do adb shell input swipe 540 1900 540 400 300; sleep 1; done
+		if python3 "$HERE/ui.py" tap "Japan IEPL" && sleep 3; then
+			shot 18-long-names-group
+			night yes; shot 18-long-names-group-dark; night no
+		else
+			bad "Lines: no Japan IEPL group under the lines"
+		fi
+	else
+		bad "Lines: long names missing"
+	fi
+else
+	bad "connect (long line names)"
+fi
+adb shell wm density reset
+
 adb shell am force-stop $PKG
 # The Linker lines only: the profile is a test one, but keep logs small.
 adb logcat -d -v time 2> /dev/null | grep -iE "linker|GoLog|AndroidRuntime|Vpn" > "$T/logcat.txt"
