@@ -120,7 +120,7 @@ func helperConfigShape() *configShape {
 		"grpc":        configObject("type service_name", nil),
 	})
 	outbound := func(fields string) *configShape {
-		return configObject("type tag server server_port detour domain_resolver "+fields, map[string]*configShape{"tls": tls, "transport": transport})
+		return configObject("type tag server server_port detour domain_resolver inet4_bind_address inet6_bind_address "+fields, map[string]*configShape{"tls": tls, "transport": transport})
 	}
 	outbounds := map[string]*configShape{
 		"direct": configObject("type tag detour", nil), "block": configObject("type tag", nil), "dns": configObject("type tag", nil),
@@ -182,7 +182,7 @@ func helperConfigShape() *configShape {
 		"certificate": configObject("store certificate certificate_path", nil),
 		"dns":         configObject("final strategy independent_cache reverse_mapping cache_capacity disable_cache disable_expire", map[string]*configShape{"servers": configList(configVariants(dnsServers)), "rules": configList(rule)}),
 		"inbounds":    configList(inbound), "outbounds": configList(configVariants(outbounds)),
-		"endpoints":    configList(configVariants(map[string]*configShape{"wireguard": configObject("type tag address private_key mtu detour", map[string]*configShape{"peers": configList(configObject("address port public_key pre_shared_key allowed_ips reserved", nil))})})),
+		"endpoints":    configList(configVariants(map[string]*configShape{"wireguard": configObject("type tag address private_key mtu detour inet4_bind_address inet6_bind_address", map[string]*configShape{"peers": configList(configObject("address port public_key pre_shared_key allowed_ips reserved", nil))})})),
 		"route":        configObject("final auto_detect_interface find_process find_neighbor", map[string]*configShape{"default_domain_resolver": resolver, "rules": configList(rule), "rule_set": configList(ruleSets)}),
 		"experimental": configObject("", map[string]*configShape{"cache_file": configObject("enabled path store_fakeip", nil), "clash_api": configObject("external_controller secret external_ui external_ui_download_url external_ui_download_detour", nil)}),
 	})
@@ -205,6 +205,19 @@ func validateHelperConfig(cfg map[string]any) error {
 	}
 	if err := helperConfigPolicy.check(cfg, 0); err != nil {
 		return err
+	}
+	// A line on the tailnet binds the unspecified address, which only turns
+	// the default interface binding off (V2EX #247); no other local address.
+	for _, raw := range []string{"outbounds", "endpoints"} {
+		items, _ := cfg[raw].([]any)
+		for _, item := range items {
+			obj := item.(map[string]any)
+			for key, want := range map[string]string{"inet4_bind_address": "0.0.0.0", "inet6_bind_address": "::"} {
+				if v, ok := obj[key]; ok && v != want {
+					return errors.New("helper: only the unspecified bind address is allowed")
+				}
+			}
+		}
 	}
 	// These options are not pure JSON: plugin strings have their own parser,
 	// and a core-managed system proxy would mutate the service account's HKCU.

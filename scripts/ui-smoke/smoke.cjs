@@ -3020,6 +3020,97 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Policy groups: long node, subscription, server and override names are cut in All nodes; Via and the buttons stay in the card (1100, 1001 and 860)", async () => {
+      const longNode = "Smoke Long 🇯🇵 Tokyo Premium IEPL Dedicated Line 01 | Streaming | 10x traffic | Expires 2027-12-31";
+      const longSub = "Smoke Long Subscription With A Name Nobody Would Type By Hand But A Panel Sends Anyway";
+      const longOvr = "Smoke-long-override-with-a-name-much-longer-than-its-tag";
+      const longServer = "a-very-long-host-name-for-one-node.region-number-one.some-provider.example";
+      const srv = http.createServer((_, res) => res.end(lines([longNode, "Smoke Cut JP"], 25300)));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      // Each row's parts against the card: what is cut off or covered.
+      const rows = (pg) =>
+        pg.locator("main [data-all-nodes]").evaluate((card) => {
+          const c = card.getBoundingClientRect();
+          return [...card.querySelectorAll("tr")].map((tr) => {
+            const cells = [...tr.cells].filter((td) => td.offsetWidth);
+            const parts = [...tr.querySelectorAll("select, button, [data-text]")].filter((e) => e.offsetWidth);
+            const via = tr.querySelector("select");
+            const texts = [...tr.querySelectorAll("[data-text]")].filter((e) => e.offsetWidth);
+            return {
+              name: texts[0].dataset.text,
+              title: texts[0].title,
+              height: tr.offsetHeight,
+              via: via.offsetWidth,
+              share: !!tr.querySelector('button[aria-label^="Share"], button[aria-label^="分享"]'),
+              out: parts.filter((e) => e.getBoundingClientRect().right > c.right + 0.5 || e.getBoundingClientRect().left < c.left).map((e) => e.getAttribute("aria-label") || e.textContent),
+              over: parts.filter((e) => e.getBoundingClientRect().right > e.closest("td").getBoundingClientRect().right + 0.5).map((e) => e.getAttribute("aria-label") || e.textContent),
+              cut: texts.filter((e) => e.querySelector(".truncate").scrollWidth > e.querySelector(".truncate").clientWidth).map((e) => e.dataset.text),
+              cells: cells.map((td) => td.offsetWidth),
+            };
+          });
+        });
+      try {
+        await go("policies");
+        await page.locator("main [data-all-nodes] tr").first().waitFor();
+        const short = (await rows(page)).filter((r) => r.cut.length);
+        if (short.length) throw new Error(`cut with room to spare: ${JSON.stringify(short)}`);
+        await api("POST", "/v1/subscriptions/add", { name: longSub, url: `http://127.0.0.1:${srv.address().port}/sub`, group: "Proxy", update: true });
+        await api("POST", "/v1/overrides/set", {
+          override: {
+            name: longOvr,
+            scope: `subscription:${longSub}`,
+            nodes: { patch: [{ match: "Smoke Cut JP", via: "US West" }], add: [{ name: "Smoke far host", type: "trojan", server: longServer, port: 443, password: "smoke-pw" }] },
+          },
+        });
+        for (const theme of THEMES)
+          for (const lang of ["en", "zh", "zh-TW"]) {
+            const own = await newPage(browser, base, theme, 1100, () => `all nodes ${theme} ${lang}`);
+            try {
+              await own.page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+              await own.page.evaluate(() => (location.hash = "policies"));
+              await own.page.reload();
+              const card = own.page.locator("main [data-all-nodes]");
+              await card.locator('tr:has(td:first-child [data-text*="Smoke Long"])').waitFor({ timeout: 10000 });
+              for (const width of [1100, 1001, 860]) {
+                await own.page.setViewportSize({ width, height: 800 });
+                await sleep(150);
+                const at = `${width}px ${theme} ${lang}`;
+                // Pointed at, a Via menu lists every node and grows to its
+                // widest: the least room the other columns get.
+                const menu = card.locator('tr:has([data-text="Smoke far host"])').locator("select");
+                await menu.scrollIntoViewIfNeeded();
+                await menu.hover();
+                await until(async () => (await menu.locator("option").count()) > 2, "the Via menu's choices listed");
+                const all = await rows(own.page);
+                if (all.find((r) => r.name === "Smoke far host").via < 170) throw new Error(`${at}: the Via menu did not grow to its full width`);
+                for (const r of all) {
+                  if (r.out.length || r.over.length) throw new Error(`${at}: ${r.name}: out of the card: ${r.out.join(", ")}; out of the cell: ${r.over.join(", ")}`);
+                  if (!r.share) throw new Error(`${at}: ${r.name}: no share button`);
+                  if (r.title !== r.name) throw new Error(`${at}: title ${r.title}`);
+                }
+                const long = all.find((r) => r.name.includes("Smoke Long"));
+                if (!long || !long.cut.includes(long.name) || !long.cut.some((x) => x.includes(longSub))) throw new Error(`${at}: not cut: ${JSON.stringify(long)}`);
+                const tokyo = all.find((r) => r.name === "Tokyo 01");
+                if (tokyo.cut.includes("Tokyo 01")) throw new Error(`${at}: a short name is cut for a long one`);
+                const found = await overflow(own.page);
+                if (found.length) throw new Error(`${at}: ${found.join("; ")}`);
+                // For review by eye, with one row's buttons showing.
+                const row = card.locator('tr:has(td:first-child [data-text*="Smoke Long"])');
+                await row.scrollIntoViewIfNeeded();
+                await row.hover();
+                await own.page.screenshot({ path: path.join(shots, `all-nodes-long-${width}-${lang}-${theme}.png`) });
+              }
+            } finally {
+              await own.ctx.close();
+            }
+          }
+      } finally {
+        if ((await api("GET", "/v1/overrides")).overrides.some((o) => o.name === longOvr)) await api("POST", "/v1/overrides/remove", { name: longOvr });
+        if ((await api("GET", "/v1/subscriptions")).some((x) => x.name === longSub)) await api("POST", "/v1/subscriptions/remove", { names: [longSub] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Page switches: no loader for a quick answer or a page seen before, a skeleton when it is slow, still with reduced motion", async () => {
       const nav = (pg, id) => pg.evaluate((d) => window.dispatchEvent(new CustomEvent("linker-go", { detail: d })), id);
       const slow = (ms) => async (route) => {

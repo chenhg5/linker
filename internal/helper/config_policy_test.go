@@ -384,3 +384,29 @@ func TestHelperConfigSpeedLimits(t *testing.T) {
 		}
 	}
 }
+
+// A line on the tailnet may bind the unspecified address, which only turns
+// the default interface binding off (V2EX #247); any other address is
+// refused, on outbounds and WireGuard endpoints alike.
+func TestHelperConfigUnboundTailnetLines(t *testing.T) {
+	for name, c := range map[string]struct {
+		config string
+		ok     bool
+	}{
+		"IPv4 unspecified":   {`{"outbounds":[{"type":"trojan","tag":"TS","server":"100.101.102.103","server_port":443,"password":"pw","inet4_bind_address":"0.0.0.0"}]}`, true},
+		"IPv6 unspecified":   {`{"outbounds":[{"type":"trojan","tag":"TS","server":"fd7a:115c:a1e0::1","server_port":443,"password":"pw","inet6_bind_address":"::"}]}`, true},
+		"WireGuard":          {`{"endpoints":[{"type":"wireguard","tag":"WG","inet4_bind_address":"0.0.0.0","peers":[{"address":"100.64.0.9","port":51820}]}]}`, true},
+		"IPv4 address":       {`{"outbounds":[{"type":"trojan","tag":"TS","inet4_bind_address":"192.168.1.2"}]}`, false},
+		"IPv6 address":       {`{"outbounds":[{"type":"trojan","tag":"TS","inet6_bind_address":"fe80::1"}]}`, false},
+		"WireGuard address":  {`{"endpoints":[{"type":"wireguard","tag":"WG","inet4_bind_address":"10.0.0.1"}]}`, false},
+		"not a string":       {`{"outbounds":[{"type":"trojan","tag":"TS","inet4_bind_address":0}]}`, false},
+		"bind interface too": {`{"outbounds":[{"type":"trojan","tag":"TS","bind_interface":"tailscale0"}]}`, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := sanitizeConfig([]byte(c.config), t.TempDir(), func(p string) (string, error) { return p, nil })
+			if (err == nil) != c.ok {
+				t.Fatalf("accepted %v, want %v: %v", err == nil, c.ok, err)
+			}
+		})
+	}
+}

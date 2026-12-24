@@ -325,6 +325,28 @@ overrides:
 		}
 	}
 	checkHelper(tb)
+	// Lines on the tailnet (V2EX #247): unbound dials elsewhere, the bound
+	// Tailscale outbound as detour on macOS, the servers out of the TUN.
+	tailnet := `
+proxies:
+  - {name: TS4, type: trojan, server: 100.101.102.103, port: 443, password: pw}
+  - {name: TS6, type: trojan, server: "fd7a:115c:a1e0::1", port: 443, password: pw}
+  - {name: WG, type: wireguard, server: 100.64.0.9, port: 51820, wireguard: {private_key: kM5nC0r4Qzm9vH8b2Wd7Z1fX6pL3sT0yJ4gN8aE2uQo=, local_address: [10.0.0.2/32], peers: [{public_key: kM5nC0r4Qzm9vH8b2Wd7Z1fX6pL3sT0yJ4gN8aE2uQo=}]}}
+groups:
+  - {name: Proxy, type: select, proxies: [TS4, TS6, WG, DIRECT]}
+rules: ["MATCH,Proxy"]
+tun: true
+`
+	for _, platform := range []string{compile.PlatformLinux, compile.PlatformWindows, compile.PlatformDarwin} {
+		b := compileProfile(t, tailnet, compile.Options{Platform: platform, Network: network})
+		if !strings.Contains(string(b), `"route_exclude_address"`) {
+			t.Fatalf("tailnet lines (%s): servers left in the TUN:\n%s", platform, b)
+		}
+		if err := c.Check(b); err != nil {
+			t.Fatalf("tailnet lines (%s): %v\n%s", platform, err, b)
+		}
+		checkHelper(b)
+	}
 	// The desktop gateway: LAN DNS listeners, the private-source gate and a
 	// named TUN interface, through the core and the Helper's policy (both
 	// as compiled and with the LAN DNS taken out, port 53 being busy).

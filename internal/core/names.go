@@ -68,6 +68,11 @@ const FeatureDeviceMAC = "device_mac"
 // Gbit/s, far above any real listener.
 const MaxLimit = 100_000_000_000 / 8
 
+// FeatureUnboundDial: the Helper takes a line that binds the unspecified
+// address (inet4_bind_address 0.0.0.0, inet6_bind_address ::), which turns
+// the default interface binding off for lines on the tailnet.
+const FeatureUnboundDial = "unbound_dial"
+
 // FeatureSystemProxy: the Helper sets and clears the system proxy when the
 // user may not (SystemProxySetter). macOS only.
 const FeatureSystemProxy = "system_proxy"
@@ -79,7 +84,7 @@ const HelperSetsSystemProxy = runtime.GOOS == "darwin"
 var HelperFeatures = helperFeatures()
 
 func helperFeatures() []string {
-	f := []string{FeatureLimits, FeatureDeviceMAC}
+	f := []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial}
 	if HelperSetsSystemProxy {
 		f = append(f, FeatureSystemProxy)
 	}

@@ -23,6 +23,8 @@
         <item quantity="other">Choose apps (%1$d selected)</item>
     </plurals>
     <string name="per_app_search">Search apps</string>
+    <string name="per_app_show_system">Show system apps</string>
+    <string name="per_app_system">System</string>
     <string name="channel_alerts">Alerts</string>
     <string name="auto_title">Connect automatically</string>
     <string name="auto_start">Connect at startup</string>

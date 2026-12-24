@@ -125,6 +125,30 @@ connections, use `dns.policy` to return real answers for the affected names
 via a resolver that works without the tailnet. The setting does not discover
 or exempt public or custom DERP names automatically.
 
+## Lines on the tailnet
+
+A line whose server is a Tailscale address (`100.64.0.0/10` or
+`fd7a:115c:a1e0::/48`, given as an IP address) connects through Tailscale, with
+or without the bypass setting and in both system proxy and enhanced mode. The
+core binds its own connections to the physical interface, where such a server
+cannot be reached, so these lines leave that binding out:
+
+- On macOS the line dials through the same verified, interface-bound outbound
+  as tailnet DIRECT connections (see above); if Tailscale's interface cannot be
+  verified, the line fails rather than using the physical interface.
+- On Windows and Linux the line binds no interface, and the system's routes
+  (Tailscale's among them) decide. This needs a Linker Helper that accepts it
+  (feature `unbound_dial`); with an older Helper the line stays bound, with a
+  warning, until the Helper is updated.
+- In enhanced mode the server's address is left out of the TUN routes, so the
+  line's connection never comes back into Linker, even while Tailscale is down.
+
+Other lines are unchanged. A line dialled through another line (`via`) is
+reached by that line and is left alone. A server given by name (MagicDNS,
+`*.ts.net`) is not known to be on the tailnet before it is resolved and stays
+bound to the physical interface: use its Tailscale IP address instead. The phone
+apps are unchanged (their VPN is the only one).
+
 ## Recorded changes and DNS recovery
 
 The updated Helper stores private, atomic records in its own data directory:
