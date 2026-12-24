@@ -552,6 +552,8 @@ A subscription's `filter` and `exclude` match the provider's names; then `rename
 
 Linker downloads subscriptions with the User-Agent `Linker/<version> clash.meta`, which asks providers for Clash YAML (it carries the most detail). Some providers answer only some clients: give such a subscription its own with `user_agent` (a provider that serves sing-box JSON to the `sing-box` User-Agent can be read that way too) (`linker sub add --user-agent`, `linker sub set --name airport --user-agent "clash-verge/v2.0.0"`, or the User-Agent field in the edit dialog; empty goes back to Linker's). It is sent on every download of that subscription: adding, updates, and checking a backup before restoring it. One line, at most 256 bytes.
 
+Some panels (v2board, xboard and the like) pick the answer by client and send others a web page or a JSON notice. When a subscription without a User-Agent of its own answers Linker's with something that is not a subscription, Linker asks again as other clients do, in this order: `clash-verge/v2.0.0`, `mihomo/1.19`, `ClashMetaForAndroid/2.11`, `v2rayN/7.0`. The first that gets a subscription is kept as that subscription's `user_agent`, so its updates ask the same way, and the event log says which one it was. HTTP and network errors are not retried with another User-Agent. When none gets a subscription, the error says what came back (an HTML page, JSON, nothing, or another content type, with the HTTP status) and never any of its content.
+
 ```yaml
 subscriptions:
   - name: airport
