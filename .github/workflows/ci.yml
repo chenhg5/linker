@@ -87,7 +87,7 @@ jobs:
     # and dark at 1100 and 860 px, plus key interactions, as in the app and
     # then as the LAN web UI behind its sign-in. No internet.
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
