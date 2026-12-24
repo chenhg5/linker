@@ -169,6 +169,8 @@ dns:
   remote_detour: direct
 ```
 
+**Names on a VPN.** With `dns.direct: [system]` (the default) in system-proxy mode, direct names are resolved by the system: the per-domain DNS servers a VPN sets (on macOS, the resolvers `scutil --dns` lists) and the hosts file apply, as they do for other apps. In enhanced mode and gateway mode the direct resolver is the DNS server the network hands out (DHCP), with public servers behind it, which knows neither. There, give names on a VPN a `dns.policy` entry with the VPN's DNS server (`{match: corp.example.com, server: 10.16.0.1}`; `scutil --dns` on macOS shows its address), or fixed answers in `dns.hosts`. Both direct connections and those DNS servers follow the VPN's routes in every mode (see [network-audit.md](network-audit.md#direct-through-a-vpns-routes)).
+
 `dns.proxy_server` (optional, mihomo's `dns.proxy-server-nameserver`) resolves the lines' server names in place of `dns.direct`, for when the direct resolver answers them wrongly or not at all; nothing else uses it. It takes the same addresses as `dns.direct`. A line behind another line (`via`) is reached through that line, which resolves its name. In enhanced mode `system` is left to `dns.direct`, which already avoids asking the system resolver through the TUN interface.
 
 ### Hosts
