@@ -2856,6 +2856,79 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: Add tries other clients' User-Agents; when none works the folded User-Agent field opens, and one typed there is sent and kept", async () => {
+      const body = lines(["Panel HK 1"], 25500);
+      const page404 = "<!DOCTYPE html><html><body>unsupported client</body></html>";
+      // One panel answers clash-verge; the other only the client it names.
+      const seen = [];
+      const srv = http.createServer((req, res) => {
+        const ua = req.headers["user-agent"] || "";
+        seen.push(`${req.url} ${ua}`);
+        const ok = req.url === "/verge" ? ua.startsWith("clash-verge/") : ua === "PanelClient/3";
+        if (ok) return res.end(body);
+        res.setHeader("Content-Type", "text/html");
+        res.end(page404);
+      });
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const at = (p) => `http://127.0.0.1:${srv.address().port}${p}`;
+      const sub = async (n) => (await api("GET", "/v1/subscriptions")).find((x) => x.name === n);
+      const open = async (pg, fresh) => {
+        await pg.evaluate(() => (location.hash = "subscriptions"));
+        if (fresh) await pg.reload();
+        await pg.getByRole("button", { name: "Add", exact: true }).click();
+        const d = pg.locator("[role=dialog]", { hasText: "Add subscription" });
+        await d.locator("[data-sub-add-more]").waitFor();
+        return d;
+      };
+      try {
+        await go("subscriptions");
+        // Fallback: clash-verge gets it, and is kept.
+        let dialog = await open(page);
+        if (await dialog.locator("[data-sub-add-more]").evaluate((e) => e.open)) throw new Error("the User-Agent fold starts open");
+        await dialog.getByPlaceholder("https://…").fill(at("/verge"));
+        await dialog.locator("input").nth(1).fill("Smoke Verge");
+        await dialog.getByRole("button", { name: "Add and update" }).click();
+        await until(async () => (await sub("Smoke Verge"))?.user_agent === "clash-verge/v2.0.0", "added with clash-verge kept");
+        // Nothing works: the error, and the fold opens on its own.
+        dialog = await open(page);
+        await dialog.getByPlaceholder("https://…").fill(at("/own"));
+        await dialog.locator("input").nth(1).fill("Smoke Panel");
+        await dialog.getByRole("button", { name: "Add and update" }).click();
+        await until(async () => dialog.locator("[data-sub-add-more]").evaluate((e) => e.open), "the User-Agent fold opened after the failure");
+        await page.getByText("That address answered with a web page").first().waitFor();
+        await sleep(300);
+        await page.screenshot({ path: path.join(shots, "add-subscription-user-agent-after-failure.png") });
+        await dialog.locator("[data-sub-add-ua]").fill("PanelClient/3");
+        await dialog.getByRole("button", { name: "Add and update" }).click();
+        await until(async () => (await sub("Smoke Panel"))?.user_agent === "PanelClient/3", "added with the typed User-Agent");
+        // The first Add's 503 (not a subscription) is the expected answer.
+        const rest = problems.filter((p) => !/status of 503|HTTP 503: POST \/v1\/subscriptions\/add/.test(p));
+        problems.length = 0;
+        problems.push(...rest);
+        // For review by eye: the dialog with the fold open, light and
+        // dark, both widths; nothing scrolls sideways.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `add subscription user agent ${theme} ${width}`);
+            try {
+              const d = await open(shot.page, true);
+              await d.getByPlaceholder("https://…").fill("https://panel.example.com:8443/api/v1/client/subscribe");
+              await d.locator("[data-sub-add-more] summary").click();
+              await d.locator("[data-sub-add-ua]").fill("clash-verge/v2.0.0");
+              await sleep(300);
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await shot.page.screenshot({ path: path.join(shots, `add-subscription-user-agent-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+      } finally {
+        for (const n of ["Smoke Verge", "Smoke Panel"]) if (await sub(n)) await api("POST", "/v1/subscriptions/remove", { names: [n] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Overrides elsewhere: Lines and Policy groups tag added and changed nodes; Rules lists override rules read only in place, struck-through deletions; Edit opens the override", async () => {
       const body = lines(["Mark HK 1", "Mark JP 1"], 25100);
       const srv = http.createServer((_, res) => res.end(body));
