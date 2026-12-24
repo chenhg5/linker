@@ -2,210 +2,241 @@ package daemon
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/httptest"
-	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/chenhg5/linker/internal/api"
-	"github.com/chenhg5/linker/internal/backup"
-	"github.com/chenhg5/linker/internal/profile"
 )
 
-// uaServer serves one line and records the User-Agent of each request.
-type uaServer struct {
-	*httptest.Server
-	mu  sync.Mutex
-	got []string
+const uaToken = "tok-SECRET-4f9a2c"
+
+// panel answers like a v2board-style panel: what it sends depends on the
+// User-Agent, through answer. It records the User-Agents it saw.
+type panel struct {
+	mu     sync.Mutex
+	seen   []string
+	answer func(ua string, w http.ResponseWriter)
 }
 
-func newUAServer(t *testing.T) *uaServer {
-	u := &uaServer{}
-	u.Server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		u.mu.Lock()
-		u.got = append(u.got, r.UserAgent())
-		u.mu.Unlock()
-		w.Write([]byte("socks5://127.0.0.1:12345#ua-node"))
-	}))
-	t.Cleanup(u.Close)
-	return u
-}
-
-// last is the User-Agent of the last request.
-func (u *uaServer) last(t *testing.T) string {
+func (p *panel) start(t *testing.T) string {
 	t.Helper()
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	if len(u.got) == 0 {
-		t.Fatal("no request")
-	}
-	return u.got[len(u.got)-1]
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !strings.HasSuffix(r.URL.Path, "/"+uaToken) {
+			http.NotFound(w, r)
+			return
+		}
+		ua := r.Header.Get("User-Agent")
+		p.mu.Lock()
+		p.seen = append(p.seen, ua)
+		p.mu.Unlock()
+		p.answer(ua, w)
+	}))
+	t.Cleanup(srv.Close)
+	return srv.URL + "/api/v1/client/" + uaToken
 }
 
-// A subscription's own User-Agent is sent when it is added and updated;
-// clearing it goes back to Linker's; one that cannot be sent is refused.
-func TestSubscriptionUserAgent(t *testing.T) {
-	srv := newUAServer(t)
-	s, _ := newHistService(t)
-	ctx := context.Background()
-	req := subReq("air", srv.URL+"/sub", true)
-	req.UserAgent = " clash-verge/v2.6.0 "
-	if _, err := s.AddSubscription(ctx, req); err != nil {
-		t.Fatal(err)
-	}
-	if got := srv.last(t); got != "clash-verge/v2.6.0" {
-		t.Fatalf("add sent %q", got)
-	}
-	if info := s.Subscriptions(false)[0]; info.UserAgent != "clash-verge/v2.6.0" {
-		t.Fatalf("listed %q", info.UserAgent)
-	}
-	if _, err := s.UpdateSubscriptions(ctx, []string{"air"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := srv.last(t); got != "clash-verge/v2.6.0" {
-		t.Fatalf("update sent %q", got)
-	}
-	other := "mihomo/1.19"
-	if _, err := s.SetSubscription(api.SubscriptionSet{Name: "air", UserAgent: &other}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.UpdateSubscriptions(ctx, []string{"air"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := srv.last(t); got != other {
-		t.Fatalf("after set, update sent %q", got)
-	}
-	empty := ""
-	if _, err := s.SetSubscription(api.SubscriptionSet{Name: "air", UserAgent: &empty}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := s.UpdateSubscriptions(ctx, []string{"air"}); err != nil {
-		t.Fatal(err)
-	}
-	if got := srv.last(t); got != subscriptionUA || !strings.HasPrefix(got, "Linker/") {
-		t.Fatalf("cleared, update sent %q", got)
-	}
-
-	var ae *api.Error
-	bad := "a\r\nX-Injected: 1"
-	if _, err := s.SetSubscription(api.SubscriptionSet{Name: "air", UserAgent: &bad}); !errors.As(err, &ae) || ae.Code != api.CodeBadRequest {
-		t.Fatalf("set with a line break: %v", err)
-	}
-	long := strings.Repeat("x", profile.MaxUserAgent+1)
-	req = subReq("long", srv.URL+"/long", false)
-	req.UserAgent = long
-	if _, err := s.AddSubscription(ctx, req); !errors.As(err, &ae) || ae.Code != api.CodeBadRequest {
-		t.Fatalf("add with a long one: %v", err)
-	}
+func (p *panel) uas() []string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]string(nil), p.seen...)
 }
 
-// Checking a backup before restoring it downloads its subscriptions with
-// their own User-Agent.
-func TestRestorePreviewSendsSubscriptionUserAgent(t *testing.T) {
-	srv := newUAServer(t)
-	s, _ := newBackupService(t)
-	p := s.prof.Clone()
-	p.Subscriptions = []profile.Subscription{{Name: "Fixture", URL: srv.URL, UserAgent: "clash-verge/v2.6.0"}}
-	p.Groups = []profile.Group{{Name: "Proxy", Type: "select", Use: []string{"Fixture"}}}
-	p.Rules = []string{"MATCH,Proxy"}
-	doc, _ := backup.Export(p, nil, nil, true)
-	b, _ := backup.Encode(doc)
-	if v := restorePreviewOf(t, s, string(b)); !v.CanApply {
-		t.Fatal(v.Issues)
-	}
-	if got := srv.last(t); got != "clash-verge/v2.6.0" {
-		t.Fatalf("preview sent %q", got)
-	}
+func htmlPage(w http.ResponseWriter) {
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte("<!DOCTYPE html><html><body>Please use a supported client, " + uaToken + "</body></html>"))
 }
 
-// A Clash import: global-ua and a provider's header User-Agent reach the
-// subscriptions and are sent on the next update; a subscription the
-// profile has with the same URL takes it when it has none.
-func TestClashImportUserAgent(t *testing.T) {
-	srv := newUAServer(t)
-	s, _ := newHistService(t)
-	ctx := context.Background()
-	if _, err := s.AddSubscription(ctx, subReq("mine", srv.URL+"/kept", false)); err != nil {
-		t.Fatal(err)
-	}
-	yaml := `
-global-ua: clash-verge/v2.6.0
-proxy-providers:
-  kept: {type: http, url: "` + srv.URL + `/kept"}
-  own: {type: http, url: "` + srv.URL + `/own", header: {User-Agent: [mihomo/1.19]}}
-proxy-groups:
-  - {name: Proxy, type: select, use: [kept, own]}
-rules:
-  - MATCH,Proxy
-`
-	res, err := s.ImportClash(api.ClashImport{YAML: yaml})
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range res.Dropped {
-		if strings.Contains(d.Item+d.Reason, "global-ua") || strings.Contains(d.Reason, "header") {
-			t.Fatalf("reported as not imported: %+v", d)
+func addSub(t *testing.T, s *Service, u string) error {
+	t.Helper()
+	var req api.SubscriptionAdd
+	req.Name, req.URL, req.Update = "Panel", u, true
+	_, err := s.AddSubscription(context.Background(), req)
+	return err
+}
+
+func savedUA(s *Service) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, sub := range s.prof.Subscriptions {
+		if sub.Name == "Panel" {
+			return sub.UserAgent
 		}
 	}
-	ua := map[string]string{}
-	for _, sub := range s.Subscriptions(false) {
-		ua[sub.Name] = sub.UserAgent
-	}
-	if ua["mine"] != "clash-verge/v2.6.0" || ua["own"] != "mihomo/1.19" || len(ua) != 2 {
-		t.Fatalf("user agents: %v", ua)
-	}
-	srv.mu.Lock()
-	srv.got = nil
-	srv.mu.Unlock()
-	if _, err := s.UpdateSubscriptions(ctx, nil); err != nil {
+	return "(no subscription)"
+}
+
+// HTML to Linker, Clash YAML to clash-verge: added on the second try,
+// with clash-verge kept for its updates.
+func TestSubFallbackUA(t *testing.T) {
+	p := &panel{answer: func(ua string, w http.ResponseWriter) {
+		if strings.HasPrefix(ua, "clash-verge/") {
+			w.Write([]byte(providerYAML("HK-1", "JP-1")))
+			return
+		}
+		htmlPage(w)
+	}}
+	u := p.start(t)
+	s, _ := newHistService(t)
+	if err := addSub(t, s, u); err != nil {
 		t.Fatal(err)
 	}
-	srv.mu.Lock()
-	got := slices.Sorted(slices.Values(srv.got))
-	srv.mu.Unlock()
-	if !slices.Equal(got, []string{"clash-verge/v2.6.0", "mihomo/1.19"}) {
-		t.Fatalf("updates sent %q", got)
+	if got := p.uas(); len(got) != 2 || !strings.HasPrefix(got[0], "Linker/") || got[1] != "clash-verge/v2.0.0" {
+		t.Fatalf("asked as %q", got)
+	}
+	if ua := savedUA(s); ua != "clash-verge/v2.0.0" {
+		t.Fatalf("saved user_agent %q", ua)
+	}
+	if n := len(s.loadSub("Panel").Nodes); n != 2 {
+		t.Fatalf("%d nodes", n)
+	}
+	// Its updates ask as clash-verge only.
+	res, err := s.UpdateSubscriptions(context.Background(), []string{"Panel"})
+	if err != nil || res[0].Error != "" {
+		t.Fatalf("update: %v %+v", err, res)
+	}
+	if got := p.uas(); len(got) != 3 || got[2] != "clash-verge/v2.0.0" {
+		t.Fatalf("update asked as %q", got)
+	}
+	checkNoToken(t, s)
+}
+
+// Base64 only to v2rayN: every client asked in turn, v2rayN kept.
+func TestSubFallbackUALast(t *testing.T) {
+	links := base64.StdEncoding.EncodeToString([]byte("trojan://pw@127.0.0.1:443?sni=example.com#HK\ntrojan://pw@127.0.0.1:444?sni=example.com#JP\n"))
+	p := &panel{answer: func(ua string, w http.ResponseWriter) {
+		if strings.HasPrefix(ua, "v2rayN/") {
+			w.Write([]byte(links))
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"message":"client not supported"}`))
+	}}
+	u := p.start(t)
+	s, _ := newHistService(t)
+	if err := addSub(t, s, u); err != nil {
+		t.Fatal(err)
+	}
+	want := append([]string{"Linker"}, subscriptionFallbackUAs...)
+	got := p.uas()
+	if len(got) != len(want) || got[len(got)-1] != "v2rayN/7.0" {
+		t.Fatalf("asked as %q", got)
+	}
+	if ua := savedUA(s); ua != "v2rayN/7.0" {
+		t.Fatalf("saved user_agent %q", ua)
+	}
+	// A subscription added before this (no user_agent), updated: the same
+	// fallback, and the User-Agent saved then.
+	s.mu.Lock()
+	p2 := s.prof.Clone()
+	p2.Subscriptions[0].UserAgent = ""
+	s.apply(p2, false, sum(api.SumSubsUpdated, "test"))
+	s.mu.Unlock()
+	if res, err := s.UpdateSubscriptions(context.Background(), nil); err != nil || res[0].Error != "" {
+		t.Fatalf("update: %v %+v", err, res)
+	}
+	if ua := savedUA(s); ua != "v2rayN/7.0" {
+		t.Fatalf("saved on update: %q", ua)
+	}
+	checkNoToken(t, s)
+}
+
+// Nothing works: one try per client, then an error that says what came
+// back and nothing of it, the token least of all.
+func TestSubFallbackUANone(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		answer func(w http.ResponseWriter)
+		code   string
+		says   string
+	}{
+		{"html", func(w http.ResponseWriter) { htmlPage(w) }, api.ReasonSubFormatHTML, "an HTML page (HTTP 200, text/html)"},
+		{"json", func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "application/json")
+			w.Write([]byte(`{"error":"expired ` + uaToken + `"}`))
+		}, api.ReasonSubFormatJSON, "JSON (HTTP 200, application/json)"},
+		{"empty", func(w http.ResponseWriter) {}, api.ReasonSubFormatEmpty, "empty"},
+		{"other", func(w http.ResponseWriter) {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			w.Write([]byte("\x00\x01" + uaToken))
+		}, api.ReasonSubFormat, "application/octet-stream"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := &panel{answer: func(ua string, w http.ResponseWriter) { tc.answer(w) }}
+			u := p.start(t)
+			s, _ := newHistService(t)
+			err := addSub(t, s, u)
+			var ae *api.Error
+			if !errors.As(err, &ae) || ae.ReasonCode != tc.code {
+				t.Fatalf("error %v", err)
+			}
+			if !strings.Contains(ae.Message, tc.says) || !strings.Contains(ae.Message, "v2rayN/7.0: ") {
+				t.Fatalf("message %q", ae.Message)
+			}
+			if strings.Contains(err.Error(), uaToken) || strings.Contains(ae.Message, "client not") {
+				t.Fatalf("the error shows the answer: %q", err)
+			}
+			if n := len(p.uas()); n != 1+len(subscriptionFallbackUAs) {
+				t.Fatalf("%d tries", n)
+			}
+			if savedUA(s) != "(no subscription)" {
+				t.Fatal("added anyway")
+			}
+			checkNoToken(t, s)
+		})
 	}
 }
 
-// A Clash Verge Rev Merge file's global-ua: the subscriptions in its scope
-// without their own take it; a file with nothing else still imports.
-func TestImportCVRGlobalUA(t *testing.T) {
-	srv := newUAServer(t)
+// No retry with other clients on an HTTP error, on a subscription that
+// has its own User-Agent, or when Linker's got a subscription.
+func TestSubFallbackUANotTried(t *testing.T) {
+	p := &panel{answer: func(ua string, w http.ResponseWriter) { http.Error(w, "gone", http.StatusForbidden) }}
+	u := p.start(t)
 	s, _ := newHistService(t)
-	ctx := context.Background()
-	for _, n := range []string{"a", "b"} {
-		if _, err := s.AddSubscription(ctx, subReq(n, srv.URL+"/"+n, false)); err != nil {
-			t.Fatal(err)
+	if err := addSub(t, s, u); err == nil {
+		t.Fatal("added")
+	}
+	for _, ua := range p.uas() {
+		if !strings.HasPrefix(ua, "Linker/") {
+			t.Fatalf("HTTP 403 retried as %q", ua)
 		}
 	}
-	own := "mihomo/1.19"
-	if _, err := s.SetSubscription(api.SubscriptionSet{Name: "b", UserAgent: &own}); err != nil {
+	p2 := &panel{answer: func(ua string, w http.ResponseWriter) { htmlPage(w) }}
+	u2 := p2.start(t)
+	var req api.SubscriptionAdd
+	req.Name, req.URL, req.Update, req.UserAgent = "Own", u2, true, "MyClient/1"
+	if _, err := s.AddSubscription(context.Background(), req); err == nil {
+		t.Fatal("added")
+	}
+	if got := p2.uas(); len(got) != 1 || got[0] != "MyClient/1" {
+		t.Fatalf("its own User-Agent was not the only one: %q", got)
+	}
+	p3 := &panel{answer: func(ua string, w http.ResponseWriter) { w.Write([]byte(providerYAML("HK-1"))) }}
+	u3 := p3.start(t)
+	if err := addSub(t, s, u3); err != nil {
 		t.Fatal(err)
 	}
-	merge := "global-ua: clash-verge/v2.6.0\n"
-	pre, err := s.ImportCVR(api.OverrideImportCVR{YAML: merge, DryRun: true})
-	if err != nil {
-		t.Fatal(err)
+	if got := p3.uas(); len(got) != 1 || savedUA(s) != "" {
+		t.Fatalf("asked as %q, saved %q", got, savedUA(s))
 	}
-	if !slices.Equal(pre.UserAgentSet, []string{"a"}) || s.prof.Subscriptions[0].UserAgent != "" {
-		t.Fatalf("dry run: %v, saved %q", pre.UserAgentSet, s.prof.Subscriptions[0].UserAgent)
+}
+
+// checkNoToken: the event log and the subscription caches never hold
+// the token.
+func checkNoToken(t *testing.T, s *Service) {
+	t.Helper()
+	for _, e := range s.Events(0).Events {
+		if strings.Contains(e.Text, uaToken) {
+			t.Fatalf("event log: %s", e.Text)
+		}
 	}
-	if _, err := s.ImportCVR(api.OverrideImportCVR{YAML: merge}); err != nil {
-		t.Fatal(err)
-	}
-	ua := map[string]string{}
 	for _, sub := range s.Subscriptions(false) {
-		ua[sub.Name] = sub.UserAgent
-	}
-	if ua["a"] != "clash-verge/v2.6.0" || ua["b"] != own {
-		t.Fatalf("user agents: %v", ua)
-	}
-	// Scoped to b, which has its own: nothing to import.
-	if _, err := s.ImportCVR(api.OverrideImportCVR{YAML: merge, Name: "b-ua", Scope: profile.OverrideScopeSubscription + "b"}); err == nil {
-		t.Fatal("a global-ua no subscription takes was imported")
+		if strings.Contains(sub.LastError, uaToken) || strings.Contains(sub.URL, uaToken) {
+			t.Fatalf("subscription list: %+v", sub)
+		}
 	}
 }
