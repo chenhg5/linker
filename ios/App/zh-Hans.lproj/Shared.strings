@@ -391,6 +391,7 @@
 "loc.switched" = "已切换到 {place}";
 "loc.test" = "测速";
 "loc.testN" = "测速 · {n} 条";
+"loc.testOff" = "请先开启 Linker 再测速。";
 "loc.title" = "线路";
 "loc.undoStale" = "之后又换过线路，所以没有撤销";
 "loc.undone" = "已换回 {place}";

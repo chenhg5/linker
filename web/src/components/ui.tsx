@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CircleAlert, X } from "lucide-react";
 import { LinkerError } from "../api";
@@ -131,6 +131,37 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
       </div>
       <div className="no-drag flex items-center gap-2">{children}</div>
     </div>
+  );
+}
+
+// ReasonButton is a button that can say why it is off: with `off` it looks
+// disabled and does nothing, but still takes the focus, and shows the reason
+// in a note under it on hover, focus or tap (a disabled button can do none
+// of these by keyboard or touch). `disabled` is for the obvious cases.
+export function ReasonButton({ off, title, onClick, children, ...rest }: { off?: string } & ButtonHTMLAttributes<HTMLButtonElement>) {
+  const id = useId();
+  return (
+    <span className="group/off relative inline-flex shrink-0">
+      <button
+        {...rest}
+        title={off ? undefined : title}
+        aria-disabled={off ? true : undefined}
+        aria-describedby={off ? id : undefined}
+        onClick={off ? (e) => e.currentTarget.focus() : onClick}
+        onKeyDown={off ? (e) => e.key === "Escape" && e.currentTarget.blur() : undefined}
+      >
+        {children}
+      </button>
+      {off && (
+        <span
+          id={id}
+          role="tooltip"
+          className="pointer-events-none absolute left-0 top-full z-20 mt-1.5 floating hidden w-max max-w-[16rem] rounded-lg px-3 py-2 text-[12px] leading-relaxed text-fg group-focus-within/off:block group-hover/off:block"
+        >
+          {off}
+        </span>
+      )}
+    </span>
   );
 }
 

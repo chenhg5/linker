@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -198,14 +199,40 @@ func rate(t *testing.T, port int, target string, got *atomic.Int64, up bool, con
 
 const mbit = 1e6 / 8 // bytes per second
 
+// offCap says what is wrong with a rate measured against a cap, "" when it
+// is about right: wide enough for a slow CI machine; a missing cap is far
+// outside it.
+func offCap(what string, got, want float64) string {
+	if got < 0.6*want || got > 1.35*want {
+		return fmt.Sprintf("%s: %.1f Mbit/s, want about %.1f", what, got/mbit, want/mbit)
+	}
+	return ""
+}
+
 func within(t *testing.T, what string, got, want float64) {
 	t.Helper()
-	// Wide enough for a slow CI machine; a missing cap is far outside it.
-	if got < 0.6*want || got > 1.35*want {
-		t.Errorf("%s: %.1f Mbit/s, want about %.1f", what, got/mbit, want/mbit)
+	if p := offCap(what, got, want); p != "" {
+		t.Error(p)
 	} else {
 		t.Logf("%s: %.1f Mbit/s (cap %.1f)", what, got/mbit, want/mbit)
 	}
+}
+
+// measured runs a rate measurement up to three times and fails with the
+// last attempt's problems only if none came out right. A shared CI machine
+// is sometimes too busy to move data for a moment (macOS runners: both
+// listeners at once well below the cap, #400); a wrong or missing cap is
+// wrong on every attempt.
+func measured(t *testing.T, what string, attempt func() []string) {
+	t.Helper()
+	var problems []string
+	for i := 1; i <= 3; i++ {
+		if problems = attempt(); len(problems) == 0 {
+			return
+		}
+		t.Logf("%s, attempt %d: %s", what, i, strings.Join(problems, "; "))
+	}
+	t.Errorf("%s: %s", what, strings.Join(problems, "; "))
 }
 
 func TestListenerLimitTCP(t *testing.T) {
@@ -215,20 +242,41 @@ func TestListenerLimitTCP(t *testing.T) {
 	target, got := source(t)
 	down, up := 8*mbit, 4*mbit
 	_, _, pa, pb := limitCore(t, map[string]core.Limit{"listener-a": {Down: int64(down), Up: int64(up)}, "listener-b": {}})
-	within(t, "download, 4 connections", rate(t, pa, target, got, false, 4, 2*time.Second), down)
-	within(t, "upload, 4 connections", rate(t, pa, target, got, true, 4, 2*time.Second), up)
+	for _, m := range []struct {
+		what string
+		up   bool
+		cap  float64
+	}{{"download, 4 connections", false, down}, {"upload, 4 connections", true, up}} {
+		measured(t, m.what, func() []string {
+			r := rate(t, pa, target, got, m.up, 4, 2*time.Second)
+			if p := offCap(m.what, r, m.cap); p != "" {
+				return []string{p}
+			}
+			t.Logf("%s: %.1f Mbit/s (cap %.1f)", m.what, r/mbit, m.cap/mbit)
+			return nil
+		})
+	}
 
 	// Side by side: b has no limit and is not slowed by a's.
-	var ra, rb float64
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() { defer wg.Done(); ra = rate(t, pa, target, got, false, 2, 2*time.Second) }()
-	go func() { defer wg.Done(); rb = rate(t, pb, target, got, false, 2, 2*time.Second) }()
-	wg.Wait()
-	within(t, "a beside b", ra, down)
-	if rb < 5*down {
-		t.Errorf("b (no limit) beside a: %.1f Mbit/s, want far above %.1f", rb/mbit, down/mbit)
-	}
+	measured(t, "side by side", func() []string {
+		var ra, rb float64
+		var wg sync.WaitGroup
+		wg.Add(2)
+		go func() { defer wg.Done(); ra = rate(t, pa, target, got, false, 2, 2*time.Second) }()
+		go func() { defer wg.Done(); rb = rate(t, pb, target, got, false, 2, 2*time.Second) }()
+		wg.Wait()
+		var problems []string
+		if p := offCap("a beside b", ra, down); p != "" {
+			problems = append(problems, p)
+		}
+		if rb < 5*down {
+			problems = append(problems, fmt.Sprintf("b (no limit) beside a: %.1f Mbit/s, want far above %.1f", rb/mbit, down/mbit))
+		}
+		if len(problems) == 0 {
+			t.Logf("a beside b: %.1f Mbit/s (cap %.1f); b (no limit): %.1f Mbit/s", ra/mbit, down/mbit, rb/mbit)
+		}
+		return problems
+	})
 }
 
 func TestListenerLimitChangeKeepsConnections(t *testing.T) {

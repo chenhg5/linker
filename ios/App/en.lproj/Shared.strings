@@ -391,6 +391,7 @@
 "loc.switched" = "Now using {place}";
 "loc.test" = "Test speed";
 "loc.testN" = "Test {n, plural, one {# line} other {# lines}}";
+"loc.testOff" = "Turn Linker on to test speed.";
 "loc.title" = "Lines";
 "loc.undoStale" = "The line has changed since, so this was not undone";
 "loc.undone" = "Back to {place}";

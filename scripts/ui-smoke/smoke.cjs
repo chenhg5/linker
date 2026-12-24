@@ -3087,6 +3087,78 @@ async function interactions(browser, base, api, shots) {
         }
     });
 
+    await step(page, problems, shots, "Lines: while Linker is off, Test speed and Check services say why on hover, focus and tap, and do nothing", async () => {
+      const words = {
+        en: ["Turn Linker on to test speed.", "Turn Linker on to check services."],
+        zh: ["请先开启 Linker 再测速。", "请先开启 Linker 再检测服务。"],
+        "zh-TW": ["請先開啟 Linker 再測速。", "請先開啟 Linker 再檢測服務。"],
+      };
+      for (const [theme, width, lang] of [["light", 1100, "en"], ["dark", 1100, "zh"], ["light", 860, "zh-TW"], ["dark", 860, "en"]]) {
+        const where = `${theme} ${width} ${lang}`;
+        const own = await newPage(browser, base, theme, width, () => `Linker off ${where}`);
+        const p = own.page;
+        try {
+          let running = false;
+          const asked = [];
+          await p.route("**/v1/status", async (r) => {
+            const res = await r.fetch();
+            await r.fulfill({ response: res, json: { ...(await res.json()), running } });
+          });
+          p.on("request", (r) => r.method() === "POST" && /\/v1\/(test|unlock\/check)$/.test(new URL(r.url()).pathname) && asked.push(r.url()));
+          await p.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+          await p.evaluate(() => (location.hash = "locations"));
+          await p.reload();
+          for (const [i, sel] of ["[data-test-lines]", "[data-unlock-check]"].entries()) {
+            const button = p.locator(`main ${sel}`);
+            await p.locator(`main ${sel}[aria-disabled="true"]`).waitFor({ timeout: 10000 });
+            const note = p.getByRole("tooltip").filter({ hasText: words[lang][i] });
+            const shown = async (how) => {
+              await note.waitFor({ timeout: 3000 }).catch(() => {
+                throw new Error(`${where} ${sel}: no reason on ${how}`);
+              });
+              const r = await note.boundingBox();
+              const area = await p.locator("main").boundingBox();
+              if (r.x < area.x || r.x + r.width > width) throw new Error(`${where} ${sel}: the note is cut off (${Math.round(r.x)}..${Math.round(r.x + r.width)}, page ${Math.round(area.x)}..${width})`);
+            };
+            const gone = () => note.waitFor({ state: "hidden", timeout: 3000 });
+            const box = await button.boundingBox();
+            await button.hover();
+            await shown("hover");
+            if (i === 0) await p.screenshot({ path: path.join(shots, `lines-off-reason-${lang}-${theme}-${width}.png`) });
+            await p.mouse.move(5, 5);
+            await gone();
+            await button.focus();
+            await shown("focus");
+            if ((await button.evaluate((el) => document.getElementById(el.getAttribute("aria-describedby"))?.textContent)) !== words[lang][i]) throw new Error(`${where} ${sel}: a screen reader does not get the reason`);
+            await p.keyboard.press("Enter");
+            await p.keyboard.press("Escape");
+            await gone();
+            // At its place: click() would wait for a button that is not off.
+            await p.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            await p.mouse.move(5, 5);
+            await shown("tap");
+            await button.evaluate((el) => el.blur());
+            await gone();
+            const after = await button.boundingBox();
+            if (JSON.stringify(after) !== JSON.stringify(box)) throw new Error(`${where} ${sel}: the button moved`);
+          }
+          if (asked.length) throw new Error(`${where}: asked for ${asked.join(", ")} while off`);
+          const wide = await overflow(p);
+          if (wide.length) throw new Error(`${where}: scrolls sideways: ${wide.join(", ")}`);
+          // On again: plain buttons, no note.
+          running = true;
+          await p.reload();
+          await p.locator("main [data-test-lines]:not([aria-disabled]):enabled").waitFor({ timeout: 10000 });
+          await p.locator("main [data-test-lines]").hover();
+          await sleep(150);
+          if (await p.locator("main [role=tooltip]").count()) throw new Error(`${where}: a reason although Linker is on`);
+          if (own.problems.length) throw new Error(`${where}: ${own.problems.join("; ")}`);
+        } finally {
+          await own.ctx.close();
+        }
+      }
+    });
+
     await step(page, problems, shots, "Lines: hand-added copies of a subscription's lines show once, under the subscription, with a notice; removing them keeps the choice and Undo brings them back", async () => {
       const names = ["Dup HK 1", "Dup JP 1"];
       const srv = http.createServer((_, res) => res.end(lines(names, 25300)));

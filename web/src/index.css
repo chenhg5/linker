@@ -220,6 +220,11 @@ select,
   .btn {
     @apply inline-flex items-center gap-1.5 rounded-lg px-3.5 h-8 text-[13px] font-medium transition-colors disabled:opacity-50;
   }
+  /* Off with a reason to show (ReasonButton): looks like a disabled one. */
+  .btn[aria-disabled="true"],
+  .btn-ghost[aria-disabled="true"] {
+    @apply cursor-default opacity-50 hover:bg-panel;
+  }
   .btn-primary {
     @apply btn bg-accent text-bg;
   }
