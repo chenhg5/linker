@@ -303,27 +303,30 @@ func TestDownloadCancelRemovesThePart(t *testing.T) {
 	}
 }
 
-// A Mac test build is published as a GitHub prerelease named after the
-// release it builds on (.github/workflows/prerelease-mac.yml). The app
-// reads only the vX.Y.Z before the suffix, so v0.7.13-tailnet.1 counts as
-// 0.7.13: the next release is offered to it, and the one it builds on is
-// not offered again. A name after the next release would hide that release.
+// A Mac test build is published as a GitHub prerelease with a suffix
+// (.github/workflows/prerelease-mac.yml): v0.7.14-tailnet.1 comes before
+// v0.7.14, which is offered to it; git describe's builds come after.
 func TestNewerPrereleaseTag(t *testing.T) {
 	for _, c := range []struct {
 		cur, latest string
 		want        bool
 	}{
-		{"v0.7.13-tailnet.1", "v0.7.14", true},
-		{"v0.7.13-tailnet.1", "v0.7.13", false},
-		{"v0.7.14-tailnet.1", "v0.7.14", false}, // why the name follows the base release
-		{"v0.7.5", "v0.7.13-tailnet.1", true},   // never asked: the updater skips prereleases
+		{"v0.7.14-tailnet.1", "v0.7.14", true},
+		{"v0.7.14-tailnet.1", "v0.7.15", true},
+		{"v0.7.14-tailnet.1", "v0.7.13", false},
+		{"v0.7.14-tailnet.2", "v0.7.14-tailnet.1", false},
+		{"v0.7.14-rc1", "v0.7.14", true},
+		{"v0.7.14-3-gabcdef", "v0.7.14", false},       // made after the release
+		{"v0.7.14-3-gabcdef-dirty", "v0.7.14", false}, // likewise
+		{"v0.7.14", "v0.7.14", false},
+		{"v0.7.5", "v0.7.14-tailnet.1", true}, // never asked: the updater skips prereleases
 	} {
 		if got := Newer(c.cur, c.latest); got != c.want {
 			t.Errorf("Newer(%q, %q) = %v, want %v", c.cur, c.latest, got, c.want)
 		}
 	}
-	if n, ok := Parse("v0.7.13-tailnet.1"); !ok || n != [3]int{0, 7, 13} {
-		t.Errorf("Parse(v0.7.13-tailnet.1) = %v, %v", n, ok)
+	if n, ok := Parse("v0.7.14-tailnet.1"); !ok || n != [3]int{0, 7, 14} {
+		t.Errorf("Parse(v0.7.14-tailnet.1) = %v, %v", n, ok)
 	}
 }
 
@@ -331,7 +334,7 @@ func TestNewerPrereleaseTag(t *testing.T) {
 // prerelease; should an answer be one anyway, it is refused.
 func TestLatestRefusesPrerelease(t *testing.T) {
 	get := func(context.Context, string) ([]byte, error) {
-		return []byte(`{"tag_name":"v0.7.13-tailnet.1","prerelease":true,"assets":[]}`), nil
+		return []byte(`{"tag_name":"v0.7.14-tailnet.1","prerelease":true,"assets":[]}`), nil
 	}
 	if r, err := latestAPI(context.Background(), get, "api"); err == nil {
 		t.Fatalf("latestAPI took a prerelease: %+v", r)

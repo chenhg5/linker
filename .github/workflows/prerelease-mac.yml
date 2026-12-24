@@ -8,19 +8,17 @@ name: Mac prerelease
 #   which skips prereleases, and refuses a release marked prerelease
 #   (internal/update). The release is created with --prerelease and
 #   --latest=false.
-# - The tag must carry a suffix (v0.7.13-tailnet.1), so it can never take
-#   a stable version's tag. The app reads the vX.Y.Z before the suffix, so
-#   name it after the release it is built on: v0.7.13-tailnet.1 counts as
-#   0.7.13, and v0.7.14 is offered to it as usual. A name after the next
-#   release (v0.7.14-x) would count as 0.7.14, and v0.7.14 would never be
-#   offered.
+# - The tag must carry a suffix, so it can never take a stable version's
+#   tag. Name it after the next release (v0.7.14-tailnet.1): the app counts
+#   a suffixed version as coming before that release (internal/update), so
+#   v0.7.14 is offered to the build as usual.
 # - release.yml is untouched: no CHANGELOG section, no other platforms, no
 #   attestations.
 on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Prerelease tag: the release it builds on plus a suffix, e.g. v0.7.13-tailnet.1"
+        description: "Prerelease tag: the release it builds on plus a suffix, e.g. v0.7.14-tailnet.1"
         required: true
       notes:
         description: "Release notes"
