@@ -3,7 +3,7 @@ import { Info, Loader2, ScanSearch, Square, X } from "lucide-react";
 import { api, LinkerError, type UnlockResult, type UnlockState, type UnlockTarget } from "../api";
 import { countryName } from "../region";
 import { useT, type Key, type Lang, type T } from "../i18n";
-import { ago, useKept, useToast } from "./ui";
+import { ago, ReasonButton, useKept, useToast } from "./ui";
 import { markShape } from "./Overrides";
 
 // Service checks on the Lines page (docs/service-checks.md): each line's
@@ -263,7 +263,8 @@ export function useUnlock(on: boolean, coreRunning: boolean) {
 export type Unlock = ReturnType<typeof useUnlock>;
 
 // CheckButton is the toolbar's Check services, or Stop while a check runs.
-export function CheckButton({ u, lines, disabled }: { u: Unlock; lines: string[]; disabled?: boolean }) {
+// off: Linker is off, so nothing can be checked; the button says so.
+export function CheckButton({ u, lines, disabled, off }: { u: Unlock; lines: string[]; disabled?: boolean; off?: boolean }) {
   const { t } = useT();
   if (u.running)
     return (
@@ -272,9 +273,16 @@ export function CheckButton({ u, lines, disabled }: { u: Unlock; lines: string[]
       </button>
     );
   return (
-    <button className="btn-ghost" disabled={disabled || lines.length === 0} onClick={() => u.start(lines)} title={t("unl.checkHint")} data-unlock-check>
+    <ReasonButton
+      className="btn-ghost"
+      off={off && lines.length > 0 ? t("unl.off") : undefined}
+      disabled={disabled || lines.length === 0}
+      onClick={() => u.start(lines)}
+      title={t("unl.checkHint")}
+      data-unlock-check
+    >
       <ScanSearch size={13} /> {t("unl.check")}
-    </button>
+    </ReasonButton>
   );
 }
 

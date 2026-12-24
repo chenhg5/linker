@@ -327,6 +327,12 @@ actions, centred). No button is full width on desktop. On phones a full-width
 button is allowed only as the single primary action of a sheet or an empty
 state, never on Home.
 
+A button that is off for a reason people can't see, such as Test speed while
+Linker is off, says why: `ReasonButton` from `components/ui.tsx` with `off`.
+It looks disabled (50%) and does nothing, but takes the focus, and shows the
+reason in a floating note on hover, focus or tap. One sentence that starts
+with what to do: "Turn Linker on to test speed."
+
 ### Switch
 
 38 × 22 px, `accent2` track when on. Only for a setting that is on or off
