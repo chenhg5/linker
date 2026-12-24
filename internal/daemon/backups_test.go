@@ -524,3 +524,24 @@ func TestCheckpointKeepsTheNextChange(t *testing.T) {
 		t.Errorf("%d points", len(list))
 	}
 }
+
+// A point Linker saves itself before a change keeps that change's code, so
+// apps can name it in their language.
+func TestRecoveryPointsNameTheirChange(t *testing.T) {
+	s, _ := newBackupService(t)
+	ch, err := s.ChangeProfileWithBackup(sum(api.SumListenerSet, "listener %s set on %s", "name", "work", "listen", "127.0.0.1:7920"), false, func(p *profile.Profile) error {
+		p.Mode = "direct"
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.backupStore().List()
+	if err != nil || len(list) != 1 || list[0].ID != ch.BackupID {
+		t.Fatalf("points: %+v, %v", list, err)
+	}
+	b := list[0]
+	if b.Reason != "listener work set on 127.0.0.1:7920" || b.ChangeCode != api.SumListenerSet || !maps.Equal(b.ChangeArgs, map[string]string{"name": "work", "listen": "127.0.0.1:7920"}) {
+		t.Errorf("point: %+v", b)
+	}
+}

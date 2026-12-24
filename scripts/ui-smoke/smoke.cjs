@@ -5012,6 +5012,19 @@ async function listenersAndSubRules(browser, base, api, shots) {
       await until(async () => (await api("GET", "/v1/listeners")).listeners.find((x) => x.name === "smoke-lis")?.policy, "the policy to be saved");
       const real = (await api("GET", "/v1/listeners?secrets=true")).listeners.find((x) => x.name === "smoke-lis");
       if (real.users[0].password !== PASSWORD) throw new Error("editing lost the password");
+      // Backups names the point saved before it, in the page's language.
+      for (const [lang, want] of [["en", "Before: Listener smoke-lis saved on"], ["zh", "修改前：已保存监听端口 smoke-lis"], ["zh-TW", "修改前：已儲存監聽連接埠 smoke-lis"]]) {
+        const shot = await newPage(browser, base, "light", 1100, () => `listener backup ${lang}`);
+        try {
+          await shot.page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+          await shot.page.evaluate(() => (location.hash = "backups"));
+          await shot.page.reload();
+          await shot.page.locator("main p", { hasText: want }).first().waitFor({ timeout: 10000 });
+          await shot.page.screenshot({ path: path.join(shots, `backups-listener-reason-${lang}.png`) });
+        } finally {
+          await shot.ctx.close();
+        }
+      }
     });
     await step(page, problems, shots, "listeners: a speed cap is checked, saved, shown in the row and removed when cleared", async () => {
       const listener = async () => (await api("GET", "/v1/listeners")).listeners.find((x) => x.name === "smoke-lis");
