@@ -6,7 +6,7 @@ import { useApp } from "../state";
 import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, exitPath, lostMainGroup, mainGroup } from "../simple";
-import { delayStale, Modal, PageHeader, PageLoad, Segmented, usePoll, useToast } from "../components/ui";
+import { delayStale, Modal, PageHeader, PageLoad, ReasonButton, Segmented, usePoll, useToast } from "../components/ui";
 import { HelperStaleNote } from "../components/Enhanced";
 import {
   ActiveFilters,
@@ -206,6 +206,7 @@ export default function Locations() {
   // "Works with" a service.
   const unlockOn = !!status?.features?.unlock;
   const unl = useUnlock(unlockOn, !!status?.running);
+  const off = !!status && !status.running;
   const unlockResults = unlockOn ? unl.data?.results : undefined;
   const targets = useMemo(() => (unlockOn ? (unl.data?.targets ?? []) : []), [unlockOn, unl.data?.targets]);
   const [worksWith, pickWorks] = useStored("linker.loc.works", "all");
@@ -678,10 +679,17 @@ export default function Locations() {
     <>
       <PageHeader title={t("loc.title")} subtitle={t("loc.subtitle")}>
         <LinesFromSwitch />
-        <button className="btn-ghost" disabled={!status?.running || testNames.length === 0} onClick={() => runTest(testNames).catch(toast.fail)}>
+        <ReasonButton
+          className="btn-ghost"
+          // Tests and checks go through the core's lines: none while it is off.
+          off={off && testNames.length > 0 ? t("loc.testOff") : undefined}
+          disabled={!status || testNames.length === 0}
+          onClick={() => runTest(testNames).catch(toast.fail)}
+          data-test-lines
+        >
           <RefreshCw size={13} /> {filtered ? t("loc.testN", { n: testNames.length }) : t("loc.test")}
-        </button>
-        {unlockOn && <CheckButton u={unl} lines={testNames} disabled={!status?.running} />}
+        </ReasonButton>
+        {unlockOn && <CheckButton u={unl} lines={testNames} disabled={!status} off={off} />}
         <button className="btn-ghost" onClick={() => setDialog("import")}>
           <ClipboardPaste size={13} /> {t("loc.add")}
         </button>
