@@ -38,6 +38,8 @@ type Layout struct {
 
 	// noLogin keeps tests from touching the user's login item.
 	noLogin bool
+	// tempDir, when set, stands in for the system's temporary folder.
+	tempDir string
 }
 
 // DefaultLayout is the layout of the user running the app, whose data

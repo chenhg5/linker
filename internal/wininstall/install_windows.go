@@ -8,7 +8,6 @@ import (
 	"io"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -21,14 +20,6 @@ import (
 	"github.com/chenhg5/linker/internal/sysproxy"
 	"github.com/chenhg5/linker/internal/update"
 	"github.com/chenhg5/linker/internal/version"
-)
-
-// Process creation flags for the helper programs this file starts: no
-// console window and its own process group, so it outlives Linker.
-const (
-	createNewProcessGroup = 0x00000200
-	createNoWindow        = 0x08000000
-	detachedProcess       = 0x00000008
 )
 
 // EnsureInstalled gives the running Linker a fixed installation (#294):
@@ -57,6 +48,7 @@ func ensureInstalled(l Layout, exe string) (string, error) {
 	if err := os.MkdirAll(l.InstallDir(), 0o755); err != nil {
 		return "", fmt.Errorf("create install folder: %w", err)
 	}
+	removeUninstalled(l)
 	installed := l.InstallExe()
 	migrating := !SamePath(exe, installed)
 	if migrating {
@@ -128,8 +120,10 @@ func uninstall(l Layout, exe string, removeSelf bool) error {
 					errs = append(errs, fmt.Errorf("%s: %w", p, err))
 				}
 			}
-			if removeSelf && removeSelfAfterExit(exe) == nil {
-				return errors.Join(errs...)
+			if removeSelf && SamePath(exe, l.InstallExe()) {
+				if err := moveSelfAside(l, exe); err != nil {
+					log.Printf("uninstall: move %s aside: %v", exe, err)
+				}
 			}
 		}
 	}
@@ -311,19 +305,39 @@ func queryVersion(buf []byte, sub string) ([]byte, uint32, error) {
 	return unsafe.Slice((*byte)(ptr), n), n, nil
 }
 
-// removeSelfAfterExit deletes the executable once the process has ended.
-// CreateProcess may lock the image for a moment after exit, so cmd.exe
-// waits a second first.
-func removeSelfAfterExit(exe string) error {
-	cmd := exec.Command("cmd.exe", "/c", "ping -n 2 127.0.0.1 >nul & del /f /q "+`"`+exe+`"`)
-	cmd.SysProcAttr = &syscall.SysProcAttr{
-		HideWindow:    true,
-		CreationFlags: createNoWindow | createNewProcessGroup,
+// removedPrefix starts the name an uninstalled Linker.exe is moved to.
+const removedPrefix = "Linker-uninstalled-"
+
+// temp is the folder an uninstalled Linker.exe is moved to.
+func (l Layout) temp() string {
+	if l.tempDir != "" {
+		return l.tempDir
 	}
-	if err := cmd.Start(); err != nil {
+	return os.TempDir()
+}
+
+// moveSelfAside takes the running executable out of the install folder,
+// into the temporary folder, and removes the folder then left empty. A
+// running image cannot be deleted, but it can be renamed; Windows' cleanup
+// of temporary files, or the next install (removeUninstalled), deletes it.
+// No helper program (cmd.exe /c del) is started for it: security software
+// blocks programs that start hidden shells (V2EX #318).
+func moveSelfAside(l Layout, exe string) error {
+	dst := filepath.Join(l.temp(), fmt.Sprintf("%s%d.exe", removedPrefix, os.Getpid()))
+	_ = os.Remove(dst)
+	if err := os.Rename(exe, dst); err != nil {
 		return err
 	}
-	return cmd.Process.Release()
+	_ = os.Remove(l.InstallDir()) // only when empty
+	return nil
+}
+
+// removeUninstalled deletes executables moveSelfAside left behind.
+func removeUninstalled(l Layout) {
+	old, _ := filepath.Glob(filepath.Join(l.temp(), removedPrefix+"*.exe"))
+	for _, f := range old {
+		_ = os.Remove(f)
+	}
 }
 
 // copyFile copies src over dst through a temporary file in dst's folder,
@@ -397,26 +411,6 @@ func loginHidden() bool {
 		return false
 	}
 	return containsArg(strings.Fields(v), autostart.HiddenArg)
-}
-
-// writeShortcut makes the Start menu shortcut through the shell's
-// shortcut object (WScript.Shell in a hidden PowerShell: the app has no
-// COM shortcut code of its own).
-func writeShortcut(lnk, target, workDir string) error {
-	if err := os.MkdirAll(filepath.Dir(lnk), 0o755); err != nil {
-		return err
-	}
-	q := func(s string) string { return "'" + strings.ReplaceAll(s, "'", "''") + "'" }
-	script := fmt.Sprintf(
-		`$s=(New-Object -ComObject WScript.Shell).CreateShortcut(%s); $s.TargetPath=%s; $s.WorkingDirectory=%s; $s.IconLocation=%s; $s.Description=%s; $s.Save()`,
-		q(lnk), q(target), q(workDir), q(target+",0"), q(AppName))
-	cmd := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-ExecutionPolicy", "Bypass", "-Command", script)
-	cmd.SysProcAttr = &syscall.SysProcAttr{HideWindow: true, CreationFlags: createNoWindow}
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		return fmt.Errorf("%v: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
 }
 
 // writeUninstallEntry writes Linker's entry under

@@ -4,7 +4,6 @@ package wininstall
 
 import (
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -177,22 +176,55 @@ func TestUninstallRemovesInstall(t *testing.T) {
 	}
 }
 
-// TestWriteShortcut: the shortcut is a real .lnk pointing at the target.
-func TestWriteShortcut(t *testing.T) {
-	if _, err := exec.LookPath("powershell.exe"); err != nil {
-		t.Skip("no powershell.exe")
+// TestUninstallMovesSelfAside: the running Linker.exe cannot be deleted,
+// so it goes to the temporary folder with no helper program started, the
+// install folder goes, and the next install deletes the moved file.
+func TestUninstallMovesSelfAside(t *testing.T) {
+	l := testLayout(t)
+	l.tempDir = t.TempDir()
+	src := filepath.Join(filepath.Dir(l.LocalAppData), "Downloads", "Linker_v0.3.38_windows_amd64.exe")
+	writeFile(t, src, "bytes")
+	if _, err := ensureInstalled(l, src); err != nil {
+		t.Fatalf("ensureInstalled: %v", err)
 	}
+	if err := uninstall(l, l.InstallExe(), true); err != nil {
+		t.Fatalf("uninstall: %v", err)
+	}
+	if _, err := os.Stat(l.InstallDir()); !os.IsNotExist(err) {
+		t.Errorf("install folder left: %v", err)
+	}
+	moved, _ := filepath.Glob(filepath.Join(l.tempDir, removedPrefix+"*.exe"))
+	if len(moved) != 1 || readFile(t, moved[0]) != "bytes" {
+		t.Fatalf("moved aside: %v", moved)
+	}
+	if _, err := ensureInstalled(l, src); err != nil {
+		t.Fatalf("ensureInstalled again: %v", err)
+	}
+	if _, err := os.Stat(moved[0]); !os.IsNotExist(err) {
+		t.Errorf("uninstalled exe not removed on the next install: %v", err)
+	}
+}
+
+// TestWriteShortcut: the shortcut is a real .lnk that starts the target
+// in the install folder with its icon, written without a script host.
+func TestWriteShortcut(t *testing.T) {
 	l := testLayout(t)
 	writeFile(t, l.InstallExe(), "bytes")
 	if err := writeShortcut(l.StartMenuShortcut(), l.InstallExe(), l.InstallDir()); err != nil {
 		t.Fatalf("writeShortcut: %v", err)
 	}
-	b, err := os.ReadFile(l.StartMenuShortcut())
+	got, err := readShortcut(l.StartMenuShortcut())
 	if err != nil {
-		t.Fatalf("shortcut: %v", err)
+		t.Fatalf("readShortcut: %v", err)
 	}
-	if len(b) == 0 {
-		t.Error("shortcut file is empty")
+	want := shortcutInfo{Target: l.InstallExe(), WorkDir: l.InstallDir(), Description: AppName, Icon: l.InstallExe(), IconIndex: 0}
+	if !strings.EqualFold(got.Target, want.Target) || !strings.EqualFold(got.WorkDir, want.WorkDir) ||
+		got.Description != want.Description || !strings.EqualFold(got.Icon, want.Icon) || got.IconIndex != 0 {
+		t.Fatalf("shortcut = %+v, want %+v", got, want)
+	}
+	// Writing it again (every start reconciles it) replaces it in place.
+	if err := writeShortcut(l.StartMenuShortcut(), l.InstallExe(), l.InstallDir()); err != nil {
+		t.Fatalf("writeShortcut again: %v", err)
 	}
 }
 

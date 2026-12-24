@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"syscall"
 
+	"github.com/chenhg5/linker/internal/update"
 	"github.com/chenhg5/linker/internal/wininstall"
 )
 
@@ -33,6 +34,16 @@ func startInstalled(exe string) error {
 		return err
 	}
 	return cmd.Process.Release()
+}
+
+// dispatchFinishUpdate runs a downloaded update's finishing role
+// (update.FinishWindows), which installUpdate starts: before anything reads
+// the home, the instance lock or Wails.
+func dispatchFinishUpdate(args []string) (bool, error) {
+	if !update.IsFinishArgs(args) {
+		return false, nil
+	}
+	return true, update.FinishWindows(args)
 }
 
 // dispatchUninstall runs `--uninstall`, the command the uninstall entry
