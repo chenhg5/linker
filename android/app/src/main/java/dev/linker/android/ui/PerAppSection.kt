@@ -33,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,7 +65,9 @@ import kotlinx.coroutines.withContext
 @Composable
 fun PerAppSection(state: AppState, labels: AppLabels) {
     val scope = rememberCoroutineScope()
-    var choosing by remember { mutableStateOf(false) }
+    // Saveable: a theme or orientation change recreates the screen, and the
+    // picker stays open with what was chosen so far.
+    var choosing by rememberSaveable { mutableStateOf(false) }
     val p = state.perApp
     LaunchedEffect(Unit) { state.refreshPerApp() }
 
@@ -105,15 +109,18 @@ fun PerAppSection(state: AppState, labels: AppLabels) {
     }
 }
 
+/** The picker's chosen packages, kept across a recreated screen. */
+private val ChosenSaver = listSaver<Set<String>, String>(save = { it.toList() }, restore = { it.toSet() })
+
 @Composable
 private fun AppPicker(labels: AppLabels, chosen0: Set<String>, onDismiss: () -> Unit, onSave: (List<String>) -> Unit) {
     val context = LocalContext.current
     var apps by remember { mutableStateOf<List<PickApp>?>(null) }
-    var chosen by remember { mutableStateOf(chosen0) }
-    var query by remember { mutableStateOf("") }
+    var chosen by rememberSaveable(stateSaver = ChosenSaver) { mutableStateOf(chosen0) }
+    var query by rememberSaveable { mutableStateOf("") }
     // Services and system components (no launcher entry) only when asked
     // for: most people pick apps they open (V2EX #307).
-    var showSystem by remember { mutableStateOf(false) }
+    var showSystem by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     LaunchedEffect(Unit) { apps = withContext(Dispatchers.IO) { labels.installed(context.packageName) } }
 

@@ -899,6 +899,8 @@ if start_with "$T/p3.yaml"; then
 		sleep 2
 		shot 19-per-app-picker
 		night yes; shot 19-per-app-picker-dark; night no
+		# The theme change recreates the screen; the picker stays open.
+		python3 "$HERE/ui.py" has "Show system apps" && ok "picker: open after a theme change" || bad "picker: closed by a theme change"
 		python3 "$HERE/ui.py" has com.android.shell && ok "picker: the chosen shell shows (no launcher entry)" || bad "picker: the chosen shell is missing"
 		python3 "$HERE/ui.py" tap "Search apps" && sleep 1 && adb shell input text download && sleep 2
 		hide_keyboard
