@@ -17,14 +17,16 @@ function localDate(offset = 0): string {
 // bucketLabel: 2006-01-02T15 -> 15:00, 2006-01-02 -> 01-02.
 const bucketLabel = (b: string) => (b.includes("T") ? `${b.slice(11, 13)}:00` : b.slice(5));
 
+const lastMonth = () => api.stats(31);
+
 export default function Stats() {
   const { t } = useT();
   const [range, setRange] = useState<UsageRange>("7d");
   const [by, setBy] = useState<UsageBy>("app");
   const [picked, setPicked] = useState<string>();
   // Days (for the tiles) and months; the series follows range and dimension.
-  const usage = usePoll(() => api.stats(31), 30000);
-  const series = usePoll(() => api.statsSeries(by, range), 30000);
+  const usage = usePoll(lastMonth, 30000);
+  const series = usePoll(() => api.statsSeries(by, range), 30000, false, api.statsSeries);
   const reloadSeries = series.reload;
   useEffect(() => {
     setPicked(undefined);
@@ -64,7 +66,7 @@ export default function Stats() {
       </PageHeader>
       <div className="flex-1 space-y-4 overflow-y-auto px-10 pb-10">
         {!data ? (
-          <PageLoad error={usage.error} onRetry={usage.reload} />
+          <PageLoad shape="tiles" error={usage.error} onRetry={usage.reload} />
         ) : data.months.length === 0 ? (
           <Empty icon={<BarChart3 size={28} />} title={t("stats.empty")}>
             {t("stats.emptyHint")}
