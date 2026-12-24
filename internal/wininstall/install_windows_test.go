@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/sys/windows"
 	"golang.org/x/sys/windows/registry"
 
 	"github.com/chenhg5/linker/internal/autostart"
@@ -205,6 +206,21 @@ func TestUninstallMovesSelfAside(t *testing.T) {
 	}
 }
 
+// longPath is path with every short (8.3) name expanded.
+func longPath(t *testing.T, path string) string {
+	t.Helper()
+	p, err := windows.UTF16FromString(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]uint16, windows.MAX_PATH*4)
+	n, err := windows.GetLongPathName(&p[0], &buf[0], uint32(len(buf)))
+	if err != nil || n == 0 || int(n) > len(buf) {
+		t.Fatalf("GetLongPathName(%s): %v", path, err)
+	}
+	return windows.UTF16ToString(buf[:n])
+}
+
 // TestWriteShortcut: the shortcut is a real .lnk that starts the target
 // in the install folder with its icon, written without a script host.
 func TestWriteShortcut(t *testing.T) {
@@ -218,8 +234,11 @@ func TestWriteShortcut(t *testing.T) {
 		t.Fatalf("readShortcut: %v", err)
 	}
 	want := shortcutInfo{Target: l.InstallExe(), WorkDir: l.InstallDir(), Description: AppName, Icon: l.InstallExe(), IconIndex: 0}
-	if !strings.EqualFold(got.Target, want.Target) || !strings.EqualFold(got.WorkDir, want.WorkDir) ||
-		got.Description != want.Description || !strings.EqualFold(got.Icon, want.Icon) || got.IconIndex != 0 {
+	// The shell may store the long form of a short (8.3) path such as
+	// C:\Users\RUNNER~1, so compare long forms.
+	same := func(a, b string) bool { return SamePath(longPath(t, a), longPath(t, b)) }
+	if !same(got.Target, want.Target) || !same(got.WorkDir, want.WorkDir) ||
+		got.Description != want.Description || !same(got.Icon, want.Icon) || got.IconIndex != 0 {
 		t.Fatalf("shortcut = %+v, want %+v", got, want)
 	}
 	// Writing it again (every start reconciles it) replaces it in place.
