@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type InputHTMLAttributes, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type CSSProperties, type InputHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { CircleAlert, X } from "lucide-react";
 import { LinkerError } from "../api";
@@ -441,17 +441,115 @@ export function errorMessage(e: unknown, t: ReturnType<typeof useT>["t"]): strin
   return typeof e === "string" ? e : String(e instanceof Error ? e.message : e);
 }
 
-// PageLoad stands in for a page's content until its first data arrives:
-// a loading line, or why loading failed and a way to try again. Pages show
-// their empty state only once data says there is nothing.
-export function PageLoad({ error, onRetry }: { error?: unknown; onRetry: () => void }) {
-  const { t } = useT();
-  if (!error)
+// SKELETON_AFTER is how long a page may take before its skeleton shows: a
+// quick answer never shows one.
+const SKELETON_AFTER = 250;
+
+// Skeleton is the outline of a page while its first data is on the way:
+// list (rows with an icon), rows (settings and text), tiles (numbers over
+// a chart) or home, as tall as Home's own cards so nothing jumps. A soft
+// light runs down it, row after row.
+export type SkeletonShape = "list" | "rows" | "tiles" | "home";
+
+function Bone({ className, i = 0 }: { className: string; i?: number }) {
+  return <div className={`bone ${className}`} style={{ "--i": i } as CSSProperties} />;
+}
+
+const WIDTHS = ["w-40", "w-28", "w-48", "w-32", "w-44", "w-36"];
+
+function Skeleton({ shape }: { shape: SkeletonShape }) {
+  const row = (i: number, icon: boolean) => (
+    <div key={i} className="flex items-center gap-4 px-5 py-3.5">
+      {icon && <Bone className="h-[26px] w-[26px] shrink-0 !rounded-full" i={i} />}
+      <div className="min-w-0 flex-1 space-y-2">
+        <Bone className={`h-3 ${WIDTHS[i % WIDTHS.length]}`} i={i} />
+        <Bone className="h-2.5 w-3/5 opacity-60" i={i} />
+      </div>
+      <Bone className={icon ? "h-3 w-12 shrink-0" : "h-[22px] w-[38px] shrink-0 !rounded-full"} i={i} />
+    </div>
+  );
+  const rows = (n: number, icon: boolean) => <div className="card divide-y divide-line/70 overflow-hidden">{Array.from({ length: n }, (_, i) => row(i, icon))}</div>;
+  const tile = (i: number, tall = false) => (
+    <div key={i} className={`card space-y-3 p-4 ${tall ? "h-[187px]" : ""}`}>
+      <Bone className="h-2.5 w-16 opacity-60" i={i} />
+      <Bone className="h-5 w-28" i={i} />
+      <Bone className="h-2.5 w-3/4 opacity-60" i={i} />
+      {tall && <Bone className="!mt-8 h-8" i={i} />}
+    </div>
+  );
+  if (shape === "tiles")
     return (
-      <p className="text-[13px] text-muted" role="status">
-        {t("page.loading")}
-      </p>
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-3.5">{[0, 1, 2].map((i) => tile(i))}</div>
+        <div className="card p-5">
+          <Bone className="h-56" i={3} />
+        </div>
+      </div>
     );
+  if (shape === "home")
+    return (
+      <div className="flex min-h-0 flex-1 flex-col gap-3.5">
+        <div className="card shrink-0 px-5 pb-4 pt-5">
+          <div className="flex items-start justify-between gap-6">
+            <div className="space-y-2.5">
+              <Bone className="h-6 w-36" />
+              <Bone className="h-3 w-56 opacity-60" />
+            </div>
+            <div className="flex gap-6">
+              <Bone className="h-9 w-20" />
+              <Bone className="h-9 w-20" />
+            </div>
+          </div>
+          <Bone className="mt-5 h-[77px]" i={1} />
+        </div>
+        <div className="grid shrink-0 grid-cols-3 gap-3.5">{[2, 3, 4].map((i) => tile(i, true))}</div>
+        <div className="card grid shrink-0 grid-cols-4 gap-3 p-4">
+          {[0, 1, 2, 3].map((i) => (
+            <Bone key={i} className="h-[50px] !rounded-lg opacity-60" i={5} />
+          ))}
+        </div>
+        <div className="grid min-h-0 flex-1 grid-cols-2 gap-3.5">
+          {[0, 1].map((c) => (
+            <div key={c} className="card min-h-0 space-y-5 overflow-hidden p-4">
+              <Bone className="h-2.5 w-16 opacity-60" i={6} />
+              {/* The card shows as many as fit. */}
+              {Array.from({ length: 10 }, (_, k) => k + 6).map((i) => (
+                <div key={i} className="flex items-center gap-3">
+                  <Bone className="h-[18px] w-[18px] shrink-0" i={i} />
+                  <Bone className={`h-3 ${WIDTHS[(i + c) % WIDTHS.length]}`} i={i} />
+                  <Bone className="ml-auto h-3 w-12 shrink-0" i={i} />
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  return rows(shape === "list" ? 7 : 6, shape === "list");
+}
+
+// PageLoad stands in for a page's content until its first data arrives:
+// nothing at first, then a skeleton (shape), or why loading failed and a
+// way to try again. Pages show their empty state only once data says there
+// is nothing.
+export function PageLoad({ error, onRetry, shape = "list" }: { error?: unknown; onRetry: () => void; shape?: SkeletonShape }) {
+  const { t } = useT();
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setLate(true), SKELETON_AFTER);
+    return () => clearTimeout(id);
+  }, []);
+  if (!error)
+    return late ? (
+      <div className="page-in flex min-h-0 flex-1 flex-col" data-skeleton={shape}>
+        <span className="sr-only" role="status">
+          {t("page.loading")}
+        </span>
+        <div aria-hidden="true" className="flex min-h-0 flex-1 flex-col">
+          <Skeleton shape={shape} />
+        </div>
+      </div>
+    ) : null;
   return (
     <div className="card space-y-2 p-5" role="alert">
       <p className="text-[13px]">{t("page.loadFailed", { reason: errorMessage(error, t) })}</p>
@@ -462,13 +560,43 @@ export function PageLoad({ error, onRetry }: { error?: unknown; onRetry: () => v
   );
 }
 
+// kept is the last data each page read, by what reads it, so a page shown
+// again starts with what it showed last instead of loading. In memory only.
+const kept = new WeakMap<object, unknown>();
+
+type Next<T> = T | ((was: T | undefined) => T | undefined);
+
+// useKept is state that outlives the page: the next one with the same key
+// (the function that reads it) starts from the last value, also when that
+// came after the page was left. null keeps nothing.
+export function useKept<T>(key: object | null): [T | undefined, (v: Next<T>) => void] {
+  const [v, setV] = useState<T | undefined>(() => (key ? (kept.get(key) as T | undefined) : undefined));
+  const set = useCallback(
+    (next: Next<T>) => {
+      const keep = (v: T | undefined) => {
+        if (key) kept.set(key, v);
+        return v;
+      };
+      if (typeof next === "function") setV((was) => keep((next as (was: T | undefined) => T | undefined)(was)));
+      else setV(keep(next));
+    },
+    [key],
+  );
+  return [v, set];
+}
+
 // usePoll calls fn now and every ms milliseconds while mounted and visible:
 // with the window hidden (closed to the menu bar) it stops, so Linker does
 // no work for a page nobody sees, and catches up as soon as it shows.
 // paused stops the polling (the data stays as it was) until it is false
 // again, which reads at once.
-export function usePoll<T>(fn: () => Promise<T>, ms: number, paused = false): { data?: T; error?: unknown; reload: () => void } {
-  const [data, setData] = useState<T>();
+// A page shown again starts with the last data and reads anew (useKept).
+// key names that data: fn itself, so an fn made on each render needs a key
+// of its own to be kept, and null keeps nothing (a form filled from the
+// first data must not start from old data).
+export function usePoll<T>(fn: () => Promise<T>, ms: number, paused = false, key: object | null = fn): { data?: T; error?: unknown; reload: () => void } {
+  const keyRef = useRef(key); // one hook reads one thing: the first key stays
+  const [data, setData] = useKept<T>(keyRef.current);
   const [error, setError] = useState<unknown>();
   const fnRef = useRef(fn);
   fnRef.current = fn;
@@ -480,7 +608,7 @@ export function usePoll<T>(fn: () => Promise<T>, ms: number, paused = false): { 
       },
       (e) => setError(e),
     );
-  }, []);
+  }, [setData]);
   useEffect(() => {
     if (paused) return;
     reload();

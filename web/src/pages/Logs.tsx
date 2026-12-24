@@ -35,13 +35,17 @@ function clock(iso: string) {
 // lineText is one log line as copied: time, level, source and text.
 const lineText = (l: LogEntry) => `${l.time} ${l.level.toUpperCase().padEnd(5)} [${l.source}] ${l.text}`;
 
+// last is what the page read before it was left, so opening it again shows
+// that at once and asks only for newer lines.
+let last: { lines: LogEntry[]; next: number; boot?: string; level?: string } | undefined;
+
 export default function Logs() {
   const { t } = useT();
   const toast = useToast();
-  const [lines, setLines] = useState<LogEntry[]>();
-  const [kept, setKept] = useState<string>();
+  const [lines, setLines] = useState<LogEntry[] | undefined>(last?.lines);
+  const [kept, setKept] = useState<string | undefined>(last?.level);
   const [error, setError] = useState<unknown>();
-  const next = useRef(0);
+  const next = useRef(last?.next ?? 0);
   const [q, setQ] = useStored("linker.logs.q", "");
   const qd = useDebounced(q);
   const [level, setLevel] = useStored("linker.logs.level", "all", (v) => v === "all" || FILTERS.includes(v));
@@ -53,7 +57,11 @@ export default function Logs() {
   // New lines are fetched a second after the last answer, after the last
   // line seen; never two requests at once, and none while the window is
   // hidden. When the daemon restarted (another boot) the list starts over.
-  const boot = useRef<string>();
+  const boot = useRef<string | undefined>(last?.boot);
+  // What to start from when the page is opened again.
+  useEffect(() => {
+    if (lines) last = { lines, next: next.current, boot: boot.current, level: kept };
+  }, [lines, kept]);
   const pausedRef = useRef(false);
   pausedRef.current = paused;
   const [retry, setRetry] = useState(0);
@@ -248,7 +256,7 @@ export default function Logs() {
       <div className="flex min-h-0 flex-1 px-10 pb-10">
         {!lines ? (
           <div className="flex-1">
-            <PageLoad error={error} onRetry={() => setRetry((n) => n + 1)} />
+            <PageLoad shape="rows" error={error} onRetry={() => setRetry((n) => n + 1)} />
           </div>
         ) : rows.length === 0 ? (
           <div className="flex-1">

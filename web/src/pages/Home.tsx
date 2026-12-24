@@ -7,7 +7,7 @@ import { useT } from "../i18n";
 import { bytes, speed } from "../format";
 import { placeOf, qualityOf } from "../region";
 import { autoMember, currentNode, mainGroup } from "../simple";
-import { Segmented, usePoll, useToast } from "../components/ui";
+import { PageLoad, Segmented, usePoll, useToast } from "../components/ui";
 import { reasonText } from "../errors";
 import { ElevateBanner, EnhancedSwitch, HelperRecoveryNotice, HelperStaleBanner, needsManualHelper } from "../components/Enhanced";
 import { Spark } from "../components/Spark";
@@ -58,7 +58,15 @@ export default function Home() {
     if (modeBusy && liveMode === modeBusy) setModeBusy(undefined);
   }, [liveMode, modeBusy]);
   useEffect(() => () => clearTimeout(modeTimer.current), []);
-  if (!status) return null;
+  if (!status)
+    return (
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="drag h-8 shrink-0" />
+        <div className="mx-auto flex min-h-0 w-full max-w-[1040px] flex-1 flex-col px-8 pb-6">
+          <PageLoad shape="home" onRetry={refresh} />
+        </div>
+      </div>
+    );
   const on = status.running;
   const paused = on && status.mode === "direct";
   const active = on && !paused;
