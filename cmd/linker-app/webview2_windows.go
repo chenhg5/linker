@@ -2,7 +2,6 @@ package main
 
 import (
 	"log"
-	"os/exec"
 
 	"github.com/chenhg5/linker/internal/i18n"
 	"github.com/chenhg5/linker/internal/wininstall"
@@ -26,7 +25,7 @@ func needWebView2() bool {
 		"Linker 需要 Microsoft Edge WebView2 才能顯示視窗，這台電腦還沒有安裝。\n\n按「確定」會從微軟下載安裝程式。裝好後，再重新開啟 Linker。"), "", "") {
 		return false
 	}
-	if err := exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", webView2URL).Start(); err != nil {
+	if err := shellOpen(webView2URL); err != nil {
 		log.Printf("open the WebView2 download: %v", err)
 		nativeAlert(appName(), webView2URL)
 	}
