@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.7.11
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.11_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.11_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_macos.dmg)
+- **Android:** [`Linker_v0.7.11_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.11_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.11_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.11_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.11_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.11_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.11_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.11_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release steadies the menu bar on macOS and explains why the system proxy can't be turned on.
+
+- **The menu bar icon stays put (macOS):** with the speed shown in the menu bar, its width now stays the same as the numbers change, so the icon and the ones beside it no longer shift left and right.
+- **When only an administrator may change the system proxy (macOS):** on a standard account, or with "Require an administrator password to access system-wide settings" on, turning on the system proxy used to show networksetup's raw error. Linker now says that macOS lets only an administrator change it, and what to do: turn on **Enhanced mode** (it needs no system proxy), use an administrator account, or turn that setting off in System Settings › Privacy & Security › Advanced. `linker sysproxy enable` fails with the reason code `sysproxy.admin`; `linker core start --system-proxy` still starts the core and prints the reason as a warning.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.11_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.11_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_macos.dmg)
+- **安卓：** [`Linker_v0.7.11_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.11/Linker_v0.7.11_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.11_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.11_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.11_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.11_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.11_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.11_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.11_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让 macOS 菜单栏不再跳动，并说明系统代理为什么打不开。
+
+- **菜单栏图标不再左右跳（macOS）：** 在菜单栏显示网速时，宽度不随数字变化，图标和旁边的图标不会再左右移动。
+- **只有管理员能改系统代理时（macOS）：** 在标准账户上，或开了「访问系统范围的设置时需要管理员密码」时，打开系统代理以前只显示 networksetup 的原始报错。现在 Linker 会说明 macOS 只允许管理员更改，并告诉你怎么办：打开「增强模式」（它不需要系统代理），换用管理员账户，或在「系统设置 › 隐私与安全性 › 高级」里关掉那个选项。`linker sysproxy enable` 会以原因代码 `sysproxy.admin` 失败；`linker core start --system-proxy` 照常启动核心，原因作为警告打印。
+
 ## v0.7.10
 
 **Downloads.**
