@@ -90,3 +90,21 @@ Files: `dnsq.py` (one DNS A query), `dnssrv.py` (the fake DNS server),
 `dnsfwd.py` (a local DNS forwarder),
 `lo_up.py` (brings `lo` up), `start_core.py` (posts a config to a helper
 socket), `ss-server.json`, `bad-path.json`.
+
+## A VPN's routes (`vpn.sh`)
+
+`make tun-e2e` also runs `vpn.sh` (logs in `$TUN_E2E_DIR/vpn`): DIRECT
+connections to addresses the system routes through a VPN (#445). Its
+namespace plays a laptop with two veth links to two more namespaces: `wan0`
+(the default route, to an "isp" with a web server on `198.51.100.7`) and
+`vpn0` (`10.8.0.2/24` plus a route `10.16.0.0/16 via 10.8.0.1`, what an
+OpenVPN client pushes, to a "corp" with a web server on `10.16.1.2` and a
+DNS server on `10.16.1.53` answering `*.corp.test`). The isp does not
+forward, so `10.16.1.2` is reachable through `vpn0` only.
+
+In system-proxy mode and in enhanced mode, through the proxy port: DIRECT
+to `10.16.1.2`, to a `dns.hosts` name for it, to a `dns.policy` name whose
+server is behind the VPN, and to `198.51.100.7` by the default route. In
+enhanced mode also an app's own connections, captured by the TUN interface:
+to `198.51.100.7` (out `wan0`, no loop) and to `10.16.1.2`. It needs
+`unshare` and `nsenter` besides what `run.sh` needs.

@@ -606,6 +606,18 @@ func (c *compiler) bindExternalTailscale() bool {
 	return c.opt.Platform == PlatformDarwin && c.r.TUNPreserveTailscale
 }
 
+// bindsInterface reports whether outgoing connections are bound to the
+// real network interface (route.auto_detect_interface). Only a core that
+// takes in the system's traffic needs it: enhanced mode, gateway mode and
+// the phones' VPN, where an unbound socket would follow the default route
+// back into the TUN interface. There the core follows the OS route to any
+// other interface itself (core/singbox, routebind.go: a VPN's utun, a
+// tailnet). In system-proxy mode nothing loops, so sockets are left to the
+// OS: a VPN's routes and DNS servers work as for any other app (#445).
+func (c *compiler) bindsInterface() bool {
+	return c.r.TUN || c.r.GatewayOn() || c.mobile()
+}
+
 // android: compiling for Android's VpnService.
 func (c *compiler) android() bool { return c.opt.Platform == PlatformAndroid }
 
@@ -959,7 +971,10 @@ func (c *compiler) route() (obj, error) {
 		// besides DNS.
 		rules = append(rules, c.ipv6Reject())
 	}
-	route := obj{"auto_detect_interface": true, "default_domain_resolver": obj{"server": TagDNSDirect}}
+	route := obj{"default_domain_resolver": obj{"server": TagDNSDirect}}
+	if c.bindsInterface() {
+		route["auto_detect_interface"] = true
+	}
 	if r.GatewayOn() {
 		// Know LAN devices by MAC address (the neighbour table).
 		route["find_neighbor"] = true
