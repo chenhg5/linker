@@ -168,6 +168,9 @@ const (
 const (
 	ReasonSubHTTP           = "sub.http"                   // status: an HTTP status code
 	ReasonSubFormat         = "sub.format"                 //
+	ReasonSubFormatHTML     = "sub.format_html"            // the address answered with a web page, not a subscription
+	ReasonSubFormatJSON     = "sub.format_json"            // it answered with JSON (often a provider's notice)
+	ReasonSubFormatEmpty    = "sub.format_empty"           // it answered with nothing
 	ReasonSubNetwork        = "sub.network"                //
 	ReasonSubExists         = "sub.exists"                 // name
 	ReasonPortBusy          = "core.port_busy"             // addr
@@ -232,7 +235,7 @@ const (
 
 // Reasons lists every reason code with the names of its values.
 var Reasons = map[string][]string{
-	ReasonSubHTTP: {"status"}, ReasonSubFormat: nil, ReasonSubNetwork: nil, ReasonSubExists: {"name"},
+	ReasonSubHTTP: {"status"}, ReasonSubFormat: nil, ReasonSubFormatHTML: nil, ReasonSubFormatJSON: nil, ReasonSubFormatEmpty: nil, ReasonSubNetwork: nil, ReasonSubExists: {"name"},
 	ReasonPortBusy: {"addr"}, ReasonSysProxyNA: nil, ReasonSysProxyAdmin: nil, ReasonAdminCancelled: nil, ReasonAdminRestarting: nil, ReasonHelperApproval: nil,
 	ReasonGroupInUse: {"name", "count"}, ReasonGroupNotFound: {"name"}, ReasonGroupAutoExists: {"name", "group"}, ReasonGroupFewLines: {"group", "count"}, ReasonNodeNotFound: {"name"},
 	ReasonViaCycle: nil, ReasonRuleListFetch: nil, ReasonRuleListExists: {"name"},

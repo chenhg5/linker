@@ -739,6 +739,10 @@
 "reason.sub.exists.hint" = "换个名字，或先删除原来的。";
 "reason.sub.format" = "这个地址返回的不是订阅内容";
 "reason.sub.format.hint" = "请复制服务商给的「订阅链接」或「Clash 链接」，不是服务商网站的网址。";
+"reason.sub.format_empty" = "这个地址返回了空内容。请确认套餐有效，或填写服务商指定的 User-Agent";
+"reason.sub.format_html" = "这个地址返回的是网页，不是订阅内容。可以在浏览器里打开看看内容，或填写服务商指定的 User-Agent";
+"reason.sub.format_html.hint" = "请复制服务商给的「订阅链接」或「Clash 链接」，不是服务商网站的网址。";
+"reason.sub.format_json" = "这个地址返回的是 JSON，不是订阅内容。这通常是服务商的提示（套餐到期、不支持该客户端等），请检查账户，或填写服务商指定的 User-Agent";
 "reason.sub.http" = "订阅地址返回了错误（HTTP {status}）";
 "reason.sub.http.404" = "订阅地址不存在（HTTP 404）";
 "reason.sub.http.denied" = "服务商拒绝了这个订阅地址（HTTP {status}）";

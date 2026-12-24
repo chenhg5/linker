@@ -739,6 +739,10 @@
 "reason.sub.exists.hint" = "Pick another name, or remove the old one first.";
 "reason.sub.format" = "That address does not return a subscription";
 "reason.sub.format.hint" = "Copy the “subscription link” or “Clash link” from your provider, not the address of their website.";
+"reason.sub.format_empty" = "That address answered with nothing. Check that the plan is active, or set the User-Agent your provider names";
+"reason.sub.format_html" = "That address answered with a web page, not a subscription. Open it in a browser to see what it says, or set the User-Agent your provider names";
+"reason.sub.format_html.hint" = "Copy the “subscription link” or “Clash link” from your provider, not the address of their website.";
+"reason.sub.format_json" = "That address answered with JSON, not a subscription: often a notice from the provider (an expired plan, a client it does not allow). Check your account, or set the User-Agent your provider names";
 "reason.sub.http" = "The subscription address answered with an error (HTTP {status})";
 "reason.sub.http.404" = "The subscription address was not found (HTTP 404)";
 "reason.sub.http.denied" = "The provider refused the subscription address (HTTP {status})";
