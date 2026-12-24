@@ -1594,6 +1594,9 @@ export interface ProfileBackup {
  includes_secrets: boolean;
  size: number;
  kind?: "auto"; // a scheduled backup
+ // The change it was saved before, for translation (docs/api.md, summary codes).
+ change_code?: string;
+ change_args?: Record<string, string>;
 }
 export interface AutoBackup {
   supported: boolean;

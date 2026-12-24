@@ -217,6 +217,7 @@ const en = {
   "backup.reason.request": "Backed up on request",
   "backup.kindAuto": "Scheduled",
   "backup.reason.override": "Before: {change}",
+  "backup.reason.assistant": "Before the AI assistant's change: {change}",
 
   "nav.devices": "Devices",
   "devices.addressRule": "Its present address {ip} has a rule of its own ({policy}), which decides. That rule stays with the address, not the device.",
@@ -2624,6 +2625,7 @@ const zh: Record<Key, string> = {
   "backup.reason.request": "手动备份",
   "backup.kindAuto": "自动",
   "backup.reason.override": "修改前：{change}",
+  "backup.reason.assistant": "AI 助手修改前：{change}",
 
   "nav.devices": "设备",
   "devices.addressRule": "它现在的地址 {ip} 有单独的规则（{policy}），以这条为准。这条规则跟着地址走，不跟着设备走。",
@@ -5029,6 +5031,7 @@ const zhTW: Record<Key, string> = {
   "backup.reason.request": "手動備份",
   "backup.kindAuto": "自動",
   "backup.reason.override": "修改前：{change}",
+  "backup.reason.assistant": "AI 助手修改前：{change}",
 
   "nav.devices": "裝置",
   "devices.addressRule": "它目前的位址 {ip} 有單獨的規則（{policy}），以這條為準。這條規則跟著位址走，不跟著裝置走。",

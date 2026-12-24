@@ -1892,6 +1892,11 @@ type BackupExport struct {
 // Linker keeps the latest ten; Reason is shown in the list.
 type Checkpoint struct {
 	Reason string `json:"reason,omitempty"`
+	// ChangeCode and ChangeArgs say which change comes next, as a summary
+	// code with its values, so the list can say it in the app's language.
+	// Reason still says it in English. An unknown code is ignored.
+	ChangeCode string            `json:"change_code,omitempty"`
+	ChangeArgs map[string]string `json:"change_args,omitempty"`
 }
 
 type BackupList struct {

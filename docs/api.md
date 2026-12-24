@@ -545,10 +545,14 @@ no new service is exposed on the LAN.
 
 See [Backup and restore](backups.md) for the versioned format, redaction,
 local recovery-point permissions and retention, API schemas and MCP tools.
-`POST /v1/profile/checkpoint` (`{"reason"?}`) saves a recovery point of the
+`POST /v1/profile/checkpoint` (`{"reason"?, "change_code"?, "change_args"?}`) saves a recovery point of the
 current configuration now, so a change made next can be undone; it returns the
 point's `id`, and Linker keeps the latest ten. CLI `linker profile checkpoint`,
-MCP `save_recovery_point`.
+MCP `save_recovery_point`. `change_code` and `change_args` are optional: the
+change that comes next, as a [summary code](#summary-codes) with its values.
+`GET /v1/profile/backups` gives them back with the point, so an app can say the
+reason in its own language; the AI assistant sends them. An unknown code is
+ignored.
 Scheduled backups: `GET /v1/backups/schedule`, `PATCH /v1/backups/schedule`
 (`{enabled?,interval?,keep?,only_when_changed?,dry_run?}`) and
 `POST /v1/backups/run` (`{dry_run?}`); see [Scheduled backups](backups.md#scheduled-backups).

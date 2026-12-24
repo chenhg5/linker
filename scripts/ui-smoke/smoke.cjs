@@ -2564,7 +2564,9 @@ async function interactions(browser, base, api, shots) {
         await until(async () => /^Using: Tokyo 01/.test(await head.innerText()), "the group's using line");
         if (await head.locator("span.rounded-full").count()) throw new Error("a pill in the group header");
         const member = page.locator('main [data-group="Proxy"] [data-member="Tokyo 01"]');
-        if (!(await member.innerText()).includes("Current")) throw new Error("the current member has no tag");
+        // Waited for: a long group's members are drawn a frame after the header
+        // (content-visibility), and have no innerText until then.
+        await until(async () => (await member.innerText()).includes("Current"), "the current member's tag");
       } finally {
         await page.setViewportSize({ width: 1100, height: 800 });
         await api("POST", "/v1/nodes/remove", { names });
@@ -4790,6 +4792,27 @@ async function assistantChecks(browser, base, api, shots) {
                 throw new Error(`${e.message} (restore requests: ${seen.join(", ") || "none"})`);
               });
               if (undone !== "undone") await api("POST", "/v1/rules/remove", { rule: "DOMAIN-SUFFIX,assist-smoke.example,DIRECT", if_exists: true });
+              // Backups says what the point was saved before, in the page's
+              // language; an older point, without a code, keeps its English
+              // change after translated words.
+              await api("POST", "/v1/profile/checkpoint", { reason: "before the assistant's change: mode set to global" });
+              for (const [lang, want, old] of [
+                ["en", /^Before the AI assistant's change: Add a rule (at the top|as rule \d+)/, "Before the AI assistant's change: mode set to global"],
+                ["zh", /^AI 助手修改前：(在最前面添加一条规则|添加规则，作为第 \d+ 条)/, "AI 助手修改前：mode set to global"],
+                ["zh-TW", /^AI 助手修改前：(在最前面新增一條規則|新增規則，作為第 \d+ 條)/, "AI 助手修改前：mode set to global"],
+              ]) {
+                const shot = await newPage(browser, base, "light", 1100, () => `assistant backup ${lang}`);
+                try {
+                  await shot.page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+                  await shot.page.evaluate(() => (location.hash = "backups"));
+                  await shot.page.reload();
+                  await shot.page.locator("main p", { hasText: old }).first().waitFor({ timeout: 10000 });
+                  await shot.page.locator("main p", { hasText: want }).first().waitFor({ timeout: 10000 });
+                  await shot.page.screenshot({ path: path.join(shots, `backups-assistant-reason-${lang}.png`) });
+                } finally {
+                  await shot.ctx.close();
+                }
+              }
               await page.getByRole("button", { name: "History" }).click();
               const dialog = page.getByRole("dialog");
               await dialog.getByText("Send assist-smoke.example direct").waitFor();
