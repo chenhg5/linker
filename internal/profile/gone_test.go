@@ -141,3 +141,22 @@ func TestResolveGoneLineMainGroupEmpty(t *testing.T) {
 		})
 	}
 }
+
+// A group naming a line twice, in its own list and through the
+// subscription it uses, lists it once: the core refuses a group with a
+// member twice ("duplicate tag").
+func TestResolveGroupListsMemberOnce(t *testing.T) {
+	p, err := Parse([]byte("mode: rule\nlisten: 127.0.0.1:7890\nsubscriptions:\n  - {name: S, url: \"https://sub.example/s\"}\n" +
+		"groups:\n  - {name: G, type: select, proxies: [B, DIRECT, B, A, DIRECT], use: [S]}\nrules:\n  - MATCH,G\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.ResolveWith(goneSubs("A", "B", "C"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, _ := r.Group("G")
+	if want := []string{"B", PolicyDirect, "A", "C"}; !slices.Equal(g.Members, want) {
+		t.Errorf("members = %q, want %q", g.Members, want)
+	}
+}
