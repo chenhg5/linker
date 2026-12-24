@@ -729,6 +729,7 @@
 "reason.settings.fake_ip_filter_entry" = "{entry} 不是有效的过滤条目：请用 example.com、+.example.com、*.example.com、geosite:分类 或 rule-set:名称";
 "reason.settings.fake_ip_filter_rule_set" = "{entry}：没有名为 {name} 的规则列表";
 "reason.settings.fake_ip_filter_too_many" = "Fake IP 过滤有 {count} 条，最多 {max} 条";
+"reason.settings.lan_auth" = "局域网用户名和密码都需要填写：用户名不能含冒号、最多 64 字节，密码最多 128 字节，且都不能含控制字符";
 "reason.settings.listen_conflict" = "端口 {port} 已被 Linker 的其他端口使用，请换一个";
 "reason.settings.listen_invalid" = "{addr} 不是有效地址：请填写 IP 地址和端口，例如 127.0.0.1:7892";
 "reason.settings.listen_not_local" = "「允许局域网设备连接」关闭时，{addr} 会让这个端口无密码地对局域网开放：请用 127.0.0.1，或先打开该开关";

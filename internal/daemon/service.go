@@ -251,8 +251,14 @@ type Service struct {
 	runDeviceNetwork    string
 	deviceFallbackAt    time.Time // successful start or fallback refresh, guarded by mu
 	readNeighbors       func() (map[netip.Addr]string, error)
-	logs                *logRing // the latest log lines (logs.go)
-	logState            logState
+	// listLAN lists this computer's addresses on its networks (nil: the
+	// real interfaces, lanInterfaceAddrs); tests set their own.
+	listLAN func() ([]api.LANAddress, error)
+	// lanBound are the LAN addresses the last build gave the password-
+	// protected proxy inbounds (lan_auth), to reload when they change.
+	lanBound []netip.Addr
+	logs     *logRing // the latest log lines (logs.go)
+	logState logState
 	// fallbackNow is the member each fallback group used at the last look
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex
@@ -778,7 +784,8 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		platform = runtime.GOOS
 	}
 	s.lanGW.plan = s.lanGatewayPlanFor(p)
-	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANGateway: lanGatewayOptions(s.lanGW.plan), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
+	s.lanBound = s.lanAuthAddrs(p)
+	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANAddrs: s.lanBound, LANGateway: lanGatewayOptions(s.lanGW.plan), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"), DeviceMACFallback: deviceFallback,
