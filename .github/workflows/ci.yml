@@ -69,6 +69,9 @@ jobs:
           if ($sources.Count -ne 1) { throw 'Expected one P/Invoke declaration block' }
           Add-Type -TypeDefinition $sources[0].Value
           Write-Output 'Probe syntax and declarations passed; no service/process probe was executed.'
+      - name: codesign retry wrapper (scripts/codesign.sh, with a fake codesign)
+        if: runner.os != 'Windows'
+        run: sh scripts/codesign-test.sh
       - name: Vet
         shell: bash
         run: make vet
