@@ -66,8 +66,13 @@ const FeatureDeviceMAC = "device_mac"
 // Gbit/s, far above any real listener.
 const MaxLimit = 100_000_000_000 / 8
 
+// FeatureUnboundDial: the Helper takes a line that binds the unspecified
+// address (inet4_bind_address 0.0.0.0, inet6_bind_address ::), which turns
+// the default interface binding off for lines on the tailnet.
+const FeatureUnboundDial = "unbound_dial"
+
 // HelperFeatures are the features of this build's Helper.
-var HelperFeatures = []string{FeatureLimits, FeatureDeviceMAC}
+var HelperFeatures = []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial}
 
 // Limit is a listener's speed limit in bytes per second, each direction
 // shared by all its connections (TCP and UDP); 0 is none. Down is toward

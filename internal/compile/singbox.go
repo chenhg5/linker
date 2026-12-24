@@ -194,6 +194,10 @@ type Options struct {
 	// LANGateway, in enhanced mode on a computer, serves LAN devices that
 	// use this computer as their gateway (see LANGateway).
 	LANGateway *LANGateway
+	// NoUnboundDial leaves lines on the tailnet bound to the physical
+	// interface (with a warning), for a core that does not take a line
+	// binding the unspecified address (an older Linker Helper).
+	NoUnboundDial bool
 	// Self are the paths of Linker's own executable (the app or the
 	// daemon, the CLI is the same file). With IPv6 off in enhanced mode
 	// its own connections are not refused: IPv6 off is for the apps, and
@@ -289,6 +293,12 @@ type compiler struct {
 	// Empty means this configuration has no bound tailnet outbound.
 	tailnetDirectTag                     string
 	deferredDirectTag, deferredPolicyTag string
+	// tailnetServers are the addresses of the lines whose server is a
+	// tailnet address (V2EX #247): enhanced mode leaves them out of the
+	// TUN routes. tailnetDialers are those lines' dialing objects, which
+	// get the bound tailnet outbound as their detour on macOS.
+	tailnetServers []netip.Addr
+	tailnetDialers []obj
 }
 
 // addStandIn adds an empty rule set in place of one Linker has no copy of
@@ -423,6 +433,13 @@ func (c *compiler) run() (*Result, error) {
 				}
 			}
 		}
+		dialers := nc.Outbounds
+		if nc.Endpoint != nil {
+			dialers = append(dialers[:len(dialers):len(dialers)], nc.Endpoint)
+		}
+		for _, d := range dialers {
+			c.tailnetLine(d)
+		}
 		for _, ob := range nc.Outbounds {
 			outbounds = append(outbounds, ob)
 		}
@@ -443,21 +460,23 @@ func (c *compiler) run() (*Result, error) {
 		outbounds = append(outbounds, c.group(g))
 	}
 	outbounds = append(outbounds, obj{"type": "direct", "tag": profile.PolicyDirect})
+	used := map[string]bool{}
+	for _, objects := range [][]any{outbounds, endpoints} {
+		for _, object := range objects {
+			if tag, ok := object.(obj)["tag"].(string); ok {
+				used[tag] = true
+			}
+		}
+	}
+	allocate := func(base string) string {
+		tag := base
+		for suffix := 1; used[tag]; suffix++ {
+			tag = fmt.Sprintf("%s-%d", base, suffix)
+		}
+		used[tag] = true
+		return tag
+	}
 	if c.bindExternalTailscale() {
-		used := map[string]bool{}
-		for _, objects := range [][]any{outbounds, endpoints} {
-			for _, object := range objects {
-				used[object.(obj)["tag"].(string)] = true
-			}
-		}
-		allocate := func(base string) string {
-			tag := base
-			for suffix := 1; used[tag]; suffix++ {
-				tag = fmt.Sprintf("%s-%d", base, suffix)
-			}
-			used[tag] = true
-			return tag
-		}
 		c.tailnetDirectTag = allocate(TagTailscaleDirect)
 		outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.tailnetDirectTag})
 		if r.Mode == profile.ModeRule && hasAddressSensitiveDirect(c.allRules()) {
@@ -471,6 +490,19 @@ func (c *compiler) run() (*Result, error) {
 				outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": c.deferredPolicyTag, "resolve": TailscaleResolvePolicy})
 				break
 			}
+		}
+	}
+	if len(c.tailnetDialers) > 0 {
+		// macOS: the lines dial through the outbound bound to Tailscale's
+		// verified interface. Without the Tailscale bypass setting it is
+		// one of its own, which no route rule uses.
+		tag := c.tailnetDirectTag
+		if tag == "" {
+			tag = allocate(TagTailscaleDirect + "-lines")
+			outbounds = append(outbounds, obj{"type": TypeTailscaleDirect, "tag": tag})
+		}
+		for _, d := range c.tailnetDialers {
+			d["detour"] = tag
 		}
 	}
 	if usesReject {
@@ -680,6 +712,15 @@ func (c *compiler) inbounds() ([]any, error) {
 		}
 		if c.r.TUNPreserveTailscale {
 			tun["route_exclude_address"] = []string{"100.64.0.0/10", "fd7a:115c:a1e0::/48"}
+		} else if len(c.tailnetServers) > 0 {
+			// Lines on the tailnet dial outside the TUN (tailnetLine): their
+			// servers stay out of its routes, so a dial never loops back in,
+			// even while Tailscale is down.
+			var ex []string
+			for _, a := range c.tailnetServers {
+				ex = append(ex, netip.PrefixFrom(a, a.BitLen()).String())
+			}
+			tun["route_exclude_address"] = ex
 		}
 		ins = append(ins, tun)
 	}
@@ -2069,4 +2110,72 @@ func (c *compiler) proxyServerDNS() bool {
 	}
 	local := ps[0] == "system" || ps[0] == "local"
 	return !local || !((c.r.TUN || c.r.GatewayOn()) && !c.mobile())
+}
+
+// tailnetPrefixes are Tailscale's address ranges (CGNAT and its ULA).
+var tailnetPrefixes = []netip.Prefix{netip.MustParsePrefix("100.64.0.0/10"), netip.MustParsePrefix("fd7a:115c:a1e0::/48")}
+
+func isTailnetAddr(a netip.Addr) bool {
+	a = a.Unmap()
+	for _, p := range tailnetPrefixes {
+		if p.Contains(a) {
+			return true
+		}
+	}
+	return false
+}
+
+// tailnetLine readies d, a line's object that dials its server, when the
+// server is a tailnet address (V2EX #247). auto_detect_interface binds
+// every dial of the core to the physical interface, where a tailnet
+// address is unreachable: such a line dials through Tailscale instead. On
+// macOS it goes through the outbound bound to Tailscale's verified
+// interface (as tailnet DIRECT does); elsewhere it binds no interface and
+// the system's routes, Tailscale's among them, decide. A line dialled
+// through another line (a chain) is left alone, and so are phones, whose
+// VPN is the only one. A server given by name (MagicDNS, *.ts.net) is not
+// known to be on the tailnet before it is resolved, and stays as it was.
+func (c *compiler) tailnetLine(d obj) {
+	if c.mobile() || d["detour"] != nil {
+		return
+	}
+	var hosts []string
+	if host, ok := d["server"].(string); ok {
+		hosts = append(hosts, host)
+	}
+	if peers, ok := d["peers"].([]any); ok { // WireGuard
+		for _, p := range peers {
+			if host, ok := p.(obj)["address"].(string); ok {
+				hosts = append(hosts, host)
+			}
+		}
+	}
+	var addrs []netip.Addr
+	for _, host := range hosts {
+		if a, err := netip.ParseAddr(host); err == nil && isTailnetAddr(a) {
+			addrs = append(addrs, a.Unmap())
+		}
+	}
+	if len(addrs) == 0 {
+		return
+	}
+	// The bound outbound refuses any other address: a WireGuard line with
+	// peers off the tailnet too binds nothing instead.
+	if c.opt.Platform == PlatformDarwin && len(addrs) == len(hosts) {
+		c.tailnetServers = append(c.tailnetServers, addrs...)
+		c.tailnetDialers = append(c.tailnetDialers, d)
+		return
+	}
+	if c.opt.NoUnboundDial {
+		c.warnOnce("tailnet-lines", "lines whose server is a Tailscale address stay on the physical network until the Linker Helper is updated, and may not connect")
+		return
+	}
+	c.tailnetServers = append(c.tailnetServers, addrs...)
+	// Binding the unspecified address turns sing-box's default interface
+	// binding off for this line and nothing else.
+	if addrs[0].Is4() {
+		d["inet4_bind_address"] = "0.0.0.0"
+	} else {
+		d["inet6_bind_address"] = "::"
+	}
 }

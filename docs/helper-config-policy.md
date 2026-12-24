@@ -37,6 +37,14 @@ Helper that accepts it says so in `/info` (`features: ["limits"]`); Linker
 checks that feature, not the Helper's revision, before sending caps, and
 starts without them, with a warning, on a Helper without it.
 
+Outbounds and WireGuard endpoints may set `inet4_bind_address` to `0.0.0.0`
+and `inet6_bind_address` to `::`, and nothing else: binding the unspecified
+address only turns the core's default interface binding off, for lines whose
+server is a Tailscale address (they must reach it through Tailscale, not the
+physical interface). Any other local address is refused. A Helper that accepts
+them lists `unbound_dial` in its features; on a Helper without it, Linker leaves
+those lines bound, with a warning.
+
 Shadowsocks accepts only the built-in `obfs-local` and `v2ray-plugin` options
 reviewed here. SIP003 options have an independent key allow-list and a 64 KiB
 limit, including escaped key/separator handling. In particular `cert` becomes
