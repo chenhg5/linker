@@ -19,7 +19,7 @@ import {
 import { useApp } from "../state";
 import { dateLocale, useT } from "../i18n";
 import { bytes } from "../format";
-import { Checkbox, PageHeader, usePoll, useToast } from "../components/ui";
+import { Checkbox, PageHeader, PageLoad, usePoll, useToast } from "../components/ui";
 import { MigrationDialog } from "../components/MigrationDialog";
 import { AutoBackupCard } from "../components/AutoBackupCard";
 import { WebDAVCard } from "../components/WebDAVCard";
@@ -625,7 +625,7 @@ export default function Backups() {
               </button>
             </div>
           ) : !data ? (
-            <p className="text-[12px] text-muted">{t("backup.loading")}</p>
+            <PageLoad shape="rows" onRetry={reload} />
           ) : !data.backups.length ? (
             <div className="card p-5 text-[12px] text-muted">
               {t("backup.empty")}
