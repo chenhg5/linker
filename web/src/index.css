@@ -309,6 +309,44 @@ select,
   filter: saturate(0.42) contrast(0.88) brightness(0.92);
 }
 
+/* A page fades in when it is opened, and so does its skeleton; nothing
+   moves. Not from 0: the window would go blank for a frame. No fill: once done, the page is no stacking context of its own. */
+@keyframes page-in {
+  from {
+    opacity: 0.4;
+  }
+}
+.page-in {
+  animation: page-in 120ms ease-out;
+}
+/* A piece of a skeleton (PageLoad), with a soft light that runs across it;
+   --i is its row, so the light runs down the page. */
+@keyframes bone-light {
+  60%, 100% {
+    transform: translateX(100%);
+  }
+}
+.bone {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: rgb(var(--line) / 0.75);
+}
+.bone::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, rgb(var(--muted) / 0.2), transparent);
+  animation: bone-light 1.8s ease-in-out calc(var(--i, 0) * 90ms) infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-in,
+  .bone::after {
+    animation: none;
+  }
+}
+
 /* A setting reached from a link on Home (goTo with an anchor): a short
    accent glow that fades, in both themes. */
 @keyframes anchor-flash {

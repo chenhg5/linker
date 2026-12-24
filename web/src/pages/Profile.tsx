@@ -128,7 +128,7 @@ export default function Profile() {
         {rev && !secrets && <p className="text-[12px] text-muted">{t("prof.secretsHidden")}</p>}
         {result && <ResultBar result={result} onClose={() => setResult(undefined)} />}
         {!rev ? (
-          <PageLoad error={loadError} onRetry={() => load()} />
+          <PageLoad shape="rows" error={loadError} onRetry={() => load()} />
         ) : (
           <textarea
             spellCheck={false}

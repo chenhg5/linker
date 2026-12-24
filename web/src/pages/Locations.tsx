@@ -6,7 +6,7 @@ import { useApp } from "../state";
 import { useT } from "../i18n";
 import { countryName, placeOf, qualityOf, type Quality } from "../region";
 import { autoMember, exitPath, lostMainGroup, mainGroup } from "../simple";
-import { delayStale, Modal, PageHeader, Segmented, usePoll, useToast } from "../components/ui";
+import { delayStale, Modal, PageHeader, PageLoad, Segmented, usePoll, useToast } from "../components/ui";
 import { HelperStaleNote } from "../components/Enhanced";
 import {
   ActiveFilters,
@@ -923,7 +923,8 @@ export default function Locations() {
             </button>
           </div>
         )}
-        {!lost && members.length === 0 && subGroups.length === 0 && (
+        {!status && <PageLoad onRetry={refresh} />}
+        {status && !lost && members.length === 0 && subGroups.length === 0 && (
           <div className="card flex flex-col items-center gap-3 p-10 text-center">
             <p className="text-muted">{t("home.welcomeBody")}</p>
             <div className="flex gap-2">
