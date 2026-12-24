@@ -529,18 +529,22 @@ private fun LineItem(
         ) {
             Flag(row.flag.ifEmpty { "🌐" }, 24.sp)
             Column(Modifier.weight(1f)) {
+                // Two lines, and the whole width: providers' names often
+                // share a long prefix ("🇯🇵 Japan Premium IEPL 01 x2.0"), and
+                // one line cut them all to the same text (V2EX #296). The
+                // current tag sits on the place's row, where it leaves the
+                // name its room.
+                Text(
+                    row.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        row.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f, fill = false),
-                    )
+                    Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                     if (tag != null) CurrentTag(tag)
                 }
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             SignalBars(delay)
             DelayText(delay, colored = false)
@@ -569,7 +573,7 @@ private fun LineCard(r: LineRow, delay: Delay?, tag: String?, highlight: Boolean
                 Flag(r.flag.ifEmpty { "🌐" }, 20.sp, Modifier.weight(1f))
                 DelayText(delay)
             }
-            Text(r.title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(r.title, style = MaterialTheme.typography.bodyMedium, fontWeight = androidx.compose.ui.text.font.FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(r.place, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (tag != null) CurrentTag(tag)
         }

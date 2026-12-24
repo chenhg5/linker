@@ -250,7 +250,7 @@ private fun MemberRow(group: Group, member: String, current: Boolean, kind: Stri
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        member, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        member, style = MaterialTheme.typography.bodyLarge, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f, fill = false),
                     )
                     if (current) CurrentTag(stringResource(R.string.lines_current))
