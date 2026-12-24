@@ -3789,6 +3789,97 @@ async function interactions(browser, base, api, shots) {
     // #295: a policy group is created, renamed and deleted from the Policy
     // groups page; a rename lists what follows it; deleting a group a rule
     // uses is refused, naming the rule.
+    await step(page, problems, shots, "LAN password: set in Settings, shown on Devices only when asked (the QR too), changed, turned off", async () => {
+      const pass = "s3cret-pw:1";
+      // A LAN address of its own, so the page looks the same on any
+      // machine; the auth comes from the daemon as it is.
+      const fakeAddr = async (pg) =>
+        pg.route(/\/v1\/lan(\?|$)/, async (route) => {
+          const res = await route.fetch();
+          route.fulfill({ response: res, json: { ...(await res.json()), addresses: [{ ip: "192.168.1.20", interface: "en0" }], gateway: undefined } });
+        });
+      try {
+        await api("PATCH", "/v1/settings", { allow_lan: true });
+        await go("settings");
+        const sw = page.getByRole("switch", { name: "Require a password" });
+        await sw.waitFor();
+        await sw.click();
+        await page.locator("[data-lan-user]").fill("phone");
+        await page.locator("[data-lan-password]").fill(pass);
+        await page.getByRole("button", { name: "Turn on", exact: true }).click();
+        await until(async () => {
+          const st = await api("GET", "/v1/settings");
+          return st.lan_user === "phone" && st.lan_password_set;
+        }, "saved");
+        if (JSON.stringify(await api("GET", "/v1/settings")).includes(pass)) throw new Error("GET /v1/settings shows the password");
+        if (JSON.stringify(await api("GET", "/v1/lan")).includes(pass)) throw new Error("GET /v1/lan shows the password without secrets");
+        if ((await api("GET", "/v1/lan?secrets=true")).auth?.password !== pass) throw new Error("secrets=true does not give the password");
+        // Settings rows, light and dark, both widths.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `lan password settings ${theme} ${width}`);
+            try {
+              await shot.page.evaluate(() => (location.hash = "settings"));
+              await shot.page.reload();
+              const row = shot.page.locator("[data-anchor=lan]");
+              await row.waitFor();
+              await shot.page.getByRole("switch", { name: "Require a password" }).waitFor();
+              // The LAN rows at the top of the page.
+              await row.evaluate((e) => e.scrollIntoView({ block: "start" }));
+              await sleep(300);
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await shot.page.screenshot({ path: path.join(shots, `lan-password-settings-${theme}-${width}.png`) });
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        // Devices: the username; the password and the QR wait for Show.
+        for (const theme of THEMES)
+          for (const width of WIDTHS) {
+            const shot = await newPage(browser, base, theme, width, () => `lan password devices ${theme} ${width}`);
+            try {
+              await fakeAddr(shot.page);
+              await shot.page.evaluate(() => (location.hash = "devices"));
+              await shot.page.reload();
+              const auth = shot.page.locator("[data-lan-auth]");
+              await auth.getByText("phone").waitFor();
+              if ((await shot.page.content()).includes(pass)) throw new Error("the page has the password before Show");
+              await shot.page.locator("[data-lan-qr-hidden]").waitFor();
+              await shot.page.getByText("Devices that use gateway mode or reach Linker through enhanced mode are not asked").waitFor();
+              const card = shot.page.locator("section", { has: auth });
+              const found = await overflow(shot.page);
+              if (found.length) throw new Error(`${theme} ${width}px: ${found.join("; ")}`);
+              await sleep(300);
+              await card.screenshot({ path: path.join(shots, `lan-password-devices-${theme}-${width}.png`) });
+              await shot.page.locator("[data-lan-reveal]").click();
+              await shot.page.locator("[data-lan-password-shown]").getByText(pass, { exact: true }).waitFor();
+              await shot.page.locator("[data-lan-qr=auth]").waitFor();
+              await sleep(300);
+              await card.screenshot({ path: path.join(shots, `lan-password-devices-shown-${theme}-${width}.png`) });
+              // Hide again.
+              await shot.page.locator("[data-lan-reveal]").click();
+              await shot.page.locator("[data-lan-qr-hidden]").waitFor();
+            } finally {
+              await shot.ctx.close();
+            }
+          }
+        // A new password from its row; the username stays.
+        await go("settings");
+        const change = page.locator("[data-lan-password-change]");
+        await change.fill("another-pw");
+        await change.press("Enter");
+        await until(async () => (await api("GET", "/v1/lan?secrets=true")).auth?.password === "another-pw", "password changed");
+        if ((await api("GET", "/v1/settings")).lan_user !== "phone") throw new Error("the username changed with the password");
+        // Off: no username, no password.
+        await page.getByRole("switch", { name: "Require a password" }).click();
+        await until(async () => (await api("GET", "/v1/settings")).lan_user === "", "turned off");
+        if ((await api("GET", "/v1/lan")).auth) throw new Error("still asks for a password");
+      } finally {
+        await api("PATCH", "/v1/settings", { lan_user: "", allow_lan: false }).catch(() => {});
+      }
+    });
+
     await step(page, problems, shots, "Devices: name a device, change it and clear it", async () => {
       const saved = await api("GET", "/v1/profile?secrets=true");
       const nameOf = async () => (await api("GET", "/v1/devices")).devices.find((d) => d.ip === "192.0.2.20")?.name || "";

@@ -82,6 +82,93 @@ function FakeIPFilter({ value, busy, save }: { value: string[]; busy: boolean; s
   );
 }
 
+// LANAuthRows: the LAN password under "Allow LAN". Turning it on asks for
+// both at once (Linker opens no LAN port without a password); once set,
+// each changes on its own. The password is never read back.
+function LANAuthRows({ s, busy, save }: { s: S; busy: boolean; save: (patch: Partial<S>) => Promise<boolean> }) {
+  const { t } = useT();
+  const on = !!s.lan_user;
+  const [adding, setAdding] = useState(false);
+  const [user, setUser] = useState("");
+  const [password, setPassword] = useState("");
+  const [change, setChange] = useState("");
+  useEffect(() => {
+    if (on) setAdding(false);
+  }, [on]);
+  const turnOn = async () => {
+    if (await save({ lan_user: user.trim(), lan_password: password })) {
+      setPassword("");
+      setAdding(false);
+    }
+  };
+  const hint = (
+    <>
+      {t("set.lan.auth.hint")}
+      {on && !s.lan_password_set && (
+        <span className="mt-1 block text-warn" role="status" data-lan-auth-missing>
+          {t("set.lan.auth.missing")}
+        </span>
+      )}
+    </>
+  );
+  return (
+    <>
+      <Row find={words.lan} title={t("set.lan.auth")} hint={hint}>
+        <Switch
+          label={t("set.lan.auth")}
+          on={on || adding}
+          disabled={busy}
+          onChange={(v) => {
+            if (v) setAdding(true);
+            else if (adding && !on) setAdding(false);
+            else save({ lan_user: "" });
+          }}
+        />
+      </Row>
+      {adding && !on && (
+        <div className="space-y-2 border-b border-line/60 px-5 py-3.5" data-lan-auth-new>
+          <div className="flex flex-wrap items-center gap-2">
+            <input className="field w-40 font-mono text-[12px]" aria-label={t("set.lan.user")} placeholder={t("set.lan.user")} value={user} maxLength={64} autoComplete="off" spellCheck={false} onChange={(e) => setUser(e.target.value)} data-lan-user />
+            <input className="field w-48 text-[12px]" type="password" aria-label={t("set.lan.password")} placeholder={t("set.lan.password")} value={password} maxLength={128} autoComplete="new-password" onChange={(e) => setPassword(e.target.value)} onKeyDown={(e) => e.key === "Enter" && user.trim() && password && turnOn()} data-lan-password />
+            <button className="btn-primary h-8 text-[12px]" disabled={busy || !user.trim() || !password} onClick={turnOn}>
+              {t("set.lan.auth.save")}
+            </button>
+            <button className="btn-ghost h-8 text-[12px]" disabled={busy} onClick={() => setAdding(false)}>
+              {t("backup.cancel")}
+            </button>
+          </div>
+          {user.includes(":") && <p className="text-[12px] text-bad">{t("set.lan.user.colon")}</p>}
+        </div>
+      )}
+      {on && (
+        <>
+          <Row find={words.lan} title={t("set.lan.user")} hint={t("set.lan.user.hint")}>
+            <Field value={s.lan_user ?? ""} label={t("set.lan.user")} width="w-40" onCommit={(v) => (v ? save({ lan_user: v }) : Promise.resolve(false))} />
+          </Row>
+          <Row find={words.lan} title={t("set.lan.password")} hint={t("set.lan.password.hint")}>
+            <input
+              className="field w-48 text-[12px]"
+              type="password"
+              aria-label={t("set.lan.password")}
+              placeholder={s.lan_password_set ? t("set.lan.password.saved") : t("set.lan.password")}
+              value={change}
+              maxLength={128}
+              autoComplete="new-password"
+              disabled={busy}
+              onChange={(e) => setChange(e.target.value)}
+              onBlur={async () => {
+                if (change && (await save({ lan_password: change }))) setChange("");
+              }}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              data-lan-password-change
+            />
+          </Row>
+        </>
+      )}
+    </>
+  );
+}
+
 // anchor: links elsewhere (Home's status) open Settings at this row.
 // find: other words the search in Settings finds this row by.
 function Row({ title, hint, children, anchor, find }: { title: string; hint: React.ReactNode; children: React.ReactNode; anchor?: string; find?: string }) {
@@ -477,7 +564,7 @@ export default function Settings() {
                 {t("set.lan.hint")} <button className="text-accent hover:underline" onClick={() => goTo("devices")}>{t("devices.open")}</button>
                 {(s.socks_listen || s.http_listen) && (
                   <span className="mt-1 block" data-lan-extra-ports>
-                    {t("set.lan.extraPorts", { ports: [s.socks_listen, s.http_listen].filter(Boolean).join(", ") })}
+                    {t(s.lan_user ? "set.lan.extraPortsAuth" : "set.lan.extraPorts", { ports: [s.socks_listen, s.http_listen].filter(Boolean).join(", ") })}
                   </span>
                 )}
               </>
@@ -485,6 +572,7 @@ export default function Settings() {
           >
             <Switch label={t("set.lan")} on={s.allow_lan} disabled={busy} onChange={(v) => save({ allow_lan: v })} />
           </Row>
+          {s.allow_lan && s.lan_user !== undefined && <LANAuthRows s={s} busy={busy} save={save} />}
         </section>
 
         <Findable text={[t("np.title"), t("np.hint"), words.networks]}>

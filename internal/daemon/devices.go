@@ -52,19 +52,63 @@ func sourceDeviceIP(c core.Connection, locals map[netip.Addr]bool, gateway bool)
 
 // LAN only enumerates local interfaces. It does not probe other devices,
 // alter DNS/routes, or expose the controller/browser proxy to the LAN.
-func (s *Service) LAN() (api.LAN, error) {
+// With a LAN password, only the addresses the proxy ports listen on with
+// it are listed (IPv4: lanAuthAddrs), and auth carries the username and,
+// with secrets, the password.
+func (s *Service) LAN(secrets bool) (api.LAN, error) {
 	s.mu.Lock()
 	out := api.LAN{AllowLAN: s.prof.AllowLAN, Listen: s.prof.Listen, Running: s.core.Running(), Addresses: []api.LANAddress{}, Gateway: s.gatewayStatus(s.prof), DesktopGateway: s.lanGatewayStatus()}
+	var auth *profile.ListenerUser
+	if a := s.prof.LANAuth; a != nil {
+		auth = &profile.ListenerUser{Username: a.Username, Password: a.Password}
+	}
 	s.mu.Unlock()
 	_, port, _ := net.SplitHostPort(out.Listen)
 	out.Port, _ = strconv.Atoi(port)
+	if auth != nil {
+		out.Auth = &api.LANAuth{Username: auth.Username, PasswordSet: auth.Password != ""}
+		if secrets {
+			out.Auth.Password = auth.Password
+		} else if auth.Password != "" {
+			out.Auth.Password = secretPlaceholder
+		}
+	}
 	if out.AllowLAN {
 		out.Listen = net.JoinHostPort("::", port)
+		if auth != nil {
+			out.Listen = net.JoinHostPort("127.0.0.1", port)
+		}
 	}
+	addrs, err := s.lanAddresses()
+	if err != nil {
+		return out, err
+	}
+	for _, a := range addrs {
+		if auth != nil && !netip.MustParseAddr(a.IP).Is4() {
+			continue
+		}
+		out.Addresses = append(out.Addresses, a)
+	}
+	return out, nil
+}
+
+// lanAddresses are this computer's addresses that other devices on its
+// networks can reach: of interfaces that are up, not loopback, point-to-
+// point or virtual (tunnels, Linker's own enhanced-mode interface,
+// containers), global unicast; IPv4 first.
+func (s *Service) lanAddresses() ([]api.LANAddress, error) {
+	if s.listLAN != nil {
+		return s.listLAN()
+	}
+	return lanInterfaceAddrs()
+}
+
+func lanInterfaceAddrs() ([]api.LANAddress, error) {
 	interfaces, err := net.Interfaces()
 	if err != nil {
-		return out, errorf(api.CodeUnavailable, "try again", "cannot enumerate network interfaces")
+		return nil, errorf(api.CodeUnavailable, "try again", "cannot enumerate network interfaces")
 	}
+	out := []api.LANAddress{}
 	for _, iface := range interfaces {
 		if iface.Flags&net.FlagUp == 0 || iface.Flags&(net.FlagLoopback|net.FlagPointToPoint) != 0 {
 			continue
@@ -92,17 +136,48 @@ func (s *Service) LAN() (api.LAN, error) {
 			if !ok {
 				continue
 			}
-			out.Addresses = append(out.Addresses, api.LANAddress{IP: ip.String(), Interface: iface.Name})
+			out = append(out, api.LANAddress{IP: ip.String(), Interface: iface.Name})
 		}
 	}
-	sort.Slice(out.Addresses, func(i, j int) bool {
-		a, b := netip.MustParseAddr(out.Addresses[i].IP), netip.MustParseAddr(out.Addresses[j].IP)
+	sort.Slice(out, func(i, j int) bool {
+		a, b := netip.MustParseAddr(out[i].IP), netip.MustParseAddr(out[j].IP)
 		if a.Is4() != b.Is4() {
 			return a.Is4()
 		}
 		return a.Less(b)
 	})
 	return out, nil
+}
+
+// lanAuthAddrs are the addresses p's proxy ports listen on with the LAN
+// password (compile.Options.LANAddrs): none without allow_lan and
+// lan_auth, or on a phone. IPv4 only: IPv6 temporary addresses change
+// every day or so, and each change would restart the core. Callers hold
+// s.mu.
+func (s *Service) lanAuthAddrs(p *profile.Profile) []netip.Addr {
+	if !p.AllowLAN || p.LANAuth == nil || s.mobile() {
+		return nil
+	}
+	addrs, err := s.lanAddresses()
+	if err != nil {
+		return nil
+	}
+	var out []netip.Addr
+	for _, a := range addrs {
+		if ip, err := netip.ParseAddr(a.IP); err == nil && ip.Is4() {
+			out = append(out, ip)
+		}
+	}
+	return out
+}
+
+// lanAuthChanged: the running config's password-protected LAN inbounds
+// are on other addresses than this computer has now. Callers hold s.mu.
+func (s *Service) lanAuthChanged() bool {
+	if !s.core.Running() || !s.prof.AllowLAN || s.prof.LANAuth == nil {
+		return false
+	}
+	return !slices.Equal(s.lanAuthAddrs(s.prof), s.lanBound)
 }
 
 // Devices uses the existing request ring for recent activity and stats.json

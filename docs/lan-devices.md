@@ -16,9 +16,10 @@ computer their gateway.
    SOCKS5 settings if supported. HTTP and SOCKS5 share the same port.
 4. Keep the device's gateway and DNS settings unchanged.
 
-The QR code contains only `IP:port` (IPv6 addresses are bracketed). It
-helps copy the connection details; it is not an automatic configuration
-profile and contains no credentials. Setup details are hidden until
+The QR code contains only `IP:port` (IPv6 addresses are bracketed), or
+`http://username:password@IP:port` with a [LAN password](#a-password-for-devices-on-the-network).
+It helps copy the connection details; it is not an automatic configuration
+profile. Setup details are hidden until
 `allow_lan` is enabled. Addresses are interface candidates, not a test of
 reachability. If a device cannot connect, check the Mac firewall and
 router client isolation. The Mac must remain awake and connected.
@@ -39,11 +40,58 @@ rules:
 ```
 
 `allow_lan: true` makes the existing mixed proxy listen on `::` at the
-configured port. The shared listener currently requires no password;
-only enable sharing on networks you trust. It does not expose Linker's
+configured port. Without a [LAN password](#a-password-for-devices-on-the-network)
+the shared listener requires none; only enable sharing on networks you trust. It does not expose Linker's
 control API or its local authenticated browser proxy. Disabling sharing
 restores the profile's `listen` host. If that host is already a wildcard
 or LAN address, adjust it to loopback in Settings to restrict access.
+
+### A password for devices on the network
+
+Settings → **Allow devices on your network** → **Require a password** (or
+`linker settings set --lan-user phone --lan-password -`) asks devices on the
+network for a username and password on every proxy port opened to them: the
+main port and the extra SOCKS and HTTP ports. The profile keeps it as
+`lan_auth` (mode 0600, like the rest of the profile):
+
+```yaml
+allow_lan: true
+lan_auth: {username: phone, password: "a long one"}
+```
+
+This computer needs no password: its apps and the system proxy keep using
+`127.0.0.1` unchanged. Linker does this by listening on `127.0.0.1` without a
+password and on each LAN IPv4 address with it, instead of on `::`. One listener
+cannot ask some clients and not others, and a wildcard and a loopback listener
+cannot be relied on to share one port: Linux refuses the second with "address
+already in use" whichever comes first, and on macOS and Windows it depends on
+socket options. Listeners on specific addresses (loopback and each LAN
+address) share a port on all three. The addresses are the ones the Devices page
+lists (tunnels and Linker's own enhanced-mode interface are left out); when
+they change, joining another Wi-Fi for instance, the core reloads with the new
+ones. IPv6 addresses are not opened while a password is on: devices connect
+over IPv4.
+
+On the device, set the HTTP proxy (or SOCKS5) to the address and port, turn on
+its proxy authentication, and enter the username and password: on iPhone,
+Wi-Fi → (i) → Configure Proxy → Manual, Authentication. Android's Wi-Fi proxy
+settings have no password field: use an app that takes proxy links (it can
+read the QR code). The Devices page shows the
+username; the password and the QR code wait for **Show password**.
+
+- Devices that use [gateway mode](#gateway-mode) or reach Linker through
+  enhanced mode are not asked: they never connect to the proxy port.
+- [Listeners](profile.md#listeners-and-sub-rules) keep their own `users`; the LAN password
+  does not apply to them, and the browser listener stays on loopback.
+- The API and CLI never show the password unless asked (`GET /v1/lan?secrets=true`,
+  `linker device setup --secrets`), the log masks it, and failed logins in the
+  log never show the password that was tried.
+- A public backup leaves the password out. Restored on the same computer for
+  the same username, it is kept; elsewhere it is missing, and then no port is
+  opened to the network until one is set (Settings and the Devices page say so).
+
+Turning **Require a password** off (`--clear-lan-password`) goes back to one
+listener on `::`.
 
 A device choice uses an ordinary `SRC-MAC` rule when Linker knows the
 MAC from the operating system's neighbor cache. It follows the device across
