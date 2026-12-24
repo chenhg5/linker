@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Filter, Search, X } from "lucide-react";
 import { type Delay } from "../api";
 import { useT } from "../i18n";
@@ -28,6 +28,33 @@ export function useStored(key: string, fallback: string, ok: (v: string) => bool
     }
   };
   return [v, set];
+}
+
+// useDismissed is a notice about names (lines, say) that the person can
+// close: it stays closed, on this device, while every name was in it when
+// they closed it, and comes back for a new one. every: all the names there
+// are, where names is only those the page's filters leave; closing counts
+// them too, so a changed filter does not bring the notice back.
+export function useDismissed(key: string, names: string[], every = () => names): [boolean, () => void] {
+  const [seenS, setSeen] = useStored(key, "[]");
+  const seen = useMemo(() => {
+    try {
+      return new Set(JSON.parse(seenS) as string[]);
+    } catch {
+      return new Set<string>();
+    }
+  }, [seenS]);
+  return [names.every((n) => seen.has(n)), () => setSeen(JSON.stringify([...new Set([...seen, ...names, ...every()])]))];
+}
+
+// DismissButton is the × at the end of such a notice.
+export function DismissButton({ onClick, className = "" }: { onClick: () => void; className?: string }) {
+  const { t } = useT();
+  return (
+    <button className={`btn-icon shrink-0 ${className}`} aria-label={t("common.close")} title={t("common.close")} onClick={onClick} data-dismiss>
+      <X size={14} />
+    </button>
+  );
 }
 
 // useDebounced follows value after ms of quiet, so typing does not filter
