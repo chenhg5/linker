@@ -3,7 +3,7 @@ import { Info, Loader2, ScanSearch, Square, X } from "lucide-react";
 import { api, LinkerError, type UnlockResult, type UnlockState, type UnlockTarget } from "../api";
 import { countryName } from "../region";
 import { useT, type Key, type Lang, type T } from "../i18n";
-import { ago, useToast } from "./ui";
+import { ago, useKept, useToast } from "./ui";
 import { markShape } from "./Overrides";
 
 // Service checks on the Lines page (docs/service-checks.md): each line's
@@ -146,7 +146,7 @@ const pair = (line: string, svc: string) => `${line}\n${svc}`;
 export function useUnlock(on: boolean, coreRunning: boolean) {
   const { t } = useT();
   const toast = useToast();
-  const [data, setData] = useState<UnlockState>();
+  const [data, setData] = useKept<UnlockState>(api.unlock);
   const [run, setRun] = useState<Run>();
   const [stopping, setStopping] = useState(false);
   const [starting, setStarting] = useState(false);

@@ -66,6 +66,7 @@ function duration(r: Request) {
 
 const isIP = (h: string) => !h || /^[\d.]+$/.test(h) || h.includes(":");
 
+const recent = () => api.requests({ limit: 1000 });
 const STATES = ["all", "active", "closed", "failed"];
 const STATE_LABEL = { active: "req.active", closed: "req.closed", failed: "req.failed" } as const;
 const stateOf = (r: Request): "active" | "closed" | "failed" => (r.error ? "failed" : r.active ? "active" : "closed");
@@ -88,7 +89,7 @@ export default function Requests() {
   // speeds, fastest first, and a click opens that app's connections.
   const [view, setView] = useStored("linker.req.view", "list", (v) => v === "list" || v === "apps");
   const [appSort, setAppSort] = useStored("linker.req.appSort", "speed", (v) => v === "speed" || v === "total");
-  const { data, error, reload } = usePoll(() => api.requests({ limit: 1000 }), 1500, paused);
+  const { data, error, reload } = usePoll(recent, 1500, paused);
   // Search and filters, remembered on this device. State is always shown;
   // app, line and rule are in the Filters popover.
   const [q, setQ] = useStored("linker.req.q", "");

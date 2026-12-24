@@ -3,7 +3,7 @@ import { ArrowUp, Check, ChevronRight, History, KeyRound, Lock, MessageSquarePlu
 import { api, LinkerError, type AssistantEvent, type AssistantInfo, type AssistantProposal, type AssistantConversationInfo, type Change } from "../api";
 import { useT, dateLocale, type Key, type T } from "../i18n";
 import { changeText, errorText, proposedText, reasonText } from "../errors";
-import { Modal, Segmented, useToast } from "./ui";
+import { Modal, PageLoad, Segmented, useToast } from "./ui";
 import { useApp } from "../state";
 
 // The built-in AI assistant (docs/assistant.md): a chat that reads Linker
@@ -658,7 +658,7 @@ export function AssistantChat({ web }: { web?: boolean }) {
         {errorText((infoErr as LinkerError).body ?? { error: "internal", message: String(infoErr), retryable: true }, t).text}
       </div>
     ) : (
-      <p className="text-[13px] text-muted">{t("page.loading")}</p>
+      <PageLoad shape="rows" onRetry={loadInfo} />
     );
   }
   if (web && !info.lan_web) return <LANOff />;
