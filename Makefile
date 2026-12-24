@@ -171,8 +171,8 @@ app:
 	iconutil -c icns bin/Linker.iconset -o $(APP)/Contents/Resources/Linker.icns
 	rm -rf bin/Linker.iconset
 	if [ -n "$$LINKER_SIGN_IDENTITY" ]; then \
-		codesign --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP)/Contents/Resources/linker && \
-		codesign --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP); \
+		sh scripts/codesign.sh --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP)/Contents/Resources/linker && \
+		sh scripts/codesign.sh --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP); \
 	else \
 		codesign --force --sign - $(APP)/Contents/Resources/linker && \
 		codesign --force --sign - $(APP); \

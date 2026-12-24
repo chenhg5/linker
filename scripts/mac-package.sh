@@ -40,7 +40,7 @@ trap 'rm -rf "$work"' EXIT
 sign() { # sign <path> [extra codesign flags]
   p=$1; shift
   if [ -n "$ID" ]; then
-    codesign --force --options runtime --timestamp "$@" --sign "$ID" "$p"
+    sh scripts/codesign.sh --force --options runtime --timestamp "$@" --sign "$ID" "$p"
   else
     codesign --force "$@" --sign - "$p"
   fi
@@ -146,7 +146,7 @@ else
   hdiutil create -quiet -volname Linker -srcfolder "$work/stage" -ov -format ULMO "$dmg"
 fi
 if [ -n "$ID" ]; then
-  codesign --force --timestamp --sign "$ID" "$dmg"
+  sh scripts/codesign.sh --force --timestamp --sign "$ID" "$dmg"
   if [ -n "$PROFILE" ]; then
     notarize "$dmg"
     xcrun stapler staple "$dmg"
