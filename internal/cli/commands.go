@@ -867,7 +867,7 @@ func init() {
 				{Name: "android-app", Kind: KindStrings, Usage: "an Android package for the per-app VPN (repeatable; replaces the list)"},
 				{Name: "accent", Kind: KindString, Usage: "the accent colour of the app and the LAN web UI on this computer (default mist)", Enum: api.Accents},
 			},
-			Example:  "linker settings set --listen 127.0.0.1:7899",
+			Example: "linker settings set --listen 127.0.0.1:7899",
 			Examples: []string{"linker settings set --socks-listen 127.0.0.1:7892 --dry-run", "linker settings set --http-listen ''",
 				"echo \"$LAN_PASSWORD\" | linker settings set --allow-lan --lan-user phone --lan-password -", "linker settings set --clear-lan-password"},
 			Run: func(ctx context.Context, e *Env) (any, error) {

@@ -729,6 +729,7 @@
 "reason.settings.fake_ip_filter_entry" = "{entry} 不是有效的過濾條目：請用 example.com、+.example.com、*.example.com、geosite:分類 或 rule-set:名稱";
 "reason.settings.fake_ip_filter_rule_set" = "{entry}：沒有名為 {name} 的規則清單";
 "reason.settings.fake_ip_filter_too_many" = "Fake IP 過濾有 {count} 條，最多 {max} 條";
+"reason.settings.lan_auth" = "區域網路使用者名稱和密碼都需要填寫：使用者名稱不能含冒號、最多 64 位元組，密碼最多 128 位元組，且都不能含控制字元";
 "reason.settings.listen_conflict" = "連接埠 {port} 已被 Linker 的其他連接埠使用，請換一個";
 "reason.settings.listen_invalid" = "{addr} 不是有效位址：請填寫 IP 位址和連接埠，例如 127.0.0.1:7892";
 "reason.settings.listen_not_local" = "「允許區域網路裝置連線」關閉時，{addr} 會讓這個連接埠無密碼地對區域網路開放：請用 127.0.0.1，或先開啟該開關";

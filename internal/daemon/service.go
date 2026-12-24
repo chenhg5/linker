@@ -250,8 +250,8 @@ type Service struct {
 	// lanBound are the LAN addresses the last build gave the password-
 	// protected proxy inbounds (lan_auth), to reload when they change.
 	lanBound []netip.Addr
-	logs                *logRing // the latest log lines (logs.go)
-	logState            logState
+	logs     *logRing // the latest log lines (logs.go)
+	logState logState
 	// fallbackNow is the member each fallback group used at the last look
 	// (WatchFallback), to log switches.
 	fallbackMu     sync.Mutex
