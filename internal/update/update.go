@@ -111,8 +111,25 @@ func Newer(current, latest string) bool {
 			return l[i] > c[i]
 		}
 	}
-	// Same numbers: a build made after a release (v0.3.0-2-gabc) is ahead.
-	return false
+	// Same numbers: a build made after a release (v0.3.0-2-gabc) is ahead,
+	// but a test build before it (v0.3.0-tailnet.1, a GitHub prerelease) is
+	// not: the release itself is newer.
+	return prerelease(current) && !prerelease(latest)
+}
+
+// describeSuffix is what git describe adds after a tag: commits since it
+// and the commit (v0.3.0-2-gabc), perhaps -dirty.
+var describeSuffix = regexp.MustCompile(`^-[0-9]+-g[0-9a-f]+(-dirty)?$`)
+
+// prerelease reports whether v is vX.Y.Z with a suffix that marks a build
+// before that release (v0.7.14-tailnet.1), not git describe's after it.
+func prerelease(v string) bool {
+	m := semver.FindStringIndex(v)
+	if m == nil {
+		return false
+	}
+	rest := v[m[1]:]
+	return strings.HasPrefix(rest, "-") && !describeSuffix.MatchString(rest)
 }
 
 // AssetName is the app file for this system in release tag that Linker
