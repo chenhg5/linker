@@ -907,7 +907,7 @@ func (s *Service) applyConfig(p *profile.Profile, dry bool, sm summary, backupRe
 		}
 		currentOverlay := s.netOv
 		s.netOv = prevOv
-		info, backupErr := s.saveBackupLocked(backupReason)
+		info, backupErr := s.saveBackupBeforeLocked(backupReason, nextChange(sm.code, sm.args))
 		s.netOv = currentOverlay
 		if backupErr != nil {
 			s.netOv = prevOv

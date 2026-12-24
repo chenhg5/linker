@@ -107,22 +107,29 @@ func (s *Service) Checkpoint(req api.Checkpoint) (backup.Info, error) {
 		reason = "saved on request"
 	}
 	reason = cutText(reason, 200)
-	// Only a code the apps know, with the values it has.
-	var change backup.Change
-	if names, ok := api.Summaries[req.ChangeCode]; ok {
-		change.ChangeCode = req.ChangeCode
-		for _, n := range slices.Concat(names, []string{api.SumArgNewGroup, api.SumArgUntil}) {
-			if v, ok := req.ChangeArgs[n]; ok {
-				if change.ChangeArgs == nil {
-					change.ChangeArgs = map[string]string{}
-				}
-				change.ChangeArgs[n] = cutText(v, 200)
-			}
-		}
-	}
+	change := nextChange(req.ChangeCode, req.ChangeArgs)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.saveBackupBeforeLocked(reason, change)
+}
+
+// nextChange is the change a recovery point is saved before: only a code
+// the apps know, with the values it has.
+func nextChange(code string, args map[string]string) backup.Change {
+	names, ok := api.Summaries[code]
+	if !ok {
+		return backup.Change{}
+	}
+	change := backup.Change{ChangeCode: code}
+	for _, n := range slices.Concat(names, []string{api.SumArgNewGroup, api.SumArgUntil}) {
+		if v, ok := args[n]; ok {
+			if change.ChangeArgs == nil {
+				change.ChangeArgs = map[string]string{}
+			}
+			change.ChangeArgs[n] = cutText(v, 200)
+		}
+	}
+	return change
 }
 
 // cutText is at most n bytes of s, never half a character.

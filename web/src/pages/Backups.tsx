@@ -274,8 +274,15 @@ export default function Backups() {
     scheduled: t("backup.reason.scheduled"),
     "saved on request": t("backup.reason.request"),
   };
-  // An override change keeps a point named by what it does (its English
-  // summary): shown as that change, in the page's language.
+  // Other points are named by the change that came next (its English
+  // summary): shown as that change in the page's language, from its code.
+  const changeReason = (point: ProfileBackup) => {
+    if (!point.change_code) return "";
+    const change = changeText({ summary: "", summary_code: point.change_code, summary_args: point.change_args }, t);
+    return change && t("backup.reason.override", { change });
+  };
+  // Points saved before Linker kept the code: overrides and policy groups
+  // are told from the English text.
   const overrideReason = (reason: string) => {
     const m = /^override (.+) (saved|removed|switched on|switched off|moved to (\d+))$/.exec(reason);
     if (!m) return "";
@@ -657,7 +664,7 @@ export default function Backups() {
                       )}
                     </p>
                     <p className="mt-1 break-all text-[11px] text-muted" title={point.reason}>
-                      {reasons[point.reason] || assistantReason(point) || overrideReason(point.reason) || groupReason(point.reason) || point.reason} ·{" "}
+                      {reasons[point.reason] || assistantReason(point) || changeReason(point) || overrideReason(point.reason) || groupReason(point.reason) || point.reason} ·{" "}
                       {bytes(point.size)}
                     </p>
                   </div>
