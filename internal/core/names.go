@@ -37,7 +37,11 @@ const (
 	TypeTailscaleDNS = "linker-tailscale-dns"
 	// TypeDNSFallback asks its first server, and its other servers when the
 	// first does not answer in time (core/singbox dnsfallback.go).
-	TypeDNSFallback     = "linker-dns-fallback"
+	TypeDNSFallback = "linker-dns-fallback"
+	// TypeDNSSystem answers from the hosts file, then from the per-domain
+	// resolvers the system has (on macOS, a VPN's), then asks its upstream
+	// server (core/singbox dnssystem.go). Enhanced mode's direct resolver.
+	TypeDNSSystem       = "linker-dns-system"
 	TypeTailscaleDirect = "linker-tailscale-direct"
 
 	// Deferred DIRECT resolves only after the route matcher has chosen
@@ -73,6 +77,9 @@ const MaxLimit = 100_000_000_000 / 8
 // the default interface binding off for lines on the tailnet.
 const FeatureUnboundDial = "unbound_dial"
 
+// FeatureSystemDNS: the Helper takes TypeDNSSystem DNS servers.
+const FeatureSystemDNS = "system_dns"
+
 // FeatureSystemProxy: the Helper sets and clears the system proxy when the
 // user may not (SystemProxySetter). macOS only.
 const FeatureSystemProxy = "system_proxy"
@@ -84,7 +91,7 @@ const HelperSetsSystemProxy = runtime.GOOS == "darwin"
 var HelperFeatures = helperFeatures()
 
 func helperFeatures() []string {
-	f := []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial}
+	f := []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial, FeatureSystemDNS}
 	if HelperSetsSystemProxy {
 		f = append(f, FeatureSystemProxy)
 	}

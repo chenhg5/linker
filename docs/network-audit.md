@@ -125,13 +125,45 @@ connections, use `dns.policy` to return real answers for the affected names
 via a resolver that works without the tailnet. The setting does not discover
 or exempt public or custom DERP names automatically.
 
+## DIRECT through a VPN's routes
+
+A VPN or other tunnel (Tunnelblick or another OpenVPN client, WireGuard,
+a corporate client) adds routes for its networks, such as `10.16.0.0/16`
+through a `utun` interface. DIRECT connections, and DNS servers dialled
+directly (`dns.direct`, `dns.policy`), follow those routes (#445):
+
+- **System-proxy mode** (enhanced mode and gateway mode off) binds no
+  interface: the system's routes decide, as for any other app. Nothing can
+  loop, because no traffic is captured.
+- **Enhanced mode and gateway mode** bind connections to the real
+  interface, so nothing loops back into Linker's TUN interface. For each
+  destination the core asks the routing table which interface the system
+  uses (macOS: the routing socket, `RTM_GET`; Windows:
+  `GetBestInterfaceEx`; Linux: the main table's longest route, which leaves
+  enhanced mode's own policy rules out). When that is another interface
+  than the default one, the connection is bound to it. When it is Linker's
+  own TUN interface (by name, or on Windows by its address), or unknown, the
+  connection is bound to the default interface as before. Answers are kept
+  for two seconds.
+
+This applies to the DIRECT outbound, to `udp`, `tcp`, `tls` and `https`
+DNS servers without a detour, and to the per-domain resolvers enhanced
+mode's `system` resolver asks on macOS (see the DNS section of
+[profile.md](profile.md#dns)): those it reads with `scutil --dns`, at most
+every ten seconds, and it never asks one at Linker's own TUN addresses. Lines (proxy servers) on a VPN are unchanged:
+in enhanced mode they stay bound to the default interface, except tailnet
+lines (below). The phone apps are unchanged (their VPN is the only one).
+In enhanced mode, connections an app makes to an address the VPN routes
+reach the VPN's interface without entering Linker's TUN interface when the
+VPN's route is the more specific one.
+
 ## Lines on the tailnet
 
 A line whose server is a Tailscale address (`100.64.0.0/10` or
 `fd7a:115c:a1e0::/48`, given as an IP address) connects through Tailscale, with
-or without the bypass setting and in both system proxy and enhanced mode. The
-core binds its own connections to the physical interface, where such a server
-cannot be reached, so these lines leave that binding out:
+or without the bypass setting and in both system proxy and enhanced mode. In
+enhanced mode the core binds its own connections to the physical interface,
+where such a server cannot be reached, so these lines leave that binding out:
 
 - On macOS the line dials through the same verified, interface-bound outbound
   as tailnet DIRECT connections (see above); if Tailscale's interface cannot be

@@ -34,6 +34,7 @@ import (
 	"github.com/chenhg5/linker/internal/elevation"
 	"github.com/chenhg5/linker/internal/instance"
 	"github.com/chenhg5/linker/internal/jumplist"
+	"github.com/chenhg5/linker/internal/update"
 	"github.com/chenhg5/linker/internal/webui"
 )
 
@@ -64,6 +65,14 @@ const quitDeadline = 12 * time.Second
 var instanceLock *instance.Lock
 
 func main() {
+	// A downloaded update finishing its own install (it replaces the
+	// Linker that started it, then exits) needs nothing else.
+	if handled, err := dispatchFinishUpdate(os.Args[1:]); handled {
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	// The elevated copy consumes its own arguments before anything reads the
 	// home, the API address or the instance lock.
 	if rest, err := applyElevatedArgs(os.Args[1:]); err != nil {
@@ -112,6 +121,9 @@ func run() error {
 		log.SetOutput(logFile)
 		logOut = logFile
 	}
+	// Relaunched by an update: its downloaded executable goes once it has
+	// exited.
+	update.RemoveFinishedUpdate()
 	// A fatal Go runtime error ends the process without a word: the
 	// Windows app has no console, and it is not a crash Windows reports.
 	// Keep the traceback in crash.log so diagnostics can show it (#213).
@@ -388,7 +400,7 @@ func run() error {
 		ui.ServeHTTP(w, r)
 	}))
 	// Files the UI saves (backups, reports) go through the Save dialog.
-	var withSave http.Handler = openRoutes(app.Browser.OpenURL, saveRoutes(app, win, withApp))
+	var withSave http.Handler = openRoutes(webOpener(app), saveRoutes(app, win, withApp))
 	handler.Store(&withSave)
 
 	links.ready(svc, show)

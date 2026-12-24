@@ -79,6 +79,7 @@ SUDO = $(shell [ "$$(id -u)" = 0 ] || echo sudo)
 
 tun-e2e: build
 	$(SUDO) env TUN_E2E_DIR="$(TUN_E2E_DIR)" unshare -n sh scripts/tun-e2e/run.sh
+	$(SUDO) env TUN_E2E_DIR="$(if $(TUN_E2E_DIR),$(TUN_E2E_DIR)/vpn)" unshare -n -m sh scripts/tun-e2e/vpn.sh
 
 # Core benchmark against mihomo, Concord and the official sing-box, in
 # private network namespaces (scripts/bench, docs/benchmark.md). Linux, root
@@ -170,8 +171,8 @@ app:
 	iconutil -c icns bin/Linker.iconset -o $(APP)/Contents/Resources/Linker.icns
 	rm -rf bin/Linker.iconset
 	if [ -n "$$LINKER_SIGN_IDENTITY" ]; then \
-		codesign --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP)/Contents/Resources/linker && \
-		codesign --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP); \
+		sh scripts/codesign.sh --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP)/Contents/Resources/linker && \
+		sh scripts/codesign.sh --force --options runtime --timestamp --sign "$$LINKER_SIGN_IDENTITY" $(APP); \
 	else \
 		codesign --force --sign - $(APP)/Contents/Resources/linker && \
 		codesign --force --sign - $(APP); \

@@ -69,6 +69,9 @@ jobs:
           if ($sources.Count -ne 1) { throw 'Expected one P/Invoke declaration block' }
           Add-Type -TypeDefinition $sources[0].Value
           Write-Output 'Probe syntax and declarations passed; no service/process probe was executed.'
+      - name: codesign retry wrapper (scripts/codesign.sh, with a fake codesign)
+        if: runner.os != 'Windows'
+        run: sh scripts/codesign-test.sh
       - name: Vet
         shell: bash
         run: make vet
@@ -84,7 +87,7 @@ jobs:
     # and dark at 1100 and 860 px, plus key interactions, as in the app and
     # then as the LAN web UI behind its sign-in. No internet.
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5

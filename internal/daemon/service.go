@@ -799,7 +799,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		// With IPv6 off, Linker's own downloads are not refused (V2EX #210).
 		Self: selfPaths(s.apps.self),
 		// A Helper that does not take an unbound line would refuse it.
-		NoUnboundDial: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureUnboundDial)})
+		NoUnboundDial: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureUnboundDial),
+		// Nor one that does not know the system resolver's stand-in.
+		NoSystemDNS: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureSystemDNS)})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}

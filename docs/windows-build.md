@@ -73,13 +73,23 @@ downloaded `Linker_v<version>_windows_amd64.exe` runs (#294):
      administrator terminal;
   5. the Start menu shortcut, the uninstall entry, `~/.local/bin/linker.exe`
      (only when its version resource says it is Linker's CLI; a shim the
-     person put there stays), the installed files and finally the running
-     executable are removed. The data folder (`%APPDATA%\linker`:
-     profile, subscriptions, logs) is kept.
+     person put there stays) and the installed files are removed. The
+     running executable cannot be deleted while it runs, so it is moved
+     to the temporary folder as `Linker-uninstalled-<pid>.exe` and the
+     empty install folder goes; Windows' temporary-file cleanup, or the
+     next install, deletes that file. The data folder
+     (`%APPDATA%\linker`: profile, subscriptions, logs) is kept.
 - **Updates**: an in-app update replaces the installed `Linker.exe` in
-  place after the old process exits, then deletes the downloaded
-  `Linker_v*.exe` files from `%APPDATA%\linker\updates` (and the
-  installer removes the previous backup). Nothing versioned stays behind.
+  place after the old process exits. The downloaded, checksum-verified
+  `Linker_v*.exe` does that itself: the running app starts it with a
+  hidden `--finish-update` argument and quits only once it reports that
+  it runs (otherwise the app stays open with an error). It waits for the
+  old process, moves `Linker.exe` to `Linker.exe.old`, copies itself in
+  (putting `.old` back if that fails), removes `.old` and the other
+  downloaded `Linker_v*.exe` files from `%APPDATA%\linker\updates`, and
+  starts the installed `Linker.exe`, which then deletes that last
+  downloaded file once it has exited. `finish-update.log` in the updates
+  folder records the last run. Nothing versioned stays behind.
 - **Login item**: when Linker opened at login, the Run entry is moved to
   the installed `Linker.exe`, keeping whether it starts hidden (that entry
   is `dev.linker.app`; the preview build uses its own).
@@ -89,6 +99,15 @@ downloaded `Linker_v<version>_windows_amd64.exe` runs (#294):
   `linker-windows-amd64.exe`), a copy is put there if the path is empty.
 - The preview build (`FLAVOR=preview`) is not installed: it keeps to its
   own folder, data folder and API port, beside the official app.
+
+None of this starts a script host or shell: no `powershell.exe`,
+`cmd.exe`, `wscript.exe` or `rundll32.exe` (security software such as
+Huorong blocks programs that run hidden PowerShell, V2EX #318). The Start
+menu shortcut is written through the shell's link object (`IShellLinkW`),
+app icons on the Apps page are read from the executable's icon resource
+(`SHDefExtractIconW` and GDI), and web links open through
+`ShellExecuteW`. Updating from Linker 0.7.14 or older still runs that
+version's PowerShell installer once; updates after that do not.
 
 ## Taskbar jump list
 

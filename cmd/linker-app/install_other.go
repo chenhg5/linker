@@ -9,5 +9,8 @@ func ensureInstalled(exe, home string, preview bool) (string, error) { return ""
 // startInstalled is only used on Windows.
 func startInstalled(exe string) error { return nil }
 
+// dispatchFinishUpdate is only used on Windows.
+func dispatchFinishUpdate(args []string) (bool, error) { return false, nil }
+
 // dispatchUninstall is only used on Windows.
 func dispatchUninstall(args []string) (bool, error) { return false, nil }

@@ -14,9 +14,11 @@ import (
 	"github.com/sagernet/sing-box/common/urltest"
 	C "github.com/sagernet/sing-box/constant"
 	sbdns "github.com/sagernet/sing-box/dns"
+	"github.com/sagernet/sing-box/dns/transport"
 	"github.com/sagernet/sing-box/include"
 	"github.com/sagernet/sing-box/log"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing-box/protocol/direct"
 	"github.com/sagernet/sing-box/protocol/group"
 	"github.com/sagernet/sing/common"
 	E "github.com/sagernet/sing/common/exceptions"
@@ -37,9 +39,20 @@ func boxContext(ctx context.Context, localDNS LocalDNS) context.Context {
 	outbound.Register[fallbackOptions](outbounds, core.TypeFallback, newFallback)
 	outbound.Register[smartOptions](outbounds, core.TypeSmart, newSmart)
 	outbound.Register[tailscaleDirectOptions](outbounds, core.TypeTailscaleDirect, newTailscaleDirect)
+	// DIRECT, and the DNS servers that dial without a detour, follow the
+	// system's routes to other interfaces (routebind.go, #445).
+	outbound.Register[option.DirectOutboundOptions](outbounds, C.TypeDirect,
+		func(ctx context.Context, router adapter.Router, logger log.ContextLogger, tag string, options option.DirectOutboundOptions) (adapter.Outbound, error) {
+			return direct.NewOutbound(followRoutes(ctx), router, logger, tag, options)
+		})
 	dnsTransports := include.DNSTransportRegistry()
+	sbdns.RegisterTransport[option.RemoteDNSServerOptions](dnsTransports, C.DNSTypeUDP, routed(transport.NewUDP))
+	sbdns.RegisterTransport[option.RemoteDNSServerOptions](dnsTransports, C.DNSTypeTCP, routed(transport.NewTCP))
+	sbdns.RegisterTransport[option.RemoteTLSDNSServerOptions](dnsTransports, C.DNSTypeTLS, routed(transport.NewTLS))
+	sbdns.RegisterTransport[option.RemoteHTTPSDNSServerOptions](dnsTransports, C.DNSTypeHTTPS, routed(transport.NewHTTPS))
 	sbdns.RegisterTransport[tailscaleDNSOptions](dnsTransports, core.TypeTailscaleDNS, newTailscaleDNS)
 	sbdns.RegisterTransport[dnsFallbackOptions](dnsTransports, core.TypeDNSFallback, newDNSFallback)
+	sbdns.RegisterTransport[dnsSystemOptions](dnsTransports, core.TypeDNSSystem, newDNSSystem)
 	if localDNS != nil && localDNS.AnswersLocalDNS() {
 		sbdns.RegisterTransport[option.LocalDNSServerOptions](dnsTransports, C.DNSTypeLocal,
 			func(ctx context.Context, logger log.ContextLogger, tag string, options option.LocalDNSServerOptions) (adapter.DNSTransport, error) {
@@ -283,4 +296,11 @@ func mix(x uint64) uint64 {
 	x ^= x >> 27
 	x *= 0x94d049bb133111eb
 	return x ^ x>>31
+}
+
+// routed makes a DNS server constructor dial with followRoutes.
+func routed[T any](newTransport sbdns.TransportConstructorFunc[T]) sbdns.TransportConstructorFunc[T] {
+	return func(ctx context.Context, logger log.ContextLogger, tag string, options T) (adapter.DNSTransport, error) {
+		return newTransport(followRoutes(ctx), logger, tag, options)
+	}
 }

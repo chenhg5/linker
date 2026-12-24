@@ -243,7 +243,7 @@ func (c *compiler) policyServer(addr string, servers *[]any, have map[string]str
 	}
 	have[addr] = tag
 	if c.r.TUN && s["type"] == "local" && !c.mobile() {
-		*servers = append(*servers, dhcpWithFallback(tag)...) // see the direct server
+		*servers = append(*servers, c.systemResolver(tag)...) // see the direct server
 		return tag, nil
 	}
 	*servers = append(*servers, s)

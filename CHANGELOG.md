@@ -1,5 +1,89 @@
 # Changelog
 
+## v0.7.16
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.16_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.16_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_macos.dmg)
+- **Android:** [`Linker_v0.7.16_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.16_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.16_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.16_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.16_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.16_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.16_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.16_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes internal sites behind a company VPN.
+
+- **Internal sites through a VPN connect (#445):** with a VPN such as Tunnelblick, OpenVPN or a corporate client, an internal address (for example `10.16.x.x`) set to direct timed out through Linker. Linker sent the connection out over Wi-Fi instead of through the VPN, even when the address worked without Linker. Direct connections now follow the system's routes: with the system proxy, as for any other app; in **Enhanced mode**, through the interface the system routes the address to (the VPN's), never back into Linker. With the system proxy, that also means connections to your lines go through a full-tunnel VPN when one is on, as other apps' do.
+- **Internal names in Enhanced mode (#445):** names that go direct are now looked up as the system does. The hosts file comes first (`/etc/hosts`, Windows' `hosts`). Then come, on a Mac, the DNS servers a VPN sets for its internal domains (`scutil --dns`). Every other name goes to the network's DNS server, as before. On a Mac, this needs the updated **Linker Helper**: Linker asks for it when you turn **Enhanced mode** on, or choose **Update now** when it says **The Linker Helper is from an older version**.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.16_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.16_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_macos.dmg)
+- **安卓：** [`Linker_v0.7.16_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.16/Linker_v0.7.16_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.16_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.16_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.16_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.16_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.16_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.16_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.16_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修好了公司 VPN 后面的内网网站。
+
+- **通过 VPN 访问内网能连上了（#445）：** 开着 Tunnelblick、OpenVPN 或公司 VPN 客户端时，设为直连的内网地址（比如 `10.16.x.x`）通过 Linker 会超时，因为 Linker 把连接从 Wi-Fi 发出去，而不是走 VPN，即使不经过 Linker 能访问。现在直连跟随系统路由：系统代理模式下和其他 App 一样；「增强模式」下走系统给这个地址选的网卡（也就是 VPN 的），不会绕回 Linker 自己。系统代理模式下这也意味着：开着全局 VPN 时，连到线路的连接也会和其他 App 一样走 VPN。
+- **「增强模式」下的内网域名（#445）：** 直连的域名现在和系统一样解析：先查 hosts 文件（`/etc/hosts`、Windows 的 `hosts`），在 Mac 上再用 VPN 为内网域名设置的 DNS（`scutil --dns` 里能看到），其余域名和以前一样交给网络的 DNS。Mac 上需要更新「Linker Helper」：开启「增强模式」时 Linker 会提示，或者在提示「Linker Helper 是旧版本」时点「立即更新」。
+
+## v0.7.15
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.15_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.15/Linker_v0.7.15_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.15_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.15/Linker_v0.7.15_macos.dmg)
+- **Android:** [`Linker_v0.7.15_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.15/Linker_v0.7.15_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.15_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.15_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.15_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.15_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.15_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.15_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.15_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release stops the Windows app from running hidden PowerShell, which security software such as Huorong blocks or warns about.
+
+- **Windows: no more hidden PowerShell (V2EX):** Linker used a hidden PowerShell window to make its Start menu shortcut, to finish an in-app update and to read app icons, and security software blocked it or warned about Linker because of it. These now use Windows directly. Links in the app open with Windows' own handler, and uninstalling no longer starts `cmd.exe`. The update from v0.7.14 or older to this version still runs the old version's script once; updates after that start no script.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.15_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.15/Linker_v0.7.15_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.15_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.15/Linker_v0.7.15_macos.dmg)
+- **安卓：** [`Linker_v0.7.15_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.15/Linker_v0.7.15_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.15_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.15_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.15_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.15_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.15_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.15_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.15_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让 Windows 版不再调用隐藏的 PowerShell。火绒等安全软件会拦截它，或因此对 Linker 报警。
+
+- **Windows：不再调用隐藏的 PowerShell（V2EX）：** 以前 Linker 创建开始菜单快捷方式、完成应用内更新、读取 App 图标时，会在后台开一个隐藏的 PowerShell，会被安全软件拦截或报警。现在这些都直接调用 Windows 的接口。App 里的链接改用 Windows 自己的方式打开，卸载时也不再启动 `cmd.exe`。从 v0.7.14 或更早版本更新到这一版时，旧版本的脚本还会运行这一次；之后的更新不再运行任何脚本。
+
+## v0.7.14
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.14_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.14/Linker_v0.7.14_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.14_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.14/Linker_v0.7.14_macos.dmg)
+- **Android:** [`Linker_v0.7.14_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.14/Linker_v0.7.14_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.14_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.14_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.14_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.14_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.14_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.14_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.14_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes lines on a Tailscale network, long line names on Android, and more.
+
+- **Lines on your tailnet connect (V2EX):** a line whose server is a Tailscale address (`100.x.y.z`) could not connect, because Linker sent its connection out of the physical network instead of through Tailscale. It now goes through Tailscale, with the system proxy and in enhanced mode. Tailscale's own names (MagicDNS) still need a `dns.policy` entry, as before.
+- **Android: long line names show in full (V2EX):** on Lines, on the group pages and in Home's line card, a long name now wraps to two lines instead of being cut to the same "Japan Premiu…" for every line. The **Current** tag moved to the second row.
+- **Android: system apps in Per-app VPN (V2EX):** the app list has a **Show system apps** switch, for apps without an icon on the home screen such as Google Play services.
+- **Lines: why Test speed is grey:** while Linker is off, **Test speed** and **Check services** say why on hover, keyboard focus or tap, such as "Turn Linker on to test speed."
+- **Policy groups: long names no longer push Via off the table (V2EX):** in **All nodes**, a long line, server or subscription name ends in "…" (the full text on hover), and the **Via** menu and the buttons stay in view.
+- **Backup & restore** names every recovery point in your language, including those the **AI assistant** saves before a change.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.14_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.14/Linker_v0.7.14_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.14_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.14/Linker_v0.7.14_macos.dmg)
+- **安卓：** [`Linker_v0.7.14_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.14/Linker_v0.7.14_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.14_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.14_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.14_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.14_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.14_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.14_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.14_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修好了 Tailscale 网络里的线路、安卓上的长线路名，还有几处小问题。
+
+- **Tailscale 网络里的线路能连上了（V2EX）：** 服务器是 Tailscale 地址（`100.x.y.z`）的线路之前连不上，因为 Linker 把它的连接从物理网卡发出去，而不是走 Tailscale。现在会走 Tailscale，系统代理和增强模式下都可以。Tailscale 自己的域名（MagicDNS）和以前一样，仍需要在 `dns.policy` 里设置。
+- **安卓：长线路名能看全了（V2EX）：** 「线路」页、策略组页和首页的线路卡片里，名字太长时会换到第二行，不再都被截成一样的「Japan Premiu…」。「当前」标签挪到了第二行。
+- **安卓：「按应用 VPN」能选系统 App 了（V2EX）：** App 列表多了「显示系统 App」开关，可以选桌面上没有图标的 App，比如 Google Play 服务。
+- **「线路」页：说明测速为什么是灰的：** Linker 没开时，鼠标悬停、键盘选中或点一下「测速」「检测服务」，会说明原因，比如「请先开启 Linker 再测速。」
+- **「策略组」：长名字不再把「经由」挤出表格（V2EX）：** 「全部节点」里线路名、服务器或订阅名太长时以「…」结尾（鼠标悬停看全文），「经由」菜单和按钮一直显示。
+- **「配置备份」** 里每个恢复点的原因都用你选的语言显示了，包括「AI 助手」修改前保存的那些。
+
 ## v0.7.13
 
 **Downloads.**
