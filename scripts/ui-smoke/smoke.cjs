@@ -78,11 +78,13 @@ const slug = (s) => s.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLower
 // freePort finds a port for a program that starts later. Not one the
 // system picks (listen(0)): that comes from the range outgoing connections
 // use (32768 and up on Linux), so any connection could take it before the
-// program does ("address already in use").
+// program does ("address already in use"). And above the fixture lines'
+// ports (21000 to 26999, see lines()): a line on the same port as the first
+// two is the same line, and importing it would skip it.
 const givenPorts = new Set();
 async function freePort() {
   for (let i = 0; i < 100; i++) {
-    const port = 20000 + Math.floor(Math.random() * 12000);
+    const port = 27000 + Math.floor(Math.random() * 5000);
     if (givenPorts.has(port)) continue;
     givenPorts.add(port);
     const free = await new Promise((resolve) => {
@@ -93,7 +95,7 @@ async function freePort() {
     });
     if (free) return port;
   }
-  throw new Error("no free port between 20000 and 32000");
+  throw new Error("no free port between 27000 and 32000");
 }
 
 function listen(server) {
