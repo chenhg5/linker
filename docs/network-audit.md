@@ -146,8 +146,11 @@ directly (`dns.direct`, `dns.policy`), follow those routes (#445):
   connection is bound to the default interface as before. Answers are kept
   for two seconds.
 
-This applies to the DIRECT outbound and to `udp`, `tcp`, `tls` and `https`
-DNS servers without a detour. Lines (proxy servers) on a VPN are unchanged:
+This applies to the DIRECT outbound, to `udp`, `tcp`, `tls` and `https`
+DNS servers without a detour, and to the per-domain resolvers enhanced
+mode's `system` resolver asks on macOS (see the DNS section of
+[profile.md](profile.md#dns)): those it reads with `scutil --dns`, at most
+every ten seconds, and it never asks one at Linker's own TUN addresses. Lines (proxy servers) on a VPN are unchanged:
 in enhanced mode they stay bound to the default interface, except tailnet
 lines (below). The phone apps are unchanged (their VPN is the only one).
 In enhanced mode, connections an app makes to an address the VPN routes

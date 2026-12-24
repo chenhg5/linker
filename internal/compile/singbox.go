@@ -80,6 +80,11 @@ const TypeTailscaleDNS = core.TypeTailscaleDNS
 // when that does not answer in time, the others (core/singbox).
 const TypeDNSFallback = core.TypeDNSFallback
 
+// TypeDNSSystem is Linker's stand-in for the system resolver in enhanced
+// mode: the hosts file, the system's per-domain resolvers (a VPN's, on
+// macOS), then its upstream server (core/singbox).
+const TypeDNSSystem = core.TypeDNSSystem
+
 // FallbackDNS are the public DNS servers a DHCP server falls back to in
 // enhanced mode (core.FallbackDNS1 and 2).
 var FallbackDNS = []string{core.FallbackDNS1, core.FallbackDNS2}
@@ -98,6 +103,20 @@ func dhcpWithFallback(tag string) []any {
 		names = append(names, t)
 	}
 	return append(servers, obj{"type": TypeDNSFallback, "tag": tag, "servers": names})
+}
+
+// systemResolver stands in for the system resolver ("system") in enhanced
+// and gateway mode, where asking the system would loop through the TUN
+// interface: TypeDNSSystem under tag, answering from the hosts file and the
+// system's per-domain resolvers as the system would, with the network's
+// DNS server (dhcpWithFallback) behind it for every other name (#445).
+// With NoSystemDNS (an older Linker Helper) it is dhcpWithFallback alone.
+func (c *compiler) systemResolver(tag string) []any {
+	if c.opt.NoSystemDNS {
+		return dhcpWithFallback(tag)
+	}
+	up := tag + "-net"
+	return append(dhcpWithFallback(up), obj{"type": TypeDNSSystem, "tag": tag, "upstream": up})
 }
 
 const TypeTailscaleDirect = core.TypeTailscaleDirect
@@ -194,6 +213,11 @@ type Options struct {
 	// LANGateway, in enhanced mode on a computer, serves LAN devices that
 	// use this computer as their gateway (see LANGateway).
 	LANGateway *LANGateway
+	// NoSystemDNS leaves the hosts file and the system's per-domain
+	// resolvers out of enhanced mode's "system" resolver (it is the
+	// network's DNS server alone, as before), for a core that does not know
+	// TypeDNSSystem (an older Linker Helper).
+	NoSystemDNS bool
 	// NoUnboundDial leaves lines on the tailnet bound to the physical
 	// interface (with a warning), for a core that does not take a line
 	// binding the unspecified address (an older Linker Helper).
@@ -1395,7 +1419,7 @@ func (c *compiler) dns() (obj, error) {
 	}
 	servers := []any{ds}
 	if ds == nil {
-		servers = dhcpWithFallback(TagDNSDirect)
+		servers = c.systemResolver(TagDNSDirect)
 	}
 	if c.proxyServerDNS() {
 		if len(r.DNS.ProxyServer) > 1 {
@@ -1433,7 +1457,7 @@ func (c *compiler) dns() (obj, error) {
 			}
 		}
 		if dhcpRemote {
-			servers = append(servers, dhcpWithFallback(TagDNSRemote)...) // see the direct server
+			servers = append(servers, c.systemResolver(TagDNSRemote)...) // see the direct server
 		} else {
 			servers = append(servers, rs)
 		}

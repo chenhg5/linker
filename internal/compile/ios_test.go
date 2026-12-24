@@ -116,9 +116,10 @@ func TestIOSKeepsLocalDNS(t *testing.T) {
 		}
 		return ""
 	}
-	// The desktop asks the network's DHCP server, with public fallbacks
-	// (dhcpWithFallback, #290); the iPhone its system resolver.
-	if kind(desk) != TypeDNSFallback || kind(ios) != "local" {
+	// The desktop asks the hosts file and the system's per-domain
+	// resolvers, then the network's DHCP server with public fallbacks
+	// (systemResolver, #445, #290); the iPhone its system resolver.
+	if kind(desk) != TypeDNSSystem || kind(ios) != "local" {
 		t.Fatalf("desktop %q, iOS %q", kind(desk), kind(ios))
 	}
 }

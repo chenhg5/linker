@@ -315,6 +315,11 @@ func (c *Core) DNSHealth() (core.DNSHealth, error) {
 	if !ok {
 		return core.DNSHealth{}, nil
 	}
+	if s, ok := t.(*dnsSystem); ok {
+		if up := s.upstreamServer(); up != nil {
+			t = up // the network's server, behind the hosts file and VPN resolvers
+		}
+	}
 	if f, ok := t.(*dnsFallback); ok {
 		return f.health(), nil
 	}

@@ -104,7 +104,11 @@ forward, so `10.16.1.2` is reachable through `vpn0` only.
 
 In system-proxy mode and in enhanced mode, through the proxy port: DIRECT
 to `10.16.1.2`, to a `dns.hosts` name for it, to a `dns.policy` name whose
-server is behind the VPN, and to `198.51.100.7` by the default route. In
+server is behind the VPN, to a name only the system's hosts file has, and to
+`198.51.100.7` by the default route. For the hosts file the script puts a
+file of its own over `/etc/hosts`, which needs a mount namespace of its own
+(`unshare -n -m`, as `make tun-e2e` runs it; without one those checks are
+skipped). In
 enhanced mode also an app's own connections, captured by the TUN interface:
 to `198.51.100.7` (out `wan0`, no loop) and to `10.16.1.2`. It needs
 `unshare` and `nsenter` besides what `run.sh` needs.

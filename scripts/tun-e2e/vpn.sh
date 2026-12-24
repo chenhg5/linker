@@ -1,7 +1,7 @@
 #!/bin/sh
 # DIRECT through a VPN's routes (#445), end to end, on Linux.
 #
-#   sudo unshare -n sh scripts/tun-e2e/vpn.sh     # make tun-e2e runs it too
+#   sudo unshare -n -m sh scripts/tun-e2e/vpn.sh  # make tun-e2e runs it too
 #
 # This namespace plays a laptop on a corporate VPN. Two veth links lead
 # to two more namespaces:
@@ -17,7 +17,10 @@
 # is what #445 reported; one that follows the routes reaches it. Checked in
 # system-proxy mode (the proxy port) and in enhanced mode (the TUN, with
 # the core in a Linker Helper, as in run.sh), by an IP, by a dns.hosts
-# name and by a dns.policy name whose DNS server is behind the VPN.
+# name, by a dns.policy name whose DNS server is behind the VPN, and by a
+# name only the system's hosts file has (with a mount namespace of its own,
+# -m, the script puts its own file over /etc/hosts; without one those
+# checks are skipped).
 #
 # Environment: LINKER_BIN, TUN_E2E_DIR as for run.sh.
 set -u
@@ -81,13 +84,20 @@ PIDS="$PIDS $!"
 PIDS="$PIDS $!"
 nsenter -t "$CORP" -n python3 "$HERE/dnssrv.py" 10.16.1.53 53 corp.test 10.16.1.2 > /dev/null 2>&1 &
 PIDS="$PIDS $!"
-nsenter -t "$ISP" -n python3 "$HERE/dnssrv.py" 192.168.50.1 5353 real.test 127.0.0.1 > /dev/null 2>&1 &
-PIDS="$PIDS $!"
 sleep 1
 
 code() { curl -s -m 5 -o /dev/null -w "%{http_code}" "$@"; }
 [ "$(code http://10.16.1.2:18081/ok)" = 200 ] && ok "no Linker: the system reaches 10.16.1.2 through vpn0" || die "topology: 10.16.1.2 unreachable without Linker"
 [ "$(code --interface wan0 http://10.16.1.2:18081/ok)" != 200 ] && ok "bound to wan0, 10.16.1.2 is unreachable (the #445 failure)" || die "topology: 10.16.1.2 reachable over wan0"
+
+# The system's hosts file, as a VPN user may edit it (#445): only in a
+# mount namespace of our own, never the machine's.
+HOSTS=
+if [ "$(readlink /proc/self/ns/mnt)" != "$(readlink /proc/1/ns/mnt)" ]; then
+	printf '127.0.0.1 localhost\n10.16.1.2 hostsfile.corp.test\n' > "$T/hosts"
+	mount --bind "$T/hosts" /etc/hosts && HOSTS=1
+fi
+[ -n "$HOSTS" ] || echo "vpn-e2e: no mount namespace of its own (run under unshare -n -m): hosts-file checks skipped"
 
 "$BIN" helper run --label "$LABEL" --owner-uid 0 --owner-home "$T" > "$T/helper.log" 2>&1 &
 PIDS="$PIDS $!"
@@ -98,7 +108,7 @@ mode: rule
 listen: 127.0.0.1:27991
 tun: false
 dns:
-  direct: ["udp://192.168.50.1:5353"]
+  direct: [system]
   remote: []
   hosts:
     git.corp.test: 10.16.1.2
@@ -122,6 +132,10 @@ checks() {
 	[ "$(code $P http://git.corp.test:18081/ok)" = 200 ] && ok "$mode: a dns.hosts name for 10.16.1.2" || bad "$mode: dns.hosts name"
 	# shellcheck disable=SC2086
 	[ "$(code $P http://wiki.corp.test:18081/ok)" = 200 ] && ok "$mode: a dns.policy name, its DNS server behind the VPN" || bad "$mode: dns.policy name"
+	if [ -n "$HOSTS" ]; then
+		# shellcheck disable=SC2086
+		[ "$(code $P http://hostsfile.corp.test:18081/ok)" = 200 ] && ok "$mode: a name in the system's hosts file" || bad "$mode: hosts-file name"
+	fi
 	# shellcheck disable=SC2086
 	[ "$(code $P http://198.51.100.7:18082/ok)" = 200 ] && ok "$mode: DIRECT by the default route still works" || bad "$mode: DIRECT by the default route"
 }
