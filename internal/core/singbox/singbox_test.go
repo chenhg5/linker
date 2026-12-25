@@ -414,7 +414,9 @@ tun: true
 		y = strings.Replace(y, `direct: ["223.5.5.5"]`, `direct: [system]`, 1)
 		ab := compileProfile(t, y, compile.Options{Platform: compile.PlatformAndroid, Network: network, CacheFile: filepath.Join(t.TempDir(), "cache.db"),
 			RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
-		if !strings.Contains(string(ab), `"package_name"`) || !strings.Contains(string(ab), `"`+perApp+`_package"`) || strings.Contains(string(ab), `"type": "mixed"`) {
+		// The plain WireGuard lines run on the AmneziaWG endpoint, every
+		// setting off (compile.unbatchedWireGuard).
+		if !strings.Contains(string(ab), `"package_name"`) || !strings.Contains(string(ab), `"`+perApp+`_package"`) || strings.Contains(string(ab), `"type": "mixed"`) || !strings.Contains(string(ab), `"amnezia": {}`) {
 			t.Fatalf("Android %s profile:\n%s", perApp, ab)
 		}
 		if err := c.Check(ab); err != nil {

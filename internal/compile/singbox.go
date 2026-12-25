@@ -471,6 +471,9 @@ func (c *compiler) run() (*Result, error) {
 			if nc, err = NodeConfig(n); err != nil {
 				return nil, err
 			}
+			if c.opt.Platform == PlatformAndroid {
+				unbatchedWireGuard(nc.Endpoint)
+			}
 		}
 		for _, w := range nc.Warnings {
 			c.warn("node %q: %s", n.Name, w)
@@ -1848,6 +1851,29 @@ func wireGuardEndpoint(n node.Node) obj {
 		e["amnezia"] = amneziaOptions(a)
 	}
 	return e
+}
+
+// unbatchedWireGuard moves a plain WireGuard line to the AmneziaWG
+// endpoint with every AmneziaWG setting off, which is WireGuard on the
+// wire. sing-box's endpoint reads and writes UDP in batches of 128 on
+// Linux and Android, and two of its routines each keep a batch of 64 KB
+// buffers for as long as the line runs: about 16 MB per line, and every
+// line of the profile runs. The AmneziaWG endpoint's UDP goes one packet
+// at a time, about 1.5 MB per line. On iOS sing-box's batch is 1 and its
+// buffers 1700 bytes, and desktops have the memory, so this is for Android
+// only. A line with WARP's reserved bytes stays on sing-box's endpoint:
+// the AmneziaWG endpoint does not write them.
+func unbatchedWireGuard(e obj) {
+	if e == nil || e["type"] != "wireguard" {
+		return
+	}
+	for _, p := range e["peers"].([]any) {
+		if _, ok := p.(obj)["reserved"]; ok {
+			return
+		}
+	}
+	e["type"] = TypeAmneziaWG
+	e["amnezia"] = obj{}
 }
 
 // amneziaOptions are a line's AmneziaWG settings as the core's endpoint

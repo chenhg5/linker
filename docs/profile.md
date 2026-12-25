@@ -212,6 +212,8 @@ proxies:
         - {public_key: "...", reserved: [1, 2, 3]}
 ```
 
+On Android a WireGuard line without `reserved` runs on Linker's AmneziaWG endpoint with every AmneziaWG setting off, which is plain WireGuard on the wire. The core's own WireGuard reads and writes UDP in batches of 128 there and keeps about 16 MB of buffers per line, for every WireGuard line in the profile; the AmneziaWG endpoint sends one packet at a time and keeps about 1.5 MB. Lines with `reserved`, and every line on the desktop and iOS (where batches are already one packet of 1700 bytes), stay on the core's WireGuard.
+
 **AmneziaWG** is WireGuard with packets made to look like something else. A `wireguard` line becomes AmneziaWG with an `amnezia` block, whose settings must match the server's (they come from its `.conf`):
 
 ```yaml
