@@ -54,6 +54,15 @@ downloaded `Linker_v<version>_windows_amd64.exe` runs (#294):
   copy never replaces a good one) and the app starts again from that path.
   Started from an old update file in `%APPDATA%\linker\updates` or from
   `Downloads`, the same migration happens on that first start.
+  An installed copy that is newer is never replaced by an older one: a
+  desktop shortcut or taskbar pin that still starts the first download,
+  after in-app updates, starts the installed `Linker.exe` as it is. The
+  versions are compared by the `ProductVersion` in each file's version
+  resource, without running the installed copy. The first time that
+  happens Linker says so once, with the old copy's path, so the person can
+  pin Linker again from the Start menu. A Linker downloaded before this
+  check existed still copies itself over a newer install; delete that old
+  download or its shortcut once.
 - **Start menu**: a `Linker` shortcut in
   `%APPDATA%\Microsoft\Windows\Start Menu\Programs\Linker.lnk`, pointing
   at the fixed `Linker.exe`.

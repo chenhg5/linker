@@ -148,13 +148,17 @@ func run() error {
 	// Windows: the app lives at a fixed install location with a Start menu
 	// shortcut and an uninstall entry (#294). Started from a download or an
 	// old update file, it installs itself there and continues as that copy.
+	// A newer installed copy is started as it is, never downgraded.
 	if exe, err := os.Executable(); err == nil {
-		if to, err := ensureInstalled(exe, home, isPreview()); err != nil {
+		if to, older, err := ensureInstalled(exe, home, isPreview()); err != nil {
 			log.Printf("install: %v", err)
 		} else if to != "" {
 			if err := startInstalled(to); err != nil {
 				log.Printf("install: start installed Linker: %v", err)
 			} else {
+				if older {
+					noticeOlderCopy(home, exe)
+				}
 				return nil
 			}
 		}

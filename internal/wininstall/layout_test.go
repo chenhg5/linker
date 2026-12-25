@@ -132,3 +132,31 @@ func TestCLIVersionIsLinkers(t *testing.T) {
 		}
 	}
 }
+
+// TestChooseInstallStep: an executable started from outside the install
+// folder never replaces a newer installed copy (an old download that a
+// taskbar pin still starts), and replaces an older one as before.
+func TestChooseInstallStep(t *testing.T) {
+	cases := []struct {
+		running, installed string
+		want               installStep
+	}{
+		{"v0.7.18", "", stepCopy},               // not installed yet, or no version resource
+		{"v0.7.18", "v0.7.17", stepCopy},        // installed copy is older
+		{"v0.7.18", "v0.6.40", stepCopy},        // much older
+		{"v0.7.18", "v0.7.18", stepSame},        // same version: start it as it is
+		{"v0.7.17", "v0.7.18", stepNewer},       // installed copy is newer: never downgrade
+		{"v0.6.9", "v0.7.0", stepNewer},         // newer by minor
+		{"v0.7.18-rc.1", "v0.7.18", stepNewer},  // a test build before the installed release
+		{"v0.7.18", "v0.7.18-rc.1", stepCopy},   // the release replaces its test build
+		{"v0.7.18-2-gabc", "v0.7.18", stepCopy}, // a build after the release replaces it
+		{"dev", "v0.7.18", stepCopy},            // development build: as before
+		{"v0.7.18", "dev", stepCopy},            // installed development build
+		{"v0.7.18-2-gabc", "v0.7.18-2-gabc", stepSame},
+	}
+	for _, c := range cases {
+		if got := chooseInstallStep(c.running, c.installed); got != c.want {
+			t.Errorf("chooseInstallStep(%q, %q) = %d, want %d", c.running, c.installed, got, c.want)
+		}
+	}
+}

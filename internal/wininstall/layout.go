@@ -12,6 +12,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+
+	"github.com/chenhg5/linker/internal/update"
 )
 
 // AppName is the installed program's name: the install folder, the Start
@@ -40,6 +42,11 @@ type Layout struct {
 	noLogin bool
 	// tempDir, when set, stands in for the system's temporary folder.
 	tempDir string
+	// runningVersion, when set, stands in for this build's version.
+	runningVersion string
+	// readVersion, when set, stands in for reading the installed
+	// Linker.exe's version from its version resource.
+	readVersion func(path string) string
 }
 
 // DefaultLayout is the layout of the user running the app, whose data
@@ -103,6 +110,43 @@ func (l Layout) UninstallKey() string {
 // at.
 func (l Layout) CLIShim() string {
 	return filepath.Join(l.UserHome, ".local", "bin", "linker.exe")
+}
+
+// installStep is what a Linker started from outside the install folder
+// (a download, a pinned old copy) does with the installed Linker.exe.
+type installStep int
+
+const (
+	// stepCopy copies this executable over the installed one: there is
+	// none yet, it is older, or its version cannot be read.
+	stepCopy installStep = iota
+	// stepSame starts the installed copy as it is: it is this version.
+	stepSame
+	// stepNewer starts the installed copy as it is: it is newer than this
+	// executable, which must never downgrade it (an old download that a
+	// shortcut or taskbar pin still starts, after in-app updates).
+	stepNewer
+)
+
+// chooseInstallStep decides from this build's version (running) and the
+// installed copy's ("" when there is none or it has no readable version
+// resource) whether to copy this executable over it. Every installed
+// Linker since the fixed install (#294) carries its version resource, so
+// an unreadable one is not Linker's install and is replaced, as before.
+// The files' times say nothing: the copy is written at install time, so
+// it always looks newer than the download it came from. Builds without a
+// release version (development builds) copy as before, unless the
+// version strings are equal.
+func chooseInstallStep(running, installed string) installStep {
+	switch {
+	case installed == "":
+		return stepCopy
+	case running == installed:
+		return stepSame
+	case update.Newer(running, installed):
+		return stepNewer
+	}
+	return stepCopy
 }
 
 // SamePath reports whether a and b name the same file: on Windows paths
