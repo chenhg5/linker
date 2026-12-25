@@ -1,6 +1,7 @@
 package compile
 
 import (
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -497,5 +498,187 @@ func TestDNSRemoteDirect(t *testing.T) {
 	}
 	if rs := remoteDNS(t, m); rs["domain_resolver"] != TagDNSDirect {
 		t.Fatalf("its name is no longer resolved by the direct resolver: %v", rs)
+	}
+}
+
+func buildResult(t *testing.T, y string, opt Options) *Result {
+	t.Helper()
+	p, err := profile.Parse([]byte(y))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := p.Resolve(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	res, err := SingBox(r, opt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return res
+}
+
+func dnsServersByTag(t *testing.T, m map[string]any) map[string]map[string]any {
+	t.Helper()
+	out := map[string]map[string]any{}
+	for _, raw := range m["dns"].(map[string]any)["servers"].([]any) {
+		s := raw.(map[string]any)
+		out[s["tag"].(string)] = s
+	}
+	return out
+}
+
+func TestMultiServerDNSCompilation(t *testing.T) {
+	y := base + `
+dns:
+  direct: ["223.5.5.5", "udp://223.5.5.5", "https://dns.alidns.com/dns-query"]
+  remote: ["https://1.1.1.1/dns-query", "127.0.0.1:5335", "https://dns.google/dns-query"]
+  proxy_server: ["223.5.5.5", "https://doh.pub/dns-query"]
+rules:
+  - MATCH,Proxy
+`
+	res := buildResult(t, y, Options{})
+	for _, w := range res.Warnings {
+		if strings.Contains(w, "only the first server") {
+			t.Fatalf("unexpected legacy warning: %s", w)
+		}
+	}
+	var m map[string]any
+	if err := json.Unmarshal(res.JSON(), &m); err != nil {
+		t.Fatal(err)
+	}
+	sv := dnsServersByTag(t, m)
+
+	// dns.direct: deduped to 2 servers ("223.5.5.5" and "https://dns.alidns.com/dns-query").
+	d := sv[TagDNSDirect]
+	if d["type"] != TypeDNSFallback || d["mode"] != DNSFallbackModeSequential {
+		t.Fatalf("dns-direct: %v", d)
+	}
+	dSubs := d["servers"].([]any)
+	if len(dSubs) != 2 || dSubs[0] != "dns-direct-1" || dSubs[1] != "dns-direct-2" {
+		t.Fatalf("dns-direct sub-servers: %v", dSubs)
+	}
+	// Domain-based DoH in dns.direct points domain_resolver to IP sibling dns-direct-1.
+	if sv["dns-direct-2"]["domain_resolver"] != "dns-direct-1" {
+		t.Fatalf("dns-direct-2 domain_resolver = %v, want dns-direct-1", sv["dns-direct-2"]["domain_resolver"])
+	}
+
+	// dns.remote: per-server detour (skip loopback dns-remote-2), domain_resolver stays dns-direct.
+	rem := sv[TagDNSRemote]
+	if rem["type"] != TypeDNSFallback || rem["mode"] != DNSFallbackModeSequential {
+		t.Fatalf("dns-remote: %v", rem)
+	}
+	if sv["dns-remote-1"]["detour"] != "Proxy" {
+		t.Fatalf("dns-remote-1 detour = %v, want Proxy", sv["dns-remote-1"]["detour"])
+	}
+	if sv["dns-remote-2"]["detour"] != nil {
+		t.Fatalf("loopback dns-remote-2 must not have detour: %v", sv["dns-remote-2"])
+	}
+	if sv["dns-remote-3"]["detour"] != "Proxy" || sv["dns-remote-3"]["domain_resolver"] != TagDNSDirect {
+		t.Fatalf("dns-remote-3: %v", sv["dns-remote-3"])
+	}
+
+	// dns.proxy_server: domain_resolver stays dns-direct.
+	ps := sv[TagDNSProxyServer]
+	if ps["type"] != TypeDNSFallback || ps["mode"] != DNSFallbackModeSequential {
+		t.Fatalf("dns-proxy-server: %v", ps)
+	}
+	if sv["dns-proxy-server-2"]["domain_resolver"] != TagDNSDirect {
+		t.Fatalf("dns-proxy-server-2 domain_resolver = %v, want dns-direct", sv["dns-proxy-server-2"]["domain_resolver"])
+	}
+
+	// Older Helper (NoDNSFallbackMode) omits "mode".
+	old := build(t, y, Options{NoDNSFallbackMode: true})
+	oldSV := dnsServersByTag(t, old)
+	if oldSV[TagDNSDirect]["mode"] != nil || oldSV[TagDNSRemote]["mode"] != nil {
+		t.Fatalf("NoDNSFallbackMode should omit mode: direct=%v remote=%v", oldSV[TagDNSDirect], oldSV[TagDNSRemote])
+	}
+}
+
+func TestMultiServerDNSDedupToSingle(t *testing.T) {
+	y := base + `
+dns:
+  direct: ["223.5.5.5", "udp://223.5.5.5"]
+  proxy_server: ["system", "local"]
+tun: true
+rules:
+  - MATCH,Proxy
+`
+	m := build(t, y, Options{})
+	sv := dnsServersByTag(t, m)
+	if sv[TagDNSDirect]["type"] != "udp" {
+		t.Fatalf("deduped single direct server should not wrap in fallback: %v", sv[TagDNSDirect])
+	}
+	if sv[TagDNSProxyServer] != nil {
+		t.Fatalf("deduped sole system proxy_server in TUN mode should be skipped: %v", sv[TagDNSProxyServer])
+	}
+}
+
+func TestMultiServerDNSSystemAndAllDomainBootstrap(t *testing.T) {
+	// "system" mixed in multi-server list in desktop TUN mode wraps plain dhcp (no hardcoded 223.5.5.5/1.1.1.1).
+	y := base + `
+tun: true
+dns:
+  direct: ["system", "https://dns.alidns.com/dns-query"]
+  proxy_server: ["system", "223.5.5.5"]
+rules:
+  - MATCH,Proxy
+`
+	m := build(t, y, Options{})
+	sv := dnsServersByTag(t, m)
+	if sv["dns-direct-1"]["type"] != TypeDNSSystem || sv["dns-direct-1"]["upstream"] != "dns-direct-1-dhcp" {
+		t.Fatalf("mixed system in TUN should wrap plain dhcp: %v", sv["dns-direct-1"])
+	}
+	if sv["dns-direct-1-dhcp"]["type"] != "dhcp" {
+		t.Fatalf("expected plain dhcp upstream: %v", sv["dns-direct-1-dhcp"])
+	}
+	if sv["dns-direct-2"]["domain_resolver"] != "dns-direct-1" {
+		t.Fatalf("domain DoH should use system sibling as domain_resolver: %v", sv["dns-direct-2"])
+	}
+	if sv[TagDNSProxyServer] == nil || sv[TagDNSProxyServer]["type"] != TypeDNSFallback {
+		t.Fatalf("mixed system proxy_server in TUN should be created: %v", sv[TagDNSProxyServer])
+	}
+	// With NoSystemDNS, mixed system in TUN compiles as plain dhcp.
+	old := build(t, y, Options{NoSystemDNS: true})
+	oldSV := dnsServersByTag(t, old)
+	if oldSV["dns-direct-1"]["type"] != "dhcp" {
+		t.Fatalf("NoSystemDNS mixed system in TUN should be plain dhcp: %v", oldSV["dns-direct-1"])
+	}
+
+	// All domain-based dns.direct emits dns-direct-bootstrap.
+	allDomain := base + `
+dns:
+  direct: ["https://dns.alidns.com/dns-query", "https://doh.pub/dns-query"]
+rules:
+  - MATCH,Proxy
+`
+	dm := build(t, allDomain, Options{})
+	dsv := dnsServersByTag(t, dm)
+	if dsv["dns-direct-bootstrap"]["type"] != "local" {
+		t.Fatalf("expected local dns-direct-bootstrap: %v", dsv["dns-direct-bootstrap"])
+	}
+	if dsv["dns-direct-1"]["domain_resolver"] != "dns-direct-bootstrap" || dsv["dns-direct-2"]["domain_resolver"] != "dns-direct-bootstrap" {
+		t.Fatalf("all-domain direct servers should use dns-direct-bootstrap: %v %v", dsv["dns-direct-1"], dsv["dns-direct-2"])
+	}
+}
+
+func TestMultiServerDNSQuad100Caching(t *testing.T) {
+	y := base + `
+tun_preserve_tailscale: true
+dns:
+  direct: ["100.100.100.100", "223.5.5.5"]
+  remote: ["100.100.100.100", "https://1.1.1.1/dns-query"]
+rules:
+  - MATCH,Proxy
+`
+	m := build(t, y, Options{Platform: PlatformDarwin})
+	resolver := m["route"].(map[string]any)["default_domain_resolver"].(map[string]any)
+	if resolver["disable_cache"] != true || resolver["disable_optimistic_cache"] != true {
+		t.Fatalf("multi-server direct with Quad100 must bypass caching: %v", resolver)
+	}
+	dnsRules := m["dns"].(map[string]any)["rules"].([]any)
+	final := dnsRules[len(dnsRules)-1].(map[string]any)
+	if final["server"] != TagDNSRemote || final["disable_cache"] != true {
+		t.Fatalf("multi-server remote with Quad100 must bypass caching: %v", final)
 	}
 }

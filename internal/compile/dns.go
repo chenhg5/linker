@@ -289,6 +289,35 @@ func configureQuad100Caching(dns, route obj) {
 	if len(protected) == 0 {
 		return
 	}
+	// Propagate protected status up through TypeDNSSystem and TypeDNSFallback
+	// wrappers so multi-server lists containing Quad100 bypass DNS caching too.
+	for changed := true; changed; {
+		changed = false
+		for _, raw := range dns["servers"].([]any) {
+			server := raw.(obj)
+			tag := server["tag"]
+			if protected[tag] {
+				continue
+			}
+			switch server["type"] {
+			case TypeDNSSystem:
+				if protected[server["upstream"]] {
+					protected[tag] = true
+					changed = true
+				}
+			case TypeDNSFallback:
+				if subs, ok := server["servers"].([]string); ok {
+					for _, sub := range subs {
+						if protected[sub] {
+							protected[tag] = true
+							changed = true
+							break
+						}
+					}
+				}
+			}
+		}
+	}
 	disable := func(m obj) {
 		m["disable_cache"], m["disable_optimistic_cache"] = true, true
 	}

@@ -18,10 +18,14 @@ import (
 )
 
 // dnsFallbackOptions configure a linker-dns-fallback DNS server: Servers
-// are other DNS servers' tags, the first one first.
+// are other DNS servers' tags, the first one first. Mode is "" (default:
+// ask the first server, then all others in parallel) or "sequential"
+// (ordered step-by-step fallback with sticky failover and background
+// recovery probing of higher-priority servers).
 type dnsFallbackOptions struct {
 	Servers []string           `json:"servers"`
 	Delay   badoption.Duration `json:"delay,omitempty"`
+	Mode    string             `json:"mode,omitempty"`
 }
 
 // dnsFallbackDelay: how long the first server has before the others are
@@ -55,13 +59,15 @@ type dnsFallback struct {
 	logger log.ContextLogger
 	tags   []string
 	delay  time.Duration
+	mode   string
 
 	mu        sync.Mutex
 	servers   []adapter.DNSTransport
-	misses    int // first-server misses in a row
+	active    int // current primary index in sequential mode
+	misses    int // active-server misses in a row
 	failingAt time.Time
 	answers   atomic.Int64 // lookups a fallback server answered
-	probing   bool         // a background probe of the first server runs
+	probing   bool         // a background probe runs
 	probedAt  time.Time    // when the last one started
 }
 
@@ -70,6 +76,9 @@ var _ adapter.DNSTransport = (*dnsFallback)(nil)
 func newDNSFallback(ctx context.Context, logger log.ContextLogger, tag string, o dnsFallbackOptions) (adapter.DNSTransport, error) {
 	if len(o.Servers) < 2 {
 		return nil, errors.New("linker-dns-fallback needs a first server and at least one other")
+	}
+	if o.Mode != "" && o.Mode != core.DNSFallbackModeSequential {
+		return nil, errors.New("linker-dns-fallback: unknown mode " + o.Mode)
 	}
 	delay := time.Duration(o.Delay)
 	if delay <= 0 {
@@ -81,6 +90,7 @@ func newDNSFallback(ctx context.Context, logger log.ContextLogger, tag string, o
 		logger:           logger,
 		tags:             o.Servers,
 		delay:            delay,
+		mode:             o.Mode,
 	}, nil
 }
 
@@ -112,6 +122,8 @@ func (f *dnsFallback) Reset()       {}
 // result is one server's answer.
 type dnsResult struct {
 	first bool
+	idx   int
+	step  int
 	msg   *dns.Msg
 	err   error
 }
@@ -128,6 +140,9 @@ func (f *dnsFallback) Exchange(ctx context.Context, q *dns.Msg) (*dns.Msg, error
 	f.mu.Unlock()
 	if len(servers) == 0 {
 		return nil, errors.New("linker-dns-fallback: not started")
+	}
+	if f.mode == core.DNSFallbackModeSequential {
+		return f.exchangeSequential(ctx, servers, q)
 	}
 	if f.isFailing() {
 		f.probe(servers[0], q)
@@ -268,6 +283,166 @@ func (f *dnsFallback) ExchangeAsync(ctx context.Context, q *dns.Msg, callback fu
 	}()
 }
 
+// exchangeSequential asks servers in ordered rotation starting from f.active:
+// start, (start+1)%N, ..., (start+N-1)%N. Each server gets f.delay (or an
+// immediate failure) before the next server is launched; earlier in-flight
+// attempts can still win if they return a good answer first.
+func (f *dnsFallback) exchangeSequential(ctx context.Context, servers []adapter.DNSTransport, q *dns.Msg) (*dns.Msg, error) {
+	f.mu.Lock()
+	start := f.active
+	f.mu.Unlock()
+	if start > 0 {
+		f.probeHigher(servers, start, q)
+	}
+	n := len(servers)
+	order := make([]int, n)
+	for k := range n {
+		order[k] = (start + k) % n
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	results := make(chan dnsResult, n)
+	ask := func(step int) {
+		idx := order[step]
+		t := servers[idx]
+		go func() {
+			m, err := t.Exchange(ctx, q.Copy())
+			results <- dnsResult{idx: idx, step: step, msg: m, err: err}
+		}()
+	}
+	ask(0)
+	next, pending := 1, 1
+	timer := time.NewTimer(f.delay)
+	defer timer.Stop()
+	timerActive := true
+	stopTimer := func() {
+		if !timerActive {
+			return
+		}
+		if !timer.Stop() {
+			select {
+			case <-timer.C:
+			default:
+			}
+		}
+		timerActive = false
+	}
+	launchNext := func() {
+		if next >= n {
+			return
+		}
+		ask(next)
+		next++
+		pending++
+		if next < n {
+			timer.Reset(f.delay)
+			timerActive = true
+		}
+	}
+	var last dnsResult
+	for pending > 0 {
+		var tick <-chan time.Time
+		if timerActive {
+			tick = timer.C
+		}
+		select {
+		case <-tick:
+			timerActive = false
+			launchNext()
+		case r := <-results:
+			pending--
+			if good(r) {
+				f.noteSequential(start, r.idx)
+				return r.msg, nil
+			}
+			last = r
+			if next < n && (pending == 0 || r.step == next-1) {
+				stopTimer()
+				launchNext()
+			}
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if last.err != nil {
+		return nil, last.err
+	}
+	if last.msg == nil {
+		return nil, errors.New("linker-dns-fallback: no server answered")
+	}
+	return last.msg, nil
+}
+
+// noteSequential updates sticky failover state for sequential mode.
+func (f *dnsFallback) noteSequential(start, winner int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.active != start {
+		if winner == f.active {
+			f.misses = 0
+		}
+		return
+	}
+	if winner == f.active {
+		f.misses = 0
+		return
+	}
+	f.answers.Add(1)
+	f.misses++
+	if f.misses >= dnsFallbackFailing {
+		prev := f.active
+		f.active = winner
+		f.misses = 0
+		f.logger.Warn("dns: ", f.tags[prev], " is not answering; switching to ", f.tags[winner])
+	}
+}
+
+// probeHigher probes higher-priority servers 0..active-1 in priority order,
+// rate-limited to at most one probe in flight and once per dnsProbeEvery.
+// The first higher-priority server that returns a good answer becomes active.
+func (f *dnsFallback) probeHigher(servers []adapter.DNSTransport, active int, q *dns.Msg) {
+	f.mu.Lock()
+	if f.probing || time.Since(f.probedAt) < dnsProbeEvery {
+		f.mu.Unlock()
+		return
+	}
+	f.probing, f.probedAt = true, time.Now()
+	f.mu.Unlock()
+	q = q.Copy()
+	go func() {
+		defer func() {
+			f.mu.Lock()
+			f.probing = false
+			f.mu.Unlock()
+		}()
+		for i := range active {
+			if f.ctx.Err() != nil {
+				return
+			}
+			ctx, cancel := context.WithTimeout(f.ctx, dnsProbeTimeout)
+			m, err := servers[i].Exchange(ctx, q.Copy())
+			cancel()
+			if good(dnsResult{msg: m, err: err}) {
+				f.mu.Lock()
+				if i < f.active {
+					f.logger.Info("dns: ", f.tags[i], " answers again; switching back from ", f.tags[f.active])
+					f.active = i
+					f.misses = 0
+				}
+				f.mu.Unlock()
+				return
+			}
+		}
+	}()
+}
+
+// isDHCPFallback reports whether this fallback is enhanced mode's DHCP
+// primary + public backup chain (as opposed to user-configured multi-server
+// fallback).
+func (f *dnsFallback) isDHCPFallback() bool {
+	return f.mode == "" && len(f.tags) > 0 && strings.HasSuffix(f.tags[0], "-dhcp")
+}
+
 // note records who answered: the first server (it is fine again) or not.
 func (f *dnsFallback) note(first bool) {
 	f.mu.Lock()
@@ -287,7 +462,11 @@ func (f *dnsFallback) note(first bool) {
 		// format.ToString, which panics on a type it does not know (a
 		// []string here crashed the Linker Helper whenever the network's
 		// DNS server stopped answering: a network change, a wake).
-		f.logger.Warn("dns: ", f.tags[0], " (the network's DNS server) is not answering; using ", strings.Join(f.tags[1:], ", "))
+		if f.isDHCPFallback() {
+			f.logger.Warn("dns: ", f.tags[0], " (the network's DNS server) is not answering; using ", strings.Join(f.tags[1:], ", "))
+		} else {
+			f.logger.Warn("dns: ", f.tags[0], " is not answering; using ", strings.Join(f.tags[1:], ", "))
+		}
 	}
 }
 
@@ -320,7 +499,7 @@ func (c *Core) DNSHealth() (core.DNSHealth, error) {
 			t = up // the network's server, behind the hosts file and VPN resolvers
 		}
 	}
-	if f, ok := t.(*dnsFallback); ok {
+	if f, ok := t.(*dnsFallback); ok && f.isDHCPFallback() {
 		return f.health(), nil
 	}
 	return core.DNSHealth{}, nil

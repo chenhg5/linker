@@ -304,6 +304,17 @@ overrides:
 	if !strings.Contains(string(lb), `"server_port": 5335`) {
 		t.Fatalf("direct remote DNS not compiled:\n%s", lb)
 	}
+	// Multi-server ordered sequential fallback DNS, through the real core and Helper policy.
+	multiDNS := strings.Replace(tun, `direct: [system]`, `direct: [system, "https://dns.alidns.com/dns-query"]`, 1)
+	multiDNS = strings.Replace(multiDNS, `remote: ["https://dns.google/dns-query"]`, `remote: ["https://1.1.1.1/dns-query", "https://dns.google/dns-query"]`, 1)
+	mb := compileProfile(t, multiDNS, compile.Options{Network: network, TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
+	if err := c.Check(mb); err != nil {
+		t.Fatalf("multi-server DNS profile: %v\n%s", err, mb)
+	}
+	if !strings.Contains(string(mb), `"mode": "sequential"`) {
+		t.Fatalf("multi-server DNS profile missing sequential mode:\n%s", mb)
+	}
+	checkHelper(mb)
 	// The DHCP server has public fallbacks (#290), here for the direct
 	// server and dns.policy's "system" entry, through the real core.
 	if strings.Count(string(tb), `"type": "`+compile.TypeDNSFallback+`"`) < 2 {

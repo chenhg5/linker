@@ -111,3 +111,36 @@ func TestExplainDNSRemoteDirect(t *testing.T) {
 		}
 	}
 }
+
+func TestExplainDNSMultiServer(t *testing.T) {
+	y := strings.Replace(dnsBase,
+		"  remote: [https://1.1.1.1/dns-query]\n  direct: [223.5.5.5]",
+		"  remote: [127.0.0.1:5335, https://1.1.1.1/dns-query, https://8.8.8.8/dns-query]\n  direct: [223.5.5.5, udp://223.5.5.5, 119.29.29.29]", 1)
+	r := resolved(t, y)
+	ex, err := ExplainDNS(r, "www.example.org", "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ex.Address != "223.5.5.5 (fallback: 119.29.29.29)" {
+		t.Fatalf("direct multi address = %q", ex.Address)
+	}
+	ex, err = ExplainDNS(r, "other.test", "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ex.Address != "127.0.0.1:5335 (fallback: https://1.1.1.1/dns-query, https://8.8.8.8/dns-query)" || ex.Via != "Proxy" {
+		t.Fatalf("remote multi = %+v, want via Proxy", ex)
+	}
+
+	// All-local/loopback remote servers: via is empty.
+	yLocal := strings.Replace(dnsBase,
+		"  remote: [https://1.1.1.1/dns-query]",
+		"  remote: [127.0.0.1:5335, system]", 1)
+	ex, err = ExplainDNS(resolved(t, yLocal), "other.test", "A")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ex.Address != "127.0.0.1:5335 (fallback: system)" || ex.Via != "" {
+		t.Fatalf("remote all-local multi = %+v, want empty via", ex)
+	}
+}

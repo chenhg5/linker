@@ -36,6 +36,9 @@ const (
 	// TypeDNSFallback asks its first server, and its other servers when the
 	// first does not answer in time (core/singbox dnsfallback.go).
 	TypeDNSFallback = "linker-dns-fallback"
+	// DNSFallbackModeSequential is TypeDNSFallback's ordered sequential
+	// fallback mode (as opposed to the default parallel backup race).
+	DNSFallbackModeSequential = "sequential"
 	// TypeDNSSystem answers from the hosts file, then from the per-domain
 	// resolvers the system has (on macOS, a VPN's), then asks its upstream
 	// server (core/singbox dnssystem.go). Enhanced mode's direct resolver.
@@ -78,8 +81,11 @@ const FeatureUnboundDial = "unbound_dial"
 // FeatureSystemDNS: the Helper takes TypeDNSSystem DNS servers.
 const FeatureSystemDNS = "system_dns"
 
+// FeatureDNSFallbackMode: the Helper takes the "mode" field on TypeDNSFallback.
+const FeatureDNSFallbackMode = "dns_fallback_mode"
+
 // HelperFeatures are the features of this build's Helper.
-var HelperFeatures = []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial, FeatureSystemDNS}
+var HelperFeatures = []string{FeatureLimits, FeatureDeviceMAC, FeatureUnboundDial, FeatureSystemDNS, FeatureDNSFallbackMode}
 
 // Limit is a listener's speed limit in bytes per second, each direction
 // shared by all its connections (TCP and UDP); 0 is none. Down is toward
