@@ -549,6 +549,39 @@ async function sweep(browser, base, theme, width, shots) {
       if (await subscription.locator("input").first().inputValue() !== "http://127.0.0.1:18081/subscription") throw new Error("subscription shortcut lost the pasted URL");
       await subscription.getByRole("button", { name: "Close", exact: true }).click();
     });
+    current = "Skipped lines";
+    await step(page, problems, shots, `Skipped lines say why (${theme}, ${width})`, async () => {
+      await page.goto(`${base}/#locations`);
+      await page.reload();
+      await page.getByRole("button", { name: "Add", exact: true }).click();
+      const dialog = page.getByRole("dialog");
+      const uuid = "8d5b1f3e-2c4a-4f1b-9e7d-6a0c3b2e1f00";
+      const apply = dialog.getByRole("button", { name: "Import", exact: true });
+      // Only XHTTP lines: the preview names each, in the app's words, and
+      // never shows the link (the rest of it is the UUID).
+      await dialog.locator("textarea").fill(`vless://${uuid}@ru.example.com:443?type=xhttp&security=reality#RU XHTTP\nvless://${uuid}@nl.example.com:443?type=xhttp`);
+      await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+      await dialog.getByText("RU XHTTP uses the XHTTP transport, which Linker can't connect with yet.", { exact: true }).waitFor();
+      await dialog.getByText("vless line to nl.example.com:443 uses the XHTTP transport, which Linker can't connect with yet.", { exact: true }).waitFor();
+      // What the dialog shows, the pasted text in the box aside.
+      const shown = await dialog.evaluate((d) => { const c = d.cloneNode(true); c.querySelectorAll("textarea").forEach((t) => t.remove()); return c.textContent; });
+      if (shown.includes(uuid.slice(0, 8))) throw new Error("the import preview shows a UUID");
+      if (await apply.isEnabled()) throw new Error("import enabled with nothing to import");
+      await page.screenshot({ path: path.join(shots, `skipped-xhttp-${theme}-${width}.png`) });
+      // An AmneziaWG configuration file.
+      const awg = "[Interface]\nPrivateKey = YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=\nAddress = 10.8.0.2/32\nJc = 4\nJmin = 40\nJmax = 70\nS1 = 15\nS2 = 68\nH1 = 1020\nH2 = 2020\nH3 = 3020\nH4 = 4020\n\n[Peer]\nPublicKey = YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=\nAllowedIPs = 0.0.0.0/0\nEndpoint = awg.example.com:51820\n";
+      await dialog.locator("textarea").fill(awg);
+      await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+      await dialog.getByText("This is an AmneziaWG configuration (awg.example.com:51820). Linker can't connect with AmneziaWG yet; plain WireGuard and VLESS lines work.", { exact: true }).waitFor();
+      if (await apply.isEnabled()) throw new Error("import enabled for an AmneziaWG configuration");
+      await page.screenshot({ path: path.join(shots, `skipped-awg-${theme}-${width}.png`) });
+      // The same file as plain WireGuard imports as one line.
+      await dialog.locator("textarea").fill(awg.replace(/^(Jc|Jmin|Jmax|S1|S2|H1|H2|H3|H4) = .*\n/gm, ""));
+      await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+      await dialog.getByText("1 line (WireGuard configuration)", { exact: true }).waitFor();
+      if (!(await apply.isEnabled())) throw new Error("a WireGuard configuration cannot be imported");
+      await dialog.getByRole("button", { name: "Close", exact: true }).click();
+    });
     current = "Migration preview";
     await step(page, problems, shots, `Migration preview (${theme}, ${width})`, async () => {
       await page.goto(`${base}/#backups`);
