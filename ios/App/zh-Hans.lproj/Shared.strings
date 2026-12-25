@@ -328,8 +328,9 @@
 "imp.replace" = "已识别 {format} 配置。请先预览：导入会替换线路、策略组和规则，并保存恢复点。";
 "imp.skipped" = "跳过 {item}：{reason}";
 "imp.title" = "添加线路";
-"imp.why.amnezia_key" = "{item}：Linker 无法读取 Amnezia 应用的密钥（vpn://）。请向服务商索取 VLESS 链接或 WireGuard 配置。";
+"imp.why.amnezia_key" = "{item}：Linker 无法读取 Amnezia 应用的密钥（vpn://）。请在 Amnezia 应用中把连接分享为 AmneziaWG 配置文件（.conf），再导入该文件。";
 "imp.why.amneziawg" = "{item} 是 AmneziaWG 线路，Linker 暂时无法连接。普通 WireGuard 和 VLESS 线路可以使用。";
+"imp.why.amneziawg_15" = "{item} 使用了 AmneziaWG 1.5 的设置（J1–J3、Itime），后续版本已不再支持。请索取 AmneziaWG 2.0 或更新版本的配置。";
 "imp.why.amneziawg_conf" = "这是 AmneziaWG 配置（{item}）。Linker 暂时无法连接 AmneziaWG；普通 WireGuard 和 VLESS 线路可以使用。";
 "imp.why.xhttp" = "{item} 使用 XHTTP 传输，Linker 暂时无法连接。";
 "loc.add" = "添加";

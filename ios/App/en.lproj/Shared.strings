@@ -328,8 +328,9 @@
 "imp.replace" = "Detected {format} configuration. Preview first: importing replaces lines, groups and rules, and saves a recovery point.";
 "imp.skipped" = "skipped {item}: {reason}";
 "imp.title" = "Add lines";
-"imp.why.amnezia_key" = "{item}: Linker can't read Amnezia app keys (vpn://). Ask your provider for a VLESS link or a WireGuard configuration instead.";
+"imp.why.amnezia_key" = "{item}: Linker can't read Amnezia app keys (vpn://). In the Amnezia app, share the connection as an AmneziaWG configuration file (.conf) and import that.";
 "imp.why.amneziawg" = "{item} is an AmneziaWG line, which Linker can't connect with yet. Plain WireGuard and VLESS lines work.";
+"imp.why.amneziawg_15" = "{item} uses AmneziaWG 1.5 settings (J1–J3, Itime) that later versions dropped. Ask for an AmneziaWG 2.0 or newer configuration.";
 "imp.why.amneziawg_conf" = "This is an AmneziaWG configuration ({item}). Linker can't connect with AmneziaWG yet; plain WireGuard and VLESS lines work.";
 "imp.why.xhttp" = "{item} uses the XHTTP transport, which Linker can't connect with yet.";
 "loc.add" = "Add";

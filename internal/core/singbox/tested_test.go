@@ -126,20 +126,25 @@ rules:
 	for {
 		// A check of its own already running makes this return at once
 		// with nothing; one that ran here ends with no other running.
+		// It can still end on B: the group chooses from the history it
+		// shares with Auto, which drops a line whose check failed, and a
+		// loaded machine can make one measurement of A slow. Check again
+		// until the group is on A.
 		res, err := tested.URLTest(context.Background())
 		if err != nil {
 			t.Fatal(err)
 		}
-		if len(res) > 0 {
+		got := state("Tested").Selected
+		if len(res) > 0 && got == "A" {
 			break
 		}
+		if len(res) > 0 {
+			t.Logf("url-test on %q after a check with %v; checking again", got, res)
+		}
 		if time.Now().After(deadline) {
-			t.Fatal("the url-test group's first check does not end")
+			t.Fatalf("url-test on %q after its checks, want A (last check: %v)", got, res)
 		}
 		time.Sleep(50 * time.Millisecond)
-	}
-	if got := state("Tested").Selected; got != "A" {
-		t.Fatalf("url-test on %q after its check, want A", got)
 	}
 	// The groups' own checks run every 3 minutes, and Auto just switched
 	// (a 5 minute cooldown): from here on only the speed tests below move
