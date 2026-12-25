@@ -612,7 +612,7 @@ function GroupCard({
   };
   return (
     <section className="card p-4" data-group={g.name}>
-      <div className={`flex items-start gap-3 ${folded ? "" : "mb-3"}`}>
+      <div className={`flex flex-wrap items-start gap-x-3 gap-y-2 ${folded ? "" : "mb-3"}`}>
         <button
           className="btn-icon -ml-1.5 -mt-0.5"
           aria-expanded={!folded}
@@ -623,7 +623,7 @@ function GroupCard({
         >
           <ChevronDown size={15} className={`transition-transform ${folded ? "-rotate-90" : ""}`} />
         </button>
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[9rem] flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-2">
             <h2 className="text-[14px] font-semibold">{g.name}</h2>
             <span className="rounded bg-fg/5 px-1.5 py-px text-[10px] text-muted">

@@ -64,6 +64,7 @@ function ago(iso: string | undefined, lang: Lang) {
   const h = Math.round(m / 60);
   if (lang === "zh") return m < 1 ? "刚刚" : m < 60 ? `${m} 分钟前` : h < 48 ? `${h} 小时前` : `${Math.round(h / 24)} 天前`;
   if (lang === "zh-TW") return m < 1 ? "剛剛" : m < 60 ? `${m} 分鐘前` : h < 48 ? `${h} 小時前` : `${Math.round(h / 24)} 天前`;
+  if (lang === "ru") return m < 1 ? "только что" : m < 60 ? `${m} мин назад` : h < 48 ? `${h} ч назад` : `${Math.round(h / 24)} дн. назад`;
   return m < 1 ? "just now" : m < 60 ? `${m} min ago` : h < 48 ? `${h} h ago` : `${Math.round(h / 24)} days ago`;
 }
 
@@ -135,6 +136,7 @@ export default function Sites() {
     if (kind === "ads")
       return (
         <RouteControl
+          wrap
           route={r.route}
           countries={[]}
           lines={[]}
@@ -147,6 +149,7 @@ export default function Sites() {
       );
     return (
       <RouteControl
+        wrap
         route={r.route}
         countries={countries}
         lines={lines}

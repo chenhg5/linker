@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { CircleAlert, CircleCheck, CircleX, Loader2, Route } from "lucide-react";
 import { api, type RouteCheck as Result, type RouteCheckResult } from "../api";
-import { useT } from "../i18n";
+import { dateLocale, useT } from "../i18n";
 import { useToast } from "./ui";
 
 const order = ["china", "global", "ai"] as const;
@@ -9,7 +9,7 @@ const order = ["china", "global", "ai"] as const;
 /** Sites › "Where sites go now": visits a few sites through Linker as it
  * runs and shows the rule and line each really used. Only when asked. */
 export function RouteCheckCard({ running }: { running: boolean }) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const toast = useToast();
   const [data, setData] = useState<Result>();
   const [busy, setBusy] = useState(false);
@@ -57,7 +57,7 @@ export function RouteCheckCard({ running }: { running: boolean }) {
             );
           })}
           <p className="px-5 py-2.5 text-[12px] leading-relaxed text-muted">
-            {data?.checked_at && t("rcheck.checkedAt", { when: new Date(data.checked_at).toLocaleTimeString() }) + " "}
+            {data?.checked_at && t("rcheck.checkedAt", { when: new Date(data.checked_at).toLocaleTimeString(dateLocale(lang)) }) + " "}
             {t("rcheck.limit")}
           </p>
         </div>

@@ -48,7 +48,8 @@ export function Segmented<T extends string>({
   disabled?: boolean;
 }) {
   return (
-    <div className={`inline-flex rounded-lg bg-fg/[0.06] p-0.5 ${disabled ? "opacity-70" : ""}`} aria-busy={disabled || undefined}>
+    // Longer words (Russian) take a second row rather than being cut off.
+    <div className={`inline-flex min-w-0 max-w-full flex-wrap rounded-lg bg-fg/[0.06] p-0.5 ${disabled ? "opacity-70" : ""}`} aria-busy={disabled || undefined}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -129,7 +130,7 @@ export function PageHeader({ title, subtitle, children }: { title: string; subti
         <h1 className="truncate text-[24px] font-semibold tracking-tight">{title}</h1>
         {subtitle && <p className="mt-1 line-clamp-2 text-[13px] text-muted">{subtitle}</p>}
       </div>
-      <div className="no-drag flex items-center gap-2">{children}</div>
+      <div className="no-drag flex flex-wrap items-center gap-2">{children}</div>
     </div>
   );
 }

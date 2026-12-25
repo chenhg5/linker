@@ -21,6 +21,12 @@ func TestDetect(t *testing.T) {
 		{[]string{"zh"}, Zh},
 		{[]string{"en-US", "zh-TW"}, En},
 		{[]string{"ja-JP", "zh-TW", "en"}, ZhTW}, // the first English or Chinese decides
+		{[]string{"ru-RU", "en-US"}, Ru},
+		{[]string{"ru_RU.UTF-8"}, Ru},
+		{[]string{"ru"}, Ru},
+		{[]string{"en-US", "ru-RU"}, En},
+		{[]string{"uk-UA", "ru-RU", "en"}, Ru},
+		{[]string{"rue"}, En},
 		{[]string{"fr-FR", "de"}, En},
 		{[]string{"C.UTF-8"}, En},
 		{[]string{"zhx"}, En},
@@ -32,7 +38,7 @@ func TestDetect(t *testing.T) {
 }
 
 func TestPick(t *testing.T) {
-	if Pick(En, "a", "b", "c") != "a" || Pick(Zh, "a", "b", "c") != "b" || Pick(ZhTW, "a", "b", "c") != "c" {
+	if Pick(En, "a", "b", "c", "d") != "a" || Pick(Zh, "a", "b", "c", "d") != "b" || Pick(ZhTW, "a", "b", "c", "d") != "c" || Pick(Ru, "a", "b", "c", "d") != "d" {
 		t.Fatal("Pick chose the wrong text")
 	}
 }

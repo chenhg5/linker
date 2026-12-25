@@ -462,7 +462,7 @@ export function ReleaseNotesDialog() {
 // notesFor keeps the reader's language: release notes hold English, then
 // Chinese after a **中文** line, and may add Traditional Chinese after a
 // **繁體中文** line (without one, Traditional readers get the Chinese
-// part). The download list is left out.
+// part); everyone else reads the English. The download list is left out.
 export function notesFor(notes: string | undefined, lang: string): string {
   const parts: Record<string, string> = {};
   let key = "en";
