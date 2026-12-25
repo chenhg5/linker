@@ -59,7 +59,9 @@ func boxContext(ctx context.Context, localDNS LocalDNS) context.Context {
 				return newLocalDNS(ctx, logger, tag, options, localDNS)
 			})
 	}
-	return box.Context(ctx, include.InboundRegistry(), outbounds, include.EndpointRegistry(),
+	endpoints := include.EndpointRegistry()
+	registerAmneziaWG(endpoints)
+	return box.Context(ctx, include.InboundRegistry(), outbounds, endpoints,
 		dnsTransports, include.ServiceRegistry(), include.CertificateProviderRegistry())
 }
 

@@ -29,9 +29,11 @@ const (
 
 	// Linker's own sing-box outbound types, which only the embedded core
 	// registers.
-	TypeLoadBalance  = "linker-load-balance"
-	TypeFallback     = "linker-fallback"
-	TypeSmart        = "linker-smart"
+	TypeLoadBalance = "linker-load-balance"
+	TypeFallback    = "linker-fallback"
+	TypeSmart       = "linker-smart"
+	// TypeAmneziaWG is Linker's AmneziaWG endpoint (core/singbox/amneziawg.go).
+	TypeAmneziaWG    = "linker-amneziawg"
 	TypeTailscaleDNS = "linker-tailscale-dns"
 	// TypeDNSFallback asks its first server, and its other servers when the
 	// first does not answer in time (core/singbox dnsfallback.go).
