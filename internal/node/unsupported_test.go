@@ -11,10 +11,16 @@ func TestSkippedLinksNeverShowTheLink(t *testing.T) {
 	const uuid = "8d5b1f3e-2c4a-4f1b-9e7d-6a0c3b2e1f00"
 	vmessJSON := base64.StdEncoding.EncodeToString([]byte(`{"v":"2","add":"vm.example.com","port":"443","id":"` + uuid + `","net":"xhttp"}`))
 	ssLegacy := base64.StdEncoding.EncodeToString([]byte("aes-256-gcm:" + uuid)) // no @host: refused
+	// XHTTP is skipped for Trojan and VMess in every build; for VLESS only
+	// in builds without with_xhttp.
+	xhttpType := "trojan"
+	if !XHTTPBuilt {
+		xhttpType = "vless"
+	}
 	for _, c := range []struct{ link, want, code string }{
-		{"vless://" + uuid + "@ru.example.com:443?type=xhttp&security=reality&pbk=AAAA#RU%20XHTTP", "RU XHTTP", SkipXHTTP},
-		{"vless://" + uuid + "@ru.example.com:443?type=splithttp", "vless line to ru.example.com:443", SkipXHTTP},
-		{"vless://" + uuid + "@[2001:db8::1]:443?type=xhttp", "vless line to [2001:db8::1]:443", SkipXHTTP},
+		{xhttpType + "://" + uuid + "@ru.example.com:443?type=xhttp&security=reality&pbk=AAAA#RU%20XHTTP", "RU XHTTP", SkipXHTTP},
+		{xhttpType + "://" + uuid + "@ru.example.com:443?type=splithttp", xhttpType + " line to ru.example.com:443", SkipXHTTP},
+		{xhttpType + "://" + uuid + "@[2001:db8::1]:443?type=xhttp", xhttpType + " line to [2001:db8::1]:443", SkipXHTTP},
 		{"vmess://" + vmessJSON, "vmess line to vm.example.com:443", SkipXHTTP},
 		{"ss://" + ssLegacy, "ss line 1", ""},
 		{"vpn://" + base64.RawURLEncoding.EncodeToString([]byte(uuid+uuid)), "Amnezia key (line 1)", SkipAmneziaKey},
