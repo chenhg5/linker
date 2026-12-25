@@ -573,6 +573,12 @@ type SubscriptionInfo struct {
 	// SuggestedInterval is the provider's update interval
 	// (profile-update-interval), e.g. "24h0m0s".
 	SuggestedInterval string `json:"suggested_interval,omitempty"`
+	// UpdateViaNote: the subscription updates through the system proxy
+	// (update_via system_proxy), but its last update went automatically,
+	// because the system proxy is Linker itself ("linker"), none is set
+	// ("none"), it is only an automatic configuration ("pac"), or the
+	// setting could not be read ("unreadable").
+	UpdateViaNote string `json:"update_via_note,omitempty"`
 }
 
 // SubscriptionSet is POST /v1/subscriptions/set (and, without saving,
@@ -592,6 +598,8 @@ type SubscriptionSet struct {
 	Flag     *bool                 `json:"flag,omitempty"`
 	// UserAgent sent when downloading it; "" goes back to Linker's.
 	UserAgent *string `json:"user_agent,omitempty"`
+	// UpdateVia: "" (automatic) or "system_proxy" (Subscription.UpdateVia).
+	UpdateVia *string `json:"update_via,omitempty"`
 	DryRun    bool    `json:"dry_run,omitempty"`
 }
 

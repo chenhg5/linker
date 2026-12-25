@@ -151,12 +151,13 @@ export function AddSubscriptionDialog({ onClose, onDone, initialURL = "" }: { on
   const [busy, setBusy] = useState(false);
   // Optional, folded: for a provider that answers only some clients.
   const [ua, setUA] = useState("");
+  const [via, setVia] = useState("");
   const [more, setMore] = useState(false);
   const submit = async () => {
     setBusy(true);
     try {
       const n = name.trim() || fallback;
-      const ch = await api.addSubscription({ name: n, url: url.trim(), group, interval: "12h", user_agent: ua.trim() || undefined });
+      const ch = await api.addSubscription({ name: n, url: url.trim(), group, interval: "12h", user_agent: ua.trim() || undefined, update_via: via || undefined });
       await refresh();
       toast.ok(ch.selected ? t("sub.addedSelected", { name: n, line: lineName(status, ch.selected.member, t("home.auto")) }) : t("sub.addedToast", { name: n }));
       onDone();
@@ -196,6 +197,14 @@ export function AddSubscriptionDialog({ onClose, onDone, initialURL = "" }: { on
             <span className="label">{t("subEdit.ua")}</span>
             <input className="field mt-1 w-full font-mono text-[12px]" data-sub-add-ua placeholder={t("subEdit.uaHint")} value={ua} maxLength={256} spellCheck={false} onChange={(e) => setUA(e.target.value)} />
             <span className="mt-1 block text-[11px] text-muted">{t("subEdit.uaNote")}</span>
+          </label>
+          <label className="mt-3 block">
+            <span className="label">{t("subEdit.via")}</span>
+            <select className="field mt-1 block w-56" data-sub-add-via value={via} onChange={(e) => setVia(e.target.value)}>
+              <option value="">{t("subEdit.viaAuto")}</option>
+              <option value="system_proxy">{t("subEdit.viaSystem")}</option>
+            </select>
+            <span className="mt-1 block text-[11px] text-muted">{t("subEdit.viaNote")}</span>
           </label>
         </details>
       </div>

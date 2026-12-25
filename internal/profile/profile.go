@@ -258,6 +258,25 @@ type Subscription struct {
 	// that answer only some clients. Empty: Linker's own, which asks for
 	// Clash YAML (DefaultUserAgent in the daemon).
 	UserAgent string `yaml:"user_agent,omitempty" json:"user_agent,omitempty"`
+	// UpdateVia is how the subscription is downloaded: UpdateViaAuto
+	// (directly, then through Linker while it runs) or
+	// UpdateViaSystemProxy (through the operating system's proxy setting
+	// when it is not Linker itself; otherwise as UpdateViaAuto).
+	UpdateVia string `yaml:"update_via,omitempty" json:"update_via,omitempty"`
+}
+
+// A subscription's UpdateVia.
+const (
+	UpdateViaAuto        = ""
+	UpdateViaSystemProxy = "system_proxy"
+)
+
+// CheckUpdateVia is nil for the values of Subscription.UpdateVia.
+func CheckUpdateVia(v string) error {
+	if v != UpdateViaAuto && v != UpdateViaSystemProxy {
+		return fmt.Errorf("update_via %q: use system_proxy, or leave it out for automatic", v)
+	}
+	return nil
 }
 
 // MaxUserAgent bounds a subscription's User-Agent.
@@ -804,6 +823,9 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		}
 		subNames[s.Name] = true
 		if err := CheckUserAgent(s.UserAgent); err != nil {
+			errs = append(errs, fmt.Errorf("subscription %q: %w", s.Name, err))
+		}
+		if err := CheckUpdateVia(s.UpdateVia); err != nil {
 			errs = append(errs, fmt.Errorf("subscription %q: %w", s.Name, err))
 		}
 		view, err := compileView(s)

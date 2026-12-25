@@ -2336,6 +2336,12 @@ func init() {
 					} else {
 						line += " · every " + strings.TrimSuffix(strings.TrimSuffix(s.Interval, "0s"), "0m")
 					}
+					if s.UpdateVia == profile.UpdateViaSystemProxy {
+						line += " · through the system proxy"
+						if why := updateViaNotes[s.UpdateViaNote]; why != "" {
+							line += " (last time automatically: " + why + ")"
+						}
+					}
 					if s.LastError != "" {
 						line += fmt.Sprintf(" · failing (%d in a row): %s", s.Failures, s.LastError)
 					}
@@ -2345,11 +2351,12 @@ func init() {
 		},
 		{
 			Noun: "sub", Verb: "set", DryRun: true, Aliases: []string{"subscription set"},
-			Summary: "change a subscription: its name, update interval, filter/exclude regexes, renames, flags and User-Agent; nodes renamed keep their place in groups, rules and selections, and a new name is followed by the groups, the current subscription and the overrides that use it",
+			Summary: "change a subscription: its name, update interval, filter/exclude regexes, renames, flags, User-Agent and how it updates; nodes renamed keep their place in groups, rules and selections, and a new name is followed by the groups, the current subscription and the overrides that use it",
 			Flags: append(subEditFlags(),
 				FlagSpec{Name: "new-name", Kind: KindString, Usage: "rename the subscription; groups, the current subscription and overrides that use it follow (--dry-run lists them)"},
-				FlagSpec{Name: "user-agent", Kind: KindString, Usage: `User-Agent sent when downloading it, for providers that answer only some clients ("" for Linker's own)`}),
-			Example: `linker sub set --name airport --exclude "剩余|到期" --rename "^【.*?】=>" --flag; linker sub set --name airport --user-agent "clash-verge/v2.0.0"`,
+				FlagSpec{Name: "user-agent", Kind: KindString, Usage: `User-Agent sent when downloading it, for providers that answer only some clients ("" for Linker's own)`},
+				FlagSpec{Name: "update-via", Kind: KindString, Usage: updateViaUsage}),
+			Example: `linker sub set --name airport --exclude "剩余|到期" --rename "^【.*?】=>" --flag; linker sub set --name airport --user-agent "clash-verge/v2.0.0"; linker sub set --name airport --update-via system-proxy`,
 			Run: func(ctx context.Context, e *Env) (any, error) {
 				req, err := subEdit(e)
 				if err != nil {
@@ -2405,6 +2412,7 @@ func init() {
 				{Name: "interval", Kind: KindString, Usage: "auto-update interval, e.g. 12h (default: the provider's suggestion, else 24h; 0 for manual)"},
 				{Name: "group", Kind: KindString, Usage: "add its nodes to this group (created as select)"},
 				{Name: "user-agent", Kind: KindString, Usage: "User-Agent sent when downloading it, for providers that answer only some clients (default: Linker's own, which asks for Clash YAML)"},
+				{Name: "update-via", Kind: KindString, Usage: updateViaUsage},
 				{Name: "no-update", Kind: KindBool, Usage: "do not fetch now"},
 			},
 			Example: `printf '%s\n' "$SUB_URL" | linker sub add --name airport --url - --group Proxy`,
@@ -2414,7 +2422,7 @@ func init() {
 					return nil, err
 				}
 				req := api.SubscriptionAdd{
-					Subscription: profile.Subscription{Name: e.Str("name"), URL: u, Filter: e.Str("filter"), Interval: e.Str("interval"), UserAgent: e.Str("user-agent")},
+					Subscription: profile.Subscription{Name: e.Str("name"), URL: u, Filter: e.Str("filter"), Interval: e.Str("interval"), UserAgent: e.Str("user-agent"), UpdateVia: e.Str("update-via")},
 					Group:        e.Str("group"), Update: !e.Bool("no-update"), DryRun: dry(e),
 				}
 				return do[api.Change](ctx, e, http.MethodPost, "/v1/subscriptions/add", req)
@@ -3693,6 +3701,17 @@ func subEditFlags() []FlagSpec {
 }
 
 // subEdit builds a SubscriptionSet from the flags given.
+// updateViaNotes says api.SubscriptionInfo.UpdateViaNote.
+var updateViaNotes = map[string]string{
+	"linker":     "the system proxy is Linker itself",
+	"none":       "no system proxy is set",
+	"pac":        "the system proxy is a PAC file, which Linker does not read",
+	"unreadable": "the system proxy setting could not be read",
+}
+
+// updateViaUsage is the --update-via flag of sub add and sub set.
+const updateViaUsage = "how it updates: automatic (directly, then through Linker while it runs; the default) or system-proxy (through this computer's proxy setting when it is another program's, else automatically)"
+
 func subEdit(e *Env) (api.SubscriptionSet, error) {
 	req := api.SubscriptionSet{Name: e.Str("name")}
 	if e.Has("new-name") {
@@ -3702,6 +3721,10 @@ func subEdit(e *Env) (api.SubscriptionSet, error) {
 	if e.Has("user-agent") {
 		ua := e.Str("user-agent")
 		req.UserAgent = &ua
+	}
+	if e.Has("update-via") {
+		v := e.Str("update-via")
+		req.UpdateVia = &v
 	}
 	for _, k := range []string{"interval", "filter", "exclude"} {
 		if e.Has(k) {

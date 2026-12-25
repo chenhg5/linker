@@ -3058,6 +3058,79 @@ async function interactions(browser, base, api, shots) {
       }
     });
 
+    await step(page, problems, shots, "Subscriptions: Update via, in Add's More options and the edit dialog; System proxy without one to use updates automatically and says why", async () => {
+      const body = lines(["Via HK 1"], 25600);
+      let hits = 0;
+      const srv = http.createServer((_, res) => (hits++, res.end(body)));
+      await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+      const sub = async () => (await api("GET", "/v1/subscriptions")).find((x) => x.name === "Smoke Via");
+      const notes = ["Last update went automatically", "上次按自动更新了"];
+      try {
+        // Added from the dialog, with System proxy picked under More options.
+        await go("subscriptions");
+        await page.getByRole("button", { name: "Add", exact: true }).click();
+        let dialog = page.locator("[role=dialog]", { hasText: "Add subscription" });
+        await dialog.getByPlaceholder("https://…").fill(`http://127.0.0.1:${srv.address().port}/sub`);
+        await dialog.locator("input").nth(1).fill("Smoke Via");
+        await dialog.locator("[data-sub-add-more] summary").click();
+        const pick = dialog.locator("[data-sub-add-via]");
+        if ((await pick.inputValue()) !== "") throw new Error("Update via does not start on Automatic");
+        await pick.selectOption("system_proxy");
+        await dialog.getByRole("button", { name: "Add and update" }).click();
+        await until(async () => (await sub())?.update_via === "system_proxy", "added with update_via system_proxy");
+        // This test machine has no system proxy Linker could use: it
+        // updated automatically (directly), and says why.
+        const added = await sub();
+        if (!added.update_via_note || hits < 1) throw new Error(`no note after an automatic update: ${JSON.stringify(added)}`);
+        await page.getByRole("button", { name: "Edit Smoke Via" }).click();
+        dialog = page.locator("[role=dialog]", { hasText: "Edit Smoke Via" });
+        await dialog.locator("[data-sub-via]").waitFor();
+        if ((await dialog.locator("[data-sub-via]").inputValue()) !== "system_proxy") throw new Error("the edit dialog does not show System proxy");
+        const note = await dialog.locator("[data-sub-via-note]").innerText();
+        if (!notes.some((n) => note.startsWith(n))) throw new Error(`note: ${note}`);
+        // For review by eye: both dialogs, English and Chinese, light and
+        // dark, both widths; nothing scrolls sideways.
+        for (const lang of ["en", "zh"])
+          for (const theme of THEMES)
+            for (const width of WIDTHS) {
+              const shot = await newPage(browser, base, theme, width, () => `update via ${lang} ${theme} ${width}`);
+              try {
+                await shot.page.addInitScript((l) => localStorage.setItem("linker.lang", l), lang); // the last one added wins
+                await shot.page.evaluate(() => (location.hash = "subscriptions"));
+                await shot.page.reload();
+                const edit = lang === "en" ? "Edit Smoke Via" : "编辑 Smoke Via";
+                await shot.page.getByRole("button", { name: edit }).click();
+                const d = shot.page.locator("[role=dialog]").last();
+                await d.locator("[data-sub-via-note]").waitFor();
+                await sleep(300);
+                let found = await overflow(shot.page);
+                if (found.length) throw new Error(`edit ${lang} ${theme} ${width}px: ${found.join("; ")}`);
+                await shot.page.screenshot({ path: path.join(shots, `subscription-update-via-${lang}-${theme}-${width}.png`) });
+                await shot.page.keyboard.press("Escape");
+                await shot.page.locator("[role=dialog]").waitFor({ state: "detached" });
+                await shot.page.getByRole("button", { name: lang === "en" ? "Add" : "添加", exact: true }).click();
+                const a = shot.page.locator("[role=dialog]").last();
+                await a.getByPlaceholder("https://…").fill("https://panel.example.com:8443/api/v1/client/subscribe");
+                await a.locator("[data-sub-add-more] summary").click();
+                await a.locator("[data-sub-add-via]").selectOption("system_proxy");
+                await sleep(300);
+                found = await overflow(shot.page);
+                if (found.length) throw new Error(`add ${lang} ${theme} ${width}px: ${found.join("; ")}`);
+                await shot.page.screenshot({ path: path.join(shots, `add-subscription-update-via-${lang}-${theme}-${width}.png`) });
+              } finally {
+                await shot.ctx.close();
+              }
+            }
+        // Back to Automatic in the edit dialog: saved, and no note.
+        await dialog.locator("[data-sub-via]").selectOption("");
+        await dialog.getByRole("button", { name: "Save", exact: true }).click();
+        await until(async () => { const x = await sub(); return x && !x.update_via && !x.update_via_note; }, "back to automatic");
+      } finally {
+        if (await sub()) await api("POST", "/v1/subscriptions/remove", { names: ["Smoke Via"] });
+        srv.close();
+      }
+    });
+
     await step(page, problems, shots, "Overrides elsewhere: Lines and Policy groups tag added and changed nodes; Rules lists override rules read only in place, struck-through deletions; Edit opens the override", async () => {
       const body = lines(["Mark HK 1", "Mark JP 1"], 25100);
       const srv = http.createServer((_, res) => res.end(body));
