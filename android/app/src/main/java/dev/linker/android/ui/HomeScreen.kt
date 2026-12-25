@@ -289,7 +289,9 @@ private fun LineCard(status: Status?, delays: Map<String, Delay>, regions: Map<S
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(status.nicknames[exit] ?: p.label, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        // Two lines keep the card compact; a longer name loses its
+                        // middle, not the end that tells similar lines apart.
+                        MiddleCutText(status.nicknames[exit] ?: p.label, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 2)
                     }
                     // The bars carry the quality colour; the number stays neutral.
                     SignalBars(delays[exit])

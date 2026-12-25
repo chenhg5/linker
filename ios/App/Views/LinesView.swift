@@ -7,11 +7,11 @@ struct GroupSummaryRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 6) {
-                Text(group.name).font(.lkBodyEmphasis).foregroundStyle(Palette.fg).lineLimit(1)
+                Text(group.name).font(.lkBodyEmphasis).foregroundStyle(Palette.fg)
                 Badge(text: groupKind(group))
             }
             if let current = currentText(group) {
-                Text(current).font(.lkCaption).foregroundStyle(Palette.muted).lineLimit(1)
+                Text(current).font(.lkCaption).foregroundStyle(Palette.muted)
             }
         }
     }
@@ -212,7 +212,7 @@ private struct MemberRow: View {
                     Text(member)
                         .font(current ? .lkBody.weight(.semibold) : .lkBody)
                         .foregroundStyle(Palette.fg)
-                        .lineLimit(1)
+                        .fixedSize(horizontal: false, vertical: true)
                     if current {
                         Badge(text: Words.ui("loc.current"), tone: .accent, filled: true)
                     }
