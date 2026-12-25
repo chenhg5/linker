@@ -20,8 +20,11 @@ linker assistant set-key --provider anthropic --key - < key.txt       # the key 
 linker assistant set-key --provider anthropic --key-file key.txt --dry-run   # check a key with one small call; saves nothing
 linker assistant set --model claude-opus-5-5 --effort high
 linker assistant set --provider openai --base-url http://127.0.0.1:11434/v1 --model qwen3:14b
+linker assistant set --model "qwen3-32b, qwen-plus"   # several: the next is used when the service has no model by the earlier name
 linker assistant show
 ```
+
+The model is its id exactly as the service lists it (Alibaba Bailian, for instance: `qwen-plus`, `qwen-flash`, `qwen3-32b`; DeepSeek: `deepseek-chat`). You may give several, separated by commas (spaces around them don't matter): a chat uses the first, and moves to the next only when the service answers that it has no model by that name. **Check key** sends one small call to each and names the ones the service does not know, with its HTTP status and its own error code and message (never the key). Linker itself refuses an id only when it is longer than 200 characters or has a character ids don't have (quotes, control characters); at most 8 ids.
 
 The key is kept in the system keychain (macOS), with Windows data protection, or in an encrypted file elsewhere. Changing the address of an OpenAI-compatible service forgets its key, so a new address never receives the key given for the old one. Linker never shows it again, never logs it and never puts it in backups or diagnostics. `linker assistant remove-key --provider anthropic` forgets it.
 
@@ -117,6 +120,8 @@ The key is then kept on the router.
 | `assistant.not_setup` | No key or model yet |
 | `assistant.key_invalid` | The service refused the key (`status`) |
 | `assistant.provider` | The service answered with an error (`status`); 429 and 5xx are worth retrying |
+| `assistant.model_missing` | The service says it has no model by that name (`model`, `status`, `detail`: its own error code and message): copy the id from its model list |
+| `assistant.model_bad` | Linker refused a model id (`model`): too long, or a character ids don't have |
 | `assistant.network` | The service could not be reached: check the route for it in Linker, or your connection |
 | `assistant.budget` | This month's budget is used up |
 | `assistant.limit` | An answer reached its limits; ask more narrowly |

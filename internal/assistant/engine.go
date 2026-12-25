@@ -19,6 +19,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/chenhg5/linker/internal/api"
@@ -138,6 +139,10 @@ type conv struct {
 	running bool
 	cancel  context.CancelFunc
 	changed chan struct{}
+	// modelAt is the place in Model's list of the model that answered
+	// (several ids: the next is tried when the service has no such model).
+	// Only the running turn uses it.
+	modelAt int
 }
 
 // New makes an engine. Settings and conversations are read from
@@ -436,11 +441,31 @@ func (e *Engine) Set(p api.AssistantSettings) (bool, error) {
 		st.Provider = *p.Provider
 	}
 	if p.Model != nil {
-		m := strings.TrimSpace(*p.Model)
-		if len(m) > 200 || strings.ContainsAny(m, " \t\n") {
-			return false, apiErr(api.CodeBadRequest, "", "give the model's id, e.g. "+DefaultModel, "not a model id")
+		// Several ids, separated by commas: the first is used, the next
+		// when the service says it has no model by the earlier name.
+		ms := modelList(*p.Model)
+		for _, m := range ms {
+			if !modelIDOK(m) {
+				shown := []rune(strings.Map(func(r rune) rune {
+					if unicode.IsPrint(r) {
+						return r
+					}
+					return '?'
+				}, m))
+				if len(shown) > 60 {
+					shown = append(shown[:60], '…')
+				}
+				return false, withArgs(apiErr(api.CodeBadRequest, api.ReasonAssistantModelBad, "copy the ids from the service's model list; separate several with commas",
+					"Linker refused the model id %q: it is too long or has a character model ids don't have", string(shown)), "model", string(shown))
+			}
 		}
-		st.Model = m
+		if len(ms) > MaxModels {
+			return false, apiErr(api.CodeBadRequest, "", fmt.Sprintf("give at most %d model ids", MaxModels), "too many models")
+		}
+		if len(ms) > 1 && st.Provider == ProviderClaudeCode {
+			return false, apiErr(api.CodeBadRequest, "", "choose one: default, sonnet, opus or haiku", "Claude Code takes one model")
+		}
+		st.Model = strings.Join(ms, ", ")
 	}
 	if p.BaseURL != nil {
 		u := strings.TrimSpace(*p.BaseURL)
@@ -543,8 +568,60 @@ func (e *Engine) checkKey(ctx context.Context, prov, key string) error {
 	p := e.newProvider(prov, key, base)
 	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
 	defer cancel()
-	_, err := p.call(ctx, request{Model: model, Effort: "low", MaxTokens: 64, Messages: []histMsg{{Role: "user", Text: "Reply with OK."}}}, nil)
-	return e.providerErr(err)
+	// Each model of the list is checked, at once.
+	models := modelList(model)
+	if len(models) == 0 {
+		models = []string{model}
+	}
+	errs := make([]error, len(models))
+	var wg sync.WaitGroup
+	for i, m := range models {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = p.call(ctx, request{Model: m, Effort: "low", MaxTokens: 64, Messages: []histMsg{{Role: "user", Text: "Reply with OK."}}}, nil)
+		}()
+	}
+	wg.Wait()
+	var missing []string
+	var first *providerError
+	for _, err := range errs {
+		var pe *providerError
+		if errors.As(err, &pe) && pe.missing {
+			missing = append(missing, pe.model)
+			if first == nil {
+				first = pe
+			}
+		} else if err != nil {
+			return e.providerErr(err) // a refused key or no connection: the same for every model
+		}
+	}
+	if first != nil {
+		pe := *first
+		pe.model = strings.Join(missing, ", ")
+		return e.providerErr(&pe)
+	}
+	return nil
+}
+
+// call makes one model call with the chat's model, or, when its setting
+// lists several and the service says it has no model by one name, with
+// the next. It returns the model that answered.
+func (e *Engine) call(ctx context.Context, t *turn, req request, onText func(string)) (reply, string, error) {
+	models := modelList(req.Model)
+	if len(models) == 0 {
+		models = []string{req.Model}
+	}
+	for {
+		req.Model = models[min(t.c.modelAt, len(models)-1)]
+		r, err := t.p.call(ctx, req, onText)
+		var pe *providerError
+		if errors.As(err, &pe) && pe.missing && t.c.modelAt < len(models)-1 {
+			t.c.modelAt++
+			continue
+		}
+		return r, req.Model, err
+	}
 }
 
 func (e *Engine) newProvider(prov, key, base string) provider {
@@ -578,6 +655,11 @@ func (e *Engine) providerErr(err error) error {
 			return withArgs(apiErr(api.CodeBadRequest, pe.code, "check the key in the assistant's settings", "the model service refused the key (HTTP %d)", pe.status), "status", fmt.Sprint(pe.status))
 		case api.ReasonAssistantNetwork:
 			return &api.Error{Code: api.CodeUnavailable, ReasonCode: pe.code, Retryable: true, Suggestion: "check your connection, or the route for the model service in Linker", Message: e.d.Redact(pe.message)}
+		}
+		if pe.missing {
+			detail := e.d.Redact(pe.detail)
+			return withArgs(apiErr(api.CodeBadRequest, api.ReasonAssistantModelMissing, "check the service's model list and copy the id exactly",
+				"the model service says it has no model named %s (HTTP %d: %s)", pe.model, pe.status, detail), "model", pe.model, "status", fmt.Sprint(pe.status), "detail", detail)
 		}
 		return withArgs(&api.Error{Code: api.CodeUnavailable, ReasonCode: api.ReasonAssistantProvider, Retryable: pe.status == 429 || pe.status >= 500,
 			Suggestion: "try again later, or check the model name", Message: e.d.Redact(pe.message)}, "status", fmt.Sprint(pe.status))
@@ -934,7 +1016,7 @@ func (e *Engine) loop(ctx context.Context, t *turn) string {
 			}
 			e.updateEventLocked(c, textEv, func(ev *api.AssistantEvent) { ev.Text = s })
 		}
-		r, err := t.p.call(ctx, req, onText)
+		r, model, err := e.call(ctx, t, req, onText)
 		if err != nil {
 			if ctx.Err() != nil {
 				return "cancelled"
@@ -952,7 +1034,7 @@ func (e *Engine) loop(ctx context.Context, t *turn) string {
 		}
 		e.monthLocked()
 		u := r.Usage
-		u.CostEstimate = cost(c.Provider, c.Model, u)
+		u.CostEstimate = cost(c.Provider, model, u)
 		addUsage(&e.st.Usage, u)
 		addUsage(&c.Usage, u)
 		cu := c.Usage

@@ -137,12 +137,8 @@ func (p *openAI) call(ctx context.Context, req request, onText func(string)) (re
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 1<<16))
-		code := api.ReasonAssistantProvider
-		if resp.StatusCode == 401 || resp.StatusCode == 403 {
-			code = api.ReasonAssistantKeyInvalid
-		}
-		return reply{}, &providerError{code: code, status: resp.StatusCode, message: fmt.Sprintf("the model service answered HTTP %d", resp.StatusCode)}
+		b, _ := io.ReadAll(io.LimitReader(resp.Body, 1<<16))
+		return reply{}, httpError(resp.StatusCode, b, req.Model, p.c.Key)
 	}
 	r := reply{Stop: "end"}
 	var reasoning strings.Builder // not the answer: never shown or counted as text

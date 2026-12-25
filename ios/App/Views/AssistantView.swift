@@ -578,8 +578,8 @@ private struct AssistantSetup: View {
                         .autocorrectionDisabled()
                         .keyboardType(.URL)
                 }
-                field(Words.ui("asst.model"), hint: nil) {
-                    TextField("gpt-5, deepseek-chat", text: $model)
+                field(Words.ui("asst.model"), hint: Words.ui("asst.modelHint")) {
+                    TextField("deepseek-chat", text: $model)
                         .textInputAutocapitalization(.never)
                         .autocorrectionDisabled()
                 }

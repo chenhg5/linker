@@ -321,6 +321,7 @@
     <string name="asst_base_url">Address</string>
     <string name="asst_base_url_hint">For example https://api.deepseek.com/v1, or http://127.0.0.1:11434/v1 for Ollama on this computer.</string>
     <string name="asst_model">Model</string>
+    <string name="asst_model_hint">The id as the service lists it, e.g. gpt-5, deepseek-chat or qwen-plus. Several ids, separated by commas: the first is used, the next only when the service says it has no model by the earlier name.</string>
     <string name="asst_per_m_tok">per million tokens</string>
     <string name="asst_key">API key</string>
     <string name="asst_key_placeholder">Paste the key</string>
@@ -545,6 +546,10 @@
     <string name="reason_assistant_self_apply">Only you can apply the assistant\'s suggestions</string>
     <string name="reason_assistant_delegate">Claude Code couldn\'t answer</string>
     <string name="reason_assistant_delegate_hint">Run claude in a terminal to check that it works and is signed in.</string>
+    <string name="reason_assistant_model_bad">Linker refused the model id “%1$s”: it is too long or has a character model ids don\'t have</string>
+    <string name="reason_assistant_model_bad_hint">Copy the ids from the service\'s model list; separate several with commas.</string>
+    <string name="reason_assistant_model_missing">The model service says it has no model named %1$s (HTTP %2$s: %3$s)</string>
+    <string name="reason_assistant_model_missing_hint">Check the service\'s model list and copy the id exactly.</string>
     <string name="chg_until"> until %1$s</string>
     <string name="chg_rule_added_temp">Temporary rule added before your rules</string>
     <string name="chg_temp_extended">Temporary rule for %1$s now ends %2$s</string>

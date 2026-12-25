@@ -321,6 +321,7 @@
     <string name="asst_base_url">地址</string>
     <string name="asst_base_url_hint">例如 https://api.deepseek.com/v1，或本机 Ollama 的 http://127.0.0.1:11434/v1。</string>
     <string name="asst_model">模型</string>
+    <string name="asst_model_hint">服务商模型列表里的 ID，例如 gpt-5、deepseek-chat 或 qwen-plus。可填多个，用逗号分隔：先用第一个，服务说没有这个模型时才换下一个。</string>
     <string name="asst_per_m_tok">每百万 token</string>
     <string name="asst_key">API 密钥</string>
     <string name="asst_key_placeholder">粘贴密钥</string>
@@ -545,6 +546,10 @@
     <string name="reason_assistant_self_apply">助手的建议只能由你来应用</string>
     <string name="reason_assistant_delegate">Claude Code 未能回答</string>
     <string name="reason_assistant_delegate_hint">请在终端运行 claude，确认它能正常使用并已登录。</string>
+    <string name="reason_assistant_model_bad">Linker 不接受模型 ID “%1$s”：太长，或含有模型 ID 不会有的字符</string>
+    <string name="reason_assistant_model_bad_hint">请从服务商的模型列表复制 ID；多个 ID 用逗号分隔。</string>
+    <string name="reason_assistant_model_missing">模型服务说没有名为 %1$s 的模型（HTTP %2$s：%3$s）</string>
+    <string name="reason_assistant_model_missing_hint">请查看服务商的模型列表，原样复制 ID。</string>
     <string name="chg_until">，到 %1$s</string>
     <string name="chg_rule_added_temp">已添加临时规则，排在你的规则之前</string>
     <string name="chg_temp_extended">%1$s 的临时规则延长到 %2$s</string>
