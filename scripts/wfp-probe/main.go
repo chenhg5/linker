@@ -198,7 +198,9 @@ func run() error {
 	// Copies of this program: one inside the folder, one in a sibling
 	// folder whose name starts the same, one elsewhere.
 	self, _ := os.Executable()
-	root := filepath.Join(os.TempDir(), "wfp-probe")
+	// Not under %TEMP%: on the runner that is an 8.3 short path
+	// (RUNNER~1), and app IDs compare the literal long path.
+	root := `C:\wfp-probe`
 	os.RemoveAll(root)
 	exes := map[string]string{
 		"inside":  filepath.Join(root, "app", "app-1.0.9", "dial.exe"),
@@ -245,7 +247,14 @@ func run() error {
 		return err
 	}
 
-	inside, err := appID(exes["inside"])
+	long := make([]uint16, 1024)
+	sp, _ := windows.UTF16PtrFromString(exes["inside"])
+	n, err := windows.GetLongPathName(sp, &long[0], uint32(len(long)))
+	if err != nil || n == 0 {
+		return fmt.Errorf("GetLongPathName: %v", err)
+	}
+	fmt.Printf("long path: %s\n", windows.UTF16ToString(long[:n]))
+	inside, err := appID(windows.UTF16ToString(long[:n]))
 	if err != nil {
 		return err
 	}
