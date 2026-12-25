@@ -14,6 +14,7 @@ import { DurationChoice, TempTag, temporaryFor, useTempRules, type Duration } fr
 import { panelClass, usePopover } from "../components/filters";
 import { bestFirst, LineCheckOffer, LineCheckTags, type LineChecks } from "../components/Unlock";
 import { changeText } from "../errors";
+import { AppBlockButton, AppBlockNotice } from "../components/AppBlock";
 
 function hue(s: string) {
   let h = 0;
@@ -319,6 +320,10 @@ export default function Apps() {
   const { t, lang } = useT();
   const toast = useToast();
   const { data, error, reload } = usePoll(api.apps, 4000);
+  // Block when Linker is off (Windows): the filters' state, for the lock
+  // buttons and the "was updated" notice.
+  const { data: block, reload: reloadBlock } = usePoll(api.appBlock, 15000);
+  const blockChanged = () => (reload(), reloadBlock(), refresh());
   const all = data?.apps ?? [];
   const [showBackground, setShowBackground] = useState(false);
   const hidden = all.filter((a) => a.background).length;
@@ -421,6 +426,7 @@ export default function Apps() {
             </button>
           </div>
         )}
+        <AppBlockNotice block={block} onChanged={blockChanged} />
         {data?.magpie && <MagpieCard magpie={data.magpie} lines={lines} groups={groups} onChanged={reload} />}
         {!data ? (
           <PageLoad error={error} onRetry={reload} />
@@ -486,6 +492,13 @@ export default function Apps() {
                           ]
                     }
                   />
+                  {block?.supported &&
+                    (a.self ? (
+                      // Linker can't block itself; the space keeps the rows' choices in line.
+                      <span className="w-8 shrink-0" aria-hidden />
+                    ) : (
+                      <AppBlockButton app={a} block={block} direct={a.route === "direct"} enhanced={!!status?.tun} onChanged={blockChanged} />
+                    ))}
                 </div>
               );
             })}

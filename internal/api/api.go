@@ -93,6 +93,9 @@ type Status struct {
 	// TUN: enhanced mode is on in the profile (a virtual network interface
 	// takes every app's traffic).
 	TUN bool `json:"tun,omitempty"`
+	// AppsBlocked counts the apps blocked when Linker is off
+	// (GET /v1/appblock), where this system can block apps.
+	AppsBlocked int `json:"apps_blocked,omitempty"`
 	// Capture says what sends this computer's traffic to Linker while it
 	// runs: CaptureTUN (enhanced mode), CaptureSystemProxy (the OS proxy
 	// points at Linker's port) or CaptureNone (neither: only apps set to
@@ -1301,6 +1304,8 @@ type AppInfo struct {
 	// Blocked: the app gets no network unless Linker carries its traffic
 	// (GET /v1/appblock).
 	Blocked bool `json:"blocked,omitempty"`
+	// Self: this is Linker itself (it can't be blocked).
+	Self bool `json:"self,omitempty"`
 }
 
 // AppRoutes is one destination of an app's open connections.

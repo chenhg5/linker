@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/appblock"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/profile"
 )
@@ -305,6 +306,7 @@ func (s *Service) Apps() api.AppList {
 		// open from the rest itself (it knows the launcher's list).
 		out[i].Background = s.platform != PlatformAndroid && isBackground(out[i].Path)
 		out[i].Blocked = s.blockedApp(out[i].Name, out[i].Matches)
+		out[i].Self = s.appExe != "" && strings.EqualFold(appblock.Folder(out[i].Path), appblock.Folder(s.appExe))
 	}
 	// A blocked app that ignores the system proxy never reaches Linker
 	// (that is the block working): list it anyway, so it can be turned off.

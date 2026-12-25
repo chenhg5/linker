@@ -168,6 +168,9 @@ func TestAppBlock(t *testing.T) {
 	if _, err := s.BlockApp(api.AppBlockRequest{Name: tool}); err == nil || !strings.Contains(err.Error(), "Direct") {
 		t.Fatalf("block a Direct app: %v", err)
 	}
+	if !appNamed(s, "Linker").Self || appNamed(s, discord).Self || s.Status().AppsBlocked != 1 {
+		t.Fatalf("self %+v, status apps_blocked %d", appNamed(s, "Linker"), s.Status().AppsBlocked)
+	}
 	if _, err := s.BlockApp(api.AppBlockRequest{Name: appNamed(s, "Linker").Name}); err == nil || !strings.Contains(err.Error(), "Linker itself") {
 		t.Fatalf("block Linker: %v", err)
 	}

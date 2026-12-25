@@ -1324,6 +1324,9 @@ func (s *Service) Status() api.Status {
 	st.RouteGroups = routeGroups(s.prof)
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
+	if s.appBlockOn() {
+		st.AppsBlocked = len(s.prof.AppBlock)
+	}
 	st.Capture = s.captureLocked(running, sp)
 	st.DirectDNS = directDNS
 	st.TUNNeedsAdmin = s.tunNeedsAdmin(s.prof)
