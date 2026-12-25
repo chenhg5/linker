@@ -42,7 +42,7 @@ func ParseSavedURI(raw string) (*Node, error) {
 	raw = strings.TrimSpace(raw)
 	scheme, _, ok := strings.Cut(raw, "://")
 	if !ok {
-		return nil, fmt.Errorf("not a share link: %q", truncate(raw))
+		return nil, fmt.Errorf("not a share link (they start with vless://, ss://, trojan:// …)")
 	}
 	var (
 		n   *Node
@@ -67,6 +67,8 @@ func ParseSavedURI(raw string) (*Node, error) {
 		n, err = parseStdURI(raw, TypeWireGuard)
 	case "ssh":
 		n, err = parseStdURI(raw, TypeSSH)
+	case "vpn":
+		return nil, unsupported(SkipAmneziaKey, "this is an Amnezia app key (vpn://), which Linker can't read; ask for a VLESS link or a WireGuard configuration instead")
 	case "naive+https", "naive+quic", "naive":
 		return nil, fmt.Errorf("naive links are not supported yet")
 	case "tuic":
@@ -76,6 +78,10 @@ func ParseSavedURI(raw string) (*Node, error) {
 	case "http", "https":
 		n, err = parseStdURI(raw, TypeHTTP)
 	default:
+		if !schemeLike(scheme) {
+			// Whatever stands before :// is not named: it may be a secret.
+			return nil, fmt.Errorf("not a share link (they start with vless://, ss://, trojan:// …)")
+		}
 		return nil, fmt.Errorf("unsupported link scheme %q", scheme)
 	}
 	if err != nil {
@@ -255,6 +261,8 @@ func parseVMess(raw string) (*Node, error) {
 		n.Transport = &Transport{Type: "grpc", ServiceName: v.Path}
 	case "h2", "http":
 		n.Transport = &Transport{Type: "http", Host: v.Host, Path: v.Path}
+	case "xhttp", "splithttp":
+		return nil, unsupported(SkipXHTTP, "vmess link uses the XHTTP transport, which Linker can't connect with yet")
 	default:
 		return nil, fmt.Errorf("vmess link: unsupported network %q", v.Net)
 	}
@@ -405,7 +413,7 @@ func parseStdURI(raw, typ string) (*Node, error) {
 	case "h2", "http":
 		n.Transport = &Transport{Type: "http", Host: q.Get("host"), Path: q.Get("path")}
 	case "xhttp", "splithttp":
-		return nil, fmt.Errorf("%s link: the xhttp transport is not supported by the sing-box core", typ)
+		return nil, unsupported(SkipXHTTP, "%s link uses the XHTTP transport, which Linker can't connect with yet", typ)
 	default:
 		return nil, fmt.Errorf("%s link: unsupported transport %q", typ, netType)
 	}
