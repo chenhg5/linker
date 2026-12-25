@@ -761,6 +761,10 @@
 "reason.update.checksum" = "The file failed its integrity check";
 "reason.update.network" = "Couldn't reach the download server";
 "reason.update.server" = "The download server returned an error";
+"reason.webdav.forbidden" = "The WebDAV server refused this (403)";
+"reason.webdav.forbidden.hint" = "The folder may not allow writing. With 坚果云 (Jianguoyun) use a folder inside /dav/, e.g. https://dav.jianguoyun.com/dav/linker/.";
+"reason.webdav.unauthorized" = "The WebDAV server refused the user name or password";
+"reason.webdav.unauthorized.hint" = "Check the user name and password. 坚果云 (Jianguoyun) needs an app password (Account info › Security › Third-party apps), not the account password.";
 "req.active" = "Open";
 "req.age" = "Age";
 "req.all" = "All";
