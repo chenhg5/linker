@@ -926,7 +926,9 @@
 "sites.cat.games" = "Steam";
 "sites.cat.github" = "GitHub";
 "sites.cat.google" = "Google";
+"sites.cat.ir" = "伊朗网站";
 "sites.cat.microsoft" = "微软";
+"sites.cat.ru" = "俄罗斯网站";
 "sites.cat.social" = "海外社交";
 "sites.cat.streaming" = "海外影音";
 "sites.cat.telegram" = "Telegram";
@@ -937,7 +939,9 @@
 "sites.catEx.games" = "商店、社区、游戏下载";
 "sites.catEx.github" = "github.com、下载、代码相关服务";
 "sites.catEx.google" = "搜索、Gmail、云端硬盘、地图、Play";
+"sites.catEx.ir" = "Digikala、Aparat、Divar…以及伊朗的 IP 地址";
 "sites.catEx.microsoft" = "Office、Outlook、Teams、OneDrive、Windows 更新";
+"sites.catEx.ru" = "Yandex、VK、Ozon…以及俄罗斯的 IP 地址";
 "sites.catEx.social" = "X、Facebook、Instagram、WhatsApp、Discord、TikTok";
 "sites.catEx.streaming" = "YouTube、Netflix、Disney+、HBO、Prime Video、Spotify";
 "sites.catEx.telegram" = "网站和它的服务器地址";

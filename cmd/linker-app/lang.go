@@ -8,28 +8,14 @@ import (
 	"sync/atomic"
 
 	"github.com/chenhg5/linker/internal/i18n"
+	"github.com/chenhg5/linker/internal/region"
 )
 
 // systemLang is the language of the tray menu, notifications and prompts:
-// the system's preferred languages (systemLangs, per platform) decide, by
+// the system's preferred languages (region.Langs, per platform) decide, by
 // the same rule as the app's pages.
 func systemLang() i18n.Lang {
-	return i18n.Detect(systemLangs())
-}
-
-// envLangs reads the POSIX locale variables, most specific first. LANGUAGE
-// is a list (zh_TW:zh_CN:en).
-func envLangs() []string {
-	var tags []string
-	if v := os.Getenv("LANGUAGE"); v != "" {
-		tags = append(tags, strings.Split(v, ":")...)
-	}
-	for _, k := range []string{"LC_ALL", "LC_MESSAGES", "LANG"} {
-		if v := os.Getenv(k); v != "" {
-			tags = append(tags, v)
-		}
-	}
-	return tags
+	return i18n.Detect(region.Langs())
 }
 
 // langFile keeps the language chosen in the app's Settings, so the tray,
@@ -59,6 +45,16 @@ func appLang() i18n.Lang {
 		return i18n.Lang(p)
 	}
 	return systemLang()
+}
+
+// startRegion is the country whose sites a new profile sends directly:
+// the system's, else the app language's (see region.Detect).
+func startRegion() string {
+	langs := region.Langs()
+	if p, _ := langPref.Load().(string); validLang(p) {
+		langs = append([]string{p}, langs...)
+	}
+	return region.Detect(region.Country(), langs)
 }
 
 // loadLangPref reads the saved choice from home.

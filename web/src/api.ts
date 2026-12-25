@@ -757,7 +757,9 @@ export interface RouteCheckSite {
   id: string;
   name: string;
   host: string;
-  category: "china" | "global" | "ai";
+  category: "china" | "russia" | "iran" | "global" | "ai";
+  /** Visited when no site is asked for. */
+  usual?: boolean;
 }
 export interface RouteCheckResult extends RouteCheckSite {
   /** Any HTTP status means reached (a 403 too). */
@@ -774,7 +776,7 @@ export interface RouteCheckResult extends RouteCheckSite {
   predicted?: string;
   predicted_rule?: string;
   predicted_unsure?: boolean;
-  hint?: "china_via_line" | "blocked_direct" | "differs";
+  hint?: "china_via_line" | "russia_via_line" | "iran_via_line" | "blocked_direct" | "differs";
 }
 export interface RouteCheck {
   checked_at?: string;
