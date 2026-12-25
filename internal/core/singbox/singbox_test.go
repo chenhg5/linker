@@ -22,6 +22,7 @@ import (
 	"github.com/chenhg5/linker/internal/helper"
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/profile"
+	"github.com/chenhg5/linker/internal/region"
 	"github.com/chenhg5/linker/internal/ruleset"
 	"net/netip"
 )
@@ -60,19 +61,20 @@ func TestCheckDefaultAndRichProfiles(t *testing.T) {
 			t.Fatal("Helper-filtered compiler output rejected by core:", err)
 		}
 	}
-	def, err := profile.Default().Resolve(nil)
-	if err != nil {
-		t.Fatal(err)
+	for _, r := range region.All {
+		def, err := profile.DefaultFor(r.ID).Resolve(nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res, err := compile.SingBox(def, compile.Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.Check(res.JSON()); err != nil {
+			t.Fatalf("default profile for %s: %v\n%s", r.ID, err, res.JSON())
+		}
+		checkHelper(res.JSON())
 	}
-	res, err := compile.SingBox(def, compile.Options{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := c.Check(res.JSON()); err != nil {
-		t.Fatalf("default profile: %v\n%s", err, res.JSON())
-	}
-
-	checkHelper(res.JSON())
 	rich := `
 mode: rule
 listen: 127.0.0.1:17890
