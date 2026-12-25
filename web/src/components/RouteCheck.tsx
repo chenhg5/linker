@@ -4,18 +4,20 @@ import { api, type RouteCheck as Result, type RouteCheckResult } from "../api";
 import { chain, dateLocale, useT } from "../i18n";
 import { useToast } from "./ui";
 
-const order = ["china", "global", "ai"] as const;
+const order = ["china", "russia", "iran", "global", "ai"] as const;
 
 /** Sites › "Where sites go now": visits a few sites through Linker as it
- * runs and shows the rule and line each really used. Only when asked. */
-export function RouteCheckCard({ running }: { running: boolean }) {
+ * runs and shows the rule and line each really used. Only when asked.
+ * direct (the kinds of sites that go directly) decides which countries'
+ * sites it visits. */
+export function RouteCheckCard({ running, direct }: { running: boolean; direct: string }) {
   const { t, lang } = useT();
   const toast = useToast();
   const [data, setData] = useState<Result>();
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     api.routeCheck().then(setData, () => {});
-  }, []);
+  }, [direct]);
   const check = async () => {
     setBusy(true);
     try {
@@ -27,6 +29,8 @@ export function RouteCheckCard({ running }: { running: boolean }) {
     }
   };
   const results = data?.results ?? [];
+  const names = (data?.sites ?? []).filter((s) => s.usual).map((s) => s.name);
+  const sites = names.join(lang.startsWith("zh") ? "、" : lang === "fa" ? "، " : ", ");
   return (
     <div className="card" data-route-check>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-3.5">
@@ -35,7 +39,7 @@ export function RouteCheckCard({ running }: { running: boolean }) {
         </span>
         <div className="min-w-[10rem] flex-1">
           <div className="text-[13.5px] font-medium">{t("rcheck.title")}</div>
-          <div className="text-[12px] leading-relaxed text-muted">{running ? t("rcheck.hint") : t("rcheck.off")}</div>
+          <div className="text-[12px] leading-relaxed text-muted">{running ? t("rcheck.hint", { sites }) : t("rcheck.off")}</div>
         </div>
         <button className="btn-ghost shrink-0" disabled={busy || !running} onClick={check}>
           {busy && <Loader2 size={14} className="animate-spin" />}

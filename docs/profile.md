@@ -77,6 +77,26 @@ rules:
   - MATCH,Proxy
 ```
 
+### The rules a new profile starts with
+
+On its first start Linker writes a profile that sends private addresses and the sites of one country directly, and everything else through `Proxy`:
+
+| Region | Rules | Lists |
+|---|---|---|
+| China | `GEOSITE,cn,DIRECT`, `GEOIP,cn,DIRECT` | `geosite-cn`, `geoip-cn` |
+| Russia | `GEOSITE,category-ru,DIRECT`, `GEOIP,ru,DIRECT` | `geosite-category-ru` (with `.ru`, `.su`, `.рф`), `geoip-ru` |
+| Iran | `GEOSITE,category-ir,DIRECT`, `GEOIP,ir,DIRECT` | `geosite-category-ir` (with `.ir`), `geoip-ir` |
+
+The region is the country set on the device when it is one of these three. Otherwise the app's language decides: Russian means Russia, Persian means Iran, anything else China. Linker reads this on the device and asks no service:
+
+- macOS: Language & Region, `Region`.
+- Windows: Settings, `Country or region`.
+- Linux: the country in `LC_ALL`, `LC_MONETARY`, `LC_TIME` or `LANG`, in this order.
+- Android: the SIM's country, else the region set on the phone.
+- iPhone and iPad: Language & Region, `Region`.
+
+This happens only when there is no profile yet: an existing profile never changes. To switch later, set **Russian sites**, **Iranian sites** or **Mainland China sites** on the Sites page to Direct, and the others to Default (`linker site route --category ru --via direct`, `linker site route --category cn --via off`).
+
 ## Node types
 
 Nodes come from share links (`node import`, `uri:` entries), base64 subscription lists, Clash / mihomo YAML (subscriptions and `profile import-clash`), sing-box JSON (subscriptions and `node import`) or explicit fields in `proxies:`. A Clash configuration's `proxy-providers` with an http(s) URL become subscriptions on `profile import-clash`, so their lines stay up to date; file and inline providers are listed as not imported. A provider's `header` `User-Agent`, else the configuration's `global-ua`, becomes the subscription's `user_agent` (a subscription the profile already has with the same URL takes it when it has none); other request headers are listed as not imported. Linker never logs node secrets, and the API masks them (passwords, UUIDs, private keys, pre-shared keys) unless asked.

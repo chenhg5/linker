@@ -927,7 +927,9 @@
 "sites.cat.games" = "Steam";
 "sites.cat.github" = "GitHub";
 "sites.cat.google" = "Google";
+"sites.cat.ir" = "Iranian sites";
 "sites.cat.microsoft" = "Microsoft";
+"sites.cat.ru" = "Russian sites";
 "sites.cat.social" = "Social";
 "sites.cat.streaming" = "Video and music";
 "sites.cat.telegram" = "Telegram";
@@ -938,7 +940,9 @@
 "sites.catEx.games" = "Store, community, downloads";
 "sites.catEx.github" = "github.com, downloads, Copilot code";
 "sites.catEx.google" = "Search, Gmail, Drive, Maps, Play";
+"sites.catEx.ir" = "Digikala, Aparat, Divar … and Iranian addresses";
 "sites.catEx.microsoft" = "Office, Outlook, Teams, OneDrive, Windows Update";
+"sites.catEx.ru" = "Yandex, VK, Ozon … and Russian addresses";
 "sites.catEx.social" = "X, Facebook, Instagram, WhatsApp, Discord, TikTok";
 "sites.catEx.streaming" = "YouTube, Netflix, Disney+, HBO, Prime Video, Spotify";
 "sites.catEx.telegram" = "Its sites and its servers' addresses";

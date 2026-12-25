@@ -3639,7 +3639,7 @@ async function interactions(browser, base, api, shots) {
 
     await step(page, problems, shots, "Sites › Where do these sites go now: the last result loads, a check shows each site's line, rule, status and hints, and fits at two widths", async () => {
       const last = await api("GET", "/v1/route/check");
-      if (!Array.isArray(last.results) || last.sites.length !== 7) throw new Error(`GET /v1/route/check: ${JSON.stringify(last)}`);
+      if (!Array.isArray(last.results) || last.sites.length !== 11 || last.sites.filter((s) => s.usual).length !== 7) throw new Error(`GET /v1/route/check: ${JSON.stringify(last)}`);
       // The check visits real sites; here a canned answer stands in for it.
       const site = (id, name, category, more) => ({ id, name, host: id + ".example", category, tries: 3, ...more });
       const canned = {
@@ -3659,6 +3659,7 @@ async function interactions(browser, base, api, shots) {
       try {
         await go("sites");
         const card = page.locator("main [data-route-check]");
+        await card.getByText("Baidu, Bilibili, Google, YouTube, GitHub, ChatGPT, Claude through Linker").waitFor();
         await card.scrollIntoViewIfNeeded();
         await card.getByRole("button", { name: /^Check/ }).click();
         await card.locator('[data-site="claude"]').waitFor({ timeout: 8000 });
