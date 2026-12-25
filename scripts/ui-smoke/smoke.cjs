@@ -557,12 +557,13 @@ async function sweep(browser, base, theme, width, shots) {
       const dialog = page.getByRole("dialog");
       const uuid = "8d5b1f3e-2c4a-4f1b-9e7d-6a0c3b2e1f00";
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
-      // Only XHTTP lines: the preview names each, in the app's words, and
-      // never shows the link (the rest of it is the UUID).
-      await dialog.locator("textarea").fill(`vless://${uuid}@ru.example.com:443?type=xhttp&security=reality#RU XHTTP\nvless://${uuid}@nl.example.com:443?type=xhttp`);
+      // Only lines Linker can't connect with (Trojan over XHTTP; Linker runs
+      // XHTTP for VLESS only): the preview names each, in the app's words,
+      // and never shows the link (the rest of it is the UUID).
+      await dialog.locator("textarea").fill(`trojan://${uuid}@ru.example.com:443?type=xhttp&security=reality#RU XHTTP\ntrojan://${uuid}@nl.example.com:443?type=xhttp`);
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
       await dialog.getByText("RU XHTTP uses the XHTTP transport, which Linker can't connect with yet.", { exact: true }).waitFor();
-      await dialog.getByText("vless line to nl.example.com:443 uses the XHTTP transport, which Linker can't connect with yet.", { exact: true }).waitFor();
+      await dialog.getByText("trojan line to nl.example.com:443 uses the XHTTP transport, which Linker can't connect with yet.", { exact: true }).waitFor();
       // What the dialog shows, the pasted text in the box aside.
       const shown = await dialog.evaluate((d) => { const c = d.cloneNode(true); c.querySelectorAll("textarea").forEach((t) => t.remove()); return c.textContent; });
       if (shown.includes(uuid.slice(0, 8))) throw new Error("the import preview shows a UUID");
