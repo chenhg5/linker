@@ -1,0 +1,21 @@
+# Throwaway: runs only on the claude/wfp-prefix-probe branch, never on main.
+name: WFP prefix probe
+on:
+  push:
+    branches: [claude/wfp-prefix-probe]
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Probe (administrator, dynamic WFP session)
+        run: |
+          go build -o wfp-probe.exe ./scripts/wfp-probe
+          ./wfp-probe.exe
