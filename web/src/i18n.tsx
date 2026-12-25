@@ -8755,7 +8755,7 @@ const ru: Record<Key, string> = {
   "imp.fmt.base64": "содержимое подписки",
   "imp.fmt.clash": "конфигурация Clash",
   "imp.fmt.singbox": "конфигурация sing-box",
-  "imp.fmt.wireguard": "Конфигурация WireGuard",
+  "imp.fmt.wireguard": "конфигурация WireGuard",
   "imp.why.xhttp": "{item} использует транспорт XHTTP: Linker пока не умеет через него подключаться.",
   "imp.why.amneziawg": "{item}: сервер AmneziaWG, Linker пока не умеет к нему подключаться. Обычные серверы WireGuard и VLESS работают.",
   "imp.why.amneziawg_conf": "Это конфигурация AmneziaWG ({item}). Linker пока не умеет подключаться через AmneziaWG; обычные серверы WireGuard и VLESS работают.",
