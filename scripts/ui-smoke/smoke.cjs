@@ -569,13 +569,18 @@ async function sweep(browser, base, theme, width, shots) {
       if (shown.includes(uuid.slice(0, 8))) throw new Error("the import preview shows a UUID");
       if (await apply.isEnabled()) throw new Error("import enabled with nothing to import");
       await page.screenshot({ path: path.join(shots, `skipped-xhttp-${theme}-${width}.png`) });
-      // An AmneziaWG configuration file.
+      // An AmneziaWG configuration file imports as one line...
       const awg = "[Interface]\nPrivateKey = YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=\nAddress = 10.8.0.2/32\nJc = 4\nJmin = 40\nJmax = 70\nS1 = 15\nS2 = 68\nH1 = 1020\nH2 = 2020\nH3 = 3020\nH4 = 4020\n\n[Peer]\nPublicKey = YWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWFhYWE=\nAllowedIPs = 0.0.0.0/0\nEndpoint = awg.example.com:51820\n";
       await dialog.locator("textarea").fill(awg);
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
-      await dialog.getByText("This is an AmneziaWG configuration (awg.example.com:51820). Linker can't connect with AmneziaWG yet; plain WireGuard and VLESS lines work.", { exact: true }).waitFor();
-      if (await apply.isEnabled()) throw new Error("import enabled for an AmneziaWG configuration");
-      await page.screenshot({ path: path.join(shots, `skipped-awg-${theme}-${width}.png`) });
+      await dialog.getByText("1 line (WireGuard configuration)", { exact: true }).waitFor();
+      if (!(await apply.isEnabled())) throw new Error("an AmneziaWG configuration cannot be imported");
+      // ...but one that uses AmneziaWG 1.5's J1-J3 or Itime is skipped, saying why.
+      await dialog.locator("textarea").fill(awg.replace("Jc = 4\n", "Jc = 4\nJ1 = <b 0xabcdef>\n"));
+      await dialog.getByRole("button", { name: "Preview", exact: true }).click();
+      await dialog.getByText("awg.example.com:51820 uses AmneziaWG 1.5 settings (J1–J3, Itime) that later versions dropped. Ask for an AmneziaWG 2.0 or newer configuration.", { exact: true }).waitFor();
+      if (await apply.isEnabled()) throw new Error("import enabled for an AmneziaWG 1.5 configuration");
+      await page.screenshot({ path: path.join(shots, `skipped-awg15-${theme}-${width}.png`) });
       // The same file as plain WireGuard imports as one line.
       await dialog.locator("textarea").fill(awg.replace(/^(Jc|Jmin|Jmax|S1|S2|H1|H2|H3|H4) = .*\n/gm, ""));
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
