@@ -168,8 +168,19 @@ func (s *Service) LoadWebDAVSecrets(context.Context) {
 
 // checkWebDAVURL accepts an https folder, or http on this computer or the
 // local network (a private address, or a .local, .lan, .home.arpa or
-// .internal name). It says whether it is plain http.
+// .internal name). It says whether it is plain http. The folder returned
+// is the one to use (webdav.Folder): the root of 坚果云 becomes a linker
+// folder inside it.
 func checkWebDAVURL(raw string) (*url.URL, bool, error) {
+	u, plain, err := checkWebDAVAddress(raw)
+	if err != nil {
+		return nil, false, err
+	}
+	u, _ = webdav.Folder(u)
+	return u, plain, nil
+}
+
+func checkWebDAVAddress(raw string) (*url.URL, bool, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || u.Host == "" || (u.Scheme != "https" && u.Scheme != "http") {
 		return nil, false, errorf(api.CodeBadRequest, "e.g. https://dav.example.com/backups/linker", "the WebDAV address must be an https URL")
@@ -423,10 +434,18 @@ func (s *Service) TestWebDAV(ctx context.Context, req api.WebDAVTestRequest) (ap
 	return api.WebDAVTest{OK: true, Files: len(files) - 1}, nil
 }
 
-// webdavError is a WebDAV failure as an API error.
+// webdavError is a WebDAV failure as an API error. A 401 is the user name
+// or password; a 403 is not: the server refuses the request itself.
 func webdavError(err error) error {
 	if webdav.Unauthorized(err) {
-		return errorf(api.CodeUnauthorized, "check the WebDAV user name and password", "%v", err)
+		return reason(errorf(api.CodeUnauthorized,
+			"check the WebDAV user name and password; 坚果云 (Jianguoyun) needs an app password (Account info › Security › Third-party apps), not the account password",
+			"%v: the server refused the user name or password", err), api.ReasonWebDAVUnauthorized)
+	}
+	if webdav.Forbidden(err) {
+		return reason(actFirst(errorf(api.CodeUnavailable,
+			"the folder may not allow writing; with 坚果云 (Jianguoyun) use a folder inside /dav/, e.g. https://dav.jianguoyun.com/dav/linker/",
+			"%v: the server refused this", err)), api.ReasonWebDAVForbidden)
 	}
 	var e *webdav.Error
 	if errors.As(err, &e) && e.Status == 0 {

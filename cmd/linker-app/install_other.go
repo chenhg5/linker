@@ -4,7 +4,10 @@ package main
 
 // ensureInstalled: the fixed install location, Start menu shortcut and
 // uninstall entry are Windows' (#294).
-func ensureInstalled(exe, home string, preview bool) (string, error) { return "", nil }
+func ensureInstalled(exe, home string, preview bool) (string, bool, error) { return "", false, nil }
+
+// noticeOlderCopy is only used on Windows.
+func noticeOlderCopy(home, exe string) {}
 
 // startInstalled is only used on Windows.
 func startInstalled(exe string) error { return nil }

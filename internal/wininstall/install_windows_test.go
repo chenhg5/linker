@@ -69,7 +69,7 @@ func TestEnsureInstalledCopiesAndReconciles(t *testing.T) {
 		writeFile(t, filepath.Join(l.UpdatesDir(), name), "old")
 	}
 
-	to, err := ensureInstalled(l, src)
+	to, _, err := ensureInstalled(l, src)
 	if err != nil {
 		t.Fatalf("ensureInstalled: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestEnsureInstalledCopiesAndReconciles(t *testing.T) {
 	}
 
 	// Running from the install location again is a no-op: no relaunch.
-	if to, err := ensureInstalled(l, l.InstallExe()); err != nil || to != "" {
+	if to, _, err := ensureInstalled(l, l.InstallExe()); err != nil || to != "" {
 		t.Errorf("second ensureInstalled = (%q, %v), want no relaunch", to, err)
 	}
 	// An existing CLI shim is left alone.
@@ -126,13 +126,79 @@ func TestEnsureInstalledCopiesAndReconciles(t *testing.T) {
 	}
 }
 
+// TestEnsureInstalledNeverDowngrades: a shortcut or taskbar pin that
+// still starts the first download, after in-app updates, starts the newer
+// installed copy as it is instead of copying the old one over it. A copy
+// of the same version is left as it is too, and an older one is replaced
+// as before.
+func TestEnsureInstalledNeverDowngrades(t *testing.T) {
+	cases := []struct {
+		name, running, installed string
+		wantBytes                string
+		wantOlder                bool
+	}{
+		{"installed newer", "v0.7.10", "v0.7.17", "installed-bytes", true},
+		{"same version", "v0.7.17", "v0.7.17", "installed-bytes", false},
+		{"installed older", "v0.7.18", "v0.7.17", "download-bytes", false},
+		{"installed unreadable", "v0.7.18", "", "download-bytes", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			l := testLayout(t)
+			l.runningVersion = c.running
+			l.readVersion = func(path string) string {
+				if !SamePath(path, l.InstallExe()) {
+					t.Errorf("read the version of %s, want the installed copy", path)
+				}
+				return c.installed
+			}
+			writeFile(t, l.InstallExe(), "installed-bytes")
+			src := filepath.Join(filepath.Dir(l.LocalAppData), "Downloads", "Linker_v0.7.10_windows_amd64.exe")
+			writeFile(t, src, "download-bytes")
+			writeFile(t, filepath.Join(l.UpdatesDir(), "Linker_v0.7.9_windows_amd64.exe"), "old")
+
+			to, older, err := ensureInstalled(l, src)
+			if err != nil {
+				t.Fatalf("ensureInstalled: %v", err)
+			}
+			if !SamePath(to, l.InstallExe()) {
+				t.Errorf("start %q, want the installed copy %q", to, l.InstallExe())
+			}
+			if older != c.wantOlder {
+				t.Errorf("older = %v, want %v", older, c.wantOlder)
+			}
+			if got := readFile(t, l.InstallExe()); got != c.wantBytes {
+				t.Errorf("installed exe holds %q, want %q", got, c.wantBytes)
+			}
+			// The download stays where it is: it is the person's file.
+			if got := readFile(t, src); got != "download-bytes" {
+				t.Errorf("download holds %q", got)
+			}
+			// The installed copy is at least as new as the downloaded
+			// updates in every case.
+			if left, _ := os.ReadDir(l.UpdatesDir()); len(left) != 0 {
+				t.Errorf("updates folder still holds %d file(s)", len(left))
+			}
+			// The uninstall entry carries the running version, so it is
+			// written only by the copy that is installed.
+			k, err := registry.OpenKey(registry.CURRENT_USER, l.UninstallKey(), registry.QUERY_VALUE)
+			if err == nil {
+				k.Close()
+			}
+			if wrote := err == nil; wrote != (c.wantBytes == "download-bytes") {
+				t.Errorf("uninstall entry written = %v with the installed copy kept = %v", wrote, c.wantBytes == "installed-bytes")
+			}
+		})
+	}
+}
+
 // TestEnsureInstalledKeepsWorkingWithoutCLI: the plain .exe download has no
 // CLI beside it; no shim is invented.
 func TestEnsureInstalledKeepsWorkingWithoutCLI(t *testing.T) {
 	l := testLayout(t)
 	src := filepath.Join(filepath.Dir(l.LocalAppData), "Downloads", "Linker_v0.3.38_windows_amd64.exe")
 	writeFile(t, src, "bytes")
-	if _, err := ensureInstalled(l, src); err != nil {
+	if _, _, err := ensureInstalled(l, src); err != nil {
 		t.Fatalf("ensureInstalled: %v", err)
 	}
 	if _, err := os.Stat(l.CLIShim()); !os.IsNotExist(err) {
@@ -148,7 +214,7 @@ func TestUninstallRemovesInstall(t *testing.T) {
 	src := filepath.Join(filepath.Dir(l.LocalAppData), "Downloads", "Linker_v0.3.38_windows_amd64.exe")
 	writeFile(t, src, "bytes")
 	writeFile(t, filepath.Join(filepath.Dir(src), "linker-windows-amd64.exe"), "cli")
-	if _, err := ensureInstalled(l, src); err != nil {
+	if _, _, err := ensureInstalled(l, src); err != nil {
 		t.Fatalf("ensureInstalled: %v", err)
 	}
 	extra := filepath.Join(l.InstallDir(), "uninstall.tmp")
@@ -185,7 +251,7 @@ func TestUninstallMovesSelfAside(t *testing.T) {
 	l.tempDir = t.TempDir()
 	src := filepath.Join(filepath.Dir(l.LocalAppData), "Downloads", "Linker_v0.3.38_windows_amd64.exe")
 	writeFile(t, src, "bytes")
-	if _, err := ensureInstalled(l, src); err != nil {
+	if _, _, err := ensureInstalled(l, src); err != nil {
 		t.Fatalf("ensureInstalled: %v", err)
 	}
 	if err := uninstall(l, l.InstallExe(), true); err != nil {
@@ -198,7 +264,7 @@ func TestUninstallMovesSelfAside(t *testing.T) {
 	if len(moved) != 1 || readFile(t, moved[0]) != "bytes" {
 		t.Fatalf("moved aside: %v", moved)
 	}
-	if _, err := ensureInstalled(l, src); err != nil {
+	if _, _, err := ensureInstalled(l, src); err != nil {
 		t.Fatalf("ensureInstalled again: %v", err)
 	}
 	if _, err := os.Stat(moved[0]); !os.IsNotExist(err) {
