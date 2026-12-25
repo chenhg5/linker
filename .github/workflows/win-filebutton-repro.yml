@@ -1,0 +1,62 @@
+name: win-filebutton-repro
+# Temporary: reproduce V2EX t/1266522 (the import dialog's file button on
+# Windows). Not for main.
+on:
+  push:
+    branches: [claude/win-filebutton-repro]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        ref: [main, claude/import-any-file]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - run: make windows-app FLAVOR=preview VERSION=v0.0.0-repro
+      - id: name
+        run: echo "n=$(echo '${{ matrix.ref }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exe-${{ steps.name.outputs.n }}
+          path: bin/*.exe
+  run:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        ref: [main, claude-import-any-file]
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: exe-${{ matrix.ref }}
+          path: exe
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          npm init -y | Out-Null; npm i playwright-core@1 | Out-Null
+          $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--remote-debugging-port=9222"
+          $env:LINKER_HOME = Join-Path $env:RUNNER_TEMP "linker-home"
+          $exe = Get-ChildItem exe -Filter *.exe | Select-Object -First 1
+          "exe: $($exe.Name)"
+          Start-Process $exe.FullName
+          $check = Start-Job -ScriptBlock { param($d) Set-Location $d; & "$d\scripts\win-filebutton\check.ps1" -Out "$d\shots" } -ArgumentList (Get-Location).Path
+          node scripts/win-filebutton/drive.cjs
+          Receive-Job $check -Wait
+          Get-Process | Where-Object { $_.ProcessName -like "Linker*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: shots-${{ matrix.ref }}
+          path: shots
