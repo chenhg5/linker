@@ -18,8 +18,23 @@ func TestFilteredHelperInfoAdvertisesDeviceFeature(t *testing.T) {
 	w := httptest.NewRecorder()
 	remote.Handler(&filtered{Core: &fakeCore{}}).ServeHTTP(w, httptest.NewRequest("POST", "/info", nil))
 	var info struct{ Features []string }
-	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil || !slices.Contains(info.Features, core.FeatureDeviceMAC) {
-		t.Fatal("filtered Helper lost device feature", w.Body.String(), err)
+	if err := json.Unmarshal(w.Body.Bytes(), &info); err != nil || !slices.Contains(info.Features, core.FeatureDeviceMAC) || !slices.Contains(info.Features, core.FeatureDNSFallbackMode) {
+		t.Fatal("filtered Helper lost expected features", w.Body.String(), err)
+	}
+}
+
+func TestHelperDNSFallbackModePolicy(t *testing.T) {
+	valid := `{"dns":{"servers":[{"type":"udp","tag":"a","server":"223.5.5.5"},{"type":"udp","tag":"b","server":"1.1.1.1"},{"type":"linker-dns-fallback","tag":"dns-direct","servers":["a","b"],"mode":"sequential"}]}}`
+	if _, err := sanitizeConfig([]byte(valid), t.TempDir(), func(p string) (string, error) { t.Fatal("unexpected file read"); return p, nil }); err != nil {
+		t.Fatalf("valid sequential fallback rejected: %v", err)
+	}
+	for _, bad := range []string{
+		`{"dns":{"servers":[{"type":"linker-dns-fallback","tag":"dns-direct","servers":["a","b"],"mode":"bogus"}]}}`,
+		`{"dns":{"servers":[{"type":"linker-dns-fallback","tag":"dns-direct","servers":["a","b"],"mode":123}]}}`,
+	} {
+		if _, err := sanitizeConfig([]byte(bad), t.TempDir(), func(p string) (string, error) { t.Fatal("unexpected file read"); return p, nil }); err == nil {
+			t.Fatalf("invalid fallback mode accepted: %s", bad)
+		}
 	}
 }
 

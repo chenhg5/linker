@@ -198,15 +198,45 @@ func withAlias(ex *DNSExplanation) *DNSExplanation {
 	return ex
 }
 
+func dedupDNS(addrs []string) []string {
+	if len(addrs) <= 1 {
+		return addrs
+	}
+	out := make([]string, 0, len(addrs))
+	seen := make(map[string]bool, len(addrs))
+	for _, a := range addrs {
+		key := a
+		if a == "local" || a == "system" {
+			key = "system"
+		} else if !strings.Contains(a, "://") {
+			key = "udp://" + a
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, a)
+	}
+	return out
+}
+
+func formatDNSAddress(addrs []string, tun bool) string {
+	if len(addrs) == 1 {
+		a := addrs[0]
+		if tun && (a == "system" || a == "local") {
+			return dhcpWithFallback
+		}
+		return a
+	}
+	return fmt.Sprintf("%s (fallback: %s)", addrs[0], strings.Join(addrs[1:], ", "))
+}
+
 func directAddress(r *profile.Resolved) string {
-	d := "system"
-	if len(r.DNS.Direct) > 0 {
-		d = r.DNS.Direct[0]
+	addrs := dedupDNS(r.DNS.Direct)
+	if len(addrs) == 0 {
+		addrs = []string{"system"}
 	}
-	if r.TUN && (d == "system" || d == "local") {
-		return dhcpWithFallback
-	}
-	return d
+	return formatDNSAddress(addrs, r.TUN)
 }
 
 // dhcpWithFallback is what "system" means in enhanced mode: the network's
@@ -216,18 +246,27 @@ var dhcpWithFallback = "the network's DNS server (DHCP), with " + core.FallbackD
 // remoteServer is the final resolver: remote when configured (and not in
 // direct mode), else direct.
 func remoteServer(r *profile.Resolved) (server, address, via string) {
-	if len(r.DNS.Remote) == 0 || r.Mode == profile.ModeDirect {
+	addrs := dedupDNS(r.DNS.Remote)
+	if len(addrs) == 0 || r.Mode == profile.ModeDirect {
 		return "direct", directAddress(r), ""
 	}
-	a := r.DNS.Remote[0]
-	if r.TUN && (a == "system" || a == "local") {
-		return "remote", dhcpWithFallback, ""
+	address = formatDNSAddress(addrs, r.TUN)
+	if r.DNS.RemoteDirect() {
+		return "remote", address, "" // asked from this computer
 	}
-	if a == "system" || a == "local" {
-		return "remote", a, ""
+	needsProxy := false
+	for _, a := range addrs {
+		if a == "system" || a == "local" {
+			continue
+		}
+		if profile.IsLoopbackDNS(profile.DNSServerHost(a)) {
+			continue
+		}
+		needsProxy = true
+		break
 	}
-	if r.DNS.RemoteDirect() || profile.IsLoopbackDNS(profile.DNSServerHost(a)) {
-		return "remote", a, "" // asked from this computer
+	if !needsProxy {
+		return "remote", address, ""
 	}
 	via = r.GlobalPolicy()
 	if r.Mode == profile.ModeRule {
@@ -241,5 +280,5 @@ func remoteServer(r *profile.Resolved) (server, address, via string) {
 	if via == profile.PolicyDirect || via == profile.PolicyReject {
 		via = ""
 	}
-	return "remote", a, via
+	return "remote", address, via
 }

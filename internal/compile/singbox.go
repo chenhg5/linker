@@ -81,6 +81,9 @@ const TypeTailscaleDNS = core.TypeTailscaleDNS
 // when that does not answer in time, the others (core/singbox).
 const TypeDNSFallback = core.TypeDNSFallback
 
+// DNSFallbackModeSequential is TypeDNSFallback's ordered sequential fallback mode.
+const DNSFallbackModeSequential = core.DNSFallbackModeSequential
+
 // TypeDNSSystem is Linker's stand-in for the system resolver in enhanced
 // mode: the hosts file, the system's per-domain resolvers (a VPN's, on
 // macOS), then its upstream server (core/singbox).
@@ -223,6 +226,9 @@ type Options struct {
 	// network's DNS server alone, as before), for a core that does not know
 	// TypeDNSSystem (an older Linker Helper).
 	NoSystemDNS bool
+	// NoDNSFallbackMode leaves the "mode" field out of TypeDNSFallback
+	// servers, for a core that does not know it (an older Linker Helper).
+	NoDNSFallbackMode bool
 	// NoUnboundDial leaves lines on the tailnet bound to the physical
 	// interface (with a warning), for a core that does not take a line
 	// binding the unspecified address (an older Linker Helper).
@@ -1409,73 +1415,207 @@ func (c *compiler) dnsServer(tag, addr string) (obj, error) {
 	return s, nil
 }
 
+// canonicalDNSServer returns the canonical deduplication key for a DNS server
+// address: "local" maps to "system", and bare host/IP addresses map to "udp://".
+func canonicalDNSServer(addr string) string {
+	if addr == "local" || addr == "system" {
+		return "system"
+	}
+	if !strings.Contains(addr, "://") {
+		return "udp://" + addr
+	}
+	return addr
+}
+
+// dedupDNSServers returns addrs with canonical duplicates removed, preserving
+// first-seen order.
+func dedupDNSServers(addrs []string) []string {
+	if len(addrs) <= 1 {
+		return addrs
+	}
+	out := make([]string, 0, len(addrs))
+	seen := make(map[string]bool, len(addrs))
+	for _, a := range addrs {
+		key := canonicalDNSServer(a)
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
+		out = append(out, a)
+	}
+	return out
+}
+
+// systemSubServer stands in for "system" inside a multi-server DNS list.
+// In desktop enhanced/gateway mode it wraps plain DHCP (without the hardcoded
+// 223.5.5.5/1.1.1.1 fallback chain) so that if hosts + DHCP fail, fallback
+// naturally proceeds to the user's explicit next server.
+func (c *compiler) systemSubServer(tag string) []any {
+	if !((c.r.TUN || c.r.GatewayOn()) && !c.mobile()) {
+		return []any{obj{"type": "local", "tag": tag}}
+	}
+	if c.opt.NoSystemDNS {
+		return []any{obj{"type": "dhcp", "tag": tag}}
+	}
+	dhcpTag := tag + "-dhcp"
+	return []any{
+		obj{"type": "dhcp", "tag": dhcpTag},
+		obj{"type": TypeDNSSystem, "tag": tag, "upstream": dhcpTag},
+	}
+}
+
+// dnsServerGroup compiles a deduplicated multi-server list (len >= 2) into
+// sub-servers <tag>-1, <tag>-2, ... wrapped by an outer TypeDNSFallback server
+// with sequential fallback mode (unless NoDNSFallbackMode is set).
+func (c *compiler) dnsServerGroup(tag string, addrs []string, isDirect bool, detour string) ([]any, error) {
+	var servers []any
+	subTags := make([]string, 0, len(addrs))
+	var bootstrapTag string
+	var domainSubs []obj
+	for i, addr := range addrs {
+		subTag := fmt.Sprintf("%s-%d", tag, i+1)
+		subTags = append(subTags, subTag)
+		if addr == "system" || addr == "local" {
+			if isDirect && bootstrapTag == "" {
+				bootstrapTag = subTag
+			}
+			servers = append(servers, c.systemSubServer(subTag)...)
+			continue
+		}
+		s, err := c.dnsServer(subTag, addr)
+		if err != nil {
+			return nil, err
+		}
+		if isDirect {
+			if s["domain_resolver"] == nil {
+				if bootstrapTag == "" {
+					bootstrapTag = subTag
+				}
+			} else {
+				domainSubs = append(domainSubs, s)
+			}
+		}
+		if detour != "" {
+			host, _ := s["server"].(string)
+			if !profile.IsLoopbackDNS(host) && s["type"] != "local" && s["type"] != TypeTailscaleDNS {
+				s["detour"] = detour
+			}
+		}
+		servers = append(servers, s)
+	}
+	if isDirect && len(domainSubs) > 0 {
+		if bootstrapTag == "" {
+			bootstrapTag = tag + "-bootstrap"
+			var bootstrap []any
+			if (c.r.TUN || c.r.GatewayOn()) && !c.mobile() {
+				bootstrap = c.systemResolver(bootstrapTag)
+			} else {
+				bootstrap = []any{obj{"type": "local", "tag": bootstrapTag}}
+			}
+			servers = append(bootstrap, servers...)
+		}
+		for _, s := range domainSubs {
+			s["domain_resolver"] = bootstrapTag
+		}
+	}
+	fb := obj{"type": TypeDNSFallback, "tag": tag, "servers": subTags}
+	if !c.opt.NoDNSFallbackMode {
+		fb["mode"] = DNSFallbackModeSequential
+	}
+	servers = append(servers, fb)
+	return servers, nil
+}
+
 func (c *compiler) dns() (obj, error) {
 	r := c.r
-	direct := "system"
-	if len(r.DNS.Direct) > 0 {
-		direct = r.DNS.Direct[0]
+	directAddrs := dedupDNSServers(r.DNS.Direct)
+	if len(directAddrs) == 0 {
+		directAddrs = []string{"system"}
 	}
-	if len(r.DNS.Direct) > 1 {
-		c.warn("dns.direct: only the first server is used for now")
-	}
-	ds, err := c.dnsServer(TagDNSDirect, direct)
-	if err != nil {
-		return nil, err
-	}
-	delete(ds, "domain_resolver") // the direct resolver cannot resolve itself
-	if (r.TUN || r.GatewayOn()) && ds["type"] == "local" && !c.mobile() {
-		// In enhanced mode the system's resolver points into the TUN
-		// interface, that is, back at this core: asking it would loop.
-		// Ask the DNS server the network hands out (DHCP) instead, over
-		// the real interface. On phones the VPN's own lookups never
-		// enter its tunnel (iOS keeps them out, Android protects the
-		// sockets), so the system resolver is safe there. Public servers
-		// back it up (dhcpWithFallback).
-		ds = nil
-	}
-	servers := []any{ds}
-	if ds == nil {
-		servers = c.systemResolver(TagDNSDirect)
+	var servers []any
+	if len(directAddrs) == 1 {
+		ds, err := c.dnsServer(TagDNSDirect, directAddrs[0])
+		if err != nil {
+			return nil, err
+		}
+		delete(ds, "domain_resolver") // the direct resolver cannot resolve itself
+		if (r.TUN || r.GatewayOn()) && ds["type"] == "local" && !c.mobile() {
+			// In enhanced mode the system's resolver points into the TUN
+			// interface, that is, back at this core: asking it would loop.
+			// Ask the DNS server the network hands out (DHCP) instead, over
+			// the real interface. On phones the VPN's own lookups never
+			// enter its tunnel (iOS keeps them out, Android protects the
+			// sockets), so the system resolver is safe there. Public servers
+			// back it up (dhcpWithFallback).
+			ds = nil
+		}
+		if ds == nil {
+			servers = c.systemResolver(TagDNSDirect)
+		} else {
+			servers = []any{ds}
+		}
+	} else {
+		var err error
+		servers, err = c.dnsServerGroup(TagDNSDirect, directAddrs, true, "")
+		if err != nil {
+			return nil, err
+		}
 	}
 	if c.proxyServerDNS() {
-		if len(r.DNS.ProxyServer) > 1 {
-			c.warn("dns.proxy_server: only the first server is used for now")
+		psAddrs := dedupDNSServers(r.DNS.ProxyServer)
+		if len(psAddrs) == 1 {
+			ps, err := c.dnsServer(TagDNSProxyServer, psAddrs[0])
+			if err != nil {
+				return nil, err
+			}
+			servers = append(servers, ps)
+		} else {
+			psServers, err := c.dnsServerGroup(TagDNSProxyServer, psAddrs, false, "")
+			if err != nil {
+				return nil, err
+			}
+			servers = append(servers, psServers...)
 		}
-		ps, err := c.dnsServer(TagDNSProxyServer, r.DNS.ProxyServer[0])
-		if err != nil {
-			return nil, err
-		}
-		servers = append(servers, ps)
 	}
 	final := TagDNSDirect
-	if len(r.DNS.Remote) > 0 && r.Mode != profile.ModeDirect {
-		if len(r.DNS.Remote) > 1 {
-			c.warn("dns.remote: only the first server is used for now")
-		}
-		rs, err := c.dnsServer(TagDNSRemote, r.DNS.Remote[0])
-		if err != nil {
-			return nil, err
-		}
-		dhcpRemote := (r.TUN || r.GatewayOn()) && rs["type"] == "local" && !c.mobile()
-		host, _ := rs["server"].(string)
-		// dns.remote_detour direct, or a resolver on this computer (which
-		// through a proxy would be the proxy server's own): asked from
-		// here, like the direct resolver.
-		viaProxy := !r.DNS.RemoteDirect() && !profile.IsLoopbackDNS(host)
-		if viaProxy && !dhcpRemote && rs["type"] != "local" && rs["type"] != TypeTailscaleDNS {
-			// Remote DNS goes through the same policy as unmatched traffic.
-			detour := r.GlobalPolicy()
+	remoteAddrs := dedupDNSServers(r.DNS.Remote)
+	if len(remoteAddrs) > 0 && r.Mode != profile.ModeDirect {
+		// Remote DNS goes through the same policy as unmatched traffic,
+		// unless dns.remote_detour is direct.
+		detour := ""
+		if !r.DNS.RemoteDirect() {
+			d := r.GlobalPolicy()
 			if r.Mode == profile.ModeRule {
-				detour = c.finalPolicy()
+				d = c.finalPolicy()
 			}
-			if detour != profile.PolicyDirect && detour != profile.PolicyReject {
+			if d != profile.PolicyDirect && d != profile.PolicyReject {
+				detour = d
+			}
+		}
+		if len(remoteAddrs) == 1 {
+			rs, err := c.dnsServer(TagDNSRemote, remoteAddrs[0])
+			if err != nil {
+				return nil, err
+			}
+			dhcpRemote := (r.TUN || r.GatewayOn()) && rs["type"] == "local" && !c.mobile()
+			host, _ := rs["server"].(string)
+			// dns.remote_detour direct, or a resolver on this computer (which
+			// through a proxy would be the proxy server's own): asked from
+			// here, like the direct resolver.
+			if detour != "" && !dhcpRemote && !profile.IsLoopbackDNS(host) && rs["type"] != "local" && rs["type"] != TypeTailscaleDNS {
 				rs["detour"] = detour
 			}
-		}
-		if dhcpRemote {
-			servers = append(servers, c.systemResolver(TagDNSRemote)...) // see the direct server
+			if dhcpRemote {
+				servers = append(servers, c.systemResolver(TagDNSRemote)...) // see the direct server
+			} else {
+				servers = append(servers, rs)
+			}
 		} else {
-			servers = append(servers, rs)
+			rsServers, err := c.dnsServerGroup(TagDNSRemote, remoteAddrs, false, detour)
+			if err != nil {
+				return nil, err
+			}
+			servers = append(servers, rsServers...)
 		}
 		final = TagDNSRemote
 	}
@@ -2159,12 +2299,14 @@ func (c *compiler) ipv6Off() bool { return c.r.IPv6Off() && !c.mobile() }
 // dns.direct in enhanced mode, where asking it would loop back into the
 // core.
 func (c *compiler) proxyServerDNS() bool {
-	ps := c.r.DNS.ProxyServer
+	ps := dedupDNSServers(c.r.DNS.ProxyServer)
 	if len(ps) == 0 {
 		return false
 	}
-	local := ps[0] == "system" || ps[0] == "local"
-	return !local || !((c.r.TUN || c.r.GatewayOn()) && !c.mobile())
+	if len(ps) == 1 && (ps[0] == "system" || ps[0] == "local") {
+		return !((c.r.TUN || c.r.GatewayOn()) && !c.mobile())
+	}
+	return true
 }
 
 // tailnetPrefixes are Tailscale's address ranges (CGNAT and its ULA).

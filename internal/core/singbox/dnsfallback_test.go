@@ -226,3 +226,212 @@ func TestDNSFallbackAllFail(t *testing.T) {
 		t.Fatal("no error when every server failed")
 	}
 }
+
+func sequentialFallbackFor(t *testing.T, delay time.Duration, servers ...adapter.DNSTransport) *dnsFallback {
+	t.Helper()
+	tags := make([]string, len(servers))
+	for i, s := range servers {
+		tags[i] = s.Tag()
+	}
+	logs := log.NewDefaultFactory(context.Background(), log.Formatter{BaseTime: time.Now(), DisableColors: true}, io.Discard, "", nil, false)
+	logs.SetLevel(log.LevelTrace)
+	tr, err := newDNSFallback(context.Background(), logs.Logger(), core.TagDNSDirect, dnsFallbackOptions{
+		Servers: tags,
+		Mode:    core.DNSFallbackModeSequential,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := tr.(*dnsFallback)
+	if delay > 0 {
+		f.delay = delay
+	}
+	f.servers = servers
+	return f
+}
+
+func TestDNSFallbackUnknownMode(t *testing.T) {
+	logs := log.NewDefaultFactory(context.Background(), log.Formatter{BaseTime: time.Now(), DisableColors: true}, io.Discard, "", nil, false)
+	if _, err := newDNSFallback(context.Background(), logs.Logger(), core.TagDNSDirect, dnsFallbackOptions{
+		Servers: []string{"a", "b"},
+		Mode:    "bogus",
+	}); err == nil {
+		t.Fatal("expected error for unknown mode")
+	}
+}
+
+func TestDNSFallbackSequentialHealthyPrimary(t *testing.T) {
+	s1 := newFakeDNS("dns-direct-1", "10.0.0.1", 5*time.Millisecond)
+	s2 := newFakeDNS("dns-direct-2", "10.0.0.2", 5*time.Millisecond)
+	s3 := newFakeDNS("dns-direct-3", "10.0.0.3", 5*time.Millisecond)
+	f := sequentialFallbackFor(t, 80*time.Millisecond, s1, s2, s3)
+
+	for range 4 {
+		if addr, _ := lookup(t, f); addr != "10.0.0.1" {
+			t.Fatalf("got %s, want 10.0.0.1", addr)
+		}
+	}
+	if s2.calls.Load() != 0 || s3.calls.Load() != 0 {
+		t.Fatalf("backups called unexpectedly: s2=%d s3=%d", s2.calls.Load(), s3.calls.Load())
+	}
+}
+
+func TestDNSFallbackSequentialOrderedStepByStep(t *testing.T) {
+	s1 := newFakeDNS("dns-direct-1", "10.0.0.1", 5*time.Millisecond)
+	s1.hang.Store(true)
+	s2 := newFakeDNS("dns-direct-2", "10.0.0.2", 10*time.Millisecond)
+	s3 := newFakeDNS("dns-direct-3", "10.0.0.3", 1*time.Millisecond)
+	f := sequentialFallbackFor(t, 80*time.Millisecond, s1, s2, s3)
+
+	addr, took := lookup(t, f)
+	if addr != "10.0.0.2" {
+		t.Fatalf("got %s, want 10.0.0.2 (ordered, not racing s3)", addr)
+	}
+	if took < 70*time.Millisecond || took > 250*time.Millisecond {
+		t.Fatalf("took %v, want ~80ms delay", took)
+	}
+	if s3.calls.Load() != 0 {
+		t.Fatalf("s3 should not be called when s2 answered, got %d", s3.calls.Load())
+	}
+
+	// Immediate error on s1 advances to s2 without waiting for delay.
+	s1.hang.Store(false)
+	s1.fail.Store(true)
+	addr, took = lookup(t, f)
+	if addr != "10.0.0.2" || took > 60*time.Millisecond {
+		t.Fatalf("immediate error: got %s in %v", addr, took)
+	}
+}
+
+func TestDNSFallbackSequentialStickyAndRecovery(t *testing.T) {
+	origTimeout := dnsProbeTimeout
+	dnsProbeTimeout = 150 * time.Millisecond
+	t.Cleanup(func() { dnsProbeTimeout = origTimeout })
+
+	s1 := newFakeDNS("dns-direct-1", "10.0.0.1", 5*time.Millisecond)
+	s2 := newFakeDNS("dns-direct-2", "10.0.0.2", 5*time.Millisecond)
+	s3 := newFakeDNS("dns-direct-3", "10.0.0.3", 5*time.Millisecond)
+	s1.hang.Store(true)
+	s2.fail.Store(true)
+	f := sequentialFallbackFor(t, 60*time.Millisecond, s1, s2, s3)
+
+	// 3 consecutive misses by s1 -> sticky failover to s3 (index 2).
+	for range dnsFallbackFailing {
+		if addr, _ := lookup(t, f); addr != "10.0.0.3" {
+			t.Fatalf("got %s, want 10.0.0.3", addr)
+		}
+	}
+	f.mu.Lock()
+	active := f.active
+	f.mu.Unlock()
+	if active != 2 {
+		t.Fatalf("active = %d, want 2", active)
+	}
+
+	// Subsequent lookups go directly to s3 without paying s1's delay.
+	s1Before := s1.calls.Load()
+	for i := range 5 {
+		addr, took := lookup(t, f)
+		if addr != "10.0.0.3" || took > 50*time.Millisecond {
+			t.Fatalf("sticky lookup %d: got %s in %v", i, addr, took)
+		}
+	}
+	// Rate-limited background probe: at most 1 probe of s1 during burst.
+	if probes := s1.calls.Load() - s1Before; probes > 1 {
+		t.Fatalf("expected at most 1 background probe, got %d", probes)
+	}
+
+	// Wait for any in-flight probe to finish, then bring s2 back (s1 still hanging).
+	// Background probe should probe 0 (s1 hangs -> timeout) or let's set s1.fail=true
+	// so probe of s1 fails fast and moves on to s2 in priority order.
+	s1.hang.Store(false)
+	s1.fail.Store(true)
+	s2.fail.Store(false)
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		f.mu.Lock()
+		probing := f.probing
+		if !probing {
+			f.probedAt = time.Time{}
+		}
+		f.mu.Unlock()
+		if !probing {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("previous probe did not finish")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	lookup(t, f)
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		f.mu.Lock()
+		active = f.active
+		f.mu.Unlock()
+		if active == 1 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if active != 1 {
+		t.Fatalf("active after s2 recovery = %d, want 1", active)
+	}
+
+	// Now bring s1 back: probe of 0..active-1 recovers back to 0.
+	s1.fail.Store(false)
+	f.mu.Lock()
+	f.probedAt = time.Time{}
+	f.mu.Unlock()
+	lookup(t, f)
+	deadline = time.Now().Add(2 * time.Second)
+	for time.Now().Before(deadline) {
+		f.mu.Lock()
+		active = f.active
+		f.mu.Unlock()
+		if active == 0 {
+			break
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if active != 0 {
+		t.Fatalf("active after s1 recovery = %d, want 0", active)
+	}
+	if addr, _ := lookup(t, f); addr != "10.0.0.1" {
+		t.Fatalf("after recovery got %s, want 10.0.0.1", addr)
+	}
+}
+
+func TestDNSFallbackSequentialAllFail(t *testing.T) {
+	s1 := newFakeDNS("dns-direct-1", "10.0.0.1", 0)
+	s2 := newFakeDNS("dns-direct-2", "10.0.0.2", 0)
+	s1.fail.Store(true)
+	s2.fail.Store(true)
+	f := sequentialFallbackFor(t, 50*time.Millisecond, s1, s2)
+	q := new(dns.Msg)
+	q.SetQuestion("x.example.", dns.TypeA)
+	if _, err := f.Exchange(context.Background(), q); err == nil {
+		t.Fatal("expected error when all servers fail")
+	}
+}
+
+func TestDNSFallbackIsDHCPFallbackScoping(t *testing.T) {
+	dhcp := newFakeDNS("dns-direct-net-dhcp", "10.0.0.1", 0)
+	fb1 := newFakeDNS("dns-direct-net-fallback1", "223.5.5.5", 0)
+	dhcpChain := fallbackFor(t, dhcp, fb1)
+	if !dhcpChain.isDHCPFallback() {
+		t.Fatal("DHCP fallback chain should be identified as DHCP fallback")
+	}
+
+	u1 := newFakeDNS("dns-direct-1", "223.5.5.5", 0)
+	u2 := newFakeDNS("dns-direct-2", "1.1.1.1", 0)
+	seqChain := sequentialFallbackFor(t, 50*time.Millisecond, u1, u2)
+	if seqChain.isDHCPFallback() {
+		t.Fatal("user-configured sequential multi-server direct DNS must not report DHCP health")
+	}
+	// Even without mode (older helper degradation), user tags do not end with -dhcp.
+	legacyUserChain := fallbackFor(t, u1, u2)
+	if legacyUserChain.isDHCPFallback() {
+		t.Fatal("user-configured multi-server direct DNS without mode must not report DHCP health")
+	}
+}

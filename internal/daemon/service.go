@@ -817,7 +817,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		// A Helper that does not take an unbound line would refuse it.
 		NoUnboundDial: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureUnboundDial),
 		// Nor one that does not know the system resolver's stand-in.
-		NoSystemDNS: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureSystemDNS)})
+		NoSystemDNS: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureSystemDNS),
+		// Nor one that does not know TypeDNSFallback's mode field.
+		NoDNSFallbackMode: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureDNSFallbackMode)})
 	if err != nil {
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}

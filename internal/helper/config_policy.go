@@ -170,9 +170,9 @@ func helperConfigShape() *configShape {
 	// Unlike the general DNS dialers, it takes no detour or other dialer options.
 	dnsServers := map[string]*configShape{
 		core.TypeTailscaleDNS: configObject("type tag server server_port network", nil),
-		// Only tags of other DNS servers in the same config, and a delay:
-		// it dials nothing itself.
-		core.TypeDNSFallback: configObject("type tag servers delay", nil),
+		// Only tags of other DNS servers in the same config, a delay, and
+		// an optional fallback mode: it dials nothing itself.
+		core.TypeDNSFallback: configObject("type tag servers delay mode", nil),
 		// The hosts file, the system's per-domain resolvers, then another
 		// server of the same config.
 		core.TypeDNSSystem: configObject("type tag upstream", nil),
@@ -245,6 +245,22 @@ func validateHelperConfig(cfg map[string]any) error {
 			}
 			if err := validatePluginOptions(plugin, opts); err != nil {
 				return err
+			}
+		}
+	}
+	if dnsObj, ok := cfg["dns"].(map[string]any); ok {
+		if items, ok := dnsObj["servers"].([]any); ok {
+			for _, item := range items {
+				obj := item.(map[string]any)
+				if obj["type"] != core.TypeDNSFallback {
+					continue
+				}
+				if mode, ok := obj["mode"]; ok {
+					m, ok := mode.(string)
+					if !ok || (m != "" && m != core.DNSFallbackModeSequential) {
+						return errors.New("helper: invalid dns fallback mode")
+					}
+				}
 			}
 		}
 	}
