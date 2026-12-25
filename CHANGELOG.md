@@ -1,5 +1,63 @@
 # Changelog
 
+## v0.7.19
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.19_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.19_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_macos.dmg)
+- **Android:** [`Linker_v0.7.19_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.19_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.19_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.19_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.19_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.19_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.19_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.19_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release makes **Automatic (fastest)** follow the speed test you just ran.
+
+- **Automatic uses the fastest line of a speed test:** after **Test speed**, the lines' new times were only shown. Automatic kept the line its own last check had chosen, up to minutes old, and it moves only when a line is clearly better. So the line in use was often not the fastest one on the screen. Now a speed test you start (on the Lines page, in the phone apps or with `linker test`) moves Automatic to the fastest line it measured, when the test included the line in use; a tie stays. The reason reads, for example, "B was fastest in a speed test (B 80 ms, A 300 ms)". Groups that pick by test results choose again from the same numbers. Linker's own background checks still switch only for a clearly better line, so it does not hop between lines. On a Mac in **Enhanced mode**, this needs the updated **Linker Helper**: choose **Update now** when Linker says **The Linker Helper is from an older version**.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.19_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.19_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_macos.dmg)
+- **安卓：** [`Linker_v0.7.19_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.19_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.19_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.19_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.19_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.19_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.19_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.19_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让「自动（选最快的）」跟上你刚做的测速。
+
+- **「自动」会用测速最快的线路：** 以前点「测速」后，新的延迟只是显示出来。「自动」还用它自己上次检查选的线路（可能是几分钟前的），而且只在别的线路明显更好时才换。所以正在用的线路常常不是屏幕上最快的那条。现在你发起的测速（「线路」页、手机 App 或 `linker test`）测了当前线路时，「自动」会换到这次测得最快的线路；一样快就不换。原因会写成比如「B 在测速中最快（B 80 ms，A 300 ms）」。按测速结果选线的策略组也会用同一次的结果重新选。Linker 自己在后台的检查仍然只在明显更好时才换，不会来回跳。Mac 上用「增强模式」时需要更新「Linker Helper」：在提示「Linker Helper 是旧版本」时点「立即更新」。
+
+## v0.7.18
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.18_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.18/Linker_v0.7.18_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.18_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.18/Linker_v0.7.18_macos.dmg)
+- **Android:** [`Linker_v0.7.18_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.18/Linker_v0.7.18_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.18_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.18_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.18_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.18_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.18_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.18_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.18_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release fixes several problems reported on V2EX: backups to 坚果云 (Jianguoyun), slow in-app updates, Windows going back to an old version, and AI assistant model ids. It also adds a choice of how each subscription is updated.
+
+- **WebDAV backups with 坚果云 (Jianguoyun):** every refusal from the server was reported as a wrong user name or password, but 坚果云 also refuses (403) a file written straight into its `/dav/` root, which holds only folders. A wrong password and a refusal now say different things, each with what to check. Given the bare root `https://dav.jianguoyun.com/dav/`, Linker uses a `linker` folder inside it. 坚果云 needs an app password (Account info › Security › Third-party apps), not the account password.
+- **Faster in-app updates:** checking for and downloading an update went by your rules, which could send GitHub out directly on a network where it is slow or blocked. Updates now go through the line chosen on Home first, then through Linker by the rules, then directly.
+- **Windows: no more going back to an old version:** a desktop shortcut or taskbar pin that still opened the file you first downloaded copied that old version over the newer installed Linker. An older copy now starts the installed Linker instead and says so once. A download from before this release still does it, so delete that old file or its shortcut once, and pin Linker again from the Start menu.
+- **AI assistant model ids:** **Model** takes several ids separated by commas. A chat uses the first one the service has. The message now says whether Linker refused an id or the service has no model by that name, with the service's own words (your key removed).
+- **Update via, per subscription:** in a subscription's settings (and under **More options** when adding one), **Update via** is **Automatic** (as before) or **System proxy**: through this computer's proxy settings, for example another app's proxy. If the system proxy is Linker itself or not set, the subscription updates automatically and says why.
+- **Choose a configuration file:** the button in the import dialog no longer greys out files without a `.conf`, `.yaml`, `.yml` or `.txt` name, such as a sing-box `.json` or a subscription saved without an extension. What is in the file decides how it is read.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.18_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.18/Linker_v0.7.18_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.18_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.18/Linker_v0.7.18_macos.dmg)
+- **安卓：** [`Linker_v0.7.18_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.18/Linker_v0.7.18_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.18_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.18_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.18_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.18_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.18_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.18_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.18_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版修好了 V2EX 上反馈的几个问题：坚果云备份、应用内更新慢、Windows 退回旧版本、AI 助手模型 ID。还可以为每个订阅选更新方式。
+
+- **坚果云 WebDAV 备份：** 以前服务器的任何拒绝都被说成用户名或密码错误。但坚果云的 `/dav/` 根目录只能放文件夹，往里直接写文件也会被拒绝（403）。现在密码错误和被拒绝会分别说明，并提示要检查什么。地址只填根目录 `https://dav.jianguoyun.com/dav/` 时，Linker 会用里面的 `linker` 文件夹。坚果云要用第三方应用密码（账户信息 › 安全选项 › 第三方应用管理），不是账户登录密码。
+- **应用内更新更快：** 以前检查和下载更新按你的规则走，在 GitHub 慢或被屏蔽的网络上可能被送去直连。现在先走首页选的线路，再按规则经 Linker，最后直连。
+- **Windows 不再退回旧版本：** 以前桌面快捷方式或任务栏图标如果还指向最早下载的文件，打开时会把这个旧版本复制到已安装的新版上。现在旧文件会改为打开已安装的 Linker，并提示一次。这一版之前下载的文件仍会覆盖，请删掉那个旧文件或它的快捷方式，再从开始菜单重新固定 Linker。
+- **AI 助手模型 ID：**「模型」可以填多个 ID，用逗号分隔，对话会用服务商有的第一个。出错时会说明是 Linker 不接受这个 ID，还是服务商没有这个模型，并附上服务商自己的说明（已去掉密钥）。
+- **每个订阅的更新方式：** 在订阅的设置里（添加订阅时在「更多选项」里），「更新方式」可以选「自动」（和以前一样）或「系统代理」：经这台电脑的代理设置，比如另一个应用的代理。如果系统代理就是 Linker 或没有设置，就按自动更新，并说明原因。
+- **选择配置文件：** 导入对话框里的「选择配置文件」不再把不是 `.conf`、`.yaml`、`.yml`、`.txt` 结尾的文件变灰，比如 sing-box 的 `.json` 或没有扩展名的订阅文件。按文件内容决定怎么读取。
+
 ## v0.7.17
 
 **Downloads.**
