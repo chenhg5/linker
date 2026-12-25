@@ -19,6 +19,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      # Repro build only: WebView2's remote debugging port (Wails passes its
+      # own browser arguments, so the environment variable is ignored).
+      - run: |
+          sed -i 's|WebviewUserDataPath: webviewDataPath(home),|WebviewUserDataPath: webviewDataPath(home), AdditionalBrowserArgs: []string{"--remote-debugging-port=9222"},|' cmd/linker-app/main.go
+          grep -c 'remote-debugging-port=9222' cmd/linker-app/main.go
       - run: make windows-app FLAVOR=preview VERSION=v0.0.0-repro
       - id: name
         run: echo "n=$(echo '${{ matrix.ref }}' | tr '/' '-')" >> "$GITHUB_OUTPUT"
