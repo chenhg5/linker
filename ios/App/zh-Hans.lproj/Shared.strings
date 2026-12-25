@@ -305,6 +305,7 @@
 "imp.fmt.links" = "分享链接";
 "imp.fmt.singbox" = "sing-box 配置";
 "imp.fmt.surge" = "Surge 节点列表";
+"imp.fmt.wireguard" = "WireGuard 配置";
 "imp.found" = "{n} 条线路（{format}）";
 "imp.import" = "导入";
 "imp.inSub" = "{n} 条订阅里已有，没有再加";
@@ -327,6 +328,10 @@
 "imp.replace" = "已识别 {format} 配置。请先预览：导入会替换线路、策略组和规则，并保存恢复点。";
 "imp.skipped" = "跳过 {item}：{reason}";
 "imp.title" = "添加线路";
+"imp.why.amnezia_key" = "{item}：Linker 无法读取 Amnezia 应用的密钥（vpn://）。请向服务商索取 VLESS 链接或 WireGuard 配置。";
+"imp.why.amneziawg" = "{item} 是 AmneziaWG 线路，Linker 暂时无法连接。普通 WireGuard 和 VLESS 线路可以使用。";
+"imp.why.amneziawg_conf" = "这是 AmneziaWG 配置（{item}）。Linker 暂时无法连接 AmneziaWG；普通 WireGuard 和 VLESS 线路可以使用。";
+"imp.why.xhttp" = "{item} 使用 XHTTP 传输，Linker 暂时无法连接。";
 "loc.add" = "添加";
 "loc.all" = "全部";
 "loc.autoAdd" = "添加";
