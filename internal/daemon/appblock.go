@@ -81,7 +81,16 @@ func (s *Service) appBlockScan(list []profile.AppBlock) ([]appblock.Target, map[
 	if scan == nil {
 		scan = appblock.ScanDir
 	}
-	return appblock.Targets(toBlockApps(list), s.appExe, scan)
+	targets, problems := appblock.Targets(toBlockApps(list), s.appExe, scan)
+	// The marked executable is listed even when it is gone (an update
+	// removed its version folder); Windows can't filter a program that
+	// isn't there, so it would look out of date for ever.
+	exists := s.abExists
+	if exists == nil {
+		exists = func(p string) bool { _, err := os.Stat(p); return err == nil }
+	}
+	targets = slices.DeleteFunc(targets, func(t appblock.Target) bool { return !exists(t.Exe) })
+	return targets, problems
 }
 
 // firewallError turns a Firewall error into an API error.
@@ -400,9 +409,7 @@ func staleApps(list []profile.AppBlock, targets []appblock.Target, applied []str
 		stale := false
 		for _, x := range mine {
 			if !have[strings.ToLower(x)] {
-				if _, err := os.Stat(x); err == nil || runtime.GOOS != "windows" {
-					stale = true
-				}
+				stale = true
 			}
 		}
 		if stale {

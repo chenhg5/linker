@@ -346,6 +346,7 @@ type Service struct {
 	abFW          appblock.Firewall
 	abSilent      func() bool
 	abScan        func(folder string) ([]string, error)
+	abExists      func(path string) bool
 	abPermitIface string
 	ab            appBlockRun
 	gatewayPower  gatewayPowerRun

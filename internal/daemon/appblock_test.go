@@ -94,6 +94,15 @@ func newAppBlockService(t *testing.T) (*Service, *fakeFirewall, *map[string][]st
 		}
 		return nil, os.ErrNotExist
 	}
+	// The paths are Windows paths that exist nowhere: what the scan lists exists.
+	s.abExists = func(p string) bool {
+		for _, x := range folders[discordDir] {
+			if x == p {
+				return true
+			}
+		}
+		return p == discordExe
+	}
 	silent := false
 	s.abSilent = func() bool { return silent }
 	now := time.Now()
