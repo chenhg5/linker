@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.7.21
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.21_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.21/Linker_v0.7.21_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.21_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.21/Linker_v0.7.21_macos.dmg)
+- **Android:** [`Linker_v0.7.21_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.21/Linker_v0.7.21_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.21_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.21_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.21_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.21_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.21_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.21_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.21_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release adds AmneziaWG lines.
+
+- **AmneziaWG lines:** AmneziaWG, a WireGuard variant made harder to block, now works. Settings from AmneziaWG 1.0, 2.0 and 3.x are accepted. Import an AmneziaWG `.conf` file exported from the Amnezia app, or a Clash config with `amnezia-wg-option`; plain WireGuard files still import as before. Lines that use the 1.5-only settings are skipped and say why: ask for a 2.0 or newer config. `vpn://` keys can't be read yet, because their format isn't published; share a `.conf` from the Amnezia app instead. The 3.x header key is kept secret like a password.
+- **Windows:** fixed a rare crash when a WireGuard line closed while a packet was arriving.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.21_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.21/Linker_v0.7.21_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.21_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.21/Linker_v0.7.21_macos.dmg)
+- **安卓：** [`Linker_v0.7.21_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.21/Linker_v0.7.21_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.21_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.21_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.21_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.21_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.21_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.21_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.21_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版加入了 AmneziaWG 线路。
+
+- **AmneziaWG 线路：** 现在可以用 AmneziaWG（更难被封锁的 WireGuard 变种），支持 AmneziaWG 1.0、2.0 和 3.x 的设置。导入从 Amnezia App 导出的 AmneziaWG `.conf` 文件，或含 `amnezia-wg-option` 的 Clash 配置即可；普通 WireGuard 文件照旧可以导入。只用了 1.5 版设置的线路会跳过并说明原因：请向服务商要 2.0 或更新版本的配置。`vpn://` 密钥暂时读不了，因为它的格式没有公开；请从 Amnezia App 分享 `.conf` 文件。3.x 的头部密钥会像密码一样保密。
+- **Windows：** 修复了 WireGuard 线路关闭时恰好有数据包到达导致的偶发崩溃。
+
 ## v0.7.20
 
 **Downloads.**
