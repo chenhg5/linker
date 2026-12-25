@@ -34,3 +34,15 @@ func enable(host string, port int) error { return system.enable(host, port) }
 func disable() error                     { return system.disable() }
 func disableAt(servers ...string) error  { return system.disableAt(servers...) }
 func get() (Status, error)               { return system.get() }
+
+// effective reads `scutil --proxy`, the proxies apps get from
+// SystemConfiguration (CFNetwork), for the network in use.
+func effective() (Proxies, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "/usr/sbin/scutil", "--proxy").Output()
+	if err != nil {
+		return Proxies{}, fmt.Errorf("scutil --proxy: %v", err)
+	}
+	return parseScutil(string(out)), nil
+}

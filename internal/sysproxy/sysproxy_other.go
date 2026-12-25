@@ -2,8 +2,9 @@
 
 package sysproxy
 
-func enable(string, int) error { return ErrUnsupported }
-func disable() error           { return ErrUnsupported }
-func get() (Status, error)     { return Status{}, ErrUnsupported }
+func enable(string, int) error    { return ErrUnsupported }
+func disable() error              { return ErrUnsupported }
+func get() (Status, error)        { return Status{}, ErrUnsupported }
+func effective() (Proxies, error) { return Proxies{}, ErrUnsupported }
 
 func disableAt(...string) error { return ErrUnsupported }

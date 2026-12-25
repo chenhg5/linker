@@ -381,6 +381,12 @@ export interface Subscription {
   rename?: RenameRule[];
   flag?: boolean;
   user_agent?: string; // empty: Linker's own
+  // "system_proxy": updates through this computer's proxy setting when it
+  // is another program's; empty: automatically.
+  update_via?: string;
+  // Set when update_via is system_proxy but the last update went
+  // automatically: "linker", "none", "pac" or "unreadable".
+  update_via_note?: string;
   nodes: number;
   updated_at?: string; // last successful update
   last_attempt?: string;
@@ -401,6 +407,7 @@ export interface SubscriptionSet {
   rename?: RenameRule[];
   flag?: boolean;
   user_agent?: string; // "" goes back to Linker's own
+  update_via?: string; // "" (automatic) or "system_proxy"
   // Renames the subscription; groups, the lines setting and overrides that name it follow.
   new_name?: string;
   dry_run?: boolean;
@@ -1472,7 +1479,7 @@ export const api = {
     if (!s?.url) throw new Error(`no subscription named ${name}`);
     return s.url;
   },
-  addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string; user_agent?: string }) =>
+  addSubscription: (s: { name: string; url: string; filter?: string; interval?: string; group?: string; user_agent?: string; update_via?: string }) =>
     call<Change>("POST", "/v1/subscriptions/add", { ...s, update: true }),
   updateSubscriptions: (names?: string[]) =>
     call<{ name: string; nodes: number; error?: string; error_code?: string; error_args?: Record<string, string> }[]>("POST", "/v1/subscriptions/update", { names }),

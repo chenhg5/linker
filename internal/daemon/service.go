@@ -87,7 +87,11 @@ type Config struct {
 	Home         string
 	Core         core.Core
 	SystemProxy  SystemProxy // nil: the real OS settings
-	HTTPClient   *http.Client
+	// SystemProxies reads the proxy the system gives apps, for
+	// subscriptions that update through it (tests); nil: the real one
+	// with the real OS settings, else what SystemProxy reports.
+	SystemProxies func() (sysproxy.Proxies, error)
+	HTTPClient    *http.Client
 	// AppExe is the desktop app's executable; set by the app to enable
 	// launch at login.
 	AppExe string
@@ -239,6 +243,10 @@ type subCache struct {
 	// Alerted is the plan alert last put in the event log, to note each
 	// once.
 	Alerted string `yaml:"alerted,omitempty"`
+	// ViaNote: the subscription is set to update through the system
+	// proxy, and its last update went automatically instead, for this
+	// reason (viaNoteLinker, …).
+	ViaNote string `yaml:"via_note,omitempty"`
 }
 
 // Service implements the daemon's operations. It is safe for concurrent use.
@@ -301,6 +309,7 @@ type Service struct {
 	update               updateState
 	core                 core.Core
 	sys                  SystemProxy
+	sysProxies           func() (sysproxy.Proxies, error)
 	// dnsHealth: the core's last DNSHealth, read at dnsAt (directDNS).
 	dnsMu     sync.Mutex
 	dnsHealth core.DNSHealth
@@ -625,6 +634,10 @@ func New(cfg Config) (*Service, error) {
 	}
 	if s.sys == nil {
 		s.sys = osProxy{}
+	}
+	s.sysProxies = cfg.SystemProxies
+	if _, real := s.sys.(osProxy); real && s.sysProxies == nil {
+		s.sysProxies = sysproxy.Effective
 	}
 	if s.http == nil {
 		// A server that never answers (a blocked host) is given up on
@@ -2609,6 +2622,9 @@ func (s *Service) Subscriptions(secrets bool) []api.SubscriptionInfo {
 		}
 		info.Usage = usageInfo(c.Usage, time.Now())
 		info.SuggestedInterval = c.Suggested
+		if viaSystemProxy(sub) {
+			info.UpdateViaNote = c.ViaNote
+		}
 		out = append(out, info)
 	}
 	return out
@@ -2622,6 +2638,11 @@ func (s *Service) AddSubscription(ctx context.Context, req api.SubscriptionAdd) 
 	if u, err := url.Parse(req.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") {
 		return api.Change{}, errorf(api.CodeBadRequest, "", "url must be http or https")
 	}
+	via, err := checkUpdateVia(req.UpdateVia)
+	if err != nil {
+		return api.Change{}, err
+	}
+	req.UpdateVia = via
 	ua, err := checkUA(req.UserAgent)
 	if err != nil {
 		return api.Change{}, err
@@ -2763,8 +2784,18 @@ var subscriptionFallbackUAs = []string{"clash-verge/v2.0.0", "mihomo/1.19", "Cla
 func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCache, error) {
 	ua := subUA(sub)
 	client := s.http
+	via, note := (*url.URL)(nil), ""
+	if viaSystemProxy(sub) {
+		// Through the system proxy, when it is another program's; else
+		// automatically, saying why.
+		if via, note = s.systemProxyFor(sub.URL); via != nil {
+			client = &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(via)}}
+		} else {
+			s.event("subscription", "%s: set to update through the system proxy, but %s; updating automatically", sub.Name, viaNoteText[note])
+		}
+	}
 	body, hdr, err := s.downloadHeader(ctx, sub.URL, ua, client)
-	if err != nil && s.core.Running() {
+	if err != nil && via == nil && s.core.Running() {
 		// Retry through Linker, for providers blocked locally.
 		if pu := s.retryProxy(); pu != nil {
 			client = &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
@@ -2773,11 +2804,15 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 	}
 	if err != nil {
 		// Never pass on the URL: it carries the provider's token.
+		msg := subError(err, sub.URL)
+		if via != nil {
+			msg = "through the system proxy " + via.Host + ": " + msg
+		}
 		var st httpStatusError
 		if errors.As(err, &st) {
-			return nil, &fetchError{subError(err, sub.URL), api.ReasonSubHTTP, map[string]string{"status": strconv.Itoa(st.code)}}
+			return nil, &fetchError{msg, api.ReasonSubHTTP, map[string]string{"status": strconv.Itoa(st.code)}}
 		}
-		return nil, &fetchError{subError(err, sub.URL), api.ReasonSubNetwork, nil}
+		return nil, &fetchError{msg, api.ReasonSubNetwork, nil}
 	}
 	parsed, err := node.ParseSubscription(body)
 	found := ""
@@ -2811,7 +2846,7 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 	}
 	now := time.Now().UTC()
 	c := &subCache{FoundUA: found, Nodes: node.Dedupe(parsed.Nodes, nil), Format: parsed.Format, UpdatedAt: now, LastAttempt: now, Skipped: parsed.Skipped,
-		Suggested: parseUpdateInterval(hdr.Get("Profile-Update-Interval"))}
+		Suggested: parseUpdateInterval(hdr.Get("Profile-Update-Interval")), ViaNote: note}
 	if u, ok := parseUserinfo(hdr.Get("Subscription-Userinfo")); ok {
 		c.Usage = &u
 	}

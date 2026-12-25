@@ -60,7 +60,30 @@ func edited(sub profile.Subscription, req api.SubscriptionSet) (profile.Subscrip
 		}
 		sub.UserAgent = ua
 	}
+	if req.UpdateVia != nil {
+		v, err := checkUpdateVia(*req.UpdateVia)
+		if err != nil {
+			return sub, err
+		}
+		sub.UpdateVia = v
+	}
 	return sub, nil
+}
+
+// checkUpdateVia takes a subscription's update_via; "automatic" and
+// "auto" are the default, written as "".
+func checkUpdateVia(v string) (string, error) {
+	v = strings.ToLower(strings.TrimSpace(v))
+	switch v {
+	case "auto", "automatic":
+		v = profile.UpdateViaAuto
+	case "system-proxy", "system":
+		v = profile.UpdateViaSystemProxy
+	}
+	if err := profile.CheckUpdateVia(v); err != nil {
+		return "", errorf(api.CodeBadRequest, "automatic, or system_proxy", "%v", err)
+	}
+	return v, nil
 }
 
 // checkUA trims a subscription's User-Agent and checks it can be sent.
