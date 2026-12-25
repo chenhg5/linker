@@ -231,6 +231,15 @@ WebDAV): **Backups → WebDAV**, `linker webdav set`, or MCP `set_webdav`.
   `.home.arpa` or `.internal` name), and the app and CLI warn that the
   password then crosses the network in the clear (Basic authentication).
   No user or password in the address: the user name is a field of its own.
+  Linker makes the folder itself (MKCOL) when it is missing; the folder
+  above it must exist.
+- **坚果云 (Jianguoyun)**: the address `https://dav.jianguoyun.com/dav/` is
+  its root, which takes folders but refuses files put directly in it (403).
+  Given that root, Linker uses (and makes) the folder `linker` inside it and
+  saves `https://dav.jianguoyun.com/dav/linker/` as the address; any other
+  folder inside `/dav/` is used as given. The password is not the account
+  password but an app password made in 坚果云 under Account info › Security ›
+  Third-party apps (账户信息 › 安全选项 › 第三方应用管理).
 - **Password**: write-only. It is kept in the system keychain on macOS, with
   Windows data protection on Windows, and elsewhere in an AES-encrypted file
   under `<home>/secrets` (0600) whose key is in a file next to it: that keeps
@@ -279,6 +288,10 @@ WebDAV): **Backups → WebDAV**, `linker webdav set`, or MCP `set_webdav`.
   sent on to another address.
 - **Failures**: recorded each time; after three in a row Linker says so once
   (category `backup`, code `backup.upload_failed`) until an upload works.
+  A 401 from the server is the user name or password (`reason_code`
+  `webdav.unauthorized`). A 403 is not: the server took them but refuses
+  the request, most often because the folder does not allow writing there
+  (`webdav.forbidden`); choose a folder you can write to.
 
 ```sh
 echo "$DAV_PASSWORD" | linker webdav set --url https://dav.example.com/linker --username me --password - --enabled
