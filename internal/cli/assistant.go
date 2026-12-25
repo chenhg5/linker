@@ -206,7 +206,7 @@ func assistantCommands() []*Command {
 			Summary: "set up the AI assistant: provider, model, effort, monthly budget (unset flags keep their value)",
 			Flags: []FlagSpec{
 				{Name: "provider", Kind: KindString, Enum: []string{"anthropic", "openai", "claude-code"}, Usage: "anthropic (Claude), openai (any OpenAI-compatible service: OpenAI, DeepSeek, OpenRouter, Ollama, ...) or claude-code (hand chats to Claude Code on this computer: its own sign-in and plan, no key here)"},
-				{Name: "model", Kind: KindString, Usage: "the model's id (default for anthropic: claude-sonnet-5-5)"},
+				{Name: "model", Kind: KindString, Usage: "the model's id (default for anthropic: claude-sonnet-5-5); several, separated by commas, are tried in order when the service has no model by the earlier name"},
 				{Name: "base-url", Kind: KindString, Usage: "openai only: the service's address, e.g. http://127.0.0.1:11434/v1 for Ollama"},
 				{Name: "effort", Kind: KindString, Enum: []string{"", "low", "medium", "high", "xhigh", "max"}, Usage: "anthropic only: how hard the model thinks (default medium)"},
 				{Name: "budget", Kind: KindString, Usage: "refuse new questions once this month's estimated cost reaches this many US dollars (0: no budget)"},

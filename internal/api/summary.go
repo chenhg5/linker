@@ -256,6 +256,7 @@ var Reasons = map[string][]string{
 	ReasonAssistantProvider: {"status"}, ReasonAssistantNetwork: nil, ReasonAssistantBudget: {"budget"}, ReasonAssistantLimit: {"limit"},
 	ReasonAssistantRefused: nil, ReasonAssistantBusy: nil, ReasonAssistantModelChanged: nil, ReasonAssistantPreviewStale: nil,
 	ReasonAssistantProposalGone: {"status"}, ReasonAssistantSelfApply: nil, ReasonAssistantDelegate: nil,
+	ReasonAssistantModelBad: {"model"}, ReasonAssistantModelMissing: {"model", "status", "detail"},
 }
 
 // Reason codes of the AI assistant (docs/assistant.md).
@@ -275,6 +276,8 @@ const (
 	ReasonAssistantProposalGone = "assistant.proposal_gone" // status (optional): not pending any more
 	ReasonAssistantSelfApply    = "assistant.self_apply"    // the assistant tried to apply its own proposal
 	ReasonAssistantDelegate     = "assistant.delegate"      // Claude Code could not run, or a tool call came outside a turn
+	ReasonAssistantModelBad     = "assistant.model_bad"     // model: Linker refused a model id (too long, or a character ids don't have)
+	ReasonAssistantModelMissing = "assistant.model_missing" // model, status, detail: the model service has no model by that name
 )
 
 // SystemProxySuggestions is what to do about a system proxy that could not

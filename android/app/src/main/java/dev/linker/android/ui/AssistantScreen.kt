@@ -575,6 +575,7 @@ private fun Setup(state: AppState, info: AsstInfo, onDone: () -> Unit, onCancel:
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri), modifier = Modifier.fillMaxWidth())
                     Text(stringResource(R.string.asst_base_url_hint), style = MaterialTheme.typography.bodySmall, color = c.muted)
                     OutlinedTextField(model, { model = it }, label = { Text(stringResource(R.string.asst_model)) }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Text(stringResource(R.string.asst_model_hint), style = MaterialTheme.typography.bodySmall, color = c.muted)
                 } else {
                     ExposedDropdownMenuBox(expanded = menu, onExpandedChange = { menu = it }) {
                         OutlinedTextField(
