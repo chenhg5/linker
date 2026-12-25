@@ -557,12 +557,13 @@ async function sweep(browser, base, theme, width, shots) {
       const dialog = page.getByRole("dialog");
       const uuid = "8d5b1f3e-2c4a-4f1b-9e7d-6a0c3b2e1f00";
       const apply = dialog.getByRole("button", { name: "Import", exact: true });
-      // Only XHTTP lines: the preview names each, in the app's words, and
-      // never shows the link (the rest of it is the UUID).
-      await dialog.locator("textarea").fill(`vless://${uuid}@ru.example.com:443?type=xhttp&security=reality#RU XHTTP\nvless://${uuid}@nl.example.com:443?type=xhttp`);
+      // Only lines Linker can't connect with (Trojan over XHTTP; Linker runs
+      // XHTTP for VLESS only): the preview names each, in the app's words,
+      // and never shows the link (the rest of it is the UUID).
+      await dialog.locator("textarea").fill(`trojan://${uuid}@ru.example.com:443?type=xhttp&security=reality#RU XHTTP\ntrojan://${uuid}@nl.example.com:443?type=xhttp`);
       await dialog.getByRole("button", { name: "Preview", exact: true }).click();
       await dialog.getByText("RU XHTTP uses the XHTTP transport, which Linker can't connect with yet.", { exact: true }).waitFor();
-      await dialog.getByText("vless line to nl.example.com:443 uses the XHTTP transport, which Linker can't connect with yet.", { exact: true }).waitFor();
+      await dialog.getByText("trojan line to nl.example.com:443 uses the XHTTP transport, which Linker can't connect with yet.", { exact: true }).waitFor();
       // What the dialog shows, the pasted text in the box aside.
       const shown = await dialog.evaluate((d) => { const c = d.cloneNode(true); c.querySelectorAll("textarea").forEach((t) => t.remove()); return c.textContent; });
       if (shown.includes(uuid.slice(0, 8))) throw new Error("the import preview shows a UUID");
@@ -894,7 +895,7 @@ async function sweep(browser, base, theme, width, shots) {
         await look("chart-note", () => page.locator("main [data-chart] [aria-label]").last().hover({ force: true }), "main [data-chart-note]");
         if (width < 1000) {
           await go("requests");
-          await look("request", () => page.locator("main button.flex-1.text-left").first().click(), "main aside");
+          await look("request", () => page.locator("main button.flex-1.text-start").first().click(), "main aside");
         }
         if (weak.length) throw new Error(weak.join("; "));
       } finally {
@@ -3946,6 +3947,50 @@ async function interactions(browser, base, api, shots) {
       await until(async () => (await page.locator("main h1").innerText()) === "Settings", "back to English");
     });
 
+    await step(page, problems, shots, "Settings: Русский switches the pages, counts and <html lang>, and a Russian system starts in it", async () => {
+      await go("settings");
+      await page.locator("main button", { hasText: /^Русский$/ }).click();
+      await until(async () => (await page.locator("main h1").innerText()) === "Настройки", "Russian title");
+      const state = await page.evaluate(() => ({ lang: document.documentElement.lang, saved: localStorage.getItem("linker.lang") }));
+      if (state.lang !== "ru" || state.saved !== "ru") throw new Error(JSON.stringify(state));
+      await page.locator("main button", { hasText: /^English$/ }).click();
+      await until(async () => (await page.locator("main h1").innerText()) === "Settings", "back to English");
+      // No choice saved: the first of the system's languages the app has.
+      for (const [locale, want] of [["ru-RU", "Настройки"], ["fa-IR", "تنظیمات"], ["fr-FR", "Settings"]]) {
+        const ctx = await browser.newContext({ locale, viewport: { width: 1100, height: 800 } });
+        try {
+          await ctx.addInitScript(() => localStorage.setItem("linker.onboarding", "done"));
+          const p = await ctx.newPage();
+          await p.goto(`${base}/#settings`);
+          await p.locator("main h1", { hasText: want }).waitFor({ timeout: 8000 });
+        } finally {
+          await ctx.close();
+        }
+      }
+    });
+
+    await step(page, problems, shots, "Settings: فارسی mirrors the page (sidebar right, arrows turned), addresses stay left to right, and back", async () => {
+      await go("settings");
+      await page.locator("main button", { hasText: /^فارسی$/ }).click();
+      await until(async () => (await page.locator("main h1").innerText()) === "تنظیمات", "Persian title");
+      const state = await page.evaluate(() => {
+        const side = document.querySelector("aside").getBoundingClientRect();
+        return { lang: document.documentElement.lang, dir: document.documentElement.dir, saved: localStorage.getItem("linker.lang"), right: Math.round(innerWidth - side.right), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth };
+      });
+      if (state.lang !== "fa" || state.dir !== "rtl" || state.saved !== "fa" || state.right !== 0 || state.wide) throw new Error(JSON.stringify(state));
+      // Not a reload: that starts in English again.
+      await page.locator("aside button:has(.lucide-house)").click();
+      await page.locator("main .lucide-chevron-right").first().waitFor();
+      const home = await page.evaluate(() => ({
+        arrow: getComputedStyle(document.querySelector("main .lucide-chevron-right")).scale,
+        mono: getComputedStyle(document.querySelector("main .font-mono")).unicodeBidi,
+      }));
+      if (home.arrow !== "-1 1" || home.mono !== "plaintext") throw new Error(JSON.stringify(home));
+      await page.locator("aside button:has(.lucide-settings)").click();
+      await page.locator("main button", { hasText: /^English$/ }).click();
+      await until(async () => (await page.evaluate(() => document.documentElement.dir)) === "ltr", "left to right again");
+    });
+
     await step(page, problems, shots, "Settings: notification switches show the defaults and save", async () => {
       await go("settings");
       const sw = (name) => page.locator(`section[aria-label="Notifications"] [role=switch][aria-label="${name}"]`);
@@ -4966,8 +5011,8 @@ rules:
   }
 }
 
-// languageAndKeys: every page in Chinese shows no English sentences and in
-// English no Chinese (names, addresses and code excepted); dialogs take focus,
+// languageAndKeys: every page in Chinese, Russian or Persian shows no English
+// sentences and in English none of theirs (names, addresses and code excepted); dialogs take focus,
 // keep Tab inside, close on Esc and give focus back, and Enter in a field
 // presses the dialog's main button.
 // SIMPLIFIED: characters only Simplified Chinese writes; Traditional pages
@@ -4978,7 +5023,7 @@ const SIMPLIFIED = fs
   .filter((l) => !l.startsWith("#"))
   .join("");
 // The language picker names each language in its own words.
-const LANG_NAMES = ["English", "中文", "简体中文", "繁體中文"];
+const LANG_NAMES = ["English", "中文", "简体中文", "繁體中文", "Русский", "فارسی"];
 
 // ruleSets: the Rules page's rule sets card with a list served locally
 // whose address carries tokens in its path and query. The card shows the
@@ -5509,7 +5554,7 @@ async function listenersAndSubRules(browser, base, api, shots) {
 }
 
 async function languageAndKeys(browser, base, api, shots) {
-  for (const lang of ["zh", "zh-TW", "en"]) {
+  for (const lang of ["zh", "zh-TW", "ru", "fa", "en"]) {
     const ctx = await browser.newContext({ viewport: { width: 1100, height: 800 } });
     await ctx.addInitScript(([l]) => {
       localStorage.setItem("linker.lang", l);
@@ -5539,7 +5584,8 @@ async function languageAndKeys(browser, base, api, shots) {
         const clean = (t) => t.replace(/https?:\/\/\S+|\S+\.\S+|\b[\w-]+:\/\/\S*/g, "");
         const own = texts.filter((t) => !langNames.includes(t));
         const english = (t) => /\b[A-Za-z]{3,}[ ,']+[a-z]{2,}[ ,']+[a-z]{2,}\b/.test(clean(t));
-        if (lang === "en") return own.filter((t) => /[\u4e00-\u9fff]/.test(t));
+        if (lang === "en") return own.filter((t) => /[\u4e00-\u9fff\u0400-\u04ff\u0600-\u06ff]/.test(t));
+        if (lang === "ru" || lang === "fa") return own.filter((t) => english(t) || /[\u4e00-\u9fff]/.test(t));
         if (lang === "zh") return own.filter(english);
         // Traditional: no English sentences and no Simplified-only characters.
         return own.filter((t) => english(t) || [...t].some((c) => simplified.includes(c)));
@@ -5549,7 +5595,7 @@ async function languageAndKeys(browser, base, api, shots) {
     const name =
       lang === "zh-TW"
         ? "Traditional Chinese pages show no English sentences or Simplified characters"
-        : `${lang === "zh" ? "Chinese" : "English"} pages show no text in the other language`;
+        : `${{ zh: "Chinese", ru: "Russian", fa: "Persian", en: "English" }[lang]} pages show no text in the other language`;
     if (found.length) bad(name, [...new Set(found)].slice(0, 12).join("; "));
     else ok(name);
     await ctx.close();
@@ -6027,9 +6073,9 @@ function englishCounts() {
   const start = src.indexOf("export function format(");
   const body = src
     .slice(start, src.indexOf("\n}\n", start) + 3)
-    .replace(/export function format\([^)]*\): string/, "function format(s, vars)")
+    .replace(/export function format\([^)]*\): string/, "function format(s, vars, lang = 'en')")
     .replace("const forms: Record<string, string> = {};", "const forms = {};");
-  const format = new Function(`${body}; return format;`)();
+  const format = new Function(`const dir = () => "ltr"; ${body}; return format;`)();
   const countVar = /\{(n|count|nodes|groups|rules|p|g|r|total|kept|renamed|days)\}\s+([a-z]+)\b/g;
   const found = [];
   for (const [key, value] of entries) {

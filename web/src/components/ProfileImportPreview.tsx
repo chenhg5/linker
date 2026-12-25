@@ -73,7 +73,7 @@ export function ProfileImportPreview({ result, override, onOverride }: { result:
           {result.overrides.map((o) => (
             <li key={o.name} className="min-w-0">
               <div className="flex min-w-0 items-center gap-1.5">
-                <span className="truncate">{o.name}</span>
+                <span dir="auto" className="truncate">{o.name}</span>
                 <span className="shrink-0 text-muted">· {o.scope === "all" ? t("ovr.scopeAll") : o.scope.replace(/^subscription:/, "")}</span>
                 {!o.enabled && !o.switched_off && <span className="shrink-0 text-muted">· {t("ovr.off")}</span>}
               </div>
