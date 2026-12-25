@@ -48,27 +48,7 @@ func b64(b []byte) string { return base64.StdEncoding.EncodeToString(b) }
 // answers each line with "echo: <line>". uapi are its AmneziaWG settings.
 func awgServer(t *testing.T, server, client awgKey, uapi string) (port int) {
 	t.Helper()
-	tunDev, tnet, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("10.9.0.1")}, nil, 1420)
-	if err != nil {
-		t.Fatal(err)
-	}
-	// A free UDP port on loopback for the server's bind.
-	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
-	}
-	port = pc.LocalAddr().(*net.UDPAddr).Port
-	pc.Close()
-	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "awg-server: "))
-	conf := fmt.Sprintf("private_key=%s\nlisten_port=%d\n%spublic_key=%s\nallowed_ip=10.9.0.2/32\n",
-		hex.EncodeToString(server.priv), port, uapi, hex.EncodeToString(client.pub))
-	if err := dev.IpcSet(conf); err != nil {
-		t.Fatalf("server: %v", err)
-	}
-	if err := dev.Up(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(dev.Close)
+	port, tnet := awgServerNet(t, server, client, uapi)
 	l, err := tnet.ListenTCP(&net.TCPAddr{IP: net.IPv4(10, 9, 0, 1), Port: 7})
 	if err != nil {
 		t.Fatal(err)
@@ -94,6 +74,34 @@ func awgServer(t *testing.T, server, client awgKey, uapi string) (port int) {
 		}
 	}()
 	return port
+}
+
+// awgServerNet is the server alone: its port on loopback and its inside
+// network (10.9.0.1).
+func awgServerNet(t *testing.T, server, client awgKey, uapi string) (port int, tnet *netstack.Net) {
+	t.Helper()
+	tunDev, tnet, err := netstack.CreateNetTUN([]netip.Addr{netip.MustParseAddr("10.9.0.1")}, nil, 1420)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A free UDP port on loopback for the server's bind.
+	pc, err := net.ListenPacket("udp4", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	port = pc.LocalAddr().(*net.UDPAddr).Port
+	pc.Close()
+	dev := device.NewDevice(tunDev, conn.NewDefaultBind(), device.NewLogger(device.LogLevelError, "awg-server: "))
+	conf := fmt.Sprintf("private_key=%s\nlisten_port=%d\n%spublic_key=%s\nallowed_ip=10.9.0.2/32\n",
+		hex.EncodeToString(server.priv), port, uapi, hex.EncodeToString(client.pub))
+	if err := dev.IpcSet(conf); err != nil {
+		t.Fatalf("server: %v", err)
+	}
+	if err := dev.Up(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(dev.Close)
+	return port, tnet
 }
 
 // awgClient is the core with one AmneziaWG line to 127.0.0.1:port.
