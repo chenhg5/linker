@@ -3,7 +3,7 @@
   <h1>Linker</h1>
   <p><strong>看清網路，掌握每一條線路。</strong></p>
   <p>面向使用者與 Agent 的代理用戶端。桌面 App · 命令列 · 本機 API · MCP</p>
-  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong></p>
+  <p><a href="README.md">English</a> · <a href="README.zh-CN.md">简体中文</a> · <strong>繁體中文</strong> · <a href="README.ru.md">Русский</a> · <a href="README.fa.md">فارسی</a></p>
   <p>
     <a href="https://github.com/chenhg5/linker/releases/latest"><img src="https://img.shields.io/github/v/release/chenhg5/linker?style=flat-square&color=7891ad" alt="最新版本" /></a>
     <a href="https://github.com/chenhg5/linker/actions/workflows/ci.yml"><img src="https://github.com/chenhg5/linker/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
@@ -25,7 +25,7 @@
 
 Linker 讓桌面操作和 Agent 自動化共用同一個代理引擎。你可以查看流量去向，為應用程式和網站選擇線路，透過可讀的 YAML 設定、JSON 命令列或本機 API 檢查結果。專案以 [sing-box](https://sing-box.sagernet.org/) 為核心，設計參考 Surge。
 
-**桌面 App：** macOS、Windows，介面有繁體中文、简体中文和 English（跟隨系統，或在設定裡選擇）。**命令列：** macOS、Windows、Linux。下文介紹 `main` 分支的功能，各版本實際包含的內容請查看[更新紀錄](CHANGELOG.md)。
+**桌面 App：** macOS、Windows，介面有繁體中文、简体中文、English、Русский 和 فارسی（跟隨系統，或在設定裡選擇）。**命令列：** macOS、Windows、Linux。下文介紹 `main` 分支的功能，各版本實際包含的內容請查看[更新紀錄](CHANGELOG.md)。
 
 ## Linker 能做什麼
 
@@ -160,7 +160,7 @@ stdout 不是終端機時，CLI 輸出 JSON；錯誤包含代碼、說明、建�
 | [HTTP API](docs/api.md) | 本機自動化介面約定。 |
 | [增強模式](docs/enhanced-mode.md) | TUN、特權 helper 及其邊界。 |
 | [隧道與路由健檢（macOS）](docs/network-audit.md) | 唯讀路由與 DNS 檢查、變更記錄及復原邊界。 |
-| [術語對照](docs/terminology.md) | 介面用詞的繁體、簡體與英文對照。 |
+| [術語對照](docs/terminology.md) | 介面用詞的繁體、簡體、英文、俄文與波斯文對照。 |
 | [瀏覽器擴充功能](browser-extension/README.md) | 安裝、設定與驗證啟動器。 |
 | [架構設計](docs/research-architecture.md) | 設計與工程背景。 |
 | [更新紀錄](CHANGELOG.md) | 發布內容與相容性說明。 |

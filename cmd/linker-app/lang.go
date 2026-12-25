@@ -36,7 +36,7 @@ func envLangs() []string {
 // notifications and prompts use it from the start, before the window opens.
 const langFile = "app-lang"
 
-// langPref is that choice ("en", "zh" or "zh-TW"), or "" to follow the
+// langPref is that choice ("en", "zh", "zh-TW", "ru" or "fa"), or "" to follow the
 // system. The window keeps its own copy in browser storage and tells the
 // app through PUT /v1/app/lang.
 var langPref atomic.Value // string
@@ -45,7 +45,11 @@ var langPref atomic.Value // string
 var onLangChange func()
 
 func validLang(p string) bool {
-	return p == string(i18n.En) || p == string(i18n.Zh) || p == string(i18n.ZhTW)
+	switch i18n.Lang(p) {
+	case i18n.En, i18n.Zh, i18n.ZhTW, i18n.Ru, i18n.Fa:
+		return true
+	}
+	return false
 }
 
 // appLang is the language of the tray menu, notifications and prompts:
