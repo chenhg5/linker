@@ -98,7 +98,7 @@ func TestShareLinksForEveryProtocol(t *testing.T) {
 		}
 	}
 	for link, reason := range map[string]string{
-		"vless://" + tUUID + "@v.example.com:443?type=xhttp#X":                                  "xhttp",
+		"vless://" + tUUID + "@v.example.com:443?type=xhttp#X":                                  "XHTTP",
 		"naive+https://u:p@n.example.com:443#N":                                                 "not supported yet",
 		"hysteria://h.example.com:443?protocol=faketcp&auth=a&upmbps=1":                         "faketcp",
 		"wireguard://" + q(tWGKey) + "@1.2.3.4:51820?publickey=x&address=10.0.0.2&reserved=1,2": "three bytes",
@@ -140,7 +140,7 @@ func TestBase64SubscriptionWithNewTypes(t *testing.T) {
 	if strings.Join(types, " ") != "shadowsocks hysteria2 hysteria anytls wireguard ssh tuic" {
 		t.Fatalf("types: %v", types)
 	}
-	if len(res.Skipped) != 1 || !strings.Contains(res.Skipped[0].Reason, "xhttp") {
+	if len(res.Skipped) != 1 || res.Skipped[0].Code != SkipXHTTP || res.Skipped[0].Item != "XHTTP" {
 		t.Fatalf("skipped: %+v", res.Skipped)
 	}
 }
@@ -190,11 +190,21 @@ func TestClashProxiesForEveryProtocol(t *testing.T) {
 	}
 	for name, reason := range map[string]string{
 		"SNELL3": "version 3 is not supported", "SNELL-OLD": "version 1 is not supported", "TUIC4": "TUIC v4",
-		"HY1-TCP": "faketcp", "NAIVE": "not supported yet", "XHTTP": "xhttp", "AWG": "AmneziaWG",
+		"HY1-TCP": "faketcp", "NAIVE": "not supported yet", "XHTTP": "XHTTP", "AWG": "AmneziaWG",
 	} {
 		if !strings.Contains(skipped[name], reason) {
 			t.Errorf("%s: skipped reason %q, want %q", name, skipped[name], reason)
 		}
+	}
+	codes := map[string]string{}
+	for _, s := range res.Skipped {
+		codes[s.Item] = s.Code
+		if strings.Contains(s.Reason, "clash proxy") {
+			t.Errorf("%s: the reason repeats the name: %q", s.Item, s.Reason)
+		}
+	}
+	if codes["XHTTP"] != SkipXHTTP || codes["AWG"] != SkipAmneziaWG || codes["NAIVE"] != "" {
+		t.Errorf("codes: %v", codes)
 	}
 	if len(res.Nodes) != 17 {
 		t.Errorf("imported %d nodes, want 17; skipped %v", len(res.Nodes), skipped)

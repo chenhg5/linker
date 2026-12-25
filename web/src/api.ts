@@ -443,7 +443,7 @@ export interface Explanation {
 export interface ImportResult extends Change {
   format: string;
   imported: string[];
-  skipped?: { item: string; reason: string }[];
+  skipped?: { item: string; reason: string; code?: string }[]; // code: a kind of line Linker can't connect with (xhttp, amneziawg, ...)
   in_subscription?: Record<string, string>; // not added: a subscription serves it (name -> subscription)
 }
 
@@ -1710,7 +1710,7 @@ export interface ProfileImportResult extends Change {
   proxies: number;
   groups: number;
   rules: number;
-  dropped?: { item: string; reason: string }[];
+  dropped?: { item: string; reason: string; code?: string }[];
   proxy_names?: string[];
   group_names?: string[];
   replaces?: { proxies: number; groups: number; rules: number }; // what of the current profile it replaces
