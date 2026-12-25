@@ -146,8 +146,12 @@
 "asst.will.sysproxy.on" = "设置系统代理";
 "asst.will.tun.off" = "关闭增强模式";
 "asst.will.tun.on" = "开启增强模式";
+"chg.app.block" = "{app} 只能通过 Linker 联网";
+"chg.app.block_clear" = "已不再阻止任何应用在 Linker 关闭时联网";
+"chg.app.block_sync" = "Linker 关闭时有 {programs} 个程序断网";
 "chg.app.follow" = "{app} 跟随首页的选择";
 "chg.app.route" = "{app} 改走 {via}";
+"chg.app.unblock" = "{app} 不再在 Linker 关闭时断网";
 "chg.assistant.key_ok" = "API 密钥可以使用";
 "chg.assistant.key_removed" = "API 密钥已删除";
 "chg.assistant.key_set" = "API 密钥已保存";

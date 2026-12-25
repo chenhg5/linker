@@ -103,6 +103,11 @@ func TestLANPasswordInbounds(t *testing.T) {
 		t.Fatal(err)
 	}
 	in = inbounds(t, s)
+	// Linker's own retry port stays on this computer (V2EX #327).
+	if f := in["fetch-in"]; f.Listen != "127.0.0.1" || len(f.Users) != 1 {
+		t.Fatalf("fetch port %+v", f)
+	}
+	delete(in, "fetch-in")
 	if in["mixed-in"].Listen != "::" || len(in) != 2 {
 		t.Fatalf("without a LAN password: %+v", in)
 	}

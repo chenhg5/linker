@@ -259,7 +259,7 @@ overrides:
 		t.Fatal(err)
 	}
 	network := &netinfo.Snapshot{Interface: "en0", Type: "wifi", SSID: "Office-Test", Gateway: netip.MustParseAddr("192.168.1.1"), Addrs: []netip.Prefix{netip.MustParsePrefix("192.168.1.22/24")}}
-	b := compileProfile(t, rich, compile.Options{Network: network, Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s",
+	b := compileProfile(t, rich, compile.Options{Network: network, Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s", Fetch: &compile.FetchPort{Listen: "127.0.0.1:19998", Password: "f"},
 		RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"},
 			profile.GeoRuleSetName("geosite-cn"): {Path: geoPath, Format: "binary"}}})
 	if err := c.Check(b); err != nil {
@@ -372,6 +372,19 @@ tun: true
 		y := strings.Replace(tun, "mode: rule", "mode: "+mode+"\ntun_preserve_tailscale: true", 1)
 		if err := c.Check(compileProfile(t, y, compile.Options{Network: network, TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})); err != nil {
 			t.Fatalf("Tailscale bypass %s: %v", mode, err)
+		}
+	}
+	// Apps blocked when Linker is off: Direct mode refuses their
+	// connections but to the local network; the TUN gets a name (Windows).
+	for _, y := range []string{tun, rich} {
+		y = strings.Replace(y, "mode: rule", "mode: direct\napp_block:\n  - {name: Discord, path: 'C:\\Users\\a\\AppData\\Local\\Discord\\app-1.0.9\\Discord.exe'}", 1)
+		cfg := compileProfile(t, y, compile.Options{Platform: compile.PlatformWindows, Network: network, TUNName: "Linker", TUNDNS: "127.0.0.1:53", RuleSetFiles: map[string]compile.LocalRuleSet{profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"}}})
+		if !strings.Contains(string(cfg), `"process_path_regex"`) || !strings.Contains(string(cfg), `"action": "reject"`) ||
+			strings.Contains(y, "tun: true") != strings.Contains(string(cfg), `"interface_name": "Linker"`) {
+			t.Fatalf("app block in Direct mode:\n%s", cfg)
+		}
+		if err := c.Check(cfg); err != nil {
+			t.Fatalf("app block in Direct mode: %v\n%s", err, cfg)
 		}
 	}
 	// iOS: the Packet Tunnel's TUN inbound only, local DNS kept, process

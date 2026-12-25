@@ -560,6 +560,8 @@ A subscription's `filter` and `exclude` match the provider's names; then `rename
 
 Linker downloads subscriptions with the User-Agent `Linker/<version> clash.meta`, which asks providers for Clash YAML (it carries the most detail). Some providers answer only some clients: give such a subscription its own with `user_agent` (a provider that serves sing-box JSON to the `sing-box` User-Agent can be read that way too) (`linker sub add --user-agent`, `linker sub set --name airport --user-agent "clash-verge/v2.0.0"`, or the User-Agent field of the Add dialog, under More options, which opens by itself when an address answers with no subscription, and of the edit dialog; empty goes back to Linker's). It is sent on every download of that subscription: adding, updates, and checking a backup before restoring it. One line, at most 256 bytes.
 
+Linker downloads a subscription directly first. When that fails and Linker is on, it asks again through the line chosen on Home (the main group's line, the one global mode uses), whatever the rules say: a provider whose address your network blocks is still reached, even when a rule (`MATCH,DIRECT`, a `GEOIP` or domain rule) would send it out directly. The retry goes through a port of its own on this computer (`127.0.0.1`, a port Linker picks when it starts, with a password only Linker knows), so the proxy port and your apps keep the rules. With no line chosen (Home on DIRECT) it goes through the proxy port and the rules, as before. Phones have no retry.
+
 Some panels (v2board, xboard and the like) pick the answer by client and send others a web page or a JSON notice. When a subscription without a User-Agent of its own answers Linker's with something that is not a subscription, Linker asks again as other clients do, in this order: `clash-verge/v2.0.0`, `mihomo/1.19`, `ClashMetaForAndroid/2.11`, `v2rayN/7.0`. The first that gets a subscription is kept as that subscription's `user_agent`, so its updates ask the same way, and the event log says which one it was. HTTP and network errors are not retried with another User-Agent. When none gets a subscription, the error says what came back (an HTML page, JSON, nothing, or another content type, with the HTTP status) and never any of its content.
 
 ```yaml
@@ -676,6 +678,18 @@ android:
 `apps` are package names (`adb shell pm list packages`, or the app's Play Store address `?id=`). An app outside the VPN never reaches Linker, so no rule, mode or line applies to it: it uses the phone's network directly. To send an app through a particular line instead, keep it in the VPN and add a `PROCESS-NAME` rule with its package name. `include` needs at least one app. Apps that are not installed are skipped. Linker itself always stays in its VPN, which it needs to work.
 
 In the app, Settings → Per-app VPN → Choose apps lists the apps with a launcher icon. Turn on **Show system apps** to list every installed app too, such as Google Play services, the download manager and carrier services; they are marked *System* and come after the others, and the search covers them. Apps already on the list always show, checked. The APKs on GitHub can see every installed app (`QUERY_ALL_PACKAGES`). A Google Play build, when there is one, cannot: Play restricts that permission, so there the picker offers only the apps with a launcher icon. You can still name any package in the profile.
+
+## Windows: block apps when Linker is off
+
+Apps listed here get no network unless Linker carries their traffic, also before Linker starts and after it quits or crashes (loopback and the local network stay open). See [app-block.md](app-block.md).
+
+```yaml
+app_block:
+  - name: Discord
+    path: C:\Users\me\AppData\Local\Discord\app-1.0.9\Discord.exe
+```
+
+`path` is the executable that was marked; the block covers its install folder (for a version folder such as `app-1.0.9`, the folder above it). Each `name` and `path` appears once. The list alone changes nothing on the computer: the Apps page, `linker app block` or `linker appblock sync` sets Windows' filters to match it, with administrator rights. In Direct mode Linker refuses these apps' connections except to the local network. Other systems keep the list and ignore it.
 
 ## LAN devices
 

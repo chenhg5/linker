@@ -32,6 +32,7 @@ import (
 	"time"
 
 	"github.com/chenhg5/linker/internal/api"
+	"github.com/chenhg5/linker/internal/appblock"
 	"github.com/chenhg5/linker/internal/appicon"
 	"github.com/chenhg5/linker/internal/assistant"
 	"github.com/chenhg5/linker/internal/compile"
@@ -129,6 +130,10 @@ type Config struct {
 	// policies and SUBNET rules instead of asking the OS tools (which
 	// phones do not have); the phone app supplies it.
 	ReadNetwork func(context.Context) (netinfo.Snapshot, error)
+	// AppBlock is the firewall that blocks apps when Linker is off; nil:
+	// the system's (Windows), none on other systems and phones. The
+	// Windows app passes one that asks for administrator rights.
+	AppBlock appblock.Firewall
 }
 
 // Config.Platform inside the phone apps.
@@ -312,6 +317,12 @@ type Service struct {
 	// its own, because macOS keeps a port that root's closed connections
 	// were using from being taken by another user for about 30 seconds.
 	ctrlTUN string
+	// fetchPort and fetchPortTUN are the core's port for Linker's own
+	// retries (compile.Options.Fetch), with its password fetchPass:
+	// fetchPortTUN for the core in the Linker Helper, as ctrlTUN.
+	// fetchVia is the one the running config has, "" when it has none.
+	fetchPort, fetchPortTUN, fetchPass string
+	fetchVia                           atomic.Pointer[string]
 	// handing is set while the core is being moved into the helper for an
 	// update (see handOffToHelper).
 	handing bool
@@ -336,8 +347,15 @@ type Service struct {
 	netOv    netOverlay
 	// lanGW is the desktop gateway as the last build planned it and the
 	// last start left it.
-	lanGW        lanGatewayRun
-	gatewayPower gatewayPowerRun
+	lanGW lanGatewayRun
+	// App block (appblock.go): the firewall, and test seams.
+	abFW          appblock.Firewall
+	abSilent      func() bool
+	abScan        func(folder string) ([]string, error)
+	abExists      func(path string) bool
+	abPermitIface string
+	ab            appBlockRun
+	gatewayPower  gatewayPowerRun
 	// forwardSys turns IP forwarding on and off when the core runs in this
 	// (privileged) process; tests replace it.
 	forwardSys lanforward.Backend
@@ -414,6 +432,9 @@ type Service struct {
 	// builtGeo are the geo sets of the latest build: a preview's are not
 	// recorded, only those of a build the core loads.
 	builtGeo []compile.GeoSet
+	// builtFetch is the fetch port of the latest build, "" for none;
+	// fetchVia is set to it when the core loads that build.
+	builtFetch string
 	// builtPending are the rule sets the latest build stands in for (no
 	// copy yet); runPending those of the config the core runs.
 	builtPending, runPending []string
@@ -579,6 +600,13 @@ func New(cfg Config) (*Service, error) {
 	for s.ctrlTUN == s.ctrl {
 		s.ctrlTUN = privateAddr()
 	}
+	s.fetchPass = NewToken()
+	for taken := map[string]bool{s.ctrl: true, s.ctrlTUN: true}; s.fetchPort == "" || taken[s.fetchPort]; {
+		s.fetchPort = privateAddr()
+	}
+	for taken := map[string]bool{s.ctrl: true, s.ctrlTUN: true, s.fetchPort: true}; s.fetchPortTUN == "" || taken[s.fetchPortTUN]; {
+		s.fetchPortTUN = privateAddr()
+	}
 	s.traceURL.Store(DefaultTraceURL)
 	if cfg.TraceURL != "" {
 		s.traceURL.Store(cfg.TraceURL)
@@ -652,6 +680,10 @@ func New(cfg Config) (*Service, error) {
 	// its own.
 	if err := lanforward.Restore(cfg.Home, s.forwarding()); err != nil {
 		log.Printf("desktop gateway: pending IP forwarding recovery: %v", err)
+	}
+	s.abFW = cfg.AppBlock
+	if s.abFW == nil && !s.mobile() && !s.server && appblock.Supported() {
+		s.abFW = appblock.System(appblock.FlavorOfficial)
 	}
 	return s, nil
 }
@@ -775,9 +807,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	s.wantSel = sel
 	files := s.ruleSetFiles(p)
 	s.compiledFiles = files
-	ctrl := s.ctrl
+	ctrl, fetch := s.ctrl, s.fetchPort
 	if s.wantRemote(p) {
-		ctrl = s.ctrlTUN
+		ctrl, fetch = s.ctrlTUN, s.fetchPortTUN
 	}
 	platform := s.platform
 	if platform == "" {
@@ -785,7 +817,7 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 	}
 	s.lanGW.plan = s.lanGatewayPlanFor(p)
 	s.lanBound = s.lanAuthAddrs(p)
-	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANAddrs: s.lanBound, LANGateway: lanGatewayOptions(s.lanGW.plan), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
+	res, err := compile.SingBox(r, compile.Options{Platform: platform, LANAddrs: s.lanBound, LANGateway: lanGatewayOptions(s.lanGW.plan), TUNName: s.appBlockTUNName(p), Network: s.buildNetwork(), Selected: sel, CacheFile: s.cachePath(), Controller: ctrl, Secret: s.secret, RuleSetFiles: files, TUNIPv4Only: !s.mobile() && (!systemHasIPv6() || s.tunNoIPv6), TUNDNS: tunDNSListen,
 		// LINKER_CORE_LOG (e.g. debug) raises the core's log level for
 		// troubleshooting; in enhanced mode the log is the helper's.
 		LogLevel: os.Getenv("LINKER_CORE_LOG"), DeviceMACFallback: deviceFallback,
@@ -798,6 +830,9 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		NoLimits: !s.mobile() && hasLimits(p) && s.wantRemote(p) && !s.helperHas(core.FeatureLimits),
 		// With IPv6 off, Linker's own downloads are not refused (V2EX #210).
 		Self: selfPaths(s.apps.self),
+		// Subscriptions the direct download could not reach are asked
+		// for again through the line chosen on Home (V2EX #327).
+		Fetch: &compile.FetchPort{Listen: fetch, Password: s.fetchPass},
 		// A Helper that does not take an unbound line would refuse it.
 		NoUnboundDial: !s.mobile() && s.wantRemote(p) && !s.helperHas(core.FeatureUnboundDial),
 		// Nor one that does not know the system resolver's stand-in.
@@ -806,6 +841,10 @@ func (s *Service) build(p *profile.Profile) (*profile.Resolved, *compile.Result,
 		return nil, nil, nil, errorf(api.CodeInvalid, "", "compile: %v", err)
 	}
 	s.builtGeo = res.GeoSets // recorded when this build is loaded (startCore)
+	s.builtFetch = ""
+	if res.Fetch {
+		s.builtFetch = fetch
+	}
 	s.builtPending = res.Pending
 	// Override warnings (operations matching nothing now, fields a node
 	// does not use, certificate checks turned off) and keys this version
@@ -1309,6 +1348,9 @@ func (s *Service) Status() api.Status {
 	st.RouteGroups = routeGroups(s.prof)
 	st.Via = s.prof.Via
 	st.TUN = s.prof.TUN
+	if s.appBlockOn() {
+		st.AppsBlocked = len(s.prof.AppBlock)
+	}
 	st.Capture = s.captureLocked(running, sp)
 	st.DirectDNS = directDNS
 	st.TUNNeedsAdmin = s.tunNeedsAdmin(s.prof)
@@ -1487,7 +1529,9 @@ func (s *Service) stopCoreLocked() (proxyOff bool, perr, err error) {
 	}
 	s.releaseGatewayPowerLocked()
 	err = s.core.Stop()
+	s.fetchVia.Store(nil)
 	s.stopLocalForwarding()
+	s.refreshAppBlockPermitLocked() // the core is down: no TUN to let apps through
 	s.recordNetworkRecovery()
 	s.st.Running = false
 	s.hrec = helperRecovery{} // stopped on purpose: nothing to reconnect
@@ -2721,9 +2765,8 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 	client := s.http
 	body, hdr, err := s.downloadHeader(ctx, sub.URL, ua, client)
 	if err != nil && s.core.Running() {
-		// Retry through Linker's own proxy, for providers blocked locally.
-		if host, port, perr := s.listenHostPort(); perr == nil {
-			pu := &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
+		// Retry through Linker, for providers blocked locally.
+		if pu := s.retryProxy(); pu != nil {
 			client = &http.Client{Timeout: s.http.Timeout, Transport: &http.Transport{Proxy: http.ProxyURL(pu)}}
 			body, hdr, err = s.downloadHeader(ctx, sub.URL, ua, client)
 		}
@@ -2773,6 +2816,23 @@ func (s *Service) fetch(ctx context.Context, sub profile.Subscription) (*subCach
 		c.Usage = &u
 	}
 	return c, nil
+}
+
+// retryProxy is where a subscription the direct download could not reach
+// is asked for again: the core's fetch port, which goes through the line
+// chosen on Home whatever the rules say (V2EX #327: the proxy port's
+// rules can send the address DIRECT, where it fails again), or the proxy
+// port when the config has no fetch port (that line is DIRECT, a phone).
+// nil when there is neither.
+func (s *Service) retryProxy() *url.URL {
+	if p := s.fetchVia.Load(); p != nil && *p != "" {
+		return &url.URL{Scheme: "http", Host: *p, User: url.UserPassword(compile.FetchUser, s.fetchPass)}
+	}
+	host, port, err := s.listenHostPort()
+	if err != nil {
+		return nil
+	}
+	return &url.URL{Scheme: "http", Host: net.JoinHostPort(host, strconv.Itoa(port))}
 }
 
 // answer says what a download that is not a subscription was, with no

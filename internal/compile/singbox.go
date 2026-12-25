@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chenhg5/linker/internal/appblock"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/node"
@@ -36,6 +37,7 @@ var emptyRuleSet = []obj{{"domain": []string{"linker.invalid"}}}
 const (
 	TagMixedIn   = "mixed-in"
 	TagBrowserIn = "browser-in"
+	TagFetchIn   = "fetch-in"
 	TagSOCKSIn   = "socks-in"
 	TagHTTPIn    = "http-in"
 	TagTUNIn     = "tun-in"
@@ -213,6 +215,10 @@ type Options struct {
 	// LANGateway, in enhanced mode on a computer, serves LAN devices that
 	// use this computer as their gateway (see LANGateway).
 	LANGateway *LANGateway
+	// TUNName names the TUN interface (Windows), so the daemon can find
+	// it: to let blocked apps through it (app_block). The LAN gateway's
+	// name, when it has one, wins.
+	TUNName string
 	// NoSystemDNS leaves the hosts file and the system's per-domain
 	// resolvers out of enhanced mode's "system" resolver (it is the
 	// network's DNS server alone, as before), for a core that does not know
@@ -228,7 +234,24 @@ type Options struct {
 	// Linker's own downloads (a subscription, an update, a rule list) go
 	// by the rules as before (V2EX #210).
 	Self []string
+	// Fetch is a port on this computer for Linker's own downloads that
+	// must not go by the rules: a subscription the direct download could
+	// not reach is asked for again through it, and it goes through the
+	// line chosen on Home (Resolved.GlobalPolicy), whatever the rules
+	// say (V2EX #327). Not on the phones, which have no proxy port, nor
+	// when that line is DIRECT (Result.Fetch is then false).
+	Fetch *FetchPort
 }
+
+// FetchPort is Options.Fetch: a loopback address and the password of
+// its only user, FetchUser.
+type FetchPort struct {
+	Listen   string
+	Password string
+}
+
+// FetchUser is the user name on the fetch port (Options.Fetch).
+const FetchUser = "linker"
 
 // Result is the compiled config plus notes about approximations.
 type Result struct {
@@ -254,6 +277,8 @@ type Result struct {
 	// an empty stand-in takes their place, so the core never waits on a
 	// download to start, and the daemon fetches them.
 	Pending []string `json:"-"`
+	// Fetch: the config has the fetch port (Options.Fetch).
+	Fetch bool `json:"-"`
 }
 
 // GeoSet is a GeoIP or GeoSite rule set: its tag (geoip-cn) and where the
@@ -306,6 +331,8 @@ type compiler struct {
 	ruleEntries []ruleEntry
 	// hasBrowserIn: the config has the browser profiles' inbound.
 	hasBrowserIn bool
+	// fetchVia is the outbound of the fetch port, "" without one.
+	fetchVia string
 	// lanTags are the password-protected LAN inbounds of each proxy
 	// port's inbound (lanInbounds), by that inbound's tag.
 	lanTags map[string][]string
@@ -541,6 +568,7 @@ func (c *compiler) run() (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.res.Fetch = c.fetchVia != ""
 	if rules, _ := route["rules"].([]any); len(rules) > 0 {
 		origin := make([]int, len(rules))
 		for i := range origin {
@@ -742,6 +770,8 @@ func (c *compiler) inbounds() ([]any, error) {
 		}
 		if g := c.lanGateway(); g != nil && g.TUNName != "" {
 			tun["interface_name"] = g.TUNName // found by name to turn forwarding on (Windows)
+		} else if c.opt.TUNName != "" {
+			tun["interface_name"] = c.opt.TUNName
 		}
 		if c.r.TUNStrictRoute != nil && !*c.r.TUNStrictRoute {
 			c.warn("strict routing is off: some traffic, DNS included, can go around enhanced mode")
@@ -788,6 +818,20 @@ func (c *compiler) inbounds() ([]any, error) {
 		}
 		ins = append(ins, obj{"type": "mixed", "tag": TagBrowserIn, "listen": bh, "listen_port": bp, "users": users})
 		c.hasBrowserIn = true
+	}
+	if f := c.opt.Fetch; f != nil {
+		if via := c.r.GlobalPolicy(); via != profile.PolicyDirect && via != profile.PolicyReject {
+			fh, fp, err := splitListen(f.Listen)
+			if err != nil {
+				return nil, fmt.Errorf("fetch port: %w", err)
+			}
+			if ip := net.ParseIP(fh); ip == nil || !ip.IsLoopback() {
+				return nil, fmt.Errorf("fetch port %s: not a loopback address", f.Listen)
+			}
+			ins = append(ins, obj{"type": "mixed", "tag": TagFetchIn, "listen": fh, "listen_port": fp,
+				"users": []any{obj{"username": FetchUser, "password": f.Password}}})
+			c.fetchVia = via
+		}
 	}
 	return ins, nil
 }
@@ -974,6 +1018,11 @@ func (c *compiler) route() (obj, error) {
 		obj{"action": "sniff"},
 		obj{"protocol": "dns", "action": "hijack-dns"},
 	)
+	if c.fetchVia != "" {
+		// Linker's own retries go through the line chosen on Home, ahead
+		// of every rule (Options.Fetch).
+		rules = append(rules, obj{"inbound": TagFetchIn, "action": "route", "outbound": c.fetchVia})
+	}
 	if (r.TUN && c.opt.TUNDNS != "") || r.GatewayOn() {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
@@ -1078,6 +1127,15 @@ func (c *compiler) route() (obj, error) {
 	}
 	switch r.Mode {
 	case profile.ModeDirect:
+		// Apps blocked when Linker is off get no network in Direct mode
+		// either: Linker refuses their connections, except to the local
+		// network, which they may always reach (app_block).
+		if pats := blockedAppPatterns(r.Profile); len(pats) > 0 {
+			rules = append(rules,
+				obj{"process_path_regex": pats, "ip_is_private": true, "action": "route", "outbound": profile.PolicyDirect},
+				obj{"process_path_regex": pats, "action": "reject"})
+			route["find_process"] = true
+		}
 		addDirect(nil, false, -1)
 		route["final"] = profile.PolicyDirect
 		route["rules"] = rules
@@ -2217,4 +2275,14 @@ func (c *compiler) tailnetLine(d obj) {
 	} else {
 		d["inet6_bind_address"] = "::"
 	}
+}
+
+// blockedAppPatterns matches the programs of the apps blocked when Linker
+// is off: every path in each app's install folder.
+func blockedAppPatterns(p *profile.Profile) []string {
+	var out []string
+	for _, b := range p.AppBlock {
+		out = append(out, appblock.PathPattern(appblock.Folder(b.Path)))
+	}
+	return out
 }

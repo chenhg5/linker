@@ -50,6 +50,12 @@ stand-in (`LINKER_UPDATE_API`). It does not touch your real profile.
   and the port removed from the same card; the offer closes and stays
   closed after a reload. `apps-magpie-offer-*.png` and
   `apps-magpie-port-*.png` are always kept.
+- Apps: block when Linker is off, with the Windows state made up (the
+  daemon here cannot block apps): a lock button on every row but Linker's,
+  the popover with its switch, Direct apps' switch disabled with the note,
+  turning one on, the "was updated" notice and its Confirm, and Home's
+  line when Linker is off, in English and Chinese at 1100 and 860 px.
+  `apps-block-*.png` and `home-apps-blocked-*.png` are always kept.
 - Home's status chips (IPv6, LAN access, DNS) open Settings at their row,
   scrolled into view, opened out of the folded Advanced section and
   flashing; turning IPv6 off shows as Off on Home.

@@ -151,6 +151,9 @@ type Profile struct {
 	NetworkPolicies []NetworkPolicy `yaml:"network_policies,omitempty" json:"network_policies,omitempty"`
 	// Android holds Linker for Android's own settings (per-app VPN).
 	Android *Android `yaml:"android,omitempty" json:"android,omitempty"`
+	// AppBlock lists apps that get no network unless Linker carries their
+	// traffic, also when Linker is not running (appblock.go; Windows).
+	AppBlock []AppBlock `yaml:"app_block,omitempty" json:"app_block,omitempty"`
 	// Gateway turns a Linux router into a transparent proxy for its LAN.
 	Gateway *Gateway `yaml:"gateway,omitempty" json:"gateway,omitempty"`
 	// Overrides are the person's own changes to nodes, groups and rules,
@@ -696,6 +699,7 @@ func (p *Profile) ResolveWith(subs SubscriptionNodes, countryOf CountryOf) (*Res
 		errs = append(errs, fmt.Errorf("mode %q: want rule, global or direct", p.Mode))
 	}
 	errs = append(errs, p.checkGateway()...)
+	errs = append(errs, p.checkAppBlock()...)
 	overrideErrs := p.checkOverrides()
 	errs = append(errs, overrideErrs...)
 	var warns []OverrideWarning

@@ -442,6 +442,10 @@
     <string name="asst_lan_off">此网页未开启 AI 助手。如需开启，请在路由器上运行：</string>
     <string name="chg_app_follow">%1$s 跟随首页的选择</string>
     <string name="chg_app_route">%1$s 改走 %2$s</string>
+    <string name="chg_app_block">%1$s 只能通过 Linker 联网</string>
+    <string name="chg_app_unblock">%1$s 不再在 Linker 关闭时断网</string>
+    <string name="chg_app_block_sync">Linker 关闭时有 %1$s 个程序断网</string>
+    <string name="chg_app_block_clear">已不再阻止任何应用在 Linker 关闭时联网</string>
     <string name="chg_conn_closed">已关闭连接</string>
     <string name="chg_conn_closed_all">已关闭全部连接</string>
     <string name="chg_core_started">Linker 已开启，地址 %1$s</string>

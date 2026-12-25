@@ -146,8 +146,12 @@
 "asst.will.sysproxy.on" = "Set the system proxy";
 "asst.will.tun.off" = "Turn off enhanced mode";
 "asst.will.tun.on" = "Turn on enhanced mode";
+"chg.app.block" = "{app} gets no network unless Linker carries it";
+"chg.app.block_clear" = "No app is blocked when Linker is off";
+"chg.app.block_sync" = "{programs} programs are blocked when Linker is off";
 "chg.app.follow" = "{app} follows the Home page choice";
 "chg.app.route" = "{app} now goes through {via}";
+"chg.app.unblock" = "{app} is no longer blocked when Linker is off";
 "chg.assistant.key_ok" = "The API key works";
 "chg.assistant.key_removed" = "API key removed";
 "chg.assistant.key_set" = "API key saved";
