@@ -15,6 +15,7 @@ import (
 
 	"github.com/chenhg5/linker/internal/compile"
 	"github.com/chenhg5/linker/internal/core"
+	"github.com/sagernet/sing-box/protocol/group"
 )
 
 // laggyRelay forwards TCP to 127.0.0.1:to, holding each new connection
@@ -101,13 +102,44 @@ rules:
 		t.Fatalf("no %s in %+v", name, groups)
 		return core.GroupState{}
 	}
-	// Both groups' own first checks: on A.
+	// Both groups' own first checks, to the end: on A. A check still
+	// running when the lags change below would store B's old 300 ms over
+	// the speed test's results (the url-test group writes all of its
+	// results when its check ends), and "Selected" alone says nothing:
+	// Auto takes A as soon as A answers, and the url-test group shows A
+	// from the shared history before it has checked anything.
 	deadline := time.Now().Add(15 * time.Second)
-	for state("Auto").Selected != "A" || state("Tested").Selected != "A" {
+	for {
+		sc := state("Auto").Scores
+		if state("Auto").Selected == "A" && sc["A"].Samples > 0 && sc["B"].Samples > 0 {
+			break
+		}
 		if time.Now().After(deadline) {
-			t.Fatalf("not on A after the first checks: Auto %q, Tested %q", state("Auto").Selected, state("Tested").Selected)
+			t.Fatalf("Auto's first check: on %q, scores %+v", state("Auto").Selected, sc)
 		}
 		time.Sleep(50 * time.Millisecond)
+	}
+	c.mu.Lock()
+	ob, _ := c.box.Outbound().Outbound("Tested")
+	c.mu.Unlock()
+	tested := ob.(*group.URLTest)
+	for {
+		// A check of its own already running makes this return at once
+		// with nothing; one that ran here ends with no other running.
+		res, err := tested.URLTest(context.Background())
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(res) > 0 {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("the url-test group's first check does not end")
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if got := state("Tested").Selected; got != "A" {
+		t.Fatalf("url-test on %q after its check, want A", got)
 	}
 	// The groups' own checks run every 3 minutes, and Auto just switched
 	// (a 5 minute cooldown): from here on only the speed tests below move
