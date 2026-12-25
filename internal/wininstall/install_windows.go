@@ -34,26 +34,40 @@ import (
 // arguments) and quits, so the installed copy takes over. When it already
 // runs from the install location the returned path is empty.
 //
+// An installed copy that is newer than this executable is never replaced
+// with it: a shortcut or taskbar pin may still start the download Linker
+// was first installed from, long after in-app updates. Then (and when it
+// is the same version) the installed copy is started as it is, and older
+// reports that this executable is older than it, so the caller can tell
+// the person once that the shortcut they opened starts an old copy.
+//
 // Only a failure to copy is returned as an error. The shortcut, the
 // uninstall entry and the cleanup are best effort: none of them may keep
 // Linker from starting.
-func EnsureInstalled(exe, home string) (string, error) {
+func EnsureInstalled(exe, home string) (to string, older bool, err error) {
 	return ensureInstalled(DefaultLayout(home), exe)
 }
 
-func ensureInstalled(l Layout, exe string) (string, error) {
+func ensureInstalled(l Layout, exe string) (string, bool, error) {
 	if !l.Valid() || exe == "" {
-		return "", nil
+		return "", false, nil
 	}
 	if err := os.MkdirAll(l.InstallDir(), 0o755); err != nil {
-		return "", fmt.Errorf("create install folder: %w", err)
+		return "", false, fmt.Errorf("create install folder: %w", err)
 	}
 	removeUninstalled(l)
 	installed := l.InstallExe()
 	migrating := !SamePath(exe, installed)
+	step := stepCopy
 	if migrating {
-		if err := copyFile(exe, installed); err != nil {
-			return "", fmt.Errorf("copy Linker to %s: %w", installed, err)
+		running, have := l.versions(installed)
+		step = chooseInstallStep(running, have)
+		if step == stepCopy {
+			if err := copyFile(exe, installed); err != nil {
+				return "", false, fmt.Errorf("copy Linker to %s: %w", installed, err)
+			}
+		} else {
+			log.Printf("install: %s is %s and the installed copy is %s: starting the installed copy as it is", exe, running, have)
 		}
 		// The login item names the executable: point it at the fixed
 		// path, keeping whether it starts hidden.
@@ -63,24 +77,49 @@ func ensureInstalled(l Layout, exe string) (string, error) {
 			}
 		}
 	}
-	if err := writeShortcut(l.StartMenuShortcut(), installed, l.InstallDir()); err != nil {
-		log.Printf("install: Start menu shortcut: %v", err)
-	}
-	if err := writeUninstallEntry(l); err != nil {
-		log.Printf("install: uninstall entry: %v", err)
+	// The uninstall entry carries this build's version: when the installed
+	// copy was kept, it writes its own entries once it starts.
+	if step == stepCopy {
+		if err := writeShortcut(l.StartMenuShortcut(), installed, l.InstallDir()); err != nil {
+			log.Printf("install: Start menu shortcut: %v", err)
+		}
+		if err := writeUninstallEntry(l); err != nil {
+			log.Printf("install: uninstall entry: %v", err)
+		}
 	}
 	if err := ensureCLIShim(l, exe); err != nil {
 		log.Printf("install: linker CLI shim: %v", err)
 	}
 	if migrating {
-		// The executable that was just installed replaces the downloaded
+		// The installed executable is at least as new as the downloaded
 		// ones; only now are they certainly stale.
 		if removed := update.PruneUpdates(l.UpdatesDir(), ""); len(removed) > 0 {
 			log.Printf("install: removed %d old update file(s) from %s", len(removed), l.UpdatesDir())
 		}
-		return installed, nil
+		return installed, step == stepNewer, nil
 	}
-	return "", nil
+	return "", false, nil
+}
+
+// versions returns this build's version and the installed Linker.exe's,
+// read from its version resource without running it ("" when there is no
+// file or no readable version).
+func (l Layout) versions(installed string) (running, have string) {
+	running = version.Version
+	if l.runningVersion != "" {
+		running = l.runningVersion
+	}
+	if _, err := os.Stat(installed); err != nil {
+		return running, ""
+	}
+	if l.readVersion != nil {
+		return running, l.readVersion(installed)
+	}
+	have, err := fileVersionString(installed, "ProductVersion")
+	if err != nil {
+		return running, ""
+	}
+	return running, strings.TrimSpace(have)
 }
 
 // Uninstall removes the installation (#294): the Start menu shortcut, the

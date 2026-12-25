@@ -766,6 +766,10 @@
 "reason.update.checksum" = "檔案驗證沒通過";
 "reason.update.network" = "連不上下載伺服器";
 "reason.update.server" = "下載伺服器出錯";
+"reason.webdav.forbidden" = "WebDAV 伺服器拒絕了此操作（403）";
+"reason.webdav.forbidden.hint" = "該資料夾可能不允許寫入。堅果雲請使用 /dav/ 下的資料夾，例如 https://dav.jianguoyun.com/dav/linker/。";
+"reason.webdav.unauthorized" = "WebDAV 伺服器拒絕了使用者名稱或密碼";
+"reason.webdav.unauthorized.hint" = "請檢查使用者名稱和密碼。堅果雲需要使用第三方應用密碼（帳戶資訊 › 安全選項 › 第三方應用管理），而不是帳號登入密碼。";
 "req.active" = "進行中";
 "req.age" = "時長";
 "req.all" = "全部";
