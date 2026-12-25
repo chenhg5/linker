@@ -133,6 +133,7 @@ export function WebDAVCard({ onRestore }: { onRestore: (req: RestoreSource, labe
         <label className="space-y-1 sm:col-span-2">
           <span className="text-muted">{t("webdav.url")}</span>
           <input className="field w-full" value={url} placeholder="https://dav.example.com/linker" onChange={(e) => setURL(e.target.value)} spellCheck={false} autoComplete="off" data-webdav-url />
+          <span className="block text-[11.5px] leading-relaxed text-muted" data-webdav-url-hint>{t("webdav.urlHint")}</span>
         </label>
         <label className="space-y-1">
           <span className="text-muted">{t("webdav.user")}</span>

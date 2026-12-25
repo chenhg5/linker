@@ -763,6 +763,10 @@
 "reason.update.checksum" = "文件校验没通过";
 "reason.update.network" = "连不上下载服务器";
 "reason.update.server" = "下载服务器出错";
+"reason.webdav.forbidden" = "WebDAV 服务器拒绝了此操作（403）";
+"reason.webdav.forbidden.hint" = "该文件夹可能不允许写入。坚果云请使用 /dav/ 下的文件夹，例如 https://dav.jianguoyun.com/dav/linker/。";
+"reason.webdav.unauthorized" = "WebDAV 服务器拒绝了用户名或密码";
+"reason.webdav.unauthorized.hint" = "请检查用户名和密码。坚果云需要使用第三方应用密码（账户信息 › 安全选项 › 第三方应用管理），而不是账户登录密码。";
 "req.active" = "进行中";
 "req.age" = "时长";
 "req.all" = "全部";
