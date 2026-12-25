@@ -500,6 +500,28 @@ func routes(s *Service) http.Handler {
 		}
 		return s.SetVia(req)
 	})
+	h("GET /v1/appblock", func(r *http.Request) (any, error) { return s.AppBlockStatus(), nil })
+	h("POST /v1/appblock", func(r *http.Request) (any, error) {
+		var req api.AppBlockRequest
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.BlockApp(req)
+	})
+	h("POST /v1/appblock/sync", func(r *http.Request) (any, error) {
+		var req api.AppBlockSync
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.SyncAppBlock(req)
+	})
+	h("POST /v1/appblock/clear", func(r *http.Request) (any, error) {
+		var req api.AppBlockSync
+		if err := decode(r, &req); err != nil {
+			return nil, err
+		}
+		return s.ClearAppBlock(req)
+	})
 	h("POST /v1/apps/route", func(r *http.Request) (any, error) {
 		var req api.AppRoute
 		if err := decode(r, &req); err != nil {
@@ -982,7 +1004,7 @@ type RunOptions struct {
 // Shutdown stops them and waits.
 func (s *Service) Background(ctx context.Context) {
 	loops := []func(context.Context){s.SampleTraffic, s.TrackRequests, s.WatchNetwork,
-		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.WatchHelper, s.WatchGatewayPower, s.WatchSystemProxy, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.WatchDeviceBindings, s.AutoBackupLoop, s.LoadWebDAVSecrets}
+		s.PickBySpeedLoop, s.UpdateLoop, s.WatchAlerts, s.WatchHelper, s.WatchGatewayPower, s.WatchSystemProxy, s.TempLoop, s.ModuleLoop, s.WatchFallback, s.WatchDeviceBindings, s.AutoBackupLoop, s.LoadWebDAVSecrets, s.WatchAppBlock}
 	if !s.mobile() || s.platform == PlatformAndroid {
 		// The iPhone's VPN learns no process for a connection; Android's
 		// names the app (its package).

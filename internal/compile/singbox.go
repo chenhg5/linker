@@ -16,6 +16,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/chenhg5/linker/internal/appblock"
 	"github.com/chenhg5/linker/internal/core"
 	"github.com/chenhg5/linker/internal/netinfo"
 	"github.com/chenhg5/linker/internal/node"
@@ -213,6 +214,10 @@ type Options struct {
 	// LANGateway, in enhanced mode on a computer, serves LAN devices that
 	// use this computer as their gateway (see LANGateway).
 	LANGateway *LANGateway
+	// TUNName names the TUN interface (Windows), so the daemon can find
+	// it: to let blocked apps through it (app_block). The LAN gateway's
+	// name, when it has one, wins.
+	TUNName string
 	// NoSystemDNS leaves the hosts file and the system's per-domain
 	// resolvers out of enhanced mode's "system" resolver (it is the
 	// network's DNS server alone, as before), for a core that does not know
@@ -742,6 +747,8 @@ func (c *compiler) inbounds() ([]any, error) {
 		}
 		if g := c.lanGateway(); g != nil && g.TUNName != "" {
 			tun["interface_name"] = g.TUNName // found by name to turn forwarding on (Windows)
+		} else if c.opt.TUNName != "" {
+			tun["interface_name"] = c.opt.TUNName
 		}
 		if c.r.TUNStrictRoute != nil && !*c.r.TUNStrictRoute {
 			c.warn("strict routing is off: some traffic, DNS included, can go around enhanced mode")
@@ -1078,6 +1085,15 @@ func (c *compiler) route() (obj, error) {
 	}
 	switch r.Mode {
 	case profile.ModeDirect:
+		// Apps blocked when Linker is off get no network in Direct mode
+		// either: Linker refuses their connections, except to the local
+		// network, which they may always reach (app_block).
+		if pats := blockedAppPatterns(r.Profile); len(pats) > 0 {
+			rules = append(rules,
+				obj{"process_path_regex": pats, "ip_is_private": true, "action": "route", "outbound": profile.PolicyDirect},
+				obj{"process_path_regex": pats, "action": "reject"})
+			route["find_process"] = true
+		}
 		addDirect(nil, false, -1)
 		route["final"] = profile.PolicyDirect
 		route["rules"] = rules
@@ -2217,4 +2233,14 @@ func (c *compiler) tailnetLine(d obj) {
 	} else {
 		d["inet6_bind_address"] = "::"
 	}
+}
+
+// blockedAppPatterns matches the programs of the apps blocked when Linker
+// is off: every path in each app's install folder.
+func blockedAppPatterns(p *profile.Profile) []string {
+	var out []string
+	for _, b := range p.AppBlock {
+		out = append(out, appblock.PathPattern(appblock.Folder(b.Path)))
+	}
+	return out
 }

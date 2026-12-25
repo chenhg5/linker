@@ -91,6 +91,17 @@ func main() {
 		}
 		return
 	}
+	// The short elevated copy that sets the app block's filters, and the
+	// command that removes them by hand.
+	if handled, code := dispatchAppBlockApply(os.Args[1:]); handled {
+		os.Exit(code)
+	}
+	if handled, err := dispatchAppBlockClear(os.Args[1:]); handled {
+		if err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 	if handled, err := dispatchHelper(os.Args[1:]); handled {
 		if err != nil {
 			log.Fatal(err)
@@ -278,7 +289,7 @@ func run() error {
 		noUpdates = "a preview build; it is rebuilt, not updated"
 	}
 	svc, err := daemon.New(daemon.Config{Home: home, Core: cli.DaemonCore(singbox.New(), helperLabel()), AppExe: exe,
-		InstallHelper: installHelper, HelperRegistration: helperRegistrationFunc(), OpenHelperApproval: openHelperApprovalFunc(), InstallUpdate: updateInstaller(), NoUpdates: noUpdates})
+		InstallHelper: installHelper, HelperRegistration: helperRegistrationFunc(), OpenHelperApproval: openHelperApprovalFunc(), InstallUpdate: updateInstaller(), NoUpdates: noUpdates, AppBlock: appBlockFirewall()})
 	if err != nil {
 		return err
 	}

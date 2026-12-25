@@ -146,8 +146,12 @@
 "asst.will.sysproxy.on" = "設定系統代理";
 "asst.will.tun.off" = "關閉增強模式";
 "asst.will.tun.on" = "開啟增強模式";
+"chg.app.block" = "{app} 只能透過 Linker 連網";
+"chg.app.block_clear" = "已不再阻止任何應用程式在 Linker 關閉時連網";
+"chg.app.block_sync" = "Linker 關閉時有 {programs} 個程式斷網";
 "chg.app.follow" = "{app} 跟隨首頁的選擇";
 "chg.app.route" = "{app} 改走 {via}";
+"chg.app.unblock" = "{app} 不再在 Linker 關閉時斷網";
 "chg.assistant.key_ok" = "API 金鑰可以使用";
 "chg.assistant.key_removed" = "API 金鑰已刪除";
 "chg.assistant.key_set" = "API 金鑰已儲存";

@@ -78,6 +78,12 @@ jobs:
       - name: Test
         shell: bash
         run: make test
+      - name: App block with real WFP filters (Windows runners run as administrator)
+        if: runner.os == 'Windows'
+        shell: bash
+        env:
+          LINKER_WFP_TEST: "1"
+        run: go test -count=1 -v -run 'TestLayouts|TestWFP' ./internal/appblock
       - name: Build
         shell: bash
         run: make build

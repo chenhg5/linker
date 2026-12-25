@@ -1488,6 +1488,73 @@ func init() {
 			Human: humanChange,
 		},
 		{
+			Noun: "app", Verb: "block", DryRun: true,
+			Summary: "block an app when Linker is off: it gets no network unless Linker carries its traffic, also before Linker starts and after it quits or crashes (loopback and the local network stay open; Windows; asks for administrator rights unless Linker runs elevated)",
+			Flags: []FlagSpec{
+				{Name: "name", Kind: KindString, Required: true, Usage: "app name as `linker app list` shows it"},
+				{Name: "path", Kind: KindString, Usage: "the app's executable, when Linker has not seen it yet"},
+			},
+			Example: "linker app block --name Discord",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.AppBlockChange](ctx, e, http.MethodPost, "/v1/appblock", api.AppBlockRequest{Name: e.Str("name"), Path: e.Str("path"), DryRun: dry(e)})
+			},
+			Human: humanAppBlock,
+		},
+		{
+			Noun: "app", Verb: "unblock", DryRun: true,
+			Summary: "stop blocking an app when Linker is off",
+			Flags:   []FlagSpec{{Name: "name", Kind: KindString, Required: true, Usage: "app name as `linker appblock status` lists it"}},
+			Example: "linker app unblock --name Discord",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.AppBlockChange](ctx, e, http.MethodPost, "/v1/appblock", api.AppBlockRequest{Name: e.Str("name"), Off: true, DryRun: dry(e)})
+			},
+			Human: humanAppBlock,
+		},
+		{
+			Noun: "appblock", Verb: "status", Summary: "apps blocked when Linker is off: the folders and programs each block covers, whether the filters match them, and whether enhanced mode lets the apps through Linker now",
+			Run: get[api.AppBlockStatus]("/v1/appblock"),
+			Human: func(w io.Writer, v any) {
+				st := v.(api.AppBlockStatus)
+				if !st.Supported {
+					fmt.Fprintln(w, "Blocking apps when Linker is off is not available on this system yet.")
+					return
+				}
+				for _, a := range st.Apps {
+					fmt.Fprintf(w, "%-24s %3d programs  %s\n", a.Name, a.Programs, a.Folder)
+					if a.Problem != "" {
+						fmt.Fprintf(w, "  %s\n", a.Problem)
+					}
+				}
+				switch {
+				case len(st.Stale) > 0:
+					fmt.Fprintf(w, "Updated since the filters were set: %s. Run `linker appblock sync`.\n", strings.Join(st.Stale, ", "))
+				case st.Leftover > 0:
+					fmt.Fprintf(w, "%d programs are blocked that no listed app asks for. Run `linker appblock clear`.\n", st.Leftover)
+				case len(st.Apps) == 0:
+					fmt.Fprintln(w, "No app is blocked when Linker is off.")
+				}
+				if st.TUNPermit {
+					fmt.Fprintln(w, "Enhanced mode lets them through Linker now.")
+				}
+			},
+		},
+		{
+			Noun: "appblock", Verb: "sync", DryRun: true,
+			Summary: "set the filters again from the blocked apps' folders as they are now (after an update added programs); asks for administrator rights unless Linker runs elevated",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.AppBlockChange](ctx, e, http.MethodPost, "/v1/appblock/sync", api.AppBlockSync{DryRun: dry(e)})
+			},
+			Human: humanAppBlock,
+		},
+		{
+			Noun: "appblock", Verb: "clear", DryRun: true,
+			Summary: "stop blocking every app when Linker is off and remove Linker's filters, also ones left from an older profile",
+			Run: func(ctx context.Context, e *Env) (any, error) {
+				return do[api.AppBlockChange](ctx, e, http.MethodPost, "/v1/appblock/clear", api.AppBlockSync{DryRun: dry(e)})
+			},
+			Human: humanAppBlock,
+		},
+		{
 			Noun: "traffic", Verb: "show", Summary: "current upload/download speed, totals and open connections",
 			Run: get[api.Traffic]("/v1/traffic"),
 			Human: func(w io.Writer, v any) {
@@ -3814,5 +3881,15 @@ func humanAutoBackup(w io.Writer, v any) {
 	}
 	if a.LastError != "" {
 		fmt.Fprintf(w, "last attempt failed (%d in a row): %s\n", a.Failures, a.LastError)
+	}
+}
+
+func humanAppBlock(w io.Writer, v any) {
+	ch := v.(api.AppBlockChange)
+	humanChange(w, ch.Change)
+	if ch.DryRun {
+		for _, p := range ch.Programs {
+			fmt.Fprintf(w, "  %s\n", p)
+		}
 	}
 }

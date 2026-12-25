@@ -1298,6 +1298,9 @@ type AppInfo struct {
 	// Background marks programs that are not apps people open (command-line
 	// tools, system services); the app hides them unless asked.
 	Background bool `json:"background,omitempty"`
+	// Blocked: the app gets no network unless Linker carries its traffic
+	// (GET /v1/appblock).
+	Blocked bool `json:"blocked,omitempty"`
 }
 
 // AppRoutes is one destination of an app's open connections.

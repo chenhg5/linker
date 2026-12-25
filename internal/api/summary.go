@@ -8,6 +8,10 @@ package api
 const (
 	SumAppFollow          = "app.follow"           // app
 	SumAppRoute           = "app.route"            // app, via
+	SumAppBlock           = "app.block"            // app; blocked when Linker is off
+	SumAppUnblock         = "app.unblock"          // app
+	SumAppBlockSync       = "app.block_sync"       // programs: how many are blocked now
+	SumAppBlockClear      = "app.block_clear"      //
 	SumConnClosed         = "conn.closed"          // id
 	SumConnClosedAll      = "conn.closed_all"      //
 	SumCoreStarted        = "core.started"         // listen
@@ -117,6 +121,7 @@ const SumArgUntil = "until"
 // Summaries lists every summary code with the names of its values.
 var Summaries = map[string][]string{
 	SumAppFollow: {"app"}, SumAppRoute: {"app", "via"},
+	SumAppBlock: {"app"}, SumAppUnblock: {"app"}, SumAppBlockSync: {"programs"}, SumAppBlockClear: nil,
 	SumConnClosed: {"id"}, SumConnClosedAll: nil,
 	SumCoreStarted: {"listen"}, SumCoreStartedProxy: {"listen"}, SumCoreStopped: nil, SumCoreStoppedProxy: nil,
 	SumDeviceFollow: {"ip"}, SumDeviceRoute: {"ip", "via"}, SumDeviceName: {"device", "name"},
