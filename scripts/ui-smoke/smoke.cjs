@@ -1226,18 +1226,24 @@ async function interactions(browser, base, api, shots) {
       });
       const was = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
       const theme = (v) => page.evaluate((x) => (x ? document.documentElement.setAttribute("data-theme", x) : document.documentElement.removeAttribute("data-theme")), v);
+      let width = 1100;
       const shoot = async (name) => {
+        // Nothing scrolls sideways, also in the narrowest window.
+        const wide = await overflow(page);
+        if (wide.length) throw new Error(`${name} at ${width} px: ${wide.join("; ")}`);
         for (const v of ["light", "dark"]) {
           await theme(v);
           await sleep(200);
-          await page.screenshot({ path: path.join(shots, `${name}-${v}.png`) });
+          await page.screenshot({ path: path.join(shots, `${name}-${v}-${width}.png`) });
         }
         await theme(was);
       };
       const lock = (name) => page.locator(`main [data-app-block="${name}"]`);
       const popover = page.locator("main [role=dialog]");
       try {
-        for (const l of ["en", "zh"]) {
+        for (const [w, l] of [[1100, "en"], [1100, "zh"], [860, "en"], [860, "zh"]]) {
+          width = w;
+          await page.setViewportSize({ width: w, height: 800 });
           await page.addInitScript((x) => localStorage.setItem("linker.lang", x), l); // the last one added wins
           blocked = ["Discord"];
           stale = [];
@@ -1274,19 +1280,6 @@ async function interactions(browser, base, api, shots) {
           await notice.getByRole("button").click();
           await until(() => sent.some((r) => r.sync), "the sync request");
           await notice.waitFor({ state: "detached", timeout: 8000 });
-          // The narrowest window: nothing scrolls sideways.
-          await page.setViewportSize({ width: 860, height: 800 });
-          try {
-            await go("apps");
-            await lock("Discord").click();
-            await popover.waitFor();
-            const wide = await overflow(page);
-            if (wide.length) throw new Error(wide.join("; "));
-            await shoot(`apps-block-narrow-${l}`);
-            await page.keyboard.press("Escape");
-          } finally {
-            await page.setViewportSize({ width: 1100, height: 800 });
-          }
           // Home, Linker off: how many apps have no network.
           const status = async (route) => {
             const res = await route.fetch();
@@ -1305,11 +1298,15 @@ async function interactions(browser, base, api, shots) {
         }
       } finally {
         await page.addInitScript(() => localStorage.setItem("linker.lang", "en"));
+        await page.setViewportSize({ width: 1100, height: 800 });
         await theme(was);
-        await page.unroute("**/v1/apps/icon?*");
         await page.unroute("**/v1/apps");
         await page.unroute("**/v1/appblock/sync");
         await page.unroute("**/v1/appblock");
+        // The made-up apps' icons stay stood in for until a page without
+        // them is shown: the daemon has none (404).
+        await go("apps").catch(() => {});
+        await page.unroute("**/v1/apps/icon?*");
       }
     });
 
