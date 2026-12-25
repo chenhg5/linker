@@ -74,6 +74,9 @@ const TypeFallback = core.TypeFallback
 // recent real connections and health checks.
 const TypeSmart = core.TypeSmart
 
+// TypeAmneziaWG is a WireGuard line with AmneziaWG settings.
+const TypeAmneziaWG = core.TypeAmneziaWG
+
 // TypeTailscaleDNS queries an external Tailscale client's Quad100 resolver
 // through a verified interface. Only Linker's embedded core implements it.
 const TypeTailscaleDNS = core.TypeTailscaleDNS
@@ -1774,7 +1777,59 @@ func wireGuardEndpoint(n node.Node) obj {
 		peers = append(peers, po)
 	}
 	e["peers"] = peers
+	if a := w.Amnezia; !a.Plain() {
+		e["type"] = TypeAmneziaWG
+		e["amnezia"] = amneziaOptions(a)
+	}
 	return e
+}
+
+// amneziaOptions are a line's AmneziaWG settings as the core's endpoint
+// takes them (internal/core/singbox/amneziawg.go).
+func amneziaOptions(a *node.Amnezia) obj {
+	o := obj{}
+	set := func(k string, v any) {
+		switch v := v.(type) {
+		case int:
+			if v != 0 {
+				o[k] = v
+			}
+		case string:
+			if v != "" {
+				o[k] = v
+			}
+		case bool:
+			if v {
+				o[k] = v
+			}
+		}
+	}
+	set("jc", a.Jc)
+	set("jmin", a.Jmin)
+	set("jmax", a.Jmax)
+	set("s1", a.S1)
+	set("s2", a.S2)
+	set("s3", a.S3)
+	set("s4", a.S4)
+	set("h1", a.H1)
+	set("h2", a.H2)
+	set("h3", a.H3)
+	set("h4", a.H4)
+	set("i1", a.I1)
+	set("i2", a.I2)
+	set("i3", a.I3)
+	set("i4", a.I4)
+	set("i5", a.I5)
+	set("header_protection_key", a.HeaderProtectionKey)
+	set("content_padding_addition", a.ContentPaddingAddition)
+	set("rekey_after_time", a.RekeyAfterTime)
+	set("rekey_timeout", a.RekeyTimeout)
+	set("reject_after_time", a.RejectAfterTime)
+	set("keepalive_timeout", a.KeepaliveTimeout)
+	set("max_handshake_attempts", a.MaxHandshakeAttempts)
+	set("random_trailers", a.RandomTrailers)
+	set("disable_cookies", a.DisableCookies)
+	return o
 }
 
 // Outbound converts one node into its main sing-box outbound (see

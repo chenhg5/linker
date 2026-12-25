@@ -362,10 +362,21 @@ func clashPeer(p ClashProxy) (WireGuardPeer, error) {
 // clashWireGuard reads a mihomo wireguard proxy: one peer in the proxy
 // itself, or several under peers.
 func clashWireGuard(p ClashProxy) (*WireGuard, error) {
-	if len(p.sub("amnezia-wg-option")) > 0 {
-		return nil, unsupported(SkipAmneziaWG, "an AmneziaWG line, which Linker can't connect with yet (plain WireGuard and VLESS lines work)")
-	}
 	w := &WireGuard{PrivateKey: p.str("private-key"), MTU: p.int("mtu")}
+	if opt := p.sub("amnezia-wg-option"); len(opt) > 0 {
+		a := &Amnezia{}
+		for k, v := range opt {
+			if !isAmneziaKey(k) {
+				return nil, fmt.Errorf("amnezia-wg-option: unknown setting %q", k)
+			}
+			if err := a.set(k, fmt.Sprint(v)); err != nil {
+				return nil, err
+			}
+		}
+		if !a.Plain() {
+			w.Amnezia = a
+		}
+	}
 	for _, ip := range []string{p.str("ip"), p.str("ipv6")} {
 		if ip == "" {
 			continue

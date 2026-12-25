@@ -183,6 +183,7 @@ func TestClashProxiesForEveryProtocol(t *testing.T) {
 	check("SSH", got["SSH"].Username == "root" && got["SSH"].HostKey[0] == "ssh-ed25519 AAAA")
 	check("SNELL4", got["SNELL4"].Version == 4 && got["SNELL4"].Obfs == "tls" && got["SNELL4"].ObfsHost == "www.bing.com")
 	check("SNELL6", got["SNELL6"].Version == 6)
+	check("AWG", got["AWG"].WireGuard != nil && got["AWG"].WireGuard.Amnezia != nil && got["AWG"].WireGuard.Amnezia.Jc == 4)
 
 	skipped := map[string]string{}
 	for _, s := range res.Skipped {
@@ -190,7 +191,7 @@ func TestClashProxiesForEveryProtocol(t *testing.T) {
 	}
 	for name, reason := range map[string]string{
 		"SNELL3": "version 3 is not supported", "SNELL-OLD": "version 1 is not supported", "TUIC4": "TUIC v4",
-		"HY1-TCP": "faketcp", "NAIVE": "not supported yet", "XHTTP": "XHTTP", "AWG": "AmneziaWG",
+		"HY1-TCP": "faketcp", "NAIVE": "not supported yet", "XHTTP": "XHTTP",
 	} {
 		if !strings.Contains(skipped[name], reason) {
 			t.Errorf("%s: skipped reason %q, want %q", name, skipped[name], reason)
@@ -203,11 +204,11 @@ func TestClashProxiesForEveryProtocol(t *testing.T) {
 			t.Errorf("%s: the reason repeats the name: %q", s.Item, s.Reason)
 		}
 	}
-	if codes["XHTTP"] != SkipXHTTP || codes["AWG"] != SkipAmneziaWG || codes["NAIVE"] != "" {
+	if codes["XHTTP"] != SkipXHTTP || codes["NAIVE"] != "" {
 		t.Errorf("codes: %v", codes)
 	}
-	if len(res.Nodes) != 17 {
-		t.Errorf("imported %d nodes, want 17; skipped %v", len(res.Nodes), skipped)
+	if len(res.Nodes) != 18 {
+		t.Errorf("imported %d nodes, want 18; skipped %v", len(res.Nodes), skipped)
 	}
 }
 

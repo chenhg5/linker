@@ -90,27 +90,6 @@ func TestWireGuardConfImports(t *testing.T) {
 	}
 }
 
-func TestAmneziaWGConfIsNamedNotImported(t *testing.T) {
-	for name, extra := range map[string]string{
-		"1.0":    "Jc = 4\nJmin = 40\nJmax = 70\nS1 = 0\nS2 = 0\nH1 = 1\nH2 = 2\nH3 = 3\nH4 = 4",
-		"2.0":    "Jc = 3\nS1 = 15\nS2 = 68\nS3 = 20\nS4 = 10\nH1 = 1020-1040\nH2 = 2020-2040\nH3 = 3020-3040\nH4 = 4020-4040",
-		"header": "H1 = 1234567",
-		"i1":     "I1 = <b 0xc2000000>",
-	} {
-		res, err := ParseSubscription([]byte(strings.Replace(wgConf, "%s", extra, 1)))
-		if err != nil {
-			t.Fatalf("%s: %v", name, err)
-		}
-		if len(res.Nodes) != 0 || len(res.Skipped) != 1 {
-			t.Fatalf("%s: %+v", name, res)
-		}
-		s := res.Skipped[0]
-		if s.Code != SkipAmneziaWGConf || s.Item != "wg.example.com:51820" || !strings.Contains(s.Reason, "AmneziaWG") || strings.Contains(s.Reason, tWGKey) {
-			t.Errorf("%s: %+v", name, s)
-		}
-	}
-}
-
 func TestWireGuardConfErrors(t *testing.T) {
 	for name, c := range map[string]struct{ conf, want string }{
 		"no peer":     {"[Interface]\nPrivateKey = " + tWGKey + "\nAddress = 10.0.0.2/32\n", "no [Peer]"},

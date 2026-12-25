@@ -16,6 +16,7 @@ import (
 	"github.com/amnezia-vpn/amneziawg-go/v3/conn"
 	"github.com/amnezia-vpn/amneziawg-go/v3/device"
 	"github.com/amnezia-vpn/amneziawg-go/v3/tun/netstack"
+	"github.com/chenhg5/linker/internal/compile"
 	box "github.com/sagernet/sing-box"
 	M "github.com/sagernet/sing/common/metadata"
 	N "github.com/sagernet/sing/common/network"
@@ -211,5 +212,50 @@ func TestAmneziaOptionsUAPI(t *testing.T) {
 		if _, err := o.uapi(); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+}
+
+// A profile's AmneziaWG line, through the compiler, connects to a real
+// amneziawg-go server.
+func TestAmneziaWGLineFromProfile(t *testing.T) {
+	server, client := newAWGKey(t), newAWGKey(t)
+	port := awgServer(t, server, client, "jc=3\njmin=10\njmax=50\ns1=15\ns2=68\ns3=20\ns4=10\nh1=1020-1040\nh2=2020-2040\nh3=3020-3040\nh4=4020-4040\ni1=<b 0xc2000000><r 8>\n")
+	y := fmt.Sprintf(`mode: rule
+proxies:
+  - {name: AWG, type: wireguard, server: 127.0.0.1, port: %d, wireguard: {private_key: %q, local_address: [10.9.0.2/32], mtu: 1380, peers: [{public_key: %q, allowed_ips: [0.0.0.0/0]}],
+      amnezia: {jc: 3, jmin: 10, jmax: 50, s1: 15, s2: 68, s3: 20, s4: 10, h1: "1020-1040", h2: "2020-2040", h3: "3020-3040", h4: "4020-4040", i1: "<b 0xc2000000><r 8>"}}}
+groups:
+  - {name: P, type: select, proxies: [AWG]}
+rules:
+  - MATCH,P
+`, port, b64(client.priv), b64(server.pub))
+	cfg := compileProfile(t, y, compile.Options{})
+	ctx, cancel := context.WithCancel(New().baseContext())
+	t.Cleanup(cancel)
+	opts, err := parse(ctx, cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := box.New(box.Options{Options: opts, Context: ctx})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := b.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = b.Close() })
+	ep, ok := b.Endpoint().Get("AWG")
+	if !ok {
+		t.Fatal("no AWG endpoint")
+	}
+	c, err := ep.DialContext(ctx, N.NetworkTCP, M.ParseSocksaddrHostPort("10.9.0.1", 7))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	_ = c.SetDeadline(time.Now().Add(10 * time.Second))
+	fmt.Fprintf(c, "via profile\n")
+	if line, err := bufio.NewReader(c).ReadString('\n'); err != nil || line != "echo: via profile\n" {
+		t.Fatalf("answer %q %v", line, err)
 	}
 }

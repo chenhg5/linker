@@ -150,6 +150,9 @@ func (n Node) CredentialFields() []string {
 				out = append(out, fmt.Sprintf("wireguard.peers.%d.pre_shared_key", i))
 			}
 		}
+		if w.Amnezia != nil && w.Amnezia.HeaderProtectionKey != "" {
+			out = append(out, "wireguard.amnezia.header_protection_key")
+		}
 	}
 	if n.ShadowTLS != nil && n.ShadowTLS.Password != "" {
 		out = append(out, "shadow_tls.password")
@@ -195,6 +198,8 @@ type WireGuard struct {
 	MTU          int      `yaml:"mtu,omitempty" json:"mtu,omitempty"`
 	// Peers; a peer without a server uses the node's server and port.
 	Peers []WireGuardPeer `yaml:"peers" json:"peers"`
+	// Amnezia makes the line AmneziaWG; without it, it is plain WireGuard.
+	Amnezia *Amnezia `yaml:"amnezia,omitempty" json:"amnezia,omitempty"`
 }
 
 // WireGuardPeer is one WireGuard peer.
@@ -353,8 +358,12 @@ func (w *WireGuard) validate(needKey bool) error {
 				return fmt.Errorf("wireguard peer %d: reserved byte %d out of range", i+1, b)
 			}
 		}
+		if len(p.Reserved) != 0 && !w.Amnezia.Plain() {
+			// AmneziaWG's message types take those bytes.
+			return fmt.Errorf("wireguard peer %d: reserved bytes and AmneziaWG settings can't be used together", i+1)
+		}
 	}
-	return nil
+	return w.Amnezia.validate()
 }
 
 // PortRange parses "443" or "20000-30000" (also "20000:30000").
@@ -383,6 +392,9 @@ func (n Node) Secrets() []string {
 		out = append(out, w.PrivateKey)
 		for _, p := range w.Peers {
 			out = append(out, p.PreSharedKey)
+		}
+		if w.Amnezia != nil {
+			out = append(out, w.Amnezia.HeaderProtectionKey)
 		}
 	}
 	if n.ShadowTLS != nil {
@@ -424,6 +436,11 @@ func (n Node) Redacted() Node {
 		w.Peers = append([]WireGuardPeer(nil), w.Peers...)
 		for i := range w.Peers {
 			w.Peers[i].PreSharedKey = mask(w.Peers[i].PreSharedKey)
+		}
+		if w.Amnezia != nil {
+			a := *w.Amnezia
+			a.HeaderProtectionKey = mask(a.HeaderProtectionKey)
+			w.Amnezia = &a
 		}
 		n.WireGuard = &w
 	}

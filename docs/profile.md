@@ -93,21 +93,21 @@ A sing-box JSON config, as the official sing-box apps take as a subscription, or
 | `hysteria` | `hysteria://` | `hysteria` | Hysteria v1 over UDP (`faketcp` is not supported); `password` is the auth string, `obfs_password` the obfs key, `up_mbps`/`down_mbps` are required |
 | `tuic` | `tuic://` | `tuic` | TUIC v5 (`uuid` + `password`); `zero_rtt`, `heartbeat`; TUIC v4 (token) is not supported |
 | `anytls` | `anytls://` | `anytls` | idle-session settings |
-| `wireguard` | `wireguard://`, `wg://` (v2rayN) | `wireguard` | several peers, `reserved` (e.g. Cloudflare WARP); a wg-quick `.conf` file too (below); AmneziaWG is not supported yet |
+| `wireguard` | `wireguard://`, `wg://` (v2rayN) | `wireguard` | several peers, `reserved` (e.g. Cloudflare WARP); AmneziaWG 1.0, 2.0 and 3.x (`amnezia`, below; Clash `amnezia-wg-option`); a wg-quick or AmneziaWG `.conf` file too (below) |
 | `ssh` | `ssh://user:pass@host:port` | `ssh` | password or private key, `host_key` pinning |
 | `snell` | — | `snell` | versions 4, 5 and 6; v5 connects with the v4 protocol (v5 servers accept it); `obfs: http`/`tls` with `obfs_host` (v4/v5) |
 | `socks`, `http` | `socks5://`, `http(s)://` | `socks5`, `http` | |
 
 Naive (`naive+https://`) is reported as not supported yet: the core needs an extra native library for it.
 
-A WireGuard `.conf` file (as `wg-quick` and most WireGuard servers and apps write it: `[Interface]` with `PrivateKey`, `Address`, `MTU`, then each `[Peer]` with `PublicKey`, `PresharedKey`, `AllowedIPs`, `Endpoint`) can be pasted or chosen in the Add lines dialog, given to `node import`, or served by a subscription. It becomes one line named `WireGuard <endpoint>`; `DNS`, `ListenPort`, `PersistentKeepalive` and the `PreUp`/`PostUp` commands are wg-quick's own settings and are left out.
+A WireGuard `.conf` file (as `wg-quick` and most WireGuard servers and apps write it: `[Interface]` with `PrivateKey`, `Address`, `MTU`, then each `[Peer]` with `PublicKey`, `PresharedKey`, `AllowedIPs`, `Endpoint`) can be pasted or chosen in the Add lines dialog, given to `node import`, or served by a subscription. It becomes one line named `WireGuard <endpoint>`; `DNS`, `ListenPort`, `PersistentKeepalive` and the `PreUp`/`PostUp` commands are wg-quick's own settings and are left out. An AmneziaWG `.conf` (the same, with `Jc`, `Jmin`, `Jmax`, `S1`-`S4`, `H1`-`H4`, `I1`-`I5` and 3.x's `HeaderProtectionKey`, `ContentPaddingAddition`, timers, `RandomTrailers`, `DisableCookies` in `[Interface]`) becomes a line named `AmneziaWG <endpoint>` with those settings. If they are all off (`Jc = 0`, `S* = 0`, `H1`-`H4` = 1-4), the file is plain WireGuard and imported as such. The Amnezia app writes such a file when you share a connection in the AmneziaWG format; its own `vpn://` keys are not read (their format is not documented).
 
 Lines Linker recognises but cannot connect with yet are skipped with a reason the apps show in their own language (the `code` of each skipped entry):
 
 - `xhttp`: VLESS, VMess or Trojan over the XHTTP (`splithttp`) transport.
-- `amneziawg`: a Clash `wireguard` proxy with `amnezia-wg-option`.
-- `amneziawg_conf`: an AmneziaWG `.conf` file, one whose `Jc`, `S1`-`S4`, `H1`-`H4` or `I1`-`I5` change WireGuard's packets (all of them off, `Jc = 0`, `S* = 0` and `H1`-`H4` = 1-4, is plain WireGuard and is imported as such).
-- `amnezia_key`: an Amnezia app key (`vpn://`).
+- `amneziawg_15`: an AmneziaWG line or `.conf` that uses 1.5's `J1`-`J3` or `Itime`, which AmneziaWG 2.0 dropped (empty or 0 is fine).
+- `amnezia_key`: an Amnezia app key (`vpn://`); share the connection from the Amnezia app as an AmneziaWG `.conf` instead.
+- `amneziawg`, `amneziawg_conf`: AmneziaWG lines and files, from Linker versions before AmneziaWG support.
 
 A skipped share link is named by its name (`#name`), else as `vless line to host:port`, never by the link itself: the rest of a link is a password or a UUID.
 
@@ -160,13 +160,42 @@ proxies:
         - {public_key: "...", reserved: [1, 2, 3]}
 ```
 
+**AmneziaWG** is WireGuard with packets made to look like something else. A `wireguard` line becomes AmneziaWG with an `amnezia` block, whose settings must match the server's (they come from its `.conf`):
+
+```yaml
+  - name: AWG
+    type: wireguard
+    server: awg.example.com
+    port: 51820
+    wireguard:
+      private_key: "..."
+      local_address: [10.8.1.2/32]
+      peers:
+        - {public_key: "...", pre_shared_key: "..."}
+      amnezia:
+        jc: 4            # junk packets before each handshake, jmin-jmax bytes each
+        jmin: 40
+        jmax: 70
+        s1: 15           # padding of the handshake messages; s3, s4: AmneziaWG 2.0
+        s2: 68
+        h1: "1020-1040"  # message types: a number, or a range (2.0)
+        h2: "2020-2040"
+        h3: "3020-3040"
+        h4: "4020-4040"
+        i1: "<b 0xc2000000><r 16>"   # signature packets i1-i5
+```
+
+AmneziaWG 3.x adds `header_protection_key` (a secret, masked and exported as a placeholder like the private key; needs `s1`-`s4` of 12 or more), `content_padding_addition`, `rekey_after_time`, `rekey_timeout`, `reject_after_time`, `keepalive_timeout`, `max_handshake_attempts` (seconds or counts, a number or a range `a-b`), `random_trailers` and `disable_cookies`. 1.5's `j1`-`j3` and `itime` are not supported. Without an `amnezia` block, or with every setting off, the line is plain WireGuard. `reserved` bytes cannot be used with AmneziaWG: they are part of its message types.
+
+An AmneziaWG line runs on Linker's own network stack, as WireGuard does, on every platform. It exports as Clash `amnezia-wg-option` (1.0 to 2.0 settings; 3.x settings have no Clash form). It has no share link and no sing-box export, since the official sing-box has no AmneziaWG.
+
 ## Sharing and exporting nodes
 
 A node's share link (`linker node share --name <node>`, the share button on the Policies page, MCP `share_node`) is written the way the importer reads it, so importing the link gives the same node. Whole exports (`linker node export`, the Export button, MCP `export_nodes`) come as Clash YAML, sing-box outbounds (plus `endpoints` for WireGuard) or a base64 list of share links.
 
 - **Secrets** (passwords, UUIDs, private and pre-shared keys) are placeholders such as `YOUR_PASSWORD` unless asked for (`--secrets`; in the app, "Include secrets" and a second confirmation). The result keeps its shape and still imports, ready to fill in. Files written with secrets get mode 0600. QR codes appear only with secrets, since a link with placeholders cannot be used.
 - **Subscription nodes** are marked (a comment in Clash, a note in the app and the CLI): better to give the other person the subscription itself. Subscription URLs are never exported.
-- **What a format cannot hold** is reported: Snell has no share-link format (export it as Clash); Clash has no Trojan without TLS; a WireGuard link holds one peer; custom WebSocket headers, early data, VMess padding options, TUIC heartbeat and AnyTLS idle settings have no link form and are left out with a note.
+- **What a format cannot hold** is reported: Snell has no share-link format (export it as Clash); Clash has no Trojan without TLS; a WireGuard link holds one peer; AmneziaWG has no share link or sing-box form, and its 3.x settings have no Clash form; custom WebSocket headers, early data, VMess padding options, TUIC heartbeat and AnyTLS idle settings have no link form and are left out with a note.
 
 ## DNS
 

@@ -12,17 +12,6 @@ import (
 // FormatWireGuard is a WireGuard .conf file ([Interface] and [Peer]).
 const FormatWireGuard = "wireguard"
 
-// amneziaKeys are the [Interface] keys AmneziaWG adds to WireGuard
-// (1.0: Jc Jmin Jmax S1 S2 H1-H4; 1.5: I1-I5 J1-J3 Itime; 2.0: S3 S4;
-// 3.x: more), lower-cased.
-var amneziaKeys = map[string]bool{
-	"jc": true, "jmin": true, "jmax": true,
-	"s1": true, "s2": true, "s3": true, "s4": true,
-	"h1": true, "h2": true, "h3": true, "h4": true,
-	"i1": true, "i2": true, "i3": true, "i4": true, "i5": true,
-	"j1": true, "j2": true, "j3": true, "itime": true,
-}
-
 // looksLikeWireGuardConf is true when the first section of body is
 // [Interface], as in a wg-quick or AmneziaWG .conf file.
 func looksLikeWireGuardConf(body []byte) bool {
@@ -37,10 +26,9 @@ func looksLikeWireGuardConf(body []byte) bool {
 	return false
 }
 
-// parseWireGuardConf reads a wg-quick .conf: one line with each [Peer].
-// An AmneziaWG file (any obfuscation setting that is not WireGuard's own
-// value) is reported as skipped, not read as WireGuard: its server would
-// not answer plain WireGuard.
+// parseWireGuardConf reads a wg-quick or AmneziaWG .conf: one line with
+// each [Peer]. AmneziaWG's settings (1.0, 2.0, 3.x) make it an AmneziaWG
+// line; a file that uses 1.5's J1-J3 or Itime is reported as skipped.
 func parseWireGuardConf(body []byte) (*ImportResult, error) {
 	type section struct {
 		name string
@@ -68,7 +56,8 @@ func parseWireGuardConf(body []byte) (*ImportResult, error) {
 	}
 
 	w := &WireGuard{}
-	amnezia := false
+	amnezia := &Amnezia{}
+	var amneziaErr error
 	n := &Node{Type: TypeWireGuard, WireGuard: w}
 	for _, s := range secs {
 		switch s.name {
@@ -82,9 +71,9 @@ func parseWireGuardConf(body []byte) (*ImportResult, error) {
 					w.LocalAddress = append(w.LocalAddress, splitList(v)...)
 				case k == "mtu":
 					w.MTU, _ = strconv.Atoi(v)
-				case amneziaKeys[k]:
-					if amneziaValue(k, v) {
-						amnezia = true
+				case isAmneziaKey(k):
+					if err := amnezia.set(k, v); err != nil && amneziaErr == nil {
+						amneziaErr = err
 					}
 				}
 				// DNS, ListenPort, Table, PreUp/PostUp...: wg-quick's
@@ -136,33 +125,21 @@ func parseWireGuardConf(body []byte) (*ImportResult, error) {
 	}
 	label := net.JoinHostPort(n.Server, strconv.Itoa(n.Port))
 	res := &ImportResult{Format: FormatWireGuard}
-	if amnezia {
-		res.Skipped = append(res.Skipped, SkippedItem{
-			Item:   label,
-			Code:   SkipAmneziaWGConf,
-			Reason: "this is an AmneziaWG configuration; Linker can't connect with AmneziaWG yet (plain WireGuard and VLESS lines work)",
-		})
-		return res, nil
+	if amneziaErr != nil {
+		if code := skipCode(amneziaErr); code != "" {
+			res.Skipped = append(res.Skipped, SkippedItem{Item: label, Code: code, Reason: amneziaErr.Error()})
+			return res, nil
+		}
+		return nil, fmt.Errorf("wireguard configuration: %w", amneziaErr)
 	}
 	n.Name = "WireGuard " + label
+	if !amnezia.Plain() {
+		w.Amnezia = amnezia
+		n.Name = "AmneziaWG " + label
+	}
 	if err := n.Validate(); err != nil {
 		return nil, fmt.Errorf("wireguard configuration: %w", err)
 	}
 	res.Nodes = append(res.Nodes, *n)
 	return res, nil
-}
-
-// amneziaValue is true when an AmneziaWG setting changes the wire format:
-// no junk packets or padding, and H1-H4 of 1-4 (WireGuard's own message
-// types), are plain WireGuard.
-func amneziaValue(k, v string) bool {
-	switch k {
-	case "jc", "s1", "s2", "s3", "s4":
-		return v != "" && v != "0"
-	case "jmin", "jmax": // junk sizes: nothing without Jc
-		return false
-	case "h1", "h2", "h3", "h4":
-		return v != "" && v != k[1:]
-	}
-	return v != "" // I1-I5, J1-J3, Itime: set means used
 }

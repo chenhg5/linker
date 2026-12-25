@@ -328,8 +328,9 @@
 "imp.replace" = "已識別 {format} 設定檔。請先預覽：匯入會替換線路、策略群組和規則，並儲存還原點。";
 "imp.skipped" = "跳過 {item}：{reason}";
 "imp.title" = "新增線路";
-"imp.why.amnezia_key" = "{item}：Linker 無法讀取 Amnezia App 的金鑰（vpn://）。請向服務商索取 VLESS 連結或 WireGuard 設定檔。";
+"imp.why.amnezia_key" = "{item}：Linker 無法讀取 Amnezia App 的金鑰（vpn://）。請在 Amnezia App 中將連線分享為 AmneziaWG 設定檔（.conf），再匯入該檔案。";
 "imp.why.amneziawg" = "{item} 是 AmneziaWG 線路，Linker 暫時無法連線。一般 WireGuard 與 VLESS 線路可以使用。";
+"imp.why.amneziawg_15" = "{item} 使用了 AmneziaWG 1.5 的設定（J1–J3、Itime），後續版本已不再支援。請索取 AmneziaWG 2.0 或更新版本的設定檔。";
 "imp.why.amneziawg_conf" = "這是 AmneziaWG 設定檔（{item}）。Linker 暫時無法連線 AmneziaWG；一般 WireGuard 與 VLESS 線路可以使用。";
 "imp.why.xhttp" = "{item} 使用 XHTTP 傳輸，Linker 暫時無法連線。";
 "loc.add" = "新增";

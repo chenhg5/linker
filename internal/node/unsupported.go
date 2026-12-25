@@ -13,9 +13,10 @@ import (
 // their own words for them (SkippedItem.Code); Reason stays English.
 const (
 	SkipXHTTP         = "xhttp"          // VLESS/VMess/Trojan over the XHTTP (SplitHTTP) transport
-	SkipAmneziaWG     = "amneziawg"      // one AmneziaWG line (Clash amnezia-wg-option)
-	SkipAmneziaWGConf = "amneziawg_conf" // an AmneziaWG .conf file
+	SkipAmneziaWG     = "amneziawg"      // no longer sent: an AmneziaWG line, before AmneziaWG support
+	SkipAmneziaWGConf = "amneziawg_conf" // no longer sent: an AmneziaWG .conf, before AmneziaWG support
 	SkipAmneziaKey    = "amnezia_key"    // an Amnezia app connection key, vpn://
+	SkipAmneziaWG15   = "amneziawg_15"   // AmneziaWG 1.5's J1-J3/Itime, which 2.0 dropped
 )
 
 // UnsupportedError is a line Linker understood but cannot connect with:
