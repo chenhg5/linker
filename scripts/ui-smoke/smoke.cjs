@@ -861,7 +861,7 @@ async function sweep(browser, base, theme, width, shots) {
         await look("chart-note", () => page.locator("main [data-chart] [aria-label]").last().hover({ force: true }), "main [data-chart-note]");
         if (width < 1000) {
           await go("requests");
-          await look("request", () => page.locator("main button.flex-1.text-left").first().click(), "main aside");
+          await look("request", () => page.locator("main button.flex-1.text-start").first().click(), "main aside");
         }
         if (weak.length) throw new Error(weak.join("; "));
       } finally {
@@ -3943,13 +3943,15 @@ async function interactions(browser, base, api, shots) {
         return { lang: document.documentElement.lang, dir: document.documentElement.dir, saved: localStorage.getItem("linker.lang"), right: Math.round(innerWidth - side.right), wide: document.documentElement.scrollWidth > document.documentElement.clientWidth };
       });
       if (state.lang !== "fa" || state.dir !== "rtl" || state.saved !== "fa" || state.right !== 0 || state.wide) throw new Error(JSON.stringify(state));
-      await go("home");
+      // Not a reload: that starts in English again.
+      await page.locator("aside button:has(.lucide-house)").click();
+      await page.locator("main .lucide-chevron-right").first().waitFor();
       const home = await page.evaluate(() => ({
         arrow: getComputedStyle(document.querySelector("main .lucide-chevron-right")).scale,
         mono: getComputedStyle(document.querySelector("main .font-mono")).unicodeBidi,
       }));
       if (home.arrow !== "-1 1" || home.mono !== "plaintext") throw new Error(JSON.stringify(home));
-      await go("settings");
+      await page.locator("aside button:has(.lucide-settings)").click();
       await page.locator("main button", { hasText: /^English$/ }).click();
       await until(async () => (await page.evaluate(() => document.documentElement.dir)) === "ltr", "left to right again");
     });
