@@ -259,7 +259,7 @@ overrides:
 		t.Fatal(err)
 	}
 	network := &netinfo.Snapshot{Interface: "en0", Type: "wifi", SSID: "Office-Test", Gateway: netip.MustParseAddr("192.168.1.1"), Addrs: []netip.Prefix{netip.MustParsePrefix("192.168.1.22/24")}}
-	b := compileProfile(t, rich, compile.Options{Network: network, Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s",
+	b := compileProfile(t, rich, compile.Options{Network: network, Selected: map[string]string{"Proxy": "VLESS"}, CacheFile: filepath.Join(t.TempDir(), "cache.db"), Controller: "127.0.0.1:19999", Secret: "s", Fetch: &compile.FetchPort{Listen: "127.0.0.1:19998", Password: "f"},
 		RuleSetFiles: map[string]compile.LocalRuleSet{"openai": {Path: listPath, Format: list.Format}, profile.ASNRuleSetName("13335"): {Path: asnPath, Format: "source"},
 			profile.GeoRuleSetName("geosite-cn"): {Path: geoPath, Format: "binary"}}})
 	if err := c.Check(b); err != nil {

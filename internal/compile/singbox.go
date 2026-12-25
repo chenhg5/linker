@@ -37,6 +37,7 @@ var emptyRuleSet = []obj{{"domain": []string{"linker.invalid"}}}
 const (
 	TagMixedIn   = "mixed-in"
 	TagBrowserIn = "browser-in"
+	TagFetchIn   = "fetch-in"
 	TagSOCKSIn   = "socks-in"
 	TagHTTPIn    = "http-in"
 	TagTUNIn     = "tun-in"
@@ -233,7 +234,24 @@ type Options struct {
 	// Linker's own downloads (a subscription, an update, a rule list) go
 	// by the rules as before (V2EX #210).
 	Self []string
+	// Fetch is a port on this computer for Linker's own downloads that
+	// must not go by the rules: a subscription the direct download could
+	// not reach is asked for again through it, and it goes through the
+	// line chosen on Home (Resolved.GlobalPolicy), whatever the rules
+	// say (V2EX #327). Not on the phones, which have no proxy port, nor
+	// when that line is DIRECT (Result.Fetch is then false).
+	Fetch *FetchPort
 }
+
+// FetchPort is Options.Fetch: a loopback address and the password of
+// its only user, FetchUser.
+type FetchPort struct {
+	Listen   string
+	Password string
+}
+
+// FetchUser is the user name on the fetch port (Options.Fetch).
+const FetchUser = "linker"
 
 // Result is the compiled config plus notes about approximations.
 type Result struct {
@@ -259,6 +277,8 @@ type Result struct {
 	// an empty stand-in takes their place, so the core never waits on a
 	// download to start, and the daemon fetches them.
 	Pending []string `json:"-"`
+	// Fetch: the config has the fetch port (Options.Fetch).
+	Fetch bool `json:"-"`
 }
 
 // GeoSet is a GeoIP or GeoSite rule set: its tag (geoip-cn) and where the
@@ -311,6 +331,8 @@ type compiler struct {
 	ruleEntries []ruleEntry
 	// hasBrowserIn: the config has the browser profiles' inbound.
 	hasBrowserIn bool
+	// fetchVia is the outbound of the fetch port, "" without one.
+	fetchVia string
 	// lanTags are the password-protected LAN inbounds of each proxy
 	// port's inbound (lanInbounds), by that inbound's tag.
 	lanTags map[string][]string
@@ -546,6 +568,7 @@ func (c *compiler) run() (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.res.Fetch = c.fetchVia != ""
 	if rules, _ := route["rules"].([]any); len(rules) > 0 {
 		origin := make([]int, len(rules))
 		for i := range origin {
@@ -796,6 +819,20 @@ func (c *compiler) inbounds() ([]any, error) {
 		ins = append(ins, obj{"type": "mixed", "tag": TagBrowserIn, "listen": bh, "listen_port": bp, "users": users})
 		c.hasBrowserIn = true
 	}
+	if f := c.opt.Fetch; f != nil {
+		if via := c.r.GlobalPolicy(); via != profile.PolicyDirect && via != profile.PolicyReject {
+			fh, fp, err := splitListen(f.Listen)
+			if err != nil {
+				return nil, fmt.Errorf("fetch port: %w", err)
+			}
+			if ip := net.ParseIP(fh); ip == nil || !ip.IsLoopback() {
+				return nil, fmt.Errorf("fetch port %s: not a loopback address", f.Listen)
+			}
+			ins = append(ins, obj{"type": "mixed", "tag": TagFetchIn, "listen": fh, "listen_port": fp,
+				"users": []any{obj{"username": FetchUser, "password": f.Password}}})
+			c.fetchVia = via
+		}
+	}
 	return ins, nil
 }
 
@@ -981,6 +1018,11 @@ func (c *compiler) route() (obj, error) {
 		obj{"action": "sniff"},
 		obj{"protocol": "dns", "action": "hijack-dns"},
 	)
+	if c.fetchVia != "" {
+		// Linker's own retries go through the line chosen on Home, ahead
+		// of every rule (Options.Fetch).
+		rules = append(rules, obj{"inbound": TagFetchIn, "action": "route", "outbound": c.fetchVia})
+	}
 	if (r.TUN && c.opt.TUNDNS != "") || r.GatewayOn() {
 		rules = append(rules, obj{"inbound": TagDNSIn, "action": "hijack-dns"})
 	}
