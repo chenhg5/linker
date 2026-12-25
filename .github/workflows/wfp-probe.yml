@@ -15,7 +15,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      - name: Probe (administrator, dynamic WFP session)
-        run: |
-          go build -o wfp-probe.exe ./scripts/wfp-probe
-          ./wfp-probe.exe
+      - name: appblock with real filters
+        env:
+          LINKER_WFP_TEST: "1"
+        run: go test -count=1 -v -run 'TestLayouts|TestWFP' ./internal/appblock
