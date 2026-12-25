@@ -1,5 +1,29 @@
 # Changelog
 
+## v0.7.19
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.19_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.19_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_macos.dmg)
+- **Android:** [`Linker_v0.7.19_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.19_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.19_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.19_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.19_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.19_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.19_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.19_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release makes **Automatic (fastest)** follow the speed test you just ran.
+
+- **Automatic uses the fastest line of a speed test:** after **Test speed**, the lines' new times were only shown. Automatic kept the line its own last check had chosen, up to minutes old, and it moves only when a line is clearly better. So the line in use was often not the fastest one on the screen. Now a speed test you start (on the Lines page, in the phone apps or with `linker test`) moves Automatic to the fastest line it measured, when the test included the line in use; a tie stays. The reason reads, for example, "B was fastest in a speed test (B 80 ms, A 300 ms)". Groups that pick by test results choose again from the same numbers. Linker's own background checks still switch only for a clearly better line, so it does not hop between lines. On a Mac in **Enhanced mode**, this needs the updated **Linker Helper**: choose **Update now** when Linker says **The Linker Helper is from an older version**.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.19_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.19_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_macos.dmg)
+- **安卓：** [`Linker_v0.7.19_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.19/Linker_v0.7.19_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.19_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.19_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.19_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.19_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.19_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.19_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.19_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版让「自动（选最快的）」跟上你刚做的测速。
+
+- **「自动」会用测速最快的线路：** 以前点「测速」后，新的延迟只是显示出来。「自动」还用它自己上次检查选的线路（可能是几分钟前的），而且只在别的线路明显更好时才换。所以正在用的线路常常不是屏幕上最快的那条。现在你发起的测速（「线路」页、手机 App 或 `linker test`）测了当前线路时，「自动」会换到这次测得最快的线路；一样快就不换。原因会写成比如「B 在测速中最快（B 80 ms，A 300 ms）」。按测速结果选线的策略组也会用同一次的结果重新选。Linker 自己在后台的检查仍然只在明显更好时才换，不会来回跳。Mac 上用「增强模式」时需要更新「Linker Helper」：在提示「Linker Helper 是旧版本」时点「立即更新」。
+
 ## v0.7.18
 
 **Downloads.**

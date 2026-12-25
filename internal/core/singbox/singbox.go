@@ -535,5 +535,6 @@ func (c *Core) Test(ctx context.Context, names []string, url string, timeout tim
 		}(i, ob)
 	}
 	wg.Wait()
+	c.recordSpeedTest(ctx, b, out)
 	return out, nil
 }
