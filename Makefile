@@ -1,13 +1,17 @@
 # sing-box features compiled into Linker. QUIC protocols (Hysteria2, TUIC)
 # need with_quic, uTLS/REALITY need with_utls, TUN needs with_gvisor.
-TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp
+# with_xhttp links Xray (xray-core, MPL-2.0; NOTICE) for VLESS over XHTTP
+# lines, which sing-box lacks (core/singbox xhttp_xray.go); without it
+# such lines refuse connections.
+TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_clash_api,with_dhcp,with_xhttp
 # The iOS Packet Tunnel: no Clash API (stats are counted in process) and no
 # DHCP DNS (iOS keeps the system resolver), plus sing-box's low-memory
 # buffers for the extension's ~50 MiB limit (docs/ios-plan.md).
-IOS_TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_low_memory
+# with_low_memory also caps XHTTP's buffers (core/singbox xhttp_lowmem.go).
+IOS_TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_low_memory,with_xhttp
 # Android's VpnService: the same, without the low-memory buffers (Android
 # sets no 50 MiB limit on it; docs/android-plan.md).
-ANDROID_TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard
+ANDROID_TAGS ?= with_gvisor,with_quic,with_utls,with_wireguard,with_xhttp
 SINGBOX_VERSION := $(shell go list -m -f '{{.Version}}' github.com/sagernet/sing-box)
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 # Info.plist wants a plain number: v0.1.0 -> 0.1.0, anything else -> 0.0.0.
@@ -36,6 +40,9 @@ vet:
 
 test:
 	go test -race -tags "$(TAGS)" $(PKGS)
+	# xray-core's XHTTP code has data races of its own, so its end-to-end
+	# tests skip under -race and run here without it.
+	go test -count=1 -tags "$(TAGS)" -run XHTTP ./internal/core/singbox
 
 check: vet test
 

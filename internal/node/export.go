@@ -152,6 +152,25 @@ func ShareURI(n Node) (string, []string, error) {
 			if tr.ServiceName != "" {
 				q.Set("serviceName", tr.ServiceName)
 			}
+		case "xhttp":
+			q.Set("type", "xhttp")
+			if tr.Host != "" {
+				q.Set("host", tr.Host)
+			}
+			if tr.Path != "" {
+				q.Set("path", tr.Path)
+			}
+			if tr.Mode != "" {
+				q.Set("mode", tr.Mode)
+			}
+			extra, err := xhttpExtraJSON(tr)
+			if err != nil {
+				return err
+			}
+			if extra != "" {
+				q.Set("extra", extra)
+			}
+			return nil // the headers are in extra
 		default:
 			return fmt.Errorf("transport %q has no share-link form", tr.Type)
 		}
@@ -595,6 +614,10 @@ func ToClash(n Node) (map[string]any, error) {
 		case "grpc":
 			p["network"] = "grpc"
 			p["grpc-opts"] = map[string]any{"grpc-service-name": tr.ServiceName}
+		case "xhttp":
+			// Settings mihomo has no name for are left out.
+			p["network"] = "xhttp"
+			p["xhttp-opts"], _ = clashXHTTPOpts(tr)
 		case "http":
 			p["network"] = "h2"
 			h2 := map[string]any{}

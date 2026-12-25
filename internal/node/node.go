@@ -176,7 +176,7 @@ func (n Node) Supplies(missing []string) bool {
 
 // Transport is the V2Ray-style transport carried under the protocol.
 type Transport struct {
-	Type        string            `yaml:"type" json:"type"` // ws, grpc, http (h2), httpupgrade
+	Type        string            `yaml:"type" json:"type"` // ws, grpc, http (h2), httpupgrade, xhttp
 	Path        string            `yaml:"path,omitempty" json:"path,omitempty"`
 	Host        string            `yaml:"host,omitempty" json:"host,omitempty"`
 	ServiceName string            `yaml:"service_name,omitempty" json:"service_name,omitempty"`
@@ -185,7 +185,17 @@ type Transport struct {
 	// that carries them (default: in the path).
 	MaxEarlyData    int    `yaml:"max_early_data,omitempty" json:"max_early_data,omitempty"`
 	EarlyDataHeader string `yaml:"early_data_header,omitempty" json:"early_data_header,omitempty"`
+	// Mode is XHTTP's upload mode: auto (default), packet-up, stream-up
+	// or stream-one.
+	Mode string `yaml:"mode,omitempty" json:"mode,omitempty"`
+	// Extra are XHTTP's further settings, with Xray's names and values
+	// (xPaddingBytes, noGRPCHeader, scMaxEachPostBytes, xmux, ...): the
+	// "extra" object of a share link.
+	Extra map[string]any `yaml:"extra,omitempty" json:"extra,omitempty"`
 }
+
+// XHTTPModes are the upload modes of the xhttp transport.
+var XHTTPModes = []string{"auto", "packet-up", "stream-up", "stream-one"}
 
 // WireGuard holds a WireGuard interface and its peers.
 type WireGuard struct {
@@ -306,6 +316,14 @@ func (n *Node) Validate() error {
 	case TypeSOCKS, TypeHTTP:
 	default:
 		return fmt.Errorf("node %q: unsupported type %q", n.Name, n.Type)
+	}
+	if t := n.Transport; t != nil && t.Type == "xhttp" {
+		if n.Type != TypeVLESS {
+			return fmt.Errorf("node %q: the xhttp transport is supported for vless only", n.Name)
+		}
+		if t.Mode != "" && !slices.Contains(XHTTPModes, t.Mode) {
+			return fmt.Errorf("node %q: xhttp mode %q, want one of %s", n.Name, t.Mode, strings.Join(XHTTPModes, ", "))
+		}
 	}
 	if need && n.TLS != nil && n.TLS.Reality != nil && n.TLS.Reality.PublicKey == "" {
 		return fmt.Errorf("node %q: reality needs a public key", n.Name)
