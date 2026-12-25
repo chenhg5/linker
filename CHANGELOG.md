@@ -1,5 +1,31 @@
 # Changelog
 
+## v0.7.17
+
+**Downloads.**
+- **Windows:** [`Linker_v0.7.17_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.17/Linker_v0.7.17_windows_amd64.exe). Open it directly; there is nothing to unzip. The `linker_…_windows_….zip` files hold only the command-line tool, which has no window.
+- **Mac:** [`Linker_v0.7.17_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.17/Linker_v0.7.17_macos.dmg)
+- **Android:** [`Linker_v0.7.17_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.17/Linker_v0.7.17_android_arm64-v8a.apk)
+- **All files:** `Linker_v0.7.17_macos.dmg` is the Mac app for Apple silicon and Intel (also zipped as `_macos_universal.zip`, `_macos_arm64.zip` and `_macos_amd64.zip`). `Linker_v0.7.17_windows_amd64.exe` and `_windows_arm64.exe` are the Windows app. `Linker_v0.7.17_linux_amd64.deb` / `_arm64.deb`, `.rpm` and `.AppImage` are the Linux app (Ubuntu 24.04, Debian 13, Fedora 39 or newer). `linker_v0.7.17_openwrt_arm64.ipk`, `_armv7.ipk` and `_amd64.ipk` are Linker for OpenWrt 24.10 and older routers, and `linker_v0.7.17_openwrt_arm64.apk`, `_armv7.apk` and `_amd64.apk` are for OpenWrt 25.12 and later (pick your router's CPU). `Linker_v0.7.17_android_arm64-v8a.apk` is the Android app for phones (Android 8.0 or newer); `_android_universal.apk` runs on any device and `_android_x86_64.apk` on emulators. The `linker_v0.7.17_<os>_<arch>` archives hold the command-line tool alone; the Linux ones can also run Linker as a server. `SHA256SUMS` lists checksums.
+
+This release reaches subscriptions your network blocks, and lets Windows block chosen apps while Linker is off.
+
+- **Blocked subscription addresses update (V2EX):** when a subscription could not be downloaded directly, Linker asked again through itself, but a rule (such as `MATCH,DIRECT`, or one for the provider's domain) could send that request out directly again, where it failed. The retry now always goes through the line chosen on Home, whatever the rules say. So when your network blocks your provider's address, add a line that works, connect, and update the subscription. Your apps and the proxy port keep the rules.
+- **Windows: block an app when Linker is off:** on the **Apps** page, the lock button at the end of an app's row has **Block when Linker is off**. That app then reaches only this computer and your local network (printers, NAS) unless Linker is running and carrying its traffic: before Linker starts, and after it quits or crashes. Uninstalling Linker removes the block. With the system proxy, an app that ignores it has no network even while Linker runs; turn on **Enhanced mode** to let it through. An app set to Direct can't be blocked. Changing it asks Windows for administrator rights. It is off for every app until you turn it on. macOS will follow.
+
+**中文**
+
+**下载。**
+- **Windows：** [`Linker_v0.7.17_windows_amd64.exe`](https://github.com/chenhg5/linker/releases/download/v0.7.17/Linker_v0.7.17_windows_amd64.exe)，直接打开，不用解压。`linker_…_windows_….zip` 里只有命令行工具，没有界面。
+- **Mac：** [`Linker_v0.7.17_macos.dmg`](https://github.com/chenhg5/linker/releases/download/v0.7.17/Linker_v0.7.17_macos.dmg)
+- **安卓：** [`Linker_v0.7.17_android_arm64-v8a.apk`](https://github.com/chenhg5/linker/releases/download/v0.7.17/Linker_v0.7.17_android_arm64-v8a.apk)
+- **全部文件：** `Linker_v0.7.17_macos.dmg` 是 Mac 版，Apple 芯片和 Intel 都能用（也有 `_macos_universal.zip`、`_macos_arm64.zip`、`_macos_amd64.zip`）。`Linker_v0.7.17_windows_amd64.exe` 和 `_windows_arm64.exe` 是 Windows 版。`Linker_v0.7.17_linux_amd64.deb` / `_arm64.deb`、`.rpm` 和 `.AppImage` 是 Linux 版（Ubuntu 24.04、Debian 13、Fedora 39 及更新的版本）。`linker_v0.7.17_openwrt_arm64.ipk`、`_armv7.ipk`、`_amd64.ipk` 是 OpenWrt 24.10 及更早版本的路由器版，`linker_v0.7.17_openwrt_arm64.apk`、`_armv7.apk`、`_amd64.apk` 用于 OpenWrt 25.12 及以后（按路由器的 CPU 选）。`Linker_v0.7.17_android_arm64-v8a.apk` 是安卓手机版（Android 8.0 及以上）；`_android_universal.apk` 所有设备都能装，`_android_x86_64.apk` 用于模拟器。`linker_v0.7.17_<系统>_<架构>` 压缩包里只有命令行工具，Linux 的也可以把 Linker 装成服务器。`SHA256SUMS` 是校验和。
+
+这一版能更新被网络屏蔽的订阅地址，Windows 上还能在 Linker 未运行时让选定的 App 断网。
+
+- **被屏蔽的订阅地址能更新了（V2EX）：** 订阅直接下载失败时，Linker 会通过自己再试一次，但规则（比如 `MATCH,DIRECT`，或者服务商域名的规则）可能又把这次请求送去直连，于是又失败。现在重试一律走首页选的线路，不管规则怎么写。所以网络屏蔽了服务商的地址时：先添加一条能用的线路并连接，再更新订阅。你的 App 和代理端口照常按规则走。
+- **Windows：Linker 未运行时让 App 断网：** 在「应用」页，App 那一行末尾的锁按钮里有「Linker 未运行时断网」。打开后，除非 Linker 正在运行并帮它转发，这个 App 只能访问本机和局域网（打印机、NAS）：Linker 启动前、退出或崩溃后都一样。卸载 Linker 会解除断网。系统代理模式下，不走系统代理的 App 在 Linker 运行时也无法联网，打开「增强模式」就能通过 Linker 联网。选了「直连」的 App 不能设置。更改时 Windows 会要管理员权限。默认所有 App 都不开。Mac 版随后推出。
+
 ## v0.7.16
 
 **Downloads.**
